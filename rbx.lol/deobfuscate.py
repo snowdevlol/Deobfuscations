@@ -35,8 +35,8 @@ def run_luaobfuscator_backend(input_path, out_path, verbose=False, force=False, 
             raise RuntimeError('LuaObfuscator backend requires Node.js (Termux: pkg install nodejs-lts)')
         return False
 
-    bridge = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          'backends', 'luaobfuscator', 'bridge.js')
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    bridge = os.path.join(repo_root, 'LuaObfuscator', 'bridge.js')
     try:
         proc = subprocess.run([node, bridge, os.path.abspath(input_path)],
                               capture_output=True, text=True, check=False)
