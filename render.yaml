@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: moonsec-deobfuscator
+    runtime: docker
+    plan: free
+    rootDir: MoonSec
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    buildFilter:
+      paths:
+        - MoonSec/**
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: MOONSEC_API_KEY
+        generateValue: true

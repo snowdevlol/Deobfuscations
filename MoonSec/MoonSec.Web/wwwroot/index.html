@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>MoonSec Deobfuscator</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #f3f5fa; color: #172033; display: grid; place-items: center; padding: 24px; }
+    main { width: min(100%, 680px); background: #fff; border: 1px solid #e1e5ef; border-radius: 18px; padding: clamp(22px, 5vw, 40px); box-shadow: 0 18px 55px #26345b14; }
+    .tag { display: inline-block; background: #edf0ff; color: #3749a5; border-radius: 999px; padding: 6px 12px; font-size: .82rem; font-weight: 650; }
+    h1 { margin: 16px 0 8px; font-size: clamp(1.55rem, 5vw, 2rem); }
+    p { color: #566177; line-height: 1.75; margin: 8px 0 20px; }
+    label { display: block; font-weight: 650; margin: 17px 0 7px; }
+    input, select, button { width: 100%; font: inherit; border-radius: 10px; }
+    input, select { border: 1px solid #ccd3e0; padding: 12px 13px; background: #fff; color: #172033; }
+    input[type=file] { padding: 10px; }
+    input:focus, select:focus { outline: 3px solid #5164d433; border-color: #5164d4; }
+    button { margin-top: 22px; padding: 13px 16px; border: 0; color: white; background: #394fc2; font-weight: 700; cursor: pointer; }
+    button:hover { background: #2f42aa; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .note { background: #f4f6fb; border-radius: 10px; padding: 12px 14px; font-size: .9rem; }
+    #status { min-height: 1.7em; margin: 16px 0 0; }
+    #download { display: none; margin-top: 12px; color: #3048b7; font-weight: 700; }
+    footer { margin-top: 25px; padding-top: 17px; border-top: 1px solid #edf0f5; color: #6b7486; font-size: .84rem; line-height: 1.6; }
+    @media (prefers-color-scheme: dark) {
+      :root { color-scheme: dark; }
+      body { background: #111522; color: #edf0fa; }
+      main { background: #1b2131; border-color: #30394e; box-shadow: none; }
+      p, footer { color: #b0bad0; }
+      .tag { background: #28335f; color: #c6ceff; }
+      input, select { background: #151a27; color: #edf0fa; border-color: #414b61; }
+      .note { background: #252c3e; }
+      #download { color: #bbc5ff; }
+      footer { border-color: #30394e; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="tag">أداة مستقلة · MoonSec V3</span>
+    <h1>فك تمويه MoonSec</h1>
+    <p>ارفع ملف Lua لمعالجته. اختر تفكيك التعليمات النصي أو استخراج بايت كود Lua 5.1.</p>
+
+    <form id="form">
+      <label for="apiKey">مفتاح API الخاص بالخادم</label>
+      <input id="apiKey" type="password" autocomplete="off" required placeholder="أدخِل MOONSEC_API_KEY من إعدادات Render">
+
+      <label for="file">ملف Lua</label>
+      <input id="file" type="file" accept=".lua,.luau,text/plain,application/octet-stream" required>
+      <div class="note">الحد الأقصى 4 ميغابايت. لا تُحفظ الملفات بعد انتهاء الطلب. لا تشارك مفتاح API مع أحد.</div>
+
+      <label for="mode">نوع النتيجة</label>
+      <select id="mode">
+        <option value="dis">تفكيك نصي للتعليمات (disassembly)</option>
+        <option value="dev">بايت كود Lua 5.1 (ملف ثنائي)</option>
+      </select>
+
+      <button id="submit" type="submit">ابدأ المعالجة</button>
+    </form>
+
+    <p id="status" role="status" aria-live="polite"></p>
+    <a id="download" download>تنزيل النتيجة</a>
+
+    <footer>
+      يدعم المحرك MoonSec V3 فقط. خيار البايت كود لا ينتج ملف Lua نصيًا؛ يلزم decompiler متوافق مع Lua 5.1 لقراءة محتواه كنص. تُعالج الملفات واحدة تلو الأخرى.
+    </footer>
+  </main>
+
+  <script>
+    const form = document.querySelector("#form");
+    const button = document.querySelector("#submit");
+    const status = document.querySelector("#status");
+    const download = document.querySelector("#download");
+    let currentUrl = null;
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const file = document.querySelector("#file").files[0];
+      const key = document.querySelector("#apiKey").value;
+      const mode = document.querySelector("#mode").value;
+
+      if (!file) return;
+      if (file.size > 4 * 1024 * 1024) {
+        status.textContent = "حجم الملف يتجاوز الحد المسموح (4 ميغابايت).";
+        return;
+      }
+
+      button.disabled = true;
+      download.style.display = "none";
+      status.textContent = "جارٍ تحليل الملف…";
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
+
+      try {
+        const response = await fetch(`/api/deobfuscate?mode=${encodeURIComponent(mode)}`, {
+          method: "POST",
+          headers: { "X-API-Key": key, "Content-Type": "application/octet-stream" },
+          body: file
+        });
+
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          if (response.status === 401) throw new Error("مفتاح API غير صحيح.");
+          if (response.status === 413) throw new Error("الملف أكبر من الحد المسموح.");
+          if (response.status === 429) throw new Error("هناك ملف آخر قيد المعالجة؛ حاول بعد قليل.");
+          throw new Error(body?.title || `تعذرت المعالجة (HTTP ${response.status}).`);
+        }
+
+        const blob = await response.blob();
+        currentUrl = URL.createObjectURL(blob);
+        download.href = currentUrl;
+        download.download = mode === "dis" ? "moonsec-disassembly.txt" : "moonsec-bytecode.luac";
+        download.style.display = "inline-block";
+        download.textContent = "اكتملت المعالجة — تنزيل النتيجة";
+        status.textContent = "تمت المعالجة بنجاح.";
+      } catch (error) {
+        status.textContent = error instanceof Error ? error.message : "حدث خطأ غير متوقع.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

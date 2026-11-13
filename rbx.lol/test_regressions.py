@@ -2,11 +2,11 @@
 import unittest
 
 from cfg import Block
-from decompile import _contains_goto, _state_machine_body
+from decompile import _contains_goto, _find_nil_callee, _find_nil_dereference, _state_machine_body, decompile_function
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
-from luai import Interp
-from vmsem import _looks_like_rbx_packed_bytecode, closure_info
+from luai import Interp, LuaError, _unpack
+from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
 
 
 class PackedBytecodeDetectionTests(unittest.TestCase):
@@ -23,6 +23,48 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
     def test_keeps_short_but_useful_print(self):
         body = [('s', ('expr', ('call', ('g', 'print'), [('k', '77')])))]
         self.assertEqual(pass_strip_prelude(body), body)
+
+    def test_all_failed_instructions_report_first_symbolic_error(self):
+        result = {0: {
+            'proto': {'np': 0, 'va': False},
+            'sem': [None, None],
+            'errors': {0: "AttributeError: 'NoneType' object has no attribute 'length'"},
+        }}
+        fn = decompile_function(result, 0, [])
+        self.assertIn('all VM instructions failed symbolic analysis', fn.error)
+        self.assertIn('first failure at pc 0', fn.error)
+        self.assertEqual(fn.body, [])
+
+    def test_unpack_nil_is_a_lua_runtime_error(self):
+        with self.assertRaisesRegex(LuaError, 'table expected, got nil'):
+            _unpack(None)
+
+    def test_detects_nil_function_call_in_lifted_output(self):
+        nil_call = ('call', ('k', None), [('k', 166)])
+        body = [('s', ('expr', nil_call))]
+        self.assertEqual(_find_nil_callee(body), nil_call)
+        self.assertIsNone(_find_nil_callee([('s', ('expr', ('call', ('g', 'print'), [])))]))
+
+    def test_detects_nil_property_and_method_receivers(self):
+        nil_property = ('idx', ('k', None), ('k', 'Name'))
+        nil_method = ('mcall', ('k', None), 'Destroy', [])
+        self.assertEqual(_find_nil_dereference([('s', ('expr', nil_property))]), nil_property)
+        self.assertEqual(_find_nil_dereference([('s', ('expr', nil_method))]), nil_method)
+
+    def test_vm_roles_keep_register_banks_when_dispatch_table_is_declared_later(self):
+        empty = ('table', [])
+        prologue = [
+            ('local', ['B0', 'B1', 'B2', 'B3'], [empty, empty, empty, empty]),
+            ('local', ['VA', 'VAn'], [empty, ('num', 0)]),
+            ('local', ['pr'], [('call', ('name', 'load'), [])]),
+            ('local', ['C', 'K'], [
+                ('index', ('name', 'pr'), ('str', 'C')),
+                ('index', ('name', 'pr'), ('str', 'K')),
+            ]),
+            ('local', ['dispatch'], [empty]),
+        ]
+        roles = vm_roles(prologue, [], {'code': 'C', 'pc': 'pc'})
+        self.assertEqual(roles['banks'], ['B0', 'B1', 'B2', 'B3'])
 
 
 class ClosureRecoveryTests(unittest.TestCase):

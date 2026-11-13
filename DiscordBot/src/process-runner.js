@@ -1,0 +1,74 @@
+'use strict';
+
+const { spawn } = require('node:child_process');
+
+function runProcess(command, args, options = {}) {
+  const timeoutMs = options.timeoutMs ?? 90000;
+  const maxOutputBytes = options.maxOutputBytes ?? 1024 * 1024;
+  return new Promise((resolve, reject) => {
+    let child;
+    let stdout = '';
+    let stderr = '';
+    let capturedBytes = 0;
+    let failure = null;
+    let settled = false;
+    let timer;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const stop = (error) => {
+      if (failure) return;
+      failure = error;
+      if (child?.pid) {
+        try {
+          if (process.platform !== 'win32' && child.detached) process.kill(-child.pid, 'SIGKILL');
+          else child.kill('SIGKILL');
+        } catch {}
+      }
+    };
+    try {
+      child = spawn(command, args, {
+        cwd: options.cwd,
+        env: options.env || process.env,
+        shell: false,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      return finish(error);
+    }
+    const capture = (target) => (chunk) => {
+      if (failure) return;
+      capturedBytes += chunk.length;
+      if (capturedBytes > maxOutputBytes) {
+        stop(Object.assign(new Error('process output exceeded limit'), { code: 'OUTPUT_LIMIT' }));
+        return;
+      }
+      if (target === 'stdout') stdout += chunk.toString('utf8');
+      else stderr += chunk.toString('utf8');
+    };
+    child.stdout.on('data', capture('stdout'));
+    child.stderr.on('data', capture('stderr'));
+    child.on('error', (error) => finish(error));
+    child.on('close', (code, signal) => {
+      if (failure) {
+        failure.stderr = stderr;
+        return finish(failure);
+      }
+      if (code !== 0) {
+        const error = Object.assign(new Error(`process exited with code ${code}`), { code: 'ENGINE_EXIT', exitCode: code, signal, stderr });
+        return finish(error);
+      }
+      finish(null, { stdout, stderr, code });
+    });
+    timer = setTimeout(() => stop(Object.assign(new Error('process timed out'), { code: 'ETIMEDOUT' })), timeoutMs);
+    timer.unref?.();
+  });
+}
+
+module.exports = { runProcess };

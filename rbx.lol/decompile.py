@@ -24,6 +24,48 @@ def _contains_goto(body):
     return False
 
 
+def _find_nil_callee(body):
+    """Return the first call whose target became a literal nil during lifting."""
+    found = []
+
+    def inspect(e):
+        if e[0] == 'call' and e[1] == ('k', None):
+            found.append(e)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
+def _find_nil_dereference(body):
+    """Return the first property/index or method access whose receiver is nil."""
+    found = []
+
+    def inspect(e):
+        if e[0] == 'idx' and e[1] == ('k', None):
+            found.append(e)
+        elif e[0] == 'mcall' and e[1] == ('k', None):
+            found.append(e)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
 def _state_machine_body(blocks):
     """Faithfully emit a CFG as a Lua-compatible dispatcher when structuring fails.
 
@@ -83,6 +125,12 @@ def decompile_function(res, gi, upvars, stack=()):
     if gi not in res:
         f.error = 'prototype %s was not reachable / could not be analysed' % gi; return f
     r = res[gi]; proto = r['proto']
+    if not any(r.get('sem', [])):
+        errors = r.get('errors', {})
+        first_pc = min(errors) if errors else 'unknown'
+        detail = errors.get(first_pc, 'no successful symbolic instruction results')
+        f.error = 'all VM instructions failed symbolic analysis (first failure at pc %s: %s)' % (first_pc, detail)
+        return f
     f.vararg = bool(proto['va'])
     try:
         fn = build_function(r)
@@ -128,6 +176,12 @@ def decompile_function(res, gi, upvars, stack=()):
                         ch = Func(e[1]); ch.upvars = ups
                 return ('func', ch, [('var', u) for u in ups])
         ast = ast_map_exprs(ast, lambda e: walk_expr(e, conv))
+        nil_call = _find_nil_callee(ast)
+        if nil_call is not None:
+            raise Unsupported('unresolved nil function call in decompiled output: %r' % (nil_call,))
+        nil_deref = _find_nil_dereference(ast)
+        if nil_deref is not None:
+            raise Unsupported('unresolved nil receiver in decompiled output: %r' % (nil_deref,))
         f.body = ast
     except (Unsupported, RecursionError, KeyError, IndexError, ValueError, AssertionError, TypeError, AttributeError, RuntimeError) as ex:
         import traceback
@@ -156,6 +210,8 @@ def decompile_source(src, log=lambda *a: None):
     log('VM located: %d variants, entry variant %s, roles %s' % (len(vm.variant_ids), vm.entry_variant, {k: v for k, v in vm.roles.items() if k != 'loader'}))
     res = analyze(vm, log)
     main = decompile_function(res, 0, [])
+    if main.error:
+        raise ValueError('prototype 0: %s' % main.error)
     finalize(main)
     out = Printer().block(main.body, Ctx(main, 0))
     # no error comments in output — header only

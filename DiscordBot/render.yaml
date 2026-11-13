@@ -1,0 +1,13 @@
+services:
+  - type: worker
+    runtime: docker
+    name: deobfuscations-discord-bot
+    branch: fix/rbx-lol-rbxe-rbxo
+    dockerfilePath: ./DiscordBot/Dockerfile
+    dockerContext: .
+    numInstances: 1
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: NODE_ENV
+        value: production

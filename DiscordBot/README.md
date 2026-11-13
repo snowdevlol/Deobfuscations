@@ -1,0 +1,67 @@
+# بوت Discord لـDeobfuscations
+
+بوت مستقل يوجّه ملفات Lua إلى محركات المستودع الحالية، من دون دمجها ببعضها:
+
+- `.msc` — MoonSec V3. يرسل ناتج التفكيك النصي بصيغة `.txt`؛ محرك MoonSec الحالي لا ينتج مصدر Lua معاد البناء.
+- `.wrd` — WeAreDevs / Prometheus. يجلب Docker محرك WeAreDevs المثبت على commit `c07ee55e8c7a5c3b2498ff6ead6e8d85c40b6ff4`.
+- `.rbx` — rbx.lol.
+- `.lob` — Lua Obfuscator، وفق الصيغ التي يدعمها المصدر الموجود.
+
+تقبل الأوامر مرفقًا واحدًا أو رابط HTTPS مباشرًا لمحتوى نصي. الامتدادات المقبولة للمرفقات هي `.txt` و`.lua` و`.luau`. رابط Pastebin أو صفحة HTML العادية ليس رابط ملف خام؛ استخدم رابط Raw مباشرًا. الملفات تُكتب إلى مجلد مؤقت خاص بالطلب وتُحذف بعده. حد الحجم الافتراضي 4 MiB للمدخل و8 MiB للمخرج، ومهلة المعالجة 90 ثانية. ينفذ البوت عملية واحدة في الوقت نفسه، ويرفض روابط HTTP والمضيفات المحلية والعناوين الخاصة وإعادة التوجيه إليها.
+
+## إنشاء تطبيق Discord
+
+1. أنشئ تطبيقًا في Discord Developer Portal، أضف Bot، ثم انسخ Bot Token.
+2. من **Bot → Privileged Gateway Intents** فعّل **Message Content Intent**؛ البادئة المطلوبة هنا هي النقطة مثل `.msc` وليست أوامر slash.
+3. ادعُ البوت إلى خادمك بصلاحيات **View Channels**, **Send Messages**, **Read Message History**, و**Attach Files**، وبنطاق `bot`.
+4. انسخ `.env.example` إلى `.env`، وضع الرمز في `DISCORD_TOKEN`. لا ترفع `.env` إلى GitHub.
+
+## تشغيل محليًا
+
+تحتاج Node.js 22 أو أحدث، وPython 3، و.NET 9 SDK، واتصالًا بالإنترنت لجلب محرك WeAreDevs المثبت.
+
+```sh
+cd Deobfuscations/DiscordBot
+cp .env.example .env
+# اكتب DISCORD_TOKEN في .env
+npm ci
+cd ../Wearedevs && ./setup.sh
+cd ../DiscordBot
+npm test
+npm start
+```
+
+جرّب في Discord مثلًا: أرسل `.rbx` وأرفق ملفًا، أو أرسل `.lob https://example.org/script.lua` مع رابط HTTPS مباشر. ويمكن إضافة اسم المحرك بعد الأمر مثل `.msc MoonSec V3` عند إرفاق الملف.
+
+### تشغيل Docker محليًا من جذر المستودع
+
+```sh
+cp DiscordBot/.env.example DiscordBot/.env
+# ضع DISCORD_TOKEN داخل DiscordBot/.env
+docker build -f DiscordBot/Dockerfile -t deobfuscations-discord-bot .
+docker run --rm --env-file DiscordBot/.env deobfuscations-discord-bot
+```
+
+## النشر على Render
+
+هذا البوت يحتاج اتصال Discord Gateway دائمًا؛ استخدم **Background Worker** وليس Web Service. يتطلب Render Background Worker خطة مدفوعة، والخطة المجانية لا تشمل هذا النوع.
+
+1. في Render اختر **New → Blueprint** واربط المستودع والفرع `fix/rbx-lol-rbxe-rbxo`.
+2. في حقل **Blueprint Path** اختر `DiscordBot/render.yaml` بدل Blueprint الجذر الخاص بأداة MoonSec.
+3. راجع الخطة والتكلفة الظاهرة في Render قبل الموافقة؛ لا تختَر نشرًا مدفوعًا إن لم تكن موافقًا عليه.
+4. أضف `DISCORD_TOKEN` كمتغير سري في إعدادات الخدمة ثم انشرها. لا تضع الرمز داخل ملفات YAML أو Git.
+
+## النشر على Railway
+
+1. أنشئ مشروعًا وخدمة جديدة من مستودع GitHub، واختر الفرع `fix/rbx-lol-rbxe-rbxo`.
+2. اترك **Root Directory** على جذر المستودع، حتى يرى Docker جميع مجلدات المحركات.
+3. أضف متغير `RAILWAY_DOCKERFILE_PATH=DiscordBot/Dockerfile`، ثم أضف `DISCORD_TOKEN` ومتغيرات `.env.example` المطلوبة. اترك أمر التشغيل الافتراضي للصورة (`node src/index.js`).
+4. انشر الخدمة كعملية مستمرة واحدة، ولا تضف replicas متعددة ما لم تضف تنسيقًا مشتركًا للمهام.
+
+## الاختبارات
+
+```sh
+npm test
+```
+
+الاختبارات تفحص تحليل الأوامر والمدخلات، حظر عناوين URL الداخلية، اختيار المحركات، وسلوك المهلة وحدود مخرجات العمليات. لا تختبر صلاحية Discord Token أو استجابة فك كل عائلة؛ لذلك يلزم تشغيل البوت برمزك وتجربة عينة فعلية صالحة لكل محرك، خصوصًا MoonSec V3 وWeAreDevs وrbx.lol وLua Obfuscator.
