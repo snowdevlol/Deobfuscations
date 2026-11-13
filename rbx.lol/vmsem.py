@@ -99,22 +99,34 @@ def _assigned_names(stmts, acc):
         elif st[0] == 'do': _assigned_names(st[1], acc)
     return acc
 
+def _select_bank_group(groups):
+    """Prefer the widest empty-table declaration; on ties keep the earliest.
+
+    VM register banks are often declared together, while the opcode dispatch
+    table is a later single empty table. Choosing the last declaration mistakes
+    that dispatch table for the register bank.
+    """
+    if not groups: return None
+    return max(enumerate(groups), key=lambda item: (len(item[1]), -item[0]))[1]
+
 def vm_roles(prologue, loop_body, fetch):
     """Discover VM roles from the prologue AST: banks, field names, vararg table, top counter."""
     r = dict(banks=None, VA=None, VAn=None, top=None, pc=fetch['pc'], code_field=None, const_field=None,
              np_field=None, va_field=None, loader=None, pr=None)
     fields = {}                       # local name -> (base name, field string)
+    bank_groups = []
     for st in prologue:
         if st[0] != 'local' or not st[2]: continue
         names, exprs = st[1], st[2]
         if len(names) >= 1 and len(exprs) == len(names) and all(_is_empty_table(e) for e in exprs):
-            r['banks'] = list(names)
+            bank_groups.append(list(names))
         if len(names) == 2 and len(exprs) == 2 and _is_empty_table(exprs[0]) and exprs[1] == ('num', 0):
             r['VA'], r['VAn'] = names
         for n, e in zip(names, exprs):
             if e[0] == 'index' and e[1][0] == 'name' and e[2][0] == 'str': fields[n] = (e[1][1], e[2][1])
         if len(names) == 1 and exprs[0][0] == 'call' and exprs[0][1][0] == 'name':
             r['pr'] = names[0]; r['loader'] = exprs[0][1][1]
+    r['banks'] = _select_bank_group(bank_groups)
     code = fetch['code']
     if code in fields:
         base, r['code_field'] = fields[code]

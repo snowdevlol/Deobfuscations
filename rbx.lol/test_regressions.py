@@ -6,7 +6,7 @@ from decompile import _contains_goto, _find_nil_callee, _state_machine_body, dec
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp, LuaError, _unpack
-from vmsem import _looks_like_rbx_packed_bytecode, closure_info
+from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
 
 
 class PackedBytecodeDetectionTests(unittest.TestCase):
@@ -44,6 +44,21 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
         body = [('s', ('expr', nil_call))]
         self.assertEqual(_find_nil_callee(body), nil_call)
         self.assertIsNone(_find_nil_callee([('s', ('expr', ('call', ('g', 'print'), [])))]))
+
+    def test_vm_roles_keep_register_banks_when_dispatch_table_is_declared_later(self):
+        empty = ('table', [])
+        prologue = [
+            ('local', ['B0', 'B1', 'B2', 'B3'], [empty, empty, empty, empty]),
+            ('local', ['VA', 'VAn'], [empty, ('num', 0)]),
+            ('local', ['pr'], [('call', ('name', 'load'), [])]),
+            ('local', ['C', 'K'], [
+                ('index', ('name', 'pr'), ('str', 'C')),
+                ('index', ('name', 'pr'), ('str', 'K')),
+            ]),
+            ('local', ['dispatch'], [empty]),
+        ]
+        roles = vm_roles(prologue, [], {'code': 'C', 'pc': 'pc'})
+        self.assertEqual(roles['banks'], ['B0', 'B1', 'B2', 'B3'])
 
 
 class ClosureRecoveryTests(unittest.TestCase):
