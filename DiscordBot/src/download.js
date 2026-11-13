@@ -1,0 +1,199 @@
+'use strict';
+
+const dns = require('node:dns').promises;
+const https = require('node:https');
+const net = require('node:net');
+const path = require('node:path');
+
+const ALLOWED_EXTENSIONS = new Set(['.txt', '.lua', '.luau']);
+const MAX_REDIRECTS = 3;
+const REQUEST_TIMEOUT_MS = 30000;
+
+function ipv4IsPublic(address) {
+  const parts = address.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  const [a, b, c] = parts;
+  if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false;
+  if (a === 169 && b === 254) return false;
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && (b === 168 || (b === 0 && c === 0) || (b === 0 && c === 2) || (b === 88 && c === 99))) return false;
+  if (a === 198 && ((b === 18 || b === 19) || (b === 51 && c === 100))) return false;
+  if (a === 203 && b === 0 && c === 113) return false;
+  return true;
+}
+
+function expandIpv6(address) {
+  let input = address.toLowerCase().split('%')[0];
+  if (input.includes('.')) {
+    const lastColon = input.lastIndexOf(':');
+    const ipv4 = input.slice(lastColon + 1);
+    if (net.isIP(ipv4) !== 4) return null;
+    const [a, b, c, d] = ipv4.split('.').map(Number);
+    input = `${input.slice(0, lastColon)}:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = input.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':').filter(Boolean) : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':').filter(Boolean) : [];
+  const fill = halves.length === 2 ? 8 - left.length - right.length : 0;
+  if (fill < 0 || (halves.length === 1 && left.length !== 8)) return null;
+  const groups = [...left, ...Array(fill).fill('0'), ...right];
+  if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+  return groups.map((g) => parseInt(g, 16));
+}
+
+function isPublicIp(address) {
+  const family = net.isIP(address);
+  if (family === 4) return ipv4IsPublic(address);
+  if (family !== 6 || address.includes('%')) return false;
+  const groups = expandIpv6(address);
+  if (!groups) return false;
+  if (groups.slice(0, 5).every((g) => g === 0) && (groups[5] === 0xffff || groups[5] === 0)) {
+    const mapped = `${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`;
+    return ipv4IsPublic(mapped);
+  }
+  // Public unicast allocation is 2000::/3. Deny special-use ranges inside it too.
+  if (groups[0] < 0x2000 || groups[0] > 0x3fff) return false;
+  if (groups[0] === 0x2001 && groups[1] <= 0x01ff) return false;
+  if (groups[0] === 0x2001 && groups[1] === 0x0db8) return false; // documentation prefix
+  if (groups[0] === 0x2002) return false; // 6to4 transition prefix
+  return true;
+}
+
+function parseSafeUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { throw new Error('الرابط غير صالح.'); }
+  if (url.protocol !== 'https:') throw new Error('يُسمح بروابط HTTPS فقط.');
+  if (url.username || url.password) throw new Error('الرابط الذي يحتوي بيانات دخول غير مسموح.');
+  if (url.port && url.port !== '443') throw new Error('يُسمح بمنفذ HTTPS القياسي فقط.');
+  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (net.isIP(host) && !isPublicIp(host)) throw new Error('عنوان IP خاص أو محلي غير مسموح.');
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new Error('المضيف المحلي أو الداخلي غير مسموح.');
+  }
+  return url;
+}
+
+async function resolvePublicAddresses(url) {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(host)) {
+    if (!isPublicIp(host)) throw new Error('عنوان IP خاص أو محلي غير مسموح.');
+    return [{ address: host, family: net.isIP(host) }];
+  }
+  const records = await dns.lookup(host, { all: true, verbatim: true });
+  if (!records.length || records.some((record) => !isPublicIp(record.address))) {
+    throw new Error('الرابط يشير إلى عنوان غير عام أو محلي.');
+  }
+  return records;
+}
+
+function requestOnce(url, records, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    let req;
+    let totalTimer;
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(totalTimer);
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const lookup = (lookupHost, options, callback) => {
+      if (lookupHost.toLowerCase() !== hostname) return callback(new Error('DNS lookup mismatch'));
+      if (options?.all) return callback(null, records);
+      return callback(null, records[0].address, records[0].family);
+    };
+    req = https.request(url, {
+      method: 'GET',
+      agent: false,
+      lookup,
+      servername: net.isIP(hostname) ? undefined : hostname,
+      headers: { 'user-agent': 'DeobfuscationsDiscordBot/1.0', accept: 'text/plain, application/octet-stream, */*;q=0.1' },
+    }, (res) => {
+      const status = res.statusCode || 0;
+      if ([301, 302, 303, 307, 308].includes(status)) {
+        const location = res.headers.location;
+        res.resume();
+        if (!location) return finish(new Error('الرابط أعاد إعادة توجيه غير صالحة.'));
+        return finish(null, { redirect: location });
+      }
+      if (status < 200 || status >= 300) {
+        res.resume();
+        return finish(new Error(`تعذر تنزيل الرابط (HTTP ${status}).`));
+      }
+      const contentType = String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      if (contentType && !(contentType.startsWith('text/') && contentType !== 'text/html' || ['application/octet-stream', 'application/x-lua', 'application/lua'].includes(contentType))) {
+        res.resume();
+        return finish(new Error('الرابط لا يعيد ملفًا نصيًا مدعومًا. أرسل رابط Raw مباشرًا.'));
+      }
+      const declared = Number(res.headers['content-length'] || 0);
+      if (declared > maxBytes) {
+        res.resume();
+        return finish(new Error('حجم الملف يتجاوز الحد المسموح.'));
+      }
+      const chunks = [];
+      let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > maxBytes) {
+          req.destroy(new Error('حجم الملف يتجاوز الحد المسموح.'));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on('end', () => finish(null, { buffer: Buffer.concat(chunks), headers: res.headers }));
+      res.on('error', (error) => finish(error));
+    });
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error('انتهت مهلة تنزيل الملف.')));
+    totalTimer = setTimeout(() => req.destroy(new Error('انتهت مهلة تنزيل الملف.')), REQUEST_TIMEOUT_MS);
+    req.on('error', (error) => finish(error));
+    req.end();
+  });
+}
+
+function filenameFromHeadersOrUrl(url, headers) {
+  const disposition = String(headers['content-disposition'] || '');
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition);
+  let name;
+  try {
+    name = star ? decodeURIComponent(star[1].trim()) : plain ? plain[1].trim() : path.basename(decodeURIComponent(url.pathname));
+  } catch {
+    name = path.basename(url.pathname);
+  }
+  if (!name || name === '/' || name === '.') name = 'input.lua';
+  name = path.basename(name).replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'input.lua';
+  if (!path.extname(name)) name += '.lua';
+  return name;
+}
+
+function validateFilename(name) {
+  const safe = path.basename(String(name || 'input.lua')).replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'input.lua';
+  if (!ALLOWED_EXTENSIONS.has(path.extname(safe).toLowerCase())) {
+    throw new Error('الامتدادات المدعومة فقط: .txt و.lua و.luau.');
+  }
+  return safe;
+}
+
+async function downloadFromUrl(value, maxBytes) {
+  let url = parseSafeUrl(value);
+  for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
+    const addresses = await resolvePublicAddresses(url);
+    const result = await requestOnce(url, addresses, maxBytes);
+    if (result.redirect) {
+      if (redirectCount === MAX_REDIRECTS) throw new Error('الرابط تجاوز الحد المسموح لإعادة التوجيه.');
+      url = parseSafeUrl(new URL(result.redirect, url).href);
+      continue;
+    }
+    if (!result.buffer.length) throw new Error('الملف الذي نزّلته فارغ.');
+    if (result.buffer.includes(0)) throw new Error('الرابط لا يبدو ملف Lua نصيًا.');
+    const name = validateFilename(filenameFromHeadersOrUrl(url, result.headers));
+    return { buffer: result.buffer, name };
+  }
+  throw new Error('تعذر تنزيل الرابط.');
+}
+
+module.exports = { ALLOWED_EXTENSIONS, downloadFromUrl, isPublicIp, parseSafeUrl, validateFilename };

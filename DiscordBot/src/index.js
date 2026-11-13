@@ -1,0 +1,137 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { AttachmentBuilder, Client, GatewayIntentBits, Partials } = require('discord.js');
+const config = require('./config');
+const { HELP, parseCommand, resolveInputChoice } = require('./commands');
+const { downloadFromUrl, validateFilename } = require('./download');
+const { runTool } = require('./tools');
+
+const activeUsers = new Set();
+const lastStarted = new Map();
+let activeJobs = 0;
+
+function allowed(message) {
+  if (config.allowedUserIds.size && !config.allowedUserIds.has(message.author.id)) return false;
+  if (config.allowedGuildIds.size && (!message.guildId || !config.allowedGuildIds.has(message.guildId))) return false;
+  return true;
+}
+
+function safeOutputName(inputName, outputExtension) {
+  const base = path.basename(inputName, path.extname(inputName))
+    .replace(/[^\p{L}\p{N}._-]+/gu, '_')
+    .slice(0, 70) || 'script';
+  return `${base}.deobfuscated${outputExtension}`;
+}
+
+function userError(error) {
+  if (error.code === 'ETIMEDOUT') return 'انتهت مهلة فك التمويه. جرّب ملفًا أصغر أو أعد المحاولة لاحقًا.';
+  if (error.code === 'OUTPUT_LIMIT') return 'الناتج أكبر من حد الرفع. اختبر ملفًا أصغر.';
+  if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
+  const message = String(error.message || '').trim();
+  if (/^(أرفق|يُسمح|الرابط|الامتدادات|المضيف|عنوان|الملف|حجم|تعذر تنزيل|انتهت مهلة)/.test(message)) return message;
+  return 'تعذر معالجة الملف. تأكد أنه ملف Lua مدعوم لهذا المحرك ثم حاول مرة أخرى.';
+}
+
+async function obtainInput(choice, maxBytes) {
+  if (choice.kind === 'url') return downloadFromUrl(choice.url, maxBytes);
+  const attachment = choice.attachment;
+  const name = validateFilename(attachment.name);
+  if (Number(attachment.size) > maxBytes) throw new Error('حجم الملف يتجاوز الحد المسموح.');
+  const downloaded = await downloadFromUrl(attachment.url, maxBytes);
+  return { buffer: downloaded.buffer, name };
+}
+
+async function handleMessage(message) {
+  if (message.author.bot) return;
+  const parsed = parseCommand(message.content);
+  if (!parsed) return;
+  if (!allowed(message)) return;
+  if (parsed.kind === 'help') {
+    await message.reply({ content: HELP, allowedMentions: { parse: [] } });
+    return;
+  }
+  let choice;
+  try { choice = resolveInputChoice(message, parsed); }
+  catch (error) {
+    await message.reply({ content: error.message, allowedMentions: { parse: [] } });
+    return;
+  }
+  if (activeJobs >= 1 || activeUsers.has(message.author.id)) {
+    await message.reply({ content: 'يوجد طلب قيد المعالجة الآن. انتظر حتى ينتهي ثم أرسل طلبك.', allowedMentions: { parse: [] } });
+    return;
+  }
+  if (lastStarted.size > 1000) {
+    const cutoff = Date.now() - Math.max(config.userCooldownMs * 4, 60000);
+    for (const [userId, startedAt] of lastStarted) if (startedAt < cutoff) lastStarted.delete(userId);
+    while (lastStarted.size > 10000) lastStarted.delete(lastStarted.keys().next().value);
+  }
+  const last = lastStarted.get(message.author.id) || 0;
+  if (Date.now() - last < config.userCooldownMs) {
+    await message.reply({ content: 'انتظر قليلًا قبل إرسال طلب آخر.', allowedMentions: { parse: [] } });
+    return;
+  }
+  activeJobs += 1;
+  activeUsers.add(message.author.id);
+  lastStarted.set(message.author.id, Date.now());
+  let status;
+  let tempDir;
+  try {
+    status = await message.reply({ content: `⏳ استلمت الملف. جاري تشغيل ${parsed.tool.label}…`, allowedMentions: { parse: [] } });
+    const input = await obtainInput(choice, config.maxInputBytes);
+    if (!input.buffer.length || input.buffer.includes(0)) throw new Error('الملف فارغ أو لا يبدو نص Lua.');
+    tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
+    await fs.promises.chmod(tempDir, 0o700);
+    const inputPath = path.join(tempDir, `input${path.extname(input.name).toLowerCase()}`);
+    const outputName = safeOutputName(input.name, parsed.tool.outputExtension);
+    const outputPath = path.join(tempDir, outputName);
+    await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
+    await runTool(parsed.tool.key, inputPath, outputPath, {
+      tmpDir: tempDir,
+      timeoutMs: config.processTimeoutMs,
+      maxOutputBytes: config.maxOutputBytes,
+    });
+    await status.edit({
+      content: `✅ اكتمل ${parsed.tool.label}. النتيجة: ${parsed.tool.outputNote}.`,
+      files: [new AttachmentBuilder(outputPath, { name: outputName })],
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    const text = userError(error);
+    if (status) await status.edit({ content: `❌ ${text}`, allowedMentions: { parse: [] } }).catch(() => {});
+    else await message.reply({ content: `❌ ${text}`, allowedMentions: { parse: [] } }).catch(() => {});
+  } finally {
+    if (tempDir) await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    activeUsers.delete(message.author.id);
+    activeJobs = Math.max(0, activeJobs - 1);
+  }
+}
+
+async function start() {
+  if (!config.token) throw new Error('ضع DISCORD_TOKEN في DiscordBot/.env أو في متغيرات بيئة الاستضافة.');
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
+    partials: [Partials.Channel],
+  });
+  client.once('ready', (readyClient) => console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`));
+  client.on('messageCreate', (message) => { handleMessage(message).catch((error) => console.error('Message handler failed:', error.message)); });
+  client.on('error', (error) => console.error('Discord client error:', error.message));
+  await client.login(config.token);
+  const shutdown = () => {
+    client.destroy();
+    process.exit(0);
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+}
+
+if (require.main === module) {
+  start().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { handleMessage, safeOutputName, userError };
