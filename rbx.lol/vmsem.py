@@ -3,6 +3,17 @@ import sys
 from luai import *
 import stubs
 
+def _looks_like_rbx_packed_bytecode(src):
+    """Recognise the RBXE container + RBXO prototype-loader family.
+
+    This is a format hint only; decoding it requires a backend beyond the
+    variant-table VM format supported by this decompiler.
+    """
+    return ('RBXE\\001' in src and 'u16() ~= 2' in src
+            and '~= 82 or' in src and '~= 66 or' in src
+            and '~= 88 or' in src and '~= 79 then' in src
+            and 'return { S = S, fo = fo' in src)
+
 # ------------------------------------------------------------- symbolic containers
 class SymBank:
     def __init__(s, bank): s.bank = bank; s.wr = {}
@@ -96,7 +107,7 @@ def vm_roles(prologue, loop_body, fetch):
     for st in prologue:
         if st[0] != 'local' or not st[2]: continue
         names, exprs = st[1], st[2]
-        if len(names) >= 2 and len(exprs) == len(names) and all(_is_empty_table(e) for e in exprs):
+        if len(names) >= 1 and len(exprs) == len(names) and all(_is_empty_table(e) for e in exprs):
             r['banks'] = list(names)
         if len(names) == 2 and len(exprs) == 2 and _is_empty_table(exprs[0]) and exprs[1] == ('num', 0):
             r['VA'], r['VAn'] = names
@@ -167,7 +178,11 @@ class RBXVM:
                 f0 = v.rawget(0)
                 if f0.__class__ is LuaFunction and f0.proto.nparams == 2 and f0.proto.vararg and f0.proto.snap is not None:
                     self.variants = v; self.variants_name = n; break
-        if self.variants is None: raise ValueError('could not locate VM variant table')
+        if self.variants is None:
+            if _looks_like_rbx_packed_bytecode(self.src):
+                self._identify_packed(fr, names)
+                return
+            raise ValueError('could not locate VM variant table')
         self.variant_ids = sorted(k for k, _ in self.variants.items())
         # entry variant: a 2-param vararg function whose body is  return V[<number>](pi, U, ...)
         self.entry_variant = None
@@ -200,6 +215,35 @@ class RBXVM:
             if v is self.it.G: self.fr[i] = self.symenv
         self._steppers = {}; self._pc = {}
         self.nprotos = None
+    def _identify_packed(self, fr, names):
+        """Adapt the RBXE/RBXO single-interpreter layout to the common VM API."""
+        candidates = {}
+        for n, slots in names.items():
+            f = fr[slots[-1]]
+            if f.__class__ is not LuaFunction: continue
+            try:
+                body = f.proto.ast[2]
+                gi_, fetch, loop = find_vm_loop(body)
+                roles = vm_roles(body[:gi_], loop, fetch)
+            except (ValueError, IndexError, TypeError):
+                continue
+            candidates[id(f)] = (f, roles)
+        if len(candidates) != 1:
+            raise ValueError('RBXE/RBXO loader found, but expected one supported single-bank VM interpreter (found %d)' % len(candidates))
+        vmfn, self.roles = next(iter(candidates.values()))
+        self.variants = LuaTable(); self.variants.rawset(0, vmfn)
+        self.variants_name = '<packed-RBXO>'; self.variant_ids = [0]
+        self.entry_variant = 0; self.roles_variant = 0
+        self._roles_cache = {0: self.roles}
+        L = self.roles['loader']
+        self.loader = None
+        if self._slot(L) is not None: self.loader = fr[self._slot(L)]
+        elif self.it.G.rawget(L) is not None: self.loader = self.it.G.rawget(L)
+        if self.loader is None: raise ValueError('RBXO prototype loader %r not found' % L)
+        self.symenv = SymLazy('global')
+        for i, v in enumerate(fr):
+            if v is self.it.G: fr[i] = self.symenv
+        self._steppers = {}; self._pc = {}; self.nprotos = None
     def roles_for(self, vid):
         if vid not in self._roles_cache:
             f = self.variants.rawget(vid)

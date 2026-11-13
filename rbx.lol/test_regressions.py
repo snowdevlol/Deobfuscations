@@ -4,9 +4,25 @@ import unittest
 from cfg import Block
 from decompile import _contains_goto, _state_machine_body
 from flow import Var
-from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare
+from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp
-from vmsem import closure_info
+from vmsem import _looks_like_rbx_packed_bytecode, closure_info
+
+
+class PackedBytecodeDetectionTests(unittest.TestCase):
+    def test_detects_rbx_lol_rbxo_container(self):
+        source = r'''local blob = "RBXE\001"
+        if u16() ~= 2 then error() end
+        if u8() ~= 82 or u8() ~= 66 or u8() ~= 88 or u8() ~= 79 then error() end
+        return { S = S, fo = fo, disp = disp }'''
+        self.assertTrue(_looks_like_rbx_packed_bytecode(source))
+
+    def test_does_not_classify_regular_vm_source(self):
+        self.assertFalse(_looks_like_rbx_packed_bytecode('local V = {}'))
+
+    def test_keeps_short_but_useful_print(self):
+        body = [('s', ('expr', ('call', ('g', 'print'), [('k', '77')])))]
+        self.assertEqual(pass_strip_prelude(body), body)
 
 
 class ClosureRecoveryTests(unittest.TestCase):
