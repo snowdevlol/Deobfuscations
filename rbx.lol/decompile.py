@@ -83,6 +83,12 @@ def decompile_function(res, gi, upvars, stack=()):
     if gi not in res:
         f.error = 'prototype %s was not reachable / could not be analysed' % gi; return f
     r = res[gi]; proto = r['proto']
+    if not any(r.get('sem', [])):
+        errors = r.get('errors', {})
+        first_pc = min(errors) if errors else 'unknown'
+        detail = errors.get(first_pc, 'no successful symbolic instruction results')
+        f.error = 'all VM instructions failed symbolic analysis (first failure at pc %s: %s)' % (first_pc, detail)
+        return f
     f.vararg = bool(proto['va'])
     try:
         fn = build_function(r)
@@ -156,6 +162,8 @@ def decompile_source(src, log=lambda *a: None):
     log('VM located: %d variants, entry variant %s, roles %s' % (len(vm.variant_ids), vm.entry_variant, {k: v for k, v in vm.roles.items() if k != 'loader'}))
     res = analyze(vm, log)
     main = decompile_function(res, 0, [])
+    if main.error:
+        raise ValueError('prototype 0: %s' % main.error)
     finalize(main)
     out = Printer().block(main.body, Ctx(main, 0))
     # no error comments in output — header only

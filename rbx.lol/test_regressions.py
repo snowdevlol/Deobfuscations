@@ -2,7 +2,7 @@
 import unittest
 
 from cfg import Block
-from decompile import _contains_goto, _state_machine_body
+from decompile import _contains_goto, _state_machine_body, decompile_function
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp
@@ -23,6 +23,17 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
     def test_keeps_short_but_useful_print(self):
         body = [('s', ('expr', ('call', ('g', 'print'), [('k', '77')])))]
         self.assertEqual(pass_strip_prelude(body), body)
+
+    def test_all_failed_instructions_report_first_symbolic_error(self):
+        result = {0: {
+            'proto': {'np': 0, 'va': False},
+            'sem': [None, None],
+            'errors': {0: "AttributeError: 'NoneType' object has no attribute 'length'"},
+        }}
+        fn = decompile_function(result, 0, [])
+        self.assertIn('all VM instructions failed symbolic analysis', fn.error)
+        self.assertIn('first failure at pc 0', fn.error)
+        self.assertEqual(fn.body, [])
 
 
 class ClosureRecoveryTests(unittest.TestCase):
