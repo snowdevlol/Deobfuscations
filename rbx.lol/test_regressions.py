@@ -5,7 +5,7 @@ from cfg import Block
 from decompile import _contains_goto, _state_machine_body, decompile_function
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
-from luai import Interp
+from luai import Interp, LuaError, _unpack
 from vmsem import _looks_like_rbx_packed_bytecode, closure_info
 
 
@@ -34,6 +34,10 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
         self.assertIn('all VM instructions failed symbolic analysis', fn.error)
         self.assertIn('first failure at pc 0', fn.error)
         self.assertEqual(fn.body, [])
+
+    def test_unpack_nil_is_a_lua_runtime_error(self):
+        with self.assertRaisesRegex(LuaError, 'table expected, got nil'):
+            _unpack(None)
 
 
 class ClosureRecoveryTests(unittest.TestCase):

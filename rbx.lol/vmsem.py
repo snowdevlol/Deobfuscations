@@ -619,6 +619,10 @@ def analyze(vm, log=lambda *a: None):
             except ERRS as e:
                 sems.append(None); sems2.append(None)
                 errs[pc] = '%s: %s' % (type(e).__name__, str(e)[:160]); continue
+            if not lv:
+                sems.append(None); sems2.append(None)
+                errs[pc] = 'no feasible symbolic path (all candidate paths raised a Lua runtime error)'
+                continue
             sems.append(lv); sems2.append(lv2)
             for cpi, c, ups in find_closures(lv):
                 if cpi is None or c is None: continue

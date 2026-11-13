@@ -763,6 +763,8 @@ STRING_LIB = mk({'byte': _s_byte, 'char': _s_char, 'sub': _s_sub, 'gsub': _s_gsu
                  'rep': lambda s, n, sep='': [tostr(sep).join([tostr(s)] * max(int(n), 0))], 'reverse': lambda s: [tostr(s)[::-1]]})
 
 def _unpack(t, i=1, j=None):
+    if not isinstance(t, LuaTable):
+        raise LuaError("bad argument #1 to 'unpack' (table expected, got %s)" % typename(t))
     if j is None: j = t.length()
     i = int(i); j = int(j)
     if j - i >= 8000000: raise LuaError('too many results to unpack')
