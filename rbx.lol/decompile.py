@@ -44,6 +44,28 @@ def _find_nil_callee(body):
     return found[0] if found else None
 
 
+def _find_nil_dereference(body):
+    """Return the first property/index or method access whose receiver is nil."""
+    found = []
+
+    def inspect(e):
+        if e[0] == 'idx' and e[1] == ('k', None):
+            found.append(e)
+        elif e[0] == 'mcall' and e[1] == ('k', None):
+            found.append(e)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
 def _state_machine_body(blocks):
     """Faithfully emit a CFG as a Lua-compatible dispatcher when structuring fails.
 
@@ -157,6 +179,9 @@ def decompile_function(res, gi, upvars, stack=()):
         nil_call = _find_nil_callee(ast)
         if nil_call is not None:
             raise Unsupported('unresolved nil function call in decompiled output: %r' % (nil_call,))
+        nil_deref = _find_nil_dereference(ast)
+        if nil_deref is not None:
+            raise Unsupported('unresolved nil receiver in decompiled output: %r' % (nil_deref,))
         f.body = ast
     except (Unsupported, RecursionError, KeyError, IndexError, ValueError, AssertionError, TypeError, AttributeError, RuntimeError) as ex:
         import traceback

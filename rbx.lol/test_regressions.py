@@ -2,7 +2,7 @@
 import unittest
 
 from cfg import Block
-from decompile import _contains_goto, _find_nil_callee, _state_machine_body, decompile_function
+from decompile import _contains_goto, _find_nil_callee, _find_nil_dereference, _state_machine_body, decompile_function
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp, LuaError, _unpack
@@ -44,6 +44,12 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
         body = [('s', ('expr', nil_call))]
         self.assertEqual(_find_nil_callee(body), nil_call)
         self.assertIsNone(_find_nil_callee([('s', ('expr', ('call', ('g', 'print'), [])))]))
+
+    def test_detects_nil_property_and_method_receivers(self):
+        nil_property = ('idx', ('k', None), ('k', 'Name'))
+        nil_method = ('mcall', ('k', None), 'Destroy', [])
+        self.assertEqual(_find_nil_dereference([('s', ('expr', nil_property))]), nil_property)
+        self.assertEqual(_find_nil_dereference([('s', ('expr', nil_method))]), nil_method)
 
     def test_vm_roles_keep_register_banks_when_dispatch_table_is_declared_later(self):
         empty = ('table', [])
