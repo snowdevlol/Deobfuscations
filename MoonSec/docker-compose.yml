@@ -1,0 +1,13 @@
+services:
+  moonsec:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "10000:10000"
+    environment:
+      PORT: "10000"
+      MOONSEC_API_KEY: ${MOONSEC_API_KEY:?Set MOONSEC_API_KEY in .env}
+      ASPNETCORE_ENVIRONMENT: Production
+    init: true
+    restart: unless-stopped
