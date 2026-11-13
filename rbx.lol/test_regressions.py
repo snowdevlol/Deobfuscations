@@ -2,7 +2,7 @@
 import unittest
 
 from cfg import Block
-from decompile import _contains_goto, _state_machine_body, decompile_function
+from decompile import _contains_goto, _find_nil_callee, _state_machine_body, decompile_function
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp, LuaError, _unpack
@@ -38,6 +38,12 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
     def test_unpack_nil_is_a_lua_runtime_error(self):
         with self.assertRaisesRegex(LuaError, 'table expected, got nil'):
             _unpack(None)
+
+    def test_detects_nil_function_call_in_lifted_output(self):
+        nil_call = ('call', ('k', None), [('k', 166)])
+        body = [('s', ('expr', nil_call))]
+        self.assertEqual(_find_nil_callee(body), nil_call)
+        self.assertIsNone(_find_nil_callee([('s', ('expr', ('call', ('g', 'print'), [])))]))
 
 
 class ClosureRecoveryTests(unittest.TestCase):

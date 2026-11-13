@@ -24,6 +24,26 @@ def _contains_goto(body):
     return False
 
 
+def _find_nil_callee(body):
+    """Return the first call whose target became a literal nil during lifting."""
+    found = []
+
+    def inspect(e):
+        if e[0] == 'call' and e[1] == ('k', None):
+            found.append(e)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
 def _state_machine_body(blocks):
     """Faithfully emit a CFG as a Lua-compatible dispatcher when structuring fails.
 
@@ -134,6 +154,9 @@ def decompile_function(res, gi, upvars, stack=()):
                         ch = Func(e[1]); ch.upvars = ups
                 return ('func', ch, [('var', u) for u in ups])
         ast = ast_map_exprs(ast, lambda e: walk_expr(e, conv))
+        nil_call = _find_nil_callee(ast)
+        if nil_call is not None:
+            raise Unsupported('unresolved nil function call in decompiled output: %r' % (nil_call,))
         f.body = ast
     except (Unsupported, RecursionError, KeyError, IndexError, ValueError, AssertionError, TypeError, AttributeError, RuntimeError) as ex:
         import traceback
