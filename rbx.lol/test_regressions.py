@@ -1,0 +1,102 @@
+"""Regression tests for closure recovery and unstructured CFG preservation."""
+import unittest
+
+from cfg import Block
+from decompile import _contains_goto, _state_machine_body
+from flow import Var
+from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare
+from luai import Interp
+from vmsem import closure_info
+
+
+class ClosureRecoveryTests(unittest.TestCase):
+    def analyze_closure(self, source):
+        interp = Interp()
+        frame, proto = interp.run_top(source)
+        fn = frame[proto.names['f'][-1]]
+        return closure_info(fn)
+
+    def test_classic_constructor_pattern(self):
+        got = self.analyze_closure('''
+            local V = {}
+            local c = 3
+            local proto = 7
+            local up = {[0] = "captured", [1] = 11}
+            local f = function(...) return V[c](proto, up, ...) end
+        ''')
+        self.assertEqual(got, (7, 3, ['captured', 11]))
+
+    def test_parentheses_local_aliases_and_do_block(self):
+        got = self.analyze_closure('''
+            local V = {}
+            local c = 3
+            local proto = 7
+            local up = {[0] = "captured"}
+            local f = function(...)
+                local cc = c
+                local pp = proto
+                local uu = up
+                do return (V[(cc)])((pp), (uu), ...) end
+            end
+        ''')
+        self.assertEqual(got, (7, 3, ['captured']))
+
+    def test_local_alias_of_constructor(self):
+        got = self.analyze_closure('''
+            local V = {}
+            local c = 5
+            local proto = 12
+            local up = {[0] = "y"}
+            local f = function(...)
+                local ctor = V[c]
+                return ctor(proto, up, ...)
+            end
+        ''')
+        self.assertEqual(got, (12, 5, ['y']))
+
+    def test_return_inside_condition(self):
+        got = self.analyze_closure('''
+            local V = {}
+            local c = 4
+            local proto = 9
+            local up = {[0] = "x"}
+            local f = function(...)
+                if true then return V[c](proto, up, ...) end
+                return nil
+            end
+        ''')
+        self.assertEqual(got, (9, 4, ['x']))
+
+
+class DispatcherTests(unittest.TestCase):
+    def test_irreducible_control_flow_preserves_edges_and_cross_block_values(self):
+        value = Var(('r', 0, 0))
+        b0, b1, b2, b3 = (Block(i, [i]) for i in range(4))
+        b0.stmts = [('asg', [('var', value)], ('k', 5))]
+        b0.term = ('goto', 1)
+        b1.term = ('cond', ('cmp', '==', ('var', value), ('k', 5)), 2, 3)
+        b2.stmts = [('expr', ('call', ('g', 'print'), [('k', 'ok')]))]
+        b2.term = ('ret', [])
+        b3.stmts = [('expr', ('call', ('g', 'print'), [('k', 'bad')]))]
+        b3.term = ('ret', [])
+
+        body = _state_machine_body({0: b0, 1: b1, 2: b2, 3: b3})
+        self.assertFalse(_contains_goto(body))
+        fn = Func(0)
+        fn.body = body
+        pass_declare(fn)
+        globals_ = set()
+        collect_globals(fn, globals_)
+        Namer(globals_).name_func(fn, set())
+        output = Printer().block(fn.body, Ctx(fn, 0))
+
+        self.assertLess(output.index('local num'), output.index('while true do'))
+        self.assertIn('num = 5', output)
+        self.assertIn('if num == 5 then', output)
+        self.assertIn('print("ok")', output)
+        self.assertIn('print("bad")', output)
+        self.assertIn('else\n        break', output)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
