@@ -166,7 +166,7 @@ def pass_strip_prelude(body):
             s = args[0][1].lower()
             # common anti-tamper / debugger messages
             junk_markers = ('tamper', 'debug', 'hook', 'detect', 'protect', 'rbx.lol', 'vm', 'invalid', 'corrupt')
-            return any(m in s for m in junk_markers) or len(s) < 3
+            return any(m in s for m in junk_markers)
         return False
     while i < len(body):
         n = body[i]
