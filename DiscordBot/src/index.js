@@ -29,6 +29,7 @@ function safeOutputName(inputName, outputExtension) {
 function userError(error) {
   if (error.code === 'ETIMEDOUT') return 'انتهت مهلة فك التمويه. جرّب ملفًا أصغر أو أعد المحاولة لاحقًا.';
   if (error.code === 'OUTPUT_LIMIT') return 'الناتج أكبر من حد الرفع. اختبر ملفًا أصغر.';
+  if (error.code === 'MOONSEC_DECOMPILE_FAILED') return 'تم فك MoonSec لكن تعذر إعادة بناء هذا الملف إلى مصدر Lua مقروء.';
   if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
   const message = String(error.message || '').trim();
   if (/^(أرفق|يُسمح|الرابط|الامتدادات|المضيف|عنوان|الملف|حجم|تعذر تنزيل|انتهت مهلة)/.test(message)) return message;

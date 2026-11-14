@@ -16,4 +16,5 @@ test('does not expose engine stack traces or temporary paths to Discord users', 
 test('uses safe messages for timeouts and output size limits', () => {
   assert.match(userError(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), /انتهت مهلة/);
   assert.match(userError(Object.assign(new Error('too large'), { code: 'OUTPUT_LIMIT' })), /حد الرفع/);
+  assert.match(userError(Object.assign(new Error('raw parser details'), { code: 'MOONSEC_DECOMPILE_FAILED' })), /مصدر Lua مقروء/);
 });

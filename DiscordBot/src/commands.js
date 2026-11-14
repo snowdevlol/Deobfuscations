@@ -1,7 +1,7 @@
 'use strict';
 
 const TOOLS = Object.freeze({
-  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.txt', outputNote: 'تفكيك نصي (disassembly)' },
+  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
   '.lob': { key: 'luaobfuscator', label: 'Lua Obfuscator', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
@@ -15,7 +15,7 @@ const HELP = [
   '`.rbx` — rbx.lol',
   '`.lob` — Lua Obfuscator',
   'مثال: `.msc MoonSec V3` مع إرفاق الملف، أو `.rbx https://example.org/script.lua`.',
-  'تُعالج الملفات كما هي ولا ينفذ البوت السكربتات الناتجة. ناتج MoonSec الحالي ملف تفكيك نصي `.txt`.',
+  'يحوّل أمر `.msc` بايت كود MoonSec إلى مصدر Lua مقروء. لا ينفذ البوت السكربتات الناتجة.',
 ].join('\n');
 
 const LABELS = {

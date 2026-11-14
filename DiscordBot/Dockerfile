@@ -25,13 +25,14 @@ ENV NODE_ENV=production \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
+       python3 openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 COPY DiscordBot/package.json DiscordBot/package-lock.json ./
 RUN npm ci --omit=dev
 COPY --chown=node:node DiscordBot/src ./src
+COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node LuaObfuscator/ /app/tools/LuaObfuscator/
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --from=wearedevs-engine --chown=node:node /engine/ /app/tools/Wearedevs/engine/

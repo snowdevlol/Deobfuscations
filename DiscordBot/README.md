@@ -2,7 +2,7 @@
 
 بوت مستقل يوجّه ملفات Lua إلى محركات المستودع الحالية، من دون دمجها ببعضها:
 
-- `.msc` — MoonSec V3. يرسل ناتج التفكيك النصي بصيغة `.txt`؛ محرك MoonSec الحالي لا ينتج مصدر Lua معاد البناء.
+- `.msc` — MoonSec V3. يفك المحرك إلى Lua 5.1 bytecode ثم يعيد بناء مصدر Lua مقروء باستخدام unluac.
 - `.wrd` — WeAreDevs / Prometheus. يجلب Docker محرك WeAreDevs المثبت على commit `c07ee55e8c7a5c3b2498ff6ead6e8d85c40b6ff4`.
 - `.rbx` — rbx.lol.
 - `.lob` — Lua Obfuscator، وفق الصيغ التي يدعمها المصدر الموجود.
@@ -18,7 +18,7 @@
 
 ## تشغيل محليًا
 
-تحتاج Node.js 22 أو أحدث، وPython 3، و.NET 9 SDK، واتصالًا بالإنترنت لجلب محرك WeAreDevs المثبت.
+تحتاج Node.js 22 أو أحدث، وPython 3، وJava 17 أو أحدث، و.NET 9 SDK، واتصالًا بالإنترنت لجلب محرك WeAreDevs المثبت. أداة unluac المرفقة وترخيصها محفوظان في `vendor/`.
 
 ```sh
 cd Deobfuscations/DiscordBot
@@ -64,4 +64,4 @@ docker run --rm --env-file DiscordBot/.env deobfuscations-discord-bot
 npm test
 ```
 
-الاختبارات تفحص تحليل الأوامر والمدخلات، حظر عناوين URL الداخلية، اختيار المحركات، وسلوك المهلة وحدود مخرجات العمليات. لا تختبر صلاحية Discord Token أو استجابة فك كل عائلة؛ لذلك يلزم تشغيل البوت برمزك وتجربة عينة فعلية صالحة لكل محرك، خصوصًا MoonSec V3 وWeAreDevs وrbx.lol وLua Obfuscator.
+الاختبارات تفحص تحليل الأوامر والمدخلات، حظر عناوين URL الداخلية، اختيار المحركات، وتحويل MoonSec من bytecode إلى مصدر Lua، إضافة إلى سلوك المهلة وحدود مخرجات العمليات. لا تختبر صلاحية Discord Token أو استجابة فك كل عائلة؛ لذلك يلزم تشغيل البوت برمزك وتجربة عينة فعلية صالحة لكل محرك، خصوصًا MoonSec V3 وWeAreDevs وrbx.lol وLua Obfuscator.

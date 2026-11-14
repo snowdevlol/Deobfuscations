@@ -13,6 +13,7 @@ function paths() {
     toolsRoot: TOOLS_ROOT,
     moonsecExecutable: process.env.MOONSEC_EXECUTABLE || path.join(TOOLS_ROOT, 'moonsec', 'MoonsecDeobfuscator'),
     moonsecProject: path.join(TOOLS_ROOT, 'MoonSec', 'MoonsecDeobfuscator.csproj'),
+    unluacJar: process.env.UNLUAC_JAR || path.join(__dirname, '..', 'vendor', 'unluac-2025-10-20.jar'),
     luaObfuscatorDir: process.env.LUAOBFUSCATOR_DIR || path.join(TOOLS_ROOT, 'LuaObfuscator'),
     rbxLolDir: process.env.RBX_LOL_DIR || path.join(TOOLS_ROOT, 'rbx.lol'),
     wearedevsEngineDir: process.env.WEAREDEVS_ENGINE_DIR || path.join(TOOLS_ROOT, 'Wearedevs', 'engine'),
@@ -23,12 +24,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
   switch (toolKey) {
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
-        return { command: locations.moonsecExecutable, args: ['-dis', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
+        return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
       }
       if (!fs.existsSync(locations.moonsecProject)) throw new Error('MoonSec CLI is missing. Build it with .NET 9 or use the Docker image.');
       return {
         command: process.env.DOTNET_BIN || 'dotnet',
-        args: ['run', '--project', locations.moonsecProject, '-c', 'Release', '--no-launch-profile', '--', '-dis', '-i', inputPath, '-o', outputPath],
+        args: ['run', '--project', locations.moonsecProject, '-c', 'Release', '--no-launch-profile', '--', '-dev', '-i', inputPath, '-o', outputPath],
         cwd: locations.repoRoot,
       };
     case 'wearedevs':
@@ -68,14 +69,67 @@ function childEnvironment(tmpDir, invocation) {
   return environment;
 }
 
-async function runTool(toolKey, inputPath, outputPath, options = {}) {
-  const invocation = buildInvocation(toolKey, inputPath, outputPath, options.paths || paths());
-  const result = await (options.runProcess || runProcess)(invocation.command, invocation.args, {
+function processOptions(tmpDir, invocation, options) {
+  return {
     cwd: invocation.cwd,
-    env: childEnvironment(options.tmpDir || path.dirname(inputPath), invocation),
+    env: childEnvironment(tmpDir, invocation),
     timeoutMs: options.timeoutMs || 90000,
     maxOutputBytes: options.maxOutputBytes || 1024 * 1024,
-  });
+  };
+}
+
+async function runMoonsec(inputPath, outputPath, options, locations) {
+  const tmpDir = options.tmpDir || path.dirname(inputPath);
+  const bytecodePath = path.join(tmpDir, `moonsec-${path.basename(outputPath)}.luac`);
+  const run = options.runProcess || runProcess;
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  const startedAt = Date.now();
+
+  try {
+    const invocation = buildInvocation('moonsec', inputPath, bytecodePath, locations);
+    const firstStage = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
+    let bytecodeStat;
+    try { bytecodeStat = await fs.promises.stat(bytecodePath); } catch {
+      const detail = String(firstStage.stderr || firstStage.stdout || '').trim().slice(0, 800);
+      throw new Error(detail || 'محرك MoonSec لم ينشئ ملف bytecode.');
+    }
+    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw new Error('محرك MoonSec لم ينشئ ملف bytecode صالحًا.');
+    if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+    if (!fs.existsSync(locations.unluacJar)) throw new Error('ملف decompiler الخاص بـMoonSec غير موجود.');
+
+    const decompiler = {
+      command: process.env.JAVA_BIN || 'java',
+      args: ['-jar', locations.unluacJar, bytecodePath],
+      cwd: tmpDir,
+    };
+    let secondStage;
+    try {
+      const remainingMs = Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt));
+      secondStage = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, { ...options, timeoutMs: remainingMs }));
+    } catch (error) {
+      if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+      throw Object.assign(new Error('تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء لهذا الملف.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
+    }
+    const source = String(secondStage.stdout || '');
+    if (!source.trim()) {
+      const detail = String(secondStage.stderr || '').trim().slice(0, 800);
+      throw Object.assign(new Error(detail || 'تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
+    }
+    await fs.promises.writeFile(outputPath, source, { encoding: 'utf8', mode: 0o600 });
+    const outputStat = await fs.promises.stat(outputPath);
+    if (outputStat.size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+    return { ...firstStage, stdout: source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: outputStat.size };
+  } finally {
+    await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
+  }
+}
+
+async function runTool(toolKey, inputPath, outputPath, options = {}) {
+  const locations = options.paths || paths();
+  if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
+
+  const invocation = buildInvocation(toolKey, inputPath, outputPath, locations);
+  const result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, options));
   let stat;
   try { stat = await fs.promises.stat(outputPath); } catch {
     const detail = String(result.stderr || result.stdout || '').trim().slice(0, 800);

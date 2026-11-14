@@ -23,7 +23,8 @@ test('parses a direct HTTPS URL and help aliases', () => {
   assert.equal(parseCommand('.rbx https://example.org/script.lua').remainder, 'https://example.org/script.lua');
   assert.equal(parseCommand('.help').kind, 'help');
   assert.equal(parseCommand('.مساعدة').kind, 'help');
-  assert.match(HELP, /\.msc/);
+  assert.equal(parseCommand('.msc').tool.outputExtension, '.lua');
+  assert.match(HELP, /مصدر Lua مقروء/);
 });
 
 test('ignores non-commands and rejects missing or multiple input sources', () => {
