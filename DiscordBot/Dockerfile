@@ -24,7 +24,8 @@ ENV NODE_ENV=production \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 ca-certificates \
+    && apt-get install -y --no-install-recommends \
+       python3 ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
