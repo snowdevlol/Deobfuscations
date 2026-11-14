@@ -1,6 +1,7 @@
 'use strict';
 
 const TOOLS = Object.freeze({
+  '.rename': { key: 'rename', label: 'Lua/Luau Renamer', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة مع تحقق' },
   '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.txt', outputNote: 'تفكيك نصي (disassembly)' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
@@ -10,6 +11,7 @@ const TOOLS = Object.freeze({
 const HELP = [
   '**بوت Deobfuscations — أوامر فك تمويه Lua**',
   'أرفق ملفًا واحدًا (`.txt` أو `.lua` أو `.luau`) أو أرسل رابط HTTPS مباشرًا لمحتوى نصي.',
+  '`.rename` — إعادة تسمية وتحليل Lua/Luau',
   '`.msc` — MoonSec V3',
   '`.wrd` — WeAreDevs',
   '`.rbx` — rbx.lol',
@@ -28,11 +30,11 @@ const LABELS = {
 function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
-  const match = /^(\.msc|\.wrd|\.rbx|\.lob)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.rename|\.msc|\.wrd|\.rbx|\.lob)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
-  remainder = remainder.replace(LABELS[command], '').trim();
+  if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
   return { kind: 'tool', command, tool: TOOLS[command], remainder };
 }
 

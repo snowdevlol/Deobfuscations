@@ -31,6 +31,7 @@ def main():
     ap.add_argument('input')
     ap.add_argument('-o', '--output')
     ap.add_argument('-v', '--verbose', action='store_true')
+    ap.add_argument('--no-rename', action='store_true', help='skip the conservative Lua/Luau semantic rename pass')
     a = ap.parse_args()
     out_path = a.output or os.path.splitext(a.input)[0] + '_deobfuscated.lua'
     with open(a.input, 'rb') as fh:
@@ -42,6 +43,19 @@ def main():
     except Exception as e:
         print('Error: this does not look like a supported rbx.lol VM script (%s: %s)' % (type(e).__name__, e), file=sys.stderr)
         sys.exit(1)
+    if not a.no_rename:
+        try:
+            renamer_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Renamer')
+            sys.path.insert(0, renamer_root)
+            from renamer.variable_renamer import rename_source
+            renamed = rename_source(body)
+            if renamed.validated:
+                body = renamed.source
+                log('Applied conservative semantic rename pass (%d edits)' % len(renamed.renames))
+            else:
+                log('Semantic rename pass rolled back; keeping decompiler output')
+        except Exception as e:
+            log('Semantic rename pass unavailable: %s' % e)
     with open(out_path, 'w', encoding='utf-8') as fh:
         fh.write(HEADER + body)
     print('Wrote %s' % out_path)

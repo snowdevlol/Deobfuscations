@@ -4,8 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { HELP, parseCommand, resolveInputChoice } = require('../src/commands');
 
-test('parses all four engine commands and optional labels', () => {
+test('parses all engine commands and optional labels', () => {
   const cases = [
+    ['.rename', 'rename'],
     ['.msc MoonSec V3', 'moonsec'],
     ['.wrd WeAreDevs', 'wearedevs'],
     ['.rbx Rbx.lol', 'rbxlol'],

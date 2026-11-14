@@ -16,11 +16,18 @@ function paths() {
     luaObfuscatorDir: process.env.LUAOBFUSCATOR_DIR || path.join(TOOLS_ROOT, 'LuaObfuscator'),
     rbxLolDir: process.env.RBX_LOL_DIR || path.join(TOOLS_ROOT, 'rbx.lol'),
     wearedevsEngineDir: process.env.WEAREDEVS_ENGINE_DIR || path.join(TOOLS_ROOT, 'Wearedevs', 'engine'),
+    renamerScript: path.join(TOOLS_ROOT, 'Renamer', 'Renamer.py'),
   };
 }
 
 function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
   switch (toolKey) {
+    case 'rename':
+      return {
+        command: process.env.PYTHON_BIN || 'python3',
+        args: [locations.renamerScript, '.rename', inputPath, '-o', outputPath],
+        cwd: path.dirname(locations.renamerScript),
+      };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
         return { command: locations.moonsecExecutable, args: ['-dis', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };

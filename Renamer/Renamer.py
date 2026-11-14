@@ -27,6 +27,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv and argv[0].lower() == ".rename":
+        argv = argv[1:]
     args = build_parser().parse_args(argv)
     source_path = args.input.expanduser()
     if not source_path.exists():
@@ -56,6 +60,11 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     except Exception as exc:
         print(f"error: analysis failed safely: {exc}", file=sys.stderr)
+        return 3
+    if not result.validated:
+        for error in result.validation_errors or result.warnings or ["unknown validation failure"]:
+            print(f"error: validation failed: {error}", file=sys.stderr)
+        print("No output was written; the original source was preserved.", file=sys.stderr)
         return 3
     output_path = args.output.expanduser() if args.output else source_path.with_name(source_path.stem + "_renamed" + source_path.suffix)
     try:

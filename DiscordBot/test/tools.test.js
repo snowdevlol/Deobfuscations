@@ -10,7 +10,7 @@ const { buildInvocation } = require('../src/tools');
 const input = '/tmp/deobfs user/input; touch no.lua';
 const output = '/tmp/deobfs user/output.lua';
 
-test('builds an invocation for each of the four engines without shell mode', (t) => {
+test('builds an invocation for each engine without shell mode', (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-tools-test-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
@@ -18,9 +18,10 @@ test('builds an invocation for each of the four engines without shell mode', (t)
   const locations = {
     repoRoot: '/repo', toolsRoot: '/tools', moonsecExecutable,
     moonsecProject: '/repo/MoonSec/MoonsecDeobfuscator.csproj', luaObfuscatorDir: '/repo/LuaObfuscator',
-    rbxLolDir: '/repo/rbx.lol', wearedevsEngineDir: '/repo/Wearedevs/engine',
+    rbxLolDir: '/repo/rbx.lol', wearedevsEngineDir: '/repo/Wearedevs/engine', renamerScript: '/repo/Renamer/Renamer.py',
   };
   const cases = [
+    ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
     ['moonsec', moonsecExecutable, ['-dis', '-i', input, '-o', output]],
     ['wearedevs', process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), input, output]],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output]],
