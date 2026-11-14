@@ -156,6 +156,63 @@ class NestedPrototypeValidationTests(unittest.TestCase):
         self.assertEqual(_find_nested_error(main), 'failed to recover iterator state')
 
 
+class SemanticNamingTests(unittest.TestCase):
+    def test_infers_parameter_and_local_names_from_property_usage(self):
+        player = Var(('r', 0, 0)); player.param = 0
+        option = Var(('r', 0, 1))
+        fn = Func(0)
+        fn.params = [player]
+        fn.body = [
+            ('local', [option], [('g', 'unknownValue')]),
+            ('return', [
+                ('idx', ('var', option), ('k', 'Value')),
+                ('idx', ('var', player), ('k', 'UserId')),
+            ]),
+        ]
+
+        Namer(set()).name_func(fn, set())
+        output = Printer().block(fn.body, Ctx(fn, 0))
+        self.assertEqual(player.name, 'player')
+        self.assertEqual(option.name, 'option')
+        self.assertIn('local option = unknownValue', output)
+        self.assertIn('return option.Value, player.UserId', output)
+
+    def test_uses_readable_fallbacks_when_no_semantic_clue_exists(self):
+        argument = Var(('r', 0, 0)); argument.param = 0
+        argument2 = Var(('r', 0, 2)); argument2.param = 1
+        local = Var(('r', 0, 1))
+        local2 = Var(('r', 0, 3))
+        fn = Func(0)
+        fn.params = [argument, argument2]
+        fn.body = [('local', [local, local2], None), ('return', [('var', argument), ('var', argument2), ('var', local), ('var', local2)])]
+
+        Namer(set()).name_func(fn, set())
+        self.assertEqual(argument.name, 'argument')
+        self.assertEqual(argument2.name, 'argument2')
+        self.assertEqual(local.name, 'variable')
+        self.assertEqual(local2.name, 'variable2')
+
+    def test_uses_nested_closure_property_clues_for_captured_parameters(self):
+        player = Var(('r', 0, 0)); player.param = 0
+        callback = Var(('r', 0, 1))
+        child = Func(1)
+        child.upvars = [player]
+        child.body = [('return', [('idx', ('var', player), ('k', 'UserId'))])]
+        fn = Func(0)
+        fn.params = [player]
+        fn.body = [
+            ('local', [callback], [('func', child, [('var', player)])]),
+            ('return', [('var', callback)]),
+        ]
+
+        Namer(set()).name_func(fn, set())
+        self.assertEqual(player.name, 'player')
+        self.assertEqual(callback.name, 'callback')
+        output = Printer().func(fn, Ctx(fn, 0))
+        self.assertIn('function(player)', output)
+        self.assertIn('return player.UserId', output)
+
+
 class DispatcherTests(unittest.TestCase):
     def test_irreducible_control_flow_preserves_edges_and_cross_block_values(self):
         value = Var(('r', 0, 0))

@@ -6,7 +6,7 @@ const TOOLS = Object.freeze({
   '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'إعادة بناء محلية تجريبية ثم تنسيق والتحقق النحوي' },
   '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'فك bytecode وتنظيف وتنسيق محلي؛ لا يستخدم AI' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
-  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'مصدر متحقق؛ يُرفض عند اكتشاف بعض عيوب تدفق البيانات' },
+  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'تسمية محلية دلالية مع تحقق المصدر؛ تُرفض بعض عيوب تدفق البيانات' },
   '.lob': { key: 'luaobfuscator', label: 'Lua Obfuscator', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
 });
 
@@ -18,7 +18,7 @@ const HELP = [
   '`.reconstruct` — إعادة بناء محلية تجريبية لصياغة Lua 5.1؛ ملفات Luau الأخرى تمر بمحاولة إعادة تسمية محلية آمنة ثم تنسيق وتحقق دون تحويلات Lua-only.',
   '`.msc` — MoonSec V3؛ يفك bytecode ويعالج الناتج محليًا فقط، ولا يرسل المصدر إلى Gemini أو BetterDecompiler.',
   '`.wrd` — WeAreDevs',
-  '`.rbx` — rbx.lol؛ بعض المخرجات التي تبدو صالحة نحويًا لكنها تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
+  '`.rbx` — rbx.lol؛ يحاول تسمية المتغيرات والوسائط محليًا من استعمال خصائص Roblox، مع أسماء احتياطية أوضح. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
   '`.lob` — Lua Obfuscator',
   'مثال: `.msc MoonSec V3` مع إرفاق الملف، أو `.rbx https://example.org/script.lua`.',
   'تمر مخرجات فك التمويه بمحاولة إعادة تسمية محافظة وتنسيق Luau والتحقق النحوي قبل إرسالها. إذا تعذر إثبات صلاحية الناتج، يرفضه البوت بدل إرسال ملف غير صالح. لا ينفذ البوت السكربتات الناتجة.',
