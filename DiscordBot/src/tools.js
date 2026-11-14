@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const luaparse = require('luaparse');
 const { runProcess } = require('./process-runner');
 const { simplifyLua } = require('./lua-simplifier');
 const { formatLua, improveLuaReadability } = require('./lua-readable');
@@ -17,10 +18,89 @@ function paths() {
     moonsecExecutable: process.env.MOONSEC_EXECUTABLE || path.join(TOOLS_ROOT, 'moonsec', 'MoonsecDeobfuscator'),
     moonsecProject: path.join(TOOLS_ROOT, 'MoonSec', 'MoonsecDeobfuscator.csproj'),
     unluacJar: process.env.UNLUAC_JAR || path.join(__dirname, '..', 'vendor', 'unluac-2025-10-20.jar'),
+    luaDecompilerExecutable: process.env.LUA_DECOMPILER_EXECUTABLE || '/usr/local/bin/lua-decompiler',
+    darkluaExecutable: process.env.DARKLUA_EXECUTABLE || '/usr/local/bin/darklua',
     luaObfuscatorDir: process.env.LUAOBFUSCATOR_DIR || path.join(TOOLS_ROOT, 'LuaObfuscator'),
     rbxLolDir: process.env.RBX_LOL_DIR || path.join(TOOLS_ROOT, 'rbx.lol'),
     wearedevsEngineDir: process.env.WEAREDEVS_ENGINE_DIR || path.join(TOOLS_ROOT, 'Wearedevs', 'engine'),
   };
+}
+
+function remainingTime(options, startedAt) {
+  return Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt));
+}
+
+function warnOptionalTool(options, hook, message, error) {
+  const detail = String(error?.message || error || 'unknown error').replace(/[\r\n]+/g, ' ').slice(0, 200);
+  const warning = `[MoonSec] ${message} ${detail}`;
+  if (typeof options[hook] === 'function') options[hook](warning);
+  else console.warn(warning);
+}
+
+async function tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes) {
+  const executable = options.luaDecompilerExecutable ?? locations.luaDecompilerExecutable ?? process.env.LUA_DECOMPILER_EXECUTABLE ?? '/usr/local/bin/lua-decompiler';
+  if (!executable || !fs.existsSync(executable)) return null;
+  const tmpDir = options.tmpDir || path.dirname(bytecodePath);
+  let workDir;
+  try {
+    workDir = await fs.promises.mkdtemp(path.join(tmpDir, 'moonsec-jte-'));
+    const outputPath = path.join(workDir, 'decompiled.lua');
+    const invocation = {
+      command: executable,
+      args: [bytecodePath, outputPath, '--decompile', '--deobfuscate'],
+      cwd: tmpDir,
+    };
+    const result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(tmpDir, invocation, {
+      ...options,
+      timeoutMs: remainingTime(options, startedAt),
+      maxOutputBytes,
+    }));
+    const stat = await fs.promises.stat(outputPath);
+    if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('jte output is empty or exceeds the output limit.');
+    const source = await fs.promises.readFile(outputPath, 'utf8');
+    luaparse.parse(source, { luaVersion: '5.1' });
+    return { source, result };
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+    warnOptionalTool(options, 'onJteWarning', 'jte decompiler failed; falling back to unluac.', error);
+    return null;
+  } finally {
+    if (workDir) await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function tryDarkLua(source, options, locations, tmpDir, startedAt, maxOutputBytes) {
+  const executable = options.darkluaExecutable ?? locations.darkluaExecutable ?? process.env.DARKLUA_EXECUTABLE ?? '/usr/local/bin/darklua';
+  if (!executable || !fs.existsSync(executable)) return source;
+  const configPath = options.darkluaConfig || path.join(__dirname, '..', 'config', 'moonsec-darklua.json');
+  if (!fs.existsSync(configPath)) return source;
+  let workDir;
+  try {
+    workDir = await fs.promises.mkdtemp(path.join(tmpDir, 'moonsec-darklua-'));
+    const inputPath = path.join(workDir, 'input.lua');
+    const outputPath = path.join(workDir, 'output.lua');
+    await fs.promises.writeFile(inputPath, source, { encoding: 'utf8', mode: 0o600 });
+    const invocation = {
+      command: executable,
+      args: ['process', inputPath, outputPath, '--config', configPath],
+      cwd: tmpDir,
+    };
+    await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(tmpDir, invocation, {
+      ...options,
+      timeoutMs: remainingTime(options, startedAt),
+      maxOutputBytes,
+    }));
+    const stat = await fs.promises.stat(outputPath);
+    if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('darklua output is empty or exceeds the output limit.');
+    const cleanedSource = await fs.promises.readFile(outputPath, 'utf8');
+    luaparse.parse(cleanedSource, { luaVersion: '5.1' });
+    return cleanedSource;
+  } catch (error) {
+    warnOptionalTool(options, 'onDarkLuaWarning', 'darklua cleanup failed; keeping the previous Lua source.', error);
+    return source;
+  } finally {
+    if (workDir) await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
@@ -98,28 +178,37 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     }
     if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw new Error('محرك MoonSec لم ينشئ ملف bytecode صالحًا.');
     if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-    if (!fs.existsSync(locations.unluacJar)) throw new Error('ملف decompiler الخاص بـMoonSec غير موجود.');
-
-    const decompiler = {
-      command: process.env.JAVA_BIN || 'java',
-      args: ['-jar', locations.unluacJar, bytecodePath],
-      cwd: tmpDir,
-    };
     let secondStage;
-    try {
-      const remainingMs = Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt));
-      secondStage = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, { ...options, timeoutMs: remainingMs }));
-    } catch (error) {
-      if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
-      throw Object.assign(new Error('تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء لهذا الملف.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
+    let decompiledSource = '';
+    const jteResult = await tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes);
+    if (jteResult) {
+      secondStage = jteResult.result;
+      decompiledSource = jteResult.source;
+    } else {
+      if (!fs.existsSync(locations.unluacJar)) throw new Error('ملف decompiler الخاص بـMoonSec غير موجود.');
+      const decompiler = {
+        command: process.env.JAVA_BIN || 'java',
+        args: ['-jar', locations.unluacJar, bytecodePath],
+        cwd: tmpDir,
+      };
+      try {
+        secondStage = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, {
+          ...options,
+          timeoutMs: remainingTime(options, startedAt),
+        }));
+      } catch (error) {
+        if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+        throw Object.assign(new Error('تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء لهذا الملف.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
+      }
+      decompiledSource = String(secondStage.stdout || '');
     }
-    const decompiledSource = String(secondStage.stdout || '');
     if (!decompiledSource.trim()) {
       const detail = String(secondStage.stderr || '').trim().slice(0, 800);
       throw Object.assign(new Error(detail || 'تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
     }
     const { source: simplifiedSource } = simplifyLua(decompiledSource);
-    const localSource = formatLua(improveLuaReadability(simplifiedSource));
+    const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
+    const localSource = formatLua(improveLuaReadability(darkLuaSource));
     const remainingMs = Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt));
     const renamed = await renameWithBetterDecompiler(localSource, {
       ...options,

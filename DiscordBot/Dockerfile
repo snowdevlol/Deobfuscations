@@ -15,10 +15,32 @@ RUN apk add --no-cache git ca-certificates \
     && git -C /engine checkout --detach "$WEAREDEVS_COMMIT" \
     && rm -rf /engine/.git
 
+# Offline MoonSec AST cleanup and bytecode decompilation tools (pinned, checksum-verified releases).
+FROM debian:bookworm-slim AS deobfuscation-tools
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl tar unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /out/licenses /tmp/darklua /tmp/jte
+RUN set -eux; \
+    curl -fsSL https://github.com/seaofvoices/darklua/releases/download/v0.19.0/darklua-linux-x86_64.zip -o /tmp/darklua.zip; \
+    echo '353b7a7772cec97994fd991fb3c143b39654ff154bd6dabfd7abf9fbe9ab7ea8  /tmp/darklua.zip' | sha256sum -c -; \
+    unzip -q /tmp/darklua.zip -d /tmp/darklua; \
+    cp /tmp/darklua/darklua /out/darklua; \
+    curl -fsSL https://raw.githubusercontent.com/seaofvoices/darklua/v0.19.0/LICENSE.txt -o /out/licenses/DarkLua-LICENSE.txt; \
+    curl -fsSL https://github.com/jte/lua-decompiler/releases/download/v0.6.0/lua-decompiler-v0.6.0-linux-x64.tar.gz -o /tmp/jte.tar.gz; \
+    echo '493f854e38f972e8431ce83c1e12371dfa8477be0bde20f78285e8d76c22d82c  /tmp/jte.tar.gz' | sha256sum -c -; \
+    tar -xzf /tmp/jte.tar.gz -C /tmp/jte; \
+    cp /tmp/jte/lua-decompiler-v0.6.0-linux-x64/lua-decompiler /out/lua-decompiler; \
+    cp /tmp/jte/lua-decompiler-v0.6.0-linux-x64/LICENSE-APACHE /out/licenses/LuaDecompiler-LICENSE-APACHE; \
+    cp /tmp/jte/lua-decompiler-v0.6.0-linux-x64/LICENSE-MIT /out/licenses/LuaDecompiler-LICENSE-MIT; \
+    chmod 755 /out/darklua /out/lua-decompiler
+
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
     MOONSEC_EXECUTABLE=/app/tools/moonsec/MoonsecDeobfuscator \
+    LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
+    DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
     WEAREDEVS_ENGINE_DIR=/app/tools/Wearedevs/engine \
     LUAOBFUSCATOR_DIR=/app/tools/LuaObfuscator \
     RBX_LOL_DIR=/app/tools/rbx.lol
@@ -29,9 +51,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY DiscordBot/package.json DiscordBot/package-lock.json ./
+COPY --chown=node:node DiscordBot/package.json DiscordBot/package-lock.json ./
 RUN npm ci --omit=dev
+COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/darklua
+COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local/bin/lua-decompiler
+COPY --from=deobfuscation-tools --chown=node:node /out/licenses/ /app/licenses/
 COPY --chown=node:node DiscordBot/src ./src
+COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node LuaObfuscator/ /app/tools/LuaObfuscator/
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
