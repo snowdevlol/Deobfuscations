@@ -2,7 +2,7 @@
 
 بوت مستقل يوجّه ملفات Lua إلى محركات المستودع الحالية، من دون دمجها ببعضها:
 
-- `.msc` — MoonSec V3. يفك المحرك إلى Lua 5.1 bytecode ثم يعيد بناء المصدر باستخدام unluac. بعدها يطبق Register Cleanup/Assignment Merging محافظين، وتبسيط التعبيرات والثوابت والشروط المعروفة، وإزالة بعض التكرارات والكود الميت، ثم Semantic Renaming على AST يربط التصريحات والمراجع بحسب lexical scopes والـclosures. يعيد تسمية السجلات المحلية المؤقتة فقط؛ ولا يغيّر globals أو parameters أو أسماء حقول الجداول. يستخدم أسماء دلالية عند وجود دليل من مصدر القيمة أو استخدامها، واسمًا محايدًا مثل `Variable1` عند غياب الدليل، مع تجنب التصادمات. لا يمكن استرجاع الأسماء الأصلية المحذوفة أو إعادة بناء تدفق تحكم عام من كل bytecode. التحليل النحوي مبني على `luaparse` بوضع Lua 5.1، ولا يعني دعمًا كاملًا لامتدادات Luau مثل الأنواع أو `continue` أو الإسناد المركب. لا يضيف هذا المسار metadata جديدة إلى `.wrd` أو `.rbx` أو `.lob`.
+- `.msc` — MoonSec V3. يفك المحرك إلى Lua 5.1 bytecode ثم يعيد بناء المصدر باستخدام unluac. بعدها يطبق Register Cleanup/Assignment Merging محافظين، وتبسيط التعبيرات والثوابت والشروط المعروفة، وإزالة بعض التكرارات والكود الميت، ثم Semantic Renaming على AST يربط التصريحات والمراجع بحسب lexical scopes والـclosures. يعيد تسمية السجلات المحلية المؤقتة فقط؛ ولا يغيّر globals أو parameters أو أسماء حقول الجداول. يستخدم أسماء دلالية عند وجود دليل من مصدر القيمة أو استخدامها، واسمًا محايدًا مثل `Variable1` عند غياب الدليل، مع تجنب التصادمات. يمكن بعد ذلك استدعاء BetterDecompiler اختياريًا عبر HTTP لتحسين إعادة التسمية فقط؛ وإذا لم يُضبط عنوان الخدمة أو تعذّر الاتصال بها، تُستخدم النتيجة المحلية الحالية. لا يمكن استرجاع الأسماء الأصلية المحذوفة أو إعادة بناء تدفق تحكم عام من كل bytecode. التحليل النحوي المحلي مبني على `luaparse` بوضع Lua 5.1، ولا يعني دعمًا كاملًا لامتدادات Luau مثل الأنواع أو `continue` أو الإسناد المركب. لا يضيف هذا المسار metadata جديدة إلى `.wrd` أو `.rbx` أو `.lob`.
 - `.wrd` — WeAreDevs / Prometheus. يجلب Docker محرك WeAreDevs المثبت على commit `c07ee55e8c7a5c3b2498ff6ead6e8d85c40b6ff4`.
 - `.rbx` — rbx.lol.
 - `.lob` — Lua Obfuscator، وفق الصيغ التي يدعمها المصدر الموجود.
@@ -15,6 +15,12 @@
 2. من **Bot → Privileged Gateway Intents** فعّل **Message Content Intent**؛ البادئة المطلوبة هنا هي النقطة مثل `.msc` وليست أوامر slash.
 3. ادعُ البوت إلى خادمك بصلاحيات **View Channels**, **Send Messages**, **Read Message History**, و**Attach Files**، وبنطاق `bot`.
 4. انسخ `.env.example` إلى `.env`، وضع الرمز في `DISCORD_TOKEN`. لا ترفع `.env` إلى GitHub.
+
+### BetterDecompiler الاختياري لـMoonSec
+
+عميل البوت مكتوب بـJavaScript، ويرسل مصدر MoonSec إلى `POST /v1/clean` بوضع `rename` فقط، مع تعطيل التعليقات والرأس وذاكرة التخزين المؤقت. خدمة BetterDecompiler نفسها ليست مستضافة تلقائيًا ولا تدخل ضمن صورة البوت؛ شغّلها كخدمة مستقلة يمكن للبوت الوصول إليها، ثم عيّن `BETTERDECOMPILER_URL` إلى عنوانها الأساسي. يمكن ضبط `BETTERDECOMPILER_TOKEN` إذا كانت الخدمة محمية. عند عدم ضبط العنوان أو فشل الطلب أو رفض المصدر الناتج نحويًا، يكمل البوت باستخدام renamer المحلي دون تعطيل `.msc`.
+
+في Railway أضف `BETTERDECOMPILER_URL` و`BETTERDECOMPILER_TOKEN` ضمن Variables لخدمة البوت، واستخدم عنوان الخدمة الداخلي إذا كانت خدمة BetterDecompiler ضمن المشروع نفسه. إذا كان BetterDecompiler مضبوطًا على مزوّد AI، فقد يُرسل المصدر إلى ذلك المزوّد؛ للمعالجة المحلية فقط استخدم وضع offline أو مزوّدًا محليًا عند إعداد خدمة BetterDecompiler.
 
 ## تشغيل محليًا
 
@@ -55,7 +61,7 @@ docker run --rm --env-file DiscordBot/.env deobfuscations-discord-bot
 
 1. أنشئ مشروعًا وخدمة جديدة من مستودع GitHub، واختر الفرع `fix/rbx-lol-rbxe-rbxo`.
 2. اترك **Root Directory** على جذر المستودع، حتى يرى Docker جميع مجلدات المحركات.
-3. أضف متغير `RAILWAY_DOCKERFILE_PATH=DiscordBot/Dockerfile`، ثم أضف `DISCORD_TOKEN` ومتغيرات `.env.example` المطلوبة. اترك أمر التشغيل الافتراضي للصورة (`node src/index.js`).
+3. أضف متغير `RAILWAY_DOCKERFILE_PATH=DiscordBot/Dockerfile`، ثم أضف `DISCORD_TOKEN` ومتغيرات `.env.example` المطلوبة. أضف `BETTERDECOMPILER_URL` و`BETTERDECOMPILER_TOKEN` فقط إذا شغّلت خدمة BetterDecompiler مستقلة. اترك أمر التشغيل الافتراضي للصورة (`node src/index.js`).
 4. انشر الخدمة كعملية مستمرة واحدة، ولا تضف replicas متعددة ما لم تضف تنسيقًا مشتركًا للمهام.
 
 ## الاختبارات
