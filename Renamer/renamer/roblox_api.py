@@ -15,7 +15,12 @@ INSTANCE_PROPERTIES = {
     "Humanoid": "RobloxInstance", "Parent": "RobloxInstance", "PrimaryPart": "RobloxInstance",
     "Name": "String", "ClassName": "String", "UserId": "Number", "Health": "Number",
     "Position": "Vector3", "CFrame": "CFrame", "Enabled": "Boolean", "Visible": "Boolean",
-    "Value": "Unknown", "Changed": "Function",
+    "Value": "Unknown", "Changed": "Function", "MaxHealth": "Number", "WalkSpeed": "Number",
+    "JumpPower": "Number", "DisplayName": "String", "Team": "RobloxInstance",
+    "Size": "Vector3", "Velocity": "Vector3", "AssemblyLinearVelocity": "Vector3",
+    "Orientation": "Vector3", "Anchored": "Boolean", "CanCollide": "Boolean",
+    "Transparency": "Number", "Text": "String", "TextColor3": "Color3",
+    "BackgroundColor3": "Color3", "PlayerScripts": "RobloxInstance", "MoveDirection": "Vector3",
 }
 SERVICE_METHODS = {
     "GetService": "Function", "FindService": "Function", "WaitForChild": "Function",

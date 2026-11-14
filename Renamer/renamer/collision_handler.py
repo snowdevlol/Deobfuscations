@@ -9,9 +9,13 @@ def _is_obfuscated(name: str) -> bool:
         return bool(left and right and left.isdigit() and right.isdigit())
     if name.startswith("var_"):
         return name[4:].isdigit()
-    if name.startswith("v"):
-        return name[1:].isdigit()
+    if name.startswith("v") and name[1:].isdigit():
+        return True
     return False
+
+
+def _is_generic_local(name: str) -> bool:
+    return name in {"x", "y", "z", "tmp", "temp", "v"}
 
 
 def _global_value_names(analysis: Analysis) -> set[str]:
@@ -43,8 +47,12 @@ def choose_renames(analysis: Analysis, preserve_names: bool = False,
     symbols = sorted(analysis.symbols, key=lambda item: item.token.start)
     targets: list[Symbol] = []
     for symbol in symbols:
-        eligible = rename_all or (rename_registers and _is_obfuscated(symbol.original_name))
-        if eligible and not symbol.protected_by_type:
+        obfuscated = _is_obfuscated(symbol.original_name)
+        eligible = (obfuscated and (rename_registers or rename_all)) or (
+            rename_all and symbol.kind == "local" and _is_generic_local(symbol.original_name)
+            and symbol.semantic_confidence == "high"
+        )
+        if eligible and symbol.suggested_name and not symbol.protected_by_type:
             targets.append(symbol)
     target_ids = {id(s) for s in targets}
     reserved = _global_value_names(analysis)
@@ -53,7 +61,9 @@ def choose_renames(analysis: Analysis, preserve_names: bool = False,
             reserved.add(symbol.original_name)
     result: dict[int, str] = {}
     for symbol in targets:
-        base = symbol.suggested_name or "UnknownVariable"
+        base = symbol.suggested_name
+        if base == symbol.original_name:
+            continue
         candidate = base
         suffix = 2
         while candidate in reserved:

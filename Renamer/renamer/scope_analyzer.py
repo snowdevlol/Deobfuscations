@@ -5,6 +5,8 @@ from .model import Analysis, Scope, Symbol, Token
 from .parser import StructuralParser
 
 MEMBER_PREVIOUS = {".", ":", "?."}
+ASSIGNMENT_OPERATORS = {"=", "+=", "-=", "*=", "/=", "..=", "%=", "^="}
+VALUE_OPERATORS = {"+", "-", "*", "/", "%", "^", "..", "//", "==", "~=", "<", ">", "<=", ">=", "and", "or", "not", "#", "+=", "-=", "*=", "/=", "..=", "%=", "^="}
 
 
 def _deepest_scope(scope: Scope, offset: int) -> Scope:
@@ -63,10 +65,43 @@ def _typeof_argument_offsets(tokens: list[Token]) -> set[int]:
     return offsets
 
 
+def _assignment_use(tokens: list[Token], idx: int) -> tuple[bool, bool]:
+    """Return (is_write, also_read) for a token in a simple assignment LHS."""
+    if idx + 1 < len(tokens) and tokens[idx + 1].value in ASSIGNMENT_OPERATORS:
+        operator = tokens[idx + 1].value
+        return True, operator != "="
+    j = idx + 1
+    while j < len(tokens):
+        token = tokens[j]
+        if token.value == "=":
+            return True, False
+        if token.value == "," or token.kind == "IDENT":
+            j += 1
+            continue
+        # Member/index access means the identifier is the value being mutated,
+        # not the binding on the left-hand side.
+        if token.value in {".", ":", "?.", "[", "]", "(", ")", "+", "-", "*", "/", "==", "~=", "<", ">", "then", "do", ";"}:
+            return False, False
+        if j > idx + 1 and token.line > tokens[j - 1].line:
+            return False, False
+        return False, False
+    return False, False
+
+
+def _crosses_function_boundary(root: Scope, symbol: Symbol, offset: int) -> bool:
+    current: Scope | None = _deepest_scope(root, offset)
+    crossed = False
+    while current is not None and current is not symbol.scope:
+        if current.label == "function":
+            crossed = True
+        current = current.parent
+    return crossed
+
+
 def analyze(source: str) -> Analysis:
     tokens = tokenize(source)
     parser = StructuralParser(tokens, len(source))
-    root, symbols, type_offsets, warnings = parser.parse()
+    root, symbols, type_offsets, warnings, type_aliases = parser.parse()
     sig = [t for t in tokens if t.kind not in {"COMMENT", "TEMPLATE_TEXT"}]
     type_offsets = _cast_type_offsets(sig, type_offsets)
     typeof_offsets = _typeof_argument_offsets(sig) & type_offsets
@@ -75,6 +110,15 @@ def analyze(source: str) -> Analysis:
     for symbol in symbols:
         by_name.setdefault((id(symbol.scope), symbol.original_name), []).append(symbol)
     refs: dict[int, Symbol] = {}
+    return_offsets = {
+        token.start
+        for function in symbols
+        for expression in function.return_expressions
+        for token in expression
+    }
+    for symbol in symbols:
+        if symbol.has_initializer:
+            symbol.write_count = 1
 
     def resolve(name: str, offset: int) -> Symbol | None:
         current: Scope | None = _deepest_scope(root, offset)
@@ -112,7 +156,25 @@ def analyze(source: str) -> Analysis:
         if resolved is not None:
             resolved.references.append(token)
             refs[token.start] = resolved
+            is_write, also_read = _assignment_use(sig, idx)
+            if is_write:
+                resolved.write_count += 1
+                if idx + 2 < len(sig) and sig[idx + 1].value in {"+=", "-="} and sig[idx + 2].value == "1":
+                    resolved.update_by_one = True
+            if not is_write or also_read:
+                resolved.read_count += 1
+            if token.start in return_offsets:
+                resolved.returned = True
+            if _crosses_function_boundary(root, resolved, token.start):
+                resolved.captured = True
+                if is_write:
+                    resolved.mutated_in_closure = True
+            if idx + 2 < len(sig) and sig[idx + 1].value in MEMBER_PREVIOUS and sig[idx + 2].kind == "IDENT":
+                resolved.usage_properties.add(sig[idx + 2].value)
+            for adjacent in (idx - 1, idx + 1):
+                if 0 <= adjacent < len(sig) and sig[adjacent].value in VALUE_OPERATORS:
+                    resolved.operator_uses.add(sig[adjacent].value)
         if token.value == "{":
             brace_stack.append(idx)
 
-    return Analysis(source, tokens, root, symbols, warnings, [], type_offsets, refs)
+    return Analysis(source, tokens, root, symbols, warnings, [], type_offsets, refs, type_aliases)

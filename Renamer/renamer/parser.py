@@ -10,6 +10,24 @@ BLOCK_STARTS = {"local", "function", "if", "for", "while", "repeat", "do", "retu
 BLOCK_STOPS = {"end", "else", "elseif", "until"}
 
 
+def _split_top_level(tokens: list[Token], delimiter: str = ",") -> list[list[Token]]:
+    parts: list[list[Token]] = []
+    stack: list[str] = []
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    start = 0
+    for index, token in enumerate(tokens):
+        if token.value == delimiter and not stack:
+            parts.append(tokens[start:index])
+            start = index + 1
+        elif token.value in pairs:
+            stack.append(pairs[token.value])
+        elif stack and token.value == stack[-1]:
+            stack.pop()
+    if start < len(tokens) or not parts:
+        parts.append(tokens[start:])
+    return parts
+
+
 class StructuralParser:
     def __init__(self, tokens: list[Token], source_length: int):
         self.tokens = [t for t in tokens if t.kind not in {"COMMENT", "TEMPLATE_TEXT"}]
@@ -17,6 +35,10 @@ class StructuralParser:
         self.length = source_length
         self.symbols: list[Symbol] = []
         self.type_offsets: set[int] = set()
+        self.type_aliases: dict[str, tuple[list[str], list[str]]] = {}
+        self.function_stack: list[Symbol | None] = []
+        self.function_ranges: list[tuple[int, int]] = []
+        self.function_summaries: dict[int, Symbol] = {}
         self.warnings: list[str] = []
         self.root = Scope(0, source_length, None, label="chunk")
 
@@ -45,8 +67,9 @@ class StructuralParser:
         self.symbols.append(symbol)
         return symbol
 
-    def _balanced_skip_type(self, stops: set[str], start_line: int | None = None) -> None:
+    def _balanced_skip_type(self, stops: set[str], start_line: int | None = None) -> list[Token]:
         """Skip a type expression; all its identifiers are deliberately protected."""
+        begin = self.i
         stack: list[str] = []
         pairs = {"<": ">", "(": ")", "{": "}", "[": "]"}
         while self.cur():
@@ -65,23 +88,27 @@ class StructuralParser:
             elif stack and v == stack[-1]:
                 stack.pop()
             self.i += 1
+        return self.tokens[begin:self.i]
 
-    def _consume_params(self, scope: Scope) -> int:
+    def _consume_params(self, scope: Scope) -> tuple[int, list[Symbol]]:
         """Consume a parenthesized parameter list and return the first body token offset."""
         if self.val() != "(":
             self.warnings.append(f"expected '(' before function parameters near line {self.cur().line if self.cur() else '?'}")
-            return self.cur().start if self.cur() else self.length
+            return (self.cur().start if self.cur() else self.length), []
         self.take()
-        params: list[Token] = []
+        params: list[tuple[Token, str]] = []
         while self.cur() and self.val() != ")":
             t = self.cur()
             if t.kind == "IDENT":
-                params.append(self.take())
+                name = self.take()
+                declared_type = ""
                 if self.val() == "?":
                     self.take()
                 if self.val() == ":":
                     self.take()
-                    self._balanced_skip_type({",", ")"})
+                    type_tokens = self._balanced_skip_type({",", ")"})
+                    declared_type = " ".join(token.value for token in type_tokens).strip()
+                params.append((name, declared_type))
             elif self.val() == "...":
                 self.take()
                 if self.val() == ":":
@@ -94,53 +121,93 @@ class StructuralParser:
                 self.take()
         close = self.take() if self.val() == ")" else None
         body_start = self.cur().start if self.cur() else (close.end if close else self.length)
-        for param in params:
-            self.declare(scope, param, "parameter", body_start)
-        return body_start
+        symbols = []
+        for param, declared_type in params:
+            symbol = self.declare(scope, param, "parameter", body_start)
+            symbol.declared_type = declared_type
+            symbols.append(symbol)
+        return body_start, symbols
 
-    def _skip_function_generics(self) -> None:
+    def _skip_function_generics(self) -> list[str]:
         if self.val() != "<":
-            return
-        self._balanced_skip_type({">"})
-        if self.val() == ">":
-            self.type_offsets.add(self.cur().start)
-            self.take()
+            return []
+        names: list[str] = []
+        self.take()
+        angle_depth = 1
+        nested: list[str] = []
+        pairs = {"(": ")", "{": "}", "[": "]"}
+        expect_name = True
+        while self.cur() and angle_depth:
+            token = self.take()
+            if token.kind in {"IDENT", "KEYWORD"}:
+                self.type_offsets.add(token.start)
+                if expect_name and not nested:
+                    names.append(token.value)
+                    expect_name = False
+            if token.value == "<":
+                angle_depth += 1
+            elif token.value == ">":
+                angle_depth -= 1
+            elif token.value in pairs:
+                nested.append(pairs[token.value])
+            elif nested and token.value == nested[-1]:
+                nested.pop()
+            elif token.value == "," and angle_depth == 1 and not nested:
+                expect_name = True
+        return names
 
     def parse_function(self, parent: Scope, local_symbol: Symbol | None = None, method: bool = False) -> None:
         function_token = self.take()  # function
         if function_token is None:
             return
+        anonymous = local_symbol is None and self.val() in {"(", "<"}
         # Function statements have a name/path before the type parameters or '(' .
         while self.cur() and self.val() not in {"(", "<", "end"}:
             self.take()
-        self._skip_function_generics()
+        type_parameters = self._skip_function_generics()
         start = self.cur().start if self.cur() else function_token.end
         fn_scope = self.add_scope(parent, start, "function")
+        function_record = local_symbol
+        if anonymous:
+            function_record = Symbol("", function_token, fn_scope, "anonymous-function")
         if method:
             # The implicit self parameter has no token and therefore cannot be renamed.
             pass
-        body_start = self._consume_params(fn_scope)
+        body_start, parameters = self._consume_params(fn_scope)
+        if function_record:
+            function_record.type_parameters = type_parameters
+            function_record.function_parameters = parameters
         # Return annotations and generic constraints occur between ')' and body.
         if self.val() == ":":
             colon_line = self.cur().line
             self.take()
-            self._balanced_skip_type(set(), start_line=colon_line)
+            return_tokens = self._balanced_skip_type(set(), start_line=colon_line)
+            if function_record:
+                function_record.return_type = " ".join(token.value for token in return_tokens).strip()
         # Some annotations use '->' in other dialects; preserve them rather than bind names.
         if self.val() == "->":
             self.type_offsets.add(self.cur().start)
             self.take()
-            self._balanced_skip_type(set(), start_line=self.cur(-1).line if self.i else None)
+            return_tokens = self._balanced_skip_type(set(), start_line=self.cur(-1).line if self.i else None)
+            if function_record:
+                function_record.return_type = " ".join(token.value for token in return_tokens).strip()
         fn_scope.start = min(fn_scope.start, body_start)
         if local_symbol:
             # A local function is recursively visible inside its own body.
             local_symbol.declaration_end = body_start
+        self.function_stack.append(function_record)
         self.parse_block(fn_scope, {"end"})
+        self.function_stack.pop()
         if self.val() == "end":
             end_token = self.take()
             fn_scope.end = end_token.end
+            self.function_ranges.append((function_token.start, end_token.end))
         else:
             fn_scope.end = self.cur(-1).end if self.i else self.length
+            self.function_ranges.append((function_token.start, fn_scope.end))
             self.warnings.append(f"function opened near line {function_token.line} has no matching 'end'")
+        if anonymous and function_record is not None:
+            self.function_summaries[function_token.start] = function_record
 
     def parse_block(self, scope: Scope, stops: set[str]) -> None:
         while self.cur() and self.val() not in stops:
@@ -192,15 +259,18 @@ class StructuralParser:
             self.parse_function(scope, local_symbol=sym)
             return
         names: list[Token] = []
+        annotations: dict[int, str] = {}
         while self.cur() and self.cur().kind == "IDENT":
-            names.append(self.take())
+            name = self.take()
+            names.append(name)
             if self.val() == "?":
                 self.type_offsets.add(self.cur().start)
                 self.take()
             if self.val() == ":":
                 colon_line = self.cur().line
                 self.take()
-                self._balanced_skip_type({",", "="}, start_line=colon_line)
+                type_tokens = self._balanced_skip_type({",", "="}, start_line=colon_line)
+                annotations[name.start] = " ".join(token.value for token in type_tokens).strip()
             if self.val() == ",":
                 self.take()
                 continue
@@ -215,14 +285,32 @@ class StructuralParser:
             rhs_end = self._scan_expr(scope)
             visibility = rhs_end
             rhs = self.tokens[rhs_start:self.i]
+            rhs_values = _split_top_level(rhs)
             initialized = True
         else:
             visibility = self.cur(-1).end if self.i else names[-1].end
             rhs = []
+            rhs_values = []
             initialized = False
-        for name in names:
+        for index, name in enumerate(names):
             symbol = self.declare(scope, name, "local", visibility)
-            symbol.initial_tokens = rhs
+            symbol.value_index = index
+            if index < len(rhs_values):
+                symbol.initial_tokens = rhs_values[index]
+                expression = rhs_values[index]
+                if expression and expression[0].value == "function":
+                    summary = self.function_summaries.get(expression[0].start)
+                    if summary is not None:
+                        symbol.function_like = True
+                        symbol.type_parameters = summary.type_parameters
+                        symbol.function_parameters = summary.function_parameters
+                        symbol.return_type = summary.return_type
+                        symbol.return_expressions = summary.return_expressions
+                        symbol.return_value_groups = summary.return_value_groups
+            elif len(rhs_values) == 1 and rhs_values[0] and rhs_values[0][-1].value == ")":
+                # A final call expression may supply multiple return values.
+                symbol.initial_tokens = rhs_values[0]
+            symbol.declared_type = annotations.get(name.start, "")
             symbol.statement_start = local_token.start
             symbol.statement_end = visibility
             symbol.has_initializer = initialized
@@ -313,9 +401,10 @@ class StructuralParser:
         if name:
             self.type_offsets.add(name.start)
         # Alias/generic/type-body identifiers are not value references.
-        self._skip_function_generics()
+        type_parameters = self._skip_function_generics()
         if self.val() == "=":
             self.take()
+        body_start = self.i
         last_line = self.cur(-1).line if self.i else first.line
         depth = 0
         while self.cur():
@@ -332,6 +421,9 @@ class StructuralParser:
                 depth -= 1
             last_line = t.line
             self.i += 1
+        if name:
+            body = [token.value for token in self.tokens[body_start:self.i]]
+            self.type_aliases[name.value] = (type_parameters, body)
 
     def parse_statement(self, scope: Scope) -> None:
         v = self.val()
@@ -358,12 +450,34 @@ class StructuralParser:
                 child.end = self.take().end
         elif v in {"type", "export"}:
             self._parse_type_alias(scope)
+        elif v == "return":
+            return_token = self.take()
+            begin = self.i
+            self._scan_expr(scope, start_line=return_token.line if return_token else None)
+            raw_expression = self.tokens[begin:self.i]
+            expression_end = raw_expression[-1].end if raw_expression else (return_token.end if return_token else 0)
+            nested_functions = [
+                (start, end) for start, end in self.function_ranges
+                if return_token and return_token.end <= start and end <= expression_end
+            ]
+            direct_tokens = []
+            for token in raw_expression:
+                containing = next(((start, end) for start, end in nested_functions if start <= token.start < end), None)
+                if containing and not (token.start == containing[0] and token.value == "function"):
+                    continue
+                direct_tokens.append(token)
+            expressions = _split_top_level(direct_tokens)
+            if self.function_stack and self.function_stack[-1] is not None:
+                self.function_stack[-1].return_value_groups.append(expressions)
+                self.function_stack[-1].return_expressions.extend(expressions)
+            if self.val() == ";":
+                self.take()
         else:
             start = self.cur()
             self._scan_expr(scope, start_line=start.line if start else None)
             if self.val() == ";":
                 self.take()
 
-    def parse(self) -> tuple[Scope, list[Symbol], set[int], list[str]]:
+    def parse(self) -> tuple[Scope, list[Symbol], set[int], list[str], dict[str, tuple[list[str], list[str]]]]:
         self.parse_block(self.root, set())
-        return self.root, self.symbols, self.type_offsets, self.warnings
+        return self.root, self.symbols, self.type_offsets, self.warnings, self.type_aliases

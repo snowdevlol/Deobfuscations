@@ -19,7 +19,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-o", "--output", type=Path, help="output file (never overwritten if it is the input file)")
     parser.add_argument("--preserve-names", action="store_true", help="analyze but do not rename identifiers")
     parser.add_argument("--rename-registers", action="store_true", help="rename detected obfuscated local/register names (default behavior)")
-    parser.add_argument("--rename-all-eligible", action="store_true", help="rename all local variables and parameters using conservative semantic hints")
+    parser.add_argument("--rename-all-eligible", action="store_true", help="also rename generic locals when confidence is high; preserve meaningful function/parameter names")
     parser.add_argument("--cleanup", action="store_true", help="remove only unused local declarations without initializers")
     parser.add_argument("--verbose", action="store_true", help="show each proposed binding and source line")
     parser.add_argument("--version", action="version", version="Renamer 0.1.0 (conservative structural parser)")
