@@ -114,7 +114,8 @@ function simplifyPass(source) {
     }
     const liveStatements = terminalIndex < 0 ? statements : statements.slice(0, terminalIndex + 1);
     if (terminalIndex >= 0 && terminalIndex + 1 < statements.length) {
-      addEdit({ range: [statements[terminalIndex + 1].range[0], statements.at(-1).range[1]] });
+      const deadRange = [statements[terminalIndex + 1].range[0], statements.at(-1).range[1]];
+      if (!source.slice(...deadRange).includes('--')) addEdit({ range: deadRange });
     }
 
     for (let i = 0; i + 1 < liveStatements.length; i++) {
@@ -145,7 +146,7 @@ function simplifyPass(source) {
 
     if (['UnaryExpression', 'BinaryExpression'].includes(node.type)) {
       const replacement = foldedExpression(node, source);
-      if (replacement !== null) {
+      if (replacement !== null && !source.slice(...node.range).includes('--')) {
         addEdit(node, replacement);
         return;
       }

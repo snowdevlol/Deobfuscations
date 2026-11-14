@@ -119,6 +119,42 @@ test('cleans constant branches without losing local scope and formats final Lua'
   assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
 });
 
+test('cleans local registers and reconstructs methods without changing global or upvalue scope', () => {
+  const simple = `local L0_1, L1_1\nL0_1 = print\nL1_1 = "Hello"\nL0_1(L1_1)`;
+  assert.equal(formatLua(improveLuaReadability(simple)), 'print("Hello")\n');
+
+  const method = `local L0_1, L1_1, L2_1\nL0_1 = game\nL1_1 = L0_1.HttpGet\nL2_1 = L1_1(L0_1, "URL")\nprint(L2_1)`;
+  const rebuiltMethod = formatLua(improveLuaReadability(method));
+  assert.match(rebuiltMethod, /game:HttpGet\("URL"\)/);
+  assert.doesNotThrow(() => require('luaparse').parse(rebuiltMethod, { luaVersion: '5.1' }));
+
+  const loadedFunction = `local L0_1\nL0_1 = loadstring("return 1")\nL0_1()`;
+  const rebuiltFunction = formatLua(improveLuaReadability(loadedFunction));
+  assert.match(rebuiltFunction, /\(loadstring\("return 1"\)\)\(\)/);
+  assert.doesNotMatch(rebuiltFunction, /L0_1/);
+
+  const globals = `L0_1 = print\nL1_1 = "Hello"\nL0_1(L1_1)\nUserName = "kaino120"\nRAP = 10000000000`;
+  const preservedGlobals = formatLua(improveLuaReadability(globals));
+  assert.match(preservedGlobals, /^L0_1 = print/m);
+  assert.match(preservedGlobals, /^UserName = "kaino120"/m);
+  assert.match(preservedGlobals, /^RAP = 10000000000/m);
+  assert.doesNotMatch(preservedGlobals, /\blocal\b/);
+
+  const upvalue = `local L0_1\nL0_1 = 7\nlocal function read()\n  return L0_1\nend\nreturn read`;
+  const preservedUpvalue = improveLuaReadability(upvalue);
+  assert.match(preservedUpvalue, /L0_1 = 7/);
+  assert.match(preservedUpvalue, /return L0_1/);
+});
+
+test('preserves Lua comments in expressions and constant branches', () => {
+  const expression = simplifyLua('local n = 1 + -- keep arithmetic note\n 2\n');
+  assert.match(expression.source, /-- keep arithmetic note/);
+  assert.match(expression.source, /1 \+/);
+  const branch = improveLuaReadability('if false then -- keep branch note\n  print("dead")\nend\n');
+  assert.match(branch, /-- keep branch note/);
+  assert.match(branch, /if false then/);
+});
+
 test('rejects unknown engines', () => {
   assert.throws(() => buildInvocation('unknown', input, output), /Unknown deobfuscation engine/);
 });
