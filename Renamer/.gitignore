@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+*_renamed.lua
+*_renamed.luau
+output/*
+!output/.gitkeep
