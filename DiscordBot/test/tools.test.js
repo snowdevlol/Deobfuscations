@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildInvocation, runTool } = require('../src/tools');
+const { simplifyLua } = require('../src/lua-simplifier');
 
 const input = '/tmp/deobfs user/input; touch no.lua';
 const output = '/tmp/deobfs user/output.lua';
@@ -71,6 +72,15 @@ test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
   assert.equal(calls[0].command, moonsecExecutable);
   assert.equal(calls[1].command, 'java');
   assert.equal(result.size, Buffer.byteLength('local readable = true\nreturn readable\n'));
+});
+
+test('simplifies constants, repeated local assignments, and unreachable statements', () => {
+  const inputSource = 'local value\nvalue = 2\nvalue = 2\nlocal total = 1 + 2\nif 1 + 1 == 2 then\n  value = total\nend\ndo\n  return value\nend\nvalue = 99\n';
+  const result = simplifyLua(inputSource);
+  assert.ok(result.changes >= 3);
+  assert.match(result.source, /if true then/);
+  assert.match(result.source, /local total = 3/);
+  assert.doesNotMatch(result.source, /value = 99/);
 });
 
 test('rejects unknown engines', () => {

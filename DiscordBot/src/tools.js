@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { runProcess } = require('./process-runner');
+const { simplifyLua } = require('./lua-simplifier');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -110,11 +111,12 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
       if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
       throw Object.assign(new Error('تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء لهذا الملف.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
     }
-    const source = String(secondStage.stdout || '');
-    if (!source.trim()) {
+    const decompiledSource = String(secondStage.stdout || '');
+    if (!decompiledSource.trim()) {
       const detail = String(secondStage.stderr || '').trim().slice(0, 800);
       throw Object.assign(new Error(detail || 'تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
     }
+    const { source } = simplifyLua(decompiledSource);
     await fs.promises.writeFile(outputPath, source, { encoding: 'utf8', mode: 0o600 });
     const outputStat = await fs.promises.stat(outputPath);
     if (outputStat.size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
