@@ -314,6 +314,9 @@ class StructuralParser:
             symbol.statement_start = local_token.start
             symbol.statement_end = visibility
             symbol.has_initializer = initialized
+            if symbol.initial_tokens:
+                symbol.assignment_tokens.append(symbol.initial_tokens)
+                symbol.assignment_value_indices.append(index)
 
     def _parse_if(self, parent: Scope) -> None:
         first = self.take()
@@ -342,10 +345,7 @@ class StructuralParser:
                 else_scope.end = self.cur(-1).end if self.i else self.length
             break
         if self.val() == "end":
-            end = self.take()
-            for child in parent.children:
-                if child.label.startswith("if-branch-") and child.end < end.start:
-                    child.end = end.end
+            self.take()
 
     def _parse_loop(self, parent: Scope, is_for: bool) -> None:
         kw = self.take()

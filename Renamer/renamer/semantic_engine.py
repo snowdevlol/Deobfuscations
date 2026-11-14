@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from . import roblox_api
 from .dataflow import _service_literal, property_after
-from .model import Analysis, Symbol
+from .model import Analysis, Symbol, Token
 
 
 @dataclass(frozen=True)
@@ -78,8 +78,26 @@ def _increment_signal(symbol: Symbol) -> bool:
     return symbol.update_by_one or symbol.returned or bool(symbol.operator_uses.intersection({"<", ">", "<=", ">="}))
 
 
-def _proposal(analysis: Analysis, symbol: Symbol) -> NameProposal | None:
-    tokens = symbol.initial_tokens
+def _proposal(analysis: Analysis, symbol: Symbol,
+              tokens_override: list[Token] | None = None) -> NameProposal | None:
+    groups = symbol.assignment_tokens or ([symbol.initial_tokens] if symbol.initial_tokens else [])
+    if tokens_override is None and symbol.flow_conflicted:
+        return None
+    if tokens_override is None:
+        if len(groups) > 1:
+            proposals = [
+                _proposal(analysis, symbol, tokens_override=group)
+                for group in groups if group
+            ]
+            proposals = [proposal for proposal in proposals if proposal is not None]
+            names = {proposal.name for proposal in proposals}
+            if len(names) > 1:
+                # A reused register has acquired incompatible roles. Preserve it.
+                return None
+            if proposals:
+                return max(proposals, key=lambda proposal: {"high": 2, "medium": 1, "low": 0}.get(proposal.confidence, 0))
+            return None
+    tokens = tokens_override if tokens_override is not None else (groups[0] if groups else symbol.initial_tokens)
     service = _service_literal(tokens)
     if service in roblox_api.SERVICE_NAMES:
         return NameProposal(roblox_api.SERVICE_NAMES[service], "high", ("exact-GetService-literal",), "Roblox service")

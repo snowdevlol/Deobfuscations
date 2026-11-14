@@ -160,11 +160,13 @@ def _infer_expression(analysis: Analysis, tokens: list[Token], seen: set[int] | 
         return "Table"
     if first == "function":
         return "Function"
-    if first in roblox_api.ROOTS:
-        return roblox_api.ROOTS[first]
     prop = property_after(tokens)
+    if prop in roblox_api.SERVICE_METHODS:
+        return "Function"
     if prop in roblox_api.INSTANCE_PROPERTIES:
         return roblox_api.INSTANCE_PROPERTIES[prop]
+    if first in roblox_api.ROOTS:
+        return roblox_api.ROOTS[first]
     if any(token.value == "new" for token in tokens) and any(token.value == "Instance" for token in tokens):
         return "RobloxInstance"
     if any(token.value in {"WaitForChild", "FindFirstChild", "Clone"} for token in tokens):
@@ -212,7 +214,21 @@ def infer_symbol(analysis: Analysis, symbol: Symbol) -> str:
     declared = _resolve_type(analysis, symbol.declared_type.split()) if symbol.declared_type else "Unknown"
     if declared != "Unknown":
         return declared
-    return _infer_expression(analysis, symbol.initial_tokens, return_index=symbol.value_index)
+    expressions = symbol.assignment_tokens or ([symbol.initial_tokens] if symbol.initial_tokens else [])
+    indices = symbol.assignment_value_indices or [symbol.value_index] * len(expressions)
+    observed = [
+        _infer_expression(analysis, expression, return_index=indices[index] if index < len(indices) else symbol.value_index)
+        for index, expression in enumerate(expressions)
+        if expression
+    ]
+    known = {value for value in observed if value != "Unknown"}
+    # Unknown evidence is common for external calls. Conflicting known types,
+    # however, indicate register reuse and must not acquire a permanent role.
+    if len(known) == 1:
+        return next(iter(known))
+    if len(known) > 1:
+        return "Unknown"
+    return "Unknown"
 
 
 def analyze_dataflow(analysis: Analysis) -> None:
@@ -220,6 +236,14 @@ def analyze_dataflow(analysis: Analysis) -> None:
     for _ in range(max(2, len(analysis.symbols) + 1)):
         changed = False
         for symbol in analysis.symbols:
+            expressions = symbol.assignment_tokens or ([symbol.initial_tokens] if symbol.initial_tokens else [])
+            indices = symbol.assignment_value_indices or [symbol.value_index] * len(expressions)
+            observed = {
+                _infer_expression(analysis, expression, return_index=indices[index] if index < len(indices) else symbol.value_index)
+                for index, expression in enumerate(expressions) if expression
+            }
+            known = {value for value in observed if value != "Unknown"}
+            symbol.flow_conflicted = len(known) > 1
             inferred = infer_symbol(analysis, symbol)
             if inferred != "Unknown" and inferred != symbol.inferred_type:
                 symbol.inferred_type = inferred

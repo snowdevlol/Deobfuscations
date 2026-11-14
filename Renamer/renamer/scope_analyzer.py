@@ -2,7 +2,7 @@
 from __future__ import annotations
 from .lexer import LexError, tokenize
 from .model import Analysis, Scope, Symbol, Token
-from .parser import StructuralParser
+from .parser import BLOCK_STARTS, StructuralParser
 
 MEMBER_PREVIOUS = {".", ":", "?."}
 ASSIGNMENT_OPERATORS = {"=", "+=", "-=", "*=", "/=", "..=", "%=", "^="}
@@ -86,6 +86,108 @@ def _assignment_use(tokens: list[Token], idx: int) -> tuple[bool, bool]:
             return False, False
         return False, False
     return False, False
+
+
+def _assignment_operator(tokens: list[Token], idx: int) -> int | None:
+    """Find the assignment operator belonging to an identifier write."""
+    if idx + 1 < len(tokens) and tokens[idx + 1].value in ASSIGNMENT_OPERATORS:
+        return idx + 1
+    for j in range(idx + 1, len(tokens)):
+        value = tokens[j].value
+        if value in ASSIGNMENT_OPERATORS:
+            return j
+        if value in {".", ":", "?.", "[", "(", ")", ";", "then", "do"}:
+            return None
+        if tokens[j].line > tokens[idx].line and value != ",":
+            return None
+    return None
+
+
+def _assignment_rhs(tokens: list[Token], operator: int) -> list[Token]:
+    """Return one conservative RHS expression, stopping at a new statement."""
+    start = operator + 1
+    if start >= len(tokens):
+        return []
+    depth = 0
+    end = start
+    while end < len(tokens):
+        token = tokens[end]
+        value = token.value
+        if value in {"(", "{", "["}:
+            depth += 1
+        elif value in {")", "}", "]"} and depth:
+            depth -= 1
+        elif depth == 0 and value in {";", "until", "else", "elseif", "end", "return"}:
+            break
+        elif depth == 0 and end > start and token.line > tokens[end - 1].line:
+            previous = tokens[end - 1]
+            begins_statement = token.kind == "IDENT" or value in BLOCK_STARTS
+            previous_can_end = previous.kind in {"IDENT", "NUMBER", "STRING"} or previous.value in {
+                ")", "]", "}", "true", "false", "nil"
+            }
+            if begins_statement and previous_can_end:
+                break
+        end += 1
+    return tokens[start:end]
+
+
+def _split_rhs_values(tokens: list[Token]) -> list[list[Token]]:
+    parts: list[list[Token]] = []
+    start = 0
+    depth = 0
+    for index, token in enumerate(tokens):
+        if token.value in {"(", "{", "["}:
+            depth += 1
+        elif token.value in {")", "}", "]"} and depth:
+            depth -= 1
+        elif token.value == "," and depth == 0:
+            parts.append(tokens[start:index])
+            start = index + 1
+    if start < len(tokens) or not parts:
+        parts.append(tokens[start:])
+    return parts
+
+
+def _record_subsequent_assignments(sig: list[Token], symbols: list[Symbol], refs: dict[int, Symbol]) -> None:
+    """Attach RHS expressions to writes that are not local declarations.
+
+    This is deliberately a bounded token pass. It records evidence only; it never
+    evaluates calls, follows URLs, or attempts to execute Lua/Luau.
+    """
+    seen_operators: set[int] = set()
+    for index, token in enumerate(sig):
+        symbol = refs.get(token.start)
+        if symbol is None:
+            continue
+        is_write, _ = _assignment_use(sig, index)
+        if not is_write:
+            continue
+        operator = _assignment_operator(sig, index)
+        if operator is None or operator in seen_operators:
+            continue
+        seen_operators.add(operator)
+        lhs: list[Symbol] = []
+        cursor = operator - 1
+        while cursor >= 0:
+            current = sig[cursor]
+            if current.kind == "IDENT":
+                resolved = refs.get(current.start)
+                if resolved is not None:
+                    lhs.append(resolved)
+                cursor -= 1
+                if cursor >= 0 and sig[cursor].value == ",":
+                    cursor -= 1
+                    continue
+            break
+        lhs.reverse()
+        if not lhs:
+            lhs = [symbol]
+        rhs_values = _split_rhs_values(_assignment_rhs(sig, operator))
+        for value_index, target in enumerate(lhs):
+            rhs = rhs_values[value_index] if value_index < len(rhs_values) else (rhs_values[0] if len(rhs_values) == 1 else [])
+            if rhs and rhs not in target.assignment_tokens:
+                target.assignment_tokens.append(rhs)
+                target.assignment_value_indices.append(value_index)
 
 
 def _crosses_function_boundary(root: Scope, symbol: Symbol, offset: int) -> bool:
@@ -177,4 +279,5 @@ def analyze(source: str) -> Analysis:
         if token.value == "{":
             brace_stack.append(idx)
 
+    _record_subsequent_assignments(sig, symbols, refs)
     return Analysis(source, tokens, root, symbols, warnings, [], type_offsets, refs, type_aliases)

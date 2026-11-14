@@ -27,5 +27,6 @@ SERVICE_METHODS = {
     "FindFirstChild": "Function", "GetChildren": "Function", "GetDescendants": "Function",
     "Connect": "Function", "Disconnect": "Function", "Clone": "Function", "Destroy": "Function",
     "IsA": "Function", "GetAttribute": "Function", "SetAttribute": "Function",
+    "HttpGet": "Function", "HttpGetAsync": "Function", "GetObjects": "Function",
 }
 SERVICE_NAMES = {name: name for name in SERVICES}

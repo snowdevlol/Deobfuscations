@@ -38,6 +38,8 @@ class Symbol:
     has_initializer: bool = False
     references: list[Token] = field(default_factory=list)
     initial_tokens: list[Token] = field(default_factory=list)
+    assignment_tokens: list[list[Token]] = field(default_factory=list)
+    assignment_value_indices: list[int] = field(default_factory=list)
     inferred_type: str = "Unknown"
     suggested_name: Optional[str] = None
     protected_by_type: bool = False
@@ -60,6 +62,7 @@ class Symbol:
     semantic_confidence: str = "low"
     semantic_signals: list[str] = field(default_factory=list)
     role_hint: Optional[str] = None
+    flow_conflicted: bool = False
 
     @property
     def use_count(self) -> int:
