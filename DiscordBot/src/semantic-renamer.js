@@ -1,7 +1,7 @@
 'use strict';
 
 const luaparse = require('luaparse');
-const TEMP_NAME = /^L\d+_\d+$/;
+const TEMP_NAME = /^(?:L\d+_\d+|_v\d+)$/;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while']);
 const SERVICES = new Set(['Players', 'Workspace', 'Lighting', 'ReplicatedFirst', 'ReplicatedStorage', 'ServerScriptService', 'ServerStorage', 'StarterGui', 'StarterPack', 'StarterPlayer', 'Teams', 'SoundService', 'TextService', 'TweenService', 'UserInputService', 'ContextActionService', 'RunService', 'HttpService', 'MarketplaceService', 'CollectionService', 'TeleportService', 'GuiService', 'CoreGui', 'CorePackages', 'Players', 'InsertService', 'PathfindingService', 'PhysicsService', 'PolicyService', 'ProximityPromptService', 'StarterPlayer', 'Stats', 'TestService', 'VirtualInputManager', 'VirtualUser', 'Workspace']);

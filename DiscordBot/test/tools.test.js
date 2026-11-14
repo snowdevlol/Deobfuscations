@@ -314,6 +314,34 @@ return L0_1, shadow, readUpvalue`;
   assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
 });
 
+test('renames _v-style MoonSec library locals without changing strings or control flow', () => {
+  const source = `local _v0 = loadstring(game:HttpGet("https://raw.githubusercontent.com/MaGiXxScripter0/keysystemv2api/master/ui/xrer_mstudio45.lua"))()
+_v0.New({ApplicationName = "marjHub", Name = "marjHub", Info = "Get Key For marjHub", DiscordInvite = "", AuthType = "clientid"})
+repeat
+  task.wait()
+  if _v0.Finished() then
+    break
+  end
+until _v0.Closed
+if _v0.Finished() then
+  if _v0.Closed == false then
+    print("Key verified, can load script")
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/Bac0nHck/Scripts/main/Dandy's%20World"))()
+  else
+    print("Player closed the GUI.")
+  end
+else
+  print("Player closed the GUI.")
+end`;
+  const result = improveLuaReadability(source);
+  assert.match(result, /local lib = loadstring\(game:HttpGet/);
+  assert.doesNotMatch(result, /\b_v0\b/);
+  assert.match(result, /AuthType = "clientid"/);
+  assert.match(result, /Dandy's%20World/);
+  assert.match(result, /repeat[\s\S]*until lib\.Closed/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
 test('preserves globals, parameters, table fields, strings, and comments while renaming locals', () => {
   const source = `local L0_1, L1_1 = pcall(function() return true end)
 local L2_1 = {LocalPlayer = "L2_1"}
