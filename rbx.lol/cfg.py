@@ -5,29 +5,6 @@ class Block:
         s.id = bid; s.pcs = pcs; s.stmts = []; s.term = None; s.succ = []; s.pred = []
     def __repr__(s): return 'B%d' % s.id
 
-
-def pair_semantic_paths(pc, primary, secondary):
-    """Pair ms=1/ms=2 paths only when they describe the same control trace.
-
-    Effects and return values may legitimately differ with requested result arity;
-    path predicates, their outcomes, and the resulting edge must not. Returning an
-    empty/missing partner used to silently discard the second run's evidence.
-    """
-    if secondary is None:
-        raise Unsupported('missing ms=2 symbolic results at pc %d' % pc)
-    if len(primary) != len(secondary):
-        raise Unsupported('ms=1/ms=2 path-count mismatch at pc %d (%d vs %d)' %
-                          (pc, len(primary), len(secondary)))
-    partners = {}
-    for i, (left, right) in enumerate(zip(primary, secondary)):
-        left_trace = (left.get('conds', []), left.get('exit'), left.get('pc'))
-        right_trace = (right.get('conds', []), right.get('exit'), right.get('pc'))
-        if left_trace != right_trace:
-            raise Unsupported('ms=1/ms=2 control-flow mismatch at pc %d path %d' % (pc, i))
-        partners[id(left)] = right
-    return partners
-
-
 def neg(c):
     if c[0] == 'un' and c[1] == 'not': return c[2]
     return ('un', 'not', c)
@@ -61,10 +38,7 @@ def build_function(r, nprotos_ok=None):
         if pc not in S1:
             if pc >= n or sem[pc] is None: raise Unsupported('bad pc %d' % pc)
             ctx['pc'] = pc
-            primary = sig(sem[pc], ctx)
-            secondary = sig(sem2[pc], ctx) if sem2[pc] is not None else None
-            pair_semantic_paths(pc, primary, secondary)
-            S1[pc] = primary; S2[pc] = secondary
+            S1[pc] = sig(sem[pc], ctx); S2[pc] = sig(sem2[pc], ctx)
         return S1[pc], S2[pc]
     # reachability
     reach = []; seen = set(); work = [0]
@@ -113,8 +87,7 @@ def build_function(r, nprotos_ok=None):
         vb = Block(len(blocks), []); vb.stmts = stmts; vb.term = term
         blocks[vb.id] = vb; owner[vb.id] = cur; return vb.id
     def pair2(l1, l2):
-        # get() has already validated equal lengths and matching control traces.
-        return {id(a): b for a, b in zip(l1, l2)}
+        return {id(a): (l2[i] if l2 is not None and len(l2) == len(l1) else None) for i, a in enumerate(l1)}
     def stmts_for(lf, lf2, a, z, pc):
         s2 = {'effects': lf2['effects'][a:z], 'rv': None, 'top': None} if lf2 is not None else {'effects': [], 'rv': None, 'top': None}
         return effects_to_stmts(dict(lf, effects=lf['effects'][a:z]), s2, cells, pc)

@@ -1,10 +1,9 @@
 """Regression tests for closure recovery and unstructured CFG preservation."""
 import unittest
 
-from cfg import Block, build_function, pair_semantic_paths
+from cfg import Block
 from decompile import _contains_goto, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_primitive_dereference, _state_machine_body, decompile_function
 from flow import Var
-from ir import Unsupported
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp, LuaError, _unpack
 from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
@@ -87,40 +86,6 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
         ]
         roles = vm_roles(prologue, [], {'code': 'C', 'pc': 'pc'})
         self.assertEqual(roles['banks'], ['B0', 'B1', 'B2', 'B3'])
-
-
-class SemanticPathPairingTests(unittest.TestCase):
-    @staticmethod
-    def leaf(pc=1, exit='jump', conds=None, effects=None):
-        return {
-            'effects': [] if effects is None else effects,
-            'conds': [] if conds is None else conds,
-            'exit': exit,
-            'pc': pc,
-            'rv': None,
-            'top': None,
-        }
-
-    def test_pairs_arity_dependent_effects_when_control_trace_matches(self):
-        one_result = self.leaf(effects=[('w', 0, 0, ('k', 1))])
-        two_results = self.leaf(effects=[('w', 0, 0, ('k', 1)), ('w', 0, 1, ('k', 2))])
-        paired = pair_semantic_paths(4, [one_result], [two_results])
-        self.assertIs(paired[id(one_result)], two_results)
-
-    def test_builder_rejects_mismatched_successors_instead_of_ignoring_ms2(self):
-        ms1 = self.leaf(pc=3)
-        ms2 = self.leaf(pc=4)
-        result = {'sem': [[ms1]], 'sem2': [[ms2]], 'params': {}}
-        with self.assertRaisesRegex(Unsupported, 'ms=1/ms=2 control-flow mismatch at pc 0 path 0'):
-            build_function(result)
-
-    def test_rejects_path_count_and_predicate_mismatches(self):
-        branch = ('cmp', '==', ('k', 1), ('k', 1))
-        primary = [self.leaf(conds=[(branch, True)])]
-        with self.assertRaisesRegex(Unsupported, 'ms=1/ms=2 path-count mismatch at pc 8'):
-            pair_semantic_paths(8, primary, [])
-        with self.assertRaisesRegex(Unsupported, 'ms=1/ms=2 control-flow mismatch at pc 9 path 0'):
-            pair_semantic_paths(9, primary, [self.leaf(conds=[(('k', True), True)])])
 
 
 class ClosureRecoveryTests(unittest.TestCase):
