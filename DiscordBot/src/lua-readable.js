@@ -1,0 +1,472 @@
+'use strict';
+
+const luaparse = require('luaparse');
+const TEMP_NAME = /^L\d+_\d+$/;
+
+function pureExpression(node) {
+  if (!node) return false;
+  if (['Identifier', 'StringLiteral', 'NumericLiteral', 'BooleanLiteral', 'NilLiteral'].includes(node.type)) return true;
+  if (node.type === 'MemberExpression') return pureExpression(node.base) && (node.indexer !== '[' || pureExpression(node.identifier));
+  if (node.type === 'UnaryExpression') return pureExpression(node.argument);
+  if (node.type === 'BinaryExpression') return pureExpression(node.left) && pureExpression(node.right);
+  return false;
+}
+
+function inlineableExpression(node) {
+  return pureExpression(node);
+}
+
+function sourceOf(source, node) {
+  return source.slice(node.range[0], node.range[1]);
+}
+
+function visitReads(node, name, found) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) visitReads(item, name, found);
+    return;
+  }
+  if (node.type === 'Identifier') {
+    if (node.name === name) found.push(node);
+    return;
+  }
+  if (node.type === 'AssignmentStatement') {
+    for (const target of node.variables) {
+      if (target.type === 'MemberExpression') {
+        visitReads(target.base, name, found);
+        if (target.indexer === '[') visitReads(target.identifier, name, found);
+      }
+    }
+    visitReads(node.init, name, found);
+    return;
+  }
+  if (node.type === 'LocalStatement') {
+    visitReads(node.init, name, found);
+    return;
+  }
+  if (node.type === 'MemberExpression' && node.indexer !== '[') {
+    visitReads(node.base, name, found);
+    return;
+  }
+  if (node.type === 'FunctionDeclaration' || node.type === 'LocalFunctionStatement') {
+    visitReads(node.body, name, found);
+    return;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+    visitReads(value, name, found);
+  }
+}
+
+function writesName(statement, name) {
+  if (statement.type === 'AssignmentStatement') {
+    return statement.variables.some((target) => target.type === 'Identifier' && target.name === name);
+  }
+  if (statement.type === 'LocalStatement') {
+    return statement.variables.some((target) => target.type === 'Identifier' && target.name === name);
+  }
+  return statement.type === 'LocalFunctionStatement' && statement.identifier.name === name;
+}
+
+function identifierDependencies(node, names = new Set()) {
+  if (!node || typeof node !== 'object') return names;
+  if (Array.isArray(node)) {
+    for (const item of node) identifierDependencies(item, names);
+    return names;
+  }
+  if (node.type === 'Identifier') {
+    names.add(node.name);
+    return names;
+  }
+  if (node.type === 'MemberExpression' && node.indexer !== '[') {
+    identifierDependencies(node.base, names);
+    return names;
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+    identifierDependencies(value, names);
+  }
+  return names;
+}
+
+function pureTempAssignment(statement) {
+  return statement.type === 'AssignmentStatement'
+    && statement.variables.length === 1
+    && statement.variables[0].type === 'Identifier'
+    && TEMP_NAME.test(statement.variables[0].name)
+    && statement.init.length === 1
+    && ['Identifier', 'StringLiteral', 'NumericLiteral', 'BooleanLiteral', 'NilLiteral'].includes(statement.init[0].type);
+}
+
+function removableLineRange(source, node) {
+  let start = node.range[0];
+  let end = node.range[1];
+  const lineStart = source.lastIndexOf('\n', start - 1) + 1;
+  if (/^[\t ]*$/.test(source.slice(lineStart, start))) start = lineStart;
+  const lineEnd = source.indexOf('\n', end);
+  if (lineEnd >= 0 && /^[\t ]*(?:\r?\n)?/.test(source.slice(end, lineEnd + 1))) end = lineEnd + 1;
+  return { start, end, replacement: '' };
+}
+
+function constantBranchPass(source) {
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
+  catch { return { source, changed: false }; }
+  const edits = [];
+  function visit(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(visit); return; }
+    if (node.type === 'IfStatement' && node.clauses.length <= 2 && node.clauses[0]?.condition?.type === 'BooleanLiteral'
+      && (node.clauses.length === 1 || node.clauses[1].type === 'ElseClause')) {
+      const takeThen = node.clauses[0].condition.value;
+      const elseBody = node.clauses[1]?.type === 'ElseClause' ? node.clauses[1].body : null;
+      const body = takeThen ? node.clauses[0].body : (elseBody || []);
+      if (!takeThen && !elseBody) {
+        edits.push(removableLineRange(source, node));
+      } else {
+        const lineStart = source.lastIndexOf('\n', node.range[0] - 1) + 1;
+        const indent = source.slice(lineStart, node.range[0]).match(/^[\t ]*/)?.[0] || '';
+        const bodyStart = body.length ? source.lastIndexOf('\n', body[0].range[0] - 1) + 1 : node.range[1];
+        const bodyEnd = body.length ? body.at(-1).range[1] : bodyStart;
+        const content = body.length ? source.slice(bodyStart, bodyEnd).replace(/\s+$/, '') : '';
+        const replacement = `${indent}do\n${content}${content ? '\n' : ''}${indent}end`;
+        edits.push({ start: lineStart, end: node.range[1], replacement });
+      }
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+      visit(value);
+    }
+  }
+  visit(ast);
+  if (!edits.length) return { source, changed: false };
+  let result = source;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
+  try { luaparse.parse(result, { luaVersion: '5.1' }); return { source: result, changed: true }; }
+  catch { return { source, changed: false }; }
+}
+
+function methodCallPass(source) {
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
+  catch { return { source, changed: false }; }
+  const edits = [];
+  function callsWithBase(node, name, result = []) {
+    if (!node || typeof node !== 'object') return result;
+    if (Array.isArray(node)) { node.forEach((item) => callsWithBase(item, name, result)); return result; }
+    if (node.type === 'CallExpression' && node.base.type === 'Identifier' && node.base.name === name) result.push(node);
+    for (const [key, value] of Object.entries(node)) {
+      if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+      callsWithBase(value, name, result);
+    }
+    return result;
+  }
+  function walkBlock(statements) {
+    if (!Array.isArray(statements)) return;
+    for (let i = 0; i < statements.length; i++) {
+      const statement = statements[i];
+      if (statement.type !== 'AssignmentStatement' || statement.variables.length !== 1 || statement.init.length !== 1) continue;
+      const target = statement.variables[0];
+      const value = statement.init[0];
+      if (target.type !== 'Identifier' || !TEMP_NAME.test(target.name) || value.type !== 'MemberExpression' || value.indexer !== '.' || value.base.type !== 'Identifier') continue;
+      for (let j = i + 1; j < statements.length; j++) {
+        const later = statements[j];
+        const calls = callsWithBase(later, target.name);
+        if (calls.length === 1) {
+          const call = calls[0];
+          const receiver = call.arguments[0];
+          const receiverCopy = receiver?.type === 'Identifier'
+            ? statements.slice(0, i).findLastIndex((prior) => prior.type === 'AssignmentStatement'
+              && prior.variables.length === 1 && prior.variables[0].type === 'Identifier'
+              && prior.variables[0].name === receiver.name && prior.init.length === 1
+              && prior.init[0].type === 'Identifier' && prior.init[0].name === value.base.name)
+            : -1;
+          const receiverStable = receiverCopy >= 0
+            && statements.slice(receiverCopy + 1, i).every((prior) => !writesName(prior, receiver.name))
+            && statements.slice(i + 1, j).every((prior) => !writesName(prior, receiver.name));
+          const baseStableBeforeRead = receiverCopy >= 0
+            && statements.slice(receiverCopy + 1, i).every((prior) => !writesName(prior, value.base.name));
+          if (receiver?.type === 'Identifier' && call.arguments.length >= 1 && receiverStable && baseStableBeforeRead) {
+            const args = call.arguments.slice(1).map((argument) => sourceOf(source, argument)).join(', ');
+            edits.push({ start: call.range[0], end: call.range[1], replacement: `${sourceOf(source, receiver)}:${value.identifier.name}(${args})` });
+            edits.push(removableLineRange(source, statement));
+          }
+          break;
+        }
+        if (calls.length > 1 || writesName(later, target.name)) break;
+        if (!pureTempAssignment(later)) break;
+      }
+      if (edits.length) return;
+    }
+    for (const node of statements) walkNested(node);
+  }
+  function walkNested(node) {
+    if (!node || typeof node !== 'object' || edits.length) return;
+    if (node.type === 'FunctionDeclaration' || node.type === 'LocalFunctionStatement') walkBlock(node.body);
+    else if (node.type === 'IfStatement') {
+      for (const clause of node.clauses) walkBlock(clause.body);
+      if (node.elseBody) walkBlock(node.elseBody);
+    } else if (['WhileStatement', 'RepeatStatement', 'ForNumericStatement', 'ForGenericStatement', 'DoStatement'].includes(node.type)) walkBlock(node.body);
+  }
+  walkBlock(ast.body);
+  if (!edits.length) return { source, changed: false };
+  let result = source;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
+  try { luaparse.parse(result, { luaVersion: '5.1' }); return { source: result, changed: true }; }
+  catch { return { source, changed: false }; }
+}
+
+function collapseCallsPass(source) {
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
+  catch { return { source, changed: false }; }
+  const edits = [];
+
+  function visitBlock(statements) {
+    if (!Array.isArray(statements)) return;
+    for (let i = 0; i + 1 < statements.length; i++) {
+      const first = statements[i];
+      const second = statements[i + 1];
+      if (first.type === 'AssignmentStatement' && first.variables.length === 1 && first.init.length === 1
+        && second.type === 'AssignmentStatement' && second.variables.length === 1 && second.init.length === 1
+        && first.variables[0].type === 'Identifier' && second.variables[0].type === 'Identifier'
+        && first.variables[0].name === second.variables[0].name
+        && second.init[0].type === 'CallExpression' && second.init[0].base.type === 'Identifier'
+        && second.init[0].base.name === first.variables[0].name && second.init[0].arguments.length === 0
+        && first.init[0].type === 'CallExpression') {
+        const replacement = `${sourceOf(source, first.variables[0])} = (${sourceOf(source, first.init[0])})()\n`;
+        edits.push({ ...removableLineRange(source, first), replacement });
+        edits.push(removableLineRange(source, second));
+        i++;
+        continue;
+      }
+      if (first.type !== 'AssignmentStatement' || first.variables.length < 2 || first.init.length !== 1) continue;
+      if (first.variables.some((variable) => variable.type !== 'Identifier' || !TEMP_NAME.test(variable.name))) continue;
+      const produced = first.variables.map((variable) => variable.name);
+      const innerCall = first.init[0];
+      if (innerCall.type !== 'CallExpression') continue;
+      if (second.type !== 'AssignmentStatement' || second.variables.length !== 1 || second.init.length !== 1) continue;
+      const outerCall = second.init[0];
+      if (outerCall.type !== 'CallExpression' || outerCall.arguments.length !== produced.length) continue;
+      if (!outerCall.arguments.every((argument, index) => argument.type === 'Identifier' && argument.name === produced[index])) continue;
+      const replacement = `${sourceOf(source, second.variables[0])} = ${sourceOf(source, outerCall.base)}(${sourceOf(source, innerCall)})\n`;
+      edits.push({ ...removableLineRange(source, first), replacement });
+      edits.push(removableLineRange(source, second));
+      i++;
+    }
+    for (const node of statements) visitNested(node);
+  }
+
+  function visitNested(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'FunctionDeclaration' || node.type === 'LocalFunctionStatement') visitBlock(node.body);
+    else if (node.type === 'IfStatement') {
+      for (const clause of node.clauses) visitBlock(clause.body);
+      if (node.elseBody) visitBlock(node.elseBody);
+    } else if (['WhileStatement', 'RepeatStatement', 'ForNumericStatement', 'ForGenericStatement', 'DoStatement'].includes(node.type)) visitBlock(node.body);
+  }
+
+  visitBlock(ast.body);
+  if (!edits.length) return { source, changed: false };
+  let result = source;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
+  try { luaparse.parse(result, { luaVersion: '5.1' }); return { source: result, changed: true }; }
+  catch { return { source, changed: false }; }
+}
+
+function inlineOnePass(source) {
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
+  catch { return { source, changed: false }; }
+  const edits = [];
+
+  function processBlock(statements) {
+    if (!Array.isArray(statements)) return;
+    for (let i = 0; i < statements.length; i++) {
+      const statement = statements[i];
+      if (!pureTempAssignment(statement)) continue;
+      const name = statement.variables[0].name;
+      const rhs = statement.init[0];
+      let uses = [];
+      let safe = true;
+
+      for (let j = i + 1; j < statements.length; j++) {
+        const later = statements[j];
+        const reads = [];
+        visitReads(later, name, reads);
+        uses.push(...reads);
+        if (uses.length > 1) break;
+        const overwrites = writesName(later, name);
+        if (!uses.length && !overwrites && !pureTempAssignment(later)) {
+          safe = false;
+          break;
+        }
+        if (overwrites) break;
+      }
+
+      if (safe && uses.length === 1 && inlineableExpression(rhs)) {
+        const dependencies = identifierDependencies(rhs);
+        for (let j = i + 1; j < statements.length; j++) {
+          const later = statements[j];
+          if (uses[0].range[0] >= later.range[0] && uses[0].range[0] <= later.range[1]) break;
+          if ([...dependencies].some((dependency) => writesName(later, dependency))) {
+            safe = false;
+            break;
+          }
+        }
+      }
+
+      if (safe && uses.length === 1 && inlineableExpression(rhs)) {
+        const replacement = sourceOf(source, rhs);
+        edits.push({ start: uses[0].range[0], end: uses[0].range[1], replacement });
+        edits.push(removableLineRange(source, statement));
+        return;
+      }
+    }
+
+    for (const statement of statements) {
+      if (edits.length) return;
+      processNested(statement);
+    }
+  }
+
+  function processNested(node) {
+    if (!node || typeof node !== 'object' || edits.length) return;
+    if (node.type === 'FunctionDeclaration' || node.type === 'LocalFunctionStatement') {
+      processBlock(node.body);
+      return;
+    }
+    if (node.type === 'IfStatement') {
+      for (const clause of node.clauses) processBlock(clause.body);
+      if (node.elseBody) processBlock(node.elseBody);
+      return;
+    }
+    if (['WhileStatement', 'RepeatStatement', 'ForNumericStatement', 'ForGenericStatement', 'DoStatement'].includes(node.type)) {
+      processBlock(node.body);
+    }
+  }
+
+  processBlock(ast.body);
+  if (!edits.length) return { source, changed: false };
+  const ordered = edits.sort((a, b) => b.start - a.start || b.end - a.end);
+  let result = source;
+  let lastStart = Infinity;
+  for (const edit of ordered) {
+    if (edit.end > lastStart) continue;
+    result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
+    lastStart = edit.start;
+  }
+  try { luaparse.parse(result, { luaVersion: '5.1' }); }
+  catch { return { source, changed: false }; }
+  return { source: result, changed: result !== source };
+}
+
+function renameInferredLocals(source) {
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
+  catch { return source; }
+  const evidence = new Map();
+  let libAlreadyDeclaredOrUsed = false;
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (node.type === 'Identifier' && node.name === 'lib') libAlreadyDeclaredOrUsed = true;
+    if (node.type === 'MemberExpression' && node.base.type === 'Identifier' && TEMP_NAME.test(node.base.name)) {
+      const prop = node.identifier.name;
+      if (['New', 'Finished', 'Closed'].includes(prop)) {
+        const set = evidence.get(node.base.name) || new Set();
+        set.add(prop);
+        evidence.set(node.base.name, set);
+      }
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+      walk(value);
+    }
+  }
+  walk(ast);
+  const renames = new Map();
+  const candidates = [...evidence].filter(([, props]) => props.has('Finished') && props.has('Closed'));
+  if (candidates.length === 1 && !libAlreadyDeclaredOrUsed) renames.set(candidates[0][0], 'lib');
+  if (!renames.size) return source;
+  const edits = [];
+  function collect(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(collect); return; }
+    if (node.type === 'Identifier' && renames.has(node.name)) edits.push({ start: node.range[0], end: node.range[1], replacement: renames.get(node.name) });
+    for (const [key, value] of Object.entries(node)) {
+      if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+      collect(value);
+    }
+  }
+  collect(ast);
+  let result = source;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
+  try { luaparse.parse(result, { luaVersion: '5.1' }); return result; }
+  catch { return source; }
+}
+
+function colonCallPass(source) {
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
+  catch { return source; }
+  const edits = [];
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (node.type === 'CallExpression'
+      && node.base.type === 'MemberExpression'
+      && node.base.indexer === '.'
+      && node.base.base.type === 'Identifier'
+      && node.arguments[0]?.type === 'Identifier'
+      && node.arguments[0].name === node.base.base.name) {
+      const args = node.arguments.slice(1).map((argument) => sourceOf(source, argument)).join(', ');
+      edits.push({ start: node.range[0], end: node.range[1], replacement: `${sourceOf(source, node.base.base)}:${node.base.identifier.name}(${args})` });
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+      walk(value);
+    }
+  }
+  walk(ast);
+  if (!edits.length) return source;
+  let result = source;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
+  try { luaparse.parse(result, { luaVersion: '5.1' }); return result; }
+  catch { return source; }
+}
+
+function improveLuaReadability(source) {
+  let current = source;
+  for (let pass = 0; pass < 24; pass++) {
+    const branches = constantBranchPass(current);
+    if (branches.changed) {
+      current = branches.source;
+      continue;
+    }
+    const methodCall = methodCallPass(current);
+    if (methodCall.changed) {
+      current = methodCall.source;
+      continue;
+    }
+    const collapsed = collapseCallsPass(current);
+    if (collapsed.changed) {
+      current = collapsed.source;
+      continue;
+    }
+    const result = inlineOnePass(current);
+    if (!result.changed) break;
+    current = result.source;
+  }
+  current = renameInferredLocals(current);
+  current = colonCallPass(current);
+  return current;
+}
+
+function formatLua(source) {
+  return `${String(source).replace(/\r\n?/g, '\n').trimEnd()}\n`;
+}
+
+module.exports = { formatLua, improveLuaReadability };

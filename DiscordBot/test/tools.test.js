@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildInvocation, runTool } = require('../src/tools');
+const { formatLua, improveLuaReadability } = require('../src/lua-readable');
 const { simplifyLua } = require('../src/lua-simplifier');
 
 const input = '/tmp/deobfs user/input; touch no.lua';
@@ -81,6 +82,41 @@ test('simplifies constants, repeated local assignments, and unreachable statemen
   assert.match(result.source, /if true then/);
   assert.match(result.source, /local total = 3/);
   assert.doesNotMatch(result.source, /value = 99/);
+});
+
+test('renames inferred MoonSec key-system registers and minimizes call chains safely', () => {
+  const source = `local L0_1, L1_1, L2_1, L3_1, L4_1
+L0_1 = loadstring
+L1_1 = game
+L2_1 = L1_1
+L1_1 = L1_1.HttpGet
+L3_1 = "https://example.test/ui.lua"
+L1_1, L2_1, L3_1, L4_1 = L1_1(L2_1, L3_1)
+L0_1 = L0_1(L1_1, L2_1, L3_1, L4_1)
+L0_1 = L0_1()
+L1_1 = L0_1.New
+L2_1 = {}
+L2_1.Name = "sample"
+L1_1(L2_1)
+print(L0_1.Finished())
+print(L0_1.Closed)
+`;
+  const result = improveLuaReadability(source);
+  assert.match(result, /\blib\b/);
+  assert.match(result, /:HttpGet\(/);
+  assert.match(result, /\(loadstring\([\s\S]*\)\)\(\)/);
+  assert.doesNotMatch(result, /\bL0_1\b/);
+  assert.doesNotMatch(result, /undefined/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
+test('cleans constant branches without losing local scope and formats final Lua', () => {
+  const source = `if true then\n  local answer = 42\n  print(answer)\nelse\n  error("unreachable")\nend\nif false then\n  error("dead")\nend\n`;
+  const result = formatLua(improveLuaReadability(source));
+  assert.match(result, /do\s+local answer = 42\s+print\(answer\)\s+end/);
+  assert.doesNotMatch(result, /unreachable|dead/);
+  assert.ok(result.endsWith('\n'));
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
 });
 
 test('rejects unknown engines', () => {
