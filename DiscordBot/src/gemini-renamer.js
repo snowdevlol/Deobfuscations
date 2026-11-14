@@ -4,7 +4,8 @@ const luaparse = require('luaparse');
 const { renameRegistersSemantically } = require('./semantic-renamer');
 const { validateLuau } = require('./lua-formatter');
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.8-flash';
+const LEGACY_MODEL = 'gemini-2.5-flash';
 const MAX_PROMPT_SOURCE_BYTES = 4 * 1024 * 1024;
 const GOOGLE_GEMINI_HOST = 'generativelanguage.googleapis.com';
 const SECRET_ASSIGNMENT = /(?:^|\b)[A-Za-z0-9_]*(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|credential|authorization)[A-Za-z0-9_]*\s*[:=]\s*(['"])([^'"\r\n]{12,})\1/im;
@@ -123,7 +124,10 @@ async function responseError(response, apiKey) {
   } catch {}
   if (detail && apiKey) detail = String(detail).split(apiKey).join('[redacted]');
   const suffix = detail ? `: ${String(detail).replace(/[\r\n]+/g, ' ').slice(0, 180)}` : '';
-  return new Error(`Gemini returned HTTP ${response.status}${suffix}.`);
+  const error = new Error(`Gemini returned HTTP ${response.status}${suffix}.`);
+  error.status = response.status;
+  error.detail = String(detail || '');
+  return error;
 }
 
 async function renameWithGemini(source, options = {}) {
@@ -144,20 +148,32 @@ async function renameWithGemini(source, options = {}) {
   if (typeof fetchImpl !== 'function') return { source: localSource, used: false, provider: 'local', reason: 'fetch-unavailable' };
   const timeoutMs = Math.max(1000, Math.floor(options.timeoutMs || 30000));
   try {
-    const endpoint = buildGeminiUrl(config.endpoint, config.model);
-    const response = await fetchImpl(endpoint, {
+    const body = JSON.stringify({
+      contents: [{ parts: [{ text: buildPrompt(source) }] }],
+      generationConfig: { temperature: 0.1, responseMimeType: 'text/plain' },
+    });
+    const requestModel = async (model) => fetchImpl(buildGeminiUrl(config.endpoint, model), {
       method: 'POST',
       headers: {
         accept: 'application/json',
         'content-type': 'application/json',
         'x-goog-api-key': config.apiKey,
       },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: buildPrompt(source) }] }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'text/plain' },
-      }),
+      body,
       signal: AbortSignal.timeout(timeoutMs),
     });
+    let model = config.model;
+    let response = await requestModel(model);
+    if (!response.ok) {
+      const error = await responseError(response, config.apiKey);
+      const requestedModel = String(model || '').trim().replace(/^models\//, '');
+      const restrictedLegacyModel = response.status === 404
+        && requestedModel === LEGACY_MODEL
+        && /no longer available|not available to new users|update your code to use models\/gemini-3\.8-flash/i.test(error.detail);
+      if (!restrictedLegacyModel) throw error;
+      model = DEFAULT_MODEL;
+      response = await requestModel(model);
+    }
     if (!response.ok) throw await responseError(response, config.apiKey);
     const payload = await response.json();
     if (payload?.promptFeedback?.blockReason) throw new Error('Gemini blocked the prompt.');
@@ -166,7 +182,7 @@ async function renameWithGemini(source, options = {}) {
     const candidate = candidates[0]?.content?.parts?.map((part) => part.text || '').join('') || '';
     const generated = await validateLua(stripMarkdownFence(candidate), options);
     validateRenameOnly(source, generated);
-    return { source: generated, used: true, provider: 'gemini' };
+    return { source: generated, used: true, provider: 'gemini', model };
   } catch (error) {
     const warning = `Gemini rename unavailable; local conservative rename kept. ${safeErrorDetail(error, config.apiKey)}`;
     if (typeof options.onWarning === 'function') options.onWarning(warning);

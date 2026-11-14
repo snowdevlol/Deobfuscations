@@ -9,7 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { buildInvocation, runTool } = require('../src/tools');
 const { formatLua, improveLuaReadability } = require('../src/lua-readable');
 const { formatLuau, validateLuau } = require('../src/lua-formatter');
-const { renameWithGemini, validateRenameOnly } = require('../src/gemini-renamer');
+const { getGeminiConfig, renameWithGemini, validateRenameOnly } = require('../src/gemini-renamer');
 const { renameWithBetterDecompiler } = require('../src/betterdecompiler-client');
 const { simplifyLua } = require('../src/lua-simplifier');
 const { renameRegistersSemantically } = require('../src/semantic-renamer');
@@ -88,6 +88,42 @@ test('runs .rename through Gemini and validates the returned Lua source', async 
   assert.equal(JSON.parse(request.init.body).contents[0].parts[0].text.includes('local v1'), true);
   assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local enabled = true\nreturn enabled\n');
   assert.equal(result.provider, 'gemini');
+});
+
+test('defaults new Gemini configuration to the currently recommended stable model', () => {
+  const previous = process.env.GEMINI_MODEL;
+  delete process.env.GEMINI_MODEL;
+  try {
+    assert.equal(getGeminiConfig({}).model, 'gemini-3.8-flash');
+  } finally {
+    if (previous === undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL = previous;
+  }
+});
+
+test('retries a restricted Gemini 2.5 Flash 404 once with Gemini 3.8 Flash', async () => {
+  const requests = [];
+  const result = await renameWithGemini('local v1 = true\nreturn v1\n', {
+    geminiApiKey: 'test-key',
+    geminiModel: 'gemini-2.5-flash',
+    fetch: async (url, init) => {
+      requests.push({ url: String(url), init });
+      if (requests.length === 1) return {
+        ok: false, status: 404,
+        json: async () => ({ error: { message: 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash.' } }),
+      };
+      return { ok: true, status: 200, json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'local enabled = true\nreturn enabled\n' }] } }],
+      }) };
+    },
+  });
+
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].url, /gemini-2\.5-flash:generateContent/);
+  assert.match(requests[1].url, /gemini-3\.8-flash:generateContent/);
+  assert.equal(result.provider, 'gemini');
+  assert.equal(result.model, 'gemini-3.8-flash');
+  assert.equal(result.source, 'local enabled = true\nreturn enabled');
 });
 
 test('Gemini AST guard accepts consistent local renames and rejects logic or Roblox API changes', () => {

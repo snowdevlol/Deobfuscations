@@ -22,6 +22,6 @@ module.exports = {
   processTimeoutMs: positiveInteger(process.env.PROCESS_TIMEOUT_MS, 150000, 180000),
   userCooldownMs: positiveInteger(process.env.USER_COOLDOWN_MS, 15000, 300000),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
   geminiEndpoint: process.env.GEMINI_ENDPOINT || 'https://generativelanguage.googleapis.com/v1beta/models',
 };
