@@ -1,6 +1,7 @@
 'use strict';
 
 const luaparse = require('luaparse');
+const { renameRegistersSemantically } = require('./semantic-renamer');
 const TEMP_NAME = /^L\d+_\d+$/;
 const LITERAL_TYPES = new Set(['NumericLiteral', 'StringLiteral', 'BooleanLiteral', 'NilLiteral']);
 
@@ -566,130 +567,6 @@ function inlineOnePass(source) {
   return { source: result, changed: result !== source };
 }
 
-function renameInferredLocals(source) {
-  let ast;
-  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
-  catch { return source; }
-  const evidence = new Map();
-  const declarations = new Map();
-  const parameterNames = new Set();
-  function walk(node) {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) { node.forEach(walk); return; }
-    if (node.type === 'FunctionDeclaration') {
-      for (const parameter of node.parameters || []) if (parameter.type === 'Identifier') parameterNames.add(parameter.name);
-    }
-    if (node.type === 'MemberExpression' && node.base.type === 'Identifier' && TEMP_NAME.test(node.base.name)) {
-      const prop = node.identifier.name;
-      if (['New', 'Finished', 'Closed'].includes(prop)) {
-        const set = evidence.get(node.base.name) || new Set();
-        set.add(prop);
-        evidence.set(node.base.name, set);
-      }
-    }
-    for (const [key, value] of Object.entries(node)) {
-      if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
-      walk(value);
-    }
-  }
-  walk(ast);
-  function walkBlock(statements, scopeRange) {
-    if (!Array.isArray(statements)) return;
-    for (const statement of statements) {
-      if (statement.type === 'LocalStatement') {
-        for (const variable of statement.variables) {
-          if (variable.type !== 'Identifier' || !TEMP_NAME.test(variable.name)) continue;
-          const entries = declarations.get(variable.name) || [];
-          entries.push({ node: variable, scopeRange });
-          declarations.set(variable.name, entries);
-        }
-      }
-      if (statement.type === 'FunctionDeclaration' || statement.type === 'LocalFunctionStatement') {
-        walkBlock(statement.body, statement.range);
-      } else if (statement.type === 'IfStatement') {
-        for (const clause of statement.clauses) walkBlock(clause.body, clause.range);
-      } else if (['WhileStatement', 'RepeatStatement', 'ForNumericStatement', 'ForGenericStatement', 'DoStatement'].includes(statement.type)) {
-        walkBlock(statement.body, statement.range);
-      }
-    }
-  }
-  walkBlock(ast.body, ast.range);
-  const renames = new Map();
-  let renameNodes = [];
-  const candidates = [...evidence].filter(([, props]) => props.has('Finished') && props.has('Closed'));
-  if (candidates.length === 1) {
-    const [name] = candidates[0];
-    const binding = declarations.get(name) || [];
-    if (binding.length === 1 && !parameterNames.has(name) && !declarations.has('lib') && !parameterNames.has('lib')) {
-      const references = [];
-      function collectVariableIdentifiers(node) {
-        if (!node || typeof node !== 'object') return;
-        if (Array.isArray(node)) { node.forEach(collectVariableIdentifiers); return; }
-        if (node.type === 'Identifier') { references.push(node); return; }
-        if (node.type === 'MemberExpression') {
-          collectVariableIdentifiers(node.base);
-          if (node.indexer === '[') collectVariableIdentifiers(node.identifier);
-          return;
-        }
-        if (node.type === 'TableKeyString') { collectVariableIdentifiers(node.value); return; }
-        if (node.type === 'AssignmentStatement') {
-          for (const target of node.variables) {
-            if (target.type === 'Identifier') references.push(target);
-            else collectVariableIdentifiers(target);
-          }
-          collectVariableIdentifiers(node.init);
-          return;
-        }
-        if (node.type === 'LocalStatement') {
-          references.push(...node.variables.filter((item) => item.type === 'Identifier'));
-          collectVariableIdentifiers(node.init);
-          return;
-        }
-        if (node.type === 'FunctionDeclaration') {
-          if (node.identifier) collectVariableIdentifiers(node.identifier);
-          for (const parameter of node.parameters || []) if (parameter.type === 'Identifier') references.push(parameter);
-          collectVariableIdentifiers(node.body);
-          return;
-        }
-        if (node.type === 'LocalFunctionStatement') {
-          references.push(node.identifier);
-          collectVariableIdentifiers(node.body);
-          return;
-        }
-        if (['ForNumericStatement', 'ForGenericStatement'].includes(node.type)) {
-          for (const variable of node.variables || [node.variable].filter(Boolean)) if (variable.type === 'Identifier') references.push(variable);
-          if (node.start) collectVariableIdentifiers(node.start);
-          if (node.end) collectVariableIdentifiers(node.end);
-          if (node.step) collectVariableIdentifiers(node.step);
-          collectVariableIdentifiers(node.iterators);
-          collectVariableIdentifiers(node.body);
-          return;
-        }
-        for (const [key, value] of Object.entries(node)) {
-          if (['range', 'loc', 'comments', 'tokens', 'parameters', 'variables'].includes(key)) continue;
-          collectVariableIdentifiers(value);
-        }
-      }
-      collectVariableIdentifiers(ast);
-      const targetBinding = binding[0];
-      const safeScope = references.filter((item) => item.name === name && item !== targetBinding.node)
-        .every((item) => item.range[0] >= targetBinding.node.range[1]
-          && item.range[0] >= targetBinding.scopeRange[0] && item.range[1] <= targetBinding.scopeRange[1])
-        && !references.some((item) => item.name === 'lib');
-      if (safeScope) {
-        renames.set(name, 'lib');
-        renameNodes = references.filter((item) => item.name === name);
-      }
-    }
-  }
-  if (!renames.size) return source;
-  const edits = renameNodes.map((node) => ({ start: node.range[0], end: node.range[1], replacement: renames.get(node.name) }));
-  let result = source;
-  for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
-  try { luaparse.parse(result, { luaVersion: '5.1' }); return result; }
-  catch { return source; }
-}
-
 function colonCallPass(source) {
   let ast;
   try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
@@ -774,7 +651,7 @@ function improveLuaReadability(source) {
     }
     break;
   }
-  current = renameInferredLocals(current);
+  current = renameRegistersSemantically(current);
   current = colonCallPass(current);
   return current;
 }

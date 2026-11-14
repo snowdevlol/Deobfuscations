@@ -8,6 +8,7 @@ const path = require('node:path');
 const { buildInvocation, runTool } = require('../src/tools');
 const { formatLua, improveLuaReadability } = require('../src/lua-readable');
 const { simplifyLua } = require('../src/lua-simplifier');
+const { renameRegistersSemantically } = require('../src/semantic-renamer');
 
 const input = '/tmp/deobfs user/input; touch no.lua';
 const output = '/tmp/deobfs user/output.lua';
@@ -119,6 +120,68 @@ test('cleans constant branches without losing local scope and formats final Lua'
   assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
 });
 
+test('semantically renames MoonSec locals using value provenance and preserves closures', () => {
+  const source = `local L0_1, L1_1
+L0_1 = game:GetService("Players")
+L1_1 = L0_1.LocalPlayer
+print(L1_1.Name)
+print(L1_1.UserId)
+print(L0_1)
+local function shadow(L0_1)
+  return L0_1
+end
+local function readUpvalue()
+  return L0_1.LocalPlayer
+end
+return L0_1, shadow, readUpvalue`;
+  const result = improveLuaReadability(source);
+  assert.match(result, /local Players, LocalPlayer/);
+  assert.match(result, /LocalPlayer = Players\.LocalPlayer/);
+  assert.match(result, /function shadow\(L0_1\)/);
+  assert.match(result, /return Players\.LocalPlayer/);
+  assert.doesNotMatch(result, /\bL1_1\b/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
+test('preserves globals, parameters, table fields, strings, and comments while renaming locals', () => {
+  const source = `local L0_1, L1_1 = pcall(function() return true end)
+local L2_1 = {LocalPlayer = "L2_1"}
+local function identity(L3_1)
+  return L3_1, L2_1.LocalPlayer
+end
+UserName = "L0_1" -- L1_1 remains a comment
+return L0_1, L1_1, identity`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /local Success, Result = pcall/);
+  assert.match(result, /local Data = \{LocalPlayer = "L2_1"\}/);
+  assert.match(result, /function identity\(L3_1\)/);
+  assert.match(result, /UserName = "L0_1" -- L1_1 remains a comment/);
+  assert.match(result, /return Success, Result, identity/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+
+  const assignedResults = renameRegistersSemantically(`local L0_1, L1_1
+L0_1, L1_1 = pcall(work)
+return L0_1, L1_1`);
+  assert.match(assignedResults, /local Success, Result/);
+  assert.match(assignedResults, /Success, Result = pcall\(work\)/);
+  assert.doesNotThrow(() => require('luaparse').parse(assignedResults, { luaVersion: '5.1' }));
+});
+
+test('avoids collisions and uses neutral names when semantic evidence is insufficient', () => {
+  const collision = renameRegistersSemantically(`local Players = true
+local L0_1 = game:GetService("Players")
+return Players, L0_1`);
+  assert.match(collision, /local Players2 = game:GetService\("Players"\)/);
+  assert.match(collision, /return Players, Players2/);
+
+  const uncertain = renameRegistersSemantically(`local L0_1 = "text"
+return L0_1`);
+  assert.match(uncertain, /local Variable1 = "text"/);
+  assert.match(uncertain, /return Variable1/);
+  assert.doesNotThrow(() => require('luaparse').parse(collision, { luaVersion: '5.1' }));
+  assert.doesNotThrow(() => require('luaparse').parse(uncertain, { luaVersion: '5.1' }));
+});
+
 test('cleans local registers and reconstructs methods without changing global or upvalue scope', () => {
   const simple = `local L0_1, L1_1\nL0_1 = print\nL1_1 = "Hello"\nL0_1(L1_1)`;
   assert.equal(formatLua(improveLuaReadability(simple)), 'print("Hello")\n');
@@ -142,8 +205,9 @@ test('cleans local registers and reconstructs methods without changing global or
 
   const upvalue = `local L0_1\nL0_1 = 7\nlocal function read()\n  return L0_1\nend\nreturn read`;
   const preservedUpvalue = improveLuaReadability(upvalue);
-  assert.match(preservedUpvalue, /L0_1 = 7/);
-  assert.match(preservedUpvalue, /return L0_1/);
+  assert.match(preservedUpvalue, /local Variable1/);
+  assert.match(preservedUpvalue, /Variable1 = 7/);
+  assert.match(preservedUpvalue, /return Variable1/);
 });
 
 test('preserves Lua comments in expressions and constant branches', () => {
