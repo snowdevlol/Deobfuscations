@@ -37,6 +37,7 @@ function userError(error) {
   if (error.code === 'INPUT_LIMIT') return 'حجم المصدر تجاوز حد المعالجة.';
   if (error.code === 'FORMAT_FAILED') return 'تعذر تنسيق المصدر دون تغيير بنيته.';
   if (error.code === 'MOONSEC_DECOMPILE_FAILED') return 'تم فك MoonSec لكن تعذر إعادة بناء هذا الملف إلى مصدر Lua مقروء.';
+  if (error.code === 'MOONSEC_QUALITY_REJECTED') return 'رفض البوت ناتج MoonSec لأن المفكك لم يستعد تعليمات Lua فعلية. تحقق من صيغة البايت‌كود وتوافق إصدار المفكك.';
   if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
   const message = String(error.message || '').trim();
   if (/^(أرفق|يُسمح|الرابط|الامتدادات|المضيف|عنوان|الملف|حجم|تعذر تنزيل|انتهت مهلة)/.test(message)) return message;

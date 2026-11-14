@@ -250,14 +250,14 @@ test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
   assert.equal(result.renamed, false);
 });
 
-test('uses guarded Gemini local/parameter renaming for MoonSec when configured', async (t) => {
+test('keeps MoonSec semantic cleanup deterministic and offline when remote providers are configured', async (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-moonsec-gemini-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
   const unluacJar = path.join(tempRoot, 'unluac.jar');
   const inputPath = path.join(tempRoot, 'input.lua');
   const outputPath = path.join(tempRoot, 'output.lua');
-  const decompiled = 'local run = function(_p0_1)\n  return _p0_1 + 1\nend\nreturn run(4)\n';
+  const decompiled = 'local L0_1 = game:GetService("Players")\nreturn L0_1\n';
   for (const file of [moonsecExecutable, unluacJar]) fs.writeFileSync(file, 'test placeholder');
   fs.writeFileSync(inputPath, '-- test input');
   const locations = { repoRoot: tempRoot, toolsRoot: tempRoot, moonsecExecutable, moonsecProject: '', unluacJar };
@@ -268,24 +268,28 @@ test('uses guarded Gemini local/parameter renaming for MoonSec when configured',
     }
     return { stdout: decompiled, stderr: '', code: 0 };
   };
-  let request;
-  const candidate = 'local run = function(value)\n  return value + 1\nend\nreturn run(4)\n';
+  let remoteCalls = 0;
   const result = await runTool('moonsec', inputPath, outputPath, {
     paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024,
-    betterDecompilerUrl: '', geminiApiKey: 'test-key', luaDecompilerExecutable: '', darkLuaExecutable: '',
-    fetch: async (url, init) => {
-      request = { url: String(url), init };
-      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: candidate }] } }] }) };
-    },
+    betterDecompilerUrl: 'https://betterdecompiler.example', betterDecompilerToken: 'test-token',
+    geminiApiKey: 'test-key', luaDecompilerExecutable: '', darkLuaExecutable: '',
+    fetch: async () => { remoteCalls++; throw new Error('MoonSec source must stay offline.'); },
+  });
+  const firstOutput = fs.readFileSync(outputPath, 'utf8');
+  const repeatedResult = await runTool('moonsec', inputPath, outputPath, {
+    paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024,
+    betterDecompilerUrl: 'https://betterdecompiler.example', betterDecompilerToken: 'test-token',
+    geminiApiKey: 'test-key', luaDecompilerExecutable: '', darkLuaExecutable: '',
+    fetch: async () => { remoteCalls++; throw new Error('MoonSec source must stay offline.'); },
   });
 
-  assert.match(request.url, /generativelanguage\.googleapis\.com/);
-  assert.equal(request.init.headers['x-goog-api-key'], 'test-key');
-  assert.match(JSON.parse(request.init.body).contents[0].parts[0].text, /Rename only local variables/);
-  assert.equal(fs.readFileSync(outputPath, 'utf8'), candidate);
-  assert.equal(result.stdout, candidate);
-  assert.equal(result.renameProvider, 'gemini');
-  assert.equal(result.renamed, true);
+  assert.equal(remoteCalls, 0);
+  assert.equal(repeatedResult.stdout, firstOutput);
+  assert.match(firstOutput, /local Players = game:GetService\("Players"\)/);
+  assert.match(firstOutput, /return Players/);
+  assert.equal(result.stdout, firstOutput);
+  assert.equal(result.renameProvider, 'local');
+  assert.equal(result.renamed, false);
 });
 
 test('rejects invalid non-empty MoonSec decompiler output without writing an attachment', async (t) => {
@@ -316,6 +320,37 @@ test('rejects invalid non-empty MoonSec decompiler output without writing an att
     luaDecompilerExecutable: '',
     darkLuaExecutable: '',
   }));
+  assert.equal(fs.existsSync(outputPath), false);
+});
+
+test('rejects MoonSec output with no Lua statements and explains why no file was written', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-moonsec-empty-program-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
+  const unluacJar = path.join(tempRoot, 'unluac.jar');
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(moonsecExecutable, 'test binary placeholder');
+  fs.writeFileSync(unluacJar, 'test jar placeholder');
+  fs.writeFileSync(inputPath, '-- test input');
+  const locations = { repoRoot: tempRoot, toolsRoot: tempRoot, moonsecExecutable, moonsecProject: '', unluacJar };
+  const runProcess = async (_command, args) => {
+    if (args[0] === '-dev') {
+      fs.writeFileSync(args[args.indexOf('-o') + 1], 'mock-bytecode');
+      return { stdout: '', stderr: '', code: 0 };
+    }
+    return { stdout: '-- decompiler emitted only a comment\n', stderr: '', code: 0 };
+  };
+
+  await assert.rejects(runTool('moonsec', inputPath, outputPath, {
+    paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024,
+    luaDecompilerExecutable: '', darkluaExecutable: '',
+  }), (error) => {
+    assert.equal(error.code, 'MOONSEC_QUALITY_REJECTED');
+    assert.match(error.message, /no Lua statements/);
+    assert.match(error.message, /bytecode and decompiler versions/);
+    return true;
+  });
   assert.equal(fs.existsSync(outputPath), false);
 });
 
@@ -402,89 +437,6 @@ test('falls back to unluac when jte fails or emits invalid Lua', async (t) => {
       assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local fallback = true\nreturn fallback\n');
       assert.equal(warnings.length, 1);
       assert.match(warnings[0], /falling back to unluac/);
-    });
-  }
-});
-
-test('uses BetterDecompiler rename mode for MoonSec and accepts valid Lua output', async (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-betterdecompiler-test-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
-  const unluacJar = path.join(tempRoot, 'unluac.jar');
-  const inputPath = path.join(tempRoot, 'input.lua');
-  const outputPath = path.join(tempRoot, 'output.lua');
-  fs.writeFileSync(moonsecExecutable, 'test binary placeholder');
-  fs.writeFileSync(unluacJar, 'test jar placeholder');
-  fs.writeFileSync(inputPath, '-- test input');
-  const locations = { repoRoot: tempRoot, toolsRoot: tempRoot, moonsecExecutable, moonsecProject: '', unluacJar };
-  const runProcess = async (_command, args) => {
-    if (args[0] === '-dev') {
-      fs.writeFileSync(args[args.indexOf('-o') + 1], 'mock-lua-bytecode');
-      return { stdout: '', stderr: '', code: 0 };
-    }
-    return { stdout: 'local readable = true\nreturn readable\n', stderr: '', code: 0 };
-  };
-  let request;
-  const result = await runTool('moonsec', inputPath, outputPath, {
-    paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024,
-    betterDecompilerUrl: 'http://betterdecompiler.test', betterDecompilerToken: 'test-token',
-    luaDecompilerExecutable: '', darkluaExecutable: '',
-    fetch: async (url, init) => {
-      request = { url: String(url), init };
-      return {
-        ok: true, status: 200, headers: { get: () => null },
-        text: async () => JSON.stringify({ source: 'local BetterName = true\nreturn BetterName\n', renamed: 1 }),
-      };
-    },
-  });
-
-  assert.equal(request.url, 'http://betterdecompiler.test/v1/clean');
-  assert.equal(request.init.method, 'POST');
-  assert.equal(request.init.headers.authorization, 'Bearer test-token');
-  assert.deepEqual(JSON.parse(request.init.body), {
-    source: 'local readable = true\nreturn readable\n',
-    mode: 'rename', comments: 'none', header: false, no_cache: true,
-  });
-  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local BetterName = true\nreturn BetterName\n');
-  assert.equal(result.stdout, 'local BetterName = true\nreturn BetterName\n');
-});
-
-test('falls back to local MoonSec result on BetterDecompiler network errors or invalid output', async (t) => {
-  for (const [name, fetch] of [
-    ['network failure', async () => { throw new Error('service offline'); }],
-    ['invalid response source', async () => ({
-      ok: true, status: 200, headers: { get: () => null },
-      text: async () => JSON.stringify({ source: 'local = (' }),
-    })],
-  ]) {
-    await t.test(name, async (subtest) => {
-      const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-betterdecompiler-fallback-'));
-      subtest.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-      const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
-      const unluacJar = path.join(tempRoot, 'unluac.jar');
-      const inputPath = path.join(tempRoot, 'input.lua');
-      const outputPath = path.join(tempRoot, 'output.lua');
-      fs.writeFileSync(moonsecExecutable, 'test binary placeholder');
-      fs.writeFileSync(unluacJar, 'test jar placeholder');
-      fs.writeFileSync(inputPath, '-- test input');
-      const locations = { repoRoot: tempRoot, toolsRoot: tempRoot, moonsecExecutable, moonsecProject: '', unluacJar };
-      const runProcess = async (_command, args) => {
-        if (args[0] === '-dev') {
-          fs.writeFileSync(args[args.indexOf('-o') + 1], 'mock-lua-bytecode');
-          return { stdout: '', stderr: '', code: 0 };
-        }
-        return { stdout: 'local readable = true\nreturn readable\n', stderr: '', code: 0 };
-      };
-      const warnings = [];
-      await runTool('moonsec', inputPath, outputPath, {
-        paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024,
-        betterDecompilerUrl: 'http://betterdecompiler.test', fetch,
-        luaDecompilerExecutable: '', darkluaExecutable: '',
-        onBetterDecompilerWarning: (warning) => warnings.push(warning),
-      });
-      assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local readable = true\nreturn readable\n');
-      assert.equal(warnings.length, 1);
-      assert.match(warnings[0], /BetterDecompiler unavailable/);
     });
   }
 });

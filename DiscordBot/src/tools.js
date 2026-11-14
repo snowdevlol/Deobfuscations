@@ -8,7 +8,6 @@ const { simplifyLua } = require('./lua-simplifier');
 const { improveLuaReadability } = require('./lua-readable');
 const { formatLuau, validateLuau } = require('./lua-formatter');
 const { renameRegistersSemantically } = require('./semantic-renamer');
-const { renameWithBetterDecompiler } = require('./betterdecompiler-client');
 const { renameWithGemini } = require('./gemini-renamer');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -191,6 +190,19 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
   return { source: formatted, validator: validation.validator, size, engineKey };
 }
 
+function assertMoonsecSourceQuality(source) {
+  // MoonSec's bytecode decompilers should produce Lua 5.1. Luau-only output is
+  // still allowed because the final Luau parser is authoritative for syntax.
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1' }); }
+  catch { return; }
+  if (ast.body.length === 0) {
+    throw Object.assign(new Error('MoonSec decompiler output contains no Lua statements; no output file was written. Check that the bytecode and decompiler versions are compatible.'), {
+      code: 'MOONSEC_QUALITY_REJECTED',
+    });
+  }
+}
+
 async function applyFormat(inputPath, outputPath, options = {}) {
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const source = await fs.promises.readFile(inputPath, 'utf8');
@@ -263,31 +275,14 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     const { source: simplifiedSource } = simplifyLua(decompiledSource);
     const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
     const localSource = improveLuaReadability(darkLuaSource);
-    let remainingMs = remainingTime(options, startedAt);
-    const renamed = await renameWithBetterDecompiler(localSource, {
+    const finalized = await finalizeLuauSource(localSource, {
       ...options,
-      timeoutMs: remainingMs,
-      maxOutputBytes,
-    });
-    let finalRename = renamed;
-    let renameProvider = renamed.used ? 'betterdecompiler' : 'local';
-    if (!renamed.used) {
-      remainingMs = remainingTime(options, startedAt);
-      finalRename = await renameWithGemini(renamed.source, {
-        ...options,
-        timeoutMs: remainingMs,
-        maxOutputBytes,
-      });
-      renameProvider = finalRename.provider || 'local';
-    }
-    remainingMs = remainingTime(options, startedAt);
-    const finalized = await finalizeLuauSource(finalRename.source, {
-      ...options,
-      timeoutMs: remainingMs,
+      timeoutMs: remainingTime(options, startedAt),
       maxOutputBytes,
     }, 'moonsec');
+    assertMoonsecSourceQuality(finalized.source);
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
-    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, renameProvider, renamed: Boolean(finalRename.used || renamed.used) };
+    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, renameProvider: 'local', renamed: false };
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
   }

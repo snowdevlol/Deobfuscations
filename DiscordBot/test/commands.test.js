@@ -30,6 +30,8 @@ test('parses a direct HTTPS URL and help aliases', () => {
   assert.equal(parseCommand('.rename').tool.outputExtension, '.lua');
   assert.equal(parseCommand('.format').tool.outputExtension, '.lua');
   assert.match(HELP, /تنسيق Lua\/Luau فقط/);
+  assert.match(HELP, /MoonSec V3؛ يفك bytecode ويعالج الناتج محليًا فقط/);
+  assert.match(HELP, /لا يرسل المصدر إلى Gemini أو BetterDecompiler/);
   assert.match(HELP, /يرفضه البوت بدل إرسال ملف غير صالح/);
 });
 
