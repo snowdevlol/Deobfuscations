@@ -8,3 +8,5 @@
 *.sln
 README.md
 docker-compose.yml
+
+deps/unluac/build/

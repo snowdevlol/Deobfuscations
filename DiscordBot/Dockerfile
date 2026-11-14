@@ -6,6 +6,17 @@ COPY MoonSec/src/ MoonSec/src/
 RUN dotnet publish MoonSec/MoonsecDeobfuscator.csproj \
     -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o /out
+RUN /out/MoonsecDeobfuscator --self-test-keys \
+    && /out/MoonsecDeobfuscator --self-test-stack-bytecode /tmp/stack.luac \
+    && /out/MoonsecDeobfuscator --self-test-open-bytecode /tmp/open.luac \
+    && /out/MoonsecDeobfuscator --self-test-return-bytecode /tmp/returns.luac \
+    && rm -f /tmp/stack.luac /tmp/open.luac /tmp/returns.luac
+
+FROM eclipse-temurin:17-jdk-jammy AS unluac-build
+WORKDIR /src/MoonSec
+COPY MoonSec/deps/unluac/source/ ./deps/unluac/source/
+COPY MoonSec/build-unluac.sh ./build-unluac.sh
+RUN sh ./build-unluac.sh
 
 # Pin the upstream WeAreDevs engine to the exact commit used by Wearedevs/setup.sh.
 FROM alpine:3.21 AS wearedevs-engine
@@ -52,6 +63,7 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
     MOONSEC_EXECUTABLE=/app/tools/moonsec/MoonsecDeobfuscator \
+    UNLUAC_JAR=/app/vendor/unluac-source.jar \
     LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
@@ -75,11 +87,13 @@ COPY --from=deobfuscation-tools --chown=node:node /out/licenses/ /app/licenses/
 COPY --chown=node:node DiscordBot/src ./src
 COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
+COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node LuaObfuscator/ /app/tools/LuaObfuscator/
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --from=wearedevs-engine --chown=node:node /engine/ /app/tools/Wearedevs/engine/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
+COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
 
 USER node
 CMD ["node", "src/index.js"]
