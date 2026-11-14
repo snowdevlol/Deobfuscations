@@ -44,6 +44,124 @@ def _find_nil_callee(body):
     return found[0] if found else None
 
 
+def _find_invalid_math_call(body):
+    """Catch math calls whose required arguments were lost and became nil."""
+    required = {'min': 1, 'max': 1, 'clamp': 3}
+    found = []
+
+    def inspect(expr):
+        if expr[0] != 'call':
+            return None
+        fn = expr[1]
+        if (fn[0] == 'idx' and fn[1] == ('g', 'math') and fn[2][0] == 'k'
+                and fn[2][1] in required):
+            name = fn[2][1]
+            args = expr[2]
+            if len(args) < required[name] or any(arg == ('k', None) for arg in args):
+                found.append(expr)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
+def _find_nil_var_callee(main):
+    """Find calls through locals that are initialized nil and never assigned a value.
+
+    Captured locals are shared Var objects between the parent and child Funcs, so
+    scan every nested body before deciding whether a call target is definitely nil.
+    """
+    functions = []
+    pending = [main]
+    seen = set()
+    while pending:
+        fn = pending.pop()
+        if id(fn) in seen:
+            continue
+        seen.add(id(fn))
+        functions.append(fn)
+
+        def collect_child(expr):
+            if expr[0] == 'func':
+                pending.append(expr[1])
+            return None
+
+        def visit(nodes):
+            for node in nodes:
+                for expr in node_exprs(node):
+                    walk_expr(expr, collect_child)
+                for sub in sub_lists(node):
+                    visit(sub)
+
+        visit(fn.body)
+
+    nil_defs = set()
+    other_defs = set()
+
+    def is_nil(expr):
+        while expr and expr[0] == 'paren':
+            expr = expr[1]
+        return expr == ('k', None)
+
+    def record(var, expr):
+        (nil_defs if is_nil(expr) else other_defs).add(var)
+
+    for fn in functions:
+        def collect_writes(nodes):
+            for node in nodes:
+                if node[0] == 'local':
+                    vars_, values = node[1], node[2]
+                    if values is None or not values or (len(values) == 1 and is_nil(values[0])):
+                        for var in vars_:
+                            nil_defs.add(var)
+                    elif len(values) == len(vars_):
+                        for var, value in zip(vars_, values):
+                            record(var, value)
+                    else:
+                        other_defs.update(vars_)
+                elif node[0] == 's':
+                    stmt = node[1]
+                    if stmt[0] == 'asg':
+                        for target in stmt[1]:
+                            if target[0] == 'var':
+                                record(target[1], stmt[2])
+                for sub in sub_lists(node):
+                    collect_writes(sub)
+
+        collect_writes(fn.body)
+
+    definitely_nil = nil_defs - other_defs
+    found = []
+
+    def inspect(expr):
+        if expr[0] != 'call':
+            return None
+        target = expr[1]
+        while target and target[0] == 'paren':
+            target = target[1]
+        if target and target[0] == 'var' and target[1] in definitely_nil:
+            found.append(expr)
+        return None
+
+    for fn in functions:
+        def walk(nodes):
+            for node in nodes:
+                for expr in node_exprs(node):
+                    walk_expr(expr, inspect)
+                for sub in sub_lists(node):
+                    walk(sub)
+
+        walk(fn.body)
+    return found[0] if found else None
+
+
 def _find_nil_dereference(body):
     """Return the first property/index or method access whose receiver is nil."""
     found = []
@@ -239,6 +357,9 @@ def decompile_function(res, gi, upvars, stack=()):
         nil_call = _find_nil_callee(ast)
         if nil_call is not None:
             raise Unsupported('unresolved nil function call in decompiled output: %r' % (nil_call,))
+        invalid_math_call = _find_invalid_math_call(ast)
+        if invalid_math_call is not None:
+            raise Unsupported('math function lost required arguments in decompiled output: %r' % (invalid_math_call,))
         nil_deref = _find_nil_dereference(ast)
         if nil_deref is not None:
             raise Unsupported('unresolved nil receiver in decompiled output: %r' % (nil_deref,))
@@ -306,6 +427,9 @@ def decompile_source(src, log=lambda *a: None):
     nested_error = _find_nested_error(main)
     if nested_error:
         raise ValueError('nested prototype: %s' % nested_error)
+    nil_var_call = _find_nil_var_callee(main)
+    if nil_var_call is not None:
+        raise ValueError('decompiled output calls a local that is provably nil: %r' % (nil_var_call,))
     out = Printer().block(main.body, Ctx(main, 0))
     # no error comments in output — header only
     return out, main

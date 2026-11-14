@@ -31,7 +31,11 @@ def conv(x, ctx):
         if k == 'vararg': return ('varargn', a[0])
         if k == 'ret': return ('ret', a[0], a[1])
         if k == 'arg': return ('param', a[0])
-        if k == 'call': return ('k', None)
+        if k == 'call':
+            parts = str(a[0]).split('.')
+            fn = ('g', parts[0])
+            for part in parts[1:]: fn = ('idx', fn, ('k', part))
+            return ('call', fn, [conv(arg, ctx) for arg in a[1:]])
         raise Unsupported('sym %s' % k)
     if x.__class__ is float and x.is_integer(): x = int(x)   # Lua doubles -> integral values used as indices
     if x is None or x.__class__ in (bool, int, float, str): return ('k', x)

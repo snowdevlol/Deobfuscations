@@ -2,10 +2,11 @@
 import unittest
 
 from cfg import Block, effects_to_stmts, _resolve_return_refs
-from decompile import _contains_goto, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_primitive_dereference, _state_machine_body, decompile_function
+from decompile import _contains_goto, _find_invalid_math_call, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_nil_var_callee, _find_primitive_dereference, _state_machine_body, decompile_function
 from flow import Var
+from ir import conv
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
-from luai import Interp, LuaError, _unpack
+from luai import Interp, LuaError, MATH_LIB, Sym, _unpack, call
 from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
 
 
@@ -268,6 +269,77 @@ class MultipleReturnTests(unittest.TestCase):
             ('asg', [('reg', 0, 0), ('reg', 0, 1)], ('call', ('g', 'iterator'), [])),
             ('asg', [('reg', 0, 1)], ('k', None)),
         ])
+
+
+class SymbolicMathTests(unittest.TestCase):
+    def test_math_clamp_preserves_symbolic_arguments_as_a_call(self):
+        value, lower, upper = (Sym('reg', 0, i) for i in range(3))
+        result = call(MATH_LIB.rawget('clamp'), [value, lower, upper])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].k, 'call')
+        self.assertEqual(result[0].a, ('math.clamp', value, lower, upper))
+        self.assertEqual(
+            conv(result[0], {'cells': None, 'pc': 0}),
+            ('call', ('idx', ('g', 'math'), ('k', 'clamp')),
+             [('reg', 0, 0), ('reg', 0, 1), ('reg', 0, 2)]),
+        )
+
+    def test_math_min_and_max_do_not_choose_arbitrary_symbolic_registers(self):
+        first, second = Sym('reg', 0, 0), Sym('reg', 0, 1)
+        for name in ('min', 'max'):
+            with self.subTest(name=name):
+                result = call(MATH_LIB.rawget(name), [first, second])
+                self.assertEqual(len(result), 1)
+                self.assertEqual(result[0].k, 'call')
+                self.assertEqual(result[0].a, ('math.' + name, first, second))
+
+    def test_concrete_clamp_still_applies_both_bounds(self):
+        clamp = MATH_LIB.rawget('clamp')
+        self.assertEqual(call(clamp, [150, 0, 100]), [100])
+        self.assertEqual(call(clamp, [-10, 0, 100]), [0])
+
+
+class MathCallSafetyTests(unittest.TestCase):
+    def test_rejects_math_max_with_a_lost_nil_argument(self):
+        bad_call = ('call', ('idx', ('g', 'math'), ('k', 'max')), [('k', None)])
+        body = [('s', ('expr', bad_call))]
+        self.assertEqual(_find_invalid_math_call(body), bad_call)
+
+    def test_accepts_complete_math_clamp_call(self):
+        args = [('var', Var(('r', 0, i))) for i in range(3)]
+        clamp = ('call', ('idx', ('g', 'math'), ('k', 'clamp')), args)
+        self.assertIsNone(_find_invalid_math_call([('s', ('expr', clamp))]))
+
+
+class CapturedNilCallTests(unittest.TestCase):
+    def test_detects_call_through_nil_local_captured_by_child(self):
+        callback = Var(('r', 0, 0))
+        captured = Var(('r', 0, 1))
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('var', captured), [])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [callback], [('func', child, [('var', captured)])]),
+        ]
+
+        self.assertIsNotNone(_find_nil_var_callee(main))
+
+    def test_allows_captured_local_assigned_before_its_call(self):
+        callback = Var(('r', 0, 0))
+        captured = Var(('r', 0, 1))
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('var', captured), [])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [callback], [('func', child, [('var', captured)])]),
+            ('s', ('asg', [('var', captured)], ('g', 'makeCallback'))),
+        ]
+
+        self.assertIsNone(_find_nil_var_callee(main))
 
 
 class DispatcherTests(unittest.TestCase):
