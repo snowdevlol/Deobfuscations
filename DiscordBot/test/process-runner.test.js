@@ -10,6 +10,15 @@ test('captures successful output from a child process', async () => {
   assert.equal(result.code, 0);
 });
 
+test('writes optional stdin to a child without enabling shell mode', async () => {
+  const result = await runProcess(process.execPath, ['-e', 'process.stdin.setEncoding("utf8"); process.stdin.on("data", value => process.stdout.write(value.toUpperCase()))'], {
+    timeoutMs: 2000,
+    maxOutputBytes: 1024,
+    input: 'local x = "safe"',
+  });
+  assert.equal(result.stdout, 'LOCAL X = "SAFE"');
+});
+
 test('reports a non-zero exit code', async () => {
   await assert.rejects(
     runProcess(process.execPath, ['-e', 'process.stderr.write("bad"); process.exit(7)'], { timeoutMs: 2000, maxOutputBytes: 1024 }),

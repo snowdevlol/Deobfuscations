@@ -7,6 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { buildInvocation, runTool } = require('../src/tools');
 const { formatLua, improveLuaReadability } = require('../src/lua-readable');
+const { formatLuau, validateLuau } = require('../src/lua-formatter');
+const { renameWithGemini, validateRenameOnly } = require('../src/gemini-renamer');
 const { simplifyLua } = require('../src/lua-simplifier');
 const { renameRegistersSemantically } = require('../src/semantic-renamer');
 
@@ -56,9 +58,34 @@ test('runs .rename through Gemini and validates the returned Lua source', async 
     },
   });
   assert.match(request.url, /gemini-test:generateContent/);
+  assert.equal(new URL(request.url).search, '');
+  assert.equal(request.init.headers['x-goog-api-key'], 'test-key');
+  assert.doesNotMatch(request.url, /test-key/);
   assert.equal(JSON.parse(request.init.body).contents[0].parts[0].text.includes('local v1'), true);
   assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local enabled = true\nreturn enabled\n');
   assert.equal(result.provider, 'gemini');
+});
+
+test('Gemini AST guard accepts consistent local renames and rejects logic or Roblox API changes', () => {
+  const original = 'local v1 = game:GetService("Players")\nreturn v1\n';
+  assert.equal(validateRenameOnly(original, 'local players = game:GetService("Players")\nreturn players\n'), true);
+  assert.throws(() => validateRenameOnly(original, 'local players = game:GetService("Players")\n'), /local identifier references|program structure/);
+  assert.throws(() => validateRenameOnly(original, 'local players = game:GetChildren("Players")\nreturn players\n'), /program structure/);
+  assert.throws(() => validateRenameOnly(original, 'local players = game:GetService("Players")\nreturn v1\n'), /local identifier references|program structure/);
+});
+
+test('rejects Gemini output that removes statements and falls back to local renaming', async () => {
+  const warnings = [];
+  const result = await renameWithGemini('local v1 = true\nreturn v1\n', {
+    geminiApiKey: 'test-key',
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({
+      candidates: [{ content: { parts: [{ text: 'local enabled = true\n' }] } }],
+    }) }),
+    onWarning: (warning) => warnings.push(warning),
+  });
+  assert.equal(result.provider, 'local');
+  assert.equal(result.used, false);
+  assert.match(warnings[0], /local identifier references|program structure/);
 });
 
 test('applies the same Gemini post-pass to LuaObfuscator output', async (t) => {
@@ -440,6 +467,13 @@ return L0_1`);
   assert.doesNotThrow(() => require('luaparse').parse(uncertain, { luaVersion: '5.1' }));
 });
 
+test('renames a local FunctionDeclaration target together with its binding and references', () => {
+  const source = 'local L0_1\nfunction L0_1()\n  return true\nend\nreturn L0_1\n';
+  const result = renameRegistersSemantically(source);
+  assert.equal(result, 'local Callback\nfunction Callback()\n  return true\nend\nreturn Callback\n');
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
 test('cleans local registers and reconstructs methods without changing global or upvalue scope', () => {
   const simple = `local L0_1, L1_1\nL0_1 = print\nL1_1 = "Hello"\nL0_1(L1_1)`;
   assert.equal(formatLua(improveLuaReadability(simple)), 'print("Hello")\n');
@@ -475,6 +509,137 @@ test('preserves Lua comments in expressions and constant branches', () => {
   const branch = improveLuaReadability('if false then -- keep branch note\n  print("dead")\nend\n');
   assert.match(branch, /-- keep branch note/);
   assert.match(branch, /if false then/);
+});
+
+test('formats Luau source while preserving names, comments, and string contents', async () => {
+  const source = '--!strict\nlocal PlayerName:string="keep = value"\nlocal amount:number=1+2\nreturn PlayerName,amount\n';
+  const formatted = await formatLuau(source);
+  assert.match(formatted, /^--!strict/m);
+  assert.match(formatted, /local PlayerName: string = "keep = value"/);
+  assert.match(formatted, /local amount: number = 1 \+ 2/);
+  assert.match(formatted, /return PlayerName, amount/);
+  assert.equal((await validateLuau(formatted)).valid, true);
+});
+
+test('.format changes whitespace only and .rename still formats Luau without Gemini', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-format-test-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.luau');
+  const outputPath = path.join(tempRoot, 'output.luau');
+  const source = '--!strict\nlocal original: number=1\nreturn original\n';
+  fs.writeFileSync(inputPath, source);
+
+  const formatted = await runTool('format', inputPath, outputPath);
+  assert.equal(formatted.provider, 'local');
+  assert.equal(formatted.used, false);
+  assert.match(fs.readFileSync(outputPath, 'utf8'), /local original: number = 1/);
+  assert.match(fs.readFileSync(outputPath, 'utf8'), /return original/);
+
+  const renamed = await runTool('rename', inputPath, outputPath, { geminiApiKey: '' });
+  assert.equal(renamed.provider, 'local');
+  assert.match(fs.readFileSync(outputPath, 'utf8'), /local original: number = 1/);
+  assert.match(fs.readFileSync(outputPath, 'utf8'), /return original/);
+});
+
+test('.reconstruct is isolated from .format and returns a validated, formatted Lua result', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-reconstruct-test-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(inputPath, 'local L0_1=game:GetService("Players")\nreturn L0_1');
+  const result = await runTool('reconstruct', inputPath, outputPath);
+  assert.equal(result.reconstructionMode, 'local-lua51-reconstruction');
+  assert.match(fs.readFileSync(outputPath, 'utf8'), /local Players = game:GetService\("Players"\)/);
+  assert.equal((await validateLuau(fs.readFileSync(outputPath, 'utf8'))).valid, true);
+});
+
+test('falls back locally for Gemini HTTP errors without logging API keys', async () => {
+  const source = 'local value = 1\nreturn value\n';
+  for (const status of [400, 401, 403, 404, 429, 500]) {
+    const warnings = [];
+    const result = await renameWithGemini(source, {
+      geminiApiKey: 'test-secret-key',
+      geminiModel: 'gemini-test',
+      fetch: async () => ({ ok: false, status, json: async () => ({ error: { message: `request failed test-secret-key ${status}` } }) }),
+      onWarning: (warning) => warnings.push(warning),
+    });
+    assert.equal(result.provider, 'local', `HTTP ${status}`);
+    assert.equal(result.used, false, `HTTP ${status}`);
+    assert.equal(warnings.length, 1, `HTTP ${status}`);
+    assert.doesNotMatch(warnings[0], /test-secret-key/);
+    assert.match(warnings[0], new RegExp(`HTTP ${status}`));
+  }
+});
+
+test('rejects non-Google Gemini endpoints and handles malformed or empty responses locally', async () => {
+  const source = 'local value = 1\nreturn value\n';
+  let called = false;
+  const invalidEndpoint = await renameWithGemini(source, {
+    geminiApiKey: 'test-key',
+    geminiEndpoint: 'https://attacker.example/v1beta/models',
+    fetch: async () => { called = true; throw new Error('must not call'); },
+  });
+  assert.equal(invalidEndpoint.provider, 'local');
+  assert.equal(called, false);
+
+  for (const json of [async () => { throw new Error('invalid JSON'); }, async () => ({ candidates: [] })]) {
+    const result = await renameWithGemini(source, {
+      geminiApiKey: 'test-key',
+      fetch: async () => ({ ok: true, status: 200, json }),
+    });
+    assert.equal(result.provider, 'local');
+  }
+
+  let secretSourceWasSent = false;
+  const protectedSource = 'local access_token = "dummy-long-token-value-12345"\nreturn access_token';
+  const protectedResult = await renameWithGemini(protectedSource, {
+    geminiApiKey: 'test-key',
+    fetch: async () => { secretSourceWasSent = true; throw new Error('must not send'); },
+  });
+  assert.equal(protectedResult.reason, 'secret-like-source');
+  assert.equal(secretSourceWasSent, false);
+});
+
+test('uses local rename when the Gemini key is missing, model is invalid, or request times out', async () => {
+  const source = 'local value = 1\nreturn value\n';
+  let calls = 0;
+  const missingKey = await renameWithGemini(source, {
+    geminiApiKey: '',
+    fetch: async () => { calls++; throw new Error('must not call'); },
+  });
+  assert.equal(missingKey.reason, 'missing-api-key');
+  assert.equal(calls, 0);
+
+  const invalidModel = await renameWithGemini(source, {
+    geminiApiKey: 'test-key',
+    geminiModel: 'bad/model',
+    fetch: async () => { calls++; throw new Error('must not call'); },
+  });
+  assert.equal(invalidModel.provider, 'local');
+  assert.equal(calls, 0);
+
+  const warnings = [];
+  const timedOut = await renameWithGemini(source, {
+    geminiApiKey: 'test-key',
+    fetch: async (_url, request) => {
+      assert.ok(request.signal instanceof AbortSignal);
+      throw Object.assign(new Error('request timed out'), { code: 'ETIMEDOUT' });
+    },
+    onWarning: (warning) => warnings.push(warning),
+  });
+  assert.equal(timedOut.provider, 'local');
+  assert.equal(timedOut.reason, 'ETIMEDOUT');
+  assert.equal(warnings.length, 1);
+});
+
+test('official Luau compiler accepts and rejects syntax when configured', { skip: !process.env.LUAU_COMPILE_EXECUTABLE }, async () => {
+  const compiler = process.env.LUAU_COMPILE_EXECUTABLE;
+  const valid = await validateLuau('--!strict\nlocal value: number = 1\nreturn value', { luauCompileExecutable: compiler });
+  assert.equal(valid.validator, 'luau-compile');
+  await assert.rejects(
+    validateLuau('local value: number =', { luauCompileExecutable: compiler }),
+    (error) => error.code === 'SYNTAX_INVALID' && /SyntaxError/.test(error.message),
+  );
 });
 
 test('rejects unknown engines', () => {

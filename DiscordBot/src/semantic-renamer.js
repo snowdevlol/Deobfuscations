@@ -197,8 +197,10 @@ function renameRegistersSemantically(source) {
         }
         case 'AssignmentStatement': visitAssignment(statement, scope); break;
         case 'FunctionDeclaration': {
-          if (statement.identifier?.type === 'Identifier') addWrite(resolve(scope, statement.identifier.name), { type: 'FunctionExpression' });
-          else if (statement.identifier) visitTarget(statement.identifier, scope);
+          if (statement.identifier?.type === 'Identifier') {
+            const binding = visitTarget(statement.identifier, scope);
+            addWrite(binding, { type: 'FunctionExpression' });
+          } else if (statement.identifier) visitTarget(statement.identifier, scope);
           analyzeFunction(statement, scope);
           break;
         }

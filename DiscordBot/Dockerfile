@@ -35,12 +35,26 @@ RUN set -eux; \
     cp /tmp/jte/lua-decompiler-v0.6.0-linux-x64/LICENSE-MIT /out/licenses/LuaDecompiler-LICENSE-MIT; \
     chmod 755 /out/darklua /out/lua-decompiler
 
+# Pin the official Luau compiler tools used for non-executing syntax validation.
+FROM debian:bookworm-slim AS luau-tools
+ARG LUAU_VERSION=0.747
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /out
+RUN set -eux; \
+    curl -fsSL "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip" -o /tmp/luau.zip; \
+    echo '6a740240248e872815865a2cb03b0c327f24939478f1d0081a0540cdfd77fdaa  /tmp/luau.zip' | sha256sum -c -; \
+    unzip -q /tmp/luau.zip -d /out; \
+    chmod 755 /out/luau-compile /out/luau-ast
+
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
     MOONSEC_EXECUTABLE=/app/tools/moonsec/MoonsecDeobfuscator \
     LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
+    LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
     WEAREDEVS_ENGINE_DIR=/app/tools/Wearedevs/engine \
     LUAOBFUSCATOR_DIR=/app/tools/LuaObfuscator \
     RBX_LOL_DIR=/app/tools/rbx.lol
@@ -55,6 +69,8 @@ COPY --chown=node:node DiscordBot/package.json DiscordBot/package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/darklua
 COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local/bin/lua-decompiler
+COPY --from=luau-tools --chown=node:node /out/luau-compile /usr/local/bin/luau-compile
+COPY --from=luau-tools --chown=node:node /out/luau-ast /usr/local/bin/luau-ast
 COPY --from=deobfuscation-tools --chown=node:node /out/licenses/ /app/licenses/
 COPY --chown=node:node DiscordBot/src ./src
 COPY --chown=node:node DiscordBot/config ./config

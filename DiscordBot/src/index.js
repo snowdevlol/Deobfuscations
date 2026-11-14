@@ -29,6 +29,9 @@ function safeOutputName(inputName, outputExtension) {
 function userError(error) {
   if (error.code === 'ETIMEDOUT') return 'انتهت مهلة فك التمويه. جرّب ملفًا أصغر أو أعد المحاولة لاحقًا.';
   if (error.code === 'OUTPUT_LIMIT') return 'الناتج أكبر من حد الرفع. اختبر ملفًا أصغر.';
+  if (error.code === 'SYNTAX_INVALID') return String(error.message || 'فشل التحقق النحوي.').slice(0, 600);
+  if (error.code === 'INPUT_LIMIT') return 'حجم المصدر تجاوز حد المعالجة.';
+  if (error.code === 'FORMAT_FAILED') return 'تعذر تنسيق المصدر دون تغيير بنيته.';
   if (error.code === 'MOONSEC_DECOMPILE_FAILED') return 'تم فك MoonSec لكن تعذر إعادة بناء هذا الملف إلى مصدر Lua مقروء.';
   if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
   const message = String(error.message || '').trim();
@@ -86,7 +89,11 @@ async function handleMessage(message) {
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
     await fs.promises.chmod(tempDir, 0o700);
     const inputPath = path.join(tempDir, `input${path.extname(input.name).toLowerCase()}`);
-    const outputName = safeOutputName(input.name, parsed.tool.outputExtension);
+    const inputExtension = path.extname(input.name).toLowerCase();
+    const outputExtension = ['format', 'rename', 'reconstruct'].includes(parsed.tool.key) && inputExtension === '.luau'
+      ? '.luau'
+      : parsed.tool.outputExtension;
+    const outputName = safeOutputName(input.name, outputExtension);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
     await runTool(parsed.tool.key, inputPath, outputPath, {

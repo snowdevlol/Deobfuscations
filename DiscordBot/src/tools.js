@@ -6,6 +6,7 @@ const luaparse = require('luaparse');
 const { runProcess } = require('./process-runner');
 const { simplifyLua } = require('./lua-simplifier');
 const { formatLua, improveLuaReadability } = require('./lua-readable');
+const { formatLuau, validateLuau } = require('./lua-formatter');
 const { renameWithBetterDecompiler } = require('./betterdecompiler-client');
 const { renameWithGemini } = require('./gemini-renamer');
 
@@ -172,13 +173,39 @@ async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey 
     timeoutMs: options.timeoutMs || 30000,
     onWarning: options.onGeminiWarning,
   });
-  let output = String(result.source || '');
-  if (source.endsWith('\n') && !output.endsWith('\n')) output += '\n';
-  if (!output.trim()) throw new Error('محرك Gemini لم ينشئ مصدر Lua صالحًا.');
+  const output = await formatLuau(String(result.source || ''), options);
+  const validation = await validateLuau(output, options);
   if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
   await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
   const stat = await fs.promises.stat(outputPath);
-  return { source: output, provider: result.provider, used: result.used, engineKey, size: stat.size };
+  return { source: output, provider: result.provider, used: result.used, engineKey, validator: validation.validator, size: stat.size };
+}
+
+async function applyFormat(inputPath, outputPath, options = {}) {
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  const source = await fs.promises.readFile(inputPath, 'utf8');
+  const output = await formatLuau(source, options);
+  const validation = await validateLuau(output, options);
+  if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
+  return { source: output, provider: 'local', used: false, validator: validation.validator, size: Buffer.byteLength(output, 'utf8') };
+}
+
+async function applyReconstruction(inputPath, outputPath, options = {}) {
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  const source = await fs.promises.readFile(inputPath, 'utf8');
+  let reconstructed = source;
+  let reconstructionMode = 'format-only-luau';
+  try {
+    luaparse.parse(source, { luaVersion: '5.1' });
+    reconstructed = improveLuaReadability(source);
+    reconstructionMode = 'local-lua51-reconstruction';
+  } catch {}
+  const output = await formatLuau(reconstructed, options);
+  const validation = await validateLuau(output, options);
+  if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
+  return { source: output, provider: 'local', used: false, reconstructionMode, validator: validation.validator, size: Buffer.byteLength(output, 'utf8') };
 }
 
 async function runMoonsec(inputPath, outputPath, options, locations) {
@@ -247,6 +274,8 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
 
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
+  if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
+  if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
   if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
 
@@ -268,4 +297,4 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   return { ...result, size: stat.size };
 }
 
-module.exports = { REPO_ROOT, TOOLS_ROOT, buildInvocation, childEnvironment, paths, runTool };
+module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, paths, runTool };

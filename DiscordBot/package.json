@@ -12,6 +12,7 @@
     "node": ">=22"
   },
   "dependencies": {
+    "@johnnymorganz/stylua-bin": "2.6.0",
     "discord.js": "^14.24.2",
     "dotenv": "^16.6.1",
     "luaparse": "0.3.1"

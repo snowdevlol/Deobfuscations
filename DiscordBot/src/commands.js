@@ -1,7 +1,9 @@
 'use strict';
 
 const TOOLS = Object.freeze({
-  '.rename': { key: 'rename', label: 'Gemini Lua Renamer', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة مع Gemini أو fallback محلي' },
+  '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
+  '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'تنسيق فقط مع الحفاظ على الأسماء والمنطق' },
+  '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'إعادة بناء محلية تجريبية ثم تنسيق والتحقق النحوي' },
   '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
@@ -12,6 +14,8 @@ const HELP = [
   '**بوت Deobfuscations — أوامر فك تمويه Lua**',
   'أرفق ملفًا واحدًا (`.txt` أو `.lua` أو `.luau`) أو أرسل رابط HTTPS مباشرًا لمحتوى نصي.',
   '`.rename` — إعادة تسمية Lua/Luau عبر Gemini، ولا يعمل على مسار MoonSec `.msc`.',
+  '`.format` — تنسيق Lua/Luau فقط دون تغيير أسماء المعرفات أو المنطق.',
+  '`.reconstruct` — إعادة بناء محلية تجريبية؛ تحويلات إعادة البناء الحالية مقيّدة بصياغة Lua 5.1، وتُنسّق ملفات Luau غير المدعومة دون تعديل بنيتها.',
   '`.msc` — MoonSec V3',
   '`.wrd` — WeAreDevs',
   '`.rbx` — rbx.lol',
@@ -30,7 +34,7 @@ const LABELS = {
 function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
-  const match = /^(\.rename|\.msc|\.wrd|\.rbx|\.lob)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.rename|\.format|\.reconstruct|\.msc|\.wrd|\.rbx|\.lob)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

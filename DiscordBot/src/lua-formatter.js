@@ -1,0 +1,93 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { runProcess } = require('./process-runner');
+
+const DEFAULT_TIMEOUT_MS = 30000;
+const DEFAULT_MAX_INPUT_BYTES = 4 * 1024 * 1024;
+const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+
+function styluaExecutable(options = {}) {
+  if (options.styluaExecutable || process.env.STYLUA_EXECUTABLE) {
+    return options.styluaExecutable || process.env.STYLUA_EXECUTABLE;
+  }
+  const local = path.resolve(__dirname, '..', 'node_modules', '.bin', process.platform === 'win32' ? 'stylua.cmd' : 'stylua');
+  return fs.existsSync(local) ? local : 'stylua';
+}
+
+function assertSource(source, maxInputBytes) {
+  if (typeof source !== 'string' || !source.trim()) {
+    throw Object.assign(new Error('المصدر فارغ أو ليس نص Lua/Luau.'), { code: 'INVALID_SOURCE' });
+  }
+  if (Buffer.byteLength(source, 'utf8') > maxInputBytes) {
+    throw Object.assign(new Error('حجم المصدر تجاوز حد المعالجة.'), { code: 'INPUT_LIMIT' });
+  }
+}
+
+async function formatLuau(source, options = {}) {
+  const maxInputBytes = options.maxInputBytes || DEFAULT_MAX_INPUT_BYTES;
+  assertSource(source, maxInputBytes);
+  const command = styluaExecutable(options);
+  const args = [
+    '--syntax', 'Luau',
+    '--indent-type', 'Spaces',
+    '--indent-width', '2',
+    '--line-endings', 'Unix',
+    '--call-parentheses', 'Input',
+    '--collapse-simple-statement', 'Never',
+    '-',
+  ];
+  const result = await (options.runFormatterProcess || runProcess)(command, args, {
+    cwd: options.cwd,
+    timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
+    maxOutputBytes: options.maxOutputBytes || DEFAULT_MAX_OUTPUT_BYTES,
+    input: source,
+  });
+  const formatted = String(result.stdout || '');
+  if (!formatted.trim()) {
+    throw Object.assign(new Error('لم يُنتج Formatter مصدرًا صالحًا.'), { code: 'FORMAT_FAILED' });
+  }
+  return `${formatted.replace(/\r\n?/g, '\n').trimEnd()}\n`;
+}
+
+async function validateLuau(source, options = {}) {
+  const maxInputBytes = options.maxInputBytes || DEFAULT_MAX_INPUT_BYTES;
+  assertSource(source, maxInputBytes);
+  const compiler = options.luauCompileExecutable || process.env.LUAU_COMPILE_EXECUTABLE;
+  if (!compiler) {
+    // StyLua parses Lua/Luau before formatting. Its output is discarded here;
+    // this fallback establishes syntax only, not Luau type or runtime correctness.
+    await formatLuau(source, options);
+    return { valid: true, validator: 'stylua-parser' };
+  }
+
+  const parent = options.tmpDir || os.tmpdir();
+  const workDir = await fs.promises.mkdtemp(path.join(parent, 'deobfs-luau-'));
+  const sourcePath = path.join(workDir, 'input.luau');
+  try {
+    await fs.promises.chmod(workDir, 0o700);
+    await fs.promises.writeFile(sourcePath, source, { encoding: 'utf8', mode: 0o600 });
+    await (options.runValidationProcess || runProcess)(compiler, ['--only-parse', sourcePath], {
+      cwd: workDir,
+      timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
+      maxOutputBytes: 1024 * 1024,
+    });
+    return { valid: true, validator: 'luau-compile' };
+  } catch (error) {
+    const detail = String(error?.stderr || error?.message || 'Luau parser rejected the source.')
+      .replaceAll(sourcePath, '<input.luau>')
+      .replaceAll(workDir, '<temporary-directory>')
+      .replace(/[\r\n]+/g, ' ')
+      .slice(0, 500);
+    throw Object.assign(new Error(`فشل التحقق النحوي لـLuau: ${detail}`), {
+      code: error?.code === 'ETIMEDOUT' ? 'ETIMEDOUT' : 'SYNTAX_INVALID',
+      cause: error,
+    });
+  } finally {
+    await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+module.exports = { formatLuau, validateLuau };
