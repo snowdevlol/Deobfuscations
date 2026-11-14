@@ -233,15 +233,12 @@ public class BytecodeDeobfuscator(Function function, Context ctx)
     {
         function.IsVarArgFlag = 0;
 
-        var maxA = 0;
+        var maxRegister = function.NumParams - 1;
 
         foreach (var instruction in function.Instructions)
         {
             var opcode = instruction.OpCode;
-            var A = instruction.A;
-
-            if (A > maxA)
-                maxA = A;
+            maxRegister = Math.Max(maxRegister, GetHighestRegisterIndex(instruction));
 
             if (opcode == OpCode.Closure)
                 function.Functions[instruction.B].NumUpvalues = (byte) instruction.C;
@@ -249,8 +246,47 @@ public class BytecodeDeobfuscator(Function function, Context ctx)
                 function.IsVarArgFlag = 2;
         }
 
-        function.MaxStackSize = (byte) (maxA + 1);
+        var stackSize = Math.Max(2, maxRegister + 1);
+        if (stackSize > 250)
+            throw new InvalidDataException($"Lua 5.1 function frame requires {stackSize} stack slots; the maximum is 250.");
+
+        function.MaxStackSize = (byte) stackSize;
         function.Functions.ForEach(SetFlags);
+    }
+
+    private static int GetHighestRegisterIndex(Instruction instruction)
+    {
+        var a = instruction.A;
+        var b = instruction.B;
+        var c = instruction.C;
+
+        int Rk(int operand) => operand < 256 ? operand : -1;
+
+        return instruction.OpCode switch
+        {
+            OpCode.Move => Math.Max(a, b),
+            OpCode.LoadK or OpCode.LoadBool or OpCode.GetUpval or OpCode.GetGlobal or
+                OpCode.NewTable or OpCode.Closure => a,
+            OpCode.LoadNil => Math.Max(a, b),
+            OpCode.SetGlobal or OpCode.SetUpval or OpCode.Test or OpCode.Close => a,
+            OpCode.GetTable => Math.Max(a, Math.Max(b, Rk(c))),
+            OpCode.SetTable => Math.Max(a, Math.Max(Rk(b), Rk(c))),
+            OpCode.Self => Math.Max(a + 1, Math.Max(b, Rk(c))),
+            OpCode.Add or OpCode.Sub or OpCode.Mul or OpCode.Div or OpCode.Mod or OpCode.Pow =>
+                Math.Max(a, Math.Max(Rk(b), Rk(c))),
+            OpCode.Unm or OpCode.Not or OpCode.Len => Math.Max(a, b),
+            OpCode.Concat => Math.Max(a, Math.Max(b, c)),
+            OpCode.Eq or OpCode.Lt or OpCode.Le => Math.Max(Rk(b), Rk(c)),
+            OpCode.TestSet => Math.Max(a, b),
+            OpCode.Call or OpCode.TailCall => Math.Max(a, Math.Max(b > 0 ? a + b - 1 : a, c > 1 ? a + c - 2 : a)),
+            OpCode.Return => Math.Max(a, b > 1 ? a + b - 2 : a),
+            OpCode.ForPrep => a + 2,
+            OpCode.ForLoop => a + 3,
+            OpCode.TForLoop => a + 2 + c,
+            OpCode.SetList => b > 0 ? a + b : a,
+            OpCode.VarArg => b > 1 ? a + b - 2 : a,
+            _ => a
+        };
     }
 
     private static Dictionary<Instruction, Instruction> ComputeJumpReferences(Function function)
