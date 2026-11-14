@@ -2,7 +2,9 @@
 
 const luaparse = require('luaparse');
 const { renameLuauRegisters } = require('./luau-semantic-renamer');
-const TEMP_NAME = /^(?:L\d+_\d+|_v\d+)$/;
+const TEMP_NAME = /^(?:L\d+_\d+|_[pvkti]\d+(?:_\d+)?)$/;
+const REGISTER_TEMP_NAME = /^_[pvkti]\d+(?:_\d+)?$/;
+const PARAMETER_TEMP_NAME = /^_p\d+(?:_\d+)?$/;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while']);
 const SERVICES = new Set(['Players', 'Workspace', 'Lighting', 'ReplicatedFirst', 'ReplicatedStorage', 'ServerScriptService', 'ServerStorage', 'StarterGui', 'StarterPack', 'StarterPlayer', 'Teams', 'SoundService', 'TextService', 'TweenService', 'UserInputService', 'ContextActionService', 'RunService', 'HttpService', 'MarketplaceService', 'CollectionService', 'TeleportService', 'GuiService', 'CoreGui', 'CorePackages', 'Players', 'InsertService', 'PathfindingService', 'PhysicsService', 'PolicyService', 'ProximityPromptService', 'StarterPlayer', 'Stats', 'TestService', 'VirtualInputManager', 'VirtualUser', 'Workspace']);
@@ -93,7 +95,7 @@ function renameRegistersSemantically(source) {
   }
 
   function bindParameter(scope, parameter) {
-    if (parameter?.type === 'Identifier') addLocal(scope, parameter, 'parameter', false);
+    if (parameter?.type === 'Identifier') addLocal(scope, parameter, 'parameter', PARAMETER_TEMP_NAME.test(parameter.name));
   }
 
   function analyzeFunction(node, parentScope) {
@@ -224,14 +226,14 @@ function renameRegistersSemantically(source) {
         case 'ForNumericStatement': {
           visitExpression([statement.start, statement.end, statement.step], scope);
           const loopScope = makeScope(scope);
-          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', false);
+          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', REGISTER_TEMP_NAME.test(statement.variable.name));
           analyzeBlock(statement.body, loopScope);
           break;
         }
         case 'ForGenericStatement': {
           visitExpression(statement.iterators, scope);
           const loopScope = makeScope(scope);
-          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', false);
+          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', REGISTER_TEMP_NAME.test(variable.name));
           analyzeBlock(statement.body, loopScope);
           break;
         }
@@ -250,6 +252,11 @@ function renameRegistersSemantically(source) {
     if (active.has(binding)) return null;
     active.add(binding);
     const properties = binding.properties;
+    if (binding.kind === 'parameter') {
+      if (properties.has('Value') || properties.has('Multi') || properties.has('Mode')) return 'Option';
+      if (properties.has('AddRightGroupbox') || properties.has('AddLeftGroupbox')) return 'Groupbox';
+      return 'Argument';
+    }
     if (properties.has('Finished') && properties.has('Closed') && properties.has('New')) return 'lib';
     if (binding.writes.length !== 1) return null;
     const { expression, resultIndex } = binding.writes[0];

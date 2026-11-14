@@ -553,6 +553,26 @@ end`;
   assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
 });
 
+test('renames MoonSec register locals and generated parameters without changing their bindings', () => {
+  const source = `local _t0_4 = {
+  Save = function(_p0, _p1)
+    for _k0, _v0_3 in next, {} do
+      print(_k0, _v0_3)
+    end
+    local _v0_2 = { idx = _p0, value = _p1.Value }
+    return _v0_2
+  end,
+}
+return _t0_4.Save("key", { Value = "x" })`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /local Data =/);
+  assert.match(result, /function\(Argument, Option\)/);
+  assert.match(result, /idx = Argument, value = Option\.Value/);
+  assert.match(result, /return Data2\.Save/);
+  assert.doesNotMatch(result, /\b_(?:p|t|v|k|i)\d/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
 test('preserves globals, parameters, table fields, strings, and comments while renaming locals', () => {
   const source = `local L0_1, L1_1 = pcall(function() return true end)
 local L2_1 = {LocalPlayer = "L2_1"}
@@ -667,6 +687,22 @@ return L1_1(2) + L2_1()
   assert.match(result, /local Variable2 = function\(L0_1: number\): number[\s\S]*return L0_1/);
   assert.match(result, /local Variable3 = function\(\): number[\s\S]*return Variable1/);
   assert.match(result, /return Variable2\(2\) \+ Variable3\(\)/);
+  assert.equal((await validateLuau(result)).valid, true);
+});
+
+test('renames generated Luau parameters while preserving type annotations and local scope', async () => {
+  const source = `--!strict
+local _t0_1: any = {}
+local function use(_p0: number): number
+  return _p0 + 1
+end
+return use(1), _t0_1
+`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /local Variable1: any = \{\}/);
+  assert.match(result, /function use\(Argument: number\): number/);
+  assert.match(result, /return Argument \+ 1/);
+  assert.match(result, /use\(1\), Variable1/);
   assert.equal((await validateLuau(result)).valid, true);
 });
 

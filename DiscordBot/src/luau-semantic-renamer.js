@@ -3,7 +3,8 @@
 const Parser = require('tree-sitter');
 const Luau = require('tree-sitter-luau');
 
-const TEMP_NAME = /^(?:L\d+_\d+|_v\d+)$/;
+const TEMP_NAME = /^(?:L\d+_\d+|_[pvkti]\d+(?:_\d+)?)$/;
+const PARAMETER_TEMP_NAME = /^_p\d+(?:_\d+)?$/;
 const RESERVED = new Set([
   'and', 'break', 'continue', 'do', 'else', 'elseif', 'end', 'export', 'false', 'for', 'function',
   'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'type', 'until',
@@ -88,7 +89,7 @@ function renameLuauRegisters(source) {
       renameable: TEMP_NAME.test(identifier.text),
       kind,
       references: [identifier],
-      suggestion: inferName(initializer),
+      suggestion: kind === 'parameter' ? 'Argument' : inferName(initializer),
     };
     scope.bindings.set(binding.name, binding);
     ordered.push(binding);
@@ -184,7 +185,7 @@ function renameLuauRegisters(source) {
       for (const parameter of namedChildren(parameters).map((child) => child.node)) {
         if (parameter.type !== 'parameter') continue;
         const identifier = namedChildren(parameter).map((child) => child.node).find((child) => child.type === 'identifier');
-        if (identifier) declare(scope, identifier, null, 'parameter').renameable = false;
+        if (identifier) declare(scope, identifier, null, 'parameter').renameable = PARAMETER_TEMP_NAME.test(identifier.text);
       }
     }
     const body = fieldChildren(node, 'body')[0] || namedChildren(node).map((child) => child.node).find((child) => child.type === 'block');
