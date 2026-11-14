@@ -6,6 +6,9 @@
 - `.wrd` — WeAreDevs / Prometheus. يجلب Docker محرك WeAreDevs المثبت على commit `c07ee55e8c7a5c3b2498ff6ead6e8d85c40b6ff4`.
 - `.rbx` — rbx.lol.
 - `.lob` — Lua Obfuscator، وفق الصيغ التي يدعمها المصدر الموجود.
+- `.rename` — إعادة تسمية مصدر Lua/Luau باستخدام Gemini اختياريًا مع fallback محلي محافظ.
+  يطبق الـpost-pass تلقائيًا على مخرجات `.rbx` و`.lob` و`.wrd` فقط. لا يدخل `.msc`
+  في هذا المسار حتى لا يتأثر مسار MoonSec/decompiler الحالي.
 
 تقبل الأوامر مرفقًا واحدًا أو رابط HTTPS مباشرًا لمحتوى نصي. الامتدادات المقبولة للمرفقات هي `.txt` و`.lua` و`.luau`. رابط Pastebin أو صفحة HTML العادية ليس رابط ملف خام؛ استخدم رابط Raw مباشرًا. الملفات تُكتب إلى مجلد مؤقت خاص بالطلب وتُحذف بعده. حد الحجم الافتراضي 4 MiB للمدخل و8 MiB للمخرج، ومهلة المعالجة 90 ثانية. ينفذ البوت عملية واحدة في الوقت نفسه، ويرفض روابط HTTP والمضيفات المحلية والعناوين الخاصة وإعادة التوجيه إليها.
 
@@ -15,6 +18,14 @@
 2. من **Bot → Privileged Gateway Intents** فعّل **Message Content Intent**؛ البادئة المطلوبة هنا هي النقطة مثل `.msc` وليست أوامر slash.
 3. ادعُ البوت إلى خادمك بصلاحيات **View Channels**, **Send Messages**, **Read Message History**, و**Attach Files**، وبنطاق `bot`.
 4. انسخ `.env.example` إلى `.env`، وضع الرمز في `DISCORD_TOKEN`. لا ترفع `.env` إلى GitHub.
+
+### Gemini AI لـ`.rename` وrbx/lob/wrd
+
+ضع `GEMINI_API_KEY` في `.env` لتفعيل إعادة التسمية عبر Gemini. يمكن تغيير النموذج
+وendpoint من `GEMINI_MODEL` و`GEMINI_ENDPOINT`. إذا لم يوجد المفتاح، يستخدم البوت
+الـsemantic renamer المحلي بدل تعطيل الأمر. كل ناتج من Gemini يمر عبر `luaparse`
+قبل اعتماده؛ عند فشل الطلب أو خروج Lua غير صالح يعود النظام إلى الناتج المحلي.
+لا يتم إرسال `.msc` إلى Gemini.
 
 ### BetterDecompiler الاختياري لـMoonSec
 

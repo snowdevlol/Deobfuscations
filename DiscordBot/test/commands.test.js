@@ -4,8 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { HELP, parseCommand, resolveInputChoice } = require('../src/commands');
 
-test('parses all four engine commands and optional labels', () => {
+test('parses rename and all supported engine commands', () => {
   const cases = [
+    ['.rename', 'rename'],
     ['.msc MoonSec V3', 'moonsec'],
     ['.wrd WeAreDevs', 'wearedevs'],
     ['.rbx Rbx.lol', 'rbxlol'],
@@ -24,6 +25,7 @@ test('parses a direct HTTPS URL and help aliases', () => {
   assert.equal(parseCommand('.help').kind, 'help');
   assert.equal(parseCommand('.مساعدة').kind, 'help');
   assert.equal(parseCommand('.msc').tool.outputExtension, '.lua');
+  assert.equal(parseCommand('.rename').tool.outputExtension, '.lua');
   assert.match(HELP, /مصدر Lua مقروء/);
 });
 

@@ -93,6 +93,10 @@ async function handleMessage(message) {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       maxOutputBytes: config.maxOutputBytes,
+      geminiApiKey: config.geminiApiKey,
+      geminiModel: config.geminiModel,
+      geminiEndpoint: config.geminiEndpoint,
+      onGeminiWarning: (warning) => console.warn(`[${parsed.tool.key}] ${warning}`),
     });
     await status.edit({
       content: `✅ اكتمل ${parsed.tool.label}. النتيجة: ${parsed.tool.outputNote}.`,

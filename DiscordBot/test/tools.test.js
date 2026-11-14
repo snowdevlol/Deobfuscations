@@ -39,6 +39,47 @@ test('builds an invocation for each of the four engines without shell mode', (t)
   }
 });
 
+test('runs .rename through Gemini and validates the returned Lua source', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-gemini-rename-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(inputPath, 'local v1 = true\nreturn v1\n');
+  let request;
+  const result = await runTool('rename', inputPath, outputPath, {
+    geminiApiKey: 'test-key',
+    geminiModel: 'gemini-test',
+    fetch: async (url, init) => {
+      request = { url: String(url), init };
+      return { ok: true, status: 200, headers: { get: () => null },
+        json: async () => ({ candidates: [{ content: { parts: [{ text: 'local enabled = true\nreturn enabled\n' }] } }] }) };
+    },
+  });
+  assert.match(request.url, /gemini-test:generateContent/);
+  assert.equal(JSON.parse(request.init.body).contents[0].parts[0].text.includes('local v1'), true);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local enabled = true\nreturn enabled\n');
+  assert.equal(result.provider, 'gemini');
+});
+
+test('applies the same Gemini post-pass to LuaObfuscator output', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-rename-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(inputPath, '-- input');
+  const result = await runTool('luaobfuscator', inputPath, outputPath, {
+    runProcess: async () => {
+      fs.writeFileSync(outputPath, 'local v1 = true\nreturn v1\n');
+      return { stdout: '', stderr: '', code: 0 };
+    },
+    geminiApiKey: 'test-key',
+    fetch: async () => ({ ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({ candidates: [{ content: { parts: [{ text: 'local renamed = true\nreturn renamed\n' }] } }] }) }),
+  });
+  assert.equal(result.provider, 'gemini');
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local renamed = true\nreturn renamed\n');
+});
+
 test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-moonsec-test-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
@@ -67,6 +108,7 @@ test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
 
   const result = await runTool('moonsec', inputPath, outputPath, {
     paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024, betterDecompilerUrl: '',
+    geminiApiKey: 'must-not-be-used', fetch: async () => { throw new Error('Gemini must not run for MoonSec.'); },
     luaDecompilerExecutable: '', darkluaExecutable: '',
   });
 

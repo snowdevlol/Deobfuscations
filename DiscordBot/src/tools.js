@@ -7,6 +7,7 @@ const { runProcess } = require('./process-runner');
 const { simplifyLua } = require('./lua-simplifier');
 const { formatLua, improveLuaReadability } = require('./lua-readable');
 const { renameWithBetterDecompiler } = require('./betterdecompiler-client');
+const { renameWithGemini } = require('./gemini-renamer');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -161,6 +162,25 @@ function processOptions(tmpDir, invocation, options) {
   };
 }
 
+const GEMINI_RENAME_ENGINES = new Set(['rbxlol', 'luaobfuscator', 'wearedevs']);
+
+async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey = 'rename') {
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  const source = await fs.promises.readFile(inputPath, 'utf8');
+  const result = await renameWithGemini(source, {
+    ...options,
+    timeoutMs: options.timeoutMs || 30000,
+    onWarning: options.onGeminiWarning,
+  });
+  let output = String(result.source || '');
+  if (source.endsWith('\n') && !output.endsWith('\n')) output += '\n';
+  if (!output.trim()) throw new Error('محرك Gemini لم ينشئ مصدر Lua صالحًا.');
+  if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
+  const stat = await fs.promises.stat(outputPath);
+  return { source: output, provider: result.provider, used: result.used, engineKey, size: stat.size };
+}
+
 async function runMoonsec(inputPath, outputPath, options, locations) {
   const tmpDir = options.tmpDir || path.dirname(inputPath);
   const bytecodePath = path.join(tmpDir, `moonsec-${path.basename(outputPath)}.luac`);
@@ -227,6 +247,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
 
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
+  if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
 
   const invocation = buildInvocation(toolKey, inputPath, outputPath, locations);
@@ -238,6 +259,12 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw new Error('المحرك لم ينشئ ملف ناتج صالحًا.');
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  // Keep MoonSec isolated. Only source-producing rbx/lob/wrd outputs enter
+  // the Gemini/local semantic rename pass.
+  if (GEMINI_RENAME_ENGINES.has(toolKey)) {
+    const renamed = await applyGeminiRename(outputPath, outputPath, options, toolKey);
+    return { ...result, ...renamed };
+  }
   return { ...result, size: stat.size };
 }
 
