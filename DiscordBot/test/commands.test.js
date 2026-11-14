@@ -30,7 +30,7 @@ test('parses a direct HTTPS URL and help aliases', () => {
   assert.equal(parseCommand('.rename').tool.outputExtension, '.lua');
   assert.equal(parseCommand('.format').tool.outputExtension, '.lua');
   assert.match(HELP, /تنسيق Lua\/Luau فقط/);
-  assert.match(HELP, /مصدر Lua مقروء/);
+  assert.match(HELP, /يرفضه البوت بدل إرسال ملف غير صالح/);
 });
 
 test('ignores non-commands and rejects missing or multiple input sources', () => {

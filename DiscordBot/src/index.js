@@ -26,6 +26,10 @@ function safeOutputName(inputName, outputExtension) {
   return `${base}.deobfuscated${outputExtension}`;
 }
 
+function outputExtensionFor(tool, inputName) {
+  return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
+}
+
 function userError(error) {
   if (error.code === 'ETIMEDOUT') return 'انتهت مهلة فك التمويه. جرّب ملفًا أصغر أو أعد المحاولة لاحقًا.';
   if (error.code === 'OUTPUT_LIMIT') return 'الناتج أكبر من حد الرفع. اختبر ملفًا أصغر.';
@@ -89,10 +93,7 @@ async function handleMessage(message) {
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
     await fs.promises.chmod(tempDir, 0o700);
     const inputPath = path.join(tempDir, `input${path.extname(input.name).toLowerCase()}`);
-    const inputExtension = path.extname(input.name).toLowerCase();
-    const outputExtension = ['format', 'rename', 'reconstruct'].includes(parsed.tool.key) && inputExtension === '.luau'
-      ? '.luau'
-      : parsed.tool.outputExtension;
+    const outputExtension = outputExtensionFor(parsed.tool, input.name);
     const outputName = safeOutputName(input.name, outputExtension);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -146,4 +147,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handleMessage, safeOutputName, userError };
+module.exports = { handleMessage, outputExtensionFor, safeOutputName, userError };

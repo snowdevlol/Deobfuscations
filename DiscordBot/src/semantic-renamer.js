@@ -1,6 +1,7 @@
 'use strict';
 
 const luaparse = require('luaparse');
+const { renameLuauRegisters } = require('./luau-semantic-renamer');
 const TEMP_NAME = /^(?:L\d+_\d+|_v\d+)$/;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while']);
@@ -79,7 +80,7 @@ function collectAllIdentifierNames(ast) {
 function renameRegistersSemantically(source) {
   let ast;
   try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
-  catch { return source; }
+  catch { return renameLuauRegisters(source); }
 
   const rootScope = makeScope();
   const orderedBindings = [];

@@ -4,24 +4,24 @@ const TOOLS = Object.freeze({
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'تنسيق فقط مع الحفاظ على الأسماء والمنطق' },
   '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'إعادة بناء محلية تجريبية ثم تنسيق والتحقق النحوي' },
-  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
-  '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
-  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
-  '.lob': { key: 'luaobfuscator', label: 'Lua Obfuscator', outputExtension: '.lua', outputNote: 'ملف Lua مفكوك' },
+  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
+  '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
+  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
+  '.lob': { key: 'luaobfuscator', label: 'Lua Obfuscator', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
 });
 
 const HELP = [
-  '**بوت Deobfuscations — أوامر فك تمويه Lua**',
+  '**بوت Deobfuscations — أوامر فك تمويه Lua/Luau**',
   'أرفق ملفًا واحدًا (`.txt` أو `.lua` أو `.luau`) أو أرسل رابط HTTPS مباشرًا لمحتوى نصي.',
-  '`.rename` — إعادة تسمية Lua/Luau عبر Gemini، ولا يعمل على مسار MoonSec `.msc`.',
+  '`.rename` — إعادة تسمية محلية محافظة لمتغيرات Lua/Luau، مع Gemini اختياريًا عندما يمكن التحقق من التغيير بأمان.',
   '`.format` — تنسيق Lua/Luau فقط دون تغيير أسماء المعرفات أو المنطق.',
-  '`.reconstruct` — إعادة بناء محلية تجريبية؛ تحويلات إعادة البناء الحالية مقيّدة بصياغة Lua 5.1، وتُنسّق ملفات Luau غير المدعومة دون تعديل بنيتها.',
+  '`.reconstruct` — إعادة بناء محلية تجريبية لصياغة Lua 5.1؛ ملفات Luau الأخرى تمر بمحاولة إعادة تسمية محلية آمنة ثم تنسيق وتحقق دون تحويلات Lua-only.',
   '`.msc` — MoonSec V3',
   '`.wrd` — WeAreDevs',
   '`.rbx` — rbx.lol',
   '`.lob` — Lua Obfuscator',
   'مثال: `.msc MoonSec V3` مع إرفاق الملف، أو `.rbx https://example.org/script.lua`.',
-  'يحوّل أمر `.msc` بايت كود MoonSec إلى مصدر Lua مقروء. لا ينفذ البوت السكربتات الناتجة.',
+  'تمر مخرجات فك التمويه بمحاولة إعادة تسمية محافظة وتنسيق Luau والتحقق النحوي قبل إرسالها. إذا تعذر إثبات صلاحية الناتج، يرفضه البوت بدل إرسال ملف غير صالح. لا ينفذ البوت السكربتات الناتجة.',
 ].join('\n');
 
 const LABELS = {

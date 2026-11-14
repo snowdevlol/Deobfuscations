@@ -129,6 +129,10 @@ async function responseError(response, apiKey) {
 async function renameWithGemini(source, options = {}) {
   const localSource = renameRegistersSemantically(source);
   const config = getGeminiConfig(options);
+  try { luaparse.parse(source, { luaVersion: '5.1', scope: true }); }
+  catch {
+    return { source: localSource, used: false, provider: 'local', reason: 'luau-local-only' };
+  }
   if (!config.apiKey) return { source: localSource, used: false, provider: 'local', reason: 'missing-api-key' };
   if (SECRET_ASSIGNMENT.test(source) || KNOWN_SECRET_FORMAT.test(source)) {
     return { source: localSource, used: false, provider: 'local', reason: 'secret-like-source', warning: 'Gemini skipped because the source appears to contain a credential.' };

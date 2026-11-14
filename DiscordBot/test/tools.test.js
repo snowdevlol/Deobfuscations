@@ -5,10 +5,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { buildInvocation, runTool } = require('../src/tools');
 const { formatLua, improveLuaReadability } = require('../src/lua-readable');
 const { formatLuau, validateLuau } = require('../src/lua-formatter');
 const { renameWithGemini, validateRenameOnly } = require('../src/gemini-renamer');
+const { renameWithBetterDecompiler } = require('../src/betterdecompiler-client');
 const { simplifyLua } = require('../src/lua-simplifier');
 const { renameRegistersSemantically } = require('../src/semantic-renamer');
 
@@ -39,6 +41,28 @@ test('builds an invocation for each of the four engines without shell mode', (t)
     assert.ok(invocation.args.includes(input));
     assert.ok(invocation.args.includes(output));
   }
+});
+
+test('WeAreDevs adapter preserves UTF-8 source text', (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-wrd-utf8-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const engineDir = path.join(tempRoot, 'engine');
+  fs.mkdirSync(path.join(engineDir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(engineDir, 'src', 'index.js'), [
+    'exports.NotPrometheusError = class NotPrometheusError extends Error {};',
+    'exports.deobfuscate = (source) => ({ code: source });',
+  ].join('\n'));
+  const inputPath = path.join(tempRoot, 'input.luau');
+  const outputPath = path.join(tempRoot, 'output.luau');
+  const source = '--!strict\nlocal L0_1: string = "مرحبا 🎮"\nreturn L0_1\n';
+  fs.writeFileSync(inputPath, source, 'utf8');
+
+  const result = spawnSync(process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), inputPath, outputPath], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH || '/usr/bin:/bin', WEAREDEVS_ENGINE_DIR: engineDir },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), source);
 });
 
 test('runs .rename through Gemini and validates the returned Lua source', async (t) => {
@@ -74,6 +98,19 @@ test('Gemini AST guard accepts consistent local renames and rejects logic or Rob
   assert.throws(() => validateRenameOnly(original, 'local players = game:GetService("Players")\nreturn v1\n'), /local identifier references|program structure/);
 });
 
+test('keeps Luau-only BetterDecompiler input local when its Lua 5.1 rename guard cannot apply', async () => {
+  const source = '--!strict\nlocal L0_1: number = 1\nreturn L0_1\n';
+  let called = false;
+  const result = await renameWithBetterDecompiler(source, {
+    betterDecompilerUrl: 'https://betterdecompiler.example',
+    fetch: async () => { called = true; throw new Error('Luau-only input must not be sent.'); },
+  });
+  assert.equal(called, false);
+  assert.equal(result.source, source);
+  assert.equal(result.used, false);
+  assert.equal(result.reason, 'luau-local-only');
+});
+
 test('rejects Gemini output that removes statements and falls back to local renaming', async () => {
   const warnings = [];
   const result = await renameWithGemini('local v1 = true\nreturn v1\n', {
@@ -105,6 +142,35 @@ test('applies the same Gemini post-pass to LuaObfuscator output', async (t) => {
   });
   assert.equal(result.provider, 'gemini');
   assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local renamed = true\nreturn renamed\n');
+});
+
+test('runs Luau engine output through safe local renaming, StyLua, and Luau validation', async (t) => {
+  for (const toolKey of ['rbxlol', 'luaobfuscator', 'wearedevs']) {
+    await t.test(toolKey, async (subtest) => {
+      const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `deobfs-${toolKey}-luau-`));
+      subtest.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+      const inputPath = path.join(tempRoot, 'input.luau');
+      const outputPath = path.join(tempRoot, 'output.luau');
+      fs.writeFileSync(inputPath, '--!strict\n-- keep comment\nlocal L0_1: number=1\nreturn L0_1\n');
+      let remoteCalled = false;
+      const result = await runTool(toolKey, inputPath, outputPath, {
+        runProcess: async () => {
+          fs.writeFileSync(outputPath, '--!strict\n-- keep comment\nlocal L0_1: number=1\nreturn L0_1\n');
+          return { stdout: '', stderr: '', code: 0 };
+        },
+        geminiApiKey: 'test-key',
+        fetch: async () => { remoteCalled = true; throw new Error('Luau-only source must stay local.'); },
+      });
+      const output = fs.readFileSync(outputPath, 'utf8');
+      assert.equal(remoteCalled, false);
+      assert.match(output, /^--!strict/m);
+      assert.match(output, /-- keep comment/);
+      assert.match(output, /local Variable1: number = 1/);
+      assert.match(output, /return Variable1/);
+      assert.equal(result.validator, process.env.LUAU_COMPILE_EXECUTABLE ? 'luau-compile' : 'stylua-parser');
+      assert.equal((await validateLuau(output)).valid, true);
+    });
+  }
 });
 
 test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
@@ -144,6 +210,37 @@ test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
   assert.equal(calls[0].command, moonsecExecutable);
   assert.equal(calls[1].command, 'java');
   assert.equal(result.size, Buffer.byteLength('local readable = true\nreturn readable\n'));
+});
+
+test('rejects invalid non-empty MoonSec decompiler output without writing an attachment', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-moonsec-invalid-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
+  const unluacJar = path.join(tempRoot, 'unluac.jar');
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(moonsecExecutable, 'test binary placeholder');
+  fs.writeFileSync(unluacJar, 'test jar placeholder');
+  fs.writeFileSync(inputPath, '-- test input');
+  const locations = { repoRoot: tempRoot, toolsRoot: tempRoot, moonsecExecutable, moonsecProject: '', unluacJar };
+  const runProcess = async (_command, args) => {
+    if (args[0] === '-dev') {
+      fs.writeFileSync(args[args.indexOf('-o') + 1], 'mock-bytecode');
+      return { stdout: '', stderr: '', code: 0 };
+    }
+    return { stdout: 'local = (\n', stderr: '', code: 0 };
+  };
+
+  await assert.rejects(runTool('moonsec', inputPath, outputPath, {
+    paths: locations,
+    runProcess,
+    tmpDir: tempRoot,
+    maxOutputBytes: 1024,
+    betterDecompilerUrl: '',
+    luaDecompilerExecutable: '',
+    darkLuaExecutable: '',
+  }));
+  assert.equal(fs.existsSync(outputPath), false);
 });
 
 test('prefers jte bytecode decompilation and applies the MoonSec darklua cleanup config', async (t) => {
@@ -465,6 +562,102 @@ return L0_1`);
   assert.match(uncertain, /return Variable1/);
   assert.doesNotThrow(() => require('luaparse').parse(collision, { luaVersion: '5.1' }));
   assert.doesNotThrow(() => require('luaparse').parse(uncertain, { luaVersion: '5.1' }));
+});
+
+test('renames Luau typed locals without touching types, shadowed parameters, properties, comments, or strings', async () => {
+  const source = `--!strict
+type Item = {Name: string}
+local L0_1: Item = {Name = "L0_1"}
+local function use(arg: string): string
+  local _v1: string = L0_1.Name
+  local function shadow(L0_1: string): string
+    return L0_1
+  end
+  return _v1 .. arg .. shadow("ok")
+end
+return use("L0_1") -- L0_1 remains a comment
+`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /type Item = \{Name: string\}/);
+  assert.match(result, /local Variable1: Item = \{Name = "L0_1"\}/);
+  assert.match(result, /local Name2: string = Variable1\.Name/);
+  assert.match(result, /function shadow\(L0_1: string\)/);
+  assert.match(result, /return L0_1/);
+  assert.match(result, /use\("L0_1"\) -- L0_1 remains a comment/);
+  assert.doesNotMatch(result, /\b_v1\b/);
+  assert.equal((await validateLuau(result)).valid, true);
+});
+
+test('renames references inside Luau casts and compound assignments without changing control flow', async () => {
+  const source = `--!strict
+local L0_1: number = 0
+local L1_1: number = (L0_1 :: number)
+L0_1 += 1
+while L0_1 < 2 do
+  L1_1 += 1
+  continue
+end
+return L1_1
+`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /local Variable1: number = 0/);
+  assert.match(result, /local Variable2: number = \(Variable1 :: number\)/);
+  assert.match(result, /Variable1 \+= 1/);
+  assert.match(result, /while Variable1 < 2 do[\s\S]*Variable2 \+= 1[\s\S]*continue/);
+  assert.match(result, /return Variable2/);
+  assert.equal((await validateLuau(result)).valid, true);
+});
+
+test('preserves method names in Luau colon calls while renaming local bindings', async () => {
+  const source = `--!strict
+local L0_1: any = {}
+local L1_1: () -> () = function() end
+L0_1:L1_1()
+return L1_1
+`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /local Variable1: any = \{\}/);
+  assert.match(result, /local Variable2: \(\) -> \(\) = function\(\) end/);
+  assert.match(result, /Variable1:L1_1\(\)/);
+  assert.match(result, /return Variable2/);
+  assert.equal((await validateLuau(result)).valid, true);
+});
+
+test('keeps anonymous Luau function parameters scoped and renames captured outer locals', async () => {
+  const source = `--!strict
+local L0_1: number = 1
+local L1_1 = function(L0_1: number): number
+  return L0_1
+end
+local L2_1 = function(): number
+  return L0_1
+end
+return L1_1(2) + L2_1()
+`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /local Variable1: number = 1/);
+  assert.match(result, /local Variable2 = function\(L0_1: number\): number[\s\S]*return L0_1/);
+  assert.match(result, /local Variable3 = function\(\): number[\s\S]*return Variable1/);
+  assert.match(result, /return Variable2\(2\) \+ Variable3\(\)/);
+  assert.equal((await validateLuau(result)).valid, true);
+});
+
+test('renames typed-Luau numeric and generic loop locals inside only their loop scopes', async () => {
+  const source = `--!strict
+type Count = number
+for L0_1 = 1, 3 do
+  print(L0_1)
+end
+for L1_1, L2_1 in pairs({}) do
+  print(L1_1, L2_1)
+end
+return Count
+`;
+  const result = renameRegistersSemantically(source);
+  assert.match(result, /for Variable1 = 1, 3 do[\s\S]*print\(Variable1\)/);
+  assert.match(result, /for Variable2, Variable3 in pairs\(\{\}\) do[\s\S]*print\(Variable2, Variable3\)/);
+  assert.match(result, /return Count/);
+  assert.equal((await validateLuau(result)).valid, true);
 });
 
 test('renames a local FunctionDeclaration target together with its binding and references', () => {

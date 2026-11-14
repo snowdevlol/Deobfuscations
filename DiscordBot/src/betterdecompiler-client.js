@@ -1,6 +1,8 @@
 'use strict';
 
 const luaparse = require('luaparse');
+const { validateLuau } = require('./lua-formatter');
+const { validateRenameOnly } = require('./gemini-renamer');
 
 function getCleanEndpoint(baseUrl) {
   const endpoint = new URL('/v1/clean', baseUrl);
@@ -13,6 +15,11 @@ function getCleanEndpoint(baseUrl) {
 async function renameWithBetterDecompiler(source, options = {}) {
   const configuredUrl = options.betterDecompilerUrl ?? process.env.BETTERDECOMPILER_URL;
   if (!configuredUrl) return { source, used: false };
+
+  // The remote service is not given Luau-only input because this client's
+  // rename-only structural guard is deliberately based on the Lua 5.1 AST.
+  try { luaparse.parse(source, { luaVersion: '5.1' }); }
+  catch { return { source, used: false, reason: 'luau-local-only' }; }
 
   try {
     const endpoint = getCleanEndpoint(configuredUrl);
@@ -45,7 +52,8 @@ async function renameWithBetterDecompiler(source, options = {}) {
     if (typeof payload.source !== 'string' || !payload.source.trim()) {
       throw new Error('BetterDecompiler response does not contain cleaned source.');
     }
-    luaparse.parse(payload.source, { luaVersion: '5.1' });
+    validateRenameOnly(source, payload.source);
+    await validateLuau(payload.source, options);
     return { source: payload.source, used: true, renamed: payload.renamed ?? null };
   } catch (error) {
     const message = String(error?.message || error).replace(/[\r\n]+/g, ' ').slice(0, 240);

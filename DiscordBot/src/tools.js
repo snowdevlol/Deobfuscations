@@ -5,8 +5,9 @@ const path = require('node:path');
 const luaparse = require('luaparse');
 const { runProcess } = require('./process-runner');
 const { simplifyLua } = require('./lua-simplifier');
-const { formatLua, improveLuaReadability } = require('./lua-readable');
+const { improveLuaReadability } = require('./lua-readable');
 const { formatLuau, validateLuau } = require('./lua-formatter');
+const { renameRegistersSemantically } = require('./semantic-renamer');
 const { renameWithBetterDecompiler } = require('./betterdecompiler-client');
 const { renameWithGemini } = require('./gemini-renamer');
 
@@ -60,7 +61,7 @@ async function tryJteDecompiler(bytecodePath, options, locations, startedAt, max
     const stat = await fs.promises.stat(outputPath);
     if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('jte output is empty or exceeds the output limit.');
     const source = await fs.promises.readFile(outputPath, 'utf8');
-    luaparse.parse(source, { luaVersion: '5.1' });
+    await validateLuau(source, options);
     return { source, result };
   } catch (error) {
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
@@ -95,7 +96,7 @@ async function tryDarkLua(source, options, locations, tmpDir, startedAt, maxOutp
     const stat = await fs.promises.stat(outputPath);
     if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('darklua output is empty or exceeds the output limit.');
     const cleanedSource = await fs.promises.readFile(outputPath, 'utf8');
-    luaparse.parse(cleanedSource, { luaVersion: '5.1' });
+    await validateLuau(cleanedSource, options);
     return cleanedSource;
   } catch (error) {
     warnOptionalTool(options, 'onDarkLuaWarning', 'darklua cleanup failed; keeping the previous Lua source.', error);
@@ -166,19 +167,28 @@ function processOptions(tmpDir, invocation, options) {
 const GEMINI_RENAME_ENGINES = new Set(['rbxlol', 'luaobfuscator', 'wearedevs']);
 
 async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey = 'rename') {
-  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const source = await fs.promises.readFile(inputPath, 'utf8');
   const result = await renameWithGemini(source, {
     ...options,
     timeoutMs: options.timeoutMs || 30000,
     onWarning: options.onGeminiWarning,
   });
-  const output = await formatLuau(String(result.source || ''), options);
-  const validation = await validateLuau(output, options);
-  if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-  await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
-  const stat = await fs.promises.stat(outputPath);
-  return { source: output, provider: result.provider, used: result.used, engineKey, validator: validation.validator, size: stat.size };
+  const finalized = await finalizeLuauSource(String(result.source || ''), options, engineKey);
+  await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+  return { ...finalized, provider: result.provider, used: result.used, engineKey };
+}
+
+async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscator') {
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  if (typeof source !== 'string' || !source.trim()) {
+    throw Object.assign(new Error('محرك فك التمويه لم ينتج مصدر Lua/Luau.'), { code: 'INVALID_SOURCE' });
+  }
+  const renamed = renameRegistersSemantically(source);
+  const formatted = await formatLuau(renamed, options);
+  const validation = await validateLuau(formatted, options);
+  const size = Buffer.byteLength(formatted, 'utf8');
+  if (size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  return { source: formatted, validator: validation.validator, size, engineKey };
 }
 
 async function applyFormat(inputPath, outputPath, options = {}) {
@@ -192,7 +202,6 @@ async function applyFormat(inputPath, outputPath, options = {}) {
 }
 
 async function applyReconstruction(inputPath, outputPath, options = {}) {
-  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const source = await fs.promises.readFile(inputPath, 'utf8');
   let reconstructed = source;
   let reconstructionMode = 'format-only-luau';
@@ -201,11 +210,9 @@ async function applyReconstruction(inputPath, outputPath, options = {}) {
     reconstructed = improveLuaReadability(source);
     reconstructionMode = 'local-lua51-reconstruction';
   } catch {}
-  const output = await formatLuau(reconstructed, options);
-  const validation = await validateLuau(output, options);
-  if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-  await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
-  return { source: output, provider: 'local', used: false, reconstructionMode, validator: validation.validator, size: Buffer.byteLength(output, 'utf8') };
+  const finalized = await finalizeLuauSource(reconstructed, options, 'reconstruct');
+  await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+  return { ...finalized, provider: 'local', used: false, reconstructionMode };
 }
 
 async function runMoonsec(inputPath, outputPath, options, locations) {
@@ -255,18 +262,20 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     }
     const { source: simplifiedSource } = simplifyLua(decompiledSource);
     const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
-    const localSource = formatLua(improveLuaReadability(darkLuaSource));
+    const localSource = improveLuaReadability(darkLuaSource);
     const remainingMs = Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt));
     const renamed = await renameWithBetterDecompiler(localSource, {
       ...options,
       timeoutMs: remainingMs,
       maxOutputBytes,
     });
-    const source = formatLua(renamed.source);
-    await fs.promises.writeFile(outputPath, source, { encoding: 'utf8', mode: 0o600 });
-    const outputStat = await fs.promises.stat(outputPath);
-    if (outputStat.size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-    return { ...firstStage, stdout: source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: outputStat.size };
+    const finalized = await finalizeLuauSource(renamed.source, {
+      ...options,
+      timeoutMs: remainingMs,
+      maxOutputBytes,
+    }, 'moonsec');
+    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator };
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
   }
