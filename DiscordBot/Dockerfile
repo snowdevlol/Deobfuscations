@@ -59,6 +59,18 @@ RUN set -eux; \
     unzip -q /tmp/luau.zip -d /out; \
     chmod 755 /out/luau-compile /out/luau-ast
 
+# Build native npm addons outside the runtime image. The Luau grammar's
+# deprecated transitive Lua package invokes node-gyp and needs a compiler.
+FROM node:22-bookworm-slim AS node-deps
+WORKDIR /app
+ENV NODE_ENV=production
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+COPY DiscordBot/package.json DiscordBot/package-lock.json ./
+RUN npm ci --omit=dev \
+    && node -e "const Parser = require('tree-sitter'); const Luau = require('tree-sitter-luau'); const parser = new Parser(); parser.setLanguage(Luau); if (parser.parse('local value: number = 1').rootNode.hasError) process.exit(1)"
+
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
@@ -77,8 +89,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
+COPY --from=node-deps --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node DiscordBot/package.json DiscordBot/package-lock.json ./
-RUN npm ci --omit=dev
 COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/darklua
 COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local/bin/lua-decompiler
 COPY --from=luau-tools --chown=node:node /out/luau-compile /usr/local/bin/luau-compile
