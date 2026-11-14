@@ -1,7 +1,7 @@
 """Regression tests for closure recovery and unstructured CFG preservation."""
 import unittest
 
-from cfg import Block
+from cfg import Block, effects_to_stmts, _resolve_return_refs
 from decompile import _contains_goto, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_primitive_dereference, _state_machine_body, decompile_function
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
@@ -211,6 +211,63 @@ class SemanticNamingTests(unittest.TestCase):
         output = Printer().func(fn, Ctx(fn, 0))
         self.assertIn('function(player)', output)
         self.assertIn('return player.UserId', output)
+
+
+class MultipleReturnTests(unittest.TestCase):
+    def test_call_result_in_loop_condition_uses_its_register(self):
+        condition = ('cmp', '~=', ('ret', 7, 0), ('k', None))
+        targets = {(7, 0): ('reg', 1, 4)}
+        self.assertEqual(
+            _resolve_return_refs(condition, targets),
+            ('cmp', '~=', ('reg', 1, 4), ('k', None)),
+        )
+
+    def test_second_symbolic_return_preserves_pairs_state(self):
+        table = Var(('r', 0, 0))
+        call = ('call', 1, ('g', 'pairs'), [('var', table)])
+        first = {
+            'top': None,
+            'effects': [call],
+            '_all_effects': [
+                call,
+                ('w', 0, 0, ('ret', 1, 0)),
+                ('w', 0, 1, ('k', None)),
+            ],
+        }
+        second = {
+            'effects': [call],
+            '_all_effects': [
+                call,
+                ('w', 0, 0, ('ret', 1, 0)),
+                ('w', 0, 1, ('ret', 1, 1)),
+            ],
+        }
+
+        statements = effects_to_stmts(first, second, None, 0)
+        self.assertEqual(statements, [
+            ('asg', [('reg', 0, 0), ('reg', 0, 1)], ('call', ('g', 'pairs'), [('var', table)])),
+        ])
+
+    def test_later_nil_write_is_not_suppressed_as_a_call_result(self):
+        call = ('call', 1, ('g', 'iterator'), [])
+        first = {
+            'top': None,
+            'effects': [call, ('w', 0, 0, ('ret', 1, 0)), ('w', 0, 1, ('k', None))],
+        }
+        second = {
+            'effects': [call],
+            '_all_effects': [
+                call,
+                ('w', 0, 0, ('ret', 1, 0)),
+                ('w', 0, 1, ('ret', 1, 1)),
+                ('w', 0, 1, ('k', None)),
+            ],
+        }
+
+        self.assertEqual(effects_to_stmts(first, second, None, 0), [
+            ('asg', [('reg', 0, 0), ('reg', 0, 1)], ('call', ('g', 'iterator'), [])),
+            ('asg', [('reg', 0, 1)], ('k', None)),
+        ])
 
 
 class DispatcherTests(unittest.TestCase):
