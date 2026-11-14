@@ -166,9 +166,11 @@ function simplifyPass(source) {
   if (!edits.length) return { source, changes: 0 };
 
   const selected = [];
+  let lastEnd = -1;
   for (const edit of edits.sort((a, b) => a.start - b.start || b.end - a.end)) {
-    if (selected.some((existing) => edit.start < existing.end && edit.end > existing.start)) continue;
+    if (edit.start < lastEnd) continue;
     selected.push(edit);
+    lastEnd = edit.end;
   }
   let result = source;
   for (const edit of selected.sort((a, b) => b.start - a.start)) {

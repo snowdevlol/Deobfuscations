@@ -291,6 +291,23 @@ test('cleans constant branches without losing local scope and formats final Lua'
   assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
 });
 
+test('simplifies a large MoonSec-style script without quadratic local snapshots', () => {
+  const count = 8000;
+  const names = [];
+  const statements = [];
+  for (let index = 0; index < count; index++) {
+    const name = `L${index}_1`;
+    names.push(name);
+    statements.push(`${name} = "value${index}"\nprint(${name})\n`);
+  }
+  const source = `local ${names.join(', ')}\n${statements.join('')}`;
+  const result = formatLua(improveLuaReadability(simplifyLua(source).source));
+  assert.ok(Buffer.byteLength(source) > 300 * 1024);
+  assert.ok(Buffer.byteLength(result) < Buffer.byteLength(source) * 0.7);
+  assert.doesNotMatch(result, /\bL\d+_1\b/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
 test('semantically renames MoonSec locals using value provenance and preserves closures', () => {
   const source = `local L0_1, L1_1
 L0_1 = game:GetService("Players")

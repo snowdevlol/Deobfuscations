@@ -92,6 +92,16 @@ function declaredNames(statement) {
   return [];
 }
 
+function createVisibilityLookup(statements) {
+  const firstDeclaration = new Map();
+  for (let index = 0; index < statements.length; index++) {
+    for (const name of declaredNames(statements[index])) {
+      if (!firstDeclaration.has(name)) firstDeclaration.set(name, index);
+    }
+  }
+  return (index, name) => firstDeclaration.has(name) && firstDeclaration.get(name) < index;
+}
+
 function collectAccesses(node, reads = new Set(), writes = new Set()) {
   if (!node || typeof node !== 'object') return { reads, writes };
   if (Array.isArray(node)) {
@@ -176,9 +186,9 @@ function removeUnusedRegisterDeclarationPass(source) {
   try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
   catch { return { source, changed: false }; }
   const { reads, writes } = collectAccesses(ast);
-  let edit = null;
+  const edits = [];
   function walk(node) {
-    if (!node || typeof node !== 'object' || edit) return;
+    if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) { for (const item of node) walk(item); return; }
     if (node.type === 'LocalStatement' && node.init.length === 0 && !source.slice(node.range[0], node.range[1]).includes('--')) {
       const kept = node.variables.filter((variable) => variable.type !== 'Identifier' || !TEMP_NAME.test(variable.name)
@@ -186,8 +196,8 @@ function removeUnusedRegisterDeclarationPass(source) {
       if (kept.length !== node.variables.length) {
         const lineStart = source.lastIndexOf('\n', node.range[0] - 1) + 1;
         const indent = source.slice(lineStart, node.range[0]).match(/^[\t ]*/)?.[0] || '';
-        if (!kept.length) edit = removableLineRange(source, node);
-        else edit = { ...removableLineRange(source, node), replacement: `${indent}local ${kept.map((item) => sourceOf(source, item)).join(', ')}\n` };
+        if (!kept.length) edits.push(removableLineRange(source, node));
+        else edits.push({ ...removableLineRange(source, node), replacement: `${indent}local ${kept.map((item) => sourceOf(source, item)).join(', ')}\n` });
         return;
       }
     }
@@ -197,8 +207,9 @@ function removeUnusedRegisterDeclarationPass(source) {
     }
   }
   walk(ast);
-  if (!edit) return { source, changed: false };
-  const result = `${source.slice(0, edit.start)}${edit.replacement}${source.slice(edit.end)}`;
+  if (!edits.length) return { source, changed: false };
+  let result = source;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
   try { luaparse.parse(result, { luaVersion: '5.1' }); return { source: result, changed: true }; }
   catch { return { source, changed: false }; }
 }
@@ -307,20 +318,15 @@ function methodCallPass(source) {
   }
   function walkBlock(statements) {
     if (!Array.isArray(statements)) return;
-    const visible = new Set();
-    const localsBefore = statements.map((statement) => {
-      const prior = new Set(visible);
-      for (const name of declaredNames(statement)) visible.add(name);
-      return prior;
-    });
+    const isVisible = createVisibilityLookup(statements);
     for (let i = 0; i < statements.length; i++) {
       const statement = statements[i];
       if (statement.type !== 'AssignmentStatement' || statement.variables.length !== 1 || statement.init.length !== 1) continue;
       const target = statement.variables[0];
       const value = statement.init[0];
-      if (target.type !== 'Identifier' || !TEMP_NAME.test(target.name) || !localsBefore[i].has(target.name)
+      if (target.type !== 'Identifier' || !TEMP_NAME.test(target.name) || !isVisible(i, target.name)
         || value.type !== 'MemberExpression' || value.indexer !== '.' || value.base.type !== 'Identifier'
-        || !localsBefore[i].has(value.base.name)) continue;
+        || !isVisible(i, value.base.name)) continue;
       for (let j = i + 1; j < statements.length; j++) {
         const later = statements[j];
         const calls = callsWithBase(later, target.name);
@@ -330,7 +336,7 @@ function methodCallPass(source) {
           visitReads(later, target.name, reads);
           if (reads.length !== 1 || reads[0] !== call.base || referenceInsideNestedFunction(later, call.base)) break;
           const receiver = call.arguments[0];
-          if (receiver?.type === 'Identifier' && !localsBefore[i].has(receiver.name)) break;
+          if (receiver?.type === 'Identifier' && !isVisible(i, receiver.name)) break;
           const receiverIsBase = receiver?.type === 'Identifier' && receiver.name === value.base.name && target.name !== receiver.name;
           const receiverCopy = receiver?.type === 'Identifier'
             ? statements.slice(0, i).findLastIndex((prior) => prior.type === 'AssignmentStatement'
@@ -385,17 +391,12 @@ function collapseCallsPass(source) {
 
   function visitBlock(statements) {
     if (!Array.isArray(statements)) return;
-    const visible = new Set();
-    const localsBefore = statements.map((statement) => {
-      const prior = new Set(visible);
-      for (const name of declaredNames(statement)) visible.add(name);
-      return prior;
-    });
+    const isVisible = createVisibilityLookup(statements);
     for (let i = 0; i + 1 < statements.length; i++) {
       const first = statements[i];
       const second = statements[i + 1];
       if (first.type === 'AssignmentStatement' && first.variables.length === 1 && first.init.length === 1
-        && first.variables[0].type === 'Identifier' && localsBefore[i].has(first.variables[0].name)
+        && first.variables[0].type === 'Identifier' && isVisible(i, first.variables[0].name)
         && first.init[0].type === 'CallExpression'
         && second.type === 'CallStatement' && second.expression.type === 'CallExpression'
         && second.expression.base.type === 'Identifier' && second.expression.base.name === first.variables[0].name) {
@@ -413,7 +414,7 @@ function collapseCallsPass(source) {
       if (first.type === 'AssignmentStatement' && first.variables.length === 1 && first.init.length === 1
         && second.type === 'AssignmentStatement' && second.variables.length === 1 && second.init.length === 1
         && first.variables[0].type === 'Identifier' && second.variables[0].type === 'Identifier'
-        && localsBefore[i].has(first.variables[0].name)
+        && isVisible(i, first.variables[0].name)
         && first.variables[0].name === second.variables[0].name
         && second.init[0].type === 'CallExpression' && second.init[0].base.type === 'Identifier'
         && second.init[0].base.name === first.variables[0].name && second.init[0].arguments.length === 0
@@ -425,14 +426,14 @@ function collapseCallsPass(source) {
         continue;
       }
       if (first.type !== 'AssignmentStatement' || first.variables.length < 2 || first.init.length !== 1) continue;
-      if (first.variables.some((variable) => variable.type !== 'Identifier' || !TEMP_NAME.test(variable.name) || !localsBefore[i].has(variable.name))) continue;
+      if (first.variables.some((variable) => variable.type !== 'Identifier' || !TEMP_NAME.test(variable.name) || !isVisible(i, variable.name))) continue;
       const produced = first.variables.map((variable) => variable.name);
       const innerCall = first.init[0];
       if (innerCall.type !== 'CallExpression') continue;
       if (second.type !== 'AssignmentStatement' || second.variables.length !== 1 || second.init.length !== 1) continue;
       const outerCall = second.init[0];
       if (outerCall.type !== 'CallExpression' || outerCall.arguments.length !== produced.length) continue;
-      if (outerCall.base.type !== 'Identifier' || !localsBefore[i].has(outerCall.base.name) || produced.includes(outerCall.base.name)) continue;
+      if (outerCall.base.type !== 'Identifier' || !isVisible(i, outerCall.base.name) || produced.includes(outerCall.base.name)) continue;
       if (!outerCall.arguments.every((argument, index) => argument.type === 'Identifier' && argument.name === produced[index])) continue;
       let producedValuesUsedLater = false;
       for (const name of produced) {
@@ -470,6 +471,66 @@ function collapseCallsPass(source) {
   catch { return { source, changed: false }; }
 }
 
+function inlineLiteralBatchPass(source) {
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
+  catch { return { source, changed: false }; }
+  const edits = [];
+
+  function processBlock(statements) {
+    if (!Array.isArray(statements)) return;
+    const isVisible = createVisibilityLookup(statements);
+    const declarationCounts = new Map();
+    for (const statement of statements) {
+      for (const name of declaredNames(statement)) declarationCounts.set(name, (declarationCounts.get(name) || 0) + 1);
+    }
+
+    for (let i = 0; i + 1 < statements.length; i++) {
+      const statement = statements[i];
+      if (!literalTempAssignment(statement)) continue;
+      const name = statement.variables[0].name;
+      if (!isVisible(i, name) || declarationCounts.get(name) !== 1) continue;
+      const next = statements[i + 1];
+      if (!['CallStatement', 'ReturnStatement'].includes(next.type)) continue;
+      const lineStart = source.lastIndexOf('\n', statement.range[0] - 1) + 1;
+      const lineEnd = source.indexOf('\n', statement.range[1]);
+      if (source.slice(lineStart, lineEnd < 0 ? source.length : lineEnd).includes('--')) continue;
+      const reads = [];
+      visitReads(next, name, reads);
+      if (reads.length !== 1 || referenceInsideNestedFunction(next, reads[0])) continue;
+      edits.push({ start: reads[0].range[0], end: reads[0].range[1], replacement: sourceOf(source, statement.init[0]) });
+      edits.push(removableLineRange(source, statement));
+    }
+
+    for (const statement of statements) processNested(statement);
+  }
+
+  function processNested(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'FunctionDeclaration' || node.type === 'LocalFunctionStatement') {
+      processBlock(node.body);
+    } else if (node.type === 'IfStatement') {
+      for (const clause of node.clauses) processBlock(clause.body);
+      if (node.elseBody) processBlock(node.elseBody);
+    } else if (['WhileStatement', 'RepeatStatement', 'ForNumericStatement', 'ForGenericStatement', 'DoStatement'].includes(node.type)) {
+      processBlock(node.body);
+    }
+  }
+
+  processBlock(ast.body);
+  if (!edits.length) return { source, changed: false };
+  const ordered = edits.sort((a, b) => b.start - a.start || b.end - a.end);
+  let result = source;
+  let lastStart = Infinity;
+  for (const edit of ordered) {
+    if (edit.end > lastStart) continue;
+    result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
+    lastStart = edit.start;
+  }
+  try { luaparse.parse(result, { luaVersion: '5.1' }); return { source: result, changed: true }; }
+  catch { return { source, changed: false }; }
+}
+
 function inlineOnePass(source) {
   let ast;
   try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
@@ -478,15 +539,10 @@ function inlineOnePass(source) {
 
   function processBlock(statements) {
     if (!Array.isArray(statements)) return;
-    const visible = new Set();
-    const localsBefore = statements.map((statement) => {
-      const prior = new Set(visible);
-      for (const name of declaredNames(statement)) visible.add(name);
-      return prior;
-    });
+    const isVisible = createVisibilityLookup(statements);
     for (let i = 0; i < statements.length; i++) {
       const statement = statements[i];
-      if (!pureTempAssignment(statement) || !localsBefore[i].has(statement.variables[0].name)) continue;
+      if (!pureTempAssignment(statement) || !isVisible(i, statement.variables[0].name)) continue;
       const name = statement.variables[0].name;
       const rhs = statement.init[0];
       let uses = [];
@@ -632,6 +688,11 @@ function improveLuaReadability(source) {
     const collapsed = collapseCallsPass(current);
     if (collapsed.changed) {
       current = collapsed.source;
+      continue;
+    }
+    const literalBatch = inlineLiteralBatchPass(current);
+    if (literalBatch.changed) {
+      current = literalBatch.source;
       continue;
     }
     const result = inlineOnePass(current);
