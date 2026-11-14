@@ -44,6 +44,26 @@ def _find_nil_callee(body):
     return found[0] if found else None
 
 
+def _find_unresolved_multi(body):
+    """Return a multiple-return placeholder that would otherwise print as nil."""
+    found = []
+
+    def inspect(expr):
+        if expr[0] == 'multi':
+            found.append(expr)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
 def _find_invalid_math_call(body):
     """Catch math calls whose required arguments were lost and became nil."""
     required = {'min': 1, 'max': 1, 'clamp': 3}
@@ -72,12 +92,8 @@ def _find_invalid_math_call(body):
     return found[0] if found else None
 
 
-def _find_nil_var_callee(main):
-    """Find calls through locals that are initialized nil and never assigned a value.
-
-    Captured locals are shared Var objects between the parent and child Funcs, so
-    scan every nested body before deciding whether a call target is definitely nil.
-    """
+def _nested_functions(main):
+    """Collect the main function and every nested function value in its AST."""
     functions = []
     pending = [main]
     seen = set()
@@ -101,24 +117,34 @@ def _find_nil_var_callee(main):
                     visit(sub)
 
         visit(fn.body)
+    return functions
 
+
+def _is_nil_ast(expr):
+    while expr and expr[0] == 'paren':
+        expr = expr[1]
+    return expr == ('k', None)
+
+
+def _find_nil_var_callee(main):
+    """Find calls through locals that are initialized nil and never assigned a value.
+
+    Captured locals are shared Var objects between the parent and child Funcs, so
+    scan every nested body before deciding whether a call target is definitely nil.
+    """
+    functions = _nested_functions(main)
     nil_defs = set()
     other_defs = set()
 
-    def is_nil(expr):
-        while expr and expr[0] == 'paren':
-            expr = expr[1]
-        return expr == ('k', None)
-
     def record(var, expr):
-        (nil_defs if is_nil(expr) else other_defs).add(var)
+        (nil_defs if _is_nil_ast(expr) else other_defs).add(var)
 
     for fn in functions:
         def collect_writes(nodes):
             for node in nodes:
                 if node[0] == 'local':
                     vars_, values = node[1], node[2]
-                    if values is None or not values or (len(values) == 1 and is_nil(values[0])):
+                    if values is None or not values or (len(values) == 1 and _is_nil_ast(values[0])):
                         for var in vars_:
                             nil_defs.add(var)
                     elif len(values) == len(vars_):
@@ -140,17 +166,21 @@ def _find_nil_var_callee(main):
     definitely_nil = nil_defs - other_defs
     found = []
 
-    def inspect(expr):
-        if expr[0] != 'call':
-            return None
-        target = expr[1]
-        while target and target[0] == 'paren':
-            target = target[1]
-        if target and target[0] == 'var' and target[1] in definitely_nil:
-            found.append(expr)
-        return None
-
     for fn in functions:
+        def inspect(expr):
+            if expr[0] != 'call':
+                return None
+            target = expr[1]
+            while target and target[0] == 'paren':
+                target = target[1]
+            if target and target[0] == 'var' and target[1] in definitely_nil:
+                found.append(expr)
+            elif (target and target[0] == 'up' and isinstance(target[1], int)
+                    and 0 <= target[1] < len(fn.upvars)
+                    and fn.upvars[target[1]] in definitely_nil):
+                found.append(expr)
+            return None
+
         def walk(nodes):
             for node in nodes:
                 for expr in node_exprs(node):
@@ -160,6 +190,109 @@ def _find_nil_var_callee(main):
 
         walk(fn.body)
     return found[0] if found else None
+
+
+def _repair_recursive_nil_captures(main):
+    """Restore self-recursive locals when a closure captures its own nil cell.
+
+    Some VM prototypes split one cell into two SSA names: a local is emitted as
+    nil, while the closure assigned to an alias captures that same cell and calls
+    it recursively. When both Vars share a cell key, inserting the self-assignment
+    after the function definition safely reconstructs Lua's forward declaration.
+    """
+    functions = _nested_functions(main)
+    nil_vars = set()
+    other_writes = set()
+
+    def collect_writes(nodes):
+        for node in nodes:
+            if node[0] == 'local':
+                vars_, values = node[1], node[2]
+                if values is None or not values or (len(values) == 1 and _is_nil_ast(values[0])):
+                    nil_vars.update(vars_)
+                elif len(values) == len(vars_):
+                    for var, value in zip(vars_, values):
+                        (nil_vars if _is_nil_ast(value) else other_writes).add(var)
+                else:
+                    other_writes.update(vars_)
+            elif node[0] == 's' and node[1][0] == 'asg':
+                stmt = node[1]
+                for target in stmt[1]:
+                    if target[0] == 'var':
+                        (nil_vars if _is_nil_ast(stmt[2]) else other_writes).add(target[1])
+            for sub in sub_lists(node):
+                collect_writes(sub)
+
+    for fn in functions:
+        collect_writes(fn.body)
+    candidates = nil_vars - other_writes
+    repairs = {}
+
+    def calls_upvalue(child, index):
+        found = []
+
+        def inspect(expr):
+            if expr[0] == 'call' and expr[1] == ('up', index):
+                found.append(expr)
+            return None
+
+        def walk(nodes):
+            for node in nodes:
+                for expr in node_exprs(node):
+                    walk_expr(expr, inspect)
+                for sub in sub_lists(node):
+                    walk(sub)
+
+        walk(child.body)
+        return bool(found)
+
+    for fn in functions:
+        def find_definitions(nodes):
+            for node in nodes:
+                if (node[0] == 'local' and len(node[1]) == 1 and node[2]
+                        and len(node[2]) == 1 and node[2][0][0] == 'func'):
+                    target = node[1][0]
+                    child = node[2][0][1]
+                    for candidate in candidates:
+                        if candidate is target or candidate.key != target.key:
+                            continue
+                        for index, upvar in enumerate(child.upvars):
+                            if upvar is candidate and calls_upvalue(child, index):
+                                repairs[(id(fn), id(node))] = (candidate, target)
+                                break
+                        if (id(fn), id(node)) in repairs:
+                            break
+                for sub in sub_lists(node):
+                    find_definitions(sub)
+
+        find_definitions(fn.body)
+
+    if not repairs:
+        return 0
+    forward_decls = {captured for captured, _target in repairs.values()}
+
+    def rewrite(nodes, fn):
+        out = []
+        for node in nodes:
+            if node[0] == 'if':
+                node = ('if', node[1], rewrite(node[2], fn), rewrite(node[3], fn) if node[3] is not None else None)
+            elif node[0] == 'while':
+                node = ('while', node[1], rewrite(node[2], fn))
+            elif node[0] == 'repeat':
+                node = ('repeat', rewrite(node[1], fn), node[2])
+            if (node[0] == 'local' and len(node[1]) == 1 and node[1][0] in forward_decls
+                    and node[2] and len(node[2]) == 1 and _is_nil_ast(node[2][0])):
+                node = ('local', node[1], None)
+            out.append(node)
+            repair = repairs.get((id(fn), id(node)))
+            if repair:
+                captured, target = repair
+                out.append(('s', ('asg', [('var', captured)], ('var', target))))
+        return out
+
+    for fn in functions:
+        fn.body = rewrite(fn.body, fn)
+    return len(repairs)
 
 
 def _find_nil_dereference(body):
@@ -354,6 +487,9 @@ def decompile_function(res, gi, upvars, stack=()):
                         ch = Func(e[1]); ch.upvars = ups
                 return ('func', ch, [('var', u) for u in ups])
         ast = ast_map_exprs(ast, lambda e: walk_expr(e, conv))
+        unresolved_multi = _find_unresolved_multi(ast)
+        if unresolved_multi is not None:
+            raise Unsupported('unresolved multi-result expression would be emitted as nil: %r' % (unresolved_multi,))
         nil_call = _find_nil_callee(ast)
         if nil_call is not None:
             raise Unsupported('unresolved nil function call in decompiled output: %r' % (nil_call,))
@@ -427,6 +563,7 @@ def decompile_source(src, log=lambda *a: None):
     nested_error = _find_nested_error(main)
     if nested_error:
         raise ValueError('nested prototype: %s' % nested_error)
+    _repair_recursive_nil_captures(main)
     nil_var_call = _find_nil_var_callee(main)
     if nil_var_call is not None:
         raise ValueError('decompiled output calls a local that is provably nil: %r' % (nil_var_call,))

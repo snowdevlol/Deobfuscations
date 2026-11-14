@@ -1,8 +1,8 @@
 """Regression tests for closure recovery and unstructured CFG preservation."""
 import unittest
 
-from cfg import Block, effects_to_stmts, _resolve_return_refs
-from decompile import _contains_goto, _find_invalid_math_call, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_nil_var_callee, _find_primitive_dereference, _state_machine_body, decompile_function
+from cfg import Block, effects_to_stmts, resolve_multi, _resolve_return_refs
+from decompile import _contains_goto, _find_invalid_math_call, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_nil_var_callee, _find_primitive_dereference, _find_unresolved_multi, _repair_recursive_nil_captures, _state_machine_body, decompile_function
 from flow import Var
 from ir import conv
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
@@ -270,6 +270,23 @@ class MultipleReturnTests(unittest.TestCase):
             ('asg', [('reg', 0, 1)], ('k', None)),
         ])
 
+    def test_nested_multi_producer_keeps_inner_math_call_argument(self):
+        minimum = ('call', ('g', 'math.min'), [('reg', 0, 6), ('reg', 0, 7)])
+        maximum = ('call', ('g', 'math.max'), [('multi', ('reg', 0, 4))])
+        block = Block(0, [])
+        block.stmts = [
+            ('asg', [('multi', 0, 5)], minimum),
+            ('asg', [('multi', 0, 3)], maximum),
+        ]
+        block.term = ('ret', [('multi', ('reg', 0, 3))])
+
+        resolve_multi({0: block})
+
+        self.assertEqual(block.stmts, [])
+        self.assertEqual(block.term, ('ret', [
+            ('call', ('g', 'math.max'), [('reg', 0, 4), minimum]),
+        ]))
+
 
 class SymbolicMathTests(unittest.TestCase):
     def test_math_clamp_preserves_symbolic_arguments_as_a_call(self):
@@ -310,6 +327,10 @@ class MathCallSafetyTests(unittest.TestCase):
         clamp = ('call', ('idx', ('g', 'math'), ('k', 'clamp')), args)
         self.assertIsNone(_find_invalid_math_call([('s', ('expr', clamp))]))
 
+    def test_detects_unresolved_multi_marker_that_would_print_as_nil(self):
+        marker = ('multi', ('reg', 0, 4))
+        self.assertEqual(_find_unresolved_multi([('s', ('expr', marker))]), marker)
+
 
 class CapturedNilCallTests(unittest.TestCase):
     def test_detects_call_through_nil_local_captured_by_child(self):
@@ -339,6 +360,38 @@ class CapturedNilCallTests(unittest.TestCase):
             ('s', ('asg', [('var', captured)], ('g', 'makeCallback'))),
         ]
 
+        self.assertIsNone(_find_nil_var_callee(main))
+
+    def test_detects_call_through_nil_upvalue(self):
+        captured = Var(('c', ('site', 1)))
+        target = Var(('c', ('site', 2)))
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('up', 0), [('k', 1)])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [target], [('func', child, [('var', captured)])]),
+        ]
+
+        self.assertIsNotNone(_find_nil_var_callee(main))
+
+    def test_repairs_self_recursive_upvalue_when_cell_matches_function_local(self):
+        cell = ('c', ('site', 1))
+        captured = Var(cell)
+        target = Var(cell)
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('up', 0), [('k', 1)])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [target], [('func', child, [('var', captured)])]),
+        ]
+
+        self.assertEqual(_repair_recursive_nil_captures(main), 1)
+        self.assertEqual(main.body[0], ('local', [captured], None))
+        self.assertEqual(main.body[-1], ('s', ('asg', [('var', captured)], ('var', target))))
         self.assertIsNone(_find_nil_var_callee(main))
 
 

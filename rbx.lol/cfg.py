@@ -303,7 +303,11 @@ def resolve_multi(blocks):
             return walk_expr_post_local(e, g)
         for st in b.stmts:
             if st[0] == 'asg' and len(st[1]) == 1 and st[1][0][0] == 'multi':
-                pend = (st[2], (st[1][0][1], st[1][0][2])); continue
+                # A multi-result producer can itself consume the previous
+                # producer (e.g. math.max(minimum, math.min(maximum, value))).
+                # Resolve its open arguments before replacing the pending call.
+                producer = fin(expand(st[2]))
+                pend = (producer, (st[1][0][1], st[1][0][2])); continue
             st = map_stmt(st, lambda e: fin(expand(e)))
             new.append(st)
         t = b.term
