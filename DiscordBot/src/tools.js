@@ -263,19 +263,31 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     const { source: simplifiedSource } = simplifyLua(decompiledSource);
     const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
     const localSource = improveLuaReadability(darkLuaSource);
-    const remainingMs = Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt));
+    let remainingMs = remainingTime(options, startedAt);
     const renamed = await renameWithBetterDecompiler(localSource, {
       ...options,
       timeoutMs: remainingMs,
       maxOutputBytes,
     });
-    const finalized = await finalizeLuauSource(renamed.source, {
+    let finalRename = renamed;
+    let renameProvider = renamed.used ? 'betterdecompiler' : 'local';
+    if (!renamed.used) {
+      remainingMs = remainingTime(options, startedAt);
+      finalRename = await renameWithGemini(renamed.source, {
+        ...options,
+        timeoutMs: remainingMs,
+        maxOutputBytes,
+      });
+      renameProvider = finalRename.provider || 'local';
+    }
+    remainingMs = remainingTime(options, startedAt);
+    const finalized = await finalizeLuauSource(finalRename.source, {
       ...options,
       timeoutMs: remainingMs,
       maxOutputBytes,
     }, 'moonsec');
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
-    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator };
+    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, renameProvider, renamed: Boolean(finalRename.used || renamed.used) };
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
   }

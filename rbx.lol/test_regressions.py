@@ -2,7 +2,7 @@
 import unittest
 
 from cfg import Block
-from decompile import _contains_goto, _find_nil_callee, _find_nil_dereference, _state_machine_body, decompile_function
+from decompile import _contains_goto, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_primitive_dereference, _state_machine_body, decompile_function
 from flow import Var
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp, LuaError, _unpack
@@ -50,6 +50,27 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
         nil_method = ('mcall', ('k', None), 'Destroy', [])
         self.assertEqual(_find_nil_dereference([('s', ('expr', nil_property))]), nil_property)
         self.assertEqual(_find_nil_dereference([('s', ('expr', nil_method))]), nil_method)
+
+    def test_detects_invalid_primitive_index_and_method_receivers(self):
+        false_index = ('idx', ('k', False), ('g', 'key'))
+        numeric_method = ('mcall', ('k', 7), 'Destroy', [])
+        self.assertEqual(_find_primitive_dereference([('s', ('expr', false_index))]), false_index)
+        self.assertEqual(_find_primitive_dereference([('s', ('expr', numeric_method))]), numeric_method)
+        self.assertIsNone(_find_primitive_dereference([('s', ('expr', ('idx', ('var', Var(('r', 0, 0))), ('g', 'key'))))]))
+
+    def test_detects_pairs_iterator_called_without_its_recovered_table_state(self):
+        iterator = Var(('r', 0, 0))
+        table = Var(('r', 0, 1))
+        broken = [
+            ('s', ('asg', [('var', iterator)], ('call', ('g', 'pairs'), [('var', table)]))),
+            ('s', ('expr', ('call', ('var', iterator), [('k', None), ('k', None)]))),
+        ]
+        valid = [
+            ('s', ('asg', [('var', iterator)], ('call', ('g', 'pairs'), [('var', table)]))),
+            ('s', ('expr', ('call', ('var', iterator), [('var', table), ('k', None)]))),
+        ]
+        self.assertIsNotNone(_find_lost_iterator_state(broken))
+        self.assertIsNone(_find_lost_iterator_state(valid))
 
     def test_vm_roles_keep_register_banks_when_dispatch_table_is_declared_later(self):
         empty = ('table', [])
@@ -124,6 +145,15 @@ class ClosureRecoveryTests(unittest.TestCase):
             end
         ''')
         self.assertEqual(got, (9, 4, ['x']))
+
+
+class NestedPrototypeValidationTests(unittest.TestCase):
+    def test_nested_function_failure_propagates_to_main_result(self):
+        main = Func(0)
+        child = Func(1)
+        child.error = 'failed to recover iterator state'
+        main.body = [('local', [Var(('r', 0, 0))], [('func', child, [])])]
+        self.assertEqual(_find_nested_error(main), 'failed to recover iterator state')
 
 
 class DispatcherTests(unittest.TestCase):

@@ -201,7 +201,7 @@ test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
 
   const result = await runTool('moonsec', inputPath, outputPath, {
     paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024, betterDecompilerUrl: '',
-    geminiApiKey: 'must-not-be-used', fetch: async () => { throw new Error('Gemini must not run for MoonSec.'); },
+    geminiApiKey: '', fetch: async () => { throw new Error('Gemini must not run without an API key.'); },
     luaDecompilerExecutable: '', darkluaExecutable: '',
   });
 
@@ -210,6 +210,46 @@ test('converts MoonSec Lua bytecode into readable Lua source', async (t) => {
   assert.equal(calls[0].command, moonsecExecutable);
   assert.equal(calls[1].command, 'java');
   assert.equal(result.size, Buffer.byteLength('local readable = true\nreturn readable\n'));
+  assert.equal(result.renameProvider, 'local');
+  assert.equal(result.renamed, false);
+});
+
+test('uses guarded Gemini local/parameter renaming for MoonSec when configured', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-moonsec-gemini-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
+  const unluacJar = path.join(tempRoot, 'unluac.jar');
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  const decompiled = 'local run = function(_p0_1)\n  return _p0_1 + 1\nend\nreturn run(4)\n';
+  for (const file of [moonsecExecutable, unluacJar]) fs.writeFileSync(file, 'test placeholder');
+  fs.writeFileSync(inputPath, '-- test input');
+  const locations = { repoRoot: tempRoot, toolsRoot: tempRoot, moonsecExecutable, moonsecProject: '', unluacJar };
+  const runProcess = async (_command, args) => {
+    if (args[0] === '-dev') {
+      fs.writeFileSync(args[args.indexOf('-o') + 1], 'mock-lua-bytecode');
+      return { stdout: '', stderr: '', code: 0 };
+    }
+    return { stdout: decompiled, stderr: '', code: 0 };
+  };
+  let request;
+  const candidate = 'local run = function(value)\n  return value + 1\nend\nreturn run(4)\n';
+  const result = await runTool('moonsec', inputPath, outputPath, {
+    paths: locations, runProcess, tmpDir: tempRoot, maxOutputBytes: 1024,
+    betterDecompilerUrl: '', geminiApiKey: 'test-key', luaDecompilerExecutable: '', darkLuaExecutable: '',
+    fetch: async (url, init) => {
+      request = { url: String(url), init };
+      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: candidate }] } }] }) };
+    },
+  });
+
+  assert.match(request.url, /generativelanguage\.googleapis\.com/);
+  assert.equal(request.init.headers['x-goog-api-key'], 'test-key');
+  assert.match(JSON.parse(request.init.body).contents[0].parts[0].text, /Rename only local variables/);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), candidate);
+  assert.equal(result.stdout, candidate);
+  assert.equal(result.renameProvider, 'gemini');
+  assert.equal(result.renamed, true);
 });
 
 test('rejects invalid non-empty MoonSec decompiler output without writing an attachment', async (t) => {

@@ -66,6 +66,66 @@ def _find_nil_dereference(body):
     return found[0] if found else None
 
 
+def _find_primitive_dereference(body):
+    """Return indexing/method access on a primitive that cannot be a receiver."""
+    found = []
+
+    def inspect(e):
+        if e[0] in ('idx', 'mcall') and e[1][0] == 'k' and type(e[1][1]) in (bool, int, float):
+            found.append(e)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
+def _find_lost_iterator_state(body):
+    """Catch a pairs/ipairs iterator later called with a nil state argument."""
+    iterators = {}
+
+    def statement(node):
+        return node[1] if node[0] == 's' else node
+
+    def collect(nodes):
+        for node in nodes:
+            st = statement(node)
+            if st[0] == 'asg' and len(st[1]) == 1 and st[1][0][0] == 'var':
+                expr = st[2]
+                while expr[0] == 'paren':
+                    expr = expr[1]
+                if expr[0] == 'call' and expr[1] in (('g', 'pairs'), ('g', 'ipairs')) and expr[2]:
+                    state = expr[2][0]
+                    if state != ('k', None):
+                        iterators[st[1][0][1]] = state
+            for sub in sub_lists(node):
+                collect(sub)
+
+    collect(body)
+    found = []
+
+    def inspect(e):
+        if e[0] == 'call' and e[1][0] == 'var' and e[1][1] in iterators and e[2] and e[2][0] == ('k', None):
+            found.append(e)
+        return None
+
+    def walk(nodes):
+        for node in nodes:
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                walk(sub)
+
+    walk(body)
+    return found[0] if found else None
+
+
 def _state_machine_body(blocks):
     """Faithfully emit a CFG as a Lua-compatible dispatcher when structuring fails.
 
@@ -182,6 +242,12 @@ def decompile_function(res, gi, upvars, stack=()):
         nil_deref = _find_nil_dereference(ast)
         if nil_deref is not None:
             raise Unsupported('unresolved nil receiver in decompiled output: %r' % (nil_deref,))
+        primitive_deref = _find_primitive_dereference(ast)
+        if primitive_deref is not None:
+            raise Unsupported('invalid primitive receiver in decompiled output: %r' % (primitive_deref,))
+        lost_iterator_state = _find_lost_iterator_state(ast)
+        if lost_iterator_state is not None:
+            raise Unsupported('pairs/ipairs iterator was called with a nil state after its source table was recovered')
         f.body = ast
     except (Unsupported, RecursionError, KeyError, IndexError, ValueError, AssertionError, TypeError, AttributeError, RuntimeError) as ex:
         import traceback
@@ -205,6 +271,30 @@ def finalize(main):
     globs = set(); collect_globals(main, globs)
     Namer(set(g for g in globs if isinstance(g, str))).name_func(main, set())
 
+
+def _find_nested_error(main):
+    errors = []
+
+    def inspect_function(fn):
+        if fn.error:
+            errors.append(fn.error)
+            return
+        def inspect_expr(expr):
+            if expr[0] == 'func':
+                inspect_function(expr[1])
+            return None
+        def walk(nodes):
+            for node in nodes:
+                for expr in node_exprs(node):
+                    walk_expr(expr, inspect_expr)
+                for sub in sub_lists(node):
+                    walk(sub)
+        walk(fn.body)
+
+    inspect_function(main)
+    return errors[0] if errors else None
+
+
 def decompile_source(src, log=lambda *a: None):
     vm = RBXVM(src, log)
     log('VM located: %d variants, entry variant %s, roles %s' % (len(vm.variant_ids), vm.entry_variant, {k: v for k, v in vm.roles.items() if k != 'loader'}))
@@ -213,6 +303,9 @@ def decompile_source(src, log=lambda *a: None):
     if main.error:
         raise ValueError('prototype 0: %s' % main.error)
     finalize(main)
+    nested_error = _find_nested_error(main)
+    if nested_error:
+        raise ValueError('nested prototype: %s' % nested_error)
     out = Printer().block(main.body, Ctx(main, 0))
     # no error comments in output — header only
     return out, main

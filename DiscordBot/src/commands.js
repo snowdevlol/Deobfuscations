@@ -4,9 +4,9 @@ const TOOLS = Object.freeze({
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'تنسيق فقط مع الحفاظ على الأسماء والمنطق' },
   '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'إعادة بناء محلية تجريبية ثم تنسيق والتحقق النحوي' },
-  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
+  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'مصدر منسق؛ إعادة تسمية AST محلية أو عبر Gemini الاختياري' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
-  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
+  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'مصدر متحقق؛ يُرفض عند اكتشاف بعض عيوب تدفق البيانات' },
   '.lob': { key: 'luaobfuscator', label: 'Lua Obfuscator', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
 });
 
@@ -16,9 +16,9 @@ const HELP = [
   '`.rename` — إعادة تسمية محلية محافظة لمتغيرات Lua/Luau، مع Gemini اختياريًا عندما يمكن التحقق من التغيير بأمان.',
   '`.format` — تنسيق Lua/Luau فقط دون تغيير أسماء المعرفات أو المنطق.',
   '`.reconstruct` — إعادة بناء محلية تجريبية لصياغة Lua 5.1؛ ملفات Luau الأخرى تمر بمحاولة إعادة تسمية محلية آمنة ثم تنسيق وتحقق دون تحويلات Lua-only.',
-  '`.msc` — MoonSec V3',
+  '`.msc` — MoonSec V3؛ قد يستخدم Gemini اختياريًا لإعادة تسمية locals/parameters فقط، وليس لإصلاح المنطق.',
   '`.wrd` — WeAreDevs',
-  '`.rbx` — rbx.lol',
+  '`.rbx` — rbx.lol؛ بعض المخرجات التي تبدو صالحة نحويًا لكنها تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
   '`.lob` — Lua Obfuscator',
   'مثال: `.msc MoonSec V3` مع إرفاق الملف، أو `.rbx https://example.org/script.lua`.',
   'تمر مخرجات فك التمويه بمحاولة إعادة تسمية محافظة وتنسيق Luau والتحقق النحوي قبل إرسالها. إذا تعذر إثبات صلاحية الناتج، يرفضه البوت بدل إرسال ملف غير صالح. لا ينفذ البوت السكربتات الناتجة.',
