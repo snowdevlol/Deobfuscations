@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using MoonsecDeobfuscator.Bytecode.Models;
 
 namespace MoonsecDeobfuscator.Deobfuscation.Bytecode;
@@ -23,9 +23,15 @@ public class Serializer(Stream stream) : BinaryWriter(stream)
         Write(function.NumUpvalues);
         Write(function.NumParams);
         Write(function.IsVarArgFlag);
-        Write(function.MaxStackSize);
+        // Also validate handwritten/imported prototypes that bypass SetFlags.
+        Write(Math.Max(function.MaxStackSize, StackSize.Required(function)));
 
-        WriteInstructions(function.Instructions);
+        var instructions = function.Instructions;
+        // MoonSec can omit Lua's unreachable implicit return after an explicit
+        // value return. Append, never replace: existing PCs and jumps stay intact.
+        if (instructions.Count > 0 && instructions[^1].OpCode == OpCode.Return && instructions[^1].B != 1)
+            instructions = [.. instructions, new Instruction { OpCode = OpCode.Return, A = 0, B = 1 }];
+        WriteInstructions(instructions);
         WriteConstants(function.Constants);
         WriteFunctions(function.Functions);
 

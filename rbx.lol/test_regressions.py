@@ -1,11 +1,12 @@
 """Regression tests for closure recovery and unstructured CFG preservation."""
 import unittest
 
-from cfg import Block
-from decompile import _contains_goto, _find_nil_callee, _find_nil_dereference, _state_machine_body, decompile_function
+from cfg import Block, effects_to_stmts, resolve_multi, _resolve_return_refs
+from decompile import _contains_goto, _find_invalid_math_call, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_nil_var_callee, _find_primitive_dereference, _find_unresolved_multi, _repair_recursive_nil_captures, _state_machine_body, decompile_function
 from flow import Var
+from ir import conv
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
-from luai import Interp, LuaError, _unpack
+from luai import Interp, LuaError, MATH_LIB, Sym, _unpack, call
 from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
 
 
@@ -50,6 +51,27 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
         nil_method = ('mcall', ('k', None), 'Destroy', [])
         self.assertEqual(_find_nil_dereference([('s', ('expr', nil_property))]), nil_property)
         self.assertEqual(_find_nil_dereference([('s', ('expr', nil_method))]), nil_method)
+
+    def test_detects_invalid_primitive_index_and_method_receivers(self):
+        false_index = ('idx', ('k', False), ('g', 'key'))
+        numeric_method = ('mcall', ('k', 7), 'Destroy', [])
+        self.assertEqual(_find_primitive_dereference([('s', ('expr', false_index))]), false_index)
+        self.assertEqual(_find_primitive_dereference([('s', ('expr', numeric_method))]), numeric_method)
+        self.assertIsNone(_find_primitive_dereference([('s', ('expr', ('idx', ('var', Var(('r', 0, 0))), ('g', 'key'))))]))
+
+    def test_detects_pairs_iterator_called_without_its_recovered_table_state(self):
+        iterator = Var(('r', 0, 0))
+        table = Var(('r', 0, 1))
+        broken = [
+            ('s', ('asg', [('var', iterator)], ('call', ('g', 'pairs'), [('var', table)]))),
+            ('s', ('expr', ('call', ('var', iterator), [('k', None), ('k', None)]))),
+        ]
+        valid = [
+            ('s', ('asg', [('var', iterator)], ('call', ('g', 'pairs'), [('var', table)]))),
+            ('s', ('expr', ('call', ('var', iterator), [('var', table), ('k', None)]))),
+        ]
+        self.assertIsNotNone(_find_lost_iterator_state(broken))
+        self.assertIsNone(_find_lost_iterator_state(valid))
 
     def test_vm_roles_keep_register_banks_when_dispatch_table_is_declared_later(self):
         empty = ('table', [])
@@ -124,6 +146,253 @@ class ClosureRecoveryTests(unittest.TestCase):
             end
         ''')
         self.assertEqual(got, (9, 4, ['x']))
+
+
+class NestedPrototypeValidationTests(unittest.TestCase):
+    def test_nested_function_failure_propagates_to_main_result(self):
+        main = Func(0)
+        child = Func(1)
+        child.error = 'failed to recover iterator state'
+        main.body = [('local', [Var(('r', 0, 0))], [('func', child, [])])]
+        self.assertEqual(_find_nested_error(main), 'failed to recover iterator state')
+
+
+class SemanticNamingTests(unittest.TestCase):
+    def test_infers_parameter_and_local_names_from_property_usage(self):
+        player = Var(('r', 0, 0)); player.param = 0
+        option = Var(('r', 0, 1))
+        fn = Func(0)
+        fn.params = [player]
+        fn.body = [
+            ('local', [option], [('g', 'unknownValue')]),
+            ('return', [
+                ('idx', ('var', option), ('k', 'Value')),
+                ('idx', ('var', player), ('k', 'UserId')),
+            ]),
+        ]
+
+        Namer(set()).name_func(fn, set())
+        output = Printer().block(fn.body, Ctx(fn, 0))
+        self.assertEqual(player.name, 'player')
+        self.assertEqual(option.name, 'option')
+        self.assertIn('local option = unknownValue', output)
+        self.assertIn('return option.Value, player.UserId', output)
+
+    def test_uses_readable_fallbacks_when_no_semantic_clue_exists(self):
+        argument = Var(('r', 0, 0)); argument.param = 0
+        argument2 = Var(('r', 0, 2)); argument2.param = 1
+        local = Var(('r', 0, 1))
+        local2 = Var(('r', 0, 3))
+        fn = Func(0)
+        fn.params = [argument, argument2]
+        fn.body = [('local', [local, local2], None), ('return', [('var', argument), ('var', argument2), ('var', local), ('var', local2)])]
+
+        Namer(set()).name_func(fn, set())
+        self.assertEqual(argument.name, 'argument')
+        self.assertEqual(argument2.name, 'argument2')
+        self.assertEqual(local.name, 'variable')
+        self.assertEqual(local2.name, 'variable2')
+
+    def test_uses_nested_closure_property_clues_for_captured_parameters(self):
+        player = Var(('r', 0, 0)); player.param = 0
+        callback = Var(('r', 0, 1))
+        child = Func(1)
+        child.upvars = [player]
+        child.body = [('return', [('idx', ('var', player), ('k', 'UserId'))])]
+        fn = Func(0)
+        fn.params = [player]
+        fn.body = [
+            ('local', [callback], [('func', child, [('var', player)])]),
+            ('return', [('var', callback)]),
+        ]
+
+        Namer(set()).name_func(fn, set())
+        self.assertEqual(player.name, 'player')
+        self.assertEqual(callback.name, 'callback')
+        output = Printer().func(fn, Ctx(fn, 0))
+        self.assertIn('function(player)', output)
+        self.assertIn('return player.UserId', output)
+
+
+class MultipleReturnTests(unittest.TestCase):
+    def test_call_result_in_loop_condition_uses_its_register(self):
+        condition = ('cmp', '~=', ('ret', 7, 0), ('k', None))
+        targets = {(7, 0): ('reg', 1, 4)}
+        self.assertEqual(
+            _resolve_return_refs(condition, targets),
+            ('cmp', '~=', ('reg', 1, 4), ('k', None)),
+        )
+
+    def test_second_symbolic_return_preserves_pairs_state(self):
+        table = Var(('r', 0, 0))
+        call = ('call', 1, ('g', 'pairs'), [('var', table)])
+        first = {
+            'top': None,
+            'effects': [call],
+            '_all_effects': [
+                call,
+                ('w', 0, 0, ('ret', 1, 0)),
+                ('w', 0, 1, ('k', None)),
+            ],
+        }
+        second = {
+            'effects': [call],
+            '_all_effects': [
+                call,
+                ('w', 0, 0, ('ret', 1, 0)),
+                ('w', 0, 1, ('ret', 1, 1)),
+            ],
+        }
+
+        statements = effects_to_stmts(first, second, None, 0)
+        self.assertEqual(statements, [
+            ('asg', [('reg', 0, 0), ('reg', 0, 1)], ('call', ('g', 'pairs'), [('var', table)])),
+        ])
+
+    def test_later_nil_write_is_not_suppressed_as_a_call_result(self):
+        call = ('call', 1, ('g', 'iterator'), [])
+        first = {
+            'top': None,
+            'effects': [call, ('w', 0, 0, ('ret', 1, 0)), ('w', 0, 1, ('k', None))],
+        }
+        second = {
+            'effects': [call],
+            '_all_effects': [
+                call,
+                ('w', 0, 0, ('ret', 1, 0)),
+                ('w', 0, 1, ('ret', 1, 1)),
+                ('w', 0, 1, ('k', None)),
+            ],
+        }
+
+        self.assertEqual(effects_to_stmts(first, second, None, 0), [
+            ('asg', [('reg', 0, 0), ('reg', 0, 1)], ('call', ('g', 'iterator'), [])),
+            ('asg', [('reg', 0, 1)], ('k', None)),
+        ])
+
+    def test_nested_multi_producer_keeps_inner_math_call_argument(self):
+        minimum = ('call', ('g', 'math.min'), [('reg', 0, 6), ('reg', 0, 7)])
+        maximum = ('call', ('g', 'math.max'), [('multi', ('reg', 0, 4))])
+        block = Block(0, [])
+        block.stmts = [
+            ('asg', [('multi', 0, 5)], minimum),
+            ('asg', [('multi', 0, 3)], maximum),
+        ]
+        block.term = ('ret', [('multi', ('reg', 0, 3))])
+
+        resolve_multi({0: block})
+
+        self.assertEqual(block.stmts, [])
+        self.assertEqual(block.term, ('ret', [
+            ('call', ('g', 'math.max'), [('reg', 0, 4), minimum]),
+        ]))
+
+
+class SymbolicMathTests(unittest.TestCase):
+    def test_math_clamp_preserves_symbolic_arguments_as_a_call(self):
+        value, lower, upper = (Sym('reg', 0, i) for i in range(3))
+        result = call(MATH_LIB.rawget('clamp'), [value, lower, upper])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].k, 'call')
+        self.assertEqual(result[0].a, ('math.clamp', value, lower, upper))
+        self.assertEqual(
+            conv(result[0], {'cells': None, 'pc': 0}),
+            ('call', ('idx', ('g', 'math'), ('k', 'clamp')),
+             [('reg', 0, 0), ('reg', 0, 1), ('reg', 0, 2)]),
+        )
+
+    def test_math_min_and_max_do_not_choose_arbitrary_symbolic_registers(self):
+        first, second = Sym('reg', 0, 0), Sym('reg', 0, 1)
+        for name in ('min', 'max'):
+            with self.subTest(name=name):
+                result = call(MATH_LIB.rawget(name), [first, second])
+                self.assertEqual(len(result), 1)
+                self.assertEqual(result[0].k, 'call')
+                self.assertEqual(result[0].a, ('math.' + name, first, second))
+
+    def test_concrete_clamp_still_applies_both_bounds(self):
+        clamp = MATH_LIB.rawget('clamp')
+        self.assertEqual(call(clamp, [150, 0, 100]), [100])
+        self.assertEqual(call(clamp, [-10, 0, 100]), [0])
+
+
+class MathCallSafetyTests(unittest.TestCase):
+    def test_rejects_math_max_with_a_lost_nil_argument(self):
+        bad_call = ('call', ('idx', ('g', 'math'), ('k', 'max')), [('k', None)])
+        body = [('s', ('expr', bad_call))]
+        self.assertEqual(_find_invalid_math_call(body), bad_call)
+
+    def test_accepts_complete_math_clamp_call(self):
+        args = [('var', Var(('r', 0, i))) for i in range(3)]
+        clamp = ('call', ('idx', ('g', 'math'), ('k', 'clamp')), args)
+        self.assertIsNone(_find_invalid_math_call([('s', ('expr', clamp))]))
+
+    def test_detects_unresolved_multi_marker_that_would_print_as_nil(self):
+        marker = ('multi', ('reg', 0, 4))
+        self.assertEqual(_find_unresolved_multi([('s', ('expr', marker))]), marker)
+
+
+class CapturedNilCallTests(unittest.TestCase):
+    def test_detects_call_through_nil_local_captured_by_child(self):
+        callback = Var(('r', 0, 0))
+        captured = Var(('r', 0, 1))
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('var', captured), [])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [callback], [('func', child, [('var', captured)])]),
+        ]
+
+        self.assertIsNotNone(_find_nil_var_callee(main))
+
+    def test_allows_captured_local_assigned_before_its_call(self):
+        callback = Var(('r', 0, 0))
+        captured = Var(('r', 0, 1))
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('var', captured), [])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [callback], [('func', child, [('var', captured)])]),
+            ('s', ('asg', [('var', captured)], ('g', 'makeCallback'))),
+        ]
+
+        self.assertIsNone(_find_nil_var_callee(main))
+
+    def test_detects_call_through_nil_upvalue(self):
+        captured = Var(('c', ('site', 1)))
+        target = Var(('c', ('site', 2)))
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('up', 0), [('k', 1)])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [target], [('func', child, [('var', captured)])]),
+        ]
+
+        self.assertIsNotNone(_find_nil_var_callee(main))
+
+    def test_repairs_self_recursive_upvalue_when_cell_matches_function_local(self):
+        cell = ('c', ('site', 1))
+        captured = Var(cell)
+        target = Var(cell)
+        child = Func(1)
+        child.upvars = [captured]
+        child.body = [('return', [('call', ('up', 0), [('k', 1)])])]
+        main = Func(0)
+        main.body = [
+            ('local', [captured], [('k', None)]),
+            ('local', [target], [('func', child, [('var', captured)])]),
+        ]
+
+        self.assertEqual(_repair_recursive_nil_captures(main), 1)
+        self.assertEqual(main.body[0], ('local', [captured], None))
+        self.assertEqual(main.body[-1], ('s', ('asg', [('var', captured)], ('var', target))))
+        self.assertIsNone(_find_nil_var_callee(main))
 
 
 class DispatcherTests(unittest.TestCase):

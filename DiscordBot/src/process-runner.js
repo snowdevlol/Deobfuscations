@@ -37,7 +37,7 @@ function runProcess(command, args, options = {}) {
         shell: false,
         windowsHide: true,
         detached: process.platform !== 'win32',
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       });
     } catch (error) {
       return finish(error);
@@ -54,6 +54,12 @@ function runProcess(command, args, options = {}) {
     };
     child.stdout.on('data', capture('stdout'));
     child.stderr.on('data', capture('stderr'));
+    if (options.input !== undefined) {
+      child.stdin.on('error', (error) => {
+        if (error.code !== 'EPIPE' && !settled) stop(error);
+      });
+      child.stdin.end(options.input);
+    }
     child.on('error', (error) => finish(error));
     child.on('close', (code, signal) => {
       if (failure) {

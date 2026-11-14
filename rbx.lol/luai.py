@@ -802,13 +802,30 @@ def _tsort(t, cmp=None):
     return []
 TABLE_LIB = mk({'unpack': _unpack, 'concat': _concat, 'insert': _tinsert, 'remove': _tremove, 'pack': _tpack, 'create': _tcreate, 'sort': _tsort})
 
-def _floor(x): return [math.floor(x)] if x.__class__ is not Sym else [Sym('call', 'math.floor', x)]
-MATH_LIB = mk({'floor': _floor, 'ceil': lambda x: [math.ceil(x)], 'abs': lambda x: [abs(x)], 'sqrt': lambda x: [math.sqrt(x)],
-               'min': lambda *a: [min(a)], 'max': lambda *a: [max(a)], 'huge': math.inf, 'pi': math.pi, 'sin': lambda x: [math.sin(x)],
-               'cos': lambda x: [math.cos(x)], 'pow': lambda x, y: [x ** y], 'log': lambda x, b=None: [math.log(x) if b is None else math.log(x, b)],
-               'fmod': lambda a, b: [math.fmod(a, b)], 'random': lambda *a: [0.5], 'randomseed': lambda *a: [], 'tan': lambda x: [math.tan(x)],
-               'atan': lambda x: [math.atan(x)], 'atan2': lambda y, x: [math.atan2(y, x)], 'exp': lambda x: [math.exp(x)], 'round': lambda x: [math.floor(x + 0.5)],
-               'sign': lambda x: [(x > 0) - (x < 0)], 'clamp': lambda x, a, b: [min(max(x, a), b)], 'noise': lambda *a: [0.0], 'rad': lambda x: [math.radians(x)], 'deg': lambda x: [math.degrees(x)]})
+def _math_stub(name, fn, symbolic=False):
+    """Keep calls symbolic when an argument is a VM register, rather than
+    letting Python comparisons in min/max choose an arbitrary register value."""
+    def invoke(*args):
+        if symbolic or any(arg.__class__ is Sym for arg in args):
+            return [Sym('call', 'math.' + name, *args)]
+        return [fn(*args)]
+    return invoke
+
+MATH_LIB = mk({'floor': _math_stub('floor', math.floor), 'ceil': _math_stub('ceil', math.ceil),
+               'abs': _math_stub('abs', abs), 'sqrt': _math_stub('sqrt', math.sqrt),
+               'min': _math_stub('min', lambda *a: min(a)), 'max': _math_stub('max', lambda *a: max(a)),
+               'huge': math.inf, 'pi': math.pi, 'sin': _math_stub('sin', math.sin), 'cos': _math_stub('cos', math.cos),
+               'pow': _math_stub('pow', lambda x, y: x ** y),
+               'log': _math_stub('log', lambda x, b=None: math.log(x) if b is None else math.log(x, b)),
+               'fmod': _math_stub('fmod', math.fmod),
+               'random': _math_stub('random', lambda *a: 0.5, symbolic=True), 'randomseed': lambda *a: [],
+               'tan': _math_stub('tan', math.tan), 'atan': _math_stub('atan', math.atan),
+               'atan2': _math_stub('atan2', math.atan2), 'exp': _math_stub('exp', math.exp),
+               'round': _math_stub('round', lambda x: math.floor(x + 0.5)),
+               'sign': _math_stub('sign', lambda x: (x > 0) - (x < 0)),
+               'clamp': _math_stub('clamp', lambda x, a, b: min(max(x, a), b)),
+               'noise': _math_stub('noise', lambda *a: 0.0, symbolic=True),
+               'rad': _math_stub('rad', math.radians), 'deg': _math_stub('deg', math.degrees)})
 
 def _select(n, *a):
     if n == '#': return [len(a)]

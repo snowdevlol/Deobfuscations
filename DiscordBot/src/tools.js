@@ -2,7 +2,13 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const luaparse = require('luaparse');
 const { runProcess } = require('./process-runner');
+const { simplifyLua } = require('./lua-simplifier');
+const { improveLuaReadability } = require('./lua-readable');
+const { formatLuau, validateLuau } = require('./lua-formatter');
+const { renameRegistersSemantically } = require('./semantic-renamer');
+const { renameWithGemini } = require('./gemini-renamer');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -13,11 +19,91 @@ function paths() {
     toolsRoot: TOOLS_ROOT,
     moonsecExecutable: process.env.MOONSEC_EXECUTABLE || path.join(TOOLS_ROOT, 'moonsec', 'MoonsecDeobfuscator'),
     moonsecProject: path.join(TOOLS_ROOT, 'MoonSec', 'MoonsecDeobfuscator.csproj'),
+    unluacJar: process.env.UNLUAC_JAR || path.join(__dirname, '..', 'vendor', 'unluac-2025-10-20.jar'),
+    luaDecompilerExecutable: process.env.LUA_DECOMPILER_EXECUTABLE || '/usr/local/bin/lua-decompiler',
+    darkluaExecutable: process.env.DARKLUA_EXECUTABLE || '/usr/local/bin/darklua',
     luaObfuscatorDir: process.env.LUAOBFUSCATOR_DIR || path.join(TOOLS_ROOT, 'LuaObfuscator'),
     rbxLolDir: process.env.RBX_LOL_DIR || path.join(TOOLS_ROOT, 'rbx.lol'),
     wearedevsEngineDir: process.env.WEAREDEVS_ENGINE_DIR || path.join(TOOLS_ROOT, 'Wearedevs', 'engine'),
     renamerScript: path.join(TOOLS_ROOT, 'Renamer', 'Renamer.py'),
   };
+}
+
+function remainingTime(options, startedAt) {
+  return Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt));
+}
+
+function warnOptionalTool(options, hook, message, error) {
+  const detail = String(error?.message || error || 'unknown error').replace(/[\r\n]+/g, ' ').slice(0, 200);
+  const warning = `[MoonSec] ${message} ${detail}`;
+  if (typeof options[hook] === 'function') options[hook](warning);
+  else console.warn(warning);
+}
+
+async function tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes) {
+  const executable = options.luaDecompilerExecutable ?? locations.luaDecompilerExecutable ?? process.env.LUA_DECOMPILER_EXECUTABLE ?? '/usr/local/bin/lua-decompiler';
+  if (!executable || !fs.existsSync(executable)) return null;
+  const tmpDir = options.tmpDir || path.dirname(bytecodePath);
+  let workDir;
+  try {
+    workDir = await fs.promises.mkdtemp(path.join(tmpDir, 'moonsec-jte-'));
+    const outputPath = path.join(workDir, 'decompiled.lua');
+    const invocation = {
+      command: executable,
+      args: [bytecodePath, outputPath, '--decompile', '--deobfuscate'],
+      cwd: tmpDir,
+    };
+    const result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(tmpDir, invocation, {
+      ...options,
+      timeoutMs: remainingTime(options, startedAt),
+      maxOutputBytes,
+    }));
+    const stat = await fs.promises.stat(outputPath);
+    if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('jte output is empty or exceeds the output limit.');
+    const source = await fs.promises.readFile(outputPath, 'utf8');
+    await validateLuau(source, options);
+    return { source, result };
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+    warnOptionalTool(options, 'onJteWarning', 'jte decompiler failed; falling back to unluac.', error);
+    return null;
+  } finally {
+    if (workDir) await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function tryDarkLua(source, options, locations, tmpDir, startedAt, maxOutputBytes) {
+  const executable = options.darkluaExecutable ?? locations.darkluaExecutable ?? process.env.DARKLUA_EXECUTABLE ?? '/usr/local/bin/darklua';
+  if (!executable || !fs.existsSync(executable)) return source;
+  const configPath = options.darkluaConfig || path.join(__dirname, '..', 'config', 'moonsec-darklua.json');
+  if (!fs.existsSync(configPath)) return source;
+  let workDir;
+  try {
+    workDir = await fs.promises.mkdtemp(path.join(tmpDir, 'moonsec-darklua-'));
+    const inputPath = path.join(workDir, 'input.lua');
+    const outputPath = path.join(workDir, 'output.lua');
+    await fs.promises.writeFile(inputPath, source, { encoding: 'utf8', mode: 0o600 });
+    const invocation = {
+      command: executable,
+      args: ['process', inputPath, outputPath, '--config', configPath],
+      cwd: tmpDir,
+    };
+    await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(tmpDir, invocation, {
+      ...options,
+      timeoutMs: remainingTime(options, startedAt),
+      maxOutputBytes,
+    }));
+    const stat = await fs.promises.stat(outputPath);
+    if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('darklua output is empty or exceeds the output limit.');
+    const cleanedSource = await fs.promises.readFile(outputPath, 'utf8');
+    await validateLuau(cleanedSource, options);
+    return cleanedSource;
+  } catch (error) {
+    warnOptionalTool(options, 'onDarkLuaWarning', 'darklua cleanup failed; keeping the previous Lua source.', error);
+    return source;
+  } finally {
+    if (workDir) await fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
@@ -30,12 +116,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
       };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
-        return { command: locations.moonsecExecutable, args: ['-dis', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
+        return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
       }
       if (!fs.existsSync(locations.moonsecProject)) throw new Error('MoonSec CLI is missing. Build it with .NET 9 or use the Docker image.');
       return {
         command: process.env.DOTNET_BIN || 'dotnet',
-        args: ['run', '--project', locations.moonsecProject, '-c', 'Release', '--no-launch-profile', '--', '-dis', '-i', inputPath, '-o', outputPath],
+        args: ['run', '--project', locations.moonsecProject, '-c', 'Release', '--no-launch-profile', '--', '-dev', '-i', inputPath, '-o', outputPath],
         cwd: locations.repoRoot,
       };
     case 'wearedevs':
@@ -75,14 +161,149 @@ function childEnvironment(tmpDir, invocation) {
   return environment;
 }
 
-async function runTool(toolKey, inputPath, outputPath, options = {}) {
-  const invocation = buildInvocation(toolKey, inputPath, outputPath, options.paths || paths());
-  const result = await (options.runProcess || runProcess)(invocation.command, invocation.args, {
+function processOptions(tmpDir, invocation, options) {
+  return {
     cwd: invocation.cwd,
-    env: childEnvironment(options.tmpDir || path.dirname(inputPath), invocation),
+    env: childEnvironment(tmpDir, invocation),
     timeoutMs: options.timeoutMs || 90000,
     maxOutputBytes: options.maxOutputBytes || 1024 * 1024,
+  };
+}
+
+const GEMINI_RENAME_ENGINES = new Set(['rbxlol', 'luaobfuscator', 'wearedevs']);
+
+async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey = 'rename') {
+  const source = await fs.promises.readFile(inputPath, 'utf8');
+  const result = await renameWithGemini(source, {
+    ...options,
+    timeoutMs: options.timeoutMs || 30000,
+    onWarning: options.onGeminiWarning,
   });
+  const finalized = await finalizeLuauSource(String(result.source || ''), options, engineKey);
+  await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+  return { ...finalized, provider: result.provider, used: result.used, engineKey };
+}
+
+async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscator') {
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  if (typeof source !== 'string' || !source.trim()) {
+    throw Object.assign(new Error('محرك فك التمويه لم ينتج مصدر Lua/Luau.'), { code: 'INVALID_SOURCE' });
+  }
+  const renamed = renameRegistersSemantically(source);
+  const formatted = await formatLuau(renamed, options);
+  const validation = await validateLuau(formatted, options);
+  const size = Buffer.byteLength(formatted, 'utf8');
+  if (size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  return { source: formatted, validator: validation.validator, size, engineKey };
+}
+
+function assertMoonsecSourceQuality(source) {
+  // MoonSec's bytecode decompilers should produce Lua 5.1. Luau-only output is
+  // still allowed because the final Luau parser is authoritative for syntax.
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1' }); }
+  catch { return; }
+  if (ast.body.length === 0) {
+    throw Object.assign(new Error('MoonSec decompiler output contains no Lua statements; no output file was written. Check that the bytecode and decompiler versions are compatible.'), {
+      code: 'MOONSEC_QUALITY_REJECTED',
+    });
+  }
+}
+
+async function applyFormat(inputPath, outputPath, options = {}) {
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  const source = await fs.promises.readFile(inputPath, 'utf8');
+  const output = await formatLuau(source, options);
+  const validation = await validateLuau(output, options);
+  if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
+  return { source: output, provider: 'local', used: false, validator: validation.validator, size: Buffer.byteLength(output, 'utf8') };
+}
+
+async function applyReconstruction(inputPath, outputPath, options = {}) {
+  const source = await fs.promises.readFile(inputPath, 'utf8');
+  let reconstructed = source;
+  let reconstructionMode = 'format-only-luau';
+  try {
+    luaparse.parse(source, { luaVersion: '5.1' });
+    reconstructed = improveLuaReadability(source);
+    reconstructionMode = 'local-lua51-reconstruction';
+  } catch {}
+  const finalized = await finalizeLuauSource(reconstructed, options, 'reconstruct');
+  await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+  return { ...finalized, provider: 'local', used: false, reconstructionMode };
+}
+
+async function runMoonsec(inputPath, outputPath, options, locations) {
+  const tmpDir = options.tmpDir || path.dirname(inputPath);
+  const bytecodePath = path.join(tmpDir, `moonsec-${path.basename(outputPath)}.luac`);
+  const run = options.runProcess || runProcess;
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  const startedAt = Date.now();
+
+  try {
+    const invocation = buildInvocation('moonsec', inputPath, bytecodePath, locations);
+    const firstStage = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
+    let bytecodeStat;
+    try { bytecodeStat = await fs.promises.stat(bytecodePath); } catch {
+      const detail = String(firstStage.stderr || firstStage.stdout || '').trim().slice(0, 800);
+      throw new Error(detail || 'محرك MoonSec لم ينشئ ملف bytecode.');
+    }
+    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw new Error('محرك MoonSec لم ينشئ ملف bytecode صالحًا.');
+    if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+    let secondStage;
+    let decompiledSource = '';
+    const jteResult = await tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes);
+    if (jteResult) {
+      secondStage = jteResult.result;
+      decompiledSource = jteResult.source;
+    } else {
+      if (!fs.existsSync(locations.unluacJar)) throw new Error('ملف decompiler الخاص بـMoonSec غير موجود.');
+      const decompiler = {
+        command: process.env.JAVA_BIN || 'java',
+        args: ['-jar', locations.unluacJar, bytecodePath],
+        cwd: tmpDir,
+      };
+      try {
+        secondStage = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, {
+          ...options,
+          timeoutMs: remainingTime(options, startedAt),
+        }));
+      } catch (error) {
+        if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+        throw Object.assign(new Error('تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء لهذا الملف.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
+      }
+      decompiledSource = String(secondStage.stdout || '');
+    }
+    if (!decompiledSource.trim()) {
+      const detail = String(secondStage.stderr || '').trim().slice(0, 800);
+      throw Object.assign(new Error(detail || 'تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
+    }
+    const { source: simplifiedSource } = simplifyLua(decompiledSource);
+    const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
+    const localSource = improveLuaReadability(darkLuaSource);
+    const finalized = await finalizeLuauSource(localSource, {
+      ...options,
+      timeoutMs: remainingTime(options, startedAt),
+      maxOutputBytes,
+    }, 'moonsec');
+    assertMoonsecSourceQuality(finalized.source);
+    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, renameProvider: 'local', renamed: false };
+  } finally {
+    await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
+  }
+}
+
+async function runTool(toolKey, inputPath, outputPath, options = {}) {
+  const locations = options.paths || paths();
+  if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
+  if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
+  if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
+  if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
+
+  const invocation = buildInvocation(toolKey, inputPath, outputPath, locations);
+  const result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, options));
   let stat;
   try { stat = await fs.promises.stat(outputPath); } catch {
     const detail = String(result.stderr || result.stdout || '').trim().slice(0, 800);
@@ -90,7 +311,13 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw new Error('المحرك لم ينشئ ملف ناتج صالحًا.');
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  // Keep MoonSec isolated. Only source-producing rbx/lob/wrd outputs enter
+  // the Gemini/local semantic rename pass.
+  if (GEMINI_RENAME_ENGINES.has(toolKey)) {
+    const renamed = await applyGeminiRename(outputPath, outputPath, options, toolKey);
+    return { ...result, ...renamed };
+  }
   return { ...result, size: stat.size };
 }
 
-module.exports = { REPO_ROOT, TOOLS_ROOT, buildInvocation, childEnvironment, paths, runTool };
+module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, paths, runTool };

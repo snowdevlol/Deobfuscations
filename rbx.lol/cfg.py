@@ -26,6 +26,19 @@ def walk_expr(e, f):
     if t == 'func': return (t, e[1], [walk_expr(a, f) for a in e[2]])
     return e
 
+def _return_targets(*effect_lists):
+    targets = {}
+    for effects in effect_lists:
+        for e in effects:
+            if e[0] == 'w' and e[3][0] == 'ret':
+                targets[(e[3][1], e[3][2])] = ('reg', e[1], e[2])
+    return targets
+
+def _resolve_return_refs(expr, targets):
+    def replace(e):
+        if e[0] == 'ret': return targets.get((e[1], e[2]), ('k', None))
+    return walk_expr(expr, replace)
+
 def build_function(r, nprotos_ok=None):
     """Build blocks for a proto analysis result `r`. Returns dict with blocks, entry, params."""
     sem, sem2 = r['sem'], r['sem2']
@@ -89,14 +102,17 @@ def build_function(r, nprotos_ok=None):
     def pair2(l1, l2):
         return {id(a): (l2[i] if l2 is not None and len(l2) == len(l1) else None) for i, a in enumerate(l1)}
     def stmts_for(lf, lf2, a, z, pc):
-        s2 = {'effects': lf2['effects'][a:z], 'rv': None, 'top': None} if lf2 is not None else {'effects': [], 'rv': None, 'top': None}
-        return effects_to_stmts(dict(lf, effects=lf['effects'][a:z]), s2, cells, pc)
+        # A branch split may place a call in the common prefix and its return
+        # register writes in a branch slice; retain full effects for pairing.
+        s2 = {'effects': lf2['effects'][a:z], '_all_effects': lf2['effects'], 'rv': None, 'top': None} if lf2 is not None else {'effects': [], '_all_effects': [], 'rv': None, 'top': None}
+        return effects_to_stmts(dict(lf, effects=lf['effects'][a:z], _all_effects=lf['effects']), s2, cells, pc)
     def term_for(lf, lf2):
+        targets = _return_targets(lf['effects'], lf2['effects'] if lf2 is not None else [])
         if lf['exit'] == 'ret':
             t = ('ret', lf['rv'] if lf['rv'] is not None else [])
             if lf2 is not None and lf2['rv'] is not None and len(lf2['rv']) != len(t[1]) and t[1]:
                 t = ('ret', [('multi', t[1][0])])
-            return t
+            return ('ret', [_resolve_return_refs(e, targets) for e in t[1]])
         if lf['exit'] == 'jump' or lf['pc'] in bypc:
             return ('goto', blk(lf['pc']))
         return ('ret', [])
@@ -115,7 +131,9 @@ def build_function(r, nprotos_ok=None):
         cut = g0['cpos'][j] if g0.get('cpos') else len(g0['effects'])
         cut = max(cut, start)
         stmts = stmts_for(g0, partner[id(g0)], start, cut, pc)
-        cond = g0['conds'][j][0]
+        partner_lf = partner[id(g0)]
+        cond_effects2 = partner_lf['effects'] if partner_lf is not None else []
+        cond = _resolve_return_refs(g0['conds'][j][0], _return_targets(g0['effects'], cond_effects2))
         T = [l for l in group if l['conds'][j][1]]
         F = [l for l in group if not l['conds'][j][1]]
         if not T or not F: raise Unsupported('decision %d does not split paths at %d' % (j, pc))
@@ -185,13 +203,32 @@ def fix_closure(e, cells=None, pc=0):
     return None
 
 def effects_to_stmts(lf, lf2, cells, pc):
-    fix_closure_ = lambda e: fix_closure(e, cells, pc)
     out = []; calls = {}; ret_targets = {}
     multi_out = lf['top'] is not None
     effs = lf['effects']
+    all_effs = lf.get('_all_effects', effs)
     # which call ids have their results written
-    for e in effs:
+    for e in all_effs:
         if e[0] == 'w' and e[3][0] == 'ret': ret_targets.setdefault(e[3][1], {})[e[3][2]] = (e[1], e[2])
+    # The second symbolic run reveals fixed calls that write a second result
+    # register, even when the first run sees only ret(0). Preserve that target
+    # (notably the state returned by pairs/ipairs) instead of replacing it with nil.
+    second_writes = {}
+    if lf2 is not None:
+        for e in lf2.get('_all_effects', lf2['effects']):
+            if e[0] == 'w':
+                second_writes[(e[1], e[2])] = e[3]
+                if e[3][0] == 'ret':
+                    ret_targets.setdefault(e[3][1], {})[e[3][2]] = (e[1], e[2])
+    second_ret_locs = {loc for loc, value in second_writes.items() if value[0] == 'ret'}
+    ret_refs = {}
+    for cid, values in ret_targets.items():
+        for index, (bank, register) in values.items():
+            ret_refs[(cid, index)] = ('reg', bank, register)
+    def fix_closure_(e):
+        closure = fix_closure(e, cells, pc)
+        if closure is not None: return closure
+        if e[0] == 'ret': return ret_refs.get((e[1], e[2]), ('k', None))
     # multi consumer: compare call arg count between ms=1 and ms=2
     cm = {}
     for e1, e2 in zip(effs, lf2['effects']):
@@ -216,6 +253,7 @@ def effects_to_stmts(lf, lf2, cells, pc):
         elif kind == 'w':
             b, i, v = e[1], e[2], e[3]
             if v[0] == 'ret': continue
+            if (b, i) in second_ret_locs and v == ('k', None): continue
             if vararg_multi and v[0] == 'varargn':
                 if not any(o[0] == 'asg' and o[2] == ('vararg',) for o in out): out.append(('asg', [('multi', b, i)], ('vararg',)))
                 continue
@@ -265,7 +303,11 @@ def resolve_multi(blocks):
             return walk_expr_post_local(e, g)
         for st in b.stmts:
             if st[0] == 'asg' and len(st[1]) == 1 and st[1][0][0] == 'multi':
-                pend = (st[2], (st[1][0][1], st[1][0][2])); continue
+                # A multi-result producer can itself consume the previous
+                # producer (e.g. math.max(minimum, math.min(maximum, value))).
+                # Resolve its open arguments before replacing the pending call.
+                producer = fin(expand(st[2]))
+                pend = (producer, (st[1][0][1], st[1][0][2])); continue
             st = map_stmt(st, lambda e: fin(expand(e)))
             new.append(st)
         t = b.term

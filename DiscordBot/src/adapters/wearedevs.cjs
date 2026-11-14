@@ -11,10 +11,10 @@ function main() {
   const engineEntry = path.join(engineDir, 'src', 'index.js');
   if (!fs.existsSync(engineEntry)) throw new Error('WeAreDevs engine is not installed; run Wearedevs/setup.sh');
   const { deobfuscate, NotPrometheusError } = require(engineEntry);
-  const source = fs.readFileSync(inputPath, 'latin1');
+  const source = fs.readFileSync(inputPath, 'utf8');
   try {
     const result = deobfuscate(source, { name: path.basename(inputPath) });
-    fs.writeFileSync(outputPath, result.code, 'latin1');
+    fs.writeFileSync(outputPath, result.code, 'utf8');
   } catch (error) {
     if (error instanceof NotPrometheusError) throw new Error('الملف ليس من صيغة WeAreDevs/Prometheus المدعومة.');
     throw error;

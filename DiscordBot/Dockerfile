@@ -6,6 +6,17 @@ COPY MoonSec/src/ MoonSec/src/
 RUN dotnet publish MoonSec/MoonsecDeobfuscator.csproj \
     -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o /out
+RUN /out/MoonsecDeobfuscator --self-test-keys \
+    && /out/MoonsecDeobfuscator --self-test-stack-bytecode /tmp/stack.luac \
+    && /out/MoonsecDeobfuscator --self-test-open-bytecode /tmp/open.luac \
+    && /out/MoonsecDeobfuscator --self-test-return-bytecode /tmp/returns.luac \
+    && rm -f /tmp/stack.luac /tmp/open.luac /tmp/returns.luac
+
+FROM eclipse-temurin:17-jdk-jammy AS unluac-build
+WORKDIR /src/MoonSec
+COPY MoonSec/deps/unluac/source/ ./deps/unluac/source/
+COPY MoonSec/build-unluac.sh ./build-unluac.sh
+RUN sh ./build-unluac.sh
 
 # Pin the upstream WeAreDevs engine to the exact commit used by Wearedevs/setup.sh.
 FROM alpine:3.21 AS wearedevs-engine
@@ -15,28 +26,86 @@ RUN apk add --no-cache git ca-certificates \
     && git -C /engine checkout --detach "$WEAREDEVS_COMMIT" \
     && rm -rf /engine/.git
 
+# Offline MoonSec AST cleanup and bytecode decompilation tools (pinned, checksum-verified releases).
+FROM debian:bookworm-slim AS deobfuscation-tools
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl tar unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /out/licenses /tmp/darklua /tmp/jte
+RUN set -eux; \
+    curl -fsSL https://github.com/seaofvoices/darklua/releases/download/v0.19.0/darklua-linux-x86_64.zip -o /tmp/darklua.zip; \
+    echo '353b7a7772cec97994fd991fb3c143b39654ff154bd6dabfd7abf9fbe9ab7ea8  /tmp/darklua.zip' | sha256sum -c -; \
+    unzip -q /tmp/darklua.zip -d /tmp/darklua; \
+    cp /tmp/darklua/darklua /out/darklua; \
+    curl -fsSL https://raw.githubusercontent.com/seaofvoices/darklua/v0.19.0/LICENSE.txt -o /out/licenses/DarkLua-LICENSE.txt; \
+    curl -fsSL https://github.com/jte/lua-decompiler/releases/download/v0.6.0/lua-decompiler-v0.6.0-linux-x64.tar.gz -o /tmp/jte.tar.gz; \
+    echo '493f854e38f972e8431ce83c1e12371dfa8477be0bde20f78285e8d76c22d82c  /tmp/jte.tar.gz' | sha256sum -c -; \
+    tar -xzf /tmp/jte.tar.gz -C /tmp/jte; \
+    cp /tmp/jte/lua-decompiler-v0.6.0-linux-x64/lua-decompiler /out/lua-decompiler; \
+    cp /tmp/jte/lua-decompiler-v0.6.0-linux-x64/LICENSE-APACHE /out/licenses/LuaDecompiler-LICENSE-APACHE; \
+    cp /tmp/jte/lua-decompiler-v0.6.0-linux-x64/LICENSE-MIT /out/licenses/LuaDecompiler-LICENSE-MIT; \
+    chmod 755 /out/darklua /out/lua-decompiler
+
+# Pin the official Luau compiler tools used for non-executing syntax validation.
+FROM debian:bookworm-slim AS luau-tools
+ARG LUAU_VERSION=0.747
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /out
+RUN set -eux; \
+    curl -fsSL "https://github.com/luau-lang/luau/releases/download/${LUAU_VERSION}/luau-ubuntu.zip" -o /tmp/luau.zip; \
+    echo '6a740240248e872815865a2cb03b0c327f24939478f1d0081a0540cdfd77fdaa  /tmp/luau.zip' | sha256sum -c -; \
+    unzip -q /tmp/luau.zip -d /out; \
+    chmod 755 /out/luau-compile /out/luau-ast
+
+# Build native npm addons outside the runtime image. The Luau grammar's
+# deprecated transitive Lua package invokes node-gyp and needs a compiler.
+FROM node:22-bookworm-slim AS node-deps
+WORKDIR /app
+ENV NODE_ENV=production
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+COPY DiscordBot/package.json DiscordBot/package-lock.json ./
+RUN npm ci --omit=dev \
+    && node -e "const Parser = require('tree-sitter'); const Luau = require('tree-sitter-luau'); const parser = new Parser(); parser.setLanguage(Luau); if (parser.parse('local value: number = 1').rootNode.hasError) process.exit(1)"
+
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
     MOONSEC_EXECUTABLE=/app/tools/moonsec/MoonsecDeobfuscator \
+    UNLUAC_JAR=/app/vendor/unluac-source.jar \
+    LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
+    DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
+    LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
     WEAREDEVS_ENGINE_DIR=/app/tools/Wearedevs/engine \
     LUAOBFUSCATOR_DIR=/app/tools/LuaObfuscator \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
+       python3 openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY DiscordBot/package.json DiscordBot/package-lock.json ./
-RUN npm ci --omit=dev
+COPY --from=node-deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node DiscordBot/package.json DiscordBot/package-lock.json ./
+COPY --from=deobfuscation-tools --chown=node:node /out/darklua /usr/local/bin/darklua
+COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local/bin/lua-decompiler
+COPY --from=luau-tools --chown=node:node /out/luau-compile /usr/local/bin/luau-compile
+COPY --from=luau-tools --chown=node:node /out/luau-ast /usr/local/bin/luau-ast
+COPY --from=deobfuscation-tools --chown=node:node /out/licenses/ /app/licenses/
 COPY --chown=node:node DiscordBot/src ./src
+COPY --chown=node:node DiscordBot/config ./config
+COPY --chown=node:node DiscordBot/vendor ./vendor
+COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node LuaObfuscator/ /app/tools/LuaObfuscator/
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --from=wearedevs-engine --chown=node:node /engine/ /app/tools/Wearedevs/engine/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
+COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
 
 USER node
 CMD ["node", "src/index.js"]

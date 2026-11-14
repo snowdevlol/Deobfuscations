@@ -345,6 +345,61 @@ def hint_from_expr(e):
     if t == 'g' and e[1] not in GLOBAL_CLASH: return None
     return None
 
+def collect_usage_hints(func):
+    """Collect stable property/method clues for variables across nested closures."""
+    usage = {}
+    seen_funcs = set()
+
+    def inspect_body(body):
+        for node in body:
+            def inspect(e):
+                if e[0] == 'idx' and e[1][0] == 'var' and e[2][0] == 'k' and isinstance(e[2][1], str):
+                    usage.setdefault(e[1][1], {'properties': set(), 'methods': set()})['properties'].add(e[2][1])
+                elif e[0] == 'mcall' and e[1][0] == 'var':
+                    usage.setdefault(e[1][1], {'properties': set(), 'methods': set()})['methods'].add(e[2])
+                elif e[0] == 'func' and id(e[1]) not in seen_funcs:
+                    seen_funcs.add(id(e[1]))
+                    inspect_body(e[1].body)
+                return None
+            for expr in node_exprs(node):
+                walk_expr(expr, inspect)
+            for sub in sub_lists(node):
+                inspect_body(sub)
+
+    seen_funcs.add(id(func))
+    inspect_body(func.body)
+    return usage
+
+def hint_from_usage(v, usage):
+    clues = usage.get(v)
+    if not clues: return None
+    props, methods = clues['properties'], clues['methods']
+    if props & {'UserId', 'DisplayName', 'PlayerGui', 'Backpack', 'Team', 'TeamColor', 'Character', 'CharacterAdded'}:
+        return 'player'
+    if props & {'HumanoidRootPart', 'Humanoid', 'WalkSpeed', 'JumpPower', 'Health', 'MaxHealth'}:
+        return 'humanoid' if props & {'WalkSpeed', 'JumpPower', 'Health', 'MaxHealth'} else 'character'
+    if props & {'Anchored', 'CanCollide', 'CFrame', 'Position', 'Material', 'AssemblyLinearVelocity'}:
+        return 'part'
+    if props & {'Text', 'PlaceholderText', 'TextEditable'}:
+        return 'textBox'
+    if props & {'BackgroundColor3', 'Visible', 'AbsoluteSize', 'AbsolutePosition'}:
+        return 'guiObject'
+    if props & {'Multi', 'Mode', 'Key', 'CurrentValue', 'Type'}:
+        return 'option'
+    if 'Value' in props:
+        return 'option'
+    if methods & {'FireServer', 'FireClient', 'FireAllClients', 'InvokeServer', 'InvokeClient'}:
+        return 'remote'
+    if methods & {'AddRightGroupbox', 'AddLeftGroupbox'}:
+        return 'groupbox'
+    if methods & {'Connect', 'Once', 'Wait'}:
+        return 'signal'
+    if methods & {'FindFirstChild', 'WaitForChild', 'GetChildren', 'GetDescendants', 'Destroy', 'Clone'}:
+        return 'instance'
+    if props & {'Name', 'Parent'}:
+        return 'instance'
+    return None
+
 def collect_globals(func, acc):
     def f(e):
         if e[0] == 'g': acc.add(e[1])
@@ -374,7 +429,7 @@ def first_defs(func):
     return defs, cnt
 
 class Namer:
-    def __init__(s, taken_globals): s.counter = 0; s.globals = taken_globals
+    def __init__(s, taken_globals): s.globals = taken_globals
     def unique(s, base, taken):
         if base in LUA_KW or not IDENT.match(base): base = 'v'
         n = base; i = 2
@@ -384,10 +439,11 @@ class Namer:
     def name_func(s, func, taken, param_names=None, parent_hint=None):
         taken = set(taken)
         defs, cnt = first_defs(func)
+        usage = collect_usage_hints(func)
         # params
         for i, p in enumerate(func.params):
-            hint = (param_names[i] if param_names and i < len(param_names) else None)
-            p.name = s.unique(hint or 'p%d' % (i + 1), taken)
+            hint = param_names[i] if param_names and i < len(param_names) else None
+            p.name = s.unique(hint or hint_from_usage(p, usage) or 'argument', taken)
         # vars in order of first appearance
         order = []
         seen = set(func.params) | set(func.upvars)
@@ -406,9 +462,9 @@ class Namer:
             hint = None
             if v in defs and cnt.get(v, 0) == 1: hint = hint_from_expr(defs[v])
             elif v in defs and cnt.get(v, 0) > 1: hint = hint_from_expr(defs[v])
+            if hint is None: hint = hint_from_usage(v, usage)
             if hint is None:
-                s.counter += 1; base = 'v%d' % s.counter
-                v.name = s.unique(base, taken)
+                v.name = s.unique('variable', taken)
             else: v.name = s.unique(hint, taken)
         # children
         def kids(b):

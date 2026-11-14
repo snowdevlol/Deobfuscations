@@ -4,9 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { HELP, parseCommand, resolveInputChoice } = require('../src/commands');
 
-test('parses all engine commands and optional labels', () => {
+test('parses all supported commands and optional engine labels', () => {
   const cases = [
     ['.rename', 'rename'],
+    ['.format', 'format'],
+    ['.reconstruct', 'reconstruct'],
     ['.msc MoonSec V3', 'moonsec'],
     ['.wrd WeAreDevs', 'wearedevs'],
     ['.rbx Rbx.lol', 'rbxlol'],
@@ -24,7 +26,13 @@ test('parses a direct HTTPS URL and help aliases', () => {
   assert.equal(parseCommand('.rbx https://example.org/script.lua').remainder, 'https://example.org/script.lua');
   assert.equal(parseCommand('.help').kind, 'help');
   assert.equal(parseCommand('.مساعدة').kind, 'help');
-  assert.match(HELP, /\.msc/);
+  assert.equal(parseCommand('.msc').tool.outputExtension, '.lua');
+  assert.equal(parseCommand('.rename').tool.outputExtension, '.lua');
+  assert.equal(parseCommand('.format').tool.outputExtension, '.lua');
+  assert.match(HELP, /تنسيق Lua\/Luau فقط/);
+  assert.match(HELP, /MoonSec V3؛ يفك bytecode ويعالج الناتج محليًا فقط/);
+  assert.match(HELP, /لا يرسل المصدر إلى Gemini أو BetterDecompiler/);
+  assert.match(HELP, /يرفضه البوت بدل إرسال ملف غير صالح/);
 });
 
 test('ignores non-commands and rejects missing or multiple input sources', () => {
@@ -43,5 +51,5 @@ test('accepts exactly one attachment or URL', () => {
   const parsed = parseCommand('.lob');
   const attachment = { name: 'payload.luau', size: 42, url: 'https://cdn.example/payload.luau' };
   assert.equal(resolveInputChoice({ attachments: { values: () => [attachment] } }, parsed).attachment, attachment);
-  assert.equal(resolveInputChoice({ attachments: { values: () => [] } }, parseCommand('.wrd https://example.org/raw.txt')).url, 'https://example.org/raw.txt');
+  assert.equal(resolveInputChoice({ attachments: { values: () => [] }, }, parseCommand('.wrd https://example.org/raw.txt')).url, 'https://example.org/raw.txt');
 });

@@ -16,3 +16,5 @@
 **/obfuscated.lua
 **/obfuscated.luau
 **/obfuscated.txt
+
+**/deps/unluac/build/

@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using MoonsecDeobfuscator.Ast;
 using MoonsecDeobfuscator.Ast.Literals;
 using MoonsecDeobfuscator.Ast.Statements;
@@ -87,7 +87,10 @@ public class Deobfuscator
 
     private void SolveKeys()
     {
+        if (_ctx.KeyExpressions.Count is < 1 or > 2) throw new InvalidOperationException("Unsupported MoonSec key layout");
+        foreach (var expression in _ctx.KeyExpressions) ClosedKeyExpression.Validate(expression);
         using var L = new Lua(openLibs: false);
+        L["luanet"] = null;
 
         if (_ctx.KeyExpressions.Count == 2)
         {

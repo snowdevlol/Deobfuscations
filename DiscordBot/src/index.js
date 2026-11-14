@@ -26,9 +26,18 @@ function safeOutputName(inputName, outputExtension) {
   return `${base}.deobfuscated${outputExtension}`;
 }
 
+function outputExtensionFor(tool, inputName) {
+  return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
+}
+
 function userError(error) {
   if (error.code === 'ETIMEDOUT') return 'انتهت مهلة فك التمويه. جرّب ملفًا أصغر أو أعد المحاولة لاحقًا.';
   if (error.code === 'OUTPUT_LIMIT') return 'الناتج أكبر من حد الرفع. اختبر ملفًا أصغر.';
+  if (error.code === 'SYNTAX_INVALID') return String(error.message || 'فشل التحقق النحوي.').slice(0, 600);
+  if (error.code === 'INPUT_LIMIT') return 'حجم المصدر تجاوز حد المعالجة.';
+  if (error.code === 'FORMAT_FAILED') return 'تعذر تنسيق المصدر دون تغيير بنيته.';
+  if (error.code === 'MOONSEC_DECOMPILE_FAILED') return 'تم فك MoonSec لكن تعذر إعادة بناء هذا الملف إلى مصدر Lua مقروء.';
+  if (error.code === 'MOONSEC_QUALITY_REJECTED') return 'رفض البوت ناتج MoonSec لأن المفكك لم يستعد تعليمات Lua فعلية. تحقق من صيغة البايت‌كود وتوافق إصدار المفكك.';
   if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
   const message = String(error.message || '').trim();
   if (/^(أرفق|يُسمح|الرابط|الامتدادات|المضيف|عنوان|الملف|حجم|تعذر تنزيل|انتهت مهلة)/.test(message)) return message;
@@ -85,13 +94,18 @@ async function handleMessage(message) {
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
     await fs.promises.chmod(tempDir, 0o700);
     const inputPath = path.join(tempDir, `input${path.extname(input.name).toLowerCase()}`);
-    const outputName = safeOutputName(input.name, parsed.tool.outputExtension);
+    const outputExtension = outputExtensionFor(parsed.tool, input.name);
+    const outputName = safeOutputName(input.name, outputExtension);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
     await runTool(parsed.tool.key, inputPath, outputPath, {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       maxOutputBytes: config.maxOutputBytes,
+      geminiApiKey: config.geminiApiKey,
+      geminiModel: config.geminiModel,
+      geminiEndpoint: config.geminiEndpoint,
+      onGeminiWarning: (warning) => console.warn(`[${parsed.tool.key}] ${warning}`),
     });
     await status.edit({
       content: `✅ اكتمل ${parsed.tool.label}. النتيجة: ${parsed.tool.outputNote}.`,
@@ -134,4 +148,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handleMessage, safeOutputName, userError };
+module.exports = { handleMessage, outputExtensionFor, safeOutputName, userError };
