@@ -1,6 +1,6 @@
 # MoonSec V2 (prototype, separate from V3)
 
-`main.py` is a separate static deobfuscator copied from the current main branch of [neosnappp/moonsec-v2-deobfuscator](https://github.com/neosnappp/moonsec-v2-deobfuscator). The MoonSec V3 C# project, its web service, and its CLI are not modified by this copy. This Python prototype is not yet connected to the Discord bot or to a `.ms2` command.
+`main.py` is a separate static deobfuscator copied from the current main branch of [neosnappp/moonsec-v2-deobfuscator](https://github.com/neosnappp/moonsec-v2-deobfuscator). DiscordBot invokes it through `discord_adapter.py` for `.ms2`; the MoonSec V3 C# project, web service, CLI, and `.ms3`/`.msc` route remain separate and unchanged.
 
 ## Compatibility checked
 
@@ -10,8 +10,8 @@ The sample embedded in the separately supplied obfuscator archive is not support
 
 ## Running locally
 
-The original command is `python3 main.py input.lua`. It writes a fixed `output.lua` in the current working directory. The CLI then tries to open the output with `code`, `open`, or `xdg-open` through `subprocess`; do not run this unmodified as a server or bot engine. Any bot integration should call the static parser in an isolated temporary directory, remove the editor-launch step, enforce time and size limits, and never execute the Lua input or reconstructed output.
+The original command is `python3 main.py input.lua`. It writes a fixed `output.lua` in the current working directory and then tries to open the output with `code`, `open`, or `xdg-open` through `subprocess`; do not run this CLI as the bot engine. The bot calls `recv()` through `discord_adapter.py`, which accepts explicit input/output paths, enforces size bounds, writes the result with private permissions, and never invokes the editor launcher or executes Lua input/output. The bot process runner also enforces its configured timeout and output limit.
 
 ## Source and licensing
 
-The source was copied from the upstream repository without code changes. GitHub currently reports no recognized license for that repository. The existing `MoonSec/LICENSE` covers the V3 project; do not assume it grants rights to redistribute this separate V2 file. Confirm the upstream permission/license before publishing or pushing this copy.
+GitHub currently reports no recognized license for the upstream repository. The repository owner has confirmed permission to include this copy in this project; that confirmation is specific to this use and is not a general upstream license. The existing `MoonSec/LICENSE` covers the V3 project only.

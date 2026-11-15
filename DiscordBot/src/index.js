@@ -6,6 +6,7 @@ const path = require('node:path');
 const { AttachmentBuilder, Client, GatewayIntentBits, Partials } = require('discord.js');
 const config = require('./config');
 const { HELP, parseCommand, resolveInputChoice } = require('./commands');
+const { fetchReplySource } = require('./reply-source');
 const { downloadFromUrl, validateFilename } = require('./download');
 const { runTool } = require('./tools');
 
@@ -38,6 +39,7 @@ function userError(error) {
   if (error.code === 'FORMAT_FAILED') return 'تعذر تنسيق المصدر دون تغيير بنيته.';
   if (error.code === 'MOONSEC_DECOMPILE_FAILED') return 'تم فك MoonSec لكن تعذر إعادة بناء هذا الملف إلى مصدر Lua مقروء.';
   if (error.code === 'MOONSEC_QUALITY_REJECTED') return 'رفض البوت ناتج MoonSec لأن المفكك لم يستعد تعليمات Lua فعلية. تحقق من صيغة البايت‌كود وتوافق إصدار المفكك.';
+  if (error.code === 'MOONSEC_V2_FAILED') return 'تعذر فك هذا الملف بمفكك MoonSec V2 التجريبي. بعض صيغ V2 غير مدعومة حاليًا.';
   if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
   const message = String(error.message || '').trim();
   if (/^(أرفق|يُسمح|الرابط|الامتدادات|المضيف|عنوان|الملف|حجم|تعذر تنزيل|انتهت مهلة)/.test(message)) return message;
@@ -63,7 +65,10 @@ async function handleMessage(message) {
     return;
   }
   let choice;
-  try { choice = resolveInputChoice(message, parsed); }
+  try {
+    const repliedMessage = await fetchReplySource(message);
+    choice = resolveInputChoice(message, parsed, repliedMessage);
+  }
   catch (error) {
     await message.reply({ content: error.message, allowedMentions: { parse: [] } });
     return;

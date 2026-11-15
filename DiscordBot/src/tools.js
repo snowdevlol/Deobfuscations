@@ -26,6 +26,7 @@ function paths() {
     rbxLolDir: process.env.RBX_LOL_DIR || path.join(TOOLS_ROOT, 'rbx.lol'),
     wearedevsEngineDir: process.env.WEAREDEVS_ENGINE_DIR || path.join(TOOLS_ROOT, 'Wearedevs', 'engine'),
     renamerScript: path.join(TOOLS_ROOT, 'Renamer', 'Renamer.py'),
+    moonsecV2Adapter: path.join(TOOLS_ROOT, 'MoonSec', 'V2', 'discord_adapter.py'),
   };
 }
 
@@ -123,6 +124,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         command: process.env.DOTNET_BIN || 'dotnet',
         args: ['run', '--project', locations.moonsecProject, '-c', 'Release', '--no-launch-profile', '--', '-dev', '-i', inputPath, '-o', outputPath],
         cwd: locations.repoRoot,
+      };
+    case 'moonsecv2':
+      return {
+        command: process.env.PYTHON_BIN || 'python3',
+        args: [locations.moonsecV2Adapter, inputPath, outputPath],
+        cwd: path.dirname(locations.moonsecV2Adapter),
       };
     case 'wearedevs':
       return {
@@ -340,7 +347,15 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
 
   const invocation = buildInvocation(toolKey, inputPath, outputPath, locations);
-  const result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, options));
+  let result;
+  try {
+    result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, options));
+  } catch (error) {
+    if (toolKey === 'moonsecv2' && error.code === 'ENGINE_EXIT') {
+      throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
+    }
+    throw error;
+  }
   let stat;
   try { stat = await fs.promises.stat(outputPath); } catch {
     const detail = String(result.stderr || result.stdout || '').trim().slice(0, 800);
@@ -362,4 +377,3 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
 }
 
 module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, paths, runTool };
-

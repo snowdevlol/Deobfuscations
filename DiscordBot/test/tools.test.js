@@ -27,10 +27,12 @@ test('builds an invocation for each engine without shell mode', (t) => {
     moonsecProject: '/repo/MoonSec/MoonsecDeobfuscator.csproj', unluacJar: '/tools/unluac.jar',
     luaObfuscatorDir: '/repo/LuaObfuscator', rbxLolDir: '/repo/rbx.lol',
     wearedevsEngineDir: '/repo/Wearedevs/engine', renamerScript: '/repo/Renamer/Renamer.py',
+    moonsecV2Adapter: '/repo/MoonSec/V2/discord_adapter.py',
   };
   const cases = [
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],
+    ['moonsecv2', 'python3', ['/repo/MoonSec/V2/discord_adapter.py', input, output]],
     ['wearedevs', process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), input, output]],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
     ['luaobfuscator', process.execPath, ['/repo/LuaObfuscator/index.js', input, '--out', output]],
@@ -43,6 +45,54 @@ test('builds an invocation for each engine without shell mode', (t) => {
     assert.ok(invocation.args.includes(input));
     assert.ok(invocation.args.includes(output));
   }
+});
+
+test('runs MoonSec V2 through its separate adapter without routing to V3', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-ms2-run-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  const adapter = path.join(tempRoot, 'MoonSec', 'V2', 'discord_adapter.py');
+  fs.writeFileSync(inputPath, '-- test input');
+  const calls = [];
+  const result = await runTool('moonsecv2', inputPath, outputPath, {
+    paths: { moonsecV2Adapter: adapter },
+    tmpDir: tempRoot,
+    maxOutputBytes: 1024,
+    runProcess: async (command, args, options) => {
+      calls.push({ command, args, options });
+      fs.writeFileSync(outputPath, 'return true\n');
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, process.env.PYTHON_BIN || 'python3');
+  assert.deepEqual(calls[0].args, [adapter, inputPath, outputPath]);
+  assert.equal(calls[0].options.cwd, path.dirname(adapter));
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'return true\n');
+  assert.equal(result.size, Buffer.byteLength('return true\n'));
+});
+
+test('maps a MoonSec V2 decoder exit to the bounded unsupported-format error', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-ms2-error-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(inputPath, '-- test input');
+  await assert.rejects(runTool('moonsecv2', inputPath, outputPath, {
+    paths: { moonsecV2Adapter: path.join(tempRoot, 'discord_adapter.py') },
+    runProcess: async () => { throw Object.assign(new Error('private parser detail'), { code: 'ENGINE_EXIT', stderr: 'private parser detail' }); },
+  }), (error) => error.code === 'MOONSEC_V2_FAILED' && !error.message.includes('private parser detail'));
+});
+
+test('Python V2 adapter stays on the static parser, skips the editor, and enforces input size', () => {
+  const adapterTest = path.join(__dirname, 'moonsec_v2_adapter_test.py');
+  const result = spawnSync(process.env.PYTHON_BIN || 'python3', [adapterTest], {
+    encoding: 'utf8',
+    timeout: 30000,
+    env: { PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin', PYTHONDONTWRITEBYTECODE: '1' },
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
 });
 
 test('WeAreDevs adapter preserves UTF-8 source text', (t) => {
@@ -67,29 +117,22 @@ test('WeAreDevs adapter preserves UTF-8 source text', (t) => {
   assert.equal(fs.readFileSync(outputPath, 'utf8'), source);
 });
 
-test('runs .rename through Gemini and validates the returned Lua source', async (t) => {
+test('keeps .rename local when the Gemini post-pass is disabled', async (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-gemini-rename-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const inputPath = path.join(tempRoot, 'input.lua');
   const outputPath = path.join(tempRoot, 'output.lua');
   fs.writeFileSync(inputPath, 'local v1 = true\nreturn v1\n');
-  let request;
+  let remoteCalled = false;
   const result = await runTool('rename', inputPath, outputPath, {
     geminiApiKey: 'test-key',
     geminiModel: 'gemini-test',
-    fetch: async (url, init) => {
-      request = { url: String(url), init };
-      return { ok: true, status: 200, headers: { get: () => null },
-        json: async () => ({ candidates: [{ content: { parts: [{ text: 'local enabled = true\nreturn enabled\n' }] } }] }) };
-    },
+    fetch: async () => { remoteCalled = true; throw new Error('Gemini is intentionally disabled.'); },
   });
-  assert.match(request.url, /gemini-test:generateContent/);
-  assert.equal(new URL(request.url).search, '');
-  assert.equal(request.init.headers['x-goog-api-key'], 'test-key');
-  assert.doesNotMatch(request.url, /test-key/);
-  assert.equal(JSON.parse(request.init.body).contents[0].parts[0].text.includes('local v1'), true);
-  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local enabled = true\nreturn enabled\n');
-  assert.equal(result.provider, 'gemini');
+  assert.equal(remoteCalled, false);
+  assert.equal(result.provider, 'local');
+  assert.equal(result.used, false);
+  assert.doesNotThrow(() => require('luaparse').parse(fs.readFileSync(outputPath, 'utf8'), { luaVersion: '5.1' }));
 });
 
 test('defaults new Gemini configuration to the currently recommended stable model', () => {
@@ -179,23 +222,25 @@ test('rejects Gemini output that removes statements and falls back to local rena
   assert.match(warnings[0], /local identifier references|program structure/);
 });
 
-test('applies the same Gemini post-pass to LuaObfuscator output', async (t) => {
+test('keeps the LuaObfuscator post-pass local when Gemini is disabled', async (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-rename-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const inputPath = path.join(tempRoot, 'input.lua');
   const outputPath = path.join(tempRoot, 'output.lua');
   fs.writeFileSync(inputPath, '-- input');
+  let remoteCalled = false;
   const result = await runTool('luaobfuscator', inputPath, outputPath, {
     runProcess: async () => {
       fs.writeFileSync(outputPath, 'local v1 = true\nreturn v1\n');
       return { stdout: '', stderr: '', code: 0 };
     },
     geminiApiKey: 'test-key',
-    fetch: async () => ({ ok: true, status: 200, headers: { get: () => null },
-      json: async () => ({ candidates: [{ content: { parts: [{ text: 'local renamed = true\nreturn renamed\n' }] } }] }) }),
+    fetch: async () => { remoteCalled = true; throw new Error('Gemini is intentionally disabled.'); },
   });
-  assert.equal(result.provider, 'gemini');
-  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local renamed = true\nreturn renamed\n');
+  assert.equal(remoteCalled, false);
+  assert.equal(result.provider, 'local');
+  assert.equal(result.used, false);
+  assert.doesNotThrow(() => require('luaparse').parse(fs.readFileSync(outputPath, 'utf8'), { luaVersion: '5.1' }));
 });
 
 test('runs Luau engine output through safe local renaming, StyLua, and Luau validation', async (t) => {
