@@ -496,7 +496,9 @@ function parseProtoList(src, protoVar, codeKey, fragA, fragB) {
 function remapProtoCode(code, opMap) {
   const out = [];
   for (let i = 0; i < code.length;) {
-    const base = opMap[code[i++]];
+    const raw = code[i++];
+    const base = opMap[raw] === undefined && raw === 43 ? 46
+      : opMap[raw] === undefined && Object.prototype.hasOwnProperty.call(STACK_ARGCNT, raw) ? raw : opMap[raw];
     if (base === undefined) return null;
     const argc = STACK_ARGCNT[base] ?? 0;
     out.push(base, ...code.slice(i, i + argc));
@@ -819,7 +821,7 @@ function deobfuscateClydeStatic(content) {
       const invMax = invertStackMax(content);
       if (invMax.ok) {
         const lifted = liftMaxProtos(invMax);
-        if (!lifted.bad) {
+        if (!lifted.bad && !lifted.out.includes('[object Object]')) {
           const out = noComments(lifted.out);
           return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
         }
@@ -2705,6 +2707,7 @@ function liftMaxCore2(core) {
         }
       }
     }
+    markCanonicalProtoEncoding(protos, shufMap);
     return {
       ok: true, K, code: rm.remapped, shufMap, jumpKey: jk.jumpKey,
       ctxBits: cb.bits, ctxInit: cb.init ?? null, ctxPrime: cb.prime ?? null, ctxConst: cb.const ?? null,
@@ -2797,6 +2800,14 @@ function liftChunk(K, code, jumpKey, opts) {
   const tmp = (p) => `t_${p}_${tmpN++}`;
   const pop = () => stack.pop() ?? 'nil';
   const getL = (s) => (locals[s] !== undefined ? locals[s] : `l${s}`);
+  const getU = (s) => {
+    const v = uvs[s];
+    if (v && typeof v === 'object' && v.boxOf) {
+      const current = v.boxOf.map[v.boxOf.key];
+      return current === undefined ? `upvalue_${s}` : current;
+    }
+    return v === undefined ? `upvalue_${s}` : v;
+  };
 
   const pcs = [];
   {
@@ -2808,7 +2819,9 @@ function liftChunk(K, code, jumpKey, opts) {
     }
   }
 
-  const rawToPc = (raw) => pcs.indexOf(raw);
+  const rawToPc = (raw) => opts.canonicalJumps && Number.isInteger(raw) && raw >= 0 && raw < pcs.length
+    ? pcs[raw]
+    : pcs.indexOf(raw);
   const targets = new Set();
   {
     let i = 0, wpc = 0;
@@ -2826,8 +2839,10 @@ function liftChunk(K, code, jumpKey, opts) {
     }
   }
   const callExpr = (f, a) => {
+    if (f === 'nil') return `__clyde_unknown(${a.join(', ')})`;
     if (a.length >= 1) {
       const m = /^(.*)\[(["']?)([A-Za-z_]\w*)\2\]$/.exec(f);
+      if (m && m[1] === 'nil') return `__clyde_unknown(nil, ${a.join(', ')})`;
       if (m && m[1] === a[0]) {
         const rest = a.slice(1).join(', ');
         return `${m[1]}:${m[3]}(${rest})`;
@@ -2918,7 +2933,7 @@ function liftChunk(K, code, jumpKey, opts) {
         if (stack.length >= 2) { const t = stack[stack.length - 1]; stack[stack.length - 1] = stack[stack.length - 2]; stack[stack.length - 2] = t; }
         break;
       }
-      case 'LOAD_UPVAL': stack.push(uvs[args[0]] !== undefined ? uvs[args[0]] : 'nil'); break;
+      case 'LOAD_UPVAL': stack.push(getU(args[0])); break;
       case 'STORE_UPVAL': {
         const v = pop();
         const cur = uvs[args[0]];
@@ -3030,7 +3045,10 @@ function liftChunk(K, code, jumpKey, opts) {
     }
   }
   const decls = Object.entries(locals).map(([k, v]) => `local l${k} = ${v};`);
-  return { out: [...decls, ...out].join('\n'), bad: null };
+  const text = [...decls, ...out].join('\n')
+    .replace(/\bnil\[/g, '__clyde_unknown_value[')
+    .replace(/\bnil:/g, '__clyde_unknown_value:');
+  return { out: text, bad: null };
 }
 
 function liftWithGoto(K, code, jumpKey) {
@@ -3326,16 +3344,30 @@ function invertStackMax(content) {
       }
     }
   }
+  markCanonicalProtoEncoding(protos, shufMap);
   return { ok: true, K, code: remapped, shufMap, jumpKey, ctxBits, ctxInit, ctxPrime, ctxConst, protos, kBase, kStep, codeKey, unmapped };
 }
 
 function liftMaxProtos(inv) {
   const r = lift2.liftProgram(inv);
-  if (!r.bad) return r;
+  if (!r.bad && !r.out.includes('[object Object]')) return r;
+  if (!r.bad) r.bad = 'lift2: invalid AST object rendering';
   if (process.env.CLYDE_NO_LEGACY) return r;
   const legacy = liftMaxProtosOld(inv);
-  if (!legacy.bad) return legacy;
+  if (!legacy.bad && (!legacy.out || !legacy.out.includes('[object Object]'))) return legacy;
+  if (!legacy.bad && legacy.out.includes('[object Object]')) legacy.bad = 'legacy: invalid AST object rendering';
   return { out: legacy.out, bad: r.bad + ' | legacy: ' + legacy.bad, strings: legacy.strings };
+}
+
+// Some Clyde V2 builds shuffle only the entry chunk. Nested prototypes can
+// contain canonical opcodes and therefore need an independent encoding mode.
+function markCanonicalProtoEncoding(list, shufMap) {
+  for (const P of list || []) {
+    if (Array.isArray(P.C) && P.C.some(v => Number.isInteger(v) && v >= 0 && shufMap[v] === undefined && STACK_ARGCNT[v] !== undefined)) {
+      P.opEncoding = 'canonical';
+    }
+    markCanonicalProtoEncoding(P.P, shufMap);
+  }
 }
 
 function liftMaxProtosOld(inv) {
@@ -3374,7 +3406,9 @@ function liftMaxProtosOld(inv) {
     const Cp = P.C || [];
     const rm = remapShuffled(Cp, inv.shufMap);
     if (rm.badOp !== null && rm.badOp !== undefined) { P.bad = 'proto op ' + rm.badOp + ' not in map'; return P; }
-    const cb = ctxFor(rm.ctxPositions);
+    const cb = P.opEncoding === 'canonical'
+      ? new Map(rm.ctxPositions.map(w => [w, 1]))
+      : ctxFor(rm.ctxPositions);
     if (rm.ctxPositions.length && !cb) { P.bad = 'proto CTX without bits'; return P; }
 
     const uvs = {};
@@ -3397,9 +3431,9 @@ function liftMaxProtosOld(inv) {
 
     const preload = {};
     for (let s = 0; s < (P.nParams || 0); s++) preload[s] = `p${s}`;
-    const lr = liftChunk(Kp, rm.remapped, inv.jumpKey, {
+    const lr = liftChunk(Kp, rm.remapped, P.opEncoding === 'canonical' ? 0 : inv.jumpKey, {
       ctxBits: cb, protos: childProtos,
-      uvs, preload, isProto: true,
+      uvs, preload, isProto: true, canonicalJumps: P.opEncoding === 'canonical',
     });
     if (lr.bad) { P.bad = lr.bad; return P; }
     const params = [];
@@ -3445,7 +3479,9 @@ function remapShuffled(code, shufMap) {
   let w = 0, p = 0, badOp = null, badPos = -1;
   while (p < code.length) {
     const sOp = code[p++];
-    const base = shufMap[sOp];
+    const base = shufMap === null ? (sOp === 43 ? 46 : sOp)
+      : shufMap[sOp] === undefined && sOp === 43 ? 46
+      : shufMap[sOp] === undefined && sOp >= 0 && sOp <= 67 ? sOp : shufMap[sOp];
     if (base === undefined) { badOp = sOp; badPos = w; break; }
     if (base === 67) ctxPositions.push(w);
     const argc = STACK_ARGCNT[base] ?? 0;

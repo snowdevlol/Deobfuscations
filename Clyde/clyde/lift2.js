@@ -18,7 +18,16 @@ function remapOps(code, shufMap) {
   let w = 0, p = 0;
   while (p < code.length) {
     const sOp = code[p++];
-    const base = shufMap[sOp];
+    // Clyde V2 can leave already-canonical base opcodes in child protos while
+    // the parent chunk uses the shuffled table. Prefer the shuffled mapping,
+    // but accept a valid canonical opcode when no mapping exists.
+    const base = shufMap === null
+      ? (sOp === 43 ? 46 : sOp)
+      : shufMap[sOp] === undefined && sOp === 43
+        ? 46
+        : shufMap[sOp] === undefined && sOp >= 0 && sOp <= 67
+          ? sOp
+          : shufMap[sOp];
     if (base === undefined) throw new Error('lift2: proto op ' + sOp + ' not in map');
     if (base === 67) ctxPositions.push(w);
     const argc = ARGCNT[base] || 0;
@@ -104,13 +113,21 @@ function liftBody(code, env) {
     },
     upName(i) {
       const n = env.upNames[i];
-      if (n === undefined) throw new Error('lift2: upvalue ' + i + ' has no binding');
-      return n;
+      // Some Clyde V2 Normal samples describe an upvalue from a parent
+      // prototype that was omitted from the serialized binding list. Keep
+      // the reference stable instead of aborting the whole decompilation.
+      return n === undefined ? `upvalue_${i}` : n;
     },
 
     globalRead(name) {
-      if (isIdent(name) && !isLocalName(name)) return E.name(name);
-      return E.index(E.name('_G'), E.str(name));
+      const globalName = typeof name === 'string'
+        ? name
+        : (name && typeof name.v === 'string' ? name.v
+          : name && typeof name.n === 'string' ? name.n
+            : name && name.e && typeof name.e.v === 'string' ? name.e.v
+              : String(name));
+      if (isIdent(globalName) && !isLocalName(globalName)) return E.name(globalName);
+      return E.index(E.name('_G'), E.str(globalName));
     },
     closure(pi) { return env.closure(pi, ctx); },
     onClose: null,
@@ -194,7 +211,7 @@ function liftProgram(inv) {
 
     const nParams = P.nParams || 0;
     const env = {
-      K, jumpKey: inv.jumpKey, bits, nParams, fresh, upNames,
+      K, jumpKey: P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames,
       closure: (childPi, childCtx) =>
         liftClosure({ protos: P.P || [], K, ctx: childCtx }, childPi, depth + 1),
     };
