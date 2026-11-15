@@ -26,7 +26,6 @@ function detectClyde(content) {
   let s = 0;
   if (content.includes('clyde') || content.includes('Clyde')) s += 3;
   if (content.includes('clydeprotection')) s += 5;
-  if (/^return\(function\(\.\.\.\)/s.test(content) && content.length > 12000 && /bit32\.(?:bxor|band|rshift)/.test(content)) s += 8;
   if (/local _\w+=\(""\)\["\\99\\104/.test(content)) s += 5;
   if (content.includes('https://clydeprotectionde.cloud')) s += 10;
   if (/\["\\98\\121\\116\\101"\]/.test(content)) s += 3;
