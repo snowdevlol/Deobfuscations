@@ -32,3 +32,11 @@ assert.match(binaryResult.error, /custom VM\/bytecode|not readable Lua/);
 assert.strictEqual(binaryResult.output, undefined);
 
 console.log('Clyde V2 register and binary-fallback fixtures: OK');
+
+const siteRegister = fs.readFileSync(path.join(__dirname, 'fixtures', 'register-v3-site-normal.lua'), 'utf8');
+const siteResult = deobfuscateClyde(siteRegister);
+assert.strictEqual(detectClyde(siteRegister).mode, 'reg-vm');
+assert.strictEqual(siteResult.success, false);
+assert.match(siteResult.error, /reg-vm|Register|pending/i);
+assert.strictEqual(siteResult.output, undefined);
+console.log('Clyde V3 site Register fixture: safely rejected as unsupported format');
