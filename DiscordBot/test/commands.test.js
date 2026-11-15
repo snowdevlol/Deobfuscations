@@ -13,6 +13,7 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
     ['.MS3', 'moonsec'],
     ['.ms2 MoonSec V2', 'moonsecv2'],
     ['.MS2', 'moonsecv2'],
+    ['.clyd Clyde V2', 'clyde'],
     ['.rename', 'rename'],
     ['.format', 'format'],
     ['.reconstruct', 'reconstruct'],
@@ -38,6 +39,7 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.ms3/);
   assert.match(HELP, /\.msc/);
   assert.match(HELP, /\.ms2/);
+  assert.match(HELP, /\.clyd/);
 });
 
 test('ignores non-commands and rejects missing or multiple input sources', () => {

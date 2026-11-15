@@ -103,6 +103,7 @@ COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac
 COPY --chown=node:node LuaObfuscator/ /app/tools/LuaObfuscator/
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
+COPY --chown=node:node Clyde/ /app/tools/Clyde/
 COPY --from=wearedevs-engine --chown=node:node /engine/ /app/tools/Wearedevs/engine/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE

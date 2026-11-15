@@ -28,11 +28,13 @@ test('builds an invocation for each engine without shell mode', (t) => {
     luaObfuscatorDir: '/repo/LuaObfuscator', rbxLolDir: '/repo/rbx.lol',
     wearedevsEngineDir: '/repo/Wearedevs/engine', renamerScript: '/repo/Renamer/Renamer.py',
     moonsecV2Adapter: '/repo/MoonSec/V2/discord_adapter.py',
+    clydeCli: '/repo/Clyde/cli.js',
   };
   const cases = [
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],
     ['moonsecv2', 'python3', ['/repo/MoonSec/V2/discord_adapter.py', input, output]],
+    ['clyde', process.execPath, ['/repo/Clyde/cli.js', input, '-o', output]],
     ['wearedevs', process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), input, output]],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
     ['luaobfuscator', process.execPath, ['/repo/LuaObfuscator/index.js', input, '--out', output]],

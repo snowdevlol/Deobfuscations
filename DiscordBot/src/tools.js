@@ -27,6 +27,7 @@ function paths() {
     wearedevsEngineDir: process.env.WEAREDEVS_ENGINE_DIR || path.join(TOOLS_ROOT, 'Wearedevs', 'engine'),
     renamerScript: path.join(TOOLS_ROOT, 'Renamer', 'Renamer.py'),
     moonsecV2Adapter: path.join(TOOLS_ROOT, 'MoonSec', 'V2', 'discord_adapter.py'),
+    clydeCli: process.env.CLYDE_CLI || path.join(TOOLS_ROOT, 'Clyde', 'cli.js'),
   };
 }
 
@@ -130,6 +131,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         command: process.env.PYTHON_BIN || 'python3',
         args: [locations.moonsecV2Adapter, inputPath, outputPath],
         cwd: path.dirname(locations.moonsecV2Adapter),
+      };
+    case 'clyde':
+      return {
+        command: process.execPath,
+        args: [locations.clydeCli, inputPath, '-o', outputPath],
+        cwd: path.dirname(locations.clydeCli),
       };
     case 'wearedevs':
       return {
@@ -353,6 +360,9 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   } catch (error) {
     if (toolKey === 'moonsecv2' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
+    }
+    if (toolKey === 'clyde' && error.code === 'ENGINE_EXIT') {
+      throw Object.assign(new Error('Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
     }
     throw error;
   }
