@@ -184,11 +184,8 @@ async function handleMessage(message) {
   // Resolve the user's language preference (default: English).
   const lang = getUserLanguage(message.author.id);
 
-  const parsed = parseCommand(message.content);
-  if (!parsed) return;
-  if (!allowed(message)) return;
-
-  // ---- .leg <en|ar/rs> - language preference ----
+  // ---- .leg <en|ar/rs> - language preference (checked before parse so it
+  // always works even when the content is not a recognized tool command) ----
   const legMatch = String(message.content || '').trim().match(LEG_COMMAND);
   if (legMatch) {
     const code = (legMatch[1] || '').toLowerCase();
@@ -209,6 +206,10 @@ async function handleMessage(message) {
     });
     return;
   }
+
+  const parsed = parseCommand(message.content);
+  if (!parsed) return;
+  if (!allowed(message)) return;
 
   // ---- Help ----
   if (parsed.kind === 'help') {
