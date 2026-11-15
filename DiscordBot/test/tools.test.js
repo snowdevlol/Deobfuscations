@@ -136,6 +136,22 @@ test('Gemini AST guard accepts consistent local renames and rejects logic or Rob
   assert.throws(() => validateRenameOnly(original, 'local players = game:GetService("Players")\nreturn v1\n'), /local identifier references|program structure/);
 });
 
+test('local semantic rename recovers plain v-register names from Roblox usage', () => {
+  const source = [
+    'local v8 = game:GetService("Players")',
+    'local v9 = v8.LocalPlayer',
+    'local v10 = v9.Character or v9.CharacterAdded:Wait()',
+    'local v11 = v10:WaitForChild("Humanoid")',
+    'return v8, v9, v10, v11',
+  ].join('\n');
+  const renamed = renameRegistersSemantically(source);
+  assert.match(renamed, /local Players = game:GetService\("Players"\)/);
+  assert.match(renamed, /local LocalPlayer = Players\.LocalPlayer/);
+  assert.match(renamed, /local Character = LocalPlayer\.Character/);
+  assert.match(renamed, /local Humanoid = Character:WaitForChild\("Humanoid"\)/);
+  assert.doesNotMatch(renamed, /\bv(?:8|9|10|11)\b/);
+});
+
 test('keeps Luau-only BetterDecompiler input local when its Lua 5.1 rename guard cannot apply', async () => {
   const source = '--!strict\nlocal L0_1: number = 1\nreturn L0_1\n';
   let called = false;

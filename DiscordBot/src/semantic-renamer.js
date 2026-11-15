@@ -2,9 +2,12 @@
 
 const luaparse = require('luaparse');
 const { renameLuauRegisters } = require('./luau-semantic-renamer');
-const TEMP_NAME = /^(?:L\d+_\d+|_[pvkti]\d+(?:_\d+)?)$/;
-const REGISTER_TEMP_NAME = /^_[pvkti]\d+(?:_\d+)?$/;
-const PARAMETER_TEMP_NAME = /^_p\d+(?:_\d+)?$/;
+// LuaObfuscator and several Roblox obfuscators emit plain v1/v2/... locals.
+// They are generated names too, so run them through the same semantic inference
+// instead of preserving the register spelling in the final source.
+const TEMP_NAME = /^(?:L\d+_\d+|v\d+|_[pvkti]\d+(?:_\d+)?)$/;
+const REGISTER_TEMP_NAME = /^(?:v\d+|_[pvkti]\d+(?:_\d+)?)$/;
+const PARAMETER_TEMP_NAME = /^(?:v\d+|_p\d+(?:_\d+)?)$/;
 const DECOMPILER_LOCAL_NAME = /^(?:callback\d*|variable\d*|tbl\d*)$/;
 const DECOMPILER_PARAMETER_NAME = /^argument\d*$/;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -469,6 +472,12 @@ function renameRegistersSemantically(source, options = {}) {
       return keys.has('UserId') && (keys.has('Character') || keys.has('Name')) ? 'PlayerData' : 'Data';
     }
     if (expression.type === 'UnaryExpression' && expression.operator === 'not') return 'Success';
+    if (['BinaryExpression', 'LogicalExpression'].includes(expression.type) && ['and', 'or'].includes(expression.operator)) {
+      for (const side of [expression.left, expression.right]) {
+        const property = memberName(side);
+        if (property && SEMANTIC_MEMBERS.has(property)) return property;
+      }
+    }
     if (expression.type === 'BinaryExpression' && ['==', '~=', '<', '<=', '>', '>=', 'and', 'or'].includes(expression.operator)) return 'Success';
     if (expression.type !== 'CallExpression') return null;
 

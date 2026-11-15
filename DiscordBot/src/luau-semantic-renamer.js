@@ -3,8 +3,9 @@
 const Parser = require('tree-sitter');
 const Luau = require('tree-sitter-luau');
 
-const TEMP_NAME = /^(?:L\d+_\d+|_[pvkti]\d+(?:_\d+)?)$/;
-const PARAMETER_TEMP_NAME = /^_p\d+(?:_\d+)?$/;
+// LuaObfuscator commonly emits plain v1/v2/... locals in Luau output.
+const TEMP_NAME = /^(?:L\d+_\d+|v\d+|_[pvkti]\d+(?:_\d+)?)$/;
+const PARAMETER_TEMP_NAME = /^(?:v\d+|_p\d+(?:_\d+)?)$/;
 const DECOMPILER_LOCAL_NAME = /^(?:callback\d*|variable\d*|tbl\d*)$/;
 const DECOMPILER_PARAMETER_NAME = /^argument\d*$/;
 const RESERVED = new Set([
