@@ -1,0 +1,148 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { t } = require('../src/i18n');
+const {
+  IS_COMPONENTS_V2,
+  buildProcessingContainer,
+  buildResultContainer,
+  buildErrorContainer,
+  buildHelpContainer,
+  buildLanguageConfirmationContainer,
+  buildLanguageInvalidContainer,
+} = require('../src/components');
+
+test('IS_COMPONENTS_V2 flag is true', () => {
+  assert.equal(IS_COMPONENTS_V2, true);
+});
+
+test('buildProcessingContainer returns Container type 17', () => {
+  const containers = buildProcessingContainer('Clyde V2', 'script.lua', 'en', t);
+  assert.equal(containers.length, 1);
+  const json = containers[0].toJSON();
+  assert.equal(json.type, 17); // Container
+  assert.ok(Array.isArray(json.components));
+  assert.ok(json.components.length > 0);
+});
+
+test('buildProcessingContainer uses Arabic for ar language', () => {
+  const containers = buildProcessingContainer('Clyde V2', 'سكربت.lua', 'ar', t);
+  const json = containers[0].toJSON();
+  // Find text display content
+  let content = '';
+  for (const comp of json.components) {
+    if (comp.type === 10) content += comp.content || ''; // TextDisplay
+  }
+  assert.match(content, /[\u0600-\u06FF]/); // Arabic script
+});
+
+test('buildResultContainer includes engine, filename, duration', () => {
+  const containers = buildResultContainer({
+    success: true,
+    engine: 'clyde',
+    originalFilename: 'input.lua',
+    outputFilename: 'input.deobfuscated.lua',
+    durationMs: 1234,
+  }, 'en', t);
+  const json = containers[0].toJSON();
+  assert.equal(json.type, 17);
+  let content = '';
+  for (const comp of json.components) {
+    if (comp.type === 10) content += comp.content || '';
+  }
+  assert.match(content, /clyde/);
+  assert.match(content, /input\.lua/);
+  assert.match(content, /1234/);
+});
+
+test('buildResultContainer includes download button when output exists', () => {
+  const containers = buildResultContainer({
+    success: true,
+    engine: 'clyde',
+    originalFilename: 'input.lua',
+    outputFilename: 'input.deobfuscated.lua',
+    outputFilePath: '/tmp/output.lua',
+    outputFileId: 'output.lua',
+    durationMs: 500,
+  }, 'en', t);
+  const json = containers[0].toJSON();
+  // Should have an action row with a download button (Components V2)
+  let hasActionRow = false;
+  let hasButton = false;
+  for (const comp of json.components) {
+    if (comp.type === 1) hasActionRow = true; // ActionRow directly in Container
+    if (comp.components) {
+      for (const inner of comp.components) {
+        if (inner.type === 2) hasButton = true; // Button inside ActionRow
+      }
+    }
+  }
+  assert.equal(hasActionRow, true);
+  assert.equal(hasButton, true);
+});
+
+test('buildErrorContainer returns Container with error message', () => {
+  const containers = buildErrorContainer('Something went wrong', 'en', t);
+  const json = containers[0].toJSON();
+  assert.equal(json.type, 17);
+  let content = '';
+  for (const comp of json.components) {
+    if (comp.type === 10) content += comp.content || '';
+  }
+  assert.match(content, /Something went wrong/);
+});
+
+test('buildHelpContainer has language and deobfuscation categories', () => {
+  const containers = buildHelpContainer('en', t);
+  const json = containers[0].toJSON();
+  assert.equal(json.type, 17);
+  let content = '';
+  for (const comp of json.components) {
+    if (comp.type === 10) content += comp.content || '';
+  }
+  assert.match(content, /Language/);
+  assert.match(content, /Deobfuscation/);
+  assert.match(content, /\.leg/);
+  assert.match(content, /\.deobf/);
+});
+
+test('buildHelpContainer Arabic version', () => {
+  const containers = buildHelpContainer('ar', t);
+  const json = containers[0].toJSON();
+  let content = '';
+  for (const comp of json.components) {
+    if (comp.type === 10) content += comp.content || '';
+  }
+  assert.match(content, /[\u0600-\u06FF]/); // Arabic script
+  assert.match(content, /اللغة/); // "Language" in Arabic
+  assert.match(content, /إزالة التشويش/); // "Deobfuscation" in Arabic
+});
+
+test('buildLanguageConfirmationContainer confirms in selected language', () => {
+  const en = buildLanguageConfirmationContainer('en', t, 'en');
+  let content = '';
+  for (const comp of en[0].toJSON().components) {
+    if (comp.type === 10) content += comp.content || '';
+  }
+  assert.match(content, /Language set to English/);
+
+  const ar = buildLanguageConfirmationContainer('ar', t, 'ar');
+  content = '';
+  for (const comp of ar[0].toJSON().components) {
+    if (comp.type === 10) content += comp.content || '';
+  }
+  assert.match(content, /[\u0600-\u06FF]/);
+  assert.match(content, /العربية/);
+});
+
+test('buildLanguageInvalidContainer shows invalid code message', () => {
+  const containers = buildLanguageInvalidContainer('en', t);
+  const json = containers[0].toJSON();
+  assert.equal(json.type, 17);
+  let content = '';
+  for (const comp of json.components) {
+    if (comp.type === 10) content += comp.content || '';
+  }
+  assert.match(content, /Invalid language/);
+});

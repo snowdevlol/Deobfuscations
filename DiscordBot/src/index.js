@@ -3,16 +3,51 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { AttachmentBuilder, Client, GatewayIntentBits, Partials } = require('discord.js');
+const {
+  AttachmentBuilder,
+  Client,
+  GatewayIntentBits,
+  Partials,
+} = require('discord.js');
 const config = require('./config');
-const { HELP, parseCommand, resolveInputChoice } = require('./commands');
+const { HELP, TOOLS, parseCommand, resolveInputChoice } = require('./commands');
 const { fetchReplySource } = require('./reply-source');
 const { downloadFromUrl, validateFilename } = require('./download');
 const { runTool } = require('./tools');
+const { getUserLanguage, setUserLanguage } = require('./database');
+const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
+const {
+  IS_COMPONENTS_V2,
+  buildProcessingContainer,
+  buildResultContainer,
+  buildErrorContainer,
+  buildHelpContainer,
+  buildLanguageConfirmationContainer,
+  buildLanguageInvalidContainer,
+} = require('./components');
 
 const activeUsers = new Set();
 const lastStarted = new Map();
 let activeJobs = 0;
+
+// Language command: .leg <en|ar/rs>
+const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
+
+// Commands that accept code/attachment input (all deobfuscation tools)
+const TOOL_COMMANDS = new Set([
+  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd',
+  '.wrd', '.rbx', '.lob', '.deobf',
+]);
+
+// Auto-detection order for .deobf: try most common / safest engines first.
+// Each entry is [toolKey, detectionRegex] applied to the input source.
+const DEOBF_DETECTION = [
+  ['clyde',   /(clyde|stack.vm|_G\["|getfenv\(\)_|loadstring\()/i],
+  ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
+  ['moonsecv2', /(moonsec\s*v?2|v2\.moonsec|moonsecv2)/i],
+  ['luaobfuscator', /(luaobfuscator|lua_obfuscator|_OBFUSCATED)/i],
+  ['wearedevs', /(wearedevs|wearedevs\.com|wrdexecutor)/i],
+];
 
 function allowed(message) {
   if (config.allowedUserIds.size && !config.allowedUserIds.has(message.author.id)) return false;
@@ -31,27 +66,63 @@ function outputExtensionFor(tool, inputName) {
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
-function userError(error) {
-  if (error.code === 'ETIMEDOUT') return 'انتهت مهلة فك التمويه. جرّب ملفًا أصغر أو أعد المحاولة لاحقًا.';
-  if (error.code === 'OUTPUT_LIMIT') return 'الناتج أكبر من حد الرفع. اختبر ملفًا أصغر.';
-  if (error.code === 'SYNTAX_INVALID') return String(error.message || 'فشل التحقق النحوي.').slice(0, 600);
-  if (error.code === 'INPUT_LIMIT') return 'حجم المصدر تجاوز حد المعالجة.';
-  if (error.code === 'FORMAT_FAILED') return 'تعذر تنسيق المصدر دون تغيير بنيته.';
-  if (error.code === 'MOONSEC_DECOMPILE_FAILED') return 'تم فك MoonSec لكن تعذر إعادة بناء هذا الملف إلى مصدر Lua مقروء.';
-  if (error.code === 'MOONSEC_QUALITY_REJECTED') return 'رفض البوت ناتج MoonSec لأن المفكك لم يستعد تعليمات Lua فعلية. تحقق من صيغة البايت‌كود وتوافق إصدار المفكك.';
-  if (error.code === 'MOONSEC_V2_FAILED') return 'تعذر فك هذا الملف بمفكك MoonSec V2 التجريبي. بعض صيغ V2 غير مدعومة حاليًا.';
-  if (error.code === 'CLYDE_FAILED') {
-    // tools.js now forwards the engine's real stderr as the message. Show it
-    // so the user sees the actual failing stage instead of a generic notice.
+/**
+ * Localized user-facing error. Never exposes stack traces or secrets.
+ * All keys live in src/i18n.js.
+ */
+function userError(error, lang) {
+  // When called without a language (direct unit-test usage), preserve the
+  // historical Arabic-only behavior. handleMessage always passes the user's
+  // resolved language.
+  const resolvedLang = lang || 'ar';
+  const code = error.code;
+
+  // CLYDE_FAILED: distinguish unrecognized input from a failed lift,
+  // surfacing the engine's real detail when available (no secrets).
+  if (code === 'CLYDE_FAILED') {
     const detail = String(error.message || '').trim();
-    if (/did not recognize this input|does not look like Clyde output/i.test(detail)) return 'لم يتعرف مفكك Clyde على الملف.';
+    if (/did not recognize this input|does not look like Clyde output/i.test(detail)) {
+      return t('err_clayde_unrecognized', resolvedLang);
+    }
     if (detail) return `فشل فك تمويه Clyde: ${detail}`;
-    return 'تعذر فك هذا الملف بمفكك Clyde V2. تأكد أنه Clyde Stack-VM V2 وبصيغة مدعومة.';
+    return t('err_clayde_failed', resolvedLang);
   }
-  if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
+
+  if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
+  if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
+  if (code === 'SYNTAX_INVALID') return String(error.message || t('err_deobfuscation_failed', resolvedLang)).slice(0, 600);
+  if (code === 'INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
+  if (code === 'FORMAT_FAILED') return t('err_deobfuscation_failed', resolvedLang);
+  if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
+  if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
+  if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
+  if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
+  if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
+
+  // Surface only safe, pre-approved messages; everything else is generic.
   const message = String(error.message || '').trim();
-  if (/^(أرفق|يُسمح|الرابط|الامتدادات|المضيف|عنوان|الملف|حجم|تعذر تنزيل|انتهت مهلة)/.test(message)) return message;
-  return 'تعذر معالجة الملف. تأكد أنه ملف Lua مدعوم لهذا المحرك ثم حاول مرة أخرى.';
+  const safePrefixes = [
+    'أرفق', 'يُسمح', 'الرابط', 'الامتدادات', 'المضيف', 'عنوان', 'الملف', 'حجم',
+    'تعذر تنزيل', 'انتهت مهلة', 'لم يتعرف', 'محرك MoonSec', 'تعذر تحويل',
+    'محرك', 'ملف', 'حجم', 'ناتج', 'نحو',
+  ];
+  const isSafe = safePrefixes.some((p) => message.startsWith(p));
+  if (isSafe) return message;
+
+  return t('err_internal_error', resolvedLang);
+}
+
+function detectEngine(buffer) {
+  try {
+    const source = buffer.toString('utf8');
+    for (const [toolKey, pattern] of DEOBF_DETECTION) {
+      if (pattern.test(source)) return toolKey;
+    }
+  } catch {
+    // Not readable as UTF-8; fall through to default below.
+  }
+  // Default to Clyde as the most general stack-VM deobfuscator.
+  return 'clyde';
 }
 
 async function obtainInput(choice, maxBytes) {
@@ -63,26 +134,108 @@ async function obtainInput(choice, maxBytes) {
   return { buffer: downloaded.buffer, name };
 }
 
+/**
+ * Send a processing status message using Components V2.
+ */
+async function sendProcessing(message, engine, filename, lang) {
+  const containers = buildProcessingContainer(engine, filename, lang, t);
+  return await message.reply({
+    components: containers.map((c) => c.toJSON()),
+    allowedMentions: { parse: [] },
+  });
+}
+
+/**
+ * Send a result message using Components V2, with optional output attachment.
+ */
+async function sendResult(channelOrMessage, result, lang, attachment) {
+  const containers = buildResultContainer(result, lang, t);
+  const payload = {
+    components: containers.map((c) => c.toJSON()),
+    allowedMentions: { parse: [] },
+  };
+  if (attachment) {
+    payload.files = [new AttachmentBuilder(attachment.path, { name: attachment.name })];
+  }
+  if (channelOrMessage.edit) {
+    return await channelOrMessage.edit(payload);
+  }
+  return await channelOrMessage.send(payload);
+}
+
+/**
+ * Send an error message using Components V2.
+ */
+async function sendError(target, messageText, lang) {
+  const containers = buildErrorContainer(messageText, lang, t);
+  const payload = {
+    components: containers.map((c) => c.toJSON()),
+    allowedMentions: { parse: [] },
+  };
+  if (target.edit) {
+    return await target.edit(payload).catch(() => {});
+  }
+  return await target.reply(payload).catch(() => {});
+}
+
 async function handleMessage(message) {
   if (message.author.bot) return;
+
+  // Resolve the user's language preference (default: English).
+  const lang = getUserLanguage(message.author.id);
+
   const parsed = parseCommand(message.content);
   if (!parsed) return;
   if (!allowed(message)) return;
+
+  // ---- .leg <en|ar/rs> - language preference ----
+  const legMatch = String(message.content || '').trim().match(LEG_COMMAND);
+  if (legMatch) {
+    const code = (legMatch[1] || '').toLowerCase();
+    if (!code || !isSupportedLanguage(code)) {
+      const containers = buildLanguageInvalidContainer(lang, t);
+      await message.reply({
+        components: containers.map((c) => c.toJSON()),
+        allowedMentions: { parse: [] },
+      });
+      return;
+    }
+    setUserLanguage(message.author.id, code);
+    const newLang = getUserLanguage(message.author.id);
+    const containers = buildLanguageConfirmationContainer(newLang, t, code);
+    await message.reply({
+      components: containers.map((c) => c.toJSON()),
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
+
+  // ---- Help ----
   if (parsed.kind === 'help') {
-    await message.reply({ content: HELP, allowedMentions: { parse: [] } });
+    const containers = buildHelpContainer(lang, t);
+    await message.reply({
+      components: containers.map((c) => c.toJSON()),
+      allowedMentions: { parse: [] },
+    });
     return;
   }
+
+  // ---- Deobfuscation commands ----
+  if (!TOOL_COMMANDS.has(parsed.command)) return;
+
   let choice;
+  let repliedMessage = null;
   try {
-    const repliedMessage = await fetchReplySource(message);
+    repliedMessage = await fetchReplySource(message);
     choice = resolveInputChoice(message, parsed, repliedMessage);
-  }
-  catch (error) {
-    await message.reply({ content: error.message, allowedMentions: { parse: [] } });
+  } catch (error) {
+    await sendError(message, error.message, lang);
     return;
   }
+
+  // Concurrency / cooldown guards (existing behavior preserved).
   if (activeJobs >= 1 || activeUsers.has(message.author.id)) {
-    await message.reply({ content: 'يوجد طلب قيد المعالجة الآن. انتظر حتى ينتهي ثم أرسل طلبك.', allowedMentions: { parse: [] } });
+    await sendError(message, t('cooldown', lang, { ms: config.userCooldownMs }), lang);
     return;
   }
   if (lastStarted.size > 1000) {
@@ -92,43 +245,75 @@ async function handleMessage(message) {
   }
   const last = lastStarted.get(message.author.id) || 0;
   if (Date.now() - last < config.userCooldownMs) {
-    await message.reply({ content: 'انتظر قليلًا قبل إرسال طلب آخر.', allowedMentions: { parse: [] } });
+    await sendError(message, t('cooldown', lang, { ms: config.userCooldownMs }), lang);
     return;
   }
+
   activeJobs += 1;
   activeUsers.add(message.author.id);
   lastStarted.set(message.author.id, Date.now());
+
+  // Determine the engine: .deobf auto-detects; others use their fixed key.
+  let toolKey = parsed.tool.key;
+  if (parsed.command === '.deobf') {
+    // We need the input buffer to detect. Peek at the attachment/URL first.
+    // obtainInput downloads it; we detect after download but before runTool.
+  }
+
   let status;
   let tempDir;
   try {
-    status = await message.reply({ content: `⏳ استلمت الملف. جاري تشغيل ${parsed.tool.label}…`, allowedMentions: { parse: [] } });
+    // Send Components V2 processing message.
+    const displayEngine = parsed.command === '.deobf' ? 'Auto-detect' : parsed.tool.label;
+    status = await sendProcessing(message, displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang);
+
     const input = await obtainInput(choice, config.maxInputBytes);
-    if (!input.buffer.length || input.buffer.includes(0)) throw new Error('الملف فارغ أو لا يبدو نص Lua.');
+    if (!input.buffer.length || input.buffer.includes(0)) {
+      throw new Error(t('err_empty_file', lang));
+    }
+
+    // Auto-detect engine for .deobf from the downloaded source.
+    if (parsed.command === '.deobf') {
+      toolKey = detectEngine(input.buffer);
+    }
+
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
     await fs.promises.chmod(tempDir, 0o700);
     const inputPath = path.join(tempDir, `input${path.extname(input.name).toLowerCase()}`);
-    const outputExtension = outputExtensionFor(parsed.tool, input.name);
+    const outputExtension = outputExtensionFor(TOOLS[parsed.command] || { outputExtension: '.lua' }, input.name);
     const outputName = safeOutputName(input.name, outputExtension);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
-    await runTool(parsed.tool.key, inputPath, outputPath, {
+
+    const startedAt = Date.now();
+    await runTool(toolKey, inputPath, outputPath, {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       maxOutputBytes: config.maxOutputBytes,
       geminiApiKey: config.geminiApiKey,
       geminiModel: config.geminiModel,
       geminiEndpoint: config.geminiEndpoint,
-      onGeminiWarning: (warning) => console.warn(`[${parsed.tool.key}] ${warning}`),
+      onGeminiWarning: (warning) => console.warn(`[${toolKey}] ${warning}`),
     });
-    await status.edit({
-      content: `✅ اكتمل ${parsed.tool.label}. النتيجة: ${parsed.tool.outputNote}.`,
-      files: [new AttachmentBuilder(outputPath, { name: outputName })],
-      allowedMentions: { parse: [] },
-    });
+    const durationMs = Date.now() - startedAt;
+
+    const stat = await fs.promises.stat(outputPath);
+    const result = {
+      success: true,
+      engine: toolKey,
+      originalFilename: input.name,
+      outputFilename: outputName,
+      outputFilePath: outputPath,
+      outputFileId: outputName,
+      durationMs,
+      size: stat.size,
+    };
+
+    await sendResult(status, result, lang, { path: outputPath, name: outputName });
   } catch (error) {
-    const text = userError(error);
-    if (status) await status.edit({ content: `❌ ${text}`, allowedMentions: { parse: [] } }).catch(() => {});
-    else await message.reply({ content: `❌ ${text}`, allowedMentions: { parse: [] } }).catch(() => {});
+    const text = userError(error, lang);
+    if (status) await sendError(status, text, lang);
+    else await sendError(message, text, lang);
   } finally {
     if (tempDir) await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     activeUsers.delete(message.author.id);
@@ -137,7 +322,7 @@ async function handleMessage(message) {
 }
 
 async function start() {
-  if (!config.token) throw new Error('ضع DISCORD_TOKEN في DiscordBot/.env أو في متغيرات بيئة الاستضافة.');
+  if (!config.token) throw new Error('Set DISCORD_TOKEN in DiscordBot/.env or hosting environment variables.');
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
     partials: [Partials.Channel],
@@ -161,4 +346,11 @@ if (require.main === module) {
   });
 }
 
-module.exports = { handleMessage, outputExtensionFor, safeOutputName, userError };
+module.exports = {
+  handleMessage,
+  outputExtensionFor,
+  safeOutputName,
+  userError,
+  detectEngine,
+  IS_COMPONENTS_V2,
+};

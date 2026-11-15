@@ -822,7 +822,7 @@ function deobfuscateClydeUnchecked(content) {
     if (!cipher.ok) return { success: false, stage: 'inner-vm-cipher-decode', reason: cipher.reason, error: `Clyde Maximum outer layer decoded (${outer.payload.length}B); nested cipher decode failed: ${cipher.reason}.`, mode: outer.mode + '+nested' };
     const masked = liftMaskedCore(cipher.inner);
     if (masked.ok) return { success: true, output: masked.output, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
-    if (inspectMaskedDispatch(cipher.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: outer.mode + '+nested' };
+    if (masked.stage !== 'inner-vm-opcode-map' && inspectMaskedDispatch(cipher.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: outer.mode + '+nested' };
     const attempts = [liftMaxCore(cipher.inner), liftMaxCore2(cipher.inner), invertStackMax(cipher.inner)];
     const reason = [masked.reason, ...attempts.map((attempt, i) => {
       if (!attempt.ok) return attempt.reason;
@@ -889,7 +889,7 @@ function deobfuscateClydeUnchecked(content) {
 
         const masked = liftMaskedCore(ci.inner);
         if (masked.ok) return { success: true, output: masked.output, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
-        if (inspectMaskedDispatch(ci.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: det.mode + '+max/peeled' };
+        if (masked.stage !== 'inner-vm-opcode-map' && inspectMaskedDispatch(ci.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: det.mode + '+max/peeled' };
         const mc = liftMaxCore(ci.inner);
         if (mc.ok) {
           const out = noComments(mc.output);

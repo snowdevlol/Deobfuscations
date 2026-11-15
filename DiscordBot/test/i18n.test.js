@@ -1,0 +1,89 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { t, isSupportedLanguage, DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } = require('../src/i18n');
+
+test('supports exactly en, ar, rs', () => {
+  assert.ok(SUPPORTED_LANGUAGES.has('en'));
+  assert.ok(SUPPORTED_LANGUAGES.has('ar'));
+  assert.ok(SUPPORTED_LANGUAGES.has('rs'));
+  assert.equal(SUPPORTED_LANGUAGES.size, 3);
+});
+
+test('default language is en', () => {
+  assert.equal(DEFAULT_LANGUAGE, 'en');
+});
+
+test('isSupportedLanguage returns true for supported codes', () => {
+  assert.equal(isSupportedLanguage('en'), true);
+  assert.equal(isSupportedLanguage('ar'), true);
+  assert.equal(isSupportedLanguage('rs'), true);
+  assert.equal(isSupportedLanguage('xx'), false);
+  assert.equal(isSupportedLanguage(''), false);
+});
+
+test('t returns English by default', () => {
+  assert.equal(t('lang_set'), 'Language set to English.');
+});
+
+test('t returns Arabic translation', () => {
+  assert.equal(t('lang_set', 'ar'), 'تم تعيين اللغة إلى الإنجليزية.');
+});
+
+test('t returns Serbian translation', () => {
+  assert.equal(t('lang_set', 'rs'), 'Jezik je postavljen na engleski.');
+});
+
+test('t falls back to English for unknown language', () => {
+  assert.equal(t('lang_set', 'xx'), 'Language set to English.');
+});
+
+test('t replaces {param} placeholders', () => {
+  const msg = t('err_file_too_large', 'en', { max: 4194304 });
+  assert.match(msg, /4194304/);
+});
+
+test('all three languages have all required keys', () => {
+  const requiredKeys = [
+    'lang_set', 'lang_set_ar', 'lang_set_rs', 'lang_invalid',
+    'help_title', 'help_description', 'help_category_language', 'help_category_deobfuscation',
+    'help_cmd_leg', 'help_cmd_deobf', 'help_cmd_clyd', 'help_cmd_ms2', 'help_cmd_msc',
+    'help_cmd_ms3', 'help_cmd_lob', 'help_cmd_wrd',
+    'help_file_input', 'help_supported_languages', 'help_default_language',
+    'status_received', 'status_processing', 'status_complete', 'status_failed',
+    'status_engine', 'status_filename', 'status_duration', 'status_output',
+    'err_missing_attachment', 'err_unsupported_extension', 'err_empty_file',
+    'err_file_too_large', 'err_invalid_utf8', 'err_download_failed',
+    'err_engine_unavailable', 'err_unsupported_format', 'err_deobfuscation_failed',
+    'err_timeout', 'err_internal_error',
+    'err_clayde_unrecognized', 'err_clayde_failed', 'err_moonsec_decompile_failed',
+    'err_moonsec_v2_failed', 'err_engine_exit',
+    'cooldown', 'not_allowed_guild', 'not_allowed_user',
+  ];
+  for (const lang of ['en', 'ar', 'rs']) {
+    for (const key of requiredKeys) {
+      assert.ok(
+        t(key, lang) !== key,
+        `Missing translation key "${key}" in language "${lang}"`
+      );
+    }
+  }
+});
+
+test('command names and technical terms are preserved (not translated)', () => {
+  // Command names should appear as-is in all languages
+  for (const lang of ['en', 'ar', 'rs']) {
+    const legCmd = t('help_cmd_leg', lang);
+    assert.match(legCmd, /\.leg/);
+    const deobfCmd = t('help_cmd_deobf', lang);
+    assert.match(deobfCmd, /\.deobf/);
+    const clydCmd = t('help_cmd_clyd', lang);
+    assert.match(clydCmd, /\.clyd/);
+  }
+});
+
+test('Arabic strings are RTL-friendly (contain Arabic script)', () => {
+  const title = t('help_title', 'ar');
+  assert.match(title, /[\u0600-\u06FF]/); // Arabic Unicode range
+});
