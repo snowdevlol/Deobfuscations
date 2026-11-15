@@ -565,6 +565,58 @@ function decodeClydeMaxPacked(content) {
   return { ok: true, payload: Buffer.from(output), mode: 'max-packed-static' };
 }
 
+function parseNumericOrNestedTable(src, startIdx) {
+  const table = parseLitTable(src, startIdx);
+  if (!table) return null;
+  const values = table.values.map((token) => {
+    const t = token.trim();
+    if (t.startsWith('{')) {
+      const nested = parseNumericOrNestedTable(t, 0);
+      return nested ? nested.values : undefined;
+    }
+    return litVal(t);
+  });
+  if (values.some((value) => value === undefined)) return null;
+  return { values, endIdx: table.endIdx };
+}
+
+function invertStackSiteNormal(content) {
+  const calls = [...content.matchAll(/return\s+(\w+)\((\w+),(\w+),(\w+),(\w+)\)/g)];
+  if (!calls.length) return { ok: false, reason: 'site-normal: no entry call' };
+  const call = calls[calls.length - 1];
+  const [, entryName, kVar, codeVar, envVar, protoVar] = call;
+  const entryDef = content.match(new RegExp(`local function ${entryName}\\(([^)]*)\\)`));
+  if (!entryDef || entryDef[1].split(',').filter(Boolean).length < 6) return { ok: false, reason: 'site-normal: entry signature mismatch' };
+  if (!content.includes('89+_p*78') || !/bit32\.bxor\(\w+\[_i\],244\)/.test(content)) return { ok: false, reason: 'site-normal: encoding signature mismatch' };
+  const kDef = content.match(new RegExp(`local\\s+${kVar}\\s*=\\s*\\{`));
+  const cDef = content.match(new RegExp(`local\\s+${codeVar}\\s*=\\s*\\{`));
+  if (!kDef || !cDef) return { ok: false, reason: 'site-normal: K/code tables not found' };
+  const kTable = parseNumericOrNestedTable(content, content.indexOf('{', kDef.index));
+  const cTable = parseNumericOrNestedTable(content, content.indexOf('{', cDef.index));
+  if (!kTable || !cTable) return { ok: false, reason: 'site-normal: K/code table parse failed' };
+  const K = kTable.values.map((value, index) => {
+    if (!Array.isArray(value)) return value;
+    const bytes = value.flat(Infinity);
+    return String.fromCharCode(...bytes.map((byte, j) => byte ^ ((89 + j * 78 + index) & 0xFF)));
+  });
+  const code = cTable.values.map((value) => typeof value === 'number' ? value ^ 244 : value);
+  if (code.some((value) => typeof value !== 'number')) return { ok: false, reason: 'site-normal: invalid code table' };
+  const aliases = vmAliases(content);
+  const handlers = handlerBodies(content, aliases.htab || '_OO0Oj');
+  const tags = aliasTagMap(aliases);
+  const opMap = {};
+  const unmapped = [];
+  for (const [shuffled, body] of Object.entries(handlers)) {
+    const skeleton = skeletonOf(body, tags);
+    const real = DBG_SKELETON_MAP[skeleton] ?? inferHandlerOp(body);
+    if (real === undefined) unmapped.push(shuffled);
+    else opMap[shuffled] = real;
+  }
+  if (!Object.keys(opMap).length) return { ok: false, reason: 'site-normal: handler opcode map not found' };
+  if (unmapped.length > 8) return { ok: false, reason: `site-normal: unmapped handlers (${unmapped.slice(0, 8).join(',')})` };
+  return { ok: true, K, code, opMap, protos: [], entryName, envVar, protoVar };
+}
+
 function invertStackVM(content) {
   const cands = [...content.matchAll(/return\s+(\w+)\((\w+),(\w+),/g)];
   let entryName = null, poolsVar = null, codeVar = null, protoVar = null;
@@ -666,7 +718,8 @@ function deobfuscateClydeStatic(content) {
 
   if (det.mode === 'stack-vm') {
     try {
-      const inv = invertStackVM(content);
+      const siteNormal = invertStackSiteNormal(content);
+      const inv = siteNormal.ok ? siteNormal : invertStackVM(content);
       let normalWhy = inv.ok ? null : inv.reason;
       if (inv.ok) {
         const lifted = liftUnshuffled(inv.K, inv.code, inv.opMap, inv.protos);
@@ -4083,4 +4136,4 @@ function deobfuscateClyde(content) {
   return r;
 }
 
-module.exports = { detectClyde, deobfuscateClyde, deobfuscateClydeStatic, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
+module.exports = { detectClyde, deobfuscateClyde, deobfuscateClydeStatic, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };

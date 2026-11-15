@@ -32,3 +32,11 @@ assert.match(binaryResult.error, /custom VM\/bytecode|not readable Lua/);
 assert.strictEqual(binaryResult.output, undefined);
 
 console.log('Clyde V2 register and binary-fallback fixtures: OK');
+
+const siteNormal = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-site-normal.lua'), 'utf8');
+const siteNormalResult = deobfuscateClyde(siteNormal);
+assert.strictEqual(siteNormalResult.success, true, siteNormalResult.error || 'Clyde Stack V2 site Normal did not deobfuscate');
+assert.match(siteNormalResult.output, /print\(3\)/);
+assert.ok(!siteNormalResult.output.includes('__UNHANDLED_'));
+assert.ok(!siteNormalResult.output.includes('__JMP__'));
+console.log('Clyde Stack V2 site Normal fixture: OK');
