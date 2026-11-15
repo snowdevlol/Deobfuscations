@@ -11,7 +11,7 @@ const ANSI = {
   cyan: '\x1b[36m',
 };
 
-const OUT_HDR = '-- Deоbfuѕсаtеԁ by LeakD | discord.gg/qteAQmfJmP\n\n';
+const OUT_HDR = '-- Decompiled Lua source\n\n';
 
 function withHdr(code) {
   return OUT_HDR + String(code || '').replace(/^\uFEFF/, '');

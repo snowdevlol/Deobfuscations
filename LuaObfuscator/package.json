@@ -1,10 +1,10 @@
 {
-  "name": "leakd",
+  "name": "luaobfuscator-deobfuscator",
   "version": "1.0.0",
   "description": "deobfuscator",
   "main": "deobf.js",
   "bin": {
-    "leakd": "index.js"
+    "luaobfuscator-deobfuscator": "index.js"
   },
   "scripts": {
     "start": "node index.js"

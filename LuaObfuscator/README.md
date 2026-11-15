@@ -1,4 +1,4 @@
-# LeakD Deobfuscator
+# LuaObfuscator Deobfuscator
 
 Static **LuaObfuscator** deobfuscator.
 
@@ -32,7 +32,3 @@ AST, pretty-printer, and validation improvements based on current Lua/MoonSec
 decompiler designs.
 
 MIT licensed → [LICENSE](./LICENSE)
-
-## Discord
-
-LeakD → [discord.gg/qteAQmfJmP](https://discord.gg/qteAQmfJmP)
