@@ -40,7 +40,13 @@ function userError(error) {
   if (error.code === 'MOONSEC_DECOMPILE_FAILED') return 'تم فك MoonSec لكن تعذر إعادة بناء هذا الملف إلى مصدر Lua مقروء.';
   if (error.code === 'MOONSEC_QUALITY_REJECTED') return 'رفض البوت ناتج MoonSec لأن المفكك لم يستعد تعليمات Lua فعلية. تحقق من صيغة البايت‌كود وتوافق إصدار المفكك.';
   if (error.code === 'MOONSEC_V2_FAILED') return 'تعذر فك هذا الملف بمفكك MoonSec V2 التجريبي. بعض صيغ V2 غير مدعومة حاليًا.';
-  if (error.code === 'CLYDE_FAILED') return 'تعذر فك هذا الملف بمفكك Clyde V2. تأكد أنه Clyde Stack-VM V2 وبصيغة مدعومة.';
+  if (error.code === 'CLYDE_FAILED') {
+    // tools.js now forwards the engine's real stderr as the message. Show it
+    // so the user sees the actual failing stage instead of a generic notice.
+    const detail = String(error.message || '').trim();
+    if (detail && !/did not recognize this input/i.test(detail)) return `تم التعرف على Clyde لكن فشل فك التمويه في مرحلة: ${detail}`;
+    return 'تعذر فك هذا الملف بمفكك Clyde V2. تأكد أنه Clyde Stack-VM V2 وبصيغة مدعومة.';
+  }
   if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';
   const message = String(error.message || '').trim();
   if (/^(أرفق|يُسمح|الرابط|الامتدادات|المضيف|عنوان|الملف|حجم|تعذر تنزيل|انتهت مهلة)/.test(message)) return message;

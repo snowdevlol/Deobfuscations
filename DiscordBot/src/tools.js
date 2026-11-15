@@ -362,7 +362,10 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
     }
     if (toolKey === 'clyde' && error.code === 'ENGINE_EXIT') {
-      throw Object.assign(new Error('Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
+      // Surface the engine's actual failure reason (cli.js stderr) instead of a
+      // generic message, so the user can see which stage failed and why.
+      const detail = String(error.stderr || '').trim().replace(/[\r\n]+/g, ' | ').slice(0, 400);
+      throw Object.assign(new Error(detail || 'Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
     }
     throw error;
   }
