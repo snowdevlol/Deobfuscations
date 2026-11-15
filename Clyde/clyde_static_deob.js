@@ -2893,7 +2893,15 @@ function liftChunk(K, code, jumpKey, opts) {
       }
       case 'CONCAT': { const b = pop(), a = pop(); stack.push(`(${a} .. ${b})`); break; }
       case 'CONCAT_MULTI': { const n = args[0]; const a = []; for (let k = 0; k < n; k++) a.unshift(pop()); stack.push(`(${a.join(' .. ')})`); break; }
-      case 'NEW_TABLE': stack.push('{}'); break;
+      // Materialize tables immediately.  Keeping the literal "{}" on the
+      // symbolic stack loses identity as soon as SET_TABLE mutates it and
+      // used to emit invalid code such as {}["Name"] = value.
+      case 'NEW_TABLE': {
+        const tn = tmp('tbl');
+        out.push(`local ${tn} = {};`);
+        stack.push(tn);
+        break;
+      }
       case 'GET_TABLE': { const k = pop(), t = pop(); stack.push(`${t}[${k}]`); break; }
       case 'SET_TABLE': { const v = pop(), k = pop(), t = pop(); out.push(`${t}[${k}] = ${v};`); break; }
       case 'SETLIST': {
@@ -2904,13 +2912,21 @@ function liftChunk(K, code, jumpKey, opts) {
         out.push(`-- SETLIST into ${tbl};`);
         break;
       }
-      case 'CALL': { const { f, a } = doCall(args[0]); out.push(callExpr(f, a) + ';'); stack.push('nil'); break; }
+      case 'CALL': {
+        const { f, a } = doCall(args[0]);
+        const rn = tmp('call');
+        out.push(`local ${rn} = ${callExpr(f, a)};`);
+        stack.push(rn);
+        break;
+      }
       case 'CALL_MULTI': {
         const n = args[0], nr = args[1];
         const { f, a } = doCall(n);
-        out.push(callExpr(f, a) + ';');
-        const cnt = nr >= 0 ? nr : 1;
-        for (let k = 0; k < cnt; k++) stack.push('nil');
+        const cnt = nr >= 0 ? Math.max(1, nr) : 1;
+        const names = [];
+        for (let k = 0; k < cnt; k++) names.push(tmp('ret'));
+        out.push(`local ${names.join(', ')} = ${callExpr(f, a)};`);
+        for (const name of names) stack.push(name);
         break;
       }
       case 'TAILCALL': { const { f, a } = doCall(args[0]); out.push(`return ${callExpr(f, a)};`); break; }
