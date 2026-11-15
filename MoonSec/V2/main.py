@@ -449,6 +449,8 @@ class Prs:
             return self.mk('do', [b], t)
         if self.eat('for'):
             ns = [self.nam()]
+            if self.eat(':'):
+                self.typ({',', '=', 'in'})
             if self.eat('='):
                 es = self.lst()
                 if len(es) not in (2, 3):
@@ -457,6 +459,8 @@ class Prs:
             else:
                 while self.eat(','):
                     ns.append(self.nam())
+                    if self.eat(':'):
+                        self.typ({',', 'in'})
                 self.req('in')
                 es = self.lst()
                 k = 'iter'
@@ -6571,7 +6575,28 @@ class Rn:
         if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', text):
             return None
         text = text.lower()
-        return text if text not in Prs([]).kw else None
+        if text in Prs([]).kw:
+            return None
+        # These are stable Roblox/Luau identifiers.  The casing is a
+        # readability improvement, not a guessed rename: the names are
+        # emitted only when the source already contains the exact identifier
+        # as a property/service/API value.
+        known = {
+            'localplayer': 'localPlayer',
+            'playergui': 'playerGui',
+            'runservice': 'runService',
+            'userservice': 'userService',
+            'userinputservice': 'userInputService',
+            'httpservice': 'httpService',
+            'humanoidrootpart': 'humanoidRootPart',
+            'characteradded': 'characterAdded',
+            'waitforchild': 'WaitForChild',
+            'findfirstchild': 'FindFirstChild',
+            'findfirstchildofclass': 'FindFirstChildOfClass',
+            'getdescendants': 'GetDescendants',
+            'getchildren': 'GetChildren',
+        }
+        return known.get(text, text)
 # thanks to arena.ai for making this file , join discord https://discord.gg/sntxuZtdV4
     def root(self, q):
         seen = set()
@@ -6759,7 +6784,16 @@ class Em:
             if k in ('grp', 'cast'):
                 return '(' + self.ex(a[0], dep) + ')'
             if k == 'un':
-                return a[0] + (' ' if a[0] == 'not' else '') + '(' + self.ex(a[1], dep) + ')'
+                operand = self.ex(a[1], dep)
+                # Names, member/index access and calls bind more tightly than
+                # unary operators.  Avoiding parentheses for those nodes is
+                # semantics-preserving and makes recovered Luau readable;
+                # compound expressions retain their protective parentheses.
+                if a[1].k in ('id', 'nil', 'true', 'false', 'str', 'num', 'dot', 'met', 'idx', 'call', 'mcall'):
+                    return a[0] + (' ' if a[0] == 'not' else '') + operand
+                if a[1].k == 'grp':
+                    return a[0] + (' ' if a[0] == 'not' else '') + operand
+                return a[0] + (' ' if a[0] == 'not' else '') + '(' + operand + ')'
             if k == 'bin':
                 return '(' + self.ex(a[1], dep) + ' ' + a[0] + ' ' + self.ex(a[2], dep) + ')'
             if k in ('dot', 'met'):
