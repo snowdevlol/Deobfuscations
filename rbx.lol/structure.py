@@ -3,6 +3,169 @@ from flow import *
 def AND(a, b): return ('bin', 'and', a, b)
 def OR(a, b): return ('bin', 'or', a, b)
 
+
+def _single_natural_loop_order(blocks):
+    """Lay out a simple reducible loop with its dominating header first.
+
+    The CFG builder's block IDs are analysis IDs, not source order.  Sorting
+    them can put a loop's condition after its body, making a natural loop look
+    like a jump-heavy graph to Structurer.  This deliberately handles only one
+    natural loop with a single header exit; anything more complex keeps the
+    existing order and, if needed, the faithful dispatcher fallback.
+    """
+    nodes = set(blocks)
+    if len(nodes) < 2:
+        return None
+    entry = min(nodes)
+    succ = {node: tuple(target for target in blocks[node].succ if target in nodes) for node in nodes}
+    if any(len(succ[node]) != len(blocks[node].succ) for node in nodes):
+        return None
+    pred = {node: [] for node in nodes}
+    for source, targets in succ.items():
+        for target in targets:
+            pred[target].append(source)
+
+    # Most prototypes are acyclic. Avoid the iterative dominator analysis for
+    # them; this pass exists only to repair loop-header layout.
+    indegree_all = {node: len(pred[node]) for node in nodes}
+    acyclic_ready = [node for node, degree in indegree_all.items() if degree == 0]
+    acyclic_count = 0
+    while acyclic_ready:
+        node = acyclic_ready.pop()
+        acyclic_count += 1
+        for target in succ[node]:
+            indegree_all[target] -= 1
+            if indegree_all[target] == 0:
+                acyclic_ready.append(target)
+    if acyclic_count == len(nodes):
+        return None
+
+    # A back-edge is safe to structure as a loop only when its target
+    # dominates its source.  This excludes irreducible cycles.
+    dominators = {node: set(nodes) for node in nodes}
+    dominators[entry] = {entry}
+    changed = True
+    while changed:
+        changed = False
+        for node in sorted(nodes - {entry}):
+            parents = pred[node]
+            common = set.intersection(*(dominators[parent] for parent in parents)) if parents else set()
+            updated = {node} | common
+            if updated != dominators[node]:
+                dominators[node] = updated
+                changed = True
+
+    back_edges = [(source, target) for source in nodes for target in succ[source]
+                  if target in dominators[source]]
+    headers = {target for _, target in back_edges}
+    if len(headers) != 1:
+        return None
+    header = next(iter(headers))
+    latches = {source for source, target in back_edges if target == header}
+    if not latches or blocks[header].term[0] != 'cond':
+        return None
+
+    loop = {header, *latches}
+    work = list(latches)
+    while work:
+        node = work.pop()
+        for parent in pred[node]:
+            if parent not in loop and header in dominators[parent]:
+                loop.add(parent)
+                if parent != header:
+                    work.append(parent)
+
+    # Keep the first version intentionally narrow: the header tests whether
+    # to enter the body or exit, only the header may leave the loop, and every
+    # latch returns directly to the header.
+    inside = [target for target in succ[header] if target in loop]
+    outside = [target for target in succ[header] if target not in loop]
+    if len(inside) != 1 or len(outside) != 1 or len(succ[header]) != 2:
+        return None
+    if any(header not in dominators[node] for node in loop):
+        return None
+    if any(source not in loop and target in loop and target != header
+           for source in nodes for target in succ[source]):
+        return None
+    if any(target not in loop for node in loop - {header} for target in succ[node]):
+        return None
+    if any(blocks[latch].term != ('goto', header) or succ[latch] != (header,) for latch in latches):
+        return None
+
+    # The induced body must become acyclic after loop-back edges are removed.
+    indegree = {node: 0 for node in loop}
+    for source in loop:
+        for target in succ[source]:
+            if target in loop and target != header:
+                indegree[target] += 1
+    ready = [node for node, degree in indegree.items() if degree == 0]
+    visited_count = 0
+    while ready:
+        node = ready.pop()
+        visited_count += 1
+        for target in succ[node]:
+            if target in loop and target != header:
+                indegree[target] -= 1
+                if indegree[target] == 0:
+                    ready.append(target)
+    if visited_count != len(loop):
+        return None
+
+    # Lay out non-latches first and latches last so the loop occupies one
+    # contiguous region for Structurer.region().
+    loop_order = [header]
+    loop_seen = {header}
+
+    for target in inside:
+        stack = [target]
+        while stack:
+            node = stack.pop()
+            if node in loop_seen or node in latches or node not in loop:
+                continue
+            loop_seen.add(node)
+            loop_order.append(node)
+            stack.extend(reversed(succ[node]))
+    for node in sorted(loop - latches - {header}):
+        if node not in loop_seen:
+            stack = [node]
+            while stack:
+                current = stack.pop()
+                if current in loop_seen or current in latches or current not in loop:
+                    continue
+                loop_seen.add(current)
+                loop_order.append(current)
+                stack.extend(reversed(succ[current]))
+    loop_order.extend(sorted(latches))
+    if set(loop_order) != loop:
+        return None
+
+    order = []
+    seen = set()
+
+    stack = [entry]
+    while stack:
+        node = stack.pop()
+        if node in seen:
+            continue
+        if node == header:
+            seen.update(loop)
+            order.extend(loop_order)
+            stack.append(outside[0])
+            continue
+        if node in loop:
+            continue
+        seen.add(node)
+        order.append(node)
+        stack.extend(reversed(succ[node]))
+    if set(order) != nodes or len(order) != len(nodes):
+        return None
+    positions = {node: index for index, node in enumerate(order)}
+    if any(positions[target] <= positions[source] and target not in dominators[source]
+           for source in nodes for target in succ[source]):
+        return None
+    return order
+
+
 def reduce_conditions(blocks):
     def recompute():
         for b in blocks.values(): b.pred = []
@@ -35,7 +198,9 @@ def reduce_conditions(blocks):
 
 class Structurer:
     def __init__(s, blocks):
-        s.blocks = blocks; s.order = sorted(blocks); s.pos = {b: i for i, b in enumerate(s.order)}
+        s.blocks = blocks
+        s.order = _single_natural_loop_order(blocks) or sorted(blocks)
+        s.pos = {b: i for i, b in enumerate(s.order)}
         s.gotos = set()
         s.back = {}
         for b in s.order:

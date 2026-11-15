@@ -721,6 +721,26 @@ return L0_1`);
   assert.doesNotMatch(result, /local Clamp = function/);
 });
 
+test('does not infer recursive DeepCopy through a shadowed local with the same name', () => {
+  const source = `local variable2
+local callback3 = function(argument)
+  local Result = {}
+  do
+    local variable2 = function(value) return value end
+    for key, value in pairs(argument) do
+      if type(value) == "table" then Result[key] = variable2(value) else Result[key] = value end
+    end
+  end
+  return Result
+end
+variable2 = callback3
+return { DeepCopy = variable2 }
+`;
+  const result = renameRegistersSemantically(source, { includeDecompilerNames: true });
+  assert.doesNotMatch(result, /DeepCopyImplementation/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
 test('renames Luau typed locals without touching types, shadowed parameters, properties, comments, or strings', async () => {
   const source = `--!strict
 type Item = {Name: string}

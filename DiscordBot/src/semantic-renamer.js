@@ -308,12 +308,15 @@ function renameRegistersSemantically(source, options = {}) {
     // captures and calls recursively (the rbx.lol DeepCopy pattern).
     for (const alias of orderedBindings) {
       if (!DECOMPILER_LOCAL_NAME.test(alias.name)) continue;
-      const assignedFunction = alias.writes
+      const assignedBindings = [...new Set(alias.writes
         .map(({ expression }) => expression?.type === 'Identifier' ? referenceBindings.get(expression) : null)
-        .find((binding) => binding && binding !== alias);
+        .filter((binding) => binding && binding !== alias))];
+      if (assignedBindings.length !== 1) continue;
+      const assignedFunction = assignedBindings[0];
       if (!assignedFunction) continue;
-      const functionWrite = assignedFunction.writes.find(({ expression }) => isFunctionExpression(expression));
-      if (!functionWrite) continue;
+      const functionWrites = assignedFunction.writes.filter(({ expression }) => isFunctionExpression(expression));
+      if (functionWrites.length !== 1) continue;
+      const functionWrite = functionWrites[0];
       let hasPairs = false;
       let callsType = false;
       let checksTableType = false;
@@ -323,7 +326,8 @@ function renameRegistersSemantically(source, options = {}) {
         if (node.type === 'CallExpression' && node.base?.type === 'Identifier') {
           if (node.base.name === 'pairs') hasPairs = true;
           if (node.base.name === 'type') callsType = true;
-          if (referenceBindings.get(node.base) === alias || node.base.name === alias.name) recursivelyCallsAlias = true;
+          // Text equality is not enough: a nested local may shadow this alias.
+          if (referenceBindings.get(node.base) === alias) recursivelyCallsAlias = true;
         }
       });
       const hasTableTypeCheck = callsType && checksTableType;

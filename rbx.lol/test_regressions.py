@@ -7,6 +7,7 @@ from flow import Var
 from ir import conv
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp, LuaError, MATH_LIB, Sym, _unpack, call
+from structure import Structurer
 from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
 
 
@@ -396,6 +397,44 @@ class CapturedNilCallTests(unittest.TestCase):
 
 
 class DispatcherTests(unittest.TestCase):
+    def test_structures_single_natural_iterator_loop_with_misordered_block_ids(self):
+        # The iterator/header is block 4, although the CFG IDs place it after
+        # the body blocks. Dominator-based layout should put it before them.
+        blocks = {i: Block(i, []) for i in range(6)}
+        blocks[0].term = ('goto', 4)
+        blocks[0].succ = [4]
+        blocks[4].term = ('cond', ('cmp', '~=', ('var', 'key'), ('k', None)), 1, 5)
+        blocks[4].succ = [1, 5]
+        blocks[1].term = ('cond', ('cmp', '==', ('var', 'kind'), ('k', 'table')), 2, 3)
+        blocks[1].succ = [2, 3]
+        blocks[2].stmts = [('asg', [('var', Var(('r', 0, 1)))], ('call', ('var', Var(('r', 0, 2))), []))]
+        blocks[2].term = ('goto', 4)
+        blocks[2].succ = [4]
+        blocks[3].stmts = [('asg', [('var', Var(('r', 0, 3)))], ('var', Var(('r', 0, 4))))]
+        blocks[3].term = ('goto', 4)
+        blocks[3].succ = [4]
+        blocks[5].term = ('ret', [('var', Var(('r', 0, 0)))])
+
+        body = Structurer(blocks).run()
+        self.assertFalse(_contains_goto(body))
+        self.assertTrue(any(node[0] == 'while' for node in body))
+
+    def test_irreducible_multi_entry_cycle_stays_on_dispatcher_fallback(self):
+        blocks = {i: Block(i, []) for i in range(4)}
+        blocks[0].term = ('cond', ('var', Var(('r', 0, 0))), 1, 2)
+        blocks[0].succ = [1, 2]
+        blocks[1].term = ('goto', 3)
+        blocks[1].succ = [3]
+        blocks[2].term = ('goto', 3)
+        blocks[2].succ = [3]
+        blocks[3].term = ('cond', ('var', Var(('r', 0, 1))), 1, 2)
+        blocks[3].succ = [1, 2]
+
+        structured = Structurer(blocks).run()
+        self.assertTrue(_contains_goto(structured))
+        fallback = _state_machine_body(blocks)
+        self.assertFalse(_contains_goto(fallback))
+
     def test_irreducible_control_flow_preserves_edges_and_cross_block_values(self):
         value = Var(('r', 0, 0))
         b0, b1, b2, b3 = (Block(i, [i]) for i in range(4))
