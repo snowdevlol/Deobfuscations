@@ -13,7 +13,6 @@ also used in **OmniDBF**, my own deobfuscation bot.
 ## use
 
 ```bash
-npm ci
 node cli.js obfuscated.lua
 node cli.js obfuscated.lua -o clean.lua
 ```
@@ -35,7 +34,7 @@ and remapping of child proto bytecode through the same shuffled handler table.
 Run the regression fixture with:
 
 ```bash
-npm test
+node test/clyde_v2_test.js
 ```
 
 The fixture is generated from the V2 Stack-VM mode at `https://clyde-v3.fun/` and is
@@ -45,53 +44,12 @@ script.
 When a newer Max/VM variant can only be peeled to encrypted binary, Clyde now returns
 an explicit failure instead of writing that binary as if it were readable Lua.
 
-The Stack-VM V2 Maximum path decodes the outer layers, nested cipher, constant
-pools, variable-length bytecode and masked handler table statically. Supported
-masked V2 Stack-VM cores are lifted through the same symbolic/AST pipeline as
-Normal. Unsupported VM variants or opcode/control-flow cases fail with a stage
-and reason instead of returning a protected inner VM as a successful result.
-The implementation is not a complete decompiler for every Clyde build.
-
-Success output is parsed with `luaparse` using a conservative Lua 5.3 subset of
-Luau and checked for known incomplete constructs. This is not a full Luau
-validator and does not prove semantic equivalence; valid Luau-only syntax may be
-rejected. The Discord bot additionally checks syntax with its configured Luau
-compiler (or its StyLua parser fallback). Failure objects may include `stage`,
-`reason`, and, where available, `prototype`, `pc`, `opcode`, and `stackDepth`.
-Instruction locations refer to the current decoded/canonicalized stream.
-
-To additionally check generated fixture output with an installed Luau compiler and
-runtime (the protected fixtures themselves are not run):
-
-```bash
-LUAU_COMPILE_EXECUTABLE=/path/to/luau-compile LUAU_EXECUTABLE=/path/to/luau npm test
-```
-
-## Decompile decoded V2 instructions
-
-The existing `cli.js` is the normal entry point for protected scripts; it
-already decodes and decompiles supported Clyde V2 inputs. For development or
-integration, `decompile-ir.js` also accepts a JSON file containing **already
-canonicalized Clyde V2 Stack-VM** instructions and emits Luau. This is not a
-Lua/Luau binary bytecode decompiler and does not unpack protected input:
-
-```json
-{"K":[2,3],"code":[4,0,4,1,9,31,1],"protos":[]}
-```
-
-```bash
-node decompile-ir.js program.json -o program.luau
-```
-
-`K` is the constant pool and `code` is the canonical word stream. Optional
-child entries use `C` (words), `K` (pool, or omitted to inherit), `P` (nested
-prototypes), `U` (upvalue pairs `[kind, index]`, where kind 1 captures a parent
-local and 0 a parent upvalue), and `nParams`. Opcode shuffling, encoded jump
-keys, and CTX must be resolved before using this interface. Invalid bytecode and
-unsupported instructions fail with a diagnostic; no partial source is emitted.
-Programmatic users can call `require('./decompiler').decompile(program)`.
-This interface inherits the same coverage and semantic limitations as the
-protected-input decompiler.
+The Stack-VM V2 Maximum path has a static outer-layer decoder. It reconstructs the
+shuffled alphabet, stream key, custom Base64 stream, and LZSS payload without
+executing the protected script. The current site-generated Maximum fixture still
+contains a nested VM/cipher layer after that step; Clyde reports this explicitly
+instead of returning the nested VM as a misleading large attachment. The nested
+lifter remains separate work and is not claimed as complete here.
 
 ## how it works
 

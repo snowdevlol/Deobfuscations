@@ -29,8 +29,7 @@ if (!det || !det.isClyde) {
 
 const res = deobfuscateClyde(content);
 if (!res.success) {
-  const details = [det.mode, res.stage].filter(Boolean).join(', ');
-  console.error('failed [' + details + ']: ' + res.error);
+  console.error('failed: ' + res.error);
   if (res.decodedStrings && res.decodedStrings.length) {
     console.error('strings recovered before giving up:');
     for (const s of res.decodedStrings) console.error('  ' + JSON.stringify(s));

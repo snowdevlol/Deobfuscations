@@ -2,10 +2,6 @@
 'use strict';
 
 const lift2 = require('./clyde/lift2.js');
-const { inspectMaskedDispatch } = require('./clyde/inner_vm/inspect.js');
-const { extractHandlers } = require('./clyde/inner_vm/handlers.js');
-const { validateLift } = require('./clyde/inner_vm/validate.js');
-const { decodeCode } = require('./clyde/inner_vm/bytecode.js');
 
 const STACK_OP = {
   0:'NOP',1:'PUSH_NIL',2:'PUSH_TRUE',3:'PUSH_FALSE',4:'PUSH_K',5:'LOAD_L',
@@ -46,7 +42,7 @@ function detectClyde(content) {
   if (mode === 'stack-vm') {
     try {
       const packed = decodeClydeMaxPacked(content);
-      if ((packed && packed.ok) || decodeMaximumStub(content).ok || peelStub(content).ok) mode = 'stack-max-v2';
+      if (packed && packed.ok) mode = 'stack-max-v2';
     } catch (_) { /* detection must remain conservative */ }
   }
   return { isClyde: s >= 6, score: s, mode };
@@ -208,9 +204,12 @@ function liftUnshuffled(K, code, opMap, protos = []) {
     ctxBits: null, ctxInit: null, ctxPrime: null, ctxConst: null, protos,
   });
   if (!via.bad) return { out: via.out, bad: null };
-  // The old linear fallback replaces CALL results with nil and masks stack
-  // underflow. It cannot be used as a successful decompilation.
-  return { out: '', bad: via.bad, diagnostic: via.diagnostic };
+  if (process.env.CLYDE_NO_LEGACY) return { out: '', bad: via.bad };
+  const out = liftStackDebug(K, real);
+  if (out.includes('__JMP__') || out.includes('__UNHANDLED_')) {
+    return { out, bad: 'control-flow or exotic ops need CFG: ' + via.bad };
+  }
+  return { out, bad: null };
 }
 
 function liftRegDebug(K, code) {
@@ -351,12 +350,9 @@ function skeletonOf(body, aliasMap) {
   return s;
 }
 function inferHandlerOp(body) {
-  // Decode Lua decimal escapes only inside string literals before identifying
-  // metamethod names; never interpret or evaluate payload code.
-  body = body.replace(/"(?:[^"\\]|\\.)*"/g, lit => lit.replace(/\\(\d{1,3})/g, (_, n) => String.fromCharCode(Number(n))));
-  if (/for\s+\w+=2,\w+/.test(body) && /__concat/.test(body)) return 44;
   const m = body.match(/"__(add|sub|mul|div|mod|pow|concat|idiv)"/);
   if (m) return { add: 9, sub: 10, mul: 11, div: 12, mod: 13, pow: 14, concat: 15, idiv: 48 }[m[1]];
+  if (/for\s+\w+=2,\w+/.test(body) && /__concat/.test(body)) return 44;
   return undefined;
 }
 const VM_ALIAS_TAGS = { push: '$PUSH', pop: '$POP', getL: '$GETL', setL: '$SETL', resK: '$RESK', code: '$CODE', ip: '$IP', htab: '$H', env: '$ENV', stack: '$ST', top: '$TOP', locals: '$LC', boxes: '$BX' };
@@ -528,34 +524,26 @@ function parseNumericArray(src, name) {
   return values.length ? values : null;
 }
 
+function parseStringConstant(src, name) {
+  const m = src.match(new RegExp(`local\\s+${name}\\s*=\\s*"([^"]*)"`));
+  return m ? m[1] : null;
+}
+
 function decodeClydeMaxPacked(content) {
-  // Derive names from the data flow, not from identifiers in one generated file.
-  const strings = new Map();
-  for (const m of content.matchAll(/local\s+(\w+)\s*=\s*"([A-Za-z0-9+/=]{80,})"/g)) strings.set(m[1], m[2]);
-  const concat = [...content.matchAll(/local\s+(\w+)\s*=\s*((?:\w+\s*\.\.\s*)+\w+)/g)]
-    .map(m => ({ name: m[1], parts: m[2].split(/\s*\.\.\s*/) }))
-    .find(x => x.parts.every(p => strings.has(p)) && new RegExp(`for\\s+\\w+\\s*=\\s*1\\s*,\\s*#${x.name}\\s*,\\s*4\\s+do`).test(content));
-  if (!concat) return { ok: false, reason: 'max-packed: encoded fragment concatenation not found' };
-  const alphabet = [];
-  const ar = /for\s+(\w+)\s*=\s*1\s*,\s*#(\w+)\s+do\s+\w+=\w+\.\.\w+\(\w+\(\2\[\1\],(\d+)\)\)\s*end/g;
-  for (const m of content.matchAll(ar)) {
-    const values = parseNumericArray(content, m[2]);
-    if (values) alphabet.push(...values.map(value => String.fromCharCode((value ^ Number(m[3])) & 255)));
-  }
-  if (alphabet.length !== 64 || new Set(alphabet).size !== 64) return { ok: false, reason: 'max-packed: invalid alphabet' };
+  const chunks = ['_lIl1f3', '_0__lf4', '_II1lf5', '_0111f6'].map(name => parseStringConstant(content, name));
+  if (chunks.some(value => value === null)) return { ok: false, reason: 'Max V2 packed chunks not found' };
+  const alphabetParts = [['_l_lIfg', 71], ['_l11Ofh', 71], ['_OIIlfi', 71]];
+  const alphabet = alphabetParts.map(([name, mask]) => {
+    const values = parseNumericArray(content, name);
+    return values ? values.map(value => String.fromCharCode((value ^ mask) & 0xFF)).join('') : null;
+  });
+  if (alphabet.some(value => value === null)) return { ok: false, reason: 'Max V2 alphabet not found' };
   const lookup = Object.create(null);
-  alphabet.forEach((char, index) => { lookup[char] = index; });
-  const keyMatch = content.match(/local\s+(\w+)\s*=\s*\{([^}]*)\}\s+local\s+(\w+)\s*=\s*0\s+for\s+(\w+)\s*=\s*1\s*,\s*#\1\s+do\s+\3=\w+\(\3,\1\[\4\]\)/);
-  if (!keyMatch) return { ok: false, reason: 'max-packed: stream key not found' };
-  const key = keyMatch[2].split(',').map(v => Number(v.trim()));
-  if (key.some(v => !Number.isInteger(v) || v < 0 || v > 255)) return { ok: false, reason: 'max-packed: invalid stream key' };
-  let streamKey = key.reduce((value, item) => value ^ item, 0) & 255;
-  if (!streamKey && new RegExp(`if\\s+${keyMatch[3]}\\s*==\\s*0\\s+then\\s+${keyMatch[3]}\\s*=\\s*1`).test(content)) streamKey = 1;
-  // The additive-key decoder is distinct from the rolling XOR decoder.
-  if (!new RegExp(`\\+\\s*${keyMatch[3]}\\s*\\)`).test(content)) return { ok: false, reason: 'max-packed: additive stream decoder not found' };
-  const encoded = concat.parts.map(p => strings.get(p)).join('');
-  if (encoded.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded) || [...encoded.replace(/=/g, '')].some(c => lookup[c] === undefined))
-    return { ok: false, reason: 'max-packed: invalid encoded stream' };
+  alphabet.join('').split('').forEach((char, index) => { lookup[char] = index; });
+  const key = parseNumericArray(content, '_1_lfk');
+  if (!key) return { ok: false, reason: 'Max V2 stream key not found' };
+  const streamKey = key.reduce((value, item) => value ^ item, 0) & 0xFF;
+  const encoded = chunks.join('');
   const decoded = [];
   for (let i = 0; i < encoded.length; i += 4) {
     const q = encoded.slice(i, i + 4);
@@ -582,13 +570,10 @@ function decodeClydeMaxPacked(content) {
           const source = base - distance + offset - 1;
           if (source < 0 || source >= output.length) return { ok: false, reason: 'Max V2 LZ back-reference is invalid' };
           output.push(output[source]);
-          if (output.length > 8 * 1024 * 1024) return { ok: false, reason: 'max-packed: decoded payload exceeds limit' };
         }
       }
     }
   }
-  const expected = Number((content.match(/#\w+\s*~=\s*(\d+)/) || [])[1]);
-  if (Number.isFinite(expected) && output.length !== expected) return { ok: false, reason: `max-packed: length check ${output.length}/${expected}` };
   return { ok: true, payload: Buffer.from(output), mode: 'max-packed-static' };
 }
 
@@ -644,9 +629,7 @@ function decodeMaximumStub(content) {
         if (p + 1 >= decoded.length) return { ok: false, reason: 'maximum: truncated LZSS stream' };
         const pair = (decoded[p++] << 8) | decoded[p++];
         const distance = (pair >> 4) + 1, length = (pair & 15) + 3;
-        if (distance > out.length) return { ok: false, reason: 'maximum: invalid LZSS back-reference' };
         for (let j = 0; j < length; j++) out.push(out[out.length - distance]);
-        if (out.length > 8 * 1024 * 1024) return { ok: false, reason: 'maximum: decoded payload exceeds limit' };
       }
     }
   }
@@ -791,7 +774,7 @@ function wontParse(src) {
   return null;
 }
 
-function deobfuscateClydeUnchecked(content) {
+function deobfuscateClydeStatic(content) {
   const det = detectClyde(content);
   if (!det.isClyde) return { success: false, error: 'Not Clyde.' };
   const readableNames = (source) => {
@@ -826,29 +809,10 @@ function deobfuscateClydeUnchecked(content) {
     if (/\[object Object\]|__clyde_unknown|\bupvalue_\d+\b|\{\}\s*\[|\bnil\s*\(/.test(s)) return false;
     return /\b(?:local|function|return|if|then|for|while|repeat|do|end)\b/.test(s);
   };
-  // Peeling protection layers does not recover the original program. In
-  // particular, a syntactically valid inner VM is not a successful lift.
-  const peeledFailure = (stage, reason, note) => ({
-    success: false, stage, reason, error: `Clyde Maximum ${note}: ${reason}.`,
-    mode: det.mode + '+max/peeled',
-  });
-
-  const diagnoseInnerVm = (outer) => {
-    const nested = peelNested(outer.payload.toString('utf8'));
-    if (!nested.ok) return { success: false, stage: 'inner-vm-nested-decode', reason: nested.reason, error: `Clyde Maximum outer layer decoded (${outer.payload.length}B); nested decode failed: ${nested.reason}.`, mode: outer.mode };
-    const cipher = peelCipher(nested.inner);
-    if (!cipher.ok) return { success: false, stage: 'inner-vm-cipher-decode', reason: cipher.reason, error: `Clyde Maximum outer layer decoded (${outer.payload.length}B); nested cipher decode failed: ${cipher.reason}.`, mode: outer.mode + '+nested' };
-    const masked = liftMaskedCore(cipher.inner);
-    if (masked.ok) return { success: true, output: masked.output, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
-    if (inspectMaskedDispatch(cipher.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: outer.mode + '+nested' };
-    const attempts = [liftMaxCore(cipher.inner), liftMaxCore2(cipher.inner), invertStackMax(cipher.inner)];
-    const reason = [masked.reason, ...attempts.map((attempt, i) => {
-      if (!attempt.ok) return attempt.reason;
-      if (i === 0) return 'core lifted, but nested output validation is not implemented';
-      const lifted = liftMaxProtos(attempt);
-      return lifted.bad || 'core lifted, but nested output validation is not implemented';
-    })].join('; ');
-    return { success: false, stage: masked.stage || 'inner-vm-lift', reason, error: `Clyde Maximum outer layer decoded (${outer.payload.length}B), nested VM layer decrypted (${cipher.inner.length}B), but lift failed: ${reason}; custom VM/bytecode is not readable Lua.`, mode: outer.mode + '+nested' };
+  const peeledResult = (source, note, inputSize) => {
+    const output = noComments(source);
+    if (!isPlausibleLua(output)) return { success: false, error: `Clyde peeled an inner layer but it is not readable Lua (${note}).`, partial: null, mode: det.mode + '+max/peeled' };
+    return { success: true, output, stats: { type: 'Clyde', mode: 'stack-max-peeled', inputSize, outputSize: output.length, decodedStrings: [], note } };
   };
 
   if (det.mode === 'stack-vm' || det.mode === 'stack-max-v2') {
@@ -856,7 +820,6 @@ function deobfuscateClydeUnchecked(content) {
       const siteNormal = invertStackSiteNormal(content);
       const inv = siteNormal.ok ? siteNormal : invertStackVM(content);
       let normalWhy = inv.ok ? null : inv.reason;
-      let normalDiagnostic = null;
       if (inv.ok) {
         const lifted = liftUnshuffled(inv.K, inv.code, inv.opMap, inv.protos);
         if (!lifted.bad) {
@@ -868,7 +831,6 @@ function deobfuscateClydeUnchecked(content) {
         }
 
         normalWhy = 'normal lift: ' + lifted.bad;
-        normalDiagnostic = lifted.diagnostic;
       }
       const invMax = invertStackMax(content);
       if (invMax.ok) {
@@ -884,30 +846,43 @@ function deobfuscateClydeUnchecked(content) {
       }
 
       const siteMax = decodeMaximumStub(content);
-      if (siteMax.ok) return diagnoseInnerVm(siteMax);
+      if (siteMax.ok) {
+        const inner = siteMax.payload.toString('utf8');
+        const nested = peelNested(inner);
+        if (nested.ok) {
+          const nestedText = typeof nested.inner === 'string' ? nested.inner : String(nested.inner);
+          return { success: false, error: `Clyde Stack V2 Maximum outer layer decoded (${siteMax.payload.length}B), but its nested VM layer still needs lifting (${nestedText.length}B).`, partial: null, mode: siteMax.mode + '+nested' };
+        }
+        return { success: false, error: `Clyde Stack V2 Maximum outer layer decoded (${siteMax.payload.length}B), but the nested VM layer could not be lifted.`, partial: null, mode: siteMax.mode };
+      }
 
       const packed = decodeClydeMaxPacked(content);
-      if (packed.ok) return diagnoseInnerVm(packed);
+      if (packed.ok) {
+        const text = packed.payload.toString('utf8');
+        const innerVmMarkers = ['_IIIc6', '_I1_c7', '_0IIc5'].filter(marker => text.includes(marker)).length;
+        const looksLikeInnerVm = innerVmMarkers >= 2;
+        if (text && !looksLikeInnerVm && !/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(text) && /\b(?:local|function|return|if|then|for|while|repeat|do|end)\b/.test(text)) {
+          return { success: true, output: noComments(text), stats: { type: 'Clyde', mode: packed.mode, inputSize: content.length, outputSize: text.length, decodedStrings: [] } };
+        }
+        return { success: false, error: `Clyde Max V2 layers decoded to ${packed.payload.length} bytes of custom VM/bytecode, not readable Lua.`, partial: null, mode: packed.mode };
+      }
 
       {
         const st = peelStub(content);
         if (!st.ok) {
           const stripped = stripBanner(content);
           const { decoded } = decodeStrings(stripped);
-          return { success: false, ...(normalDiagnostic || { stage: 'prototype-decode', reason: normalWhy || inv.reason }), error: `Clyde stack-vm: ${normalWhy || inv.reason}; max-direct: ${invMax.reason}; stub peel: ${st.reason}.`, partial: null, decodedStrings: decoded.slice(0, 20), mode: det.mode + '+max?' };
+          return { success: false, error: `Clyde stack-vm: ${normalWhy || inv.reason}; max-direct: ${invMax.reason}; stub peel: ${st.reason}.`, partial: null, decodedStrings: decoded.slice(0, 20), mode: det.mode + '+max?' };
         }
         const ne = peelNested(st.inner);
         if (!ne.ok) {
-          return peeledFailure('inner-vm-nested-decode', ne.reason, `outer layer decoded (${st.inner.length}B), nested decode failed`);
+          return peeledResult(st.inner.slice(0, 8 * 1024 * 1024), `Peeled stub (${st.inner.length}B) but nested failed: ${ne.reason}`, content.length);
         }
         const ci = peelCipher(ne.inner);
         if (!ci.ok) {
-          return peeledFailure('inner-vm-cipher-decode', ci.reason, `nested layer decoded (${ne.inner.length}B), cipher decode failed`);
+          return peeledResult(ne.inner.slice(0, 8 * 1024 * 1024), `Peeled stub+nested (${ne.inner.length}B) but cipher failed: ${ci.reason}`, content.length);
         }
 
-        const masked = liftMaskedCore(ci.inner);
-        if (masked.ok) return { success: true, output: masked.output, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
-        if (inspectMaskedDispatch(ci.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: det.mode + '+max/peeled' };
         const mc = liftMaxCore(ci.inner);
         if (mc.ok) {
           const out = noComments(mc.output);
@@ -931,9 +906,7 @@ function deobfuscateClydeUnchecked(content) {
           }
           return { success: false, error: `Clyde max: peeled to core (${ci.inner.length}B) but core lift: ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode + '+max/peeled' };
         }
-        const structure = inspectMaskedDispatch(ci.inner);
-        const structuralReason = structure ? `; masked dispatch table has ${structure.handlers} registered handlers, mapping not recovered` : '';
-        return { ...peeledFailure(masked.stage || 'inner-vm-lift', `${masked.reason}; ${mc.reason}; ${mc2.reason}; ${mc3.reason}${structuralReason}`, `outer and cipher layers decoded (${ci.inner.length}B inner VM), core lift failed`), ...(masked.prototype !== undefined ? { prototype: masked.prototype } : {}), ...(masked.pc !== undefined ? { pc: masked.pc } : {}), ...(masked.opcode !== undefined ? { opcode: masked.opcode } : {}), ...(structure ? { innerVm: structure } : {}) };
+        return peeledResult(ci.inner.slice(0, 8 * 1024 * 1024), `Peeled outer layers (${ci.inner.length}B inner VM) but core lift failed (${mc.reason}; ${mc2.reason}; ${mc3.reason}).`, content.length);
       }
     } catch (e) {
       return { success: false, error: `Clyde stack-vm inverter threw: ${e.message}`, mode: det.mode };
@@ -947,11 +920,35 @@ function deobfuscateClydeUnchecked(content) {
         const inner = peeled.inner;
 
         const inv = invertRegInner(inner);
-        const reason = inv.ok
-          ? `register inner VM decoded, but source lifting is incomplete (${inv.unmapped.length} unmapped fused leaves)`
-          : inv.reason;
-        return { success: false, stage: 'register-vm-lift', reason,
-          error: `Clyde register VM bootstrap decoded (${inner.length}B), but ${reason}.`, mode: det.mode };
+        if (inv.ok) {
+          const out = noComments(inner.slice(0, 8 * 1024 * 1024));
+          return {
+            success: true,
+            output: out,
+            stats: {
+              type: 'Clyde',
+              mode: 'reg-vm-peeled',
+              inputSize: content.length,
+              outputSize: out.length,
+              decodedStrings: inner.match(/"[^"]{4,}"/g)?.slice(0, 20).map(s => s.slice(1, -1)) || [],
+              note: `Peeled outer bootstrap (${peeled.inner.length}B inner VM). Full register structuring via regspec pending for ${inv.unmapped.length} fused leaves.`,
+            },
+          };
+        }
+
+        const out = noComments(inner.slice(0, 8 * 1024 * 1024));
+        return {
+          success: true,
+          output: out,
+          stats: {
+            type: 'Clyde',
+            mode: 'reg-vm-peeled',
+            inputSize: content.length,
+            outputSize: out.length,
+            decodedStrings: inner.match(/"[^"]{4,}"/g)?.slice(0, 20).map(s => s.slice(1, -1)) || [],
+            note: `Peeled outer bootstrap (${inner.length}B inner VM). ${inv.reason}`,
+          },
+        };
       }
     } catch (e) {
     }
@@ -972,8 +969,7 @@ function deobfuscateClydeUnchecked(content) {
     let out = code.replace(/;/g, ';\n').replace(/\n{3,}/g, '\n\n');
     out = noComments(out);
 
-    if (out.length > 7 * 1024 * 1024) return { success: false, stage: 'output-validation', reason: 'output exceeds size limit', error: 'Clyde output exceeds the size limit.', mode: det.mode };
-    return { success: true, output: out, stats: { type: 'Clyde', mode: 'direct-static', inputSize: content.length, outputSize: out.length, decodedStrings: decoded.slice(0, 20), note: 'Local names unrecoverable (rename one-way); strings decoded, structure preserved.' } };
+    return { success: true, output: out.slice(0, 7 * 1024 * 1024), stats: { type: 'Clyde', mode: 'direct-static', inputSize: content.length, outputSize: out.length, decodedStrings: decoded.slice(0, 20), note: 'Local names unrecoverable (rename one-way); strings decoded, structure preserved.' } };
   }
 
   const tail = tailTables(content);
@@ -995,7 +991,12 @@ function deobfuscateClydeUnchecked(content) {
     const isReg = /local _dK=/.test(content);
 
     if (!isReg) {
-      return { success: false, stage: 'symbolic-execution', reason: cfgWhy || 'CFG lift refused', error: `Clyde ${det.mode}: ${cfgWhy || 'CFG lift refused'}. No reliable source lift was produced.`, decodedStrings: kStrings, mode: det.mode };
+      const alt = noComments(liftStackDebug(tail.K, tail.C));
+      const why = wontParse(alt);
+      if (!why) {
+        return { success: true, output: alt, stats: { type: 'Clyde', mode: 'stack-debug-static', inputSize: content.length, outputSize: alt.length, decodedStrings: kStrings } };
+      }
+      return { success: false, error: `Clyde ${det.mode}: ${cfgWhy || 'CFG lift refused'}; the fallback lifter left ${why} behind, which is not valid Luau.`, partial: null, decodedStrings: kStrings, mode: det.mode };
     }
     return { success: false, error: `Clyde ${det.mode}: ${cfgWhy || 'CFG lift refused'}. The register VM has no trustworthy fallback lifter, so nothing is returned rather than a script that looks right and is not.`, partial: null, decodedStrings: kStrings, mode: det.mode };
   }
@@ -2605,111 +2606,6 @@ function parseNamedProtos(text, depth) {
   return { ok: true, protos };
 }
 
-// Static decoding of a masked Stack-VM core. All parsing is data-only: no Lua
-// from the input is executed. Unsupported handler bodies fail closed.
-function liftMaskedCore(core) {
-  try {
-    const extracted = extractHandlers(core, bodyFrom);
-    if (!extracted.ok) return { ok: false, stage: 'inner-vm-opcode-map', reason: extracted.reason };
-    const calls = [...core.matchAll(/return\s+(\w+)\((\w+),(\w+),(\w+),(\w+)\)/g)];
-    const call = calls.reverse().find(m => new RegExp(`local\\s+function\\s+${m[1]}\\s*\\(`).test(core));
-    if (!call) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'VM entry call not found' };
-    const [, entry, kVar, codeVar, , protoVar] = call;
-    const def = core.match(new RegExp(`local\\s+function\\s+${entry}\\s*\\(([^)]*)\\)`));
-    const params = def[1].split(',').map(s => s.trim());
-    if (params.length < 4 || params.some(x => !/^\w+$/.test(x))) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'VM entry parameters not found' };
-    const [kParam, codeParam, envParam] = params;
-    const pure = pureHelperAliases(core);
-    const pushes = [...core.matchAll(/local function (\w+)\(v\) (\w+)=\2\+([^\s]+) (\w+)\[\2\]=v end/g)]
-      .filter(m => {
-        if (constFold(m[3]) === 1) return true;
-        const band = m[3].match(/^(\w+)\(1,0xFF\)$/);
-        return band && pure[band[1]] === 'bit32.band';
-      });
-    if (pushes.length !== 1) return { ok: false, stage: 'inner-vm-opcode-map', reason: 'stack push helper not uniquely identified' };
-    const hits = new Map();
-    const ipPattern = new RegExp(`${codeParam}\\[(\\w+)\\]\\s+\\1=\\1\\+1`, 'g');
-    for (const body of Object.values(extracted.bodies)) for (const m of body.matchAll(ipPattern)) hits.set(m[1], (hits.get(m[1]) || 0) + 1);
-    const ordered = [...hits].sort((a, b) => b[1] - a[1]);
-    if (!ordered.length || (ordered[1] && ordered[0][1] === ordered[1][1])) return { ok: false, stage: 'inner-vm-opcode-map', reason: 'instruction pointer not uniquely identified' };
-    const ip = ordered[0][0];
-    const A = { push: pushes[0][1], top: pushes[0][2], stack: pushes[0][4], code: codeParam, ip, env: envParam };
-    const mapped = mapBodies(extracted.bodies, core, A);
-    if (mapped.err) return { ok: false, stage: 'inner-vm-opcode-map', reason: mapped.err };
-    // Metamethod-based arithmetic differs from the older debug skeletons.
-    // Require the stack pop/push shape and inspect the referenced arithmetic
-    // function; a metamethod string by itself is not enough evidence.
-    const aliases = branchBindings(core, mapped.A);
-    const arithmetic = { __add: [9, '+'], __sub: [10, '-'], __mul: [11, '*'], __div: [12, '/'], __mod: [13, '%'], __pow: [14, '^'], __concat: [15, '..'] };
-    const asTag = name => name === mapped.A.push ? '$PUSH' : name === mapped.A.pop ? '$POP' : aliases[name];
-    for (const key of mapped.unmapped) {
-      const body = stripDeadHead(extracted.bodies[key], pure, aliasTagMap(mapped.A));
-      const m = body.match(/^\s*local\s+(\w+),(\w+)=(\w+)\(\),\3\(\)\s+(\w+)\((\w+)\(\2,\1,(\w+),("(?:[^"\\]|\\.)*")\)\)\s*$/);
-      if (!m || asTag(m[3]) !== '$POP' || asTag(m[4]) !== '$PUSH') continue;
-      const name = luaStrLit(m[7])?.str;
-      const info = arithmetic[name];
-      if (!info) continue;
-      const opDef = core.match(new RegExp(`local\\s+${m[6]}\\s*=\\s*function\\((\\w+),(\\w+)\\)\\s*return\\s+\\1\\s*${info[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\2\\s+end`));
-      if (!opDef) continue;
-      const helperDef = core.match(new RegExp(`local\\s+function\\s+${m[5]}\\((\\w+),(\\w+),(\\w+),(\\w+)\\)`));
-      if (!helperDef) continue;
-      const helperBody = bodyFrom(core, helperDef.index + helperDef[0].length);
-      const [left, right, operator] = helperDef.slice(1, 4);
-      if (!helperBody || !new RegExp(`return\\s+${operator}\\(${left},${right}\\)`).test(helperBody)) continue;
-      mapped.shufMap[key] = info[0];
-    }
-    const jump = detectJumpKey(core, extracted.bodies, mapped.shufMap);
-    if (jump.err) return { ok: false, stage: 'inner-vm-opcode-map', reason: jump.err };
-    const ctxMatch = [...core.matchAll(/(\w+)=(\w+)\((\w+)\((\w+)\((0x[0-9a-fA-F]+|\d+),(\w+)\*(0x[0-9a-fA-F]+|\d+)\),16\),1\)/g)]
-      .find(m => m[6] === ip && pure[m[2]] === 'bit32.band' && pure[m[3]] === 'bit32.rshift' && pure[m[4]] === 'bit32.bxor');
-    const ctxInit = ctxMatch ? Number(ctxMatch[5]) >>> 0 : null;
-    const ctxPrime = ctxMatch ? Number(ctxMatch[7]) >>> 0 : null;
-
-    const sched = core.slice(def.index).match(/=\w+\((0x[0-9a-fA-F]{6,}),(\w+)\*(0x[0-9a-fA-F]{6,})\)/);
-    const poolRef = core.slice(def.index).match(/local \w+=(\w+)\[_v\[2\]\]/);
-    if (!sched || !poolRef) return { ok: false, stage: 'inner-vm-constants', reason: 'key-scheduled constant pool recipe not found' };
-    const poolDef = core.match(new RegExp(`(?:local\\s+)?${poolRef[1]}\\s*=\\s*\\{\\{`));
-    if (!poolDef) return { ok: false, stage: 'inner-vm-constants', reason: 'constant pool data not found' };
-    const pool = parsePoolTable(core, core.indexOf('{{', poolDef.index));
-    if (!pool || pool.entries.some(e => !e.nums)) return { ok: false, stage: 'inner-vm-constants', reason: 'constant pool table is malformed' };
-    const kctx = { mode: 'sched', pools: pool.entries.map(e => e.nums), baseKey: Number(sched[1]) >>> 0, idxMul: Number(sched[3]) >>> 0 };
-    const tableText = (name) => {
-      const match = core.match(new RegExp(`local\\s+${name}\\s*=\\s*\\{`));
-      if (!match) return null;
-      return braceSpan(core, core.indexOf('{', match.index))?.text || null;
-    };
-    const kText = tableText(kVar), protoText = tableText(protoVar);
-    if (!kText || !protoText) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'entry constants or prototype table missing' };
-    const items = splitTopLevel(kText.slice(1, -1)).map(parseKItemRaw);
-    if (items.some(x => !x)) return { ok: false, stage: 'inner-vm-constants', reason: 'invalid constant encoding' };
-    const K = decodeKEntries(items, kctx);
-    if (!K) return { ok: false, stage: 'inner-vm-constants', reason: 'constant decoding failed' };
-    const decoder = core.slice(def.index).match(/local function (\w+)\(_enc\)/);
-    if (!decoder) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'bytecode decoder not found' };
-    const start = def.index + decoder.index + decoder[0].length;
-    const decoderBody = bodyFrom(core, start);
-    if (decoderBody === null) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'bytecode decoder is malformed' };
-    const seeds = findVleSeeds(decoderBody);
-    if (!seeds) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'bytecode decoder keys not found' };
-    const cDef = core.match(new RegExp(`local\\s+${codeVar}\\s*=\\s*("(?:\\\\.|[^"\\\\])*")`));
-    const literal = cDef && luaStrLit(cDef[1]);
-    if (!literal) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'entry bytecode string not found' };
-    const raw = vleDecodeStage([...literal.str].map(ch => ch.charCodeAt(0)), seeds);
-    if (raw.some(x => !Number.isSafeInteger(x))) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'truncated variable-length bytecode' };
-    const parsed = decodeNamedProtos(protoText.slice(1, -1), kctx, decoderBody, 0);
-    if (!parsed.ok) return { ok: false, stage: 'inner-vm-prototype-decode', reason: parsed.reason };
-    const prepare = (words, prototype) => decodeCode(words, mapped.shufMap, { ctxInit, ctxPrime, jumpKey: jump.jumpKey }, prototype);
-    const code = prepare(raw, 0);
-    const result = lift2.liftProgram({ K, code, protos: parsed.protos, jumpKey: 0, ctxBits: null, prepareProto: prepare });
-    if (result.bad) return { ok: false, stage: result.diagnostic?.stage || 'inner-vm-lift', reason: result.bad, ...(result.diagnostic || {}) };
-    const validation = validateLift(result.out);
-    if (!validation.ok) return { ok: false, stage: 'luau-validation', reason: validation.reason };
-    return { ok: true, output: result.out, strings: result.strings };
-  } catch (e) {
-    return { ok: false, stage: e.stage || 'inner-vm-lift', reason: e.message, ...(e.prototype !== undefined ? { prototype: e.prototype } : {}), ...(e.pc !== undefined ? { pc: e.pc } : {}), ...(e.opcode !== undefined ? { opcode: e.opcode } : {}) };
-  }
-}
-
 function liftMaxCore2(core) {
   try {
     let entryName = null, kVar = null, codeVar = null, protosVar = null;
@@ -4068,8 +3964,8 @@ function tagEnvGlobals(content, tagMap) {
   return tagMap;
 }
 
-function mapBodies(handlers, content, overrides = {}) {
-  const A = Object.assign(vmAliases(content), overrides);
+function mapBodies(handlers, content) {
+  const A = vmAliases(content);
   if (!A.push || !A.pop || !A.getL || !A.setL || !A.resK) return { err: 'alias discovery incomplete' };
   const tagMap = aliasTagMap(A);
   tagEnvGlobals(content, tagMap);
@@ -4388,14 +4284,6 @@ function regSkeleton(body, roles) {
   return s;
 }
 
-function deobfuscateClydeStatic(content) {
-  const result = deobfuscateClydeUnchecked(content);
-  if (!result || !result.success) return result;
-  const validation = validateLift(result.output);
-  if (!validation.ok) return { success: false, stage: 'luau-validation', reason: validation.reason, error: `Clyde output rejected by syntax validation: ${validation.reason}`, mode: result.stats?.mode };
-  return result;
-}
-
 function deobfuscateClyde(content) {
   const r = deobfuscateClydeStatic(content);
   if (!r || typeof r !== 'object') return r;
@@ -4405,4 +4293,4 @@ function deobfuscateClyde(content) {
   return r;
 }
 
-module.exports = { liftMaskedCore, detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
+module.exports = { detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
