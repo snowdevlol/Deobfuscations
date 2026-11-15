@@ -28,7 +28,7 @@ assert.match(registerResult.output, /return table.concat/);
 const binarySource = fs.readFileSync(path.join(__dirname, 'fixtures', 'max-v2-binary.lua'), 'utf8');
 const binaryResult = deobfuscateClyde(binarySource);
 assert.strictEqual(binaryResult.success, false);
-assert.match(binaryResult.error, /not readable Lua/);
+assert.match(binaryResult.error, /custom VM\/bytecode|not readable Lua/);
 assert.strictEqual(binaryResult.output, undefined);
 
 console.log('Clyde V2 register and binary-fallback fixtures: OK');

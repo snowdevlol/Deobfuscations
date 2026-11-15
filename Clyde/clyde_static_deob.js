@@ -505,6 +505,66 @@ function remapProtoCode(code, opMap) {
   return out;
 }
 
+function parseNumericArray(src, name) {
+  const m = src.match(new RegExp(`local\\s+${name}\\s*=\\s*\\{([^}]*)\\}`));
+  if (!m) return null;
+  const values = m[1].split(',').map(v => Number(v.trim().replace(/_/g, ''))).filter(Number.isFinite);
+  return values.length ? values : null;
+}
+
+function parseStringConstant(src, name) {
+  const m = src.match(new RegExp(`local\\s+${name}\\s*=\\s*"([^"]*)"`));
+  return m ? m[1] : null;
+}
+
+function decodeClydeMaxPacked(content) {
+  const chunks = ['_lIl1f3', '_0__lf4', '_II1lf5', '_0111f6'].map(name => parseStringConstant(content, name));
+  if (chunks.some(value => value === null)) return { ok: false, reason: 'Max V2 packed chunks not found' };
+  const alphabetParts = [['_l_lIfg', 71], ['_l11Ofh', 71], ['_OIIlfi', 71]];
+  const alphabet = alphabetParts.map(([name, mask]) => {
+    const values = parseNumericArray(content, name);
+    return values ? values.map(value => String.fromCharCode((value ^ mask) & 0xFF)).join('') : null;
+  });
+  if (alphabet.some(value => value === null)) return { ok: false, reason: 'Max V2 alphabet not found' };
+  const lookup = Object.create(null);
+  alphabet.join('').split('').forEach((char, index) => { lookup[char] = index; });
+  const key = parseNumericArray(content, '_1_lfk');
+  if (!key) return { ok: false, reason: 'Max V2 stream key not found' };
+  const streamKey = key.reduce((value, item) => value ^ item, 0) & 0xFF;
+  const encoded = chunks.join('');
+  const decoded = [];
+  for (let i = 0; i < encoded.length; i += 4) {
+    const q = encoded.slice(i, i + 4);
+    const a = lookup[q[0]] ?? 0;
+    const b = lookup[q[1]] ?? 0;
+    const c = q[2] === '=' ? null : (lookup[q[2]] ?? 0);
+    const d = q[3] === '=' ? null : (lookup[q[3]] ?? 0);
+    decoded.push((((a * 4) | (b >> 4)) + streamKey) & 0xFF);
+    if (c !== null) decoded.push(((((b * 16) | (c >> 2)) + streamKey) & 0xFF));
+    if (d !== null) decoded.push(((((c * 64) | d) + streamKey) & 0xFF));
+  }
+  const output = [];
+  for (let cursor = 0; cursor < decoded.length;) {
+    const flags = decoded[cursor++];
+    for (let bit = 1; bit <= 0x80 && cursor < decoded.length; bit <<= 1) {
+      if (flags & bit) output.push(decoded[cursor++]);
+      else {
+        if (cursor + 1 >= decoded.length) return { ok: false, reason: 'Max V2 LZ stream truncated' };
+        const pair = (decoded[cursor++] << 8) | decoded[cursor++];
+        const distance = (pair >> 4) + 1;
+        const length = (pair & 0x0F) + 3;
+        const base = output.length;
+        for (let offset = 1; offset <= length; offset++) {
+          const source = base - distance + offset - 1;
+          if (source < 0 || source >= output.length) return { ok: false, reason: 'Max V2 LZ back-reference is invalid' };
+          output.push(output[source]);
+        }
+      }
+    }
+  }
+  return { ok: true, payload: Buffer.from(output), mode: 'max-packed-static' };
+}
+
 function invertStackVM(content) {
   const cands = [...content.matchAll(/return\s+(\w+)\((\w+),(\w+),/g)];
   let entryName = null, poolsVar = null, codeVar = null, protoVar = null;
@@ -625,6 +685,17 @@ function deobfuscateClydeStatic(content) {
           return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
         }
         return { success: false, error: `Clyde stack-max lifted but ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode };
+      }
+
+      const packed = decodeClydeMaxPacked(content);
+      if (packed.ok) {
+        const text = packed.payload.toString('utf8');
+        const innerVmMarkers = ['_IIIc6', '_I1_c7', '_0IIc5'].filter(marker => text.includes(marker)).length;
+        const looksLikeInnerVm = innerVmMarkers >= 2;
+        if (text && !looksLikeInnerVm && !/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(text) && /\b(?:local|function|return|if|then|for|while|repeat|do|end)\b/.test(text)) {
+          return { success: true, output: noComments(text), stats: { type: 'Clyde', mode: packed.mode, inputSize: content.length, outputSize: text.length, decodedStrings: [] } };
+        }
+        return { success: false, error: `Clyde Max V2 layers decoded to ${packed.payload.length} bytes of custom VM/bytecode, not readable Lua.`, partial: null, mode: packed.mode };
       }
 
       {

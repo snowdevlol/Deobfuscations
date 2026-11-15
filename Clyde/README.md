@@ -44,6 +44,10 @@ script.
 When a newer Max/VM variant can only be peeled to encrypted binary, Clyde now returns
 an explicit failure instead of writing that binary as if it were readable Lua.
 
+The Max packed-layer decoder is supported statically. If the decoded payload is a
+polymorphic register VM rather than Lua source, it is reported as custom VM/bytecode
+and is not emitted as a misleading large attachment.
+
 ## how it works
 
 basically it finds the Clyde stuff, decodes the constants/instructions, rebuilds the control flow and turns it back into readable Luau.
