@@ -3,7 +3,7 @@
 
 const { E, render, isIdent } = require('./luaemit.js');
 const { decode, buildCFG, relinearize, dropRedundantJumps } = require('./cfg.js');
-const { rewrite, stripDead, expandSuperops, decodeJumpTargets, ctxLoadsByShape } = require('./canon.js');
+const { rewrite, stripDead, expandSuperops, decodeJumpTargets, JUMP_ARG } = require('./canon.js');
 const { toWorking, simplify } = require('./collapse.js');
 const { structure } = require('./structure.js');
 const { resugar, nameCensus, isLocalName } = require('./resugar.js');
@@ -18,23 +18,17 @@ function remapOps(code, shufMap) {
   let w = 0, p = 0;
   while (p < code.length) {
     const sOp = code[p++];
-    // Clyde V2 can leave already-canonical base opcodes in child protos while
-    // the parent chunk uses the shuffled table. Prefer the shuffled mapping,
-    // but accept a valid canonical opcode when no mapping exists.
-    const base = shufMap === null
-      ? (sOp === 43 ? 46 : sOp)
-      : shufMap[sOp] === undefined && sOp === 43
-        ? 46
-        : shufMap[sOp] === undefined && sOp >= 0 && sOp <= 67
-          ? sOp
-          : shufMap[sOp];
+    // Only use an explicit mapping. An unknown shuffled value may happen to
+    // equal a canonical opcode, but treating it as one changes semantics.
+    const base = shufMap === null ? sOp : shufMap[sOp];
     if (base === undefined) throw new Error('lift2: proto op ' + sOp + ' not in map');
     if (base === 67) ctxPositions.push(w);
     const argc = ARGCNT[base] || 0;
+    if (p + argc > code.length) throw new Error('lift2: truncated opcode ' + sOp + ' at instruction ' + w);
     out.push(base);
     for (let k = 0; k < argc; k++) out.push(code[p + k]);
     p += argc;
-    w += 1 + argc;
+    w++;
   }
   return { remapped: out, ctxPositions };
 }
@@ -46,7 +40,7 @@ function makeNamer() {
 
 function resolveCtx(code, bits) {
   let seen = false;
-  for (let i = 0; i < code.length; i++) if (code[i] === 67) { seen = true; break; }
+  for (let i = 0; i < code.length; i += 1 + (ARGCNT[code[i]] || 0)) if (code[i] === 67) { seen = true; break; }
   if (!seen) return code;
   if (!bits) return null;
   let missing = false;
@@ -72,14 +66,37 @@ function bitsByOffset(code, bits) {
   return m;
 }
 
+// Validate the decoded stream before any optimizer is allowed to discard
+// instructions or rewrite jump offsets. This applies to Normal as well as Max.
+function validateInstructions(code) {
+  if (!Array.isArray(code) || !code.length) throw new Error('lift2: empty or invalid bytecode');
+  const boundaries = new Set();
+  const jumps = [];
+  for (let pos = 0; pos < code.length;) {
+    const at = pos, op = code[pos++];
+    if (!Number.isInteger(op) || op < 0 || op > 67) throw new Error('lift2: invalid opcode ' + op + ' at word ' + at);
+    boundaries.add(at);
+    const n = ARGCNT[op] || 0;
+    if (pos + n > code.length) throw new Error('lift2: truncated opcode ' + op + ' at word ' + at);
+    for (let i = 0; i < n; i++) {
+      const value = code[pos++];
+      if (!Number.isSafeInteger(value)) throw new Error('lift2: invalid operand at word ' + (pos - 1));
+      if (JUMP_ARG[op] === i) jumps.push({ target: value, at });
+    }
+  }
+  boundaries.add(code.length);
+  for (const jump of jumps) if (!boundaries.has(jump.target))
+    throw new Error('lift2: jump target ' + jump.target + ' at word ' + jump.at + ' is not an instruction boundary');
+}
+
 function canonChunk(code, jumpKey, bits, nK) {
   let c = code;
   if (jumpKey) c = decodeJumpTargets(c, jumpKey);
-  let r = resolveCtx(c, bitsByOffset(c, bits));
-  if (r === null) {
-    r = ctxLoadsByShape(c, nK);
-    if (r === null) throw new Error('lift2: CTX_LOAD could not be resolved');
-  }
+  validateInstructions(c);
+  const r = resolveCtx(c, bitsByOffset(c, bits));
+  // Index-range guessing is unsound: a previously unseen local can be nil,
+  // even when the same numeric index is also a valid constant-pool index.
+  if (r === null) throw new Error('lift2: CTX_LOAD could not be resolved');
   c = stripDead(r);
   c = expandSuperops(c);
   return c;
@@ -113,10 +130,8 @@ function liftBody(code, env) {
     },
     upName(i) {
       const n = env.upNames[i];
-      // Some Clyde V2 Normal samples describe an upvalue from a parent
-      // prototype that was omitted from the serialized binding list. Keep
-      // the reference stable instead of aborting the whole decompilation.
-      return n === undefined ? `upvalue_${i}` : n;
+      if (n === undefined) throw new Error('lift2: missing binding for upvalue ' + i);
+      return n;
     },
 
     globalRead(name) {
@@ -196,8 +211,16 @@ function liftProgram(inv) {
     const K = (P.K && P.K.length) ? P.K : scope.K;
     let code = P.C || [];
     let bits = inv.ctxBits;
-    if (inv.shufMap) {
-      const rm = remapOps(code, inv.shufMap);
+    if (inv.prepareProto) {
+      code = inv.prepareProto(code, pi);
+      bits = null;
+    } else if (inv.shufMap) {
+      // Canonical child instructions must not be mapped through the parent's
+      // shuffled handler table, even when both use the same numeric opcode.
+      const mapping = P.opEncoding === 'canonical'
+        ? Object.fromEntries(Array.from({ length: 68 }, (_, op) => [op, op]))
+        : inv.shufMap;
+      const rm = remapOps(code, mapping);
       code = rm.remapped;
       bits = ctxBitsFor(rm.ctxPositions);
     }
@@ -211,11 +234,13 @@ function liftProgram(inv) {
 
     const nParams = P.nParams || 0;
     const env = {
-      K, jumpKey: P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames,
+      K, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames,
       closure: (childPi, childCtx) =>
         liftClosure({ protos: P.P || [], K, ctx: childCtx }, childPi, depth + 1),
     };
-    const body = liftBody(code, env);
+    let body;
+    try { body = liftBody(code, env); }
+    catch (e) { if (e.prototype === undefined) e.prototype = pi; throw e; }
     const params = [];
     for (let s = 0; s < nParams; s++) params.push('p' + s);
 
@@ -230,7 +255,12 @@ function liftProgram(inv) {
     const body = liftBody(inv.code, env);
     return { out: render(body), bad: null, strings };
   } catch (e) {
-    return { out: '', bad: String((e && e.message) || e), strings };
+    return { out: '', bad: String((e && e.message) || e), strings,
+      diagnostic: { stage: e.stage || 'symbolic-execution', reason: String((e && e.message) || e),
+        ...(e.prototype !== undefined ? { prototype: e.prototype } : {}),
+        ...(e.pc !== undefined ? { pc: e.pc } : {}),
+        ...(e.opcode !== undefined ? { opcode: e.opcode } : {}),
+        ...(e.stackDepth !== undefined ? { stackDepth: e.stackDepth } : {}) } };
   }
 }
 

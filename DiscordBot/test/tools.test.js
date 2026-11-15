@@ -1109,3 +1109,27 @@ test('official Luau compiler accepts and rejects syntax when configured', { skip
 test('rejects unknown engines', () => {
   assert.throws(() => buildInvocation('unknown', input, output), /Unknown deobfuscation engine/);
 });
+
+test('Clyde bot output is syntax checked and invalid output is removed', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-clyde-test-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(inputPath, '-- protected input');
+  const options = {
+    paths: { clydeCli: path.join(tempRoot, 'cli.js') },
+    tmpDir: tempRoot,
+    runProcess: async () => {
+      fs.writeFileSync(outputPath, 'local value = 1\nreturn value\n');
+      return { stdout: '', stderr: '' };
+    },
+  };
+  const result = await runTool('clyde', inputPath, outputPath, options);
+  assert.equal(result.validator, process.env.LUAU_COMPILE_EXECUTABLE ? 'luau-compile' : 'stylua-parser');
+  options.runProcess = async () => {
+    fs.writeFileSync(outputPath, 'local = (\n');
+    return { stdout: '', stderr: '' };
+  };
+  await assert.rejects(runTool('clyde', inputPath, outputPath, options), (error) => error.code === 'CLYDE_FAILED' && /validation failed/.test(error.message));
+  assert.equal(fs.existsSync(outputPath), false);
+});

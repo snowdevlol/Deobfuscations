@@ -36,7 +36,7 @@ function strLit(s) {
     else if (c === '\n') out += '\\n';
     else if (c === '\r') out += '\\r';
     else if (c === '\t') out += '\\t';
-    else if (k < 32 || k === 127) out += '\\' + k;
+    else if (k < 32 || k === 127) out += '\\' + String(k).padStart(3, '0');
     else if (k > 255) out += '\\u{' + k.toString(16) + '}';
     else out += c;
   }

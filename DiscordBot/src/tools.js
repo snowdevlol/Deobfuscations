@@ -376,6 +376,17 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw new Error('المحرك لم ينشئ ملف ناتج صالحًا.');
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  if (toolKey === 'clyde') {
+    try {
+      const source = await fs.promises.readFile(outputPath, 'utf8');
+      const validation = await validateLuau(source, options);
+      return { ...result, size: stat.size, validator: validation.validator };
+    } catch (error) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      if (error.code === 'ETIMEDOUT') throw error;
+      throw Object.assign(new Error(`Clyde Luau validation failed: ${error.message}`), { code: 'CLYDE_FAILED', cause: error });
+    }
+  }
   if (toolKey === 'rbxlol') {
     const processed = await applyRbxlolPostprocess(outputPath, options);
     return { ...result, ...processed };
