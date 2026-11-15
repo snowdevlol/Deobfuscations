@@ -137,9 +137,37 @@ async function obtainInput(choice, maxBytes) {
 /**
  * Send a processing status message using Components V2.
  */
+async function safeReply(message, payload) {
+  // Try Components V2 first; fall back to plain text if it fails.
+  try {
+    return await message.reply(payload);
+  } catch {
+    const textPayload = { content: payload.content || '', allowedMentions: { parse: [] } };
+    return await message.reply(textPayload);
+  }
+}
+
+async function safeEdit(target, payload) {
+  try {
+    return await target.edit(payload);
+  } catch {
+    const textPayload = { content: payload.content || '', allowedMentions: { parse: [] } };
+    return await target.edit(textPayload);
+  }
+}
+
+async function safeReplyTarget(target, payload) {
+  try {
+    return await target.reply(payload);
+  } catch {
+    const textPayload = { content: payload.content || '', allowedMentions: { parse: [] } };
+    return await target.reply(textPayload);
+  }
+}
+
 async function sendProcessing(message, engine, filename, lang) {
   const containers = buildProcessingContainer(engine, filename, lang, t);
-  return await message.reply({
+  return await safeReply(message, {
     components: containers.map((c) => c.toJSON()),
     allowedMentions: { parse: [] },
   });
@@ -158,9 +186,9 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
     payload.files = [new AttachmentBuilder(attachment.path, { name: attachment.name })];
   }
   if (channelOrMessage.edit) {
-    return await channelOrMessage.edit(payload);
+    return await safeEdit(channelOrMessage, payload);
   }
-  return await channelOrMessage.send(payload);
+  return await safeReplyTarget(channelOrMessage, payload);
 }
 
 /**
@@ -173,9 +201,9 @@ async function sendError(target, messageText, lang) {
     allowedMentions: { parse: [] },
   };
   if (target.edit) {
-    return await target.edit(payload).catch(() => {});
+    return await safeEdit(target, payload);
   }
-  return await target.reply(payload).catch(() => {});
+  return await safeReplyTarget(target, payload);
 }
 
 async function handleMessage(message) {
@@ -191,7 +219,7 @@ async function handleMessage(message) {
     const code = (legMatch[1] || '').toLowerCase();
     if (!code || !isSupportedLanguage(code)) {
       const containers = buildLanguageInvalidContainer(lang, t);
-      await message.reply({
+      await safeReply(message, {
         components: containers.map((c) => c.toJSON()),
         allowedMentions: { parse: [] },
       });
@@ -200,7 +228,7 @@ async function handleMessage(message) {
     setUserLanguage(message.author.id, code);
     const newLang = getUserLanguage(message.author.id);
     const containers = buildLanguageConfirmationContainer(newLang, t, code);
-    await message.reply({
+    await safeReply(message, {
       components: containers.map((c) => c.toJSON()),
       allowedMentions: { parse: [] },
     });
@@ -214,7 +242,7 @@ async function handleMessage(message) {
   // ---- Help ----
   if (parsed.kind === 'help') {
     const containers = buildHelpContainer(lang, t);
-    await message.reply({
+    await safeReply(message, {
       components: containers.map((c) => c.toJSON()),
       allowedMentions: { parse: [] },
     });
