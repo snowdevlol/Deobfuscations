@@ -23,6 +23,10 @@ The quality regression tests cover confident Roblox identifier casing, preservat
 uncertain names, and semantics-preserving unary-expression formatting. They do not claim
 that the unsupported alphabet layout is decoded.
 
+Environment aliases created through `getgenv()` are tracked as well, so a property written
+through an obfuscated environment alias is emitted through that same alias instead of
+being misreported as an unrelated global.
+
 The parser also accepts the Luau constructs needed by recovered Roblox scripts, including
 typed numeric and generic `for` variables, generic functions, exported type declarations,
 type casts (`::`), compound assignments, `continue`, and interpolated strings. Type-only

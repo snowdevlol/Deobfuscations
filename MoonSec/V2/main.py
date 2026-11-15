@@ -6425,12 +6425,15 @@ class Rn:
         self.sy = []
         self.ref = {}
         self.glob = set()
+        self.grefs = {}
+        self.env_aliases = {}
         self.hint = []
         self.map = {}
         self.cnt = {'v': 0, 'f': 0, 'p': 0}
         self.bcnt = {}
         self.used = set()
         self.stp = 0
+        self.discover_environment_aliases(ast)
         self.run(ast)
         self.name()
 # thanks to arena.ai for making this file , join discord https://discord.gg/sntxuZtdV4
@@ -6451,6 +6454,43 @@ class Rn:
                 self.ref[id(n)] = rec
                 return
         self.glob.add(key)
+        self.grefs.setdefault(key, []).append(n)
+
+    def discover_environment_aliases(self, ast):
+        """Record properties written through a getgenv() alias.
+
+        Obfuscated Luau frequently writes ``alias.SomeConfig = value`` after
+        assigning ``alias = getgenv()`` and later reads ``SomeConfig`` as a
+        global.  Those references are the same environment slot; keeping that
+        relationship avoids emitting a misleading local/global split.
+        """
+        aliases = set()
+        factories = set()
+        for x in walk(ast):
+            if x.k not in ('loc', 'set'):
+                continue
+            for n, q in zip(x.a[0], x.a[1]):
+                q = ung(q)
+                if n.k != 'id':
+                    continue
+                if q.k == 'id' and q.a[0] == 'getgenv':
+                    factories.add(n.a[0])
+                elif q.k == 'call' and not q.a[1]:
+                    f = ung(q.a[0])
+                    if f.k == 'id' and f.a[0] == 'getgenv':
+                        aliases.add(n.a[0])
+                    elif f.k == 'id' and f.a[0] in factories:
+                        aliases.add(n.a[0])
+        for x in walk(ast):
+            if x.k != 'set':
+                continue
+            for lhs in x.a[0]:
+                lhs = ung(lhs)
+                if lhs.k != 'dot' or ung(lhs.a[0]).k != 'id':
+                    continue
+                alias = ung(lhs.a[0]).a[0]
+                if alias in aliases and lhs.a[1].k == 'id':
+                    self.env_aliases[lhs.a[1].a[0]] = alias
 # thanks to arena.ai for making this file , join discord https://discord.gg/sntxuZtdV4
     def run(self, ast):
         stk = [('bs', ast, False)]
@@ -6747,6 +6787,19 @@ class Rn:
             self.used.add(name)
             for n in rec['refs']:
                 self.map[id(n)] = name
+        for key, refs in self.grefs.items():
+            alias = self.env_aliases.get(key)
+            if alias is None:
+                continue
+            env_name = None
+            for rec in self.sy:
+                if rec['src'] == alias and rec['refs']:
+                    env_name = self.map.get(id(rec['refs'][0]))
+                    break
+            if env_name is None:
+                continue
+            for n in refs:
+                self.map[id(n)] = env_name + '.' + key
 
 
 class Em:

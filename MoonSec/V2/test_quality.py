@@ -29,6 +29,17 @@ class ReconstructionQualityTests(unittest.TestCase):
         rendered = main.Em(nms=names.map).bs(ast)
         self.assertIn("local sourceValue = sourceObject", rendered)
 
+    def test_getgenv_alias_keeps_global_property_reference(self):
+        ast = self.parse(
+            "local environment = getgenv()\n"
+            "environment.Settings = {}\n"
+            "return Settings.Enabled"
+        )
+        names = main.Rn(ast)
+        rendered = main.Em(nms=names.map).bs(ast)
+        self.assertIn("environment.Settings = {}", rendered)
+        self.assertIn("return environment.Settings.Enabled", rendered)
+
     def test_unary_atomic_expression_drops_only_safe_parentheses(self):
         ast = self.parse("return not value")
         rendered = main.Em(nms={}).bs(ast)
