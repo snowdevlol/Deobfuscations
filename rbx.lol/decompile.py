@@ -555,12 +555,20 @@ def _find_nested_error(main):
 
 
 def decompile_source(src, log=lambda *a: None):
+    import time as _time
+    _t0 = _time.time()
     vm = RBXVM(src, log)
+    log('timing: load+locate VM %.1fs' % (_time.time() - _t0))
     log('VM located: %d variants, entry variant %s, roles %s' % (len(vm.variant_ids), vm.entry_variant, {k: v for k, v in vm.roles.items() if k != 'loader'}))
+    _t1 = _time.time()
     res = analyze(vm, log)
+    log('timing: symbolic analyze %.1fs' % (_time.time() - _t1))
+    _t2 = _time.time()
     main = decompile_function(res, 0, [])
+    log('timing: decompile+structure %.1fs' % (_time.time() - _t2))
     if main.error:
         raise ValueError('prototype 0: %s' % main.error)
+    _t4 = _time.time()
     finalize(main)
     for var, name, confidence, reasons in getattr(main, 'name_report', []):
         log('name %s -> %s (confidence=%d; %s)' % (repr(var), name, confidence, ', '.join(reasons)))
@@ -573,6 +581,10 @@ def decompile_source(src, log=lambda *a: None):
     nil_var_call = _find_nil_var_callee(main)
     if nil_var_call is not None:
         raise ValueError('decompiled output calls a local that is provably nil: %r' % (nil_var_call,))
+    _t3 = _time.time()
+    log('timing: finalize+checks %.1fs' % (_t3 - _t4))
     out = Printer().block(main.body, Ctx(main, 0))
+    log('timing: print %.1fs, total %.1fs' % (_time.time() - _t3, _time.time() - _t0))
     # no error comments in output — header only
     return out, main
+
