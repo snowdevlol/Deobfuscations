@@ -18,5 +18,8 @@
   "engines": {
     "node": ">=16"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "luaparse": "0.3.1"
+  }
 }

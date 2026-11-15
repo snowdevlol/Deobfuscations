@@ -1,6 +1,7 @@
 const { det, xtrBc, decAllStr, invProt, unflatCff, deobfGd } = require('./Utils/io');
 const { anVm, guessOp, refOpMap } = require('./Utils/vm');
 const { liftProg, disasmPr, reconProg, sumCfg } = require('./Utils/out');
+const { chooseSafeOutput } = require('./quality');
 
 const ANSI = {
   reset: '\x1b[0m',
@@ -197,7 +198,19 @@ function deobf(source, options = {}) {
     throw e;
   }
 
-  const out = withHdr(reconstructed);
+  const quality = chooseSafeOutput(reconstructed, rewrittenSource, {
+    cfg,
+    usedMap: Object.fromEntries(
+      [...used].map((op) => [op, (vm.opcodeMap[op] && vm.opcodeMap[op].name) || 'UNKNOWN'])
+    ),
+    allowUnsafeReconstructed: options.allowUnsafeReconstructed === true,
+  });
+  if (quality.mode !== 'reconstructed') {
+    log('quality', 'warn', `${quality.mode} (${quality.assessment.reasons.join(', ') || 'unknown'})`);
+  } else {
+    log('quality', true, `${quality.assessment.outputLines} lines`);
+  }
+  const out = withHdr(quality.source);
   return {
     detection,
     protections,
@@ -241,6 +254,10 @@ function deobf(source, options = {}) {
     lifted,
     reconstructed: out,
     lua: out,
+    quality: {
+      mode: quality.mode,
+      ...quality.assessment,
+    },
     disasm,
     rewrittenSource,
   };
