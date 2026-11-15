@@ -796,6 +796,7 @@ function deobfuscateClydeStatic(content) {
   const noComments = (s) => readableNames(s.split('\n').filter(l => !l.trim().startsWith('--')).join('\n').trim());
   const isPlausibleLua = (s) => {
     if (typeof s !== 'string' || !s.trim() || /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(s)) return false;
+    if (/\[object Object\]|__clyde_unknown|\bupvalue_\d+\b|\{\}\s*\[|\bnil\s*\(/.test(s)) return false;
     return /\b(?:local|function|return|if|then|for|while|repeat|do|end)\b/.test(s);
   };
   const peeledResult = (source, note, inputSize) => {
@@ -813,6 +814,9 @@ function deobfuscateClydeStatic(content) {
         const lifted = liftUnshuffled(inv.K, inv.code, inv.opMap, inv.protos);
         if (!lifted.bad) {
           const out = noComments(lifted.out);
+          if (!isPlausibleLua(out)) {
+            return { success: false, error: 'Clyde normal lifter produced incomplete pseudo-Lua; refusing invalid output.', partial: out, mode: 'stack-vm-invalid' };
+          }
           return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-vm-static', inputSize: content.length, outputSize: out.length, decodedStrings: inv.K.filter(v => typeof v === 'string').slice(0, 20) } };
         }
 
@@ -823,6 +827,9 @@ function deobfuscateClydeStatic(content) {
         const lifted = liftMaxProtos(invMax);
         if (!lifted.bad && !lifted.out.includes('[object Object]')) {
           const out = noComments(lifted.out);
+          if (!isPlausibleLua(out)) {
+            return { success: false, error: 'Clyde lifter produced incomplete pseudo-Lua; refusing invalid output.', partial: out, mode: 'stack-max-static-invalid' };
+          }
           return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
         }
         return { success: false, error: `Clyde stack-max lifted but ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode };
