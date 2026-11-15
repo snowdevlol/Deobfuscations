@@ -306,6 +306,26 @@ class Compiler:
                     if x.__class__ is tuple: setindex(pre[i][0], pre[i][1], v)
                     else: x(fr, v)
             return assn
+        if t == 'compoundassign':
+            target, op, rhs_expr = st[1], st[2], st[3]
+            rhs = s.expr(rhs_expr)
+            if target[0] == 'name':
+                read = s.expr(target); write = s.setter(target)
+                def compound_name(fr):
+                    old = read(fr)
+                    right = rhs(fr)
+                    write(fr, _binary_value(op, old, right))
+                return compound_name
+            if target[0] == 'index':
+                obj = s.expr(target[1]); key = s.expr(target[2])
+                def compound_index(fr):
+                    table = obj(fr)
+                    index_key = key(fr)
+                    old = index(table, index_key)
+                    right = rhs(fr)
+                    setindex(table, index_key, _binary_value(op, old, right))
+                return compound_index
+            raise LuaError('invalid compound-assignment target')
         if t == 'callstmt':
             e = s.multiexpr(st[1])
             def cs(fr): e(fr)
@@ -537,39 +557,8 @@ class Compiler:
                     x = a(fr)
                     return x if truthy(x) else b(fr)
                 return or_
-            if op == '+':
-                def add(fr):
-                    x = a(fr); y = b(fr)
-                    try: r = x + y
-                    except TypeError: return arith_slow(op, x, y)
-                    if r.__class__ is int and (r > 9007199254740992 or r < -9007199254740992): return float(r)
-                    return r
-                return add
-            if op == '-':
-                def sub(fr):
-                    x = a(fr); y = b(fr)
-                    try: r = x - y
-                    except TypeError: return arith_slow(op, x, y)
-                    if r.__class__ is int and (r > 9007199254740992 or r < -9007199254740992): return float(r)
-                    return r
-                return sub
-            if op == '*':
-                def mul(fr):
-                    x = a(fr); y = b(fr)
-                    try: r = x * y
-                    except TypeError: return arith_slow(op, x, y)
-                    if r.__class__ is int and (r > 9007199254740992 or r < -9007199254740992): return float(r)
-                    return r
-                return mul
-            if op in ('/', '%', '//', '^'):
-                def ar(fr): return arith_slow(op, a(fr), b(fr))
-                return ar
-            if op == '..':
-                def cat(fr):
-                    x = a(fr); y = b(fr)
-                    if x.__class__ is Sym or y.__class__ is Sym: return Sym('bin', '..', x, y)
-                    return tostr(x) + tostr(y)
-                return cat
+            if op in ('+', '-', '*', '/', '%', '//', '^', '..'):
+                return lambda fr: _binary_value(op, a(fr), b(fr))
             if op == '==': return lambda fr: lua_eq(a(fr), b(fr))
             if op == '~=':
                 def ne(fr):
@@ -631,6 +620,27 @@ def arith_slow(op, x, y):
     if op == '^':
         try: return arith_fix(x ** y) if not isinstance(x ** y, complex) else math.nan
         except (OverflowError, ZeroDivisionError): return math.inf
+    raise LuaError('bad op')
+
+
+def _binary_value(op, x, y):
+    """Apply the same arithmetic rules to ordinary and compound expressions."""
+    if op in ('+', '-', '*'):
+        try:
+            if op == '+': value = x + y
+            elif op == '-': value = x - y
+            else: value = x * y
+        except TypeError:
+            return arith_slow(op, x, y)
+        if value.__class__ is int and (value > 9007199254740992 or value < -9007199254740992):
+            return float(value)
+        return value
+    if op in ('/', '%', '//', '^'):
+        return arith_slow(op, x, y)
+    if op == '..':
+        if x.__class__ is Sym or y.__class__ is Sym:
+            return Sym('bin', '..', x, y)
+        return tostr(x) + tostr(y)
     raise LuaError('bad op')
 
 # ------------------------------------------------------------------ standard library

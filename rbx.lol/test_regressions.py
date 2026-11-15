@@ -90,6 +90,36 @@ class PackedBytecodeDetectionTests(unittest.TestCase):
         self.assertEqual(roles['banks'], ['B0', 'B1', 'B2', 'B3'])
 
 
+class LuauCompoundAssignmentTests(unittest.TestCase):
+    def test_indexed_compound_assignment_evaluates_target_and_rhs_once_in_order(self):
+        source = '''
+            local order = ""
+            local target = {value = 4}
+            local function getTable() order ..= "T"; return target end
+            local function getKey() order ..= "K"; return "value" end
+            local function getDelta() order ..= "R"; return 5 end
+            getTable()[getKey()] += getDelta()
+            return target.value, order
+        '''
+        result = call(Interp().run(source), [])
+        self.assertEqual(result, [9, 'TKR'])
+
+    def test_luau_compound_operator_family(self):
+        source = '''
+            local value = 2
+            value += 3
+            value -= 1
+            value *= 2
+            value /= 4
+            value //= 2
+            value %= 1
+            value ^= 3
+            value ..= "Luau"
+            return value
+        '''
+        self.assertEqual(call(Interp().run(source), []), ['0Luau'])
+
+
 class ClosureRecoveryTests(unittest.TestCase):
     def analyze_closure(self, source):
         interp = Interp()

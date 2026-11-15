@@ -1,4 +1,8 @@
-"""Minimal Lua 5.1 / Luau parser producing tuple-based AST."""
+"""Minimal Lua parser with selected Luau syntax, producing a tuple-based AST.
+
+This is intentionally a small wrapper/interpreter grammar, not a complete
+Luau front end; each added Luau construct must have parser and runtime tests.
+"""
 import re
 
 class LuaSyntaxError(Exception): pass
@@ -12,7 +16,7 @@ TOKEN_RE = re.compile(r'''
 |(?P<num>0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)
 |(?P<lstr>\[(?P<seq>=*)\[.*?\](?P=seq)\])
 |(?P<str>"(?:[^"\\\n]|\\.|\\\n)*"|'(?:[^'\\\n]|\\.|\\\n)*')
-|(?P<op>\.\.\.|\.\.|==|~=|<=|>=|//|[-+*/%^\#<>=(){}\[\];:,.])
+|(?P<op>\.\.\.|\.\.=|\.\.|//=|\+=|-=|\*=|/=|%=|\^=|==|~=|<=|>=|//|[-+*/%^\#<>=(){}\[\];:,.])
 ''', re.X | re.S)
 
 _ESC = {'n':'\n','t':'\t','r':'\r','a':'\a','b':'\b','f':'\f','v':'\v','\\':'\\','"':'"',"'":"'",'\n':'\n'}
@@ -146,6 +150,10 @@ class Parser:
             if v=='break': s.nxt(); return ('break',)
             if v=='continue': s.nxt(); return ('continue',)
         e=s.suffixed()
+        if s.peek()[0]=='op' and s.peek()[1] in ('+=','-=','*=','/=','//=','%=','^=','..='):
+            op=s.nxt()[1][:-1]
+            if e[0] not in ('name','index'): raise LuaSyntaxError('invalid compound-assignment target')
+            return ('compoundassign',e,op,s.expr())
         if s.check('op','=') or s.check('op',','):
             targets=[e]
             while s.accept('op',','): targets.append(s.suffixed())
