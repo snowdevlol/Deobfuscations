@@ -1,6 +1,7 @@
 'use strict';
 
 const TOOLS = Object.freeze({
+  '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (Clyde, MoonSec V2/V3, LuaObfuscator, WeAreDevs)' },
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'تنسيق فقط مع الحفاظ على الأسماء والمنطق' },
   '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'إعادة بناء محلية تجريبية ثم تنسيق والتحقق النحوي' },
@@ -42,7 +43,7 @@ const LABELS = {
 function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
-  const match = /^(\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.wrd|\.rbx|\.lob)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.deobf|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.wrd|\.rbx|\.lob)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
