@@ -35,6 +35,16 @@ function detectClyde(content) {
   else if (/local function _run\(K,code/.test(content) && /handlers\[0\]=function/.test(content)) mode = 'stack-debug';
   else if (/^return\(function\(\.\.\.\)/s.test(content) || /ClydeProtection Just like VMProtect/.test(content)) mode = 'reg-vm';
   else if (hasBanner) mode = 'stack-vm';
+  // Maximum V2 uses the same Clyde banner as Normal, but its outer payload
+  // has four encoded chunks and a custom alphabet.  Use the static decoder
+  // as a structural signal so the bot does not mislabel it as Normal or as
+  // an unsupported Clyde file.  Do not decode/execute user code here.
+  if (mode === 'stack-vm') {
+    try {
+      const packed = decodeClydeMaxPacked(content);
+      if (packed && packed.ok) mode = 'stack-max-v2';
+    } catch (_) { /* detection must remain conservative */ }
+  }
   return { isClyde: s >= 6, score: s, mode };
 }
 
@@ -805,7 +815,7 @@ function deobfuscateClydeStatic(content) {
     return { success: true, output, stats: { type: 'Clyde', mode: 'stack-max-peeled', inputSize, outputSize: output.length, decodedStrings: [], note } };
   };
 
-  if (det.mode === 'stack-vm') {
+  if (det.mode === 'stack-vm' || det.mode === 'stack-max-v2') {
     try {
       const siteNormal = invertStackSiteNormal(content);
       const inv = siteNormal.ok ? siteNormal : invertStackVM(content);
