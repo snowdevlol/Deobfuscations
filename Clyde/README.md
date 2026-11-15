@@ -52,6 +52,20 @@ Normal. Unsupported VM variants or opcode/control-flow cases fail with a stage
 and reason instead of returning a protected inner VM as a successful result.
 The implementation is not a complete decompiler for every Clyde build.
 
+The symbolic lifter covers protected calls when their open result list is
+forwarded safely, fixed-result calls and varargs, and straight-line upvalue
+closing. It also lowers sealed numeric (`FORPREP`/`FORLOOP`) and generic
+(`TFOR`) loops when their stack discipline and control flow can be established.
+Nested or branching loops, path-dependent captured upvalue closing, and other
+open-result consumption patterns may still be rejected. These restrictions are
+intentional: syntax-valid output alone does not demonstrate correct behavior.
+
+The test suite also re-encodes small trusted programs into a decoded masked
+Maximum core to exercise handler mapping and bytecode decoding, without running
+the protected input. With Luau configured it compares generated loop behavior
+against small reference implementations, including nil values, callable tables,
+metamethod side effects, positive/negative steps, and NaN.
+
 Success output is parsed with `luaparse` using a conservative Lua 5.3 subset of
 Luau and checked for known incomplete constructs. This is not a full Luau
 validator and does not prove semantic equivalence; valid Luau-only syntax may be
@@ -66,6 +80,27 @@ runtime (the protected fixtures themselves are not run):
 ```bash
 LUAU_COMPILE_EXECUTABLE=/path/to/luau-compile LUAU_EXECUTABLE=/path/to/luau npm test
 ```
+
+## Coverage and safety notes
+
+The AST cleanup and naming pass operates only on Clyde's own structured output;
+it is not a general Lua/Luau source parser. Naming is restricted to generated
+locals with evidence (for example `game:GetService` or a loop counter) and
+avoids known bindings and identifier collisions. It does not reconstruct type
+annotations, generics, interpolation, or arbitrary Luau source syntax.
+
+Nested Max prototypes are parsed at their own table depth; for the supported
+shared-dispatch form the children use the parent's shuffled opcode table. A
+missing handler is reported instead of returning legacy pseudo-Lua. The
+`stack-v2-protecth.lua` regression currently **fails closed**: its child uses
+an unmapped arithmetic handler with an explicit metamethod dispatcher. A native
+arithmetic operator is not an equivalent substitute in every case (for example,
+protected metatables). Preserving and testing that dispatcher remains necessary
+before this input can be emitted successfully. Its `CONCAT_MULTI` and `IDIV`
+handlers are also not mapped. The older masked-VM arithmetic mapper uses a
+native-operator approximation for some metamethod handlers; its correctness for
+protected/custom metatables has not been established and requires separate work.
+Successful syntax validation does not prove behavioral equivalence.
 
 ## Decompile decoded V2 instructions
 

@@ -11,9 +11,9 @@ const result = deobfuscateClyde(source);
 
 assert.strictEqual(detectClyde(source).mode, 'stack-vm');
 assert.strictEqual(result.success, true, result.error || 'Clyde V2 fixture did not deobfuscate');
-assert.match(result.output, /return left \+ right/);
+assert.match(result.output, /return p0 \+ p1/);
 assert.match(result.output, /while index <= limit do/);
-assert.match(result.output, /print\(helper\(currentIndex, 1\)\)/);
+assert.match(result.output, /print\(v\d+\(v\d+, 1\)\)/);
 assert.ok(!result.output.includes('__UNHANDLED_'));
 assert.ok(!result.output.includes('__JMP__'));
 
@@ -110,7 +110,7 @@ assert.strictEqual(detectClyde(attachedNormal).mode, 'stack-vm');
 assert.strictEqual(normalLift.success, true, normalLift.error);
 assert.match(normalLift.output, /table\.insert\(/);
 assert.match(normalLift.output, /return table\.concat\(/);
-assert.match(normalLift.output, /print\(helper\("world", 3\)\)/);
+assert.match(normalLift.output, /print\(\w+\("world", 3\)\)/);
 assert.doesNotMatch(normalLift.output, /__clyde_unknown|__UNHANDLED_|\[object Object\]|\bnil\s*\(/);
 const attachedMaximum = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-attached-maximum.lua'), 'utf8');
 const maxLift = deobfuscateClyde(attachedMaximum);
@@ -150,6 +150,30 @@ for (const [i, name] of [layout.table, layout.register, layout.mask].entries()) 
 const renamedCoreResult = liftMaskedCore(renamedCore);
 assert.strictEqual(renamedCoreResult.ok, true, renamedCoreResult.reason);
 assert.strictEqual(renamedCoreResult.output, maxLift.output);
+
+// Exercise polymorphism beyond the dispatch-table identifiers: rename all
+// generated-style locals while leaving literal bytes and comments unchanged.
+function renameGeneratedLocals(source) {
+  const ids = new Map();
+  const renamed = source.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--\[\[[\s\S]*?\]\]|--[^\n]*|[A-Za-z_][A-Za-z0-9_]*)/g, token => {
+    if (!/^_[0OIl1][A-Za-z0-9_]*$/.test(token)) return token;
+    if (!ids.has(token)) ids.set(token, '_variantRenamed' + ids.size);
+    return ids.get(token);
+  });
+  return { source: renamed, count: ids.size };
+}
+const polymorphicCore = renameGeneratedLocals(core);
+assert.ok(polymorphicCore.count > 100);
+const polymorphicResult = liftMaskedCore(polymorphicCore.source);
+assert.strictEqual(polymorphicResult.ok, true, polymorphicResult.reason);
+assert.strictEqual(polymorphicResult.output, maxLift.output);
+for (const [sample, expected] of [[attachedNormal, normalLift], [attachedMaximum, maxLift], [binarySource, binaryResult]]) {
+  const variant = renameGeneratedLocals(sample);
+  assert.ok(variant.count > 20);
+  const lifted = deobfuscateClyde(variant.source);
+  assert.strictEqual(lifted.success, true, lifted.error);
+  assert.strictEqual(lifted.output, expected.output);
+}
 
 // If an arithmetic handler's referenced operation changes, do not assume the
 // old meaning just because its metamethod name still says __concat.
@@ -201,3 +225,30 @@ if (process.env.LUAU_COMPILE_EXECUTABLE || process.env.LUAU_EXECUTABLE) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// Parent fields must not be captured from a child whose fields occur first.
+const { parseMaxProtos, invertStackMax, liftMaxProtos } = require('../clyde_static_deob.js');
+const parsed = parseMaxProtos('{P={{P={},U={{1,4}},nParams=2}},U={{1,9}},nParams=3}', {kBase:0,kStep:0,codeKey:0});
+assert.strictEqual(parsed.ok, true, parsed.reason);
+assert.strictEqual(parsed.protos[0].nParams, 3);
+assert.deepStrictEqual(parsed.protos[0].U, [[1,9]]);
+assert.strictEqual(parsed.protos[0].P[0].nParams, 2);
+assert.deepStrictEqual(parsed.protos[0].P[0].U, [[1,4]]);
+assert.strictEqual(parseMaxProtos('{U={},U={}}', {}).ok, false);
+// This sample contains manual metamethod dispatch, not equivalent to native
+// arithmetic for all inputs. Refuse it until that dispatcher can be preserved.
+const protecth = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-protecth.lua'), 'utf8');
+const protectInv = invertStackMax(protecth);
+assert.strictEqual(protectInv.ok, true, protectInv.reason);
+assert.strictEqual(protectInv.protos.length, 23);
+assert.strictEqual(protectInv.protos[7].nParams, 2);
+assert.deepStrictEqual(protectInv.protos[7].U.length, 3);
+assert.strictEqual(protectInv.protos[7].opEncoding, undefined);
+const protectLift = liftMaxProtos(protectInv);
+assert.match(protectLift.bad, /proto op 43 not in map/);
+const protectResult = deobfuscateClyde(protecth);
+assert.strictEqual(protectResult.success, false);
+assert.strictEqual(protectResult.stage, 'opcode-mapping');
+assert.match(protectResult.reason, /proto op 43 not in map/);
+assert.ok(!protectResult.output);
+console.log('Nested prototype fields and unsupported arithmetic diagnostics: OK');

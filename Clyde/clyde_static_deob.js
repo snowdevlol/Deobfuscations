@@ -794,33 +794,7 @@ function wontParse(src) {
 function deobfuscateClydeUnchecked(content) {
   const det = detectClyde(content);
   if (!det.isClyde) return { success: false, error: 'Not Clyde.' };
-  const readableNames = (source) => {
-    let out = source;
-    const rename = (oldName, newName) => {
-      if (!new RegExp(`\\b${oldName}\\b`).test(out) || new RegExp(`\\b${newName}\\b`).test(out)) return;
-      out = out.replace(new RegExp(`\\b${oldName}\\b`, 'g'), newName);
-    };
-    const candidates = new Set([...out.matchAll(/\b(?:v|p|t)\d+\b/g)].map(m => m[0]));
-    for (const name of candidates) {
-      if (new RegExp(`table\\.(?:insert|concat)\\(\\s*${name}\\b`).test(out)) rename(name, 'items');
-      else if (new RegExp(`\\bwhile\\s+${name}\\s*[<>=]`).test(out)) rename(name, 'index');
-      else if (new RegExp(`\\b${name}\\s*[<>=]\\s*(?:v|p)\\d+\\b`).test(out)) rename(name, 'limit');
-      else if (new RegExp(`\\b${name}\\s*=\\s*\\{[\\s\\S]*?\\b${name}\\.(?:Enabled|Count)`).test(out)) rename(name, 'configTable');
-      else if (new RegExp(`\\b${name}\\s*=\\s*function\\b`).test(out)) rename(name, 'helper');
-    }
-    for (const name of candidates) {
-      if (new RegExp(`\\b${name}\\.(?:Enabled|Count)\\b`).test(out)) rename(name, 'config');
-      else if (new RegExp(`\\b${name}\\s*=\\s*index\\b`).test(out)) rename(name, 'currentIndex');
-    }
-    for (const name of candidates) {
-      if (new RegExp(`(?:\\.\\.|\\+).*\\b${name}\\b|\\b${name}\\b.*(?:\\.\\.|\\+)`).test(out)) {
-        if (name === 'p0') rename(name, 'left');
-        else if (name === 'p1') rename(name, 'right');
-      }
-    }
-    return out;
-  };
-  const noComments = (s) => readableNames(s.split('\n').filter(l => !l.trim().startsWith('--')).join('\n').trim());
+  const noComments = s => s.trim();
   const isPlausibleLua = (s) => {
     if (typeof s !== 'string' || !s.trim() || /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(s)) return false;
     if (/\[object Object\]|__clyde_unknown|\bupvalue_\d+\b|\{\}\s*\[|\bnil\s*\(/.test(s)) return false;
@@ -880,7 +854,7 @@ function deobfuscateClydeUnchecked(content) {
           }
           return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
         }
-        return { success: false, error: `Clyde stack-max lifted but ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode };
+        return { success: false, ...(lifted.diagnostic || { stage: 'symbolic-execution', reason: lifted.bad }), error: `Clyde stack-max lift failed: ${lifted.bad}.`, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode };
       }
 
       const siteMax = decodeMaximumStub(content);
@@ -3343,7 +3317,7 @@ function invertStackMax(content) {
   const mapped = mapBodies(handlers, content);
   if (mapped.err) return { ok: false, reason: 'max: ' + mapped.err };
   const shufMap = mapped.shufMap;
-  const unmapped = mapped.unmapped;
+  const unmapped = mapped.unmapped.filter(key => shufMap[key] === undefined);
 
   let entryName = null, kVar = null, codeVar = null, protosVar = null;
   {
@@ -3481,7 +3455,8 @@ function invertStackMax(content) {
       }
     }
   }
-  markCanonicalProtoEncoding(protos, shufMap);
+  // This runner sends child C through the same shuffled handler table.
+
   return { ok: true, K, code: remapped, shufMap, jumpKey, ctxBits, ctxInit, ctxPrime, ctxConst, protos, kBase, kStep, codeKey, unmapped };
 }
 
@@ -3489,11 +3464,12 @@ function liftMaxProtos(inv) {
   const r = lift2.liftProgram(inv);
   if (!r.bad && !r.out.includes('[object Object]')) return r;
   if (!r.bad) r.bad = 'lift2: invalid AST object rendering';
-  if (process.env.CLYDE_NO_LEGACY) return r;
-  const legacy = liftMaxProtosOld(inv);
-  if (!legacy.bad && (!legacy.out || !legacy.out.includes('[object Object]'))) return legacy;
-  if (!legacy.bad && legacy.out.includes('[object Object]')) legacy.bad = 'legacy: invalid AST object rendering';
-  return { out: legacy.out, bad: r.bad + ' | legacy: ' + legacy.bad, strings: legacy.strings };
+  if (/proto op \d+ not in map/.test(r.bad)) {
+    r.diagnostic = { ...(r.diagnostic || {}), stage: 'opcode-mapping', reason: r.bad };
+  }
+  // The legacy fallback emits placeholders and goto-based pseudo-Lua, and
+  // can lose upvalue bindings. Do not treat it as a successful decompilation.
+  return r;
 }
 
 // Some Clyde V2 builds shuffle only the entry chunk. Nested prototypes can
@@ -3637,18 +3613,13 @@ function parseMaxProtos(text, recipe, depth) {
     const s = t.trim();
     if (!s.startsWith('{')) return { ok: false, reason: 'max: bad proto item' };
     const body = s.slice(1, -1);
-    const field = (name) => {
-      const m = body.match(new RegExp(`${name}\\s*=\\s*`));
-      if (!m) return null;
-      let st = m.index + m[0].length;
-      while (st < body.length && /\s/.test(body[st])) st++;
-      if (body[st] === '{') {
-        const b = braceSpan(body, st);
-        return b ? b.text : null;
-      }
-      const em = body.slice(st).match(/^([^,}]+)/);
-      return em ? em[1].trim() : null;
-    };
+    const fields = new Map();
+    for (const item of splitTopLevel(body)) {
+      const match = item.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/);
+      if (!match || fields.has(match[1])) return { ok: false, reason: 'max: malformed or duplicate proto field' };
+      fields.set(match[1], match[2].trim());
+    }
+    const field = name => fields.get(name) ?? null;
     const kf = field('K'), cf = field('C'), pf = field('P'), uf = field('U'), nf = field('nParams');
     let K = null, C = null;
     if (kf) {
@@ -4405,4 +4376,4 @@ function deobfuscateClyde(content) {
   return r;
 }
 
-module.exports = { liftMaskedCore, detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
+module.exports = { parseMaxProtos, findVleSeeds, liftMaskedCore, detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
