@@ -151,6 +151,30 @@ const renamedCoreResult = liftMaskedCore(renamedCore);
 assert.strictEqual(renamedCoreResult.ok, true, renamedCoreResult.reason);
 assert.strictEqual(renamedCoreResult.output, maxLift.output);
 
+// Exercise polymorphism beyond the dispatch-table identifiers: rename all
+// generated-style locals while leaving literal bytes and comments unchanged.
+function renameGeneratedLocals(source) {
+  const ids = new Map();
+  const renamed = source.replace(/("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|--\[\[[\s\S]*?\]\]|--[^\n]*|[A-Za-z_][A-Za-z0-9_]*)/g, token => {
+    if (!/^_[0OIl1][A-Za-z0-9_]*$/.test(token)) return token;
+    if (!ids.has(token)) ids.set(token, '_variantRenamed' + ids.size);
+    return ids.get(token);
+  });
+  return { source: renamed, count: ids.size };
+}
+const polymorphicCore = renameGeneratedLocals(core);
+assert.ok(polymorphicCore.count > 100);
+const polymorphicResult = liftMaskedCore(polymorphicCore.source);
+assert.strictEqual(polymorphicResult.ok, true, polymorphicResult.reason);
+assert.strictEqual(polymorphicResult.output, maxLift.output);
+for (const [sample, expected] of [[attachedNormal, normalLift], [attachedMaximum, maxLift], [binarySource, binaryResult]]) {
+  const variant = renameGeneratedLocals(sample);
+  assert.ok(variant.count > 20);
+  const lifted = deobfuscateClyde(variant.source);
+  assert.strictEqual(lifted.success, true, lifted.error);
+  assert.strictEqual(lifted.output, expected.output);
+}
+
 // If an arithmetic handler's referenced operation changes, do not assume the
 // old meaning just because its metamethod name still says __concat.
 const alteredCore = core.replace(/(local\s+\w+=function\((\w+),(\w+)\)\s+return\s+\2)\.\.(\3\s+end)/, '$1-$4');

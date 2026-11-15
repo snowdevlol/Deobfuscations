@@ -6,8 +6,10 @@ const { decode, buildCFG, relinearize, dropRedundantJumps } = require('./cfg.js'
 const { rewrite, stripDead, expandSuperops, decodeJumpTargets, JUMP_ARG } = require('./canon.js');
 const { toWorking, simplify } = require('./collapse.js');
 const { structure } = require('./structure.js');
-const { resugar, nameCensus, isLocalName } = require('./resugar.js');
+const { resugar, nameCensus, isLocalName, renameAll, mapStmts } = require('./resugar.js');
 const { ARGCNT } = require('./vmspec.js');
+const { lowerNumericLoops } = require('./numeric-loops.js');
+const { lowerGenericLoops } = require('./generic-loops.js');
 
 const MAX_CLOSURES = 512;
 const MAX_DEPTH = 6;
@@ -110,8 +112,54 @@ function straighten(code) {
   return dropRedundantJumps(lin);
 }
 
+// Closing a captured VM local detaches its box. In a straight-line region,
+// model this by creating a new lexical local for all later accesses while old
+// closures retain the original binding. A close inside a branch or loop needs
+// path-sensitive box identity, so reject it rather than silently miscompile.
+function lowerStraightCloses(stmts, ctx) {
+  function hasNestedClose(list) {
+    for (const s of list) {
+      if (s.k === 'close') return true;
+      if (s.k === 'if') {
+        if (s.clauses.some(c => hasNestedClose(c.body)) || (s.orelse && hasNestedClose(s.orelse))) return true;
+      } else if (Array.isArray(s.body) && hasNestedClose(s.body)) return true;
+    }
+    return false;
+  }
+  // If no reachable closure captures a slot, closing its box has no effect.
+  // Remove such closes at any nesting depth before checking path sensitivity.
+  let pending = mapStmts(stmts, s => {
+    if (s.k !== 'close') return null;
+    const keep = s.names.filter(n => ctx.capturedNames.has(n));
+    return keep.length ? Object.assign({}, s, { names: keep }) : [];
+  });
+  const out = [];
+  let cursor = 0, closes = 0;
+  while (cursor < pending.length) {
+    const s = pending[cursor++];
+    if (s.k !== 'close') {
+      if (hasNestedClose([s])) throw new Error('lift2: CLOSE_UPVAL in conditional or loop needs path-sensitive upvalues');
+      out.push(s);
+      continue;
+    }
+    for (const old of s.names) {
+      if (++closes > 512) throw new Error('lift2: too many captured upvalue closes');
+      const next = ctx.fresh('v');
+      out.push({ k: 'local', names: [next], values: [E.name(old)] });
+      pending = renameAll(pending.slice(cursor), new Map([[old, next]]));
+      cursor = 0;
+    }
+  }
+  return out;
+}
+
 function liftBody(code, env) {
-  const canon = canonChunk(code, env.jumpKey, env.bits, env.K.length);
+  let canon = canonChunk(code, env.jumpKey, env.bits, env.K.length);
+  let K = env.K;
+  const numeric = lowerNumericLoops(canon, K, env.protos);
+  if (numeric) { canon = numeric.code; K = numeric.K; }
+  const generic = lowerGenericLoops(canon, env.protos);
+  if (generic) canon = generic.code;
   const straight = straighten(canon);
   const dec = decode(straight);
   if (!dec) throw new Error('lift2: canonical bytecode did not decode');
@@ -119,10 +167,17 @@ function liftBody(code, env) {
   const blocks = simplify(toWorking(cfg));
 
   const slots = new Map();
+  const capturedNames = new Set();
   for (let s = 0; s < env.nParams; s++) slots.set(s, 'p' + s);
   const ctx = {
-    K: env.K,
+    K,
     fresh: env.fresh,
+    capturedNames,
+    captureSlot(slot) {
+      const name = this.slotName(slot);
+      capturedNames.add(name);
+      return name;
+    },
     slotName(slot) {
       let n = slots.get(slot);
       if (n === undefined) { n = env.fresh('v'); slots.set(slot, n); }
@@ -149,7 +204,7 @@ function liftBody(code, env) {
   };
 
   const stmts = structure(blocks, ctx);
-  const body = resugar(stmts, ctx);
+  const body = resugar(lowerStraightCloses(stmts, ctx), ctx);
 
   const cen = nameCensus(body);
   const bound = new Set();
@@ -229,12 +284,12 @@ function liftProgram(inv) {
     (P.U || []).forEach((spec, k) => {
       const kind = Array.isArray(spec) ? spec[0] : spec;
       const idx = Array.isArray(spec) ? spec[1] : spec;
-      upNames[k] = kind === 1 ? scope.ctx.slotName(idx) : scope.ctx.upName(idx);
+      upNames[k] = kind === 1 ? scope.ctx.captureSlot(idx) : scope.ctx.upName(idx);
     });
 
     const nParams = P.nParams || 0;
     const env = {
-      K, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames,
+      K, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames, protos: P.P || [],
       closure: (childPi, childCtx) =>
         liftClosure({ protos: P.P || [], K, ctx: childCtx }, childPi, depth + 1),
     };
@@ -249,7 +304,7 @@ function liftProgram(inv) {
 
   try {
     const env = {
-      K: inv.K, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, fresh, upNames: [],
+      K: inv.K, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, fresh, upNames: [], protos: inv.protos || [],
       closure: (pi, ctx) => liftClosure({ protos: inv.protos || [], K: inv.K, ctx }, pi, 1),
     };
     const body = liftBody(inv.code, env);

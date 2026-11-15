@@ -52,6 +52,20 @@ Normal. Unsupported VM variants or opcode/control-flow cases fail with a stage
 and reason instead of returning a protected inner VM as a successful result.
 The implementation is not a complete decompiler for every Clyde build.
 
+The symbolic lifter covers protected calls when their open result list is
+forwarded safely, fixed-result calls and varargs, and straight-line upvalue
+closing. It also lowers sealed numeric (`FORPREP`/`FORLOOP`) and generic
+(`TFOR`) loops when their stack discipline and control flow can be established.
+Nested or branching loops, path-dependent captured upvalue closing, and other
+open-result consumption patterns may still be rejected. These restrictions are
+intentional: syntax-valid output alone does not demonstrate correct behavior.
+
+The test suite also re-encodes small trusted programs into a decoded masked
+Maximum core to exercise handler mapping and bytecode decoding, without running
+the protected input. With Luau configured it compares generated loop behavior
+against small reference implementations, including nil values, callable tables,
+metamethod side effects, positive/negative steps, and NaN.
+
 Success output is parsed with `luaparse` using a conservative Lua 5.3 subset of
 Luau and checked for known incomplete constructs. This is not a full Luau
 validator and does not prove semantic equivalence; valid Luau-only syntax may be

@@ -20,6 +20,17 @@ const cases = [
   [{ K: [], code: [40, -1, 31, -1] }, 'local a,b,c = f(4, nil, 9); assert(a == 4 and b == nil and c == 9)'],
   [{ K: [5], code: [4, 0, 6, 0, 35, 1, 31, 1], protos: [{ C: [37, 0, 31, 1], U: [[1, 0]] }] }, 'assert(f()() == 5)'],
   [{ K: ['\x0123'], code: [4, 0, 31, 1] }, 'assert(f() == string.char(1) .. "23")'],
+  [{ K: [1, 2, 3], code: [4, 0, 6, 0, 35, 1, 6, 1, 4, 1, 6, 0, 49, 0, 4, 2, 6, 0, 35, 1, 6, 2, 5, 1, 5, 2, 31, 2],
+    protos: [{ C: [37, 0, 31, 1], U: [[1, 0]] }] }, 'local a,b = f(); assert(a() == 2 and b() == 3)'],
+  [{ K: [], code: [40, 2, 54, 1, 31, -1] },
+    'local ok,a,b,c = f(function(x) return x,nil,8 end, 4); assert(ok and a == 4 and b == nil and c == 8); local ok2,msg = f(function() error("bad", 0) end, 0); assert(not ok2 and msg == "bad")'],
+  [{ K: [], code: [40, 3, 55, 1, 31, -1] },
+    'local ok,msg = f(function(e) return "handled:" .. e end, function() error("bad", 0) end, 0); assert(not ok and msg == "handled:bad"); local ok2,a,b = f(function(e) return e end, function(x) return x,nil end, 7); assert(ok2 and a == 7 and b == nil)'],
+  [{ K: ['select', '#'], code: [46, 7, 0, 4, 1, 40, -1, 47, 1, 31, 1] }, 'assert(f(1, nil, 3) == 3)'],
+  [{ K: [], code: [35, 1, 31, 1], protos: [{ C: [5, 0, 46, 40, -1, 50, 1, 31, 1], nParams: 1 }] },
+    'local assign = f(); local log = {}; local t = setmetatable({}, {__newindex = function(_, k, v) table.insert(log, tostring(k) .. ":" .. tostring(v)) end}); assert(assign(t,4,nil,8) == t); assert(table.concat(log, ",") == "1:4,2:nil,3:8")'],
+  [{ K: [], code: [35, 1, 31, 1], protos: [{ C: [5, 1, 5, 2, 5, 3, 42, 16, 5, 0, 30, 0, 34, 1, 43, 8, 34, 3, 31, 0], nParams: 4 }] },
+    'local loop = f(); local n = 0; local function hit() n += 1; assert(n < 50) end; loop(hit, 1, 5, 2); assert(n == 3); n = 0; loop(hit, 5, 1, -2); assert(n == 3); n = 0; loop(hit, 5, 1, 2); assert(n == 0); n = 0; loop(hit, 1, 5, -2); assert(n == 0); n = 0; loop(hit, 1, 1, 2); assert(n == 1); n = 0; loop(hit, 2, 1, 0/0); assert(n == 1); n = 0; loop(hit, 3, 2, 0); assert(n == 0)'],
 ];
 const outputs = cases.map(([p]) => {
   const result = decompile(p);
@@ -40,6 +51,11 @@ for (const input of [
   { K: [], code: [45, -1, 31, 0] },
   { K: [], code: ['toString'] },
   { K: [1], code: [67, 0, 31, 1] },
+  { K: [], code: [40, -1, 34, 1, 31, 0] },
+  { K: [], code: [40, -1, 31, 1] },
+  { K: [1, 3], code: [4, 0, 4, 1, 4, 0, 42, 12, 34, 1, 43, 8, 34, 3, 31, 0] },
+  { K: [], code: [40, -1, 36, 4, 0, 28, 51, 31, 1] },
+  { K: [1, 2], code: [4, 0, 6, 0, 35, 1, 6, 1, 40, 1, 33, 14, 49, 0, 4, 1, 6, 0, 5, 1, 31, 1], protos: [{ C: [37, 0, 31, 1], U: [[1, 0]] }] },
   { K: [], code: [35, 1, 31, 1], protos: [{ C: [37, 0, 31, 1], U: [] }] },
   { K: [], code: [31, 0], protos: [{ C: [31, 0], U: [[8, 0]] }] },
 ]) {
