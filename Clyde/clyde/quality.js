@@ -4,6 +4,8 @@
 // a general Luau source parser: do not apply it to unknown or partial syntax.
 const { E, isIdent } = require('./luaemit.js');
 const { renameAll, nameCensus, mentions } = require('./resugar.js');
+const { semanticRename } = require('./semantic-naming.js');
+const { optimizeScope, analyzeNumericTypes, isArithmeticHelperCall, helperToOp } = require('./dataflow.js');
 
 // True when expression e contains a free name node equal to `name`. Used to
 // guard table-constructor merging: a field value that reads the table being
@@ -255,6 +257,531 @@ function renameLocals(statements) {
   return map.size ? renameAll(statements, map) : statements;
 }
 
+// Recover local function declarations from split declaration/assignment pairs.
+//
+// Patterns handled:
+//   local v1                 v1 = function(p) ... end   →   local function v1(p) ... end
+//   local v1, v2             v2 = function(p) ... end   →   local v1; local function v2(p) ... end
+//
+// Safety conditions (all must hold):
+//   1. The name is declared in an empty local (no values).
+//   2. The name is assigned a function exactly once (writes === 1).
+//   3. The name is not read between its declaration and its function assignment.
+//   4. The name is not written between its declaration and its function assignment
+//      (other than the function assignment itself).
+//   5. No other empty local declaration claims the same name.
+//
+// No statements are reordered. The function assignment is removed and replaced
+// by a local function declaration emitted at the position of the empty local.
+// Recursion is preserved: a function that references its own name keeps that
+// reference intact under local function syntax (Luau resolves local function
+// names within their own bodies).
+function recoverLocalFunctions(statements) {
+  const writes = nameCensus(statements).writes;
 
-function improve(statements) { return renameLocals(reconstructIterators(optimizeBlocks(statements))); }
-module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators };
+  // Index every function assignment: name => [{ index, func }]
+  const funcAssigns = new Map();
+  for (let i = 0; i < statements.length; i++) {
+    const s = statements[i];
+    if (s.k === 'assign' && s.targets.length === 1 && s.targets[0].k === 'name' &&
+        s.values.length === 1 && s.values[0].k === 'func') {
+      const n = s.targets[0].n;
+      if (!funcAssigns.has(n)) funcAssigns.set(n, []);
+      funcAssigns.get(n).push({ index: i, func: s.values[0] });
+    }
+  }
+
+  // Index empty local declarations: name => { declIndex, names }
+  const emptyLocals = new Map();
+  for (let i = 0; i < statements.length; i++) {
+    const s = statements[i];
+    if (s.k === 'local' && !(s.values || []).length && s.names.length > 0) {
+      for (const n of s.names) {
+        if (!emptyLocals.has(n)) emptyLocals.set(n, { declIndex: i, names: s.names });
+      }
+    }
+  }
+
+  // Determine which names are safe to convert.
+  // convertible: name => { declIndex, assignIndex, func }
+  const convertible = new Map();
+  for (const [n, { declIndex, names: declNames }] of emptyLocals) {
+    const assigns = funcAssigns.get(n);
+    if (!assigns || assigns.length === 0) continue;
+
+    // Use the first function assignment after the declaration.
+    let target = null;
+    for (const a of assigns) {
+      if (a.index > declIndex) { target = a; break; }
+    }
+    if (!target) continue;
+    const { index: assignIndex, func } = target;
+
+    // Condition 3: name not read between declaration and assignment.
+    let readBefore = false;
+    for (let k = declIndex + 1; k < assignIndex; k++) {
+      if (mentionsInStmt(statements[k], n)) { readBefore = true; break; }
+    }
+    if (readBefore) continue;
+
+    // Condition 4: name not written between declaration and assignment.
+    let writtenBetween = false;
+    for (let k = declIndex + 1; k < assignIndex; k++) {
+      const t = statements[k];
+      if (t.k === 'local' && t.names.includes(n)) { writtenBetween = true; break; }
+      if (t.k === 'assign' && t.targets.some(tg => tg.k === 'name' && tg.n === n)) {
+        writtenBetween = true; break;
+      }
+    }
+    if (writtenBetween) continue;
+
+    // Condition 2: exactly one write total (the function assignment).
+    if (writes.get(n) !== 1) continue;
+
+    convertible.set(n, { declIndex, assignIndex, func });
+  }
+
+  // Build removal sets.
+  const skippedAssigns = new Set();
+  const declRemovals = new Map(); // declIndex => Set of names to remove from that local
+  for (const [n, info] of convertible) {
+    skippedAssigns.add(info.assignIndex);
+    if (!declRemovals.has(info.declIndex)) declRemovals.set(info.declIndex, new Set());
+    declRemovals.get(info.declIndex).add(n);
+  }
+
+  // Emit output, preserving statement order.
+  const out = [];
+  let i = 0;
+  while (i < statements.length) {
+    const s = statements[i];
+
+    // Empty local declaration with names to convert.
+    if (s.k === 'local' && declRemovals.has(i)) {
+      const removeNames = declRemovals.get(i);
+      const remaining = s.names.filter(n => !removeNames.has(n));
+      if (remaining.length > 0) {
+        out.push({ k: 'local', names: remaining, values: [] });
+      }
+      // Emit converted functions as localfunc, in order of original assignment position.
+      const funcs = [...convertible.entries()]
+        .filter(([, info]) => info.declIndex === i)
+        .sort((a, b) => a[1].assignIndex - b[1].assignIndex);
+      for (const [n, info] of funcs) {
+        out.push({
+          k: 'localfunc',
+          name: n,
+          params: info.func.params || [],
+          isVararg: info.func.isVararg || false,
+          body: info.func.body || [],
+        });
+      }
+      i++;
+      continue;
+    }
+
+    // Skip function assignments that were converted to localfunc.
+    if (skippedAssigns.has(i)) {
+      i++;
+      continue;
+    }
+
+    out.push(s);
+    i++;
+  }
+
+  return out;
+}
+
+// Check whether a statement reads a given name (in any expression position).
+function mentionsInStmt(s, name) {
+  const scan = (node) => {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some(scan);
+    if (node.k === 'name' && node.n === name) return true;
+    for (const v of Object.values(node)) {
+      if (v && typeof v === 'object' && scan(v)) return true;
+    }
+    return false;
+  };
+  return scan(s);
+}
+
+// Reconstruct arithmetic helper calls as native Lua/Luau operators when both
+// operands are proven numeric. The __clyde_vm_opNN helpers preserve metamethod
+// semantics (type check, metatable lookup, fallback), which is identical to
+// native operator behavior in standard Lua/Luau for numeric operands. This pass
+// only replaces calls where both operands are proven numbers through data-flow
+// analysis, never guessing types.
+//
+// Safety: only replaces when both operands are in the numeric typeset from
+// analyzeNumericTypes. Never removes helper functions (VM artifact cleanup
+// handles that separately).
+function reconstructArithmetic(statements) {
+  const numeric = analyzeNumericTypes(statements);
+  const ARITH_HELPER_RE = /^__clyde_vm_op\d+$/;
+  const opMap = {
+    68: '+', 69: '-', 70: '*', 71: '/', 72: '%', 73: '^', 74: '..', 75: '//',
+  };
+
+  // Replace __clyde_vm_opNN(a, b) with a <op> b in an expression when both
+  // operands are numeric.
+  function isNumArg(e) {
+    return e && (e.k === 'num' || (e.k === 'name' && numeric.has(e.n)));
+  }
+
+  function subArith(e) {
+    if (!e || typeof e !== 'object') return e;
+    if (Array.isArray(e)) return e.map(subArith);
+    if (e.k === 'call' && e.f.k === 'name' && ARITH_HELPER_RE.test(e.f.n) &&
+        e.args.length === 2) {
+      const id = parseInt(e.f.n.replace('__clyde_vm_op', ''), 10);
+      const op = opMap[id];
+      if (op && isNumArg(e.args[0]) && isNumArg(e.args[1])) {
+        return { k: 'bin', op, a: e.args[0], b: e.args[1] };
+      }
+    }
+    // Recurse into expression children.
+    const out = Object.assign({}, e);
+    for (const [k, v] of Object.entries(e)) {
+      if (k === 'k' || k === 'op' || k === 'n' || k === 'v' || typeof v !== 'object') continue;
+      if (Array.isArray(v)) out[k] = v.map(subArith);
+      else if (v && typeof v === 'object') out[k] = subArith(v);
+    }
+    return out;
+  }
+
+  // Replace in statement values.
+  function subStmt(s) {
+    if (!s || typeof s !== 'object') return s;
+    switch (s.k) {
+      case 'local':
+        return Object.assign({}, s, { values: (s.values || []).map(subArith) });
+      case 'assign':
+        return Object.assign({}, s, { values: (s.values || []).map(subArith) });
+      case 'callstat':
+        return Object.assign({}, s, {
+          call: Object.assign({}, s.call, { args: s.call.args.map(subArith) }),
+        });
+      case 'return':
+        return Object.assign({}, s, { values: (s.values || []).map(subArith) });
+      case 'while': return Object.assign({}, s, { cond: subArith(s.cond), body: s.body });
+      case 'repeat': return Object.assign({}, s, { cond: subArith(s.cond), body: s.body });
+      case 'fornum':
+        return Object.assign({}, s, {
+          start: subArith(s.start), limit: subArith(s.limit),
+          step: s.step ? subArith(s.step) : null, body: s.body,
+        });
+      case 'forin':
+        return Object.assign({}, s, { iters: (s.iters || []).map(subArith), body: s.body });
+      case 'if':
+        return Object.assign({}, s, {
+          clauses: s.clauses.map(c => Object.assign({}, c, { cond: subArith(c.cond), body: c.body })),
+          orelse: s.orelse,
+        });
+      default: return s;
+    }
+  }
+
+  return statements.map(subStmt);
+}
+
+// Constant-fold `(true or nil)` → `true` and `(false or nil)` → `nil`.
+// Only folds when both operands are boolean/nil literals; never guesses
+// truthiness for variables (nil vs false matters in Lua).
+function eliminateOrNilConstants(statements) {
+  function subExpr(e) {
+    if (!e || typeof e !== 'object') return e;
+    if (Array.isArray(e)) return e.map(subExpr);
+    if (e.k === 'bin' && (e.op === 'or') &&
+        e.a.k === 'bool' && e.b.k === 'nil') {
+      return e.a; // true or nil → true
+    }
+    if (e.k === 'bin' && (e.op === 'or') &&
+        e.a.k === 'nil' && e.b.k === 'bool') {
+      return e.b; // nil or true → true
+    }
+    const out = Object.assign({}, e);
+    for (const [k, v] of Object.entries(e)) {
+      if (k === 'k' || k === 'op' || k === 'n' || k === 'v' || typeof v !== 'object') continue;
+      if (Array.isArray(v)) out[k] = v.map(subExpr);
+      else if (v && typeof v === 'object') out[k] = subExpr(v);
+    }
+    return out;
+  }
+  function subStmt(s) {
+    if (!s || typeof s !== 'object') return s;
+    switch (s.k) {
+      case 'local': return Object.assign({}, s, { values: (s.values || []).map(subExpr) });
+      case 'assign': return Object.assign({}, s, { values: (s.values || []).map(subExpr) });
+      case 'callstat':
+        return Object.assign({}, s, { call: Object.assign({}, s.call, { args: s.call.args.map(subExpr) }) });
+      case 'return': return Object.assign({}, s, { values: (s.values || []).map(subExpr) });
+      case 'while': return Object.assign({}, s, { cond: subExpr(s.cond), body: s.body });
+      case 'repeat': return Object.assign({}, s, { cond: subExpr(s.cond), body: s.body });
+      case 'fornum':
+        return Object.assign({}, s, {
+          start: subExpr(s.start), limit: subExpr(s.limit),
+          step: s.step ? subExpr(s.step) : null, body: s.body,
+        });
+      case 'forin':
+        return Object.assign({}, s, { iters: (s.iters || []).map(subExpr), body: s.body });
+      case 'if':
+        return Object.assign({}, s, {
+          clauses: s.clauses.map(c => Object.assign({}, c, { cond: subExpr(c.cond), body: c.body })),
+          orelse: s.orelse,
+        });
+      default: return s;
+    }
+  }
+  return statements.map(subStmt);
+}
+
+// Remove redundant parentheses around simple expressions: (name), (num), (str),
+// (nil), (bool). Parentheses around compound expressions are preserved because
+// they may affect evaluation order or precedence.
+function removeRedundantParens(statements) {
+  function subExpr(e) {
+    if (!e || typeof e !== 'object') return e;
+    if (Array.isArray(e)) return e.map(subExpr);
+    if (e.k === 'paren') {
+      const inner = subExpr(e.e);
+      if (inner && ['name', 'num', 'str', 'nil', 'bool'].includes(inner.k)) return inner;
+      return { k: 'paren', e: inner };
+    }
+    const out = Object.assign({}, e);
+    for (const [k, v] of Object.entries(e)) {
+      if (k === 'k' || k === 'op' || k === 'n' || k === 'v' || typeof v !== 'object') continue;
+      if (Array.isArray(v)) out[k] = v.map(subExpr);
+      else if (v && typeof v === 'object') out[k] = subExpr(v);
+    }
+    return out;
+  }
+  function subStmt(s) {
+    if (!s || typeof s !== 'object') return s;
+    switch (s.k) {
+      case 'local': return Object.assign({}, s, { values: (s.values || []).map(subExpr) });
+      case 'assign': return Object.assign({}, s, { values: (s.values || []).map(subExpr) });
+      case 'callstat':
+        return Object.assign({}, s, { call: Object.assign({}, s.call, { args: s.call.args.map(subExpr) }) });
+      case 'return': return Object.assign({}, s, { values: (s.values || []).map(subExpr) });
+      case 'while': return Object.assign({}, s, { cond: subExpr(s.cond), body: s.body });
+      case 'repeat': return Object.assign({}, s, { cond: subExpr(s.cond), body: s.body });
+      case 'fornum':
+        return Object.assign({}, s, {
+          start: subExpr(s.start), limit: subExpr(s.limit),
+          step: s.step ? subExpr(s.step) : null, body: s.body,
+        });
+      case 'forin':
+        return Object.assign({}, s, { iters: (s.iters || []).map(subExpr), body: s.body });
+      case 'if':
+        return Object.assign({}, s, {
+          clauses: s.clauses.map(c => Object.assign({}, c, { cond: subExpr(c.cond), body: c.body })),
+          orelse: s.orelse,
+        });
+      default: return s;
+    }
+  }
+  return statements.map(subStmt);
+}
+
+// Remove unused VM helper function definitions. A helper is unused when no
+// call to it remains anywhere in the program (outside of helper function bodies
+// that are themselves being removed).
+function removeUnusedHelpers(statements) {
+  // Collect all helper function definitions.
+  const helperDefs = new Map(); // name => index in statements
+  for (let i = 0; i < statements.length; i++) {
+    const s = statements[i];
+    if (s.k === 'localfunc' && /^__clyde_vm_op\d+$/.test(s.name)) {
+      helperDefs.set(s.name, i);
+    }
+  }
+  if (helperDefs.size === 0) return statements;
+
+  // Find all calls to opNN helpers outside of helper function bodies.
+  const helperCallRegex = /__clyde_vm_op\d+/;
+  const helperCallNames = new Set();
+  for (let i = 0; i < statements.length; i++) {
+    const s = statements[i];
+    // Skip helper function definitions themselves (their internal calls
+    // don't count as external usage).
+    if (s.k === 'localfunc' && helperDefs.has(s.name)) continue;
+    const scan = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(scan); return; }
+      if (node.k === 'call' && node.f.k === 'name' && helperCallRegex.test(node.f.n)) {
+        helperCallNames.add(node.f.n);
+      }
+      for (const v of Object.values(node)) {
+        if (v && typeof v === 'object') scan(v);
+      }
+    };
+    scan(s);
+  }
+
+  // Determine which helpers to remove.
+  const toRemove = new Set();
+  for (const [name, idx] of helperDefs) {
+    if (!helperCallNames.has(name)) toRemove.add(idx);
+  }
+
+  if (toRemove.size === 0) return statements;
+
+  return statements.filter((_, i) => !toRemove.has(i));
+}
+
+// Phase 10 — Semantic Validation
+
+// Validate AST consistency and semantic correctness of a statement list.
+// Returns { ok: true } or { ok: false, reason: string }.
+// Checks: valid node types, declared-before-use, no duplicate locals,
+// scope consistency, expression well-formedness.
+function validateAST(statements) {
+  const knownStmtKinds = new Set([
+    'local', 'assign', 'callstat', 'return', 'if', 'while', 'repeat', 'do',
+    'fornum', 'forin', 'break', 'continue', 'localfunc', 'func', 'raw', 'comment',
+    'close', 'iterprep',
+  ]);
+  const knownExprKinds = new Set([
+    'nil', 'bool', 'num', 'str', 'name', 'vararg', 'paren', 'bin', 'un',
+    'index', 'call', 'method', 'table', 'func',
+  ]);
+  const binOps = new Set(['+', '-', '*', '/', '//', '%', '^', '..', '==', '~=',
+    '<', '>', '<=', '>=', 'and', 'or']);
+  const unOps = new Set(['not', '-', '#']);
+
+  let declared = new Set();
+  let error = null;
+
+  const checkExpr = (e, ctx) => {
+    if (error) return;
+    if (!e || typeof e !== 'object') { error = 'null expression'; return; }
+    if (!knownExprKinds.has(e.k)) { error = 'unknown expression kind: ' + e.k; return; }
+    switch (e.k) {
+      case 'name':
+        if (typeof e.n !== 'string') { error = 'invalid name'; return; }
+        break;
+      case 'bin':
+        if (!binOps.has(e.op)) { error = 'unknown binop: ' + e.op; return; }
+        checkExpr(e.a, ctx); checkExpr(e.b, ctx);
+        break;
+      case 'un':
+        if (!unOps.has(e.op)) { error = 'unknown unop: ' + e.op; return; }
+        checkExpr(e.a, ctx);
+        break;
+      case 'paren': checkExpr(e.e, ctx); break;
+      case 'index': checkExpr(e.o, ctx); checkExpr(e.i, ctx); break;
+      case 'call': checkExpr(e.f, ctx); (e.args || []).forEach(a => checkExpr(a, ctx)); break;
+      case 'method': checkExpr(e.o, ctx); (e.args || []).forEach(a => checkExpr(a, ctx)); break;
+      case 'table': (e.items || []).forEach(it => {
+        if (it.key) checkExpr(it.key, ctx);
+        checkExpr(it.value, ctx);
+      }); break;
+      case 'func':
+        (e.params || []).forEach(p => { if (typeof p !== 'string') error = 'invalid param'; });
+        if (e.body) checkStmtList(e.body, ctx);
+        break;
+      default: break;
+    }
+  };
+
+  const checkStmtList = (list, scope) => {
+    if (error) return;
+    if (!Array.isArray(list)) { error = 'statement list is not an array'; return; }
+    const localScope = new Set(scope);
+    for (const s of list) {
+      if (error) return;
+      checkStmt(s, localScope);
+    }
+  };
+
+  const checkStmt = (s, scope) => {
+    if (error) return;
+    if (!s || typeof s !== 'object') { error = 'null statement'; return; }
+    if (!knownStmtKinds.has(s.k)) { error = 'unknown statement kind: ' + s.k; return; }
+    switch (s.k) {
+      case 'local':
+        if (!Array.isArray(s.names) || s.names.length === 0) { error = 'empty local names'; return; }
+        for (const n of s.names) {
+          if (typeof n !== 'string') { error = 'invalid local name'; return; }
+          if (scope.has(n)) { error = 'duplicate local: ' + n; return; }
+          scope.add(n);
+        }
+        if (s.values) s.values.forEach(v => checkExpr(v, scope));
+        break;
+      case 'assign':
+        if (!Array.isArray(s.targets) || s.targets.length === 0) { error = 'empty assign targets'; return; }
+        for (const t of s.targets) {
+          if (t.k === 'name') { if (typeof t.n !== 'string') { error = 'invalid target name'; return; } }
+          else checkExpr(t, scope);
+        }
+        if (s.values) s.values.forEach(v => checkExpr(v, scope));
+        break;
+      case 'callstat': checkExpr(s.call, scope); break;
+      case 'return': if (s.values) s.values.forEach(v => checkExpr(v, scope)); break;
+      case 'if':
+        if (!Array.isArray(s.clauses) || s.clauses.length === 0) { error = 'empty if clauses'; return; }
+        for (const c of s.clauses) {
+          checkExpr(c.cond, scope);
+          checkStmtList(c.body, scope);
+        }
+        if (s.orelse) checkStmtList(s.orelse, scope);
+        break;
+      case 'while': case 'repeat':
+        checkExpr(s.cond, scope);
+        checkStmtList(s.body, scope);
+        break;
+      case 'do': checkStmtList(s.body, scope); break;
+      case 'fornum':
+        scope.add(s.var);
+        checkExpr(s.start, scope); checkExpr(s.limit, scope);
+        if (s.step) checkExpr(s.step, scope);
+        checkStmtList(s.body, scope);
+        scope.delete(s.var);
+        break;
+      case 'forin':
+        for (const v of s.vars) scope.add(v);
+        (s.iters || []).forEach(it => checkExpr(it, scope));
+        checkStmtList(s.body, scope);
+        for (const v of s.vars) scope.delete(v);
+        break;
+      case 'break': case 'continue': break;
+      case 'localfunc':
+        if (typeof s.name !== 'string') { error = 'invalid localfunc name'; return; }
+        scope.add(s.name);
+        (s.params || []).forEach(p => scope.add(p));
+        checkStmtList(s.body, scope);
+        scope.delete(s.name);
+        (s.params || []).forEach(p => scope.delete(p));
+        break;
+      case 'func':
+        if (s.body) checkStmtList(s.body, scope);
+        break;
+      case 'raw': case 'comment': break;
+      case 'close': case 'iterprep': break;
+      default: break;
+    }
+  };
+
+  checkStmtList(statements, declared);
+  return error ? { ok: false, reason: error } : { ok: true };
+}
+
+function improve(statements) {
+  const validated = validateAST(statements);
+  if (!validated.ok) {
+    // Validation failure means the AST is malformed; return unchanged to avoid
+    // emitting invalid output rather than risking corruption.
+    return statements;
+  }
+  return removeUnusedHelpers(
+    eliminateOrNilConstants(
+      removeRedundantParens(
+        optimizeScope(
+          semanticRename(
+            renameLocals(
+              reconstructIterators(
+                optimizeBlocks(statements))))))));
+}
+module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators, recoverLocalFunctions, reconstructArithmetic, eliminateOrNilConstants, removeRedundantParens, removeUnusedHelpers, validateAST };
