@@ -48,21 +48,11 @@ starterGuiService = game:GetService("StarterGui")
 v10 = playersService.LocalPlayer
 v11 = v10:WaitForChild("PlayerGui")
 local t12 = { Enabled = true, Debug = false, UpdateRate = 0.15, MaxDistance = 1000 }
-local t13 = {}
-t13.Primary = Color3.fromRGB(255, 116, 17)
-t13.Secondary = Color3.fromRGB(25, 25, 30)
-t13.Background = Color3.fromRGB(12, 12, 16)
-t13.Text = Color3.fromRGB(245, 245, 245)
-t13.Success = Color3.fromRGB(65, 200, 120)
-t13.Error = Color3.fromRGB(230, 75, 75)
+local t13 = { Primary = Color3.fromRGB(255, 116, 17), Secondary = Color3.fromRGB(25, 25, 30), Background = Color3.fromRGB(12, 12, 16), Text = Color3.fromRGB(245, 245, 245), Success = Color3.fromRGB(65, 200, 120), Error = Color3.fromRGB(230, 75, 75) }
 t12.Colors = t13
 v14 = t12
-local t15 = { Initialized = false }
-t15.Connections = {}
-t15.Objects = {}
-t15.Cache = {}
-local t16 = { Updates = 0, Events = 0, PlayersDetected = 0 }
-t16.StartTime = os.clock()
+local t15 = { Initialized = false, Connections = {}, Objects = {}, Cache = {} }
+local t16 = { Updates = 0, Events = 0, PlayersDetected = 0, StartTime = os.clock() }
 t15.Statistics = t16
 v17 = t15
 v18 = function(...)
@@ -77,31 +67,9 @@ v20 = function(p19, ...)
 end
 v33 = function(...)
   local v24, v25, v26, v27, v28
-  local t21, t22, t23 = ipairs((v17 or nil).Connections)
-  v24 = t23
-  v25 = t22
-  v26 = t21
-  if type(v26) == "table" then
-    local t31, t32 = pcall(getmetatable, v26)
-    if t31 and type(t32) == "table" and t32.__iter then
-      v26 = t32.__iter(v26)
-    elseif t31 and type(t32) == "table" and t32.__call then
-
-    else
-      v26, v25, v24 = next, v26, nil
-    end
-  end
-  while true do
-    local t29, t30 = v26(v25, v24)
-    v28 = t30
-    v27 = t29
-    v24 = v27
-    if v27 ~= nil then
-      if v28.Connected then
-        v28:Disconnect()
-      end
-    else
-      break
+  for v27, v28 in ipairs((v17 or nil).Connections) do
+    if v28.Connected then
+      v28:Disconnect()
     end
   end
   table.clear((v17 or nil).Connections)
@@ -130,58 +98,26 @@ v45 = function(p40, ...)
   v41 = (v35 or nil)(p40)
   v42 = (v37 or nil)(v41)
   v43 = (v39 or nil)(v41)
-  local t44 = {}
-  t44.Name = p40.Name
-  t44.DisplayName = p40.DisplayName
-  t44.UserId = p40.UserId
-  t44.Character = v41
-  t44.Humanoid = v42
-  t44.RootPart = v43
-  t44.Health = v42 and v42.Health or 0
-  t44.MaxHealth = v42 and v42.MaxHealth or 0
-  t44.Position = v43 and v43.Position or Vector3.zero
-  t44.IsAlive = v42 ~= nil and v42.Health > 0
+  local t44 = { Name = p40.Name, DisplayName = p40.DisplayName, UserId = p40.UserId, Character = v41, Humanoid = v42, RootPart = v43, Health = v42 and v42.Health or 0, MaxHealth = v42 and v42.MaxHealth or 0, Position = v43 and v43.Position or Vector3.zero, IsAlive = v42 ~= nil and v42.Health > 0 }
   return t44
 end
 v69 = function(p46, p47, ...)
   local v48, v52, v53, v54, v55, v56, v59, v63, v64
   v48 = {}
-  local t49, t50, t51 = ipairs((playersService or nil):GetPlayers())
-  v52 = t51
-  v53 = t50
-  v54 = t49
-  if type(v54) == "table" then
-    local t67, t68 = pcall(getmetatable, v54)
-    if t67 and type(t68) == "table" and t68.__iter then
-      v54 = t68.__iter(v54)
-    elseif t67 and type(t68) == "table" and t68.__call then
-
-    else
-      v54, v53, v52 = next, v54, nil
-    end
-  end
-  while true do
-    local t57, t58 = v54(v53, v52)
-    v56 = t58
-    v55 = t57
-    v52 = v55
-    if v55 ~= nil then
-      if v56 ~= (v10 or nil) then
-        v59 = (v45 or nil)(v56)
-        if v59.IsAlive then
-          local t60 = v59.Position
-          local t61 = p46
-          local t62 = __clyde_vm_op69(t60, t61)
-          v63 = t62.Magnitude
-          if v63 <= p47 then
-            v64 = v63
-            v59.Distance = v64
-            table.insert(v48, v59)
-          end
+  for v55, v56 in ipairs((playersService or nil):GetPlayers()) do
+    if v56 ~= (v10 or nil) then
+      v59 = (v45 or nil)(v56)
+      if v59.IsAlive then
+        local t60 = v59.Position
+        local t61 = p46
+        local t62 = __clyde_vm_op69(t60, t61)
+        v63 = t62.Magnitude
+        if v63 <= p47 then
+          v64 = v63
+          v59.Distance = v64
+          table.insert(v48, v59)
         end
       end
-    else
-      break
     end
   end
   table.sort(v48, function(p65, p66, ...)
@@ -192,31 +128,9 @@ end
 v88 = function(p70, p71, p72, ...)
   local v73, v77, v78, v79, v80, v81, v84, v85
   v73 = Instance.new(p70)
-  local t74, t75, t76 = pairs(p71 or {})
-  v77 = t76
-  v78 = t75
-  v79 = t74
-  if type(v79) == "table" then
-    local t86, t87 = pcall(getmetatable, v79)
-    if t86 and type(t87) == "table" and t87.__iter then
-      v79 = t87.__iter(v79)
-    elseif t86 and type(t87) == "table" and t87.__call then
-
-    else
-      v79, v78, v77 = next, v79, nil
-    end
-  end
-  while true do
-    local t82, t83 = v79(v78, v77)
-    v81 = t83
-    v80 = t82
-    v77 = v80
-    if v80 ~= nil then
-      v84 = v81
-      v73[v80] = v84
-    else
-      break
-    end
+  for v80, v81 in pairs(p71 or {}) do
+    v84 = v81
+    v73[v80] = v84
   end
   if p72 then
     v85 = p72
@@ -231,32 +145,16 @@ v93 = function(p89, p90, ...)
   return t92("UICorner", t91, p89)
 end
 v98 = function(p94, p95, p96, ...)
-  local t97 = {}
-  t97.Color = p95 or (v14 or nil).Colors.Primary
-  t97.Thickness = p96 or 1
-  t97.Transparency = 0.15
+  local t97 = { Color = p95 or (v14 or nil).Colors.Primary, Thickness = p96 or 1, Transparency = 0.15 }
   return (v88 or nil)("UIStroke", t97, p94)
 end
 v104 = function(p99, p100, p101, p102, ...)
-  local t103 = { BackgroundTransparency = 1 }
-  t103.Text = p100 or ""
-  t103.TextColor3 = (v14 or nil).Colors.Text
-  t103.TextSize = 14
-  t103.Font = Enum.Font.GothamMedium
-  t103.Size = p101
-  t103.Position = p102
-  t103.TextXAlignment = Enum.TextXAlignment.Left
+  local t103 = { BackgroundTransparency = 1, Text = p100 or "", TextColor3 = (v14 or nil).Colors.Text, TextSize = 14, Font = Enum.Font.GothamMedium, Size = p101, Position = p102, TextXAlignment = Enum.TextXAlignment.Left }
   return (v88 or nil)("TextLabel", t103, p99)
 end
 v121 = function(p105, p106, p107, ...)
   local v110
-  local t108 = {}
-  t108.BackgroundColor3 = (v14 or nil).Colors.Secondary
-  t108.Text = p106
-  t108.TextColor3 = (v14 or nil).Colors.Text
-  t108.TextSize = 13
-  t108.Font = Enum.Font.GothamBold
-  t108.AutoButtonColor = true
+  local t108 = { BackgroundColor3 = (v14 or nil).Colors.Secondary, Text = p106, TextColor3 = (v14 or nil).Colors.Text, TextSize = 13, Font = Enum.Font.GothamBold, AutoButtonColor = true }
   local t109 = v88 or nil
   t108.Size = UDim2.new(1, 0, 0, 36)
   v110 = t109("TextButton", t108, p105)
@@ -300,8 +198,7 @@ v178 = function(...)
   if v132 then
     v132:Destroy()
   end
-  local t133 = { Name = "TestInterface", ResetOnSpawn = false }
-  t133.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+  local t133 = { Name = "TestInterface", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }
   v134 = (v88 or nil)("ScreenGui", t133, v11 or nil)
   local t135 = { Name = "Main" }
   local t136 = v88 or nil
@@ -378,10 +275,7 @@ v178 = function(...)
     ;(v150 or nil).Text = v175
     return
   end
-  local t177 = {}
-  t177.Gui = v134
-  t177.Main = v137
-  t177.Refresh = v176
+  local t177 = { Gui = v134, Main = v137, Refresh = v176 }
   return t177
 end
 v194 = function(...)
@@ -431,61 +325,39 @@ v242 = function(...)
   local v205, v209, v210, v211, v212, v213, v217, v218, v221, v223, v224, v227, v229, v230, v233, v235, v236, v239
   local t204 = { Parts = 0, Models = 0, Folders = 0, Other = 0 }
   v205 = t204
-  local t206, t207, t208 = ipairs((workspaceService or nil):GetDescendants())
-  v209 = t208
-  v210 = t207
-  v211 = t206
-  if type(v211) == "table" then
-    local t240, t241 = pcall(getmetatable, v211)
-    if t240 and type(t241) == "table" and t241.__iter then
-      v211 = t241.__iter(v211)
-    elseif t240 and type(t241) == "table" and t241.__call then
-
+  for v212, v213 in ipairs((workspaceService or nil):GetDescendants()) do
+    if v213:IsA("BasePart") then
+      local t216 = v205
+      v217 = t216
+      v218 = "Parts"
+      local t219 = t216.Parts
+      local t220 = __clyde_vm_op68(t219, 1)
+      v221 = t220
+      v217[v218] = v221
+    elseif v213:IsA("Model") then
+      local t222 = v205
+      v223 = t222
+      v224 = "Models"
+      local t225 = t222.Models
+      local t226 = __clyde_vm_op68(t225, 1)
+      v227 = t226
+      v223[v224] = v227
+    elseif v213:IsA("Folder") then
+      local t228 = v205
+      v229 = t228
+      v230 = "Folders"
+      local t231 = t228.Folders
+      local t232 = __clyde_vm_op68(t231, 1)
+      v233 = t232
+      v229[v230] = v233
     else
-      v211, v210, v209 = next, v211, nil
-    end
-  end
-  while true do
-    local t214, t215 = v211(v210, v209)
-    v213 = t215
-    v212 = t214
-    v209 = v212
-    if v212 ~= nil then
-      if v213:IsA("BasePart") then
-        local t216 = v205
-        v217 = t216
-        v218 = "Parts"
-        local t219 = t216.Parts
-        local t220 = __clyde_vm_op68(t219, 1)
-        v221 = t220
-        v217[v218] = v221
-      elseif v213:IsA("Model") then
-        local t222 = v205
-        v223 = t222
-        v224 = "Models"
-        local t225 = t222.Models
-        local t226 = __clyde_vm_op68(t225, 1)
-        v227 = t226
-        v223[v224] = v227
-      elseif v213:IsA("Folder") then
-        local t228 = v205
-        v229 = t228
-        v230 = "Folders"
-        local t231 = t228.Folders
-        local t232 = __clyde_vm_op68(t231, 1)
-        v233 = t232
-        v229[v230] = v233
-      else
-        local t234 = v205
-        v235 = t234
-        v236 = "Other"
-        local t237 = t234.Other
-        local t238 = __clyde_vm_op68(t237, 1)
-        v239 = t238
-        v235[v236] = v239
-      end
-    else
-      break
+      local t234 = v205
+      v235 = t234
+      v236 = "Other"
+      local t237 = t234.Other
+      local t238 = __clyde_vm_op68(t237, 1)
+      v239 = t238
+      v235[v236] = v239
     end
   end
   return v205
@@ -502,11 +374,7 @@ end
 v256 = function(...)
   local v246, v251, v254, v255
   v246 = (v242 or nil)()
-  local t247 = {}
-  t247.Session = (httpService or nil):GenerateGUID(false)
-  t247.Player = (v10 or nil).Name
-  t247.UserId = (v10 or nil).UserId
-  t247.Timestamp = os.time()
+  local t247 = { Session = (httpService or nil):GenerateGUID(false), Player = (v10 or nil).Name, UserId = (v10 or nil).UserId, Timestamp = os.time() }
   local t248 = os.clock()
   local t249 = (v17 or nil).Statistics.StartTime
   local t250 = __clyde_vm_op69(t248, t249)

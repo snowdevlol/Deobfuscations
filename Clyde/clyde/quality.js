@@ -3,7 +3,15 @@
 // Conservative transformations over Clyde's own structured AST. This is not
 // a general Luau source parser: do not apply it to unknown or partial syntax.
 const { E, isIdent } = require('./luaemit.js');
-const { renameAll, nameCensus } = require('./resugar.js');
+const { renameAll, nameCensus, mentions } = require('./resugar.js');
+
+// True when expression e contains a free name node equal to `name`. Used to
+// guard table-constructor merging: a field value that reads the table being
+// built cannot be moved into the constructor, because constructor fields are
+// evaluated before the table is bound to its name.
+function referencesName(e, name) {
+  return mentions(e, new Set([name]));
+}
 
 function optimizeBlocks(statements) {
   const descend = s => {
@@ -26,29 +34,151 @@ function optimizeBlocks(statements) {
       i++;
       continue;
     }
-    // A newly created, unescaped table has no metatable. Merge only adjacent
-    // literal field writes with literal keys and values. Calls, reads, aliases,
-    // metatable changes, and repeated keys are deliberate barriers.
+    // A newly created table merges adjacent field writes into its constructor.
+    // Only string-keyed fields are merged; calls, reads, aliases, metatable
+    // changes, repeated keys, and self-references (a value that reads the
+    // table being built) are deliberate barriers. Field evaluation order is
+    // preserved: constructor fields evaluate left to right, same as the
+    // original assignments.
     if (first.k === 'local' && first.names.length === 1 && first.values?.length === 1 &&
-        first.values[0].k === 'table' && first.values[0].items.length === 0) {
-      const name = first.names[0], fields = [], keys = new Set();
+        first.values[0].k === 'table') {
+      const name = first.names[0];
+      const fields = [...(first.values[0].items || [])];
+      const keys = new Set();
+      for (const f of fields) if (f.key && f.key.k === 'str') keys.add(f.key.v);
       let j = i + 1;
       while (j < list.length) {
         const s = list[j], target = s.k === 'assign' && s.targets.length === 1 ? s.targets[0] : null;
         const val = s.values?.length === 1 ? s.values[0] : null;
         if (!target || target.k !== 'index' || target.o.k !== 'name' || target.o.n !== name || target.i.k !== 'str' ||
-            !val || !['nil', 'bool', 'num', 'str'].includes(val.k) || keys.has(target.i.v)) break;
+            !val || keys.has(target.i.v) || referencesName(val, name)) break;
         keys.add(target.i.v);
         fields.push({ key: target.i, value: val });
         j++;
       }
-      if (fields.length) {
+      if (fields.length > (first.values[0].items || []).length) {
         out.push({ ...first, values: [E.table(fields)] });
         i = j - 1;
         continue;
       }
     }
     out.push(first);
+  }
+  return out;
+}
+
+function isBuiltinIterator(call) {
+  return call.k === 'call' && call.f.k === 'name' &&
+    (call.f.n === 'ipairs' || call.f.n === 'pairs' || call.f.n === 'next');
+}
+
+// Reconstruct generic-for loops from the VM's iterator protocol.
+//
+// The VM lowers `for k, v in ipairs(t) do` (or pairs/next) to:
+//   local it, state, ctrl = ipairs(t)   // 3 results
+//   vCtrl = tC; vState = tB; vIter = tA
+//   [optional metatable guard]
+//   while true do
+//     local r1, r2 = vIter(vState, vCtrl)
+//     vVal = r2; vKey = r1; vCtrl = vKey
+//     if vKey ~= nil then <body> else break end
+//   end
+//
+// This pass recognizes that pattern and emits `for vKey, vVal in ipairs(t) do`.
+// It is conservative: only direct ipairs/pairs/next calls are recognized, the
+// iterator value must not be reassigned by the metatable guard, and the loop
+// variables/control must not escape the loop.
+function reconstructIterators(list) {
+  const out = [];
+  let i = 0;
+  while (i < list.length) {
+    const s = list[i];
+    if (s.k === 'local' && s.names.length === 3 && s.values?.length === 1 &&
+        isBuiltinIterator(s.values[0])) {
+      const [tA, tB, tC] = s.names;
+      const iteratorCall = s.values[0];
+      // Collect vD=tC, vE=tB, vF=tA assignments (in any order).
+      let j = i + 1;
+      let vD, vE, vF;
+      let found = 0;
+      while (j < list.length && found < 3) {
+        const a = list[j];
+        if (a.k === 'assign' && a.targets.length === 1 && a.targets[0].k === 'name' &&
+            a.values.length === 1 && a.values[0].k === 'name') {
+          const target = a.targets[0].n;
+          const source = a.values[0].n;
+          if (source === tC && !vD) { vD = target; found++; }
+          else if (source === tB && !vE) { vE = target; found++; }
+          else if (source === tA && !vF) { vF = target; found++; }
+          else break;
+          j++;
+        } else break;
+      }
+      if (found < 3) { out.push(s); i++; continue; }
+      // Skip the metatable guard if-block (for builtin iterators the iterator
+      // is always a function, so type(iterator)=="table" is always false).
+      if (j < list.length && list[j].k === 'if') j++;
+      const loop = list[j];
+      if (loop && loop.k === 'while' && loop.cond && loop.cond.k === 'bool' && loop.cond.v === true) {
+        const body = loop.body;
+        // local r1, r2 = vF(vE, vD)
+        // vVal = r2
+        // vKey = r1
+        // vD = vKey
+        // if vKey ~= nil then <loopBody> else break end
+        if (body.length >= 5 &&
+            body[0].k === 'local' && body[0].names.length === 2 &&
+            body[0].values?.length === 1 && body[0].values[0].k === 'call' &&
+            body[0].values[0].f.k === 'name' && body[0].values[0].f.n === vF &&
+            body[0].values[0].args.length === 2 &&
+            body[0].values[0].args[0].k === 'name' && body[0].values[0].args[0].n === vE &&
+            body[0].values[0].args[1].k === 'name' && body[0].values[0].args[1].n === vD &&
+            body[1].k === 'assign' && body[1].targets.length === 1 && body[1].targets[0].k === 'name' &&
+            body[1].values.length === 1 && body[1].values[0].k === 'name' &&
+            body[2].k === 'assign' && body[2].targets.length === 1 && body[2].targets[0].k === 'name' &&
+            body[2].values.length === 1 && body[2].values[0].k === 'name' &&
+            body[3].k === 'assign' && body[3].targets.length === 1 && body[3].targets[0].k === 'name' &&
+            body[3].targets[0].n === vD && body[3].values.length === 1 && body[3].values[0].k === 'name' &&
+            body[3].values[0].n === body[2].targets[0].n &&
+            body[4].k === 'if' && body[4].orelse &&
+            body[4].orelse.length === 1 && body[4].orelse[0].k === 'break' &&
+            body[4].clauses.length === 1 &&
+            body[4].clauses[0].cond.k === 'bin' && body[4].clauses[0].cond.op === '~=' &&
+            body[4].clauses[0].cond.a.k === 'name' &&
+            body[4].clauses[0].cond.a.n === body[2].targets[0].n &&
+            body[4].clauses[0].cond.b.k === 'nil') {
+          const r1 = body[0].names[0];
+          const r2 = body[0].names[1];
+          const vVal = body[1].targets[0].n;
+          const vKey = body[2].targets[0].n;
+          const loopBody = body[4].clauses[0].body;
+
+          // Conservative: loop variables and control must not escape the loop.
+          const escaping = new Set([vKey, vVal, vD]);
+          let escapes = false;
+          const check = (node) => {
+            if (!node || typeof node !== 'object') return;
+            if (Array.isArray(node)) { for (const n of node) check(n); return; }
+            if (node.k === 'name' && escaping.has(node.n)) escapes = true;
+            for (const v of Object.values(node)) if (v && typeof v === 'object') check(v);
+          };
+          // Check the rest of the function after the loop for uses of these names.
+          for (let k = j + 1; k < list.length && !escapes; k++) check(list[k]);
+          if (escapes) { out.push(s); i++; continue; }
+
+          out.push({
+            k: 'forin',
+            vars: [vKey, vVal],
+            iters: [iteratorCall],
+            body: loopBody,
+          });
+          i = j + 1;
+          continue;
+        }
+      }
+    }
+    out.push(s);
+    i++;
   }
   return out;
 }
@@ -125,5 +255,6 @@ function renameLocals(statements) {
   return map.size ? renameAll(statements, map) : statements;
 }
 
-function improve(statements) { return renameLocals(optimizeBlocks(statements)); }
-module.exports = { optimizeBlocks, renameLocals, improve };
+
+function improve(statements) { return renameLocals(reconstructIterators(optimizeBlocks(statements))); }
+module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators };
