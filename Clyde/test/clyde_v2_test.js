@@ -3,7 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { detectClyde, deobfuscateClyde } = require('../clyde_static_deob.js');
+const { detectClyde, deobfuscateClyde, decodeMaximumStub } = require('../clyde_static_deob.js');
 
 const fixture = path.join(__dirname, 'fixtures', 'stack-v2-nested.lua');
 const source = fs.readFileSync(fixture, 'utf8');
@@ -42,3 +42,13 @@ assert.ok(!siteNormalResult.output.includes('__JMP__'));
 assert.ok(!siteNormalResult.output.includes('jamie'));
 assert.ok(!siteNormalResult.output.includes('omniDBF'));
 console.log('Clyde Stack V2 site Normal fixture: OK');
+
+const siteMaximum = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-site-maximum.lua'), 'utf8');
+const maximumLayer = decodeMaximumStub(siteMaximum);
+assert.strictEqual(maximumLayer.ok, true, maximumLayer.reason || 'Maximum outer layer was not decoded');
+assert.ok(maximumLayer.payload.length > 90000);
+const maximumResult = deobfuscateClyde(siteMaximum);
+assert.strictEqual(maximumResult.success, false);
+assert.match(maximumResult.error, /outer layer decoded|nested VM layer/);
+assert.strictEqual(maximumResult.output, undefined);
+console.log('Clyde Stack V2 site Maximum outer decoder: OK (nested lifter pending)');

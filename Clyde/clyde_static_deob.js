@@ -565,6 +565,66 @@ function decodeClydeMaxPacked(content) {
   return { ok: true, payload: Buffer.from(output), mode: 'max-packed-static' };
 }
 
+// Decoder for the polymorphic Maximum stub emitted by Clyde's public V2 generator.
+// It only interprets the generated data path; it never executes user Lua.
+function decodeMaximumStub(content) {
+  const strings = new Map();
+  const sr = /local\s+(\w+)\s*=\s*"([A-Za-z0-9+/=\r\n]{80,})"/g;
+  let m;
+  while ((m = sr.exec(content))) strings.set(m[1], m[2].replace(/\s/g, ''));
+  if (strings.size < 2) return { ok: false, reason: 'maximum: encoded fragments not found' };
+  const concat = [...content.matchAll(/local\s+(\w+)\s*=\s*((?:\w+\.\.)+\w+)/g)]
+    .map(x => ({ out: x[1], parts: x[2].split('..') })).find(x => x.parts.every(p => strings.has(p)));
+  if (!concat) return { ok: false, reason: 'maximum: fragment concatenation not found' };
+
+  const alpha = [];
+  const ar = /for\s+_i=1,#(\w+)\s+do\s+\w+=\w+\.\.\w+\(\w+\(\1\[_i\],(\d+)\)\)\s*end/g;
+  while ((m = ar.exec(content))) {
+    const vals = parseNumericArray(content, m[1]);
+    if (vals) alpha.push(vals.map(v => String.fromCharCode((v ^ Number(m[2])) & 255)).join(''));
+  }
+  const alphabet = alpha.join('');
+  if (alphabet.length < 64) return { ok: false, reason: 'maximum: shuffled alphabet not found' };
+  const lut = Object.create(null);
+  [...alphabet].forEach((ch, i) => { lut[ch] = i; });
+
+  const keyMatch = content.match(/local\s+(\w+)\s*=\s*\{([^}]*)\}\s+local\s+(\w+)\s*=\s*0\s+for\s+_i=1,#\1\s+do\s+\3=\w+\(\3,\1\[_i\]\)/);
+  if (!keyMatch) return { ok: false, reason: 'maximum: stream key not found' };
+  const keyBytes = keyMatch[2].split(',').map(x => Number(x.trim())).filter(Number.isFinite);
+  const streamKey = keyBytes.reduce((a, b) => a ^ b, 0) & 255;
+  const keyVar = keyMatch[3];
+  const dataDef = content.match(/local\s+(\w+)\s*=\s*\{\}\s+local\s+\w+\s*=\s*\{[^}]*\}[^\n]*?for\s+_i=1,#(\w+),4\s+do/);
+  if (!dataDef) return { ok: false, reason: 'maximum: decoder data loop not found' };
+  const dataVar = dataDef[1];
+  const encoded = concat.parts.map(p => strings.get(p)).join('');
+  const decoded = [];
+  let rolling = streamKey;
+  for (let i = 0; i < encoded.length; i += 4) {
+    const q = encoded.slice(i, i + 4);
+    const a = lut[q[0]] ?? 0, b = lut[q[1]] ?? 0;
+    const c = q[2] === '=' ? null : (lut[q[2]] ?? 0), d = q[3] === '=' ? null : (lut[q[3]] ?? 0);
+    const raw = [((a << 2) | (b >> 4)) & 255, ((b << 4) | ((c ?? 0) >> 2)) & 255, ((c ?? 0) << 6 | (d ?? 0)) & 255];
+    const n = c === null ? 1 : d === null ? 2 : 3;
+    for (let j = 0; j < n; j++) { decoded.push(raw[j] ^ rolling); rolling = (rolling + 11) & 255; }
+  }
+  const expected = Number((content.match(/#\w+\s*~=\s*(\d+)/) || [])[1]);
+  const out = [];
+  for (let p = 0; p < decoded.length;) {
+    const flags = decoded[p++];
+    for (let bit = 0; bit < 8 && p < decoded.length; bit++) {
+      if ((flags & (1 << bit)) !== 0) out.push(decoded[p++]);
+      else {
+        if (p + 1 >= decoded.length) return { ok: false, reason: 'maximum: truncated LZSS stream' };
+        const pair = (decoded[p++] << 8) | decoded[p++];
+        const distance = (pair >> 4) + 1, length = (pair & 15) + 3;
+        for (let j = 0; j < length; j++) out.push(out[out.length - distance]);
+      }
+    }
+  }
+  if (Number.isFinite(expected) && out.length !== expected) return { ok: false, reason: `maximum: length check ${out.length}/${expected}` };
+  return { ok: true, payload: Buffer.from(out), mode: 'stack-max-site-static', dataVar, keyVar };
+}
+
 function parseNumericOrNestedTable(src, startIdx) {
   const table = parseLitTable(src, startIdx);
   if (!table) return null;
@@ -764,6 +824,17 @@ function deobfuscateClydeStatic(content) {
           return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
         }
         return { success: false, error: `Clyde stack-max lifted but ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode };
+      }
+
+      const siteMax = decodeMaximumStub(content);
+      if (siteMax.ok) {
+        const inner = siteMax.payload.toString('utf8');
+        const nested = peelNested(inner);
+        if (nested.ok) {
+          const nestedText = typeof nested.inner === 'string' ? nested.inner : String(nested.inner);
+          return { success: false, error: `Clyde Stack V2 Maximum outer layer decoded (${siteMax.payload.length}B), but its nested VM layer still needs lifting (${nestedText.length}B).`, partial: null, mode: siteMax.mode + '+nested' };
+        }
+        return { success: false, error: `Clyde Stack V2 Maximum outer layer decoded (${siteMax.payload.length}B), but the nested VM layer could not be lifted.`, partial: null, mode: siteMax.mode };
       }
 
       const packed = decodeClydeMaxPacked(content);
@@ -4153,4 +4224,4 @@ function deobfuscateClyde(content) {
   return r;
 }
 
-module.exports = { detectClyde, deobfuscateClyde, deobfuscateClydeStatic, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
+module.exports = { detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };

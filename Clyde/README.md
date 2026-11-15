@@ -22,7 +22,7 @@ node cli.js obfuscated.lua -o clean.lua
 * Clyde V2 - V6
 * stack VM
 * register VM
-* debug / normal / max
+* debug / normal
 * most protection combinations
 
 some stuff is still being worked on, so don't expect it to magically fix everything.
@@ -44,9 +44,12 @@ script.
 When a newer Max/VM variant can only be peeled to encrypted binary, Clyde now returns
 an explicit failure instead of writing that binary as if it were readable Lua.
 
-The Max packed-layer decoder is supported statically. If the decoded payload is a
-polymorphic register VM rather than Lua source, it is reported as custom VM/bytecode
-and is not emitted as a misleading large attachment.
+The Stack-VM V2 Maximum path has a static outer-layer decoder. It reconstructs the
+shuffled alphabet, stream key, custom Base64 stream, and LZSS payload without
+executing the protected script. The current site-generated Maximum fixture still
+contains a nested VM/cipher layer after that step; Clyde reports this explicitly
+instead of returning the nested VM as a misleading large attachment. The nested
+lifter remains separate work and is not claimed as complete here.
 
 ## how it works
 
