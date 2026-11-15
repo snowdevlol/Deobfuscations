@@ -34,25 +34,25 @@ local function __clyde_vm_op74(a, b)
   if mm then return mm(a, b) end
   return a .. b
 end
-local playersService, runService, tweenService, userInputService, replicatedStorageService, httpService, lightingService, workspaceService, collectionService, starterGuiService, v10, v11, v14, v17
+local playersService, runService, tweenService, userInputService, replicatedStorageService, httpService, lightingService, workspaceService, collectionService, starterGuiService, v10, v11
 local function v18(...)
-  if (v14 or nil).Debug then
+  if (settings or nil).Debug then
     print("[System]", ...)
   end
   return
 end
 local function v20(p19, ...)
-  table.insert((v17 or nil).Connections, p19)
+  table.insert((system or nil).Connections, p19)
   return p19
 end
 local function v33(...)
   local v24, v25, v26, v27, v28
-  for v27, v28 in ipairs((v17 or nil).Connections) do
+  for v27, v28 in ipairs((system or nil).Connections) do
     if v28.Connected then
       v28:Disconnect()
     end
   end
-  table.clear((v17 or nil).Connections)
+  table.clear((system or nil).Connections)
   return
 end
 local function getCharacter(p34, ...)
@@ -122,24 +122,24 @@ local function v93(p89, p90, ...)
   return t92("UICorner", t91, p89)
 end
 local function v98(p94, p95, p96, ...)
-  local strokeConfig = { Color = p95 or (v14 or nil).Colors.Primary, Thickness = p96 or 1, Transparency = 0.15 }
+  local strokeConfig = { Color = p95 or (settings or nil).Colors.Primary, Thickness = p96 or 1, Transparency = 0.15 }
   return createInstance("UIStroke", strokeConfig, p94)
 end
 local function v104(p99, p100, p101, p102, ...)
-  local labelConfig = { BackgroundTransparency = 1, Text = p100 or "", TextColor3 = (v14 or nil).Colors.Text, TextSize = 14, Font = Enum.Font.GothamMedium, Size = p101, Position = p102, TextXAlignment = Enum.TextXAlignment.Left }
+  local labelConfig = { BackgroundTransparency = 1, Text = p100 or "", TextColor3 = (settings or nil).Colors.Text, TextSize = 14, Font = Enum.Font.GothamMedium, Size = p101, Position = p102, TextXAlignment = Enum.TextXAlignment.Left }
   return createInstance("TextLabel", labelConfig, p99)
 end
 local function onConnect(p105, p106, p107, ...)
   local v110
-  local labelConfig = { BackgroundColor3 = (v14 or nil).Colors.Secondary, Text = p106, TextColor3 = (v14 or nil).Colors.Text, TextSize = 13, Font = Enum.Font.GothamBold, AutoButtonColor = true }
+  local labelConfig = { BackgroundColor3 = (settings or nil).Colors.Secondary, Text = p106, TextColor3 = (settings or nil).Colors.Text, TextSize = 13, Font = Enum.Font.GothamBold, AutoButtonColor = true }
   local t109 = createInstance
   labelConfig.Size = UDim2.new(1, 0, 0, 36)
   v110 = t109("TextButton", labelConfig, p105)
   v93(v110, 6)
-  v98(v110, (v14 or nil).Colors.Primary, 1)
+  v98(v110, (settings or nil).Colors.Primary, 1)
   v110.Activated:Connect(function(...)
     local v112, v116, v119, v120
-    local t111 = (v17 or nil).Statistics
+    local t111 = (system or nil).Statistics
     local t114 = t111.Events
     local t115 = __clyde_vm_op68(t114, 1)
     t111.Events = t115
@@ -173,18 +173,18 @@ local function v178(...)
       return
     end
     v159 = #v0:GetPlayers()
-    local t160 = (v14 or nil).Enabled and "Running" or "Disabled"
+    local t160 = (settings or nil).Enabled and "Running" or "Disabled"
     local t161 = __clyde_vm_op74("Status: ", t160)
     ;(v147 or nil).Text = t161
     local t163 = tostring(v159)
     local t164 = __clyde_vm_op74("Players: ", t163)
     ;(v148 or nil).Text = t164
-    local t166 = tostring((v17 or nil).Statistics.Updates)
+    local t166 = tostring((system or nil).Statistics.Updates)
     local t167 = __clyde_vm_op74("Updates: ", t166)
     ;(v149 or nil).Text = t167
     local t169 = v131
     local t170 = os.clock()
-    local t171 = (v17 or nil).Statistics.StartTime
+    local t171 = (system or nil).Statistics.StartTime
     local t172 = __clyde_vm_op69(t170, t171)
     local t173 = t169(t172)
     local t174 = __clyde_vm_op74("Uptime: ", t173)
@@ -201,15 +201,15 @@ local function v178(...)
   local t136 = createInstance
   t135.Size = UDim2.fromOffset(460, 340)
   t135.Position = UDim2.new(0.5, -230, 0.5, -170)
-  t135.BackgroundColor3 = (v14 or nil).Colors.Background
+  t135.BackgroundColor3 = (settings or nil).Colors.Background
   t135.BorderSizePixel = 0
   v137 = t136("Frame", t135, v134)
   v93(v137, 12)
-  v98(v137, (v14 or nil).Colors.Primary, 1.5)
+  v98(v137, (settings or nil).Colors.Primary, 1.5)
   local t138 = {}
   local t139 = createInstance
   t138.Size = UDim2.new(1, 0, 0, 48)
-  t138.BackgroundColor3 = (v14 or nil).Colors.Secondary
+  t138.BackgroundColor3 = (settings or nil).Colors.Secondary
   t138.BorderSizePixel = 0
   v140 = t139("Frame", t138, v137)
   v93(v140, 12)
@@ -231,7 +231,7 @@ local function v178(...)
   v150 = v104(v143, "Uptime: 00:00", UDim2.new(1, 0, 0, 25), UDim2.new())
   v157 = onConnect(v143, "Refresh Statistics", function(...)
     local v152, v156
-    local t151 = (v17 or nil).Statistics
+    local t151 = (system or nil).Statistics
     local t154 = t151.Updates
     local t155 = __clyde_vm_op68(t154, 1)
     t151.Updates = t155
@@ -248,7 +248,7 @@ end
 local function v194(...)
   v20(playersService.PlayerAdded:Connect(function(p179, ...)
     local v181, v185
-    local t180 = (v17 or nil).Statistics
+    local t180 = (system or nil).Statistics
     local t183 = t180.Events
     local t184 = __clyde_vm_op68(t183, 1)
     t180.Events = t184
@@ -257,11 +257,11 @@ local function v194(...)
   end))
   v20(playersService.PlayerRemoving:Connect(function(p186, ...)
     local v188, v192
-    local t187 = (v17 or nil).Statistics
+    local t187 = (system or nil).Statistics
     local t190 = t187.Events
     local t191 = __clyde_vm_op68(t190, 1)
     t187.Events = t191
-    ;(v17 or nil).Cache[p186.UserId] = nil
+    ;(system or nil).Cache[p186.UserId] = nil
     v18("Player left:", p186.Name)
     return
   end))
@@ -270,7 +270,7 @@ end
 local function v203(...)
   v20((v10 or nil).CharacterAdded:Connect(function(p195, ...)
     local v197, v201, v202
-    local t196 = (v17 or nil).Statistics
+    local t196 = (system or nil).Statistics
     local t199 = t196.Events
     local t200 = __clyde_vm_op68(t199, 1)
     t196.Events = t200
@@ -283,32 +283,32 @@ local function v203(...)
   return
 end
 local function v242(...)
-  local v205, v209, v210, v211, v212, v213, v217, v218, v221, v223, v224, v227, v229, v230, v233, v235, v236, v239
+  local v209, v210, v211, v212, v213, v217, v218, v221, v223, v224, v227, v229, v230, v233, v235, v236, v239
   local workspaceStats = { Parts = 0, Models = 0, Folders = 0, Other = 0 }
   for v212, v213 in ipairs(workspaceService:GetDescendants()) do
     if v213:IsA("BasePart") then
-      local t216 = v205
+      local t216 = workspaceStats
       local t219 = t216.Parts
       local t220 = __clyde_vm_op68(t219, 1)
       t216.Parts = t220
     elseif v213:IsA("Model") then
-      local t222 = v205
+      local t222 = workspaceStats
       local t225 = t222.Models
       local t226 = __clyde_vm_op68(t225, 1)
       t222.Models = t226
     elseif v213:IsA("Folder") then
-      local t228 = v205
+      local t228 = workspaceStats
       local t231 = t228.Folders
       local t232 = __clyde_vm_op68(t231, 1)
       t228.Folders = t232
     else
-      local t234 = v205
+      local t234 = workspaceStats
       local t237 = t234.Other
       local t238 = __clyde_vm_op68(t237, 1)
       t234.Other = t238
     end
   end
-  return v205
+  return workspaceStats
 end
 local function v245(...)
   local v243, v244
@@ -316,18 +316,18 @@ local function v245(...)
   if not v244 then
     return {}
   end
-  return v69(v244.Position, (v14 or nil).MaxDistance)
+  return v69(v244.Position, (settings or nil).MaxDistance)
 end
 local function v256(...)
   local v246, v251, v254, v255
   v246 = v242()
   local sessionReport = { Session = httpService:GenerateGUID(false), Player = (v10 or nil).Name, UserId = (v10 or nil).UserId, Timestamp = os.time() }
   local t248 = os.clock()
-  local t249 = (v17 or nil).Statistics.StartTime
+  local t249 = (system or nil).Statistics.StartTime
   local t250 = __clyde_vm_op69(t248, t249)
   sessionReport.Runtime = t250
-  sessionReport.Events = (v17 or nil).Statistics.Events
-  sessionReport.Updates = (v17 or nil).Statistics.Updates
+  sessionReport.Events = (system or nil).Statistics.Events
+  sessionReport.Updates = (system or nil).Statistics.Updates
   sessionReport.Workspace = v246
   local t252, t253 = pcall(function(...)
     return v5:JSONEncode(v251 or nil)
@@ -339,17 +339,17 @@ local function v256(...)
 end
 local function v272(...)
   local v258, v261
-  if (v17 or nil).Initialized then
+  if (system or nil).Initialized then
     return false
   end
-  ;(v17 or nil).Initialized = true
+  ;(system or nil).Initialized = true
   v18("Initializing system...")
   v194()
   v203()
   v258 = v178()
   v20(runService.Heartbeat:Connect(function(p259, ...)
     local v260
-    ;(v17 or nil).Cache.LastDelta = p259
+    ;(system or nil).Cache.LastDelta = p259
     return
   end))
   v20(runService.Heartbeat:Connect(function(p262, ...)
@@ -357,8 +357,8 @@ local function v272(...)
     local t263 = v261 or nil
     local t264 = p262
     local t265 = __clyde_vm_op68(t263, t264)
-    if (t265 or nil) >= (v14 or nil).UpdateRate then
-      local t266 = (v17 or nil).Statistics
+    if (t265 or nil) >= (settings or nil).UpdateRate then
+      local t266 = (system or nil).Statistics
       local t269 = t266.Updates
       local t270 = __clyde_vm_op68(t269, 1)
       t266.Updates = t270
@@ -370,12 +370,12 @@ local function v272(...)
   return true
 end
 local function v274(...)
-  if not (v17 or nil).Initialized then
+  if not (system or nil).Initialized then
     return
   end
   v256()
   v33()
-  ;(v17 or nil).Initialized = false
+  ;(system or nil).Initialized = false
   v18("System shutdown complete")
   return
 end
@@ -400,10 +400,10 @@ system.Statistics = statistics
 v272()
 task.delay(30, function(...)
   local v275, v276
-  if (v17 or nil).Initialized then
+  if (system or nil).Initialized then
     v275 = v245()
     v276 = #v275
-    ;(v17 or nil).Statistics.PlayersDetected = v276
+    ;(system or nil).Statistics.PlayersDetected = v276
     v18("Nearby players:", #v275)
   end
   return
