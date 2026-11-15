@@ -7,7 +7,7 @@ from flow import Var
 from ir import conv
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
 from luai import Interp, LuaError, MATH_LIB, Sym, _unpack, call
-from structure import Structurer
+from structure import Structurer, _single_natural_loop_order
 from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
 
 
@@ -452,6 +452,52 @@ class CapturedNilCallTests(unittest.TestCase):
 
 
 class DispatcherTests(unittest.TestCase):
+    def test_structures_loop_after_both_branch_predecessors_of_a_join(self):
+        blocks = {i: Block(i, []) for i in (0, 3, 4, 5, 6, 9)}
+        blocks[0].term = ('cond', ('var', 'condition'), 4, 3)
+        blocks[0].succ = [4, 3]
+        blocks[3].term = ('goto', 4)
+        blocks[3].succ = [4]
+        blocks[4].term = ('goto', 6)
+        blocks[4].succ = [6]
+        blocks[6].term = ('cond', ('var', 'keepGoing'), 5, 9)
+        blocks[6].succ = [5, 9]
+        blocks[5].term = ('goto', 6)
+        blocks[5].succ = [6]
+        blocks[9].term = ('ret', [])
+
+        self.assertEqual(_single_natural_loop_order(blocks), [0, 3, 4, 6, 5, 9])
+        self.assertFalse(_contains_goto(Structurer(blocks).run()))
+
+    def test_structures_loop_with_multiple_conditional_back_edges(self):
+        ids = (0, 3, 4, 7, 8, 9, 12, 15, 18, 21, 24)
+        blocks = {i: Block(i, []) for i in ids}
+        blocks[0].term = ('cond', ('var', 'start'), 4, 3)
+        blocks[0].succ = [4, 3]
+        blocks[3].term = ('goto', 4)
+        blocks[3].succ = [4]
+        blocks[4].term = ('cond', ('var', 'ready'), 8, 7)
+        blocks[4].succ = [8, 7]
+        blocks[7].term = ('ret', [])
+        blocks[8].term = ('goto', 21)
+        blocks[8].succ = [21]
+        blocks[21].term = ('cond', ('var', 'hasNext'), 9, 24)
+        blocks[21].succ = [9, 24]
+        blocks[9].term = ('cond', ('var', 'skip'), 21, 12)
+        blocks[9].succ = [21, 12]
+        blocks[12].term = ('cond', ('var', 'valid'), 21, 15)
+        blocks[12].succ = [21, 15]
+        blocks[15].term = ('cond', ('var', 'inRange'), 21, 18)
+        blocks[15].succ = [21, 18]
+        blocks[18].term = ('goto', 21)
+        blocks[18].succ = [21]
+        blocks[24].term = ('ret', [])
+
+        order = _single_natural_loop_order(blocks)
+        self.assertIsNotNone(order)
+        self.assertEqual(order[order.index(21):order.index(21) + 5], [21, 9, 12, 15, 18])
+        self.assertFalse(_contains_goto(Structurer(blocks).run()))
+
     def test_structures_single_natural_iterator_loop_with_misordered_block_ids(self):
         # The iterator/header is block 4, although the CFG IDs place it after
         # the body blocks. Dominator-based layout should put it before them.

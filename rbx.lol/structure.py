@@ -61,6 +61,7 @@ def _single_natural_loop_order(blocks):
     if len(headers) != 1:
         return None
     header = next(iter(headers))
+    back_edges = set(back_edges)
     latches = {source for source, target in back_edges if target == header}
     if not latches or blocks[header].term[0] != 'cond':
         return None
@@ -75,9 +76,8 @@ def _single_natural_loop_order(blocks):
                 if parent != header:
                     work.append(parent)
 
-    # Keep the first version intentionally narrow: the header tests whether
-    # to enter the body or exit, only the header may leave the loop, and every
-    # latch returns directly to the header.
+    # Keep the loop single-entry with one header exit. Conditional back edges
+    # from body blocks are valid and are represented as continues by Structurer.
     inside = [target for target in succ[header] if target in loop]
     outside = [target for target in succ[header] if target not in loop]
     if len(inside) != 1 or len(outside) != 1 or len(succ[header]) != 2:
@@ -89,9 +89,6 @@ def _single_natural_loop_order(blocks):
         return None
     if any(target not in loop for node in loop - {header} for target in succ[node]):
         return None
-    if any(blocks[latch].term != ('goto', header) or succ[latch] != (header,) for latch in latches):
-        return None
-
     # The induced body must become acyclic after loop-back edges are removed.
     indegree = {node: 0 for node in loop}
     for source in loop:
@@ -111,57 +108,71 @@ def _single_natural_loop_order(blocks):
     if visited_count != len(loop):
         return None
 
-    # Lay out non-latches first and latches last so the loop occupies one
-    # contiguous region for Structurer.region().
-    loop_order = [header]
-    loop_seen = {header}
+    # Lay out every loop block in topological order after removing the edges
+    # back to the header. Unlike the previous latch-only ordering, this also
+    # handles conditional back edges and nested if/else paths inside the loop.
+    loop_indegree = {node: 0 for node in loop}
+    for source in loop:
+        for target in succ[source]:
+            if target in loop and (source, target) not in back_edges:
+                loop_indegree[target] += 1
+    loop_ready = sorted(node for node, degree in loop_indegree.items() if degree == 0)
+    loop_order = []
+    while loop_ready:
+        node = loop_ready.pop(0)
+        loop_order.append(node)
+        for target in succ[node]:
+            if target in loop and (node, target) not in back_edges:
+                loop_indegree[target] -= 1
+                if loop_indegree[target] == 0:
+                    loop_ready.append(target)
+                    loop_ready.sort()
+    if len(loop_order) != len(loop):
+        return None
 
-    for target in inside:
-        stack = [target]
-        while stack:
-            node = stack.pop()
-            if node in loop_seen or node in latches or node not in loop:
+    # Collapse the natural loop into one layout region. A stable topological
+    # sort of the remaining DAG keeps branch predecessors before their join,
+    # while expanding the loop contiguously for Structurer.region().
+    loop_group = ('loop', header)
+    def group(node):
+        return loop_group if node in loop else node
+
+    groups = {group(node) for node in nodes}
+    group_succ = {node: set() for node in groups}
+    group_indegree = {node: 0 for node in groups}
+    for source in nodes:
+        for target in succ[source]:
+            if (source, target) in back_edges:
                 continue
-            loop_seen.add(node)
-            loop_order.append(node)
-            stack.extend(reversed(succ[node]))
-    for node in sorted(loop - latches - {header}):
-        if node not in loop_seen:
-            stack = [node]
-            while stack:
-                current = stack.pop()
-                if current in loop_seen or current in latches or current not in loop:
-                    continue
-                loop_seen.add(current)
-                loop_order.append(current)
-                stack.extend(reversed(succ[current]))
-    loop_order.extend(sorted(latches))
-    if set(loop_order) != loop:
+            left, right = group(source), group(target)
+            if left != right and right not in group_succ[left]:
+                group_succ[left].add(right)
+                group_indegree[right] += 1
+
+    def group_key(node):
+        return header if node == loop_group else node
+
+    ready = sorted((node for node, degree in group_indegree.items() if degree == 0), key=group_key)
+    group_order = []
+    while ready:
+        node = ready.pop(0)
+        group_order.append(node)
+        for target in sorted(group_succ[node], key=group_key):
+            group_indegree[target] -= 1
+            if group_indegree[target] == 0:
+                ready.append(target)
+                ready.sort(key=group_key)
+    if len(group_order) != len(groups):
         return None
 
     order = []
-    seen = set()
-
-    stack = [entry]
-    while stack:
-        node = stack.pop()
-        if node in seen:
-            continue
-        if node == header:
-            seen.update(loop)
-            order.extend(loop_order)
-            stack.append(outside[0])
-            continue
-        if node in loop:
-            continue
-        seen.add(node)
-        order.append(node)
-        stack.extend(reversed(succ[node]))
-    if set(order) != nodes or len(order) != len(nodes):
-        return None
+    for node in group_order:
+        order.extend(loop_order if node == loop_group else [node])
     positions = {node: index for index, node in enumerate(order)}
-    if any(positions[target] <= positions[source] and target not in dominators[source]
-           for source in nodes for target in succ[source]):
+    if len(order) != len(nodes) or set(order) != nodes:
+        return None
+    if any(positions[target] <= positions[source] for source in nodes for target in succ[source]
+           if (source, target) not in back_edges):
         return None
     return order
 
