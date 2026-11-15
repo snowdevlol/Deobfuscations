@@ -6,6 +6,7 @@
 
 const { decodeClydeSource } = require('./decoder.js');
 const { buildIR } = require('./ir/builder.js');
+const { optimizeIR } = require('./ir/optimize.js');
 const { analyzeScopes } = require('./analysis/scope.js');
 const { analyzeDataFlow } = require('./analysis/dataflow.js');
 const { reconstructControlFlow } = require('./reconstruction/controlflow.js');
@@ -66,6 +67,11 @@ function runPipeline(content, options = {}) {
   }
 
   let ir = irResult.ir;
+
+  // Phase 2.5: IR-level optimizations (redundant/dead store elimination, local consolidation)
+  const optStart = Date.now();
+  ir.statements = optimizeIR(ir.statements);
+  stats.buildTime += Date.now() - optStart;
 
   // Phase 3: Analysis
   const analyzeStart = Date.now();

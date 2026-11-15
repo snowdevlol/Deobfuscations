@@ -15,11 +15,9 @@ const {
 } = require('../../clyde_static_deob.js');
 
 const STACK_ARGCNT = {
-  0:1,1:1,2:1,3:1,4:1,5:1,6:1,7:1,8:1,
-  30:1,31:1,32:1,33:1,34:1,35:1,36:1,37:1,38:1,39:2,
-  40:1,41:1,42:1,43:1,44:1,45:1,46:1,47:1,48:1,49:1,
-  50:1,52:1,53:2,54:1,55:1,56:3,57:3,58:3,59:3,60:2,
-  61:2,62:3,63:3,65:1,66:2,67:1,
+  4:1,5:1,6:1,7:1,8:1,30:1,31:1,32:1,33:1,34:1,35:1,37:1,38:1,39:2,
+  40:1,41:1,42:1,43:1,44:1,45:1,47:1,49:1,50:1,52:1,53:2,54:1,55:1,
+  56:3,57:3,58:3,59:3,60:2,61:2,62:3,63:3,65:1,66:2,67:1,76:1,
 };
 
 function opcodeName(op) {
@@ -111,16 +109,22 @@ function decodeClydeSource(content) {
 
   // Build opcode map: shuffled value → canonical opcode
   const opMap = {};
+  let hasOpMap = false;
   if (inv.opMap) {
     for (const [shuffled, canonical] of Object.entries(inv.opMap)) {
       opMap[parseInt(shuffled, 10)] = canonical;
+      hasOpMap = true;
     }
   }
 
-  // Remap code using opMap
+  // Remap code using opMap. If opMap is empty, code is already canonical.
   let remapped = [];
   if (inv.code) {
-    remapped = remapCode(inv.code, opMap);
+    if (hasOpMap) {
+      remapped = remapCode(inv.code, opMap);
+    } else {
+      remapped = [...inv.code];
+    }
   }
 
   return {

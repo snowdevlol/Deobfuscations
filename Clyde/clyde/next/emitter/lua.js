@@ -30,6 +30,7 @@ function numLit(v) {
 }
 
 function strLit(s) {
+  if (typeof s !== 'string') s = String(s);
   let out = '"';
   for (let i = 0; i < s.length; i++) {
     const c = s[i], k = s.charCodeAt(i);
@@ -46,6 +47,7 @@ function strLit(s) {
 
 function expr(e, d) {
   d = d || 0;
+  if (!e || typeof e !== 'object') return 'nil';
   switch (e.kind) {
     case 'Nil': return 'nil';
     case 'Bool': return e.v ? 'true' : 'false';
@@ -57,42 +59,52 @@ function expr(e, d) {
     case 'Bin': {
       const p = PREC[e.op] || 0;
       const ra = RIGHT_ASSOC.has(e.op);
-      let a = expr(e.a, d), b = expr(e.b, d);
-      const pa = PREC[e.a.op] || 0;
-      const pb = PREC[e.b.op] || 0;
-      if (pa < p || (pa === p && ra)) a = '(' + a + ')';
-      if (pb < p || (pb === p && !ra)) b = '(' + b + ')';
-      const sp = /^[A-Za-z]/.test(e.op) ? ' ' : ' ';
-      return a + sp + e.op + sp + b;
+      const a = expr(e.a, d);
+      const b = expr(e.b, d);
+      const pa = e.a && e.a.op ? (PREC[e.a.op] || 0) : 0;
+      const pb = e.b && e.b.op ? (PREC[e.b.op] || 0) : 0;
+      let outA = a;
+      let outB = b;
+      if (pa < p || (pa === p && ra)) outA = '(' + a + ')';
+      if (pb < p || (pb === p && !ra)) outB = '(' + b + ')';
+      const sp = /^[a-zA-Z]/.test(e.op) ? ' ' : '';
+      return outA + sp + e.op + sp + outB;
     }
     case 'Un': {
-      let a = expr(e.a, d);
-      if ((PREC[e.a.op] || 99) < PREC.unary) a = '(' + a + ')';
+      const a = expr(e.a, d);
+      const pa = e.a && e.a.op ? (PREC[e.a.op] || 0) : 0;
+      let outA = a;
+      if (pa < PREC.unary) outA = '(' + a + ')';
       const sp = e.op === 'not' ? ' ' : '';
-      if (e.op === '-' && /^[-]/.test(a)) a = '(' + a + ')';
-      return e.op + sp + a;
+      if (e.op === '-' && /^[-]/.test(outA)) outA = '(' + outA + ')';
+      return e.op + sp + outA;
     }
     case 'Index': {
       let o = expr(e.o, d);
       if (needParen(e.o)) o = '(' + o + ')';
-      if (e.i && e.i.kind === 'Str' && isIdent(e.i.value)) return o + '.' + e.i.value;
+      if (e.i && e.i.kind === 'Str' && isIdent(e.i.v)) return o + '.' + e.i.v;
       return o + '[' + expr(e.i, d) + ']';
     }
     case 'Call': {
       let f = expr(e.f, d);
       if (needParen(e.f)) f = '(' + f + ')';
-      return f + '(' + (e.args || []).map(x => expr(x, d)).join(', ') + ')';
+      // Trim trailing nil args
+      const args = (e.args || []).slice();
+      while (args.length > 0 && args[args.length - 1] && args[args.length - 1].kind === 'Nil') args.pop();
+      return f + '(' + args.map(x => expr(x, d)).join(', ') + ')';
     }
     case 'Method': {
       let o = expr(e.o, d);
       if (needParen(e.o)) o = '(' + o + ')';
-      return o + ':' + e.name + '(' + (e.args || []).map(x => expr(x, d)).join(', ') + ')';
+      const args = (e.args || []).slice();
+      while (args.length > 0 && args[args.length - 1] && args[args.length - 1].kind === 'Nil') args.pop();
+      return o + ':' + e.name + '(' + args.map(x => expr(x, d)).join(', ') + ')';
     }
     case 'Table': {
       if (!e.items || !e.items.length) return '{}';
       const parts = (e.items || []).map(it => {
         if (it.key === undefined || it.key === null) return expr(it.value, d);
-        if (it.key.kind === 'Str' && isIdent(it.key.value)) return it.key.value + ' = ' + expr(it.value, d);
+        if (it.key.kind === 'Str' && isIdent(it.key.v)) return it.key.v + ' = ' + expr(it.value, d);
         return '[' + expr(it.key, d) + '] = ' + expr(it.value, d);
       });
       return '{ ' + parts.join(', ') + ' }';
@@ -104,27 +116,26 @@ function expr(e, d) {
       return head + '\n' + block(e.body, d + 1) + '\n' + pad(d) + 'end';
     }
     default:
-      return '--[[?' + e.kind + ']]nil';
+      return 'nil';
   }
 }
 
 function needParen(e) {
-  return !(e && (e.kind === 'Name' || e.kind === 'Index' || e.kind === 'Call' ||
-    e.kind === 'Method' || e.kind === 'Paren'));
+  if (!e || typeof e !== 'object') return true;
+  return !(e.kind === 'Name' || e.kind === 'Index' || e.kind === 'Call' ||
+    e.kind === 'Method' || e.kind === 'Paren' || e.kind === 'Str' ||
+    e.kind === 'Num' || e.kind === 'Nil' || e.kind === 'Bool');
 }
 
 const IND = '  ';
 
 function block(stmts, depth) {
   const out = [];
-  let hasStatement = false;
   for (const s of stmts) {
-    let line = stmt(s, depth);
-    if (hasStatement && line && line.trimStart().startsWith('(')) line = pad(depth) + ';' + line.trimStart();
-    out.push(line);
-    if (line && s.kind !== 'Comment') hasStatement = true;
+    const line = stmt(s, depth);
+    if (line !== null && line !== '') out.push(line);
   }
-  return out.filter(x => x !== null && x !== '').join('\n');
+  return out.join('\n');
 }
 
 function pad(d) { return IND.repeat(d); }
@@ -136,12 +147,16 @@ function stmt(s, d) {
     case 'Local': {
       const names = s.names.join(', ');
       if (!s.values || !s.values.length) return p + 'local ' + names;
-      return p + 'local ' + names + ' = ' + s.values.map(ex).join(', ');
+      // Trim trailing nil values
+      const values = s.values.slice();
+      while (values.length > 0 && values[values.length - 1] && values[values.length - 1].kind === 'Nil') values.pop();
+      if (values.length === 0) return p + 'local ' + names;
+      return p + 'local ' + names + ' = ' + values.map(ex).join(', ');
     }
     case 'LocalFunction': {
       const params = s.params.concat(s.isVararg ? ['...'] : []).join(', ');
       return p + 'local function ' + s.name + '(' + params + ')\n' +
-        block(s.body, d + 1) + '\n' + p + 'end';
+        block(s.body || [], d + 1) + '\n' + p + 'end';
     }
     case 'Assign':
       return p + (s.targets || []).map(ex).join(', ') + ' = ' + (s.values || []).map(ex).join(', ');
@@ -152,23 +167,23 @@ function stmt(s, d) {
     case 'Break': return p + 'break';
     case 'Continue': return p + 'continue';
     case 'Do':
-      return p + 'do\n' + block(s.body, d + 1) + '\n' + p + 'end';
+      return p + 'do\n' + block(s.body || [], d + 1) + '\n' + p + 'end';
     case 'While':
-      return p + 'while ' + ex(s.cond) + ' do\n' + block(s.body, d + 1) + '\n' + p + 'end';
+      return p + 'while ' + ex(s.cond) + ' do\n' + block(s.body || [], d + 1) + '\n' + p + 'end';
     case 'Repeat':
-      return p + 'repeat\n' + block(s.body, d + 1) + '\n' + p + 'until ' + ex(s.cond);
+      return p + 'repeat\n' + block(s.body || [], d + 1) + '\n' + p + 'until ' + ex(s.cond);
     case 'ForNum': {
       const step = s.step ? ', ' + ex(s.step) : '';
       return p + 'for ' + s.var + ' = ' + ex(s.start) + ', ' + ex(s.limit) + step + ' do\n' +
-        block(s.body, d + 1) + '\n' + p + 'end';
+        block(s.body || [], d + 1) + '\n' + p + 'end';
     }
     case 'ForIn':
       return p + 'for ' + (s.vars || []).join(', ') + ' in ' + (s.iters || []).map(ex).join(', ') + ' do\n' +
-        block(s.body, d + 1) + '\n' + p + 'end';
+        block(s.body || [], d + 1) + '\n' + p + 'end';
     case 'If': {
-      let out = p + 'if ' + ex(s.clauses[0].cond) + ' then\n' + block(s.clauses[0].body, d + 1);
+      let out = p + 'if ' + ex(s.clauses[0].cond) + ' then\n' + block(s.clauses[0].body || [], d + 1);
       for (let i = 1; i < (s.clauses || []).length; i++) {
-        out += '\n' + p + 'elseif ' + ex(s.clauses[i].cond) + ' then\n' + block(s.clauses[i].body, d + 1);
+        out += '\n' + p + 'elseif ' + ex(s.clauses[i].cond) + ' then\n' + block(s.clauses[i].body || [], d + 1);
       }
       if (s.orelse) out += '\n' + p + 'else\n' + block(s.orelse, d + 1);
       return out + '\n' + p + 'end';
@@ -180,8 +195,6 @@ function stmt(s, d) {
 }
 
 function emitLua(ir, options = {}) {
-  const indent = options.indent || '  ';
-  // Override IND if needed
   return block(ir.statements || [], 0);
 }
 
