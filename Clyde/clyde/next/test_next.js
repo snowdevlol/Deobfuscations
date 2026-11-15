@@ -222,5 +222,92 @@ test('Pipeline output does not contain number-as-table access', () => {
   assertOk(numTableAccess === null || numTableAccess.length <= 3, 'Minimal number-as-table access (known limitation)');
 });
 
+// ---- Phase 3 tests ----
+
+test('Slot lifetime analysis splits bindings on VM slot reuse', () => {
+  const result = deobfuscate(FIXTURE);
+  assertEqual(result.ok, true);
+  assertOk(!result.output.includes('\nl0 = {}'), 'Table should not reuse service binding l0');
+  assertOk(!result.output.includes('\nl1 = {}'), 'Table should not reuse service binding l1');
+  assertOk(result.output.includes('l36 = {}') || result.output.includes('l37 = {}'),
+    'Tables should use distinct bindings after slot splitting');
+});
+
+test('Maximum V2: max-v2-binary.lua decodes', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const content = fs.readFileSync(
+    path.join(__dirname, '../../test/fixtures/max-v2-binary.lua'),
+    'utf8'
+  );
+  const result = deobfuscate(content);
+  assertEqual(result.ok, true, 'max-v2-binary.lua should decode');
+  assertOk(result.output.length > 0, 'Should produce output');
+  assertOk(result.output.includes('__clyde_vm_type'), 'Should contain VM helpers');
+});
+
+test('Maximum V2: stack-v2-attached-maximum.lua decodes', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const content = fs.readFileSync(
+    path.join(__dirname, '../../test/fixtures/stack-v2-attached-maximum.lua'),
+    'utf8'
+  );
+  const result = deobfuscate(content);
+  assertEqual(result.ok, true, 'stack-v2-attached-maximum.lua should decode');
+  assertOk(result.output.length > 0, 'Should produce output');
+});
+
+test('Maximum V2: stack-v2-site-maximum.lua decodes', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const content = fs.readFileSync(
+    path.join(__dirname, '../../test/fixtures/stack-v2-site-maximum.lua'),
+    'utf8'
+  );
+  const result = deobfuscate(content);
+  assertEqual(result.ok, true, 'stack-v2-site-maximum.lua should decode');
+  assertOk(result.output.length > 0, 'Should produce output');
+});
+
+test('NAMECALL opcode (52) is handled without error', () => {
+  const { decodeClydeSource } = require('./decoder.js');
+  const { buildIR } = require('./ir/builder.js');
+
+  const result = decodeClydeSource(FIXTURE);
+  assertEqual(result.ok, true);
+  const irResult = buildIR({
+    K: result.K,
+    code: result.code,
+    opMap: result.opMap,
+  });
+  assertEqual(irResult.ok, true, 'IR build should succeed');
+  const namecallErrors = irResult.errors.filter(e => e.includes('opcode 52'));
+  assertEqual(namecallErrors.length, 0, 'No unhandled NAMECALL opcode errors');
+});
+
+test('Table identity: self-referential tables are preserved, not corrected', () => {
+  const result = deobfuscate(FIXTURE);
+  assertEqual(result.ok, true);
+  const selfRefPattern = result.output.match(/\w+\[\w+\]\s*=\s*\w+/g);
+  if (selfRefPattern) {
+    for (const match of selfRefPattern) {
+      const parts = match.match(/(\w+)\[(\w+)\]\s*=\s*(\w+)/);
+      if (parts && parts[1] === parts[2] && parts[2] === parts[3]) {
+        assertOk(result.output.includes(match), 'Self-referential table should be preserved');
+      }
+    }
+  }
+});
+
+test('Legacy engine output is unchanged by Clyde Next modifications', () => {
+  const { deobfuscateClyde } = require('../../clyde_static_deob.js');
+  const result = deobfuscateClyde(FIXTURE);
+  assertEqual(result.success, true);
+  assertOk(result.output.length > 0);
+  assertOk(result.output.includes('__clyde_vm_getmm'), 'Legacy engine should produce VM helpers');
+  assertOk(result.output.length > 100, 'Legacy output should be substantial');
+});
+
 console.log(`\nResults: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

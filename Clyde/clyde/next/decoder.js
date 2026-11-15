@@ -158,4 +158,64 @@ function remapCode(code, opMap) {
   return out;
 }
 
-module.exports = { decodeClydeSource, opcodeName, remapCode, STACK_ARGCNT };
+// Maximum V2 fallback decoding.
+// When Clyde Next's own decoders fail, try the legacy Maximum V2 pipeline
+// to extract decoded output. Uses legacy decoder functions as a backend
+// without modifying the legacy engine.
+//
+// Returns { ok, mode, maxOutput } where maxOutput is Lua source text
+// from liftMaskedCore or the legacy deobfuscator.
+function decodeMaximumV2(content) {
+  const legacy = require('../../clyde_static_deob.js');
+  const {
+    decodeMaximumStub, peelStub, peelNested, peelCipher,
+    liftMaskedCore, deobfuscateClyde,
+  } = legacy;
+
+  // Path 1: decodeMaximumStub → peelNested → peelCipher → liftMaskedCore
+  try {
+    const stub = decodeMaximumStub(content);
+    if (stub.ok) {
+      const payload = Buffer.from(stub.payload.data || stub.payload).toString('utf8');
+      const nested = peelNested(payload);
+      if (nested.ok) {
+        const cipher = peelCipher(nested.inner);
+        if (cipher.ok) {
+          const masked = liftMaskedCore(cipher.inner);
+          if (masked.ok) {
+            return { ok: true, mode: 'stack-max-inner-static', maxOutput: masked.output };
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  // Path 2: peelStub → peelNested → peelCipher → liftMaskedCore
+  try {
+    const st = peelStub(content);
+    if (st.ok) {
+      const nested = peelNested(st.inner);
+      if (nested.ok) {
+        const cipher = peelCipher(nested.inner);
+        if (cipher.ok) {
+          const masked = liftMaskedCore(cipher.inner);
+          if (masked.ok) {
+            return { ok: true, mode: 'stack-max-inner-static', maxOutput: masked.output };
+          }
+        }
+      }
+    }
+  } catch (_) {}
+
+  // Path 3: Full legacy deobfuscator as final fallback
+  try {
+    const result = deobfuscateClyde(content);
+    if (result.success && result.output) {
+      return { ok: true, mode: result.stats ? result.stats.mode : 'legacy-fallback', maxOutput: result.output };
+    }
+  } catch (_) {}
+
+  return { ok: false, error: 'Maximum V2 decoding failed' };
+}
+
+module.exports = { decodeClydeSource, opcodeName, remapCode, STACK_ARGCNT, decodeMaximumV2 };
