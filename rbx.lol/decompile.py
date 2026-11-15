@@ -17,7 +17,7 @@ def _contains_goto(body):
             return True
         if node[0] == 'if' and (_contains_goto(node[2]) or (node[3] is not None and _contains_goto(node[3]))):
             return True
-        if node[0] in ('while',) and _contains_goto(node[2]):
+        if node[0] in ('while', 'forin') and _contains_goto(node[2] if node[0] == 'while' else node[3]):
             return True
         if node[0] == 'repeat' and _contains_goto(node[1]):
             return True
@@ -465,7 +465,7 @@ def decompile_function(res, gi, upvars, stack=()):
         ast = fold_ast(ast)
         ast = pass_strip_prelude(ast)
         ast = fold_ast(ast)
-        ast = pass_andor(ast); ast = pass_loops(ast); ast = pass_ifs(ast); ast = pass_andor(ast); ast = pass_ifs(ast)
+        ast = pass_andor(ast); ast = pass_generic_for(ast); ast = pass_loops(ast); ast = pass_ifs(ast); ast = pass_andor(ast); ast = pass_ifs(ast)
         ast = pass_strip_trailing_return(ast)
         ast = pass_dead_locals(ast); ast = pass_dead_locals(ast)
         # extra pass: strip any remaining pure junk after folds

@@ -5,7 +5,7 @@ from cfg import Block, effects_to_stmts, resolve_multi, _resolve_return_refs
 from decompile import _contains_goto, _find_invalid_math_call, _find_lost_iterator_state, _find_nested_error, _find_nil_callee, _find_nil_dereference, _find_nil_var_callee, _find_primitive_dereference, _find_unresolved_multi, _repair_recursive_nil_captures, _state_machine_body, decompile_function
 from flow import Var
 from ir import conv
-from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
+from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_generic_for, pass_strip_prelude
 from semantic import find_potential_stale_exports
 from luai import Interp, LuaError, MATH_LIB, Sym, _unpack, call
 from structure import Structurer, _single_natural_loop_order
@@ -144,6 +144,49 @@ class Luau0746SyntaxTests(unittest.TestCase):
             return "finished"
         ''')
         self.assertEqual(fn.invoke([]), ['finished'])
+
+
+class IteratorRecoveryTests(unittest.TestCase):
+    def _canonical(self, source_name='pairs'):
+        iterator, state, key, value = (Var(('r', 0, i)) for i in range(4))
+        return [
+            ('s', ('asg', [('var', iterator), ('var', state)],
+                   ('call', ('g', source_name), [('g', 'players')]))),
+            ('while', ('k', True), [
+                ('s', ('asg', [('var', key), ('var', value)],
+                       ('call', ('var', iterator), [('var', state), ('k', None)]))),
+                ('if', ('cmp', '==', ('var', key), ('k', None)), [('break',)], None),
+                ('s', ('expr', ('call', ('g', 'consume'), [('var', value)]))),
+            ]),
+        ], (iterator, state, key, value)
+
+    def test_recovers_pairs_for_only_when_state_and_nil_exit_match(self):
+        body, vars_ = self._canonical()
+        recovered = pass_generic_for(body)
+        self.assertEqual(recovered[0][0], 'forin')
+        self.assertEqual(recovered[0][1], [vars_[2], vars_[3]])
+        self.assertEqual(recovered[0][2], ('call', ('g', 'pairs'), [('g', 'players')]))
+        self.assertEqual(recovered[0][3][0][1][0], 'expr')
+        vars_[2].name, vars_[3].name = 'key', 'value'
+        output = Printer().block(recovered, Ctx(Func(0), 0))
+        self.assertIn('for key, value in pairs(players) do', output)
+
+    def test_recovers_ipairs_with_same_proof(self):
+        body, _ = self._canonical('ipairs')
+        self.assertEqual(pass_generic_for(body)[0][0], 'forin')
+
+    def test_recovers_local_multi_assignments_emitted_by_declarations(self):
+        body, vars_ = self._canonical()
+        body[0] = ('local', [vars_[0], vars_[1]], [body[0][1][2]])
+        step = body[1][2][0][1]
+        body[1][2][0] = ('local', [vars_[2], vars_[3]], [step[2]])
+        self.assertEqual(pass_generic_for(body)[0][0], 'forin')
+
+    def test_keeps_arbitrary_while_when_iterator_state_is_not_proven(self):
+        body, vars_ = self._canonical()
+        body[1][2][0] = ('s', ('asg', [('var', vars_[2]), ('var', vars_[3])],
+                              ('call', ('var', vars_[0]), [('k', None), ('var', vars_[1])])))
+        self.assertEqual(pass_generic_for(body), body)
 
 
 class ClosureRecoveryTests(unittest.TestCase):

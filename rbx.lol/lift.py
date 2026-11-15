@@ -16,6 +16,7 @@ def ast_map_exprs(body, f):
         if k == 's': out.append(('s', map_stmt(n[1], f)))
         elif k == 'if': out.append(('if', f(n[1]), ast_map_exprs(n[2], f), ast_map_exprs(n[3], f) if n[3] is not None else None))
         elif k == 'while': out.append(('while', f(n[1]), ast_map_exprs(n[2], f)))
+        elif k == 'forin': out.append(('forin', n[1], f(n[2]), ast_map_exprs(n[3], f)))
         elif k == 'repeat': out.append(('repeat', ast_map_exprs(n[1], f), f(n[2])))
         elif k == 'return': out.append(('return', [f(e) for e in n[1]]))
         elif k == 'local': out.append(('local', n[1], [f(e) for e in n[2]] if n[2] is not None else None))
@@ -30,6 +31,7 @@ def node_exprs(n):
         if st[0] == 'asg': ex += [t for t in st[1] if t[0] == 'var']
         return ex
     if k in ('if', 'while'): return [n[1]]
+    if k == 'forin': return [n[2]]
     if k == 'repeat': return [n[2]]
     if k == 'return': return list(n[1])
     if k == 'local': return [('var', v) for v in n[1]] + (list(n[2]) if n[2] else [])
@@ -39,6 +41,7 @@ def sub_lists(n):
     k = n[0]
     if k == 'if': return [n[2]] + ([n[3]] if n[3] is not None else [])
     if k == 'while': return [n[2]]
+    if k == 'forin': return [n[3]]
     if k == 'repeat': return [n[1]]
     return []
 
@@ -122,6 +125,70 @@ def pass_ifs(body):
         res.append(n)
         if n[0] in ('return', 'break', 'continue', 'goto'): break
     return res
+
+
+def pass_generic_for(body):
+    """Recover only the canonical pairs/ipairs loop emitted by the VM.
+
+    The check requires the iterator setup, state/control arguments, nil exit,
+    and break edge to agree. Unknown while loops are returned byte-for-byte.
+    """
+    out = []
+    i = 0
+    def assignment(node):
+        if node[0] == 'local' and node[2] and len(node[2]) == 1:
+            return [('var', v) for v in node[1]], node[2][0]
+        if node[0] == 's' and node[1][0] == 'asg':
+            return node[1][1], node[1][2]
+        return None, None
+    while i < len(body):
+        n = body[i]
+        if n[0] in ('if', 'while', 'repeat', 'forin'):
+            if n[0] == 'if': n = ('if', n[1], pass_generic_for(n[2]), pass_generic_for(n[3]) if n[3] is not None else None)
+            elif n[0] == 'while': n = ('while', n[1], pass_generic_for(n[2]))
+            elif n[0] == 'repeat': n = ('repeat', pass_generic_for(n[1]), n[2])
+            else: n = ('forin', n[1], n[2], pass_generic_for(n[3]))
+        targets, source = assignment(n)
+        if i + 1 >= len(body) or targets is None:
+            out.append(n); i += 1; continue
+        if source[0] != 'call' or source[1] not in (('g', 'pairs'), ('g', 'ipairs')) or len(targets) < 2:
+            out.append(n); i += 1; continue
+        if not all(t[0] == 'var' for t in targets[:2]):
+            out.append(n); i += 1; continue
+        iterator, state = targets[0][1], targets[1][1]
+        control = targets[2][1] if len(targets) >= 3 and targets[2][0] == 'var' else None
+        loop = body[i + 1]
+        if loop[0] != 'while' or loop[1] != ('k', True) or not loop[2]:
+            out.append(n); i += 1; continue
+        loop_body = loop[2]
+        prefix = 1 if loop_body and loop_body[0][0] == 'local' and loop_body[0][1] == [iterator, state] else 0
+        if prefix: loop_body = loop_body[1:]
+        step_targets, call = assignment(loop_body[0]) if loop_body else (None, None)
+        if step_targets is None:
+            out.append(n); i += 1; continue
+        if call[0] != 'call' or call[1] != ('var', iterator) or len(step_targets) < 2:
+            out.append(n); i += 1; continue
+        args = call[2]
+        if not args or args[0] != ('var', state):
+            out.append(n); i += 1; continue
+        if control is not None and len(args) < 2 or control is None and len(args) >= 2 and args[1] != ('k', None):
+            out.append(n); i += 1; continue
+        if control is not None and len(args) >= 2 and args[1] != ('var', control):
+            out.append(n); i += 1; continue
+        key, value = step_targets[0], step_targets[1]
+        if key[0] != 'var' or value[0] != 'var' or len(loop_body) < 2:
+            out.append(n); i += 1; continue
+        stop = loop_body[1]
+        if stop[0] != 'if' or stop[3] is not None or len(stop[2]) != 1 or stop[2][0] != ('break',):
+            out.append(n); i += 1; continue
+        cond = stop[1]
+        valid_stop = (cond == ('cmp', '==', ('var', key[1]), ('k', None)) or
+                      cond == ('cmp', '==', ('k', None), ('var', key[1])))
+        if not valid_stop:
+            out.append(n); i += 1; continue
+        out.append(('forin', [key[1], value[1]], source, loop_body[2:]))
+        i += 2
+    return out
 
 def simplify_cond(e):
     def f(x):
@@ -655,6 +722,9 @@ class Printer:
             return out + s.line(ctx, 'end')
         if k == 'while':
             return s.line(ctx, 'while %s do' % s.expr(n[1], ctx)) + s.block(n[2], ctx.inner()) + s.line(ctx, 'end')
+        if k == 'forin':
+            names = ', '.join(v.name for v in n[1])
+            return s.line(ctx, 'for %s in %s do' % (names, s.expr(n[2], ctx))) + s.block(n[3], ctx.inner()) + s.line(ctx, 'end')
         if k == 'repeat':
             return s.line(ctx, 'repeat') + s.block(n[1], ctx.inner()) + s.line(ctx, 'until %s' % s.expr(n[2], ctx))
         if k == 'return':
