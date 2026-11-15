@@ -4,14 +4,6 @@ from structure import *
 LUA_KW = {'and','break','do','else','elseif','end','false','for','function','goto','if','in','local','nil','not','or','repeat','return','then','true','until','while','continue'}
 IDENT = re.compile(r'^[A-Za-z_][A-Za-z_0-9]*$')
 
-# Diagnostic log: reasons why a loop-recovery pass kept the while form instead
-# of a for loop. Cleared by decompile_source and printed with --verbose.
-REJECT_LOG = []
-
-def _log_reject(reason):
-    if len(REJECT_LOG) < 400:
-        REJECT_LOG.append(reason)
-
 class Func:
     def __init__(s, gi): s.gi = gi; s.params = []; s.vararg = False; s.body = []; s.upvars = []; s.error = None; s.vars = []; s.parent = None
 
@@ -25,7 +17,6 @@ def ast_map_exprs(body, f):
         elif k == 'if': out.append(('if', f(n[1]), ast_map_exprs(n[2], f), ast_map_exprs(n[3], f) if n[3] is not None else None))
         elif k == 'while': out.append(('while', f(n[1]), ast_map_exprs(n[2], f)))
         elif k == 'forin': out.append(('forin', n[1], f(n[2]), ast_map_exprs(n[3], f)))
-        elif k == 'fornum': out.append(('fornum', n[1], f(n[2]), f(n[3]), f(n[4]), ast_map_exprs(n[5], f)))
         elif k == 'repeat': out.append(('repeat', ast_map_exprs(n[1], f), f(n[2])))
         elif k == 'return': out.append(('return', [f(e) for e in n[1]]))
         elif k == 'local': out.append(('local', n[1], [f(e) for e in n[2]] if n[2] is not None else None))
@@ -41,7 +32,6 @@ def node_exprs(n):
         return ex
     if k in ('if', 'while'): return [n[1]]
     if k == 'forin': return [n[2]]
-    if k == 'fornum': return [n[2], n[3], n[4]]
     if k == 'repeat': return [n[2]]
     if k == 'return': return list(n[1])
     if k == 'local': return [('var', v) for v in n[1]] + (list(n[2]) if n[2] else [])
@@ -52,7 +42,6 @@ def sub_lists(n):
     if k == 'if': return [n[2]] + ([n[3]] if n[3] is not None else [])
     if k == 'while': return [n[2]]
     if k == 'forin': return [n[3]]
-    if k == 'fornum': return [n[5]]
     if k == 'repeat': return [n[1]]
     return []
 
@@ -80,7 +69,6 @@ def rec_andor(n):
     if k == 'if': return ('if', n[1], pass_andor(n[2]), pass_andor(n[3]) if n[3] is not None else None)
     if k == 'while': return ('while', n[1], pass_andor(n[2]))
     if k == 'repeat': return ('repeat', pass_andor(n[1]), n[2])
-    if k == 'fornum': return ('fornum', n[1], n[2], n[3], n[4], pass_andor(n[5]))
     return n
 
 def contains_continue(body):
@@ -105,7 +93,6 @@ def pass_loops(body):
                 else: n = ('while', cond, b)
             else: n = ('while', cond, b)
         elif k == 'repeat': n = ('repeat', pass_loops(n[1]), n[2])
-        elif k == 'fornum': n = ('fornum', n[1], n[2], n[3], n[4], pass_loops(n[5]))
         out.append(n)
     return out
 
@@ -131,7 +118,6 @@ def pass_ifs(body):
             n = ('if', c, t, e)
         elif k == 'while': n = ('while', n[1], pass_ifs(n[2]))
         elif k == 'repeat': n = ('repeat', pass_ifs(n[1]), n[2])
-        elif k == 'fornum': n = ('fornum', n[1], n[2], n[3], n[4], pass_ifs(n[5]))
         out.append(n)
     # drop unreachable
     res = []
@@ -146,8 +132,6 @@ def pass_generic_for(body):
 
     The check requires the iterator setup, state/control arguments, nil exit,
     and break edge to agree. Unknown while loops are returned byte-for-byte.
-    Rejections after a pairs/ipairs setup is confirmed are recorded in
-    REJECT_LOG so --verbose output explains why a loop was not recovered.
     """
     out = []
     i = 0
@@ -170,192 +154,40 @@ def pass_generic_for(body):
         if source[0] != 'call' or source[1] not in (('g', 'pairs'), ('g', 'ipairs')) or len(targets) < 2:
             out.append(n); i += 1; continue
         if not all(t[0] == 'var' for t in targets[:2]):
-            _log_reject('generic-for: iterator/state targets are not plain locals')
             out.append(n); i += 1; continue
         iterator, state = targets[0][1], targets[1][1]
         control = targets[2][1] if len(targets) >= 3 and targets[2][0] == 'var' else None
         loop = body[i + 1]
         if loop[0] != 'while' or loop[1] != ('k', True) or not loop[2]:
-            _log_reject('generic-for: statement after the pairs setup is not a plain while-true loop')
             out.append(n); i += 1; continue
         loop_body = loop[2]
         prefix = 1 if loop_body and loop_body[0][0] == 'local' and loop_body[0][1] == [iterator, state] else 0
         if prefix: loop_body = loop_body[1:]
         step_targets, call = assignment(loop_body[0]) if loop_body else (None, None)
         if step_targets is None:
-            _log_reject('generic-for: first loop statement is not an iterator call assignment')
             out.append(n); i += 1; continue
         if call[0] != 'call' or call[1] != ('var', iterator) or len(step_targets) < 2:
-            _log_reject('generic-for: iterator call target or result count mismatch')
             out.append(n); i += 1; continue
         args = call[2]
         if not args or args[0] != ('var', state):
-            _log_reject('generic-for: iterator call state argument mismatch')
             out.append(n); i += 1; continue
         if control is not None and len(args) < 2 or control is None and len(args) >= 2 and args[1] != ('k', None):
-            _log_reject('generic-for: control/state argument shape mismatch')
             out.append(n); i += 1; continue
         if control is not None and len(args) >= 2 and args[1] != ('var', control):
-            _log_reject('generic-for: control variable is not the second call argument')
             out.append(n); i += 1; continue
         key, value = step_targets[0], step_targets[1]
         if key[0] != 'var' or value[0] != 'var' or len(loop_body) < 2:
-            _log_reject('generic-for: key/value targets are not plain locals')
             out.append(n); i += 1; continue
         stop = loop_body[1]
         if stop[0] != 'if' or stop[3] is not None or len(stop[2]) != 1 or stop[2][0] != ('break',):
-            _log_reject('generic-for: nil-exit check missing or malformed')
             out.append(n); i += 1; continue
         cond = stop[1]
         valid_stop = (cond == ('cmp', '==', ('var', key[1]), ('k', None)) or
                       cond == ('cmp', '==', ('k', None), ('var', key[1])))
         if not valid_stop:
-            _log_reject('generic-for: nil-exit condition does not compare the key with nil')
             out.append(n); i += 1; continue
         out.append(('forin', [key[1], value[1]], source, loop_body[2:]))
         i += 2
-    return out
-
-# ---------------------------------------------------------------- numeric for recovery
-_CMP_FLIP = {'<': '>=', '<=': '>', '>': '<=', '>=': '<'}
-
-def _fornum_recurse(n):
-    k = n[0]
-    if k == 'if': return ('if', n[1], pass_fornum(n[2]), pass_fornum(n[3]) if n[3] is not None else None)
-    if k == 'while': return ('while', n[1], pass_fornum(n[2]))
-    if k == 'repeat': return ('repeat', pass_fornum(n[1]), n[2])
-    if k == 'forin': return ('forin', n[1], n[2], pass_fornum(n[3]))
-    if k == 'fornum': return ('fornum', n[1], n[2], n[3], n[4], pass_fornum(n[5]))
-    return n
-
-def _norm_loop_guard(c):
-    """Normalize a loop guard to ('cmp', op, a, b); unwrap `not (a > b)` style guards."""
-    if c[0] == 'un' and c[1] == 'not' and c[2][0] == 'cmp':
-        flipped = _CMP_FLIP.get(c[2][1])
-        if flipped is None: return None
-        c = ('cmp', flipped, c[2][2], c[2][3])
-    return c if c[0] == 'cmp' else None
-
-def _const_step(e):
-    """Return a nonzero numeric constant from ('k', v), else None."""
-    if e[0] != 'k': return None
-    v = e[1]
-    if v is True or v is False or not isinstance(v, (int, float)): return None
-    if v == 0: return None
-    return v
-
-def _writes_to_var(nodes, v):
-    for n in nodes:
-        if n[0] == 's' and n[1][0] == 'asg':
-            if any(t[0] == 'var' and t[1] is v for t in n[1][1]): return True
-        for sl in sub_lists(n):
-            if _writes_to_var(sl, v): return True
-    return False
-
-def _nested_funcs(nodes, acc):
-    for n in nodes:
-        for e in node_exprs(n):
-            def f(x):
-                if x[0] == 'func': acc.append(x[1])
-                return None
-            walk_expr(e, f)
-        for sl in sub_lists(n): _nested_funcs(sl, acc)
-    return acc
-
-def _body_uses_var(nodes, v):
-    for n in nodes:
-        for e in node_exprs(n):
-            if any(u is v for u in vars_in(e)): return True
-        for sl in sub_lists(n):
-            if _body_uses_var(sl, v): return True
-    return False
-
-def _match_fornum(body, i, init):
-    """Try to match, at body[i:i+2], the canonical counter-driven while form:
-
-        local v = <pure start>
-        while <guard on v> do
-            BODY
-            v = v + <const step>   -- final statement
-        end
-
-    Returns ((node, next_index), None) on a match, or (None, reason) when any
-    element is not provable: a fresh `local` initialiser (an assignment to an
-    outer variable is rejected because `for` scopes its variable to the loop), a
-    pure loop-invariant limit, a constant nonzero step whose direction matches
-    the guard operator, no other write to the counter, no `continue` (it would
-    skip the increment), and no closure capturing the counter (a `for` gives
-    each iteration a fresh variable; the while form shares one cell).
-    """
-    if init[0] != 'local' or len(init[1]) != 1 or not init[2] or len(init[2]) != 1:
-        return None, None
-    v, start = init[1][0], init[2][0]
-    if i + 1 >= len(body): return None, None
-    loop = _fornum_recurse(body[i + 1])
-    if loop[0] != 'while': return None, None
-    guard = _norm_loop_guard(loop[1])
-    wbody = loop[2]
-    if guard is None or not wbody: return None, None
-    a, b = guard[2], guard[3]
-    op = guard[1]
-    if not (a[0] == 'var' and a[1] is v):
-        if b[0] == 'var' and b[1] is v:
-            a, b = b, a; op = _CMP_FLIP.get(op)
-            if op is None: return None, None
-        else:
-            return None, None
-    limit = b
-    inc = wbody[-1]
-    if inc[0] != 's' or inc[1][0] != 'asg' or inc[1][1] != [('var', v)]:
-        return None, 'numeric-for: final loop statement is not a counter assignment'
-    inc_e = inc[1][2]
-    step = None
-    if inc_e[0] == 'bin' and inc_e[1] in ('+', '-') and inc_e[2][0] == 'var' and inc_e[2][1] is v:
-        step = _const_step(inc_e[3])
-        if step is not None and inc_e[1] == '-': step = -step
-    elif inc_e[0] == 'bin' and inc_e[1] == '+' and inc_e[3][0] == 'var' and inc_e[3][1] is v:
-        step = _const_step(inc_e[2])
-    if step is None:
-        return None, 'numeric-for: counter increment is not by a constant'
-    if step > 0 and op != '<=' or step < 0 and op != '>=':
-        return None, 'numeric-for: guard direction does not match the step sign'
-    # start/limit are evaluated once by for; require them pure and counter-free
-    if has_impure(start) or has_impure(limit):
-        return None, 'numeric-for: start/limit expression is not pure (for evaluates it once)'
-    if v in vars_in(start) or v in vars_in(limit):
-        return None, 'numeric-for: start/limit depends on the counter itself'
-    # the counter must not be written anywhere except the final increment
-    if _writes_to_var(wbody[:-1], v):
-        return None, 'numeric-for: counter is written inside the loop body'
-    # continue would skip the increment: different semantics in a for loop
-    if contains_continue(wbody[:-1]):
-        return None, 'numeric-for: loop body contains continue (would skip the increment)'
-    # a captured counter would share one cell in the while form but get a fresh
-    # binding per iteration in a for loop
-    if any(_body_uses_var(f.body, v) for f in _nested_funcs(wbody[:-1], [])):
-        return None, 'numeric-for: a closure captures the counter variable'
-    # the while form leaves the final counter value visible after the loop; a
-    # for-scoped variable does not, so any later use forbids the transform
-    if _body_uses_var(body[i + 2:], v):
-        return None, 'numeric-for: counter is used after the loop'
-    return ('fornum', v, start, limit, ('k', step), wbody[:-1]), i + 2, None
-
-def pass_fornum(body):
-    """Recover numeric `for v = start, limit, step` loops from the lifted while form.
-
-    Applied only when the instruction-level evidence listed in _match_fornum is
-    complete; otherwise the loop is kept exactly as recovered and the reason is
-    recorded in REJECT_LOG for --verbose output.
-    """
-    out = []; i = 0
-    while i < len(body):
-        n = _fornum_recurse(body[i])
-        m = _match_fornum(body, i, n)
-        if m[0] is not None:
-            out.append(m[0]); i = m[1]; continue
-        if m[2]:
-            _log_reject(m[2])
-        out.append(n); i += 1
     return out
 
 def simplify_cond(e):
@@ -459,7 +291,6 @@ def pass_declare(func):
     def find_explicit(b):
         for n in b:
             if n[0] == 'local': explicit.update(n[1])
-            if n[0] == 'fornum': explicit.add(n[1])
             for sl in sub_lists(n): find_explicit(sl)
     find_explicit(body)
     skip = set(func.params) | set(func.upvars) | explicit
@@ -509,7 +340,7 @@ def pass_declare(func):
                     vs = [x for x in vs if x not in tv]
             if vs:
                 lst.insert(idx, ('local', list(vs), None))
-        # merge local x + x = e
+        # merge `local x` + `x = e`
         i = 0
         while i < len(lst) - 1:
             a, b2 = lst[i], lst[i + 1]
@@ -836,9 +667,6 @@ class Printer:
     def prefix(s, e, ctx):
         r = s.expr(e, ctx, 11)
         if e[0] in ('var', 'up', 'g', 'idx', 'call', 'mcall'): return r
-        # expr() already parenthesises when required at high precedence; do not
-        # wrap a second time (avoid ((a - b)).Magnitude style output)
-        if r.startswith('(') and r.endswith(')'): return r
         return '(%s)' % r
     def func(s, f, ctx):
         params = [p.name for p in f.params] + (['...'] if f.vararg else [])
@@ -897,14 +725,6 @@ class Printer:
         if k == 'forin':
             names = ', '.join(v.name for v in n[1])
             return s.line(ctx, 'for %s in %s do' % (names, s.expr(n[2], ctx))) + s.block(n[3], ctx.inner()) + s.line(ctx, 'end')
-        if k == 'fornum':
-            v = n[1]
-            step = n[4]
-            if step == ('k', 1):
-                head = 'for %s = %s, %s do' % (v.name, s.expr(n[2], ctx), s.expr(n[3], ctx))
-            else:
-                head = 'for %s = %s, %s, %s do' % (v.name, s.expr(n[2], ctx), s.expr(n[3], ctx), s.expr(step, ctx))
-            return s.line(ctx, head) + s.block(n[5], ctx.inner()) + s.line(ctx, 'end')
         if k == 'repeat':
             return s.line(ctx, 'repeat') + s.block(n[1], ctx.inner()) + s.line(ctx, 'until %s' % s.expr(n[2], ctx))
         if k == 'return':

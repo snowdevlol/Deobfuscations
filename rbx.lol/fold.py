@@ -48,7 +48,6 @@ def fold_ast(body):
             out.append(('if', c, t, e))
         elif k == 'while': out.append(('while', walk_expr_post_gen(n[1], fold_cond), fold_ast(n[2])))
         elif k == 'forin': out.append(('forin', n[1], walk_expr_post_gen(n[2], fold_cond), fold_ast(n[3])))
-        elif k == 'fornum': out.append(('fornum', n[1], n[2], n[3], n[4], fold_ast(n[5])))
         elif k == 'repeat': out.append(('repeat', fold_ast(n[1]), walk_expr_post_gen(n[2], fold_cond)))
         else: out.append(n)
     return out
@@ -101,7 +100,6 @@ def pass_dead_locals(body, used=None):
         elif k == 'if': out.append(('if', n[1], pass_dead_locals(n[2], used), pass_dead_locals(n[3], used) if n[3] is not None else None))
         elif k == 'while': out.append(('while', n[1], pass_dead_locals(n[2], used)))
         elif k == 'forin': out.append(('forin', n[1], n[2], pass_dead_locals(n[3], used)))
-        elif k == 'fornum': out.append(('fornum', n[1], n[2], n[3], n[4], pass_dead_locals(n[5], used)))
         elif k == 'repeat': out.append(('repeat', pass_dead_locals(n[1], used), n[2]))
         else: out.append(n)
     return out
