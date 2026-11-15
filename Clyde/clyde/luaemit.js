@@ -142,7 +142,15 @@ const IND = '  ';
 
 function block(stmts, depth) {
   const out = [];
-  for (const s of stmts) out.push(stmt(s, depth));
+  let hasStatement = false;
+  for (const s of stmts) {
+    let line = stmt(s, depth);
+    // A parenthesized statement can otherwise be parsed as arguments to the
+    // preceding expression, even across a newline (Lua and Luau).
+    if (hasStatement && line && line.trimStart().startsWith('(')) line = pad(depth) + ';' + line.trimStart();
+    out.push(line);
+    if (line && s.k !== 'comment') hasStatement = true;
+  }
   return out.filter(x => x !== null && x !== '').join('\n');
 }
 

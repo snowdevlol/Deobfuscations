@@ -178,3 +178,6 @@ if you find something broken, open an issue instead of spamming my dms.
 ## license
 
 MIT
+
+Advanced validation status, reproducible before/after fixtures, runtime scope,
+and remaining limitations are documented in [ADVANCED_VALIDATION.md](ADVANCED_VALIDATION.md).

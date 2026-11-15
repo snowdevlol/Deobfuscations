@@ -148,6 +148,7 @@ function lowerStraightCloses(stmts, ctx) {
     for (const old of s.names) {
       if (++closes > 512) throw new Error('lift2: too many captured upvalue closes');
       const next = ctx.fresh('v');
+      ctx.capturedNames.add(next);
       out.push({ k: 'local', names: [next], values: [E.name(old)] });
       pending = renameAll(pending.slice(cursor), new Map([[old, next]]));
       cursor = 0;
@@ -170,8 +171,8 @@ function liftBody(code, env) {
   const blocks = simplify(toWorking(cfg));
 
   const slots = new Map();
-  const capturedNames = new Set();
-  for (let s = 0; s < env.nParams; s++) slots.set(s, 'p' + s);
+  const capturedNames = new Set(env.upNames);
+  for (let s = 0; s < env.nParams; s++) slots.set(s, env.params[s]);
   const ctx = {
     K,
     arithmeticMode: env.arithmeticMode,
@@ -213,7 +214,7 @@ function liftBody(code, env) {
 
   const cen = nameCensus(body);
   const bound = new Set();
-  for (let s = 0; s < env.nParams; s++) bound.add('p' + s);
+  for (const name of env.params) bound.add(name);
   collectBound(body, bound);
   const decl = [];
   for (const n of slots.values()) {
@@ -254,9 +255,7 @@ function liftProgram(inv) {
   const ctxBitsFor = (positions) => {
     if (!positions || !positions.length) return null;
     if (inv.ctxInit !== null && inv.ctxInit !== undefined) {
-      const m = new Map();
-      for (const w of positions) m.set(w, ctxBitAt(inv.ctxInit, inv.ctxPrime, w));
-      return m;
+      throw new Error('lift2: hashed CTX position semantics are not verified for this dispatcher');
     }
     if (inv.ctxConst !== null && inv.ctxConst !== undefined) {
       return new Map(positions.map(w => [w, inv.ctxConst]));
@@ -297,23 +296,24 @@ function liftProgram(inv) {
     });
 
     const nParams = P.nParams || 0;
+    // A child parameter must never shadow a captured ancestor binding.
+    const params = Array.from({ length: nParams }, () => fresh('p'));
     const env = {
-      K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames, protos: P.P || [],
+      K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, params, fresh, upNames, protos: P.P || [],
       closure: (childPi, childCtx) =>
         liftClosure({ protos: P.P || [], K, ctx: childCtx }, childPi, depth + 1),
     };
     let body;
     try { body = liftBody(code, env); }
     catch (e) { if (e.prototype === undefined) e.prototype = pi; throw e; }
-    const params = [];
-    for (let s = 0; s < nParams; s++) params.push('p' + s);
-
     return E.func(params, true, body);
   }
 
   try {
+    if (inv.ctxInit !== null && inv.ctxInit !== undefined && inv.ctxBits && inv.ctxBits.size)
+      throw new Error('lift2: hashed CTX position semantics are not verified for this dispatcher');
     const env = {
-      K: inv.K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, fresh, upNames: [], protos: inv.protos || [],
+      K: inv.K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, params: [], fresh, upNames: [], protos: inv.protos || [],
       closure: (pi, ctx) => liftClosure({ protos: inv.protos || [], K: inv.K, ctx }, pi, 1),
     };
     const body = liftBody(inv.code, env);

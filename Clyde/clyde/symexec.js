@@ -250,7 +250,9 @@ function execBlock(instrs, ctx, pure) {
         st.push({ e: st[i].e, safe: true, multi: false, self: null });
         break;
       }
-      case 37: st.push(V(E.name(ctx.upName(a[0])))); break;
+      // The verified VM handler reads `box and box[1] or nil`, so a
+      // captured false is observed as nil (writes still preserve false).
+      case 37: st.push(V(E.bin('or', E.name(ctx.upName(a[0])), E.nil()))); break;
       case 38: emit({ k: 'assign', targets: [E.name(ctx.upName(a[0]))], values: [one(pop())] }); break;
       case 40: {
         const n = a[0];

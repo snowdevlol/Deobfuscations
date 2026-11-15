@@ -300,16 +300,17 @@ function scanOwn(list, kinds) {
 const K_CONT = new Set(['continue']);
 function hasOwnContinue(list) { return scanOwn(list, K_CONT); }
 
+// Even an unused condition is observable if indexing or an operator invokes a
+// metamethod (or raises). Only expressions guaranteed not to call or fail may
+// be removed. Short-circuit expressions inherit safety from both operands.
 function pureExpr(e) {
-  if (!e || typeof e !== 'object') return true;
+  if (!e || typeof e !== 'object') return false;
   switch (e.k) {
-    case 'call': case 'method': case 'func': case 'raw': return false;
-    case 'bin': return pureExpr(e.a) && pureExpr(e.b);
-    case 'un': return pureExpr(e.a);
+    case 'nil': case 'bool': case 'num': case 'str': case 'name': case 'vararg': return true;
     case 'paren': return pureExpr(e.e);
-    case 'index': return pureExpr(e.o) && pureExpr(e.i);
-    case 'table': return e.items.every(it => (!it.key || pureExpr(it.key)) && pureExpr(it.value));
-    default: return true;
+    case 'un': return e.op === 'not' && pureExpr(e.a);
+    case 'bin': return (e.op === 'and' || e.op === 'or') && pureExpr(e.a) && pureExpr(e.b);
+    default: return false;
   }
 }
 
@@ -496,7 +497,7 @@ function substReads(s, sub) {
   return mapStmtExprs(s, f);
 }
 
-function propagateLiterals(list) {
+function propagateLiterals(list, protectedNames = new Set()) {
   const { writes } = nameCensus(list);
   const sub = new Map();
   const out = [];
@@ -504,7 +505,7 @@ function propagateLiterals(list) {
     const t = sub.size ? mapStmts([s], (x) => substReads(x, sub)) : [s];
     for (const x of t) out.push(x);
     if (s.k === 'assign' && s.targets.length === 1 && s.values && s.values.length === 1
-        && s.targets[0].k === 'name' && isLocalName(s.targets[0].n)
+        && s.targets[0].k === 'name' && isLocalName(s.targets[0].n) && !protectedNames.has(s.targets[0].n)
         && writes.get(s.targets[0].n) === 1 && isLit(s.values[0])) {
       sub.set(s.targets[0].n, s.values[0]);
     }
@@ -512,14 +513,14 @@ function propagateLiterals(list) {
   return out;
 }
 
-function dropDeadStores(list) {
+function dropDeadStores(list, protectedNames = new Set()) {
   for (let round = 0; round < 4; round++) {
     const { reads } = nameCensus(list);
     let changed = false;
     const next = mapStmts(list, (s) => {
       if (s.k !== 'assign' || s.targets.length !== 1 || s.targets[0].k !== 'name') return null;
       const n = s.targets[0].n;
-      if (!isLocalName(n) || reads.get(n)) return null;
+      if (!isLocalName(n) || protectedNames.has(n) || reads.get(n)) return null;
       if (!(s.values || []).every(pureExpr)) return null;
       changed = true;
       return [];
@@ -580,12 +581,12 @@ function resugar(stmts, ctx) {
     r = pass(list, dropEmptyIf); list = r.list; ch = ch || r.ch;
     r = pass(list, simplifyConds); list = r.list; ch = ch || r.ch;
     const before = list;
-    list = propagateLiterals(list);
+    list = propagateLiterals(list, ctx.capturedNames);
     if (list !== before && JSON.stringify(list) !== JSON.stringify(before)) ch = true; else list = before;
     if (!ch) break;
   }
 
-  list = dropDeadStores(list);
+  list = dropDeadStores(list, ctx.capturedNames);
   list = pruneDecls(list);
   list = pass(list, chainElseif).list;
   return list;
