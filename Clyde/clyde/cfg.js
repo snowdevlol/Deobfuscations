@@ -2,6 +2,7 @@
 'use strict';
 
 const { ARGCNT, OPNAME } = require('./vmspec.js');
+const { MAX_INTERNAL } = require('./inner_vm/arithmetic.js');
 
 const OP = {
   NOP: 0, PUSH_NIL: 1, PUSH_TRUE: 2, PUSH_FALSE: 3, PUSH_K: 4, LOAD_L: 5, STORE_L: 6,
@@ -28,7 +29,7 @@ function decode(code) {
   let i = 0;
   while (i < code.length) {
     const op = code[i];
-    if (!Number.isFinite(op) || op < 0 || op > 67) return null;
+    if (!Number.isFinite(op) || op < 0 || op > MAX_INTERNAL) return null;
     const n = ARGCNT[op] || 0;
     if (i + n >= code.length + 0 && i + n > code.length - 1) return null;
     const args = code.slice(i + 1, i + 1 + n);

@@ -6,8 +6,12 @@ const { decode, buildCFG, relinearize, dropRedundantJumps } = require('./cfg.js'
 const { rewrite, stripDead, expandSuperops, decodeJumpTargets, JUMP_ARG } = require('./canon.js');
 const { toWorking, simplify } = require('./collapse.js');
 const { structure } = require('./structure.js');
-const { resugar, nameCensus, isLocalName } = require('./resugar.js');
+const { resugar, nameCensus, isLocalName, renameAll, mapStmts } = require('./resugar.js');
 const { ARGCNT } = require('./vmspec.js');
+const { MAX_INTERNAL } = require('./inner_vm/arithmetic.js');
+const { lowerNumericLoops } = require('./numeric-loops.js');
+const { lowerGenericLoops } = require('./generic-loops.js');
+const { improve } = require('./quality.js');
 
 const MAX_CLOSURES = 512;
 const MAX_DEPTH = 6;
@@ -17,11 +21,12 @@ function remapOps(code, shufMap) {
   const ctxPositions = [];
   let w = 0, p = 0;
   while (p < code.length) {
+    const word = p;
     const sOp = code[p++];
     // Only use an explicit mapping. An unknown shuffled value may happen to
     // equal a canonical opcode, but treating it as one changes semantics.
     const base = shufMap === null ? sOp : shufMap[sOp];
-    if (base === undefined) throw new Error('lift2: proto op ' + sOp + ' not in map');
+    if (base === undefined) throw Object.assign(new Error('lift2: proto op ' + sOp + ' not in map at word ' + word), { stage: 'opcode-mapping', pc: word, opcode: sOp });
     if (base === 67) ctxPositions.push(w);
     const argc = ARGCNT[base] || 0;
     if (p + argc > code.length) throw new Error('lift2: truncated opcode ' + sOp + ' at instruction ' + w);
@@ -74,7 +79,7 @@ function validateInstructions(code) {
   const jumps = [];
   for (let pos = 0; pos < code.length;) {
     const at = pos, op = code[pos++];
-    if (!Number.isInteger(op) || op < 0 || op > 67) throw new Error('lift2: invalid opcode ' + op + ' at word ' + at);
+    if (!Number.isInteger(op) || op < 0 || op > MAX_INTERNAL) throw new Error('lift2: invalid opcode ' + op + ' at word ' + at);
     boundaries.add(at);
     const n = ARGCNT[op] || 0;
     if (pos + n > code.length) throw new Error('lift2: truncated opcode ' + op + ' at word ' + at);
@@ -110,8 +115,55 @@ function straighten(code) {
   return dropRedundantJumps(lin);
 }
 
+// Closing a captured VM local detaches its box. In a straight-line region,
+// model this by creating a new lexical local for all later accesses while old
+// closures retain the original binding. A close inside a branch or loop needs
+// path-sensitive box identity, so reject it rather than silently miscompile.
+function lowerStraightCloses(stmts, ctx) {
+  function hasNestedClose(list) {
+    for (const s of list) {
+      if (s.k === 'close') return true;
+      if (s.k === 'if') {
+        if (s.clauses.some(c => hasNestedClose(c.body)) || (s.orelse && hasNestedClose(s.orelse))) return true;
+      } else if (Array.isArray(s.body) && hasNestedClose(s.body)) return true;
+    }
+    return false;
+  }
+  // If no reachable closure captures a slot, closing its box has no effect.
+  // Remove such closes at any nesting depth before checking path sensitivity.
+  let pending = mapStmts(stmts, s => {
+    if (s.k !== 'close') return null;
+    const keep = s.names.filter(n => ctx.capturedNames.has(n));
+    return keep.length ? Object.assign({}, s, { names: keep }) : [];
+  });
+  const out = [];
+  let cursor = 0, closes = 0;
+  while (cursor < pending.length) {
+    const s = pending[cursor++];
+    if (s.k !== 'close') {
+      if (hasNestedClose([s])) throw new Error('lift2: CLOSE_UPVAL in conditional or loop needs path-sensitive upvalues');
+      out.push(s);
+      continue;
+    }
+    for (const old of s.names) {
+      if (++closes > 512) throw new Error('lift2: too many captured upvalue closes');
+      const next = ctx.fresh('v');
+      ctx.capturedNames.add(next);
+      out.push({ k: 'local', names: [next], values: [E.name(old)] });
+      pending = renameAll(pending.slice(cursor), new Map([[old, next]]));
+      cursor = 0;
+    }
+  }
+  return out;
+}
+
 function liftBody(code, env) {
-  const canon = canonChunk(code, env.jumpKey, env.bits, env.K.length);
+  let canon = canonChunk(code, env.jumpKey, env.bits, env.K.length);
+  let K = env.K;
+  const numeric = lowerNumericLoops(canon, K, env.protos);
+  if (numeric) { canon = numeric.code; K = numeric.K; }
+  const generic = lowerGenericLoops(canon, env.protos);
+  if (generic) canon = generic.code;
   const straight = straighten(canon);
   const dec = decode(straight);
   if (!dec) throw new Error('lift2: canonical bytecode did not decode');
@@ -119,10 +171,19 @@ function liftBody(code, env) {
   const blocks = simplify(toWorking(cfg));
 
   const slots = new Map();
-  for (let s = 0; s < env.nParams; s++) slots.set(s, 'p' + s);
+  const capturedNames = new Set(env.upNames);
+  for (let s = 0; s < env.nParams; s++) slots.set(s, env.params[s]);
   const ctx = {
-    K: env.K,
+    K,
+    arithmeticMode: env.arithmeticMode,
+    arithmeticUsed: env.arithmeticUsed,
     fresh: env.fresh,
+    capturedNames,
+    captureSlot(slot) {
+      const name = this.slotName(slot);
+      capturedNames.add(name);
+      return name;
+    },
     slotName(slot) {
       let n = slots.get(slot);
       if (n === undefined) { n = env.fresh('v'); slots.set(slot, n); }
@@ -149,11 +210,11 @@ function liftBody(code, env) {
   };
 
   const stmts = structure(blocks, ctx);
-  const body = resugar(stmts, ctx);
+  const body = resugar(lowerStraightCloses(stmts, ctx), ctx);
 
   const cen = nameCensus(body);
   const bound = new Set();
-  for (let s = 0; s < env.nParams; s++) bound.add('p' + s);
+  for (const name of env.params) bound.add(name);
   collectBound(body, bound);
   const decl = [];
   for (const n of slots.values()) {
@@ -161,7 +222,8 @@ function liftBody(code, env) {
     if (cen.reads.has(n) || cen.writes.has(n)) decl.push(n);
   }
 
-  return decl.length ? [{ k: 'local', names: decl, values: [] }].concat(body) : body;
+  const declared = decl.length ? [{ k: 'local', names: decl, values: [] }].concat(body) : body;
+  return improve(declared);
 }
 
 function collectBound(list, acc) {
@@ -187,14 +249,13 @@ function liftProgram(inv) {
   collectStrings(inv.protos);
 
   const fresh = makeNamer();
+  const arithmeticUsed = new Set();
   let closures = 0;
 
   const ctxBitsFor = (positions) => {
     if (!positions || !positions.length) return null;
     if (inv.ctxInit !== null && inv.ctxInit !== undefined) {
-      const m = new Map();
-      for (const w of positions) m.set(w, ctxBitAt(inv.ctxInit, inv.ctxPrime, w));
-      return m;
+      throw new Error('lift2: hashed CTX position semantics are not verified for this dispatcher');
     }
     if (inv.ctxConst !== null && inv.ctxConst !== undefined) {
       return new Map(positions.map(w => [w, inv.ctxConst]));
@@ -220,7 +281,9 @@ function liftProgram(inv) {
       const mapping = P.opEncoding === 'canonical'
         ? Object.fromEntries(Array.from({ length: 68 }, (_, op) => [op, op]))
         : inv.shufMap;
-      const rm = remapOps(code, mapping);
+      let rm;
+      try { rm = remapOps(code, mapping); }
+      catch (e) { if (e.prototype === undefined) e.prototype = pi; throw e; }
       code = rm.remapped;
       bits = ctxBitsFor(rm.ctxPositions);
     }
@@ -229,31 +292,33 @@ function liftProgram(inv) {
     (P.U || []).forEach((spec, k) => {
       const kind = Array.isArray(spec) ? spec[0] : spec;
       const idx = Array.isArray(spec) ? spec[1] : spec;
-      upNames[k] = kind === 1 ? scope.ctx.slotName(idx) : scope.ctx.upName(idx);
+      upNames[k] = kind === 1 ? scope.ctx.captureSlot(idx) : scope.ctx.upName(idx);
     });
 
     const nParams = P.nParams || 0;
+    // A child parameter must never shadow a captured ancestor binding.
+    const params = Array.from({ length: nParams }, () => fresh('p'));
     const env = {
-      K, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames,
+      K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, params, fresh, upNames, protos: P.P || [],
       closure: (childPi, childCtx) =>
         liftClosure({ protos: P.P || [], K, ctx: childCtx }, childPi, depth + 1),
     };
     let body;
     try { body = liftBody(code, env); }
     catch (e) { if (e.prototype === undefined) e.prototype = pi; throw e; }
-    const params = [];
-    for (let s = 0; s < nParams; s++) params.push('p' + s);
-
     return E.func(params, true, body);
   }
 
   try {
+    if (inv.ctxInit !== null && inv.ctxInit !== undefined && inv.ctxBits && inv.ctxBits.size)
+      throw new Error('lift2: hashed CTX position semantics are not verified for this dispatcher');
     const env = {
-      K: inv.K, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, fresh, upNames: [],
+      K: inv.K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, params: [], fresh, upNames: [], protos: inv.protos || [],
       closure: (pi, ctx) => liftClosure({ protos: inv.protos || [], K: inv.K, ctx }, pi, 1),
     };
     const body = liftBody(inv.code, env);
-    return { out: render(body), bad: null, strings };
+    const preamble = arithmeticUsed.size ? require('./inner_vm/arithmetic.js').renderHelpers(arithmeticUsed, inv.arithmeticMode, strings) : '';
+    return { out: preamble + render(body), bad: null, strings };
   } catch (e) {
     return { out: '', bad: String((e && e.message) || e), strings,
       diagnostic: { stage: e.stage || 'symbolic-execution', reason: String((e && e.message) || e),

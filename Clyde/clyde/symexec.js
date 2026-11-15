@@ -157,18 +157,31 @@ function execBlock(instrs, ctx, pure) {
     const ins = instrs[idx];
     const a = ins.args || [];
 
+    try {
+    // These operands control loops or temporary allocation in the lifter.
+    // Refuse implausibly large counts rather than exhausting the host process.
+    const countArgs = { 30: [0], 31: [0], 34: [0], 39: [0, 1], 40: [0], 41: [0], 44: [0], 45: [0], 47: [0], 54: [0], 55: [0], 76: [0] }[ins.op] || [];
+    for (const i of countArgs) if (a[i] > 10000) throw new Error('symexec: operand count exceeds limit');
+    if ([30, 34, 39, 41, 44, 45, 54, 55, 76].includes(ins.op) && a[0] < 0) throw new Error('symexec: negative operand count');
+    // An open result list has a runtime-dependent stack height (including
+    // zero values). Only consume it where Luau expands the last expression
+    // with identical semantics. All other uses need stack-shape analysis.
+    const open = st.findIndex(v => v.multi);
+    if (open !== -1) {
+      const mark = marks.length ? marks[marks.length - 1] : null;
+      const dynamicTail = open === st.length - 1 && mark !== null;
+      if (!(ins.op === 0 || (ins.op === 31 && a[0] < 0 && open === st.length - 1) ||
+            (dynamicTail && ins.op === 47 && mark < open) ||
+            (dynamicTail && ins.op === 50 && mark <= open))) {
+        throw new Error('symexec: open result list used with unsupported stack operation');
+      }
+    }
     if (ins.op === 36 && idx + 3 < instrs.length && instrs[idx + 1].op === 4
         && instrs[idx + 2].op === 28 && instrs[idx + 3].op === 51) {
       st.push({ e: null, safe: false, multi: false, self: { obj: pop(), name: kname(K, instrs[idx + 1].args[0]) } });
       idx += 3;
       continue;
     }
-    try {
-    // These operands control loops or temporary allocation in the lifter.
-    // Refuse implausibly large counts rather than exhausting the host process.
-    const countArgs = { 30: [0], 31: [0], 34: [0], 39: [0, 1], 40: [0], 41: [0], 44: [0], 45: [0], 47: [0] }[ins.op] || [];
-    for (const i of countArgs) if (a[i] > 10000) throw new Error('symexec: operand count exceeds limit');
-    if ([30, 34, 39, 41, 44, 45].includes(ins.op) && a[0] < 0) throw new Error('symexec: negative operand count');
     switch (ins.op) {
       case -1: {
         const left = pop();
@@ -237,7 +250,9 @@ function execBlock(instrs, ctx, pure) {
         st.push({ e: st[i].e, safe: true, multi: false, self: null });
         break;
       }
-      case 37: st.push(V(E.name(ctx.upName(a[0])))); break;
+      // The verified VM handler reads `box and box[1] or nil`, so a
+      // captured false is observed as nil (writes still preserve false).
+      case 37: st.push(V(E.bin('or', E.name(ctx.upName(a[0])), E.nil()))); break;
       case 38: emit({ k: 'assign', targets: [E.name(ctx.upName(a[0]))], values: [one(pop())] }); break;
       case 40: {
         const n = a[0];
@@ -252,12 +267,42 @@ function execBlock(instrs, ctx, pure) {
       }
       case 44: {
         const n = a[0];
-        if (n < 1 || n > st.length) throw new Error('symexec: CONCAT_MULTI ' + n + ' with depth ' + st.length);
-        const vs = st.splice(st.length - n, n);
-        const ts = vs.map(v => E.call(E.name('tostring'), [one(v)], false));
-        let e = ts[0];
-        for (let i = 1; i < ts.length; i++) e = E.bin('..', e, ts[i]);
-        st.push(V(e));
+        if (n > st.length) throw new Error('symexec: CONCAT_MULTI ' + n + ' with depth ' + st.length);
+        if (pure) throw new Error('symexec: CONCAT_MULTI in a pure expression');
+        for (let i = 0; i < st.length; i++) if (!st[i].safe) spillAt(i);
+        const values = new Array(n);
+        // The canonical handler calls tostring while popping right to left.
+        for (let i = n - 1; i >= 0; i--) values[i] = tmpFor(E.call(E.name('tostring'), [one(pop())]));
+        const table = E.table(values.map(v => ({ key: null, value: one(v) })));
+        st.push(tmpFor(E.call(E.index(E.name('table'), E.str('concat')), [table])));
+        break;
+      }
+      case 68: case 69: case 70: case 71: case 72: case 73: case 74: case 75: {
+        if (!ctx.arithmeticMode) throw new Error('symexec: VM arithmetic mode unavailable');
+        if (pure) throw new Error('symexec: VM arithmetic in a pure expression');
+        if (st.length < 2) throw new Error('symexec: VM arithmetic stack underflow');
+        // Operands were evaluated before the VM invoked the handler. Freeze
+        // deferred expressions in stack order, then execute the helper now,
+        // even if the result is subsequently discarded.
+        for (let i = 0; i < st.length; i++) if (!st[i].safe) spillAt(i);
+        const b = pop(), x = pop();
+        ctx.arithmeticUsed.add(ins.op);
+        st.push(tmpFor(E.call(E.name('__clyde_vm_op' + ins.op), [one(x), one(b)])));
+        break;
+      }
+      case 76: {
+        if (!ctx.arithmeticMode) throw new Error('symexec: VM arithmetic mode unavailable');
+        if (pure) throw new Error('symexec: VM concatenation in a pure expression');
+        const n = a[0];
+        if (Math.max(n, 1) > st.length) throw new Error('symexec: VM CONCAT_MULTI stack underflow');
+        for (let i = 0; i < st.length; i++) if (!st[i].safe) spillAt(i);
+        let result = pop();
+        for (let i = 2; i <= n; i++) {
+          const left = pop();
+          ctx.arithmeticUsed.add(74);
+          result = tmpFor(E.call(E.name('__clyde_vm_op74'), [one(left), one(result)]));
+        }
+        st.push(result);
         break;
       }
       case 45: for (let i = 0; i < a[0]; i++) st.push(V(E.nil())); break;
@@ -293,8 +338,12 @@ function execBlock(instrs, ctx, pure) {
             if (i !== vs.length - 1) throw new Error('symexec: SETLIST multi-value is not last');
             const pk = ctx.fresh('t');
             emit({ k: 'local', names: [pk], values: [E.call(E.index(E.name('table'), E.str('pack')), [v.e], false)] });
-            emit({ k: 'callstat', call: E.call(E.index(E.name('table'), E.str('move')),
-              [E.name(pk), E.num(1), E.index(E.name(pk), E.str('n')), E.num(a[0] + i), tbl], false) });
+            // table.move uses raw writes in Luau and bypasses __newindex.
+            // The VM performs indexed assignments, including nil values.
+            const ix = ctx.fresh('t');
+            const at = E.bin('+', E.num(a[0] + i - 1), E.name(ix));
+            emit({ k: 'fornum', var: ix, start: E.num(1), limit: E.index(E.name(pk), E.str('n')), step: null,
+              body: [{ k: 'assign', targets: [E.index(tbl, at)], values: [E.index(E.name(pk), E.name(ix))] }] });
           } else {
             emit({ k: 'assign', targets: [E.index(tbl, E.num(a[0] + i))], values: [one(v)] });
           }
@@ -319,7 +368,24 @@ function execBlock(instrs, ctx, pure) {
                names: [ctx.slotName(a[0]), ctx.slotName(a[1]), ctx.slotName(a[2])] });
         break;
 
-      case 42: case 43: case 53: case 54: case 55:
+      case 54: case 55: {
+        if (pure) throw new Error('symexec: protected call inside an and/or operand');
+        // The VM pushes every result of pcall/xpcall, including embedded nils.
+        // This is represented as an open result list and can only be consumed
+        // by the explicitly supported operations checked above.
+        for (let i = 0; i < st.length; i++) {
+          if (st[i].self) throw new Error('symexec: protected call with method receiver');
+          if (!st[i].safe) spillAt(i);
+        }
+        const c = callAt(a[0]);
+        if (c.self) throw new Error('symexec: protected call with method receiver');
+        const args = [one(c.f)];
+        if (ins.op === 55) args.push(one(pop()));
+        for (const arg of c.args) args.push(one(arg));
+        st.push(MV(E.call(E.name(ins.op === 54 ? 'pcall' : 'xpcall'), args, true)));
+        break;
+      }
+      case 42: case 43: case 53:
         throw new Error('symexec: ' + (OPNAME[ins.op] || ins.op) + ' is not emitted by this compiler');
       default: {
         const bop = BIN[ins.op];
@@ -330,7 +396,7 @@ function execBlock(instrs, ctx, pure) {
     } catch (error) {
       if (error.pc === undefined && Number.isInteger(ins.pos)) error.pc = ins.pos;
       if (error.opcode === undefined) error.opcode = ins.op;
-      if (error.stackDepth === undefined) error.stackDepth = st.length;
+      if (error.stackDepth === undefined && !String(error.stage || '').includes('opcode')) error.stackDepth = st.length;
       throw error;
     }
   }

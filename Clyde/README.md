@@ -52,6 +52,20 @@ Normal. Unsupported VM variants or opcode/control-flow cases fail with a stage
 and reason instead of returning a protected inner VM as a successful result.
 The implementation is not a complete decompiler for every Clyde build.
 
+The symbolic lifter covers protected calls when their open result list is
+forwarded safely, fixed-result calls and varargs, and straight-line upvalue
+closing. It also lowers sealed numeric (`FORPREP`/`FORLOOP`) and generic
+(`TFOR`) loops when their stack discipline and control flow can be established.
+Nested or branching loops, path-dependent captured upvalue closing, and other
+open-result consumption patterns may still be rejected. These restrictions are
+intentional: syntax-valid output alone does not demonstrate correct behavior.
+
+The test suite also re-encodes small trusted programs into a decoded masked
+Maximum core to exercise handler mapping and bytecode decoding. The main
+regressions do not execute protected input. With Luau configured they compare generated loop behavior
+against small reference implementations, including nil values, callable tables,
+metamethod side effects, positive/negative steps, and NaN.
+
 Success output is parsed with `luaparse` using a conservative Lua 5.3 subset of
 Luau and checked for known incomplete constructs. This is not a full Luau
 validator and does not prove semantic equivalence; valid Luau-only syntax may be
@@ -60,12 +74,58 @@ compiler (or its StyLua parser fallback). Failure objects may include `stage`,
 `reason`, and, where available, `prototype`, `pc`, `opcode`, and `stackDepth`.
 Instruction locations refer to the current decoded/canonicalized stream.
 
-To additionally check generated fixture output with an installed Luau compiler and
-runtime (the protected fixtures themselves are not run):
+To additionally check generated output, trusted opcode microprograms and isolated
+verified VM helpers with an installed Luau compiler and runtime:
 
 ```bash
 LUAU_COMPILE_EXECUTABLE=/path/to/luau-compile LUAU_EXECUTABLE=/path/to/luau npm test
 ```
+
+An **optional**, separate ProtectH differential test executes both the original
+fixture and its lift in the standalone Luau CLI with an allowlisted offline
+Roblox mock, restricted `loadstring`, and a 10-second process timeout. It does
+not use Roblox or the real network/filesystem/scheduler. It exercises player
+and heartbeat events, a delayed nearby-player check, UI refresh, and a vector
+`__sub` call. Run it only if you accept executing this fixture in that local
+sandbox; by default it is skipped:
+
+```bash
+CLYDE_RUN_PROTECTH_SANDBOX=1 LUAU_COMPILE_EXECUTABLE=/path/to/luau-compile LUAU_EXECUTABLE=/path/to/luau npm test
+```
+
+## Coverage and safety notes
+
+The AST cleanup and naming pass operates only on Clyde's own structured output;
+it is not a general Lua/Luau source parser. Naming is restricted to generated
+locals with evidence (for example `game:GetService` or a loop counter) and
+avoids known bindings and identifier collisions. It does not reconstruct type
+annotations, generics, interpolation, or arbitrary Luau source syntax.
+
+Nested Max prototypes are parsed at their own table depth; for the supported
+shared-dispatch form the children use the parent's shuffled opcode table. Missing
+or ambiguous handlers fail with a diagnostic instead of returning legacy
+pseudo-Lua. The older Max path rejects child encoding it cannot prove rather than
+guessing based on operand values.
+
+For the bundled ProtectH fixture, shuffled opcode 43 is subtraction through the
+VM's explicit `__sub` dispatcher (not canonical opcode 43, `FORLOOP`). Shuffled
+8 performs right-to-left multi-concatenation and 46 performs floor division via
+`__idiv`; both are mapped, though neither appears as an executed instruction in
+this fixture. Verified helper bodies are reproduced using internal IR operations
+and runtime wrappers rather than native arithmetic substitutions. Protected
+metatables, custom metamethods, fallback behavior, evaluation order and captured
+versus live builtin aliases are covered by differential tests. The fixture's
+original and lifted traces match in the restricted mock scenario above.
+
+Normal and supported masked/Maximum paths use the same arithmetic verifier.
+The mapper requires whole-body AST matches and verified aliases; changed,
+shadowed or reassigned helpers are refused. Some masked variants prepend calls
+whose result is unused. Those calls can have side effects or fail when a builtin
+is overridden; arithmetic handlers with such a prefix are intentionally left
+unmapped rather than stripping the call. Other VM variants and unusual host
+execution environments remain unsupported. The mocked ProtectH comparison does
+not prove equivalence in Roblox or for all possible inputs; syntax validation
+alone never proves behavior.
 
 ## Decompile decoded V2 instructions
 
@@ -118,3 +178,6 @@ if you find something broken, open an issue instead of spamming my dms.
 ## license
 
 MIT
+
+Advanced validation status, reproducible before/after fixtures, runtime scope,
+and remaining limitations are documented in [ADVANCED_VALIDATION.md](ADVANCED_VALIDATION.md).
