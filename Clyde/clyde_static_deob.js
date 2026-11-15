@@ -705,7 +705,33 @@ function wontParse(src) {
 function deobfuscateClydeStatic(content) {
   const det = detectClyde(content);
   if (!det.isClyde) return { success: false, error: 'Not Clyde.' };
-  const noComments = (s) => s.split('\n').filter(l => !l.trim().startsWith('--')).join('\n').trim();
+  const readableNames = (source) => {
+    let out = source;
+    const rename = (oldName, newName) => {
+      if (!new RegExp(`\\b${oldName}\\b`).test(out) || new RegExp(`\\b${newName}\\b`).test(out)) return;
+      out = out.replace(new RegExp(`\\b${oldName}\\b`, 'g'), newName);
+    };
+    const candidates = new Set([...out.matchAll(/\b(?:v|p|t)\d+\b/g)].map(m => m[0]));
+    for (const name of candidates) {
+      if (new RegExp(`table\\.(?:insert|concat)\\(\\s*${name}\\b`).test(out)) rename(name, 'items');
+      else if (new RegExp(`\\bwhile\\s+${name}\\s*[<>=]`).test(out)) rename(name, 'index');
+      else if (new RegExp(`\\b${name}\\s*[<>=]\\s*(?:v|p)\\d+\\b`).test(out)) rename(name, 'limit');
+      else if (new RegExp(`\\b${name}\\s*=\\s*\\{[\\s\\S]*?\\b${name}\\.(?:Enabled|Count)`).test(out)) rename(name, 'configTable');
+      else if (new RegExp(`\\b${name}\\s*=\\s*function\\b`).test(out)) rename(name, 'helper');
+    }
+    for (const name of candidates) {
+      if (new RegExp(`\\b${name}\\.(?:Enabled|Count)\\b`).test(out)) rename(name, 'config');
+      else if (new RegExp(`\\b${name}\\s*=\\s*index\\b`).test(out)) rename(name, 'currentIndex');
+    }
+    for (const name of candidates) {
+      if (new RegExp(`(?:\\.\\.|\\+).*\\b${name}\\b|\\b${name}\\b.*(?:\\.\\.|\\+)`).test(out)) {
+        if (name === 'p0') rename(name, 'left');
+        else if (name === 'p1') rename(name, 'right');
+      }
+    }
+    return out;
+  };
+  const noComments = (s) => readableNames(s.split('\n').filter(l => !l.trim().startsWith('--')).join('\n').trim());
   const isPlausibleLua = (s) => {
     if (typeof s !== 'string' || !s.trim() || /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(s)) return false;
     return /\b(?:local|function|return|if|then|for|while|repeat|do|end)\b/.test(s);

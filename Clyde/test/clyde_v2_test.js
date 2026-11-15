@@ -11,9 +11,9 @@ const result = deobfuscateClyde(source);
 
 assert.strictEqual(detectClyde(source).mode, 'stack-vm');
 assert.strictEqual(result.success, true, result.error || 'Clyde V2 fixture did not deobfuscate');
-assert.match(result.output, /return p0 \+ p1/);
-assert.match(result.output, /while v3 <= v4 do/);
-assert.match(result.output, /print\(v2\(v7, 1\)\)/);
+assert.match(result.output, /return left \+ right/);
+assert.match(result.output, /while index <= limit do/);
+assert.match(result.output, /print\(helper\(currentIndex, 1\)\)/);
 assert.ok(!result.output.includes('__UNHANDLED_'));
 assert.ok(!result.output.includes('__JMP__'));
 
