@@ -39,4 +39,6 @@ assert.strictEqual(siteNormalResult.success, true, siteNormalResult.error || 'Cl
 assert.match(siteNormalResult.output, /print\(3\)/);
 assert.ok(!siteNormalResult.output.includes('__UNHANDLED_'));
 assert.ok(!siteNormalResult.output.includes('__JMP__'));
+assert.ok(!siteNormalResult.output.includes('jamie'));
+assert.ok(!siteNormalResult.output.includes('omniDBF'));
 console.log('Clyde Stack V2 site Normal fixture: OK');

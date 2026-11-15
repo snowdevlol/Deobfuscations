@@ -4118,21 +4118,12 @@ function regSkeleton(body, roles) {
   return s;
 }
 
-const CREDIT = "-- Deobfed by jamie's deobfuscator at <<https://github.com/JamiesNolandGiggleShi1er/ClydeDeobfuscator>> also join omniDBF pls <<dsc.gg/odbf>>";
-
-function stamp(text) {
-  if (typeof text !== 'string' || !text.length) return text;
-  return text.startsWith(CREDIT) ? text : CREDIT + '\n' + text;
-}
-
 function deobfuscateClyde(content) {
   const r = deobfuscateClydeStatic(content);
   if (!r || typeof r !== 'object') return r;
   if (typeof r.output === 'string') {
-    r.output = stamp(r.output);
     if (r.stats) r.stats.outputSize = r.output.length;
   }
-  if (typeof r.partial === 'string') r.partial = stamp(r.partial);
   return r;
 }
 
