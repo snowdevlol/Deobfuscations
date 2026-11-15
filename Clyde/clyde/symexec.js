@@ -160,9 +160,9 @@ function execBlock(instrs, ctx, pure) {
     try {
     // These operands control loops or temporary allocation in the lifter.
     // Refuse implausibly large counts rather than exhausting the host process.
-    const countArgs = { 30: [0], 31: [0], 34: [0], 39: [0, 1], 40: [0], 41: [0], 44: [0], 45: [0], 47: [0], 54: [0], 55: [0] }[ins.op] || [];
+    const countArgs = { 30: [0], 31: [0], 34: [0], 39: [0, 1], 40: [0], 41: [0], 44: [0], 45: [0], 47: [0], 54: [0], 55: [0], 76: [0] }[ins.op] || [];
     for (const i of countArgs) if (a[i] > 10000) throw new Error('symexec: operand count exceeds limit');
-    if ([30, 34, 39, 41, 44, 45, 54, 55].includes(ins.op) && a[0] < 0) throw new Error('symexec: negative operand count');
+    if ([30, 34, 39, 41, 44, 45, 54, 55, 76].includes(ins.op) && a[0] < 0) throw new Error('symexec: negative operand count');
     // An open result list has a runtime-dependent stack height (including
     // zero values). Only consume it where Luau expands the last expression
     // with identical semantics. All other uses need stack-shape analysis.
@@ -265,12 +265,42 @@ function execBlock(instrs, ctx, pure) {
       }
       case 44: {
         const n = a[0];
-        if (n < 1 || n > st.length) throw new Error('symexec: CONCAT_MULTI ' + n + ' with depth ' + st.length);
-        const vs = st.splice(st.length - n, n);
-        const ts = vs.map(v => E.call(E.name('tostring'), [one(v)], false));
-        let e = ts[0];
-        for (let i = 1; i < ts.length; i++) e = E.bin('..', e, ts[i]);
-        st.push(V(e));
+        if (n > st.length) throw new Error('symexec: CONCAT_MULTI ' + n + ' with depth ' + st.length);
+        if (pure) throw new Error('symexec: CONCAT_MULTI in a pure expression');
+        for (let i = 0; i < st.length; i++) if (!st[i].safe) spillAt(i);
+        const values = new Array(n);
+        // The canonical handler calls tostring while popping right to left.
+        for (let i = n - 1; i >= 0; i--) values[i] = tmpFor(E.call(E.name('tostring'), [one(pop())]));
+        const table = E.table(values.map(v => ({ key: null, value: one(v) })));
+        st.push(tmpFor(E.call(E.index(E.name('table'), E.str('concat')), [table])));
+        break;
+      }
+      case 68: case 69: case 70: case 71: case 72: case 73: case 74: case 75: {
+        if (!ctx.arithmeticMode) throw new Error('symexec: VM arithmetic mode unavailable');
+        if (pure) throw new Error('symexec: VM arithmetic in a pure expression');
+        if (st.length < 2) throw new Error('symexec: VM arithmetic stack underflow');
+        // Operands were evaluated before the VM invoked the handler. Freeze
+        // deferred expressions in stack order, then execute the helper now,
+        // even if the result is subsequently discarded.
+        for (let i = 0; i < st.length; i++) if (!st[i].safe) spillAt(i);
+        const b = pop(), x = pop();
+        ctx.arithmeticUsed.add(ins.op);
+        st.push(tmpFor(E.call(E.name('__clyde_vm_op' + ins.op), [one(x), one(b)])));
+        break;
+      }
+      case 76: {
+        if (!ctx.arithmeticMode) throw new Error('symexec: VM arithmetic mode unavailable');
+        if (pure) throw new Error('symexec: VM concatenation in a pure expression');
+        const n = a[0];
+        if (Math.max(n, 1) > st.length) throw new Error('symexec: VM CONCAT_MULTI stack underflow');
+        for (let i = 0; i < st.length; i++) if (!st[i].safe) spillAt(i);
+        let result = pop();
+        for (let i = 2; i <= n; i++) {
+          const left = pop();
+          ctx.arithmeticUsed.add(74);
+          result = tmpFor(E.call(E.name('__clyde_vm_op74'), [one(left), one(result)]));
+        }
+        st.push(result);
         break;
       }
       case 45: for (let i = 0; i < a[0]; i++) st.push(V(E.nil())); break;
@@ -364,7 +394,7 @@ function execBlock(instrs, ctx, pure) {
     } catch (error) {
       if (error.pc === undefined && Number.isInteger(ins.pos)) error.pc = ins.pos;
       if (error.opcode === undefined) error.opcode = ins.op;
-      if (error.stackDepth === undefined) error.stackDepth = st.length;
+      if (error.stackDepth === undefined && !String(error.stage || '').includes('opcode')) error.stackDepth = st.length;
       throw error;
     }
   }

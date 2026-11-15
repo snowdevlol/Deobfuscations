@@ -2,10 +2,12 @@
 'use strict';
 
 const lift2 = require('./clyde/lift2.js');
+const { OPNAME } = require('./clyde/vmspec.js');
 const { inspectMaskedDispatch } = require('./clyde/inner_vm/inspect.js');
 const { extractHandlers } = require('./clyde/inner_vm/handlers.js');
 const { validateLift } = require('./clyde/inner_vm/validate.js');
 const { decodeCode } = require('./clyde/inner_vm/bytecode.js');
+const { mapArithmetic } = require('./clyde/inner_vm/arithmetic.js');
 
 const STACK_OP = {
   0:'NOP',1:'PUSH_NIL',2:'PUSH_TRUE',3:'PUSH_FALSE',4:'PUSH_K',5:'LOAD_L',
@@ -22,7 +24,7 @@ const STACK_OP = {
 };
 const DBG_SKELETON_MAP = {"":0,"$PUSH(nil)":1,"$PUSH(true)":2,"$PUSH(false)":3,"$PUSH($RESK($CODE[$IP]+1)) $IP=$IP+1":4,"$PUSH($GETL($CODE[$IP])) $IP=$IP+1":5,"$SETL($CODE[$IP],$POP()) $IP=$IP+1":6,"$PUSH($ENV[$RESK($CODE[$IP]+1)]) $IP=$IP+1":7,"$ENV[$RESK($CODE[$IP]+1)]=$POP() $IP=$IP+1":8,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V+$V end,\"$V\"))":9,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V-$V end,\"$V\"))":10,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V*$V end,\"$V\"))":11,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V/$V end,\"$V\"))":12,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V%$V end,\"$V\"))":13,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V^$V end,\"$V\"))":14,"local $V,$V=$POP(),$POP() local $V,$V=pcall(function() return $V..$V end) if $V then $PUSH($V) else $PUSH(tostring($V)..tostring($V)) end":15,"local $V,$V=$POP(),$POP() $PUSH($V==$V)":16,"local $V,$V=$POP(),$POP() $PUSH($V~=$V)":17,"local $V,$V=$POP(),$POP() $PUSH($V<$V)":18,"local $V,$V=$POP(),$POP() $PUSH($V<=$V)":19,"local $V,$V=$POP(),$POP() $PUSH($V>$V)":20,"local $V,$V=$POP(),$POP() $PUSH($V>=$V)":21,"local $V,$V=$POP(),$POP() $PUSH($V and $V)":22,"local $V,$V=$POP(),$POP() $PUSH($V or $V)":23,"$PUSH(not $POP())":24,"$PUSH(-$POP())":25,"$PUSH(#$POP())":26,"$PUSH({})":27,"local $V,$V=$POP(),$POP() $PUSH($V[$V])":28,"local $V,$V,$V=$POP(),$POP(),$POP() $V[$V]=$V":29,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V={$V()} else $V={$V(table.unpack($V,1,$V))} end $PUSH($V[1])":30,"local $V=$CODE[$IP] $IP=$IP+1 $V=true if $V==0 then $V=0 elseif $V>0 then if $V>$TOP then $V=$TOP end $V=$V $V=true $V=$TOP $V=$TOP-$V else $V=$TOP $V=true $V=$TOP $V=0 end":31,"$IP=$CODE[$IP]+1":32,"local $V=$CODE[$IP] $IP=$IP+1 if not $POP() then $IP=$V+1 end":33,"local $V=$CODE[$IP] $IP=$IP+1 for $V=1,$V do $POP() end":34,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] if $V then local $V,$V,$V=$V,$V.$V or $V,$V.$V or {} local $V={} if $V.$V then for $V,$V in ipairs($V.$V) do local $V,$V=$V[1],$V[2] if $V==1 then $V[$V]=$V($V) else $V[$V]=$V[$V+1] end end end local $V=$V.$V or 0 $PUSH(function(...) local $V={...} local $V=select(\"$V\",...) local $V={} $V.$V=$V for $V=1,($V<$V and $V or $V) do $V[$V-1]=$V[$V] end local $V={} if $V>$V then for $V=$V+1,$V do $V[$V-$V]=$V[$V] end end $V.$V=$V-$V return $V($V,$V,$ENV,$V.$V or {},$V,$V,$V) end) else $PUSH(nil) end":35,"$PUSH($V())":36,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V+1] $PUSH($V and $V[1] or nil)":37,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V+1] if $V then $V[1]=$POP() else $POP() end":38,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V=table.$V($V()) else $V=table.$V($V(table.unpack($V,1,$V))) end local $V=$V<0 and $V.$V or $V for $V=1,$V do $PUSH($V[$V]) end":39,"local $V=$CODE[$IP] $IP=$IP+1 if $V<0 then for $V=1,$V do $PUSH($V[$V]) end else for $V=1,$V do $PUSH($V[$V]) end end":40,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=$V,1,-1 do $V[$V]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V end end $V=true $V=table.$V($V(table.unpack($V,1,$V)))":41,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$POP() local $V=$POP() local $V=$POP() $PUSH($V) $PUSH($V) $PUSH($V) if $V>=0 then if $V>$V then $IP=$V+1 end else if $V<$V then $IP=$V+1 end end":42,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$TOP] local $V=$ST[$TOP-2]+$V $ST[$TOP-2]=$V local $V=$ST[$TOP-1] if $V>=0 then if $V<=$V then $IP=$V+1 end else if $V>=$V then $IP=$V+1 end end":43,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=tostring($POP()) end $PUSH(table.$V($V))":44,"local $V=$CODE[$IP] $IP=$IP+1 for $V=1,$V do $PUSH(nil) end":45,"$V=$V+1 $V[$V]=$TOP":46,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] $V=$V-1 local $V=$ST[$V+1] local $V=$TOP-$V-1 local $V={} for $V=1,$V do $V[$V]=$ST[$V+1+$V] end $TOP=$V if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V=table.$V($V()) else $V=table.$V($V(table.unpack($V,1,$V))) end local $V=$V<0 and $V.$V or $V for $V=1,$V do $PUSH($V[$V]) end":47,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return math.$V($V/$V) end,\"$V\"))":48,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$BX[$V] if $V then $LC[$V]=$V[1] $BX[$V]=nil end":49,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] $V=$V-1 local $V=$ST[$V] local $V=$V for $V=$V+1,$TOP do $V[$V]=$ST[$V] $V=$V+1 end $TOP=$V $ST[$TOP]=$V":50,"local $V=$ST[$TOP] $ST[$TOP]=$ST[$TOP-1] $ST[$TOP-1]=$V":51,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$RESK($V+1) local $V=$POP() local $V=$V[$V] $PUSH($V) $PUSH($V) local $V,$V=$POP(),$POP() $PUSH($V) $PUSH($V)":52,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$TOP-2] local $V=$ST[$TOP-1] local $V=$ST[$TOP] local $V={$V($V,$V)} for $V=1,$V do $PUSH($V[$V]) end if $V[1]~=nil then $ST[$TOP-$V]= $V[1] else $IP=$V+1 end":53,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() local $V if $V==0 then $V=table.$V(pcall($V)) else $V=table.$V(pcall($V,table.unpack($V,1,$V))) end local $V=$V[1] $PUSH($V) if $V then for $V=2,$V.$V do $PUSH($V[$V]) end else $PUSH($V[2]) end":54,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() local $V=$POP() local $V if $V==0 then $V=table.$V(xpcall($V,$V)) else $V=table.$V(xpcall($V,$V,table.unpack($V,1,$V))) end local $V=$V[1] $PUSH($V) for $V=2,$V.$V do $PUSH($V[$V]) end":55,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$GETL($V) if type($V)==\"$V\" then local $V,$V=pcall(getmetatable,$V) if $V and type($V)==\"$V\" and $V.$V then local $V=$V.$V($V) $SETL($V,$V) elseif $V and type($V)==\"$V\" and $V.$V then else $SETL($V,next) $SETL($V,$V) $SETL($V,nil) end end":56,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)+$GETL($V))":57,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)-$GETL($V))":58,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)*$GETL($V))":59,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$RESK($V+1))":60,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V))":61,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)+$RESK($V+1))":62,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)..$GETL($V))":63,"local $V=$TOP":64,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$V] or 0":65,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=bit32.$V($V,$V)":66,"local $V=$CODE[$IP] $IP=$IP+1 if $V==0 then $PUSH($GETL($V)) else $PUSH($RESK($V+1)) end":67};
 
-const STACK_ARGCNT = {4:1,5:1,6:1,7:1,8:1,30:1,31:1,32:1,33:1,34:1,35:1,37:1,38:1,39:2,40:1,41:1,42:1,43:1,44:1,45:1,47:1,49:1,50:1,52:1,53:2,54:1,55:1,56:3,57:3,58:3,59:3,60:2,61:2,62:3,63:3,65:1,66:2,67:1};
+const STACK_ARGCNT = {4:1,5:1,6:1,7:1,8:1,30:1,31:1,32:1,33:1,34:1,35:1,37:1,38:1,39:2,40:1,41:1,42:1,43:1,44:1,45:1,47:1,49:1,50:1,52:1,53:2,54:1,55:1,56:3,57:3,58:3,59:3,60:2,61:2,62:3,63:3,65:1,66:2,67:1,76:1};
 
 const REG_OP = {0:'NOP',1:'LOADK',2:'LOADNIL',3:'LOADBOOL',4:'MOVE',5:'GETGLOBAL',6:'SETGLOBAL',7:'GETTABLE',8:'SETTABLE',9:'NEWTABLE',10:'ADD',11:'SUB',12:'MUL',13:'DIV',14:'MOD',15:'POW',16:'IDIV',17:'UNM',18:'NOT',19:'LEN',20:'CONCAT',21:'JMP',22:'EQ',23:'LT',24:'LE',25:'TEST',26:'TESTSET',27:'CALL',28:'TAILCALL',29:'RETURN',30:'FORPREP',31:'FORLOOP',32:'TFORLOOP',33:'SETLIST',34:'CLOSURE',35:'VARARG',36:'SELF',37:'GETUPVAL',38:'SETUPVAL'};
 
@@ -191,12 +193,12 @@ function liftStackDebug(K, code) {
   return [...decls, ...out].join('\n');
 }
 
-function liftUnshuffled(K, code, opMap, protos = []) {
+function liftUnshuffled(K, code, opMap, protos = [], arithmeticMode = null) {
   const real = [];
   let i = 0;
   while (i < code.length) {
     const sOp = code[i++];
-    const name = STACK_OP[opMap[sOp]];
+    const name = OPNAME[opMap[sOp]];
     if (name === undefined) return { out: '', bad: `unknown shuffled op ${sOp}` };
     const argc = STACK_ARGCNT[opMap[sOp]] ?? 0;
 
@@ -205,7 +207,7 @@ function liftUnshuffled(K, code, opMap, protos = []) {
   }
   const via = lift2.liftProgram({
     K, code: real, shufMap: null, jumpKey: 0,
-    ctxBits: null, ctxInit: null, ctxPrime: null, ctxConst: null, protos,
+    ctxBits: null, ctxInit: null, ctxPrime: null, ctxConst: null, protos, arithmeticMode,
   });
   if (!via.bad) return { out: via.out, bad: null };
   // The old linear fallback replaces CALL results with nil and masks stack
@@ -701,9 +703,12 @@ function invertStackSiteNormal(content) {
     if (real === undefined) unmapped.push(shuffled);
     else opMap[shuffled] = real;
   }
+  const arithmetic = mapArithmetic(content, handlers, { A: aliases, shufMap: opMap, unmapped }, arithmeticTools());
+  if (arithmetic.modes.length > 1) return { ok: false, reason: 'site-normal: mixed arithmetic helper environments' };
   if (!Object.keys(opMap).length) return { ok: false, reason: 'site-normal: handler opcode map not found' };
-  if (unmapped.length > 8) return { ok: false, reason: `site-normal: unmapped handlers (${unmapped.slice(0, 8).join(',')})` };
-  return { ok: true, K, code, opMap, protos: [], entryName, envVar, protoVar };
+  const unsupported = Object.keys(handlers).filter(key => opMap[key] === undefined);
+  if (unsupported.length > 8) return { ok: false, reason: `site-normal: unmapped handlers (${unsupported.slice(0, 8).join(',')})` };
+  return { ok: true, K, code, opMap, protos: [], entryName, envVar, protoVar, arithmeticMode: arithmetic.modes[0] };
 }
 
 function invertStackVM(content) {
@@ -770,9 +775,12 @@ function invertStackVM(content) {
     if (real === undefined) unmapped.push(sk);
     else opMap[sk] = real;
   }
-  if (unmapped.length) {
-    const details = unmapped.map(sk => `${sk}=${skeletonOf(handlers[sk], tagMap)}`).join(' | ');
-    return { ok: false, reason: `unmapped handlers: ${unmapped.join(',')} (${details})`, K, codeLen: code.length };
+  const arithmetic = mapArithmetic(content, handlers, { A, shufMap: opMap, unmapped }, arithmeticTools());
+  if (arithmetic.modes.length > 1) return { ok: false, reason: 'normal: mixed arithmetic helper environments' };
+  const unsupported = Object.keys(handlers).filter(key => opMap[key] === undefined);
+  if (unsupported.length) {
+    const details = unsupported.map(sk => `${sk}=${skeletonOf(handlers[sk], tagMap)}`).join(' | ');
+    return { ok: false, reason: `unmapped handlers: ${unsupported.join(',')} (${details})`, K, codeLen: code.length };
   }
   if (protos) {
     for (const p of protos) {
@@ -780,7 +788,7 @@ function invertStackVM(content) {
       if (!p.C) return { ok: false, reason: 'nested proto opcode remap failed' };
     }
   }
-  return { ok: true, K, code, opMap, A, codeKey, protos };
+  return { ok: true, K, code, opMap, A, codeKey, protos, arithmeticMode: arithmetic.modes[0] };
 }
 
 function wontParse(src) {
@@ -832,7 +840,7 @@ function deobfuscateClydeUnchecked(content) {
       let normalWhy = inv.ok ? null : inv.reason;
       let normalDiagnostic = null;
       if (inv.ok) {
-        const lifted = liftUnshuffled(inv.K, inv.code, inv.opMap, inv.protos);
+        const lifted = liftUnshuffled(inv.K, inv.code, inv.opMap, inv.protos, inv.arithmeticMode);
         if (!lifted.bad) {
           const out = noComments(lifted.out);
           if (!isPlausibleLua(out)) {
@@ -2515,7 +2523,9 @@ function liftMaxCore(core) {
       const body = bodyFrom(core, bm.index + bm[0].length);
       if (body === null) { branchMiss.push(key); continue; }
       const hit = DBG_SKELETON_MAP[skeletonOf(body, tagMap)];
-      if (hit === undefined) { branchMiss.push(key); continue; }
+      // Legacy skeletons for these opcodes call arbitrary metamethod helpers
+      // or have concat fallback semantics; native operators are not proof.
+      if (hit === undefined || [9, 10, 11, 12, 13, 14, 15, 48].includes(hit)) { branchMiss.push(key); continue; }
       shufMap[key] = hit;
     }
     if (!Object.keys(shufMap).length) return { ok: false, reason: 'maxcore: no inline branches mapped' };
@@ -2610,28 +2620,8 @@ function liftMaskedCore(core) {
     const A = { push: pushes[0][1], top: pushes[0][2], stack: pushes[0][4], code: codeParam, ip, env: envParam };
     const mapped = mapBodies(extracted.bodies, core, A);
     if (mapped.err) return { ok: false, stage: 'inner-vm-opcode-map', reason: mapped.err };
-    // Metamethod-based arithmetic differs from the older debug skeletons.
-    // Require the stack pop/push shape and inspect the referenced arithmetic
-    // function; a metamethod string by itself is not enough evidence.
-    const aliases = branchBindings(core, mapped.A);
-    const arithmetic = { __add: [9, '+'], __sub: [10, '-'], __mul: [11, '*'], __div: [12, '/'], __mod: [13, '%'], __pow: [14, '^'], __concat: [15, '..'] };
-    const asTag = name => name === mapped.A.push ? '$PUSH' : name === mapped.A.pop ? '$POP' : aliases[name];
-    for (const key of mapped.unmapped) {
-      const body = stripDeadHead(extracted.bodies[key], pure, aliasTagMap(mapped.A));
-      const m = body.match(/^\s*local\s+(\w+),(\w+)=(\w+)\(\),\3\(\)\s+(\w+)\((\w+)\(\2,\1,(\w+),("(?:[^"\\]|\\.)*")\)\)\s*$/);
-      if (!m || asTag(m[3]) !== '$POP' || asTag(m[4]) !== '$PUSH') continue;
-      const name = luaStrLit(m[7])?.str;
-      const info = arithmetic[name];
-      if (!info) continue;
-      const opDef = core.match(new RegExp(`local\\s+${m[6]}\\s*=\\s*function\\((\\w+),(\\w+)\\)\\s*return\\s+\\1\\s*${info[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\2\\s+end`));
-      if (!opDef) continue;
-      const helperDef = core.match(new RegExp(`local\\s+function\\s+${m[5]}\\((\\w+),(\\w+),(\\w+),(\\w+)\\)`));
-      if (!helperDef) continue;
-      const helperBody = bodyFrom(core, helperDef.index + helperDef[0].length);
-      const [left, right, operator] = helperDef.slice(1, 4);
-      if (!helperBody || !new RegExp(`return\\s+${operator}\\(${left},${right}\\)`).test(helperBody)) continue;
-      mapped.shufMap[key] = info[0];
-    }
+    const arithmetic = mapArithmetic(core, extracted.bodies, mapped, arithmeticTools());
+    if (arithmetic.modes.length > 1) return { ok: false, stage: 'inner-vm-opcode-map', reason: 'mixed live and captured arithmetic helpers' };
     const jump = detectJumpKey(core, extracted.bodies, mapped.shufMap);
     if (jump.err) return { ok: false, stage: 'inner-vm-opcode-map', reason: jump.err };
     const ctxMatch = [...core.matchAll(/(\w+)=(\w+)\((\w+)\((\w+)\((0x[0-9a-fA-F]+|\d+),(\w+)\*(0x[0-9a-fA-F]+|\d+)\),16\),1\)/g)]
@@ -2674,7 +2664,7 @@ function liftMaskedCore(core) {
     if (!parsed.ok) return { ok: false, stage: 'inner-vm-prototype-decode', reason: parsed.reason };
     const prepare = (words, prototype) => decodeCode(words, mapped.shufMap, { ctxInit, ctxPrime, jumpKey: jump.jumpKey }, prototype);
     const code = prepare(raw, 0);
-    const result = lift2.liftProgram({ K, code, protos: parsed.protos, jumpKey: 0, ctxBits: null, prepareProto: prepare });
+    const result = lift2.liftProgram({ K, code, protos: parsed.protos, jumpKey: 0, ctxBits: null, prepareProto: prepare, arithmeticMode: arithmetic.modes[0] });
     if (result.bad) return { ok: false, stage: result.diagnostic?.stage || 'inner-vm-lift', reason: result.bad, ...(result.diagnostic || {}) };
     const validation = validateLift(result.out);
     if (!validation.ok) return { ok: false, stage: 'luau-validation', reason: validation.reason };
@@ -2713,6 +2703,8 @@ function liftMaxCore2(core) {
       shufMap = ic.shufMap; unmapped = ic.branchMiss; handlers = ic.handlers;
     }
     if (!Object.keys(shufMap).length) return { ok: false, reason: 'maxcore2: nothing mapped' };
+    const arithmetic = mapArithmetic(core, handlers, { A: vmAliases(core), shufMap, unmapped }, arithmeticTools());
+    if (arithmetic.modes.length > 1) return { ok: false, reason: 'maxcore2: mixed arithmetic helper environments' };
 
     let kctx = null;
     {
@@ -2802,11 +2794,13 @@ function liftMaxCore2(core) {
         }
       }
     }
-    markCanonicalProtoEncoding(protos, shufMap);
+    // This older path has not proved whether child opcodes share the entry
+    // dispatcher. Checking operand values as if they were opcodes is unsound.
+    if (protos.length) return { ok: false, reason: 'maxcore2: child opcode encoding not verified' };
     return {
       ok: true, K, code: rm.remapped, shufMap, jumpKey: jk.jumpKey,
       ctxBits: cb.bits, ctxInit: cb.init ?? null, ctxPrime: cb.prime ?? null, ctxConst: cb.const ?? null,
-      protos, kBase: null, kStep: null, codeKey: 0, unmapped,
+      protos, kBase: null, kStep: null, codeKey: 0, unmapped, arithmeticMode: arithmetic.modes[0],
     };
   } catch (e) {
     return { ok: false, reason: 'maxcore2 threw: ' + e.message };
@@ -3293,6 +3287,8 @@ function localNum(content, name) {
   return null;
 }
 
+function arithmeticTools() { return { tagEnvGlobals, branchBindings, pureHelperAliases, stripDeadHead, aliasTagMap, bodyFrom, luaStrLit }; }
+
 function invertStackMax(content) {
   let htab = null;
   {
@@ -3316,8 +3312,10 @@ function invertStackMax(content) {
   if (hkeys.length < 40) return { ok: false, reason: 'max: handler extraction short' };
   const mapped = mapBodies(handlers, content);
   if (mapped.err) return { ok: false, reason: 'max: ' + mapped.err };
+  const arithmetic = mapArithmetic(content, handlers, mapped, arithmeticTools());
+  if (arithmetic.modes.length > 1) return { ok: false, reason: 'max: mixed live and captured arithmetic helpers' };
   const shufMap = mapped.shufMap;
-  const unmapped = mapped.unmapped.filter(key => shufMap[key] === undefined);
+  const unmapped = Object.keys(handlers).filter(key => shufMap[key] === undefined);
 
   let entryName = null, kVar = null, codeVar = null, protosVar = null;
   {
@@ -3457,7 +3455,7 @@ function invertStackMax(content) {
   }
   // This runner sends child C through the same shuffled handler table.
 
-  return { ok: true, K, code: remapped, shufMap, jumpKey, ctxBits, ctxInit, ctxPrime, ctxConst, protos, kBase, kStep, codeKey, unmapped };
+  return { ok: true, K, code: remapped, shufMap, jumpKey, ctxBits, ctxInit, ctxPrime, ctxConst, protos, kBase, kStep, codeKey, unmapped, arithmeticMode: arithmetic.modes[0] };
 }
 
 function liftMaxProtos(inv) {
@@ -3470,17 +3468,6 @@ function liftMaxProtos(inv) {
   // The legacy fallback emits placeholders and goto-based pseudo-Lua, and
   // can lose upvalue bindings. Do not treat it as a successful decompilation.
   return r;
-}
-
-// Some Clyde V2 builds shuffle only the entry chunk. Nested prototypes can
-// contain canonical opcodes and therefore need an independent encoding mode.
-function markCanonicalProtoEncoding(list, shufMap) {
-  for (const P of list || []) {
-    if (Array.isArray(P.C) && P.C.some(v => Number.isInteger(v) && v >= 0 && shufMap[v] === undefined && STACK_ARGCNT[v] !== undefined)) {
-      P.opEncoding = 'canonical';
-    }
-    markCanonicalProtoEncoding(P.P, shufMap);
-  }
 }
 
 function liftMaxProtosOld(inv) {
@@ -3592,9 +3579,7 @@ function remapShuffled(code, shufMap) {
   let w = 0, p = 0, badOp = null, badPos = -1;
   while (p < code.length) {
     const sOp = code[p++];
-    const base = shufMap === null ? (sOp === 43 ? 46 : sOp)
-      : shufMap[sOp] === undefined && sOp === 43 ? 46
-      : shufMap[sOp] === undefined && sOp >= 0 && sOp <= 67 ? sOp : shufMap[sOp];
+    const base = shufMap === null ? sOp : shufMap[sOp];
     if (base === undefined) { badOp = sOp; badPos = w; break; }
     if (base === 67) ctxPositions.push(w);
     const argc = STACK_ARGCNT[base] ?? 0;

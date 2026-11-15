@@ -16,7 +16,7 @@ const src = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-attached-
 const core = c.peelCipher(c.peelNested(c.peelStub(src).inner).inner).inner;
 const handlers = extractHandlers(core, c.bodyFrom);
 assert.strictEqual(handlers.ok, true, handlers.reason);
-const shuf = { 5: 11, 6: 36, 30: 37, 31: 47, 32: 34, 34: 23, 39: 45, 40: 18, 42: 16, 43: 31, 53: 60, 54: 17, 55: 32 };
+const shuf = { 5: 11, 6: 36, 30: 37, 31: 47, 32: 34, 34: 23, 39: 45, 40: 18, 42: 16, 43: 31, 53: 60, 54: 17, 55: 32, 68: 57, 69: 48, 70: 1, 71: 21, 72: 7, 73: 39, 74: 38, 75: 64, 76: 66 };
 const inverse = Object.fromEntries(Object.entries(shuf).map(([op, encoded]) => [encoded, Number(op)]));
 const jump = c.detectJumpKey(core, handlers.bodies, inverse);
 assert.strictEqual(jump.err, undefined, jump.err);
@@ -54,7 +54,7 @@ function encode(words) {
     return '\\' + String(encoded).padStart(3, '0');
   }).join('');
 }
-function lift(code) {
+function lift(code, expectRejection = false) {
   const words = [];
   for (let pos = 0; pos < code.length;) {
     const op = code[pos++];
@@ -67,10 +67,13 @@ function lift(code) {
   }
   const modified = core.replace(literalRe, (_, prefix) => prefix + '"' + encode(words) + '"');
   const result = c.liftMaskedCore(modified);
+  if (expectRejection) { assert.strictEqual(result.ok, false); assert.match(result.reason, /unmapped shuffled opcode/); return; }
   assert.strictEqual(result.ok, true, result.reason);
   return result.output;
 }
 const programs = [
+  { code: [40, 2, 74, 31, 1], check: 'local x=setmetatable({}, {__concat=function() return "native" end,__metatable={__concat=function() return "proxy" end}}); assert(f(x,"!")=="proxy" and x.."!"=="native")' },
+  { code: [40, 3, 76, 3, 31, 1], check: 'local log={}; local mt={__concat=function(a,b) table.insert(log,a.id..b.id); return setmetatable({id="("..a.id..b.id..")"},getmetatable(a)) end}; local a,b,c=setmetatable({id="a"},mt),setmetatable({id="b"},mt),setmetatable({id="c"},mt); assert(f(a,b,c).id=="(a(bc))" and table.concat(log,",")=="bc,a(bc)")' },
   { code: [40, 2, 54, 1, 31, -1], check: 'local ok,a,b = f(function(x) return x,nil end, 5); assert(ok and a == 5 and b == nil)' },
   { code: [40, 3, 55, 1, 31, -1], check: 'local ok,msg = f(function(e) return "caught:" .. e end, function() error("oops",0) end, 0); assert(not ok and msg == "caught:oops")' },
   { code: [40,4,6,3,6,2,6,1,6,0,5,1,5,2,5,3,42,26,5,0,30,0,34,1,43,18,34,3,31,0],
@@ -78,6 +81,10 @@ const programs = [
   { code: [40,4,6,3,6,2,6,1,6,0,5,0,5,1,5,2,53,2,35,6,5,6,4,5,3,5,4,5,5,30,2,34,1,32,16,34,5,31,0],
     check: 'local log={}; f(function(_,k) if k == nil then return false,"a" elseif k == false then return 0,nil else return nil end end,nil,nil,function(k,v) table.insert(log,tostring(k)..":"..tostring(v)) end); assert(table.concat(log,",") == "false:a,0:nil")' },
 ];
+// These particular handlers begin with a call whose result is unused. That
+// call may be overridden or throw, so dropping it would be unsound.
+lift([40, 2, 69, 31, 1], true);
+lift([40, 2, 75, 31, 1], true);
 const outputs = programs.map(p => lift(p.code));
 if (!process.env.LUAU_EXECUTABLE && !process.env.LUAU_COMPILE_EXECUTABLE) {
   console.log('Masked handler Luau execution: Luau not configured (skipped)');

@@ -2,6 +2,7 @@
 'use strict';
 
 const { ARGCNT } = require('./vmspec.js');
+const { MAX_INTERNAL } = require('./inner_vm/arithmetic.js');
 
 const JUMP_ARG = { 32: 0, 33: 0, 42: 0, 43: 0, 53: 1 };
 
@@ -13,7 +14,7 @@ function rewrite(code, fn) {
   while (i < code.length) {
     const op = code[i];
     const n = argCount(op);
-    if (!Number.isInteger(op) || op < 0 || op > 67) throw new Error('canon: invalid opcode ' + op + ' at word ' + i);
+    if (!Number.isInteger(op) || op < 0 || op > MAX_INTERNAL) throw new Error('canon: invalid opcode ' + op + ' at word ' + i);
     if (i + n >= code.length) throw new Error('canon: truncated opcode ' + op + ' at word ' + i);
     const args = code.slice(i + 1, i + 1 + n);
     const rep = fn(op, args, i);

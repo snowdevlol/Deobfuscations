@@ -8,6 +8,7 @@ const { toWorking, simplify } = require('./collapse.js');
 const { structure } = require('./structure.js');
 const { resugar, nameCensus, isLocalName, renameAll, mapStmts } = require('./resugar.js');
 const { ARGCNT } = require('./vmspec.js');
+const { MAX_INTERNAL } = require('./inner_vm/arithmetic.js');
 const { lowerNumericLoops } = require('./numeric-loops.js');
 const { lowerGenericLoops } = require('./generic-loops.js');
 const { improve } = require('./quality.js');
@@ -20,11 +21,12 @@ function remapOps(code, shufMap) {
   const ctxPositions = [];
   let w = 0, p = 0;
   while (p < code.length) {
+    const word = p;
     const sOp = code[p++];
     // Only use an explicit mapping. An unknown shuffled value may happen to
     // equal a canonical opcode, but treating it as one changes semantics.
     const base = shufMap === null ? sOp : shufMap[sOp];
-    if (base === undefined) throw new Error('lift2: proto op ' + sOp + ' not in map');
+    if (base === undefined) throw Object.assign(new Error('lift2: proto op ' + sOp + ' not in map at word ' + word), { stage: 'opcode-mapping', pc: word, opcode: sOp });
     if (base === 67) ctxPositions.push(w);
     const argc = ARGCNT[base] || 0;
     if (p + argc > code.length) throw new Error('lift2: truncated opcode ' + sOp + ' at instruction ' + w);
@@ -77,7 +79,7 @@ function validateInstructions(code) {
   const jumps = [];
   for (let pos = 0; pos < code.length;) {
     const at = pos, op = code[pos++];
-    if (!Number.isInteger(op) || op < 0 || op > 67) throw new Error('lift2: invalid opcode ' + op + ' at word ' + at);
+    if (!Number.isInteger(op) || op < 0 || op > MAX_INTERNAL) throw new Error('lift2: invalid opcode ' + op + ' at word ' + at);
     boundaries.add(at);
     const n = ARGCNT[op] || 0;
     if (pos + n > code.length) throw new Error('lift2: truncated opcode ' + op + ' at word ' + at);
@@ -172,6 +174,8 @@ function liftBody(code, env) {
   for (let s = 0; s < env.nParams; s++) slots.set(s, 'p' + s);
   const ctx = {
     K,
+    arithmeticMode: env.arithmeticMode,
+    arithmeticUsed: env.arithmeticUsed,
     fresh: env.fresh,
     capturedNames,
     captureSlot(slot) {
@@ -244,6 +248,7 @@ function liftProgram(inv) {
   collectStrings(inv.protos);
 
   const fresh = makeNamer();
+  const arithmeticUsed = new Set();
   let closures = 0;
 
   const ctxBitsFor = (positions) => {
@@ -277,7 +282,9 @@ function liftProgram(inv) {
       const mapping = P.opEncoding === 'canonical'
         ? Object.fromEntries(Array.from({ length: 68 }, (_, op) => [op, op]))
         : inv.shufMap;
-      const rm = remapOps(code, mapping);
+      let rm;
+      try { rm = remapOps(code, mapping); }
+      catch (e) { if (e.prototype === undefined) e.prototype = pi; throw e; }
       code = rm.remapped;
       bits = ctxBitsFor(rm.ctxPositions);
     }
@@ -291,7 +298,7 @@ function liftProgram(inv) {
 
     const nParams = P.nParams || 0;
     const env = {
-      K, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames, protos: P.P || [],
+      K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, fresh, upNames, protos: P.P || [],
       closure: (childPi, childCtx) =>
         liftClosure({ protos: P.P || [], K, ctx: childCtx }, childPi, depth + 1),
     };
@@ -306,11 +313,12 @@ function liftProgram(inv) {
 
   try {
     const env = {
-      K: inv.K, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, fresh, upNames: [], protos: inv.protos || [],
+      K: inv.K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, fresh, upNames: [], protos: inv.protos || [],
       closure: (pi, ctx) => liftClosure({ protos: inv.protos || [], K: inv.K, ctx }, pi, 1),
     };
     const body = liftBody(inv.code, env);
-    return { out: render(body), bad: null, strings };
+    const preamble = arithmeticUsed.size ? require('./inner_vm/arithmetic.js').renderHelpers(arithmeticUsed, inv.arithmeticMode, strings) : '';
+    return { out: preamble + render(body), bad: null, strings };
   } catch (e) {
     return { out: '', bad: String((e && e.message) || e), strings,
       diagnostic: { stage: e.stage || 'symbolic-execution', reason: String((e && e.message) || e),

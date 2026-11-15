@@ -11,8 +11,8 @@ const result = deobfuscateClyde(source);
 
 assert.strictEqual(detectClyde(source).mode, 'stack-vm');
 assert.strictEqual(result.success, true, result.error || 'Clyde V2 fixture did not deobfuscate');
-assert.match(result.output, /return p0 \+ p1/);
-assert.match(result.output, /while index <= limit do/);
+assert.match(result.output, /__clyde_vm_op68\(t\d+, t\d+\)/);
+assert.match(result.output, /while v\d+ <= v\d+ do/);
 assert.match(result.output, /print\(v\d+\(v\d+, 1\)\)/);
 assert.ok(!result.output.includes('__UNHANDLED_'));
 assert.ok(!result.output.includes('__JMP__'));
@@ -36,7 +36,8 @@ console.log('Clyde V2 register and Maximum packed fixtures: OK');
 const siteNormal = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-site-normal.lua'), 'utf8');
 const siteNormalResult = deobfuscateClyde(siteNormal);
 assert.strictEqual(siteNormalResult.success, true, siteNormalResult.error || 'Clyde Stack V2 site Normal did not deobfuscate');
-assert.match(siteNormalResult.output, /print\(3\)/);
+assert.match(siteNormalResult.output, /__clyde_vm_op68\(1, 2\)/);
+assert.match(siteNormalResult.output, /print\(v\d+\)/);
 assert.ok(!siteNormalResult.output.includes('__UNHANDLED_'));
 assert.ok(!siteNormalResult.output.includes('__JMP__'));
 assert.ok(!siteNormalResult.output.includes('jamie'));
@@ -49,8 +50,9 @@ assert.strictEqual(maximumLayer.ok, true, maximumLayer.reason || 'Maximum outer 
 assert.ok(maximumLayer.payload.length > 90000);
 const maximumResult = deobfuscateClyde(siteMaximum);
 assert.strictEqual(maximumResult.success, true, maximumResult.error);
-assert.match(maximumResult.output, /print\(3\)/);
-assert.match(maximumResult.output, /return 3/);
+assert.match(maximumResult.output, /print\(v\d+\)/);
+assert.match(maximumResult.output, /__clyde_vm_op68\(1, 2\)/);
+assert.match(maximumResult.output, /return v\d+/);
 console.log('Clyde Stack V2 site Maximum nested lifter: OK');
 
 // Classification and diagnostics must not depend on the obfuscator's random
@@ -108,7 +110,17 @@ const attachedNormal = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v
 const normalLift = deobfuscateClyde(attachedNormal);
 assert.strictEqual(detectClyde(attachedNormal).mode, 'stack-vm');
 assert.strictEqual(normalLift.success, true, normalLift.error);
-assert.match(normalLift.output, /table\.insert\(/);
+const normalInfo = require('../clyde_static_deob').invertStackVM(attachedNormal);
+assert.strictEqual(normalInfo.ok, true, normalInfo.reason);
+assert.strictEqual(normalInfo.arithmeticMode, 'live');
+assert.strictEqual(normalInfo.opMap[48], 69); // shuffled SUB is explicit VM dispatch
+assert.strictEqual(normalInfo.opMap[23], 75); // IDIV helper
+assert.strictEqual(normalInfo.opMap[16], 76); // multi-concat helper
+const alteredNormal = attachedNormal.replace('r=_O_1IOy(o,r,_IlOO16,"__concat")', 'r=_O_1IOy(r,o,_IlOO16,"__concat")');
+assert.notStrictEqual(alteredNormal, attachedNormal);
+assert.strictEqual(require('../clyde_static_deob').invertStackVM(alteredNormal).ok, false);
+
+assert.match(normalLift.output, /table\.insert/);
 assert.match(normalLift.output, /return table\.concat\(/);
 assert.match(normalLift.output, /print\(\w+\("world", 3\)\)/);
 assert.doesNotMatch(normalLift.output, /__clyde_unknown|__UNHANDLED_|\[object Object\]|\bnil\s*\(/);
@@ -219,6 +231,13 @@ if (process.env.LUAU_COMPILE_EXECUTABLE || process.env.LUAU_EXECUTABLE) {
       assert.strictEqual(runs[0].stdout, runs[1].stdout);
       assert.match(runs[1].stdout, /Hello, world #1 Hello, world #2 Hello, world #3/);
       assert.match(runs[1].stdout, /register/);
+      for (const [i, output] of [siteNormalResult.output, maximumResult.output].entries()) {
+        const p = path.join(dir, `site-${i}.luau`);
+        fs.writeFileSync(p, output + '\n');
+        const run = spawnSync(process.env.LUAU_EXECUTABLE, [p], {encoding:'utf8', timeout:10000});
+        assert.strictEqual(run.status, 0, run.stderr);
+        assert.match(run.stdout, /^3\s*$/);
+      }
     }
     console.log('Generated Normal and Maximum Luau integration: OK');
   } finally {
@@ -235,8 +254,7 @@ assert.deepStrictEqual(parsed.protos[0].U, [[1,9]]);
 assert.strictEqual(parsed.protos[0].P[0].nParams, 2);
 assert.deepStrictEqual(parsed.protos[0].P[0].U, [[1,4]]);
 assert.strictEqual(parseMaxProtos('{U={},U={}}', {}).ok, false);
-// This sample contains manual metamethod dispatch, not equivalent to native
-// arithmetic for all inputs. Refuse it until that dispatcher can be preserved.
+// The shared dispatcher maps these numeric values to the verified VM handlers.
 const protecth = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-protecth.lua'), 'utf8');
 const protectInv = invertStackMax(protecth);
 assert.strictEqual(protectInv.ok, true, protectInv.reason);
@@ -244,11 +262,47 @@ assert.strictEqual(protectInv.protos.length, 23);
 assert.strictEqual(protectInv.protos[7].nParams, 2);
 assert.deepStrictEqual(protectInv.protos[7].U.length, 3);
 assert.strictEqual(protectInv.protos[7].opEncoding, undefined);
+for (const [encoded, internal] of Object.entries({8:76,16:70,24:72,38:74,41:71,43:69,46:75,49:68,57:73})) assert.strictEqual(protectInv.shufMap[encoded], internal);
+assert.deepStrictEqual(protectInv.unmapped, []);
 const protectLift = liftMaxProtos(protectInv);
-assert.match(protectLift.bad, /proto op 43 not in map/);
+assert.strictEqual(protectLift.bad, null, protectLift.bad);
 const protectResult = deobfuscateClyde(protecth);
-assert.strictEqual(protectResult.success, false);
-assert.strictEqual(protectResult.stage, 'opcode-mapping');
-assert.match(protectResult.reason, /proto op 43 not in map/);
-assert.ok(!protectResult.output);
-console.log('Nested prototype fields and unsupported arithmetic diagnostics: OK');
+assert.strictEqual(protectResult.success, true, protectResult.error);
+assert.match(protectResult.output, /__clyde_vm_op69/);
+assert.strictEqual(validateLift(protectResult.output).ok, true);
+assert.strictEqual(fs.readFileSync(path.join(__dirname, '..', 'output', 'protecth-deobfuscated.luau'), 'utf8').trimEnd(), protectResult.output);
+if (process.env.LUAU_COMPILE_EXECUTABLE) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-protecth-'));
+  try {
+    const file = path.join(dir, 'out.luau');
+    fs.writeFileSync(file, protectResult.output);
+    const r = spawnSync(process.env.LUAU_COMPILE_EXECUTABLE, ['--null', file], {encoding: 'utf8', timeout: 10000});
+    assert.strictEqual(r.status, 0, r.stderr || r.stdout);
+  } finally { fs.rmSync(dir, {recursive:true, force:true}); }
+}
+// Altered verified bodies must not be mapped by metamethod name alone.
+const changedHelper = protecth.replace('if mm then return mm(a,b) end\nreturn op(a,b) end', 'if mm then return 999 end\nreturn op(a,b) end');
+assert.notStrictEqual(changedHelper, protecth);
+const rejectedHelper = deobfuscateClyde(changedHelper);
+assert.strictEqual(rejectedHelper.success, false);
+assert.strictEqual(rejectedHelper.stage, 'opcode-mapping');
+assert.strictEqual(rejectedHelper.diagnostic, undefined); // diagnostic fields are exposed directly
+assert.ok(Number.isInteger(rejectedHelper.pc));
+assert.strictEqual(rejectedHelper.opcode, 43);
+assert.ok(Number.isInteger(rejectedHelper.prototype));
+const changedOperator = protecth.replace('local ___Il10=function(x,y) return x-y end', 'local ___Il10=function(x,y) return x+y end');
+assert.notStrictEqual(changedOperator, protecth);
+assert.strictEqual(deobfuscateClyde(changedOperator).success, false);
+const changedMulti = protecth.replace('r=_l_0I_y(o,r,__O0_16,"__concat")', 'r=_l_0I_y(r,o,__O0_16,"__concat")');
+assert.notStrictEqual(changedMulti, protecth);
+assert.ok(invertStackMax(changedMulti).unmapped.includes('8'));
+const shadowedType = protecth.replace('local function __lI0w(obj,name)', 'local type=function(x) return "number" end\nlocal function __lI0w(obj,name)');
+assert.notStrictEqual(shadowedType, protecth);
+assert.strictEqual(deobfuscateClyde(shadowedType).success, false);
+const reassignedHelper = protecth.replace('local _0l_Oz=function(x,y)', '__IlI0x=function(a,b,op,name) return 0 end\nlocal _0l_Oz=function(x,y)');
+assert.notStrictEqual(reassignedHelper, protecth);
+assert.strictEqual(deobfuscateClyde(reassignedHelper).success, false);
+
+// A shuffled value that happens to look canonical must not be guessed.
+assert.strictEqual(require('../clyde_static_deob').remapShuffled([43], {}).badOp, 43);
+console.log('Nested prototype fields and ProtectH static lift: OK');
