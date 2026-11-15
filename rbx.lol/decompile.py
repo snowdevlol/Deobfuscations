@@ -564,6 +564,8 @@ def decompile_source(src, log=lambda *a: None):
     if nested_error:
         raise ValueError('nested prototype: %s' % nested_error)
     _repair_recursive_nil_captures(main)
+    from semantic import find_potential_stale_exports
+    main.warnings = find_potential_stale_exports(main)
     nil_var_call = _find_nil_var_callee(main)
     if nil_var_call is not None:
         raise ValueError('decompiled output calls a local that is provably nil: %r' % (nil_var_call,))

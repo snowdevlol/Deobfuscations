@@ -6,6 +6,7 @@ from decompile import _contains_goto, _find_invalid_math_call, _find_lost_iterat
 from flow import Var
 from ir import conv
 from lift import Ctx, Func, Namer, Printer, collect_globals, pass_declare, pass_strip_prelude
+from semantic import find_potential_stale_exports
 from luai import Interp, LuaError, MATH_LIB, Sym, _unpack, call
 from structure import Structurer, _single_natural_loop_order
 from vmsem import _looks_like_rbx_packed_bytecode, closure_info, vm_roles
@@ -214,6 +215,189 @@ class NestedPrototypeValidationTests(unittest.TestCase):
 
 
 class SemanticNamingTests(unittest.TestCase):
+    def test_exported_table_fields_name_callback_and_public_table_locals(self):
+        generate = Var(('r', 0, 0))
+        cache = Var(('r', 0, 1))
+        callback_fn = Func(1)
+        callback_fn.body = [('return', [('mcall', ('g', 'httpService'), 'GenerateGUID', [('k', False)])])]
+        main = Func(0)
+        main.body = [
+            ('local', [generate], [('func', callback_fn, [])]),
+            ('local', [cache], [('tkv', [])]),
+            ('return', [('tkv', [
+                (('k', 'GenerateId'), ('var', generate)),
+                (('k', 'Cache'), ('var', cache)),
+            ])]),
+        ]
+
+        Namer(set()).name_func(main, set())
+
+        self.assertEqual(generate.name, 'GenerateId')
+        self.assertEqual(cache.name, 'Cache')
+
+    def test_confident_clamp_and_recursive_forward_declaration_names(self):
+        deep_copy = Var(('r', 0, 0))
+        implementation = Var(('r', 0, 1))
+        clamp = Var(('r', 0, 2))
+        source, key, value, result = (Var(('r', 1, i)) for i in range(4))
+        iterator, state = Var(('r', 1, 4)), Var(('r', 1, 5))
+        deep_fn = Func(1)
+        deep_fn.params = [source]
+        deep_fn.upvars = [deep_copy]
+        deep_fn.body = [
+            ('local', [iterator, state], [('call', ('g', 'pairs'), [('var', source)])]),
+            ('local', [result], [('tkv', [])]),
+            ('if', ('cmp', '==', ('call', ('g', 'type'), [('var', value)]), ('k', 'table')),
+             [('s', ('setidx', ('var', result), ('var', key), ('call', ('up', 0), [('var', value)])))], None),
+            ('return', [('var', result)]),
+        ]
+        minimum, maximum, clamp_value = (Var(('r', 2, i)) for i in range(3))
+        clamp_fn = Func(2)
+        clamp_fn.params = [clamp_value, minimum, maximum]
+        clamp_fn.body = [('return', [('call', ('idx', ('g', 'math'), ('k', 'max')),
+                                             [('var', minimum), ('call', ('idx', ('g', 'math'), ('k', 'min')),
+                                                                      [('var', maximum), ('var', clamp_value)])])])]
+        main = Func(0)
+        main.body = [
+            ('local', [deep_copy], None),
+            ('local', [implementation], [('func', deep_fn, [('var', deep_copy)])]),
+            ('s', ('asg', [('var', deep_copy)], ('var', implementation))),
+            ('local', [clamp], [('func', clamp_fn, [])]),
+            ('return', [('var', deep_copy), ('var', clamp)]),
+        ]
+
+        Namer(set()).name_func(main, set())
+
+        self.assertEqual(deep_copy.name, 'DeepCopy')
+        self.assertEqual(implementation.name, 'deepCopyImplementation')
+        self.assertEqual(source.name, 'source')
+        self.assertEqual(clamp.name, 'Clamp')
+        self.assertEqual([p.name for p in clamp_fn.params], ['value', 'minimum', 'maximum'])
+        self.assertIs(deep_fn.upvars[0], deep_copy)
+
+    def test_connection_table_tracks_shared_upvalue_and_setup_tracking_alias(self):
+        connections = Var(('r', 0, 0))
+        track, setup = Var(('r', 0, 1)), Var(('r', 0, 2))
+        connection = Var(('r', 1, 0))
+        track_fn = Func(1)
+        track_fn.params = [connection]
+        track_fn.upvars = [connections]
+        track_fn.body = [('s', ('expr', ('call', ('idx', ('g', 'table'), ('k', 'insert')),
+                                           [('up', 0), ('var', connection)])))]
+
+        iterator, item = Var(('r', 2, 0)), Var(('r', 2, 1))
+        stop_fn = Func(2)
+        stop_fn.upvars = [connections]
+        stop_fn.body = [
+            ('local', [iterator], [('call', ('g', 'ipairs'), [('up', 0)])]),
+            ('local', [item], [('call', ('var', iterator), [('up', 0), ('k', None)])]),
+            ('s', ('expr', ('mcall', ('var', item), 'Disconnect', []))),
+            ('s', ('expr', ('call', ('idx', ('g', 'table'), ('k', 'clear')), [('up', 0)]))),
+        ]
+
+        player, player_alias = Var(('r', 3, 0)), Var(('r', 3, 1))
+        setup_fn = Func(3)
+        setup_fn.params = [player]
+        setup_fn.body = [
+            ('local', [player_alias], [('var', player)]),
+            ('s', ('expr', ('mcall', ('idx', ('var', player_alias), ('k', 'CharacterAdded')), 'Connect', []))),
+            ('s', ('expr', ('mcall', ('idx', ('var', player_alias), ('k', 'CharacterRemoving')), 'Connect', []))),
+        ]
+        main = Func(0)
+        main.body = [
+            ('local', [connections], [('tkv', [])]),
+            ('local', [track], [('func', track_fn, [('var', connections)])]),
+            ('local', [setup], [('func', setup_fn, [])]),
+            ('local', [Var(('r', 0, 3))], [('func', stop_fn, [('var', connections)])]),
+            ('return', [('tkv', [(('k', 'Connections'), ('var', connections))])]),
+        ]
+
+        Namer(set()).name_func(main, set())
+
+        self.assertEqual(connections.name, 'Connections')
+        self.assertEqual(track.name, 'TrackConnection')
+        self.assertEqual(setup.name, 'SetupPlayerTracking')
+        self.assertEqual(player.name, 'player')
+
+    def test_create_instance_name_requires_new_pairs_and_parent_evidence(self):
+        create = Var(('r', 0, 0))
+        class_name, properties, parent, instance = (Var(('r', 1, i)) for i in range(4))
+        create_fn = Func(1)
+        create_fn.params = [class_name, properties, parent]
+        iterator = Var(('r', 1, 4))
+        create_fn.body = [
+            ('local', [instance], [('call', ('idx', ('g', 'Instance'), ('k', 'new')), [('var', class_name)])]),
+            ('local', [iterator], [('g', 'pairs')]),
+            ('s', ('expr', ('call', ('var', iterator), [('var', properties)]))),
+            ('s', ('setidx', ('var', instance), ('k', 'Parent'), ('var', parent))),
+            ('return', [('var', instance)]),
+        ]
+        main = Func(0)
+        main.body = [('local', [create], [('func', create_fn, [])])]
+
+        Namer(set()).name_func(main, set())
+
+        self.assertEqual(create.name, 'CreateInstance')
+        self.assertEqual([p.name for p in create_fn.params], ['className', 'properties', 'parent'])
+
+    def test_stale_export_warning_is_diagnostic_and_does_not_rewrite_ast(self):
+        cache, initializer, initialize = (Var(('r', 0, i)) for i in range(3))
+        fresh = Var(('r', 1, 0))
+        replace_fn = Func(1)
+        replace_fn.upvars = [cache]
+        replace_fn.body = [
+            ('local', [fresh], [('tkv', [])]),
+            ('s', ('setup', 0, ('var', fresh))),
+        ]
+        replace_var = Var(('r', 0, 3))
+        initialize_fn = Func(2)
+        initialize_fn.upvars = [replace_var]
+        initialize_fn.body = [('s', ('expr', ('call', ('up', 0), [])))]
+        main = Func(0)
+        main.body = [
+            ('local', [cache], [('tkv', [])]),
+            ('local', [replace_var], [('func', replace_fn, [('var', cache)])]),
+            ('local', [initializer], [('func', initialize_fn, [('var', replace_var)])]),
+            ('return', [('tkv', [
+                (('k', 'Cache'), ('var', cache)),
+                (('k', 'Initialize'), ('var', initializer)),
+            ])]),
+        ]
+        original_body = main.body
+
+        warnings = find_potential_stale_exports(main)
+
+        self.assertEqual(main.body, original_body)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("field 'Cache'", warnings[0])
+        self.assertIn("function 'Initialize'", warnings[0])
+
+    def test_naming_preserves_nested_control_flow_and_upvalue_identity(self):
+        outer = Var(('r', 0, 0))
+        inner = Var(('r', 1, 0))
+        captured = Func(1)
+        captured.upvars = [outer]
+        captured.body = [('return', [('var', outer), ('var', inner)])]
+        main = Func(0)
+        main.body = [
+            ('local', [outer], [('k', 1)]),
+            ('if', ('var', outer), [
+                ('while', ('var', outer), [
+                    ('local', [inner], [('k', 2)]),
+                    ('if', ('var', inner), [('continue',)], [('break',)]),
+                    ('return', [('var', outer), ('var', inner)]),
+                ]),
+            ], None),
+            ('local', [Var(('r', 0, 1))], [('func', captured, [('var', outer)])]),
+        ]
+        body_before = repr(main.body)
+
+        Namer(set()).name_func(main, set())
+
+        self.assertEqual(repr(main.body), body_before)
+        self.assertIs(captured.upvars[0], outer)
+        self.assertIs(captured.body[0][1][0][1], outer)
+
     def test_infers_parameter_and_local_names_from_property_usage(self):
         player = Var(('r', 0, 0)); player.param = 0
         option = Var(('r', 0, 1))

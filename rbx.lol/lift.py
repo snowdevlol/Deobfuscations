@@ -429,7 +429,7 @@ def first_defs(func):
     return defs, cnt
 
 class Namer:
-    def __init__(s, taken_globals): s.globals = taken_globals
+    def __init__(s, taken_globals): s.globals = taken_globals; s.confidence = {}
     def unique(s, base, taken):
         if base in LUA_KW or not IDENT.match(base): base = 'v'
         n = base; i = 2
@@ -438,6 +438,8 @@ class Namer:
         taken.add(n); return n
     def name_func(s, func, taken, param_names=None, parent_hint=None):
         taken = set(taken)
+        from semantic import analyze_scope
+        semantic = analyze_scope(func)
         defs, cnt = first_defs(func)
         usage = collect_usage_hints(func)
         # params
@@ -460,7 +462,11 @@ class Namer:
         for v in order:
             if v.name: continue
             hint = None
-            if v in defs and cnt.get(v, 0) == 1: hint = hint_from_expr(defs[v])
+            evidence = semantic['variables'].get(v)
+            if evidence:
+                hint, confidence = evidence
+                s.confidence[v] = confidence
+            elif v in defs and cnt.get(v, 0) == 1: hint = hint_from_expr(defs[v])
             elif v in defs and cnt.get(v, 0) > 1: hint = hint_from_expr(defs[v])
             if hint is None: hint = hint_from_usage(v, usage)
             if hint is None:
@@ -489,7 +495,7 @@ class Namer:
                 for sl in sub_lists(n): evwalk(sl)
         evwalk(func.body)
         for ch in pending:
-            s.name_func(ch, taken, hints.get(id(ch)))
+            s.name_func(ch, taken, hints.get(id(ch)) or semantic['parameters'].get(id(ch)))
 
 # ---------------------------------------------------------------- printing
 PREC = {'or': 1, 'and': 2, '<': 3, '>': 3, '<=': 3, '>=': 3, '~=': 3, '==': 3, '..': 5, '+': 6, '-': 6, '*': 7, '/': 7, '%': 7, '//': 7, '^': 10}

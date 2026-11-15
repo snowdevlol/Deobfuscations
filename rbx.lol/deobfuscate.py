@@ -43,6 +43,8 @@ def main():
     except Exception as e:
         print('Error: this does not look like a supported rbx.lol VM script (%s: %s)' % (type(e).__name__, e), file=sys.stderr)
         sys.exit(1)
+    for warning in getattr(main_fn, 'warnings', []):
+        print('Warning: ' + warning, file=sys.stderr)
     if not a.no_rename:
         try:
             renamer_root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Renamer')
