@@ -372,6 +372,7 @@ function setBody(s, body) {
 
 // Dead store elimination: remove assignments to variables that are never read.
 // Only removes assignments whose value is pure (no side effects).
+// Also removes unread names from multi-name local declarations.
 // Iterates to fixed point because removing one store may expose another.
 function dropDeadStores(list, protectedNames = new Set()) {
   let changed = true;
@@ -390,12 +391,19 @@ function dropDeadStores(list, protectedNames = new Set()) {
           remove = true;
           changed = true;
         }
-      } else if (s.k === 'local' && s.names.length === 1 && !s.values) {
-        // Empty local declaration with no reads: remove if name is generated.
-        const n = s.names[0];
-        if (isLocalName(n) && !protectedNames.has(n) && !reads.get(n)) {
-          remove = true;
+      } else if (s.k === 'local' && !s.values) {
+        // Empty local declaration: remove unread generated names.
+        // If all names are unread, remove the entire statement.
+        const unread = s.names.filter(n => isLocalName(n) && !protectedNames.has(n) && !reads.get(n));
+        if (unread.length > 0) {
           changed = true;
+          if (unread.length === s.names.length) {
+            remove = true; // Remove entire statement
+          } else {
+            // Keep only the read/protected names
+            out.push({ ...s, names: s.names.filter(n => !unread.includes(n)) });
+            continue;
+          }
         }
       }
       if (!remove) out.push(s);

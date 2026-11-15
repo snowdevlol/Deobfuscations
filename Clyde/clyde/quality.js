@@ -900,39 +900,445 @@ function validateAST(statements) {
   return error ? { ok: false, reason: error } : { ok: true };
 }
 
+// Collect all top-level local names that are declared but never assigned
+// (no assign statement targeting them anywhere in the list).
+function isNilLiteral(e) {
+  return e && e.k === 'nil';
+}
+
+function unassignedTopLevelNames(statements) {
+  const declared = new Map(); // name => initializer expr or null
+  const assigned = new Set();
+  for (const s of statements) {
+    if (s.k === 'local') {
+      for (let i = 0; i < s.names.length; i++) {
+        const n = s.names[i];
+        const init = s.values && s.values[i] ? s.values[i] : null;
+        if (!declared.has(n)) declared.set(n, init);
+      }
+    }
+    if (s.k === 'assign') {
+      for (const t of s.targets) {
+        if (t.k === 'name') assigned.add(t.n);
+      }
+    }
+  }
+  const result = [];
+  for (const [name, init] of declared) {
+    if (!assigned.has(name) && (init === null || isNilLiteral(init))) {
+      result.push(name);
+    }
+  }
+  return result;
+}
+
+// Collect field names accessed on a given variable name (via index expressions
+// like obj.Field or obj["Field"]). Looks through (x or nil) parenthesized
+// wrappers and other transparent expression nodes to find the underlying name.
+function extractBaseName(node) {
+  if (!node || typeof node !== 'object') return null;
+  if (node.k === 'name') return node.n;
+  if (node.k === 'paren') return extractBaseName(node.e);
+  if (node.k === 'un' && (node.op === 'not' || node.op === '-')) return extractBaseName(node.a);
+  if (node.k === 'bin' && (node.op === 'or' || node.op === 'and')) {
+    // (v14 or nil) -> v14 is the base; the nil side is a fallback
+    if (node.a) return extractBaseName(node.a);
+    return null;
+  }
+  if (node.k === 'call') {
+    // (someHelper() or nil) -> not directly traceable, skip
+    return null;
+  }
+  return null;
+}
+
+// Build a map of alias names to their canonical source, following
+// single-assignment temp chains (e.g. t216 = v205; t217 = t216 -> both alias v205).
+// Recurses into all nested statement lists (if blocks, loops, function bodies).
+function buildAliasMap(list) {
+  const alias = new Map(); // tempName => sourceName
+  const changed = true;
+  const collect = (stmts) => {
+    for (const s of stmts) {
+      if (!s || typeof s !== 'object') continue;
+      if (s.k === 'local' && s.names.length === 1 && s.values?.length === 1) {
+        const tn = s.names[0];
+        const v = s.values[0];
+        if (v.k === 'name') {
+          const src = resolveAlias(alias, v.n);
+          if (!alias.has(tn) || alias.get(tn) !== src) {
+            alias.set(tn, src);
+          }
+        }
+      } else if (s.k === 'assign' && s.targets.length === 1 && s.values?.length === 1) {
+        const t = s.targets[0];
+        const v = s.values[0];
+        if (t.k === 'name' && v.k === 'name') {
+          const src = resolveAlias(alias, v.n);
+          if (!alias.has(t.n) || alias.get(t.n) !== src) {
+            alias.set(t.n, src);
+          }
+        }
+      }
+      // Recurse into nested bodies
+      if (s.body) collect(s.body);
+      if (s.clauses) { for (const c of s.clauses) { if (c.body) collect(c.body); } }
+      if (s.orelse) collect(s.orelse);
+      if (s.iters) { for (const it of s.iters) { if (it && typeof it === 'object' && it.body) collect(it.body); } }
+    }
+  };
+  // Iterate until fixpoint (handles chains like t216=v205; t217=t216)
+  for (let iter = 0; iter < 10; iter++) {
+    const before = alias.size;
+    collect(list);
+    if (alias.size === before) break;
+  }
+  return alias;
+}
+
+function resolveAlias(alias, name) {
+  let seen = new Set();
+  let cur = name;
+  while (alias.has(cur) && !seen.has(cur)) {
+    seen.add(cur);
+    cur = alias.get(cur);
+  }
+  return cur;
+}
+
+function fieldAccessesOn(list, name) {
+  const fields = new Set();
+  const alias = buildAliasMap(list);
+  // Reverse map: source => set of aliases that resolve to it
+  const aliasesOf = new Map();
+  for (const [temp, src] of alias) {
+    if (!aliasesOf.has(src)) aliasesOf.set(src, new Set());
+    aliasesOf.get(src).add(temp);
+  }
+  const allBases = new Set([name]);
+  if (aliasesOf.has(name)) {
+    for (const a of aliasesOf.get(name)) allBases.add(a);
+  }
+  const scan = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(scan); return; }
+    if (node.k === 'index' && node.i.k === 'str') {
+      const base = extractBaseName(node.o);
+      if (base && allBases.has(base)) fields.add(node.i.v);
+    }
+    for (const v of Object.values(node)) if (v && typeof v === 'object') scan(v);
+  };
+  for (const s of list) scan(s);
+  return fields;
+}
+
+// Collect top-level local declarations that bind a name to a table literal.
+function topLevelTableLocals(statements) {
+  const tables = new Map(); // name => Set of field keys
+  for (const s of statements) {
+    if (s.k !== 'local') continue;
+    // Handle both single-name and multi-name locals.
+    // For multi-name locals, match each name with its corresponding value.
+    const names = s.names;
+    const values = s.values || [];
+    for (let i = 0; i < names.length; i++) {
+      const value = values[i];
+      if (!value || value.k !== 'table') continue;
+      const name = names[i];
+      const keys = new Set();
+      for (const it of value.items || []) {
+        if (it.key && it.key.k === 'str') keys.add(it.key.v);
+      }
+      tables.set(name, keys);
+    }
+  }
+  return tables;
+}
+
+// Recover table identity for vNN names that are declared but never assigned.
+// When a vNN variable is declared in a top-level local but never assigned, and
+// a semantically-named local holds a table with matching field accesses, the
+// vNN is an alias for that table. Replace all reads of vNN with the semantic
+// name and remove vNN from the declaration.
+function recoverTableBindings(statements) {
+  return recoverScope(statements);
+}
+
+function recoverScope(statements, parentReplacements) {
+  if (!statements || !Array.isArray(statements)) return statements;
+  const unassigned = unassignedTopLevelNames(statements);
+  const tableLocals = topLevelTableLocals(statements);
+
+  // Start with inherited replacements from parent scope, then add local matches.
+  const replacements = new Map(parentReplacements || []);
+
+  if (unassigned.length > 0 && tableLocals.size > 0) {
+    for (const name of unassigned) {
+      if (!/^[vt]\d+$/.test(name)) continue;
+      // Skip if already replaced by parent scope
+      if (replacements.has(name)) continue;
+      let accessedFields;
+      try {
+        accessedFields = fieldAccessesOn(statements, name);
+      } catch(e) {
+        continue;
+      }
+      if (accessedFields.size === 0) continue;
+
+      let bestMatch = null;
+      let bestMatchCount = 0;
+      for (const [tableName, tableFields] of tableLocals) {
+        if (replacements.has(tableName)) continue;
+        let matchCount = 0;
+        for (const f of accessedFields) {
+          if (tableFields.has(f)) matchCount++;
+        }
+        if (matchCount >= 1 && matchCount >= accessedFields.size / 2) {
+          if (matchCount > bestMatchCount) {
+            bestMatch = tableName;
+            bestMatchCount = matchCount;
+          }
+        }
+      }
+
+      if (bestMatch) {
+        replacements.set(name, bestMatch);
+      }
+    }
+  }
+
+  const subExpr = (e) => {
+    if (!e || typeof e !== 'object') return e;
+    if (Array.isArray(e)) return e.map(subExpr);
+    if (e.k === 'name' && replacements.has(e.n)) {
+      return Object.assign({}, e, { n: replacements.get(e.n) });
+    }
+    const out = Object.assign({}, e);
+    for (const [k, v] of Object.entries(e)) {
+      if (k === 'k' || k === 'op' || k === 'n' || k === 'v' || typeof v !== 'object') continue;
+      if (Array.isArray(v)) out[k] = v.map(subExpr);
+      else if (v && typeof v === 'object') out[k] = subExpr(v);
+    }
+    return out;
+  };
+
+  const subStmts = (list) => list.map(subStmt);
+
+  const subStmt = (s) => {
+    if (!s || typeof s !== 'object') return s;
+    switch (s.k) {
+      case 'local':
+        return Object.assign({}, s, {
+          names: s.names.filter(n => !replacements.has(n)),
+          values: (s.values || []).map(subExpr),
+        });
+      case 'assign':
+        return Object.assign({}, s, {
+          targets: s.targets.map(t => subExpr(t)),
+          values: (s.values || []).map(subExpr),
+        });
+      case 'callstat':
+        return Object.assign({}, s, {
+          call: Object.assign({}, s.call, {
+            f: subExpr(s.call.f),
+            args: s.call.args.map(subExpr),
+          }),
+        });
+      case 'return':
+        return Object.assign({}, s, { values: (s.values || []).map(subExpr) });
+      case 'while':
+        return Object.assign({}, s, { cond: subExpr(s.cond), body: subStmts(s.body) });
+      case 'repeat':
+        return Object.assign({}, s, { cond: subExpr(s.cond), body: subStmts(s.body) });
+      case 'fornum':
+        return Object.assign({}, s, {
+          start: subExpr(s.start), limit: subExpr(s.limit),
+          step: s.step ? subExpr(s.step) : null, body: subStmts(s.body),
+        });
+      case 'forin':
+        return Object.assign({}, s, {
+          iters: (s.iters || []).map(subExpr), body: subStmts(s.body),
+        });
+      case 'if':
+        return Object.assign({}, s, {
+          clauses: s.clauses.map(c => Object.assign({}, c, {
+            cond: subExpr(c.cond), body: subStmts(c.body),
+          })),
+          orelse: s.orelse ? subStmts(s.orelse) : null,
+        });
+      case 'localfunc':
+        return Object.assign({}, s, { body: recoverScope(s.body || [], replacements) });
+      case 'func':
+        return Object.assign({}, s, { body: recoverScope(s.body || [], replacements) });
+      case 'do':
+        return Object.assign({}, s, { body: subStmts(s.body) });
+      default: return s;
+    }
+  };
+
+  return subStmts(statements);
+}
+
+// Collect all declared names in a statement list (for reference validation).
+// `declared` only grows and accumulates every declaration across all scopes.
+// `scope` tracks visibility within the current walking context (for shadowing)
+// but does not affect `declared`.
+function collectDeclaredNames(list) {
+  const declared = new Set();
+  const walk = (node, scope) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(n => walk(n, scope)); return; }
+    const declare = (name) => { scope.add(name); declared.add(name); };
+    if (node.k === 'local') {
+      for (const n of node.names) declare(n);
+      (node.values || []).forEach(v => walkExpr(v, scope));
+    } else if (node.k === 'localfunc') {
+      declare(node.name);
+      (node.params || []).forEach(p => declare(p));
+      walkStmtList(node.body || [], scope);
+      (node.params || []).forEach(p => scope.delete(p));
+    } else if (node.k === 'func') {
+      (node.params || []).forEach(p => declare(p));
+      walkStmtList(node.body || [], scope);
+      (node.params || []).forEach(p => scope.delete(p));
+    } else if (node.k === 'if') {
+      for (const c of node.clauses) walkStmtList(c.body || [], scope);
+      if (node.orelse) walkStmtList(node.orelse, scope);
+    } else if (node.k === 'while' || node.k === 'repeat') {
+      walkStmtList(node.body || [], scope);
+    } else if (node.k === 'do') {
+      walkStmtList(node.body || [], scope);
+    } else if (node.k === 'fornum') {
+      declare(node.var);
+      walkStmtList(node.body || [], scope);
+      scope.delete(node.var);
+    } else if (node.k === 'forin') {
+      for (const v of node.vars) declare(v);
+      walkStmtList(node.body || [], scope);
+      for (const v of node.vars) scope.delete(v);
+    } else if (node.k === 'assign') {
+      (node.values || []).forEach(v => walkExpr(v, scope));
+    } else if (node.k === 'callstat') {
+      walkExpr(node.call, scope);
+    } else if (node.k === 'return') {
+      (node.values || []).forEach(v => walkExpr(v, scope));
+    }
+    return;
+  };
+  const walkExpr = (e, scope) => {
+    if (!e || typeof e !== 'object') return;
+    if (Array.isArray(e)) { e.forEach(x => walkExpr(x, scope)); return; }
+    // Name READS are not declarations; only declaration sites (local, params,
+    // for-vars) add to the declared set. This prevents validateReferences from
+    // treating every read name as implicitly declared.
+    for (const v of Object.values(e)) if (v && typeof v === 'object') walkExpr(v, scope);
+  };
+  const walkStmtList = (list, scope) => {
+    for (const s of list) walk(s, scope);
+  };
+  walkStmtList(list, new Set());
+  return declared;
+}
+
+// Known Lua/Luau and Roblox globals that are legitimate undeclared identifiers.
+const LEGITIMATE_GLOBALS = new Set([
+  'game', 'Instance', 'math', 'string', 'os', 'table', 'pcall', 'xpcall',
+  'warn', 'print', 'tostring', 'tonumber', 'type', 'getmetatable', 'rawget',
+  'rawset', 'next', 'ipairs', 'pairs', 'select', 'unpack', 'pcall', 'xpcall',
+  'Vector3', 'Vector3int16', 'UDim', 'UDim2', 'Enum', 'Color3', 'BrickColor',
+  'CFrame', 'Ray', 'Rect', 'task', 'spawn', 'delay', '_G', '_VERSION',
+  'assert', 'error', 'collectgarbage', 'newproxy', 'rawequal',
+  'setmetatable', 'getfenv', 'setfenv', 'loadstring', 'load', 'dofile',
+  'require', 'UserSettings', 'settings', 'shared', 'script',
+]);
+
+// Validate that all name reads refer to declared names or legitimate globals.
+// Returns { ok: true, undeclared: [] } or { ok: false, undeclared: [...] }.
+// This is a diagnostic, not a hard error: legitimate globals are allowed.
+function validateReferences(statements) {
+  const declared = collectDeclaredNames(statements);
+  const { reads } = require('./resugar.js').nameCensus(statements);
+  const undeclared = [];
+  for (const [name] of reads) {
+    if (!declared.has(name) && !LEGITIMATE_GLOBALS.has(name)) {
+      undeclared.push(name);
+    }
+  }
+  return { ok: undeclared.length === 0, undeclared };
+}
+
+// Find names that are declared but never assigned, across all scopes.
+// Returns a list of names that appear in a local declaration but are never
+// the target of an assignment in the same scope.
+function unassignedDeclaredNames(statements) {
+  const result = [];
+  const isNilLiteral = (e) => e && e.k === 'nil';
+
+  const walk = (stmts, assigned) => {
+    const declared = new Map(); // name => initializer expr or null
+    const localAssigned = new Set(assigned);
+    for (const s of stmts) {
+      if (!s || typeof s !== 'object') continue;
+      if (s.k === 'local') {
+        for (let i = 0; i < s.names.length; i++) {
+          const n = s.names[i];
+          const init = s.values && s.values[i] ? s.values[i] : null;
+          if (!declared.has(n)) declared.set(n, init);
+        }
+      }
+      if (s.k === 'assign') {
+        for (const t of s.targets) {
+          if (t.k === 'name') localAssigned.add(t.n);
+        }
+      }
+      // Recurse into nested scopes with a fresh assigned set.
+      if (s.k === 'localfunc' || s.k === 'func') {
+        walk(s.body || [], new Set());
+      } else if (s.k === 'if') {
+        for (const c of s.clauses) walk(c.body || [], localAssigned);
+        if (s.orelse) walk(s.orelse, localAssigned);
+      } else if (s.k === 'while' || s.k === 'repeat') {
+        walk(s.body || [], localAssigned);
+      } else if (s.k === 'fornum') {
+        walk(s.body || [], localAssigned);
+      } else if (s.k === 'forin') {
+        walk(s.body || [], localAssigned);
+      } else if (s.k === 'do') {
+        walk(s.body || [], localAssigned);
+      }
+    }
+    for (const [name, init] of declared) {
+      if (!localAssigned.has(name) && (init === null || isNilLiteral(init))) {
+        result.push(name);
+      }
+    }
+  };
+
+  walk(statements, new Set());
+  return result;
+}
+
+// Module-level diagnostics populated by improve(). Callers can read
+// lastDiagnostics after invoking improve() to learn about unresolved
+// references and unassigned declarations.
+let lastDiagnostics = { undeclared: [], unassigned: [] };
+
+function getLastDiagnostics() {
+  return { undeclared: [...lastDiagnostics.undeclared], unassigned: [...lastDiagnostics.unassigned] };
+}
+
 function improve(statements) {
   const validated = validateAST(statements);
   if (!validated.ok) {
-    // Validation failure means the AST is malformed; return unchanged to avoid
-    // emitting invalid output rather than risking corruption.
     return statements;
   }
 
   let list = optimizeBlocks(statements);
   list = reconstructIterators(list);
-
-  // Recover local function declarations from split declaration/assignment
-  // pairs (e.g. `local v1; v1 = function(...) ... end` → `local function v1(...) ... end`).
-  // Runs after optimizeBlocks (which handles adjacent pairs) so it catches
-  // non-adjacent declaration/assignment pairs at top level.
   list = recoverLocalFunctions(list);
-
-  // Data-flow: copy propagation + dead store elimination (first pass).
-  // This exposes more arithmetic simplification opportunities by collapsing
-  // temporary copy chains.
   list = optimizeScope(list);
-
-  // Arithmetic reconstruction: replace __clyde_vm_opNN(a, b) with a <op> b
-  // when both operands are proven numeric. Runs after copy propagation so
-  // that copy chains like t114 = t111.Events; t115 = op68(t114, 1) can be
-  // collapsed to t115 = op68(t111.Events, 1) before type inference.
   list = reconstructArithmetic(list);
-
-  // Second data-flow pass: DSE after arithmetic simplification may expose
-  // newly-dead stores (e.g. temporaries that held the old helper call).
   list = optimizeScope(list);
-
-  // VM artifact cleanup and expression simplification.
   list = removeUnusedHelpers(list);
   list = eliminateOrNilConstants(list);
   list = eliminateRedundantOrNil(list);
@@ -941,7 +1347,10 @@ function improve(statements) {
   // Semantic naming (evidence-based, scope-aware).
   list = semanticRename(list);
 
-  // Final cleanup pass after renaming.
+  // Recover table identity for vNN aliases of semantically-named tables.
+  list = recoverTableBindings(list);
+
+  // Final cleanup pass after renaming and table recovery.
   list = removeUnusedHelpers(list);
   list = eliminateOrNilConstants(list);
   list = eliminateRedundantOrNil(list);
@@ -949,9 +1358,14 @@ function improve(statements) {
 
   const finalValidated = validateAST(list);
   if (!finalValidated.ok) {
-    // If renaming or cleanup broke something, fall back to pre-rename state.
     return statements;
   }
+
+  // Collect semantic diagnostics on the final output (do not fail the pipeline).
+  const refs = validateReferences(list);
+  const unassigned = unassignedDeclaredNames(list);
+  lastDiagnostics = { undeclared: refs.undeclared, unassigned };
+
   return list;
 }
-module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators, recoverLocalFunctions, reconstructArithmetic, eliminateOrNilConstants, eliminateRedundantOrNil, removeRedundantParens, removeUnusedHelpers, validateAST };
+module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators, recoverLocalFunctions, reconstructArithmetic, eliminateOrNilConstants, eliminateRedundantOrNil, removeRedundantParens, removeUnusedHelpers, validateAST, validateReferences, recoverTableBindings, getLastDiagnostics, unassignedDeclaredNames };
