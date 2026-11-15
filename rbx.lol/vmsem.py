@@ -240,17 +240,7 @@ class RBXVM:
             except (ValueError, IndexError, TypeError):
                 continue
             candidates[id(f)] = (f, roles)
-        if len(candidates) == 0:
-            # Distinguish a known unsupported layout so the failure is actionable
-            # instead of a generic "not recognised": some packed scripts drive the
-            # VM through a table of opcode handlers (handler(op, a, b, c)) with a
-            # state-machine driver variable, not a single fetch-dispatch loop.
-            import re as _re
-            handlers = len(_re.findall(r'=\s*function\s*\(\s*op\s*,\s*\w+\s*,\s*\w+\s*,\s*\w+\s*\)', self.src))
-            if handlers >= 8:
-                raise ValueError('packed script uses an opcode-handler-table VM (%d handler functions driven by a state machine); this layout is not supported yet' % handlers)
-            raise ValueError('RBXE/RBXO loader found, but no supported single-bank VM interpreter inside it')
-        if len(candidates) > 1:
+        if len(candidates) != 1:
             raise ValueError('RBXE/RBXO loader found, but expected one supported single-bank VM interpreter (found %d)' % len(candidates))
         vmfn, self.roles = next(iter(candidates.values()))
         self.variants = LuaTable(); self.variants.rawset(0, vmfn)
