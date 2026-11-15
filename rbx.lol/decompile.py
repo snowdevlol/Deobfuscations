@@ -557,6 +557,7 @@ def _find_nested_error(main):
 
 
 def decompile_source(src, log=lambda *a: None):
+    REJECT_LOG.clear()
     vm = RBXVM(src, log)
     log('VM located: %d variants, entry variant %s, roles %s' % (len(vm.variant_ids), vm.entry_variant, {k: v for k, v in vm.roles.items() if k != 'loader'}))
     res = analyze(vm, log)
@@ -576,5 +577,7 @@ def decompile_source(src, log=lambda *a: None):
     if nil_var_call is not None:
         raise ValueError('decompiled output calls a local that is provably nil: %r' % (nil_var_call,))
     out = Printer().block(main.body, Ctx(main, 0))
+    for entry in REJECT_LOG:
+        log('loop recovery kept the while form: %s' % entry)
     # no error comments in output — header only
     return out, main

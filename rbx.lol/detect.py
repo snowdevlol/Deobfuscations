@@ -44,15 +44,10 @@ def classify_input(src):
         return {'kind': 'empty', 'confidence': 1.0,
                 'evidence': ['input is empty or whitespace only'], 'fatal': True}
 
-    nul = src.count('\x00')
-    ratio = _printable_ratio(src)
-    if nul > 0 or ratio < 0.9:
-        return {'kind': 'binary', 'confidence': min(0.99, 0.7 + (0.29 if nul else 0) + (0.9 - ratio) if ratio < 0.9 else 0.7),
-                'evidence': ['%d NUL byte(s) found' % nul if nul else 'only %d%% of the leading bytes are printable' % round(ratio * 100)],
-                'fatal': True}
-
     evidence = []
     # Packed rbx.lol container: structural signature, not a keyword match.
+    # Checked BEFORE the binary test because the packed format can legitimately
+    # contain NUL and other non-printable bytes.
     try:
         from vmsem import _looks_like_rbx_packed_bytecode
         if _looks_like_rbx_packed_bytecode(src):
@@ -61,6 +56,17 @@ def classify_input(src):
                     'fatal': False}
     except ImportError:
         evidence.append('vmsem unavailable; packed-container check skipped')
+
+    nul = src.count('\x00')
+    ratio = _printable_ratio(src)
+    if nul > 0 or ratio < 0.9:
+        reasons = []
+        if nul:
+            reasons.append('%d NUL byte(s) found' % nul)
+        if ratio < 0.9:
+            reasons.append('only %d%% of the leading bytes are printable' % round(ratio * 100))
+        return {'kind': 'binary', 'confidence': 0.9 if nul else 0.85,
+                'evidence': reasons, 'fatal': True}
 
     # Lua/Luau source hint (never fatal: VM loaders are themselves Lua source).
     tokens = 0

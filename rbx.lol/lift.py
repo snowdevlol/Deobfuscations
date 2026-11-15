@@ -4,6 +4,14 @@ from structure import *
 LUA_KW = {'and','break','do','else','elseif','end','false','for','function','goto','if','in','local','nil','not','or','repeat','return','then','true','until','while','continue'}
 IDENT = re.compile(r'^[A-Za-z_][A-Za-z_0-9]*$')
 
+# Diagnostic log: reasons why a loop-recovery pass kept the while form instead
+# of a for loop. Cleared by decompile_source and printed with --verbose.
+REJECT_LOG = []
+
+def _log_reject(reason):
+    if len(REJECT_LOG) < 400:
+        REJECT_LOG.append(reason)
+
 class Func:
     def __init__(s, gi): s.gi = gi; s.params = []; s.vararg = False; s.body = []; s.upvars = []; s.error = None; s.vars = []; s.parent = None
 
@@ -138,6 +146,8 @@ def pass_generic_for(body):
 
     The check requires the iterator setup, state/control arguments, nil exit,
     and break edge to agree. Unknown while loops are returned byte-for-byte.
+    Rejections after a pairs/ipairs setup is confirmed are recorded in
+    REJECT_LOG so --verbose output explains why a loop was not recovered.
     """
     out = []
     i = 0
@@ -160,37 +170,47 @@ def pass_generic_for(body):
         if source[0] != 'call' or source[1] not in (('g', 'pairs'), ('g', 'ipairs')) or len(targets) < 2:
             out.append(n); i += 1; continue
         if not all(t[0] == 'var' for t in targets[:2]):
+            _log_reject('generic-for: iterator/state targets are not plain locals')
             out.append(n); i += 1; continue
         iterator, state = targets[0][1], targets[1][1]
         control = targets[2][1] if len(targets) >= 3 and targets[2][0] == 'var' else None
         loop = body[i + 1]
         if loop[0] != 'while' or loop[1] != ('k', True) or not loop[2]:
+            _log_reject('generic-for: statement after the pairs setup is not a plain while-true loop')
             out.append(n); i += 1; continue
         loop_body = loop[2]
         prefix = 1 if loop_body and loop_body[0][0] == 'local' and loop_body[0][1] == [iterator, state] else 0
         if prefix: loop_body = loop_body[1:]
         step_targets, call = assignment(loop_body[0]) if loop_body else (None, None)
         if step_targets is None:
+            _log_reject('generic-for: first loop statement is not an iterator call assignment')
             out.append(n); i += 1; continue
         if call[0] != 'call' or call[1] != ('var', iterator) or len(step_targets) < 2:
+            _log_reject('generic-for: iterator call target or result count mismatch')
             out.append(n); i += 1; continue
         args = call[2]
         if not args or args[0] != ('var', state):
+            _log_reject('generic-for: iterator call state argument mismatch')
             out.append(n); i += 1; continue
         if control is not None and len(args) < 2 or control is None and len(args) >= 2 and args[1] != ('k', None):
+            _log_reject('generic-for: control/state argument shape mismatch')
             out.append(n); i += 1; continue
         if control is not None and len(args) >= 2 and args[1] != ('var', control):
+            _log_reject('generic-for: control variable is not the second call argument')
             out.append(n); i += 1; continue
         key, value = step_targets[0], step_targets[1]
         if key[0] != 'var' or value[0] != 'var' or len(loop_body) < 2:
+            _log_reject('generic-for: key/value targets are not plain locals')
             out.append(n); i += 1; continue
         stop = loop_body[1]
         if stop[0] != 'if' or stop[3] is not None or len(stop[2]) != 1 or stop[2][0] != ('break',):
+            _log_reject('generic-for: nil-exit check missing or malformed')
             out.append(n); i += 1; continue
         cond = stop[1]
         valid_stop = (cond == ('cmp', '==', ('var', key[1]), ('k', None)) or
                       cond == ('cmp', '==', ('k', None), ('var', key[1])))
         if not valid_stop:
+            _log_reject('generic-for: nil-exit condition does not compare the key with nil')
             out.append(n); i += 1; continue
         out.append(('forin', [key[1], value[1]], source, loop_body[2:]))
         i += 2
@@ -259,34 +279,35 @@ def _match_fornum(body, i, init):
             v = v + <const step>   -- final statement
         end
 
-    Every element must be provably present: a fresh `local` initialiser (an
-    assignment to an outer variable is rejected because `for` scopes its
-    variable to the loop), a pure loop-invariant limit, a constant nonzero step
-    whose direction matches the guard operator, no other write to the counter,
-    no `continue` (it would skip the increment), and no closure capturing the
-    counter (a `for` gives each iteration a fresh variable; the while form
-    shares one cell). Anything less certain keeps the while form.
+    Returns ((node, next_index), None) on a match, or (None, reason) when any
+    element is not provable: a fresh `local` initialiser (an assignment to an
+    outer variable is rejected because `for` scopes its variable to the loop), a
+    pure loop-invariant limit, a constant nonzero step whose direction matches
+    the guard operator, no other write to the counter, no `continue` (it would
+    skip the increment), and no closure capturing the counter (a `for` gives
+    each iteration a fresh variable; the while form shares one cell).
     """
     if init[0] != 'local' or len(init[1]) != 1 or not init[2] or len(init[2]) != 1:
-        return None
+        return None, None
     v, start = init[1][0], init[2][0]
-    if i + 1 >= len(body): return None
+    if i + 1 >= len(body): return None, None
     loop = _fornum_recurse(body[i + 1])
-    if loop[0] != 'while': return None
+    if loop[0] != 'while': return None, None
     guard = _norm_loop_guard(loop[1])
     wbody = loop[2]
-    if guard is None or not wbody: return None
+    if guard is None or not wbody: return None, None
     a, b = guard[2], guard[3]
     op = guard[1]
     if not (a[0] == 'var' and a[1] is v):
         if b[0] == 'var' and b[1] is v:
             a, b = b, a; op = _CMP_FLIP.get(op)
-            if op is None: return None
+            if op is None: return None, None
         else:
-            return None
+            return None, None
     limit = b
     inc = wbody[-1]
-    if inc[0] != 's' or inc[1][0] != 'asg' or inc[1][1] != [('var', v)]: return None
+    if inc[0] != 's' or inc[1][0] != 'asg' or inc[1][1] != [('var', v)]:
+        return None, 'numeric-for: final loop statement is not a counter assignment'
     inc_e = inc[1][2]
     step = None
     if inc_e[0] == 'bin' and inc_e[1] in ('+', '-') and inc_e[2][0] == 'var' and inc_e[2][1] is v:
@@ -294,36 +315,46 @@ def _match_fornum(body, i, init):
         if step is not None and inc_e[1] == '-': step = -step
     elif inc_e[0] == 'bin' and inc_e[1] == '+' and inc_e[3][0] == 'var' and inc_e[3][1] is v:
         step = _const_step(inc_e[2])
-    if step is None: return None
-    if step > 0 and op != '<=': return None
-    if step < 0 and op != '>=': return None
+    if step is None:
+        return None, 'numeric-for: counter increment is not by a constant'
+    if step > 0 and op != '<=' or step < 0 and op != '>=':
+        return None, 'numeric-for: guard direction does not match the step sign'
     # start/limit are evaluated once by for; require them pure and counter-free
-    if has_impure(start) or has_impure(limit): return None
-    if v in vars_in(start) or v in vars_in(limit): return None
+    if has_impure(start) or has_impure(limit):
+        return None, 'numeric-for: start/limit expression is not pure (for evaluates it once)'
+    if v in vars_in(start) or v in vars_in(limit):
+        return None, 'numeric-for: start/limit depends on the counter itself'
     # the counter must not be written anywhere except the final increment
-    if _writes_to_var(wbody[:-1], v): return None
+    if _writes_to_var(wbody[:-1], v):
+        return None, 'numeric-for: counter is written inside the loop body'
     # continue would skip the increment: different semantics in a for loop
-    if contains_continue(wbody[:-1]): return None
+    if contains_continue(wbody[:-1]):
+        return None, 'numeric-for: loop body contains continue (would skip the increment)'
     # a captured counter would share one cell in the while form but get a fresh
     # binding per iteration in a for loop
-    if any(_body_uses_var(f.body, v) for f in _nested_funcs(wbody[:-1], [])): return None
+    if any(_body_uses_var(f.body, v) for f in _nested_funcs(wbody[:-1], [])):
+        return None, 'numeric-for: a closure captures the counter variable'
     # the while form leaves the final counter value visible after the loop; a
     # for-scoped variable does not, so any later use forbids the transform
-    if _body_uses_var(body[i + 2:], v): return None
-    return ('fornum', v, start, limit, ('k', step), wbody[:-1]), i + 2
+    if _body_uses_var(body[i + 2:], v):
+        return None, 'numeric-for: counter is used after the loop'
+    return ('fornum', v, start, limit, ('k', step), wbody[:-1]), i + 2, None
 
 def pass_fornum(body):
     """Recover numeric `for v = start, limit, step` loops from the lifted while form.
 
     Applied only when the instruction-level evidence listed in _match_fornum is
-    complete; otherwise the loop is kept exactly as recovered.
+    complete; otherwise the loop is kept exactly as recovered and the reason is
+    recorded in REJECT_LOG for --verbose output.
     """
     out = []; i = 0
     while i < len(body):
         n = _fornum_recurse(body[i])
         m = _match_fornum(body, i, n)
-        if m is not None:
+        if m[0] is not None:
             out.append(m[0]); i = m[1]; continue
+        if m[2]:
+            _log_reject(m[2])
         out.append(n); i += 1
     return out
 
@@ -805,6 +836,9 @@ class Printer:
     def prefix(s, e, ctx):
         r = s.expr(e, ctx, 11)
         if e[0] in ('var', 'up', 'g', 'idx', 'call', 'mcall'): return r
+        # expr() already parenthesises when required at high precedence; do not
+        # wrap a second time (avoid ((a - b)).Magnitude style output)
+        if r.startswith('(') and r.endswith(')'): return r
         return '(%s)' % r
     def func(s, f, ctx):
         params = [p.name for p in f.params] + (['...'] if f.vararg else [])
