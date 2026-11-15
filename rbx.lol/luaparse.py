@@ -114,7 +114,21 @@ class Parser:
                     else: s.expect('kw','end'); break
                 return ('if',clauses,els)
             if v=='while':
-                s.nxt(); c=s.expr(); s.expect('kw','do'); b=s.block(); s.expect('kw','end'); return ('while',c,b)
+                s.nxt()
+                if s.accept('kw','local'):
+                    name=s.expect('name')[1]
+                    s.expect('op','=')
+                    value=s.expr()
+                    s.expect('kw','do')
+                    body=s.block()
+                    s.expect('kw','end')
+                    # Luau 0.746's `while local name = value do` binds the
+                    # value for the body only and reevaluates it each iteration.
+                    # Lower it into the existing Lua AST without hoisting the
+                    # local outside its loop-body scope.
+                    guard=('if',[(('unop','not',('name',name)),[('break',)])],None)
+                    return ('while',('true',),[('local',[name],[value]),guard]+body)
+                c=s.expr(); s.expect('kw','do'); b=s.block(); s.expect('kw','end'); return ('while',c,b)
             if v=='do':
                 s.nxt(); b=s.block(); s.expect('kw','end'); return ('do',b)
             if v=='for':

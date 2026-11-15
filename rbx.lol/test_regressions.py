@@ -119,6 +119,31 @@ class LuauCompoundAssignmentTests(unittest.TestCase):
         '''
         self.assertEqual(call(Interp().run(source), []), ['0Luau'])
 
+class Luau0746SyntaxTests(unittest.TestCase):
+    def test_while_local_rebinds_each_iteration_and_exits_on_nil(self):
+        interp = Interp()
+        values = iter((2, 3, None))
+        interp.G.rawset('nextValue', lambda: [next(values)])
+        fn = interp.run('''
+            local total = 0
+            while local value = nextValue() do
+                total = total + value
+            end
+            return total
+        ''')
+        self.assertEqual(fn.invoke([]), [5])
+
+    def test_while_local_does_not_bind_when_condition_is_false(self):
+        interp = Interp()
+        interp.G.rawset('nextValue', lambda: [False])
+        fn = interp.run('''
+            while local value = nextValue() do
+                return value
+            end
+            return "finished"
+        ''')
+        self.assertEqual(fn.invoke([]), ['finished'])
+
 
 class ClosureRecoveryTests(unittest.TestCase):
     def analyze_closure(self, source):
