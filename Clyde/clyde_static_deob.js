@@ -466,14 +466,30 @@ function parseFlatNums(src, startIdx) {
   return null;
 }
 
-function parseProtoList(src, protoVar, codeKey) {
-  const re = new RegExp(`local\\s+${protoVar}\\s*=\\s*\\{\\{K=\\{([^}]*)\\},C=\\{([^}]*)\\},P=\\{\\},U=(nil|\\{[^}]*\\}),nParams=(\\d+)\\}\\}`);
+function parseProtoList(src, protoVar, codeKey, fragA, fragB) {
+  const re = new RegExp(`local\\s+${protoVar}\\s*=\\s*\\{\\{K=(\\{[\\s\\S]*?\\}),\\s*C=(\\{[\\s\\S]*?\\}),\\s*P=\\{\\},\\s*U=(nil|\\{[^}]*\\}),\\s*nParams\\s*=\\s*(\\d+)\\}\\}`);
   const m = src.match(re);
   if (!m) return null;
-  const nums = (s) => s.split(',').map(x => x.trim()).filter(Boolean).map(Number);
-  const K = nums(m[1]);
-  const C = nums(m[2]).map(v => (v >= 0 ? (v ^ (codeKey || 0)) : v));
-  if (K.some(v => !Number.isFinite(v)) || C.some(v => !Number.isFinite(v))) return null;
+  const kTable = parsePoolTable(m[1], 0);
+  const cTable = parseFlatNums(m[2], 0);
+  if (!kTable || !cTable) return null;
+  const K = [];
+  for (let idx = 0; idx < kTable.entries.length; idx++) {
+    const entry = kTable.entries[idx];
+    const entryIdx = idx + 1;
+    if (entry.num !== undefined) K.push(entry.num);
+    else if (entry.frags) {
+      let p = 0, value = '';
+      for (const frag of entry.frags) for (const byte of frag) {
+        value += String.fromCharCode(byte ^ ((fragA + p * fragB + (entryIdx - 1)) & 0xFF));
+        p++;
+      }
+      K.push(value);
+    } else if (entry.nums) {
+      K.push(entry.nums.map((byte, j) => String.fromCharCode(byte ^ ((fragA + j * fragB + (entryIdx - 1)) & 0xFF))).join(''));
+    } else return null;
+  }
+  const C = cTable.nums.map(v => (v >= 0 ? (v ^ (codeKey || 0)) : v));
   return [{ K, C, P: [], U: m[3] === 'nil' ? null : [], nParams: parseInt(m[4], 10) }];
 }
 
@@ -523,7 +539,7 @@ function invertStackVM(content) {
   const codeKey = keyM ? parseInt(keyM[1]) : 0;
   const [fragA, fragB] = [parseInt(fragM[1]), parseInt(fragM[2])];
   const [flatA, flatB] = [parseInt(flatM[1]), parseInt(flatM[2])];
-  const protos = protoVar ? parseProtoList(content, protoVar, codeKey) : [];
+  const protos = protoVar ? parseProtoList(content, protoVar, codeKey, fragA, fragB) : [];
   if (protoVar && !protos) return { ok: false, reason: 'proto table parse failed' };
   const K = [];
   for (let idx = 0; idx < pools.entries.length; idx++) {
@@ -578,6 +594,15 @@ function deobfuscateClydeStatic(content) {
   const det = detectClyde(content);
   if (!det.isClyde) return { success: false, error: 'Not Clyde.' };
   const noComments = (s) => s.split('\n').filter(l => !l.trim().startsWith('--')).join('\n').trim();
+  const isPlausibleLua = (s) => {
+    if (typeof s !== 'string' || !s.trim() || /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(s)) return false;
+    return /\b(?:local|function|return|if|then|for|while|repeat|do|end)\b/.test(s);
+  };
+  const peeledResult = (source, note, inputSize) => {
+    const output = noComments(source);
+    if (!isPlausibleLua(output)) return { success: false, error: `Clyde peeled an inner layer but it is not readable Lua (${note}).`, partial: null, mode: det.mode + '+max/peeled' };
+    return { success: true, output, stats: { type: 'Clyde', mode: 'stack-max-peeled', inputSize, outputSize: output.length, decodedStrings: [], note } };
+  };
 
   if (det.mode === 'stack-vm') {
     try {
@@ -611,13 +636,11 @@ function deobfuscateClydeStatic(content) {
         }
         const ne = peelNested(st.inner);
         if (!ne.ok) {
-          const outPeeled = noComments(st.inner.slice(0, 8 * 1024 * 1024));
-          return { success: true, output: outPeeled, stats: { type: 'Clyde', mode: 'stack-max-peeled', inputSize: content.length, outputSize: outPeeled.length, decodedStrings: [], note: `Peeled stub (${st.inner.length}B) but nested failed: ${ne.reason}` } };
+          return peeledResult(st.inner.slice(0, 8 * 1024 * 1024), `Peeled stub (${st.inner.length}B) but nested failed: ${ne.reason}`, content.length);
         }
         const ci = peelCipher(ne.inner);
         if (!ci.ok) {
-          const outPeeled = noComments(ne.inner.slice(0, 8 * 1024 * 1024));
-          return { success: true, output: outPeeled, stats: { type: 'Clyde', mode: 'stack-max-peeled', inputSize: content.length, outputSize: outPeeled.length, decodedStrings: [], note: `Peeled stub+nested (${ne.inner.length}B) but cipher failed: ${ci.reason}` } };
+          return peeledResult(ne.inner.slice(0, 8 * 1024 * 1024), `Peeled stub+nested (${ne.inner.length}B) but cipher failed: ${ci.reason}`, content.length);
         }
 
         const mc = liftMaxCore(ci.inner);
@@ -643,8 +666,7 @@ function deobfuscateClydeStatic(content) {
           }
           return { success: false, error: `Clyde max: peeled to core (${ci.inner.length}B) but core lift: ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode + '+max/peeled' };
         }
-        const outPeeled = noComments(ci.inner.slice(0, 8 * 1024 * 1024));
-        return { success: true, output: outPeeled, stats: { type: 'Clyde', mode: 'stack-max-peeled', inputSize: content.length, outputSize: outPeeled.length, decodedStrings: [], note: `Peeled outer layers (${ci.inner.length}B inner VM) but core lift failed (${mc.reason}; ${mc2.reason}; ${mc3.reason}).` } };
+        return peeledResult(ci.inner.slice(0, 8 * 1024 * 1024), `Peeled outer layers (${ci.inner.length}B inner VM) but core lift failed (${mc.reason}; ${mc2.reason}; ${mc3.reason}).`, content.length);
       }
     } catch (e) {
       return { success: false, error: `Clyde stack-vm inverter threw: ${e.message}`, mode: det.mode };

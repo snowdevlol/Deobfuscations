@@ -18,3 +18,17 @@ assert.ok(!result.output.includes('__UNHANDLED_'));
 assert.ok(!result.output.includes('__JMP__'));
 
 console.log('Clyde V2 nested fixture: OK');
+
+const registerSource = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-register.lua'), 'utf8');
+const registerResult = deobfuscateClyde(registerSource);
+assert.strictEqual(registerResult.success, true, registerResult.error || 'Clyde V2 register fixture did not deobfuscate');
+assert.match(registerResult.output, /table.insert/);
+assert.match(registerResult.output, /return table.concat/);
+
+const binarySource = fs.readFileSync(path.join(__dirname, 'fixtures', 'max-v2-binary.lua'), 'utf8');
+const binaryResult = deobfuscateClyde(binarySource);
+assert.strictEqual(binaryResult.success, false);
+assert.match(binaryResult.error, /not readable Lua/);
+assert.strictEqual(binaryResult.output, undefined);
+
+console.log('Clyde V2 register and binary-fallback fixtures: OK');

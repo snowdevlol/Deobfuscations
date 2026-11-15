@@ -41,6 +41,9 @@ The fixture is generated from the V2 Stack-VM mode at `https://clyde-v3.fun/` an
 included only to verify static decoding. The deobfuscator never executes the protected
 script.
 
+When a newer Max/VM variant can only be peeled to encrypted binary, Clyde now returns
+an explicit failure instead of writing that binary as if it were readable Lua.
+
 ## how it works
 
 basically it finds the Clyde stuff, decodes the constants/instructions, rebuilds the control flow and turns it back into readable Luau.
