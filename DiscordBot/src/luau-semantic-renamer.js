@@ -5,6 +5,8 @@ const Luau = require('tree-sitter-luau');
 
 const TEMP_NAME = /^(?:L\d+_\d+|_[pvkti]\d+(?:_\d+)?)$/;
 const PARAMETER_TEMP_NAME = /^_p\d+(?:_\d+)?$/;
+const DECOMPILER_LOCAL_NAME = /^(?:callback\d*|variable\d*|tbl\d*)$/;
+const DECOMPILER_PARAMETER_NAME = /^argument\d*$/;
 const RESERVED = new Set([
   'and', 'break', 'continue', 'do', 'else', 'elseif', 'end', 'export', 'false', 'for', 'function',
   'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'type', 'until',
@@ -48,9 +50,12 @@ function fieldChildren(node, name) {
   return namedChildren(node).filter((child) => child.field === name).map((child) => child.node);
 }
 
-function inferName(initializer) {
+function inferName(initializer, includeDecompilerNames = false) {
   if (!initializer) return null;
   const text = initializer.text;
+  if (includeDecompilerNames && (/\bmath\s*\.\s*clamp\s*\(/.test(text)
+    || (/\bmath\s*\.\s*max\s*\(/.test(text) && /\bmath\s*\.\s*min\s*\(/.test(text)))) return 'Clamp';
+  if (includeDecompilerNames && /\bGenerateGUID\s*\(/.test(text)) return 'GenerateId';
   const service = text.match(/\bGetService\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1\s*\)/);
   if (service) return service[2];
   const instance = text.match(/\bInstance\s*\.\s*new\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1\s*\)/);
@@ -62,8 +67,9 @@ function inferName(initializer) {
   return null;
 }
 
-function renameLuauRegisters(source) {
+function renameLuauRegisters(source, options = {}) {
   if (typeof source !== 'string' || !source.trim()) return source;
+  const includeDecompilerNames = options.includeDecompilerNames === true;
   let tree;
   try { tree = parser.parse(source); } catch { return source; }
   const root = tree.rootNode;
@@ -86,10 +92,11 @@ function renameLuauRegisters(source) {
     const binding = {
       name: identifier.text,
       declaration: identifier,
-      renameable: TEMP_NAME.test(identifier.text),
+      renameable: TEMP_NAME.test(identifier.text)
+        || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(identifier.text)),
       kind,
       references: [identifier],
-      suggestion: kind === 'parameter' ? 'Argument' : inferName(initializer),
+      suggestion: kind === 'parameter' ? 'Argument' : inferName(initializer, includeDecompilerNames),
     };
     scope.bindings.set(binding.name, binding);
     ordered.push(binding);
@@ -185,7 +192,8 @@ function renameLuauRegisters(source) {
       for (const parameter of namedChildren(parameters).map((child) => child.node)) {
         if (parameter.type !== 'parameter') continue;
         const identifier = namedChildren(parameter).map((child) => child.node).find((child) => child.type === 'identifier');
-        if (identifier) declare(scope, identifier, null, 'parameter').renameable = PARAMETER_TEMP_NAME.test(identifier.text);
+        if (identifier) declare(scope, identifier, null, 'parameter').renameable = PARAMETER_TEMP_NAME.test(identifier.text)
+          || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(identifier.text));
       }
     }
     const body = fieldChildren(node, 'body')[0] || namedChildren(node).map((child) => child.node).find((child) => child.type === 'block');

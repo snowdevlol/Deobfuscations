@@ -5,11 +5,30 @@ const { renameLuauRegisters } = require('./luau-semantic-renamer');
 const TEMP_NAME = /^(?:L\d+_\d+|_[pvkti]\d+(?:_\d+)?)$/;
 const REGISTER_TEMP_NAME = /^_[pvkti]\d+(?:_\d+)?$/;
 const PARAMETER_TEMP_NAME = /^_p\d+(?:_\d+)?$/;
+const DECOMPILER_LOCAL_NAME = /^(?:callback\d*|variable\d*|tbl\d*)$/;
+const DECOMPILER_PARAMETER_NAME = /^argument\d*$/;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const RESERVED = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while']);
 const SERVICES = new Set(['Players', 'Workspace', 'Lighting', 'ReplicatedFirst', 'ReplicatedStorage', 'ServerScriptService', 'ServerStorage', 'StarterGui', 'StarterPack', 'StarterPlayer', 'Teams', 'SoundService', 'TextService', 'TweenService', 'UserInputService', 'ContextActionService', 'RunService', 'HttpService', 'MarketplaceService', 'CollectionService', 'TeleportService', 'GuiService', 'CoreGui', 'CorePackages', 'Players', 'InsertService', 'PathfindingService', 'PhysicsService', 'PolicyService', 'ProximityPromptService', 'StarterPlayer', 'Stats', 'TestService', 'VirtualInputManager', 'VirtualUser', 'Workspace']);
 const INSTANCE_CLASSES = new Set(['Folder', 'Model', 'Part', 'MeshPart', 'WedgePart', 'Attachment', 'Humanoid', 'Animator', 'ScreenGui', 'BillboardGui', 'SurfaceGui', 'Frame', 'ScrollingFrame', 'TextLabel', 'TextButton', 'TextBox', 'ImageLabel', 'ImageButton', 'LocalScript', 'Script', 'ModuleScript', 'RemoteEvent', 'RemoteFunction', 'BindableEvent', 'BindableFunction', 'UICorner', 'UIStroke', 'UIListLayout', 'UIGridLayout', 'BodyVelocity', 'BodyGyro', 'Highlight', 'Tool']);
 const SEMANTIC_MEMBERS = new Set(['LocalPlayer', 'PlayerGui', 'Backpack', 'Character', 'Humanoid', 'HumanoidRootPart', 'CurrentCamera', 'UserId', 'Name', 'Parent', 'Value', 'Text', 'Enabled', 'Visible', 'Position', 'Size', 'Player', 'Team', 'TeamColor', 'Health', 'MaxHealth', 'WalkSpeed', 'JumpPower', 'CFrame', 'PrimaryPart', 'Mouse', 'CharacterAdded', 'CharacterRemoving', 'Chatted', 'OnClientEvent', 'OnServerEvent', 'GetChildren', 'GetDescendants', 'FindFirstChild', 'WaitForChild', 'GetService', 'HttpGet', 'InvokeServer', 'FireServer', 'FireClient', 'FireAllClients']);
+const FUNCTION_PARAMETER_NAMES = Object.freeze({
+  Clamp: ['Value', 'Minimum', 'Maximum'],
+  DeepCopyImplementation: ['Source'],
+  GetRoot: ['Character'],
+  GetDistance: ['Origin', 'Target'],
+  CreateTween: ['Instance', 'Duration', 'Properties'],
+  TrackConnection: ['Connection'],
+  CreateInstance: ['ClassName', 'Properties', 'Parent'],
+  GetCharacter: ['Player'],
+  GetPlayerData: ['Player'],
+  GetPlayersInRange: ['MaximumDistance'],
+  SortByDistance: ['Players'],
+  FormatNumber: ['Number'],
+  CalculatePercentage: ['Current', 'Maximum'],
+  CreateNotification: ['Message', 'Duration'],
+  SetupPlayerTracking: ['Player'],
+});
 
 function makeScope(parent = null) {
   return { parent, bindings: new Map() };
@@ -22,8 +41,8 @@ function resolve(scope, name) {
   return null;
 }
 
-function createBinding(name, node, kind, renameable, orderedBindings) {
-  const binding = { name, node, kind, renameable, references: [node], writes: [], properties: new Set(), semanticName: null };
+function createBinding(name, node, kind, renameable, orderedBindings, metadata = {}) {
+  const binding = { name, node, kind, renameable, references: [node], writes: [], properties: new Set(), semanticName: null, ...metadata };
   orderedBindings.push(binding);
   return binding;
 }
@@ -58,6 +77,23 @@ function rootIdentifier(node) {
   return current?.type === 'Identifier' ? current : null;
 }
 
+function walkAst(node, visit) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node) walkAst(child, visit);
+    return;
+  }
+  visit(node);
+  for (const [key, value] of Object.entries(node)) {
+    if (['range', 'loc', 'comments', 'tokens'].includes(key)) continue;
+    walkAst(value, visit);
+  }
+}
+
+function isFunctionExpression(node) {
+  return node?.type === 'FunctionExpression' || node?.type === 'FunctionDeclaration';
+}
+
 function collectAllIdentifierNames(ast) {
   const names = new Set();
   function visit(node) {
@@ -79,28 +115,36 @@ function collectAllIdentifierNames(ast) {
   return names;
 }
 
-function renameRegistersSemantically(source) {
+function renameRegistersSemantically(source, options = {}) {
+  const includeDecompilerNames = options.includeDecompilerNames === true;
+  const isGeneratedLocal = (name) => TEMP_NAME.test(name)
+    || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(name));
+  const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name)
+    || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(name));
   let ast;
   try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
-  catch { return renameLuauRegisters(source); }
+  catch { return renameLuauRegisters(source, options); }
 
   const rootScope = makeScope();
   const orderedBindings = [];
   const referenceBindings = new WeakMap();
 
-  function addLocal(scope, identifier, kind = 'local', renameable = false) {
-    const binding = createBinding(identifier.name, identifier, kind, renameable, orderedBindings);
+  function addLocal(scope, identifier, kind = 'local', renameable = false, metadata = {}) {
+    const binding = createBinding(identifier.name, identifier, kind, renameable, orderedBindings, metadata);
     scope.bindings.set(identifier.name, binding);
     return binding;
   }
 
-  function bindParameter(scope, parameter) {
-    if (parameter?.type === 'Identifier') addLocal(scope, parameter, 'parameter', PARAMETER_TEMP_NAME.test(parameter.name));
+  function bindParameter(scope, parameter, functionNode, parameterIndex) {
+    if (parameter?.type === 'Identifier') addLocal(scope, parameter, 'parameter', isGeneratedParameter(parameter.name), {
+      functionNode,
+      parameterIndex,
+    });
   }
 
   function analyzeFunction(node, parentScope) {
     const scope = makeScope(parentScope);
-    for (const parameter of node.parameters || []) bindParameter(scope, parameter);
+    for (const [parameterIndex, parameter] of (node.parameters || []).entries()) bindParameter(scope, parameter, node, parameterIndex);
     analyzeBlock(node.body || [], scope);
   }
 
@@ -182,7 +226,7 @@ function renameRegistersSemantically(source) {
         case 'LocalStatement': {
           visitExpression(statement.init, scope);
           const bindings = statement.variables.map((identifier) => identifier.type === 'Identifier'
-            ? addLocal(scope, identifier, 'local', TEMP_NAME.test(identifier.name)) : null);
+            ? addLocal(scope, identifier, 'local', isGeneratedLocal(identifier.name)) : null);
           const multiResult = statement.init.length === 1 && statement.init[0]?.type === 'CallExpression' && bindings.length > 1;
           if (statement.init.length) {
             for (let index = 0; index < bindings.length; index++) {
@@ -226,14 +270,16 @@ function renameRegistersSemantically(source) {
         case 'ForNumericStatement': {
           visitExpression([statement.start, statement.end, statement.step], scope);
           const loopScope = makeScope(scope);
-          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', REGISTER_TEMP_NAME.test(statement.variable.name));
+          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', REGISTER_TEMP_NAME.test(statement.variable.name)
+            || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(statement.variable.name)));
           analyzeBlock(statement.body, loopScope);
           break;
         }
         case 'ForGenericStatement': {
           visitExpression(statement.iterators, scope);
           const loopScope = makeScope(scope);
-          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', REGISTER_TEMP_NAME.test(variable.name));
+          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', REGISTER_TEMP_NAME.test(variable.name)
+            || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(variable.name)));
           analyzeBlock(statement.body, loopScope);
           break;
         }
@@ -247,12 +293,147 @@ function renameRegistersSemantically(source) {
 
   analyzeBlock(ast.body, rootScope);
 
+  if (includeDecompilerNames) {
+    // rbx.lol's printer emits generated names like callback12/tbl3. Public
+    // return-table keys are reliable semantic evidence and do not alter keys.
+    walkAst(ast, (node) => {
+      if (node.type !== 'TableKeyString' || node.key?.type !== 'Identifier' || node.value?.type !== 'Identifier') return;
+      const binding = referenceBindings.get(node.value);
+      if (binding && DECOMPILER_LOCAL_NAME.test(binding.name) && IDENTIFIER.test(node.key.name)) {
+        binding.semanticName ||= node.key.name;
+      }
+    });
+
+    // Restore a readable name for a forward-declared local that a closure
+    // captures and calls recursively (the rbx.lol DeepCopy pattern).
+    for (const alias of orderedBindings) {
+      if (!DECOMPILER_LOCAL_NAME.test(alias.name)) continue;
+      const assignedFunction = alias.writes
+        .map(({ expression }) => expression?.type === 'Identifier' ? referenceBindings.get(expression) : null)
+        .find((binding) => binding && binding !== alias);
+      if (!assignedFunction) continue;
+      const functionWrite = assignedFunction.writes.find(({ expression }) => isFunctionExpression(expression));
+      if (!functionWrite) continue;
+      let hasPairs = false;
+      let callsType = false;
+      let checksTableType = false;
+      let recursivelyCallsAlias = false;
+      walkAst(functionWrite.expression.body, (node) => {
+        if (node.type === 'StringLiteral' && stringIdentifier(node) === 'table') checksTableType = true;
+        if (node.type === 'CallExpression' && node.base?.type === 'Identifier') {
+          if (node.base.name === 'pairs') hasPairs = true;
+          if (node.base.name === 'type') callsType = true;
+          if (referenceBindings.get(node.base) === alias || node.base.name === alias.name) recursivelyCallsAlias = true;
+        }
+      });
+      const hasTableTypeCheck = callsType && checksTableType;
+      if (hasPairs && hasTableTypeCheck && recursivelyCallsAlias) {
+        alias.semanticName ||= 'DeepCopy';
+        assignedFunction.semanticName ||= 'DeepCopyImplementation';
+      }
+    }
+  }
+
+  const wholeProgramCalls = new Set();
+  const wholeProgramMembers = new Set();
+  if (includeDecompilerNames) {
+    walkAst(ast, (node) => {
+      if (node.type === 'MemberExpression') {
+        const member = memberName(node);
+        if (member) wholeProgramMembers.add(member);
+      }
+      if (node.type !== 'CallExpression') return;
+      if (node.base?.type === 'Identifier') {
+        wholeProgramCalls.add(node.base.name);
+        const binding = referenceBindings.get(node.base);
+        if (binding?.semanticName) wholeProgramCalls.add(binding.semanticName);
+      }
+      const method = callMethod(node);
+      const root = rootIdentifier(node.base);
+      if (method && root) wholeProgramCalls.add(`${root.name}.${method}`);
+    });
+  }
+
+  function inferFunctionSemanticName(fn) {
+    const calls = new Set();
+    const callMethods = new Set();
+    const members = new Set();
+    const strings = new Set();
+    const tableKeys = new Set();
+    walkAst(fn?.body, (node) => {
+      if (node.type === 'StringLiteral') {
+        const literal = stringIdentifier(node);
+        if (literal) strings.add(literal);
+      }
+      if (node.type === 'TableKeyString' && node.key?.type === 'Identifier') tableKeys.add(node.key.name);
+      if (node.type === 'MemberExpression') {
+        const member = memberName(node);
+        if (member) members.add(member);
+      }
+      if (node.type !== 'CallExpression') return;
+      if (node.base?.type === 'Identifier') {
+        calls.add(node.base.name);
+        const binding = referenceBindings.get(node.base);
+        if (binding?.semanticName) calls.add(binding.semanticName);
+      }
+      const method = callMethod(node);
+      const root = rootIdentifier(node.base);
+      if (method) {
+        callMethods.add(method);
+        if (root) calls.add(`${root.name}.${method}`);
+      }
+    });
+
+    if (calls.has('math.clamp') || (calls.has('math.max') && calls.has('math.min'))) return 'Clamp';
+    if (callMethods.has('GenerateGUID')) return 'GenerateId';
+    if (calls.has('Instance.new')) return 'CreateInstance';
+    if (callMethods.has('Create') && callMethods.has('Play') && calls.has('TweenInfo.new')) return 'CreateTween';
+    if (calls.has('string.format')) return 'FormatNumber';
+    if (calls.has('Color3.fromHSV')) return 'GetRandomColor';
+    if (members.has('Magnitude')) return 'GetDistance';
+    if (strings.has('HumanoidRootPart') && members.has('FindFirstChild')) return 'GetRoot';
+    if (calls.has('table.sort') && members.has('Distance')) return 'SortByDistance';
+    if (members.has('CharacterAdded') && members.has('CharacterRemoving') && members.has('Connect')) return 'SetupPlayerTracking';
+    if (members.has('Disconnect') && calls.has('table.clear')) return 'Shutdown';
+    if (tableKeys.has('Objects') && tableKeys.has('Players') && members.has('Settings')
+      && members.has('SessionId') && members.has('StartedAt') && calls.has('GenerateId')) return 'InitializeCache';
+    if (['Humanoid', 'Root', 'Position', 'Health'].every((key) => tableKeys.has(key))) return 'GetPlayerData';
+    if (['Uptime', 'PlayerCount', 'PlaceId'].every((key) => tableKeys.has(key))) return 'GetSessionInformation';
+    if (strings.has('ScreenGui') && strings.has('TextLabel')) return 'CreateNotification';
+    if (calls.has('table.insert') && members.has('Connected')) return 'TrackConnection';
+    if (calls.has('table.insert') && wholeProgramMembers.has('Connected')
+      && wholeProgramMembers.has('Disconnect') && wholeProgramCalls.has('table.clear')) return 'TrackConnection';
+    if (callMethods.has('GetPlayers') && members.has('Distance')) return 'GetPlayersInRange';
+    if (callMethods.has('GetPlayers') && members.has('UserId')) return 'UpdatePlayerCache';
+    if (members.has('Character') && (members.has('CharacterAdded') || callMethods.has('WaitForChild'))) return 'GetCharacter';
+    return null;
+  }
+
+  const functionSemanticNames = new WeakMap();
+  if (includeDecompilerNames) {
+    for (const binding of orderedBindings) {
+      for (const { expression } of binding.writes) {
+        if (!isFunctionExpression(expression)) continue;
+        const name = binding.semanticName || inferFunctionSemanticName(expression);
+        if (name) {
+          binding.semanticName ||= name;
+          functionSemanticNames.set(expression, name);
+        }
+      }
+    }
+  }
+
   function inferSemanticName(binding, active = new Set()) {
     if (binding.semanticName) return binding.semanticName;
     if (active.has(binding)) return null;
     active.add(binding);
     const properties = binding.properties;
     if (binding.kind === 'parameter') {
+      if (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(binding.name)) {
+        const functionName = functionSemanticNames.get(binding.functionNode);
+        const name = FUNCTION_PARAMETER_NAMES[functionName]?.[binding.parameterIndex];
+        if (name) return name;
+      }
       if (properties.has('Value') || properties.has('Multi') || properties.has('Mode')) return 'Option';
       if (properties.has('AddRightGroupbox') || properties.has('AddLeftGroupbox')) return 'Groupbox';
       return 'Argument';
@@ -261,7 +442,7 @@ function renameRegistersSemantically(source) {
     if (binding.writes.length !== 1) return null;
     const { expression, resultIndex } = binding.writes[0];
     if (!expression) return null;
-    if (expression.type === 'FunctionExpression' || expression.type === 'FunctionDeclaration') return 'Callback';
+    if (isFunctionExpression(expression)) return (includeDecompilerNames && inferFunctionSemanticName(expression)) || 'Callback';
     if (expression.type === 'Identifier') {
       const sourceBinding = referenceBindings.get(expression);
       if (sourceBinding && sourceBinding !== binding) {

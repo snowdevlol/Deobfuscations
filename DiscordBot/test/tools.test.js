@@ -32,7 +32,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],
     ['wearedevs', process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), input, output]],
-    ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output]],
+    ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
     ['luaobfuscator', process.execPath, ['/repo/LuaObfuscator/index.js', input, '--out', output]],
   ];
   for (const [key, command, expectedArgs] of cases) {
@@ -292,6 +292,77 @@ test('keeps MoonSec semantic cleanup deterministic and offline when remote provi
   assert.equal(result.stdout, firstOutput);
   assert.equal(result.renameProvider, 'local');
   assert.equal(result.renamed, false);
+});
+
+test('post-processes rbx.lol locally, infers Clamp and DeepCopy, and never calls Gemini', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-rbxlol-local-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.rbx');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  const generated = `local tbl = {}
+local variable2
+local callback3 = function(argument)
+  local Result = {}
+  for key, value in pairs(argument) do
+    if type(value) == "table" then Result[key] = variable2(value) else Result[key] = value end
+  end
+  return Result
+end
+variable2 = callback3
+local callback2 = function(argument, argument2, argument3)
+  return math.max(argument2, math.min(argument3, argument))
+end
+return { Settings = tbl, DeepCopy = variable2 }
+`;
+  fs.writeFileSync(inputPath, '-- protected input');
+  let remoteCalls = 0;
+  const result = await runTool('rbxlol', inputPath, outputPath, {
+    paths: { rbxLolDir: tempRoot },
+    tmpDir: tempRoot,
+    maxOutputBytes: 8192,
+    geminiApiKey: 'configured-but-unused',
+    fetch: async () => { remoteCalls++; throw new Error('rbx.lol must stay offline'); },
+    runProcess: async (_command, args) => {
+      assert.ok(args.includes('--no-rename'));
+      fs.writeFileSync(args[args.indexOf('-o') + 1], generated);
+      return { stdout: 'decompiled locally', stderr: '', code: 0 };
+    },
+  });
+
+  const source = fs.readFileSync(outputPath, 'utf8');
+  assert.equal(remoteCalls, 0);
+  assert.equal(result.provider, 'local');
+  assert.equal(result.renameProvider, 'local');
+  assert.equal(result.postProcessed, true);
+  assert.match(source, /local Settings = \{/);
+  assert.match(source, /local DeepCopyImplementation = function/);
+  assert.match(source, /local Clamp = function/);
+  assert.match(source, /DeepCopy\(/);
+  assert.match(source, /math\.max\([^\n]*math\.min\(/);
+  assert.doesNotMatch(source, /\b(?:callback\d*|variable\d*|tbl\d*)\b/);
+  assert.doesNotThrow(() => require('luaparse').parse(source, { luaVersion: '5.1' }));
+});
+
+test('rejects rbx.lol output with no executable statements and removes the raw file', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-rbxlol-empty-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.rbx');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(inputPath, '-- protected input');
+
+  await assert.rejects(runTool('rbxlol', inputPath, outputPath, {
+    paths: { rbxLolDir: tempRoot },
+    tmpDir: tempRoot,
+    runProcess: async (_command, args) => {
+      fs.writeFileSync(args[args.indexOf('-o') + 1], '-- decompiler banner only\n');
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  }), (error) => {
+    assert.equal(error.code, 'RBXLOL_QUALITY_REJECTED');
+    assert.match(error.message, /no executable Lua statements/);
+    return true;
+  });
+  assert.equal(fs.existsSync(outputPath), false);
 });
 
 test('rejects invalid non-empty MoonSec decompiler output without writing an attachment', async (t) => {
@@ -614,6 +685,42 @@ return L0_1`);
   assert.doesNotThrow(() => require('luaparse').parse(uncertain, { luaVersion: '5.1' }));
 });
 
+test('infers rbx.lol generated names from public fields, math behavior, and recursive table copying', () => {
+  const source = `local tbl = {}
+local variable2
+local callback3 = function(argument)
+  local Result = {}
+  for key, value in pairs(argument) do
+    if type(value) == "table" then Result[key] = variable2(value) else Result[key] = value end
+  end
+  return Result
+end
+variable2 = callback3
+local callback2 = function(argument, argument2, argument3)
+  return math.max(argument2, math.min(argument3, argument))
+end
+return { Settings = tbl, DeepCopy = variable2 }
+`;
+  const result = renameRegistersSemantically(source, { includeDecompilerNames: true });
+  assert.match(result, /local Settings = \{\}/);
+  assert.match(result, /local DeepCopy\n/);
+  assert.match(result, /local DeepCopyImplementation = function/);
+  assert.match(result, /DeepCopy = DeepCopyImplementation/);
+  assert.match(result, /local Clamp = function/);
+  assert.match(result, /math\.max\([^\n]*math\.min\(/);
+  assert.doesNotMatch(result, /\b(?:callback\d*|variable\d*|tbl\d*)\b/);
+  assert.doesNotThrow(() => require('luaparse').parse(result, { luaVersion: '5.1' }));
+});
+
+test('keeps function naming conservative outside the rbx.lol opt-in path', () => {
+  const result = renameRegistersSemantically(`local L0_1 = function(value, minimum, maximum)
+  return math.max(minimum, math.min(maximum, value))
+end
+return L0_1`);
+  assert.match(result, /local Callback = function/);
+  assert.doesNotMatch(result, /local Clamp = function/);
+});
+
 test('renames Luau typed locals without touching types, shadowed parameters, properties, comments, or strings', async () => {
   const source = `--!strict
 type Item = {Name: string}
@@ -635,6 +742,21 @@ return use("L0_1") -- L0_1 remains a comment
   assert.match(result, /return L0_1/);
   assert.match(result, /use\("L0_1"\) -- L0_1 remains a comment/);
   assert.doesNotMatch(result, /\b_v1\b/);
+  assert.equal((await validateLuau(result)).valid, true);
+});
+
+test('renames generated rbx.lol identifiers in typed Luau using the Luau-aware parser', async () => {
+  const source = `--!strict
+local callback2: (number, number, number) -> number = function(argument: number, argument2: number, argument3: number): number
+  return math.max(argument2, math.min(argument3, argument))
+end
+return callback2(5, 1, 10)
+`;
+  const result = renameRegistersSemantically(source, { includeDecompilerNames: true });
+  assert.match(result, /local Clamp: \(number, number, number\) -> number = function/);
+  assert.match(result, /function\(Argument: number, Argument2: number, Argument3: number\)/);
+  assert.match(result, /math\.max\([^\n]*math\.min\(/);
+  assert.doesNotMatch(result, /\b(?:callback2|argument\d*)\b/);
   assert.equal((await validateLuau(result)).valid, true);
 });
 

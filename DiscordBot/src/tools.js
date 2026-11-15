@@ -134,7 +134,7 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
     case 'rbxlol':
       return {
         command: process.env.PYTHON_BIN || 'python3',
-        args: [path.join(locations.rbxLolDir, 'deobfuscate.py'), inputPath, '-o', outputPath],
+        args: [path.join(locations.rbxLolDir, 'deobfuscate.py'), inputPath, '-o', outputPath, '--no-rename'],
         cwd: locations.rbxLolDir,
       };
     case 'luaobfuscator':
@@ -170,7 +170,7 @@ function processOptions(tmpDir, invocation, options) {
   };
 }
 
-const GEMINI_RENAME_ENGINES = new Set(['rbxlol', 'luaobfuscator', 'wearedevs']);
+const GEMINI_RENAME_ENGINES = new Set(['luaobfuscator', 'wearedevs']);
 
 async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey = 'rename') {
   const source = await fs.promises.readFile(inputPath, 'utf8');
@@ -189,7 +189,7 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
   if (typeof source !== 'string' || !source.trim()) {
     throw Object.assign(new Error('محرك فك التمويه لم ينتج مصدر Lua/Luau.'), { code: 'INVALID_SOURCE' });
   }
-  const renamed = renameRegistersSemantically(source);
+  const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol' });
   const formatted = await formatLuau(renamed, options);
   const validation = await validateLuau(formatted, options);
   const size = Buffer.byteLength(formatted, 'utf8');
@@ -207,6 +207,35 @@ function assertMoonsecSourceQuality(source) {
     throw Object.assign(new Error('MoonSec decompiler output contains no Lua statements; no output file was written. Check that the bytecode and decompiler versions are compatible.'), {
       code: 'MOONSEC_QUALITY_REJECTED',
     });
+  }
+}
+
+function assertRbxlolSourceQuality(source) {
+  // rbx.lol output should contain executable source, not only the printer banner.
+  // Luau syntax is checked by validateLuau; skip this Lua 5.1-only content test
+  // when the source uses Luau syntax that luaparse cannot represent.
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1' }); }
+  catch { return; }
+  if (ast.body.length === 0) {
+    throw Object.assign(new Error('rbx.lol returned no executable Lua statements; the empty-looking output was rejected.'), {
+      code: 'RBXLOL_QUALITY_REJECTED',
+    });
+  }
+}
+
+async function applyRbxlolPostprocess(outputPath, options = {}) {
+  try {
+    const source = await fs.promises.readFile(outputPath, 'utf8');
+    const simplified = simplifyLua(source).source;
+    const readable = improveLuaReadability(simplified);
+    const finalized = await finalizeLuauSource(readable, options, 'rbxlol');
+    assertRbxlolSourceQuality(finalized.source);
+    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+    return { ...finalized, provider: 'local', used: false, renameProvider: 'local', postProcessed: true };
+  } catch (error) {
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    throw error;
   }
 }
 
@@ -311,8 +340,12 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw new Error('المحرك لم ينشئ ملف ناتج صالحًا.');
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-  // Keep MoonSec isolated. Only source-producing rbx/lob/wrd outputs enter
-  // the Gemini/local semantic rename pass.
+  if (toolKey === 'rbxlol') {
+    const processed = await applyRbxlolPostprocess(outputPath, options);
+    return { ...result, ...processed };
+  }
+  // Keep MoonSec isolated. Other source-producing engines may use the guarded
+  // Gemini/local pass; rbx.lol is deliberately local-only above.
   if (GEMINI_RENAME_ENGINES.has(toolKey)) {
     const renamed = await applyGeminiRename(outputPath, outputPath, options, toolKey);
     return { ...result, ...renamed };
