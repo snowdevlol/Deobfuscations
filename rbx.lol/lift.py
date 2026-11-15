@@ -429,7 +429,7 @@ def first_defs(func):
     return defs, cnt
 
 class Namer:
-    def __init__(s, taken_globals): s.globals = taken_globals; s.confidence = {}
+    def __init__(s, taken_globals): s.globals = taken_globals; s.confidence = {}; s.report = []
     def unique(s, base, taken):
         if base in LUA_KW or not IDENT.match(base): base = 'v'
         n = base; i = 2
@@ -445,7 +445,12 @@ class Namer:
         # params
         for i, p in enumerate(func.params):
             hint = param_names[i] if param_names and i < len(param_names) else None
-            p.name = s.unique(hint or hint_from_usage(p, usage) or 'argument', taken)
+            usage_hint = hint_from_usage(p, usage) if hint is None else None
+            chosen = hint or usage_hint or 'argument'
+            p.name = s.unique(chosen, taken)
+            if hint or usage_hint:
+                s.report.append((p, p.name, 100 if hint else 78,
+                                 ('callback parameter contract',) if hint else ('parameter property/method usage',)))
         # vars in order of first appearance
         order = []
         seen = set(func.params) | set(func.upvars)
@@ -462,16 +467,24 @@ class Namer:
         for v in order:
             if v.name: continue
             hint = None
+            confidence = 0.0; reasons = ()
             evidence = semantic['variables'].get(v)
             if evidence:
                 hint, confidence = evidence
                 s.confidence[v] = confidence
+                reasons = ('scope semantic evidence',)
             elif v in defs and cnt.get(v, 0) == 1: hint = hint_from_expr(defs[v])
             elif v in defs and cnt.get(v, 0) > 1: hint = hint_from_expr(defs[v])
-            if hint is None: hint = hint_from_usage(v, usage)
+            if hint is None:
+                hint = hint_from_usage(v, usage)
+                if hint:
+                    confidence = 0.78; reasons = ('property/method usage',)
             if hint is None:
                 v.name = s.unique('variable', taken)
             else: v.name = s.unique(hint, taken)
+            if hint:
+                if not reasons: reasons = ('stable defining expression',)
+                s.report.append((v, v.name, round(confidence * 100), reasons))
         # children
         def kids(b):
             for n in b:

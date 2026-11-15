@@ -526,7 +526,9 @@ def finalize(main):
         walk(f.body)
     decl(main)
     globs = set(); collect_globals(main, globs)
-    Namer(set(g for g in globs if isinstance(g, str))).name_func(main, set())
+    namer = Namer(set(g for g in globs if isinstance(g, str)))
+    namer.name_func(main, set())
+    main.name_report = namer.report
 
 
 def _find_nested_error(main):
@@ -560,6 +562,8 @@ def decompile_source(src, log=lambda *a: None):
     if main.error:
         raise ValueError('prototype 0: %s' % main.error)
     finalize(main)
+    for var, name, confidence, reasons in getattr(main, 'name_report', []):
+        log('name %s -> %s (confidence=%d; %s)' % (repr(var), name, confidence, ', '.join(reasons)))
     nested_error = _find_nested_error(main)
     if nested_error:
         raise ValueError('nested prototype: %s' % nested_error)
