@@ -163,6 +163,12 @@ function execBlock(instrs, ctx, pure) {
       idx += 3;
       continue;
     }
+    try {
+    // These operands control loops or temporary allocation in the lifter.
+    // Refuse implausibly large counts rather than exhausting the host process.
+    const countArgs = { 30: [0], 31: [0], 34: [0], 39: [0, 1], 40: [0], 41: [0], 44: [0], 45: [0], 47: [0] }[ins.op] || [];
+    for (const i of countArgs) if (a[i] > 10000) throw new Error('symexec: operand count exceeds limit');
+    if ([30, 34, 39, 41, 44, 45].includes(ins.op) && a[0] < 0) throw new Error('symexec: negative operand count');
     switch (ins.op) {
       case -1: {
         const left = pop();
@@ -320,6 +326,12 @@ function execBlock(instrs, ctx, pure) {
         if (bop) { const b = pop(), x = pop(); st.push(V(E.bin(bop, one(x), one(b)))); break; }
         throw new Error('symexec: unhandled op ' + ins.op + ' (' + (OPNAME[ins.op] || '?') + ')');
       }
+    }
+    } catch (error) {
+      if (error.pc === undefined && Number.isInteger(ins.pos)) error.pc = ins.pos;
+      if (error.opcode === undefined) error.opcode = ins.op;
+      if (error.stackDepth === undefined) error.stackDepth = st.length;
+      throw error;
     }
   }
   if (marks.length) throw new Error('symexec: ' + marks.length + ' unclosed MARK(s)');

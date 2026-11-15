@@ -13,7 +13,8 @@ function rewrite(code, fn) {
   while (i < code.length) {
     const op = code[i];
     const n = argCount(op);
-    if (i + n >= code.length + 1 && i + n > code.length - 1) break;
+    if (!Number.isInteger(op) || op < 0 || op > 67) throw new Error('canon: invalid opcode ' + op + ' at word ' + i);
+    if (i + n >= code.length) throw new Error('canon: truncated opcode ' + op + ' at word ' + i);
     const args = code.slice(i + 1, i + 1 + n);
     const rep = fn(op, args, i);
     items.push({ pos: i, words: rep === null ? [op].concat(args) : rep });
@@ -40,7 +41,8 @@ function rewrite(code, fn) {
   }
   for (const idx of fix) {
     const t = out[idx];
-    if (map.has(t)) out[idx] = map.get(t);
+    if (!map.has(t)) throw new Error('canon: jump target ' + t + ' is not an instruction boundary');
+    out[idx] = map.get(t);
   }
   return out;
 }

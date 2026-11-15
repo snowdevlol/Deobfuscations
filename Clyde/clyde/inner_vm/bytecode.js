@@ -1,0 +1,35 @@
+'use strict';
+const { ARGCNT } = require('../vmspec.js');
+const { JUMP_ARG } = require('../cfg.js');
+
+// Position is the zero-based word offset, not the instruction ordinal. The VM
+// computes its per-op context from the Lua instruction pointer (offset + 1).
+function decodeCode(words, mapping, opts = {}, prototype = 0) {
+  const out = [], boundaries = new Set(), jumps = [];
+  if (!Array.isArray(words)) throw Object.assign(new Error('prototype code is not an array'), { stage: 'inner-vm-prototype-decode', prototype });
+  for (let pos = 0; pos < words.length;) {
+    const at = pos, shuffled = words[pos++];
+    let op = mapping[shuffled];
+    if (op === undefined) throw Object.assign(new Error(`unmapped shuffled opcode ${shuffled}`), { stage: 'inner-vm-opcode-map', prototype, pc: at, opcode: shuffled });
+    boundaries.add(at);
+    const argc = ARGCNT[op] || 0;
+    if (pos + argc > words.length) throw Object.assign(new Error('truncated instruction'), { stage: 'inner-vm-prototype-decode', prototype, pc: at, opcode: shuffled });
+    if (op === 67) {
+      if (opts.ctxInit === null || opts.ctxInit === undefined || opts.ctxPrime === null || opts.ctxPrime === undefined) throw Object.assign(new Error('CTX_LOAD key not found'), { stage: 'inner-vm-opcode-map', prototype, pc: at, opcode: shuffled });
+      const flag = (((opts.ctxInit ^ Math.imul(at + 1, opts.ctxPrime)) >>> 0) >>> 16) & 1;
+      op = flag === 0 ? 5 : 4;
+    }
+    out.push(op);
+    for (let i = 0; i < argc; i++) {
+      let arg = words[pos++];
+      if (!Number.isSafeInteger(arg)) throw Object.assign(new Error('invalid instruction operand'), { stage: 'inner-vm-prototype-decode', prototype, pc: at, opcode: shuffled });
+      if (JUMP_ARG[op] === i) { arg = (arg ^ (opts.jumpKey || 0)) >>> 0; jumps.push({ target: arg, pc: at, opcode: shuffled }); }
+      out.push(arg);
+    }
+  }
+  boundaries.add(words.length);
+  for (const j of jumps) if (!boundaries.has(j.target)) throw Object.assign(new Error(`jump target ${j.target} is not an instruction boundary`), { stage: 'inner-vm-control-flow', prototype, pc: j.pc, opcode: j.opcode });
+  return out;
+}
+
+module.exports = { decodeCode };

@@ -44,7 +44,8 @@ function userError(error) {
     // tools.js now forwards the engine's real stderr as the message. Show it
     // so the user sees the actual failing stage instead of a generic notice.
     const detail = String(error.message || '').trim();
-    if (detail && !/did not recognize this input/i.test(detail)) return `تم التعرف على Clyde لكن فشل فك التمويه في مرحلة: ${detail}`;
+    if (/did not recognize this input|does not look like Clyde output/i.test(detail)) return 'لم يتعرف مفكك Clyde على الملف.';
+    if (detail) return `فشل فك تمويه Clyde: ${detail}`;
     return 'تعذر فك هذا الملف بمفكك Clyde V2. تأكد أنه Clyde Stack-VM V2 وبصيغة مدعومة.';
   }
   if (error.code === 'ENGINE_EXIT') return 'المحرك لم يتعرف على الملف أو تعذّر فكّه. تأكد أن السكربت مشفر بهذه الأداة وبصيغة مدعومة.';

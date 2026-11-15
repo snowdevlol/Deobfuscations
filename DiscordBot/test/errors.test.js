@@ -18,3 +18,11 @@ test('uses safe messages for timeouts and output size limits', () => {
   assert.match(userError(Object.assign(new Error('too large'), { code: 'OUTPUT_LIMIT' })), /حد الرفع/);
   assert.match(userError(Object.assign(new Error('raw parser details'), { code: 'MOONSEC_DECOMPILE_FAILED' })), /مصدر Lua مقروء/);
 });
+
+test('Clyde errors distinguish unrecognized input from a failed lift', () => {
+  const unrecognized = userError(Object.assign(new Error('this does not look like Clyde output, so there is nothing here I know how to undo.'), { code: 'CLYDE_FAILED' }));
+  assert.match(unrecognized, /لم يتعرف/);
+  assert.doesNotMatch(unrecognized, /تم التعرف/);
+  const failed = userError(Object.assign(new Error('failed [stack-max-v2, inner-vm-lift]: no dispatch'), { code: 'CLYDE_FAILED' }));
+  assert.match(failed, /stack-max-v2, inner-vm-lift/);
+});
