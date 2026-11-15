@@ -21,8 +21,6 @@ def _contains_goto(body):
             return True
         if node[0] == 'repeat' and _contains_goto(node[1]):
             return True
-        if node[0] == 'fornum' and _contains_goto(node[5]):
-            return True
     return False
 
 
@@ -467,7 +465,7 @@ def decompile_function(res, gi, upvars, stack=()):
         ast = fold_ast(ast)
         ast = pass_strip_prelude(ast)
         ast = fold_ast(ast)
-        ast = pass_andor(ast); ast = pass_generic_for(ast); ast = pass_loops(ast); ast = pass_fornum(ast); ast = pass_ifs(ast); ast = pass_andor(ast); ast = pass_ifs(ast)
+        ast = pass_andor(ast); ast = pass_generic_for(ast); ast = pass_loops(ast); ast = pass_ifs(ast); ast = pass_andor(ast); ast = pass_ifs(ast)
         ast = pass_strip_trailing_return(ast)
         ast = pass_dead_locals(ast); ast = pass_dead_locals(ast)
         # extra pass: strip any remaining pure junk after folds
@@ -557,7 +555,6 @@ def _find_nested_error(main):
 
 
 def decompile_source(src, log=lambda *a: None):
-    REJECT_LOG.clear()
     vm = RBXVM(src, log)
     log('VM located: %d variants, entry variant %s, roles %s' % (len(vm.variant_ids), vm.entry_variant, {k: v for k, v in vm.roles.items() if k != 'loader'}))
     res = analyze(vm, log)
@@ -577,7 +574,5 @@ def decompile_source(src, log=lambda *a: None):
     if nil_var_call is not None:
         raise ValueError('decompiled output calls a local that is provably nil: %r' % (nil_var_call,))
     out = Printer().block(main.body, Ctx(main, 0))
-    for entry in REJECT_LOG:
-        log('loop recovery kept the while form: %s' % entry)
     # no error comments in output — header only
     return out, main
