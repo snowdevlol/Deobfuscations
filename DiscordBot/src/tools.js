@@ -171,9 +171,17 @@ function processOptions(tmpDir, invocation, options) {
 }
 
 const GEMINI_RENAME_ENGINES = new Set(['luaobfuscator', 'wearedevs']);
+// Gemini rename disabled: it added up to 30s per job with no quality gain.
+// Set to true to restore the previous behavior.
+const GEMINI_RENAME_ENABLED = false;
 
 async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey = 'rename') {
   const source = await fs.promises.readFile(inputPath, 'utf8');
+  if (!GEMINI_RENAME_ENABLED) {
+    const finalized = await finalizeLuauSource(source, options, engineKey);
+    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+    return { ...finalized, provider: 'local', used: false, engineKey };
+  }
   const result = await renameWithGemini(source, {
     ...options,
     timeoutMs: options.timeoutMs || 30000,
@@ -354,3 +362,4 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
 }
 
 module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, paths, runTool };
+
