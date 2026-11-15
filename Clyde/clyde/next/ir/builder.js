@@ -26,6 +26,8 @@ const {
   isNum, isStr, isBool, isNil, isVararg, isParen,
 } = require('./nodes.js');
 
+const { computeNewBindingPoints } = require('./slotlifetime.js');
+
 // Stack VM argument counts, matching the legacy engine exactly.
 const STACK_ARGCNT = {
   4:1,5:1,6:1,7:1,8:1,30:1,31:1,32:1,33:1,34:1,35:1,37:1,38:1,39:2,
@@ -61,7 +63,29 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
   const warnings = [];
   const bindings = new Map(); // bindingId -> Binding
   let nextTmp = 0;
-  let nextLocalSlot = 0;
+
+  // Pre-scan to find the maximum slot number used by STORE_L/LOAD_L/SO_STACKREAD/CTX_LOAD,
+  // so NEW_TABLE allocations (nextLocalSlot) don't collide with them.
+  const STACK_ARGCNT_SCAN = {
+    4:1,5:1,6:1,7:1,8:1,30:1,31:1,32:1,33:1,34:1,35:1,37:1,38:1,39:2,
+    40:1,41:1,42:1,43:1,44:1,45:1,47:1,49:1,50:1,52:1,53:2,54:1,55:1,
+    56:3,57:3,58:3,59:3,60:2,61:2,62:3,63:3,65:1,66:2,67:1,76:1,
+  };
+  let maxSlot = -1;
+  {
+    let sPc = 0;
+    while (sPc < code.length) {
+      const sOp = code[sPc++];
+      const sArgc = STACK_ARGCNT_SCAN[sOp] ?? 0;
+      const sArgs = code.slice(sPc, sPc + sArgc);
+      sPc += sArgc;
+      if (sOp === 5 || sOp === 6 || sOp === 65 || sOp === 67) {
+        const s = sArgs[0];
+        if (s !== undefined && s > maxSlot) maxSlot = s;
+      }
+    }
+  }
+  let nextLocalSlot = maxSlot + 1;
 
   // Parameter bindings
   const params = [];
@@ -75,15 +99,50 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
     bindings.set(vb.id, vb);
   }
 
-  // Local slot -> Binding mapping. A binding is created the first time a
-  // slot is written (STORE_L) or read (LOAD_L), and reused thereafter.
-  const slotBindings = new Map();
+  // Slot lifetime analysis: determine when a VM slot is reused for an
+  // unrelated value. When a slot's previous value is dead (never read again)
+  // and the slot is written again, a new binding is created so that the
+  // two values get distinct source-level names.
+  const newBindingPoints = computeNewBindingPoints(code);
 
-  function getSlotBinding(slot) {
-    if (slotBindings.has(slot)) return slotBindings.get(slot);
+  // Per-slot binding stack: slot -> Array of {wordIndex, binding}.
+  // The current active binding for a slot is the last one whose wordIndex
+  // is <= the current wordIndex.
+  const slotBindingStacks = new Map(); // slot -> Array<{wordIndex, binding}>
+
+  function getSlotBindingAt(slot, currentWordIndex) {
+    const stack = slotBindingStacks.get(slot);
+    if (!stack || stack.length === 0) return null;
+    // Return the most recent binding whose wordIndex <= currentWordIndex
+    let active = stack[stack.length - 1];
+    for (let i = stack.length - 1; i >= 0; i--) {
+      if (stack[i].wordIndex <= currentWordIndex) {
+        active = stack[i];
+        break;
+      }
+    }
+    return active.binding;
+  }
+
+  function createSlotBinding(slot, wordIndex) {
+    let stack = slotBindingStacks.get(slot);
+    if (!stack) {
+      stack = [];
+      slotBindingStacks.set(slot, stack);
+    }
     const b = new Binding(`l${slot}`, 'local', 0);
     bindings.set(b.id, b);
-    slotBindings.set(slot, b);
+    stack.push({ wordIndex, binding: b });
+    return b;
+  }
+
+  // Ensure a binding exists for the slot at the current word index,
+  // creating one at a new binding point if needed.
+  function ensureSlotBinding(slot, wordIndex) {
+    let b = getSlotBindingAt(slot, wordIndex);
+    if (!b) {
+      b = createSlotBinding(slot, wordIndex);
+    }
     return b;
   }
 
@@ -150,7 +209,7 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
 
       case 5: { // LOAD_L — push local slot value onto stack
         const slot = args[0];
-        const b = getSlotBinding(slot);
+        const b = ensureSlotBinding(slot, wordIndex);
         b.reads++;
         stack.push(nameExpr(b, {}));
         break;
@@ -159,7 +218,13 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
       case 6: { // STORE_L — pop value, store to local slot (value consumed, not pushed back)
         const slot = args[0];
         const value = stack.pop();
-        const b = getSlotBinding(slot);
+        
+        // Check if this is a new binding point (slot lifetime restart)
+        if (newBindingPoints.has(wordIndex)) {
+          createSlotBinding(slot, wordIndex);
+        }
+        
+        const b = ensureSlotBinding(slot, wordIndex);
         b.assigned = true;
         b.writes++;
         // Only emit an assignment if the value isn't already bound to this slot
@@ -252,7 +317,13 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
       case 27: { // NEW_TABLE — store to a local so the same table reference is reused
         const tbl = tableExpr([], {});
         const slot = nextLocalSlot++;
-        const b = getSlotBinding(slot);
+        
+        // Check if this is a new binding point
+        if (newBindingPoints.has(wordIndex)) {
+          createSlotBinding(slot, wordIndex);
+        }
+        
+        const b = ensureSlotBinding(slot, wordIndex);
         b.assigned = true;
         b.writes++;
         pushStmt(assign([nameExpr(b, {})], [tbl], {}));
@@ -423,10 +494,13 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
         const slotA = args[1];
         const slotB = args[2];
         const opStr = { 57: '+', 58: '-', 59: '*' }[op];
-        const a = slotBindings.has(slotA) ? nameExpr(getSlotBinding(slotA), {}) : nilExpr({});
-        const b = slotBindings.has(slotB) ? nameExpr(getSlotBinding(slotB), {}) : nilExpr({});
+        if (newBindingPoints.has(wordIndex)) {
+          createSlotBinding(slotD, wordIndex);
+        }
+        const a = getSlotBindingAt(slotA, wordIndex) ? nameExpr(getSlotBindingAt(slotA, wordIndex), {}) : nilExpr({});
+        const b = getSlotBindingAt(slotB, wordIndex) ? nameExpr(getSlotBindingAt(slotB, wordIndex), {}) : nilExpr({});
         const result = binExpr(opStr, a, b, {});
-        const b2 = getSlotBinding(slotD);
+        const b2 = ensureSlotBinding(slotD, wordIndex);
         b2.assigned = true;
         b2.writes++;
         pushStmt(assign([nameExpr(b2, {})], [result], {}));
@@ -438,7 +512,7 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
         const kIdx = args[1];
         const k = K[kIdx];
         const value = typeof k === 'string' ? strExpr(k, {}) : numExpr(k, {});
-        const b2 = getSlotBinding(slotD);
+        const b2 = ensureSlotBinding(slotD, wordIndex);
         b2.assigned = true;
         b2.writes++;
         pushStmt(assign([nameExpr(b2, {})], [value], {}));
@@ -448,8 +522,8 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
       case 61: { // SO_MOVE_LL
         const slotD = args[0];
         const slotA = args[1];
-        const a = slotBindings.has(slotA) ? nameExpr(getSlotBinding(slotA), {}) : nilExpr({});
-        const b2 = getSlotBinding(slotD);
+        const a = getSlotBindingAt(slotA, wordIndex) ? nameExpr(getSlotBindingAt(slotA, wordIndex), {}) : nilExpr({});
+        const b2 = ensureSlotBinding(slotD, wordIndex);
         b2.assigned = true;
         b2.writes++;
         pushStmt(assign([nameExpr(b2, {})], [a], {}));
@@ -461,9 +535,12 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
         const slotA = args[1];
         const kIdx = args[2];
         const k = K[kIdx];
-        const a = slotBindings.has(slotA) ? nameExpr(getSlotBinding(slotA), {}) : nilExpr({});
+        const a = getSlotBindingAt(slotA, wordIndex) ? nameExpr(getSlotBindingAt(slotA, wordIndex), {}) : nilExpr({});
         const kValue = typeof k === 'string' ? strExpr(k, {}) : numExpr(k, {});
-        const b2 = getSlotBinding(slotD);
+        if (newBindingPoints.has(wordIndex)) {
+          createSlotBinding(slotD, wordIndex);
+        }
+        const b2 = ensureSlotBinding(slotD, wordIndex);
         b2.assigned = true;
         b2.writes++;
         pushStmt(assign([nameExpr(b2, {})], [binExpr('+', a, kValue, {})], {}));
@@ -474,9 +551,12 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
         const slotD = args[0];
         const slotA = args[1];
         const slotB = args[2];
-        const a = slotBindings.has(slotA) ? nameExpr(getSlotBinding(slotA), {}) : nilExpr({});
-        const b = slotBindings.has(slotB) ? nameExpr(getSlotBinding(slotB), {}) : nilExpr({});
-        const b2 = getSlotBinding(slotD);
+        const a = getSlotBindingAt(slotA, wordIndex) ? nameExpr(getSlotBindingAt(slotA, wordIndex), {}) : nilExpr({});
+        const b = getSlotBindingAt(slotB, wordIndex) ? nameExpr(getSlotBindingAt(slotB, wordIndex), {}) : nilExpr({});
+        if (newBindingPoints.has(wordIndex)) {
+          createSlotBinding(slotD, wordIndex);
+        }
+        const b2 = ensureSlotBinding(slotD, wordIndex);
         b2.assigned = true;
         b2.writes++;
         pushStmt(assign([nameExpr(b2, {})], [binExpr('..', a, b, {})], {}));
@@ -485,7 +565,7 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
 
       case 67: { // CTX_LOAD
         const slot = args[0];
-        const b = getSlotBinding(slot);
+        const b = ensureSlotBinding(slot, wordIndex);
         stack.push(nameExpr(b, {}));
         break;
       }
@@ -553,7 +633,7 @@ function buildIR({ K, code, opMap, nParams = 0, isVararg = false, protos = [] })
     bindings,
     errors,
     warnings,
-    slotBindings,
+    slotBindingStacks,
   };
 }
 

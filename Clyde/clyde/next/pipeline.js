@@ -4,7 +4,7 @@
 
 'use strict';
 
-const { decodeClydeSource } = require('./decoder.js');
+const { decodeClydeSource, decodeMaximumV2 } = require('./decoder.js');
 const { buildIR } = require('./ir/builder.js');
 const { optimizeIR } = require('./ir/optimize.js');
 const { analyzeScopes } = require('./analysis/scope.js');
@@ -33,10 +33,34 @@ function runPipeline(content, options = {}) {
 
   // Phase 1: Decode protection layer
   const decodeStart = Date.now();
-  const decoded = decodeClydeSource(content);
+  let decoded = decodeClydeSource(content);
   stats.decodeTime = Date.now() - decodeStart;
 
+  // If Clyde Next decoding fails, try Maximum V2 fallback
   if (!decoded.ok) {
+    const mv2 = decodeMaximumV2(content);
+    stats.decodeTime = Date.now() - decodeStart;
+    if (mv2.ok && mv2.maxOutput) {
+      // Maximum V2 decoding succeeded via legacy backend
+      const output = mv2.maxOutput;
+      const syntaxValid = validateSyntax(output);
+      return {
+        ok: true,
+        output,
+        ir: null,
+        diagnostics: { undeclared: [], unassigned: [], warnings: [] },
+        stats: { ...stats, decodeTime: Date.now() - decodeStart, totalTime: Date.now() - start },
+        validation: {
+          syntax: syntaxValid,
+          semantic: { ok: syntaxValid.ok, undeclared: [], unassigned: [] },
+        },
+        naming: { map: {}, taken: [], count: 0, byConfidence: { high: 0, medium: 0, low: 0 } },
+        scopeInfo: null,
+        dataflow: null,
+        mode: mv2.mode,
+        maxV2: true,
+      };
+    }
     return {
       ok: false,
       error: decoded.error,
