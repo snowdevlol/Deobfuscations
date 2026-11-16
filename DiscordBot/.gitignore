@@ -4,3 +4,6 @@
 node_modules/
 coverage/
 *.log
+
+# Runtime state written by the database module (never commit user data)
+data/

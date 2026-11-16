@@ -48,10 +48,15 @@ function buildResultContainer(result, lang, t) {
   return [container];
 }
 
+// `message` is already the localized, user-safe text chosen by userError().
+// It must not be paired with the generic "internal error" heading: doing so
+// turned every engine failure (e.g. an unsupported Clyde VM variant) into
+// "❌ An internal error occurred", which hides the real stage and reason.
 function buildErrorContainer(message, lang, t) {
+  const detail = String(message ?? '').trim();
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ❌ ${t('err_internal_error', lang)}\n\n${message}`)
+      new TextDisplayBuilder().setContent(detail ? `# ❌ ${detail}` : `# ❌ ${t('err_internal_error', lang)}`)
     );
 
   return [container];

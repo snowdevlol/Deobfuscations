@@ -380,6 +380,22 @@ function vmAliases(src) {
     m = src.match(/local function (\w+)\(v\) \w+=\w+\+\w+\(2,1\)/);
     if (m) A.push = m[1];
   }
+  // Some Maximum-V2 builds mask the stack-top increment through bit32 instead
+  // of writing `top=top+1`, e.g. `top=top+band(1,0xFF)` or `top=top+bxor(1,M)`.
+  // Accept it only when both operands are constants that really fold to 1, so
+  // an unrelated arithmetic helper can never be mistaken for the stack push.
+  if (!A.push) {
+    for (const cand of src.matchAll(/local function (\w+)\(v\) \w+=\w+\+\w+\((0x[0-9a-fA-F]+|\d+),(0x[0-9a-fA-F]+|\d+)\)/g)) {
+      const a = constFold(cand[2]), b = constFold(cand[3]);
+      if (a === null || b === null) continue;
+      // The alias may be spelled through escaped global lookups
+      // (`_b=_G["\\098\\105\\116\\051\\50"]["\\098\\97\\110\\100"]`), so resolve it
+      // with the same helper the handler tagger uses.
+      const fn = cand[0].match(/\+(\w+)\(/)[1];
+      const isBand = fn === 'band' || pureHelperAliases(src)[fn] === 'bit32.band';
+      if (isBand && (a & b) === 1) { A.push = cand[1]; break; }
+    }
+  }
   m = src.match(/local function (\w+)\(\) local v=/); if (m) A.pop = m[1];
   for (const n of [...src.matchAll(/local function (\w+)\(slot\)/g)].map(x => x[1])) {
     const i = src.indexOf(`local function ${n}(slot)`);
@@ -2620,6 +2636,7 @@ function parseNamedProtos(text, depth) {
 // Static decoding of a masked Stack-VM core. All parsing is data-only: no Lua
 // from the input is executed. Unsupported handler bodies fail closed.
 function liftMaskedCore(core) {
+  let mapCoverage;
   try {
     const extracted = extractHandlers(core, bodyFrom);
     if (!extracted.ok) return { ok: false, stage: 'inner-vm-opcode-map', reason: extracted.reason };
@@ -2662,6 +2679,10 @@ function liftMaskedCore(core) {
     const A = { push: pushes[0][1], top: pushes[0][2], stack: pushes[0][4], code: codeParam, ip, env: envParam };
     const mapped = mapBodies(extracted.bodies, core, A);
     if (mapped.err) return { ok: false, stage: 'inner-vm-opcode-map', reason: mapped.err };
+    // Unmapped handler entries are only fatal if the bytecode actually
+    // references them, so record the coverage for the diagnostic instead of
+    // failing here.
+    mapCoverage = `${Object.keys(extracted.bodies).length - mapped.unmapped.length}/${Object.keys(extracted.bodies).length} handlers mapped`;
     // Maximum V2 uses the masked dispatch table via __IOl2u registration.
     mapped.isMaxV2 = true;
     const arithmetic = mapArithmetic(core, extracted.bodies, mapped, arithmeticTools());
@@ -2714,7 +2735,13 @@ function liftMaskedCore(core) {
     if (!validation.ok) return { ok: false, stage: 'luau-validation', reason: validation.reason };
     return { ok: true, output: result.out, strings: result.strings };
   } catch (e) {
-    return { ok: false, stage: e.stage || 'inner-vm-lift', reason: e.message, ...(e.prototype !== undefined ? { prototype: e.prototype } : {}), ...(e.pc !== undefined ? { pc: e.pc } : {}), ...(e.opcode !== undefined ? { opcode: e.opcode } : {}) };
+    // Name the coverage so an opcode-map failure is actionable: a bare
+    // "unmapped shuffled opcode N" cannot distinguish an unsupported variant
+    // from a handler the skeleton matcher simply missed.
+    const reason = e.stage === 'inner-vm-opcode-map' && typeof mapCoverage !== 'undefined'
+      ? `${e.message} (${mapCoverage})`
+      : e.message;
+    return { ok: false, stage: e.stage || 'inner-vm-lift', reason, ...(e.prototype !== undefined ? { prototype: e.prototype } : {}), ...(e.pc !== undefined ? { pc: e.pc } : {}), ...(e.opcode !== undefined ? { opcode: e.opcode } : {}) };
   }
 }
 
@@ -4212,7 +4239,26 @@ function mapBodies(handlers, content, overrides = {}) {
     if (hit === undefined) unmapped.push(sk);
     else shufMap[sk] = hit;
   }
+  mirrorAliasEntries(shufMap, content);
   return { shufMap, unmapped, A };
+}
+
+// Some Maximum-V2 builds mirror the masked handler table onto `key+128` from
+// inside the VM itself:
+//   for _ak=0,127 do local _xk=bxor(_ak,mask)
+//     if htab[_xk] then htab[_xk+128]=htab[_xk] end end
+// Bytecode may then carry either spelling of an opcode we already resolved, and
+// without the mirror entry the lift dies with "unmapped shuffled opcode N" even
+// though every handler was mapped. Widen only when that loop is really present
+// so we never invent aliases for values that are just stray operands.
+const MIRROR_LOOP_RE = /for\s+\w+\s*=\s*0\s*,\s*127\s+do[\s\S]{0,300}?\+\s*128\s*\]\s*=/;
+function mirrorAliasEntries(shufMap, content) {
+  if (!MIRROR_LOOP_RE.test(content)) return shufMap;
+  for (const sk of Object.keys(shufMap)) {
+    if (Number(sk) >= 128) continue;
+    shufMap[String(Number(sk) + 128)] = shufMap[sk];
+  }
+  return shufMap;
 }
 
 function mapInlineChain(content) {
@@ -4559,4 +4605,4 @@ function deobfuscateClyde(content) {
   return r;
 }
 
-module.exports = { parseMaxProtos, findVleSeeds, liftMaskedCore, detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
+module.exports = { parseMaxProtos, findVleSeeds, liftMaskedCore, detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapBodies, mirrorAliasEntries, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };

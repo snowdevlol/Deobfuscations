@@ -417,9 +417,12 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   let stat;
   try { stat = await fs.promises.stat(outputPath); } catch {
     const detail = String(result.stderr || result.stdout || '').trim().slice(0, 800);
-    throw new Error(detail || 'المحرك لم ينشئ ملف ناتج.');
+    // Engine output is a diagnostic, not a user-facing message: attach it to a
+    // coded error so userError() can localize it instead of leaking Arabic to
+    // en/rs users or falling through to the generic internal error.
+    throw Object.assign(new Error(detail || 'engine produced no output file'), { code: 'NO_OUTPUT' });
   }
-  if (!stat.isFile() || stat.size === 0) throw new Error('المحرك لم ينشئ ملف ناتج صالحًا.');
+  if (!stat.isFile() || stat.size === 0) throw Object.assign(new Error('engine produced an empty output file'), { code: 'NO_OUTPUT' });
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
   if (selectedToolKey === 'clyde') {
     try {
