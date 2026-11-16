@@ -43,6 +43,7 @@ const TOOL_COMMANDS = new Set([
 // Auto-detection order for .deobf: try most common / safest engines first.
 // Each entry is [toolKey, detectionRegex] applied to the input source.
 const DEOBF_DETECTION = [
+  ['wearedevs', /^\s*--\[\[[\s\S]{0,180}?wearedevs\.net\/obfuscator[\s\S]{0,60}?\]\]/i],
   ['promotheos', /^\s*return\s*\(\s*function\s*\(\s*\.\.\.\s*\)[\s\S]{0,4096}?local\s+(\w+)\s*=\s*\{[\s\S]{0,2048}?local\s+function\s+\w+\s*\(\s*\w+\s*\)\s*return\s+\1\[\s*\w+\s*\+\s*1\s*\][\s\S]{0,2048}?table\.concat[\s\S]{0,2048}?string\.char/i],
   ['clyde',   /(clyde|stack.vm|_G\["|getfenv\(\)_|loadstring\()/i],
   ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
@@ -95,6 +96,7 @@ function userError(error, lang) {
   if (code === 'SYNTAX_INVALID') return String(error.message || t('err_deobfuscation_failed', resolvedLang)).slice(0, 600);
   if (code === 'INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
   if (code === 'FORMAT_FAILED') return t('err_deobfuscation_failed', resolvedLang);
+  if (code === 'LUAOBFUSCATOR_QUALITY_REJECTED') return t('err_luaobfuscator_unsafe', resolvedLang);
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
@@ -117,6 +119,17 @@ function userError(error, lang) {
 function detectEngine(buffer) {
   try {
     const source = buffer.toString('utf8');
+    // LuaObfuscator Chaotic Good samples can intentionally omit their brand
+    // marker. Use that engine's own structural classifier before generic
+    // signatures such as loadstring(), which otherwise misroute them to Clyde.
+    try {
+      const engineDir = process.env.LUAOBFUSCATOR_DIR || path.resolve(__dirname, '../../LuaObfuscator');
+      const { det } = require(path.join(engineDir, 'Utils', 'io.js'));
+      const result = det(source);
+      if (result?.matched && /^luaobfuscator-chaotic-(good|evil)$/.test(result.family || '')) return 'luaobfuscator';
+    } catch {
+      // Keep generic signature detection available if the optional engine is absent.
+    }
     for (const [toolKey, pattern] of DEOBF_DETECTION) {
       if (pattern.test(source)) return toolKey;
     }

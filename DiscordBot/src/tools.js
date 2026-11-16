@@ -179,6 +179,13 @@ function childEnvironment(tmpDir, invocation) {
     LANG: 'C.UTF-8',
     PYTHONDONTWRITEBYTECODE: '1',
   };
+  // In a source checkout dependencies live in DiscordBot/node_modules while
+  // sibling engines are executed from their own directories. Docker's normal
+  // /app/node_modules lookup remains untouched because this path is absent.
+  const localBotNodeModules = path.join(REPO_ROOT, 'DiscordBot', 'node_modules');
+  if (fs.existsSync(localBotNodeModules)) {
+    environment.NODE_PATH = [localBotNodeModules, process.env.NODE_PATH].filter(Boolean).join(path.delimiter);
+  }
   if (process.env.DOTNET_ROOT) environment.DOTNET_ROOT = process.env.DOTNET_ROOT;
   if (invocation.engineDir) environment.WEAREDEVS_ENGINE_DIR = invocation.engineDir;
   if (invocation.promotheosPackageRoot) environment.PROMOTHEOS_PACKAGE_ROOT = invocation.promotheosPackageRoot;
@@ -358,25 +365,40 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
 
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
+  let selectedToolKey = toolKey;
+  if (toolKey === 'promotheos') {
+    const header = (await fs.promises.readFile(inputPath, 'utf8')).slice(0, 512);
+    // This exact watermark identifies WeAreDevs' Prometheus fork; Promotheos
+    // can mis-lift it, so use the decoder that recognizes this format directly.
+    if (/^\uFEFF?\s*--\[\[[\s\S]{0,180}?wearedevs\.net\/obfuscator[\s\S]{0,60}?\]\]/i.test(header)) {
+      selectedToolKey = 'wearedevs';
+    }
+  }
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
   if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
 
-  const baseInvocation = buildInvocation(toolKey, inputPath, outputPath, locations);
-  const invocation = toolKey === 'promotheos'
+  const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
+  const invocation = selectedToolKey === 'promotheos'
     ? { ...baseInvocation, cwd: options.tmpDir || path.dirname(inputPath) }
     : baseInvocation;
   let result;
   try {
     result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, options));
   } catch (error) {
-    if (toolKey === 'moonsecv2' && error.code === 'ENGINE_EXIT') {
+    if (selectedToolKey === 'moonsecv2' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
     }
-    if (toolKey === 'clyde' && error.code === 'ENGINE_EXIT') {
+    if (selectedToolKey === 'clyde' && error.code === 'ENGINE_EXIT') {
       const detail = String(error.stderr || error.stdout || '').trim().replace(/[\r\n]+/g, ' | ').slice(0, 400);
       throw Object.assign(new Error(detail || 'Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
+    }
+    if (selectedToolKey === 'luaobfuscator' && error.code === 'ENGINE_EXIT'
+        && /QUALITY_GATE_REJECTED/.test(String(error.stderr || ''))) {
+      throw Object.assign(new Error('LuaObfuscator could not safely reconstruct this VM; no output file was returned.'), {
+        code: 'LUAOBFUSCATOR_QUALITY_REJECTED', cause: error,
+      });
     }
     throw error;
   }
@@ -387,7 +409,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw new Error('المحرك لم ينشئ ملف ناتج صالحًا.');
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-  if (toolKey === 'clyde') {
+  if (selectedToolKey === 'clyde') {
     try {
       const source = await fs.promises.readFile(outputPath, 'utf8');
       const validation = await validateLuau(source, options);
@@ -398,11 +420,11 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       throw Object.assign(new Error(`Clyde Luau validation failed: ${error.message}`), { code: 'CLYDE_FAILED', cause: error });
     }
   }
-  if (toolKey === 'rbxlol') {
+  if (selectedToolKey === 'rbxlol') {
     const processed = await applyRbxlolPostprocess(outputPath, options);
     return { ...result, ...processed };
   }
-  if (toolKey === 'promotheos') {
+  if (selectedToolKey === 'promotheos') {
     const source = await fs.promises.readFile(outputPath, 'utf8');
     const finalized = await finalizeLuauSource(source, options, 'promotheos');
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
@@ -410,8 +432,8 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   // Keep MoonSec isolated. Other source-producing engines may use the guarded
   // Gemini/local pass; rbx.lol is deliberately local-only above.
-  if (GEMINI_RENAME_ENGINES.has(toolKey)) {
-    const renamed = await applyGeminiRename(outputPath, outputPath, options, toolKey);
+  if (GEMINI_RENAME_ENGINES.has(selectedToolKey)) {
+    const renamed = await applyGeminiRename(outputPath, outputPath, options, selectedToolKey);
     return { ...result, ...renamed };
   }
   return { ...result, size: stat.size };

@@ -17,11 +17,14 @@ node index.js script.lua --out clean.lua
 ```
 
 Result goes to `output/<file>/reconstructed.lua` if you don’t pass `--out`.
-The default output passes through a conservative quality gate. If the VM map
+The default CLI passes through a conservative quality gate. If the VM map
 contains unknown opcodes, reconstruction removes too much control flow, or the
-generated Lua is not parseable, the tool keeps the validated rewritten source
-instead of silently returning an incomplete `do end` reconstruction. Use
-`--unsafe-reconstructed` only to inspect the old best-effort output.
+generated Lua is not parseable, it exits without writing an output file; the
+source fallback is still the obfuscated VM and is not presented as a successful
+deobfuscation. Use `--json` to inspect the quality assessment,
+`--allow-source-fallback` to explicitly export the still-obfuscated source, or
+`--unsafe-reconstructed` to inspect the best-effort reconstruction. Neither
+explicit option establishes runtime equivalence.
 
 ## Notes
 

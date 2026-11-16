@@ -131,6 +131,32 @@ test('runs Promotheos in an isolated request directory and validates its Lua out
   assert.equal(result.validator, 'stylua-parser');
 });
 
+test('.promo routes the WeAreDevs Prometheus watermark to its compatible decoder', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-promo-wrd-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'wearedevs-prometheus.lua'), inputPath);
+  const engineDir = path.join(tempRoot, 'Wearedevs', 'engine');
+  let invocation;
+
+  await runTool('promotheos', inputPath, outputPath, {
+    tmpDir: tempRoot,
+    maxOutputBytes: 1024 * 1024,
+    paths: { repoRoot: tempRoot, toolsRoot: tempRoot, wearedevsEngineDir: engineDir },
+    runProcess: async (command, args, options) => {
+      invocation = { command, args, options };
+      fs.writeFileSync(args[2], 'local players = game:GetService("Players")\nreturn players\n');
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  });
+
+  assert.equal(invocation.command, process.execPath);
+  assert.match(invocation.args[0], /adapters[\\/]wearedevs\.cjs$/);
+  assert.equal(invocation.options.env.WEAREDEVS_ENGINE_DIR, engineDir);
+  assert.match(fs.readFileSync(outputPath, 'utf8'), /game:GetService\("Players"\)/);
+});
+
 test('WeAreDevs adapter preserves UTF-8 source text', (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-wrd-utf8-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
@@ -277,6 +303,51 @@ test('keeps the LuaObfuscator post-pass local when Gemini is disabled', async (t
   assert.equal(result.provider, 'local');
   assert.equal(result.used, false);
   assert.doesNotThrow(() => require('luaparse').parse(fs.readFileSync(outputPath, 'utf8'), { luaVersion: '5.1' }));
+});
+
+test('deobfuscates the Chaotic Good regression sample through .lob without remote services', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-good-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'luaobfuscator-chaotic-good.lua'), inputPath);
+
+  const result = await runTool('luaobfuscator', inputPath, outputPath, {
+    tmpDir: tempRoot,
+    timeoutMs: 30000,
+    maxOutputBytes: 4 * 1024 * 1024,
+    paths: {
+      repoRoot: path.resolve(__dirname, '../..'),
+      toolsRoot: path.resolve(__dirname, '../..'),
+      luaObfuscatorDir: path.resolve(__dirname, '../../LuaObfuscator'),
+    },
+  });
+
+  const output = fs.readFileSync(outputPath, 'utf8');
+  assert.ok(result.size > 0);
+  assert.equal(result.provider, 'local');
+  assert.equal(await validateLuau(output).then((value) => value.valid), true);
+  assert.ok(output.length < fs.statSync(inputPath).size);
+});
+
+test('does not attach the Chaotic Evil source fallback as a successful .lob result', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-evil-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'luaobfuscator-chaotic-evil.lua'), inputPath);
+
+  await assert.rejects(runTool('luaobfuscator', inputPath, outputPath, {
+    tmpDir: tempRoot,
+    timeoutMs: 30000,
+    maxOutputBytes: 4 * 1024 * 1024,
+    paths: {
+      repoRoot: path.resolve(__dirname, '../..'),
+      toolsRoot: path.resolve(__dirname, '../..'),
+      luaObfuscatorDir: path.resolve(__dirname, '../../LuaObfuscator'),
+    },
+  }), (error) => error.code === 'LUAOBFUSCATOR_QUALITY_REJECTED');
+  assert.equal(fs.existsSync(outputPath), false);
 });
 
 test('runs Luau engine output through safe local renaming, StyLua, and Luau validation', async (t) => {

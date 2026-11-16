@@ -4,7 +4,7 @@ const path = require('path');
 const { deobf } = require('./deobf');
 
 function usage() {
-  process.stderr.write('node index.js <file.lua> [--out out.lua] [--disasm] [--json] [--stdout] [--unsafe-reconstructed]\n');
+  process.stderr.write('node index.js <file.lua> [--out out.lua] [--disasm] [--json] [--stdout] [--unsafe-reconstructed] [--allow-source-fallback]\n');
 }
 
 function lineCount(text) {
@@ -29,11 +29,23 @@ function main(argv) {
   const wantJson = args.includes('--json');
   const wantStdout = args.includes('--stdout');
   const allowUnsafeReconstructed = args.includes('--unsafe-reconstructed');
+  const allowSourceFallback = args.includes('--allow-source-fallback');
 
   const absIn = path.resolve(file);
   const source = fs.readFileSync(absIn, 'utf8');
   const result = deobf(source, { log: !wantJson, allowUnsafeReconstructed });
   const isGood = result.detection.family === 'luaobfuscator-chaotic-good';
+
+  // The fallback is still the original VM wrapper, not readable reconstructed
+  // Lua. Keep it available for explicit diagnostics, but never present it as a
+  // successful default deobfuscation.
+  if (!wantJson && !wantDisasm && !allowSourceFallback
+      && result.quality?.mode && result.quality.mode !== 'reconstructed') {
+    const reasons = (result.quality.reasons || []).join(',') || result.quality.mode;
+    process.stderr.write(`QUALITY_GATE_REJECTED: unable to reconstruct VM safely (${reasons}).\n`);
+    process.exitCode = 2;
+    return;
+  }
 
   if (wantJson) {
     const json = {

@@ -2,6 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { outputExtensionFor, userError, detectEngine } = require('../src/index');
 const { parseCommand } = require('../src/commands');
 
@@ -21,4 +23,17 @@ test('explains that unsupported MoonSec V2 formats are not fully supported', () 
 test('.deobf detects the Promotheos string-table VM and routes it to that engine', () => {
   const sample = Buffer.from('return(function(...)local A={"UoqRHfUKpyquSk69","1GrezRh="}local function X(X)return A[X+1]end local L=table.concat local O=string.char');
   assert.equal(detectEngine(sample), 'promotheos');
+});
+
+test('.deobf uses the LuaObfuscator classifier for unwatermarked Chaotic samples', () => {
+  const fixtureDir = path.join(__dirname, 'fixtures');
+  for (const name of ['luaobfuscator-chaotic-good.lua', 'luaobfuscator-chaotic-evil.lua']) {
+    const sample = fs.readFileSync(path.join(fixtureDir, name));
+    assert.equal(detectEngine(sample), 'luaobfuscator', name);
+  }
+});
+
+test('.deobf recognizes the pinned WeAreDevs Prometheus watermark ahead of generic patterns', () => {
+  const sample = fs.readFileSync(path.join(__dirname, 'fixtures', 'wearedevs-prometheus.lua'));
+  assert.equal(detectEngine(sample), 'wearedevs');
 });

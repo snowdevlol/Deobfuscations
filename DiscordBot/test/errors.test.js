@@ -19,6 +19,12 @@ test('uses safe messages for timeouts and output size limits', () => {
   assert.match(userError(Object.assign(new Error('raw parser details'), { code: 'MOONSEC_DECOMPILE_FAILED' })), /مصدر Lua مقروء/);
 });
 
+test('explains when LuaObfuscator detects a VM but cannot reconstruct it safely', () => {
+  const error = Object.assign(new Error('private engine diagnostic'), { code: 'LUAOBFUSCATOR_QUALITY_REJECTED' });
+  assert.match(userError(error, 'ar'), /استعادة تدفق التنفيذ بأمان/);
+  assert.match(userError(error, 'en'), /could not safely reconstruct its control flow/);
+});
+
 test('Clyde errors distinguish unrecognized input from a failed lift', () => {
   const unrecognized = userError(Object.assign(new Error('this does not look like Clyde output, so there is nothing here I know how to undo.'), { code: 'CLYDE_FAILED' }));
   assert.match(unrecognized, /لم يتعرف/);
