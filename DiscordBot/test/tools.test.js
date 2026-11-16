@@ -28,7 +28,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     rbxLolDir: '/repo/rbx.lol',
     renamerScript: '/repo/Renamer/Renamer.py',
     moonsecV2Adapter: '/repo/MoonSec/V2/discord_adapter.py',
-    clydeCli: '/repo/Clyde/cli.js',
+    clydeCli: '/repo/Clyde/cli.js', luaObfuscatorDir: '/tools/LuaObfuscator-Deobfuscator',
   };
   const cases = [
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
@@ -36,6 +36,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ['moonsecv2', 'python3', ['/repo/MoonSec/V2/discord_adapter.py', input, output]],
     ['clyde', process.execPath, ['/repo/Clyde/cli.js', input, '-o', output]],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
+    ['luaobfuscator', process.execPath, ['/tools/LuaObfuscator-Deobfuscator/bot-adapter.js', input, output]],
   ];
   for (const [key, command, expectedArgs] of cases) {
     const invocation = buildInvocation(key, input, output, locations);
@@ -45,6 +46,52 @@ test('builds an invocation for each engine without shell mode', (t) => {
     assert.ok(invocation.args.includes(input));
     assert.ok(invocation.args.includes(output));
   }
+});
+
+test('validates and formats LuaObfuscator output locally without executing the recovered Lua', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-luaobf-test-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  const luaObfuscatorDir = path.join(tempRoot, 'LuaObfuscator-Deobfuscator');
+  fs.mkdirSync(luaObfuscatorDir);
+  fs.writeFileSync(inputPath, '-- protected input');
+
+  const result = await runTool('luaobfuscator', inputPath, outputPath, {
+    paths: { luaObfuscatorDir },
+    tmpDir: tempRoot,
+    maxOutputBytes: 1024,
+    runProcess: async (command, args) => {
+      assert.equal(command, process.execPath);
+      assert.deepEqual(args, [path.join(luaObfuscatorDir, 'bot-adapter.js'), inputPath, outputPath]);
+      fs.writeFileSync(outputPath, 'local answer=42\nreturn answer\n');
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  });
+  const output = fs.readFileSync(outputPath, 'utf8');
+  assert.match(output, /local answer = 42/);
+  assert.match(output, /return answer/);
+  assert.equal(result.provider, 'local');
+  assert.equal(result.used, false);
+  assert.equal(result.validator, process.env.LUAU_COMPILE_EXECUTABLE ? 'luau-compile' : 'stylua-parser');
+});
+
+test('rejects an empty-looking LuaObfuscator reconstruction and removes the output file', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-luaobf-empty-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.writeFileSync(inputPath, '-- protected input');
+
+  await assert.rejects(runTool('luaobfuscator', inputPath, outputPath, {
+    paths: { luaObfuscatorDir: tempRoot },
+    tmpDir: tempRoot,
+    runProcess: async () => {
+      fs.writeFileSync(outputPath, '-- Deobfuscated by LeakD\n');
+      return { stdout: '', stderr: '', code: 0 };
+    },
+  }), (error) => error.code === 'LUAOBF_QUALITY_REJECTED');
+  assert.equal(fs.existsSync(outputPath), false);
 });
 
 test('runs MoonSec V2 through its separate adapter without routing to V3', async (t) => {

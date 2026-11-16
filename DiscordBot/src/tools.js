@@ -27,6 +27,7 @@ function paths() {
     renamerScript: path.join(TOOLS_ROOT, 'Renamer', 'Renamer.py'),
     moonsecV2Adapter: path.join(TOOLS_ROOT, 'MoonSec', 'V2', 'discord_adapter.py'),
     clydeCli: process.env.CLYDE_CLI || path.join(TOOLS_ROOT, 'Clyde', 'cli.js'),
+    luaObfuscatorDir: path.join(TOOLS_ROOT, 'LuaObfuscator-Deobfuscator'),
   };
 }
 
@@ -143,6 +144,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         args: [path.join(locations.rbxLolDir, 'deobfuscate.py'), inputPath, '-o', outputPath, '--no-rename'],
         cwd: locations.rbxLolDir,
       };
+    case 'luaobfuscator':
+      return {
+        command: process.execPath,
+        args: [path.join(locations.luaObfuscatorDir, 'bot-adapter.js'), inputPath, outputPath],
+        cwd: locations.luaObfuscatorDir,
+      };
     default:
       throw new Error('Unknown deobfuscation engine.');
   }
@@ -247,6 +254,32 @@ function assertRbxlolSourceQuality(source) {
     throw Object.assign(new Error('rbx.lol returned no executable Lua statements; the empty-looking output was rejected.'), {
       code: 'RBXLOL_QUALITY_REJECTED',
     });
+  }
+}
+
+function assertLuaObfuscatorSourceQuality(source) {
+  // LeakD can return only its attribution header when a VM lift is incomplete.
+  // Reject that misleading output when it parses as an empty Lua 5.1 program.
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1' }); }
+  catch { return; }
+  if (ast.body.length === 0) {
+    throw Object.assign(new Error('LuaObfuscator returned no Lua statements; the selected family may be unsupported.'), {
+      code: 'LUAOBF_QUALITY_REJECTED',
+    });
+  }
+}
+
+async function applyLuaObfuscatorPostprocess(outputPath, options = {}) {
+  try {
+    const source = await fs.promises.readFile(outputPath, 'utf8');
+    const finalized = await finalizeLuauSource(source, options, 'luaobfuscator');
+    assertLuaObfuscatorSourceQuality(finalized.source);
+    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+    return { ...finalized, provider: 'local', used: false };
+  } catch (error) {
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    throw error;
   }
 }
 
@@ -407,6 +440,9 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       const detail = String(error.stderr || error.stdout || '').trim().replace(/[\r\n]+/g, ' | ').slice(0, 400);
       throw Object.assign(new Error(detail || 'Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
     }
+    if (selectedToolKey === 'luaobfuscator' && error.code === 'ENGINE_EXIT') {
+      throw Object.assign(new Error('LuaObfuscator did not recognize a supported format.'), { code: 'LUAOBF_FAILED', cause: error });
+    }
     throw error;
   }
   let stat;
@@ -432,6 +468,10 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (selectedToolKey === 'rbxlol') {
     const processed = await applyRbxlolPostprocess(outputPath, options);
+    return { ...result, ...processed };
+  }
+  if (selectedToolKey === 'luaobfuscator') {
+    const processed = await applyLuaObfuscatorPostprocess(outputPath, options);
     return { ...result, ...processed };
   }
   // Keep MoonSec isolated. Other source-producing engines may use the guarded
