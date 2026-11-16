@@ -1,0 +1,75 @@
+'use strict';
+
+/**
+ * Regression guard for the Railway crash:
+ *
+ *   Error: Cannot find module '../../Env/luau-chain.js'
+ *
+ * A relative require in dumper.js pointed outside DiscordBot/. In the Docker
+ * image the bot code lives at /app/src while the tools live at /app/tools/Env,
+ * so the require threw at startup and took the entire bot down — every command,
+ * not only `.dump` — in a restart loop.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const SRC_DIR = path.resolve(__dirname, '..', 'src');
+
+function readSources() {
+  return fs.readdirSync(SRC_DIR)
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => ({ name, body: fs.readFileSync(path.join(SRC_DIR, name), 'utf8') }));
+}
+
+/** Strips comments so prose about a bad require is not mistaken for one. */
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .map((line) => line.replace(/(^|\s)\/\/.*$/, ''))
+    .join('\n');
+}
+
+test('no source file requires anything above the DiscordBot package root', () => {
+  const offenders = [];
+  for (const { name, body } of readSources()) {
+    const code = stripComments(body);
+    for (const match of code.matchAll(/require\(\s*['"](\.\.\/[^'"]+)['"]\s*\)/g)) {
+      const specifier = match[1];
+      // resolve from src/ and confirm it stays inside DiscordBot/
+      const resolved = path.resolve(SRC_DIR, specifier);
+      const botRoot = path.resolve(SRC_DIR, '..');
+      if (!resolved.startsWith(botRoot + path.sep)) {
+        offenders.push(`${name}: ${specifier}`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `requires escape the package root:\n${offenders.join('\n')}`);
+});
+
+test('a compile-time require failure cannot crash the bot: chain loading is lazy', () => {
+  const dumper = fs.readFileSync(path.join(SRC_DIR, 'dumper.js'), 'utf8');
+  // The chain must be reached through the resolver, never a top-level require.
+  assert.ok(/function loadChainModule\(/.test(dumper), 'expected a lazy loadChainModule()');
+  assert.ok(!/^const .*require\((['"])[^'"]*luau-chain/m.test(dumper), 'luau-chain must not be required at the top level');
+});
+
+test('the bot boots with no Env directory anywhere', () => {
+  const { spawnSync } = require('node:child_process');
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'no-env-'));
+  try {
+    const result = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(SRC_DIR, 'dumper.js'))}); console.log('ok')`], {
+      env: { ...process.env, TOOLS_ROOT: empty, NODE_ENV: 'production' },
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    assert.equal(result.status, 0, `dumper.js failed to load:\n${result.stderr}`);
+    assert.match(result.stdout, /ok/);
+  } finally {
+    fs.rmSync(empty, { recursive: true, force: true });
+  }
+});

@@ -24,7 +24,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { assessReadability, unwrapLayers } = require('../../Env/luau-chain.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 // Kolenv ships as a standalone tool under Env/ (like Clyde/ and MoonSec/), not
@@ -59,6 +58,32 @@ function resolveFirstExisting(candidates) {
 }
 
 const DUMPER_SCRIPT = resolveFirstExisting(DUMPER_CANDIDATES);
+
+// The Luau chain lives beside Kolenv (Env/), which the Docker image ships at
+// /app/tools/Env while the bot code runs from /app/src. Pointing a relative
+// require at the source-checkout layout therefore threw MODULE_NOT_FOUND at
+// startup and took the whole bot down — not just `.dump`. Resolve it by
+// candidate instead, and require it lazily so a missing file only disables the
+// extra unwrapping.
+const CHAIN_CANDIDATES = (process.env.DUMPER_CHAIN ? [process.env.DUMPER_CHAIN] : []).concat([
+  path.join(REPO_ROOT, 'Env', 'luau-chain.js'),
+  path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'luau-chain.js'),
+]);
+
+let chainModule;
+let chainLoadError = null;
+function loadChainModule() {
+  if (chainModule) return chainModule;
+  if (chainLoadError) return null;
+  const target = resolveFirstExisting(CHAIN_CANDIDATES);
+  try {
+    chainModule = require(target);
+    return chainModule;
+  } catch (error) {
+    chainLoadError = error;
+    return null;
+  }
+}
 // Compatibility shim: fills the gaps between a stock Lua VM and the Luau/Roblox
 // surface obfuscated scripts assume (loadstring, typeof, bit32, task, ...).
 // Loaded before Kolenv so its globals are visible through Kolenv's sandbox.
@@ -218,31 +243,39 @@ async function dumpEnvironment(source, options = {}) {
       // loader that decodes the next layer. Those layers are Luau (digit
       // separators, 0b literals) and need a real Luau VM, so keep unwrapping
       // there while it remains purely data-driven.
-      try {
-        const chain = await unwrapLayers(payload, { maxLayers: options.maxLayers || 12 });
-        const first = assessReadability(payload);
-        const best = assessReadability(chain.source);
+      //
+      // Everything here is optional. If the chain module or the Luau runtime is
+      // missing (a stripped image, an npm install without optional deps), `.dump`
+      // must still return the payload it already recovered.
+      const chainMod = loadChainModule();
+      if (chainMod) {
+        try {
+          const chain = await chainMod.unwrapLayers(payload, { maxLayers: options.maxLayers || 12 });
+          const first = chainMod.assessReadability(payload);
+          const best = chainMod.assessReadability(chain.source);
 
-        // Only replace the payload when unwrapping actually produced readable
-        // source. If every layer is still an encoded decoder, the honest answer
-        // is the layer we already have plus a clear explanation — not a bigger
-        // blob pretending to be a result.
-        if (chain.layers.length && best.readable && !first.readable) {
-          output = chain.source;
-          recoveredFrom = 'runtime-chain';
-          layers = { count: chain.layers.length, sizes: chain.layers.map((l) => l.bytes), stopped: chain.stopped, readable: true };
-        } else {
-          layers = {
-            count: chain.layers.length,
-            sizes: chain.layers.map((l) => l.bytes),
-            stopped: chain.stopped,
-            readable: false,
-            blocked: best.hints,
-          };
-          recoveredFrom = 'runtime-load';
+          // Only replace the payload when unwrapping actually produced readable
+          // source. If every layer is still an encoded decoder, the honest answer
+          // is the layer we already have plus a clear explanation — not a bigger
+          // blob pretending to be a result.
+          if (chain.layers.length && best.readable && !first.readable) {
+            output = chain.source;
+            recoveredFrom = 'runtime-chain';
+            layers = { count: chain.layers.length, sizes: chain.layers.map((l) => l.bytes), stopped: chain.stopped, readable: true };
+          } else {
+            layers = {
+              count: chain.layers.length,
+              sizes: chain.layers.map((l) => l.bytes),
+              stopped: chain.stopped,
+              readable: false,
+              blocked: best.hints,
+            };
+          }
+        } catch (error) {
+          if (options.debug) options.debug(`luau chain failed: ${error.message}`);
         }
-      } catch (error) {
-        if (options.debug) options.debug(`luau chain failed: ${error.message}`);
+      } else if (options.debug) {
+        options.debug(`luau chain unavailable: ${chainLoadError && chainLoadError.message}`);
       }
     }
   }
