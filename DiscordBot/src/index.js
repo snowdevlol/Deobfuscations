@@ -37,7 +37,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob',
+  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.prom',
   '.dump', '.rbx', '.deobf',
 ]);
 
@@ -48,6 +48,10 @@ const DEOBF_DETECTION = [
   ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
   ['moonsecv2', /(moonsec\s*v?2|v2\.moonsec|moonsecv2)/i],
 ];
+
+function isToolCommand(command) {
+  return TOOL_COMMANDS.has(command);
+}
 
 function allowed(message) {
   if (config.allowedUserIds.size && !config.allowedUserIds.has(message.author.id)) return false;
@@ -350,7 +354,7 @@ async function handleMessage(message) {
   }
 
   // ---- Deobfuscation commands ----
-  if (!TOOL_COMMANDS.has(parsed.command)) return;
+  if (!isToolCommand(parsed.command)) return;
 
   let choice;
   let repliedMessage = null;
@@ -509,4 +513,5 @@ module.exports = {
   userError,
   detectEngine,
   IS_COMPONENTS_V2,
+  isToolCommand,
 };

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { outputExtensionFor, userError, detectEngine } = require('../src/index');
+const { outputExtensionFor, userError, detectEngine, isToolCommand } = require('../src/index');
 const { parseCommand } = require('../src/commands');
 
 test('preserves Luau filenames for each deobfuscation engine', () => {
@@ -11,6 +11,12 @@ test('preserves Luau filenames for each deobfuscation engine', () => {
     assert.equal(outputExtensionFor(tool, 'script.luau'), '.luau', command);
     assert.equal(outputExtensionFor(tool, 'script.lua'), '.lua', command);
   }
+});
+
+test('routes .prom through the Discord message handler allowlist', () => {
+  assert.equal(isToolCommand('.prom'), true);
+  assert.equal(isToolCommand('.deobf'), true);
+  assert.equal(isToolCommand('.unknown'), false);
 });
 
 test('.dump always emits .luau because it generates Luau, not a copy of the input', () => {
