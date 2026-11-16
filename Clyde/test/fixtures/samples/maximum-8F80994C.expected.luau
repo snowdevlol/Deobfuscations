@@ -36,6 +36,24 @@ local function __clyde_vm_op74(a, b)
   return a .. b
 end
 local playersService, runService, tweenService, userInputService, replicatedStorageService, httpService, lightingService, workspaceService, collectionService, starterGuiService, v10, v11
+playersService = game:GetService("Players")
+runService = game:GetService("RunService")
+tweenService = game:GetService("TweenService")
+userInputService = game:GetService("UserInputService")
+replicatedStorageService = game:GetService("ReplicatedStorage")
+httpService = game:GetService("HttpService")
+lightingService = game:GetService("Lighting")
+workspaceService = game:GetService("Workspace")
+collectionService = game:GetService("CollectionService")
+starterGuiService = game:GetService("StarterGui")
+v10 = playersService.LocalPlayer
+v11 = v10:WaitForChild("PlayerGui")
+local settings = { Enabled = true, Debug = false, UpdateRate = 0.15, MaxDistance = 1000 }
+local t13 = { Primary = Color3.fromRGB(255, 116, 17), Secondary = Color3.fromRGB(25, 25, 30), Background = Color3.fromRGB(12, 12, 16), Text = Color3.fromRGB(245, 245, 245), Success = Color3.fromRGB(65, 200, 120), Error = Color3.fromRGB(230, 75, 75) }
+settings.Colors = t13
+local system = { Initialized = false, Connections = {}, Objects = {}, Cache = {} }
+local statistics = { Updates = 0, Events = 0, PlayersDetected = 0, StartTime = os.clock() }
+system.Statistics = statistics
 local function v18(...)
   if (settings or nil).Debug then
     print("[System]", ...)
@@ -168,30 +186,6 @@ local function v131(p122, ...)
 end
 local function v178(...)
   local v132, v134, v137, v140, v143, v146, v147, v148, v149, v150, v157, v158
-  local function v176(...)
-    local v159, v162, v165, v168, v175
-    if not (v134 or nil).Parent then
-      return
-    end
-    v159 = #v0:GetPlayers()
-    local t160 = (settings or nil).Enabled and "Running" or "Disabled"
-    local t161 = __clyde_vm_op74("Status: ", t160)
-    ;(v147 or nil).Text = t161
-    local t163 = tostring(v159)
-    local t164 = __clyde_vm_op74("Players: ", t163)
-    ;(v148 or nil).Text = t164
-    local t166 = tostring((system or nil).Statistics.Updates)
-    local t167 = __clyde_vm_op74("Updates: ", t166)
-    ;(v149 or nil).Text = t167
-    local t169 = v131
-    local t170 = os.clock()
-    local t171 = (system or nil).Statistics.StartTime
-    local t172 = __clyde_vm_op69(t170, t171)
-    local t173 = t169(t172)
-    local t174 = __clyde_vm_op74("Uptime: ", t173)
-    ;(v150 or nil).Text = t174
-    return
-  end
   v132 = (v11 or nil):FindFirstChild("TestInterface")
   if v132 then
     v132:Destroy()
@@ -243,6 +237,30 @@ local function v178(...)
     ;(v134 or nil):Destroy()
     return
   end)
+  local function v176(...)
+    local v159, v162, v165, v168, v175
+    if not (v134 or nil).Parent then
+      return
+    end
+    v159 = #playersService:GetPlayers()
+    local t160 = (settings or nil).Enabled and "Running" or "Disabled"
+    local t161 = __clyde_vm_op74("Status: ", t160)
+    ;(v147 or nil).Text = t161
+    local t163 = tostring(v159)
+    local t164 = __clyde_vm_op74("Players: ", t163)
+    ;(v148 or nil).Text = t164
+    local t166 = tostring((system or nil).Statistics.Updates)
+    local t167 = __clyde_vm_op74("Updates: ", t166)
+    ;(v149 or nil).Text = t167
+    local t169 = v131
+    local t170 = os.clock()
+    local t171 = (system or nil).Statistics.StartTime
+    local t172 = __clyde_vm_op69(t170, t171)
+    local t173 = t169(t172)
+    local t174 = __clyde_vm_op74("Uptime: ", t173)
+    ;(v150 or nil).Text = t174
+    return
+  end
   local interface = { Gui = v134, Main = v137, Refresh = v176 }
   return interface
 end
@@ -331,7 +349,7 @@ local function v256(...)
   sessionReport.Updates = (system or nil).Statistics.Updates
   sessionReport.Workspace = v246
   local t252, t253 = pcall(function(...)
-    return v5:JSONEncode(v251 or nil)
+    return httpService:JSONEncode(v251 or nil)
   end)
   if t252 then
     v18("Session report generated:", v254)
@@ -380,24 +398,6 @@ local function v274(...)
   v18("System shutdown complete")
   return
 end
-playersService = game:GetService("Players")
-runService = game:GetService("RunService")
-tweenService = game:GetService("TweenService")
-userInputService = game:GetService("UserInputService")
-replicatedStorageService = game:GetService("ReplicatedStorage")
-httpService = game:GetService("HttpService")
-lightingService = game:GetService("Lighting")
-workspaceService = game:GetService("Workspace")
-collectionService = game:GetService("CollectionService")
-starterGuiService = game:GetService("StarterGui")
-v10 = playersService.LocalPlayer
-v11 = v10:WaitForChild("PlayerGui")
-local settings = { Enabled = true, Debug = false, UpdateRate = 0.15, MaxDistance = 1000 }
-local t13 = { Primary = Color3.fromRGB(255, 116, 17), Secondary = Color3.fromRGB(25, 25, 30), Background = Color3.fromRGB(12, 12, 16), Text = Color3.fromRGB(245, 245, 245), Success = Color3.fromRGB(65, 200, 120), Error = Color3.fromRGB(230, 75, 75) }
-settings.Colors = t13
-local system = { Initialized = false, Connections = {}, Objects = {}, Cache = {} }
-local statistics = { Updates = 0, Events = 0, PlayersDetected = 0, StartTime = os.clock() }
-system.Statistics = statistics
 v272()
 task.delay(30, function(...)
   local v275, v276
