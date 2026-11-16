@@ -58,8 +58,39 @@ function compactTemporaries(statements, captured = new Set()) {
     if (!node || typeof node !== 'object') return node;
     if (Array.isArray(node)) {
       let arr=node.map(walk), out=[];
+      const visibleLocals = new Set();
       for (let i=0;i<arr.length;i++) {
-        const s=arr[i], n=s?.k==='local' && s.names?.length===1 && s.values?.length===1 && s.names[0];
+        const s=arr[i];
+        // A multi-result call followed immediately by copies into existing
+        // locals is a simultaneous assignment. All RHS values are snapshots:
+        // no user code runs between the original local writes. Never rewrite
+        // globals, captured temporary cells, duplicate targets, other reads or
+        // non-adjacent writes. Restrict target declarations to this same block.
+        if (s?.k === 'local' && s.names?.length > 1 && s.values?.length === 1 &&
+            ['call', 'method'].includes(s.values[0].k) && s.names.every(n =>
+              /^t\d+$/.test(n) && !captured.has(n) && declarations.get(n) === 1 &&
+              writes.get(n) === 1 && reads.get(n) === 1)) {
+          const targets = new Map(), targetNames = new Set(), sourceNames = new Set(s.names);
+          let valid = true;
+          for (let j = 1; j <= s.names.length; j++) {
+            const copy = arr[i+j], target = copy?.targets?.[0], value = copy?.values?.[0];
+            if (copy?.k !== 'assign' || copy.targets.length !== 1 || target?.k !== 'name' ||
+                copy.values?.length !== 1 || value?.k !== 'name' || !sourceNames.has(value.n) ||
+                !/^v\d+$/.test(target.n) || !visibleLocals.has(target.n) ||
+                declarations.get(target.n) !== 1 || targets.has(value.n) ||
+                targetNames.has(target.n)) { valid = false; break; }
+            targets.set(value.n, target.n);
+            targetNames.add(target.n);
+          }
+          if (valid && targets.size === s.names.length) {
+            out.push({ k:'assign', targets:s.names.map(n => ({k:'name',n:targets.get(n)})), values:s.values });
+            i += s.names.length;
+            continue;
+          }
+        }
+        if (s?.k === 'local') for (const n of s.names) visibleLocals.add(n);
+        else if (s?.k === 'localfunc') visibleLocals.add(s.name);
+        const n=s?.k==='local' && s.names?.length===1 && s.values?.length===1 && s.names[0];
         if (!n || !/^t\d+$/.test(n) || captured.has(n) || declarations.get(n)!==1 || writes.get(n)!==1) { out.push(s); continue; }
         // An unused call result can be discarded without discarding the call.
         if (!reads.get(n) && ['call','method'].includes(s.values[0].k)) { out.push({k:'callstat',call:s.values[0]}); continue; }

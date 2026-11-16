@@ -85,10 +85,7 @@ local function v91(...)
   local v76, v77, v78, v79, v80
   local t71 = ipairs
   local t72 = v60.Connections
-  local t73, t74, t75 = t71(t72)
-  v76 = t75
-  v77 = t74
-  v78 = t73
+  v78, v77, v76 = t71(t72)
   if type(v78) == "table" then
     local t89, t90 = pcall(getmetatable, v78)
     if t89 and type(t90) == "table" and t90.__iter then
@@ -163,10 +160,7 @@ end
 local function v155(p119, p120, ...)
   local v121, v126, v127, v128, v129, v130, v134, v140, v141
   v121 = {}
-  local t123, t124, t125 = ipairs((v2 or nil):GetPlayers())
-  v126 = t125
-  v127 = t124
-  v128 = t123
+  v128, v127, v126 = ipairs((v2 or nil):GetPlayers())
   if type(v128) == "table" then
     local t153, t154 = pcall(getmetatable, v128)
     if t153 and type(t154) == "table" and t154.__iter then
@@ -212,10 +206,7 @@ local function v179(p156, p157, p158, ...)
   v162 = Instance.new(p156)
   local t163 = pairs
   local t164 = p157 or {}
-  local t165, t166, t167 = t163(t164)
-  v168 = t167
-  v169 = t166
-  v170 = t165
+  v170, v169, v168 = t163(t164)
   if type(v170) == "table" then
     local t177, t178 = pcall(getmetatable, v170)
     if t177 and type(t178) == "table" and t178.__iter then
@@ -508,10 +499,7 @@ local function v506(...)
   local v465, v470, v471, v472, v473, v474, v479, v480, v483, v486, v487, v490, v493, v494, v497, v499, v500, v503
   local workspaceStats = { Parts = 0, Models = 0, Folders = 0, Other = 0 }
   v465 = workspaceStats
-  local t467, t468, t469 = ipairs((v23 or nil):GetDescendants())
-  v470 = t469
-  v471 = t468
-  v472 = t467
+  v472, v471, v470 = ipairs((v23 or nil):GetDescendants())
   if type(v472) == "table" then
     local t504, t505 = pcall(getmetatable, v472)
     if t504 and type(t505) == "table" and t505.__iter then
@@ -601,11 +589,9 @@ local function v541(...)
   t517.Updates = t533
   t517.Workspace = t515
   v534 = t517
-  local t536, t537 = pcall(function(...)
+  v539, v538 = pcall(function(...)
     return (v17 or nil):JSONEncode(v534)
   end)
-  v538 = t537
-  v539 = t536
   if v539 then
     v64("Session report generated:", v538)
   end
