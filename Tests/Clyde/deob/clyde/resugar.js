@@ -264,31 +264,40 @@ function hoistCloses(list, ctx) {
 
 function expandIterPrep(s, ctx) {
   const [it, state, ctl] = s.names;
-  const ok = ctx.fresh('t'), mt = ctx.fresh('t');
+  // The VM snapshots getL(iS) once before type/getmetatable/__iter, any of
+  // which may call user code and mutate the original captured slot.
+  const original = ctx.fresh('t'), ok = ctx.fresh('t'), mt = ctx.fresh('t');
   const isTable = (e) => E.bin('==', E.call(E.name('type'), [e], false), E.str('table'));
   const mtOk = E.bin('and', E.name(ok), isTable(E.name(mt)));
-  return {
-    k: 'if',
-    clauses: [{
-      cond: isTable(E.name(it)),
-      body: [
-        { k: 'local', names: [ok, mt], values: [E.call(E.name('pcall'), [E.name('getmetatable'), E.name(it)], false)] },
-        {
-          k: 'if',
-          clauses: [
-            { cond: E.bin('and', mtOk, E.index(E.name(mt), E.str('__iter'))),
-              body: [{ k: 'assign', targets: [E.name(it)],
-                       values: [E.call(E.index(E.name(mt), E.str('__iter')), [E.name(it)], false)] }] },
-
-            { cond: E.bin('and', mtOk, E.index(E.name(mt), E.str('__call'))), body: [] },
-          ],
-          orelse: [{ k: 'assign', targets: [E.name(it), E.name(state), E.name(ctl)],
-                     values: [E.name('next'), E.name(it), E.nil()] }],
-        },
-      ],
-    }],
-    orelse: null,
-  };
+  return [
+    { k: 'local', names: [original], values: [E.name(it)] },
+    {
+      k: 'if',
+      clauses: [{
+        cond: isTable(E.name(original)),
+        body: [
+          { k: 'local', names: [ok, mt], values: [E.call(E.name('pcall'), [E.name('getmetatable'), E.name(original)], false)] },
+          {
+            k: 'if',
+            clauses: [
+              { cond: E.bin('and', mtOk, E.index(E.name(mt), E.str('__iter'))),
+                body: [{ k: 'assign', targets: [E.name(it)],
+                         values: [E.call(E.index(E.name(mt), E.str('__iter')), [E.name(original)], false)] }] },
+              { cond: E.bin('and', mtOk, E.index(E.name(mt), E.str('__call'))), body: [] },
+            ],
+            // Handler stores sequentially. Aliased VM slots are legal and
+            // must retain the final write even if multiple operands coincide.
+            orelse: [
+              { k: 'assign', targets: [E.name(it)], values: [E.name('next')] },
+              { k: 'assign', targets: [E.name(state)], values: [E.name(original)] },
+              { k: 'assign', targets: [E.name(ctl)], values: [E.nil()] },
+            ],
+          },
+        ],
+      }],
+      orelse: null,
+    },
+  ];
 }
 
 function scanOwn(list, kinds) {
