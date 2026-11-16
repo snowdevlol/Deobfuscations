@@ -363,7 +363,7 @@ function liftBody(code, env) {
   const declared = (decl.length ? [{ k: 'local', names: decl, values: [] }] : []).concat(paths.init, body);
   // Keep the fallback dispatcher intact: quality passes are intended for
   // structured source and must not infer missing control-flow operations.
-  return ctx.dispatchFallback ? declared : improve(declared);
+  return ctx.dispatchFallback ? declared : improve(declared, ctx.capturedNames);
 }
 
 function collectBound(list, acc) {
@@ -391,6 +391,7 @@ function liftProgram(inv) {
   const fresh = makeNamer();
   const arithmeticUsed = new Set();
   let closures = 0;
+  let closureLeaks = 0;
 
   const ctxBitsFor = (positions) => {
     if (!positions || !positions.length) return null;
@@ -443,6 +444,7 @@ function liftProgram(inv) {
     let body;
     try { body = liftBody(code, env); }
     catch (e) { if (e.prototype === undefined) e.prototype = pi; throw e; }
+    closureLeaks += env.leakedStack || 0;
     return E.func(params, true, body);
   }
 
@@ -458,7 +460,7 @@ function liftProgram(inv) {
     // Recovered stack leaks are reported, not hidden: the lift is complete but
     // some blocks pushed values nothing consumed, so the output models those
     // as locals and the original may have used them differently.
-    const recovered = { leakedStack: env.leakedStack || 0 };
+    const recovered = { leakedStack: (env.leakedStack || 0) + closureLeaks };
     return { out: preamble + render(body), bad: null, strings, recovered };
   } catch (e) {
     return { out: '', bad: String((e && e.message) || e), strings,

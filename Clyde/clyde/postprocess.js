@@ -4,7 +4,7 @@
 // renaming and unused local helper declarations; live Clyde helpers encode
 // metamethod behavior and cannot generally be replaced by native operators.
 const { decompile, Parser, lex, makePrinter, renameBindings, removeUnusedClydeHelpers,
-  semanticValidate, WATERMARK } = require('../ClydeDecomplier.js');
+  WATERMARK } = require('../ClydeDecomplier.js');
 const { validateLift } = require('./inner_vm/validate.js');
 
 const MAX_SOURCE_BYTES = 256 * 1024;
@@ -74,11 +74,7 @@ function restoreClydeOutput(source) {
       if (validateLift(r.output).ok) { formatted = r.output; removed = r.removed; }
     } catch (_) { /* Preserve the last safe output. */ }
     if (renamed || removed) mode = 'cleaned';
-    const issues = semanticValidate(source).issues.filter(i =>
-      i.code === 'undefined-generated-global' || (i.code === 'possibly-uninitialized' && /^(?:[vptl]\d+|__stack\d+)$/.test(i.name || '')));
-    if (/\b__stack\d+\b/.test(source)) issues.push({ code: 'recovered-stack',
-      message: 'Recovered stack placeholders may not preserve the original program' });
-    return { output: formatted, applied: true, mode, renamed, removed, warnings: issues.map(i => i.message) };
+    return { output: formatted, applied: true, mode, renamed, removed };
   } catch (error) {
     // The restorer supports a subset of Luau. An unsupported construct should
     // never destroy a successfully lifted script.

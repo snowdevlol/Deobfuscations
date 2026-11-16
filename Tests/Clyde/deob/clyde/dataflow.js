@@ -21,20 +21,19 @@ const { nameCensus } = require('./resugar.js');
 const LOCAL_RE = /^[vt]\d+$/;
 function isLocalName(n) { return LOCAL_RE.test(n); }
 
-// Pure expressions: no calls, no side effects. Property access (index) is
-// pure when both object and key are pure - it evaluates the same number of
-// times before and after copy propagation (the __index metamethod, if any,
-// is invoked once either way).
+// Only expressions proven inert. Property reads and globals may invoke
+// metamethods, throw, or observe state and cannot be moved or discarded.
 function isPureExpr(e) {
   if (!e || typeof e !== 'object') return false;
   switch (e.k) {
-    case 'nil': case 'bool': case 'num': case 'str': case 'name': case 'vararg':
+    case 'nil': case 'bool': case 'num': case 'str': case 'vararg':
       return true;
+    case 'name': return /^[vpt]\d+$/.test(e.n);
     case 'paren': return isPureExpr(e.e);
     case 'un': return e.op === 'not' && isPureExpr(e.a);
     case 'bin': return (e.op === 'and' || e.op === 'or') &&
       isPureExpr(e.a) && isPureExpr(e.b);
-    case 'index': return isPureExpr(e.o) && isPureExpr(e.i);
+    case 'index': return false;
     default: return false;
   }
 }
@@ -253,16 +252,10 @@ function propagateCopies(list, capturedNames = new Set()) {
 
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
-    // Control-flow boundary: reset substitutions, process body recursively.
+    // Control-flow boundary: substitute the header and reset substitutions.
     if (isControlFlowBoundary(s)) {
-      // Substitute into the header, then process the body with a fresh map.
-      let t = substituteStmt(s, sub);
-      const body = extractBody(t);
-      if (body) {
-        const result = propagateCopies(body, capturedNames);
-        t = setBody(t, result.list);
-        changed = changed || result.changed;
-      }
+      // Nested bodies are handled later with enclosing names protected.
+      const t = substituteStmt(s, sub);
       sub.clear();
       out.push(t);
       continue;
@@ -304,7 +297,19 @@ function propagateCopies(list, capturedNames = new Set()) {
       collectNames(sourceExpr);
 
       // Only propagate if target is not captured.
-      if (!capturedNames.has(target)) {
+      if (!capturedNames.has(target) && ![...sourceNames].some(n => capturedNames.has(n))) {
+        // Do not delete the definition unless all reads are actually
+        // substituted in this straight-line region. A nested function, a
+        // branch body, a later block or a loop may need the original value.
+        let end = i + 1, replacedReads = 0;
+        const probe = new Map([[target, { k: 'name', n: '__clyde_copy_probe' }]]);
+        while (end < list.length && !isControlFlowBoundary(list[end])) {
+          const before = nameCensus([list[end]]).reads.get(target) || 0;
+          const after = nameCensus([substituteStmt(list[end], probe)]).reads.get(target) || 0;
+          replacedReads += before - after;
+          end++;
+        }
+        if (replacedReads !== (reads.get(target) || 0)) { out.push(t); continue; }
         // Conservative: if any source variable is reassigned after this
         // point (including inside nested control-flow bodies), the
         // substitution would be invalid. Keep the copy assignment.
@@ -351,29 +356,7 @@ function isReassignedAfter(name, list, start) {
   return false;
 }
 
-// Extract the body array from a control-flow statement, if any.
-function extractBody(s) {
-  if (s.k === 'if') {
-    // For if, we process each clause body and orelse separately.
-    return null; // handled inline below
-  }
-  if (s.k === 'while' || s.k === 'repeat' || s.k === 'do') return s.body;
-  if (s.k === 'fornum' || s.k === 'forin') return s.body;
-  return null;
-}
-
-function setBody(s, body) {
-  if (s.k === 'while' || s.k === 'repeat' || s.k === 'do')
-    return Object.assign({}, s, { body });
-  if (s.k === 'fornum' || s.k === 'forin')
-    return Object.assign({}, s, { body });
-  return s;
-}
-
-// Dead store elimination: remove assignments to variables that are never read.
-// Only removes assignments whose value is pure (no side effects).
-// Also removes unread names from multi-name local declarations.
-// Iterates to fixed point because removing one store may expose another.
+// Remove unread pure stores and declarations, while preserving captured names.
 function dropDeadStores(list, protectedNames = new Set()) {
   let changed = true;
   let rounds = 0;
@@ -472,7 +455,11 @@ function optimizeScope(statements, capturedNames = new Set()) {
   }
 
   // Recurse into nested bodies
-  list = recurseIntoBodies(list, capturedNames);
+  // A nested branch/loop can write values read elsewhere in the enclosing
+  // scope. Protect all enclosing names when optimizing those bodies.
+  const census = nameCensus(list);
+  const protectedNested = new Set([...capturedNames, ...census.reads.keys(), ...census.writes.keys()]);
+  list = recurseIntoBodies(list, protectedNested);
 
   return list;
 }

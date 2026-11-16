@@ -122,6 +122,15 @@ function userError(error, lang) {
   return t('err_internal_error', resolvedLang);
 }
 
+function clydeReviewNote(codes, lang) {
+  if (!Array.isArray(codes)) codes = ['unavailable'];
+  const allowed = new Set(['stack', 'undefined', 'uninitialized', 'stalled', 'unavailable']);
+  const normalized = [...new Set(codes.map(code => allowed.has(code) ? code : 'unavailable'))];
+  if (!normalized.length) return t('status_clyde_no_findings', lang);
+  return [t('status_clyde_review', lang), ...normalized.map(code => `• ${t('status_clyde_' + code, lang)}`),
+    t('status_clyde_review_limit', lang)].join('\n');
+}
+
 function detectEngine(buffer) {
   try {
     const source = buffer.toString('utf8');
@@ -409,6 +418,10 @@ async function handleMessage(message) {
     // `.dump` output is generated from observed behaviour, so the user is told
     // explicitly what they are looking at instead of being left to assume it is
     // the recovered original.
+    if (toolKey === 'clyde') {
+      result.note = clydeReviewNote(toolResult?.clydeReview, lang);
+      result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;
+    }
     if (toolKey === 'dump') {
       result.engine = 'dump';
       if (toolResult?.recoveredFrom === 'runtime-load' && toolResult?.layers && toolResult.layers.readable === false) {
@@ -465,6 +478,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  clydeReviewNote,
   handleMessage,
   outputExtensionFor,
   safeOutputName,

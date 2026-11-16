@@ -218,7 +218,7 @@ function liftUnshuffled(K, code, opMap, protos = [], arithmeticMode = null) {
     K, code: real, shufMap: null, jumpKey: 0,
     ctxBits: null, ctxInit: null, ctxPrime: null, ctxConst: null, protos, arithmeticMode,
   });
-  if (!via.bad) return { out: via.out, bad: null };
+  if (!via.bad) return { out: via.out, bad: null, recovered: via.recovered };
   // The old linear fallback replaces CALL results with nil and masks stack
   // underflow. It cannot be used as a successful decompilation.
   return { out: '', bad: via.bad, diagnostic: via.diagnostic };
@@ -887,7 +887,7 @@ function deobfuscateClydeUnchecked(content) {
     const cipher = peelCipher(nested.inner);
     if (!cipher.ok) return { success: false, stage: 'inner-vm-cipher-decode', reason: cipher.reason, error: `Clyde Maximum outer layer decoded (${outer.payload.length}B); nested cipher decode failed: ${cipher.reason}.`, mode: outer.mode + '+nested' };
     const masked = liftMaskedCore(cipher.inner);
-    if (masked.ok) return { success: true, output: masked.output, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
+    if (masked.ok) return { success: true, output: masked.output, recovered: masked.recovered, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
     if (masked.stage !== 'inner-vm-opcode-map' && inspectMaskedDispatch(cipher.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: outer.mode + '+nested' };
     const attempts = [liftMaxCore(cipher.inner), liftMaxCore2(cipher.inner), invertStackMax(cipher.inner)];
     const reason = [masked.reason, ...attempts.map((attempt, i) => {
@@ -912,7 +912,7 @@ function deobfuscateClydeUnchecked(content) {
           if (!isPlausibleLua(out)) {
             return { success: false, error: 'Clyde normal lifter produced incomplete pseudo-Lua; refusing invalid output.', partial: out, mode: 'stack-vm-invalid' };
           }
-          return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-vm-static', inputSize: content.length, outputSize: out.length, decodedStrings: inv.K.filter(v => typeof v === 'string').slice(0, 20) } };
+          return { success: true, output: out, recovered: lifted.recovered, stats: { type: 'Clyde', mode: 'stack-vm-static', inputSize: content.length, outputSize: out.length, decodedStrings: inv.K.filter(v => typeof v === 'string').slice(0, 20) } };
         }
 
         normalWhy = 'normal lift: ' + lifted.bad;
@@ -926,7 +926,7 @@ function deobfuscateClydeUnchecked(content) {
           if (!isPlausibleLua(out)) {
             return { success: false, error: 'Clyde lifter produced incomplete pseudo-Lua; refusing invalid output.', partial: out, mode: 'stack-max-static-invalid' };
           }
-          return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
+          return { success: true, output: out, recovered: lifted.recovered, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
         }
         return { success: false, ...(lifted.diagnostic || { stage: 'symbolic-execution', reason: lifted.bad }), error: `Clyde stack-max lift failed: ${lifted.bad}.`, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode };
       }
@@ -954,7 +954,7 @@ function deobfuscateClydeUnchecked(content) {
         }
 
         const masked = liftMaskedCore(ci.inner);
-        if (masked.ok) return { success: true, output: masked.output, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
+        if (masked.ok) return { success: true, output: masked.output, recovered: masked.recovered, stats: { type: 'Clyde', mode: 'stack-max-inner-static', inputSize: content.length, outputSize: masked.output.length, decodedStrings: masked.strings.slice(0, 20) } };
         if (masked.stage !== 'inner-vm-opcode-map' && inspectMaskedDispatch(ci.inner)) return { success: false, ...masked, error: `Clyde Maximum inner VM failed at ${masked.stage}: ${masked.reason}`, mode: det.mode + '+max/peeled' };
         const mc = liftMaxCore(ci.inner);
         if (mc.ok) {
@@ -966,7 +966,7 @@ function deobfuscateClydeUnchecked(content) {
           const lifted = liftMaxProtos(mc2);
           if (!lifted.bad) {
             const out = noComments(lifted.out);
-            return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
+            return { success: true, output: out, recovered: lifted.recovered, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
           }
           return { success: false, error: `Clyde max: peeled to core (${ci.inner.length}B) but core lift: ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode + '+max/peeled' };
         }
@@ -975,7 +975,7 @@ function deobfuscateClydeUnchecked(content) {
           const lifted = liftMaxProtos(mc3);
           if (!lifted.bad) {
             const out = noComments(lifted.out);
-            return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
+            return { success: true, output: out, recovered: lifted.recovered, stats: { type: 'Clyde', mode: 'stack-max-static', inputSize: content.length, outputSize: out.length, decodedStrings: lifted.strings.slice(0, 20) } };
           }
           return { success: false, error: `Clyde max: peeled to core (${ci.inner.length}B) but core lift: ${lifted.bad}.`, partial: null, decodedStrings: lifted.strings.slice(0, 20), mode: det.mode + '+max/peeled' };
         }
@@ -1053,7 +1053,7 @@ function deobfuscateClydeUnchecked(content) {
     const out = noComments(full.output);
     const bad = wontParse(out);
     if (!bad) {
-      return { success: true, output: out, stats: { type: 'Clyde', mode: full.reg ? 'reg-debug-static' : 'stack-debug-static', inputSize: content.length, outputSize: out.length, decodedStrings: full.strings.slice(0, 20) } };
+      return { success: true, output: out, recovered: full.recovered, stats: { type: 'Clyde', mode: full.reg ? 'reg-debug-static' : 'stack-debug-static', inputSize: content.length, outputSize: out.length, decodedStrings: full.strings.slice(0, 20) } };
     }
     cfgWhy = `the lift fell back to a string pass that left ${bad} behind`;
   }
@@ -1124,7 +1124,7 @@ function liftDebugTails(content, tail) {
     };
     const lifted = liftMaxProtos(inv);
     if (lifted.bad) return { ok: false, reason: 'debug lift: ' + lifted.bad };
-    return { ok: true, output: lifted.out, strings: lifted.strings, reg: false };
+    return { ok: true, output: lifted.out, strings: lifted.strings, recovered: lifted.recovered, reg: false };
   } catch (e) {
     return { ok: false, reason: 'debug tails threw: ' + e.message };
   }
@@ -2786,7 +2786,7 @@ function liftMaskedCore(core) {
     if (result.bad) return { ok: false, stage: result.diagnostic?.stage || 'inner-vm-lift', reason: result.bad, ...(result.diagnostic || {}) };
     const validation = validateLift(result.out);
     if (!validation.ok) return { ok: false, stage: 'luau-validation', reason: validation.reason };
-    return { ok: true, output: result.out, strings: result.strings };
+    return { ok: true, output: result.out, strings: result.strings, recovered: result.recovered };
   } catch (e) {
     // Name the coverage so an opcode-map failure is actionable: a bare
     // "unmapped shuffled opcode N" cannot distinguish an unsupported variant

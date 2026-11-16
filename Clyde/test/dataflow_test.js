@@ -91,7 +91,7 @@ function local(names, values) {
 }
 
 {
-  // t114 = t111.Events propagates to t115 = op68(t111.Events, 1)
+  // Property access may run __index and must not be moved into a later call.
   const ast = [
     local(['t111'], [table([{ key: str('Events'), value: num(5) }])]),
     assign(name('t114'), index(name('t111'), str('Events'))),
@@ -100,10 +100,9 @@ function local(names, values) {
   ];
   const result = propagateCopies(ast);
   const output = render(result.list);
-  assert.match(output, /__clyde_vm_op68\(t111\.Events, 1\)/,
-    'should propagate t114 to t111.Events');
-  assert.ok(!output.includes('t114 = t111.Events'), 't114 copy should be gone');
-  console.log('Copy propagation (t114 -> t111.Events): OK');
+  assert.match(output, /t114 = t111\.Events/, 'property read must remain in place');
+  assert.match(output, /__clyde_vm_op68\(t114, 1\)/);
+  console.log('Property reads preserve side effects and order: OK');
 }
 
 // ----- Copy Propagation stops at control-flow boundaries -----
@@ -121,8 +120,8 @@ function local(names, values) {
   ];
   const result = propagateCopies(ast);
   const output = render(result.list);
-  // v1 = v0 should still be eliminated (v1 read once in the if condition)
-  assert.ok(!output.includes('v1 = v0'), 'copy should be eliminated even before if');
+  // The branch body still reads v1; never erase its definition.
+  assert.ok(output.includes('v1 = v0'), 'copy needed by branch must be retained');
   console.log('Copy propagation respects control flow: OK');
 }
 
@@ -246,10 +245,32 @@ function local(names, values) {
   ];
   const out = improve(ast);
   const output = render(out);
-  // t114 = t111.Events should be propagated, v116 eliminated
-  assert.match(output, /__clyde_vm_op68\(t111\.Events, 1\)/, 'chain should collapse');
+  // Preserve the potentially effectful property read, but eliminate the copy.
+  assert.match(output, /t114 = t111\.Events/);
+  assert.match(output, /__clyde_vm_op68\(t114, 1\)/);
   assert.ok(!output.includes('v116 ='), 'v116 copy should be gone');
   console.log('Integrated pipeline (copy chain): OK');
+}
+
+// Assignments crossing a branch or loop, captured sources, and effects must
+// survive even if their local straight-line region has no reads.
+{
+  const ast = [local(['v1', 'v2'], []), assign(name('v1'), num(4)),
+    { k: 'if', clauses: [{ cond: name('condition'), body: [assign(name('v2'), name('v1'))] }], orelse: null },
+    { k: 'return', values: [name('v2')] }];
+  const out = render(optimizeScope(ast));
+  assert.match(out, /v2 = v1/);
+  assert.match(out, /return v2/);
+}
+{
+  const ast = [local(['v1','v2'], []), assign(name('v1'), num(4)), assign(name('v2'), name('v1')),
+    assign(name('v1'), num(9)), { k: 'return', values: [name('v2')] }];
+  const out = render(optimizeScope(ast, new Set(['v1'])));
+  assert.match(out, /v2 = v1/, 'a captured source is a snapshot and can change indirectly');
+}
+{
+  const ast = [local(['v1'], []), assign(name('v1'), index(name('object'), str('field'))), {k:'return', values:[num(1)]}];
+  assert.match(render(optimizeScope(ast)), /v1 = object.field/, 'unused property reads may invoke __index');
 }
 
 console.log('\nAll data-flow tests passed!');

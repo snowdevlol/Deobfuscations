@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { detectClyde, deobfuscateClyde } = require('./clyde_static_deob.js');
+const { reviewLift } = require('./clyde/review.js');
 const { restoreClydeOutput } = require('./clyde/postprocess.js');
 
 const args = process.argv.slice(2);
@@ -59,6 +60,21 @@ if (!dst) {
   const ext = path.extname(src);
   dst = src.slice(0, src.length - ext.length) + '.deob' + (ext || '.lua');
 }
+// Review the unmodified lift first, while generated names still identify the
+// VM's temporary values. The standalone restorer remains a separate stage and
+// cannot reconstruct values or transitions that were already lost here.
+const review = reviewLift(res.output);
+if (res.recovered?.leakedStack > 0 && !review.codes.includes('stack')) review.codes.push('stack');
+const reviewCodes = review.codes.length ? review.codes : ['ok'];
+console.log('CLYDE_REVIEW_V1:' + reviewCodes.join(','));
+const descriptions = {
+  stack: 'Recovered VM stack placeholders may not preserve values.',
+  undefined: 'Generated identifiers appear to refer to undefined globals.',
+  uninitialized: 'Generated locals may be read without a recovered assignment.',
+  stalled: 'A generated dispatcher appears to be stuck in an empty branch.',
+  unavailable: 'The raw lift could not be reviewed; correctness is unknown.',
+};
+for (const code of review.codes) console.error('Clyde review warning: ' + descriptions[code]);
 const restored = restore ? restoreClydeOutput(res.output) : null;
 const output = restored ? restored.output : res.output;
 fs.writeFileSync(dst, output);
@@ -66,8 +82,5 @@ if (restored && !restored.applied) console.error('Clyde restorer skipped: ' + re
 else if (restored) {
   console.log('Clyde restorer: ' + restored.mode + (restored.renamed || restored.removed
     ? ` (${restored.renamed || 0} inferred names, ${restored.removed || 0} unused VM functions removed)` : ''));
-  const warnings = restored.warnings || [];
-  for (const warning of warnings.slice(0, 8)) console.error('Clyde lift warning: ' + warning);
-  if (warnings.length > 8) console.error(`Clyde lift warning: ${warnings.length - 8} more warning(s)`);
 }
 console.log('wrote ' + dst + ' (' + Buffer.byteLength(output, 'utf8') + ' bytes, mode ' + (res.stats && res.stats.mode) + ')');
