@@ -416,7 +416,7 @@ const deobfuscate = async (path, outFile="out.lua", options = {}) => {
     }
 
     print("Done in",(performance.now() - start).toFixed(2),"ms.")
-    await fs.writeFile(outFile, beautify(
+    const rendered = beautify(
         [
             {
                 type: "LocalStatement",
@@ -436,7 +436,17 @@ const deobfuscate = async (path, outFile="out.lua", options = {}) => {
         {
             solveMath: false
         }
-    ))
+    )
+    // Reconstruction can produce an incomplete AST when a flattened branch
+    // has no recoverable RHS. Validate the rendered source before touching the
+    // output path, so callers never receive malformed Lua such as `value or`.
+    try {
+        parse(rendered)
+    } catch (error) {
+        const detail = String(error?.message || error).replace(/[\r\n]+/g, " ").slice(0, 300)
+        throw new Error(`reconstructed source is invalid Lua syntax: ${detail}`)
+    }
+    await fs.writeFile(outFile, rendered)
 }
 
 if (require.main === module) {

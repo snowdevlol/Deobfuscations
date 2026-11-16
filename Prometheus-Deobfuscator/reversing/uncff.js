@@ -918,34 +918,42 @@ function reconstruct(block, visited, stopVal, isInLoop, previous) {
 
 						const rhs = getVar(fixedFalseBody);
 
-						lastStat.init[0] = {
-							type: "LogicalExpression",
-							operator: "or",
-							left: last,
-							right: rhs,
-						};
+						// A flattened join may disappear during inlining. Never emit
+						// an incomplete `left or` expression when its RHS is absent.
+						if (rhs) {
+							lastStat.init[0] = {
+								type: "LogicalExpression",
+								operator: "or",
+								left: last,
+								right: rhs,
+							};
 
-						return fixedFalseBody.concat(
-							stats.concat(
-								reconstruct(trueBlock, nextVisited, stopVal, isInLoop, currId),
-							),
-						);
+							return fixedFalseBody.concat(
+								stats.concat(
+									reconstruct(trueBlock, nextVisited, stopVal, isInLoop, currId),
+								),
+							);
+						}
 					}
 				} // it's prolly after this
 				else if (falseBody.length) {
 					//print("yea")
 					const firstStatInJoin = falseBody.find((a) => a.type); //[0]
 
-					if (is(firstStatInJoin.init[0], lastVar)) {
+					if (firstStatInJoin && is(firstStatInJoin.init?.[0], lastVar)) {
 						//trueBody = reconstruct(trueBlock, nextVisited, stopVal, isInLoop)
 						//print(beautify(trueBody))
 						inline(trueBody);
+						const trueValue = getInit(trueBody);
+						if (!trueValue) return stats.concat(
+							reconstruct(falseBlock, nextVisited, stopVal, isInLoop, currId),
+						);
 
 						firstStatInJoin.init[0] = {
 							type: "LogicalExpression",
 							operator: "and",
 							left: lastVar,
-							right: getInit(trueBody),
+							right: trueValue,
 						};
 						return stats.concat(
 							reconstruct(falseBlock, nextVisited, stopVal, isInLoop, currId),
