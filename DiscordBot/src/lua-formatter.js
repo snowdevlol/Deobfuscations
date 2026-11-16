@@ -69,7 +69,9 @@ async function validateLuau(source, options = {}) {
   try {
     await fs.promises.chmod(workDir, 0o700);
     await fs.promises.writeFile(sourcePath, source, { encoding: 'utf8', mode: 0o600 });
-    await (options.runValidationProcess || runProcess)(compiler, ['--only-parse', sourcePath], {
+    // --null compiles without executing or emitting bytecode, and works on
+    // older as well as current official Luau command-line compilers.
+    await (options.runValidationProcess || runProcess)(compiler, ['--null', sourcePath], {
       cwd: workDir,
       timeoutMs: options.timeoutMs || DEFAULT_TIMEOUT_MS,
       maxOutputBytes: 1024 * 1024,

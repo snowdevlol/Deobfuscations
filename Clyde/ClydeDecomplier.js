@@ -965,11 +965,8 @@ function simplify(chunk, opt) {
       case 'Func': case 'Chunk': {
         const b = n.body;
         if (b.length && b[b.length - 1].type === 'Return' && !b[b.length - 1].values.length) b.pop();
-        if (n.type === 'Func' && n.vararg && !opt.keepVarargs) {
-          let used = false;
-          walk(n.body, (x) => { if (x.type === 'Func') return false; if (x.type === 'Vararg') used = true; return !used; });
-          if (!used) n.vararg = false;
-        }
+        // Vararg arity is observable (for example through debug.info) even
+        // when the body never reads `...`. Preserve the function signature.
         break;
       }
       default: break;
@@ -1175,15 +1172,22 @@ function loopPass(chunk) {
       if (w.type !== 'While' || d.type !== 'Local' || d.names.length !== 1 || d.values.length !== 1 || !d._bs) continue;
       const b = d._bs[0], c = w.cond;
       if (c.type !== 'Binary' || c.op !== '<=' || c.l.type !== 'Name' || c.l._b !== b) continue;
-      const stop = c.r;
-      if (!(stop.type === 'Number' || (stop.type === 'Name' && stop._b && !stop._b.writes.length))) continue;
+      // Numeric-for evaluates bounds once and only accepts numbers, whereas
+      // while re-evaluates its condition and can use comparison metamethods.
+      // Restrict this rewrite to literal, exactly representable integers.
+      const stop = c.r, start = d.values[0];
+      if (!intLit(start) || !intLit(stop)) continue;
       const last = w.body[w.body.length - 1]; if (!last) continue;
       let step = null;
       if (last.type === 'CompoundAssign' && last.op === '+' && last.target.type === 'Name' && last.target._b === b && last.value.type === 'Number') step = last.value;
       else if (last.type === 'Assign' && last.targets.length === 1 && last.values.length === 1 && last.targets[0].type === 'Name' && last.targets[0]._b === b) {
         const v = last.values[0]; if (v.type === 'Binary' && v.op === '+' && v.l.type === 'Name' && v.l._b === b && v.r.type === 'Number') step = v.r;
       }
-      if (!step || !/^\d+$/.test(step.raw) || +step.raw === 0) continue;
+      if (!step || !intLit(step) || +step.raw === 0) continue;
+      // The original increments once after the last iteration. Keep every
+      // arithmetic operation within the exact integer range of a double.
+      if (!Number.isSafeInteger(+start.raw) || !Number.isSafeInteger(+stop.raw) ||
+          !Number.isSafeInteger(+step.raw) || !Number.isSafeInteger(+stop.raw + +step.raw)) continue;
       const inW = new Set(); walk(w, (x) => { if (x.type === 'Name' && x._b === b) inW.add(x); return true; });
       const own = new Set(); walk(last, (x) => { if (x.type === 'Name' && x._b === b) own.add(x); return true; });
       if ([...b.refs, ...b.writes].some((x) => !inW.has(x)) || b.writes.some((x) => !own.has(x))) continue;
@@ -1875,7 +1879,7 @@ Options:
   --no-guess           disable speculative repairs (default)
   --inline-all         also inline single-use named locals
   --keep-vm            do not remove Clyde VM helpers
-  --keep-varargs       keep unused "..." parameters
+  --keep-varargs       compatibility option (varargs are always preserved)
   --no-fold            do not fold constants (string.char, "\\72\\101", "a".."b", 1+2)
   --no-loops           do not turn while-loops into numeric for-loops
   --header             add a comment header (what was restored + warnings) after the watermark
