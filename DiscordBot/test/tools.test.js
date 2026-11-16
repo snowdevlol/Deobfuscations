@@ -25,9 +25,8 @@ test('builds an invocation for each engine without shell mode', (t) => {
   const locations = {
     repoRoot: '/repo', toolsRoot: '/tools', moonsecExecutable,
     moonsecProject: '/repo/MoonSec/MoonsecDeobfuscator.csproj', unluacJar: '/tools/unluac.jar',
-    luaObfuscatorDir: '/repo/LuaObfuscator', rbxLolDir: '/repo/rbx.lol',
-    promotheosDir: '/repo/Promotheos', promotheosPackageRoot: '/repo/DiscordBot',
-    wearedevsEngineDir: '/repo/Wearedevs/engine', renamerScript: '/repo/Renamer/Renamer.py',
+    rbxLolDir: '/repo/rbx.lol',
+    renamerScript: '/repo/Renamer/Renamer.py',
     moonsecV2Adapter: '/repo/MoonSec/V2/discord_adapter.py',
     clydeCli: '/repo/Clyde/cli.js',
   };
@@ -36,10 +35,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],
     ['moonsecv2', 'python3', ['/repo/MoonSec/V2/discord_adapter.py', input, output]],
     ['clyde', process.execPath, ['/repo/Clyde/cli.js', input, '-o', output]],
-    ['wearedevs', process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), input, output]],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
-    ['luaobfuscator', process.execPath, ['/repo/LuaObfuscator/index.js', input, '--out', output]],
-    ['promotheos', process.execPath, ['--max-old-space-size=512', '/repo/Promotheos/main.js', input, output]],
   ];
   for (const [key, command, expectedArgs] of cases) {
     const invocation = buildInvocation(key, input, output, locations);
@@ -97,86 +93,6 @@ test('Python V2 adapter stays on the static parser, skips the editor, and enforc
     env: { PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin', PYTHONDONTWRITEBYTECODE: '1' },
   });
   assert.equal(result.status, 0, result.stderr || result.stdout);
-});
-
-test('runs Promotheos in an isolated request directory and validates its Lua output', async (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-promo-test-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const inputPath = path.join(tempRoot, 'input.lua');
-  const outputPath = path.join(tempRoot, 'output.lua');
-  const packageRoot = path.resolve(__dirname, '..');
-  fs.writeFileSync(inputPath, 'return true\n');
-  let invocation;
-
-  const result = await runTool('promotheos', inputPath, outputPath, {
-    tmpDir: tempRoot,
-    maxOutputBytes: 1024,
-    paths: {
-      toolsRoot: '/tools',
-      promotheosDir: '/tools/Promotheos',
-      promotheosPackageRoot: packageRoot,
-    },
-    runProcess: async (command, args, options) => {
-      invocation = { command, args, options };
-      fs.writeFileSync(args[3], 'local enabled = true\nreturn enabled\n');
-      return { stdout: 'Done', stderr: '' };
-    },
-  });
-
-  assert.equal(invocation.command, process.execPath);
-  assert.equal(invocation.options.cwd, tempRoot);
-  assert.equal(invocation.options.env.PROMOTHEOS_PACKAGE_ROOT, packageRoot);
-  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local enabled = true\nreturn enabled\n');
-  assert.equal(result.provider, 'local');
-  assert.equal(result.validator, 'stylua-parser');
-});
-
-test('.promo routes the WeAreDevs Prometheus watermark to its compatible decoder', async (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-promo-wrd-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const inputPath = path.join(tempRoot, 'input.lua');
-  const outputPath = path.join(tempRoot, 'output.lua');
-  fs.copyFileSync(path.join(__dirname, 'fixtures', 'wearedevs-prometheus.lua'), inputPath);
-  const engineDir = path.join(tempRoot, 'Wearedevs', 'engine');
-  let invocation;
-
-  await runTool('promotheos', inputPath, outputPath, {
-    tmpDir: tempRoot,
-    maxOutputBytes: 1024 * 1024,
-    paths: { repoRoot: tempRoot, toolsRoot: tempRoot, wearedevsEngineDir: engineDir },
-    runProcess: async (command, args, options) => {
-      invocation = { command, args, options };
-      fs.writeFileSync(args[2], 'local players = game:GetService("Players")\nreturn players\n');
-      return { stdout: '', stderr: '', code: 0 };
-    },
-  });
-
-  assert.equal(invocation.command, process.execPath);
-  assert.match(invocation.args[0], /adapters[\\/]wearedevs\.cjs$/);
-  assert.equal(invocation.options.env.WEAREDEVS_ENGINE_DIR, engineDir);
-  assert.match(fs.readFileSync(outputPath, 'utf8'), /game:GetService\("Players"\)/);
-});
-
-test('WeAreDevs adapter preserves UTF-8 source text', (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-wrd-utf8-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const engineDir = path.join(tempRoot, 'engine');
-  fs.mkdirSync(path.join(engineDir, 'src'), { recursive: true });
-  fs.writeFileSync(path.join(engineDir, 'src', 'index.js'), [
-    'exports.NotPrometheusError = class NotPrometheusError extends Error {};',
-    'exports.deobfuscate = (source) => ({ code: source });',
-  ].join('\n'));
-  const inputPath = path.join(tempRoot, 'input.luau');
-  const outputPath = path.join(tempRoot, 'output.luau');
-  const source = '--!strict\nlocal L0_1: string = "مرحبا 🎮"\nreturn L0_1\n';
-  fs.writeFileSync(inputPath, source, 'utf8');
-
-  const result = spawnSync(process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), inputPath, outputPath], {
-    encoding: 'utf8',
-    env: { PATH: process.env.PATH || '/usr/bin:/bin', WEAREDEVS_ENGINE_DIR: engineDir },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(fs.readFileSync(outputPath, 'utf8'), source);
 });
 
 test('keeps .rename local when the Gemini post-pass is disabled', async (t) => {
@@ -284,123 +200,8 @@ test('rejects Gemini output that removes statements and falls back to local rena
   assert.match(warnings[0], /local identifier references|program structure/);
 });
 
-test('keeps the LuaObfuscator post-pass local when Gemini is disabled', async (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-rename-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const inputPath = path.join(tempRoot, 'input.lua');
-  const outputPath = path.join(tempRoot, 'output.lua');
-  fs.writeFileSync(inputPath, '-- input');
-  let remoteCalled = false;
-  const result = await runTool('luaobfuscator', inputPath, outputPath, {
-    runProcess: async () => {
-      fs.writeFileSync(outputPath, 'local v1 = true\nreturn v1\n');
-      return { stdout: '', stderr: '', code: 0 };
-    },
-    geminiApiKey: 'test-key',
-    fetch: async () => { remoteCalled = true; throw new Error('Gemini is intentionally disabled.'); },
-  });
-  assert.equal(remoteCalled, false);
-  assert.equal(result.provider, 'local');
-  assert.equal(result.used, false);
-  assert.doesNotThrow(() => require('luaparse').parse(fs.readFileSync(outputPath, 'utf8'), { luaVersion: '5.1' }));
-});
-
-test('deobfuscates the Chaotic Good regression sample through .lob without remote services', async (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-good-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const inputPath = path.join(tempRoot, 'input.lua');
-  const outputPath = path.join(tempRoot, 'output.lua');
-  fs.copyFileSync(path.join(__dirname, 'fixtures', 'luaobfuscator-chaotic-good.lua'), inputPath);
-
-  const result = await runTool('luaobfuscator', inputPath, outputPath, {
-    tmpDir: tempRoot,
-    timeoutMs: 30000,
-    maxOutputBytes: 4 * 1024 * 1024,
-    paths: {
-      repoRoot: path.resolve(__dirname, '../..'),
-      toolsRoot: path.resolve(__dirname, '../..'),
-      luaObfuscatorDir: path.resolve(__dirname, '../../LuaObfuscator'),
-    },
-  });
-
-  const output = fs.readFileSync(outputPath, 'utf8');
-  assert.ok(result.size > 0);
-  assert.equal(result.provider, 'local');
-  assert.equal(await validateLuau(output).then((value) => value.valid), true);
-  assert.ok(output.length < fs.statSync(inputPath).size);
-});
-
-test('preserves Luau method-call arguments in the Chaotic Good 009519 regression sample', async (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-good-009519-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const inputPath = path.join(tempRoot, 'input.lua');
-  const outputPath = path.join(tempRoot, 'output.lua');
-  fs.copyFileSync(path.join(__dirname, 'fixtures', 'luaobfuscator-chaotic-good-009519f1.lua'), inputPath);
-
-  const result = await runTool('luaobfuscator', inputPath, outputPath, {
-    tmpDir: tempRoot,
-    timeoutMs: 30000,
-    maxOutputBytes: 4 * 1024 * 1024,
-    paths: {
-      repoRoot: path.resolve(__dirname, '../..'),
-      toolsRoot: path.resolve(__dirname, '../..'),
-      luaObfuscatorDir: path.resolve(__dirname, '../../LuaObfuscator'),
-    },
-  });
-
-  const output = fs.readFileSync(outputPath, 'utf8');
-  assert.ok(result.size > 0);
-  assert.equal(await validateLuau(output).then((value) => value.valid), true);
-  assert.ok((output.match(/:GenerateGUID\(false\)/g) || []).length >= 2);
-});
-
-test('rejects invalid Luau emitted by WRD or Promotheos without leaving an output file', async (t) => {
-  for (const toolKey of ['wearedevs', 'promotheos']) {
-    await t.test(toolKey, async (subtest) => {
-      const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `deobfs-${toolKey}-invalid-output-`));
-      subtest.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-      const inputPath = path.join(tempRoot, 'input.lua');
-      const outputPath = path.join(tempRoot, 'output.lua');
-      fs.writeFileSync(inputPath, '-- ordinary test input\n');
-
-      await assert.rejects(runTool(toolKey, inputPath, outputPath, {
-        tmpDir: tempRoot,
-        runProcess: async (_command, args) => {
-          fs.writeFileSync(args.at(-1), 'true = true\n');
-          return { stdout: '', stderr: '', code: 0 };
-        },
-      }), (error) => error.code === 'OUTPUT_SYNTAX_INVALID');
-      assert.equal(fs.existsSync(outputPath), false);
-    });
-  }
-});
-
-test('reconstructs the Chaotic Evil control flow instead of attaching its obfuscated wrapper', async (t) => {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-evil-'));
-  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
-  const inputPath = path.join(tempRoot, 'input.lua');
-  const outputPath = path.join(tempRoot, 'output.lua');
-  fs.copyFileSync(path.join(__dirname, 'fixtures', 'luaobfuscator-chaotic-evil.lua'), inputPath);
-
-  const result = await runTool('luaobfuscator', inputPath, outputPath, {
-    tmpDir: tempRoot,
-    timeoutMs: 30000,
-    maxOutputBytes: 4 * 1024 * 1024,
-    paths: {
-      repoRoot: path.resolve(__dirname, '../..'),
-      toolsRoot: path.resolve(__dirname, '../..'),
-      luaObfuscatorDir: path.resolve(__dirname, '../../LuaObfuscator'),
-    },
-  });
-  const output = fs.readFileSync(outputPath, 'utf8');
-  assert.ok(result.size > 0);
-  assert.match(output, /if r\d+ then[\s\S]*print\("hi"\)[\s\S]*end/);
-  assert.doesNotMatch(output, /integrity protected/i);
-  assert.equal((await validateLuau(output)).valid, true);
-});
-
 test('runs Luau engine output through safe local renaming, StyLua, and Luau validation', async (t) => {
-  for (const toolKey of ['rbxlol', 'luaobfuscator', 'wearedevs']) {
+  for (const toolKey of ['rbxlol']) {
     await t.test(toolKey, async (subtest) => {
       const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `deobfs-${toolKey}-luau-`));
       subtest.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));

@@ -77,7 +77,7 @@ const server = http.createServer((req, res) => {
       .then((srcBuf) => {
         const engine = detectEngine(srcBuf.toString('latin1'));
         if (engine === 'wearedevs') {
-          json(res, 422, { ok: false, error: 'wrong_engine', detail: 'wearedevs file: use the Wearedevs pipeline' });
+          json(res, 422, { ok: false, error: 'wrong_engine', detail: 'Prometheus/WeAreDevs signature: not an rbx.lol file' });
           return;
         }
         return runPython(srcBuf).then((r) => {

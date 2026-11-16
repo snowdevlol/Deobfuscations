@@ -17,10 +17,7 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
     ['.rename', 'rename'],
     ['.format', 'format'],
     ['.reconstruct', 'reconstruct'],
-    ['.wrd WeAreDevs', 'wearedevs'],
     ['.rbx Rbx.lol', 'rbxlol'],
-    ['.lob Lua Obfuscator', 'luaobfuscator'],
-    ['.promo Promotheos Deobf', 'promotheos'],
   ];
   for (const [input, expected] of cases) {
     const parsed = parseCommand(input);
@@ -41,7 +38,8 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.msc/);
   assert.match(HELP, /\.ms2/);
   assert.match(HELP, /\.clyd/);
-  assert.match(HELP, /Promotheos Deobf/);
+  assert.match(HELP, /\.rbx/);
+  assert.doesNotMatch(HELP, /\.promo|\.wrd|\.lob/);
   assert.match(HELP, /لا ينفذ البوت السكربتات الناتجة/);
 });
 
@@ -56,7 +54,7 @@ test('ignores non-commands and rejects missing or multiple input sources', () =>
 test('accepts exactly one attachment or HTTPS URL', () => {
   const attachment = { name: 'payload.luau', size: 42, url: 'https://cdn.example/payload.luau' };
   assert.equal(resolveInputChoice({ attachments: { values: () => [attachment] } }, parseCommand('.ms2')).attachment, attachment);
-  assert.equal(resolveInputChoice(noAttachments, parseCommand('.wrd https://example.org/raw.txt')).url, 'https://example.org/raw.txt');
+  assert.equal(resolveInputChoice(noAttachments, parseCommand('.rbx https://example.org/raw.txt')).url, 'https://example.org/raw.txt');
 });
 
 test('accepts one source from a replied-to attachment or direct URL', () => {

@@ -2,7 +2,7 @@
 
 const luaparse = require('luaparse');
 const { renameLuauRegisters } = require('./luau-semantic-renamer');
-// LuaObfuscator and several Roblox obfuscators emit plain v1/v2/... locals.
+// Several Roblox obfuscators emit plain v1/v2/... locals.
 // They are generated names too, so run them through the same semantic inference
 // instead of preserving the register spelling in the final source.
 const TEMP_NAME = /^(?:L\d+_\d+|v\d+|_[pvkti]\d+(?:_\d+)?)$/;
