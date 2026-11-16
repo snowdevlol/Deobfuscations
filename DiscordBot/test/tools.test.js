@@ -1051,6 +1051,23 @@ test('uses local rename when the Gemini key is missing, model is invalid, or req
   assert.equal(warnings.length, 1);
 });
 
+test('Luau validation uses the compiler without executing the input', async () => {
+  const source = 'return 42';
+  let checked = false;
+  const result = await validateLuau(source, {
+    luauCompileExecutable: 'luau-compile',
+    runValidationProcess: async (command, args) => {
+      assert.equal(command, 'luau-compile');
+      assert.equal(args[0], '--null');
+      assert.equal(fs.readFileSync(args[1], 'utf8'), source);
+      checked = true;
+      return { stdout: '', stderr: '' };
+    },
+  });
+  assert.equal(checked, true);
+  assert.equal(result.validator, 'luau-compile');
+});
+
 test('official Luau compiler accepts and rejects syntax when configured', { skip: !process.env.LUAU_COMPILE_EXECUTABLE }, async () => {
   const compiler = process.env.LUAU_COMPILE_EXECUTABLE;
   const valid = await validateLuau('--!strict\nlocal value: number = 1\nreturn value', { luauCompileExecutable: compiler });

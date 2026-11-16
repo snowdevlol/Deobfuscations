@@ -138,6 +138,14 @@ verified VM helpers with an installed Luau compiler and runtime:
 LUAU_COMPILE_EXECUTABLE=/path/to/luau-compile LUAU_EXECUTABLE=/path/to/luau npm test
 ```
 
+The Nebula-style regression fixture is synthetic, not an authenticated copy
+of a user's original source. It compares the independent restorer's behavior
+under mocked events with and without a retry setting. To additionally run the
+static regression against a locally supplied protected sample, set
+`CLYDE_NEBULA_SAMPLE=/path/to/sample` when running the suite. That input and its
+lifted output are never executed, and the structural checks cannot establish
+behavioral equivalence with the original program.
+
 An **optional**, separate ProtectH differential test executes both the original
 fixture and its lift in the standalone Luau CLI with an allowlisted offline
 Roblox mock, restricted `loadstring`, and a 10-second process timeout. It does
