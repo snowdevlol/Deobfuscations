@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node cli.js",
-    "test": "node test/dataflow_test.js && node test/leaked_stack_test.js && node test/clyde_v2_test.js && node test/quality_test.js && node test/arithmetic_luau_test.js && node test/protecth_integration_luau_test.js && node test/decompiler_test.js && node test/numeric_loop_luau_test.js && node test/generic_loop_luau_test.js && node test/masked_handlers_luau_test.js && node test/advanced_validation_test.js && node clyde/next/test_next.js"
+    "test": "node test/dataflow_test.js && node test/leaked_stack_test.js && node test/clyde_v2_test.js && node test/quality_test.js && node test/arithmetic_luau_test.js && node test/protecth_integration_luau_test.js && node test/decompiler_test.js && node test/numeric_loop_luau_test.js && node test/generic_loop_luau_test.js && node test/masked_handlers_luau_test.js && node test/advanced_validation_test.js && node test/path_upvalues_test.js && node clyde/next/test_next.js"
   },
   "keywords": [
     "luau",
