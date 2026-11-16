@@ -23,8 +23,22 @@ if (!fs.existsSync(src)) {
 const content = fs.readFileSync(src, 'utf8');
 const det = detectClyde(content);
 if (!det || !det.isClyde) {
-  console.error("this does not look like Clyde output, so there is nothing here I know how to undo.");
-  process.exit(1);
+  // Say *why* clearly. The previous one-liner was indistinguishable from a
+  // crash, so a user feeding a decrypted-but-still-nested layer (a perfectly
+  // valid Luau chunk produced by `.dump`) was told Clyde did not recognise the
+  // file without being told what to do next.
+  console.error('this does not look like Clyde output, so there is nothing here I know how to undo.');
+  const head = content.slice(0, 2048);
+  const markers = [];
+  if (/\bGetService\s*\(/.test(head)) markers.push('Roblox GetService calls');
+  if (/\blog(?:load|string)?\s*(?:=|\(|\bor\b)/.test(content.slice(-4096))) markers.push('a runtime loader (load/loadstring)');
+  if (/[\w\d]_[\w\d]{2,}/.test(head)) markers.push('Luau digit separators');
+  if (markers.length) {
+    console.error('note: the input looks like ' + markers.join(', ') + '.');
+    console.error('      If it came from `.dump`, it is an intermediate layer, not a Clyde build.');
+    console.error('      Run `.dump` again on it to unwrap the next layer.');
+  }
+  process.exit(3);
 }
 
 const res = deobfuscateClyde(content);

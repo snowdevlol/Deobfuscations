@@ -24,6 +24,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { assessReadability, unwrapLayers } = require('../../Env/luau-chain.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 // Kolenv ships as a standalone tool under Env/ (like Clyde/ and MoonSec/), not
@@ -206,15 +207,47 @@ async function dumpEnvironment(source, options = {}) {
   //    every Clyde Maximum sample: the outer stub only decodes a 161 KB inner
   //    VM and runs it, so the Roblox environment is never touched.
   let recoveredFrom = 'logger';
+  let layers = null;
   if (!output.trim()) {
     const payload = await captureRuntimePayload(source, options);
     if (payload) {
       output = payload;
       recoveredFrom = 'runtime-load';
+
+      // The captured payload is usually not the final source: it is another
+      // loader that decodes the next layer. Those layers are Luau (digit
+      // separators, 0b literals) and need a real Luau VM, so keep unwrapping
+      // there while it remains purely data-driven.
+      try {
+        const chain = await unwrapLayers(payload, { maxLayers: options.maxLayers || 12 });
+        const first = assessReadability(payload);
+        const best = assessReadability(chain.source);
+
+        // Only replace the payload when unwrapping actually produced readable
+        // source. If every layer is still an encoded decoder, the honest answer
+        // is the layer we already have plus a clear explanation — not a bigger
+        // blob pretending to be a result.
+        if (chain.layers.length && best.readable && !first.readable) {
+          output = chain.source;
+          recoveredFrom = 'runtime-chain';
+          layers = { count: chain.layers.length, sizes: chain.layers.map((l) => l.bytes), stopped: chain.stopped, readable: true };
+        } else {
+          layers = {
+            count: chain.layers.length,
+            sizes: chain.layers.map((l) => l.bytes),
+            stopped: chain.stopped,
+            readable: false,
+            blocked: best.hints,
+          };
+          recoveredFrom = 'runtime-load';
+        }
+      } catch (error) {
+        if (options.debug) options.debug(`luau chain failed: ${error.message}`);
+      }
     }
   }
 
-  return { source: output.trim(), stats, log: logs, recoveredFrom };
+  return { source: output.trim(), stats, log: logs, recoveredFrom, layers };
 }
 
 async function runScript(engine, source, options) {
