@@ -126,6 +126,31 @@ end})
 log = {}
 prepared(callable, function(k, v) table.insert(log, tostring(k) .. ":" .. v) end)
 assert(table.concat(log) == "9:call")
+-- Opcode 56 takes only the first __iter result, and prioritizes __iter over __call.
+local protocolLog = {}
+local both = setmetatable({}, {
+  __iter = function(t)
+    table.insert(protocolLog, "prepare")
+    return function(state, control)
+      table.insert(protocolLog, tostring(state) .. ":" .. tostring(control))
+      if control == nil then return false, "first" end
+      return nil
+    end, "ignored-state", "ignored-control"
+  end,
+  __call = function() error("__call must not win") end,
+})
+prepared(both, function(k, v) table.insert(protocolLog, tostring(k) .. ":" .. v) end)
+assert(table.concat(protocolLog, ",") == "prepare,nil:nil,false:first,nil:false")
+-- A protected metatable is not inspected by the VM; it falls back to next.
+local hidden = setmetatable({visible=12}, {__metatable="locked", __iter=function() error("hidden") end})
+local protectedValues={}; prepared(hidden, function(k,v) protectedValues[k]=v end)
+assert(protectedValues.visible==12)
+-- VM resolves mutable global next at the time of iterator preparation.
+local env=getfenv(); local originalNext=env.next; local calls=0
+env.next=function(t,k) calls+=1; return originalNext(t,k) end
+local modified={}; prepared({one=1}, function(k,v) modified[k]=v end)
+env.next=originalNext
+assert(modified.one==1 and calls==2)
 print("generic loop differential: OK")
 `;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-tfor-'));

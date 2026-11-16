@@ -3,9 +3,10 @@
 const { decode, JUMP_ARG } = require('./cfg.js');
 const { bodyStackEffect } = require('./numeric-loops.js');
 
-// Lower a sealed TFOR loop when the body consumes its fixed results, leaves
-// the iterator triple untouched, and branches only at its final back edge.
-// Other stack/CFG shapes remain unsupported, rather than being guessed.
+// Lower a sealed TFOR loop only after proving, on every reachable body path,
+// that the iterator triple is never touched and every back edge is balanced.
+// Conditional branches and continue edges are supported; breaks, returns,
+// nested loop opcodes and incompatible stack joins remain conservative.
 function lowerGenericLoops(code, protos) {
   const dec = decode(code);
   if (!dec) return null;
@@ -16,13 +17,31 @@ function lowerGenericLoops(code, protos) {
     if (!Number.isInteger(n) || n < 1 || n > 100 || exitIdx === undefined || exitIdx <= i + 1) return null;
     const cleanup = ins[exitIdx], back = ins[exitIdx - 1];
     if (cleanup.op !== 34 || cleanup.args[0] !== n + 3 || back.op !== 32 || back.args[0] !== head.pos) return null;
-    let depth = n;
-    for (let j = i + 1; j < exitIdx - 1; j++) {
-      const effect = bodyStackEffect(ins[j]);
-      if (!effect || depth < effect[0]) return null;
-      depth += effect[1];
+    const start = i + 1, backIdx = exitIdx - 1;
+    const depths = new Map(), pending = [[start, n]];
+    while (pending.length) {
+      const [at, depth] = pending.pop();
+      if (at === backIdx) { if (depth !== 0) return null; continue; }
+      if (at < start || at >= backIdx) return null;
+      if (depths.has(at)) { if (depths.get(at) !== depth) return null; continue; }
+      depths.set(at, depth);
+      const inst = ins[at];
+      if (inst.op === 32 || inst.op === 33) {
+        const nextDepth = depth - (inst.op === 33 ? 1 : 0);
+        if (nextDepth < 0) return null;
+        const target = byPos.get(inst.args[0]);
+        if (target === i) { if (nextDepth !== 0) return null; }
+        else {
+          if (target === undefined || target < start || target > backIdx) return null;
+          pending.push([target, nextDepth]);
+        }
+        if (inst.op === 33) pending.push([at + 1, nextDepth]);
+      } else {
+        const effect = bodyStackEffect(inst);
+        if (!effect || depth < effect[0]) return null;
+        pending.push([at + 1, depth + effect[1]]);
+      }
     }
-    if (depth !== 0) return null;
     loops.push({ head: head.pos, cleanup: cleanup.pos, back: back.pos, n });
     i = exitIdx;
   }
@@ -32,12 +51,22 @@ function lowerGenericLoops(code, protos) {
     const ai = JUMP_ARG[inst.op];
     if (ai === undefined) continue;
     const target = inst.args[ai];
+    // No branch from within a body may bypass the proven cleanup/stack shape.
+    let lo = 0, hi = loops.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (loops[mid].head < inst.pos) lo = mid + 1; else hi = mid; }
+    const sourceLoop = loops[lo - 1];
+    if (sourceLoop && inst.pos <= sourceLoop.back &&
+        (target < sourceLoop.head || target >= sourceLoop.cleanup)) return null;
     let low = 0, high = loops.length;
     while (low < high) { const mid = (low + high) >>> 1; if (loops[mid].head <= target) low = mid + 1; else high = mid; }
     const L = loops[low - 1];
-    if (L && target <= L.cleanup &&
-        !(inst.pos === L.head && target === L.cleanup) &&
-        !(inst.pos === L.back && target === L.head)) return null;
+    if (L && target <= L.cleanup) {
+      const fromBody = inst.pos > L.head && inst.pos <= L.back;
+      // Never admit an external jump into a loop, a body jump to cleanup, or
+      // nested loop instructions. Body head/continue edges were stack-checked.
+      const internal = fromBody && (inst.op === 32 || inst.op === 33) && target < L.cleanup;
+      if (!(inst.pos === L.head && target === L.cleanup) && !internal) return null;
+    }
   }
   const handled = new Set(loops.map(L => L.head));
   if (ins.some(i => i.op === 53 && !handled.has(i.pos))) return null;

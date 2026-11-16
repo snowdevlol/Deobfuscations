@@ -4,6 +4,7 @@
 // renaming or formatting. These are warning heuristics, not a proof that the
 // output matches the protected script. Never execute source here.
 const luaparse = require('luaparse');
+const { missingStaticFields } = require('./field-review');
 const MAX_REVIEW_BYTES = 1024 * 1024;
 const GENERATED = /^[vptl]\d+$/;
 
@@ -69,7 +70,14 @@ function reviewLift(source) {
     }
   }
   for (const name of declaredEmpty) if (!written.has(name) && read.has(name)) { flags.add('uninitialized'); break; }
-  return { available: true, codes: [...flags].sort() };
+  // Supplemental, bounded heuristic. Parse failures leave existing review
+  // intact; an unresolved field is a warning, not an invented default value.
+  let fields = [];
+  try { fields = missingStaticFields(source); } catch (_) { /* unsupported syntax */ }
+  if (fields.length) flags.add('field');
+  const result = { available: true, codes: [...flags].sort() };
+  if (fields.length) result.fields = fields;
+  return result;
 }
 
 module.exports = { reviewLift, MAX_REVIEW_BYTES };

@@ -23,3 +23,13 @@ assert.equal(missing.bad, null);
 assert.equal(missing.recovered.leakedStack, 0);
 assert.equal(missing.recovered.missingStack, 1);
 console.log('Raw lift review and nested leak reporting: OK');
+
+// Warn about statically absent fields through lexical aliases, not defaults.
+const missingField = reviewLift('local cfg={Enabled=true}; local alias=cfg; return alias.MaxTries');
+assert.deepEqual(missingField.codes, ['field']);
+assert.deepEqual(missingField.fields.map(f => f.field), ['MaxTries']);
+assert.deepEqual(reviewLift('local cfg={Enabled=true}; local alias=cfg; alias.MaxTries=2; return cfg.MaxTries').codes, []);
+assert.deepEqual(reviewLift('local cfg={Enabled=true}; update(cfg); return cfg.MaxTries').codes, []);
+assert.deepEqual(reviewLift('local cfg={Enabled=true}; cfg[key]=3; return cfg.MaxTries').codes, []);
+assert.deepEqual(reviewLift('local cfg={Enabled=true}; setmetatable(cfg, {__index=function() return 7 end}); return cfg.MaxTries').codes, []);
+assert.deepEqual(reviewLift('local cfg={Enabled=true}; do local cfg={MaxTries=2}; print(cfg.MaxTries) end; return cfg.Enabled').codes, []);

@@ -31,7 +31,10 @@ if (process.env.CLYDE_NEBULA_SAMPLE) {
   assert.equal(raw.recovered.leakedStack, 0);
   assert.equal(raw.recovered.missingStack, 0);
   assert.equal(validateLift(raw.output).ok, true);
-  assert.deepEqual(reviewLift(raw.output), { available:true, codes:[] });
+  const review = reviewLift(raw.output);
+  assert.equal(review.available, true);
+  assert.ok(review.codes.includes('field'));
+  assert.ok(review.fields.some(f => f.field === 'MaxRetries')); // static warning, no invented default
   const normalized = sourceOperators(raw.output);
   assert.equal(normalized.changed, true, normalized.reason);
   const restored = restoreClydeOutput(normalized.output);
