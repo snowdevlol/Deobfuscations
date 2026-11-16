@@ -153,3 +153,38 @@ test('mistyped deployment paths are reported instead of silently empty', async (
     (error) => error.code === 'DUMPER_UNAVAILABLE' && /absent\.lua/.test(error.message),
   );
 });
+
+test('recovers the source a script builds at runtime instead of giving up', async () => {
+  // Mirrors what Clyde Maximum does at top level: decode a chunk into a string
+  // and hand it to load(). The logger sees no Roblox calls, but the decoded
+  // source is still the most useful thing we can return.
+  // The payload must be silent at top level (like Maximum's inner VM), or the
+  // logger would legitimately capture its effects instead.
+  const decoded = `local t = {}\n${'t.x = 1\n'.repeat(80)}return t\n`;
+  const esc = JSON.stringify(decoded);
+  const script = `
+    local parts = ${esc}
+    local chunk = load(parts, "@inner")
+    if chunk then chunk() end
+  `;
+  const result = await dumpEnvironment(script, { timeoutMs: 30000 });
+  assert.equal(result.recoveredFrom, 'runtime-load');
+  assert.match(result.source, /t\.x = 1/);
+  assert.ok(result.source.length > 512);
+});
+
+test('driver scripts with real Roblox effects still use the logger, not the capture', async () => {
+  const result = await dumpEnvironment(TARGET, { timeoutMs: 30000 });
+  assert.equal(result.recoveredFrom, 'logger');
+  assert.match(result.source, /GetService/);
+});
+
+test('tiny integrity probes are not mistaken for recovered payloads', async () => {
+  const result = await dumpEnvironment(
+    'local f = load("return 947") if f then f() end\nprint("touched")',
+    { timeoutMs: 30000 },
+  );
+  // "return 947" is under the size floor, so the logger output wins.
+  assert.equal(result.recoveredFrom, 'logger');
+  assert.match(result.source, /touched/);
+});

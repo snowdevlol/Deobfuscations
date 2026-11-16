@@ -411,7 +411,9 @@ async function handleMessage(message) {
     // the recovered original.
     if (toolKey === 'dump') {
       result.engine = 'dump';
-      result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
+      result.note = toolResult?.recoveredFrom === 'runtime-load'
+        ? t('status_dump_note_runtime', lang)
+        : t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
     }
     await sendResult(status, result, lang, { path: outputPath, name: outputName });
   } catch (error) {

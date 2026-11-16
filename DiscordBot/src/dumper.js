@@ -86,6 +86,27 @@ function prepareDumperSource(source) {
   return source;
 }
 
+// Installed after compat.lua and before Kolenv. Obuscators like Clyde Maximum
+// do not touch the Roblox environment at top level: they decode an inner VM into
+// a *source string* and hand it to load()/loadstring() at runtime. Capturing
+// those strings is often the only observable behaviour worth reporting, and for
+// Maximum it yields the entire 161 KB decoded payload.
+const CAPTURE_HOOK = `
+__dumperCaptured = {}
+local __realLoad = load
+local __realLoadstring = loadstring
+local function __capture(source, name, fn)
+  if type(source) == "string" and #source > 64 then
+    table.insert(__dumperCaptured, source)
+  end
+  return fn(source, name)
+end
+load = function(source, name) return __capture(source, name, __realLoad) end
+if type(__realLoadstring) == "function" then
+  loadstring = function(source, name) return __capture(source, name, __realLoadstring) end
+end
+`;
+
 const HELPERS = `
 local __flush = io and io.write or print
 `;
@@ -152,6 +173,10 @@ async function dumpEnvironment(source, options = {}) {
   FS.writeFile('/target.lua', source);
   engine.global.set('arg', ['/target.lua', '/out.lua']);
 
+  // Capture hook goes in between: after compat (so load/loadstring exist) and
+  // before Kolenv (which runs the target immediately).
+  await runScript(engine, CAPTURE_HOOK, options);
+
   for (const scriptPath of [options.compatScript || COMPAT_SCRIPT, dumperPath]) {
     let chunk;
     try {
@@ -175,7 +200,21 @@ async function dumpEnvironment(source, options = {}) {
   // /out.lua means the script had no observable behaviour, and the caller turns
   // that into an explicit DUMPER_EMPTY instead of shipping a misleading file.
   const stats = parseStats(logs);
-  return { source: output.trim(), stats, log: logs };
+
+  // 3. If the logger observed nothing, the script may still have built source
+  //    at runtime and handed it to load()/loadstring(). That is the case for
+  //    every Clyde Maximum sample: the outer stub only decodes a 161 KB inner
+  //    VM and runs it, so the Roblox environment is never touched.
+  let recoveredFrom = 'logger';
+  if (!output.trim()) {
+    const payload = await captureRuntimePayload(source, options);
+    if (payload) {
+      output = payload;
+      recoveredFrom = 'runtime-load';
+    }
+  }
+
+  return { source: output.trim(), stats, log: logs, recoveredFrom };
 }
 
 async function runScript(engine, source, options) {
@@ -198,6 +237,91 @@ async function runScript(engine, source, options) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Pulls the largest runtime-compiled chunk out of the VM, ignoring the input
+ * itself (which the harness also loads). Returns null when nothing was built.
+ */
+/**
+ * Second pass: run the target in a FRESH VM with only the compat shim and a
+ * capture hook on load()/loadstring() — no logger, no fake Roblox. Obfuscators
+ * that unpack an inner VM at runtime decode it into a plain source string and
+ * hand it straight to the loader, so this sees the real payload.
+ *
+ * The input itself is always among the captured chunks (the harness loads it),
+ * and integrity probes are tiny, so both are filtered out.
+ */
+async function captureRuntimePayload(source, options = {}) {
+  const LuaFactory = loadLuaFactory();
+  const engine = await new LuaFactory().createEngine();
+  const logs = [];
+  try {
+    engine.global.set('print', (...args) => logs.push(args.join('\t')));
+  } catch {
+    // ignore
+  }
+  await runScript(engine, 'arg = nil', options);
+
+  for (const candidate of [options.compatScript || COMPAT_SCRIPT]) {
+    try {
+      await runScript(engine, await fs.promises.readFile(candidate, 'utf8'), options);
+    } catch {
+      // the shim is optional
+    }
+  }
+  await runScript(engine, CAPTURE_HOOK, options);
+
+  // Load and run the target. Failures are expected (the script wants Roblox);
+  // whatever it decoded before failing is still worth reporting.
+  let eq = '=';
+  while (source.includes(`]${eq}]`)) eq += '=';
+  const runner = `
+    local ok, err = pcall(function()
+      local chunk = load([${eq}[
+${source}
+]${eq}], "@dump_target")
+      if chunk then chunk() end
+    end)
+    return tostring(ok) .. "|" .. tostring(err)
+  `;
+  try {
+    const outcome = await runScript(engine, runner, options);
+    if (options.debug) options.debug(`runtime pass: ${String(outcome).slice(0, 200)}`);
+  } catch (error) {
+    if (options.debug) options.debug(`runtime pass threw: ${error.message}`);
+  }
+
+  return readCapturedChunks(engine, source, options.debug);
+}
+
+async function readCapturedChunks(engine, originalSource, debug) {
+  let count = 0;
+  try {
+    count = Number(await engine.doString('return #__dumperCaptured'));
+  } catch {
+    return null;
+  }
+  if (!count) return null;
+
+  let best = '';
+  if (debug) debug(`captured ${count} chunk(s), input len ${originalSource.length}`);
+  for (let i = 1; i <= count; i++) {
+    let value;
+    try {
+      value = await engine.doString(`return __dumperCaptured[${i}]`);
+    } catch {
+      continue;
+    }
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (debug) debug(`chunk ${i}: len=${trimmed.length} sameAsInput=${trimmed === originalSource.trim()}`);
+    if (trimmed === originalSource.trim()) continue;
+    // Tiny chunks are usually integrity probes ("return 947"), not payloads.
+    if (trimmed.length < 512) continue;
+    if (trimmed.length > best.length) best = trimmed;
+  }
+  return best || null;
 }
 
 function parseStats(logs) {
