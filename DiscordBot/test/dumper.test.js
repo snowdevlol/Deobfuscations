@@ -115,3 +115,41 @@ test('a Clyde Maximum-style integrity probe survives the compat shim', async () 
   const result = await dumpEnvironment(probe, { timeoutMs: 30000 });
   assert.match(result.source, /Player joined/);
 });
+
+test('resolves the dumper under the container layout, not just a source checkout', () => {
+  const { resolveFirstExisting } = require('../src/dumper');
+  const fsMod = require('node:fs');
+  const osMod = require('node:os');
+  const pathMod = require('node:path');
+
+  // The Docker image puts the tool at /app/tools/Env while the code lives in
+  // /app/src, so the source-checkout path ../../Env does not exist there.
+  const fakeTools = fsMod.mkdtempSync(pathMod.join(osMod.tmpdir(), 'deobfs-layout-'));
+  try {
+    const envDir = pathMod.join(fakeTools, 'Env');
+    fsMod.mkdirSync(envDir, { recursive: true });
+    fsMod.writeFileSync(pathMod.join(envDir, 'Kolenv.lua'), '-- placeholder');
+    // A non-existent candidate first must not win.
+    const chosen = resolveFirstExisting([
+      pathMod.join(fakeTools, 'does-not-exist', 'Kolenv.lua'),
+      pathMod.join(envDir, 'Kolenv.lua'),
+    ]);
+    assert.equal(chosen, pathMod.join(envDir, 'Kolenv.lua'));
+  } finally {
+    fsMod.rmSync(fakeTools, { recursive: true, force: true });
+  }
+});
+
+test('mistyped deployment paths are reported instead of silently empty', async (t) => {
+  const fsMod = require('node:fs');
+  const osMod = require('node:os');
+  const pathMod = require('node:path');
+  const tempRoot = fsMod.mkdtempSync(pathMod.join(osMod.tmpdir(), 'deobfs-dump-missing-'));
+  t.after(() => fsMod.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = pathMod.join(tempRoot, 'input.lua');
+  fsMod.writeFileSync(inputPath, 'print("hi")');
+  await assert.rejects(
+    dumpEnvironment('print("hi")', { dumperScript: pathMod.join(tempRoot, 'absent.lua'), timeoutMs: 20000 }),
+    (error) => error.code === 'DUMPER_UNAVAILABLE' && /absent\.lua/.test(error.message),
+  );
+});
