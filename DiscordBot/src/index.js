@@ -222,28 +222,31 @@ async function sendProcessing(message, engine, filename, lang) {
  * Send a result message using Components V2, with optional output attachment.
  */
 async function sendResult(channelOrMessage, result, lang, attachment) {
+  const channel = channelOrMessage.channel || channelOrMessage;
   const containers = buildResultContainer(result, lang, t);
-  const payload = {
+  const resultPayload = withComponentsV2Flag({
     components: containers.map((c) => c.toJSON()),
     allowedMentions: { parse: [] },
-  };
-  if (attachment) {
-    payload.files = [new AttachmentBuilder(attachment.path, { name: attachment.name })];
-  }
-  // Upload the result as a new message. Editing the processing message with
-  // an attachment is unreliable for Components V2 and its text fallback used
-  // to silently discard the file.
-  if (attachment && channelOrMessage.channel?.send) {
-    const sent = await safeChannelSend(channelOrMessage.channel, payload);
+  });
+
+  if (attachment && channel?.send) {
+    // Keep the result Embed/Components message, then upload the output as a
+    // separate normal Discord message. Never edit the processing message with
+    // an attachment: Discord can reject that operation and lose the file.
+    await channel.send(resultPayload);
+    const fileMessage = await channel.send({
+      content: `📎 ${attachment.name}`,
+      files: [{ attachment: attachment.path, name: attachment.name }],
+      allowedMentions: { parse: [] },
+    });
     if (typeof channelOrMessage.delete === 'function') {
       await channelOrMessage.delete().catch(() => {});
     }
-    return sent;
+    return fileMessage;
   }
-  if (channelOrMessage.edit && channelOrMessage.editable !== false) {
-    return await safeEdit(channelOrMessage, payload);
-  }
-  return await safeReplyTarget(channelOrMessage, payload);
+
+  if (channelOrMessage.edit && channelOrMessage.editable !== false) return safeEdit(channelOrMessage, resultPayload);
+  return safeReplyTarget(channelOrMessage, resultPayload);
 }
 
 /**
