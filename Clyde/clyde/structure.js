@@ -131,7 +131,26 @@ function structure(rawBlocks, ctx) {
       emitted.add(cur);
       const b = blocks[cur];
 
-      const r = (ctx.exec || execBlock)(b.instrs, ctx, false);
+      let r;
+      try {
+        r = (ctx.exec || execBlock)(b.instrs, ctx, false);
+      } catch (error) {
+        // A successor block may begin with POP after a predecessor leaves a
+        // value on the VM stack. The old lifter always started every block at
+        // depth zero, turning that valid edge into "POP ... with depth 0".
+        // Retry only for non-entry blocks and only for this exact underflow.
+        const m = String(error && error.message || '').match(/POP\s+(\d+)\s+with depth\s+(\d+)/);
+        if (!m || !b.preds.length || !ctx.fresh) throw error;
+        const missing = Math.max(0, Number(m[1]) - Number(m[2]));
+        if (!missing) throw error;
+        const stackIn = Array.from({ length: missing }, () => ({
+          e: E.name(ctx.fresh('__stack')),
+          safe: false,
+          multi: false,
+          self: null,
+        }));
+        r = (ctx.exec || execBlock)(b.instrs, { ...ctx, stackIn }, false);
+      }
       if (r.stack.length) {
         // A block that leaves values on the stack is malformed for this
         // lifter: every value it pushed should have been consumed by the

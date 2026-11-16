@@ -80,7 +80,11 @@ function kname(K, i) {
 }
 
 function execBlock(instrs, ctx, pure) {
-  const st = [];
+  // A CFG block can consume values produced by its predecessor. Most Clyde
+  // blocks are stack-balanced, but conditional/loop edges may legally carry
+  // values into the next block. Keep those values symbolic instead of
+  // treating a valid POP as malformed bytecode.
+  const st = Array.isArray(ctx.stackIn) ? ctx.stackIn.slice() : [];
   const marks = [];
   const stmts = [];
   let cond = null;
