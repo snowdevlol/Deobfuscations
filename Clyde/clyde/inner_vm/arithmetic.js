@@ -9,7 +9,7 @@ const OPS = {
   __mod: [72, '%'], __pow: [73, '^'], __concat: [74, '..'], __idiv: [75, '//'],
 };
 const CONCAT_MULTI = 76;
-const MAX_INTERNAL = CONCAT_MULTI;
+const MAX_INTERNAL = 255;
 const luaparse = require('luaparse');
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -153,11 +153,11 @@ function mapArithmetic(source, handlers, mapped, tools) {
     const body = tools.stripDeadHead(handlers[key], pure, tools.aliasTagMap(mapped.A));
     // Historical skeleton mappings approximated custom dispatch or fallback
     // concatenation as native operators. Keep neither without a full proof.
-    if ([9, 10, 11, 12, 13, 14, 15, 48].includes(mapped.shufMap[key])) delete mapped.shufMap[key];
+    if (!mapped.isMaxV2 && [9, 10, 11, 12, 13, 14, 15, 48].includes(mapped.shufMap[key])) delete mapped.shufMap[key];
     // inferHandlerOp used to map any loop mentioning __concat to the
     // tostring-based canonical 44. It is a different operation: require the
     // exact right-fold handler before assigning our internal opcode instead.
-    if (mapped.shufMap[key] === 44 && [...body.matchAll(/"(?:[^"\\]|\\.)*"/g)].some(m => tools.luaStrLit(m[0])?.str === '__concat')) delete mapped.shufMap[key];
+    if (!mapped.isMaxV2 && mapped.shufMap[key] === 44 && [...body.matchAll(/"(?:[^"\\]|\\.)*"/g)].some(m => tools.luaStrLit(m[0])?.str === '__concat')) delete mapped.shufMap[key];
     // A seemingly dead call can still throw or invoke an overridden builtin.
     // Do not erase it merely because its result is unused.
     const prefix = handlers[key].slice(0, handlers[key].length - body.length);

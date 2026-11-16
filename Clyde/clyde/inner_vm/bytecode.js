@@ -10,7 +10,23 @@ function decodeCode(words, mapping, opts = {}, prototype = 0) {
   for (let pos = 0; pos < words.length;) {
     const at = pos, shuffled = words[pos++];
     let op = mapping[shuffled];
-    if (op === undefined) throw Object.assign(new Error(`unmapped shuffled opcode ${shuffled}`), { stage: 'inner-vm-opcode-map', prototype, pc: at, opcode: shuffled });
+    if (op === undefined) {
+      // Maximum V2: inline data may appear between instructions. Scan ahead
+      // for the next value that maps to a known opcode.
+      if (opts.argcMap) {
+        let resynced = false;
+        for (let skip = 1; skip <= 8 && pos + skip - 1 < words.length; skip++) {
+          const nxt = mapping[words[pos + skip - 1]];
+          if (nxt !== undefined) {
+            pos += skip - 1;
+            resynced = true;
+            break;
+          }
+        }
+        if (resynced) continue;
+      }
+      throw Object.assign(new Error(`unmapped shuffled opcode ${shuffled}`), { stage: 'inner-vm-opcode-map', prototype, pc: at, opcode: shuffled });
+    }
     boundaries.add(at);
     const argc = ARGCNT[op] || 0;
     if (pos + argc > words.length) throw Object.assign(new Error('truncated instruction'), { stage: 'inner-vm-prototype-decode', prototype, pc: at, opcode: shuffled });
@@ -28,6 +44,16 @@ function decodeCode(words, mapping, opts = {}, prototype = 0) {
     }
   }
   boundaries.add(words.length);
+  // Build flatPosOfInst: instruction index -> flat position in `out`
+  const flatPosOfInst = [];
+  let inst = 0;
+  for (let pos = 0; pos < out.length;) {
+    flatPosOfInst[inst] = pos;
+    const op = out[pos];
+    const argc = ARGCNT[op] || 0;
+    pos += 1 + argc;
+    inst++;
+  }
   for (const j of jumps) if (!boundaries.has(j.target)) throw Object.assign(new Error(`jump target ${j.target} is not an instruction boundary`), { stage: 'inner-vm-control-flow', prototype, pc: j.pc, opcode: j.opcode });
   return out;
 }
