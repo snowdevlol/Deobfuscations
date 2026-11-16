@@ -63,5 +63,11 @@ const restored = restore ? restoreClydeOutput(res.output) : null;
 const output = restored ? restored.output : res.output;
 fs.writeFileSync(dst, output);
 if (restored && !restored.applied) console.error('Clyde restorer skipped: ' + restored.reason + '; keeping the original lift.');
-else if (restored) console.log('Clyde restorer: ' + restored.mode);
+else if (restored) {
+  console.log('Clyde restorer: ' + restored.mode + (restored.renamed || restored.removed
+    ? ` (${restored.renamed || 0} inferred names, ${restored.removed || 0} unused VM functions removed)` : ''));
+  const warnings = restored.warnings || [];
+  for (const warning of warnings.slice(0, 8)) console.error('Clyde lift warning: ' + warning);
+  if (warnings.length > 8) console.error(`Clyde lift warning: ${warnings.length - 8} more warning(s)`);
+}
 console.log('wrote ' + dst + ' (' + Buffer.byteLength(output, 'utf8') + ' bytes, mode ' + (res.stats && res.stats.mode) + ')');

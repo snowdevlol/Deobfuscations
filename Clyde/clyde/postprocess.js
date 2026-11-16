@@ -1,10 +1,10 @@
 'use strict';
 
-// The supplied restorer can perform speculative repairs and remove VM helper
-// functions. Clyde helpers encode important metamethod behavior and syntax
-// alone cannot prove equivalence, so the automatic pipeline only accepts an
-// output with exactly the same non-comment tokens as the original lift.
-const { decompile, Parser, lex, makePrinter, WATERMARK } = require('../ClydeDecomplier.js');
+// Formatting is token-checked. Optional cleanup is limited to verified lexical
+// renaming and unused local helper declarations; live Clyde helpers encode
+// metamethod behavior and cannot generally be replaced by native operators.
+const { decompile, Parser, lex, makePrinter, renameBindings, removeUnusedClydeHelpers,
+  semanticValidate, WATERMARK } = require('../ClydeDecomplier.js');
 const { validateLift } = require('./inner_vm/validate.js');
 
 const MAX_SOURCE_BYTES = 256 * 1024;
@@ -45,14 +45,40 @@ function restoreClydeOutput(source) {
     // Its other optimizations are still subject to the exact-token guard.
     const restored = decompile(source, { keepVm: true, guess: false, inline: false,
       rename: false, fold: false, loops: false, keepVarargs: true });
-    if (restored.valid && accept(restored.code)) return { output: restored.code, applied: true, mode: 'restored' };
+    let formatted, mode;
+    if (restored.valid && accept(restored.code)) { formatted = restored.code; mode = 'restored'; }
+    else {
+      // Reject the printer too if it changes tokens or produces invalid Lua.
+      const chunk = new Parser(source).parseChunk();
+      const printed = WATERMARK + '\n' + makePrinter({ indent: '  ' }).block(chunk.body, 0) + '\n';
+      if (accept(printed)) { formatted = printed; mode = 'formatted'; }
+      else {
+        // Some valid inputs contain optional semicolons or parentheses that
+        // the printer omits. Keep the exact source rather than discarding the
+        // independently verified identifier-only cleanup below.
+        const unchanged = WATERMARK + '\n' + source;
+        if (!accept(unchanged)) return { output: source, applied: false, reason: 'restoration changed source tokens or failed validation' };
+        formatted = unchanged; mode = 'preserved';
+      }
+    }
 
-    // If restoration changes tokens, try just the supplied parser/printer.
-    // Reject this too if the printer changes a token or produces invalid Lua.
-    const chunk = new Parser(source).parseChunk();
-    const formatted = WATERMARK + '\n' + makePrinter({ indent: '  ' }).block(chunk.body, 0) + '\n';
-    if (accept(formatted)) return { output: formatted, applied: true, mode: 'formatted' };
-    return { output: source, applied: false, reason: 'restoration changed source tokens or failed validation' };
+    // Token edits are checked by reparsing and comparing each lexical binding.
+    // Failure of either independent cleanup leaves the checked formatting intact.
+    let renamed = 0, removed = 0;
+    try {
+      const r = renameBindings(formatted);
+      if (validateLift(r.output).ok) { formatted = r.output; renamed = r.renamed; }
+    } catch (_) { /* Preserve the last safe output. */ }
+    try {
+      const r = removeUnusedClydeHelpers(formatted);
+      if (validateLift(r.output).ok) { formatted = r.output; removed = r.removed; }
+    } catch (_) { /* Preserve the last safe output. */ }
+    if (renamed || removed) mode = 'cleaned';
+    const issues = semanticValidate(source).issues.filter(i =>
+      i.code === 'undefined-generated-global' || (i.code === 'possibly-uninitialized' && /^(?:[vptl]\d+|__stack\d+)$/.test(i.name || '')));
+    if (/\b__stack\d+\b/.test(source)) issues.push({ code: 'recovered-stack',
+      message: 'Recovered stack placeholders may not preserve the original program' });
+    return { output: formatted, applied: true, mode, renamed, removed, warnings: issues.map(i => i.message) };
   } catch (error) {
     // The restorer supports a subset of Luau. An unsupported construct should
     // never destroy a successfully lifted script.

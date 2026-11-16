@@ -231,14 +231,14 @@ class Parser {
     return { type: 'Raw', text: this.src.slice(start, this.toks[this.p - 1].end) };
   }
   localStat() {
-    this.p++;
-    if (this.isKw('function')) { this.p++; const name = this.name(); const func = this.funcBody(); return { type: 'LocalFunction', name, func }; }
+    const start = this.t.start; this.p++;
+    if (this.isKw('function')) { this.p++; const pos = this.t.start; const name = this.name(); const func = this.funcBody(); return { type: 'LocalFunction', name, func, _pos: pos, _start: start, _end: this.toks[this.p - 1].end }; }
     const names = [];
     do {
-      const name = this.name(); let ty = null;
+      const pos = this.t.start; const name = this.name(); let ty = null;
       if (this.acceptOp(':')) ty = this.parseType();
       if (this.isOp('<') && this.la().type === 'name' && this.isOp('>', this.la(2))) this.p += 3;
-      names.push({ name, ty });
+      names.push({ name, ty, _pos: pos });
     } while (this.acceptOp(','));
     const values = [];
     if (this.acceptOp('=')) this.exprList(values);
@@ -247,7 +247,7 @@ class Parser {
   functionStat() {
     this.p++;
     const t0 = this.t;
-    let target = { type: 'Name', name: this.name(), line: t0.line };
+    let target = { type: 'Name', name: this.name(), line: t0.line, _pos: t0.start };
     let method = null;
     for (;;) {
       if (this.acceptOp('.')) target = { type: 'Member', obj: target, name: this.name() };
@@ -266,9 +266,9 @@ class Parser {
     if (!this.isOp(')')) {
       do {
         if (this.isOp('...')) { this.p++; vararg = true; if (this.acceptOp(':')) this.parseType(); break; }
-        const name = this.name(); let ty = null;
+        const pos = this.t.start; const name = this.name(); let ty = null;
         if (this.acceptOp(':')) ty = this.parseType();
-        params.push({ name, ty });
+        params.push({ name, ty, _pos: pos });
       } while (this.acceptOp(','));
     }
     this.expectOp(')');
@@ -292,7 +292,7 @@ class Parser {
   }
   forStat() {
     this.p++;
-    const first = this.name(); let ty = null;
+    const firstPos = this.t.start; const first = this.name(); let ty = null;
     if (this.acceptOp(':')) ty = this.parseType();
     if (this.isOp('=')) {
       this.p++;
@@ -300,10 +300,10 @@ class Parser {
       const stop = this.expr(); let step = null;
       if (this.acceptOp(',')) step = this.expr();
       this.expectKw('do'); const body = this.block(); this.expectKw('end');
-      return { type: 'NumFor', var: { name: first, ty }, start, stop, step, body };
+      return { type: 'NumFor', var: { name: first, ty, _pos: firstPos }, start, stop, step, body };
     }
-    const vars = [{ name: first, ty }];
-    while (this.acceptOp(',')) { const name = this.name(); let t2 = null; if (this.acceptOp(':')) t2 = this.parseType(); vars.push({ name, ty: t2 }); }
+    const vars = [{ name: first, ty, _pos: firstPos }];
+    while (this.acceptOp(',')) { const pos = this.t.start; const name = this.name(); let t2 = null; if (this.acceptOp(':')) t2 = this.parseType(); vars.push({ name, ty: t2, _pos: pos }); }
     this.expectKw('in');
     const values = []; this.exprList(values);
     this.expectKw('do'); const body = this.block(); this.expectKw('end');
@@ -359,7 +359,7 @@ class Parser {
   }
   primaryExpr() {
     const t = this.t;
-    if (t.type === 'name') { this.p++; return { type: 'Name', name: t.value, line: t.line }; }
+    if (t.type === 'name') { this.p++; return { type: 'Name', name: t.value, line: t.line, _pos: t.start }; }
     if (this.isOp('(')) { this.p++; const e = this.expr(); this.expectOp(')'); return { type: 'Paren', e }; }
     return this.err('unexpected symbol');
   }
@@ -1367,8 +1367,9 @@ function retNameOf(bf) {
   bf._ret = r; return r;
 }
 function fnFeatures(func) {
-  const f = { members: new Set(), methods: new Set(), strings: new Set(), calls: new Set(), vararg: func.vararg, creates: false };
+  const f = { members: new Set(), fields: new Set(), methods: new Set(), strings: new Set(), calls: new Set(), vararg: func.vararg, creates: false };
   walk(func.body, (x) => {
+    if (x.type === 'Table') for (const field of x.fields) if (field.kind === 'named') f.fields.add(field.name);
     if (x.type === 'Member') f.members.add(x.name);
     if (x.type === 'MethodCall') f.methods.add(x.name);
     if (x.type === 'String') f.strings.add(unq(x.raw));
@@ -1380,6 +1381,12 @@ function fnFeatures(func) {
   return f;
 }
 const FN_RULES = [
+  [(f) => f.calls.has('pairs') && f.calls.has('setmetatable') && f.calls.has('getmetatable'), 'deepCopy'],
+  [(f) => ['Increment', 'Decrement', 'Get'].every(k => f.fields.has(k)), 'createCounter'],
+  [(f) => f.methods.has('FindFirstChildOfClass') && f.fields.has('Percentage'), 'getPlayerHealth'],
+  [(f) => f.calls.has('table.sort') && f.fields.has('AverageHealth'), 'summarizePlayers'],
+  [(f) => f.calls.has('coroutine.create') && f.calls.has('coroutine.yield'), 'createSequence'],
+  [(f) => f.calls.has('pcall') && f.calls.has('task.wait'), 'retryCall'],
   [(f) => f.methods.has('Disconnect') && f.members.has('Connections'), 'disconnectAll'],
   [(f) => f.members.has('Connections') && f.calls.has('table.insert'), 'trackConnection'],
   [(f) => f.calls.has('print') && f.vararg && !f.ret, 'log'],
@@ -1396,9 +1403,9 @@ const FN_RULES = [
   [(f) => f.strings.has('TextButton'), 'createButton'],
 ];
 
-function renamePass(chunk, notes) {
+function renamePass(chunk, notes, onRename) {
   const info = analyze(chunk); const parents = buildParents(chunk);
-  const used = new Set([...KEYWORDS, ...RESERVED]);
+  const used = new Set([...KEYWORDS, ...RESERVED, 'continue', 'export', 'type']);
   for (const k of info.globals.keys()) used.add(k);
   for (const b of info.bindings) if (!OBF.test(b.name)) used.add(b.name);
   const pick = (base) => {
@@ -1406,7 +1413,7 @@ function renamePass(chunk, notes) {
     let n = base, c = 2; while (used.has(n)) n = base + c++;
     used.add(n); return n;
   };
-  const apply = (b, nn) => { if (nn !== b.name) { b.setName(nn); for (const r of b.refs) r.name = nn; for (const w of b.writes) w.name = nn; b.name = nn; } };
+  const apply = (b, nn) => { if (nn !== b.name) { if (onRename) onRename(b, nn); b.setName(nn); for (const r of b.refs) r.name = nn; for (const w of b.writes) w.name = nn; b.name = nn; } };
   const initOf = (b) => {
     if (b.decl.type === 'Local') {
       if (b.decl.values[b.index]) return b.decl.values[b.index];
@@ -1424,6 +1431,11 @@ function renamePass(chunk, notes) {
     if (!init) return TEMP.test(b.name) ? 'temp' : 'value';
     const e = stripE(init);
     if (e.type === 'Table') {
+      const fields = new Set(e.fields.filter(f => f.kind === 'named').map(f => f.name));
+      if (['Running', 'Tick', 'Cache', 'History'].every(k => fields.has(k))) return 'state';
+      if (['Joined', 'Left', 'Updates'].every(k => fields.has(k))) return 'counters';
+      if (['Listeners', 'Fired'].every(k => fields.has(k))) return 'signalState';
+      if (['Total', 'Alive', 'Dead', 'AverageHealth'].every(k => fields.has(k))) return 'summary';
       for (const r of b.refs) {
         const ap = argParent(r);
         if (ap && ap.p && ap.p.type === 'Call' && ap.k === 'args') {
@@ -1494,6 +1506,85 @@ function renamePass(chunk, notes) {
     if (!nm) { const rn = retNameOf(b) ; if (rn) nm = (f.creates ? 'create' : 'get') + cap(rn); }
     apply(b, pick(nm || 'func'));
   }
+}
+
+
+// Rename lexical bindings by editing identifier tokens only. This deliberately
+// never runs the restorer's speculative repairs, printer, or optimizers. After
+// reparsing, every reference must resolve to the same declaration as before.
+// Comments, string bytes, member names and evaluation order remain untouched.
+function renameBindings(source) {
+  const tokens = lex(source);
+  if (tokens.some((t, i) => (t.type === 'string' && t.value.startsWith('`')) ||
+      t.value === '::' || (t.value === 'typeof' && tokens[i + 1]?.value === '(') || (t.value === '...' && tokens[i + 1]?.value === ':'))) {
+    return { output: source, renamed: 0, reason: 'opaque Luau syntax' };
+  }
+  const chunk = new Parser(source).parseChunk();
+  let opaque = false;
+  walk(chunk, n => {
+    if (n.type === 'Raw' || /\btypeof\s*\(/.test([n.ty, n.ret, n.generics].filter(Boolean).join(' '))) opaque = true;
+  });
+  if (opaque) return { output: source, renamed: 0, reason: 'opaque Luau type syntax' };
+  const before = analyze(chunk);
+  const references = tree => {
+    const out = [];
+    walk(tree, n => {
+      if (n.type === 'Name') out.push(n._b ? ['local', n._b.id, !!n._isWrite] : ['global', n.name, !!n._isWrite]);
+    });
+    return out;
+  };
+  const oldRefs = JSON.stringify(references(chunk));
+  const oldBindings = before.bindings.map(b => [b.id, b.kind]);
+  const edits = new Map(); let renamed = 0;
+  const addEdit = (at, oldName, name) => {
+    if (!Number.isInteger(at) || source.slice(at, at + oldName.length) !== oldName)
+      throw new Error('rename: missing identifier position');
+    const existing = edits.get(at);
+    if (existing && (existing.oldName !== oldName || existing.name !== name)) throw new Error('rename: conflicting identifier edits');
+    edits.set(at, { at, oldName, name });
+  };
+  renamePass(chunk, [], (b, name) => {
+    const decl = bindingOrigin(b);
+    addEdit(decl && decl._pos, b.name, name);
+    for (const ref of b.refs.concat(b.writes)) addEdit(ref._pos, b.name, name);
+    renamed++;
+  });
+  if (!renamed) return { output: source, renamed: 0 };
+  let output = source;
+  for (const e of [...edits.values()].sort((a, b) => b.at - a.at))
+    output = output.slice(0, e.at) + e.name + output.slice(e.at + e.oldName.length);
+  const afterChunk = new Parser(output).parseChunk();
+  const after = analyze(afterChunk);
+  if (JSON.stringify(oldBindings) !== JSON.stringify(after.bindings.map(b => [b.id, b.kind])) ||
+      oldRefs !== JSON.stringify(references(afterChunk)))
+    throw new Error('rename: lexical binding changed');
+  return { output, renamed };
+}
+
+
+// A local function declaration has no calls or initializer effects. Removing
+// only wholly unreferenced Clyde functions avoids replacing live metamethod
+// dispatchers with superficially similar native operators.
+function removeUnusedClydeHelpers(source) {
+  let output = source, removed = 0;
+  const tokens = lex(source);
+  if (tokens.some(t => (t.type === 'string' && t.value.startsWith('`')) || t.value === '::'))
+    return { output, removed };
+  for (let round = 0; round < 64; round++) {
+    const chunk = new Parser(output).parseChunk();
+    let opaque = false;
+    walk(chunk, n => { if (n.type === 'Raw') opaque = true; });
+    if (opaque || tokens.some(t => t.value === 'typeof')) return { output: source, removed: 0 };
+    analyze(chunk);
+    const dead = chunk.body.filter(s => s.type === 'LocalFunction' && !(s.func.attrs || []).length &&
+      /^__clyde_vm_/.test(s.name) && !s._b.refs.length && !s._b.writes.length &&
+      Number.isInteger(s._start) && Number.isInteger(s._end) &&
+      !output.slice(s._start, s._end).includes('--'));
+    if (!dead.length) break;
+    for (const s of dead.reverse()) output = output.slice(0, s._start) + output.slice(s._end);
+    removed += dead.length;
+  }
+  return { output, removed };
 }
 
 const PREC = { 'or': 1, 'and': 2, '<': 3, '>': 3, '<=': 3, '>=': 3, '~=': 3, '==': 3, '..': 5, '+': 6, '-': 6, '*': 7, '/': 7, '%': 7, '//': 7, '^': 10 };
@@ -1778,6 +1869,7 @@ Options:
   -o, --out <file>     output file (default: <input>.restored.lua). Use "-" for stdout
   --indent <n|tab>     indentation: number of spaces or "tab"   (default 2)
   --no-rename          keep names such as v10 / p46
+  --safe-clean         only rename verified bindings and remove unused VM functions
   --no-inline          do not merge temporaries (t60, t61 ...)
   --guess              opt in to speculative variable and scope repairs
   --no-guess           disable speculative repairs (default)
@@ -1803,6 +1895,7 @@ function main(argv) {
       case '-o': case '--out': out = argv[++i]; break;
       case '--indent': { const v = argv[++i]; opt.indent = v === 'tab' ? '\t' : ' '.repeat(Math.max(1, parseInt(v, 10) || 2)); break; }
       case '--no-rename': opt.rename = false; break;
+      case '--safe-clean': opt.safeClean = true; break;
       case '--no-inline': opt.inline = false; break;
       case '--guess': opt.guess = true; break;
       case '--no-guess': opt.guess = false; break;
@@ -1836,8 +1929,19 @@ function main(argv) {
     try { src = f === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(f, 'utf8'); }
     catch (e) { console.error(`cannot read ${f}: ${e.message}`); status = 1; continue; }
     let res;
-    try { res = decompile(src, opt); }
-    catch (e) { console.error(`[${f}] ${e.message}`); status = 1; continue; }
+    try {
+      if (!opt.safeClean) res = decompile(src, opt);
+      else {
+        const semantic = semanticValidate(src);
+        const renamed = opt.rename === false ? { output: src, renamed: 0 } : renameBindings(src);
+        const cleaned = opt.keepVm ? { output: renamed.output, removed: 0 } : removeUnusedClydeHelpers(renamed.output);
+        const warnings = semantic.issues.filter(i => i.code === 'undefined-generated-global' ||
+          (i.code === 'possibly-uninitialized' && /^(?:[vptl]\d+|__stack\d+)$/.test(i.name || ''))).map(i => i.message);
+        if (/\b__stack\d+\b/.test(src)) warnings.push('Recovered stack placeholders may not preserve the original program');
+        res = { code: cleaned.output, valid: semantic.ok, error: semantic.ok ? '' : 'Semantic validation failed',
+          notes: [`${renamed.renamed} inferred names, ${cleaned.removed} unused VM functions removed`], warnings };
+      }
+    } catch (e) { console.error(`[${f}] ${e.message}`); status = 1; continue; }
     if (!res.valid) {
       console.error(`[${f}] validation failed: ${res.error}`);
       status = 2; continue;
@@ -1861,4 +1965,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { decompile, Parser, lex, makePrinter, analyze, semanticValidate, WATERMARK };
+module.exports = { decompile, Parser, lex, makePrinter, analyze, semanticValidate, renameBindings, removeUnusedClydeHelpers, WATERMARK };
