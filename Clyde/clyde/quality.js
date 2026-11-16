@@ -1190,6 +1190,61 @@ function recoverMissingWhileIncrement(statements) {
   return visit(statements);
 }
 
+// Recover orphaned numeric arithmetic stores in loop bodies. Some Stack-VM
+// variants emit `local temp = __clyde_vm_op68(alias, value)` but lose the
+// following STORE_L. Only rewrite calls whose temporary is never read later,
+// whose first operand resolves to a simple local, and whose helper is one of
+// the numeric operators (not concatenation).
+function recoverOrphanArithmeticStores(statements) {
+  const isName = (e) => e && e.k === 'name' && typeof e.n === 'string';
+  const arithmetic = (e) => e && e.k === 'call' && isName(e.f) &&
+    /^__clyde_vm_op(?:68|69|70|71|72|73|75)$/.test(e.f.n) &&
+    Array.isArray(e.args) && e.args.length === 2 && isName(e.args[0]);
+  const reads = (node, wanted) => {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some(x => reads(x, wanted));
+    if (node.k === 'name' && node.n === wanted) return true;
+    return Object.values(node).some(v => v && typeof v === 'object' && reads(v, wanted));
+  };
+  const repairBody = (body) => {
+    const aliases = new Map();
+    const resolve = (name, seen = new Set()) => {
+      if (seen.has(name) || !aliases.has(name)) return name;
+      seen.add(name);
+      const value = aliases.get(name);
+      return isName(value) ? resolve(value.n, seen) : name;
+    };
+    for (const s of body) {
+      if (s && s.k === 'local' && s.names.length === 1 && (s.values || []).length === 1 && isName(s.values[0])) {
+        aliases.set(s.names[0], s.values[0]);
+      }
+    }
+    return body.map((s, index) => {
+      if (!s || s.k !== 'local' || s.names.length !== 1 || (s.values || []).length !== 1) return s;
+      const value = s.values[0];
+      if (!arithmetic(value) || reads(body.slice(index + 1), s.names[0])) return s;
+      const target = resolve(value.args[0].n);
+      if (!target || target === s.names[0] || !/^\w+$/.test(target)) return s;
+      if (body.slice(index + 1).some(x => x && x.k === 'assign' &&
+          (x.targets || []).some(t => isName(t) && t.n === target))) return s;
+      return { k: 'assign', targets: [{ k: 'name', n: target }], values: [value] };
+    });
+  };
+  const visit = (list) => (list || []).map((s) => {
+    if (!s || typeof s !== 'object') return s;
+    if (s.k === 'while' || s.k === 'repeat' || s.k === 'fornum' || s.k === 'forin') {
+      return Object.assign({}, s, { body: visit(repairBody(s.body || [])) });
+    }
+    if (s.k === 'if') return Object.assign({}, s, {
+      clauses: s.clauses.map(c => Object.assign({}, c, { body: visit(c.body || []) })),
+      orelse: s.orelse ? visit(s.orelse) : null,
+    });
+    if (s.body) return Object.assign({}, s, { body: visit(s.body) });
+    return s;
+  });
+  return visit(statements);
+}
+
 function recoverScope(statements, parentReplacements) {
   if (!statements || !Array.isArray(statements)) return statements;
   const unassigned = unassignedTopLevelNames(statements);
@@ -1465,6 +1520,7 @@ function improve(statements) {
   list = optimizeScope(list);
   list = reconstructArithmetic(list);
   list = recoverMissingWhileIncrement(list);
+  list = recoverOrphanArithmeticStores(list);
   list = optimizeScope(list);
   list = removeUnusedHelpers(list);
   list = eliminateOrNilConstants(list);
@@ -1495,4 +1551,4 @@ function improve(statements) {
 
   return list;
 }
-module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators, recoverLocalFunctions, reconstructArithmetic, recoverMissingWhileIncrement, eliminateOrNilConstants, eliminateRedundantOrNil, removeRedundantParens, removeUnusedHelpers, validateAST, validateReferences, recoverTableBindings, getLastDiagnostics, unassignedDeclaredNames };
+module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators, recoverLocalFunctions, reconstructArithmetic, recoverMissingWhileIncrement, recoverOrphanArithmeticStores, eliminateOrNilConstants, eliminateRedundantOrNil, removeRedundantParens, removeUnusedHelpers, validateAST, validateReferences, recoverTableBindings, getLastDiagnostics, unassignedDeclaredNames };

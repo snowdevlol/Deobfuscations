@@ -40,4 +40,17 @@ ast = [{ k: 'local', names: ['v3'], values: [E.num(1)] }, {
 out = render(improve(ast));
 assert.match(out, /v3 = __clyde_vm_op68\(t0, t1\)/);
 assert.doesNotMatch(out, /local t2/);
+// Arithmetic stores can also be lost in the middle of a loop body, not only
+// as its final statement.
+ast = [{ k: 'local', names: ['total'], values: [E.num(0)] }, {
+  k: 'fornum', var: 'i', start: E.num(1), limit: E.num(3), step: null, body: [
+    { k: 'local', names: ['a'], values: [name('total')] },
+    { k: 'local', names: ['b'], values: [name('i')] },
+    { k: 'local', names: ['c'], values: [E.call(name('__clyde_vm_op68'), [name('a'), name('b')])] },
+    { k: 'callstat', call: E.call(name('observe'), [name('i')]) },
+  ],
+}];
+out = render(improve(ast));
+assert.match(out, /total = __clyde_vm_op68\(a, b\)/);
+assert.doesNotMatch(out, /local c/);
 console.log('Conservative structured-AST quality passes: OK');
