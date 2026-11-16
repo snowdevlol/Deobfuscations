@@ -40,6 +40,10 @@ function stripRedJmp(ops) {
       out.push(op);
       continue;
     }
+    if (i > 0 && ['TEST', 'TESTSET'].includes(ops[i - 1].name)) {
+      out.push(op);
+      continue;
+    }
     if (i + 1 < ops.length && ops[i + 1].index === op.B) continue;
     if (out.length && out[out.length - 1].name === 'JMP' && out[out.length - 1].B === op.B) {
       continue;
@@ -57,6 +61,7 @@ function stripFwdJmp(ops) {
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i];
     if (op.name !== 'JMP' || typeof op.B !== 'number') continue;
+    if (i > 0 && ['TEST', 'TESTSET'].includes(ops[i - 1].name)) continue;
     const resolved = resJmp(ops, byPc, op.B);
     const ti = resolved.ti;
     if (ti == null || ti <= i) continue;
@@ -95,6 +100,7 @@ function stripMutJmp(ops) {
   for (let i = 0; i < ops.length; i++) {
     const a = ops[i];
     if (a.name !== 'JMP' || typeof a.B !== 'number') continue;
+    if (i > 0 && ['TEST', 'TESTSET'].includes(ops[i - 1].name)) continue;
     const ti = byPc.get(a.B);
     if (ti == null) continue;
     const b = ops[ti];
@@ -154,7 +160,7 @@ function remapJmp(ops) {
 
   let changed = false;
   const out = ops.map((op) => {
-    if (!['JMP', 'EQ', 'LT', 'LE', 'TEST', 'TESTSET', 'FORLOOP', 'FORPREP'].includes(op.name)) {
+    if (!['JMP', 'EQ', 'LT', 'LE', 'TEST', 'FORLOOP', 'FORPREP'].includes(op.name)) {
       return op;
     }
     if (typeof op.B !== 'number') return op;
@@ -319,10 +325,12 @@ function cleanCfg(ops) {
 }
 
 function jmpStats(ops) {
+  const controlFlow = new Set(['JMP', 'EQ', 'LT', 'LE', 'TEST', 'TESTSET', 'FORLOOP', 'FORPREP', 'TFORLOOP']);
   let jmps = 0;
   const cleaned = cleanCfg(ops);
-  for (const op of ops) if (op.name === 'JMP') jmps++;
-  return { jmps, removed: ops.length - cleaned.length, before: ops.length, after: cleaned.length };
+  for (const op of ops) if (controlFlow.has(op.name)) jmps++;
+  const remaining = cleaned.filter((op) => controlFlow.has(op.name)).length;
+  return { jmps, removed: Math.max(0, jmps - remaining), before: ops.length, after: cleaned.length };
 }
 
 
@@ -1000,7 +1008,7 @@ function callArgs(op, regs, defined) {
 function jmpTgts(ops) {
   const t = new Set();
   for (const op of ops) {
-    if (['JMP', 'EQ', 'LT', 'LE', 'TEST', 'TESTSET', 'FORLOOP', 'FORPREP'].includes(op.name)) {
+    if (['JMP', 'EQ', 'LT', 'LE', 'TEST', 'FORLOOP', 'FORPREP'].includes(op.name)) {
       if (typeof op.B === 'number') t.add(op.B);
     }
   }
@@ -1182,15 +1190,16 @@ function reconPr(proto, opcodeMap, closureLocalOp, fname, upvals, depth) {
   const late = [];
   for (const l of body2) {
     const t = l.trim();
+    const topLevel = indOf(l) === bsp;
     let plain = null;
     if (t[0] === 'r') {
       let j = 1;
       while (j < t.length && t[j] >= '0' && t[j] <= '9') j++;
       if (t.slice(j, j + 3) === ' = ') plain = t.slice(j + 3);
     }
-    if (plain != null && !plain.includes('(') && isPlnLine(plain)) {
+    if (topLevel && plain != null && !plain.includes('(') && isPlnLine(plain)) {
       early.push(l);
-    } else if (plain != null && !plain.includes('(') && plain.startsWith('{')) {
+    } else if (topLevel && plain != null && !plain.includes('(') && plain.startsWith('{')) {
       early.push(l);
     } else {
       late.push(l);
@@ -1636,8 +1645,10 @@ function thentii(ops, elseI) {
 
 function tryIf(ops, i, idx, targets, regs, defined, depth, upvals, childNames, closureBinds) {
   const op = ops[i];
-  if (!['EQ', 'LT', 'LE', 'TEST'].includes(op.name) || typeof op.B !== 'number') return null;
-  let elseI = idx.get(op.B);
+  if (!['EQ', 'LT', 'LE', 'TEST'].includes(op.name)) return null;
+  const branchTarget = op.B;
+  if (typeof branchTarget !== 'number') return null;
+  let elseI = idx.get(branchTarget);
   if (elseI == null || elseI <= i) return null;
 
   
@@ -1653,7 +1664,7 @@ function tryIf(ops, i, idx, targets, regs, defined, depth, upvals, childNames, c
     && beforeElse
     && beforeElse.name === 'JMP'
     && typeof beforeElse.B === 'number'
-    && beforeElse.B > op.B
+    && beforeElse.B > branchTarget
   ) {
     joinPc = beforeElse.B;
     thenEnd = elseI - 1;
@@ -1708,7 +1719,9 @@ function tryIf(ops, i, idx, targets, regs, defined, depth, upvals, childNames, c
     }
   }
 
-  const cond = op.name === 'TEST' ? left : `${left} ${cmpSym(op.name)} ${right}`;
+  const cond = op.name === 'TEST'
+    ? (op.C === 1 ? `not (${left})` : left)
+    : `${left} ${cmpSym(op.name)} ${right}`;
 
   const thenRegs = new Map(regs);
   const thenDef = new Set(defined);
@@ -1725,7 +1738,7 @@ function tryIf(ops, i, idx, targets, regs, defined, depth, upvals, childNames, c
   if (joinPc != null) {
     const joinI = idx.get(joinPc);
     if (joinI == null) return null;
-    if (iste(ops, elseI)) {
+    if (iste(ops, elseI) && op.name !== 'TEST') {
       const flat = emitSl(ops, i + 1, thenEnd, new Map(regs), new Set(defined), depth, upvals, childNames, closureBinds, targets);
       return { lines: flat, next: joinI };
     }
@@ -1743,7 +1756,7 @@ function tryIf(ops, i, idx, targets, regs, defined, depth, upvals, childNames, c
 
   if (thenEnd > i + 1) {
     
-    if (iste(ops, elseI)) {
+    if (iste(ops, elseI) && op.name !== 'TEST') {
       const flat = emitSl(ops, i + 1, thenEnd, new Map(regs), new Set(defined), depth, upvals, childNames, closureBinds, targets);
       return { lines: flat, next: ops.length };
     }
@@ -1758,7 +1771,7 @@ function tryIf(ops, i, idx, targets, regs, defined, depth, upvals, childNames, c
     const elseRegs = new Map(regs);
     const elseDef = new Set(defined);
     const elseLines = emitSl(ops, elseI, ops.length, elseRegs, elseDef, depth, upvals, childNames, closureBinds, targets);
-    if (iste(ops, elseI)) {
+    if (iste(ops, elseI) && op.name !== 'TEST') {
       return {
         lines: elseLines,
         next: ops.length,
@@ -1906,9 +1919,9 @@ function step(op, ops, i, regs, defined, depth, upvals, childNames, closureBinds
         next &&
         next.name === 'RETURN' &&
         typeof next.B === 'number' &&
-        next.B <= 1
+        next.B === 1
       ) {
-        lines.push(`${sp}return ${expr}`);
+        lines.push(`${sp}do local _ = ${expr} end`);
         return { lines, skip: 1 };
       }
       if (next && next.name === 'RETURN' && next.B === 2 && next.A === A) {
@@ -2299,6 +2312,20 @@ function sumCfg(root, opcodeMap, closureLocalOp) {
   return { jmps, removed };
 }
 
+function reconCfg(root, opcodeMap, closureLocalOp) {
+  const selected = findpp(root) || findil(root, opcodeMap, closureLocalOp) || root;
+  let jmps = 0;
+  let removed = 0;
+  function walk(proto) {
+    const stats = jmpStats(annPr(proto, opcodeMap, closureLocalOp));
+    jmps += stats.jmps;
+    removed += stats.removed;
+    for (const child of proto.prototypes) if (child) walk(child);
+  }
+  walk(selected);
+  return { jmps, removed, scope: 'reconstructed-prototype' };
+}
+
 
 module.exports = {
   cleanCfg,
@@ -2306,4 +2333,5 @@ module.exports = {
   disasmPr,
   reconProg,
   sumCfg,
+  reconCfg,
 };

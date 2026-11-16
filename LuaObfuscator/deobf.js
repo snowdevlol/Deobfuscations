@@ -1,6 +1,6 @@
 const { det, xtrBc, decAllStr, invProt, unflatCff, deobfGd } = require('./Utils/io');
 const { anVm, guessOp, refOpMap } = require('./Utils/vm');
-const { liftProg, disasmPr, reconProg, sumCfg } = require('./Utils/out');
+const { liftProg, disasmPr, reconProg, reconCfg } = require('./Utils/out');
 const { chooseSafeOutput } = require('./quality');
 
 const ANSI = {
@@ -191,7 +191,7 @@ function deobf(source, options = {}) {
     reconstructed = reconProg(bytecode.root, vm.opcodeMap, vm.closureLocalOp);
     lifted = liftProg(bytecode.root, vm.opcodeMap, vm.closureLocalOp);
     disasm = disasmPr(bytecode.root, vm.opcodeMap, vm.closureLocalOp);
-    cfg = sumCfg(bytecode.root, vm.opcodeMap, vm.closureLocalOp);
+    cfg = reconCfg(bytecode.root, vm.opcodeMap, vm.closureLocalOp);
     log('recon', true);
   } catch (e) {
     log('recon', false);

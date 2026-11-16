@@ -807,6 +807,7 @@ function prefNm(mapName, ins, proto, closureLocalOp, opcodeMap) {
   if (mapName === 'LT' || mapName === 'LE' || mapName === 'EQ') {
     if (ins.mode === 3 || isCmpOp(mapName)) name = mapName;
   }
+  if (mapName === 'TESTSET' && ins.mode === 0) name = 'TESTSET';
 
   if (
     name === 'TFORLOOP'

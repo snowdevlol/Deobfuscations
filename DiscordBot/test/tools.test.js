@@ -375,14 +375,14 @@ test('rejects invalid Luau emitted by WRD or Promotheos without leaving an outpu
   }
 });
 
-test('does not attach the Chaotic Evil source fallback as a successful .lob result', async (t) => {
+test('reconstructs the Chaotic Evil control flow instead of attaching its obfuscated wrapper', async (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-evil-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const inputPath = path.join(tempRoot, 'input.lua');
   const outputPath = path.join(tempRoot, 'output.lua');
   fs.copyFileSync(path.join(__dirname, 'fixtures', 'luaobfuscator-chaotic-evil.lua'), inputPath);
 
-  await assert.rejects(runTool('luaobfuscator', inputPath, outputPath, {
+  const result = await runTool('luaobfuscator', inputPath, outputPath, {
     tmpDir: tempRoot,
     timeoutMs: 30000,
     maxOutputBytes: 4 * 1024 * 1024,
@@ -391,8 +391,12 @@ test('does not attach the Chaotic Evil source fallback as a successful .lob resu
       toolsRoot: path.resolve(__dirname, '../..'),
       luaObfuscatorDir: path.resolve(__dirname, '../../LuaObfuscator'),
     },
-  }), (error) => error.code === 'LUAOBFUSCATOR_QUALITY_REJECTED');
-  assert.equal(fs.existsSync(outputPath), false);
+  });
+  const output = fs.readFileSync(outputPath, 'utf8');
+  assert.ok(result.size > 0);
+  assert.match(output, /if r\d+ then[\s\S]*print\("hi"\)[\s\S]*end/);
+  assert.doesNotMatch(output, /integrity protected/i);
+  assert.equal((await validateLuau(output)).valid, true);
 });
 
 test('runs Luau engine output through safe local renaming, StyLua, and Luau validation', async (t) => {

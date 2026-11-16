@@ -33,3 +33,14 @@ test('reports aggressive jump removal as a quality risk', () => {
   });
   assert.match(assessment.reasons.join(','), /aggressive-jump-removal/);
 });
+
+test('uses the selected reconstruction CFG ratio instead of total removed instructions', () => {
+  const assessment = assessReconstruction('local function main()\n  print("ok")\nend\nreturn main()\n', {
+    usedMap: { 1: 'TEST', 2: 'JMP', 3: 'CALL' },
+    cfg: { jmps: 3, removed: 1, scope: 'reconstructed-prototype' },
+    rewrittenSource: 'local state = 1\nreturn state\n',
+  });
+  assert.equal(assessment.removalRatio, 1 / 3);
+  assert.equal(assessment.safe, true);
+  assert.doesNotMatch(assessment.reasons.join(','), /aggressive-jump-removal/);
+});
