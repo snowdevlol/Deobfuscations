@@ -9,9 +9,11 @@ const DEFAULT_LANGUAGE = 'en';
 // Command names and technical terms are preserved (not translated).
 const translations = {
   en: {
+    status_clyde_native: "VM helpers were replaced with source-style operators. Protected metatables or altered globals can behave differently; use --vm-exact in the CLI to keep VM arithmetic.",
+    status_clyde_vmretained: "VM arithmetic helpers were retained because source reconstruction could not safely identify their uses.",
     status_clyde_no_findings: "Automated review found no listed issues; equivalence to the original is not guaranteed.",
     status_clyde_partial: "Processed with review warnings",
-    status_clyde_review: "⚠️ **Clyde review: the output may be incomplete.**",
+    status_clyde_review: "⚠️ **Clyde review: please note.**",
     status_clyde_stack: "Values may have been lost across VM stack blocks.",
     status_clyde_undefined: "Some generated names refer to unresolved globals.",
     status_clyde_uninitialized: "Some generated locals are read without a recovered assignment.",
@@ -86,9 +88,11 @@ const translations = {
     not_allowed_user: 'You are not allowed to use this bot.',
   },
   ar: {
+    status_clyde_native: "استُبدلت مساعدات VM بعمليات السورس؛ قد يختلف السلوك مع metatables المحمية أو الدوال العامة المعدّلة. استخدم --vm-exact في CLI للإبقاء على حسابات VM.",
+    status_clyde_vmretained: "تعذّر تحديد استخدامات مساعدات VM بأمان، لذا بقيت في الناتج.",
     status_clyde_no_findings: "لم تجد المراجعة الآلية المشكلات التي تفحصها؛ لا يضمن ذلك تطابق الناتج مع الأصل.",
     status_clyde_partial: "تمت المعالجة مع تحذيرات المراجعة",
-    status_clyde_review: "⚠️ **مراجعة Clyde: قد يكون الناتج ناقصًا.**",
+    status_clyde_review: "⚠️ **ملاحظات مراجعة Clyde.**",
     status_clyde_stack: "قد تكون قيم مكدس الـVM مفقودة بين الكتل.",
     status_clyde_undefined: "بعض الأسماء المولّدة تشير إلى متغيرات عامة غير معرّفة.",
     status_clyde_uninitialized: "بعض المتغيرات المولّدة تُقرأ دون إسناد مستعاد.",
@@ -166,9 +170,11 @@ const translations = {
     not_allowed_user: 'أنت غير مصرح لك باستخدام هذا البوت.',
   },
   rs: {
+    status_clyde_native: "VM pomoćne funkcije zamenjene su izvornim operatorima. Zaštićene metatabele i izmenjeni globali mogu se ponašati drugačije; --vm-exact zadržava VM aritmetiku.",
+    status_clyde_vmretained: "VM aritmetičke pomoćne funkcije su zadržane jer njihove upotrebe nisu bezbedno prepoznate.",
     status_clyde_no_findings: "Automatska provera nije našla navedene probleme; podudaranje sa originalom nije zagarantovano.",
     status_clyde_partial: "Obrađeno uz upozorenja provere",
-    status_clyde_review: "⚠️ **Clyde provera: izlaz može biti nepotpun.**",
+    status_clyde_review: "⚠️ **Napomene Clyde provere.**",
     status_clyde_stack: "Vrednosti VM steka mogu nedostajati između blokova.",
     status_clyde_undefined: "Neka generisana imena upućuju na nerazrešene globale.",
     status_clyde_uninitialized: "Neke generisane promenljive čitaju se bez obnovljene dodele.",

@@ -142,10 +142,10 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-cli-test-'));
 try {
   const outputFile = path.join(tempDir, 'output.lua');
   const cli = path.join(__dirname, '..', 'cli.js');
-  const maxRun = spawnSync(process.execPath, [cli, path.join(__dirname, 'fixtures', 'stack-v2-attached-maximum.lua'), '-o', outputFile], { encoding: 'utf8' });
+  const maxRun = spawnSync(process.execPath, [cli, path.join(__dirname, 'fixtures', 'stack-v2-attached-maximum.lua'), '-o', outputFile, '--vm-exact'], { encoding: 'utf8' });
   assert.strictEqual(maxRun.status, 0, maxRun.stderr);
   assert.strictEqual(fs.readFileSync(outputFile, 'utf8'), require('../clyde/postprocess').restoreClydeOutput(maxLift.output).output);
-  const normalRun = spawnSync(process.execPath, [cli, path.join(__dirname, 'fixtures', 'stack-v2-attached-normal.lua'), '-o', outputFile], { encoding: 'utf8' });
+  const normalRun = spawnSync(process.execPath, [cli, path.join(__dirname, 'fixtures', 'stack-v2-attached-normal.lua'), '-o', outputFile, '--vm-exact'], { encoding: 'utf8' });
   assert.strictEqual(normalRun.status, 0, normalRun.stderr);
   assert.strictEqual(fs.readFileSync(outputFile, 'utf8'), require('../clyde/postprocess').restoreClydeOutput(normalLift.output).output);
 } finally {

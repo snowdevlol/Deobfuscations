@@ -213,7 +213,7 @@ try {
   const fixture = path.join(__dirname, 'fixtures/stack-v2-site-maximum.lua');
   const out = path.join(dir, 'restored.lua'), original = path.join(dir, 'original.lua');
   const call = args => spawnSync(process.execPath, [cli, fixture, ...args], { encoding: 'utf8', timeout: 30000 });
-  const run = call(['-o', out]);
+  const run = call(['-o', out, '--vm-exact']);
   assert.strictEqual(run.status, 0, run.stderr);
   assert.match(run.stdout, /Clyde restorer: (formatted|restored|preserved|cleaned)/);
   assert.ok(fs.readFileSync(out, 'utf8').startsWith(WATERMARK + '\n'));
