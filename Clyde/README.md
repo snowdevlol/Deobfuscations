@@ -35,21 +35,19 @@ node cli.js obfuscated.lua -o clean.lua
 مضمونة التكافؤ: مثلًا قد يحذف `or nil` مع تغيير نتيجة `false`، وقد يغيّر
 توقيع الدالة. راجع الناتج واختبره قبل استخدامه.
 
-يفحص المسار الناتج الخام أولاً، ثم يحاول تحويل مساعدات حساب Clyde المولّدة
-إلى عمليات Luau الأصلية مثل `-` و`*` قبل تمرير النص إلى الـDecompiler المستقل.
-لا يتم التحويل إلا إذا طابق تعريف المساعد النسخة المولّدة واستخدم مباشرةً بشكل
-يمكن تحليله؛ وإلا تبقى المساعدات ويظهر تنبيه. تُستنتج أسماء وصفية للمتغيرات،
-وليست بالضرورة الأسماء الأصلية.
+يفحص المسار الناتج الخام أولاً، ويحافظ افتراضيًا على مساعدات حساب VM الحية
+قبل تمرير النص إلى الـDecompiler المستقل. أسماء المتغيرات مستنتجة وليست
+بالضرورة أسماء المصدر. `--vm-exact` يبقى متاحًا صراحة وله نفس السلوك الافتراضي.
 
-**فرق مهم:** إعادة بناء عمليات السورس ليست مكافئة بالضرورة لسلوك VM: قد تختلف
-النتيجة مع `metatable` محمية أو دوال عامة معدّلة أو القسمة الصحيحة. يظهر تنبيه
-في البوت وداخل الملف عند التحويل. للحفاظ على مساعدات حساب VM بدل استبدالها:
+يمكن اختيار إعادة بناء العمليات الأصلية صراحةً عند تفضيل سهولة القراءة:
 
 ```bash
-node cli.js obfuscated.lua -o vm-arithmetic.lua --vm-exact
+node cli.js obfuscated.lua -o source-style.lua --source-operators
 ```
 
-هذا الخيار يحافظ على حسابات VM، لكنه لا يضمن أن بقية الناتج مطابقة للأصل.
+**تحذير:** هذا الخيار قد يغيّر سلوك metatables المحمية أو الدوال العامة
+المعدّلة أو القسمة الصحيحة، لذلك يُصدر تنبيهًا ولا يضمن تكافؤ VM. حتى الوضع
+الافتراضي لا يضمن تطابق بقية الناتج مع المصدر المفقود.
 للحصول على الرفع الخام دون مرحلة السورس أو الـDecompiler:
 
 ```bash
@@ -157,11 +155,16 @@ path still contains approximate stack-leak recovery, so its successful output is
 not proof of equivalence when stack values cross blocks. Some nested or branching
 loops and other open-result consumption patterns may still be rejected.
 
-The optional Luau runtime suite currently exposes pre-existing semantic failures
-in decompiler, numeric-loop, generic-loop, masked-handler, and advanced-validation
-cases. In particular, cleanup can remove assignments needed by later control
-flow. Review and independently test generated code; full Luau or Clyde coverage
-is not established.
+Known limitations: native calls do not yet reproduce the VM's special callable
+metatable dispatch in every case. For example, a table with a protected proxy
+metatable may cause the verified VM to invoke a different `__call` than Luau's
+native call. The CLI and bot report `callmeta` as an advisory for VM lifts with
+calls; it is not proof that a particular call differs. `--vm-exact` preserves
+arithmetic helpers, not this call protocol. Emitted fixed parameters plus `...`
+also do not reproduce all observable debug signature metadata of the VM's
+variadic wrapper. The original source signature is unknown, so dropping `...`
+or claiming an exact source signature would be speculative. Review and compare
+behavior in the target environment; full Luau or Clyde coverage is not established.
 
 The test suite also re-encodes small trusted programs into a decoded masked
 Maximum core to exercise handler mapping and bytecode decoding. The main

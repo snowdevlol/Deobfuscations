@@ -34,129 +34,212 @@ local function __clyde_vm_op74(a, b)
   if mm then return mm(a, b) end
   return a .. b
 end
-local v0, v1, tweenService, userInputService, replicatedStorageService, v5, lightingService, v7, collectionService, starterGuiService, v10, v11, v14, v17
-v0 = game:GetService("Players")
-v1 = game:GetService("RunService")
-tweenService = game:GetService("TweenService")
-userInputService = game:GetService("UserInputService")
-replicatedStorageService = game:GetService("ReplicatedStorage")
-v5 = game:GetService("HttpService")
-lightingService = game:GetService("Lighting")
-v7 = game:GetService("Workspace")
-collectionService = game:GetService("CollectionService")
-starterGuiService = game:GetService("StarterGui")
-v10 = v0.LocalPlayer
-v11 = v10:WaitForChild("PlayerGui")
+local v2, v5, v17, v23, v31, v33, v54, v60
+local t0 = game
+local t1 = t0:GetService("Players")
+v2 = t1
+local t3 = game
+local t4 = t3:GetService("RunService")
+v5 = t4
+local t6 = game
+local t7 = t6:GetService("TweenService")
+local t9 = game
+local t10 = t9:GetService("UserInputService")
+local t12 = game
+local t13 = t12:GetService("ReplicatedStorage")
+local t15 = game
+local t16 = t15:GetService("HttpService")
+v17 = t16
+local t18 = game
+local t19 = t18:GetService("Lighting")
+local t21 = game
+local t22 = t21:GetService("Workspace")
+v23 = t22
+local t24 = game
+local t25 = t24:GetService("CollectionService")
+local t27 = game
+local t28 = t27:GetService("StarterGui")
+local t30 = v2.LocalPlayer
+v31 = t30
+local t32 = v31:WaitForChild("PlayerGui")
+v33 = t32
 local settings = { Enabled = true, Debug = false, UpdateRate = 0.15, MaxDistance = 1000 }
-local t13 = { Primary = Color3.fromRGB(255, 116, 17), Secondary = Color3.fromRGB(25, 25, 30), Background = Color3.fromRGB(12, 12, 16), Text = Color3.fromRGB(245, 245, 245), Success = Color3.fromRGB(65, 200, 120), Error = Color3.fromRGB(230, 75, 75) }
-settings.Colors = t13
-v14 = settings
+local t35 = {}
+local t36 = Color3
+local t37 = t36.fromRGB
+local t38 = t37(255, 116, 17)
+t35.Primary = t38
+local t39 = Color3
+local t40 = t39.fromRGB
+local t41 = t40(25, 25, 30)
+t35.Secondary = t41
+local t42 = Color3
+local t43 = t42.fromRGB
+local t44 = t43(12, 12, 16)
+t35.Background = t44
+local t45 = Color3
+local t46 = t45.fromRGB
+local t47 = t46(245, 245, 245)
+t35.Text = t47
+local t48 = Color3
+local t49 = t48.fromRGB
+local t50 = t49(65, 200, 120)
+t35.Success = t50
+local t51 = Color3
+local t52 = t51.fromRGB
+local t53 = t52(230, 75, 75)
+t35.Error = t53
+settings.Colors = t35
+v54 = settings
 local system = { Initialized = false, Connections = {}, Objects = {}, Cache = {} }
-local statistics = { Updates = 0, Events = 0, PlayersDetected = 0, StartTime = os.clock() }
+local statistics = { Updates = 0, Events = 0, PlayersDetected = 0 }
+local t57 = os
+local t58 = t57.clock
+local t59 = t58()
+statistics.StartTime = t59
 system.Statistics = statistics
-v17 = system
-local function v18(...)
-  if v14.Debug then
-    print("[System]", ...)
+v60 = system
+local function v64(...)
+  local t61 = v54.Debug
+  if t61 then
+    local t62 = print
+    local t63 = t62("[System]", ...)
   end
   return
 end
-local function v20(p19, ...)
-  table.insert(v17.Connections, p19)
-  return p19
+local function v70(p65, ...)
+  local t66 = table
+  local t67 = t66.insert
+  local t68 = v60.Connections
+  local t69 = t67(t68, p65)
+  return p65
 end
-local function v33(...)
-  local v24, v25, v26, v27, v28
-  local t21, t22, t23 = ipairs(v17.Connections)
-  v24 = t23
-  v25 = t22
-  v26 = t21
-  if type(v26) == "table" then
-    local t31, t32 = pcall(getmetatable, v26)
-    if t31 and type(t32) == "table" and t32.__iter then
-      v26 = t32.__iter(v26)
-    elseif t31 and type(t32) == "table" and t32.__call then
+local function v91(...)
+  local v76, v77, v78, v79, v80
+  local t71 = ipairs
+  local t72 = v60.Connections
+  local t73, t74, t75 = t71(t72)
+  v76 = t75
+  v77 = t74
+  v78 = t73
+  if type(v78) == "table" then
+    local t89, t90 = pcall(getmetatable, v78)
+    if t89 and type(t90) == "table" and t90.__iter then
+      v78 = t90.__iter(v78)
+    elseif t89 and type(t90) == "table" and t90.__call then
 
     else
-      v26, v25, v24 = next, v26, nil
+      v78, v77, v76 = next, v78, nil
     end
   end
   while true do
-    local t29, t30 = v26(v25, v24)
-    v28 = t30
-    v27 = t29
-    v24 = v27
-    if v27 ~= nil then
-      if v28.Connected then
-        v28:Disconnect()
+    local t81, t82 = v78(v77, v76)
+    v80 = t82
+    v79 = t81
+    v76 = v79
+    if v79 ~= nil then
+      local t83 = v80.Connected
+      if t83 then
+        local t84 = v80:Disconnect()
       end
     else
       break
     end
   end
-  table.clear(v17.Connections)
+  local t85 = table
+  local t86 = t85.clear
+  local t87 = v60.Connections
+  local t88 = t86(t87)
   return
 end
-local function v35(p34, ...)
-  if not p34 then
+local function v94(p92, ...)
+  if not p92 then
     return nil
   end
-  return p34.Character
+  local t93 = p92.Character
+  return t93
 end
-local function v37(p36, ...)
-  if not p36 then
+local function v96(p95, ...)
+  if not p95 then
     return nil
   end
-  return p36:FindFirstChildOfClass("Humanoid")
+  return p95:FindFirstChildOfClass("Humanoid")
 end
-local function v39(p38, ...)
-  if not p38 then
+local function v98(p97, ...)
+  if not p97 then
     return nil
   end
-  return p38:FindFirstChild("HumanoidRootPart")
+  return p97:FindFirstChild("HumanoidRootPart")
 end
-local function v45(p40, ...)
-  local v41, v42, v43
-  v41 = v35(p40)
-  v42 = v37(v41)
-  v43 = v39(v41)
-  local playerData = { Name = p40.Name, DisplayName = p40.DisplayName, UserId = p40.UserId, Character = v41, Humanoid = v42, RootPart = v43, Health = v42 and v42.Health or 0, MaxHealth = v42 and v42.MaxHealth or 0, Position = v43 and v43.Position or Vector3.zero, IsAlive = v42 ~= nil and v42.Health > 0 }
-  return playerData
+local function v118(p99, ...)
+  local v101, v103, v105
+  local t100 = v94(p99)
+  local t102 = v96(t100)
+  local t104 = v98(t100)
+  local t106 = {}
+  local t107 = p99.Name
+  t106.Name = t107
+  local t108 = p99.DisplayName
+  t106.DisplayName = t108
+  local t109 = p99.UserId
+  t106.UserId = t109
+  t106.Character = t100
+  t106.Humanoid = t102
+  t106.RootPart = t104
+  local t110 = t102 and t102.Health
+  local t111 = t110 or 0
+  t106.Health = t111
+  local t112 = t102 and t102.MaxHealth
+  local t113 = t112 or 0
+  t106.MaxHealth = t113
+  local t114 = t104 and t104.Position
+  local t115 = t114 or Vector3.zero
+  t106.Position = t115
+  local t116 = t102 ~= nil
+  local t117 = t116 and t102.Health > 0
+  t106.IsAlive = t117
+  return t106
 end
-local function v69(p46, p47, ...)
-  local v48, v52, v53, v54, v55, v56, v59, v63, v64
-  v48 = {}
-  local t49, t50, t51 = ipairs((v0 or nil):GetPlayers())
-  v52 = t51
-  v53 = t50
-  v54 = t49
-  if type(v54) == "table" then
-    local t67, t68 = pcall(getmetatable, v54)
-    if t67 and type(t68) == "table" and t68.__iter then
-      v54 = t68.__iter(v54)
-    elseif t67 and type(t68) == "table" and t68.__call then
+local function v155(p119, p120, ...)
+  local v121, v126, v127, v128, v129, v130, v134, v140, v141
+  v121 = {}
+  local t122 = ipairs
+  local t123, t124, t125 = t122((v2 or nil):GetPlayers())
+  v126 = t125
+  v127 = t124
+  v128 = t123
+  if type(v128) == "table" then
+    local t153, t154 = pcall(getmetatable, v128)
+    if t153 and type(t154) == "table" and t154.__iter then
+      v128 = t154.__iter(v128)
+    elseif t153 and type(t154) == "table" and t154.__call then
 
     else
-      v54, v53, v52 = next, v54, nil
+      v128, v127, v126 = next, v128, nil
     end
   end
   while true do
-    local t57, t58 = v54(v53, v52)
-    v56 = t58
-    v55 = t57
-    v52 = v55
-    if v55 ~= nil then
-      if v56 ~= (v10 or nil) then
-        v59 = v45(v56)
-        if v59.IsAlive then
-          local t60 = v59.Position
-          local t61 = p46
-          local t62 = __clyde_vm_op69(t60, t61)
-          v63 = t62.Magnitude
-          if v63 <= p47 then
-            v64 = v63
-            v59.Distance = v64
-            table.insert(v48, v59)
+    local t131, t132 = v128(v127, v126)
+    v130 = t132
+    v129 = t131
+    v126 = v129
+    if v129 ~= nil then
+      if v130 ~= (v31 or nil) then
+        local t133 = v118(v130)
+        v134 = t133
+        local t135 = v134.IsAlive
+        if t135 then
+          local t136 = v134.Position
+          local t137 = p119
+          local t138 = __clyde_vm_op69(t136, t137)
+          local t139 = t138.Magnitude
+          v140 = t139
+          if v140 <= p120 then
+            v141 = v140
+            v134.Distance = v141
+            local t142 = table
+            local t143 = t142.insert
+            local t144 = t143(v121, v134)
           end
         end
       end
@@ -164,365 +247,583 @@ local function v69(p46, p47, ...)
       break
     end
   end
-  table.sort(v48, function(p65, p66, ...)
-    return p65.Distance < p66.Distance
+  local t145 = table
+  local t146 = t145.sort
+  local t152 = t146(v121, function(p147, p148, ...)
+    local t149 = p147.Distance
+    local t150 = p148.Distance
+    local t151 = t149 < t150
+    return t151
   end)
-  return v48
+  return v121
 end
-local function v88(p70, p71, p72, ...)
-  local v73, v77, v78, v79, v80, v81, v84, v85
-  v73 = Instance.new(p70)
-  local t74, t75, t76 = pairs(p71 or {})
-  v77 = t76
-  v78 = t75
-  v79 = t74
-  if type(v79) == "table" then
-    local t86, t87 = pcall(getmetatable, v79)
-    if t86 and type(t87) == "table" and t87.__iter then
-      v79 = t87.__iter(v79)
-    elseif t86 and type(t87) == "table" and t87.__call then
+local function v179(p156, p157, p158, ...)
+  local v162, v168, v169, v170, v171, v172, v175, v176
+  local t159 = Instance
+  local t160 = t159.new
+  local t161 = t160(p156)
+  v162 = t161
+  local t163 = pairs
+  local t164 = p157 or {}
+  local t165, t166, t167 = t163(t164)
+  v168 = t167
+  v169 = t166
+  v170 = t165
+  if type(v170) == "table" then
+    local t177, t178 = pcall(getmetatable, v170)
+    if t177 and type(t178) == "table" and t178.__iter then
+      v170 = t178.__iter(v170)
+    elseif t177 and type(t178) == "table" and t178.__call then
 
     else
-      v79, v78, v77 = next, v79, nil
+      v170, v169, v168 = next, v170, nil
     end
   end
   while true do
-    local t82, t83 = v79(v78, v77)
-    v81 = t83
-    v80 = t82
-    v77 = v80
-    if v80 ~= nil then
-      v84 = v81
-      v73[v80] = v84
+    local t173, t174 = v170(v169, v168)
+    v172 = t174
+    v171 = t173
+    v168 = v171
+    if v171 ~= nil then
+      v175 = v172
+      v162[v171] = v175
     else
       break
     end
   end
-  if p72 then
-    v85 = p72
-    v73.Parent = v85
+  if p158 then
+    v176 = p158
+    v162.Parent = v176
   end
-  return v73
+  return v162
 end
-local function v93(p89, p90, ...)
-  local t91 = {}
-  local t92 = v88
-  t91.CornerRadius = UDim.new(0, p90 or 8)
-  return t92("UICorner", t91, p89)
+local function v188(p180, p181, ...)
+  local t182 = {}
+  local t183 = v179
+  local t184 = UDim
+  local t185 = t184.new
+  local t186 = p181 or 8
+  local t187 = t185(0, t186)
+  t182.CornerRadius = t187
+  return t183("UICorner", t182, p180)
 end
-local function v98(p94, p95, p96, ...)
-  local strokeConfig = { Color = p95 or v14.Colors.Primary, Thickness = p96 or 1, Transparency = 0.15 }
-  return v88("UIStroke", strokeConfig, p94)
+local function v196(p189, p190, p191, ...)
+  local t192 = {}
+  local t193 = v179
+  local t194 = p190 or v54.Colors.Primary
+  t192.Color = t194
+  local t195 = p191 or 1
+  t192.Thickness = t195
+  t192.Transparency = 0.15
+  return t193("UIStroke", t192, p189)
 end
-local function v104(p99, p100, p101, p102, ...)
-  local labelConfig = { BackgroundTransparency = 1, Text = p100 or "", TextColor3 = v14.Colors.Text, TextSize = 14, Font = Enum.Font.GothamMedium, Size = p101, Position = p102, TextXAlignment = Enum.TextXAlignment.Left }
-  return v88("TextLabel", labelConfig, p99)
+local function v212(p197, p198, p199, p200, ...)
+  local t201 = { BackgroundTransparency = 1 }
+  local t202 = v179
+  local t203 = p198 or ""
+  t201.Text = t203
+  local t204 = v54.Colors
+  local t205 = t204.Text
+  t201.TextColor3 = t205
+  t201.TextSize = 14
+  local t206 = Enum
+  local t207 = t206.Font
+  local t208 = t207.GothamMedium
+  t201.Font = t208
+  t201.Size = p199
+  t201.Position = p200
+  local t209 = Enum
+  local t210 = t209.TextXAlignment
+  local t211 = t210.Left
+  t201.TextXAlignment = t211
+  return t202("TextLabel", t201, p197)
 end
-local function v121(p105, p106, p107, ...)
-  local v110
-  local labelConfig = { BackgroundColor3 = v14.Colors.Secondary, Text = p106, TextColor3 = v14.Colors.Text, TextSize = 13, Font = Enum.Font.GothamBold, AutoButtonColor = true }
-  local t109 = v88
-  labelConfig.Size = UDim2.new(1, 0, 0, 36)
-  v110 = t109("TextButton", labelConfig, p105)
-  v93(v110, 6)
-  v98(v110, v14.Colors.Primary, 1)
-  v110.Activated:Connect(function(...)
-    local v112, v116, v119, v120
-    local t111 = v17.Statistics
-    local t114 = t111.Events
-    local t115 = __clyde_vm_op68(t114, 1)
-    t111.Events = t115
-    if p107 or nil then
-      local t117, t118 = pcall(p107 or nil)
-      v119 = t118
-      v120 = t117
-      if not v120 then
-        warn("[Button Error]", v119)
+local function v251(p213, p214, p215, ...)
+  local v229
+  local t216 = {}
+  local t217 = v179
+  local t218 = v54.Colors
+  local t219 = t218.Secondary
+  t216.BackgroundColor3 = t219
+  t216.Text = p214
+  local t220 = v54.Colors
+  local t221 = t220.Text
+  t216.TextColor3 = t221
+  t216.TextSize = 13
+  local t222 = Enum
+  local t223 = t222.Font
+  local t224 = t223.GothamBold
+  t216.Font = t224
+  t216.AutoButtonColor = true
+  local t225 = UDim2
+  local t226 = t225.new
+  local t227 = t226(1, 0, 0, 36)
+  t216.Size = t227
+  local t228 = t217("TextButton", t216, p213)
+  local t230 = v188(t228, 6)
+  local t231 = v196
+  local t232 = t228
+  local t233 = v54.Colors
+  local t234 = t233.Primary
+  local t235 = t231(t232, t234, 1)
+  local t236 = t228.Activated
+  local t250 = t236:Connect(function(...)
+    local v238, v242, v246, v247
+    local t237 = v60.Statistics
+    local t240 = t237.Events
+    local t241 = __clyde_vm_op68(t240, 1)
+    t237.Events = t241
+    if p215 or nil then
+      local t243 = pcall
+      local t244, t245 = t243(p215 or nil)
+      v246 = t245
+      v247 = t244
+      if not v247 then
+        local t248 = warn
+        local t249 = t248("[Button Error]", v246)
       end
     end
     return
   end)
-  return v110
+  return t228
 end
-local function v131(p122, ...)
-  local v126, v130
-  local t123 = math.floor
-  local t124 = p122
-  local t125 = __clyde_vm_op71(t124, 60)
-  v126 = t123(t125)
-  local t127 = math.floor
-  local t128 = p122
-  local t129 = __clyde_vm_op72(t128, 60)
-  v130 = t127(t129)
-  return string.format("%02d:%02d", v126, v130)
+local function v267(p252, ...)
+  local v258, v264
+  local t253 = math
+  local t254 = t253.floor
+  local t255 = p252
+  local t256 = __clyde_vm_op71(t255, 60)
+  local t257 = t254(t256)
+  local t259 = math
+  local t260 = t259.floor
+  local t261 = p252
+  local t262 = __clyde_vm_op72(t261, 60)
+  local t263 = t260(t262)
+  local t265 = string
+  local t266 = t265.format
+  return t266("%02d:%02d", t257, t263)
 end
-local function v178(...)
-  local v132, v134, v137, v140, v143, v146, v147, v148, v149, v150, v157, v158
-  v132 = (v11 or nil):FindFirstChild("TestInterface")
-  if v132 then
-    v132:Destroy()
+local function v417(...)
+  local v269, v277, v291, v306, v327, v346, v355, v364, v373
+  local t268 = (v33 or nil):FindFirstChild("TestInterface")
+  v269 = t268
+  if v269 then
+    local t270 = v269:Destroy()
   end
-  local t133 = { Name = "TestInterface", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }
-  v134 = v88("ScreenGui", t133, v11 or nil)
-  local t135 = { Name = "Main" }
-  local t136 = v88
-  t135.Size = UDim2.fromOffset(460, 340)
-  t135.Position = UDim2.new(0.5, -230, 0.5, -170)
-  t135.BackgroundColor3 = v14.Colors.Background
-  t135.BorderSizePixel = 0
-  v137 = t136("Frame", t135, v134)
-  v93(v137, 12)
-  v98(v137, v14.Colors.Primary, 1.5)
-  local t138 = {}
-  local t139 = v88
-  t138.Size = UDim2.new(1, 0, 0, 48)
-  t138.BackgroundColor3 = v14.Colors.Secondary
-  t138.BorderSizePixel = 0
-  v140 = t139("Frame", t138, v137)
-  v93(v140, 12)
-  v104(v140, "SYSTEM MONITOR", UDim2.new(0.7, 0, 1, 0), UDim2.fromOffset(18, 0))
-  local t141 = {}
-  local t142 = v88
-  t141.Size = UDim2.new(1, -36, 1, -110)
-  t141.Position = UDim2.fromOffset(18, 65)
-  t141.BackgroundTransparency = 1
-  v143 = t142("Frame", t141, v137)
-  local t144 = {}
-  local t145 = v88
-  t144.Padding = UDim.new(0, 8)
-  t144.SortOrder = Enum.SortOrder.LayoutOrder
-  v146 = t145("UIListLayout", t144, v143)
-  v147 = v104(v143, "Status: Initializing...", UDim2.new(1, 0, 0, 25), UDim2.new())
-  v148 = v104(v143, "Players: 0", UDim2.new(1, 0, 0, 25), UDim2.new())
-  v149 = v104(v143, "Updates: 0", UDim2.new(1, 0, 0, 25), UDim2.new())
-  v150 = v104(v143, "Uptime: 00:00", UDim2.new(1, 0, 0, 25), UDim2.new())
-  v157 = v121(v143, "Refresh Statistics", function(...)
-    local v152, v156
-    local t151 = v17.Statistics
-    local t154 = t151.Updates
-    local t155 = __clyde_vm_op68(t154, 1)
-    t151.Updates = t155
+  local t271 = { Name = "TestInterface", ResetOnSpawn = false }
+  local t272 = v179
+  local t273 = Enum
+  local t274 = t273.ZIndexBehavior
+  local t275 = t274.Sibling
+  t271.ZIndexBehavior = t275
+  local t276 = t272("ScreenGui", t271, v33 or nil)
+  v277 = t276
+  local t278 = { Name = "Main" }
+  local t279 = v179
+  local t280 = UDim2
+  local t281 = t280.fromOffset
+  local t282 = t281(460, 340)
+  t278.Size = t282
+  local t283 = UDim2
+  local t284 = t283.new
+  local t285 = -230
+  local t286 = -170
+  local t287 = t284(0.5, t285, 0.5, t286)
+  t278.Position = t287
+  local t288 = v54.Colors
+  local t289 = t288.Background
+  t278.BackgroundColor3 = t289
+  t278.BorderSizePixel = 0
+  local t290 = t279("Frame", t278, v277)
+  local t292 = v188(t290, 12)
+  local t293 = v196
+  local t294 = t290
+  local t295 = v54.Colors
+  local t296 = t295.Primary
+  local t297 = t293(t294, t296, 1.5)
+  local t298 = {}
+  local t299 = v179
+  local t300 = UDim2
+  local t301 = t300.new
+  local t302 = t301(1, 0, 0, 48)
+  t298.Size = t302
+  local t303 = v54.Colors
+  local t304 = t303.Secondary
+  t298.BackgroundColor3 = t304
+  t298.BorderSizePixel = 0
+  local t305 = t299("Frame", t298, t290)
+  local t307 = v188(t305, 12)
+  local t308 = v212
+  local t309 = t305
+  local t310 = UDim2
+  local t311 = t310.new
+  local t312 = t311(0.7, 0, 1, 0)
+  local t313 = UDim2
+  local t314 = t313.fromOffset
+  local t315 = t308(t309, "SYSTEM MONITOR", t312, t314(18, 0))
+  local t316 = {}
+  local t317 = v179
+  local t318 = UDim2
+  local t319 = t318.new
+  local t320 = -36
+  local t321 = -110
+  local t322 = t319(1, t320, 1, t321)
+  t316.Size = t322
+  local t323 = UDim2
+  local t324 = t323.fromOffset
+  local t325 = t324(18, 65)
+  t316.Position = t325
+  t316.BackgroundTransparency = 1
+  local t326 = t317("Frame", t316, t290)
+  local t328 = {}
+  local t329 = v179
+  local t330 = UDim
+  local t331 = t330.new
+  local t332 = t331(0, 8)
+  t328.Padding = t332
+  local t333 = Enum
+  local t334 = t333.SortOrder
+  local t335 = t334.LayoutOrder
+  t328.SortOrder = t335
+  local t336 = t329("UIListLayout", t328, t326)
+  local t338 = v212
+  local t339 = t326
+  local t340 = UDim2
+  local t341 = t340.new
+  local t342 = t341(1, 0, 0, 25)
+  local t343 = UDim2
+  local t344 = t343.new
+  local t345 = t338(t339, "Status: Initializing...", t342, t344())
+  v346 = t345
+  local t347 = v212
+  local t348 = t326
+  local t349 = UDim2
+  local t350 = t349.new
+  local t351 = t350(1, 0, 0, 25)
+  local t352 = UDim2
+  local t353 = t352.new
+  local t354 = t347(t348, "Players: 0", t351, t353())
+  v355 = t354
+  local t356 = v212
+  local t357 = t326
+  local t358 = UDim2
+  local t359 = t358.new
+  local t360 = t359(1, 0, 0, 25)
+  local t361 = UDim2
+  local t362 = t361.new
+  local t363 = t356(t357, "Updates: 0", t360, t362())
+  v364 = t363
+  local t365 = v212
+  local t366 = t326
+  local t367 = UDim2
+  local t368 = t367.new
+  local t369 = t368(1, 0, 0, 25)
+  local t370 = UDim2
+  local t371 = t370.new
+  local t372 = t365(t366, "Uptime: 00:00", t369, t371())
+  v373 = t372
+  local t380 = v251(t326, "Refresh Statistics", function(...)
+    local v375, v379
+    local t374 = v60.Statistics
+    local t377 = t374.Updates
+    local t378 = __clyde_vm_op68(t377, 1)
+    t374.Updates = t378
     return
   end)
-  v158 = v121(v143, "Close Interface", function(...)
-    v33()
-    ;(v134 or nil):Destroy()
+  local t384 = v251(t326, "Close Interface", function(...)
+    local t382 = v91()
+    local t383 = (v277 or nil):Destroy()
     return
   end)
-  local function v176(...)
-    local v159, v162, v165, v168, v175
-    if not (v134 or nil).Parent then
+  local function v415(...)
+    local v389, v394, v398, v404, v414
+    local t386 = (v277 or nil).Parent
+    if not t386 then
       return
     end
-    v159 = #(v0 or nil):GetPlayers()
-    local t160 = v14.Enabled and "Running" or "Disabled"
-    local t161 = __clyde_vm_op74("Status: ", t160)
-    ;(v147 or nil).Text = t161
-    local t163 = tostring(v159)
-    local t164 = __clyde_vm_op74("Players: ", t163)
-    ;(v148 or nil).Text = t164
-    local t166 = tostring(v17.Statistics.Updates)
-    local t167 = __clyde_vm_op74("Updates: ", t166)
-    ;(v149 or nil).Text = t167
-    local t169 = v131
-    local t170 = os.clock()
-    local t171 = v17.Statistics.StartTime
-    local t172 = __clyde_vm_op69(t170, t171)
-    local t173 = t169(t172)
-    local t174 = __clyde_vm_op74("Uptime: ", t173)
-    ;(v150 or nil).Text = t174
+    local t387 = (v2 or nil):GetPlayers()
+    local t388 = #t387
+    local t390 = v54.Enabled
+    local t391 = t390 and "Running"
+    local t392 = t391 or "Disabled"
+    local t393 = __clyde_vm_op74("Status: ", t392)
+    ;(v346 or nil).Text = t393
+    local t395 = tostring
+    local t396 = t395(t388)
+    local t397 = __clyde_vm_op74("Players: ", t396)
+    ;(v355 or nil).Text = t397
+    local t399 = tostring
+    local t400 = v60.Statistics
+    local t401 = t400.Updates
+    local t402 = t399(t401)
+    local t403 = __clyde_vm_op74("Updates: ", t402)
+    ;(v364 or nil).Text = t403
+    local t405 = v267
+    local t406 = os
+    local t407 = t406.clock
+    local t408 = t407()
+    local t409 = v60.Statistics
+    local t410 = t409.StartTime
+    local t411 = __clyde_vm_op69(t408, t410)
+    local t412 = t405(t411)
+    local t413 = __clyde_vm_op74("Uptime: ", t412)
+    ;(v373 or nil).Text = t413
     return
   end
-  local interface = { Gui = v134, Main = v137, Refresh = v176 }
+  local interface = { Gui = v277, Main = t290, Refresh = v415 }
   return interface
 end
-local function v194(...)
-  v20((v0 or nil).PlayerAdded:Connect(function(p179, ...)
-    local v181, v185
-    local t180 = v17.Statistics
-    local t183 = t180.Events
-    local t184 = __clyde_vm_op68(t183, 1)
-    t180.Events = t184
-    v18("Player joined:", p179.Name)
+local function v447(...)
+  local t418 = v70
+  local t419 = (v2 or nil).PlayerAdded
+  local t430 = t418(t419:Connect(function(p420, ...)
+    local v422, v426
+    local t421 = v60.Statistics
+    local t424 = t421.Events
+    local t425 = __clyde_vm_op68(t424, 1)
+    t421.Events = t425
+    local t427 = v64
+    local t428 = p420.Name
+    local t429 = t427("Player joined:", t428)
     return
   end))
-  v20((v0 or nil).PlayerRemoving:Connect(function(p186, ...)
-    local v188, v192
-    local t187 = v17.Statistics
-    local t190 = t187.Events
-    local t191 = __clyde_vm_op68(t190, 1)
-    t187.Events = t191
-    v17.Cache[p186.UserId] = nil
-    v18("Player left:", p186.Name)
+  local t431 = v70
+  local t432 = (v2 or nil).PlayerRemoving
+  local t446 = t431(t432:Connect(function(p433, ...)
+    local v435, v439
+    local t434 = v60.Statistics
+    local t437 = t434.Events
+    local t438 = __clyde_vm_op68(t437, 1)
+    t434.Events = t438
+    local t441 = v60.Cache
+    local t442 = p433.UserId
+    t441[t442] = nil
+    local t443 = v64
+    local t444 = p433.Name
+    local t445 = t443("Player left:", t444)
     return
   end))
   return
 end
-local function v203(...)
-  v20((v10 or nil).CharacterAdded:Connect(function(p195, ...)
-    local v197, v201, v202
-    local t196 = v17.Statistics
-    local t199 = t196.Events
-    local t200 = __clyde_vm_op68(t199, 1)
-    t196.Events = t200
-    v202 = p195:WaitForChild("Humanoid", 10)
-    if v202 then
-      v18("Character loaded:", p195.Name)
+local function v463(...)
+  local t448 = v70
+  local t449 = (v31 or nil).CharacterAdded
+  local t462 = t448(t449:Connect(function(p450, ...)
+    local v452, v456, v458
+    local t451 = v60.Statistics
+    local t454 = t451.Events
+    local t455 = __clyde_vm_op68(t454, 1)
+    t451.Events = t455
+    local t457 = p450:WaitForChild("Humanoid", 10)
+    v458 = t457
+    if v458 then
+      local t459 = v64
+      local t460 = p450.Name
+      local t461 = t459("Character loaded:", t460)
     end
     return
   end))
   return
 end
-local function v242(...)
-  local v205, v209, v210, v211, v212, v213, v217, v218, v221, v223, v224, v227, v229, v230, v233, v235, v236, v239
+local function v506(...)
+  local v465, v470, v471, v472, v473, v474, v479, v480, v483, v486, v487, v490, v493, v494, v497, v499, v500, v503
   local workspaceStats = { Parts = 0, Models = 0, Folders = 0, Other = 0 }
-  v205 = workspaceStats
-  local t206, t207, t208 = ipairs((v7 or nil):GetDescendants())
-  v209 = t208
-  v210 = t207
-  v211 = t206
-  if type(v211) == "table" then
-    local t240, t241 = pcall(getmetatable, v211)
-    if t240 and type(t241) == "table" and t241.__iter then
-      v211 = t241.__iter(v211)
-    elseif t240 and type(t241) == "table" and t241.__call then
+  v465 = workspaceStats
+  local t466 = ipairs
+  local t467, t468, t469 = t466((v23 or nil):GetDescendants())
+  v470 = t469
+  v471 = t468
+  v472 = t467
+  if type(v472) == "table" then
+    local t504, t505 = pcall(getmetatable, v472)
+    if t504 and type(t505) == "table" and t505.__iter then
+      v472 = t505.__iter(v472)
+    elseif t504 and type(t505) == "table" and t505.__call then
 
     else
-      v211, v210, v209 = next, v211, nil
+      v472, v471, v470 = next, v472, nil
     end
   end
   while true do
-    local t214, t215 = v211(v210, v209)
-    v213 = t215
-    v212 = t214
-    v209 = v212
-    if v212 ~= nil then
-      if v213:IsA("BasePart") then
-        local t216 = v205
-        v217 = t216
-        v218 = "Parts"
-        local t219 = t216.Parts
-        local t220 = __clyde_vm_op68(t219, 1)
-        v221 = t220
-        v217[v218] = v221
-      elseif v213:IsA("Model") then
-        local t222 = v205
-        v223 = t222
-        v224 = "Models"
-        local t225 = t222.Models
-        local t226 = __clyde_vm_op68(t225, 1)
-        v227 = t226
-        v223[v224] = v227
-      elseif v213:IsA("Folder") then
-        local t228 = v205
-        v229 = t228
-        v230 = "Folders"
-        local t231 = t228.Folders
-        local t232 = __clyde_vm_op68(t231, 1)
-        v233 = t232
-        v229[v230] = v233
+    local t475, t476 = v472(v471, v470)
+    v474 = t476
+    v473 = t475
+    v470 = v473
+    if v473 ~= nil then
+      local t477 = v474:IsA("BasePart")
+      if t477 then
+        local t478 = v465
+        v479 = t478
+        v480 = "Parts"
+        local t481 = t478.Parts
+        local t482 = __clyde_vm_op68(t481, 1)
+        v483 = t482
+        v479[v480] = v483
       else
-        local t234 = v205
-        v235 = t234
-        v236 = "Other"
-        local t237 = t234.Other
-        local t238 = __clyde_vm_op68(t237, 1)
-        v239 = t238
-        v235[v236] = v239
+        local t484 = v474:IsA("Model")
+        if t484 then
+          local t485 = v465
+          v486 = t485
+          v487 = "Models"
+          local t488 = t485.Models
+          local t489 = __clyde_vm_op68(t488, 1)
+          v490 = t489
+          v486[v487] = v490
+        else
+          local t491 = v474:IsA("Folder")
+          if t491 then
+            local t492 = v465
+            v493 = t492
+            v494 = "Folders"
+            local t495 = t492.Folders
+            local t496 = __clyde_vm_op68(t495, 1)
+            v497 = t496
+            v493[v494] = v497
+          else
+            local t498 = v465
+            v499 = t498
+            v500 = "Other"
+            local t501 = t498.Other
+            local t502 = __clyde_vm_op68(t501, 1)
+            v503 = t502
+            v499[v500] = v503
+          end
+        end
       end
     else
       break
     end
   end
-  return v205
+  return v465
 end
-local function v245(...)
-  local v243, v244
-  v243 = (v10 or nil).Character
-  v244 = v39(v243)
-  if not v244 then
+local function v514(...)
+  local v508, v510
+  local t507 = (v31 or nil).Character
+  local t509 = v98(t507)
+  v510 = t509
+  if not v510 then
     return {}
   end
-  return v69(v244.Position, v14.MaxDistance)
+  local t511 = v155
+  local t512 = v510.Position
+  local t513 = v54.MaxDistance
+  return t511(t512, t513)
 end
-local function v256(...)
-  local v246, v251, v254, v255
-  v246 = v242()
-  local sessionReport = { Session = (v5 or nil):GenerateGUID(false), Player = (v10 or nil).Name, UserId = (v10 or nil).UserId, Timestamp = os.time() }
-  local t248 = os.clock()
-  local t249 = v17.Statistics.StartTime
-  local t250 = __clyde_vm_op69(t248, t249)
-  sessionReport.Runtime = t250
-  sessionReport.Events = v17.Statistics.Events
-  sessionReport.Updates = v17.Statistics.Updates
-  sessionReport.Workspace = v246
-  v251 = sessionReport
-  local t252, t253 = pcall(function(...)
-    return (v5 or nil):JSONEncode(v251)
+local function v541(...)
+  local v516, v534, v538, v539
+  local t515 = v506()
+  local t517 = {}
+  local t518 = (v17 or nil):GenerateGUID(false)
+  t517.Session = t518
+  local t519 = (v31 or nil).Name
+  t517.Player = t519
+  local t520 = (v31 or nil).UserId
+  t517.UserId = t520
+  local t521 = os
+  local t522 = t521.time
+  local t523 = t522()
+  t517.Timestamp = t523
+  local t524 = os
+  local t525 = t524.clock
+  local t526 = t525()
+  local t527 = v60.Statistics
+  local t528 = t527.StartTime
+  local t529 = __clyde_vm_op69(t526, t528)
+  t517.Runtime = t529
+  local t530 = v60.Statistics
+  local t531 = t530.Events
+  t517.Events = t531
+  local t532 = v60.Statistics
+  local t533 = t532.Updates
+  t517.Updates = t533
+  t517.Workspace = t515
+  v534 = t517
+  local t535 = pcall
+  local t536, t537 = t535(function(...)
+    return (v17 or nil):JSONEncode(v534)
   end)
-  v254 = t253
-  v255 = t252
-  if v255 then
-    v18("Session report generated:", v254)
+  v538 = t537
+  v539 = t536
+  if v539 then
+    local t540 = v64("Session report generated:", v538)
   end
-  return v251
+  return v534
 end
-local function v272(...)
-  local v258, v261
-  if v17.Initialized then
+local function v574(...)
+  local v548, v555
+  local t542 = v60.Initialized
+  if t542 then
     return false
   end
-  ;(v17 or nil).Initialized = true
-  v18("Initializing system...")
-  v194()
-  v203()
-  v258 = v178()
-  v20((v1 or nil).Heartbeat:Connect(function(p259, ...)
-    local v260
-    v17.Cache.LastDelta = p259
+  ;(v60 or nil).Initialized = true
+  local t544 = v64("Initializing system...")
+  local t545 = v447()
+  local t546 = v463()
+  local t547 = v417()
+  v548 = t547
+  local t549 = v70
+  local t550 = (v5 or nil).Heartbeat
+  local t554 = t549(t550:Connect(function(p551, ...)
+    local v552
+    local t553 = v60.Cache
+    t553.LastDelta = p551
     return
   end))
-  v261 = 0
-  v20((v1 or nil).Heartbeat:Connect(function(p262, ...)
-    local v267, v268, v271
-    local t263 = v261 or nil
-    local t264 = p262
-    local t265 = __clyde_vm_op68(t263, t264)
-    v261 = t265
-    if (v261 or nil) >= v14.UpdateRate then
-      v261 = 0
-      local t266 = v17.Statistics
-      v267 = t266
-      v268 = "Updates"
-      local t269 = t266.Updates
-      local t270 = __clyde_vm_op68(t269, 1)
-      v271 = t270
-      v267[v268] = v271
-      ;(v258 or nil).Refresh()
+  v555 = 0
+  local t556 = v70
+  local t557 = (v5 or nil).Heartbeat
+  local t572 = t556(t557:Connect(function(p558, ...)
+    local v565, v566, v569
+    local t559 = v555 or nil
+    local t560 = p558
+    local t561 = __clyde_vm_op68(t559, t560)
+    v555 = t561
+    local t562 = v555 or nil
+    local t563 = v54.UpdateRate
+    if t562 >= t563 then
+      v555 = 0
+      local t564 = v60.Statistics
+      v565 = t564
+      v566 = "Updates"
+      local t567 = t564.Updates
+      local t568 = __clyde_vm_op68(t567, 1)
+      v569 = t568
+      v565[v566] = v569
+      local t570 = (v548 or nil).Refresh
+      local t571 = t570()
     end
     return
   end))
-  v18("System initialized successfully")
+  local t573 = v64("System initialized successfully")
   return true
 end
-local function v274(...)
-  if not v17.Initialized then
+local function v580(...)
+  local t575 = v60.Initialized
+  if not t575 then
     return
   end
-  v256()
-  v33()
-  ;(v17 or nil).Initialized = false
-  v18("System shutdown complete")
+  local t576 = v541()
+  local t577 = v91()
+  ;(v60 or nil).Initialized = false
+  local t579 = v64("System shutdown complete")
   return
 end
-v272()
-task.delay(30, function(...)
-  local v275, v276
-  if v17.Initialized then
-    v275 = v245()
-    v276 = #v275
-    v17.Statistics.PlayersDetected = v276
-    v18("Nearby players:", #v275)
+local t581 = v574()
+local t582 = task
+local t583 = t582.delay
+local t593 = t583(30, function(...)
+  local v586, v588
+  local t584 = v60.Initialized
+  if t584 then
+    local t585 = v514()
+    v586 = t585
+    local t587 = #v586
+    v588 = t587
+    local t589 = v60.Statistics
+    t589.PlayersDetected = v588
+    local t590 = v64
+    local t591 = #v586
+    local t592 = t590("Nearby players:", t591)
   end
   return
 end)

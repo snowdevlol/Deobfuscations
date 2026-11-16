@@ -84,15 +84,17 @@ console.log('Source operator reconstruction: OK' + (process.env.LUAU_EXECUTABLE 
     const fixture = path.join(__dirname, 'fixtures/stack-v2-attached-maximum.lua');
     const out = path.join(dir, 'out.lua');
     const run = extra => spawnSync(process.execPath, [cli, fixture, '-o', out, ...extra], {encoding:'utf8', timeout:30000});
-    const native = run([]); assert.equal(native.status, 0, native.stderr);
+    const native = run(['--source-operators']); assert.equal(native.status, 0, native.stderr);
     const nativeSource = fs.readFileSync(out, 'utf8');
     assert.match(native.stdout, /CLYDE_REVIEW_V1:[^\n]*native/);
     assert.match(nativeSource, /^-- Decompiler By MooNard\n-- Source-oriented arithmetic:/);
     assert.doesNotMatch(nativeSource, /__clyde_vm_op\d+|__clyde_vm_getmm/);
-    const exact = run(['--vm-exact']); assert.equal(exact.status, 0, exact.stderr);
+    const exact = run([]); assert.equal(exact.status, 0, exact.stderr);
     const exactSource = fs.readFileSync(out, 'utf8');
     assert.match(exactSource, /local function __clyde_vm_op\d+/);
     assert.doesNotMatch(exactSource, /Source-oriented arithmetic:/);
+    const explicitExact = run(['--vm-exact']); assert.equal(explicitExact.status, 0, explicitExact.stderr);
+    assert.equal(fs.readFileSync(out, 'utf8'), exactSource);
     const raw = run(['--no-restore']); assert.equal(raw.status, 0, raw.stderr);
     assert.equal(fs.readFileSync(out, 'utf8'), require('../clyde_static_deob').deobfuscateClyde(fs.readFileSync(fixture, 'utf8')).output);
   } finally { fs.rmSync(dir, { recursive:true, force:true }); }

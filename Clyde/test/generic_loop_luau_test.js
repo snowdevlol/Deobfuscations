@@ -40,6 +40,16 @@ prepCode.push(34, 5, 31, 0);
 const prepResult = decompile({ K: [], code: [35, 1, 31, 1], protos: [{ nParams: 2, C: prepCode }] });
 assert.strictEqual(prepResult.success, true, prepResult.reason);
 
+// ITER_PREP does not replace the preexisting state/control with extra
+// __iter results in the verified VM. Exercise non-nil and false initial values.
+const prepTriple=[56,0,1,2,5,0,5,1,5,2];
+const tripleHead=prepTriple.length;
+prepTriple.push(53,2,0,6,5,6,4,5,3,5,4,5,5,30,2,34,1,32,tripleHead);
+prepTriple[tripleHead+2]=prepTriple.length;
+prepTriple.push(34,5,31,0);
+const tripleResult=decompile({K:[],code:[35,1,31,1],protos:[{nParams:4,C:prepTriple}]});
+assert.equal(tripleResult.success,true,tripleResult.reason);
+
 const harness = `
 local actual = (function(...)
 ${result.output}
@@ -47,6 +57,9 @@ end)()
 ${declarations}
 local prepared = (function(...)
 ${prepResult.output}
+end)()
+local preparedTriple = (function(...)
+${tripleResult.output}
 end)()
 local function reference(iter, state, control, consume)
   while true do
@@ -141,6 +154,16 @@ local both = setmetatable({}, {
 })
 prepared(both, function(k, v) table.insert(protocolLog, tostring(k) .. ":" .. v) end)
 assert(table.concat(protocolLog, ",") == "prepare,nil:nil,false:first,nil:false")
+local tripleTrace={}
+local triple = setmetatable({}, {__iter=function()
+ return function(state,control)
+  table.insert(tripleTrace, tostring(state)..":"..tostring(control))
+  if control==false then return 0,nil end
+  return nil
+ end, "not-the-state", "not-the-control"
+end})
+preparedTriple(triple, "original-state", false, function(k,v) table.insert(tripleTrace,tostring(k)..":"..tostring(v)) end)
+assert(table.concat(tripleTrace,",")=="original-state:false,0:nil,original-state:0")
 -- A protected metatable is not inspected by the VM; it falls back to next.
 local hidden = setmetatable({visible=12}, {__metatable="locked", __iter=function() error("hidden") end})
 local protectedValues={}; prepared(hidden, function(k,v) protectedValues[k]=v end)

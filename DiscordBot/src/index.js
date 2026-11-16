@@ -124,7 +124,7 @@ function userError(error, lang) {
 
 function clydeReviewNote(codes, lang) {
   if (!Array.isArray(codes)) codes = ['unavailable'];
-  const allowed = new Set(['stack', 'undefined', 'uninitialized', 'field', 'stalled', 'unavailable', 'native', 'vmretained']);
+  const allowed = new Set(['stack', 'undefined', 'uninitialized', 'field', 'stalled', 'unavailable', 'native', 'vmretained', 'callmeta']);
   const normalized = [...new Set(codes.map(code => allowed.has(code) ? code : 'unavailable'))];
   if (!normalized.length) return t('status_clyde_no_findings', lang);
   return [t('status_clyde_review', lang), ...normalized.map(code => `• ${t('status_clyde_' + code, lang)}`),

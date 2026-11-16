@@ -33,3 +33,6 @@ assert.deepEqual(reviewLift('local cfg={Enabled=true}; update(cfg); return cfg.M
 assert.deepEqual(reviewLift('local cfg={Enabled=true}; cfg[key]=3; return cfg.MaxTries').codes, []);
 assert.deepEqual(reviewLift('local cfg={Enabled=true}; setmetatable(cfg, {__index=function() return 7 end}); return cfg.MaxTries').codes, []);
 assert.deepEqual(reviewLift('local cfg={Enabled=true}; do local cfg={MaxTries=2}; print(cfg.MaxTries) end; return cfg.Enabled').codes, []);
+
+assert.deepEqual(reviewLift('return f()', {vmCallCaveat:true}).codes, ['callmeta']);
+assert.deepEqual(reviewLift('return 1', {vmCallCaveat:true}).codes, []);
