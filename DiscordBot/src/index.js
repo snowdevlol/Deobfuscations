@@ -7,6 +7,7 @@ const {
   AttachmentBuilder,
   Client,
   GatewayIntentBits,
+  MessageFlags,
   Partials,
 } = require('discord.js');
 const config = require('./config');
@@ -137,6 +138,12 @@ function textFallback(payload, fallback) {
   };
 }
 
+function withComponentsV2Flag(payload) {
+  return payload?.components
+    ? { ...payload, flags: MessageFlags.IsComponentsV2 }
+    : payload;
+}
+
 async function obtainInput(choice, maxBytes) {
   if (choice.kind === 'url') return downloadFromUrl(choice.url, maxBytes);
   const attachment = choice.attachment;
@@ -152,7 +159,7 @@ async function obtainInput(choice, maxBytes) {
 async function safeReply(message, payload) {
   // Try Components V2 first; fall back to plain text if it fails.
   try {
-    return await message.reply(payload);
+    return await message.reply(withComponentsV2Flag(payload));
   } catch {
     const textPayload = textFallback(payload, 'تعذر إرسال رسالة المعالجة.');
     return await message.reply(textPayload);
@@ -167,7 +174,7 @@ async function safeEdit(target, payload) {
     throw new Error('Target message is not editable and has no reply channel.');
   }
   try {
-    return await target.edit(payload);
+    return await target.edit(withComponentsV2Flag(payload));
   } catch (error) {
     // A status message can be partial or belong to another author.  Do not
     // retry edit() with an empty Components-V2 payload; send a new text
@@ -180,7 +187,7 @@ async function safeEdit(target, payload) {
 
 async function safeReplyTarget(target, payload) {
   try {
-    return await target.reply(payload);
+    return await target.reply(withComponentsV2Flag(payload));
   } catch {
     const textPayload = textFallback(payload, 'تعذر إرسال النتيجة.');
     return await target.reply(textPayload);
