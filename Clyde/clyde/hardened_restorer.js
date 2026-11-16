@@ -1491,7 +1491,7 @@ function renamePass(chunk, notes, onRename) {
       for (const r of b.refs) {
         const ap = argParent(r);
         if (ap && ap.p && ap.p.type === 'Call' && ap.k === 'args') {
-          const cn = callName(ap.p.fn);
+          const cn = callOrigin(ap.p.fn) || callName(ap.p.fn);
           if (cn === 'table.insert' && ap.i === 0) return 'list';
           if (cn && /create/i.test(cn) && ap.i === 1) return 'props';
           if (cn === 'ipairs' || cn === 'pairs') return 'list';
@@ -1518,7 +1518,7 @@ function renamePass(chunk, notes, onRename) {
       const ap = argParent(r); if (!ap || !ap.p) continue;
       const P = ap.p;
       if (P.type === 'Call' && ap.k === 'args') {
-        const cn = callName(P.fn);
+        const cn = callOrigin(P.fn) || callName(P.fn);
         if ((cn === 'pcall' || cn === 'xpcall' || cn === 'task.spawn' || cn === 'task.defer' || cn === 'task.delay') && ap.i === (cn === 'task.delay' ? 1 : 0)) return 'callback';
         if (cn === 'table.insert' && ap.i === 1) { const s = singular(nameFromExpr(P.args[0])); return s || 'item'; }
         if (cn && /create/i.test(cn)) { if (ap.i === 2) return 'parent'; if (ap.i === 1) return 'props'; }
@@ -1536,8 +1536,11 @@ function renamePass(chunk, notes, onRename) {
     const s = b.decl;
     if (s.type === 'NumFor') { for (const c of ['i', 'j', 'k', 'n']) if (!used.has(c)) return c; return 'i'; }
     const e = stripE(s.values[0]); let coll = null; let iter = null;
-    if (e && e.type === 'Call' && e.fn.type === 'Name' && (e.fn.name === 'pairs' || e.fn.name === 'ipairs') && e.args[0]) {
-      iter = e.fn.name; const a = stripE(e.args[0]); coll = nameFromExpr(a);
+    if (e && e.type === 'Call' && e.args[0]) {
+      const origin = callOrigin(e.fn) || callName(e.fn);
+      if (origin === 'pairs' || origin === 'ipairs') {
+        iter = origin; const a = stripE(e.args[0]); coll = nameFromExpr(a);
+      }
     }
     const sing = singular(coll);
     if (b.index === 0) return s.vars.length === 1 ? (sing || 'item') : (iter === 'ipairs' ? 'index' : 'key');
