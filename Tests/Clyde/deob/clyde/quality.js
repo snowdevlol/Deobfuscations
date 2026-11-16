@@ -366,95 +366,12 @@ function mentionsInStmt(s, name) {
 // Safety: only replaces when both operands are in the numeric typeset from
 // analyzeNumericTypes. Never removes helper functions (VM artifact cleanup
 // handles that separately).
+// Numeric operands alone do not justify replacing a VM helper: even its
+// fast path invokes captured/live builtins (and op75 invokes math.floor).
+// Those calls may be overridden, observed, or throw. Keep the VM operation;
+// explicit source-operator mode is the separate, documented approximation.
 function reconstructArithmetic(statements) {
-  const ARITH_HELPER_RE = /^__clyde_vm_op\d+$/;
-  const opMap = {
-    68: '+', 69: '-', 70: '*', 71: '/', 72: '%', 73: '^', 74: '..', 75: '//',
-  };
-
-  function isNumArg(e, numeric) {
-    return e && (e.k === 'num' || (e.k === 'name' && numeric.has(e.n)));
-  }
-
-  function subArith(e, numeric) {
-    if (!e || typeof e !== 'object') return e;
-    if (Array.isArray(e)) return e.map(child => subArith(child, numeric));
-    if (e.k === 'call' && e.f.k === 'name' && ARITH_HELPER_RE.test(e.f.n) &&
-        e.args.length === 2) {
-      const id = parseInt(e.f.n.replace('__clyde_vm_op', ''), 10);
-      const op = opMap[id];
-      if (op && isNumArg(e.args[0], numeric) && isNumArg(e.args[1], numeric)) {
-        return { k: 'bin', op, a: e.args[0], b: e.args[1] };
-      }
-    }
-    // Recurse into expression children.
-    const out = Object.assign({}, e);
-    for (const [k, v] of Object.entries(e)) {
-      if (k === 'k' || k === 'op' || k === 'n' || k === 'v' || typeof v !== 'object') continue;
-      if (Array.isArray(v)) out[k] = v.map(child => subArith(child, numeric));
-      else if (v && typeof v === 'object') out[k] = subArith(v, numeric);
-    }
-    return out;
-  }
-
-  function subStmt(s, numeric) {
-    if (!s || typeof s !== 'object') return s;
-    switch (s.k) {
-      case 'local':
-        return Object.assign({}, s, { values: (s.values || []).map(v => subArith(v, numeric)) });
-      case 'assign':
-        return Object.assign({}, s, { values: (s.values || []).map(v => subArith(v, numeric)) });
-      case 'callstat':
-        return Object.assign({}, s, {
-          call: Object.assign({}, s.call, { args: s.call.args.map(a => subArith(a, numeric)) }),
-        });
-      case 'return':
-        return Object.assign({}, s, { values: (s.values || []).map(v => subArith(v, numeric)) });
-      case 'while':
-        return Object.assign({}, s, { cond: subArith(s.cond, numeric), body: subStmts(s.body, numeric) });
-      case 'repeat':
-        return Object.assign({}, s, { cond: subArith(s.cond, numeric), body: subStmts(s.body, numeric) });
-      case 'fornum':
-        return Object.assign({}, s, {
-          start: subArith(s.start, numeric), limit: subArith(s.limit, numeric),
-          step: s.step ? subArith(s.step, numeric) : null, body: subStmts(s.body, numeric),
-        });
-      case 'forin':
-        return Object.assign({}, s, {
-          iters: (s.iters || []).map(v => subArith(v, numeric)),
-          body: subStmts(s.body, numeric),
-        });
-      case 'if':
-        return Object.assign({}, s, {
-          clauses: s.clauses.map(c => Object.assign({}, c, {
-            cond: subArith(c.cond, numeric),
-            body: subStmts(c.body, numeric),
-          })),
-          orelse: s.orelse ? subStmts(s.orelse, numeric) : null,
-        });
-      case 'localfunc':
-        return Object.assign({}, s, { body: subStmts(s.body, numeric) });
-      case 'func':
-        return Object.assign({}, s, { body: subStmts(s.body, numeric) });
-      default: return s;
-    }
-  }
-
-  function subStmts(list, numeric) { return list.map(s => subStmt(s, numeric)); }
-
-  let list = statements;
-  let changed = true;
-  let rounds = 0;
-  while (changed && rounds < 10) {
-    changed = false;
-    rounds++;
-    const numeric = analyzeNumericTypes(list);
-    const newList = subStmts(list, numeric);
-    if (JSON.stringify(newList) !== JSON.stringify(list)) changed = true;
-    list = newList;
-    if (!changed) break;
-  }
-  return list;
+  return statements;
 }
 
 // Constant-fold `(true or nil)` → `true` and `(false or nil)` → `nil`.

@@ -74,10 +74,12 @@ for (const f of fixtureCases) {
     const { helper, operator } = found[meta];
     funcs += `local function ref${id}(a,b) return ${helper}(a,b,${operator},"${meta}") end\n`;
     funcs += `local function lift${id}(...)\n${generated(id, f.mode)}\nend\n`;
+    funcs += `local function factory${id}()\n${factory(id, f.mode)}\nend\nlocal once${id}=factory${id}()\n`;
   }
   funcs += `local function liftDiscard(...)\n${generated(69, f.mode, 2, true)}\nend\n`;
   funcs += `local function makeCaptured()\n${factory(74, f.mode)}\nend\nlocal liftedOnce = makeCaptured()\n`;
   const compare = Object.values(OPS).map(([id]) => `compare(ref${id}, lift${id}, ${id})`).join('\n');
+  const compareBuiltins = Object.values(OPS).map(([id]) => `compareBuiltinEffects(ref${id}, once${id}, ${id})`).join('\n');
   tests.push(`do\n${defs}\n${funcs}\n${String.raw`
 local function eq(ref, lifted, a, b, msg)
   local ok1, result1 = pcall(ref, a, b)
@@ -97,6 +99,17 @@ local function compare(ref, lifted, op)
   eq(ref, lifted, {}, {}, tag .. ' missing')
 end
 `}${compare}\n${String.raw`
+local function compareBuiltinEffects(ref, lift, id)
+  local env, oldType, oldMath = getfenv(), type, math
+  local trace = {}
+  env.type = function(value) table.insert(trace, 'type:' .. oldType(value)); return oldType(value) end
+  env.math = setmetatable({floor=function(value) table.insert(trace, 'floor:' .. tostring(value)); return oldMath.floor(value) end}, {__index=oldMath})
+  local ok1, result1 = pcall(ref, 9, 2); local log1 = table.concat(trace, ','); table.clear(trace)
+  local ok2, result2 = pcall(lift, 9, 2); local log2 = table.concat(trace, ',')
+  env.type, env.math = oldType, oldMath
+  assert(ok1 == ok2 and result1 == result2 and log1 == log2, 'observable builtins op ' .. id .. ': ' .. log1 .. ' vs ' .. log2)
+end
+`}${compareBuiltins}\n${String.raw`
 local a = setmetatable({}, {__sub = function() return 'native' end, __metatable = {__sub = function() return 'proxy' end}})
 assert(a - 1 == 'native')
 assert(lift69(a, 1) == 'proxy') -- proves native operator replacement would be wrong
