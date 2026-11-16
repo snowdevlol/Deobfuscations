@@ -194,6 +194,22 @@ async function safeReplyTarget(target, payload) {
   }
 }
 
+async function safeChannelSend(channel, payload) {
+  try {
+    return await channel.send(withComponentsV2Flag(payload));
+  } catch (error) {
+    // Keep the attachment when Components V2 is rejected.  The previous
+    // fallback dropped `files`, which made successful decompilations appear
+    // without their output file.
+    const fallback = { ...textFallback(payload, 'تمت المعالجة.'), files: payload.files };
+    try {
+      return await channel.send(fallback);
+    } catch {
+      throw error;
+    }
+  }
+}
+
 async function sendProcessing(message, engine, filename, lang) {
   const containers = buildProcessingContainer(engine, filename, lang, t);
   return await safeReply(message, {
@@ -214,7 +230,17 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
   if (attachment) {
     payload.files = [new AttachmentBuilder(attachment.path, { name: attachment.name })];
   }
-  if (channelOrMessage.edit) {
+  // Upload the result as a new message. Editing the processing message with
+  // an attachment is unreliable for Components V2 and its text fallback used
+  // to silently discard the file.
+  if (attachment && channelOrMessage.channel?.send) {
+    const sent = await safeChannelSend(channelOrMessage.channel, payload);
+    if (typeof channelOrMessage.delete === 'function') {
+      await channelOrMessage.delete().catch(() => {});
+    }
+    return sent;
+  }
+  if (channelOrMessage.edit && channelOrMessage.editable !== false) {
     return await safeEdit(channelOrMessage, payload);
   }
   return await safeReplyTarget(channelOrMessage, payload);
