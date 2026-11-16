@@ -1370,6 +1370,22 @@ function retNameOf(bf) {
   }
   bf._ret = r; return r;
 }
+// Recover a call's textual origin through immutable lexical snapshots. This
+// provides naming hints only; no call is moved or replaced (globals and
+// metamethod-backed members remain observable and may change at runtime).
+function callOrigin(expr, seen = new Set()) {
+  if (!expr || seen.size >= 32) return null;
+  if (expr.type === 'Member') {
+    const base = callOrigin(expr.obj, seen);
+    return base ? base + '.' + expr.name : null;
+  }
+  if (expr.type !== 'Name') return null;
+  const b = expr._b;
+  if (!b) return expr.name;
+  if (seen.has(b) || b.kind !== 'local' || b.writes.length !== 0 || b.initialSlot?.kind !== 'value') return null;
+  seen.add(b);
+  return callOrigin(b.initialSlot.value, seen);
+}
 function fnFeatures(func) {
   const f = { members: new Set(), fields: new Set(), methods: new Set(), strings: new Set(), calls: new Set(), vararg: func.vararg, creates: false };
   walk(func.body, (x) => {
@@ -1378,15 +1394,7 @@ function fnFeatures(func) {
     if (x.type === 'MethodCall') f.methods.add(x.name);
     if (x.type === 'String') f.strings.add(unq(x.raw));
     if (x.type === 'Call') {
-      let n = callName(x.fn);
-      // MoonSec's naming pass follows single-definition aliases to their
-      // origin. This is naming evidence only, never a call rewrite.
-      const binding = x.fn.type === 'Name' && x.fn._b;
-      if (binding && binding.writes.length === 0 && binding.initialSlot?.kind === 'value') {
-        const origin = binding.initialSlot.value;
-        if (origin?.type === 'Member' && origin.obj.type === 'Name' && !origin.obj._b)
-          n = callName(origin) || n;
-      }
+      const n = callOrigin(x.fn) || callName(x.fn);
       if (n) { f.calls.add(n); if (n === 'Instance.new' || /^create/i.test(n)) f.creates = true; }
     }
     return true;
@@ -1437,6 +1445,22 @@ function renamePass(chunk, notes, onRename) {
     }
     return b.writes[0] && b.writes[0]._wv ? b.writes[0]._wv : null;
   };
+  // Follow a uniquely defined generated local alias to its initializer as
+  // naming evidence only. Never substitute expressions or reorder evaluation;
+  // binding-identity validation still guards every identifier edit.
+  const namingOrigin = (value) => {
+    const seen = new Set(); let e = value;
+    while (e && e.type === 'Name' && e._b && OBF.test(e._b.name)) {
+      const b = e._b;
+      if (seen.has(b) || seen.size >= 32 || b.kind !== 'local' || b.writes.length > 1 ||
+          (b.initialSlot?.kind === 'value' && b.writes.length)) break;
+      seen.add(b);
+      const next = initOf(b);
+      if (!next) break;
+      e = next;
+    }
+    return e;
+  };
   const argParent = (n) => { let cur = n; let par = parents.get(cur); while (par && par.p && (par.p.type === 'Paren' || (par.p.type === 'Binary' && par.p.op === 'or' && par.p.l === cur))) { cur = par.p; par = parents.get(cur); } return par ? { node: cur, ...par } : null; };
 
   const guessLocal = (b) => {
@@ -1444,7 +1468,7 @@ function renamePass(chunk, notes, onRename) {
     if (b.decl.type === 'Local' && b.decl.values.length === 1 && b.decl.names.length > 1 && b.decl.values[0].type === 'Call' && callName(b.decl.values[0].fn) === 'pcall')
       return b.index === 0 ? 'success' : 'result';
     if (!init) return TEMP.test(b.name) ? 'temp' : 'value';
-    const e = stripE(init);
+    const e = stripE(namingOrigin(init));
     if (e.type === 'Table') {
       const fields = new Set(e.fields.filter(f => f.kind === 'named').map(f => f.name));
       if (['Running', 'Tick', 'Cache', 'History'].every(k => fields.has(k))) return 'state';

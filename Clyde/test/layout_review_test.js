@@ -47,6 +47,18 @@ assert.match(named,/local runService=game:GetService/);
 assert.match(named,/local httpService=game:GetService/);
 assert.match(named,/local function retryCall\(/);
 assert.doesNotMatch(named,/ServiceService/);
+const aliasName=renameBindings(`local v1,v2
+local t1={Running=true,Tick=0,Cache={},History={}}
+v1=t1; v2=v1
+return v2`).output;
+assert.match(aliasName,/local state,state2/);
+assert.doesNotMatch(aliasName,/value[0-9]*/);
+const aliasedCalls=renameBindings(`local function v9()
+ local t1=pairs; local t2=setmetatable; local t3=getmetatable
+ t1({}); return t2({},t3({}))
+end
+return v9`).output;
+assert.match(aliasedCalls,/local function deepCopy/);
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'clyde-layout-'));
 try {
  const input=path.join(dir,'in.luau'),out=path.join(dir,'out.luau');

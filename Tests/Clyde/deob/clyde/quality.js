@@ -682,32 +682,32 @@ function removeUnusedHelpers(statements) {
   }
   if (helperDefs.size === 0) return statements;
 
-  // Find all calls to opNN helpers outside of helper function bodies.
-  const helperCallRegex = /__clyde_vm_op\d+/;
-  const helperCallNames = new Set();
-  for (let i = 0; i < statements.length; i++) {
-    const s = statements[i];
-    // Skip helper function definitions themselves (their internal calls
-    // don't count as external usage).
+  // Any reference is observable, not only a direct call: helpers can be
+  // returned, stored, passed as callbacks, or referenced by another helper.
+  // Trace the dependency graph from outside helper definitions so mutually
+  // recursive but otherwise unreachable helpers may still be removed.
+  function referenced(node) {
+    const found = new Set(), pending = [node];
+    while (pending.length) {
+      const x = pending.pop();
+      if (!x || typeof x !== 'object') continue;
+      if (Array.isArray(x)) { for (const v of x) pending.push(v); continue; }
+      if (x.k === 'name' && helperDefs.has(x.n)) found.add(x.n);
+      for (const v of Object.values(x)) if (v && typeof v === 'object') pending.push(v);
+    }
+    return found;
+  }
+  const used = new Set(), pending = [];
+  for (const s of statements) {
     if (s.k === 'localfunc' && helperDefs.has(s.name)) continue;
-    const scan = (node) => {
-      if (!node || typeof node !== 'object') return;
-      if (Array.isArray(node)) { node.forEach(scan); return; }
-      if (node.k === 'call' && node.f.k === 'name' && helperCallRegex.test(node.f.n)) {
-        helperCallNames.add(node.f.n);
-      }
-      for (const v of Object.values(node)) {
-        if (v && typeof v === 'object') scan(v);
-      }
-    };
-    scan(s);
+    for (const name of referenced(s)) if (!used.has(name)) { used.add(name); pending.push(name); }
   }
-
-  // Determine which helpers to remove.
+  while (pending.length) {
+    const name = pending.pop(), def = statements[helperDefs.get(name)];
+    for (const dep of referenced(def.body)) if (!used.has(dep)) { used.add(dep); pending.push(dep); }
+  }
   const toRemove = new Set();
-  for (const [name, idx] of helperDefs) {
-    if (!helperCallNames.has(name)) toRemove.add(idx);
-  }
+  for (const [name, idx] of helperDefs) if (!used.has(name)) toRemove.add(idx);
 
   if (toRemove.size === 0) return statements;
 

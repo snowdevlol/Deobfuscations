@@ -8,7 +8,7 @@ const { missingStaticFields } = require('./field-review');
 const MAX_REVIEW_BYTES = 1024 * 1024;
 const GENERATED = /^[vptl]\d+$/;
 
-function reviewLift(source) {
+function reviewLift(source, options = {}) {
   if (typeof source !== 'string' || !source.trim() || Buffer.byteLength(source, 'utf8') > MAX_REVIEW_BYTES)
     return { available: false, codes: ['unavailable'] };
   let ast;
@@ -24,6 +24,7 @@ function reviewLift(source) {
       for (const item of node) stack.push({ node: item, parent, key });
       continue;
     }
+    if (options.vmCallCaveat && (node.type === 'CallExpression' || node.type === 'TableCallExpression' || node.type === 'StringCallExpression')) flags.add('callmeta');
     if (node.type === 'Identifier') {
       // Member/table field names are not variable references (isLocal absent).
       if (node.isLocal !== undefined && /^__stack\d+$/.test(node.name)) flags.add('stack');

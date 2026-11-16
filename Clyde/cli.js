@@ -10,18 +10,19 @@ const { annotateReview } = require('./clyde/review-annotations.js');
 
 const args = process.argv.slice(2);
 if (!args.length) {
-  console.error('usage: clyde-deob <script.lua> [-o out.lua] [--vm-exact] [--no-restore]');
+  console.error('usage: clyde-deob <script.lua> [-o out.lua] [--vm-exact|--source-operators] [--no-restore]');
   process.exit(2);
 }
 
 const src = args[0];
 let dst = null;
 let restore = true;
-let vmExact = false;
+let vmExact = true; // Preserve verified VM arithmetic unless explicitly requested otherwise.
 for (let i = 1; i < args.length; i++) {
   if ((args[i] === '-o' || args[i] === '--out') && args[i + 1]) dst = args[++i];
   else if (args[i] === '--no-restore') restore = false;
   else if (args[i] === '--vm-exact') vmExact = true;
+  else if (args[i] === '--source-operators') vmExact = false;
 }
 if (!fs.existsSync(src)) {
   console.error('no such file: ' + src);
@@ -67,7 +68,7 @@ if (!dst) {
 // Review the unmodified lift first, while generated names still identify the
 // VM's temporary values. The standalone restorer remains a separate stage and
 // cannot reconstruct values or transitions that were already lost here.
-const review = reviewLift(res.output);
+const review = reviewLift(res.output, { vmCallCaveat: String(res.stats?.mode || '').startsWith('stack-') });
 if ((res.recovered?.leakedStack > 0 || res.recovered?.missingStack > 0) && !review.codes.includes('stack')) review.codes.push('stack');
 // Source reconstruction runs only after raw review, and before the separate
 // Decompiler. The exact VM mode and --no-restore preserve the original lift.
@@ -78,6 +79,7 @@ const reviewCodes = review.codes.length ? review.codes : ['ok'];
 console.log('CLYDE_REVIEW_V1:' + reviewCodes.join(','));
 const descriptions = {
   stack: 'Recovered VM stack placeholders may not preserve values.',
+  callmeta: 'Native calls may differ from VM callable dispatch for protected metatables or modified globals; review before running.',
   undefined: 'Generated identifiers appear to refer to undefined globals.',
   field: 'A literal table field is read but was not found among recovered initializers or writes; it may be intentionally absent or supplied dynamically.',
   uninitialized: 'Generated locals may be read without a recovered assignment.',

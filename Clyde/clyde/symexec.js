@@ -55,7 +55,10 @@ function writesOf(s) {
       break;
     case 'callstat': w.call = true; break;
     case 'close': for (const n of s.names) w.names.add(n); break;
-    case 'iterprep': for (const n of s.names) w.names.add(n); break;
+    case 'iterprep':
+      for (const n of s.names) w.names.add(n);
+      // Preparation calls user-controlled globals and potentially __iter.
+      w.call = true; w.index = true; break;
     default: w.call = true; w.index = true; break;
   }
   return w;
@@ -148,6 +151,24 @@ function execBlock(instrs, ctx, pure) {
     stmts.push(s);
   }
 
+  // VM stack instructions evaluate eagerly. Before an observable operation,
+  // freeze earlier pending reads in stack order, then execute it immediately.
+  // Pure operands are rejected unless the operation is provably inert.
+  function flushPending(limit = st.length) {
+    for (let i = 0; i < limit; i++) {
+      if (st[i].multi) continue;
+      if (st[i].self || !st[i].safe) spillAt(i);
+    }
+  }
+  function evaluateNow(e, immediateCondition = false) {
+    if (pure) return V(e); // kept inside the conditional operand, not hoisted
+    flushPending();
+    // A comparison consumed by the immediately following conditional branch
+    // is still evaluated at the same point, without an extra temporary.
+    if (immediateCondition) return V(e);
+    return tmpFor(e);
+  }
+
   function callAt(nargs) {
     let need = nargs + 1;
     let i = st.length;
@@ -172,9 +193,9 @@ function execBlock(instrs, ctx, pure) {
   }
 
   function pushResults(call, nres) {
-    if (nres < 0) { st.push(MV(call)); return; }
+    if (nres < 0) { if (pure) throw new Error('symexec: call in a pure expression'); flushPending(); st.push(MV(call)); return; }
     if (nres === 0) { emit({ k: 'callstat', call }); return; }
-    if (nres === 1) { st.push(V(call)); return; }
+    if (nres === 1) { st.push(evaluateNow(call)); return; }
     const names = [];
     for (let i = 0; i < nres; i++) names.push(ctx.fresh('t'));
     emit({ k: 'local', names, values: [call] });
@@ -214,7 +235,7 @@ function execBlock(instrs, ctx, pure) {
     switch (ins.op) {
       case -1: {
         const left = pop();
-        st.push(V(E.bin(ins.logic, one(left), one(evalSub(ins.sub, ctx)))));
+        st.push(evaluateNow(E.bin(ins.logic, one(left), one(evalSub(ins.sub, ctx))), instrs[idx + 1]?.op === 33));
         break;
       }
       case -2: {
@@ -239,7 +260,7 @@ function execBlock(instrs, ctx, pure) {
       case 4: st.push(V(kexpr(K, a[0]))); break;
       case 5: st.push(V(E.name(ctx.slotName(a[0])))); break;
       case 6: emit({ k: 'assign', targets: [E.name(ctx.slotName(a[0]))], values: [one(pop())] }); break;
-      case 7: st.push(V(ctx.globalRead(kname(K, a[0])))); break;
+      case 7: st.push(evaluateNow(ctx.globalRead(kname(K, a[0])))); break;
       case 8: emit({ k: 'assign', targets: [ctx.globalRead(kname(K, a[0]))], values: [one(pop())] }); break;
       case 22: case 23: {
         for (let i = st.length - 2; i < st.length; i++) if (i >= 0 && !st[i].safe) spillAt(i);
@@ -248,16 +269,19 @@ function execBlock(instrs, ctx, pure) {
         break;
       }
       case 24: st.push(V(E.un('not', one(pop())))); break;
-      case 25: st.push(V(E.un('-', one(pop())))); break;
-      case 26: st.push(V(E.un('#', one(pop())))); break;
+      case 25: st.push(evaluateNow(E.un('-', one(pop())))); break;
+      case 26: st.push(evaluateNow(E.un('#', one(pop())))); break;
       case 27: st.push({ e: E.table([]), safe: false, multi: false, self: null }); break;
-      case 28: { const k = pop(), t = pop(); st.push(V(E.index(one(t), one(k)))); break; }
+      case 28: { const k = pop(), t = pop(); st.push(evaluateNow(E.index(one(t), one(k)))); break; }
       case 29: { const v = pop(), k = pop(), t = pop(); emit({ k: 'assign', targets: [E.index(one(t), one(k))], values: [one(v)] }); break; }
       case 30: pushResults(mkCall(callAt(a[0]), false), 1); break;
       case 39: { const c = callAt(a[0]); pushResults(mkCall(c, a[1] !== 1), a[1]); break; }
-      case 41: { const c = callAt(a[0]); st.length = 0; emit({ k: 'return', values: [mkCall(c, true)] }); break; }
+      case 41: { const c = callAt(a[0]); flushPending(); st.length = 0; emit({ k: 'return', values: [mkCall(c, true)] }); break; }
       case 31: {
         const n = a[0];
+        // Discarded prefix values still performed their VM effects; returned
+        // expressions remain in their original order and arity.
+        flushPending(n < 0 ? 0 : Math.max(0, st.length - n));
         let vs;
         if (n === 0) vs = [];
         else if (n > 0) {
@@ -277,6 +301,7 @@ function execBlock(instrs, ctx, pure) {
         const n = a[0];
         if (n > st.length) throw new Error('symexec: POP ' + n + ' with depth ' + st.length);
         const vs = st.splice(st.length - n, n);
+        if (pure && vs.some(v => v.self || !v.safe)) throw new Error('symexec: discarded observable value in a pure expression');
         for (const v of vs) {
           if (v.self) throw new Error('symexec: POP of a method receiver');
 
@@ -290,6 +315,7 @@ function execBlock(instrs, ctx, pure) {
         const i = st.length - 1;
         if (i < 0) throw new Error('symexec: DUP on an empty stack');
         if (st[i].self) throw new Error('symexec: DUP of a method receiver');
+        if (pure && !st[i].safe) throw new Error('symexec: DUP of observable value in a pure expression');
         if (!st[i].safe) spillAt(i);
         st.push({ e: st[i].e, safe: true, multi: false, self: null });
         break;
@@ -397,6 +423,7 @@ function execBlock(instrs, ctx, pure) {
 
       case 51: {
         if (st.length < 2) throw new Error('symexec: SWAP with depth ' + st.length);
+        if (pure && st.slice(-2).some(v => v.self || !v.safe)) throw new Error('symexec: SWAP of observable values in a pure expression');
         const t = st[st.length - 1];
         st[st.length - 1] = st[st.length - 2];
         st[st.length - 2] = t;
@@ -419,7 +446,8 @@ function execBlock(instrs, ctx, pure) {
         // by the explicitly supported operations checked above.
         for (let i = 0; i < st.length; i++) {
           if (st[i].self) throw new Error('symexec: protected call with method receiver');
-          if (!st[i].safe) spillAt(i);
+          if (pure && !st[i].safe) throw new Error('symexec: DUP of observable value in a pure expression');
+        if (!st[i].safe) spillAt(i);
         }
         const c = callAt(a[0]);
         if (c.self) throw new Error('symexec: protected call with method receiver');
@@ -434,7 +462,14 @@ function execBlock(instrs, ctx, pure) {
         break;
       default: {
         const bop = BIN[ins.op];
-        if (bop) { const b = pop(), x = pop(); st.push(V(E.bin(bop, one(x), one(b)))); break; }
+        if (bop) {
+          const b = pop(), x = pop(), expr = E.bin(bop, one(x), one(b));
+          // Comparisons on literals are inert and may remain inside a folded
+          // short-circuit operand; arbitrary operands can invoke metamethods.
+          if (pure && x.safe && b.safe && ['nil', 'bool', 'num', 'str'].includes(x.e.k) && ['nil', 'bool', 'num', 'str'].includes(b.e.k)) st.push(V(expr));
+          else st.push(evaluateNow(expr, instrs[idx + 1]?.op === 33));
+          break;
+        }
         throw new Error('symexec: unhandled op ' + ins.op + ' (' + (OPNAME[ins.op] || '?') + ')');
       }
     }
