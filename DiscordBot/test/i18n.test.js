@@ -57,7 +57,8 @@ test('all three languages have all required keys', () => {
     'err_file_too_large', 'err_invalid_utf8', 'err_download_failed',
     'err_engine_unavailable', 'err_unsupported_format', 'err_deobfuscation_failed',
     'err_timeout', 'err_internal_error',
-    'err_clayde_unrecognized', 'err_clayde_failed', 'err_moonsec_decompile_failed',
+    'err_clayde_unrecognized', 'err_clayde_failed', 'err_clayde_detail', 'err_no_output',
+    'err_moonsec_decompile_failed',
     'err_moonsec_v2_failed', 'err_engine_exit',
     'cooldown', 'not_allowed_guild', 'not_allowed_user',
   ];
@@ -68,6 +69,12 @@ test('all three languages have all required keys', () => {
         `Missing translation key "${key}" in language "${lang}"`
       );
     }
+  }
+});
+
+test('Clyde detail template keeps its {detail} placeholder in every language', () => {
+  for (const lang of ['en', 'ar', 'rs']) {
+    assert.match(t('err_clayde_detail', lang), /\{detail\}/, `placeholder lost in ${lang}`);
   }
 });
 

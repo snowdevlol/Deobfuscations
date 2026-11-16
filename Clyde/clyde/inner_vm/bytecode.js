@@ -10,6 +10,13 @@ function decodeCode(words, mapping, opts = {}, prototype = 0) {
   for (let pos = 0; pos < words.length;) {
     const at = pos, shuffled = words[pos++];
     let op = mapping[shuffled];
+    // A decoy handle (mapped to the -1 sentinel) is not an instruction. Reaching
+    // one means the bytecode calls a handler the VM registers but never
+    // implements, so decoding would silently drop behaviour. Fail closed and
+    // name the handle instead of skipping it.
+    if (op === -1) {
+      throw Object.assign(new Error(`unmapped shuffled opcode ${shuffled} (decoy handler, not an instruction)`), { stage: 'inner-vm-opcode-map', prototype, pc: at, opcode: shuffled });
+    }
     if (op === undefined) {
       // Maximum V2: inline data may appear between instructions. Scan ahead
       // for the next value that maps to a known opcode.

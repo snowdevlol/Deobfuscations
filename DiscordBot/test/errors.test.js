@@ -38,3 +38,24 @@ test('Clyde errors distinguish unrecognized input from a failed lift', () => {
   const failed = userError(Object.assign(new Error('failed [stack-max-v2, inner-vm-lift]: no dispatch'), { code: 'CLYDE_FAILED' }));
   assert.match(failed, /stack-max-v2, inner-vm-lift/);
 });
+
+test('Clyde failure detail is localized instead of hardcoded Arabic', () => {
+  const detail = 'failed [stack-max-v2, inner-vm-opcode-map]: unmapped shuffled opcode 47';
+  const error = Object.assign(new Error(detail), { code: 'CLYDE_FAILED' });
+  for (const lang of ['en', 'ar', 'rs']) {
+    const message = userError(error, lang);
+    assert.match(message, /stack-max-v2, inner-vm-opcode-map/, `stage/reason lost for ${lang}`);
+    assert.doesNotMatch(message, /internal error|خطأ داخلي|interne greške/i, `generic text leaked for ${lang}`);
+  }
+  // English users must not receive an Arabic sentence wrapper.
+  assert.match(userError(error, 'en'), /^Clyde deobfuscation failed:/);
+});
+
+test('an engine that writes no output is explained, not reported as an internal error', () => {
+  const error = Object.assign(new Error('engine produced no output file'), { code: 'NO_OUTPUT' });
+  for (const lang of ['en', 'ar', 'rs']) {
+    const message = userError(error, lang);
+    assert.doesNotMatch(message, /internal error|خطأ داخلي|interne greške/i, `generic text leaked for ${lang}`);
+    assert.ok(message.length > 100, `too vague for ${lang}: ${message}`);
+  }
+});

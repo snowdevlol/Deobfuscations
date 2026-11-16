@@ -82,15 +82,29 @@ test('buildResultContainer does not add a useless download button', () => {
   assert.equal(hasButton, false);
 });
 
-test('buildErrorContainer returns Container with error message', () => {
-  const containers = buildErrorContainer('Something went wrong', 'en', t);
+function errorContainerText(message, lang) {
+  const containers = buildErrorContainer(message, lang, t);
   const json = containers[0].toJSON();
   assert.equal(json.type, 17);
   let content = '';
   for (const comp of json.components) {
     if (comp.type === 10) content += comp.content || '';
   }
-  assert.match(content, /Something went wrong/);
+  return content;
+}
+
+test('buildErrorContainer surfaces the real failure, not a generic internal error', () => {
+  const content = errorContainerText('فشل فك تمويه Clyde: maxcore: alias discovery incomplete', 'en');
+  assert.match(content, /فشل فك تمويه Clyde/);
+  assert.match(content, /maxcore: alias discovery incomplete/);
+  // The generic internal-error heading must not override an already localized,
+  // user-safe engine failure.
+  assert.equal(/internal error/i.test(content), false);
+});
+
+test('buildErrorContainer falls back to the localized generic message when empty', () => {
+  const content = errorContainerText('', 'en');
+  assert.match(content, /internal error/i);
 });
 
 test('buildHelpContainer has language and deobfuscation categories', () => {

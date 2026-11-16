@@ -87,9 +87,16 @@ function userError(error, lang) {
     if (/did not recognize this input|does not look like Clyde output/i.test(detail)) {
       return t('err_clayde_unrecognized', resolvedLang);
     }
-    if (detail) return `فشل فك تمويه Clyde: ${detail}`;
+    // The engine's stage/reason must survive to the user, but the sentence
+    // around it has to be localized: the prefix used to be hardcoded Arabic
+    // even for en/rs users.
+    if (detail) return t('err_clayde_detail', resolvedLang, { detail });
     return t('err_clayde_failed', resolvedLang);
   }
+
+  // NO_OUTPUT: the engine exited cleanly but wrote nothing. This is a real,
+  // explainable outcome (unsupported variant), not an internal fault.
+  if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
   if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
