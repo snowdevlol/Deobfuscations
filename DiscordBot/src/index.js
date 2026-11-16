@@ -107,6 +107,7 @@ function userError(error, lang) {
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
+  if (code === 'PROMETHEUS_FAILED' || code === 'PROMETHEUS_QUALITY_REJECTED') return t('err_prometheus_failed', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
 
@@ -135,6 +136,13 @@ function clydeReviewNote(codes, lang) {
 function detectEngine(buffer) {
   try {
     const source = buffer.toString('utf8');
+    try {
+      const detectorPath = path.join(paths().prometheusDir, 'detect.js');
+      const { isPrometheus } = require(detectorPath);
+      if (isPrometheus(source)) return 'prometheus';
+    } catch {
+      // Optional engine files must not prevent other engines from starting.
+    }
     // LuaObfuscator often contains loadstring(), which is also a Clyde signal.
     // Use the upstream structural detector first, but only for plausible inputs.
     const luaObfuscatorCandidate = /LuaObfuscator\.com|Much Love,\s*Ferib|LOL!/i.test(source)
