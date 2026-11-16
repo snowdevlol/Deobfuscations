@@ -87,8 +87,18 @@ The symbolic lifter covers protected calls when their open result list is
 forwarded safely, fixed-result calls and varargs, and straight-line and path-sensitive upvalue
 closing. It also lowers sealed numeric (`FORPREP`/`FORLOOP`) and generic
 (`TFOR`) loops when their stack discipline and control flow can be established.
-Some nested or branching loops and other open-result consumption patterns may still be rejected. These restrictions are
-intentional: syntax-valid output alone does not demonstrate correct behavior.
+Overlapping control-flow regions can fall back to a program-counter dispatcher
+(up to 2,048 reachable blocks). That fallback rejects values carried on the VM
+stack between blocks rather than guessing their values. The older structured
+path still contains approximate stack-leak recovery, so its successful output is
+not proof of equivalence when stack values cross blocks. Some nested or branching
+loops and other open-result consumption patterns may still be rejected.
+
+The optional Luau runtime suite currently exposes pre-existing semantic failures
+in decompiler, numeric-loop, generic-loop, masked-handler, and advanced-validation
+cases. In particular, cleanup can remove assignments needed by later control
+flow. Review and independently test generated code; full Luau or Clyde coverage
+is not established.
 
 The test suite also re-encodes small trusted programs into a decoded masked
 Maximum core to exercise handler mapping and bytecode decoding. The main
