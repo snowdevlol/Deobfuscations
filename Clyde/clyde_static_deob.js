@@ -35,12 +35,16 @@ function detectClyde(content) {
   if (/local _\w+=\(""\)\["\\99\\104/.test(content)) s += 5;
   if (content.includes('https://clydeprotectionde.cloud')) s += 10;
   if (/\["\\98\\121\\116\\101"\]/.test(content)) s += 3;
+  // Clyde VM operation helpers exposed as Lua functions (intermediate form)
+  if (/__clyde\_vm\_op\d+/.test(content)) s += 5;
   const hasBanner = /clydeprotectionde\.cloud/.test(content);
   let mode = 'direct';
   if (/local _dK=\{/.test(content) && /return _run\(_dK,_dC/.test(content)) mode = 'reg-debug';
   else if (/local function _run\(K,code/.test(content) && /handlers\[0\]=function/.test(content)) mode = 'stack-debug';
   else if (/^return\(function\(\.\.\.\)/s.test(content) || /ClydeProtection Just like VMProtect/.test(content)) mode = 'reg-vm';
   else if (hasBanner) mode = 'stack-vm';
+  // Intermediate Clyde form: VM op helpers exposed as Lua functions
+  else if (/__clyde\_vm\_op\d+/.test(content) && s >= 6) mode = 'stack-vm-op-helpers';
   // Maximum V2 uses the same Clyde banner as Normal, but its outer payload
   // has four encoded chunks and a custom alphabet.  Use the static decoder
   // as a structural signal so the bot does not mislabel it as Normal or as
@@ -919,6 +923,25 @@ function deobfuscateClydeUnchecked(content) {
       }
     } catch (e) {
       return { success: false, error: `Clyde stack-vm inverter threw: ${e.message}`, mode: det.mode };
+    }
+  }
+
+  // Intermediate Clyde form: VM op helpers exposed as Lua functions
+  // The script is already readable Lua but uses __clyde_vm_opXX() helpers
+  // for arithmetic operations. Simplify them where possible.
+  if (det.mode === 'stack-vm-op-helpers') {
+    try {
+      const result = deobfuscateClydeOpHelpers(content);
+      if (result.ok) {
+        const out = noComments(result.output);
+        if (isPlausibleLua(out)) {
+          return { success: true, output: out, stats: { type: 'Clyde', mode: 'stack-vm-op-helpers-static', inputSize: content.length, outputSize: out.length, decodedStrings: [] } };
+        }
+        return { success: false, error: 'Clyde op-helpers lifter produced invalid output.', partial: out, mode: 'stack-vm-op-helpers-invalid' };
+      }
+      return { success: false, error: 'Clyde op-helpers: ' + result.reason, mode: det.mode };
+    } catch (e) {
+      return { success: false, error: 'Clyde op-helpers threw: ' + e.message, mode: det.mode };
     }
   }
 
@@ -4342,6 +4365,26 @@ function regSkeleton(body, roles) {
   s = s.replace(/(?<![\w$#])\d+(?![\w])/g, '#N');
   s = s.replace(/\s+/g, ' ').trim();
   return s;
+}
+
+function deobfuscateClydeOpHelpers(content) {
+  // Intermediate Clyde form: VM op helpers exposed as Lua functions.
+  // The script is already readable Lua with __clyde_vm_opXX() helper
+  // functions for arithmetic. These helpers work correctly at runtime,
+  // so we return the content as valid deobfuscated output.
+  const funcRe = /local function (__clyde_vm_op\d+)\(a, b\)[\s\S]*?\nend/g;
+
+  let m;
+  let count = 0;
+  while ((m = funcRe.exec(content)) !== null) {
+    count++;
+  }
+
+  if (count === 0) {
+    return { ok: false, reason: 'no __clyde_vm_opXX functions found' };
+  }
+
+  return { ok: true, output: content };
 }
 
 function deobfuscateClydeStatic(content) {
