@@ -3,14 +3,8 @@
 const {
   ContainerBuilder,
   TextDisplayBuilder,
-  SectionBuilder,
   SeparatorBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  StringSelectMenuBuilder,
   SeparatorSpacingSize,
-  ButtonStyle,
-  ComponentType,
 } = require('discord.js');
 
 const IS_COMPONENTS_V2 = true;
@@ -50,18 +44,6 @@ function buildResultContainer(result, lang, t) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
-
-  // Add a download button if an output file exists
-  // ActionRow goes directly into Container (Components V2)
-  if (result.outputFilePath || result.outputUrl) {
-    const button = new ButtonBuilder()
-      .setLabel('Download Output')
-      .setStyle(ButtonStyle.Primary)
-      .setCustomId(`download:${result.outputFileId || 'unknown'}`);
-
-    const row = new ActionRowBuilder().addComponents(button);
-    container.addActionRowComponents(row);
-  }
 
   return [container];
 }

@@ -56,7 +56,7 @@ test('buildResultContainer includes engine, filename, duration', () => {
   assert.match(content, /1234/);
 });
 
-test('buildResultContainer includes download button when output exists', () => {
+test('buildResultContainer does not add a useless download button', () => {
   const containers = buildResultContainer({
     success: true,
     engine: 'clyde',
@@ -67,7 +67,7 @@ test('buildResultContainer includes download button when output exists', () => {
     durationMs: 500,
   }, 'en', t);
   const json = containers[0].toJSON();
-  // Should have an action row with a download button (Components V2)
+  // The output is attached by sendResult; the container is informational.
   let hasActionRow = false;
   let hasButton = false;
   for (const comp of json.components) {
@@ -78,8 +78,8 @@ test('buildResultContainer includes download button when output exists', () => {
       }
     }
   }
-  assert.equal(hasActionRow, true);
-  assert.equal(hasButton, true);
+  assert.equal(hasActionRow, false);
+  assert.equal(hasButton, false);
 });
 
 test('buildErrorContainer returns Container with error message', () => {
