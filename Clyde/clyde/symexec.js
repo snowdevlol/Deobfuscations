@@ -396,18 +396,29 @@ function execBlock(instrs, ctx, pure) {
       case 50: {
         if (!marks.length) throw new Error('symexec: SETLIST without a MARK');
         const base = marks.pop();
+        // Every value was pushed before SETLIST began. Indexed writes can
+        // invoke __newindex and mutate captured locals used by later values.
+        // Snapshot pending values in stack order before any of those writes.
+        flushPending();
         const vs = st.splice(base);
         const ti = st.length - 1;
         if (ti < 0) throw new Error('symexec: SETLIST with no table');
         if (!st[ti].safe) spillAt(ti);
         const tbl = st[ti].e;
+        // An open call or vararg also executes before the first write; packing
+        // it inside the loop would move it after earlier __newindex effects.
+        const last = vs[vs.length - 1];
+        let packed = null;
+        if (last && last.multi) {
+          packed = ctx.fresh('t');
+          emit({ k: 'local', names: [packed], values: [E.call(E.index(E.name('table'), E.str('pack')), [last.e], false)] });
+        }
         for (let i = 0; i < vs.length; i++) {
           const v = vs[i];
           if (v.self) throw new Error('symexec: SETLIST of a method receiver');
           if (v.multi) {
             if (i !== vs.length - 1) throw new Error('symexec: SETLIST multi-value is not last');
-            const pk = ctx.fresh('t');
-            emit({ k: 'local', names: [pk], values: [E.call(E.index(E.name('table'), E.str('pack')), [v.e], false)] });
+            const pk = packed;
             // table.move uses raw writes in Luau and bypasses __newindex.
             // The VM performs indexed assignments, including nil values.
             const ix = ctx.fresh('t');
