@@ -63,6 +63,14 @@ function restoreClydeOutput(source) {
       }
     }
 
+    // Prefer a readable multi-line block layout when it preserves the exact
+    // original tokens. This reconstructs formatting, not original line info.
+    try {
+      const chunk = new Parser(source).parseChunk();
+      const expanded = WATERMARK + '\n' + makePrinter({ indent: '  ', expandShortIf: true }).block(chunk.body, 0) + '\n';
+      if (accept(expanded)) formatted = expanded;
+    } catch (_) { /* Keep the previously verified layout. */ }
+
     // Token edits are checked by reparsing and comparing each lexical binding.
     // Failure of either independent cleanup leaves the checked formatting intact.
     let renamed = 0, removed = 0;

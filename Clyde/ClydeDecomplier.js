@@ -39,5 +39,5 @@ function decompile(source, options = {}) {
   return { ...checked, engine: 'hardened' };
 }
 
-if (require.main === module) process.exit(safety.main(process.argv.slice(2), decompile));
 module.exports = { ...safety, decompile };
+if (require.main === module) process.exit(safety.main(process.argv.slice(2), decompile));
