@@ -4,20 +4,23 @@ const fs = require('fs');
 const path = require('path');
 const { detectClyde, deobfuscateClyde } = require('./clyde_static_deob.js');
 const { reviewLift } = require('./clyde/review.js');
+const { sourceOperators } = require('./clyde/source-operators.js');
 const { restoreClydeOutput } = require('./clyde/postprocess.js');
 
 const args = process.argv.slice(2);
 if (!args.length) {
-  console.error('usage: clyde-deob <script.lua> [-o out.lua] [--no-restore]');
+  console.error('usage: clyde-deob <script.lua> [-o out.lua] [--vm-exact] [--no-restore]');
   process.exit(2);
 }
 
 const src = args[0];
 let dst = null;
 let restore = true;
+let vmExact = false;
 for (let i = 1; i < args.length; i++) {
   if ((args[i] === '-o' || args[i] === '--out') && args[i + 1]) dst = args[++i];
   else if (args[i] === '--no-restore') restore = false;
+  else if (args[i] === '--vm-exact') vmExact = true;
 }
 if (!fs.existsSync(src)) {
   console.error('no such file: ' + src);
@@ -65,6 +68,11 @@ if (!dst) {
 // cannot reconstruct values or transitions that were already lost here.
 const review = reviewLift(res.output);
 if ((res.recovered?.leakedStack > 0 || res.recovered?.missingStack > 0) && !review.codes.includes('stack')) review.codes.push('stack');
+// Source reconstruction runs only after raw review, and before the separate
+// Decompiler. The exact VM mode and --no-restore preserve the original lift.
+const source = restore && !vmExact ? sourceOperators(res.output) : { output: res.output, changed: false };
+if (source.changed) review.codes.push('native');
+else if (restore && !vmExact && /^(?:local __clyde_vm_|local function __clyde_vm_getmm)/.test(res.output)) review.codes.push('vmretained');
 const reviewCodes = review.codes.length ? review.codes : ['ok'];
 console.log('CLYDE_REVIEW_V1:' + reviewCodes.join(','));
 const descriptions = {
@@ -73,10 +81,18 @@ const descriptions = {
   uninitialized: 'Generated locals may be read without a recovered assignment.',
   stalled: 'A generated dispatcher appears to be stuck in an empty branch.',
   unavailable: 'The raw lift could not be reviewed; correctness is unknown.',
+  native: 'Source operators replaced VM helpers. Protected metatables and modified globals may behave differently; use --vm-exact to retain VM arithmetic.',
+  vmretained: 'The VM arithmetic helpers could not be safely recognized for source reconstruction and were retained.',
 };
 for (const code of review.codes) console.error('Clyde review warning: ' + descriptions[code]);
-const restored = restore ? restoreClydeOutput(res.output) : null;
-const output = restored ? restored.output : res.output;
+const restored = restore ? restoreClydeOutput(source.output) : null;
+let output = restored ? restored.output : source.output;
+if (source.changed) {
+  const warning = '-- Source-oriented arithmetic: VM metamethod behavior may differ; use --vm-exact for VM arithmetic.\n';
+  const nl = output.indexOf('\n');
+  output = output.startsWith('-- Decompiler By MooNard\n') && nl !== -1
+    ? output.slice(0, nl + 1) + warning + output.slice(nl + 1) : warning + output;
+}
 fs.writeFileSync(dst, output);
 if (restored && !restored.applied) console.error('Clyde restorer skipped: ' + restored.reason + '; keeping the original lift.');
 else if (restored) {

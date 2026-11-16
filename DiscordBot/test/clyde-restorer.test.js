@@ -26,12 +26,15 @@ test('Clyde bot invokes the attached restorer after deobfuscation', async (t) =>
   const original = deobfuscateClyde(fixture);
   assert.equal(original.success, true, original.error);
   const review = require('../../Clyde/clyde/review').reviewLift(original.output);
+  const normalized = require('../../Clyde/clyde/source-operators').sourceOperators(original.output);
   const expectedCodes = [...review.codes];
   if ((original.recovered?.leakedStack || original.recovered?.missingStack) && !expectedCodes.includes('stack')) expectedCodes.push('stack');
+  if (normalized.changed) expectedCodes.push('native');
+  else if (/^(?:local __clyde_vm_|local function __clyde_vm_getmm)/.test(original.output)) expectedCodes.push('vmretained');
   assert.deepEqual(result.clydeReview, expectedCodes);
   assert.match(result.stdout, /CLYDE_REVIEW_V1:[^\n]+[\s\S]*Clyde restorer:/);
   const tokens = s => lex(s).filter(x => x.type !== 'eof').map(x => [x.type, x.value]);
-  const expected = removeUnusedClydeHelpers(renameBindings(original.output).output).output;
+  const expected = removeUnusedClydeHelpers(renameBindings(normalized.output).output).output;
   assert.deepEqual(tokens(restored), tokens(expected));
 });
 
@@ -42,6 +45,7 @@ test('review protocol is bounded and messages are localized, including unknown s
   const { t } = require('../src/i18n');
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:ok\n'), []);
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:stack,undefined\n'), ['stack', 'undefined']);
+  assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:native,vmretained\n'), ['native', 'vmretained']);
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:@everyone\n'), ['unavailable']);
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:ok\nCLYDE_REVIEW_V1:stack'), ['unavailable']);
   assert.deepEqual(parseClydeReview(''), ['unavailable']);
@@ -50,6 +54,8 @@ test('review protocol is bounded and messages are localized, including unknown s
     const note = clydeReviewNote(['stack', 'undefined'], lang);
     assert.ok(note.includes(t('status_clyde_stack', lang)));
     assert.ok(note.includes(t('status_clyde_undefined', lang)));
+    assert.ok(clydeReviewNote(['native'], lang).includes(t('status_clyde_native', lang)));
+    assert.ok(clydeReviewNote(['vmretained'], lang).includes(t('status_clyde_vmretained', lang)));
     assert.ok(!clydeReviewNote(['@everyone'], lang).includes('@everyone'));
     const component = buildResultContainer({ success: true, reviewWarning: true, note, engine: 'Clyde', originalFilename: 'in.lua', durationMs: 1 }, lang, t)[0].toJSON();
     assert.match(JSON.stringify(component), /⚠️/);
@@ -72,4 +78,21 @@ test('bot carries raw review findings through restoration to a warning result', 
   assert.ok(fs.readFileSync(output, 'utf8').startsWith(WATERMARK));
   const { clydeReviewNote } = require('../src/index');
   assert.match(clydeReviewNote(result.clydeReview, 'ar'), /غير معرّفة/);
+});
+
+test('bot reconstructs native source operators and reports the VM compatibility caveat', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-bot-native-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'input.lua'), output = path.join(dir, 'output.lua');
+  fs.copyFileSync(path.join(__dirname, '../../Clyde/test/fixtures/stack-v2-attached-maximum.lua'), input);
+  const result = await runTool('clyde', input, output, {
+    paths: { clydeCli: path.resolve(__dirname, '../../Clyde/cli.js') }, tmpDir: dir, timeoutMs: 30000,
+  });
+  const out = fs.readFileSync(output, 'utf8');
+  assert.ok(result.clydeReview.includes('native'));
+  assert.doesNotMatch(out, /__clyde_vm_op\d+|__clyde_vm_getmm/);
+  assert.match(out, /Source-oriented arithmetic: VM metamethod behavior may differ/);
+  const { clydeReviewNote } = require('../src/index');
+  for (const lang of ['ar', 'en', 'rs']) assert.ok(clydeReviewNote(result.clydeReview, lang).includes('--vm-exact'));
+  // The fixture is only statically decoded, never run.
 });
