@@ -343,7 +343,12 @@ function liftBody(code, env) {
   // Propagate the recovered-leak count up to the prototype result.
   if (ctx.leakedStack) env.leakedStack = (env.leakedStack || 0) + ctx.leakedStack;
   const paths = lowerPathCloses(stmts, ctx, env.params);
-  const body = resugar(lowerStraightCloses(paths.stmts, ctx), ctx);
+  const lowered = lowerStraightCloses(paths.stmts, ctx);
+  // The dispatcher is already control flow, not a candidate for loop or
+  // dataflow resugaring. Only lower internal iterator nodes for the emitter.
+  const body = ctx.dispatchFallback
+    ? mapStmts(lowered, s => s.k === 'iterprep' ? expandIterPrep(s, ctx) : null)
+    : resugar(lowered, ctx);
 
   const cen = nameCensus(body);
   const bound = new Set();
@@ -356,7 +361,9 @@ function liftBody(code, env) {
   }
 
   const declared = (decl.length ? [{ k: 'local', names: decl, values: [] }] : []).concat(paths.init, body);
-  return improve(declared);
+  // Keep the fallback dispatcher intact: quality passes are intended for
+  // structured source and must not infer missing control-flow operations.
+  return ctx.dispatchFallback ? declared : improve(declared);
 }
 
 function collectBound(list, acc) {
