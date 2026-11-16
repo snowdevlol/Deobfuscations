@@ -6,6 +6,7 @@ const { detectClyde, deobfuscateClyde } = require('./clyde_static_deob.js');
 const { reviewLift } = require('./clyde/review.js');
 const { sourceOperators } = require('./clyde/source-operators.js');
 const { restoreClydeOutput } = require('./clyde/postprocess.js');
+const { annotateReview } = require('./clyde/review-annotations.js');
 
 const args = process.argv.slice(2);
 if (!args.length) {
@@ -95,6 +96,9 @@ if (source.changed) {
   output = output.startsWith('-- Decompiler By MooNard\n') && nl !== -1
     ? output.slice(0, nl + 1) + warning + output.slice(nl + 1) : warning + output;
 }
+// Re-review the final text: raw line numbers and names can change in restoration.
+// Only localize warnings present in the raw review, never guess a location.
+if (restore) output = annotateReview(output, review.codes).output;
 fs.writeFileSync(dst, output);
 if (restored && !restored.applied) console.error('Clyde restorer skipped: ' + restored.reason + '; keeping the original lift.');
 else if (restored) {

@@ -12,6 +12,7 @@ const { sourceOperators } = require('../clyde/source-operators');
 const { restoreClydeOutput } = require('../clyde/postprocess');
 const { validateLift } = require('../clyde/inner_vm/validate');
 const { reviewLift } = require('../clyde/review');
+const { annotateReview } = require('../clyde/review-annotations');
 
 const reference = fs.readFileSync(path.join(__dirname, 'fixtures/nebula-reference.luau'), 'utf8');
 const referenceRetry = '\nlocal retryResult, retryCount = Retry(function(attempt)';
@@ -40,6 +41,9 @@ if (process.env.CLYDE_NEBULA_SAMPLE) {
   const restored = restoreClydeOutput(normalized.output);
   assert.equal(restored.applied, true, restored.reason);
   assert.equal(validateLift(restored.output).ok, true);
+  const annotated = annotateReview(restored.output, review.codes);
+  assert.match(annotated.output, /-- Clyde review: possible missing field [a-zA-Z0-9_]+\.MaxRetries/);
+  assert.equal(validateLift(annotated.output).ok, true);
 }
 
 if (!process.env.LUAU_EXECUTABLE) {

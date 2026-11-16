@@ -53,7 +53,7 @@ function missingStaticFields(source) {
           (grand.type === 'CompoundAssign' && grand.target === parent) ||
           (grand.type === 'Function' && grand.target === parent));
         if (write) { if (field === null) d.unknown = true; else d.fields.add(field); }
-        else if (field !== null) d.reads.push({ name:node.name, field, line:node.line || null });
+        else if (field !== null) d.reads.push({ name:node.name, field, line:node.line || null, offset:node._pos });
       } else if (node._isWrite && parent?.type === 'Assign' && key === 'targets') {
         // The binding's single defining assignment was verified above.
       } else if (parent?.type === 'Assign' && key === 'values' && parent.targets.length === 1 &&

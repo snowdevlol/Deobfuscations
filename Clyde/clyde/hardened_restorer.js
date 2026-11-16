@@ -1347,7 +1347,7 @@ function nameFromExpr(e0) {
     }
     case 'MethodCall': {
       const m = e.name; const a0 = e.args[0] && e.args[0].type === 'String' ? unq(e.args[0].raw) : null;
-      if (m === 'GetService' && a0) return toVar(a0) + 'Service';
+      if (m === 'GetService' && a0) { const name = toVar(a0); return name && (name.endsWith('Service') ? name : name + 'Service'); }
       if (/^(FindFirstChild|WaitForChild|FindFirstDescendant|FindFirstAncestor|FindFirstChildOfClass|FindFirstChildWhichIsA)$/.test(m) && a0) return toVar(a0);
       if (m === 'Clone') return 'clone';
       if (m === 'GenerateGUID') return 'guid';
@@ -1377,7 +1377,18 @@ function fnFeatures(func) {
     if (x.type === 'Member') f.members.add(x.name);
     if (x.type === 'MethodCall') f.methods.add(x.name);
     if (x.type === 'String') f.strings.add(unq(x.raw));
-    if (x.type === 'Call') { const n = callName(x.fn); if (n) { f.calls.add(n); if (n === 'Instance.new' || /^create/i.test(n)) f.creates = true; } }
+    if (x.type === 'Call') {
+      let n = callName(x.fn);
+      // MoonSec's naming pass follows single-definition aliases to their
+      // origin. This is naming evidence only, never a call rewrite.
+      const binding = x.fn.type === 'Name' && x.fn._b;
+      if (binding && binding.writes.length === 0 && binding.initialSlot?.kind === 'value') {
+        const origin = binding.initialSlot.value;
+        if (origin?.type === 'Member' && origin.obj.type === 'Name' && !origin.obj._b)
+          n = callName(origin) || n;
+      }
+      if (n) { f.calls.add(n); if (n === 'Instance.new' || /^create/i.test(n)) f.creates = true; }
+    }
     return true;
   });
   const last = func.body[func.body.length - 1];
@@ -1657,7 +1668,7 @@ function makePrinter(opt) {
       case 'CompoundAssign': return I + ex(s.target, lvl) + ' ' + s.op + '= ' + ex(s.value, lvl);
       case 'CallStat': return I + ex(s.call, lvl);
       case 'If': {
-        if (s.clauses.length === 1 && !s.elseBody && s.clauses[0].body.length === 1 && ['Return', 'Break', 'Continue'].includes(s.clauses[0].body[0].type)) {
+        if (!opt.expandShortIf && s.clauses.length === 1 && !s.elseBody && s.clauses[0].body.length === 1 && ['Return', 'Break', 'Continue'].includes(s.clauses[0].body[0].type)) {
           const t = stmt(s.clauses[0].body[0], 0);
           if (!t.includes('\n') && t.length < 60) return I + 'if ' + ex(s.clauses[0].cond, lvl) + ' then ' + t + ' end';
         }
@@ -1874,6 +1885,8 @@ Options:
   --indent <n|tab>     indentation: number of spaces or "tab"   (default 2)
   --no-rename          keep names such as v10 / p46
   --safe-clean         only rename verified bindings and remove unused VM functions
+  --preserve-layout    preserve all input whitespace/comments; only rename verified bindings
+  --annotate           insert cautious review comments near recoverable warnings
   --no-inline          do not merge temporaries (t60, t61 ...)
   --guess              opt in to speculative variable and scope repairs
   --no-guess           disable speculative repairs (default)
@@ -1900,6 +1913,8 @@ function main(argv, decompileImpl = decompile) {
       case '--indent': { const v = argv[++i]; opt.indent = v === 'tab' ? '\t' : ' '.repeat(Math.max(1, parseInt(v, 10) || 2)); break; }
       case '--no-rename': opt.rename = false; break;
       case '--safe-clean': opt.safeClean = true; break;
+      case '--preserve-layout': opt.preserveLayout = true; break;
+      case '--annotate': opt.annotate = true; break;
       case '--no-inline': opt.inline = false; break;
       case '--guess': opt.guess = true; break;
       case '--no-guess': opt.guess = false; break;
@@ -1934,11 +1949,11 @@ function main(argv, decompileImpl = decompile) {
     catch (e) { console.error(`cannot read ${f}: ${e.message}`); status = 1; continue; }
     let res;
     try {
-      if (!opt.safeClean) res = decompileImpl(src, opt);
+      if (!opt.safeClean && !opt.preserveLayout) res = decompileImpl(src, opt);
       else {
         const semantic = semanticValidate(src);
         const renamed = opt.rename === false ? { output: src, renamed: 0 } : renameBindings(src);
-        const cleaned = opt.keepVm ? { output: renamed.output, removed: 0 } : removeUnusedClydeHelpers(renamed.output);
+        const cleaned = opt.keepVm || opt.preserveLayout ? { output: renamed.output, removed: 0 } : removeUnusedClydeHelpers(renamed.output);
         const warnings = semantic.issues.filter(i => i.code === 'undefined-generated-global' ||
           (i.code === 'possibly-uninitialized' && /^(?:[vptl]\d+|__stack\d+)$/.test(i.name || ''))).map(i => i.message);
         if (/\b__stack\d+\b/.test(src)) warnings.push('Recovered stack placeholders may not preserve the original program');
@@ -1949,6 +1964,10 @@ function main(argv, decompileImpl = decompile) {
     if (!res.valid) {
       console.error(`[${f}] validation failed: ${res.error}`);
       status = 2; continue;
+    }
+    if (opt.annotate) {
+      try { res.code = require('./review-annotations').annotateReview(res.code).output; }
+      catch (_) { /* Preserve source if analysis cannot locate a safe comment. */ }
     }
     let dest = out;
     if (!dest || files.length > 1) {
@@ -1968,5 +1987,5 @@ function main(argv, decompileImpl = decompile) {
   return status;
 }
 
-if (require.main === module) process.exit(main(process.argv.slice(2)));
 module.exports = { decompile, Parser, lex, makePrinter, analyze, semanticValidate, renameBindings, removeUnusedClydeHelpers, WATERMARK, main };
+if (require.main === module) process.exit(main(process.argv.slice(2)));
