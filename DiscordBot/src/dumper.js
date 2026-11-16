@@ -1,0 +1,164 @@
+'use strict';
+
+/**
+ * Environment Logger / Dumper front-end.
+ *
+ * This runs the uploaded script inside an isolated Lua VM (wasmoon = Lua 5.4
+ * compiled to WebAssembly) together with Kolenv, an "environment logger" that
+ * builds a *fake* Roblox environment (proxy `game`, `workspace`, `Instance`,
+ * `Enum`, ...) and records everything the script touches, then prints the
+ * recorded calls back as Luau source.
+ *
+ * Important, and deliberately surfaced to the end user:
+ * `--dump` output is generated from the script's OBSERVED BEHAVIOUR, not by
+ * decompiling it. It is not the original source, and a script that never runs
+ * (syntax error, an executor-only guard, an empty top level) produces nothing.
+ *
+ * Isolation: wasmoon's Lua has its own virtual filesystem. There is no host
+ * filesystem access (verified: /etc/passwd and the repo are invisible from
+ * inside), no sockets, and no Roblox. `os.execute` is compiled out of the
+ * wasm build. Note that `os.exit` inside the target still terminates that VM
+ * instance — we run one fresh engine per request and never reuse it, so the
+ * blast radius is the single throw-away VM.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DUMPER_SCRIPT = process.env.DUMPER_SCRIPT || path.join(__dirname, '..', 'vendor', 'dumper', 'kolenv.lua');
+
+// wasmoon is required lazily so that a checkout without the optional wasm
+// runtime still boots the bot; only `.dump` becomes unavailable.
+function loadLuaFactory() {
+  try {
+    // eslint-disable-next-line global-require
+    return require('wasmoon').LuaFactory;
+  } catch (error) {
+    throw Object.assign(new Error('Environment dumper runtime is not installed (wasmoon).'), {
+      code: 'DUMPER_UNAVAILABLE',
+      cause: error,
+    });
+  }
+}
+
+/**
+ * Kolenv is published in a prettified form whose Luau-only syntax some Lua
+ * builds reject. It parses cleanly as Lua 5.1, so no rewriting is needed today;
+ * this hook exists so a future vendored revision can be normalised in one place.
+ */
+function prepareDumperSource(source) {
+  return source;
+}
+
+const HELPERS = `
+local __flush = io and io.write or print
+`;
+
+function buildHarness(source) {
+  // The target is embedded as a Lua long-bracket literal. A `]=]` sequence in
+  // the payload could close it early, so bump the level until it cannot.
+  let equals = '=';
+  while (source.includes(`]${equals}]`)) equals += '=';
+  return `${HELPERS}
+local __target = [${equals}[
+${source}
+]${equals}]
+local __compiled, __err = load(__target, "@dump_target")
+if not __compiled then
+  return "COMPILE_ERROR:" .. tostring(__err)
+end
+return "OK"
+`;
+}
+
+/**
+ * @returns {Promise<{source: string, stats: object, log: string[]}>}
+ */
+async function dumpEnvironment(source, options = {}) {
+  const LuaFactory = loadLuaFactory();
+  const dumperPath = options.dumperScript || DUMPER_SCRIPT;
+  let dumperSource;
+  try {
+    dumperSource = await fs.promises.readFile(dumperPath, 'utf8');
+  } catch (error) {
+    throw Object.assign(new Error('Environment dumper script is missing.'), { code: 'DUMPER_UNAVAILABLE', cause: error });
+  }
+
+  const engine = await new LuaFactory().createEngine();
+  const logs = [];
+  try {
+    // Keep the VM's own chatter out of the user-facing result.
+    engine.global.set('print', (...args) => logs.push(args.join('\t')));
+    engine.global.set('warn', (...args) => logs.push(args.join('\t')));
+  } catch {
+    // Older wasmoon builds may not allow rebinding; harmless.
+  }
+
+  const FS = engine.cmodule?.module?.FS;
+  if (!FS) {
+    throw Object.assign(new Error('Environment dumper filesystem is unavailable.'), { code: 'DUMPER_UNAVAILABLE' });
+  }
+
+  // 1. Compile-check the target first so a syntax error becomes a clear
+  //    message instead of a silent empty dump.
+  const check = await runScript(engine, buildHarness(source), options);
+  if (typeof check === 'string' && check.startsWith('COMPILE_ERROR:')) {
+    throw Object.assign(new Error(check.slice('COMPILE_ERROR:'.length).trim()), { code: 'SYNTAX_INVALID' });
+  }
+
+  FS.writeFile('/target.lua', source);
+  engine.global.set('arg', ['/target.lua', '/out.lua']);
+
+  await runScript(engine, prepareDumperSource(dumperSource), options);
+
+  let output = '';
+  try {
+    output = FS.readFile('/out.lua', { encoding: 'utf8' }) || '';
+  } catch {
+    output = '';
+  }
+
+  // Never fall back to the logger's own diagnostics: those are dumper status
+  // lines ("input: normalize", "done: lines=0"), not generated Luau. An empty
+  // /out.lua means the script had no observable behaviour, and the caller turns
+  // that into an explicit DUMPER_EMPTY instead of shipping a misleading file.
+  const stats = parseStats(logs);
+  return { source: output.trim(), stats, log: logs };
+}
+
+async function runScript(engine, source, options) {
+  const timeout = options.timeoutMs || 45000;
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('dumper timed out'), { code: 'ETIMEDOUT' })), timeout);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+  try {
+    return await Promise.race([engine.doString(source), timeoutPromise]);
+  } catch (error) {
+    if (error.code === 'ETIMEDOUT') throw error;
+    // A failure inside the *target* is expected and recorded by Kolenv as a
+    // Runtime comment; only surface a real harness problem.
+    if (/Program terminated/.test(String(error.message || ''))) {
+      throw Object.assign(new Error('the script called os.exit and terminated the dumper VM'), { code: 'DUMPER_TERMINATED' });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parseStats(logs) {
+  const stats = { lines: 0, remotes: 0, strings: 0 };
+  for (const line of logs) {
+    const match = /^done: lines=(\d+) remotes=(\d+) strings=(\d+)/.exec(String(line).trim());
+    if (match) {
+      stats.lines = Number(match[1]);
+      stats.remotes = Number(match[2]);
+      stats.strings = Number(match[3]);
+    }
+  }
+  return stats;
+}
+
+module.exports = { DUMPER_SCRIPT, dumpEnvironment, parseStats };

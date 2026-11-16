@@ -9,6 +9,7 @@ const TOOLS = Object.freeze({
   '.ms3': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau مفكوك ومنسق محليًا دون AI' },
   '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'ناتج مفكك تجريبي؛ بعض صيغ MoonSec V2 غير مدعومة' },
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'ناتج Clyde V2 الساكن؛ لا يتم تنفيذ السكربت' },
+  '.dump': { key: 'dump', label: 'Environment Dumper', outputExtension: '.luau', outputNote: 'يشغّل السكربت في Lua معزول ويسجّل بيئة Roblox الوهمية ثم يولّد Luau — ناتج سلوكي لا مصدر أصلي' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'تحليل وتسميات دلالية محلية، تنسيق Luau وفحص النحو دون AI؛ تُرفض عيوب تدفق البيانات الحرجة' },
 });
 
@@ -21,6 +22,7 @@ const HELP = [
   '`.ms3` — MoonSec V3. `.msc` اسم بديل قديم للأمر نفسه.',
   '`.ms2` — MoonSec V2 عبر المفكك الساكن المنفصل؛ التوافق تجريبي وبعض الصيغ قد تفشل.',
   '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
+  '`.dump` — Environment Dumper: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي وليس المصدر الأصلي**، والسكربت الذي لا يُنفّذ طويلًا يعطي ناتجًا فارغًا.',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
   'مثال: `.ms3` مع إرفاق الملف، أو `.ms2` ردًا على رسالة فيها مرفق، أو `.rbx https://example.org/script.lua`.',
   'لا ينفذ البوت السكربتات الناتجة.',
@@ -31,13 +33,14 @@ const LABELS = {
   '.ms3': /^MoonSec\s*v?3\b\s*/i,
   '.ms2': /^MoonSec\s*v?2\b\s*/i,
   '.clyd': /^Clyde\s*v?2\b\s*/i,
+  '.dump': /^(?:Environment\s+)?Dumper\b\s*/i,
   '.rbx': /^Rbx\.lol\b\s*/i,
 };
 
 function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
-  const match = /^(\.deobf|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.deobf|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

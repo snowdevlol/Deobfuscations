@@ -15,6 +15,7 @@ const { HELP, TOOLS, parseCommand, resolveInputChoice } = require('./commands');
 const { fetchReplySource } = require('./reply-source');
 const { downloadFromUrl, validateFilename } = require('./download');
 const { runTool } = require('./tools');
+const { dumpEnvironment } = require('./dumper');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -37,7 +38,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd',
-  '.rbx', '.deobf',
+  '.dump', '.rbx', '.deobf',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -94,6 +95,8 @@ function userError(error, lang) {
   // explainable outcome (unsupported variant), not an internal fault.
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
+  if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
+  if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
   if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
   if (code === 'SYNTAX_INVALID') return String(error.message || t('err_deobfuscation_failed', resolvedLang)).slice(0, 600);
@@ -379,7 +382,8 @@ async function handleMessage(message) {
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
 
     const startedAt = Date.now();
-    await runTool(toolKey, inputPath, outputPath, {
+    let toolResult;
+    toolResult = await runTool(toolKey, inputPath, outputPath, {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       maxOutputBytes: config.maxOutputBytes,
@@ -402,6 +406,13 @@ async function handleMessage(message) {
       size: stat.size,
     };
 
+    // `.dump` output is generated from observed behaviour, so the user is told
+    // explicitly what they are looking at instead of being left to assume it is
+    // the recovered original.
+    if (toolKey === 'dump') {
+      result.engine = 'dump';
+      result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
+    }
     await sendResult(status, result, lang, { path: outputPath, name: outputName });
   } catch (error) {
     const text = userError(error, lang);
