@@ -27,4 +27,17 @@ assert.match(out, /observe\(t0\)\nt0\.b = 2/);
 // Preserve recursion when converting adjacent declaration/assignment.
 ast = [local(['v0']), assign(name('v0'), E.func([], false, [{k:'return',values:[name('v0')]}]))];
 assert.match(render(optimizeBlocks(ast)), /local function v0\(\)[\s\S]*return v0/);
+// Normal Stack-VM regression: a lost STORE_L used to leave the loop counter
+// unchanged after materializing `counter + 1` through temporary locals.
+const counter = name('v3');
+ast = [{ k: 'local', names: ['v3'], values: [E.num(1)] }, {
+  k: 'while', cond: E.bin('<=', counter, name('limit')), body: [
+    { k: 'local', names: ['t0'], values: [counter] },
+    { k: 'local', names: ['t1'], values: [E.num(1)] },
+    { k: 'local', names: ['t2'], values: [E.call(name('__clyde_vm_op68'), [name('t0'), name('t1')])] },
+  ],
+}];
+out = render(improve(ast));
+assert.match(out, /v3 = __clyde_vm_op68\(t0, t1\)/);
+assert.doesNotMatch(out, /local t2/);
 console.log('Conservative structured-AST quality passes: OK');

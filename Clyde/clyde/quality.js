@@ -1120,6 +1120,76 @@ function recoverTableBindings(statements) {
   return recoverScope(statements);
 }
 
+// Some Normal Stack-VM builds materialize `counter + 1` through three temporary
+// locals at the end of a while body, but lose the final STORE_L when the VM
+// register is reused by the arithmetic handler.  The resulting output is
+// syntactically valid yet never advances the loop:
+//   local t0 = counter
+//   local t1 = 1
+//   local t2 = __clyde_vm_op68(t0, t1)
+//
+// Recover only this narrow, evidence-based shape.  We require a numeric while
+// bound, a helper call with exactly the counter and literal 1 after resolving
+// the two temporary aliases, and no other write to the counter in the body.
+// This avoids rewriting unrelated unused arithmetic expressions.
+function recoverMissingWhileIncrement(statements) {
+  const isName = (e) => e && e.k === 'name' && typeof e.n === 'string';
+  const isNumber = (e, value) => e && e.k === 'num' && e.v === value;
+  const helperCall = (e) => e && e.k === 'call' && isName(e.f) &&
+    /^__clyde_vm_op\d+$/.test(e.f.n) && Array.isArray(e.args) && e.args.length === 2;
+
+  const visit = (list) => {
+    if (!Array.isArray(list)) return list;
+    const out = list.map((s) => {
+      if (!s || typeof s !== 'object') return s;
+      if (s.k === 'while') {
+        const body = visit(s.body || []);
+        const cond = s.cond;
+        const counter = cond && cond.k === 'bin' && (cond.op === '<=' || cond.op === '<') &&
+          isName(cond.a) ? cond.a.n : null;
+        if (!counter || body.some((x) => x && x.k === 'assign' &&
+            (x.targets || []).some(t => isName(t) && t.n === counter))) {
+          return Object.assign({}, s, { body });
+        }
+
+        const aliases = new Map();
+        for (const item of body) {
+          if (item && item.k === 'local' && item.names.length === 1 && (item.values || []).length === 1) {
+            const value = item.values[0];
+            if (isName(value) || isNumber(value, 1)) aliases.set(item.names[0], value);
+          }
+        }
+        for (let i = body.length - 1; i >= 0; i--) {
+          const item = body[i];
+          if (!item || item.k !== 'local' || item.names.length !== 1 || (item.values || []).length !== 1) continue;
+          const value = item.values[0];
+          if (!helperCall(value)) continue;
+          if (!isName(value.args[0]) || !isName(value.args[1])) continue;
+          const first = aliases.get(value.args[0].n);
+          const second = aliases.get(value.args[1].n);
+          if (!isName(first) || first.n !== counter || !isNumber(second, 1)) continue;
+
+          const removable = body.slice(i).every((x) => x && x.k === 'local' && x.names.length === 1 &&
+            (x.values || []).length === 1 && (x.names[0] === item.names[0] || aliases.has(x.names[0])));
+          if (!removable) continue;
+          const result = body.slice(0, i);
+          result.push({ k: 'assign', targets: [{ k: 'name', n: counter }], values: [value] });
+          return Object.assign({}, s, { body: result });
+        }
+        return Object.assign({}, s, { body });
+      }
+      if (s.body) return Object.assign({}, s, { body: visit(s.body) });
+      if (s.k === 'if') return Object.assign({}, s, {
+        clauses: s.clauses.map(c => Object.assign({}, c, { body: visit(c.body || []) })),
+        orelse: s.orelse ? visit(s.orelse) : null,
+      });
+      return s;
+    });
+    return out;
+  };
+  return visit(statements);
+}
+
 function recoverScope(statements, parentReplacements) {
   if (!statements || !Array.isArray(statements)) return statements;
   const unassigned = unassignedTopLevelNames(statements);
@@ -1394,6 +1464,7 @@ function improve(statements) {
   list = recoverLocalFunctions(list);
   list = optimizeScope(list);
   list = reconstructArithmetic(list);
+  list = recoverMissingWhileIncrement(list);
   list = optimizeScope(list);
   list = removeUnusedHelpers(list);
   list = eliminateOrNilConstants(list);
@@ -1424,4 +1495,4 @@ function improve(statements) {
 
   return list;
 }
-module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators, recoverLocalFunctions, reconstructArithmetic, eliminateOrNilConstants, eliminateRedundantOrNil, removeRedundantParens, removeUnusedHelpers, validateAST, validateReferences, recoverTableBindings, getLastDiagnostics, unassignedDeclaredNames };
+module.exports = { optimizeBlocks, renameLocals, improve, reconstructIterators, recoverLocalFunctions, reconstructArithmetic, recoverMissingWhileIncrement, eliminateOrNilConstants, eliminateRedundantOrNil, removeRedundantParens, removeUnusedHelpers, validateAST, validateReferences, recoverTableBindings, getLastDiagnostics, unassignedDeclaredNames };
