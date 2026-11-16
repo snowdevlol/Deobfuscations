@@ -1,9 +1,7 @@
 'use strict';
 
 const TOOLS = Object.freeze({
-  '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (Prometheus, Clyde, MoonSec V2/V3, LuaObfuscator, rbx.lol)' },
-  '.prom': { key: 'prometheus', label: 'Prometheus Deobfuscator', outputExtension: '.lua', outputNote: 'Prometheus VM reconstruction; evaluates extracted helpers in isolated Luau WASM, not the whole script' },
-  '.25ms': { key: 'prometheus', label: '25ms Obfuscator', outputExtension: '.lua', outputNote: 'Prometheus-compatible static reconstruction for 25ms samples' },
+  '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (Clyde, MoonSec V2/V3, LuaObfuscator, rbx.lol)' },
   '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator Chaotic Good/Evil deobfuscation; VM-folder variants may be unsupported' },
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'تنسيق فقط مع الحفاظ على الأسماء والمنطق' },
@@ -25,8 +23,6 @@ const HELP = [
   '`.ms3` — MoonSec V3. `.msc` اسم بديل قديم للأمر نفسه.',
   '`.ms2` — MoonSec V2 عبر المفكك الساكن المنفصل؛ التوافق تجريبي وبعض الصيغ قد تفشل.',
   '`.lob` — LuaObfuscator Chaotic Good وChaotic Evil عبر فك ساكن؛ ملفات فئة VM غير مضمونة الدعم.',
-  '`.prom` — Prometheus؛ يعيد بناء VM. يستخدم Luau/WASM لفك دوال الثوابت والسلاسل المستخرجة فقط، ولا يشغّل السكربت كاملًا أو الناتج.',
-  '`.25ms` — 25ms Obfuscator؛ يستخدم مسار Prometheus نفسه مع فك الثوابت والسلاسل المستخرجة فقط.',
   '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
   '`.dump` — Environment Dumper: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي وليس المصدر الأصلي**، والسكربت الذي لا يُنفّذ طويلًا يعطي ناتجًا فارغًا.',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
@@ -42,14 +38,12 @@ const LABELS = {
   '.dump': /^(?:Environment\s+)?Dumper\b\s*/i,
   '.rbx': /^Rbx\.lol\b\s*/i,
   '.lob': /^LuaObfuscator(?:\s+Deobf)?\s*/i,
-  '.prom': /^Prometheus(?:\s+Deobf)?\s*/i,
-  '.25ms': /^25ms(?:\s+Obfuscator)?\s*/i,
 };
 
 function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
-  const match = /^(\.deobf|\.prom|\.25ms|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.deobf|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

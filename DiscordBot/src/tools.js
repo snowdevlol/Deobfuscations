@@ -28,7 +28,6 @@ function paths() {
     moonsecV2Adapter: path.join(TOOLS_ROOT, 'MoonSec', 'V2', 'discord_adapter.py'),
     clydeCli: process.env.CLYDE_CLI || path.join(TOOLS_ROOT, 'Clyde', 'cli.js'),
     luaObfuscatorDir: path.join(TOOLS_ROOT, 'LuaObfuscator-Deobfuscator'),
-    prometheusDir: path.join(TOOLS_ROOT, 'Prometheus-Deobfuscator'),
   };
 }
 
@@ -151,12 +150,6 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         args: [path.join(locations.luaObfuscatorDir, 'bot-adapter.js'), inputPath, outputPath],
         cwd: locations.luaObfuscatorDir,
       };
-    case 'prometheus':
-      return {
-        command: process.execPath,
-        args: ['--max-old-space-size=512', path.join(locations.prometheusDir, 'bot-adapter.js'), inputPath, outputPath],
-        cwd: locations.prometheusDir,
-      };
     default:
       throw new Error('Unknown deobfuscation engine.');
   }
@@ -217,7 +210,7 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
   if (typeof source !== 'string' || !source.trim()) {
     throw Object.assign(new Error('محرك فك التمويه لم ينتج مصدر Lua/Luau.'), { code: 'INVALID_SOURCE' });
   }
-  const renamed = engineKey === 'prometheus' ? source : renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol' });
+  const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol' });
   let formatted;
   try {
     formatted = await formatLuau(renamed, options);
@@ -282,28 +275,6 @@ async function applyLuaObfuscatorPostprocess(outputPath, options = {}) {
     const source = await fs.promises.readFile(outputPath, 'utf8');
     const finalized = await finalizeLuauSource(source, options, 'luaobfuscator');
     assertLuaObfuscatorSourceQuality(finalized.source);
-    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
-    return { ...finalized, provider: 'local', used: false };
-  } catch (error) {
-    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
-    throw error;
-  }
-}
-function assertPrometheusSourceQuality(source) {
-  let ast;
-  try { ast = luaparse.parse(source, { luaVersion: '5.1' }); }
-  catch { return; }
-  if (ast.body.length <= 2) {
-    throw Object.assign(new Error('Prometheus output contains only reconstruction scaffolding.'), {
-      code: 'PROMETHEUS_QUALITY_REJECTED',
-    });
-  }
-}
-async function applyPrometheusPostprocess(outputPath, options = {}) {
-  try {
-    const source = await fs.promises.readFile(outputPath, 'utf8');
-    const finalized = await finalizeLuauSource(source, options, 'prometheus');
-    assertPrometheusSourceQuality(finalized.source);
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
     return { ...finalized, provider: 'local', used: false };
   } catch (error) {
@@ -457,9 +428,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
-  const processRunOptions = selectedToolKey === 'prometheus'
-    ? { ...options, timeoutMs: Math.min(options.timeoutMs || 90000, 45000) }
-    : options;
+  const processRunOptions = options;
   let result;
   try {
     result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
@@ -473,9 +442,6 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     }
     if (selectedToolKey === 'luaobfuscator' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('LuaObfuscator did not recognize a supported format.'), { code: 'LUAOBF_FAILED', cause: error });
-    }
-    if (selectedToolKey === 'prometheus' && error.code === 'ENGINE_EXIT') {
-      throw Object.assign(new Error('Prometheus did not recognize or reconstruct this input.'), { code: 'PROMETHEUS_FAILED', cause: error });
     }
     throw error;
   }
@@ -506,10 +472,6 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (selectedToolKey === 'luaobfuscator') {
     const processed = await applyLuaObfuscatorPostprocess(outputPath, options);
-    return { ...result, ...processed };
-  }
-  if (selectedToolKey === 'prometheus') {
-    const processed = await applyPrometheusPostprocess(outputPath, options);
     return { ...result, ...processed };
   }
   // Keep MoonSec isolated. Other source-producing engines may use the guarded

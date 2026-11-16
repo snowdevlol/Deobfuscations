@@ -92,7 +92,6 @@ COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node LuaObfuscator-Deobfuscator/ /app/tools/LuaObfuscator-Deobfuscator/
-COPY --chown=node:node Prometheus-Deobfuscator/ /app/tools/Prometheus-Deobfuscator/
 COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
 COPY --chown=node:node Clyde/ /app/tools/Clyde/
 COPY --chown=node:node Env/ /app/tools/Env/

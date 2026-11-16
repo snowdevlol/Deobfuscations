@@ -29,7 +29,6 @@ test('builds an invocation for each engine without shell mode', (t) => {
     renamerScript: '/repo/Renamer/Renamer.py',
     moonsecV2Adapter: '/repo/MoonSec/V2/discord_adapter.py',
     clydeCli: '/repo/Clyde/cli.js', luaObfuscatorDir: '/tools/LuaObfuscator-Deobfuscator',
-    prometheusDir: '/tools/Prometheus-Deobfuscator',
   };
   const cases = [
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
@@ -38,7 +37,6 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ['clyde', process.execPath, ['/repo/Clyde/cli.js', input, '-o', output]],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
     ['luaobfuscator', process.execPath, ['/tools/LuaObfuscator-Deobfuscator/bot-adapter.js', input, output]],
-    ['prometheus', process.execPath, ['--max-old-space-size=512', '/tools/Prometheus-Deobfuscator/bot-adapter.js', input, output]],
   ];
   for (const [key, command, expectedArgs] of cases) {
     const invocation = buildInvocation(key, input, output, locations);
