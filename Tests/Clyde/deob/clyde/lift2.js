@@ -6,7 +6,7 @@ const { decode, buildCFG, relinearize, dropRedundantJumps } = require('./cfg.js'
 const { rewrite, stripDead, expandSuperops, decodeJumpTargets, JUMP_ARG } = require('./canon.js');
 const { toWorking, simplify } = require('./collapse.js');
 const { structure } = require('./structure.js');
-const { resugar, nameCensus, isLocalName, renameAll, mapStmts } = require('./resugar.js');
+const { resugar, nameCensus, isLocalName, renameAll, mapStmts, mapAllExprs, expandIterPrep } = require('./resugar.js');
 const { ARGCNT } = require('./vmspec.js');
 const { MAX_INTERNAL } = require('./inner_vm/arithmetic.js');
 const { lowerNumericLoops } = require('./numeric-loops.js');
@@ -164,10 +164,90 @@ function straighten(code, argcMap) {
   return dropRedundantJumps(lin);
 }
 
+// A conditional close changes the identity of a VM local only on the path
+// that executes it. Keep that identity in a mutable cell pointer. Each
+// closure snapshots the pointer at creation, while reads/writes in this frame
+// use the current pointer. This also handles repeated closes inside loops.
+function lowerPathCloses(stmts, ctx, params) {
+  const names = new Set();
+  function find(list, nested) {
+    for (const s of list) {
+      if (s.k === 'close' && nested) {
+        for (const n of s.names) if (ctx.capturedNames.has(n)) names.add(n);
+      } else if (s.k === 'if') {
+        for (const c of s.clauses) find(c.body, true);
+        if (s.orelse) find(s.orelse, true);
+      } else if (Array.isArray(s.body)) find(s.body, true);
+    }
+  }
+  find(stmts, false);
+  if (!names.size) return { stmts, init: [] };
+  if (names.size > 512) throw new Error('lift2: too many captured upvalue closes');
+
+  const boxes = new Map();
+  for (const n of names) {
+    const box = ctx.fresh('v');
+    boxes.set(n, box);
+    ctx.capturedNames.add(box);
+  }
+  const value = n => E.index(E.name(n), E.num(1));
+  // Iteration preparation writes VM slots by name, so expand it before
+  // rewriting the resulting reads and writes to cell accesses.
+  let list = mapStmts(stmts, s => s.k === 'iterprep' ? expandIterPrep(s, ctx) : null);
+  list = mapStmts(list, s => {
+    if (s.k === 'close') {
+      const out = [];
+      const remaining = [];
+      for (const n of s.names) {
+        if (!boxes.has(n)) { remaining.push(n); continue; }
+        const box = boxes.get(n);
+        out.push({ k: 'assign', targets: [E.name(box)], values: [E.table([{ key: null, value: value(box) }])] });
+      }
+      if (remaining.length) out.push(Object.assign({}, s, { names: remaining }));
+      return out;
+    }
+    // These are normally introduced only by resugaring, after this pass.
+    // Reject rather than rewrite a lexical binder as an indexed assignment.
+    const bound = s.k === 'local' ? s.names : s.k === 'localfunc' ? [s.name]
+      : s.k === 'fornum' ? [s.var] : s.k === 'forin' ? s.vars : [];
+    if (bound.some(n => boxes.has(n))) throw new Error('lift2: boxed upvalue conflicts with lexical binding');
+    return null;
+  });
+
+  // Walk functions in full, including nested functions, because a child may
+  // forward one of this frame's upvalues to a grandchild. The factory binds a
+  // stable pointer, not the mutable pointer variable in the enclosing frame.
+  function rewriteClosure(func) {
+    const aliases = new Map();
+    function rewrite(e) {
+      if (e.k === 'name' && boxes.has(e.n)) {
+        if (!aliases.has(e.n)) aliases.set(e.n, ctx.fresh('v'));
+        return value(aliases.get(e.n));
+      }
+      if (e.k === 'func') return Object.assign({}, e, { body: mapAllExprs(e.body, rewrite) });
+      return null;
+    }
+    const body = mapAllExprs(func.body, rewrite);
+    if (!aliases.size) return Object.assign({}, func, { body });
+    const factory = E.func([...aliases.values()], false, [
+      { k: 'return', values: [Object.assign({}, func, { body })] },
+    ]);
+    return E.call(factory, [...aliases.keys()].map(n => E.name(boxes.get(n))), false);
+  }
+  list = mapAllExprs(list, e => {
+    if (e.k === 'func') return rewriteClosure(e);
+    if (e.k === 'name' && boxes.has(e.n)) return value(boxes.get(e.n));
+    return null;
+  });
+  const init = [...boxes].map(([n, box]) => ({ k: 'local', names: [box],
+    values: [E.table(params.includes(n) ? [{ key: null, value: E.name(n) }] : [])] }));
+  return { stmts: list, init };
+}
+
 // Closing a captured VM local detaches its box. In a straight-line region,
 // model this by creating a new lexical local for all later accesses while old
-// closures retain the original binding. A close inside a branch or loop needs
-// path-sensitive box identity, so reject it rather than silently miscompile.
+// closures retain the original binding. Conditional and loop closes must
+// already have been handled by lowerPathCloses; reject any that remain.
 function lowerStraightCloses(stmts, ctx) {
   function hasNestedClose(list) {
     for (const s of list) {
@@ -262,7 +342,8 @@ function liftBody(code, env) {
   const stmts = structure(blocks, ctx);
   // Propagate the recovered-leak count up to the prototype result.
   if (ctx.leakedStack) env.leakedStack = (env.leakedStack || 0) + ctx.leakedStack;
-  const body = resugar(lowerStraightCloses(stmts, ctx), ctx);
+  const paths = lowerPathCloses(stmts, ctx, env.params);
+  const body = resugar(lowerStraightCloses(paths.stmts, ctx), ctx);
 
   const cen = nameCensus(body);
   const bound = new Set();
@@ -274,7 +355,7 @@ function liftBody(code, env) {
     if (cen.reads.has(n) || cen.writes.has(n)) decl.push(n);
   }
 
-  const declared = decl.length ? [{ k: 'local', names: decl, values: [] }].concat(body) : body;
+  const declared = (decl.length ? [{ k: 'local', names: decl, values: [] }] : []).concat(paths.init, body);
   return improve(declared);
 }
 

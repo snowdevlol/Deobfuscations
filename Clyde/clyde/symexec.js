@@ -53,7 +53,7 @@ function writesOf(s) {
       (s.values || []).forEach(rd);
       break;
     case 'callstat': w.call = true; break;
-    case 'close': break;
+    case 'close': for (const n of s.names) w.names.add(n); break;
     case 'iterprep': for (const n of s.names) w.names.add(n); break;
     default: w.call = true; w.index = true; break;
   }
@@ -341,7 +341,7 @@ function execBlock(instrs, ctx, pure) {
         if (pure) throw new Error('symexec: CLOSE_UPVAL inside an and/or operand');
         if (ctx.onClose) ctx.onClose(a[0]);
 
-        stmts.push({ k: 'close', slots: [a[0]], names: [ctx.slotName(a[0])] });
+        emit({ k: 'close', slots: [a[0]], names: [ctx.slotName(a[0])] });
         break;
       case 50: {
         if (!marks.length) throw new Error('symexec: SETLIST without a MARK');
