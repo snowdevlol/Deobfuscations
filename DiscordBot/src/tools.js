@@ -229,7 +229,19 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
     throw Object.assign(new Error('محرك فك التمويه لم ينتج مصدر Lua/Luau.'), { code: 'INVALID_SOURCE' });
   }
   const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol' });
-  const formatted = await formatLuau(renamed, options);
+  let formatted;
+  try {
+    formatted = await formatLuau(renamed, options);
+  } catch (error) {
+    const detail = String(error?.stderr || error?.message || '');
+    if (error?.code === 'ENGINE_EXIT' && /error parsing|failed to format from stdin/i.test(detail)) {
+      throw Object.assign(new Error('Decompiler output is not valid Luau; no output file was written.'), {
+        code: 'OUTPUT_SYNTAX_INVALID',
+        cause: error,
+      });
+    }
+    throw error;
+  }
   const validation = await validateLuau(formatted, options);
   const size = Buffer.byteLength(formatted, 'utf8');
   if (size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
@@ -425,16 +437,26 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     return { ...result, ...processed };
   }
   if (selectedToolKey === 'promotheos') {
-    const source = await fs.promises.readFile(outputPath, 'utf8');
-    const finalized = await finalizeLuauSource(source, options, 'promotheos');
-    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
-    return { ...result, ...finalized, provider: 'local', used: false };
+    try {
+      const source = await fs.promises.readFile(outputPath, 'utf8');
+      const finalized = await finalizeLuauSource(source, options, 'promotheos');
+      await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+      return { ...result, ...finalized, provider: 'local', used: false };
+    } catch (error) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw error;
+    }
   }
   // Keep MoonSec isolated. Other source-producing engines may use the guarded
   // Gemini/local pass; rbx.lol is deliberately local-only above.
   if (GEMINI_RENAME_ENGINES.has(selectedToolKey)) {
-    const renamed = await applyGeminiRename(outputPath, outputPath, options, selectedToolKey);
-    return { ...result, ...renamed };
+    try {
+      const renamed = await applyGeminiRename(outputPath, outputPath, options, selectedToolKey);
+      return { ...result, ...renamed };
+    } catch (error) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw error;
+    }
   }
   return { ...result, size: stat.size };
 }

@@ -330,6 +330,51 @@ test('deobfuscates the Chaotic Good regression sample through .lob without remot
   assert.ok(output.length < fs.statSync(inputPath).size);
 });
 
+test('preserves Luau method-call arguments in the Chaotic Good 009519 regression sample', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-good-009519-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  fs.copyFileSync(path.join(__dirname, 'fixtures', 'luaobfuscator-chaotic-good-009519f1.lua'), inputPath);
+
+  const result = await runTool('luaobfuscator', inputPath, outputPath, {
+    tmpDir: tempRoot,
+    timeoutMs: 30000,
+    maxOutputBytes: 4 * 1024 * 1024,
+    paths: {
+      repoRoot: path.resolve(__dirname, '../..'),
+      toolsRoot: path.resolve(__dirname, '../..'),
+      luaObfuscatorDir: path.resolve(__dirname, '../../LuaObfuscator'),
+    },
+  });
+
+  const output = fs.readFileSync(outputPath, 'utf8');
+  assert.ok(result.size > 0);
+  assert.equal(await validateLuau(output).then((value) => value.valid), true);
+  assert.ok((output.match(/:GenerateGUID\(false\)/g) || []).length >= 2);
+});
+
+test('rejects invalid Luau emitted by WRD or Promotheos without leaving an output file', async (t) => {
+  for (const toolKey of ['wearedevs', 'promotheos']) {
+    await t.test(toolKey, async (subtest) => {
+      const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), `deobfs-${toolKey}-invalid-output-`));
+      subtest.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+      const inputPath = path.join(tempRoot, 'input.lua');
+      const outputPath = path.join(tempRoot, 'output.lua');
+      fs.writeFileSync(inputPath, '-- ordinary test input\n');
+
+      await assert.rejects(runTool(toolKey, inputPath, outputPath, {
+        tmpDir: tempRoot,
+        runProcess: async (_command, args) => {
+          fs.writeFileSync(args.at(-1), 'true = true\n');
+          return { stdout: '', stderr: '', code: 0 };
+        },
+      }), (error) => error.code === 'OUTPUT_SYNTAX_INVALID');
+      assert.equal(fs.existsSync(outputPath), false);
+    });
+  }
+});
+
 test('does not attach the Chaotic Evil source fallback as a successful .lob result', async (t) => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-lob-evil-'));
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));

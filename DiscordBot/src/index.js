@@ -94,6 +94,7 @@ function userError(error, lang) {
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
   if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
   if (code === 'SYNTAX_INVALID') return String(error.message || t('err_deobfuscation_failed', resolvedLang)).slice(0, 600);
+  if (code === 'OUTPUT_SYNTAX_INVALID') return t('err_output_syntax_invalid', resolvedLang);
   if (code === 'INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
   if (code === 'FORMAT_FAILED') return t('err_deobfuscation_failed', resolvedLang);
   if (code === 'LUAOBFUSCATOR_QUALITY_REJECTED') return t('err_luaobfuscator_unsafe', resolvedLang);

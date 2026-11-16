@@ -25,6 +25,12 @@ test('explains when LuaObfuscator detects a VM but cannot reconstruct it safely'
   assert.match(userError(error, 'en'), /could not safely reconstruct its control flow/);
 });
 
+test('explains when an engine output is invalid Luau and no file is attached', () => {
+  const error = Object.assign(new Error('private StyLua parser detail'), { code: 'OUTPUT_SYNTAX_INVALID' });
+  assert.match(userError(error, 'ar'), /ليس بصياغة Luau صالحة/);
+  assert.match(userError(error, 'en'), /not valid Luau syntax/);
+});
+
 test('Clyde errors distinguish unrecognized input from a failed lift', () => {
   const unrecognized = userError(Object.assign(new Error('this does not look like Clyde output, so there is nothing here I know how to undo.'), { code: 'CLYDE_FAILED' }));
   assert.match(unrecognized, /لم يتعرف/);

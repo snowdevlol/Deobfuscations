@@ -593,9 +593,9 @@ function foldBool(code) {
   let guard = 0;
   while (guard++ < 40) {
     const prev = out;
-    
-    out = replPln(out, '(true)', 'true');
-    out = replPln(out, '(false)', 'false');
+
+    // Parentheses around boolean literals may be required call arguments,
+    // e.g. object:Method(false); do not remove them textually.
     out = replPln(out, 'true and ', '');
     out = replPln(out, ' and true', '');
     out = replPln(out, 'false or ', '');
