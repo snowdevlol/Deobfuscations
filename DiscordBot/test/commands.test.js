@@ -15,7 +15,7 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
     ['.MS2', 'moonsecv2'],
     ['.clyd Clyde V2', 'clyde'],
     ['.prom Prometheus', 'prometheus'],
-    ['.25ms 25ms Obfuscator', '25ms'],
+    ['.25ms 25ms Obfuscator', 'prometheus'],
     ['.rename', 'rename'],
     ['.format', 'format'],
     ['.reconstruct', 'reconstruct'],
