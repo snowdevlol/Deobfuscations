@@ -362,6 +362,7 @@ async function runDump(inputPath, outputPath, options = {}) {
   const result = await dumpEnvironment(source, {
     timeoutMs: options.timeoutMs || 45000,
     dumperScript: options.dumperScript,
+    runtime: options.runtime,
   });
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });

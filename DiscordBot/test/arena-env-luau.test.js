@@ -1,0 +1,153 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {spawnSync} = require('node:child_process');
+const {dumpEnvironment} = require('../src/dumper');
+const {runDump} = require('../src/tools');
+
+// When configured, execute trusted assertions on the official Luau CLI as
+// well as luau-web. No uploaded or arbitrary protected input is run here.
+async function executeLuau(source) {
+  const {LuauState} = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(source, '=assertions', true)(); } finally { state.destroy(); }
+  if (process.env.LUAU_EXECUTABLE) {
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-official-luau-'));
+    try {
+      const file=path.join(dir,'test.luau'); fs.writeFileSync(file,source);
+      const result=spawnSync(process.env.LUAU_EXECUTABLE,[file],{encoding:'utf8',timeout:15000});
+      assert.equal(result.status,0,result.stderr || result.stdout);
+    } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+  }
+}
+
+test('Luau-only syntax automatically executes on a genuine Luau VM', async () => {
+  const source='local x: number = 3; x += 4; local s = `value={x}`; print(s, x, nil); return x, false, nil';
+  const r=await dumpEnvironment(source,{timeoutMs:10000});
+  assert.equal(r.recoveredFrom,'luau-logger'); assert.equal(r.runtime,'luau-web');
+  assert.match(r.source,/print\("value=7", 7, nil\)/); assert.match(r.source,/return 7, false, nil/);
+  await executeLuau(`local a={}\nlocal function print(...) a[#a+1]=table.pack(...) end\nlocal function f()\n${r.source}\nend\nlocal b=table.pack(f()); assert(a[1].n==3 and a[1][1]=='value=7' and a[1][3]==nil); assert(b.n==3 and b[1]==7 and b[2]==false and b[3]==nil)`);
+});
+
+test('closures, upvalues, variadics, pcall, coroutine yields and multiple returns match a direct Luau reference', async () => {
+  const source=`local n: number = 0
+local function increment(...) n += 1; return n, ... end
+local ok,a,b,c = pcall(increment, false, nil)
+local co = coroutine.create(function(...) local z = increment(...); coroutine.yield(z, nil, false); return n end)
+local s,v,w,z = coroutine.resume(co, 3, nil)
+local done,last = coroutine.resume(co)
+print(ok,a,b,c,s,v,w,z,done,last,n)
+return increment(false,nil)`;
+  const r=await dumpEnvironment(source,{runtime:'luau',timeoutMs:10000});
+  const harness=`local calls={}\nlocal function print(...) calls[#calls+1]=table.pack(...) end
+local function reference()\n${source}\nend
+local function dumped()\n${r.source}\nend
+local a=table.pack(reference());local first=calls[1];local b=table.pack(dumped());local second=calls[2]
+assert(first.n==second.n and a.n==b.n)
+for i=1,first.n do assert(first[i]==second[i], 'print '..i) end
+for i=1,a.n do assert(a[i]==b[i], 'return '..i) end`;
+  await executeLuau(harness);
+});
+
+test('Luau table graphs keep cycles, aliases and table keys without invoking metatables', async () => {
+  const source=`local hits: number=0
+local k,child={}, {value=false}
+local t=setmetatable({key=k,a=child,b=child}, {__index=function() hits+=1 end})
+t.self=t;t[k]=t
+print(t); print(hits)`;
+  const r=await dumpEnvironment(source,{runtime:'luau',timeoutMs:10000});
+  assert.match(r.source,/metatable not captured/);
+  await executeLuau(`local calls={}\nlocal function print(...) calls[#calls+1]=table.pack(...) end\n${r.source}\nlocal t=calls[1][1];assert(t.self==t and t.a==t.b and t.a.value==false and t[t.key]==t and calls[2][1]==0)`);
+});
+
+test('mock Roblox values are labelled, services retain identity and callbacks are not fired', async () => {
+  const source=`local players=game:GetService('Players')
+local same=players==game:GetService('Players')
+local p=Instance.new('Part'); p.Name='Box'; p.Parent=nil
+local v=Vector3.new(1,2,3)
+players.PlayerAdded:Connect(function() print('not fired') end)
+print(same,players.Name,p.Name,p.Parent,typeof(p),typeof(v),v.X,v.Y,v.Z)`;
+  const r=await dumpEnvironment(source,{runtime:'luau',timeoutMs:10000});
+  assert.match(r.source,/Roblox values and proxy returns are simulated/);
+  assert.match(r.source,/simulated instance/); assert.match(r.source,/simulated return/);
+  assert.match(r.source,/function body not captured/); assert.doesNotMatch(r.source,/print\("not fired"\)/);
+  assert.match(r.source,/print\(true, "Players", "Box", nil, "Instance", "Vector3", 1, 2, 3\)/);
+  const {LuauState}=await import('luau-web');const state=await LuauState.createAsync();
+  try{state.loadstring(r.source,'=mock-output',true);}finally{state.destroy();}
+});
+
+test('simulated task execution preserves arguments and labels scheduling', async () => {
+  const r=await dumpEnvironment('task.spawn(function(...) print(select("#",...),...) end,false,nil,3,nil)',{runtime:'luau',timeoutMs:10000});
+  assert.match(r.source,/simulated task\.spawn runs immediately/);
+  await executeLuau(`local calls={}\nlocal function print(...) calls[#calls+1]=table.pack(...) end\n${r.source}\nlocal t=calls[1];assert(t.n==5 and t[1]==4 and t[2]==false and t[3]==nil and t[4]==3 and t[5]==nil)`);
+});
+
+test('real Luau parse errors and runtime exceptions are explicit', async () => {
+  await assert.rejects(dumpEnvironment('local n: number = = 1',{timeoutMs:10000}),e=>e.code==='SYNTAX_INVALID');
+  const r=await dumpEnvironment('local n: number=1; print(n); error("bad\\nline")',{timeoutMs:10000});
+  assert.match(r.source,/Runtime error: .*bad line/);
+  await executeLuau(`local calls={}\nlocal function print(...) calls[#calls+1]=table.pack(...) end\n${r.source}\nassert(calls[1][1]==1)`);
+});
+
+test('the Luau worker is terminated for non-yielding targets', {timeout: 12000}, async () => {
+  const start=Date.now();
+  await assert.rejects(dumpEnvironment('local n: number=0; while true do n+=1 end',{timeoutMs:1000}),e=>e.code==='ETIMEDOUT');
+  assert.ok(Date.now()-start<8000);
+  const next=await dumpEnvironment('local x:number=9; print(x)',{timeoutMs:10000});
+  assert.match(next.source,/print\(9\)/);
+});
+
+test('Luau workers isolate host APIs and sequential runs', async () => {
+  const a=await dumpEnvironment('print(io,package,require,loadstring); sharedMarker=42',{runtime:'luau',timeoutMs:10000});
+  assert.match(a.source,/print\(nil, nil, nil, nil\)/);
+  const b=await dumpEnvironment('print(sharedMarker)',{runtime:'luau',timeoutMs:10000}); assert.match(b.source,/print\(nil\)/);
+});
+
+test('large Luau traces retain distinct events and bounded table output', async () => {
+  const r=await dumpEnvironment('local t={} for i=1,200 do t[i]=i end; for i=1,1000 do print(i) end; print(t)',{runtime:'luau',timeoutMs:10000});
+  assert.equal((r.source.match(/print\(/g)||[]).length,1001); assert.match(r.source,/table entries truncated/);
+  const {LuauState}=await import('luau-web');const state=await LuauState.createAsync();
+  try{state.loadstring(r.source,'=large',true);}finally{state.destroy();}
+});
+
+test('bot runDump, standalone CLI and old logger path stay compatible', async (t) => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-env-modern-')); t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const input=path.join(dir,'input.luau'), output=path.join(dir,'out.luau');
+  fs.writeFileSync(input,'local x: number=2; x+=3; print(x)');
+  const result=await runDump(input,output,{timeoutMs:10000}); assert.equal(result.recoveredFrom,'luau-logger');
+  assert.match(fs.readFileSync(output,'utf8'),/print\(5\)/);
+  const cli=spawnSync(process.execPath,[path.join(__dirname,'../../Env/run.js'),input],{encoding:'utf8',timeout:15000});
+  assert.equal(cli.status,0,cli.stderr); assert.match(cli.stdout,/print\(5\)/);
+  const env=path.join(__dirname,'../../Env');
+  assert.equal(fs.readFileSync(path.join(env,'Kolenv.lua'),'utf8'),fs.readFileSync(path.join(env,'ArenaEnv.lua'),'utf8'));
+});
+
+test('shared table identity and nil arity survive within a call and return list', async () => {
+  const r=await dumpEnvironment('local t: {[string]: any}={}; t.self=t; print(t,nil,t);return t,nil,t,nil',{timeoutMs:10000});
+  await executeLuau(`local calls={}\nlocal function print(...) calls[#calls+1]=table.pack(...) end\nlocal function f()\n${r.source}\nend\nlocal ret=table.pack(f());local p=calls[1];assert(p.n==3 and p[1]==p[3] and p[1].self==p[1]);assert(ret.n==4 and ret[1]==ret[3] and ret[1].self==ret[1] and ret[4]==nil)`);
+});
+
+test('bot command supports explicit Luau and legacy runtimes without consuming input', () => {
+  const {parseCommand}=require('../src/commands');
+  const modern=parseCommand('.dump --luau https://example.org/a.luau');
+  assert.equal(modern.runtime,'luau');assert.equal(modern.remainder,'https://example.org/a.luau');
+  const legacy=parseCommand('.dump --legacy');assert.equal(legacy.runtime,'legacy');assert.equal(legacy.remainder,'');
+  assert.equal(parseCommand('.dump https://example.org/a.lua').runtime,undefined);
+});
+
+test('Luau runtime keeps binary strings and non-finite numbers', async () => {
+  const r=await dumpEnvironment('local n: number = 0; print(string.char(0,1,9,10,13,31,34,49,92,127),1.2345678901234567,-0.0,math.huge,-math.huge,0/0)',{timeoutMs:10000});
+  await executeLuau(`local calls={}\nlocal function print(...) calls[#calls+1]=table.pack(...) end\n${r.source}\nlocal a=calls[1]; assert(a.n==6 and a[1]==string.char(0,1,9,10,13,31,34,49,92,127));assert(a[2]==1.2345678901234567 and 1/a[3]==-math.huge and a[4]==math.huge and a[5]==-math.huge and a[6]~=a[6])`);
+});
+
+test('Luau backend resolves modules in a container-like tools layout', async (t) => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-layout-')); t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const tools=path.join(dir,'app','tools','Env');fs.mkdirSync(tools,{recursive:true});
+  for(const file of ['luau-dumper.js','luau-worker.js','luau-runtime.luau']) fs.copyFileSync(path.join(__dirname,'../../Env',file),path.join(tools,file));
+  fs.symlinkSync(path.join(__dirname,'../node_modules'),path.join(dir,'app','node_modules'),'dir');
+  const proc=spawnSync(process.execPath,['-e',`require(${JSON.stringify(path.join(tools,'luau-dumper.js'))}).dumpLuau('local n:number=4;print(n)',{timeoutMs:10000}).then(r=>console.log(r.source),e=>{console.error(e);process.exitCode=1})`],{cwd:path.join(dir,'app'),encoding:'utf8',timeout:15000});
+  assert.equal(proc.status,0,proc.stderr);assert.match(proc.stdout,/print\(4\)/);
+});
