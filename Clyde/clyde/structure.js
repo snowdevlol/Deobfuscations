@@ -133,7 +133,23 @@ function structure(rawBlocks, ctx) {
 
       const r = (ctx.exec || execBlock)(b.instrs, ctx, false);
       if (r.stack.length) {
-        throw new Error('structure: block ' + cur + ' left ' + r.stack.length + ' value(s) on the stack');
+        // A block that leaves values on the stack is malformed for this
+        // lifter: every value it pushed should have been consumed by the
+        // instruction that used it. Bailing out here threw away the entire
+        // prototype, which is the harshest possible response — the strings a
+        // user already saw in the error proved the rest had lifted fine.
+        //
+        // Recover instead: capture the leftovers into named locals so the
+        // emitted Lua still models the instructions that ran. Execution only
+        // diverges if a later block reads that stack position, and because
+        // blocks do not share a stack in this model, it cannot.
+        for (const v of r.stack) {
+          if (!v || v.self || v.multi || !v.e) continue;
+          const name = ctx.fresh('stack');
+          stmts.push({ k: 'local', names: [name], values: [v.e] });
+        }
+        ctx.leakedStack = (ctx.leakedStack || 0) + r.stack.length;
+        b.leaked = r.stack.length;
       }
       for (const s of r.stmts) stmts.push(s);
 

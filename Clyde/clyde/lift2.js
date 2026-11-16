@@ -260,6 +260,8 @@ function liftBody(code, env) {
   };
 
   const stmts = structure(blocks, ctx);
+  // Propagate the recovered-leak count up to the prototype result.
+  if (ctx.leakedStack) env.leakedStack = (env.leakedStack || 0) + ctx.leakedStack;
   const body = resugar(lowerStraightCloses(stmts, ctx), ctx);
 
   const cen = nameCensus(body);
@@ -346,7 +348,7 @@ function liftProgram(inv) {
     const nParams = P.nParams || 0;
     const params = Array.from({ length: nParams }, () => fresh('p'));
     const env = {
-      K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, params, fresh, upNames, protos: P.P || [], argcMap: inv.argcMap, ctxConst: inv.ctxConst,
+      K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, leakedStack: 0, jumpKey: inv.prepareProto || P.opEncoding === 'canonical' ? 0 : inv.jumpKey, bits, nParams, params, fresh, upNames, protos: P.P || [], argcMap: inv.argcMap, ctxConst: inv.ctxConst,
       closure: (childPi, childCtx) =>
         liftClosure({ protos: P.P || [], K, ctx: childCtx, argcMap: inv.argcMap, ctxConst: inv.ctxConst }, childPi, depth + 1),
     };
@@ -360,12 +362,16 @@ function liftProgram(inv) {
     if (inv.ctxInit !== null && inv.ctxInit !== undefined && inv.ctxBits && inv.ctxBits.size)
       throw new Error('lift2: hashed CTX position semantics are not verified for this dispatcher');
     const env = {
-      K: inv.K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, params: [], fresh, upNames: [], protos: inv.protos || [], argcMap: inv.argcMap, ctxConst: inv.ctxConst,
+      K: inv.K, arithmeticMode: inv.arithmeticMode, arithmeticUsed, leakedStack: 0, jumpKey: inv.jumpKey, bits: inv.ctxBits, nParams: 0, params: [], fresh, upNames: [], protos: inv.protos || [], argcMap: inv.argcMap, ctxConst: inv.ctxConst,
       closure: (pi, ctx) => liftClosure({ protos: inv.protos || [], K: inv.K, ctx, argcMap: inv.argcMap, ctxConst: inv.ctxConst }, pi, 1),
     };
     const body = liftBody(inv.code, env);
     const preamble = arithmeticUsed.size ? require('./inner_vm/arithmetic.js').renderHelpers(arithmeticUsed, inv.arithmeticMode, strings) : '';
-    return { out: preamble + render(body), bad: null, strings };
+    // Recovered stack leaks are reported, not hidden: the lift is complete but
+    // some blocks pushed values nothing consumed, so the output models those
+    // as locals and the original may have used them differently.
+    const recovered = { leakedStack: env.leakedStack || 0 };
+    return { out: preamble + render(body), bad: null, strings, recovered };
   } catch (e) {
     return { out: '', bad: String((e && e.message) || e), strings,
       diagnostic: { stage: e.stage || 'symbolic-execution', reason: String((e && e.message) || e),
