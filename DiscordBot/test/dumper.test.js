@@ -79,3 +79,39 @@ test('parseStats reads the logger summary line', () => {
   assert.deepEqual(parseStats(['noise', 'done: lines=151 remotes=2 strings=7']), { lines: 151, remotes: 2, strings: 7 });
   assert.deepEqual(parseStats([]), { lines: 0, remotes: 0, strings: 0 });
 });
+
+test('compat shim exposes the Roblox surface a stock Lua VM lacks', async () => {
+  const { LuaFactory } = require('wasmoon');
+  const fsMod = require('node:fs');
+  const pathMod = require('node:path');
+  const engine = await new LuaFactory().createEngine();
+  engine.global.set('print', () => {});
+  await engine.doString('arg = nil');
+  await engine.doString(fsMod.readFileSync(pathMod.join(__dirname, '..', '..', 'Env', 'compat.lua'), 'utf8'));
+
+  assert.equal(await engine.doString('return _VERSION'), 'Luau');
+  assert.equal(await engine.doString('return type(loadstring)'), 'function');
+  assert.equal(await engine.doString('return loadstring("return 6*7")()'), 42);
+  assert.equal(await engine.doString('return type(typeof)'), 'function');
+  assert.equal(await engine.doString('return typeof(1)'), 'number');
+  assert.equal(await engine.doString('return type(bit32)'), 'table');
+  assert.equal(await engine.doString('return bit32.band(0xF0, 0x3C)'), 0x30);
+  assert.equal(await engine.doString('return type(task)'), 'table');
+  assert.equal(await engine.doString('return type(unpack)'), 'function');
+});
+
+test('a Clyde Maximum-style integrity probe survives the compat shim', async () => {
+  // Mirrors the guard at the end of real Maximum builds:
+  //   _l1l0cu(getfenv()["loadstring"] or getfenv()["load"])  -- must resolve
+  const probe = `
+    local fn = getfenv()["loadstring"] or getfenv()["load"]
+    if type(fn) ~= "function" then error("no loader in env") end
+    local f = fn("return 947")
+    if not f or f() ~= 947 then error("integrity check failed") end
+    local b = getfenv()["bit32"]
+    if type(b) ~= "table" then error("no bit32") end
+    print("Player joined:", "Player")
+  `;
+  const result = await dumpEnvironment(probe, { timeoutMs: 30000 });
+  assert.match(result.source, /Player joined/);
+});

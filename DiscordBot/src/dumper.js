@@ -25,7 +25,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DUMPER_SCRIPT = process.env.DUMPER_SCRIPT || path.join(__dirname, '..', 'vendor', 'dumper', 'kolenv.lua');
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+// Kolenv ships as a standalone tool under Env/ (like Clyde/ and MoonSec/), not
+// as a bot-internal asset, so it can also be run by hand:
+//   lua Env/Kolenv.lua input.lua output.luau
+const DUMPER_SCRIPT = process.env.DUMPER_SCRIPT || path.join(REPO_ROOT, 'Env', 'Kolenv.lua');
+// Compatibility shim: fills the gaps between a stock Lua VM and the Luau/Roblox
+// surface obfuscated scripts assume (loadstring, typeof, bit32, task, ...).
+// Loaded before Kolenv so its globals are visible through Kolenv's sandbox.
+const COMPAT_SCRIPT = process.env.DUMPER_COMPAT || path.join(REPO_ROOT, 'Env', 'compat.lua');
 
 // wasmoon is required lazily so that a checkout without the optional wasm
 // runtime still boots the bot; only `.dump` becomes unavailable.
@@ -106,10 +114,23 @@ async function dumpEnvironment(source, options = {}) {
     throw Object.assign(new Error(check.slice('COMPILE_ERROR:'.length).trim()), { code: 'SYNTAX_INVALID' });
   }
 
+  // 2. Make the target reachable, then load the compat shim, then Kolenv.
+  //    Order matters: Kolenv's entry point is `proxyTable.dump_file(arg[1])`,
+  //    so `arg` must already point at the target before it is evaluated, and
+  //    the shim must be in place before any script touches the VM.
   FS.writeFile('/target.lua', source);
   engine.global.set('arg', ['/target.lua', '/out.lua']);
 
-  await runScript(engine, prepareDumperSource(dumperSource), options);
+  for (const scriptPath of [options.compatScript || COMPAT_SCRIPT, dumperPath]) {
+    let chunk;
+    try {
+      chunk = await fs.promises.readFile(scriptPath, 'utf8');
+    } catch (error) {
+      if (scriptPath === (options.compatScript || COMPAT_SCRIPT)) continue; // shim is optional
+      throw Object.assign(new Error('Environment dumper script is missing.'), { code: 'DUMPER_UNAVAILABLE', cause: error });
+    }
+    await runScript(engine, prepareDumperSource(chunk), options);
+  }
 
   let output = '';
   try {
