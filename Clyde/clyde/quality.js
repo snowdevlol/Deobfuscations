@@ -338,6 +338,17 @@ function recoverLocalFunctions(statements) {
     // Condition 2: exactly one write total (the function assignment).
     if (writes.get(n) !== 1) continue;
 
+    // Condition 5: converting to `local function` moves the definition up to
+    // the declaration site, so the declaration must not sit above code that
+    // runs before the assignment. Otherwise the hoisted definition would be
+    // initialized before the values its body closes over exist:
+    //   local v272
+    //   local settings = {...}   -- read by v272's body
+    //   v272 = function() ... (settings or nil).Debug ... end
+    //   v272()                   -- original order: fine
+    // Hoisting v272 above `settings` makes the body capture a nil `settings`.
+    if (movedPastInitializer(statements, declIndex, assignIndex)) continue;
+
     convertible.set(n, { declIndex, assignIndex, func });
   }
 
@@ -349,6 +360,10 @@ function recoverLocalFunctions(statements) {
     if (!declRemovals.has(info.declIndex)) declRemovals.set(info.declIndex, new Set());
     declRemovals.get(info.declIndex).add(n);
   }
+
+  // assignment index => [name, info], so conversions keep their place.
+  const atAssign = new Map();
+  for (const [n, info] of convertible) atAssign.set(info.assignIndex, [n, info]);
 
   // Emit output, preserving statement order.
   const out = [];
@@ -363,19 +378,21 @@ function recoverLocalFunctions(statements) {
       if (remaining.length > 0) {
         out.push({ k: 'local', names: remaining, values: [] });
       }
-      // Emit converted functions as localfunc, in order of original assignment position.
-      const funcs = [...convertible.entries()]
-        .filter(([, info]) => info.declIndex === i)
-        .sort((a, b) => a[1].assignIndex - b[1].assignIndex);
-      for (const [n, info] of funcs) {
-        out.push({
-          k: 'localfunc',
-          name: n,
-          params: info.func.params || [],
-          isVararg: info.func.isVararg || false,
-          body: info.func.body || [],
-        });
-      }
+      i++;
+      continue;
+    }
+
+    // A converted function is emitted where its assignment was, so statement
+    // order (and therefore definition-before-use) is preserved.
+    if (atAssign.has(i)) {
+      const [n, info] = atAssign.get(i);
+      out.push({
+        k: 'localfunc',
+        name: n,
+        params: info.func.params || [],
+        isVararg: info.func.isVararg || false,
+        body: info.func.body || [],
+      });
       i++;
       continue;
     }
@@ -391,6 +408,45 @@ function recoverLocalFunctions(statements) {
   }
 
   return out;
+}
+
+// Collect every name a statement list reads, including inside nested function
+// bodies (a closure body runs later, but it may capture a local declared above
+// it, so the capture must not be hoisted past that declaration).
+function readNamesDeep(list) {
+  const names = new Set();
+  const scan = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const n of node) scan(n); return; }
+    if (node.k === 'name') names.add(node.n);
+    for (const v of Object.values(node)) if (v && typeof v === 'object') scan(v);
+  };
+  scan(list);
+  return names;
+}
+
+// True when hoisting a definition from `assignIndex` up to `declIndex` would
+// change which variable the body sees.
+//
+// Lua closures capture variables, not values, so moving a definition above a
+// plain reassignment (`v = 1`) is harmless -- the variable already exists. What
+// is *not* harmless is moving it above a new `local`: the body would then bind
+// to an outer/global variable instead of the local one.
+function movedPastInitializer(statements, declIndex, assignIndex) {
+  const body = statements[assignIndex] && statements[assignIndex].values && statements[assignIndex].values[0];
+  if (!body || body.k !== 'func') return true;
+  const needs = readNamesDeep(body.body || []);
+  if (!needs.size) return false;
+  for (let k = declIndex + 1; k < assignIndex; k++) {
+    const s = statements[k];
+    if (!s || typeof s !== 'object') continue;
+    if (s.k === 'local') {
+      for (const n of s.names || []) if (needs.has(n)) return true;
+    } else if (s.k === 'localfunc' && needs.has(s.name)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Check whether a statement reads a given name (in any expression position).

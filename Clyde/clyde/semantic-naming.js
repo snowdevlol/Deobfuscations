@@ -332,10 +332,15 @@ function applyExprRename(list, renameMap) {
       case 'table': return Object.assign({}, e, {
         items: e.items.map(it => ({ key: it.key ? rx(it.key) : null, value: rx(it.value) })),
       });
-      case 'func': return Object.assign({}, e, {
-        params: (e.params || []).slice(),
-        body: e.body || [],
-      });
+      // Outer references must also be rewritten inside nested function
+      // literals: those bodies are analyzed as their own scopes afterwards, but
+      // a free name referring to an enclosing local has to follow that local's
+      // new name. The literal's own parameters shadow the map entry.
+      case 'func': {
+        const shadowed = new Set(e.params || []);
+        const inner = new Map([...renameMap].filter(([k]) => !shadowed.has(k)));
+        return Object.assign({}, e, { body: applyExprRename(e.body || [], inner) });
+      }
       default: return e;
     }
   };
@@ -356,7 +361,14 @@ function applyExprRename(list, renameMap) {
         start: rx(s.start), limit: rx(s.limit), step: rx(s.step), body: s.body });
       case 'forin': return Object.assign({}, s, {
         iters: (s.iters || []).map(rx), body: s.body });
-      case 'localfunc': return Object.assign({}, s, { body: s.body });
+      // A local function's body is a nested scope, but free names in it may
+      // still refer to the enclosing local being renamed, so rewrite through.
+      // Its own parameters shadow the map entries.
+      case 'localfunc': {
+        const shadowed = new Set([...(s.params || []), s.name]);
+        const inner = new Map([...renameMap].filter(([k]) => !shadowed.has(k)));
+        return Object.assign({}, s, { body: applyExprRename(s.body || [], inner) });
+      }
       case 'if': return Object.assign({}, s, {
         clauses: s.clauses.map(c => Object.assign({}, c, { cond: rx(c.cond), body: c.body })),
         orelse: s.orelse });
@@ -364,6 +376,34 @@ function applyExprRename(list, renameMap) {
     }
   });
 }
+
+// Rename every reference inside an expression, descending into function
+// literals found anywhere in it (table fields, call arguments, ...). Each such
+// literal is a scope of its own: outer references are rewritten first, then the
+// body is analyzed independently so it gets meaningful names of its own.
+function renameExprDeep(e, parentMap, parentParams, parentUpvalues) {
+  const outerCtx = [...parentParams, ...parentUpvalues];
+  const rx = (x) => renameExprDeep(x, parentMap, parentParams, parentUpvalues);
+  if (!x_ok(e)) return e;
+  switch (e.k) {
+    case 'name':
+      return parentMap.has(e.n) ? Object.assign({}, e, { n: parentMap.get(e.n).candidate }) : e;
+    case 'bin': return Object.assign({}, e, { a: rx(e.a), b: rx(e.b) });
+    case 'un': return Object.assign({}, e, { a: rx(e.a) });
+    case 'paren': return Object.assign({}, e, { e: rx(e.e) });
+    case 'index': return Object.assign({}, e, { o: rx(e.o), i: rx(e.i) });
+    case 'call': return Object.assign({}, e, { f: rx(e.f), args: (e.args || []).map(rx) });
+    case 'method': return Object.assign({}, e, { o: rx(e.o), args: (e.args || []).map(rx) });
+    case 'table': return Object.assign({}, e, {
+      items: (e.items || []).map(it => ({ key: it.key ? rx(it.key) : null, value: rx(it.value) })),
+    });
+    case 'func': return Object.assign({}, e, {
+      body: renameScope(applyExprRename(e.body || [], parentMap), e.params || [], outerCtx),
+    });
+    default: return e;
+  }
+}
+function x_ok(e) { return e && typeof e === 'object' && typeof e.k === 'string'; }
 
 // Recursively rename nested function bodies.
 function renameNested(list, parentMap, parentParams, parentUpvalues) {
@@ -386,10 +426,24 @@ function renameNested(list, parentMap, parentParams, parentUpvalues) {
       const renamedBody = renameScope(bodyWithOuterRenames, params, parentUpvalues);
       return Object.assign({}, s, { body: renamedBody });
     }
+    // `local f = function(...) ... end` (and `local a, f = 1, function ... end`)
+    // introduces a nested scope exactly like `localfunc` does. Without this case
+    // the body kept the original generated names while the enclosing scope was
+    // renamed, so a reference such as `(v0 or nil):GetPlayers()` was left behind
+    // after `v0` became `playersService` -- an undeclared global in the output.
+    if (s.k === 'local' && (s.values || []).some(v => v && v.k === 'func')) {
+      const params = [];
+      for (const v of s.values || []) if (v && v.k === 'func') params.push(...(v.params || []));
+      return Object.assign({}, s, {
+        values: (s.values || []).map(v => (v && v.k === 'func'
+          ? Object.assign({}, v, { body: renameScope(applyExprRename(v.body || [], parentMap), v.params || [], parentUpvalues) })
+          : renameExprDeep(v, parentMap, parentParams, parentUpvalues))),
+      });
+    }
     if (s.k === 'if') {
       return Object.assign({}, s, {
         clauses: s.clauses.map(c => Object.assign({}, c, {
-          cond: c.cond,
+          cond: renameExprDeep(c.cond, parentMap, parentParams, parentUpvalues),
           body: renameNested(c.body || [], parentMap, parentParams, parentUpvalues),
         })),
         orelse: s.orelse ? renameNested(s.orelse, parentMap, parentParams, parentUpvalues) : null,
