@@ -41,6 +41,10 @@ function buildResultContainer(result, lang, t) {
     lines.push(`${t('status_output', lang, { filename: result.outputFilename })}`);
   }
 
+  if (result.note) {
+    lines.push('', result.note);
+  }
+
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
@@ -78,6 +82,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_msc', lang),
     t('help_cmd_ms3', lang),
     t('help_cmd_rbx', lang),
+    t('help_cmd_dump', lang),
     '',
     t('help_file_input', lang),
     '',

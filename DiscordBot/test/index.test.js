@@ -13,6 +13,12 @@ test('preserves Luau filenames for each deobfuscation engine', () => {
   }
 });
 
+test('.dump always emits .luau because it generates Luau, not a copy of the input', () => {
+  const { tool } = parseCommand('.dump');
+  assert.equal(outputExtensionFor(tool, 'script.lua'), '.luau');
+  assert.equal(outputExtensionFor(tool, 'script.luau'), '.luau');
+});
+
 test('explains that unsupported MoonSec V2 formats are not fully supported', () => {
   const error = Object.assign(new Error('decoder failed'), { code: 'MOONSEC_V2_FAILED' });
   assert.match(userError(error), /بعض صيغ V2 غير مدعومة حاليًا/);

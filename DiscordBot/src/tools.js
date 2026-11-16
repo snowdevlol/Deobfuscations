@@ -9,6 +9,7 @@ const { improveLuaReadability } = require('./lua-readable');
 const { formatLuau, validateLuau } = require('./lua-formatter');
 const { renameRegistersSemantically } = require('./semantic-renamer');
 const { renameWithGemini } = require('./gemini-renamer');
+const { dumpEnvironment } = require('./dumper');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -349,6 +350,29 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
   }
 }
 
+/**
+ * Environment dumper. Runs the input inside an isolated Lua VM and writes the
+ * behaviour-derived Luau that the logger generated. This is deliberately NOT
+ * passed through the Luau/Gemini post-pass: the output is a record of observed
+ * calls, so "improving" it would mean inventing code the script never ran.
+ */
+async function runDump(inputPath, outputPath, options = {}) {
+  const source = await fs.promises.readFile(inputPath, 'utf8');
+  if (source.includes('\u0000')) throw Object.assign(new Error('binary input'), { code: 'INVALID_SOURCE' });
+  const result = await dumpEnvironment(source, {
+    timeoutMs: options.timeoutMs || 45000,
+    dumperScript: options.dumperScript,
+  });
+  if (!result.source.trim()) {
+    throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });
+  }
+  if (Buffer.byteLength(result.source) > (options.maxOutputBytes || 8 * 1024 * 1024)) {
+    throw Object.assign(new Error('dumper output too large'), { code: 'OUTPUT_LIMIT' });
+  }
+  await fs.promises.writeFile(outputPath, result.source, { encoding: 'utf8', mode: 0o600 });
+  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, provider: 'local' };
+}
+
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
@@ -356,6 +380,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
   if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
+  if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
@@ -411,4 +436,4 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   return { ...result, size: stat.size };
 }
 
-module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, paths, runTool };
+module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, paths, runDump, runTool };
