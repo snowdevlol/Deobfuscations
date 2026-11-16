@@ -11,7 +11,7 @@ const TOOLS = Object.freeze({
   '.ms3': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau مفكوك ومنسق محليًا دون AI' },
   '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'ناتج مفكك تجريبي؛ بعض صيغ MoonSec V2 غير مدعومة' },
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'ناتج Clyde V2 الساكن؛ لا يتم تنفيذ السكربت' },
-  '.dump': { key: 'dump', label: 'Environment Dumper', outputExtension: '.luau', outputNote: 'يشغّل السكربت في Lua معزول ويسجّل بيئة Roblox الوهمية ثم يولّد Luau — ناتج سلوكي لا مصدر أصلي' },
+  '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'يشغّل السكربت في Lua معزول ويسجّل بيئة Roblox الوهمية ثم يولّد Luau — ناتج سلوكي لا مصدر أصلي' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'تحليل وتسميات دلالية محلية، تنسيق Luau وفحص النحو دون AI؛ تُرفض عيوب تدفق البيانات الحرجة' },
 });
 
@@ -26,7 +26,7 @@ const HELP = [
   '`.lob` — LuaObfuscator Chaotic Good وChaotic Evil عبر فك ساكن؛ ملفات فئة VM غير مضمونة الدعم.',
   '`.wrd` — WeAreDevs؛ إعادة بناء ساكنة لعينات Prometheus دون تشغيل السكربت.',
   '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
-  '`.dump` — Environment Dumper: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي وليس المصدر الأصلي**، والسكربت الذي لا يُنفّذ طويلًا يعطي ناتجًا فارغًا.',
+  '`.dump` — Arena Env: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي جزئي وليس المصدر الأصلي**؛ Luau-only يعمل على VM منفصل، وبعض callbacks اصطناعية. استخدم `--luau` لفرض Luau أو `--legacy` للمسار القديم.',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
   'مثال: `.ms3` مع إرفاق الملف، أو `.ms2` ردًا على رسالة فيها مرفق، أو `.rbx https://example.org/script.lua`.',
   'لا ينفذ البوت السكربتات الناتجة.',
@@ -37,7 +37,7 @@ const LABELS = {
   '.ms3': /^MoonSec\s*v?3\b\s*/i,
   '.ms2': /^MoonSec\s*v?2\b\s*/i,
   '.clyd': /^Clyde\s*v?2\b\s*/i,
-  '.dump': /^(?:Environment\s+)?Dumper\b\s*/i,
+  '.dump': /^(?:(?:Environment\s+)?Dumper|Arena\s+Env)\b\s*/i,
   '.rbx': /^Rbx\.lol\b\s*/i,
   '.lob': /^LuaObfuscator(?:\s+Deobf)?\s*/i,
   '.wrd': /^WeAreDevs(?:\s+Deobf)?\s*/i,
@@ -51,7 +51,12 @@ function parseCommand(content) {
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  return { kind: 'tool', command, tool: TOOLS[command], remainder };
+  let runtime;
+  if (command === '.dump') {
+    const mode = /^--(luau|legacy)(?:\s+|$)/i.exec(remainder);
+    if (mode) { runtime = mode[1].toLowerCase(); remainder = remainder.slice(mode[0].length).trim(); }
+  }
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(runtime ? { runtime } : {}) };
 }
 
 function extractHttpsUrls(text) {

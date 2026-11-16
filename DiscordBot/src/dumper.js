@@ -4,7 +4,7 @@
  * Environment Logger / Dumper front-end.
  *
  * This runs the uploaded script inside an isolated Lua VM (wasmoon = Lua 5.4
- * compiled to WebAssembly) together with Kolenv, an "environment logger" that
+ * compiled to WebAssembly) together with Arena Env, an "environment logger" that
  * builds a *fake* Roblox environment (proxy `game`, `workspace`, `Instance`,
  * `Enum`, ...) and records everything the script touches, then prints the
  * recorded calls back as Luau source.
@@ -36,7 +36,9 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 // report DUMPER_UNAVAILABLE on Railway/Render even though the files shipped.
 // Candidates are tried in order; the first one that exists wins.
 const DUMPER_CANDIDATES = (process.env.DUMPER_SCRIPT ? [process.env.DUMPER_SCRIPT] : []).concat([
+  path.join(REPO_ROOT, 'Env', 'ArenaEnv.lua'),
   path.join(REPO_ROOT, 'Env', 'Kolenv.lua'),
+  path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'ArenaEnv.lua'),
   path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'Kolenv.lua'),
   path.join(__dirname, '..', 'vendor', 'dumper', 'kolenv.lua'),
 ]);
@@ -58,6 +60,20 @@ function resolveFirstExisting(candidates) {
 }
 
 const DUMPER_SCRIPT = resolveFirstExisting(DUMPER_CANDIDATES);
+
+// The Luau backend runs in its own worker and is resolved lazily, just like
+// the optional layer unwrapper. Both checkout and container layouts work.
+const LUAU_DUMPER_CANDIDATES = [
+  path.join(REPO_ROOT, 'Env', 'luau-dumper.js'),
+  path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'luau-dumper.js'),
+];
+function dumpWithLuau(source, options) {
+  const target = resolveFirstExisting(LUAU_DUMPER_CANDIDATES);
+  let backend;
+  try { backend = require(target); }
+  catch (cause) { throw Object.assign(new Error('Arena Env Luau backend is unavailable.'), {code: 'DUMPER_UNAVAILABLE', cause}); }
+  return backend.dumpLuau(source, options);
+}
 
 // The Luau chain lives beside Kolenv (Env/), which the Docker image ships at
 // /app/tools/Env while the bot code runs from /app/src. Pointing a relative
@@ -158,6 +174,8 @@ return "OK"
  * @returns {Promise<{source: string, stats: object, log: string[]}>}
  */
 async function dumpEnvironment(source, options = {}) {
+  if (options.runtime === 'luau') return dumpWithLuau(source, options);
+  if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
   const LuaFactory = loadLuaFactory();
   const dumperPath = options.dumperScript || DUMPER_SCRIPT;
   let dumperSource;
@@ -171,116 +189,125 @@ async function dumpEnvironment(source, options = {}) {
   }
 
   const engine = await new LuaFactory().createEngine();
-  const logs = [];
   try {
-    // Keep the VM's own chatter out of the user-facing result.
-    engine.global.set('print', (...args) => logs.push(args.join('\t')));
-    engine.global.set('warn', (...args) => logs.push(args.join('\t')));
-  } catch {
-    // Older wasmoon builds may not allow rebinding; harmless.
-  }
-
-  const FS = engine.cmodule?.module?.FS;
-  if (!FS) {
-    throw Object.assign(new Error('Environment dumper filesystem is unavailable.'), { code: 'DUMPER_UNAVAILABLE' });
-  }
-
-  // 1. Compile-check the target first so a syntax error becomes a clear
-  //    message instead of a silent empty dump.
-  const check = await runScript(engine, buildHarness(source), options);
-  if (typeof check === 'string' && check.startsWith('COMPILE_ERROR:')) {
-    throw Object.assign(new Error(check.slice('COMPILE_ERROR:'.length).trim()), { code: 'SYNTAX_INVALID' });
-  }
-
-  // 2. Make the target reachable, then load the compat shim, then Kolenv.
-  //    Order matters: Kolenv's entry point is `proxyTable.dump_file(arg[1])`,
-  //    so `arg` must already point at the target before it is evaluated, and
-  //    the shim must be in place before any script touches the VM.
-  FS.writeFile('/target.lua', source);
-  engine.global.set('arg', ['/target.lua', '/out.lua']);
-
-  // Capture hook goes in between: after compat (so load/loadstring exist) and
-  // before Kolenv (which runs the target immediately).
-  await runScript(engine, CAPTURE_HOOK, options);
-
-  for (const scriptPath of [options.compatScript || COMPAT_SCRIPT, dumperPath]) {
-    let chunk;
+    const logs = [];
     try {
-      chunk = await fs.promises.readFile(scriptPath, 'utf8');
-    } catch (error) {
-      if (scriptPath === (options.compatScript || COMPAT_SCRIPT)) continue; // shim is optional
-      throw Object.assign(new Error('Environment dumper script is missing.'), { code: 'DUMPER_UNAVAILABLE', cause: error });
+      // Keep the VM's own chatter out of the user-facing result.
+      engine.global.set('print', (...args) => logs.push(args.join('\t')));
+      engine.global.set('warn', (...args) => logs.push(args.join('\t')));
+    } catch {
+      // Older wasmoon builds may not allow rebinding; harmless.
     }
-    await runScript(engine, prepareDumperSource(chunk), options);
-  }
 
-  let output = '';
-  try {
-    output = FS.readFile('/out.lua', { encoding: 'utf8' }) || '';
-  } catch {
-    output = '';
-  }
+    const FS = engine.cmodule?.module?.FS;
+    if (!FS) {
+      throw Object.assign(new Error('Environment dumper filesystem is unavailable.'), { code: 'DUMPER_UNAVAILABLE' });
+    }
 
-  // Never fall back to the logger's own diagnostics: those are dumper status
-  // lines ("input: normalize", "done: lines=0"), not generated Luau. An empty
-  // /out.lua means the script had no observable behaviour, and the caller turns
-  // that into an explicit DUMPER_EMPTY instead of shipping a misleading file.
-  const stats = parseStats(logs);
+    // 1. Compile-check the target first so a syntax error becomes a clear
+    //    message instead of a silent empty dump.
+    const check = await runScript(engine, buildHarness(source), options);
+    if (typeof check === 'string' && check.startsWith('COMPILE_ERROR:')) {
+      if (options.runtime === 'legacy') {
+        throw Object.assign(new Error('Lua 5.4 parse error: ' + check.slice('COMPILE_ERROR:'.length).trim()), { code: 'SYNTAX_INVALID' });
+      }
+      // Luau-only input must execute in an actual Luau VM, not be rewritten or
+      // treated as Lua 5.4. Legacy-compatible input keeps the existing logger.
+      return dumpWithLuau(source, options);
+    }
 
-  // 3. If the logger observed nothing, the script may still have built source
-  //    at runtime and handed it to load()/loadstring(). That is the case for
-  //    every Clyde Maximum sample: the outer stub only decodes a 161 KB inner
-  //    VM and runs it, so the Roblox environment is never touched.
-  let recoveredFrom = 'logger';
-  let layers = null;
-  if (!output.trim()) {
-    const payload = await captureRuntimePayload(source, options);
-    if (payload) {
-      output = payload;
-      recoveredFrom = 'runtime-load';
+    // 2. Make the target reachable, then load the compat shim, then Kolenv.
+    //    Order matters: Kolenv's entry point is `proxyTable.dump_file(arg[1])`,
+    //    so `arg` must already point at the target before it is evaluated, and
+    //    the shim must be in place before any script touches the VM.
+    FS.writeFile('/target.lua', source);
+    engine.global.set('arg', ['/target.lua', '/out.lua']);
 
-      // The captured payload is usually not the final source: it is another
-      // loader that decodes the next layer. Those layers are Luau (digit
-      // separators, 0b literals) and need a real Luau VM, so keep unwrapping
-      // there while it remains purely data-driven.
-      //
-      // Everything here is optional. If the chain module or the Luau runtime is
-      // missing (a stripped image, an npm install without optional deps), `.dump`
-      // must still return the payload it already recovered.
-      const chainMod = loadChainModule();
-      if (chainMod) {
-        try {
-          const chain = await chainMod.unwrapLayers(payload, { maxLayers: options.maxLayers || 12 });
-          const first = chainMod.assessReadability(payload);
-          const best = chainMod.assessReadability(chain.source);
+    // Capture hook goes in between: after compat (so load/loadstring exist) and
+    // before Kolenv (which runs the target immediately).
+    await runScript(engine, CAPTURE_HOOK, options);
 
-          // Only replace the payload when unwrapping actually produced readable
-          // source. If every layer is still an encoded decoder, the honest answer
-          // is the layer we already have plus a clear explanation — not a bigger
-          // blob pretending to be a result.
-          if (chain.layers.length && best.readable && !first.readable) {
-            output = chain.source;
-            recoveredFrom = 'runtime-chain';
-            layers = { count: chain.layers.length, sizes: chain.layers.map((l) => l.bytes), stopped: chain.stopped, readable: true };
-          } else {
-            layers = {
-              count: chain.layers.length,
-              sizes: chain.layers.map((l) => l.bytes),
-              stopped: chain.stopped,
-              readable: false,
-              blocked: best.hints,
-            };
+    for (const scriptPath of [options.compatScript || COMPAT_SCRIPT, dumperPath]) {
+      let chunk;
+      try {
+        chunk = await fs.promises.readFile(scriptPath, 'utf8');
+      } catch (error) {
+        if (scriptPath === (options.compatScript || COMPAT_SCRIPT)) continue; // shim is optional
+        throw Object.assign(new Error('Environment dumper script is missing.'), { code: 'DUMPER_UNAVAILABLE', cause: error });
+      }
+      await runScript(engine, prepareDumperSource(chunk), options);
+    }
+
+    let output = '';
+    try {
+      output = FS.readFile('/out.lua', { encoding: 'utf8' }) || '';
+    } catch {
+      output = '';
+    }
+
+    // Never fall back to the logger's own diagnostics: those are dumper status
+    // lines ("input: normalize", "done: lines=0"), not generated Luau. An empty
+    // /out.lua means the script had no observable behaviour, and the caller turns
+    // that into an explicit DUMPER_EMPTY instead of shipping a misleading file.
+    const stats = parseStats(logs);
+
+    // 3. If the logger observed nothing, the script may still have built source
+    //    at runtime and handed it to load()/loadstring(). That is the case for
+    //    every Clyde Maximum sample: the outer stub only decodes a 161 KB inner
+    //    VM and runs it, so the Roblox environment is never touched.
+    let recoveredFrom = 'logger';
+    let layers = null;
+    if (!output.trim()) {
+      const payload = await captureRuntimePayload(source, options);
+      if (payload) {
+        output = payload;
+        recoveredFrom = 'runtime-load';
+
+        // The captured payload is usually not the final source: it is another
+        // loader that decodes the next layer. Those layers are Luau (digit
+        // separators, 0b literals) and need a real Luau VM, so keep unwrapping
+        // there while it remains purely data-driven.
+        //
+        // Everything here is optional. If the chain module or the Luau runtime is
+        // missing (a stripped image, an npm install without optional deps), `.dump`
+        // must still return the payload it already recovered.
+        const chainMod = loadChainModule();
+        if (chainMod) {
+          try {
+            const chain = await chainMod.unwrapLayers(payload, { maxLayers: options.maxLayers || 12 });
+            const first = chainMod.assessReadability(payload);
+            const best = chainMod.assessReadability(chain.source);
+
+            // Only replace the payload when unwrapping actually produced readable
+            // source. If every layer is still an encoded decoder, the honest answer
+            // is the layer we already have plus a clear explanation — not a bigger
+            // blob pretending to be a result.
+            if (chain.layers.length && best.readable && !first.readable) {
+              output = chain.source;
+              recoveredFrom = 'runtime-chain';
+              layers = { count: chain.layers.length, sizes: chain.layers.map((l) => l.bytes), stopped: chain.stopped, readable: true };
+            } else {
+              layers = {
+                count: chain.layers.length,
+                sizes: chain.layers.map((l) => l.bytes),
+                stopped: chain.stopped,
+                readable: false,
+                blocked: best.hints,
+              };
+            }
+          } catch (error) {
+            if (options.debug) options.debug(`luau chain failed: ${error.message}`);
           }
-        } catch (error) {
-          if (options.debug) options.debug(`luau chain failed: ${error.message}`);
+        } else if (options.debug) {
+          options.debug(`luau chain unavailable: ${chainLoadError && chainLoadError.message}`);
         }
-      } else if (options.debug) {
-        options.debug(`luau chain unavailable: ${chainLoadError && chainLoadError.message}`);
       }
     }
-  }
 
-  return { source: output.trim(), stats, log: logs, recoveredFrom, layers };
+    return { source: output.trim(), stats, log: logs, recoveredFrom, layers };
+  } finally {
+    try { engine.global.close(); } catch { /* VM may already be terminated */ }
+  }
 }
 
 async function runScript(engine, source, options) {
@@ -321,44 +348,48 @@ async function runScript(engine, source, options) {
 async function captureRuntimePayload(source, options = {}) {
   const LuaFactory = loadLuaFactory();
   const engine = await new LuaFactory().createEngine();
-  const logs = [];
   try {
-    engine.global.set('print', (...args) => logs.push(args.join('\t')));
-  } catch {
-    // ignore
-  }
-  await runScript(engine, 'arg = nil', options);
-
-  for (const candidate of [options.compatScript || COMPAT_SCRIPT]) {
+    const logs = [];
     try {
-      await runScript(engine, await fs.promises.readFile(candidate, 'utf8'), options);
+      engine.global.set('print', (...args) => logs.push(args.join('\t')));
     } catch {
-      // the shim is optional
+      // ignore
     }
-  }
-  await runScript(engine, CAPTURE_HOOK, options);
+    await runScript(engine, 'arg = nil', options);
 
-  // Load and run the target. Failures are expected (the script wants Roblox);
-  // whatever it decoded before failing is still worth reporting.
-  let eq = '=';
-  while (source.includes(`]${eq}]`)) eq += '=';
-  const runner = `
-    local ok, err = pcall(function()
-      local chunk = load([${eq}[
-${source}
-]${eq}], "@dump_target")
-      if chunk then chunk() end
-    end)
-    return tostring(ok) .. "|" .. tostring(err)
-  `;
-  try {
-    const outcome = await runScript(engine, runner, options);
-    if (options.debug) options.debug(`runtime pass: ${String(outcome).slice(0, 200)}`);
-  } catch (error) {
-    if (options.debug) options.debug(`runtime pass threw: ${error.message}`);
-  }
+    for (const candidate of [options.compatScript || COMPAT_SCRIPT]) {
+      try {
+        await runScript(engine, await fs.promises.readFile(candidate, 'utf8'), options);
+      } catch {
+        // the shim is optional
+      }
+    }
+    await runScript(engine, CAPTURE_HOOK, options);
 
-  return readCapturedChunks(engine, source, options.debug);
+    // Load and run the target. Failures are expected (the script wants Roblox);
+    // whatever it decoded before failing is still worth reporting.
+    let eq = '=';
+    while (source.includes(`]${eq}]`)) eq += '=';
+    const runner = `
+      local ok, err = pcall(function()
+        local chunk = load([${eq}[
+  ${source}
+  ]${eq}], "@dump_target")
+        if chunk then chunk() end
+      end)
+      return tostring(ok) .. "|" .. tostring(err)
+    `;
+    try {
+      const outcome = await runScript(engine, runner, options);
+      if (options.debug) options.debug(`runtime pass: ${String(outcome).slice(0, 200)}`);
+    } catch (error) {
+      if (options.debug) options.debug(`runtime pass threw: ${error.message}`);
+    }
+
+    return await readCapturedChunks(engine, source, options.debug);
+  } finally {
+    try { engine.global.close(); } catch { /* VM may already be terminated */ }
+  }
 }
 
 async function readCapturedChunks(engine, originalSource, debug) {

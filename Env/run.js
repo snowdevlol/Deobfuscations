@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Standalone Kolenv runner — same code path the bot's `.dump` command uses.
+ * Standalone Arena Env runner. The bot has additional runtime-load recovery.
  *
  *   node Env/run.js <input.lua> [output.luau]
  *
@@ -14,7 +14,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DUMPER = process.env.DUMPER_SCRIPT || path.join(__dirname, 'Kolenv.lua');
+const DUMPER = process.env.DUMPER_SCRIPT || path.join(__dirname, 'ArenaEnv.lua');
 const COMPAT = process.env.DUMPER_COMPAT || path.join(__dirname, 'compat.lua');
 
 // wasmoon lives in DiscordBot/node_modules unless this repo is installed as a
@@ -36,13 +36,29 @@ function loadLuaFactory() {
 }
 
 async function main() {
-  const [inputPath, outputPath] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const useLuau = args.includes('--luau');
+  const [inputPath, outputPath] = args.filter((arg) => arg !== '--luau');
   if (!inputPath) {
     console.error('usage: node Env/run.js <input.lua> [output.luau]');
     process.exit(64);
   }
 
   const source = fs.readFileSync(inputPath, 'utf8');
+  async function runLuau() {
+    const { dumpLuau } = require('./luau-dumper.js');
+    const result = await dumpLuau(source);
+    if (!result.source.trim()) {
+      console.error('no observable behaviour recorded by Luau');
+      process.exitCode = 66;
+      return;
+    }
+    if (outputPath) {
+      fs.writeFileSync(outputPath, result.source);
+      console.error(`wrote ${outputPath} (${Buffer.byteLength(result.source)} bytes, Luau VM)`);
+    } else process.stdout.write(result.source + '\n');
+  }
+  if (useLuau) return runLuau();
   const LuaFactory = loadLuaFactory();
   const engine = await new LuaFactory().createEngine();
   const FS = engine.cmodule.module.FS;
@@ -55,8 +71,8 @@ async function main() {
     `local c, e = load([${eq}[\n${source}\n]${eq}], "@target"); if not c then return "ERR:" .. tostring(e) end return "OK"`,
   );
   if (typeof check === 'string' && check.startsWith('ERR:')) {
-    console.error(`syntax error: ${check.slice(4)}`);
-    process.exit(65);
+    engine.global.close();
+    return runLuau();
   }
 
   FS.writeFile('/target.lua', source);

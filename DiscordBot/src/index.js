@@ -423,6 +423,7 @@ async function handleMessage(message) {
     toolResult = await runTool(toolKey, inputPath, outputPath, {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
+      runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       maxOutputBytes: config.maxOutputBytes,
       geminiApiKey: config.geminiApiKey,
       geminiModel: config.geminiModel,
