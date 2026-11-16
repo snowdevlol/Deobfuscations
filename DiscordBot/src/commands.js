@@ -1,7 +1,7 @@
 'use strict';
 
 const TOOLS = Object.freeze({
-  '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (Clyde, MoonSec V2/V3, LuaObfuscator, WeAreDevs)' },
+  '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (Promotheos, Clyde, MoonSec V2/V3, LuaObfuscator, WeAreDevs)' },
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'تنسيق فقط مع الحفاظ على الأسماء والمنطق' },
   '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'إعادة بناء محلية تجريبية ثم تنسيق والتحقق النحوي' },
@@ -12,6 +12,7 @@ const TOOLS = Object.freeze({
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'تحليل وتسميات دلالية محلية، تنسيق Luau وفحص النحو دون AI؛ تُرفض عيوب تدفق البيانات الحرجة' },
   '.lob': { key: 'luaobfuscator', label: 'Lua Obfuscator', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau منسق ومتحقق نحويًا' },
+  '.promo': { key: 'promotheos', label: 'Promotheos Deobf', outputExtension: '.lua', outputNote: 'فك Prometheus محليًا ثم تنسيق الناتج والتحقق من صياغته' },
 });
 
 const HELP = [
@@ -26,7 +27,8 @@ const HELP = [
   '`.wrd` — WeAreDevs',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
   '`.lob` — Lua Obfuscator',
-  'مثال: `.ms3` مع إرفاق الملف، أو `.ms2` ردًا على رسالة فيها مرفق، أو `.rbx https://example.org/script.lua`.',
+  '`.promo` — Promotheos Deobf لفك سكربتات Prometheus محليًا.',
+  'مثال: `.ms3` مع إرفاق الملف، أو `.ms2` ردًا على رسالة فيها مرفق، أو `.promo` مع إرفاق ملف Prometheus، أو `.rbx https://example.org/script.lua`.',
   'لا ينفذ البوت السكربتات الناتجة.',
 ].join('\n');
 
@@ -38,12 +40,13 @@ const LABELS = {
   '.wrd': /^WeAreDevs\b\s*/i,
   '.rbx': /^Rbx\.lol\b\s*/i,
   '.lob': /^Lua\s*Obfuscator\b\s*/i,
+  '.promo': /^Promotheos(?:\s+Deobf)?\b\s*/i,
 };
 
 function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
-  const match = /^(\.deobf|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.wrd|\.rbx|\.lob)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.deobf|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.wrd|\.rbx|\.lob|\.promo)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

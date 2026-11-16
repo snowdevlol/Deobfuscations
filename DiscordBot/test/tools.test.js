@@ -26,6 +26,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     repoRoot: '/repo', toolsRoot: '/tools', moonsecExecutable,
     moonsecProject: '/repo/MoonSec/MoonsecDeobfuscator.csproj', unluacJar: '/tools/unluac.jar',
     luaObfuscatorDir: '/repo/LuaObfuscator', rbxLolDir: '/repo/rbx.lol',
+    promotheosDir: '/repo/Promotheos', promotheosPackageRoot: '/repo/DiscordBot',
     wearedevsEngineDir: '/repo/Wearedevs/engine', renamerScript: '/repo/Renamer/Renamer.py',
     moonsecV2Adapter: '/repo/MoonSec/V2/discord_adapter.py',
     clydeCli: '/repo/Clyde/cli.js',
@@ -38,6 +39,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ['wearedevs', process.execPath, [path.join(__dirname, '../src/adapters/wearedevs.cjs'), input, output]],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
     ['luaobfuscator', process.execPath, ['/repo/LuaObfuscator/index.js', input, '--out', output]],
+    ['promotheos', process.execPath, ['--max-old-space-size=512', '/repo/Promotheos/main.js', input, output]],
   ];
   for (const [key, command, expectedArgs] of cases) {
     const invocation = buildInvocation(key, input, output, locations);
@@ -95,6 +97,38 @@ test('Python V2 adapter stays on the static parser, skips the editor, and enforc
     env: { PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin', PYTHONDONTWRITEBYTECODE: '1' },
   });
   assert.equal(result.status, 0, result.stderr || result.stdout);
+});
+
+test('runs Promotheos in an isolated request directory and validates its Lua output', async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'deobfs-promo-test-'));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+  const inputPath = path.join(tempRoot, 'input.lua');
+  const outputPath = path.join(tempRoot, 'output.lua');
+  const packageRoot = path.resolve(__dirname, '..');
+  fs.writeFileSync(inputPath, 'return true\n');
+  let invocation;
+
+  const result = await runTool('promotheos', inputPath, outputPath, {
+    tmpDir: tempRoot,
+    maxOutputBytes: 1024,
+    paths: {
+      toolsRoot: '/tools',
+      promotheosDir: '/tools/Promotheos',
+      promotheosPackageRoot: packageRoot,
+    },
+    runProcess: async (command, args, options) => {
+      invocation = { command, args, options };
+      fs.writeFileSync(args[3], 'local enabled = true\nreturn enabled\n');
+      return { stdout: 'Done', stderr: '' };
+    },
+  });
+
+  assert.equal(invocation.command, process.execPath);
+  assert.equal(invocation.options.cwd, tempRoot);
+  assert.equal(invocation.options.env.PROMOTHEOS_PACKAGE_ROOT, packageRoot);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'local enabled = true\nreturn enabled\n');
+  assert.equal(result.provider, 'local');
+  assert.equal(result.validator, 'stylua-parser');
 });
 
 test('WeAreDevs adapter preserves UTF-8 source text', (t) => {

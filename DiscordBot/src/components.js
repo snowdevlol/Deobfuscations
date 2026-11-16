@@ -74,6 +74,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_ms3', lang),
     t('help_cmd_lob', lang),
     t('help_cmd_wrd', lang),
+    t('help_cmd_promo', lang),
     '',
     t('help_file_input', lang),
     '',

@@ -23,6 +23,8 @@ function paths() {
     luaDecompilerExecutable: process.env.LUA_DECOMPILER_EXECUTABLE || '/usr/local/bin/lua-decompiler',
     darkluaExecutable: process.env.DARKLUA_EXECUTABLE || '/usr/local/bin/darklua',
     luaObfuscatorDir: process.env.LUAOBFUSCATOR_DIR || path.join(TOOLS_ROOT, 'LuaObfuscator'),
+    promotheosDir: process.env.PROMOTHEOS_DIR || path.join(TOOLS_ROOT, 'Promotheos'),
+    promotheosPackageRoot: process.env.PROMOTHEOS_PACKAGE_ROOT || path.resolve(__dirname, '..'),
     rbxLolDir: process.env.RBX_LOL_DIR || path.join(TOOLS_ROOT, 'rbx.lol'),
     wearedevsEngineDir: process.env.WEAREDEVS_ENGINE_DIR || path.join(TOOLS_ROOT, 'Wearedevs', 'engine'),
     renamerScript: path.join(TOOLS_ROOT, 'Renamer', 'Renamer.py'),
@@ -157,6 +159,13 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         args: [path.join(locations.luaObfuscatorDir, 'index.js'), inputPath, '--out', outputPath],
         cwd: locations.luaObfuscatorDir,
       };
+    case 'promotheos':
+      return {
+        command: process.execPath,
+        args: ['--max-old-space-size=512', path.join(locations.promotheosDir || path.join(locations.toolsRoot, 'Promotheos'), 'main.js'), inputPath, outputPath],
+        cwd: path.dirname(inputPath),
+        promotheosPackageRoot: locations.promotheosPackageRoot || path.resolve(__dirname, '..'),
+      };
     default:
       throw new Error('Unknown deobfuscation engine.');
   }
@@ -172,6 +181,7 @@ function childEnvironment(tmpDir, invocation) {
   };
   if (process.env.DOTNET_ROOT) environment.DOTNET_ROOT = process.env.DOTNET_ROOT;
   if (invocation.engineDir) environment.WEAREDEVS_ENGINE_DIR = invocation.engineDir;
+  if (invocation.promotheosPackageRoot) environment.PROMOTHEOS_PACKAGE_ROOT = invocation.promotheosPackageRoot;
   return environment;
 }
 
@@ -353,7 +363,10 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
 
-  const invocation = buildInvocation(toolKey, inputPath, outputPath, locations);
+  const baseInvocation = buildInvocation(toolKey, inputPath, outputPath, locations);
+  const invocation = toolKey === 'promotheos'
+    ? { ...baseInvocation, cwd: options.tmpDir || path.dirname(inputPath) }
+    : baseInvocation;
   let result;
   try {
     result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, options));
@@ -362,9 +375,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
     }
     if (toolKey === 'clyde' && error.code === 'ENGINE_EXIT') {
-      // Surface the engine's actual failure reason (cli.js stderr) instead of a
-      // generic message, so the user can see which stage failed and why.
-      const detail = String(error.stderr || '').trim().replace(/[\r\n]+/g, ' | ').slice(0, 400);
+      const detail = String(error.stderr || error.stdout || '').trim().replace(/[\r\n]+/g, ' | ').slice(0, 400);
       throw Object.assign(new Error(detail || 'Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
     }
     throw error;
@@ -390,6 +401,12 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'rbxlol') {
     const processed = await applyRbxlolPostprocess(outputPath, options);
     return { ...result, ...processed };
+  }
+  if (toolKey === 'promotheos') {
+    const source = await fs.promises.readFile(outputPath, 'utf8');
+    const finalized = await finalizeLuauSource(source, options, 'promotheos');
+    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+    return { ...result, ...finalized, provider: 'local', used: false };
   }
   // Keep MoonSec isolated. Other source-producing engines may use the guarded
   // Gemini/local pass; rbx.lol is deliberately local-only above.

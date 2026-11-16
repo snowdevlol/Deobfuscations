@@ -37,12 +37,13 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd',
-  '.wrd', '.rbx', '.lob', '.deobf',
+  '.wrd', '.rbx', '.lob', '.deobf', '.promo',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
 // Each entry is [toolKey, detectionRegex] applied to the input source.
 const DEOBF_DETECTION = [
+  ['promotheos', /^\s*return\s*\(\s*function\s*\(\s*\.\.\.\s*\)[\s\S]{0,4096}?local\s+(\w+)\s*=\s*\{[\s\S]{0,2048}?local\s+function\s+\w+\s*\(\s*\w+\s*\)\s*return\s+\1\[\s*\w+\s*\+\s*1\s*\][\s\S]{0,2048}?table\.concat[\s\S]{0,2048}?string\.char/i],
   ['clyde',   /(clyde|stack.vm|_G\["|getfenv\(\)_|loadstring\()/i],
   ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
   ['moonsecv2', /(moonsec\s*v?2|v2\.moonsec|moonsecv2)/i],

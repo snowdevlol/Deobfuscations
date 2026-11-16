@@ -81,6 +81,7 @@ ENV NODE_ENV=production \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
     WEAREDEVS_ENGINE_DIR=/app/tools/Wearedevs/engine \
     LUAOBFUSCATOR_DIR=/app/tools/LuaObfuscator \
+    PROMOTHEOS_DIR=/app/tools/Promotheos \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
 RUN apt-get update \
@@ -101,6 +102,7 @@ COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node LuaObfuscator/ /app/tools/LuaObfuscator/
+COPY --chown=node:node Promotheos/ /app/tools/Promotheos/
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
 COPY --chown=node:node Clyde/ /app/tools/Clyde/

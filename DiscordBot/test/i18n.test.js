@@ -49,7 +49,7 @@ test('all three languages have all required keys', () => {
     'lang_set', 'lang_set_ar', 'lang_set_rs', 'lang_invalid',
     'help_title', 'help_description', 'help_category_language', 'help_category_deobfuscation',
     'help_cmd_leg', 'help_cmd_deobf', 'help_cmd_clyd', 'help_cmd_ms2', 'help_cmd_msc',
-    'help_cmd_ms3', 'help_cmd_lob', 'help_cmd_wrd',
+    'help_cmd_ms3', 'help_cmd_lob', 'help_cmd_wrd', 'help_cmd_promo',
     'help_file_input', 'help_supported_languages', 'help_default_language',
     'status_received', 'status_processing', 'status_complete', 'status_failed',
     'status_engine', 'status_filename', 'status_duration', 'status_output',

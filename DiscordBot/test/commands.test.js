@@ -20,6 +20,7 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
     ['.wrd WeAreDevs', 'wearedevs'],
     ['.rbx Rbx.lol', 'rbxlol'],
     ['.lob Lua Obfuscator', 'luaobfuscator'],
+    ['.promo Promotheos Deobf', 'promotheos'],
   ];
   for (const [input, expected] of cases) {
     const parsed = parseCommand(input);
@@ -40,6 +41,8 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.msc/);
   assert.match(HELP, /\.ms2/);
   assert.match(HELP, /\.clyd/);
+  assert.match(HELP, /Promotheos Deobf/);
+  assert.match(HELP, /لا ينفذ البوت السكربتات الناتجة/);
 });
 
 test('ignores non-commands and rejects missing or multiple input sources', () => {
