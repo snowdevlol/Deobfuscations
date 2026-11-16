@@ -5,6 +5,7 @@
 const { E, isIdent } = require('./luaemit.js');
 const { renameAll, nameCensus, mentions } = require('./resugar.js');
 const { semanticRename } = require('./semantic-naming.js');
+const { compactTemporaries } = require('./compact-temporaries.js');
 const { optimizeScope, analyzeNumericTypes, isArithmeticHelperCall, helperToOp } = require('./dataflow.js');
 
 // True when expression e contains a free name node equal to `name`. Used to
@@ -1338,6 +1339,8 @@ function improve(statements, capturedNames = new Set()) {
   list = eliminateOrNilConstants(list);
   list = eliminateRedundantOrNil(list);
   list = removeRedundantParens(list);
+
+  list = compactTemporaries(list, capturedNames);
 
   // Semantic naming (evidence-based, scope-aware).
   list = semanticRename(list, capturedNames);

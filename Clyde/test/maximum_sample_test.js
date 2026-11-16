@@ -64,8 +64,12 @@ test('the Normal sample lifts through its own dispatcher, not the Maximum one', 
   // dispatcher, so the two lifters must agree on the observable surface.
   assert.match(result.output, /Character loaded:/);
   assert.match(result.output, /Nearby players:/);
-  assert.match(result.output, /playersService\.PlayerAdded:Connect/);
-  assert.match(result.output, /runService\.Heartbeat:Connect/);
+  // The VM snapshots event lookup before Connect; eliminating that temporary
+  // or the upvalue's `or nil` can alter side effects and false/nil behavior.
+  // Assert the actual event-to-Connect flow without requiring unsafe inlining
+  // or a particular inferred service name.
+  assert.match(result.output, /local (t\d+) = \(v\d+ or nil\)\.PlayerAdded\s+\w+\(\1:Connect\(/);
+  assert.match(result.output, /local (t\d+) = \(v\d+ or nil\)\.Heartbeat\s+\w+\(\1:Connect\(/);
 
   // The lifted program must be complete: a truncated lift silently loses the
   // tail of the script, and this sample ends with a scheduled task and return.
