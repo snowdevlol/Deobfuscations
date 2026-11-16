@@ -104,6 +104,14 @@ The symbolic lifter covers protected calls when their open result list is
 forwarded safely, fixed-result calls and varargs, and straight-line and path-sensitive upvalue
 closing. It also lowers sealed numeric (`FORPREP`/`FORLOOP`) and generic
 (`TFOR`) loops when their stack discipline and control flow can be established.
+The separate heuristic that replaced iterator setup and a nearby conditional
+with a generic `for` is conservatively bypassed: it could discard an unrelated
+branch or observable iterator/metatable behavior. In those cases the explicit
+loop is retained. This does not disable the VM-proven `TFOR` lowering above.
+Upvalue reads retain any false-to-nil behavior actually present in the verified
+VM handler; removing such `or nil` without proof would change VM behavior.
+Prototype parameter counts do not establish whether the original source used
+varargs, and inferred names or signatures are not original-source recovery.
 Overlapping control-flow regions can fall back to a program-counter dispatcher
 (up to 2,048 reachable blocks). That fallback rejects values carried on the VM
 stack between blocks rather than guessing their values. The older structured

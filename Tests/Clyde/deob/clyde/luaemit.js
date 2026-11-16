@@ -21,6 +21,8 @@ function isIdent(s) {
 }
 
 function numLit(v) {
+  // JavaScript String(-0) loses its sign, which Lua arithmetic can observe.
+  if (Object.is(v, -0)) return '(-0.0)';
   if (!Number.isFinite(v)) return v > 0 ? '(1/0)' : (v < 0 ? '(-1/0)' : '(0/0)');
   if (Number.isInteger(v)) return String(v);
   const s = String(v);
@@ -30,7 +32,8 @@ function numLit(v) {
 function strLit(s) {
   let out = '"';
   for (let i = 0; i < s.length; i++) {
-    const c = s[i], k = s.charCodeAt(i);
+    const k = s.codePointAt(i), c = String.fromCodePoint(k);
+    if (k > 0xffff) i++;
     if (c === '"') out += '\\"';
     else if (c === '\\') out += '\\\\';
     else if (c === '\n') out += '\\n';

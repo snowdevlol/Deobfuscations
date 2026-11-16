@@ -109,6 +109,8 @@ function foldBin(op, a, b) {
     }
   }
   if (a.k === 'str' && b.k === 'str') {
+    // JS orders UTF-16 code units; Luau compares string bytes.
+    if (!/^[\x00-\x7f]*$/.test(a.v) || !/^[\x00-\x7f]*$/.test(b.v)) return null;
     switch (op) {
       case '..': return E.str(a.v + b.v);
       case '==': return E.bool(a.v === b.v);
@@ -137,17 +139,21 @@ function foldNode(e) {
   if (e.k === 'un') {
     if (e.op === 'not' && isLit(e.a)) return E.bool(!truthy(e.a));
     if (e.op === '-' && e.a.k === 'num') return E.num(-e.a.v);
-    if (e.op === '#' && e.a.k === 'str') return E.num(e.a.v.length);
+    // Lua's string length counts bytes, not JavaScript UTF-16 code units.
+    if (e.op === '#' && e.a.k === 'str' && /^[\x00-\x7f]*$/.test(e.a.v)) return E.num(e.a.v.length);
     return null;
   }
   if (e.k !== 'bin') return null;
 
+  // A logical expression always adjusts a call or vararg to one result.
+  // Preserve that adjustment even in an open return/argument/table slot.
+  const one = x => ['call', 'method', 'vararg'].includes(x.k) ? E.paren(x) : x;
   if (e.op === 'and') {
-    if (isLit(e.a)) return truthy(e.a) ? e.b : e.a;
+    if (isLit(e.a)) return truthy(e.a) ? one(e.b) : e.a;
     return null;
   }
   if (e.op === 'or') {
-    if (isLit(e.a)) return truthy(e.a) ? e.a : e.b;
+    if (isLit(e.a)) return truthy(e.a) ? e.a : one(e.b);
     return null;
   }
   if (isLit(e.a) && isLit(e.b)) return foldBin(e.op, e.a, e.b);
