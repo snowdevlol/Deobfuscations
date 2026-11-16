@@ -89,7 +89,6 @@ const descriptions = {
   vmretained: 'The VM arithmetic helpers could not be safely recognized for source reconstruction and were retained.',
 };
 for (const code of review.codes) console.error('Clyde review warning: ' + descriptions[code]);
-for (const field of review.fields || []) console.error(`Clyde possible missing field: ${field.name}.${field.field}${field.line ? ' (line ' + field.line + ')' : ''}`);
 const restored = restore ? restoreClydeOutput(source.output) : null;
 let output = restored ? restored.output : source.output;
 if (source.changed) {
@@ -101,6 +100,12 @@ if (source.changed) {
 // Re-review the final text: raw line numbers and names can change in restoration.
 // Only localize warnings present in the raw review, never guess a location.
 if (restore) output = annotateReview(output, review.codes).output;
+// Field diagnostics should describe the text users receive, not VM-generated
+// names/line numbers from the raw lift. If the final parse cannot identify
+// fields, fall back to the conservative raw-lift results.
+const finalReview = restore ? reviewLift(output, { vmCallCaveat: String(res.stats?.mode || '').startsWith('stack-') }) : review;
+const displayFields = finalReview.available && finalReview.fields ? finalReview.fields : (review.fields || []);
+for (const field of displayFields) console.error(`Clyde possible missing field: ${field.name}.${field.field}${field.line ? ' (line ' + field.line + ')' : ''}`);
 fs.writeFileSync(dst, output);
 if (restored && !restored.applied) console.error('Clyde restorer skipped: ' + restored.reason + '; keeping the original lift.');
 else if (restored) {
