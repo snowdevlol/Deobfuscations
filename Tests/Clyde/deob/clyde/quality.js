@@ -1401,10 +1401,10 @@ function improve(statements, capturedNames = new Set()) {
   list = removeRedundantParens(list);
 
   // Semantic naming (evidence-based, scope-aware).
-  list = semanticRename(list);
+  list = semanticRename(list, capturedNames);
 
-  // Recover table identity for vNN aliases of semantically-named tables.
-  list = recoverTableBindings(list);
+  // Matching field names do not prove that an unassigned local aliases a
+  // nearby table. Leave it visible for review instead of guessing an identity.
 
   // Final cleanup pass after renaming and table recovery.
   list = removeUnusedHelpers(list);

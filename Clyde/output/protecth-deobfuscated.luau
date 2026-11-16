@@ -34,18 +34,18 @@ local function __clyde_vm_op74(a, b)
   if mm then return mm(a, b) end
   return a .. b
 end
-local playersService, runService, tweenService, userInputService, replicatedStorageService, httpService, lightingService, workspaceService, collectionService, starterGuiService, v10, v11, v14, v17
-playersService = game:GetService("Players")
-runService = game:GetService("RunService")
+local v0, v1, tweenService, userInputService, replicatedStorageService, v5, lightingService, v7, collectionService, starterGuiService, v10, v11, v14, v17
+v0 = game:GetService("Players")
+v1 = game:GetService("RunService")
 tweenService = game:GetService("TweenService")
 userInputService = game:GetService("UserInputService")
 replicatedStorageService = game:GetService("ReplicatedStorage")
-httpService = game:GetService("HttpService")
+v5 = game:GetService("HttpService")
 lightingService = game:GetService("Lighting")
-workspaceService = game:GetService("Workspace")
+v7 = game:GetService("Workspace")
 collectionService = game:GetService("CollectionService")
 starterGuiService = game:GetService("StarterGui")
-v10 = playersService.LocalPlayer
+v10 = v0.LocalPlayer
 v11 = v10:WaitForChild("PlayerGui")
 local settings = { Enabled = true, Debug = false, UpdateRate = 0.15, MaxDistance = 1000 }
 local t13 = { Primary = Color3.fromRGB(255, 116, 17), Secondary = Color3.fromRGB(25, 25, 30), Background = Color3.fromRGB(12, 12, 16), Text = Color3.fromRGB(245, 245, 245), Success = Color3.fromRGB(65, 200, 120), Error = Color3.fromRGB(230, 75, 75) }
@@ -75,7 +75,7 @@ local function v33(...)
   table.clear(v17.Connections)
   return
 end
-local function getCharacter(p34, ...)
+local function v35(p34, ...)
   if not p34 then
     return nil
   end
@@ -95,7 +95,7 @@ local function v39(p38, ...)
 end
 local function v45(p40, ...)
   local v41, v42, v43
-  v41 = getCharacter(p40)
+  v41 = v35(p40)
   v42 = v37(v41)
   v43 = v39(v41)
   local playerData = { Name = p40.Name, DisplayName = p40.DisplayName, UserId = p40.UserId, Character = v41, Humanoid = v42, RootPart = v43, Health = v42 and v42.Health or 0, MaxHealth = v42 and v42.MaxHealth or 0, Position = v43 and v43.Position or Vector3.zero, IsAlive = v42 ~= nil and v42.Health > 0 }
@@ -104,7 +104,7 @@ end
 local function v69(p46, p47, ...)
   local v48, v52, v53, v54, v55, v56, v59, v63, v64
   v48 = {}
-  for v55, v56 in ipairs(playersService:GetPlayers()) do
+  for v55, v56 in ipairs(v0:GetPlayers()) do
     if v56 ~= (v10 or nil) then
       v59 = v45(v56)
       if v59.IsAlive then
@@ -125,7 +125,7 @@ local function v69(p46, p47, ...)
   end)
   return v48
 end
-local function createInstance(p70, p71, p72, ...)
+local function v88(p70, p71, p72, ...)
   local v73, v77, v78, v79, v80, v81, v84, v85
   v73 = Instance.new(p70)
   for v80, v81 in pairs(p71 or {}) do
@@ -140,22 +140,22 @@ local function createInstance(p70, p71, p72, ...)
 end
 local function v93(p89, p90, ...)
   local t91 = {}
-  local t92 = createInstance
+  local t92 = v88
   t91.CornerRadius = UDim.new(0, p90 or 8)
   return t92("UICorner", t91, p89)
 end
 local function v98(p94, p95, p96, ...)
   local strokeConfig = { Color = p95 or v14.Colors.Primary, Thickness = p96 or 1, Transparency = 0.15 }
-  return createInstance("UIStroke", strokeConfig, p94)
+  return v88("UIStroke", strokeConfig, p94)
 end
 local function v104(p99, p100, p101, p102, ...)
   local labelConfig = { BackgroundTransparency = 1, Text = p100 or "", TextColor3 = v14.Colors.Text, TextSize = 14, Font = Enum.Font.GothamMedium, Size = p101, Position = p102, TextXAlignment = Enum.TextXAlignment.Left }
-  return createInstance("TextLabel", labelConfig, p99)
+  return v88("TextLabel", labelConfig, p99)
 end
-local function onConnect(p105, p106, p107, ...)
+local function v121(p105, p106, p107, ...)
   local v110
   local labelConfig = { BackgroundColor3 = v14.Colors.Secondary, Text = p106, TextColor3 = v14.Colors.Text, TextSize = 13, Font = Enum.Font.GothamBold, AutoButtonColor = true }
-  local t109 = createInstance
+  local t109 = v88
   labelConfig.Size = UDim2.new(1, 0, 0, 36)
   v110 = t109("TextButton", labelConfig, p105)
   v93(v110, 6)
@@ -197,9 +197,9 @@ local function v178(...)
     v132:Destroy()
   end
   local t133 = { Name = "TestInterface", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }
-  v134 = createInstance("ScreenGui", t133, v11 or nil)
+  v134 = v88("ScreenGui", t133, v11 or nil)
   local t135 = { Name = "Main" }
-  local t136 = createInstance
+  local t136 = v88
   t135.Size = UDim2.fromOffset(460, 340)
   t135.Position = UDim2.new(0.5, -230, 0.5, -170)
   t135.BackgroundColor3 = v14.Colors.Background
@@ -208,7 +208,7 @@ local function v178(...)
   v93(v137, 12)
   v98(v137, v14.Colors.Primary, 1.5)
   local t138 = {}
-  local t139 = createInstance
+  local t139 = v88
   t138.Size = UDim2.new(1, 0, 0, 48)
   t138.BackgroundColor3 = v14.Colors.Secondary
   t138.BorderSizePixel = 0
@@ -216,13 +216,13 @@ local function v178(...)
   v93(v140, 12)
   v104(v140, "SYSTEM MONITOR", UDim2.new(0.7, 0, 1, 0), UDim2.fromOffset(18, 0))
   local t141 = {}
-  local t142 = createInstance
+  local t142 = v88
   t141.Size = UDim2.new(1, -36, 1, -110)
   t141.Position = UDim2.fromOffset(18, 65)
   t141.BackgroundTransparency = 1
   v143 = t142("Frame", t141, v137)
   local t144 = {}
-  local t145 = createInstance
+  local t145 = v88
   t144.Padding = UDim.new(0, 8)
   t144.SortOrder = Enum.SortOrder.LayoutOrder
   v146 = t145("UIListLayout", t144, v143)
@@ -230,7 +230,7 @@ local function v178(...)
   v148 = v104(v143, "Players: 0", UDim2.new(1, 0, 0, 25), UDim2.new())
   v149 = v104(v143, "Updates: 0", UDim2.new(1, 0, 0, 25), UDim2.new())
   v150 = v104(v143, "Uptime: 00:00", UDim2.new(1, 0, 0, 25), UDim2.new())
-  v157 = onConnect(v143, "Refresh Statistics", function(...)
+  v157 = v121(v143, "Refresh Statistics", function(...)
     local v152, v156
     local t151 = v17.Statistics
     local t154 = t151.Updates
@@ -238,7 +238,7 @@ local function v178(...)
     t151.Updates = t155
     return
   end)
-  v158 = onConnect(v143, "Close Interface", function(...)
+  v158 = v121(v143, "Close Interface", function(...)
     v33()
     ;(v134 or nil):Destroy()
     return
@@ -248,7 +248,7 @@ local function v178(...)
     if not (v134 or nil).Parent then
       return
     end
-    v159 = #playersService:GetPlayers()
+    v159 = #v0:GetPlayers()
     local t160 = v14.Enabled and "Running" or "Disabled"
     local t161 = __clyde_vm_op74("Status: ", t160)
     ;(v147 or nil).Text = t161
@@ -271,7 +271,7 @@ local function v178(...)
   return interface
 end
 local function v194(...)
-  v20(playersService.PlayerAdded:Connect(function(p179, ...)
+  v20(v0.PlayerAdded:Connect(function(p179, ...)
     local v181, v185
     local t180 = v17.Statistics
     local t183 = t180.Events
@@ -280,7 +280,7 @@ local function v194(...)
     v18("Player joined:", p179.Name)
     return
   end))
-  v20(playersService.PlayerRemoving:Connect(function(p186, ...)
+  v20(v0.PlayerRemoving:Connect(function(p186, ...)
     local v188, v192
     local t187 = v17.Statistics
     local t190 = t187.Events
@@ -311,7 +311,7 @@ local function v242(...)
   local v205, v209, v210, v211, v212, v213, v217, v218, v221, v223, v224, v227, v229, v230, v233, v235, v236, v239
   local workspaceStats = { Parts = 0, Models = 0, Folders = 0, Other = 0 }
   v205 = workspaceStats
-  for v212, v213 in ipairs(workspaceService:GetDescendants()) do
+  for v212, v213 in ipairs(v7:GetDescendants()) do
     if v213:IsA("BasePart") then
       local t216 = v205
       v217 = t216
@@ -360,7 +360,7 @@ end
 local function v256(...)
   local v246, v251, v254, v255
   v246 = v242()
-  local sessionReport = { Session = httpService:GenerateGUID(false), Player = (v10 or nil).Name, UserId = (v10 or nil).UserId, Timestamp = os.time() }
+  local sessionReport = { Session = v5:GenerateGUID(false), Player = (v10 or nil).Name, UserId = (v10 or nil).UserId, Timestamp = os.time() }
   local t248 = os.clock()
   local t249 = v17.Statistics.StartTime
   local t250 = __clyde_vm_op69(t248, t249)
@@ -370,7 +370,7 @@ local function v256(...)
   sessionReport.Workspace = v246
   v251 = sessionReport
   local t252, t253 = pcall(function(...)
-    return httpService:JSONEncode(v251)
+    return v5:JSONEncode(v251)
   end)
   v254 = t253
   v255 = t252
@@ -389,13 +389,13 @@ local function v272(...)
   v194()
   v203()
   v258 = v178()
-  v20(runService.Heartbeat:Connect(function(p259, ...)
+  v20(v1.Heartbeat:Connect(function(p259, ...)
     local v260
     v17.Cache.LastDelta = p259
     return
   end))
   v261 = 0
-  v20(runService.Heartbeat:Connect(function(p262, ...)
+  v20(v1.Heartbeat:Connect(function(p262, ...)
     local v267, v268, v271
     local t263 = v261 or nil
     local t264 = p262

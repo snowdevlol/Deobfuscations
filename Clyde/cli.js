@@ -64,7 +64,7 @@ if (!dst) {
 // VM's temporary values. The standalone restorer remains a separate stage and
 // cannot reconstruct values or transitions that were already lost here.
 const review = reviewLift(res.output);
-if (res.recovered?.leakedStack > 0 && !review.codes.includes('stack')) review.codes.push('stack');
+if ((res.recovered?.leakedStack > 0 || res.recovered?.missingStack > 0) && !review.codes.includes('stack')) review.codes.push('stack');
 const reviewCodes = review.codes.length ? review.codes : ['ok'];
 console.log('CLYDE_REVIEW_V1:' + reviewCodes.join(','));
 const descriptions = {

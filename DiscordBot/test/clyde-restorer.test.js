@@ -27,7 +27,7 @@ test('Clyde bot invokes the attached restorer after deobfuscation', async (t) =>
   assert.equal(original.success, true, original.error);
   const review = require('../../Clyde/clyde/review').reviewLift(original.output);
   const expectedCodes = [...review.codes];
-  if (original.recovered?.leakedStack && !expectedCodes.includes('stack')) expectedCodes.push('stack');
+  if ((original.recovered?.leakedStack || original.recovered?.missingStack) && !expectedCodes.includes('stack')) expectedCodes.push('stack');
   assert.deepEqual(result.clydeReview, expectedCodes);
   assert.match(result.stdout, /CLYDE_REVIEW_V1:[^\n]+[\s\S]*Clyde restorer:/);
   const tokens = s => lex(s).filter(x => x.type !== 'eof').map(x => [x.type, x.value]);

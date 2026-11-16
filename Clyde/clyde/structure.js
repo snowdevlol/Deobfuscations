@@ -160,6 +160,7 @@ function structureCore(rawBlocks, ctx) {
               || error.pure || !b.preds.length || !ctx.fresh) throw error;
           const missing = m ? Math.max(0, Number(m[1]) - Number(m[2])) : Math.max(1, Number(error.need) || 1);
           if (!missing) throw error;
+          ctx.missingStack = (ctx.missingStack || 0) + missing;
           for (let i = 0; i < missing; i++) {
             const name = ctx.fresh('__stack');
             // Keep recovered stack placeholders local and initialized. This
@@ -176,6 +177,8 @@ function structureCore(rawBlocks, ctx) {
         }
       }
       if (!r) throw new Error('structure: unable to recover block stack shape');
+      // The returned stack may refer to temporaries declared by this block.
+      for (const s of r.stmts) stmts.push(s);
       if (r.stack.length) {
         // A block that leaves values on the stack is malformed for this
         // lifter: every value it pushed should have been consumed by the
@@ -195,7 +198,6 @@ function structureCore(rawBlocks, ctx) {
         ctx.leakedStack = (ctx.leakedStack || 0) + r.stack.length;
         b.leaked = r.stack.length;
       }
-      for (const s of r.stmts) stmts.push(s);
 
       if (b.kind === 'ret') { exit = null; break; }
       if (b.kind === 'cond') {

@@ -492,8 +492,11 @@ function collectNestedBoundNames(list) {
 }
 
 // Public API: rename all locals in a program body using semantic evidence.
-function semanticRename(statements) {
-  return renameScope(statements);
+function semanticRename(statements, capturedNames = new Set()) {
+  // Captured generated locals can be referenced in callbacks nested inside
+  // arbitrary expressions. Never rename them without complete scope-aware
+  // traversal; the independent lexical restorer can safely rename them later.
+  return renameScope(statements, [], [...capturedNames]);
 }
 
 // Table field signatures that strongly suggest a semantic role.

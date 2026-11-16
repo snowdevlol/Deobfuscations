@@ -33,6 +33,25 @@ function operandIsPure(sub, probeCtx) {
   }
 }
 
+// Recognize an independently evaluable arithmetic RHS. Unlike expression
+// folding, this will be emitted inside a conditional, never hoisted. Restrict
+// opcodes to reads and arithmetic: no stores, closures, dynamic calls, marks,
+// or loop operations may cross the short-circuit boundary.
+function operandCanBeConditional(sub, probeCtx) {
+  if (!probeCtx || !sub.some(ins => ins.op >= 68 && ins.op <= 75)) return false;
+  const allowed = new Set([0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 37, 68, 69, 70, 71, 72, 73, 74, 75]);
+  if (sub.some(ins => !allowed.has(ins.op))) return false;
+  let n = 0;
+  const ctx = { K: probeCtx.K, arithmeticMode: probeCtx.arithmeticMode, arithmeticUsed: new Set(),
+    fresh: () => 'p' + n++, slotName: i => 's' + i, upName: i => 'u' + i,
+    globalRead: name => ({ k: 'name', n: name }), closure: () => ({ k: 'nil' }) };
+  try {
+    const result = execBlock(sub, ctx, false);
+    return result.cond === null && result.stack.length === 1 && !result.stack[0].multi && !result.stack[0].self &&
+      result.stmts.every(s => s.k === 'local');
+  } catch (_) { return false; }
+}
+
 function recomputePreds(blocks) {
   for (const b of blocks) if (b) b.preds = [];
   for (const b of blocks) {
@@ -63,7 +82,7 @@ function logicSig(instrs, i) {
 
 function hasJump(instrs) {
   for (const ins of instrs) {
-    if (ins.op === -1) { if (hasJump(ins.sub)) return true; continue; }
+    if (ins.op === -1 || ins.op === -2) { if (hasJump(ins.sub)) return true; continue; }
     if (JUMP_ARG[ins.op] !== undefined) return true;
   }
   return false;
@@ -84,10 +103,13 @@ function collapseRun(instrs, endPos, probeCtx) {
         const subEnd = endIdx < instrs.length ? instrs[endIdx].pos : endPos;
         const sub = collapseRun(instrs.slice(sig.jIdx + 2, endIdx), subEnd, probeCtx);
 
-        if (!hasJump(sub) && operandIsPure(sub, probeCtx)) {
-          out.push({ op: -1, logic: sig.neg ? 'or' : 'and', sub, pos: instrs[i].pos, args: [], size: 0 });
-          i = endIdx;
-          continue;
+        if (!hasJump(sub)) {
+          const op = operandIsPure(sub, probeCtx) ? -1 : operandCanBeConditional(sub, probeCtx) ? -2 : null;
+          if (op !== null) {
+            out.push({ op, logic: sig.neg ? 'or' : 'and', sub, pos: instrs[i].pos, args: [], size: 0 });
+            i = endIdx;
+            continue;
+          }
         }
       }
     }
@@ -113,6 +135,9 @@ function collapsePass(blocks, probeCtx) {
     let cur = F, ok = true;
     while (cur !== T) {
       if (cur === undefined || !blocks[cur] || inChain.has(cur)) { ok = false; break; }
+      // The entry block has an implicit external predecessor; it cannot
+      // be deleted merely because the graph's explicit predecessors are sealed.
+      if (cur === 0) { ok = false; break; }
       chain.push(cur); inChain.add(cur);
       if (blocks[cur].succs.length !== 1) { ok = false; break; }
       cur = blocks[cur].succs[0];
@@ -133,7 +158,7 @@ function collapsePass(blocks, probeCtx) {
     }
     const endPos = blocks[T].instrs.length ? blocks[T].instrs[0].pos : -1;
     const col = collapseRun(merged, endPos, probeCtx);
-    if (!col.length || col[col.length - 1].op !== -1) continue;
+    if (!col.length || ![-1, -2].includes(col[col.length - 1].op)) continue;
 
     b.instrs = col;
     b.succs = [T];
@@ -150,7 +175,7 @@ function coalescePass(blocks) {
   for (const b of blocks) {
     if (!b || (b.kind !== 'fall' && b.kind !== 'jmp') || b.succs.length !== 1) continue;
     const y = blocks[b.succs[0]];
-    if (!y || y.id === b.id || y.preds.length !== 1 || y.preds[0] !== b.id) continue;
+    if (!y || y.id === 0 || y.id === b.id || y.preds.length !== 1 || y.preds[0] !== b.id) continue;
     let mine = b.instrs;
     if (mine.length && mine[mine.length - 1].op === OP.JMP) mine = mine.slice(0, -1);
     b.instrs = mine.concat(y.instrs);

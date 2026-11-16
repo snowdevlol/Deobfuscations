@@ -27,8 +27,8 @@ assert.match(out, /observe\(t0\)\nt0\.b = 2/);
 // Preserve recursion when converting adjacent declaration/assignment.
 ast = [local(['v0']), assign(name('v0'), E.func([], false, [{k:'return',values:[name('v0')]}]))];
 assert.match(render(optimizeBlocks(ast)), /local function v0\(\)[\s\S]*return v0/);
-// Normal Stack-VM regression: a lost STORE_L used to leave the loop counter
-// unchanged after materializing `counter + 1` through temporary locals.
+// Unused arithmetic may intentionally have side effects; it does not
+// justify inventing a missing STORE_L or changing the loop counter.
 const counter = name('v3');
 ast = [{ k: 'local', names: ['v3'], values: [E.num(1)] }, {
   k: 'while', cond: E.bin('<=', counter, name('limit')), body: [
@@ -38,10 +38,9 @@ ast = [{ k: 'local', names: ['v3'], values: [E.num(1)] }, {
   ],
 }];
 out = render(improve(ast));
-assert.match(out, /v3 = __clyde_vm_op68\(t0, t1\)/);
-assert.doesNotMatch(out, /local t2/);
-// Arithmetic stores can also be lost in the middle of a loop body, not only
-// as its final statement.
+assert.doesNotMatch(out, /v3 = __clyde_vm_op68/);
+assert.match(out, /__clyde_vm_op68\(/, 'discarded helper can still have effects');
+// The same rule applies to a discarded computation in the middle of a loop.
 ast = [{ k: 'local', names: ['total'], values: [E.num(0)] }, {
   k: 'fornum', var: 'i', start: E.num(1), limit: E.num(3), step: null, body: [
     { k: 'local', names: ['a'], values: [name('total')] },
@@ -51,6 +50,17 @@ ast = [{ k: 'local', names: ['total'], values: [E.num(0)] }, {
   ],
 }];
 out = render(improve(ast));
-assert.match(out, /total = __clyde_vm_op68\(a, b\)/);
-assert.doesNotMatch(out, /local c/);
+assert.doesNotMatch(out, /total = __clyde_vm_op68/);
+assert.match(out, /__clyde_vm_op68\(/, 'do not invent an assignment');
+// An unassigned local is not an alias just because a nearby table happens to
+// have the same field. Preserve the original nil/error for the review stage.
+ast = [
+  { k:'local', names:['settings'], values:[E.table([{key:E.str('Enabled'), value:E.bool(true)}])] },
+  { k:'local', names:['v1'], values:[] },
+  { k:'return', values:[E.index(name('v1'), E.str('Enabled'))] },
+];
+out = render(improve(ast));
+assert.match(out, /return v1\.Enabled/);
+assert.doesNotMatch(out, /return settings\.Enabled/);
+
 console.log('Conservative structured-AST quality passes: OK');
