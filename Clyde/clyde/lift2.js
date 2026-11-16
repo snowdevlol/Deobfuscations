@@ -30,6 +30,10 @@ function remapOps(code, shufMap, argcMap) {
     const sOp = code[p++];
     const base = shufMap === null ? sOp : shufMap[sOp];
     if (base === undefined) throw Object.assign(new Error('lift2: proto op ' + sOp + ' not in map at word ' + word), { stage: 'opcode-mapping', pc: word, opcode: sOp });
+    // Decoy handles (mapped to the -1 sentinel) read VM state and discard it, so
+    // they contribute no instruction. decodeCode() already skips them; skipping
+    // here keeps both paths agreeing instead of failing the whole prototype.
+    if (base === -1) continue;
     if (base === 67) ctxPositions.push(w);
     const argc = (argcMap && argcMap[base] !== undefined) ? argcMap[base] : (ARGCNT[base] || 0);
     if (p + argc > code.length) throw new Error('lift2: truncated opcode ' + sOp + ' at instruction ' + w);

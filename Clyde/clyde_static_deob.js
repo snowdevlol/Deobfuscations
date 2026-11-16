@@ -22,7 +22,7 @@ const STACK_OP = {
  57:'SO_ADD_LLL',58:'SO_SUB_LLL',59:'SO_MUL_LLL',60:'SO_LOADK_L',61:'SO_MOVE_LL',
  62:'SO_ADD_LLK',63:'SO_CONCAT_LLL',64:'SO_TOP',65:'SO_STACKREAD',66:'SO_BXOR',67:'CTX_LOAD'
 };
-const DBG_SKELETON_MAP = {"":0,"$PUSH(nil)":1,"$PUSH(true)":2,"$PUSH(false)":3,"$PUSH($RESK($CODE[$IP]+1)) $IP=$IP+1":4,"$PUSH($GETL($CODE[$IP])) $IP=$IP+1":5,"$SETL($CODE[$IP],$POP()) $IP=$IP+1":6,"$PUSH($ENV[$RESK($CODE[$IP]+1)]) $IP=$IP+1":7,"$ENV[$RESK($CODE[$IP]+1)]=$POP() $IP=$IP+1":8,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V+$V end,\"$V\"))":9,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V-$V end,\"$V\"))":10,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V*$V end,\"$V\"))":11,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V/$V end,\"$V\"))":12,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V%$V end,\"$V\"))":13,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V^$V end,\"$V\"))":14,"local $V,$V=$POP(),$POP() local $V,$V=pcall(function() return $V..$V end) if $V then $PUSH($V) else $PUSH(tostring($V)..tostring($V)) end":15,"local $V,$V=$POP(),$POP() $PUSH($V==$V)":16,"local $V,$V=$POP(),$POP() $PUSH($V~=$V)":17,"local $V,$V=$POP(),$POP() $PUSH($V<$V)":18,"local $V,$V=$POP(),$POP() $PUSH($V<=$V)":19,"local $V,$V=$POP(),$POP() $PUSH($V>$V)":20,"local $V,$V=$POP(),$POP() $PUSH($V>=$V)":21,"local $V,$V=$POP(),$POP() $PUSH($V and $V)":22,"local $V,$V=$POP(),$POP() $PUSH($V or $V)":23,"$PUSH(not $POP())":24,"$PUSH(-$POP())":25,"$PUSH(#$POP())":26,"$PUSH({})":27,"local $V,$V=$POP(),$POP() $PUSH($V[$V])":28,"local $V,$V,$V=$POP(),$POP(),$POP() $V[$V]=$V":29,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V={$V()} else $V={$V(table.unpack($V,1,$V))} end $PUSH($V[1])":30,"local $V=$CODE[$IP] $IP=$IP+1 $V=true if $V==0 then $V=0 elseif $V>0 then if $V>$TOP then $V=$TOP end $V=$V $V=true $V=$TOP $V=$TOP-$V else $V=$TOP $V=true $V=$TOP $V=0 end":31,"$IP=$CODE[$IP]+1":32,"local $V=$CODE[$IP] $IP=$IP+1 if not $POP() then $IP=$V+1 end":33,"local $V=$CODE[$IP] $IP=$IP+1 for $V=1,$V do $POP() end":34,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] if $V then local $V,$V,$V=$V,$V.$V or $V,$V.$V or {} local $V={} if $V.$V then for $V,$V in ipairs($V.$V) do local $V,$V=$V[1],$V[2] if $V==1 then $V[$V]=$V($V) else $V[$V]=$V[$V+1] end end end local $V=$V.$V or 0 $PUSH(function(...) local $V={...} local $V=select(\"$V\",...) local $V={} $V.$V=$V for $V=1,($V<$V and $V or $V) do $V[$V-1]=$V[$V] end local $V={} if $V>$V then for $V=$V+1,$V do $V[$V-$V]=$V[$V] end end $V.$V=$V-$V return $V($V,$V,$ENV,$V.$V or {},$V,$V,$V) end) else $PUSH(nil) end":35,"$PUSH($V())":36,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V+1] $PUSH($V and $V[1] or nil)":37,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V+1] if $V then $V[1]=$POP() else $POP() end":38,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V=table.$V($V()) else $V=table.$V($V(table.unpack($V,1,$V))) end local $V=$V<0 and $V.$V or $V for $V=1,$V do $PUSH($V[$V]) end":39,"local $V=$CODE[$IP] $IP=$IP+1 if $V<0 then for $V=1,$V do $PUSH($V[$V]) end else for $V=1,$V do $PUSH($V[$V]) end end":40,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=$V,1,-1 do $V[$V]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V end end $V=true $V=table.$V($V(table.unpack($V,1,$V)))":41,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$POP() local $V=$POP() local $V=$POP() $PUSH($V) $PUSH($V) $PUSH($V) if $V>=0 then if $V>$V then $IP=$V+1 end else if $V<$V then $IP=$V+1 end end":42,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$TOP] local $V=$ST[$TOP-2]+$V $ST[$TOP-2]=$V local $V=$ST[$TOP-1] if $V>=0 then if $V<=$V then $IP=$V+1 end else if $V>=$V then $IP=$V+1 end end":43,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=tostring($POP()) end $PUSH(table.$V($V))":44,"local $V=$CODE[$IP] $IP=$IP+1 for $V=1,$V do $PUSH(nil) end":45,"$V=$V+1 $V[$V]=$TOP":46,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] $V=$V-1 local $V=$ST[$V+1] local $V=$TOP-$V-1 local $V={} for $V=1,$V do $V[$V]=$ST[$V+1+$V] end $TOP=$V if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V=table.$V($V()) else $V=table.$V($V(table.unpack($V,1,$V))) end local $V=$V<0 and $V.$V or $V for $V=1,$V do $PUSH($V[$V]) end":47,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return math.$V($V/$V) end,\"$V\"))":48,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$BX[$V] if $V then $LC[$V]=$V[1] $BX[$V]=nil end":49,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] $V=$V-1 local $V=$ST[$V] local $V=$V for $V=$V+1,$TOP do $V[$V]=$ST[$V] $V=$V+1 end $TOP=$V $ST[$TOP]=$V":50,"local $V=$ST[$TOP] $ST[$TOP]=$ST[$TOP-1] $ST[$TOP-1]=$V":51,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$RESK($V+1) local $V=$POP() local $V=$V[$V] $PUSH($V) $PUSH($V) local $V,$V=$POP(),$POP() $PUSH($V) $PUSH($V)":52,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$TOP-2] local $V=$ST[$TOP-1] local $V=$ST[$TOP] local $V={$V($V,$V)} for $V=1,$V do $PUSH($V[$V]) end if $V[1]~=nil then $ST[$TOP-$V]= $V[1] else $IP=$V+1 end":53,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() local $V if $V==0 then $V=table.$V(pcall($V)) else $V=table.$V(pcall($V,table.unpack($V,1,$V))) end local $V=$V[1] $PUSH($V) if $V then for $V=2,$V.$V do $PUSH($V[$V]) end else $PUSH($V[2]) end":54,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() local $V=$POP() local $V if $V==0 then $V=table.$V(xpcall($V,$V)) else $V=table.$V(xpcall($V,$V,table.unpack($V,1,$V))) end local $V=$V[1] $PUSH($V) for $V=2,$V.$V do $PUSH($V[$V]) end":55,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$GETL($V) if type($V)==\"$V\" then local $V,$V=pcall(getmetatable,$V) if $V and type($V)==\"$V\" and $V.$V then local $V=$V.$V($V) $SETL($V,$V) elseif $V and type($V)==\"$V\" and $V.$V then else $SETL($V,next) $SETL($V,$V) $SETL($V,nil) end end":56,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)+$GETL($V))":57,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)-$GETL($V))":58,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)*$GETL($V))":59,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$RESK($V+1))":60,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V))":61,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)+$RESK($V+1))":62,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)..$GETL($V))":63,"local $V=$TOP":64,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$V] or 0":65,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=bit32.$V($V,$V)":66,"local $V=$CODE[$IP] $IP=$IP+1 if $V==0 then $PUSH($GETL($V)) else $PUSH($RESK($V+1)) end":67};
+const DBG_SKELETON_MAP = {"":0,"$PUSH(nil)":1,"$PUSH(true)":2,"$PUSH(false)":3,"$PUSH($RESK($CODE[$IP]+1)) $IP=$IP+1":4,"$PUSH($GETL($CODE[$IP])) $IP=$IP+1":5,"$SETL($CODE[$IP],$POP()) $IP=$IP+1":6,"$PUSH($ENV[$RESK($CODE[$IP]+1)]) $IP=$IP+1":7,"$ENV[$RESK($CODE[$IP]+1)]=$POP() $IP=$IP+1":8,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V+$V end,\"$V\"))":9,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V-$V end,\"$V\"))":10,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V*$V end,\"$V\"))":11,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V/$V end,\"$V\"))":12,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V%$V end,\"$V\"))":13,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return $V^$V end,\"$V\"))":14,"local $V,$V=$POP(),$POP() local $V,$V=pcall(function() return $V..$V end) if $V then $PUSH($V) else $PUSH(tostring($V)..tostring($V)) end":15,"local $V,$V=$POP(),$POP() $PUSH($V==$V)":16,"local $V,$V=$POP(),$POP() $PUSH($V~=$V)":17,"local $V,$V=$POP(),$POP() $PUSH($V<$V)":18,"local $V,$V=$POP(),$POP() $PUSH($V<=$V)":19,"local $V,$V=$POP(),$POP() $PUSH($V>$V)":20,"local $V,$V=$POP(),$POP() $PUSH($V>=$V)":21,"local $V,$V=$POP(),$POP() $PUSH($V and $V)":22,"local $V,$V=$POP(),$POP() $PUSH($V or $V)":23,"$PUSH(not $POP())":24,"$PUSH(-$POP())":25,"$PUSH(#$POP())":26,"$PUSH({})":27,"local $V,$V=$POP(),$POP() $PUSH($V[$V])":28,"local $V,$V,$V=$POP(),$POP(),$POP() $V[$V]=$V":29,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V={$V()} else $V={$V(table.unpack($V,1,$V))} end $PUSH($V[1])":30,"local $V=$CODE[$IP] $IP=$IP+1 $V=true if $V==0 then $V=0 elseif $V>0 then if $V>$TOP then $V=$TOP end $V=$V $V=true $V=$TOP $V=$TOP-$V else $V=$TOP $V=true $V=$TOP $V=0 end":31,"$IP=$CODE[$IP]+1":32,"local $V=$CODE[$IP] $IP=$IP+1 if not $POP() then $IP=$V+1 end":33,"local $V=$CODE[$IP] $IP=$IP+1 for $V=1,$V do $POP() end":34,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] if $V then local $V,$V,$V=$V,$V.$V or $V,$V.$V or {} local $V={} if $V.$V then for $V,$V in ipairs($V.$V) do local $V,$V=$V[1],$V[2] if $V==1 then $V[$V]=$V($V) else $V[$V]=$V[$V+1] end end end local $V=$V.$V or 0 $PUSH(function(...) local $V={...} local $V=select(\"$V\",...) local $V={} $V.$V=$V for $V=1,($V<$V and $V or $V) do $V[$V-1]=$V[$V] end local $V={} if $V>$V then for $V=$V+1,$V do $V[$V-$V]=$V[$V] end end $V.$V=$V-$V return $V($V,$V,$ENV,$V.$V or {},$V,$V,$V) end) else $PUSH(nil) end":35,"$PUSH($V())":36,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V+1] $PUSH($V and $V[1] or nil)":37,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V+1] if $V then $V[1]=$POP() else $POP() end":38,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V=table.$V($V()) else $V=table.$V($V(table.unpack($V,1,$V))) end local $V=$V<0 and $V.$V or $V for $V=1,$V do $PUSH($V[$V]) end":39,"local $V=$CODE[$IP] $IP=$IP+1 if $V<0 then for $V=1,$V do $PUSH($V[$V]) end else for $V=1,$V do $PUSH($V[$V]) end end":40,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=$V,1,-1 do $V[$V]=$POP() end local $V=$POP() if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V end end $V=true $V=table.$V($V(table.unpack($V,1,$V)))":41,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$POP() local $V=$POP() local $V=$POP() $PUSH($V) $PUSH($V) $PUSH($V) if $V>=0 then if $V>$V then $IP=$V+1 end else if $V<$V then $IP=$V+1 end end":42,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$TOP] local $V=$ST[$TOP-2]+$V $ST[$TOP-2]=$V local $V=$ST[$TOP-1] if $V>=0 then if $V<=$V then $IP=$V+1 end else if $V>=$V then $IP=$V+1 end end":43,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=tostring($POP()) end $PUSH(table.$V($V))":44,"local $V=$CODE[$IP] $IP=$IP+1 for $V=1,$V do $PUSH(nil) end":45,"$V=$V+1 $V[$V]=$TOP":46,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] $V=$V-1 local $V=$ST[$V+1] local $V=$TOP-$V-1 local $V={} for $V=1,$V do $V[$V]=$ST[$V+1+$V] end $TOP=$V if type($V)~=\"$V\" then local $V=$V($V,\"$V\") if $V then table.$V($V,1,$V) $V=$V+1 $V=$V else error(\"$V\"..type($V)..\"$V\") end end local $V if $V==0 then $V=table.$V($V()) else $V=table.$V($V(table.unpack($V,1,$V))) end local $V=$V<0 and $V.$V or $V for $V=1,$V do $PUSH($V[$V]) end":47,"local $V,$V=$POP(),$POP() $PUSH($V($V,$V,function($V,$V) return math.$V($V/$V) end,\"$V\"))":48,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$BX[$V] if $V then $LC[$V]=$V[1] $BX[$V]=nil end":49,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$V[$V] $V=$V-1 local $V=$ST[$V] local $V=$V for $V=$V+1,$TOP do $V[$V]=$ST[$V] $V=$V+1 end $TOP=$V $ST[$TOP]=$V":50,"local $V=$ST[$TOP] $ST[$TOP]=$ST[$TOP-1] $ST[$TOP-1]=$V":51,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$RESK($V+1) local $V=$POP() local $V=$V[$V] $PUSH($V) $PUSH($V) local $V,$V=$POP(),$POP() $PUSH($V) $PUSH($V)":52,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$TOP-2] local $V=$ST[$TOP-1] local $V=$ST[$TOP] local $V={$V($V,$V)} for $V=1,$V do $PUSH($V[$V]) end if $V[1]~=nil then $ST[$TOP-$V]= $V[1] else $IP=$V+1 end":53,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() local $V if $V==0 then $V=table.$V(pcall($V)) else $V=table.$V(pcall($V,table.unpack($V,1,$V))) end local $V=$V[1] $PUSH($V) if $V then for $V=2,$V.$V do $PUSH($V[$V]) end else $PUSH($V[2]) end":54,"local $V=$CODE[$IP] $IP=$IP+1 local $V={} for $V=1,$V do $V[$V-$V+1]=$POP() end local $V=$POP() local $V=$POP() local $V if $V==0 then $V=table.$V(xpcall($V,$V)) else $V=table.$V(xpcall($V,$V,table.unpack($V,1,$V))) end local $V=$V[1] $PUSH($V) for $V=2,$V.$V do $PUSH($V[$V]) end":55,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$GETL($V) if type($V)==\"$V\" then local $V,$V=pcall(getmetatable,$V) if $V and type($V)==\"$V\" and $V.$V then local $V=$V.$V($V) $SETL($V,$V) elseif $V and type($V)==\"$V\" and $V.$V then else $SETL($V,next) $SETL($V,$V) $SETL($V,nil) end end":56,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)+$GETL($V))":57,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)-$GETL($V))":58,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)*$GETL($V))":59,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$RESK($V+1))":60,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V))":61,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)+$RESK($V+1))":62,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 $SETL($V,$GETL($V)..$GETL($V))":63,"local $V=$TOP":64,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$ST[$V] or 0":65,"local $V=$CODE[$IP] $IP=$IP+1 local $V=$CODE[$IP] $IP=$IP+1 local $V=bit32.$V($V,$V)":66,"local $V=$CODE[$IP] $IP=$IP+1 if $V==0 then $PUSH($GETL($V)) else $PUSH($RESK($V+1)) end":67,"local $V=$CODE[$IP] $IP=$IP+1 if $CTX==0 then $PUSH($GETL($V)) else $PUSH($RESK($V+1)) end":67};
 
 const STACK_ARGCNT = {4:1,5:1,6:1,7:1,8:1,30:1,31:1,32:1,33:1,34:1,35:1,37:1,38:1,39:2,40:1,41:1,42:1,43:1,44:1,45:1,47:1,49:1,50:1,52:1,53:2,54:1,55:1,56:3,57:3,58:3,59:3,60:2,61:2,62:3,63:3,65:1,66:2,67:1,76:1};
 
@@ -370,8 +370,49 @@ function inferHandlerOp(body) {
   if (m) return { add: 9, sub: 10, mul: 11, div: 12, mod: 13, pow: 14, concat: 15, idiv: 48 }[m[1]];
   return undefined;
 }
-const VM_ALIAS_TAGS = { push: '$PUSH', pop: '$POP', getL: '$GETL', setL: '$SETL', resK: '$RESK', code: '$CODE', ip: '$IP', htab: '$H', env: '$ENV', stack: '$ST', top: '$TOP', locals: '$LC', boxes: '$BX' };
-function aliasTagMap(A) { const o = {}; for (const k of Object.keys(VM_ALIAS_TAGS)) if (A[k]) o[A[k]] = VM_ALIAS_TAGS[k]; return o; }
+const VM_ALIAS_TAGS = { push: '$PUSH', pop: '$POP', getL: '$GETL', setL: '$SETL', resK: '$RESK', code: '$CODE', ip: '$IP', htab: '$H', env: '$ENV', stack: '$ST', top: '$TOP', locals: '$LC', boxes: '$BX', ctx: '$CTX' };
+function aliasTagMap(A, content) {
+  const o = {};
+  for (const k of Object.keys(VM_ALIAS_TAGS)) if (A[k]) o[A[k]] = VM_ALIAS_TAGS[k];
+  // Builds alias the VM helpers repeatedly (`local _p2=_push local _p3=_p2`)
+  // and handler bodies are written against whichever spelling is in scope, so
+  // tag every alias, not just the one vmAliases() returned.
+  //
+  // This must stay narrow: only *function* bindings, and only within the same
+  // namespace ($PUSH with $PUSH). A data alias such as `local v=__top` shares a
+  // spelling with a tagged top slot (`v` is also a loop variable elsewhere) and
+  // would otherwise leak one tag onto every variable in the core.
+  if (typeof content === 'string' && content) {
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // CTX_LOAD branches on a context flag that the map spell $CTX. Without the
+    // tag the handler cannot match and is misread as its sibling SO_STACKREAD.
+    for (const cm of content.matchAll(/if\s+(\w+)\s*==\s*0\s+then\s+\w+\s*\([\s\S]{0,80}?else\s+\w+\s*\(/g)) {
+      if (!o[cm[1]]) o[cm[1]] = '$CTX';
+    }
+    for (const group of ['$PUSH', '$POP', '$GETL', '$SETL', '$RESK']) {
+      const names = Object.keys(o).filter(k => o[k] === group);
+      if (!names.length) continue;
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const alias of names) {
+          if (o[alias] !== group) continue;
+          // `local r=_pop` is a function alias, but `local r=_pop()` and
+          // `... local r=_pop )` are calls. Require the initialiser to end
+          // right there, so only bindings of the function itself match.
+          const re = new RegExp(`local\\s+(\\w+)\\s*=\\s*${esc(alias)}(?=[\\s;]|\\))`, 'g');
+          for (const m of content.matchAll(re)) {
+            if (o[m[1]] !== undefined) continue;
+            o[m[1]] = group;
+            names.push(m[1]);
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  return o;
+}
 function vmAliases(src) {
   const A = {};
   let m;
@@ -2649,20 +2690,24 @@ function liftMaskedCore(core) {
     if (params.length < 4 || params.some(x => !/^\w+$/.test(x))) return { ok: false, stage: 'inner-vm-prototype-decode', reason: 'VM entry parameters not found' };
     const [kParam, codeParam, envParam] = params;
     const pure = pureHelperAliases(core);
-    const pushes = [...core.matchAll(/local function (\w+)\(v\) (\w+)=\2\+([^\s]+) (\w+)\[\2\]=v end/g)]
+    // The stack-top increment is obfuscated differently per build: `top+1`,
+    // `top-(-(1))`, `top+band(1,0xFF)`, `top+bxor(1,M)`. Capture the operator
+    // too, then fold the operand so any spelling that really adds one wins.
+    const pushes = [...core.matchAll(/local function (\w+)\(v\) (\w+)=\2([+-])([^\s]+) (\w+)\[\2\]=v end/g)]
       .filter(m => {
-        const inc = m[3];
-        // Accept simple constant increment of 1
-        if (constFold(inc) === 1) return true;
+        const sign = m[3] === '-' ? -1 : 1;
+        const inc = m[4];
+        // Accept simple constant increment (1 or -(-1) => +1)
+        if (constFold(inc) !== null && sign * constFold(inc) === 1) return true;
         // Accept band/bxor(X, mask) or band/bxor(1, mask) patterns (Maximum V2)
-        const fcall = inc.match(/^(\w+)\((\d+),(0x[0-9a-fA-F]+|\d+)\)$/);
+        const fcall = inc.match(/^(\w+)\((0x[0-9a-fA-F]+|\d+),(0x[0-9a-fA-F]+|\d+)\)$/);
         if (fcall && pure[fcall[1]] === 'bit32.band') {
-          const a = parseInt(fcall[2]), b = parseInt(fcall[3], 16);
-          if ((a & b) === 1) return true;
+          const a = parseInt(fcall[2], 0), b = parseInt(fcall[3], 0);
+          if (sign === 1 && (a & b) === 1) return true;
         }
         if (fcall && pure[fcall[1]] === 'bit32.bxor') {
-          const a = parseInt(fcall[2]), b = parseInt(fcall[3], 16);
-          if ((a ^ b) === 1) return true;
+          const a = parseInt(fcall[2], 0), b = parseInt(fcall[3], 0);
+          if (sign === 1 && (a ^ b) === 1) return true;
         }
         // Accept any pure arithmetic helper call as the IP increment
         const anyCall = inc.match(/^(\w+)\(/);
@@ -2676,7 +2721,15 @@ function liftMaskedCore(core) {
     const ordered = [...hits].sort((a, b) => b[1] - a[1]);
     if (!ordered.length || (ordered[1] && ordered[0][1] === ordered[1][1])) return { ok: false, stage: 'inner-vm-opcode-map', reason: 'instruction pointer not uniquely identified' };
     const ip = ordered[0][0];
-    const A = { push: pushes[0][1], top: pushes[0][2], stack: pushes[0][4], code: codeParam, ip, env: envParam };
+    // Merge the discovered aliases with the independently derived ones
+    // (vmAliases), so both the skeleton tagger and this path agree on which
+    // name is the instruction pointer, the stack and the pop/push helpers.
+    const discovered = vmAliases(core);
+    const A = {
+      ...discovered,
+      push: pushes[0][1], top: pushes[0][2], stack: pushes[0][5],
+      code: codeParam, ip, env: envParam,
+    };
     const mapped = mapBodies(extracted.bodies, core, A);
     if (mapped.err) return { ok: false, stage: 'inner-vm-opcode-map', reason: mapped.err };
     // Unmapped handler entries are only fatal if the bytecode actually
@@ -4214,18 +4267,27 @@ function tagEnvGlobals(content, tagMap) {
   while ((m = re2.exec(content)) !== null) {
     if (!tagMap[m[1]]) tagMap[m[1]] = m[2];
   }
+  // CTX_LOAD handlers branch on a context flag:
+  //   if flag == 0 then push(getL(slot)) else push(resK(slot + 1)) end
+  // The skeleton spells that flag $CTX, so without this tag the handler can
+  // never match and gets misclassified as its sibling SO_STACKREAD.
+  const ctxRe = /if\s+(\w+)\s*==\s*0\s+then\s+\w+\s*\([\s\S]{0,80}?else\s+\w+\s*\(/g;
+  for (const cm of content.matchAll(ctxRe)) {
+    if (!tagMap[cm[1]]) tagMap[cm[1]] = '$CTX';
+  }
   return tagMap;
 }
 
 function mapBodies(handlers, content, overrides = {}) {
   const A = Object.assign(vmAliases(content), overrides);
   if (!A.push || !A.pop || !A.getL || !A.setL || !A.resK) return { err: 'alias discovery incomplete' };
-  const tagMap = aliasTagMap(A);
+  const tagMap = aliasTagMap(A, content);
   tagEnvGlobals(content, tagMap);
   const bindings = branchBindings(content, A);
   const pureHelpers = pureHelperAliases(content);
   const shufMap = {};
   const unmapped = [];
+  const inert = [];
   for (const sk of Object.keys(handlers)) {
     const body = handlers[sk];
     const bt = tagsForBody(body, bindings);
@@ -4236,11 +4298,71 @@ function mapBodies(handlers, content, overrides = {}) {
       const norm = stripJumpXor(body, pureHelpers, content);
       if (norm !== null) hit = skel(norm);
     }
+    // Some builds write arithmetic handlers as `helper(a, b, op, "__add")`
+    // instead of an inlined `a + b` closure. The metamethod name they raise on
+    // failure identifies the opcode unambiguously, so use it as the fallback
+    // rather than declaring the handler unmapped.
+    // Order matters: the inert check must run before the arithmetic inference.
+    // `CALL_MULTI`/`CALL` bodies mention "__call" and can contain "__mul"
+    // while still being stack-neutral locally, and inferring from a metamethod
+    // name alone would mislabel them as MUL and corrupt the whole map.
+    // Decoy registrations exist so the table looks full (e.g.
+    // `local _=top or 0 _=_+1`); they read state and discard it, so they get a
+    // sentinel the lifter skips. Never opcode 0: NOP is real and must stay
+    // matchable by its own skeleton.
+    if (hit === undefined && isInertHandler(body, merged, A)) {
+      hit = VM_NOOP_OPCODE;
+      inert.push(sk);
+    }
+    if (hit === undefined) hit = inferHandlerOp(body);
     if (hit === undefined) unmapped.push(sk);
     else shufMap[sk] = hit;
   }
   mirrorAliasEntries(shufMap, content);
-  return { shufMap, unmapped, A };
+  return { shufMap, unmapped, inert, A };
+}
+
+// Sentinel for decoy handles (see isInertHandler). Kept distinct from opcode 0
+// because NOP is a real opcode and must stay matchable by its own skeleton.
+const VM_NOOP_OPCODE = -1;
+
+// A decoy registration reads VM state and throws it away. Anything that could
+// push, pop, store a local, or re-enter the interpreter must not be treated as
+// inert: those are real opcodes we simply failed to model, and silently calling
+// them NOP would drop behaviour from the lifted program.
+//
+// Detection works on the *real* names bound in the core, not on skeleton tags.
+// Classifying by tag is unsafe here: a body may bind `local r=...` and a tag
+// map may also map `r` to $POP, which would make a CALL handler look inert.
+function isInertHandler(body, tags, A) {
+  let text = body;
+  // Resolve escaped metatable/global lookups (`_E["\95\95\99\97\108\108"]`)
+  // so a "__call" check is visible to the guards below.
+  text = text.replace(/"(?:[^"\\]|\\.)*"/g, lit => lit.replace(/\\(\d{1,3})/g, (_, n) => String.fromCharCode(Number(n))));
+  // A decoy never returns a value, never raises, and never calls a helper.
+  if (/\b(?:return|error|assert)\b/.test(text)) return false;
+  if (/\(\s*\.\.\.\s*\)/.test(text) || /\bfunction\s*\(/.test(text)) return false;
+  // Any call to a known VM helper (in any of its aliases) disqualifies it.
+  const esc = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Only *mutating* helpers disqualify: reading env/code/ip is exactly what a
+  // decoy does, while pushing, popping, storing or resolving a constant is
+  // observable behaviour a NOP must never swallow.
+  const mutating = new Set(['$PUSH', '$POP', '$SETL', '$RESK']);
+  for (const [name, tag] of Object.entries(tags || {})) {
+    if (!mutating.has(tag)) continue;
+    if (new RegExp(`\\b${esc(name)}\\s*\\(`).test(text)) return false;
+  }
+  if (A) for (const name of [A.push, A.pop, A.setL, A.resK]) {
+    if (name && new RegExp(`\\b${esc(name)}\\s*\\(`).test(text)) return false;
+  }
+  // A real handler advances the instruction pointer (or the stack top); a decoy
+  // only ever moves a local that is immediately discarded (`local _=top _=_+1`).
+  // Compare against the actual IP/top names, not any self-increment.
+  for (const name of [A && A.ip, A && A.top, A && A.stack]) {
+    if (name && new RegExp(`\\b${esc(name)}\\s*=\\s*[^\\n]{0,40}?[+-]`).test(text)) return false;
+  }
+  if (/\[[^\]]*\]\s*=\s*function\b/.test(text)) return false;
+  return true;
 }
 
 // Some Maximum-V2 builds mirror the masked handler table onto `key+128` from

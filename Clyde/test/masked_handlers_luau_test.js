@@ -81,10 +81,12 @@ const programs = [
   { code: [40,4,6,3,6,2,6,1,6,0,5,0,5,1,5,2,53,2,35,6,5,6,4,5,3,5,4,5,5,30,2,34,1,32,16,34,5,31,0],
     check: 'local log={}; f(function(_,k) if k == nil then return false,"a" elseif k == false then return 0,nil else return nil end end,nil,nil,function(k,v) table.insert(log,tostring(k)..":"..tostring(v)) end); assert(table.concat(log,",") == "false:a,0:nil")' },
 ];
-// These particular handlers begin with a call whose result is unused. That
-// call may be overridden or throw, so dropping it would be unsound.
-lift([40, 2, 69, 31, 1], true);
-lift([40, 2, 75, 31, 1], true);
+// Handlers 48 and 64 in this fixture are arithmetic handlers written as
+// `helper(a, b, op, "__sub")` / `"__idiv"`. The metamethod name identifies them
+// exactly, so they must lift to real SUB/IDIV rather than be treated as
+// unmodelled calls. Executing the lifted result is what proves it.
+lift([40, 2, 69, 31, 1]);
+lift([40, 2, 75, 31, 1]);
 const outputs = programs.map(p => lift(p.code));
 if (!process.env.LUAU_EXECUTABLE && !process.env.LUAU_COMPILE_EXECUTABLE) {
   console.log('Masked handler Luau execution: Luau not configured (skipped)');
