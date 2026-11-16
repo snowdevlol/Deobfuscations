@@ -2,6 +2,36 @@
 'use strict';
 
 const { OP, JUMP_ARG } = require('./cfg.js');
+const { execBlock } = require('./symexec.js');
+
+// `and`/`or` are only representable when the right-hand operand can be emitted
+// as a pure expression. VM arithmetic, concatenation and calls cannot: they are
+// *statements* (and, for arithmetic, real helper calls), and the VM evaluates
+// them lazily. Hoisting them out would run code the interpreter might skip, so
+// such operands must keep their `if` form.
+//
+// Probing with the real evaluator keeps this in sync with symexec's rules
+// instead of duplicating a list of forbidden opcodes that would drift.
+function operandIsPure(sub, probeCtx) {
+  if (!probeCtx) return false;
+  let n = 0;
+  const probe = {
+    K: probeCtx.K,
+    arithmeticMode: probeCtx.arithmeticMode,
+    arithmeticUsed: new Set(),
+    fresh: () => 'p' + (n++),
+    slotName: (i) => 's' + i,
+    upName: (i) => 'u' + i,
+    globalRead: () => 'g',
+    closure: () => ({ k: 'nil' }),
+  };
+  try {
+    execBlock(sub, probe, true);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 function recomputePreds(blocks) {
   for (const b of blocks) if (b) b.preds = [];
@@ -39,7 +69,7 @@ function hasJump(instrs) {
   return false;
 }
 
-function collapseRun(instrs, endPos) {
+function collapseRun(instrs, endPos, probeCtx) {
   const out = [];
   let i = 0;
   while (i < instrs.length) {
@@ -52,9 +82,9 @@ function collapseRun(instrs, endPos) {
       const popIns = instrs[sig.jIdx + 1];
       if (endIdx > sig.jIdx + 2 && popIns && popIns.op === OP.POP && popIns.args[0] === 1) {
         const subEnd = endIdx < instrs.length ? instrs[endIdx].pos : endPos;
-        const sub = collapseRun(instrs.slice(sig.jIdx + 2, endIdx), subEnd);
+        const sub = collapseRun(instrs.slice(sig.jIdx + 2, endIdx), subEnd, probeCtx);
 
-        if (!hasJump(sub)) {
+        if (!hasJump(sub) && operandIsPure(sub, probeCtx)) {
           out.push({ op: -1, logic: sig.neg ? 'or' : 'and', sub, pos: instrs[i].pos, args: [], size: 0 });
           i = endIdx;
           continue;
@@ -67,7 +97,7 @@ function collapseRun(instrs, endPos) {
   return out;
 }
 
-function collapsePass(blocks) {
+function collapsePass(blocks, probeCtx) {
   let changed = false;
   for (const b of blocks) {
     if (!b || !b.instrs.length || b.kind !== 'cond') continue;
@@ -102,7 +132,7 @@ function collapsePass(blocks) {
       merged = merged.concat(mine);
     }
     const endPos = blocks[T].instrs.length ? blocks[T].instrs[0].pos : -1;
-    const col = collapseRun(merged, endPos);
+    const col = collapseRun(merged, endPos, probeCtx);
     if (!col.length || col[col.length - 1].op !== -1) continue;
 
     b.instrs = col;
@@ -133,9 +163,9 @@ function coalescePass(blocks) {
   return changed;
 }
 
-function simplify(blocks) {
+function simplify(blocks, probeCtx) {
   for (let guard = 0; guard < 4096; guard++) {
-    const a = collapsePass(blocks);
+    const a = collapsePass(blocks, probeCtx);
     const c = coalescePass(blocks);
     if (!a && !c) break;
   }

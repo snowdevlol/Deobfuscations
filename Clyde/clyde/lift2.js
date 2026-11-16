@@ -215,7 +215,10 @@ function liftBody(code, env) {
   const dec = decode(straight, env.argcMap);
   if (!dec) throw new Error('lift2: canonical bytecode did not decode');
   const cfg = buildCFG(dec);
-  const blocks = simplify(toWorking(cfg));
+  // The and/or probe needs the real constant pool and arithmetic mode: with an
+  // empty pool every operand would look impure and the collapse would be
+  // skipped even where it is valid.
+  const blocks = simplify(toWorking(cfg), { K, arithmeticMode: env.arithmeticMode });
 
   const slots = new Map();
   const capturedNames = new Set(env.upNames);
