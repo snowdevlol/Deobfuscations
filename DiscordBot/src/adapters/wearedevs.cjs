@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { rewriteReturnOnlyGotos } = require('./wearedevs-luau-compat.cjs');
 
 function main() {
   const inputPath = process.argv[2];
@@ -14,7 +15,7 @@ function main() {
   const source = fs.readFileSync(inputPath, 'utf8');
   try {
     const result = deobfuscate(source, { name: path.basename(inputPath) });
-    fs.writeFileSync(outputPath, result.code, 'utf8');
+    fs.writeFileSync(outputPath, rewriteReturnOnlyGotos(result.code), 'utf8');
   } catch (error) {
     if (error instanceof NotPrometheusError) throw new Error('الملف ليس من صيغة WeAreDevs/Prometheus المدعومة.');
     throw error;
