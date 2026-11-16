@@ -370,7 +370,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     throw Object.assign(new Error('dumper output too large'), { code: 'OUTPUT_LIMIT' });
   }
   await fs.promises.writeFile(outputPath, result.source, { encoding: 'utf8', mode: 0o600 });
-  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, provider: 'local' };
+  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local' };
 }
 
 async function runTool(toolKey, inputPath, outputPath, options = {}) {

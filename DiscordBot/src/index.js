@@ -411,9 +411,21 @@ async function handleMessage(message) {
     // the recovered original.
     if (toolKey === 'dump') {
       result.engine = 'dump';
-      result.note = toolResult?.recoveredFrom === 'runtime-load'
-        ? t('status_dump_note_runtime', lang)
-        : t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
+      if (toolResult?.recoveredFrom === 'runtime-load' && toolResult?.layers && toolResult.layers.readable === false) {
+        result.note = t('status_dump_note_chain_blocked', lang, {
+          hints: (toolResult.layers.blocked || []).join(', ') || 'encoded layers',
+        });
+      } else if (toolResult?.recoveredFrom === 'runtime-chain') {
+        result.note = t('status_dump_note_chain', lang, {
+          count: toolResult.layers?.count ?? 0,
+          sizes: (toolResult.layers?.sizes || []).join(' → '),
+          reason: String(toolResult.layers?.stopped || '').slice(0, 120),
+        });
+      } else if (toolResult?.recoveredFrom === 'runtime-load') {
+        result.note = t('status_dump_note_runtime', lang);
+      } else {
+        result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
+      }
     }
     await sendResult(status, result, lang, { path: outputPath, name: outputName });
   } catch (error) {
