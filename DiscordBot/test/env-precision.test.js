@@ -66,7 +66,7 @@ task.spawn(f,false,nil,4,nil)`;
 test('Roblox mock calls keep nil arguments and synthetic callbacks disclose errors', async () => {
   const source = `local r=Instance.new('RemoteEvent'); r:FireServer(false,nil,3,nil)
 local ev=game:GetService('Players').PlayerAdded; ev:Connect(function() error('bad\\nnewline') end)`;
-  const { source: output } = await dumpEnvironment(source);
+  const { source: output } = await dumpEnvironment(source, {exploreCallbacks: true});
   assert.match(output, /:FireServer\(false, nil, 3, nil\)/);
   assert.match(output, /callback explored with synthetic arguments/);
   assert.match(output, /synthetic callback error:.*bad newline/);
