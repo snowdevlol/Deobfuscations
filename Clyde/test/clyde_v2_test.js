@@ -13,7 +13,7 @@ assert.strictEqual(detectClyde(source).mode, 'stack-vm');
 assert.strictEqual(result.success, true, result.error || 'Clyde V2 fixture did not deobfuscate');
 assert.match(result.output, /__clyde_vm_op68\(/);
 assert.match(result.output, /while v\d+ <= /);
-assert.match(result.output, /= print/);
+assert.match(result.output, /\bprint\s*\(/);
 assert.match(result.output, /\w+\(v\d+\(v\d+, 1\)\)/);
 assert.ok(!result.output.includes('__UNHANDLED_'));
 assert.ok(!result.output.includes('__JMP__'));
@@ -30,7 +30,7 @@ const binarySource = fs.readFileSync(path.join(__dirname, 'fixtures', 'max-v2-bi
 const binaryResult = deobfuscateClyde(binarySource);
 assert.strictEqual(binaryResult.success, true, binaryResult.error);
 assert.match(binaryResult.output, /\.concat/);
-assert.match(binaryResult.output, /= print/);
+assert.match(binaryResult.output, /\bprint\s*\(/);
 assert.match(binaryResult.output, /\w+\(\w+\("world", 3\)\)/);
 
 console.log('Clyde V2 register and Maximum packed fixtures: OK');
@@ -39,7 +39,7 @@ const siteNormal = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-si
 const siteNormalResult = deobfuscateClyde(siteNormal);
 assert.strictEqual(siteNormalResult.success, true, siteNormalResult.error || 'Clyde Stack V2 site Normal did not deobfuscate');
 assert.match(siteNormalResult.output, /__clyde_vm_op68\(1, 2\)/);
-assert.match(siteNormalResult.output, /= print/);
+assert.match(siteNormalResult.output, /\bprint\s*\(/);
 assert.ok(!siteNormalResult.output.includes('__UNHANDLED_'));
 assert.ok(!siteNormalResult.output.includes('__JMP__'));
 assert.ok(!siteNormalResult.output.includes('jamie'));
@@ -52,7 +52,7 @@ assert.strictEqual(maximumLayer.ok, true, maximumLayer.reason || 'Maximum outer 
 assert.ok(maximumLayer.payload.length > 90000);
 const maximumResult = deobfuscateClyde(siteMaximum);
 assert.strictEqual(maximumResult.success, true, maximumResult.error);
-assert.match(maximumResult.output, /= print/);
+assert.match(maximumResult.output, /\bprint\s*\(/);
 assert.match(maximumResult.output, /__clyde_vm_op68\(1, 2\)/);
 assert.match(maximumResult.output, /return /);
 console.log('Clyde Stack V2 site Maximum nested lifter: OK');
@@ -125,7 +125,7 @@ assert.strictEqual(require('../clyde_static_deob').invertStackVM(alteredNormal).
 
 assert.match(normalLift.output, /\.insert/);
 assert.match(normalLift.output, /\.concat/);
-assert.match(normalLift.output, /= print/);
+assert.match(normalLift.output, /\bprint\s*\(/);
 assert.match(normalLift.output, /\w+\(\w+\("world", 3\)\)/);
 assert.doesNotMatch(normalLift.output, /__clyde_unknown|__UNHANDLED_|\[object Object\]|\bnil\s*\(/);
 const attachedMaximum = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-attached-maximum.lua'), 'utf8');
@@ -134,7 +134,7 @@ assert.strictEqual(detectClyde(attachedMaximum).mode, 'stack-max-v2');
 assert.strictEqual(maxLift.success, true, maxLift.error);
 assert.strictEqual(maxLift.stats.mode, 'stack-max-inner-static');
 assert.match(maxLift.output, /\.concat/);
-assert.match(maxLift.output, /= print/);
+assert.match(maxLift.output, /\bprint\s*\(/);
 assert.match(maxLift.output, /\w+\(\w+\("world", 3\)\)/);
 assert.doesNotMatch(maxLift.output, /__clyde_unknown|__UNHANDLED_|\[object Object\]|\bnil\s*\(/);
 const { inspectMaskedDispatch } = require('../clyde/inner_vm/inspect.js');
