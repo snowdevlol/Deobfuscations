@@ -29,11 +29,39 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 // Kolenv ships as a standalone tool under Env/ (like Clyde/ and MoonSec/), not
 // as a bot-internal asset, so it can also be run by hand:
 //   lua Env/Kolenv.lua input.lua output.luau
-const DUMPER_SCRIPT = process.env.DUMPER_SCRIPT || path.join(REPO_ROOT, 'Env', 'Kolenv.lua');
+//
+// Deployment note: a source checkout keeps Env/ at ../../Env, but the Docker
+// image copies only DiscordBot/src to /app/src and places the tool at
+// /app/tools/Env. Resolving a single hard-coded path therefore made `.dump`
+// report DUMPER_UNAVAILABLE on Railway/Render even though the files shipped.
+// Candidates are tried in order; the first one that exists wins.
+const DUMPER_CANDIDATES = (process.env.DUMPER_SCRIPT ? [process.env.DUMPER_SCRIPT] : []).concat([
+  path.join(REPO_ROOT, 'Env', 'Kolenv.lua'),
+  path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'Kolenv.lua'),
+  path.join(__dirname, '..', 'vendor', 'dumper', 'kolenv.lua'),
+]);
+
+const COMPAT_CANDIDATES = (process.env.DUMPER_COMPAT ? [process.env.DUMPER_COMPAT] : []).concat([
+  path.join(REPO_ROOT, 'Env', 'compat.lua'),
+  path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'compat.lua'),
+]);
+
+function resolveFirstExisting(candidates) {
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {
+      // unreadable candidate: keep looking
+    }
+  }
+  return candidates[0];
+}
+
+const DUMPER_SCRIPT = resolveFirstExisting(DUMPER_CANDIDATES);
 // Compatibility shim: fills the gaps between a stock Lua VM and the Luau/Roblox
 // surface obfuscated scripts assume (loadstring, typeof, bit32, task, ...).
 // Loaded before Kolenv so its globals are visible through Kolenv's sandbox.
-const COMPAT_SCRIPT = process.env.DUMPER_COMPAT || path.join(REPO_ROOT, 'Env', 'compat.lua');
+const COMPAT_SCRIPT = resolveFirstExisting(COMPAT_CANDIDATES);
 
 // wasmoon is required lazily so that a checkout without the optional wasm
 // runtime still boots the bot; only `.dump` becomes unavailable.
@@ -42,10 +70,10 @@ function loadLuaFactory() {
     // eslint-disable-next-line global-require
     return require('wasmoon').LuaFactory;
   } catch (error) {
-    throw Object.assign(new Error('Environment dumper runtime is not installed (wasmoon).'), {
-      code: 'DUMPER_UNAVAILABLE',
-      cause: error,
-    });
+    throw Object.assign(
+      new Error(`Environment dumper runtime is not installed (wasmoon): ${error.message}`),
+      { code: 'DUMPER_UNAVAILABLE', cause: error },
+    );
   }
 }
 
@@ -89,7 +117,10 @@ async function dumpEnvironment(source, options = {}) {
   try {
     dumperSource = await fs.promises.readFile(dumperPath, 'utf8');
   } catch (error) {
-    throw Object.assign(new Error('Environment dumper script is missing.'), { code: 'DUMPER_UNAVAILABLE', cause: error });
+    throw Object.assign(
+      new Error(`Environment dumper script is missing at ${dumperPath}`),
+      { code: 'DUMPER_UNAVAILABLE', cause: error },
+    );
   }
 
   const engine = await new LuaFactory().createEngine();
@@ -182,4 +213,4 @@ function parseStats(logs) {
   return stats;
 }
 
-module.exports = { DUMPER_SCRIPT, dumpEnvironment, parseStats };
+module.exports = { COMPAT_SCRIPT, DUMPER_CANDIDATES, DUMPER_SCRIPT, dumpEnvironment, parseStats, resolveFirstExisting };
