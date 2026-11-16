@@ -12,7 +12,7 @@ curl -X POST --data-binary @obfuscated.luau http://127.0.0.1:8081/deobfuscate
 
 - `GET /health` → `{"ok":true,"engine":"rbxlol-python"}`
 - `POST /deobfuscate` → جسم الطلب هو الملف الخام (latin1) → يرجع `{"ok":true,"code":"..."}`
-- يرفض ملفات wearedevs ويحوّلها لـ Wearedevs pipeline
+- يرفض ملفات Prometheus/WeAreDevs الموقعة بختمها لأنها ليست من صيغ rbx.lol
 - حد الحجم 5MB، ملفات مؤقتة تُمسح بعد كل طلب
 
 ## بوت ديسكورد

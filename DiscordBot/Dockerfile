@@ -18,14 +18,6 @@ COPY MoonSec/deps/unluac/source/ ./deps/unluac/source/
 COPY MoonSec/build-unluac.sh ./build-unluac.sh
 RUN sh ./build-unluac.sh
 
-# Pin the upstream WeAreDevs engine to the exact commit used by Wearedevs/setup.sh.
-FROM alpine:3.21 AS wearedevs-engine
-ARG WEAREDEVS_COMMIT=c07ee55e8c7a5c3b2498ff6ead6e8d85c40b6ff4
-RUN apk add --no-cache git ca-certificates \
-    && git clone --filter=blob:none https://github.com/prostone4/Prometheus-Deobfuscator.git /engine \
-    && git -C /engine checkout --detach "$WEAREDEVS_COMMIT" \
-    && rm -rf /engine/.git
-
 # Offline MoonSec AST cleanup and bytecode decompilation tools (pinned, checksum-verified releases).
 FROM debian:bookworm-slim AS deobfuscation-tools
 RUN apt-get update \
@@ -79,9 +71,6 @@ ENV NODE_ENV=production \
     LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
-    WEAREDEVS_ENGINE_DIR=/app/tools/Wearedevs/engine \
-    LUAOBFUSCATOR_DIR=/app/tools/LuaObfuscator \
-    PROMOTHEOS_DIR=/app/tools/Promotheos \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
 RUN apt-get update \
@@ -101,12 +90,9 @@ COPY --chown=node:node DiscordBot/src ./src
 COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
-COPY --chown=node:node LuaObfuscator/ /app/tools/LuaObfuscator/
-COPY --chown=node:node Promotheos/ /app/tools/Promotheos/
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
 COPY --chown=node:node Clyde/ /app/tools/Clyde/
-COPY --from=wearedevs-engine --chown=node:node /engine/ /app/tools/Wearedevs/engine/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE

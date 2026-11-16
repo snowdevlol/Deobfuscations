@@ -19,12 +19,6 @@ test('uses safe messages for timeouts and output size limits', () => {
   assert.match(userError(Object.assign(new Error('raw parser details'), { code: 'MOONSEC_DECOMPILE_FAILED' })), /مصدر Lua مقروء/);
 });
 
-test('explains when LuaObfuscator detects a VM but cannot reconstruct it safely', () => {
-  const error = Object.assign(new Error('private engine diagnostic'), { code: 'LUAOBFUSCATOR_QUALITY_REJECTED' });
-  assert.match(userError(error, 'ar'), /استعادة تدفق التنفيذ بأمان/);
-  assert.match(userError(error, 'en'), /could not safely reconstruct its control flow/);
-});
-
 test('explains when an engine output is invalid Luau and no file is attached', () => {
   const error = Object.assign(new Error('private StyLua parser detail'), { code: 'OUTPUT_SYNTAX_INVALID' });
   assert.match(userError(error, 'ar'), /ليس بصياغة Luau صالحة/);
