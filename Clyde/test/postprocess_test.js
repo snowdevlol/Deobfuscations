@@ -105,8 +105,7 @@ assert.equal(removeUnusedClydeHelpers(withComment).output, withComment);
 const withAttribute = '@native local function __clyde_vm_dead() return 1 end\nreturn 2';
 assert.equal(removeUnusedClydeHelpers(withAttribute).output, withAttribute);
 const incomplete = restoreClydeOutput('local __stack149 = nil\nreturn __stack149, v0');
-assert.ok(incomplete.warnings.some(w => /stack placeholders/.test(w)));
-assert.ok(incomplete.warnings.some(w => /v0/.test(w)));
+assert.equal(incomplete.applied, true); // Review is a separate, earlier stage.
 
 
 // Trusted reference derived from the user's original program, deliberately

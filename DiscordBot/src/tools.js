@@ -373,6 +373,18 @@ async function runDump(inputPath, outputPath, options = {}) {
   return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local' };
 }
 
+// Only fixed protocol codes from Clyde's CLI may reach a Discord result. Do not
+// forward arbitrary stderr, decoded source, filenames or user-controlled text.
+function parseClydeReview(stdout) {
+  const lines = String(stdout || '').split(/\r?\n/).filter(line => line.startsWith('CLYDE_REVIEW_V1:'));
+  if (lines.length !== 1) return ['unavailable'];
+  const values = lines[0].slice('CLYDE_REVIEW_V1:'.length).split(',');
+  const allowed = new Set(['stack', 'undefined', 'uninitialized', 'stalled', 'unavailable']);
+  if (values.length === 1 && values[0] === 'ok') return [];
+  if (!values.length || values.some(value => !allowed.has(value))) return ['unavailable'];
+  return [...new Set(values)];
+}
+
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
@@ -411,7 +423,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     try {
       const source = await fs.promises.readFile(outputPath, 'utf8');
       const validation = await validateLuau(source, options);
-      return { ...result, size: stat.size, validator: validation.validator };
+      return { ...result, size: stat.size, validator: validation.validator, clydeReview: parseClydeReview(result.stdout) };
     } catch (error) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       if (error.code === 'ETIMEDOUT') throw error;
@@ -436,4 +448,4 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   return { ...result, size: stat.size };
 }
 
-module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, paths, runDump, runTool };
+module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, paths, runDump, runTool };

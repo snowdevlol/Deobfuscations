@@ -9,6 +9,15 @@ const DEFAULT_LANGUAGE = 'en';
 // Command names and technical terms are preserved (not translated).
 const translations = {
   en: {
+    status_clyde_no_findings: "Automated review found no listed issues; equivalence to the original is not guaranteed.",
+    status_clyde_partial: "Processed with review warnings",
+    status_clyde_review: "⚠️ **Clyde review: the output may be incomplete.**",
+    status_clyde_stack: "Values may have been lost across VM stack blocks.",
+    status_clyde_undefined: "Some generated names refer to unresolved globals.",
+    status_clyde_uninitialized: "Some generated locals are read without a recovered assignment.",
+    status_clyde_stalled: "A dispatcher appears stuck in an empty branch.",
+    status_clyde_unavailable: "Automatic review could not be completed.",
+    status_clyde_review_limit: "The attached result is not verified equivalent to the original; provide the protected sample for investigation.",
     // --- Language command ---
     lang_set: 'Language set to English.',
     lang_set_ar: 'اللغة محددة إلى العربية.',
@@ -77,6 +86,15 @@ const translations = {
     not_allowed_user: 'You are not allowed to use this bot.',
   },
   ar: {
+    status_clyde_no_findings: "لم تجد المراجعة الآلية المشكلات التي تفحصها؛ لا يضمن ذلك تطابق الناتج مع الأصل.",
+    status_clyde_partial: "تمت المعالجة مع تحذيرات المراجعة",
+    status_clyde_review: "⚠️ **مراجعة Clyde: قد يكون الناتج ناقصًا.**",
+    status_clyde_stack: "قد تكون قيم مكدس الـVM مفقودة بين الكتل.",
+    status_clyde_undefined: "بعض الأسماء المولّدة تشير إلى متغيرات عامة غير معرّفة.",
+    status_clyde_uninitialized: "بعض المتغيرات المولّدة تُقرأ دون إسناد مستعاد.",
+    status_clyde_stalled: "يبدو أن موزّع التنفيذ عالق في فرع فارغ.",
+    status_clyde_unavailable: "تعذّر إكمال المراجعة الآلية.",
+    status_clyde_review_limit: "الملف المرفق غير مضمون التكافؤ مع الأصل؛ أرسل العينة المشفّرة للتحقق.",
     // --- Language command ---
     lang_set: 'تم تعيين اللغة إلى الإنجليزية.',
     lang_set_ar: 'تم تعيين اللغة إلى العربية.',
@@ -148,6 +166,15 @@ const translations = {
     not_allowed_user: 'أنت غير مصرح لك باستخدام هذا البوت.',
   },
   rs: {
+    status_clyde_no_findings: "Automatska provera nije našla navedene probleme; podudaranje sa originalom nije zagarantovano.",
+    status_clyde_partial: "Obrađeno uz upozorenja provere",
+    status_clyde_review: "⚠️ **Clyde provera: izlaz može biti nepotpun.**",
+    status_clyde_stack: "Vrednosti VM steka mogu nedostajati između blokova.",
+    status_clyde_undefined: "Neka generisana imena upućuju na nerazrešene globale.",
+    status_clyde_uninitialized: "Neke generisane promenljive čitaju se bez obnovljene dodele.",
+    status_clyde_stalled: "Izgleda da je dispečer zaglavljen u praznoj grani.",
+    status_clyde_unavailable: "Automatska provera nije dovršena.",
+    status_clyde_review_limit: "Priloženi izlaz nije potvrđeno ekvivalentan originalu; dostavite zaštićeni uzorak za proveru.",
     // --- Language command ---
     lang_set: 'Jezik je postavljen na engleski.',
     lang_set_ar: 'Jezik je postavljen na arapski.',

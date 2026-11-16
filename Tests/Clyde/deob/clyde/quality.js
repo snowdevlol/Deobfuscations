@@ -1383,7 +1383,7 @@ function getLastDiagnostics() {
   return { undeclared: [...lastDiagnostics.undeclared], unassigned: [...lastDiagnostics.unassigned] };
 }
 
-function improve(statements) {
+function improve(statements, capturedNames = new Set()) {
   const validated = validateAST(statements);
   if (!validated.ok) {
     return statements;
@@ -1392,9 +1392,9 @@ function improve(statements) {
   let list = optimizeBlocks(statements);
   list = reconstructIterators(list);
   list = recoverLocalFunctions(list);
-  list = optimizeScope(list);
+  list = optimizeScope(list, capturedNames);
   list = reconstructArithmetic(list);
-  list = optimizeScope(list);
+  list = optimizeScope(list, capturedNames);
   list = removeUnusedHelpers(list);
   list = eliminateOrNilConstants(list);
   list = eliminateRedundantOrNil(list);

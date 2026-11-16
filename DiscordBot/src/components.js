@@ -26,8 +26,8 @@ function buildProcessingContainer(engine, filename, lang, t) {
 }
 
 function buildResultContainer(result, lang, t) {
-  const statusText = result.success ? t('status_complete', lang) : t('status_failed', lang);
-  const statusEmoji = result.success ? '✅' : '❌';
+  const statusText = result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
+  const statusEmoji = result.reviewWarning ? '⚠️' : result.success ? '✅' : '❌';
 
   const lines = [
     `${statusEmoji} **${statusText}**`,
