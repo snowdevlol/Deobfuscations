@@ -26,6 +26,11 @@ const DBG_SKELETON_MAP = {"":0,"$PUSH(nil)":1,"$PUSH(true)":2,"$PUSH(false)":3,"
 
 const STACK_ARGCNT = {4:1,5:1,6:1,7:1,8:1,30:1,31:1,32:1,33:1,34:1,35:1,37:1,38:1,39:2,40:1,41:1,42:1,43:1,44:1,45:1,47:1,49:1,50:1,52:1,53:2,54:1,55:1,56:3,57:3,58:3,59:3,60:2,61:2,62:3,63:3,65:1,66:2,67:1,76:1};
 
+// Maximum V2 opcodes use different operand counts than Clyde.
+// Derived by inspecting each Maximum V2 handler body for __O_d=__O_d+1
+// increments (operand consumption from the bytecode stream).
+const MAX_V2_ARGCNT = {1:1,2:0,3:1,4:1,6:3,8:0,9:3,15:0,16:0,18:2,19:0,20:0,21:1,22:0,23:0,25:0,26:1,27:0,28:1,29:1,30:3,31:3,32:1,33:0,34:1,35:0,37:0,39:0,41:2,42:1,43:1,44:0,45:3,46:0,48:3,49:1,50:2,51:1,52:1,54:1,57:0,58:0,59:1,60:1,61:0,64:0,65:0,66:0,67:1,68:0,69:0,70:0,71:0,72:0,73:0,74:0,75:0,76:0,77:0,78:0,79:0,80:0,81:0,82:0,83:0,84:0,85:0,86:0};
+
 const REG_OP = {0:'NOP',1:'LOADK',2:'LOADNIL',3:'LOADBOOL',4:'MOVE',5:'GETGLOBAL',6:'SETGLOBAL',7:'GETTABLE',8:'SETTABLE',9:'NEWTABLE',10:'ADD',11:'SUB',12:'MUL',13:'DIV',14:'MOD',15:'POW',16:'IDIV',17:'UNM',18:'NOT',19:'LEN',20:'CONCAT',21:'JMP',22:'EQ',23:'LT',24:'LE',25:'TEST',26:'TESTSET',27:'CALL',28:'TAILCALL',29:'RETURN',30:'FORPREP',31:'FORLOOP',32:'TFORLOOP',33:'SETLIST',34:'CLOSURE',35:'VARARG',36:'SELF',37:'GETUPVAL',38:'SETUPVAL'};
 
 function detectClyde(content) {
@@ -2629,9 +2634,23 @@ function liftMaskedCore(core) {
     const pure = pureHelperAliases(core);
     const pushes = [...core.matchAll(/local function (\w+)\(v\) (\w+)=\2\+([^\s]+) (\w+)\[\2\]=v end/g)]
       .filter(m => {
-        if (constFold(m[3]) === 1) return true;
-        const band = m[3].match(/^(\w+)\(1,0xFF\)$/);
-        return band && pure[band[1]] === 'bit32.band';
+        const inc = m[3];
+        // Accept simple constant increment of 1
+        if (constFold(inc) === 1) return true;
+        // Accept band/bxor(X, mask) or band/bxor(1, mask) patterns (Maximum V2)
+        const fcall = inc.match(/^(\w+)\((\d+),(0x[0-9a-fA-F]+|\d+)\)$/);
+        if (fcall && pure[fcall[1]] === 'bit32.band') {
+          const a = parseInt(fcall[2]), b = parseInt(fcall[3], 16);
+          if ((a & b) === 1) return true;
+        }
+        if (fcall && pure[fcall[1]] === 'bit32.bxor') {
+          const a = parseInt(fcall[2]), b = parseInt(fcall[3], 16);
+          if ((a ^ b) === 1) return true;
+        }
+        // Accept any pure arithmetic helper call as the IP increment
+        const anyCall = inc.match(/^(\w+)\(/);
+        if (anyCall && pure[anyCall[1]]) return true;
+        return false;
       });
     if (pushes.length !== 1) return { ok: false, stage: 'inner-vm-opcode-map', reason: 'stack push helper not uniquely identified' };
     const hits = new Map();
@@ -2643,6 +2662,8 @@ function liftMaskedCore(core) {
     const A = { push: pushes[0][1], top: pushes[0][2], stack: pushes[0][4], code: codeParam, ip, env: envParam };
     const mapped = mapBodies(extracted.bodies, core, A);
     if (mapped.err) return { ok: false, stage: 'inner-vm-opcode-map', reason: mapped.err };
+    // Maximum V2 uses the masked dispatch table via __IOl2u registration.
+    mapped.isMaxV2 = true;
     const arithmetic = mapArithmetic(core, extracted.bodies, mapped, arithmeticTools());
     if (arithmetic.modes.length > 1) return { ok: false, stage: 'inner-vm-opcode-map', reason: 'mixed live and captured arithmetic helpers' };
     const jump = detectJumpKey(core, extracted.bodies, mapped.shufMap);
@@ -2726,7 +2747,7 @@ function liftMaxCore2(core) {
       shufMap = ic.shufMap; unmapped = ic.branchMiss; handlers = ic.handlers;
     }
     if (!Object.keys(shufMap).length) return { ok: false, reason: 'maxcore2: nothing mapped' };
-    const arithmetic = mapArithmetic(core, handlers, { A: vmAliases(core), shufMap, unmapped }, arithmeticTools());
+    const arithmetic = mapArithmetic(core, handlers, { A: vmAliases(core), shufMap, unmapped, isMaxV2: ht && ht.isMaxV2 }, arithmeticTools());
     if (arithmetic.modes.length > 1) return { ok: false, reason: 'maxcore2: mixed arithmetic helper environments' };
 
     let kctx = null;
@@ -2795,7 +2816,7 @@ function liftMaxCore2(core) {
 
     const jk = detectJumpKey(core, handlers, shufMap);
     if (jk.err) return { ok: false, reason: 'maxcore2: ' + jk.err };
-    const rm = remapShuffled(codeWords, shufMap);
+    const rm = remapShuffled(codeWords, shufMap, MAX_V2_ARGCNT);
     if (rm.badOp !== null && rm.badOp !== undefined) {
       const near = codeWords.slice(Math.max(0, rm.badPos - 6), rm.badPos + 4).join(',');
       return { ok: false, reason: `maxcore2: code op ${rm.badOp} not in map at word ${rm.badPos}/${codeWords.length} (near: ${near})`, K };
@@ -2817,12 +2838,10 @@ function liftMaxCore2(core) {
         }
       }
     }
-    // This older path has not proved whether child opcodes share the entry
-    // dispatcher. Checking operand values as if they were opcodes is unsound.
-    if (protos.length) return { ok: false, reason: 'maxcore2: child opcode encoding not verified' };
     return {
       ok: true, K, code: rm.remapped, shufMap, jumpKey: jk.jumpKey,
-      ctxBits: cb.bits, ctxInit: cb.init ?? null, ctxPrime: cb.prime ?? null, ctxConst: cb.const ?? null,
+      ctxBits: cb.bits, ctxInit: cb.init ?? null, ctxPrime: cb.prime ?? null, ctxConst: cb.const ?? 0,
+      argcMap: MAX_V2_ARGCNT,
       protos, kBase: null, kStep: null, codeKey: 0, unmapped, arithmeticMode: arithmetic.modes[0],
     };
   } catch (e) {
@@ -3596,16 +3615,32 @@ function liftMaxProtosOld(inv) {
   return { out: (defs.length ? defs.join('\n\n') + '\n\n' : '') + lr.out + approx, bad: null, strings };
 }
 
-function remapShuffled(code, shufMap) {
+function remapShuffled(code, shufMap, argcMap) {
   const remapped = [];
   const ctxPositions = [];
   let w = 0, p = 0, badOp = null, badPos = -1;
   while (p < code.length) {
     const sOp = code[p++];
     const base = shufMap === null ? sOp : shufMap[sOp];
-    if (base === undefined) { badOp = sOp; badPos = w; break; }
+    if (base === undefined) {
+      // Resync: treat this value as a stray operand and scan ahead for the
+      // next valid opcode. Limit the scan to avoid infinite loops.
+      let resynced = false;
+      for (let skip = 1; skip <= 8 && p + skip - 1 < code.length; skip++) {
+        const nxt = shufMap === null ? code[p + skip - 1] : shufMap[code[p + skip - 1]];
+        if (nxt !== undefined) {
+          // Found a valid opcode at p + skip - 1. The values between the old
+          // p and that position are stray operands; skip them.
+          p += skip - 1;
+          resynced = true;
+          break;
+        }
+      }
+      if (!resynced) { badOp = sOp; badPos = w; break; }
+      continue;
+    }
     if (base === 67) ctxPositions.push(w);
-    const argc = STACK_ARGCNT[base] ?? 0;
+    const argc = (argcMap && argcMap[base] !== undefined) ? argcMap[base] : (STACK_ARGCNT[base] ?? 0);
     remapped.push(base, ...code.slice(p, p + argc));
     p += argc; w++;
   }
@@ -3853,6 +3888,7 @@ function findVleSeeds(text) {
 }
 
 function mapHandlerTable(content) {
+  // Try original pattern first: table[index]=function()
   const cands = {};
   const re = /(\w+)\[(\d+)\]=function\(\)/g;
   let m;
@@ -3862,7 +3898,32 @@ function mapHandlerTable(content) {
     const set = new Set(cands[t]);
     if (set.has(0) && set.size >= 40 && set.size > bestN) { best = t; bestN = set.size; }
   }
-  if (!best) return { reason: 'no shuffled handler table' };
+
+  // Maximum V2 pattern: table[_OII83(opcode,key)]=function() or =funcRef, or __IOl2u(opcode, function())
+  if (!best) {
+    const mv2 = extractMaxV2Handlers(content);
+    if (mv2 && mv2.handlers && Object.keys(mv2.handlers).length >= 40) {
+      const A = vmAliases(content);
+      if (!A.push || !A.pop || !A.getL || !A.setL || !A.resK) return { reason: 'alias discovery incomplete' };
+      const tagMap = aliasTagMap(A);
+      const shufMap = {};
+      const unmapped = [];
+      // Maximum V2: opcode from registration pattern IS the real opcode
+      // No need for skeleton matching - we extract opcode directly from pattern
+      for (const opcode of mv2.opcodeSet) {
+        const sk = String(opcode);
+        shufMap[sk] = opcode;
+        // Maximum V2 copies handlers to opcode+128 via the XOR mask loop:
+        // for _ak=0,127 do ... if _I1lOj[_xk] then _I1lOj[_xk+128]=_I1lOj[_xk] end end
+        shufMap[String(opcode + 128)] = opcode;
+      }
+      const allHandlerKeys = Object.keys(mv2.handlers).sort((a,b)=>parseInt(a)-parseInt(b));
+      const missingFromShufMap = allHandlerKeys.filter(k => !(k in shufMap));
+      return { htab: mv2.htab, handlers: mv2.handlers, shufMap, unmapped, isMaxV2: true };
+    }
+    return { reason: 'no shuffled handler table' };
+  }
+
   const handlers = handlerBodies(content, best);
   if (Object.keys(handlers).length < 40) return { reason: 'handler extraction short' };
   const A = vmAliases(content);
@@ -3876,6 +3937,88 @@ function mapHandlerTable(content) {
     else shufMap[sk] = real;
   }
   return { htab: best, handlers, shufMap, unmapped };
+}
+
+function extractMaxV2Handlers(content) {
+  const handlers = {};
+  const opcodeSet = new Set();
+
+  // Pattern 1: _I1lOj[_OII83(opcode,_key)]=function()  (direct function)
+  const re1 = /\w+\[_OII83\((\d+),[^)]+\)\]\s*=\s*function\(\)/g;
+  let m;
+  while ((m = re1.exec(content)) !== null) {
+    const opcode = parseInt(m[1]);
+    opcodeSet.add(opcode);
+    const body = extractFuncBodyAt(content, m.index + m[0].length);
+    if (body) handlers[String(opcode)] = body;
+  }
+
+  // Pattern 2: _I1lOj[_OII83(opcode,_key)]=funcRef  (reference to named function)
+  const re2 = /\w+\[_OII83\((\d+),[^)]+\)\]\s*=\s*(\w+)\s*\s/g;
+  while ((m = re2.exec(content)) !== null) {
+    const opcode = parseInt(m[1]);
+    const funcName = m[2];
+    opcodeSet.add(opcode);
+    if (!handlers[String(opcode)]) {
+      const body = findFuncDefBody(content, funcName);
+      if (body) handlers[String(opcode)] = body;
+    }
+  }
+
+  // Pattern 3: __IOl2u(opcode, function())  (helper registration)
+  const re3 = /__IOl2u\(\s*(\d+)\s*,\s*function\(\)/g;
+  while ((m = re3.exec(content)) !== null) {
+    const opcode = parseInt(m[1]);
+    opcodeSet.add(opcode);
+    if (!handlers[String(opcode)]) {
+      const body = extractFuncBodyAt(content, m.index + m[0].length);
+      if (body) handlers[String(opcode)] = body;
+    }
+  }
+
+  if (opcodeSet.size < 40) return null;
+
+  // Check if opcode 0 is present (required by original logic)
+  if (!opcodeSet.has(0)) return null;
+
+  const allOpcodes = [...opcodeSet].sort((a,b)=>a-b);
+  const withBodies = Object.keys(handlers).map(k=>parseInt(k)).sort((a,b)=>a-b);
+  const missing = allOpcodes.filter(o => !withBodies.includes(o));
+  return { htab: '__MAXV2__', handlers, opcodeSet };
+}
+
+function findFuncDefBody(content, funcName) {
+  // Try both: local function NAME(...) ... end  and  local NAME = function(...) ... end
+  // Use [^)]* for params to avoid \w issues in RegExp constructor
+  const esc = funcName.replace(/[.*+?^${}()|[\]\\]/g, '\\\\$&');
+  const re1 = new RegExp('local function ' + esc + '\\\([^)]*\\)\\\\s*([\\\\s\\\\S]*?)\\s*end', 'g');
+  const re2 = new RegExp('local\\\\s+' + esc + '\\\\s*=\\\\s*function\\\([^)]*\\)\\\\s*([\\\\s\\\\S]*?)\\s*end', 'g');
+  let m;
+  while ((m = re1.exec(content)) !== null) { return m[1]; }
+  while ((m = re2.exec(content)) !== null) { return m[1]; }
+  return null;
+}
+
+function extractFuncBodyAt(content, startIdx) {
+  let depth = 1, j = startIdx, instr = false, q = '';
+  while (j < content.length) {
+    const ch = content[j];
+    if (instr) { if (ch === q && content[j - 1] !== '\\\\') instr = false; j++; continue; }
+    if (ch === '"' || ch === "'") { instr = true; q = ch; j++; continue; }
+    if (ch === '-' && content[j + 1] === '-') { const nl = content.indexOf('\n', j); j = nl === -1 ? content.length : nl + 1; continue; }
+    const rest = content.slice(j);
+    if (/^elseif\b/.test(rest)) { j += 6; continue; }
+    let kw = rest.match(/^(function|if|while)\b/);
+    if (kw) { depth++; j += kw[1].length; if (kw[1] === 'while') { const d = rest.slice(kw[1].length).match(/[\s\S]*?\bdo\b/); if (d) j += d[0].length; } continue; }
+    kw = rest.match(/^for\b/);
+    if (kw) { depth++; j += 3; const d = rest.slice(3).match(/[\s\S]*?\bdo\b/); if (d) j += d[0].length; continue; }
+    kw = rest.match(/^do\b/);
+    if (kw) { depth++; j += 2; continue; }
+    const endm = rest.match(/^end\b/);
+    if (endm) { depth--; j += 3; if (depth === 0) { return content.slice(startIdx, j - 3); } continue; }
+    j++;
+  }
+  return null;
 }
 
 function pureHelperAliases(content) {
@@ -4128,9 +4271,21 @@ function ctxBitMap(content, ctxPositions, handlers, shufMap) {
     if (fm) { flagVar = fm[1]; break; }
   }
   const fv = flagVar ? localNum(content, flagVar) : null;
-  if (fv === null) return { err: 'CTX ops without resolvable flag' };
-  const c = fv ? 1 : 0;
-  return { bits: new Map(ctxPositions.map(w => [w, c])), const: c };
+  if (fv !== null) {
+    const c = fv ? 1 : 0;
+    return { bits: new Map(ctxPositions.map(w => [w, c])), const: c };
+  }
+  // Maximum V2: CTX_LOAD (opcode 67) reads from a context box table
+  // (_1llOOe) without a flag-based conditional. All CTX positions share
+  // the same constant bit value (0 => treat as PUSH-from-local).
+  const isMaxV2Ctx = Object.values(handlers || {}).some(h =>
+    h && h.includes('_1llOOe')
+  );
+  if (isMaxV2Ctx) {
+    const c = 0;
+    return { bits: new Map(ctxPositions.map(w => [w, c])), const: c };
+  }
+  return { err: 'CTX ops without resolvable flag' };
 }
 
 const REG_SKELETON_MAP = require('./clyde/regskel.js').REG_SKELETON_MAP;

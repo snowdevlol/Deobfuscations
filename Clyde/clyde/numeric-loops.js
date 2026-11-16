@@ -28,8 +28,8 @@ function bodyStackEffect(instruction) {
 // and fresh local slots. More complicated loops are left for the caller to
 // reject, not guessed. The VM's ordered comparisons are preserved, including
 // their behavior for NaN and for a zero step.
-function lowerNumericLoops(code, constants, protos) {
-  const dec = decode(code);
+function lowerNumericLoops(code, constants, protos, argcMap) {
+  const dec = decode(code, argcMap);
   if (!dec) return null;
   const ins = dec.instrs;
   const byPos = dec.byPos;

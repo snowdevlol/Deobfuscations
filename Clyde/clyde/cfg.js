@@ -23,15 +23,16 @@ const TERMINATORS = new Set([OP.RETURN, OP.TAILCALL, OP.JMP]);
 
 function instrSize(op) { return 1 + (ARGCNT[op] || 0); }
 
-function decode(code) {
+function decode(code, argcMap) {
   const instrs = [];
   const byPos = new Map();
   let i = 0;
   while (i < code.length) {
     const op = code[i];
+    if (op === undefined || op === null) { i++; continue; }
     if (!Number.isFinite(op) || op < 0 || op > MAX_INTERNAL) return null;
-    const n = ARGCNT[op] || 0;
-    if (i + n >= code.length + 0 && i + n > code.length - 1) return null;
+    const n = (argcMap && argcMap[op] !== undefined) ? argcMap[op] : (ARGCNT[op] || 0);
+    if (i + n >= code.length) return null;
     const args = code.slice(i + 1, i + 1 + n);
     byPos.set(i, instrs.length);
     instrs.push({ pos: i, op, args, size: 1 + n });

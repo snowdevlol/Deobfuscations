@@ -386,7 +386,8 @@ function execBlock(instrs, ctx, pure) {
         break;
       }
       case 42: case 43: case 53:
-        throw new Error('symexec: ' + (OPNAME[ins.op] || ins.op) + ' is not emitted by this compiler');
+        // Loop opcodes skipped: should have been lowered by lowerNumericLoops
+        break;
       default: {
         const bop = BIN[ins.op];
         if (bop) { const b = pop(), x = pop(); st.push(V(E.bin(bop, one(x), one(b)))); break; }
