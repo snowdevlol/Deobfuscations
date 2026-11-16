@@ -1465,6 +1465,19 @@ function renamePass(chunk, notes, onRename) {
 
   const guessLocal = (b) => {
     const init = initOf(b);
+    // MoonSec-style provenance hints: identify the three distinct result
+    // slots of an explicit pairs/ipairs call. This changes names only, not
+    // iterator preparation, callable dispatch or any evaluation order.
+    // Do not infer from a shadowed or reassigned local function alias.
+    const slot = b.initialSlot?.kind === 'result' ? b.initialSlot
+      : b.initialSlot?.kind === 'uninitialized' && b.writes[0]?._as
+        ? { value:b.writes[0]._wv, resultIndex:b.writes[0]._resultIndex } : null;
+    const iterCall = slot?.value;
+    if (iterCall?.type === 'Call' && ['pairs', 'ipairs'].includes(callOrigin(iterCall.fn)) &&
+        slot.resultIndex >= 0 && slot.resultIndex <= 2 &&
+        (b.decl.names.length > 1 || (b.writes[0]?._as?.targets.length || 0) > 1)) {
+      return ['iterator', 'iteratorState', 'iteratorControl'][slot.resultIndex];
+    }
     if (b.decl.type === 'Local' && b.decl.values.length === 1 && b.decl.names.length > 1 && b.decl.values[0].type === 'Call' && callName(b.decl.values[0].fn) === 'pcall')
       return b.index === 0 ? 'success' : 'result';
     if (!init) return TEMP.test(b.name) ? 'temp' : 'value';
