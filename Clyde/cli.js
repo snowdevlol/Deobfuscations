@@ -10,14 +10,14 @@ const { annotateReview } = require('./clyde/review-annotations.js');
 
 const args = process.argv.slice(2);
 if (!args.length) {
-  console.error('usage: clyde-deob <script.lua> [-o out.lua] [--vm-exact|--source-operators] [--no-restore]');
+  console.error('usage: clyde-deob <script.lua> [-o out.lua] [--vm-exact] [--no-restore]');
   process.exit(2);
 }
 
 const src = args[0];
 let dst = null;
 let restore = true;
-let vmExact = true; // Preserve verified VM arithmetic unless explicitly requested otherwise.
+let vmExact = false; // Prefer readable source operators; --vm-exact retains verified VM helpers.
 for (let i = 1; i < args.length; i++) {
   if ((args[i] === '-o' || args[i] === '--out') && args[i + 1]) dst = args[++i];
   else if (args[i] === '--no-restore') restore = false;

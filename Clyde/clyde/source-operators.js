@@ -7,7 +7,7 @@
 // No code is evaluated; unknown preambles, shadowing and exotic syntax fail
 // closed and keep the original lifted program intact.
 const luaparse = require('luaparse');
-const { OPS, renderHelpers } = require('./inner_vm/arithmetic');
+const { OPS, renderHelpers, signature } = require('./inner_vm/arithmetic');
 const { validateLift } = require('./inner_vm/validate');
 const MAX_BYTES = 1024 * 1024;
 const MAX_CALLS = 10000;
@@ -18,22 +18,45 @@ const reserved = new Set([...ops.keys(), '__clyde_vm_getmm', '__clyde_vm_type', 
 
 function sourceOperators(source) {
   const unchanged = reason => ({ output: source, changed: false, reason });
-  if (typeof source !== 'string' || !source.startsWith('local __clyde_vm_') && !source.startsWith('local function __clyde_vm_getmm')) return unchanged('no generated preamble');
+  if (typeof source !== 'string') return unchanged('no generated preamble');
+  const watermark = '-- Decompiler By MooNard\n';
+  const prefixLength = source.startsWith(watermark) ? watermark.length : 0;
+  const bodySource = source.slice(prefixLength);
+  if (!bodySource.startsWith('local __clyde_vm_') && !bodySource.startsWith('local function __clyde_vm_getmm')) return unchanged('no generated preamble');
   if (Buffer.byteLength(source, 'utf8') > MAX_BYTES) return unchanged('source exceeds reconstruction limit');
   try {
     const ast = luaparse.parse(source, { luaVersion: '5.3', scope: true, ranges: true });
     const body = ast.body;
-    let i = body[0]?.type === 'LocalStatement' ? 1 : 0;
-    const mode = i ? 'captured' : 'live';
+    const isId = (node, name) => node?.type === 'Identifier' && node.name === name;
+    const captured = body[0]?.type === 'LocalStatement';
+    const mode = captured ? 'captured' : 'live';
+    let i = captured ? 1 : 0;
+    if (captured) {
+      const decl = body[0], names = ['__clyde_vm_type', '__clyde_vm_pcall', '__clyde_vm_getmetatable', '__clyde_vm_rawget', '__clyde_vm_floor'];
+      const values = ['type', 'pcall', 'getmetatable', 'rawget'];
+      if (decl.variables.length !== 5 || decl.init.length !== 5 ||
+          !decl.variables.every((v, k) => isId(v, names[k])) ||
+          !decl.init.slice(0, 4).every((v, k) => isId(v, values[k])) ||
+          decl.init[4]?.type !== 'MemberExpression' || !isId(decl.init[4].base, 'math') || !isId(decl.init[4].identifier, 'floor'))
+        return unchanged('unrecognized captured aliases');
+    }
+    const helperStart = i;
     if (body[i]?.type !== 'FunctionDeclaration' || body[i].identifier?.name !== '__clyde_vm_getmm') return unchanged('unrecognized preamble');
     i++;
-    const ids = new Set();
+    const ids = new Set(), functions = [body[helperStart]];
     while (body[i]?.type === 'FunctionDeclaration' && ops.has(body[i].identifier?.name)) {
-      ids.add(ops.get(body[i].identifier.name).id); i++;
+      ids.add(ops.get(body[i].identifier.name).id); functions.push(body[i]); i++;
     }
     if (!ids.size) return unchanged('no generated arithmetic helpers');
-    const preamble = renderHelpers(ids, mode, []);
-    if (!source.startsWith(preamble)) return unchanged('unrecognized preamble');
+    const reference = luaparse.parse(renderHelpers(ids, mode, []), { luaVersion: '5.3', scope: true, ranges: true }).body;
+    const references = reference.filter(node => node.type === 'FunctionDeclaration');
+    const aliases = { __clyde_vm_getmm: 'GETMM' };
+    if (captured) Object.assign(aliases, { __clyde_vm_type: 'type', __clyde_vm_pcall: 'pcall',
+      __clyde_vm_getmetatable: 'getmetatable', __clyde_vm_rawget: 'rawget', __clyde_vm_floor: 'FLOOR' });
+    if (functions.length !== references.length || functions.some((fn, k) =>
+        signature(source.slice(fn.range[0], fn.range[1]), aliases) !== signature(renderHelpers(ids, mode, []).slice(references[k].range[0], references[k].range[1]), aliases)))
+      return unchanged('unrecognized helper semantics');
+    const preambleEnd = functions[functions.length - 1].range[1];
 
     const calls = [];
     const stack = body.slice(i).map(node => ({ node, parent: null, key: '' }));
@@ -77,7 +100,7 @@ function sourceOperators(source) {
       }
       return result + source.slice(pos, end);
     };
-    const output = renderRange(preamble.length, source.length, roots);
+    const output = source.slice(0, prefixLength) + renderRange(preambleEnd, source.length, roots);
     if (!validateLift(output).ok) return unchanged('operator output failed validation');
     return { output, changed: true, calls: calls.length, mode };
   } catch (_) { return unchanged('source could not be parsed safely'); }

@@ -50,6 +50,36 @@ return calculate(x, 2, 3), s
   assert.equal(sourceOperators('local function __clyde_vm_op69(a,b) return a*b end\nreturn __clyde_vm_op69(2,3)').changed, false);
 }
 
+// Older readable lifts use a watermark and expanded helper formatting. Match
+// the helper AST, not exact whitespace, while preserving the watermark.
+const legacy = `-- Decompiler By MooNard
+local __clyde_vm_type, __clyde_vm_pcall, __clyde_vm_getmetatable, __clyde_vm_rawget, __clyde_vm_floor = type, pcall, getmetatable, rawget, math.floor
+local function __clyde_vm_getmm(obj, name)
+  local ok, mt = __clyde_vm_pcall(__clyde_vm_getmetatable, obj)
+  if ok and mt and __clyde_vm_type(mt) == "table" then
+    return __clyde_vm_rawget(mt, name)
+  end
+  return nil
+end
+local function __clyde_vm_op69(a, b)
+  if __clyde_vm_type(a) == "number" and __clyde_vm_type(b) == "number" then
+    return a - b
+  end
+  local mm = __clyde_vm_getmm(a, "__sub") or __clyde_vm_getmm(b, "__sub")
+  if mm then
+    return mm(a, b)
+  end
+  return a - b
+end
+return __clyde_vm_op69(5, 2)
+`;
+const legacyResult = sourceOperators(legacy);
+assert.equal(legacyResult.changed, true, legacyResult.reason);
+assert.equal(legacyResult.calls, 1);
+assert.ok(legacyResult.output.startsWith('-- Decompiler By MooNard\n'));
+assert.doesNotMatch(legacyResult.output, /__clyde_vm_(?:getmm|op69|type|pcall|getmetatable|rawget|floor)/);
+assert.ok(validateLift(legacyResult.output).ok);
+
 if (process.env.LUAU_EXECUTABLE) {
   const header = renderHelpers(new Set([69, 70]), 'captured', []);
   const source = header + `
@@ -75,7 +105,7 @@ return result, table.concat(trace, ','), __clyde_vm_op69(a, 1)
 }
 console.log('Source operator reconstruction: OK' + (process.env.LUAU_EXECUTABLE ? ' (Luau comparisons)' : ''));
 
-// Real fixture through CLI in source mode, exact-arithmetic mode and raw mode.
+// Real fixture through CLI default source mode, exact-arithmetic mode and raw mode.
 // The protected input is decoded statically and never executed.
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-source-cli-'));
@@ -84,17 +114,17 @@ console.log('Source operator reconstruction: OK' + (process.env.LUAU_EXECUTABLE 
     const fixture = path.join(__dirname, 'fixtures/stack-v2-attached-maximum.lua');
     const out = path.join(dir, 'out.lua');
     const run = extra => spawnSync(process.execPath, [cli, fixture, '-o', out, ...extra], {encoding:'utf8', timeout:30000});
-    const native = run(['--source-operators']); assert.equal(native.status, 0, native.stderr);
+    const native = run([]); assert.equal(native.status, 0, native.stderr);
     const nativeSource = fs.readFileSync(out, 'utf8');
     assert.match(native.stdout, /CLYDE_REVIEW_V1:[^\n]*native/);
     assert.match(nativeSource, /^-- Decompiler By MooNard\n-- Source-oriented arithmetic:/);
     assert.doesNotMatch(nativeSource, /__clyde_vm_op\d+|__clyde_vm_getmm/);
-    const exact = run([]); assert.equal(exact.status, 0, exact.stderr);
+    const compatibility = run(['--source-operators']); assert.equal(compatibility.status, 0, compatibility.stderr);
+    assert.equal(fs.readFileSync(out, 'utf8'), nativeSource);
+    const exact = run(['--vm-exact']); assert.equal(exact.status, 0, exact.stderr);
     const exactSource = fs.readFileSync(out, 'utf8');
     assert.match(exactSource, /local function __clyde_vm_op\d+/);
     assert.doesNotMatch(exactSource, /Source-oriented arithmetic:/);
-    const explicitExact = run(['--vm-exact']); assert.equal(explicitExact.status, 0, explicitExact.stderr);
-    assert.equal(fs.readFileSync(out, 'utf8'), exactSource);
     const raw = run(['--no-restore']); assert.equal(raw.status, 0, raw.stderr);
     assert.equal(fs.readFileSync(out, 'utf8'), require('../clyde_static_deob').deobfuscateClyde(fs.readFileSync(fixture, 'utf8')).output);
   } finally { fs.rmSync(dir, { recursive:true, force:true }); }
