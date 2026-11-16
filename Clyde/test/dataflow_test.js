@@ -186,6 +186,7 @@ function local(names, values) {
 {
   const ast = [
     local(['t0'], [table([])]),
+    local(['v0']),
     assign(name('v0'), name('t0')),  // v0 = t0 (table copy)
     { k: 'return', values: [bin('or', name('v0'), { k: 'nil' })] },
   ];
@@ -209,15 +210,15 @@ function local(names, values) {
 }
 
 {
-  // game:GetService is non-nil
+  // GetService is a mutable method, not proof that its result is truthy.
   const ast = [
-    assign(name('svc'), method(name('game'), 'GetService', [str('Players')])),
-    { k: 'return', values: [bin('or', name('svc'), { k: 'nil' })] },
+    local(['v0'], [method(name('game'), 'GetService', [str('Players')])]),
+    { k: 'return', values: [bin('or', name('v0'), { k: 'nil' })] },
   ];
   const out = eliminateRedundantOrNil(ast);
   const output = render(out);
-  assert.match(output, /svc/, '(GetService or nil) should become svc');
-  console.log('Eliminate redundant or nil (GetService): OK');
+  assert.match(output, /v0 or nil/, 'unknown service result must remain guarded');
+  console.log('Preserve or nil (unknown GetService result): OK');
 }
 
 {

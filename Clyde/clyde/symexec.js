@@ -14,8 +14,9 @@ function isSafe(e) {
   switch (e.k) {
     case 'nil': case 'bool': case 'num': case 'str': case 'vararg': return true;
     case 'paren': return isSafe(e.e);
-    case 'bin': return isSafe(e.a) && isSafe(e.b);
-    case 'un': return isSafe(e.a);
+    // Arithmetic/comparison/length may call metamethods or fail.
+    case 'bin': return (e.op === 'and' || e.op === 'or') && isSafe(e.a) && isSafe(e.b);
+    case 'un': return e.op === 'not' && isSafe(e.a);
     case 'name': return e.tmp === true;
     default: return false;
   }
@@ -28,8 +29,8 @@ function scan(e, acc) {
     case 'index': acc.index = true; scan(e.o, acc); scan(e.i, acc); break;
     case 'call': acc.call = true; scan(e.f, acc); e.args.forEach(x => scan(x, acc)); break;
     case 'method': acc.call = true; scan(e.o, acc); e.args.forEach(x => scan(x, acc)); break;
-    case 'bin': scan(e.a, acc); scan(e.b, acc); break;
-    case 'un': scan(e.a, acc); break;
+    case 'bin': if (e.op !== 'and' && e.op !== 'or') acc.call = true; scan(e.a, acc); scan(e.b, acc); break;
+    case 'un': if (e.op !== 'not') acc.call = true; scan(e.a, acc); break;
     case 'paren': scan(e.e, acc); break;
     case 'table': for (const it of e.items) { if (it.key) scan(it.key, acc); scan(it.value, acc); } break;
     case 'func': case 'raw': acc.call = true; break;
@@ -123,7 +124,13 @@ function execBlock(instrs, ctx, pure) {
 
   function spillAt(i) {
     const v = st[i];
-    if (v.self) { if (!v.self.obj.safe) v.self.obj = tmpFor(v.self.obj.e); return; }
+    if (v.self) {
+      if (!v.self.obj.safe) v.self.obj = tmpFor(v.self.obj.e);
+      // NAMECALL reads the method before subsequent instructions. Freeze the
+      // lookup (including __index) before any intervening emitted statement.
+      if (!v.self.fn) v.self.fn = tmpFor(E.index(v.self.obj.e, E.str(v.self.name)));
+      return;
+    }
     if (v.multi) throw new Error('symexec: a multi-value crossed a statement boundary');
     st[i] = tmpFor(v.e);
   }
@@ -135,6 +142,7 @@ function execBlock(instrs, ctx, pure) {
       const v = st[i];
       if (!v.self && v.safe) continue;
       const r = info(v.self ? v.self.obj.e : v.e);
+      if (v.self && !v.self.fn) r.call = true; // deferred lookup may invoke __index
       if (r.call || w.call || (w.index && r.index) || overlaps(r.names, w.names)) spillAt(i);
     }
     stmts.push(s);
@@ -157,6 +165,7 @@ function execBlock(instrs, ctx, pure) {
   function mkCall(c, multi) {
     const args = c.args.map((v, i) => (v.multi && i === c.args.length - 1 ? v.e : one(v)));
     if (!c.self) return E.call(one(c.f), args, multi);
+    if (c.self.fn) return E.call(c.self.fn.e, [one(c.self.obj), ...args], multi);
     if (isIdent(c.self.name)) return E.method(one(c.self.obj), c.self.name, args, multi);
     if (!c.self.obj.safe) c.self.obj = tmpFor(c.self.obj.e);
     return E.call(E.index(c.self.obj.e, E.str(c.self.name)), [c.self.obj.e].concat(args), multi);
