@@ -3,17 +3,20 @@
 const fs = require('fs');
 const path = require('path');
 const { detectClyde, deobfuscateClyde } = require('./clyde_static_deob.js');
+const { restoreClydeOutput } = require('./clyde/postprocess.js');
 
 const args = process.argv.slice(2);
 if (!args.length) {
-  console.error('usage: clyde-deob <script.lua> [-o out.lua]');
+  console.error('usage: clyde-deob <script.lua> [-o out.lua] [--no-restore]');
   process.exit(2);
 }
 
 const src = args[0];
 let dst = null;
+let restore = true;
 for (let i = 1; i < args.length; i++) {
   if ((args[i] === '-o' || args[i] === '--out') && args[i + 1]) dst = args[++i];
+  else if (args[i] === '--no-restore') restore = false;
 }
 if (!fs.existsSync(src)) {
   console.error('no such file: ' + src);
@@ -56,5 +59,9 @@ if (!dst) {
   const ext = path.extname(src);
   dst = src.slice(0, src.length - ext.length) + '.deob' + (ext || '.lua');
 }
-fs.writeFileSync(dst, res.output);
-console.log('wrote ' + dst + ' (' + res.output.length + ' bytes, mode ' + (res.stats && res.stats.mode) + ')');
+const restored = restore ? restoreClydeOutput(res.output) : null;
+const output = restored ? restored.output : res.output;
+fs.writeFileSync(dst, output);
+if (restored && !restored.applied) console.error('Clyde restorer skipped: ' + restored.reason + '; keeping the original lift.');
+else if (restored) console.log('Clyde restorer: ' + restored.mode);
+console.log('wrote ' + dst + ' (' + Buffer.byteLength(output, 'utf8') + ' bytes, mode ' + (res.stats && res.stats.mode) + ')');

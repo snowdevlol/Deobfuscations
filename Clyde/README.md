@@ -18,6 +18,37 @@ node cli.js obfuscated.lua
 node cli.js obfuscated.lua -o clean.lua
 ```
 
+## معالجة ناتج Clyde بأداة MooNard
+
+بعد نجاح فك Clyde، يشغّل `cli.js` مرحلة معالجة مستندة إلى الملف المرفق
+`ClydeDecomplier.js` (مع الاحتفاظ باسم صاحبه داخل الملف). أمر البوت `.clyd`
+يستخدم نفس الـCLI، لذلك يستفيد من هذه المرحلة تلقائيًا أيضًا. العملية ساكنة
+ولا تُنفّذ السكربت المفكوك.
+
+في المسار التلقائي تُعطّل التخمينات وحذف مساعدات الـVM، ولا يُستبدل الناتج
+إلا إذا اجتاز التحليل وكانت جميع رموز الكود مطابقة للأصل. إذا تعذرت المعالجة
+أو احتوى النص على تعليقات أو توجيهات، أو تجاوز 256 KiB أو 25,000 رمز، يُحفظ
+ناتج فك Clyde الأصلي كما هو. الهدف هنا تنسيق الكود دون تغيير سلوكه، وليس
+ادعاء استعادة الكود الأصلي أو ضمان صحة أي سكربت وقت التشغيل. يُعرض في الطرفية
+ما إذا طُبقت المعالجة أو تم تجاوزها. لإيقافها صراحةً:
+
+```bash
+node cli.js obfuscated.lua -o clean.lua --no-restore
+```
+
+يمكن تشغيل أداة MooNard بشكل مستقل على ملف مفكوك مسبقًا للوصول إلى بقية خياراتها:
+
+```bash
+node ClydeDecomplier.js clean.lua -o restored.lua --keep-vm --no-guess
+node ClydeDecomplier.js --help
+```
+
+**تنبيه:** الوضع المستقل يستخدم تحويلات إضافية قد تغيّر السلوك، حتى عند
+استخدام الخيارين أعلاه؛ راجع الناتج واختبره قبل الاعتماد عليه. لا يمكن لمرحلة
+المعالجة هذه إصلاح فك Clyde فاشل أو ضمان أن ناتجًا مفكوكًا سابقًا يعمل في Roblox.
+استدعاء `deobfuscateClyde` البرمجي يستمر بإرجاع الناتج الخام؛ ويمكن لمن يدمجه
+أن يستدعي `restoreClydeOutput` من `clyde/postprocess.js` بعد نجاح الفك.
+
 ## current support
 
 * Clyde V2 - V6
@@ -53,11 +84,10 @@ and reason instead of returning a protected inner VM as a successful result.
 The implementation is not a complete decompiler for every Clyde build.
 
 The symbolic lifter covers protected calls when their open result list is
-forwarded safely, fixed-result calls and varargs, and straight-line upvalue
+forwarded safely, fixed-result calls and varargs, and straight-line and path-sensitive upvalue
 closing. It also lowers sealed numeric (`FORPREP`/`FORLOOP`) and generic
 (`TFOR`) loops when their stack discipline and control flow can be established.
-Nested or branching loops, path-dependent captured upvalue closing, and other
-open-result consumption patterns may still be rejected. These restrictions are
+Some nested or branching loops and other open-result consumption patterns may still be rejected. These restrictions are
 intentional: syntax-valid output alone does not demonstrate correct behavior.
 
 The test suite also re-encodes small trusted programs into a decoded masked
