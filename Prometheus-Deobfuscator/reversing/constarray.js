@@ -86,7 +86,10 @@ local function __nativeGetConstPacked(idx)
         return false, value
     end
 
-    return true, #value, string.byte(value, 1, #value)
+	-- Do not expand large constants into thousands of Lua return values;
+	-- that overflows Luau's stack on real samples. The JS side accepts the
+	-- intact string representation and keeps the legacy byte form compatible.
+	return true, value
 end
 
 return __nativeGetConstPacked`
@@ -139,10 +142,9 @@ return __nativeGetConstPacked`
         const packed = await nativeGetConst(solved)
         if (!Array.isArray(packed) || packed[0] !== true) continue
 
-        const length = Number(packed[1]) || 0
-        if (length < 0) continue
-
-        const constant = fromBytes(packed.slice(2, 2 + length))
+		const constant = typeof packed[1] === "string"
+			? packed[1]
+			: fromBytes(packed.slice(2, 2 + (Number(packed[1]) || 0)))
 
         Object.assign(result, {
             type: "StringLiteral",

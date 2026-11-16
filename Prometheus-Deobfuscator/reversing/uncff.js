@@ -296,6 +296,7 @@ function analyzeBlock(block) {
 				// removed the -1 to support more forks and the prometheus update doing a, b = {}, w[".."]
 				const stat = stats[j];
 				if (!stat) continue;
+				if (!Array.isArray(stat.variables) || !Array.isArray(stat.init)) continue;
 				const match = stat.variables.find((a) => is(a, returnVar));
 				if (match) {
 					//delete stats[i]

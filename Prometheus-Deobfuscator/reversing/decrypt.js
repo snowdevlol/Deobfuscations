@@ -450,8 +450,10 @@ module.exports = async (output, extraDos, funcIdentifiers, state) => {
             return 0
         end
 
-        local value = STRINGS[DECRYPT(v[1], v[2])]
-        return #value, string.byte(value, 1, #value)
+	        local value = STRINGS[DECRYPT(v[1], v[2])]
+	        -- Keep large strings intact instead of expanding them into a huge
+	        -- multiple-return list that overflows Luau's stack.
+	        return value
     end
 
     return DECRYPT_PACKED
@@ -474,10 +476,11 @@ end`;
 		const encoded = encrypted[i];
 		const packed = await DecryptPacked(i + 1);
 
-		if (!Array.isArray(packed)) continue;
+			if (typeof packed !== "string" && !Array.isArray(packed)) continue;
 
-		const length = Number(packed[0]) || 0;
-		const val = fromBytes(packed.slice(1, 1 + length));
+			const val = typeof packed === "string"
+				? packed
+				: fromBytes(packed.slice(1, 1 + (Number(packed[0]) || 0)));
 
 		Clear(encoded);
 
