@@ -78,6 +78,7 @@ console.log('CLYDE_REVIEW_V1:' + reviewCodes.join(','));
 const descriptions = {
   stack: 'Recovered VM stack placeholders may not preserve values.',
   undefined: 'Generated identifiers appear to refer to undefined globals.',
+  field: 'A literal table field is read but was not found among recovered initializers or writes; it may be intentionally absent or supplied dynamically.',
   uninitialized: 'Generated locals may be read without a recovered assignment.',
   stalled: 'A generated dispatcher appears to be stuck in an empty branch.',
   unavailable: 'The raw lift could not be reviewed; correctness is unknown.',
@@ -85,6 +86,7 @@ const descriptions = {
   vmretained: 'The VM arithmetic helpers could not be safely recognized for source reconstruction and were retained.',
 };
 for (const code of review.codes) console.error('Clyde review warning: ' + descriptions[code]);
+for (const field of review.fields || []) console.error(`Clyde possible missing field: ${field.name}.${field.field}${field.line ? ' (line ' + field.line + ')' : ''}`);
 const restored = restore ? restoreClydeOutput(source.output) : null;
 let output = restored ? restored.output : source.output;
 if (source.changed) {

@@ -379,7 +379,7 @@ function parseClydeReview(stdout) {
   const lines = String(stdout || '').split(/\r?\n/).filter(line => line.startsWith('CLYDE_REVIEW_V1:'));
   if (lines.length !== 1) return ['unavailable'];
   const values = lines[0].slice('CLYDE_REVIEW_V1:'.length).split(',');
-  const allowed = new Set(['stack', 'undefined', 'uninitialized', 'stalled', 'unavailable', 'native', 'vmretained']);
+  const allowed = new Set(['stack', 'undefined', 'uninitialized', 'field', 'stalled', 'unavailable', 'native', 'vmretained']);
   if (values.length === 1 && values[0] === 'ok') return [];
   if (!values.length || values.some(value => !allowed.has(value))) return ['unavailable'];
   return [...new Set(values)];

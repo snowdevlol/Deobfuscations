@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { runTool } = require('../src/tools');
 const { deobfuscateClyde } = require('../../Clyde/clyde_static_deob');
+const { simplifyFunctionFallbacks } = require('../../Clyde/clyde/function-truthiness');
 const { lex, WATERMARK, renameBindings, removeUnusedClydeHelpers } = require('../../Clyde/ClydeDecomplier');
 
 // End-to-end bot path: static Clyde decoding, safe postprocessing, and the
@@ -34,7 +35,7 @@ test('Clyde bot invokes the attached restorer after deobfuscation', async (t) =>
   assert.deepEqual(result.clydeReview, expectedCodes);
   assert.match(result.stdout, /CLYDE_REVIEW_V1:[^\n]+[\s\S]*Clyde restorer:/);
   const tokens = s => lex(s).filter(x => x.type !== 'eof').map(x => [x.type, x.value]);
-  const expected = removeUnusedClydeHelpers(renameBindings(normalized.output).output).output;
+  const expected = simplifyFunctionFallbacks(removeUnusedClydeHelpers(renameBindings(normalized.output).output).output).output;
   assert.deepEqual(tokens(restored), tokens(expected));
 });
 
@@ -46,6 +47,7 @@ test('review protocol is bounded and messages are localized, including unknown s
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:ok\n'), []);
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:stack,undefined\n'), ['stack', 'undefined']);
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:native,vmretained\n'), ['native', 'vmretained']);
+  assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:field\n'), ['field']);
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:@everyone\n'), ['unavailable']);
   assert.deepEqual(parseClydeReview('CLYDE_REVIEW_V1:ok\nCLYDE_REVIEW_V1:stack'), ['unavailable']);
   assert.deepEqual(parseClydeReview(''), ['unavailable']);
@@ -54,6 +56,7 @@ test('review protocol is bounded and messages are localized, including unknown s
     const note = clydeReviewNote(['stack', 'undefined'], lang);
     assert.ok(note.includes(t('status_clyde_stack', lang)));
     assert.ok(note.includes(t('status_clyde_undefined', lang)));
+    assert.ok(clydeReviewNote(['field'], lang).includes(t('status_clyde_field', lang)));
     assert.ok(clydeReviewNote(['native'], lang).includes(t('status_clyde_native', lang)));
     assert.ok(clydeReviewNote(['vmretained'], lang).includes(t('status_clyde_vmretained', lang)));
     assert.ok(!clydeReviewNote(['@everyone'], lang).includes('@everyone'));

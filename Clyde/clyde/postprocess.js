@@ -6,6 +6,7 @@
 const { decompile, Parser, lex, makePrinter, renameBindings, removeUnusedClydeHelpers,
   WATERMARK } = require('../ClydeDecomplier.js');
 const { validateLift } = require('./inner_vm/validate.js');
+const { simplifyFunctionFallbacks } = require('./function-truthiness.js');
 
 const MAX_SOURCE_BYTES = 256 * 1024;
 const MAX_TOKENS = 25000;
@@ -73,8 +74,13 @@ function restoreClydeOutput(source) {
       const r = removeUnusedClydeHelpers(formatted);
       if (validateLift(r.output).ok) { formatted = r.output; removed = r.removed; }
     } catch (_) { /* Preserve the last safe output. */ }
-    if (renamed || removed) mode = 'cleaned';
-    return { output: formatted, applied: true, mode, renamed, removed };
+    let simplified = 0;
+    try {
+      const r = simplifyFunctionFallbacks(formatted);
+      if (validateLift(r.output).ok) { formatted = r.output; simplified = r.simplified; }
+    } catch (_) { /* Preserve the last safe output. */ }
+    if (renamed || removed || simplified) mode = 'cleaned';
+    return { output: formatted, applied: true, mode, renamed, removed, simplified };
   } catch (error) {
     // The restorer supports a subset of Luau. An unsupported construct should
     // never destroy a successfully lifted script.

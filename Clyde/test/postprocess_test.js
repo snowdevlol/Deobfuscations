@@ -7,6 +7,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { lex, WATERMARK, renameBindings, removeUnusedClydeHelpers } = require('../ClydeDecomplier');
 const { restoreClydeOutput, MAX_SOURCE_BYTES } = require('../clyde/postprocess');
+const { simplifyFunctionFallbacks } = require('../clyde/function-truthiness');
 const { deobfuscateClyde } = require('../clyde_static_deob');
 const { validateLift } = require('../clyde/inner_vm/validate');
 
@@ -41,7 +42,7 @@ for (const file of ['stack-v2-nested.lua', 'stack-v2-site-maximum.lua', 'stack-v
   assert.strictEqual(lifted.success, true, lifted.error);
   const result = restoreClydeOutput(lifted.output);
   assert.strictEqual(result.applied, true, file + ': ' + result.reason);
-  const expected = removeUnusedClydeHelpers(renameBindings(lifted.output).output).output;
+  const expected = simplifyFunctionFallbacks(removeUnusedClydeHelpers(renameBindings(lifted.output).output).output).output;
   assert.deepStrictEqual(tokenPairs(result.output), tokenPairs(expected));
 }
 
@@ -221,7 +222,7 @@ try {
   assert.strictEqual(raw.status, 0, raw.stderr);
   const expected = deobfuscateClyde(fs.readFileSync(fixture, 'utf8'));
   assert.strictEqual(fs.readFileSync(original, 'utf8'), expected.output);
-  const expectedClean = removeUnusedClydeHelpers(renameBindings(expected.output).output).output;
+  const expectedClean = simplifyFunctionFallbacks(removeUnusedClydeHelpers(renameBindings(expected.output).output).output).output;
   assert.deepStrictEqual(tokenPairs(fs.readFileSync(out, 'utf8')), tokenPairs(expectedClean));
   // The supplied standalone CLI remains usable for already decrypted output.
   const standalone = path.join(dir, 'standalone.lua');
