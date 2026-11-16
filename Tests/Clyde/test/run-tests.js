@@ -142,6 +142,14 @@ test('lifted output defines every local before its first read', () => {
   assert.deepStrictEqual(r.order, []);
 });
 
+test('output matches the committed golden file', () => {
+  assert.ok(lifted, 'no output from previous test');
+  const golden = fs.readFileSync(
+    path.join(__dirname, '..', 'samples', 'protected-8F80994C.expected.lua'), 'utf8');
+  assert.strictEqual(lifted, golden,
+    'output changed; if the change is an improvement, regenerate the golden file');
+});
+
 test('deobfuscation is deterministic', () => {
   const src = fs.readFileSync(SAMPLE, 'utf8');
   const a = deob.deobfuscateClyde(src);
