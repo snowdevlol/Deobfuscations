@@ -44,6 +44,24 @@ if (process.env.CLYDE_NEBULA_SAMPLE) {
   const annotated = annotateReview(restored.output, review.codes);
   assert.match(annotated.output, /-- Clyde review: possible missing field [a-zA-Z0-9_]+\.MaxRetries/);
   assert.equal(validateLift(annotated.output).ok, true);
+  // The CLI diagnostic must match the renamed, annotated output—not raw VM
+  // temporaries or pre-restoration line numbers. This path is static only.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-nebula-cli-'));
+  try {
+    const cliPath = path.join(__dirname, '../cli.js');
+    const outPath = path.join(dir, 'lifted.luau');
+    const cli = spawnSync(process.execPath, [cliPath, process.env.CLYDE_NEBULA_SAMPLE, '-o', outPath],
+      { encoding:'utf8', timeout:60000 });
+    assert.equal(cli.status, 0, cli.stderr || cli.stdout);
+    const finalLines = fs.readFileSync(outPath, 'utf8').split(/\r?\n/);
+    const fieldLine = finalLines.findIndex(line => !/^\s*--/.test(line) && /\.MaxRetries\b/.test(line)) + 1;
+    assert.ok(fieldLine > 0, 'final output has a MaxRetries read');
+    const warning = cli.stderr.match(/Clyde possible missing field: ([A-Za-z_]\w*)\.MaxRetries \(line (\d+)\)/);
+    assert.ok(warning, cli.stderr);
+    assert.equal(Number(warning[2]), fieldLine, 'CLI diagnostic line points to final output');
+    assert.match(finalLines[fieldLine - 1], new RegExp(`\\b${warning[1]}\\.MaxRetries\\b`));
+    assert.doesNotMatch(cli.stderr, /Clyde possible missing field: v\d+\.MaxRetries/);
+  } finally { fs.rmSync(dir, { recursive:true, force:true }); }
 }
 
 if (!process.env.LUAU_EXECUTABLE) {

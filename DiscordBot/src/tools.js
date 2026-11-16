@@ -27,6 +27,8 @@ function paths() {
     renamerScript: path.join(TOOLS_ROOT, 'Renamer', 'Renamer.py'),
     moonsecV2Adapter: path.join(TOOLS_ROOT, 'MoonSec', 'V2', 'discord_adapter.py'),
     clydeCli: process.env.CLYDE_CLI || path.join(TOOLS_ROOT, 'Clyde', 'cli.js'),
+    luaObfuscatorDir: path.join(TOOLS_ROOT, 'LuaObfuscator-Deobfuscator'),
+    weAreDevsDir: process.env.WEAREDEVS_DIR || path.join(TOOLS_ROOT, 'WeAreDevs-Deobfuscator'),
   };
 }
 
@@ -143,6 +145,18 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         args: [path.join(locations.rbxLolDir, 'deobfuscate.py'), inputPath, '-o', outputPath, '--no-rename'],
         cwd: locations.rbxLolDir,
       };
+    case 'luaobfuscator':
+      return {
+        command: process.execPath,
+        args: [path.join(locations.luaObfuscatorDir, 'bot-adapter.js'), inputPath, outputPath],
+        cwd: locations.luaObfuscatorDir,
+      };
+    case 'wearedevs':
+      return {
+        command: process.execPath,
+        args: [path.join(locations.weAreDevsDir, 'bot-adapter.js'), inputPath, outputPath],
+        cwd: locations.weAreDevsDir,
+      };
     default:
       throw new Error('Unknown deobfuscation engine.');
   }
@@ -250,6 +264,31 @@ function assertRbxlolSourceQuality(source) {
   }
 }
 
+function assertLuaObfuscatorSourceQuality(source) {
+  // LeakD can return only its attribution header when a VM lift is incomplete.
+  // Reject that misleading output when it parses as an empty Lua 5.1 program.
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1' }); }
+  catch { return; }
+  if (ast.body.length === 0) {
+    throw Object.assign(new Error('LuaObfuscator returned no Lua statements; the selected family may be unsupported.'), {
+      code: 'LUAOBF_QUALITY_REJECTED',
+    });
+  }
+}
+
+async function applyLuaObfuscatorPostprocess(outputPath, options = {}) {
+  try {
+    const source = await fs.promises.readFile(outputPath, 'utf8');
+    const finalized = await finalizeLuauSource(source, options, 'luaobfuscator');
+    assertLuaObfuscatorSourceQuality(finalized.source);
+    await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
+    return { ...finalized, provider: 'local', used: false };
+  } catch (error) {
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    throw error;
+  }
+}
 async function applyRbxlolPostprocess(outputPath, options = {}) {
   try {
     const source = await fs.promises.readFile(outputPath, 'utf8');
@@ -397,9 +436,10 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
+  const processRunOptions = options;
   let result;
   try {
-    result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, options));
+    result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
   } catch (error) {
     if (selectedToolKey === 'moonsecv2' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
@@ -407,6 +447,9 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     if (selectedToolKey === 'clyde' && error.code === 'ENGINE_EXIT') {
       const detail = String(error.stderr || error.stdout || '').trim().replace(/[\r\n]+/g, ' | ').slice(0, 400);
       throw Object.assign(new Error(detail || 'Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
+    }
+    if (selectedToolKey === 'luaobfuscator' && error.code === 'ENGINE_EXIT') {
+      throw Object.assign(new Error('LuaObfuscator did not recognize a supported format.'), { code: 'LUAOBF_FAILED', cause: error });
     }
     throw error;
   }
@@ -433,6 +476,10 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (selectedToolKey === 'rbxlol') {
     const processed = await applyRbxlolPostprocess(outputPath, options);
+    return { ...result, ...processed };
+  }
+  if (selectedToolKey === 'luaobfuscator') {
+    const processed = await applyLuaObfuscatorPostprocess(outputPath, options);
     return { ...result, ...processed };
   }
   // Keep MoonSec isolated. Other source-producing engines may use the guarded

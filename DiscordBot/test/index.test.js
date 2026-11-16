@@ -1,16 +1,20 @@
 'use strict';
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { outputExtensionFor, userError, detectEngine } = require('../src/index');
+const { outputExtensionFor, userError, detectEngine, isToolCommand } = require('../src/index');
 const { parseCommand } = require('../src/commands');
 
 test('preserves Luau filenames for each deobfuscation engine', () => {
-  for (const command of ['.deobf', '.msc', '.ms3', '.ms2', '.clyd', '.rbx', '.rename', '.format', '.reconstruct']) {
+  for (const command of ['.deobf', '.lob', '.wrd', '.msc', '.ms3', '.ms2', '.clyd', '.rbx', '.rename', '.format', '.reconstruct']) {
     const { tool } = parseCommand(command);
     assert.equal(outputExtensionFor(tool, 'script.luau'), '.luau', command);
     assert.equal(outputExtensionFor(tool, 'script.lua'), '.lua', command);
   }
+});
+
+test('keeps supported commands in the Discord message handler allowlist', () => {
+  assert.equal(isToolCommand('.deobf'), true);
+  assert.equal(isToolCommand('.unknown'), false);
 });
 
 test('.dump always emits .luau because it generates Luau, not a copy of the input', () => {
@@ -24,3 +28,14 @@ test('explains that unsupported MoonSec V2 formats are not fully supported', () 
   assert.match(userError(error), /بعض صيغ V2 غير مدعومة حاليًا/);
 });
 
+test('detects LuaObfuscator Chaotic Good before Clyde loadstring heuristics', () => {
+  const source = `-- LuaObfuscator.com\nlocal v0=string.char\nlocal v1=string.byte\nlocal v2=string.sub\nlocal v3=bit32 or bit\nlocal v4=v3.bxor\nlocal v5=table.concat\nlocal v6=table.insert\nfunction v7(a,b) return string.char(bit32.bxor(a,b)%256) end\nloadstring("payload")()`;
+  assert.equal(detectEngine(Buffer.from(source)), 'luaobfuscator');
+});
+
+test('detects a structurally valid Chaotic Evil marker and does not claim incomplete VM stubs', () => {
+  const evil = `local payload="LOL!"\nfunction v7(a,b) return bit32.bxor(a,b)%256 end`;
+  assert.equal(detectEngine(Buffer.from(evil)), 'luaobfuscator');
+  const incomplete = `local payload="LOL!"\nlocal x=math.ldexp(1,2)\nlocal b=bit32`;
+  assert.equal(detectEngine(Buffer.from(incomplete)), 'clyde');
+});

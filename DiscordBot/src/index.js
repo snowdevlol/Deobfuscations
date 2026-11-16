@@ -14,7 +14,7 @@ const config = require('./config');
 const { HELP, TOOLS, parseCommand, resolveInputChoice } = require('./commands');
 const { fetchReplySource } = require('./reply-source');
 const { downloadFromUrl, validateFilename } = require('./download');
-const { runTool } = require('./tools');
+const { runTool, paths } = require('./tools');
 const { dumpEnvironment } = require('./dumper');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
@@ -37,7 +37,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd',
+  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.deobf',
 ]);
 
@@ -48,6 +48,10 @@ const DEOBF_DETECTION = [
   ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
   ['moonsecv2', /(moonsec\s*v?2|v2\.moonsec|moonsecv2)/i],
 ];
+
+function isToolCommand(command) {
+  return TOOL_COMMANDS.has(command);
+}
 
 function allowed(message) {
   if (config.allowedUserIds.size && !config.allowedUserIds.has(message.author.id)) return false;
@@ -106,6 +110,7 @@ function userError(error, lang) {
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
+  if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
 
@@ -134,6 +139,29 @@ function clydeReviewNote(codes, lang) {
 function detectEngine(buffer) {
   try {
     const source = buffer.toString('utf8');
+    try {
+      const detectorPath = path.join(paths().weAreDevsDir, 'src', 'index.js');
+      const { identify, parse } = require(detectorPath);
+      const chunk = parse(source, { name: 'input.lua' });
+      if (identify(source, chunk).prometheus) return 'wearedevs';
+    } catch {
+      // Optional WeAreDevs files must not prevent other engines from starting.
+    }
+    // LuaObfuscator often contains loadstring(), which is also a Clyde signal.
+    // Use the upstream structural detector first, but only for plausible inputs.
+    const luaObfuscatorCandidate = /LuaObfuscator\.com|Much Love,\s*Ferib|LOL!/i.test(source)
+      || (source.includes('math.ldexp') && source.includes('bit32'))
+      || (source.includes('string.char') && source.includes('bit32') && source.includes('bxor'));
+    if (luaObfuscatorCandidate) {
+      try {
+        const detectorPath = path.join(paths().luaObfuscatorDir, 'Utils', 'io.js');
+        const { det } = require(detectorPath);
+        if (det(source).matched) return 'luaobfuscator';
+      } catch {
+        // Optional engine files must not prevent the bot from starting or
+        // break detection of the other bundled engines.
+      }
+    }
     for (const [toolKey, pattern] of DEOBF_DETECTION) {
       if (pattern.test(source)) return toolKey;
     }
@@ -326,7 +354,7 @@ async function handleMessage(message) {
   }
 
   // ---- Deobfuscation commands ----
-  if (!TOOL_COMMANDS.has(parsed.command)) return;
+  if (!isToolCommand(parsed.command)) return;
 
   let choice;
   let repliedMessage = null;
@@ -486,4 +514,5 @@ module.exports = {
   userError,
   detectEngine,
   IS_COMPONENTS_V2,
+  isToolCommand,
 };
