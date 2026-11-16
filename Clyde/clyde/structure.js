@@ -132,25 +132,37 @@ function structure(rawBlocks, ctx) {
       const b = blocks[cur];
 
       let r;
-      try {
-        r = (ctx.exec || execBlock)(b.instrs, ctx, false);
-      } catch (error) {
-        // A successor block may begin with POP after a predecessor leaves a
-        // value on the VM stack. The old lifter always started every block at
-        // depth zero, turning that valid edge into "POP ... with depth 0".
-        // Retry only for non-entry blocks and only for this exact underflow.
-        const m = String(error && error.message || '').match(/POP\s+(\d+)\s+with depth\s+(\d+)/);
-        if (!m || !b.preds.length || !ctx.fresh) throw error;
-        const missing = Math.max(0, Number(m[1]) - Number(m[2]));
-        if (!missing) throw error;
-        const stackIn = Array.from({ length: missing }, () => ({
-          e: E.name(ctx.fresh('__stack')),
-          safe: false,
-          multi: false,
-          self: null,
-        }));
-        r = (ctx.exec || execBlock)(b.instrs, { ...ctx, stackIn }, false);
+      let stackIn = [];
+      for (let attempt = 0; attempt < 8; attempt++) {
+        try {
+          r = (ctx.exec || execBlock)(b.instrs, stackIn.length ? { ...ctx, stackIn } : ctx, false);
+          break;
+        } catch (error) {
+          // A successor block may begin with values left by a predecessor.
+          // Grow the symbolic incoming stack only for non-entry blocks and
+          // only for a concrete stack underflow; pure logical subexpressions
+          // remain independent and still fail closed.
+          const m = String(error && error.message || '').match(/POP\s+(\d+)\s+with depth\s+(\d+)/);
+          if ((!m && !/symexec:\s+stack underflow/.test(String(error && error.message || '')))
+              || error.pure || !b.preds.length || !ctx.fresh) throw error;
+          const missing = m ? Math.max(0, Number(m[1]) - Number(m[2])) : Math.max(1, Number(error.need) || 1);
+          if (!missing) throw error;
+          for (let i = 0; i < missing; i++) {
+            const name = ctx.fresh('__stack');
+            // Keep recovered stack placeholders local and initialized. This
+            // is a conservative Luau value for a carried VM slot and avoids
+            // emitting undeclared globals into otherwise valid output.
+            stmts.push({ k: 'local', names: [name], values: [E.nil()] });
+            stackIn.unshift({
+              e: E.name(name),
+              safe: false,
+              multi: false,
+              self: null,
+            });
+          }
+        }
       }
+      if (!r) throw new Error('structure: unable to recover block stack shape');
       if (r.stack.length) {
         // A block that leaves values on the stack is malformed for this
         // lifter: every value it pushed should have been consumed by the

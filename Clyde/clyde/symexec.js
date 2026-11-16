@@ -88,12 +88,27 @@ function execBlock(instrs, ctx, pure) {
   const marks = [];
   const stmts = [];
   let cond = null;
+  let activeIns = null;
   const K = ctx.K;
 
   const V = (e) => ({ e, safe: isSafe(e), multi: false, self: null });
   const MV = (e) => ({ e, safe: false, multi: true, self: null });
   const TMP = (n) => ({ e: { k: 'name', n, tmp: true }, safe: true, multi: false, self: null });
-  const pop = () => { if (!st.length) throw new Error('symexec: stack underflow'); return st.pop(); };
+  const pop = () => {
+    if (!st.length) {
+      const error = new Error('symexec: stack underflow');
+      error.pure = pure;
+      const op = activeIns && activeIns.op;
+      const argc = activeIns && activeIns.args || [];
+      error.need = op === 29 ? 3 : op === 28 ? 2 : op === 51 ? 2
+        : op === 30 ? argc[0] + 1 : op === 39 ? argc[0] + 1
+          : op === 41 ? argc[0] + 1 : op === 47 ? 1
+            : op === 54 ? argc[0] + 1 : op === 55 ? argc[0] + 2
+              : op === 31 ? Math.max(0, argc[0]) : 1;
+      throw error;
+    }
+    return st.pop();
+  };
 
   const one = (v) => {
     if (v.self) throw new Error('symexec: method receiver used as a value');
@@ -159,6 +174,7 @@ function execBlock(instrs, ctx, pure) {
 
   for (let idx = 0; idx < instrs.length; idx++) {
     const ins = instrs[idx];
+    activeIns = ins;
     const a = ins.args || [];
 
     try {
@@ -410,7 +426,9 @@ function execBlock(instrs, ctx, pure) {
 }
 
 function evalSub(sub, ctx) {
-  const r = execBlock(sub, ctx, true);
+  // A logical operand is an independent expression; it must not inherit the
+  // abstract stack seeds used for its enclosing CFG block.
+  const r = execBlock(sub, ctx.stackIn ? { ...ctx, stackIn: [] } : ctx, true);
   if (r.stmts.length) throw new Error('symexec: and/or operand emitted a statement');
   if (r.stack.length !== 1) throw new Error('symexec: and/or operand left ' + r.stack.length + ' values');
   return r.stack[0];
