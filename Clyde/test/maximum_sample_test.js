@@ -45,6 +45,36 @@ function mapWithEngineAliases(core, bodies) {
 const SAMPLE = path.join(__dirname, 'fixtures', 'samples', 'maximum-8F80994C.lua');
 const source = () => fs.readFileSync(SAMPLE, 'utf8');
 
+// The Normal build uses a different dispatcher (one handler table under
+// canonical keys, lifted through invertStackMax) and therefore exercises a
+// different code path than the Maximum sample.
+const NORMAL = path.join(__dirname, 'fixtures', 'samples', 'normal-B5599BB0.lua');
+const normalSource = () => fs.readFileSync(NORMAL, 'utf8');
+
+test('the Normal sample lifts through its own dispatcher, not the Maximum one', () => {
+  const detection = c.detectClyde(normalSource());
+  assert.ok(detection && detection.isClyde, 'Normal sample was not detected as Clyde');
+
+  const result = c.deobfuscateClyde(normalSource());
+  assert.ok(result.success, result.error || `${result.stage}: ${result.reason}`);
+  assert.equal(result.stats.mode, 'stack-max-static');
+  assert.ok(result.output.length > 5000, `suspiciously small output: ${result.output.length}`);
+
+  // Same recovered program as the Maximum build, reached through a different
+  // dispatcher, so the two lifters must agree on the observable surface.
+  assert.match(result.output, /Character loaded:/);
+  assert.match(result.output, /Nearby players:/);
+  assert.match(result.output, /playersService\.PlayerAdded:Connect/);
+  assert.match(result.output, /runService\.Heartbeat:Connect/);
+
+  // The lifted program must be complete: a truncated lift silently loses the
+  // tail of the script, and this sample ends with a scheduled task and return.
+  assert.match(result.output.trim(), /task\.delay\(30, function/);
+  assert.match(result.output.trim(), /return$/);
+  // No VM scaffolding may leak into the result.
+  assert.doesNotMatch(result.output, /__IOO7|_1Ol_j|_l012o|__l1d/);
+});
+
 test('the Maximum sample is detected and fully lifted, not reported as unsupported', () => {
   const detection = c.detectClyde(source());
   assert.ok(detection && detection.isClyde, 'sample was not detected as Clyde');
