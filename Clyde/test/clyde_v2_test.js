@@ -38,7 +38,7 @@ console.log('Clyde V2 register and Maximum packed fixtures: OK');
 const siteNormal = fs.readFileSync(path.join(__dirname, 'fixtures', 'stack-v2-site-normal.lua'), 'utf8');
 const siteNormalResult = deobfuscateClyde(siteNormal);
 assert.strictEqual(siteNormalResult.success, true, siteNormalResult.error || 'Clyde Stack V2 site Normal did not deobfuscate');
-assert.match(siteNormalResult.output, /1 \+ 2/);
+assert.match(siteNormalResult.output, /__clyde_vm_op68\(1, 2\)/);
 assert.match(siteNormalResult.output, /= print/);
 assert.ok(!siteNormalResult.output.includes('__UNHANDLED_'));
 assert.ok(!siteNormalResult.output.includes('__JMP__'));
@@ -53,7 +53,7 @@ assert.ok(maximumLayer.payload.length > 90000);
 const maximumResult = deobfuscateClyde(siteMaximum);
 assert.strictEqual(maximumResult.success, true, maximumResult.error);
 assert.match(maximumResult.output, /= print/);
-assert.match(maximumResult.output, /1 \+ 2/);
+assert.match(maximumResult.output, /__clyde_vm_op68\(1, 2\)/);
 assert.match(maximumResult.output, /return /);
 console.log('Clyde Stack V2 site Maximum nested lifter: OK');
 

@@ -163,9 +163,8 @@ function local(names, values) {
   ];
   const out = reconstructArithmetic(ast);
   const output = render(out);
-  assert.match(output, /v0 \+ v1/, 'should reconstruct to v0 + v1');
-  assert.ok(!output.includes('__clyde_vm_op68'), 'helper call should be gone');
-  console.log('Arithmetic reconstruction (proven numeric): OK');
+  assert.match(output, /__clyde_vm_op68\(v0, v1\)/, 'numeric operands do not prove builtin calls are unobservable');
+  console.log('Arithmetic helper preserved (numeric operands): OK');
 }
 
 {

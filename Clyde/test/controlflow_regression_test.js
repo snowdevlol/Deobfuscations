@@ -36,7 +36,7 @@ const captured = [
 assert.match(render(improve(captured, new Set(['v0']))), /local v0[\s\S]*return v0/);
 const known = liftProgram({ K:[2,3], code:[4,0,4,1,70,31,1], protos:[], arithmeticMode:'captured' });
 assert.equal(known.bad, null);
-assert.doesNotMatch(known.out, /__clyde_vm_/);
+assert.match(known.out, /__clyde_vm_op70/, 'numeric operands must preserve observable VM builtin calls');
 const unknown = liftProgram({ K:[], code:[40,2,70,31,1], protos:[], arithmeticMode:'captured' });
 assert.equal(unknown.bad, null);
 assert.match(unknown.out, /__clyde_vm_op70/, 'unknown operands must preserve VM metamethod rules');
