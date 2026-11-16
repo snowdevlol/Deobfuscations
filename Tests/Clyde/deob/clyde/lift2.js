@@ -342,6 +342,7 @@ function liftBody(code, env) {
   const stmts = structure(blocks, ctx);
   // Propagate the recovered-leak count up to the prototype result.
   if (ctx.leakedStack) env.leakedStack = (env.leakedStack || 0) + ctx.leakedStack;
+  if (ctx.missingStack) env.missingStack = (env.missingStack || 0) + ctx.missingStack;
   const paths = lowerPathCloses(stmts, ctx, env.params);
   const lowered = lowerStraightCloses(paths.stmts, ctx);
   // The dispatcher is already control flow, not a candidate for loop or
@@ -391,7 +392,7 @@ function liftProgram(inv) {
   const fresh = makeNamer();
   const arithmeticUsed = new Set();
   let closures = 0;
-  let closureLeaks = 0;
+  let closureLeaks = 0, closureMissing = 0;
 
   const ctxBitsFor = (positions) => {
     if (!positions || !positions.length) return null;
@@ -445,6 +446,7 @@ function liftProgram(inv) {
     try { body = liftBody(code, env); }
     catch (e) { if (e.prototype === undefined) e.prototype = pi; throw e; }
     closureLeaks += env.leakedStack || 0;
+    closureMissing += env.missingStack || 0;
     return E.func(params, true, body);
   }
 
@@ -456,11 +458,24 @@ function liftProgram(inv) {
       closure: (pi, ctx) => liftClosure({ protos: inv.protos || [], K: inv.K, ctx, argcMap: inv.argcMap, ctxConst: inv.ctxConst }, pi, 1),
     };
     const body = liftBody(inv.code, env);
-    const preamble = arithmeticUsed.size ? require('./inner_vm/arithmetic.js').renderHelpers(arithmeticUsed, inv.arithmeticMode, strings) : '';
+    // Optimizations can replace proven numeric helper calls with operators.
+    // Emit only helpers that the final AST actually references, including
+    // references in nested closures; otherwise omit the whole VM preamble.
+    const references = new Set();
+    const pending = [body];
+    while (pending.length) {
+      const node = pending.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node)) { for (const child of node) pending.push(child); continue; }
+      if (node.k === 'name' && /^__clyde_vm_op\d+$/.test(node.n)) references.add(node.n);
+      for (const value of Object.values(node)) if (value && typeof value === 'object') pending.push(value);
+    }
+    const liveHelpers = new Set([...arithmeticUsed].filter(id => references.has('__clyde_vm_op' + id)));
+    const preamble = liveHelpers.size ? require('./inner_vm/arithmetic.js').renderHelpers(liveHelpers, inv.arithmeticMode, strings) : '';
     // Recovered stack leaks are reported, not hidden: the lift is complete but
     // some blocks pushed values nothing consumed, so the output models those
     // as locals and the original may have used them differently.
-    const recovered = { leakedStack: (env.leakedStack || 0) + closureLeaks };
+    const recovered = { leakedStack: (env.leakedStack || 0) + closureLeaks, missingStack: (env.missingStack || 0) + closureMissing };
     return { out: preamble + render(body), bad: null, strings, recovered };
   } catch (e) {
     return { out: '', bad: String((e && e.message) || e), strings,

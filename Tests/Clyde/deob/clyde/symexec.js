@@ -188,6 +188,21 @@ function execBlock(instrs, ctx, pure) {
         st.push(V(E.bin(ins.logic, one(left), one(evalSub(ins.sub, ctx)))));
         break;
       }
+      case -2: {
+        if (pure) throw new Error('symexec: conditional arithmetic in a pure expression');
+        const left = pop();
+        const name = ctx.fresh('t');
+        // Freeze the guard once; both the VM arithmetic and its side effects
+        // must remain inside the short-circuit branch.
+        emit({ k: 'local', names: [name], values: [one(left)] });
+        const r = execBlock(ins.sub, { ...ctx, stackIn: [] }, false);
+        if (r.cond !== null || r.stack.length !== 1 || r.stack[0].multi || r.stack[0].self)
+          throw new Error('symexec: conditional operand has unsupported stack shape');
+        const body = r.stmts.concat([{ k: 'assign', targets: [E.name(name)], values: [one(r.stack[0])] }]);
+        emit({ k: 'if', clauses: [{ cond: ins.logic === 'and' ? E.name(name) : E.un('not', E.name(name)), body }], orelse: null });
+        st.push(TMP(name));
+        break;
+      }
       case 0: break;
       case 1: st.push(V(E.nil())); break;
       case 2: st.push(V(E.bool(true))); break;

@@ -78,3 +78,24 @@ test('well-formed blocks leak nothing and emit nothing extra', () => {
   assert.equal(ctx.leakedStack, undefined, 'no leak recorded');
   assert.ok(!JSON.stringify(stmts).includes('stack'), 'no synthetic stack locals');
 });
+
+test('incoming placeholders are counted even when the emitted code later removes them', () => {
+  const blocks = [
+    { id: 0, kind: 'cond', succs: [1, 2], instrs: [{op:2,args:[]},{op:33,args:[0]}] },
+    { id: 1, kind: 'ret', succs: [], instrs: [{op:34,args:[1]},{op:31,args:[0]}] },
+    { id: 2, kind: 'ret', succs: [], instrs: [{op:31,args:[0]}] },
+  ];
+  const ctx = mkCtx();
+  structure(blocks, ctx);
+  assert.equal(ctx.missingStack, 1);
+});
+
+test('leftover stack values are emitted after their defining temporaries', () => {
+  const ctx = mkCtx();
+  const { render } = require('../clyde/luaemit');
+  const { E } = require('../clyde/luaemit');
+  ctx.exec = () => ({ stmts: [{k:'local', names:['t0'], values:[E.num(7)]}],
+    stack: [{ e:E.name('t0'), safe:true, multi:false, self:null }], cond:E.bool(true) });
+  const result = render(structure([{id:0, kind:'ret', succs:[], instrs:[]}], ctx));
+  assert.match(result, /local t0 = 7\nlocal stack\d+ = t0/);
+});

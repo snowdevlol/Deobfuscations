@@ -16,4 +16,10 @@ assert.deepEqual(reviewLift(' '.repeat(MAX_REVIEW_BYTES + 1)).codes, ['unavailab
 const lifted = liftProgram({ K: [1, 2], code: [35,1,31,1], protos: [ { C: [4,0,4,1,33,8,31,0,31,0], U: [] } ] });
 assert.equal(lifted.bad, null);
 assert.equal(lifted.recovered.leakedStack, 1);
+const missing = liftProgram({ K: [], code: [35,1,31,1], protos: [
+  { nParams: 1, C: [5,0,33,8,34,1,31,0,31,0], U: [] },
+] });
+assert.equal(missing.bad, null);
+assert.equal(missing.recovered.leakedStack, 0);
+assert.equal(missing.recovered.missingStack, 1);
 console.log('Raw lift review and nested leak reporting: OK');
