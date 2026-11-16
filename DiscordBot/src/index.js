@@ -37,7 +37,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob',
+  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.deobf',
 ]);
 
@@ -139,6 +139,14 @@ function clydeReviewNote(codes, lang) {
 function detectEngine(buffer) {
   try {
     const source = buffer.toString('utf8');
+    try {
+      const detectorPath = path.join(paths().weAreDevsDir, 'src', 'index.js');
+      const { identify, parse } = require(detectorPath);
+      const chunk = parse(source, { name: 'input.lua' });
+      if (identify(source, chunk).prometheus) return 'wearedevs';
+    } catch {
+      // Optional WeAreDevs files must not prevent other engines from starting.
+    }
     // LuaObfuscator often contains loadstring(), which is also a Clyde signal.
     // Use the upstream structural detector first, but only for plausible inputs.
     const luaObfuscatorCandidate = /LuaObfuscator\.com|Much Love,\s*Ferib|LOL!/i.test(source)

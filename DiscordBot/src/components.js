@@ -78,7 +78,7 @@ function buildHelpContainer(lang, t) {
     `## ${t('help_category_deobfuscation', lang)}`,
     t('help_cmd_deobf', lang),
     t('help_cmd_lob', lang),
-    t('help_cmd_prom', lang),
+    t('help_cmd_wrd', lang),
     t('help_cmd_clyd', lang),
     t('help_cmd_ms2', lang),
     t('help_cmd_msc', lang),

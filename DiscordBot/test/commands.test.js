@@ -20,6 +20,7 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
     ['.rbx Rbx.lol', 'rbxlol'],
     ['.dump Dumper', 'dump'],
     ['.lob LuaObfuscator Deobf', 'luaobfuscator'],
+    ['.wrd WeAreDevs', 'wearedevs'],
     ['.LOB', 'luaobfuscator'],
   ];
   for (const [input, expected] of cases) {
@@ -44,6 +45,7 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.rbx/);
   assert.match(HELP, /\.dump/);
   assert.match(HELP, /\.lob/);
+  assert.match(HELP, /\.wrd/);
   assert.match(HELP, /ناتج سلوكي/);
   assert.match(HELP, /لا ينفذ البوت السكربتات الناتجة/);
 });

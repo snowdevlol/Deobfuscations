@@ -5,7 +5,7 @@ const { outputExtensionFor, userError, detectEngine, isToolCommand } = require('
 const { parseCommand } = require('../src/commands');
 
 test('preserves Luau filenames for each deobfuscation engine', () => {
-  for (const command of ['.deobf', '.lob', '.msc', '.ms3', '.ms2', '.clyd', '.rbx', '.rename', '.format', '.reconstruct']) {
+  for (const command of ['.deobf', '.lob', '.wrd', '.msc', '.ms3', '.ms2', '.clyd', '.rbx', '.rename', '.format', '.reconstruct']) {
     const { tool } = parseCommand(command);
     assert.equal(outputExtensionFor(tool, 'script.luau'), '.luau', command);
     assert.equal(outputExtensionFor(tool, 'script.lua'), '.lua', command);

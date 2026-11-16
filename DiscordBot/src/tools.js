@@ -28,6 +28,7 @@ function paths() {
     moonsecV2Adapter: path.join(TOOLS_ROOT, 'MoonSec', 'V2', 'discord_adapter.py'),
     clydeCli: process.env.CLYDE_CLI || path.join(TOOLS_ROOT, 'Clyde', 'cli.js'),
     luaObfuscatorDir: path.join(TOOLS_ROOT, 'LuaObfuscator-Deobfuscator'),
+    weAreDevsDir: process.env.WEAREDEVS_DIR || path.join(TOOLS_ROOT, 'WeAreDevs-Deobfuscator'),
   };
 }
 
@@ -149,6 +150,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         command: process.execPath,
         args: [path.join(locations.luaObfuscatorDir, 'bot-adapter.js'), inputPath, outputPath],
         cwd: locations.luaObfuscatorDir,
+      };
+    case 'wearedevs':
+      return {
+        command: process.execPath,
+        args: [path.join(locations.weAreDevsDir, 'bot-adapter.js'), inputPath, outputPath],
+        cwd: locations.weAreDevsDir,
       };
     default:
       throw new Error('Unknown deobfuscation engine.');
