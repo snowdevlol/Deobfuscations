@@ -590,6 +590,35 @@ function gotoPass(src, opts, rep) {
   return src;
 }
 
+// A few 77Fuscator builds place their final labels after the main loop. The
+// generic structurer deliberately refuses ambiguous gotos, but two terminal
+// forms are unambiguous and common: a jump to an infinite anti-tamper loop and
+// a jump to EOF (successful exit). Rewrite only those exact forms so the final
+// source is valid Luau without guessing at arbitrary control flow.
+function repairTerminalGotos(src, rep) {
+  const labelRe = /^\s*::([A-Za-z_]\w*)::\s*$/gm;
+  const labels = [...src.matchAll(labelRe)].map(m => ({ name: m[1], at: m.index ?? 0 }));
+  for (const { name } of labels) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const refs = (src.match(new RegExp(`\\bgoto\\s+${escaped}\\b`, 'g')) || []).length;
+    if (refs !== 1) continue;
+    const terminalLoop = new RegExp(`(^[ \\t]*)::${escaped}::[ \\t]*\\n(?:[ \\t]*\\n)*([ \\t]*)while true do[ \\t]*\\n\\2end[ \\t]*(?:\\n|$)`, 'm');
+    if (terminalLoop.test(src)) {
+      src = src.replace(new RegExp(`^([ \\t]*)goto ${escaped}[ \\t]*$`, 'm'), '$1while true do\n$1end');
+      src = src.replace(terminalLoop, '');
+      rep.gotos++;
+      continue;
+    }
+    const atEof = new RegExp(`\\n[ \\t]*::${escaped}::[ \\t]*(?:\\n[ \\t]*)*$`, 'm');
+    if (atEof.test(src)) {
+      src = src.replace(new RegExp(`^([ \\t]*)goto ${escaped}[ \\t]*$`, 'm'), '$1return');
+      src = src.replace(atEof, '\n');
+      rep.gotos++;
+    }
+  }
+  return src;
+}
+
 /* ------------------------------------------------------------------ 3. register splitting */
 function maxTemp(src) { let m = 0; src.replace(/\bt(\d+)\b/g, (x, d) => { m = Math.max(m, +d); return x; }); return m; }
 
@@ -599,7 +628,14 @@ function versionPass(src, rep) {
   const edits = []; let counter = maxTemp(src) + 1;
   for (const F of collectFns(ast)) {
     const an = analyzeFunc(F, sig);
-    if (an.gotos.length || an.labels.length) { rep.skippedFns++; continue; }
+    // Gotos make only the crossed region unsafe. The old implementation
+    // skipped the entire function whenever it found one label, which left all
+    // VM registers unsplit in otherwise linear prologues. That caused values
+    // such as URL/HTTP method to be propagated from the last register write.
+    // Keep the control-flow regions intact, but still split independent ranges.
+    const controlBarriers = [...an.gotos, ...an.labels]
+      .map(x => x.st?.seqStart)
+      .filter(x => Number.isInteger(x));
     const regs = new Set(an.occ.filter(o => !o.closure && (o.role === 'decl' || o.role === 'def') && /^v\d+$/.test(o.name) && o.stmt && o.stmt.k === 'Local').map(o => o.name));
     const by = new Map();
     for (const o of an.occ) if (regs.has(o.name)) { if (!by.has(o.name)) by.set(o.name, []); by.get(o.name).push(o); }
@@ -618,6 +654,9 @@ function versionPass(src, rep) {
         const k = defs.find(d => d.seq > D.seq && d.frames.length === D.frames.length && d.frames[d.frames.length - 1].block === S);
         const endSeq = k ? k.seq : S.seqEnd;
         if (defs.some(d => d !== D && d !== k && d.seq > D.seq && d.seq < endSeq)) continue;
+        // Do not rename a version whose live range crosses a control-flow
+        // target. Earlier versions in the same function remain eligible.
+        if (controlBarriers.some(b => b > D.seq && b < endSeq)) continue;
         if (!k) {
           const later = list.filter(o => o.seq >= S.seqEnd);
           if (later.length) {
@@ -701,6 +740,7 @@ function f77(input, opts = {}) {
   src = renameRegisters(src);
   const pro = stripPrologue(src, opts, rep); src = pro.src;
   src = gotoPass(src, opts, rep);
+  src = repairTerminalGotos(src, rep);
   const left = (src.match(/\bgoto\s+\w+/g) || []).length;
   if (left) rep.warnings.push(left + ' goto statement(s) could not be structured and were left as-is (not valid in Luau)');
   src = versionPass(src, rep);
