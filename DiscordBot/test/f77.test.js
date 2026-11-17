@@ -7,7 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { runTool, buildInvocation } = require('../src/tools');
 const { parseCommand } = require('../src/commands');
-const { isToolCommand, userError } = require('../src/index');
+const { isToolCommand, userError, f77FailureLog } = require('../src/index');
 const { t } = require('../src/i18n');
 const root = path.resolve(__dirname, '../..');
 
@@ -30,6 +30,88 @@ test('77 commands and messages describe experimental limitations', () => {
   assert.match(t('status_77_note', 'en'), /names and comments removed by obfuscation cannot be recovered reliably/i);
   assert.match(t('status_77_note', 'ar'), /لا يمكن استعادة الأسماء والتعليقات/);
   assert.match(t('help_cmd_77', 'ar'), /قد تبقى الأسماء مموّهة/);
+});
+
+test('77 reports engine launch errors and strict-mode refusal without leaking diagnostics', async context => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-diagnostics-'));
+  context.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine');
+  fs.writeFileSync(input, 'return 1\n');
+  // The executable exists, but its interpreter cannot be found. This is a
+  // real spawn error, not a simulated error from the static analyzer.
+  fs.writeFileSync(engine, '#!/definitely-missing-f77-interpreter\n', { mode: 0o755 });
+  const options = { tmpDir: dir, paths: { f77Executable: engine, toolsRoot: dir } };
+  await assert.rejects(runTool('f77', input, output, options), error => {
+    assert.equal(error.code, 'F77_FAILED');
+    assert.equal(error.stage, 'lift');
+    assert.equal(error.failure, 'engine-unavailable');
+    assert.equal(error.cause.code, 'ENOENT');
+    for (const lang of ['en', 'ar', 'rs']) assert.equal(userError(error, lang), t('err_77_engine_unavailable', lang));
+    return true;
+  });
+  assert.equal(fs.existsSync(output), false);
+  if (process.platform !== 'win32') {
+    fs.chmodSync(engine, 0o644);
+    await assert.rejects(runTool('f77', input, output, options), error => {
+      assert.equal(error.failure, 'engine-permission');
+      assert.equal(error.cause.code, 'EACCES');
+      for (const lang of ['en', 'ar', 'rs']) assert.equal(userError(error, lang), t('err_77_engine_permission', lang));
+      return true;
+    });
+  }
+
+  const withFailure = stderr => ({ ...options, runProcess: async () => {
+    throw Object.assign(new Error('private detail'), { code: 'ENGINE_EXIT', stderr });
+  } });
+  await assert.rejects(runTool('f77', input, output, withFailure('Strict mode: refusing bytecode with unliftable instructions.\r\n@everyone')), error => {
+    assert.equal(error.failure, 'unliftable');
+    assert.doesNotMatch(userError(error, 'en'), /@everyone|private/);
+    return true;
+  });
+  await assert.rejects(runTool('f77', input, output, withFailure('error: No (key, section order, constant mapping) combination parsed the blob.\nprivate @everyone')), error => {
+    assert.equal(error.failure, 'blob-unparsed');
+    assert.equal(userError(error, 'en'), t('err_77_blob_unparsed', 'en'));
+    assert.equal(f77FailureLog(error), '[77Fuscator] stage=lift reason=blob-unparsed cause=ENGINE_EXIT exit=unknown');
+    return true;
+  });
+  await assert.rejects(runTool('f77', input, output, withFailure('private detail @everyone')), error => {
+    assert.equal(error.failure, undefined);
+    assert.equal(userError(error, 'en'), t('err_77_lift', 'en'));
+    return true;
+  });
+  assert.equal(fs.existsSync(output), false);
+  const untrusted = { code: 'F77_FAILED', stage: 'private @everyone', failure: 'secret',
+    cause: { code: 'secret', exitCode: 999, stderr: 'private source' } };
+  assert.equal(f77FailureLog(untrusted), '[77Fuscator] stage=unknown reason=unknown cause=unknown exit=unknown');
+  assert.equal(f77FailureLog({ code: 'OTHER' }), null);
+});
+
+test('77 reports an out-of-scope generated label without exposing its name', async context => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-scope-diagnostic-'));
+  context.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const options = { f77Cleanup: false, tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: 'do goto private_label end\nwhile true do\n  do break end\n  ::private_label::\n  print("x")\nend\n', stderr: '' };
+    } };
+  await assert.rejects(runTool('f77', input, output, options), error => {
+    assert.equal(error.stage, 'source');
+    assert.equal(error.failure, 'label-scope');
+    assert.equal(error.line, 1);
+    assert.equal(error.column, 3); // parser columns are zero-based internally
+    assert.equal(userError(error, 'en'), t('err_77_label_scope', 'en', { line: 1, column: 4 }));
+    assert.equal(f77FailureLog(error), '[77Fuscator] stage=source reason=label-scope cause=ENGINE_EXIT exit=2 line=1 column=4');
+    assert.doesNotMatch(userError(error, 'en') + f77FailureLog(error), /private_label/);
+    return true;
+  });
+  assert.equal(fs.existsSync(output), false);
 });
 
 test('77 passes strict mode, independently decompiles bytecode, formats and cleans temporary files', async t => {

@@ -60,6 +60,23 @@ Tests cover routing, formatting, isolation-related checks and supported engine p
 
 ### 77Fuscator
 
+For the optional `e130d7bc5ec6f77d` regression, obtain the public sample
+separately and set `F77_E130_SAMPLE` to its local path before running
+`node --test test/f77-sample-corpus.test.js` from `DiscordBot`. The tests pin
+its SHA-256, parse the outer wrapper without execution, and separately require
+strict end-to-end reconstruction with a configured 77Fuscator/Java toolchain.
+The sample is not included. Passing the parser test alone does not imply the
+reconstruction test passes or that recovered behavior is correct. On the
+current source-built engine and unluac, the `e130` acceptance test fails at
+source validation because the generated Lua contains jumps into invisible
+label scopes. The separate diagnostic regression checks that this failure is
+reported and no invalid output is published; it is not an acceptance pass.
+When `.77`
+fails with `F77_FAILED`, the bot writes a fixed-code `[77Fuscator]` diagnostic
+with stage, known reason, cause category and exit code; it does not log the
+input, filenames, engine stdout/stderr, or source content. An unknown reason
+is not evidence of any specific failure.
+
 `.77` and `.77deobf` accept one attachment, URL or replied-to source. This is
 experimental support for selected 77fuscator 0.6.1 Early Build variants, not all
 versions. The static engine outputs Lua 5.1 bytecode, which is independently

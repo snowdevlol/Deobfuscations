@@ -7,6 +7,53 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { runTool } = require('../src/tools');
+const luaparse = require('luaparse');
+
+test('77 e130 outer Lua 5.1 wrapper parses without execution', { skip: !process.env.F77_E130_SAMPLE }, () => {
+  const bytes = fs.readFileSync(process.env.F77_E130_SAMPLE);
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),
+    'e130d7bc5ec6f77d8834a4e1422af8deecb70c8f5d35f602b03714faf5ed3eb1');
+  const ast = luaparse.parse(bytes.toString('utf8'), { luaVersion: '5.1', scope: true, locations: true });
+  assert.ok(ast.body.length > 0);
+});
+
+// Diagnostic regression: an unresolved cross-scope label is a failure and
+// must not leak a seemingly successful output. A future supported result is
+// also accepted here, but is independently checked by the acceptance test.
+test('77 e130 never publishes an invalid cross-scope label', { skip: !process.env.F77_E130_SAMPLE }, async t => {
+  const input = process.env.F77_E130_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    'e130d7bc5ec6f77d8834a4e1422af8deecb70c8f5d35f602b03714faf5ed3eb1');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-e130-diagnostic-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.lua');
+  try {
+    const result = await runTool('f77', input, output, { f77Cleanup: false, tmpDir: dir, timeoutMs: 120000, maxOutputBytes: 8 * 1024 * 1024 });
+    assert.ok(['lua51', 'luau', 'lua52'].includes(result.syntax));
+    assert.ok(fs.statSync(output).size > 0);
+  } catch (error) {
+    assert.equal(error.code, 'F77_FAILED');
+    assert.equal(error.stage, 'source');
+    assert.equal(error.failure, 'label-scope');
+    assert.ok(error.line > 0 && error.column >= 0);
+    assert.equal(fs.existsSync(output), false);
+  }
+});
+
+// Full acceptance intentionally fails rather than treating unsupported input
+// as success. The caller supplies the pinned fixture and a real toolchain.
+test('77 e130 strict reconstruction acceptance', { skip: !process.env.F77_E130_SAMPLE }, async t => {
+  const input = process.env.F77_E130_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    'e130d7bc5ec6f77d8834a4e1422af8deecb70c8f5d35f602b03714faf5ed3eb1');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-e130-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.lua');
+  const result = await runTool('f77', input, output, { f77Cleanup: false, tmpDir: dir, timeoutMs: 120000 });
+  assert.ok(fs.statSync(output).size > 0);
+  assert.ok(['lua51', 'luau', 'lua52'].includes(result.syntax));
+  assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /\b_UPVALUE\d+_\b/);
+});
 
 // Pinned public inputs are untrusted: we only decompile and compile-check,
 // never execute either their source, bytecode, or recovered output.
