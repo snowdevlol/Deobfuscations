@@ -83,6 +83,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_detect', lang),
     t('help_cmd_support', lang),
     t('help_cmd_lob', lang),
+    t('help_cmd_hec', lang),
     t('help_cmd_irv', lang),
     t('help_cmd_wrd', lang),
     t('help_cmd_77', lang),

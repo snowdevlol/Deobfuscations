@@ -1,11 +1,12 @@
 'use strict';
 
 const TOOLS = Object.freeze({
+  '.hec': { key: 'hercules', label: 'Hercules', outputExtension: '.lua', outputNote: 'Static Hercules VM/BytecodeEncoder deobfuscation; never executes Lua' },
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
   '.77': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
   '.77deobf': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
   '.detect': { key: 'detect', label: 'Static detection', outputExtension: '.lua', outputNote: 'Static family identification, not deobfuscation' },
-  '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (IronVeil, WeAreDevs, Clyde, MoonSec V2/V3, LuaObfuscator, rbx.lol)' },
+  '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (Hercules, IronVeil, WeAreDevs, Clyde, MoonSec V2/V3, LuaObfuscator, rbx.lol)' },
   '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator Chaotic Good/Evil deobfuscation; VM-folder variants may be unsupported' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs Deobfuscator', outputExtension: '.lua', outputNote: 'Static WeAreDevs/Prometheus reconstruction; does not execute the script' },
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
@@ -23,6 +24,7 @@ const HELP = [
   '**بوت Deobfuscations — أوامر فك تمويه Lua/Luau**',
   'أرفق ملفًا واحدًا (`.txt` أو `.lua` أو `.luau`) أو أرسل رابط HTTPS مباشرًا لمحتوى نصي؛ ويمكنك أيضًا الرد على رسالة فيها المرفق أو الرابط.',
   '`.irv` — IronVeil V1؛ فك ساكن محلي، ولا يشغّل السكربت المدخل.',
+  '`.hec` — Hercules 1.6.x و2.0.0 و2.0.1؛ يدعم حمولات VM وBytecodeEncoder فقط ويرفض المخرجات غير الصالحة نحويًا.',
   '`.rename` — إعادة تسمية محلية محافظة لمتغيرات Lua/Luau، مع Gemini اختياريًا عندما يمكن التحقق من التغيير بأمان.',
   '`.format` — تنسيق Lua/Luau فقط دون تغيير أسماء المعرفات أو المنطق.',
   '`.reconstruct` — إعادة بناء محلية تجريبية لصياغة Lua 5.1؛ ملفات Luau الأخرى تمر بمحاولة إعادة تسمية محلية آمنة ثم تنسيق وتحقق دون تحويلات Lua-only.',
@@ -34,11 +36,12 @@ const HELP = [
   '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
   '`.dump` — Arena Env: يشغّل السكربت داخل بيئة Roblox وهمية معزولة ويعيد ناتج سلوكي جزئي، وليس المصدر الأصلي. `--trace` يحفظ trace JSON منظمًا؛ `--profile default|empty|multiplayer|scheduled` يختار بيانات وهمية ثابتة؛ `--scheduler deterministic` يفعّل ساعة/مهام افتراضية حتمية؛ `--explore` يعيد تشغيل callbacks اصطناعيًا في عمليات منفصلة. هذه الخيارات تستخدم Luau WASM بلا Roblox أو شبكة فعلية.',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
-  'مثال: `.irv` مع إرفاق ملف IronVeil، أو `.ms3` مع إرفاق الملف، أو `.rbx https://example.org/script.lua`.',
+  'مثال: `.hec` أو `.irv` مع إرفاق الملف، أو `.ms3` مع إرفاق الملف، أو `.rbx https://example.org/script.lua`.',
   'لا ينفذ البوت السكربتات الناتجة.',
 ].join('\n');
 
 const LABELS = {
+  '.hec': /^Hercules\s*/i,
   '.msc': /^MoonSec\s*v?3\b\s*/i,
   '.ms3': /^MoonSec\s*v?3\b\s*/i,
   '.ms2': /^MoonSec\s*v?2\b\s*/i,
@@ -55,7 +58,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.77deobf|\.irv|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.77deobf|\.hec|\.irv|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

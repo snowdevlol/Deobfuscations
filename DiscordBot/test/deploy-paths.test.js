@@ -79,3 +79,12 @@ test('the Docker runtime image bundles IronVeil inside TOOLS_ROOT', () => {
   assert.match(dockerfile, /COPY --chown=node:node IronVeil\/ \/app\/tools\/IronVeil\//);
   assert.match(dockerfile, /IronVeil\/deobfuscator\/utils\/parse\.js/);
 });
+
+test('the Docker runtime image bundles Hercules and its Lua 5.4 syntax checker', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /COPY --chown=node:node Hercules\/ \/app\/tools\/Hercules\//);
+  assert.match(dockerfile, /python3 lua5\.4/);
+  assert.match(dockerfile, /LUA54C_EXECUTABLE=\/usr\/bin\/luac5\.4/);
+  assert.match(dockerfile, /import deobfhercules/);
+  assert.match(dockerfile, /luac5\.4 -v/);
+});

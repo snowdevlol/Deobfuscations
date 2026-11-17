@@ -12,8 +12,14 @@ test('preserves Luau filenames for each deobfuscation engine', () => {
   }
 });
 
+test('Hercules output remains .lua even when the obfuscated input has a .luau suffix', () => {
+  const { tool } = parseCommand('.hec');
+  assert.equal(outputExtensionFor(tool, 'script.luau'), '.lua');
+});
+
 test('keeps supported commands in the Discord message handler allowlist', () => {
   assert.equal(isToolCommand('.deobf'), true);
+  assert.equal(isToolCommand('.hec'), true);
   assert.equal(isToolCommand('.irv'), true);
   assert.equal(isToolCommand('.unknown'), false);
 });
@@ -23,6 +29,13 @@ test('auto-detects the bundled IronVeil sample before broader engine heuristics'
   const path = require('node:path');
   const sample = fs.readFileSync(path.join(__dirname, '..', '..', 'IronVeil', 'Samples', 'obf.lua'));
   assert.equal(detectEngine(sample), 'ironveil');
+});
+
+test('auto-detects Hercules BytecodeEncoder payloads before generic engine heuristics', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const sample = fs.readFileSync(path.join(__dirname, '..', '..', 'Hercules', 'Samples', 'sample_BE.lua'));
+  assert.equal(detectEngine(sample), 'hercules');
 });
 
 test('.dump always emits .luau because it generates Luau, not a copy of the input', () => {
@@ -44,6 +57,19 @@ test('maps IronVeil deployment and decode failures to actionable messages in eve
     assert.doesNotMatch(userError(unavailable, lang), /internal error|خطأ داخلي|internal/i);
   }
   assert.match(userError(unavailable, 'ar'), /إعادة النشر/);
+});
+
+test('maps Hercules failures without leaking diagnostics or falling through to a generic error', () => {
+  const errors = ['HERCULES_FAILED', 'HERCULES_UNAVAILABLE', 'HERCULES_INVALID_OUTPUT']
+    .map(code => Object.assign(new Error('private decoder detail'), { code }));
+  for (const lang of ['en', 'ar', 'rs']) {
+    for (const error of errors) {
+      const message = userError(error, lang);
+      assert.doesNotMatch(message, /internal error|خطأ داخلي|interne greške/i);
+      assert.doesNotMatch(message, /private decoder detail/);
+    }
+  }
+  assert.match(userError(errors[2], 'ar'), /Lua 5\.1\/5\.3\/5\.4/);
 });
 
 test('detects LuaObfuscator Chaotic Good before Clyde loadstring heuristics', () => {

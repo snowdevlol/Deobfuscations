@@ -43,6 +43,7 @@ function paths() {
     luaObfuscatorDir: path.join(TOOLS_ROOT, 'LuaObfuscator-Deobfuscator'),
     weAreDevsDir: process.env.WEAREDEVS_DIR || path.join(TOOLS_ROOT, 'WeAreDevs-Deobfuscator'),
     ironveilCli: path.join(TOOLS_ROOT, 'IronVeil', 'deobfuscator', 'index.js'),
+    herculesAdapter: process.env.HERCULES_ADAPTER || path.join(TOOLS_ROOT, 'Hercules', 'deobfuscator', 'bot_adapter.py'),
   };
 }
 
@@ -143,6 +144,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         throw Object.assign(new Error('IronVeil deobfuscator is not installed.'), { code: 'IRONVEIL_UNAVAILABLE' });
       }
       return { command: process.execPath, args: [locations.ironveilCli, inputPath, outputPath], cwd: path.dirname(locations.ironveilCli) };
+    case 'hercules':
+      if (!locations.herculesAdapter || !fs.existsSync(locations.herculesAdapter)) {
+        throw Object.assign(new Error('Hercules deobfuscator is not installed.'), { code: 'HERCULES_UNAVAILABLE' });
+      }
+      return { command: process.env.HERCULES_PYTHON || process.env.PYTHON_BIN || 'python3',
+        args: [locations.herculesAdapter, inputPath, outputPath], cwd: path.dirname(locations.herculesAdapter) };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
         return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
@@ -702,6 +709,32 @@ function parseEngineReview(stdout, engine) {
   return [...new Set(codes)];
 }
 
+async function validateHerculesSource(source, outputPath, options = {}) {
+  const luaparse = require('luaparse');
+  for (const version of ['5.1', '5.3']) {
+    try {
+      luaparse.parse(source, { luaVersion: version, scope: true });
+      return { syntax: `lua${version.replace('.', '')}`, validator: `luaparse-lua${version}` };
+    } catch { /* try the next supported standard Lua grammar */ }
+  }
+
+  const compiler = options.lua54CompilerExecutable || process.env.LUA54C_EXECUTABLE;
+  if (compiler) {
+    try {
+      await (options.runValidationProcess || runProcess)(compiler, ['-p', outputPath], {
+        cwd: path.dirname(outputPath), timeoutMs: options.timeoutMs || 90000, maxOutputBytes: 64 * 1024,
+      });
+      return { syntax: 'lua54', validator: 'luac5.4' };
+    } catch (error) {
+      if (error.code === 'ETIMEDOUT') throw error;
+      if (['ENOENT', 'EACCES'].includes(error.code)) {
+        throw Object.assign(new Error('Lua 5.4 syntax checker is unavailable.'), { code: 'HERCULES_UNAVAILABLE', cause: error });
+      }
+    }
+  }
+  throw Object.assign(new Error('Hercules output did not pass standard Lua syntax validation.'), { code: 'HERCULES_INVALID_OUTPUT' });
+}
+
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
@@ -747,6 +780,12 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     if (selectedToolKey === 'ironveil' && ['ENOENT', 'EACCES'].includes(error.code)) {
       throw Object.assign(new Error('IronVeil deobfuscator could not be started.'), { code: 'IRONVEIL_UNAVAILABLE', cause: error });
     }
+    if (selectedToolKey === 'hercules' && error.code === 'ENGINE_EXIT') {
+      throw Object.assign(new Error('Hercules could not decode this supported payload.'), { code: 'HERCULES_FAILED', cause: error });
+    }
+    if (selectedToolKey === 'hercules' && ['ENOENT', 'EACCES'].includes(error.code)) {
+      throw Object.assign(new Error('Hercules deobfuscator could not be started.'), { code: 'HERCULES_UNAVAILABLE', cause: error });
+    }
     if (selectedToolKey === 'moonsecv2' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
     }
@@ -765,9 +804,9 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     // Engine output is a diagnostic, not a user-facing message: attach it to a
     // coded error so userError() can localize it instead of leaking Arabic to
     // en/rs users or falling through to the generic internal error.
-    throw Object.assign(new Error(detail || 'engine produced no output file'), { code: 'NO_OUTPUT' });
+    throw Object.assign(new Error(detail || 'engine produced no output file'), { code: selectedToolKey === 'hercules' ? 'HERCULES_FAILED' : 'NO_OUTPUT' });
   }
-  if (!stat.isFile() || stat.size === 0) throw Object.assign(new Error('engine produced an empty output file'), { code: 'NO_OUTPUT' });
+  if (!stat.isFile() || stat.size === 0) throw Object.assign(new Error('engine produced an empty output file'), { code: selectedToolKey === 'hercules' ? 'HERCULES_FAILED' : 'NO_OUTPUT' });
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
   if (selectedToolKey === 'ironveil') {
     const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
@@ -775,6 +814,27 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     // IronVeil already beautifies its output. Validate it directly rather than
     // running the generic StyLua formatting pass a second time.
     return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax, formattingWarning: false };
+  }
+  if (selectedToolKey === 'hercules') {
+    const mode = /^HERCULES_V1:MODE=(source|decompiled)$/m.exec(String(result.stdout || ''))?.[1];
+    if (!mode) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw Object.assign(new Error('Hercules adapter returned no valid source-mode marker.'), { code: 'HERCULES_FAILED' });
+    }
+    let source;
+    try {
+      source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
+    } catch {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw Object.assign(new Error('Hercules output was not valid UTF-8.'), { code: 'HERCULES_INVALID_OUTPUT' });
+    }
+    try {
+      const validation = await validateHerculesSource(source, outputPath, options);
+      return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax, formattingWarning: false };
+    } catch (error) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw error;
+    }
   }
   if (selectedToolKey === 'clyde') {
     try {

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Static, dependency-free adapter for the Hercules deobfuscator bot command."""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from deobfhercules import deobfuscate  # noqa: E402
+
+BANNER = "-- deobfuscated by Arena Deobfuscations (Hercules)\n\n"
+
+
+def fail(code: str) -> int:
+    # Fixed protocol only: do not echo untrusted Lua or decoder diagnostics.
+    print(f"HERCULES_V1:ERROR={code}", file=sys.stderr)
+    return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2:
+        return fail("USAGE")
+
+    input_path, output_path = map(Path, args)
+    try:
+        source = input_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return fail("INPUT")
+
+    try:
+        result = deobfuscate(source)
+    except Exception:
+        return fail("DECODE")
+
+    if not result.success or result.mode not in {"source", "decompiled"} or not result.output.strip():
+        return fail("UNSUPPORTED")
+
+    output = BANNER + result.output.lstrip("\ufeff\r\n")
+    try:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(output)
+    except OSError:
+        return fail("OUTPUT")
+
+    print(f"HERCULES_V1:MODE={result.mode}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

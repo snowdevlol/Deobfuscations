@@ -41,13 +41,14 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.irv', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.hec', '.irv', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
 // Each entry is [toolKey, detectionRegex] applied to the input source.
 const DEOBF_DETECTION = [
+  ['hercules', /(?:Obfuscated by|Protected By)\s+Hercules\b|hercules-obfuscator\.xyz|tonumber\(e:sub\(i,\s*i\s*\+\s*1\),\s*16\)/i],
   ['ironveil', /ironveil/i],
   ['clyde',   /(clyde|stack.vm|_G\["|getfenv\(\)_|loadstring\()/i],
   ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
@@ -72,6 +73,7 @@ function safeOutputName(inputName, outputExtension) {
 }
 
 function outputExtensionFor(tool, inputName) {
+  if (tool?.key === 'hercules') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
@@ -118,6 +120,9 @@ function userError(error, lang) {
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'IRONVEIL_FAILED') return t('err_ironveil_failed', resolvedLang);
   if (code === 'IRONVEIL_UNAVAILABLE') return t('err_ironveil_unavailable', resolvedLang);
+  if (code === 'HERCULES_FAILED') return t('err_hercules_failed', resolvedLang);
+  if (code === 'HERCULES_UNAVAILABLE') return t('err_hercules_unavailable', resolvedLang);
+  if (code === 'HERCULES_INVALID_OUTPUT') return t('err_hercules_invalid_output', resolvedLang);
   if (code === 'F77_FAILED') {
     // Only fixed internal reason codes are exposed, never raw engine output.
     const reasons = new Map([
@@ -181,6 +186,15 @@ function ironveilFailureLog(error) {
   return `[IronVeil] stage=${stage} cause=${cause}`;
 }
 
+function herculesFailureLog(error) {
+  if (!['HERCULES_FAILED', 'HERCULES_UNAVAILABLE', 'HERCULES_INVALID_OUTPUT'].includes(error?.code)) return null;
+  const cause = ['ENGINE_EXIT', 'ENOENT', 'EACCES', 'ETIMEDOUT'].includes(error.cause?.code)
+    ? error.cause.code : 'unknown';
+  const stage = error.code === 'HERCULES_INVALID_OUTPUT' ? 'validation'
+    : error.code === 'HERCULES_FAILED' ? 'decode' : 'startup';
+  return `[Hercules] stage=${stage} cause=${cause}`;
+}
+
 function clydeReviewNote(codes, lang) {
   if (!Array.isArray(codes)) codes = ['unavailable'];
   const allowed = new Set(['stack', 'undefined', 'uninitialized', 'field', 'stalled', 'unavailable', 'native', 'vmretained', 'callmeta']);
@@ -204,6 +218,7 @@ function engineReviewNote(engine, codes, lang) {
 function detectEngine(buffer) {
   try {
     const source = buffer.toString('utf8');
+    if (DEOBF_DETECTION[0][1].test(source)) return 'hercules';
     try {
       const detectorPath = path.join(paths().weAreDevsDir, 'src', 'index.js');
       const { identify, parse } = require(detectorPath);
@@ -533,7 +548,7 @@ async function handleMessage(message) {
       outputFileId: outputName,
       durationMs,
       size: stat.size,
-      syntax: ['lua51', 'luau', 'lua52'].includes(toolResult?.syntax) ? toolResult.syntax : undefined,
+      syntax: ['lua51', 'lua52', 'lua53', 'lua54', 'luau'].includes(toolResult?.syntax) ? toolResult.syntax : undefined,
     };
 
     if (toolResult?.formattingWarning) {
@@ -555,6 +570,7 @@ async function handleMessage(message) {
         toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
+    if (toolKey === 'hercules') result.note = t('status_hercules_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;
@@ -587,7 +603,7 @@ async function handleMessage(message) {
     }
     await sendResult(status, result, lang, { path: outputPath, name: outputName });
   } catch (error) {
-    const diagnostic = f77FailureLog(error) || ironveilFailureLog(error);
+    const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);
     const text = userError(error, lang);
     if (status) await sendError(status, text, lang);
