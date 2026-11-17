@@ -1,8 +1,7 @@
 using deobfuscator.Chunk;
 using deobfuscator.Lift;
-using System.Diagnostics;
 
-var tests = new List<(string Name, Action Run)>
+var tests = new (string Name, Action Run)[]
 {
     ("cyclic XOR accepts ciphertext longer than key and preserves instruction slots", TestLongCiphertext),
     ("separate keys and empty plaintext are recovered independently", TestVariableKeysAndEmpty),
@@ -11,14 +10,6 @@ var tests = new List<(string Name, Action Run)>
     ("non-destructive hints accept repeated cyclic-key strings", TestHints),
     ("attached sample custom-XOR bytes decode to the commented literal", TestAttachedSample),
 };
-
-if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("F77_060_SAMPLE_A"))
-    && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("F77_060_SAMPLE_B")))
-    tests.Add(("0.6.0 base36/LZW raw blob extraction matches two pinned samples", TestVersion060RawBlobExtraction));
-if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("F77_060_SAMPLE_B")))
-    tests.Add(("0.6.0 build-B sample passes strict lift and emits parseable Lua 5.1", TestVersion060StrictPipeline));
-if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("F77_060_SAMPLE_A")))
-    tests.Add(("unsupported 0.6.0 sample is rejected rather than misparsed", TestVersion060UnsupportedFixtureRejected));
 
 var failed = 0;
 foreach (var (name, run) in tests)
@@ -34,7 +25,7 @@ foreach (var (name, run) in tests)
         Console.Error.WriteLine($"FAIL {name}: {ex.Message}");
     }
 }
-Console.WriteLine($"RESULT: {tests.Count - failed} passed, {failed} failed");
+Console.WriteLine($"RESULT: {tests.Length - failed} passed, {failed} failed");
 return failed == 0 ? 0 : 1;
 
 static void TestLongCiphertext()
@@ -154,113 +145,6 @@ static void TestAttachedSample()
     Check(StringRecovery.Run(proto, report) == 2, "repeated sample calls were not recovered");
     Check(ConstantString(proto, proto.Code[4].Bx) == "Players", "sample literal disagrees with the static XOR result");
     Check(ConstantString(proto, proto.Code[9].Bx) == "Players", "repeated sample literal disagrees with static XOR result");
-}
-
-static void TestVersion060RawBlobExtraction()
-{
-    var fixtures = new (string Path, string Sha256, int ExpectedLength)[]
-    {
-        (Environment.GetEnvironmentVariable("F77_060_SAMPLE_A")!,
-            "60f04b5dbeec47c1dad1921b6e22b76f2bb14cb289d48defd8832e978e5a1f48", 249),
-        (Environment.GetEnvironmentVariable("F77_060_SAMPLE_B")!,
-            "f7c21de3efb1ea737d4cd4eb9f99eae68b423d3473b9f90a07f4532b34d9f319", 346),
-    };
-
-    foreach (var (path, sha256, expectedLength) in fixtures)
-    {
-        var input = File.ReadAllBytes(path);
-        var actualHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input)).ToLowerInvariant();
-        Check(actualHash == sha256, $"fixture hash mismatch: {path}");
-        var script = deobfuscator.Peel.Layers.Latin1.GetString(input);
-        var blob = deobfuscator.Peel.Layers.TryExtractRawCompressedBlob(script);
-        Check(blob?.Length == expectedLength, $"expected raw blob length {expectedLength}, got {blob?.Length ?? 0}");
-    }
-}
-
-static void TestVersion060StrictPipeline()
-{
-    var input = Environment.GetEnvironmentVariable("F77_060_SAMPLE_B")!;
-    var temp = Directory.CreateTempSubdirectory("f77-060-");
-    var bytecode = Path.Combine(temp.FullName, "sample.luac");
-    var oldOut = Console.Out;
-    var oldError = Console.Error;
-    string log;
-    int status;
-    try
-    {
-        using var capturedOut = new StringWriter();
-        using var capturedError = new StringWriter();
-        Console.SetOut(capturedOut);
-        Console.SetError(capturedError);
-        status = deobfuscator.Program.Main(new[] { input, "--strict", "-o", bytecode });
-        log = capturedOut.ToString() + capturedError.ToString();
-    }
-    finally
-    {
-        Console.SetOut(oldOut);
-        Console.SetError(oldError);
-    }
-
-    Check(status == 0, $"strict CLI failed: {log}");
-    Check(File.Exists(bytecode) && new FileInfo(bytecode).Length > 100,
-        "strict CLI did not produce a non-empty Lua chunk");
-    Check(log.Contains("0.6.0 raw stream", StringComparison.Ordinal)
-          && log.Contains("Unliftable instructions (NOP'd): 0", StringComparison.Ordinal),
-        "strict run did not report a fully lifted 0.6.0 build-B chunk");
-
-    var luac = Environment.GetEnvironmentVariable("F77_LUAC51");
-    if (!string.IsNullOrWhiteSpace(luac))
-        RunChecked(luac, "-p", bytecode);
-
-    var unluacJar = Environment.GetEnvironmentVariable("F77_UNLUAC_JAR");
-    if (!string.IsNullOrWhiteSpace(unluacJar))
-    {
-        var source = Path.Combine(temp.FullName, "sample.lua");
-        using (var process = StartChecked("java", "-jar", unluacJar, bytecode))
-        {
-            var sourceText = process.StandardOutput.ReadToEnd();
-            var stderr = process.StandardError.ReadToEnd();
-            process.WaitForExit();
-            Check(process.ExitCode == 0, $"unluac failed: {stderr}");
-            File.WriteAllText(source, sourceText);
-        }
-        Check(new FileInfo(source).Length > 0, "unluac produced an empty source file");
-        if (!string.IsNullOrWhiteSpace(luac)) RunChecked(luac, "-p", source);
-    }
-}
-
-static void TestVersion060UnsupportedFixtureRejected()
-{
-    var input = Environment.GetEnvironmentVariable("F77_060_SAMPLE_A")!;
-    var script = deobfuscator.Peel.Layers.Latin1.GetString(File.ReadAllBytes(input));
-    var blob = deobfuscator.Peel.Layers.TryExtractRawCompressedBlob(script)
-        ?? throw new InvalidOperationException("raw blob was not extracted");
-    var keys = deobfuscator.Lua.XorKey.FindCandidateKeys(script);
-    try
-    {
-        _ = Version060Reader.Deserialize(blob, keys);
-    }
-    catch (InvalidDataException)
-    {
-        return;
-    }
-    throw new InvalidOperationException("unsupported sample unexpectedly parsed; review and pin its separate layout");
-}
-
-static void RunChecked(string executable, params string[] args)
-{
-    using var process = StartChecked(executable, args);
-    var stdout = process.StandardOutput.ReadToEnd();
-    var stderr = process.StandardError.ReadToEnd();
-    process.WaitForExit();
-    Check(process.ExitCode == 0, $"{executable} {string.Join(" ", args)} failed: {stdout} {stderr}");
-}
-
-static Process StartChecked(string executable, params string[] args)
-{
-    var start = new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-    foreach (var arg in args) start.ArgumentList.Add(arg);
-    return Process.Start(start) ?? throw new InvalidOperationException($"could not start {executable}");
 }
 
 static int AddSite(LiftedProto proto, string key, string plain, int oldPc)

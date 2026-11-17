@@ -222,46 +222,24 @@ public static class Program
         }
 
         // ---- Layer 3: deserialize ---------------------------------------------
-        BlobReader.Result result;
-        var isVersion060 = rawCompressedBlob && vmScript.Contains("77fuscator 0.6.0", StringComparison.OrdinalIgnoreCase);
-        if (isVersion060)
-        {
-            var parsed = Version060Reader.Deserialize(blob, candidateKeys);
-            result = new BlobReader.Result
-            {
-                Root = parsed.Root,
-                XorKey = parsed.XorKey,
-                Order = Array.Empty<BlobReader.Section>(),
-                ConstantMapping = Array.Empty<int>(),
-                CandidateCount = parsed.CandidateCount,
-                KeyWasBruteForced = parsed.KeyWasBruteForced,
-                IsV2 = false,
-            };
-            Console.WriteLine("Wire format:      0.6.0 raw stream (build-specific layout)");
-            Console.WriteLine($"XOR key used:     {result.XorKey} (0x{result.XorKey:X2})" +
-                              (result.KeyWasBruteForced ? " (brute-forced)" : " (recovered statically)"));
-            Console.WriteLine($"Clean parses:     {result.CandidateCount} complete bounded parse");
-        }
-        else
-        {
-            result = BlobReader.Deserialize(blob, candidateKeys, vmScript: vmScript);
-            Console.WriteLine($"XOR key used:     {result.XorKey} (0x{result.XorKey:X2})" +
-                              (result.KeyWasBruteForced ? " (brute-forced)" : ""));
-            Console.WriteLine($"Section order:    {string.Join(" -> ", result.Order)}");
-            Console.WriteLine(!result.IsV2
-                ? $"Constant mapping: Nil={result.ConstantMapping[0]} " +
-                  $"Boolean={result.ConstantMapping[1]} " +
-                  $"Number={result.ConstantMapping[2]} " +
-                  $"String={result.ConstantMapping[3]}"
-                : $"Constant mapping (v2 tags): nil={Array.IndexOf(result.ConstantMapping, 0)} " +
-                  $"bool={Array.IndexOf(result.ConstantMapping, 1)} " +
-                  $"number={Array.IndexOf(result.ConstantMapping, 2)} " +
-                  $"string={Array.IndexOf(result.ConstantMapping, 3)}");
-            Console.WriteLine($"Clean parses:     {result.CandidateCount} candidate(s); best scored parse shown");
-            foreach (var (cKey, cOrder, cMapping, cScore) in BlobReader.Candidates)
-                Console.WriteLine($"  candidate: key={cKey} order=[{string.Join(",", cOrder)}] " +
-                                  $"mapping=[{string.Join(",", cMapping)}] score={cScore}");
-        }
+        var result = BlobReader.Deserialize(blob, candidateKeys, vmScript: vmScript);
+
+        Console.WriteLine($"XOR key used:     {result.XorKey} (0x{result.XorKey:X2})" +
+                          (result.KeyWasBruteForced ? " (brute-forced)" : ""));
+        Console.WriteLine($"Section order:    {string.Join(" -> ", result.Order)}");
+        Console.WriteLine(!result.IsV2
+            ? $"Constant mapping: Nil={result.ConstantMapping[0]} " +
+              $"Boolean={result.ConstantMapping[1]} " +
+              $"Number={result.ConstantMapping[2]} " +
+              $"String={result.ConstantMapping[3]}"
+            : $"Constant mapping (v2 tags): nil={Array.IndexOf(result.ConstantMapping, 0)} " +
+              $"bool={Array.IndexOf(result.ConstantMapping, 1)} " +
+              $"number={Array.IndexOf(result.ConstantMapping, 2)} " +
+              $"string={Array.IndexOf(result.ConstantMapping, 3)}");
+        Console.WriteLine($"Clean parses:     {result.CandidateCount} candidate(s); best scored parse shown");
+        foreach (var (cKey, cOrder, cMapping, cScore) in BlobReader.Candidates)
+            Console.WriteLine($"  candidate: key={cKey} order=[{string.Join(",", cOrder)}] " +
+                              $"mapping=[{string.Join(",", cMapping)}] score={cScore}");
 
         // ---- Report ------------------------------------------------------------
         Console.WriteLine();
@@ -273,20 +251,11 @@ public static class Program
         if (dumpHandlers || dumpLifted || output != null)
         {
             dispatch = DispatchTree.Extract(vmScript);
-            if (isVersion060)
-            {
-                if (Version060Reader.FindBitwiseHelperAliases(vmScript) is { } aliases)
-                {
-                    dispatch.LibAliases[aliases.AndHelper] = "BitBAND";
-                    dispatch.LibAliases[aliases.XorHelper] = "BitXOR";
-                }
-                NormalizeDispatchEnums(result.Root, dispatch);
-            }
             db = HandlerDb.Classify(dispatch);
 
             // v2 blobs: all field orders consume the blob identically, so the
             // correct one is chosen semantically now that handlers are classified.
-            if (!isVersion060 && BlobReader.PendingTies != null)
+            if (BlobReader.PendingTies != null)
             {
                 var before = result;
                 result = BlobReader.Disambiguate(p => Lifter.PlausibilityScore(p, db));
@@ -433,20 +402,6 @@ public static class Program
         foreach (var b in bytes)
             if (b < 9 || (b > 13 && b < 32) || b == 127) bad++;
         return bad * 100 <= bytes.Length;
-    }
-
-    private static void NormalizeDispatchEnums(Proto proto, DispatchInfo dispatch)
-    {
-        foreach (var ins in proto.Instructions)
-        {
-            if (ins.IsData) continue;
-            if (!dispatch.TryResolveEnum(ins.Enum, out var canonical))
-                throw new InvalidDataException($"0.6.0 instruction at pc {ins.PC} has no unique dispatch branch for enum {ins.Enum}");
-            ins.Enum = canonical;
-            if (ins.Fields != null) ins.Fields[dispatch.EnumKey] = canonical;
-        }
-        foreach (var child in proto.Children)
-            NormalizeDispatchEnums(child, dispatch);
     }
 
     private static int CountUnliftable(LiftedProto p) =>
