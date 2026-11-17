@@ -16,6 +16,8 @@ const { shareRepeatedLiteral } = require('./f77-shared-strings');
 const { foldPureStringCalls } = require('./f77-pure-strings');
 const { repairSharedReturnJumps } = require('./f77-return-jumps');
 const { simplifySingleIterationLoops } = require('./f77-single-iteration');
+const { simplifyRegisterReads } = require('./f77-register-reads');
+const { simplifyDeadReturns } = require('./f77-dead-returns');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -407,8 +409,11 @@ async function run77(inputPath, outputPath, options, locations) {
     const credited = body => `-- By Arena Deobfuscations\n-- Credit To MooNard\n${body}`;
     const readable = body => {
       if (Buffer.byteLength(body, 'utf8') > 1024 * 1024) return body;
-      try { return renameRegistersSemantically(body, { f77: true }); }
-      catch { return body; }
+      try {
+        const renamed = renameRegistersSemantically(body, { f77: true });
+        const reachable = simplifyDeadReturns(renamed).source;
+        return simplifyRegisterReads(reachable).source;
+      } catch { return body; }
     };
     // Only a fixed, known diagnostic is exposed; raw engine logs may contain
     // user-controlled data and should not be shown in Discord messages.
