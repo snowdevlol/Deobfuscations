@@ -257,6 +257,8 @@ public sealed class Lifter
         public bool Flippable;      // cond supports flag inversion (EQ/LT/LE/TEST/TESTSET)
         public bool NoFlow;         // RETURN/TAILCALL
         public bool IsNop;          // substituted NOP (transparent flow node)
+        public bool Unliftable;     // unsupported instruction; strict mode only rejects it if reachable
+        public string? ExpandGlobal; // helper call expanded to stock Lua 5.1 instructions
         public bool Emitted;
         public bool Pinned;
         public Node? Pair;          // fused LoadBoolSkip successor (LOADBOOL C=1 pairs)
@@ -452,11 +454,19 @@ public sealed class Lifter
         var nodes = new Node?[n];
         var childNups = new Dictionary<int, int>(); // original child index -> nups
         var fusedMembers = new HashSet<int>(); // pair/pseudo PCs: legal jump targets, no node
-        var unliftable = 0;
 
         int AddNumberConstant(double v)
         {
             lifted.Constants.Add(new Constant { Type = ConstantKind.Number, Data = v });
+            return lifted.Constants.Count - 1;
+        }
+
+        int AddStringConstant(string value)
+        {
+            var existing = lifted.Constants.FindIndex(c => c.Type == ConstantKind.String
+                && !c.Tampered && c.Data is string text && text == value);
+            if (existing >= 0) return existing;
+            lifted.Constants.Add(new Constant { Type = ConstantKind.String, Data = value });
             return lifted.Constants.Count - 1;
         }
 
@@ -479,9 +489,8 @@ public sealed class Lifter
 
             Node Nop(string what)
             {
-                unliftable++;
                 Warn($"pc {i}: unliftable {what}; substituted NOP");
-                return new() { Op = LuaOp.Jmp, OldPC = i, Flow = i + 1, IsNop = true };
+                return new() { Op = LuaOp.Jmp, OldPC = i, Flow = i + 1, IsNop = true, Unliftable = true };
             }
 
             switch (h.Kind)
@@ -560,6 +569,25 @@ public sealed class Lifter
                             HandlerKind.Mod => LuaOp.Mod, _ => LuaOp.Pow,
                         };
                         return Simple(op, a, Rk(b, h.BIsConst), Rk(c, cIsConst));
+                    }
+                case HandlerKind.BAnd or HandlerKind.BOr or HandlerKind.BXor
+                    or HandlerKind.BLShift or HandlerKind.BRShift or HandlerKind.BNot
+                    or HandlerKind.IntDiv:
+                    {
+                        var helper = h.Kind switch
+                        {
+                            HandlerKind.BAnd => "bit32.band",
+                            HandlerKind.BOr => "bit32.bor",
+                            HandlerKind.BXor => "bit32.bxor",
+                            HandlerKind.BLShift => "bit32.lshift",
+                            HandlerKind.BRShift => "bit32.rshift",
+                            HandlerKind.BNot => "bit32.bnot",
+                            _ => "math.floor_div",
+                        };
+                        var node = Simple(LuaOp.Move, a, Rk(b, h.BIsConst),
+                            h.Kind == HandlerKind.BNot ? 0 : Rk(c, h.CIsConst));
+                        node.ExpandGlobal = helper;
+                        return node;
                     }
                 case HandlerKind.Unm: return Simple(LuaOp.Unm, a, b, 0);
                 case HandlerKind.Not: return Simple(LuaOp.Not, a, b, 0);
@@ -719,8 +747,123 @@ public sealed class Lifter
             var node = DecodeNode(i);
             if (node != null) nodes[node.OldPC] = node;
         }
-        lifted.UnliftableCount = unliftable;
 
+        // Expand Luau-only helpers into ordinary Lua 5.1 calls so they remain
+        // loadable by stock chunk readers and readable by unluac. Reserve a
+        // contiguous scratch window unused by any source register in this proto.
+        var expansionNodes = nodes.Where(node => node?.ExpandGlobal != null).Select(node => node!).ToList();
+        if (expansionNodes.Count > 0)
+        {
+            var usedRegisters = new bool[255];
+            void MarkRegister(int reg)
+            {
+                if (reg is >= 0 and < 255) usedRegisters[reg] = true;
+            }
+            void MarkRange(int first, int last)
+            {
+                for (var reg = Math.Max(0, first); reg <= Math.Min(254, last); reg++)
+                    usedRegisters[reg] = true;
+            }
+            void MarkNode(Node? node)
+            {
+                if (node == null) return;
+                MarkRegister(node.A);
+                if (node.B < 256) MarkRegister(node.B);
+                if (node.C < 256) MarkRegister(node.C);
+                switch (node.Op)
+                {
+                    case LuaOp.LoadNil: MarkRange(node.A, node.B); break;
+                    case LuaOp.Call or LuaOp.TailCall:
+                        MarkRange(node.A, node.A + Math.Max(node.B > 0 ? node.B : 8,
+                            node.C > 0 ? node.C - 1 : 8));
+                        break;
+                    case LuaOp.Return: MarkRange(node.A, node.A + Math.Max(node.B - 1, 0)); break;
+                    case LuaOp.ForLoop or LuaOp.ForPrep: MarkRange(node.A, node.A + 3); break;
+                    case LuaOp.TForLoop: MarkRange(node.A, node.A + 2 + node.C); break;
+                    case LuaOp.SetList: MarkRange(node.A, node.A + (node.B > 0 ? node.B : 8)); break;
+                    case LuaOp.VarArg: MarkRange(node.A, node.A + (node.B > 0 ? node.B - 1 : 8)); break;
+                    case LuaOp.Self: MarkRegister(node.A + 1); break;
+                }
+                foreach (var pseudo in node.Pseudos) MarkNode(pseudo);
+                MarkNode(node.Pair);
+            }
+            foreach (var node in nodes) MarkNode(node);
+
+            var scratch = -1;
+            for (var candidate = 252; candidate >= 0; candidate--)
+                if (!usedRegisters[candidate] && !usedRegisters[candidate + 1] && !usedRegisters[candidate + 2])
+                {
+                    scratch = candidate;
+                    break;
+                }
+
+            Node Pseudo(int op, int a = 0, int b = 0, int c = 0, int bx = -1) =>
+                new() { Op = op, OldPC = -1, A = a, B = b, C = c, Bx = bx };
+
+            void LoadOperand(Node leader, int register, int rk)
+            {
+                if (rk >= 256)
+                    leader.Pseudos.Add(Pseudo(LuaOp.LoadK, register, bx: rk - 256));
+                else
+                    leader.Pseudos.Add(Pseudo(LuaOp.Move, register, rk));
+            }
+
+            foreach (var node in expansionNodes)
+            {
+                var helper = node.ExpandGlobal!;
+                var dest = node.A;
+                var b = node.B;
+                var c = node.C;
+                var unary = helper == "bit32.bnot";
+                if (scratch < 0 || b < 0 || (!unary && c < 0))
+                {
+                    Warn($"pc {node.OldPC}: no safe scratch registers for {helper}; substituted NOP");
+                    node.Op = LuaOp.Jmp;
+                    node.A = node.B = node.C = 0;
+                    node.Bx = -1;
+                    node.Flow = node.OldPC + 1;
+                    node.IsNop = true;
+                    node.Unliftable = true;
+                    node.ExpandGlobal = null;
+                    continue;
+                }
+
+                var dot = helper.IndexOf('.');
+                var library = helper[..dot];
+                var member = helper[(dot + 1)..];
+                if (helper == "math.floor_div")
+                {
+                    // R[dest] = floor(RK(B) / RK(C))
+                    node.Op = LuaOp.Div;
+                    node.A = scratch;
+                    node.B = b;
+                    node.C = c;
+                    node.Bx = -1;
+                    node.Pseudos.Add(Pseudo(LuaOp.GetGlobal, scratch + 1,
+                        bx: AddStringConstant("math")));
+                    node.Pseudos.Add(Pseudo(LuaOp.GetTable, scratch + 1, scratch + 1,
+                        256 + AddStringConstant("floor")));
+                    node.Pseudos.Add(Pseudo(LuaOp.Move, scratch + 2, scratch));
+                    node.Pseudos.Add(Pseudo(LuaOp.Call, scratch + 1, 2, 2));
+                    node.Pseudos.Add(Pseudo(LuaOp.Move, dest, scratch + 1));
+                }
+                else
+                {
+                    var argumentCount = unary ? 1 : 2;
+                    node.Op = LuaOp.GetGlobal;
+                    node.A = scratch;
+                    node.B = node.C = 0;
+                    node.Bx = AddStringConstant(library);
+                    node.Pseudos.Add(Pseudo(LuaOp.GetTable, scratch, scratch,
+                        256 + AddStringConstant(member)));
+                    LoadOperand(node, scratch + 1, b);
+                    if (!unary) LoadOperand(node, scratch + 2, c);
+                    node.Pseudos.Add(Pseudo(LuaOp.Call, scratch, argumentCount + 1, 2));
+                    node.Pseudos.Add(Pseudo(LuaOp.Move, dest, scratch));
+                }
+                node.ExpandGlobal = null;
+            }
+        }
         // ---- edge mapping ---------------------------------------------------------
         int MapFlow(int pc) // first live node with OldPC >= pc
         {
@@ -771,7 +914,7 @@ public sealed class Lifter
         }
 
         // ---- Step 6: CFG threading + linearization --------------------------------
-        Linearize(nodes, entry, lifted, Warn);
+        lifted.UnliftableCount = Linearize(nodes, entry, lifted, Warn);
 
         // Stock 5.1 protos always end in the parser-appended implicit
         // `RETURN 0 1` (zero values); the loader verifier rejects a proto
@@ -873,7 +1016,7 @@ public sealed class Lifter
 
     // ------------------------------------------------------------------ linearize
 
-    private void Linearize(Node?[] nodes, int entry, LiftedProto lifted, Action<string> warn)
+    private int Linearize(Node?[] nodes, int entry, LiftedProto lifted, Action<string> warn)
     {
         var n = nodes.Length;
 
@@ -888,6 +1031,26 @@ public sealed class Lifter
             if (node.JumpTarget >= 0) yield return node.JumpTarget;
             if (node.NoFlow) yield break;
             if (node.Flow >= 0) yield return node.Flow;
+        }
+
+        // Count unsupported instructions against the original CFG before connector
+        // threading. Unreachable dead code is safe to omit and must not fail strict mode.
+        var sourceReachable = new bool[n];
+        var sourceStack = new Stack<int>();
+        void SeedSource(int pc)
+        {
+            if (pc >= 0 && pc < n && nodes[pc] != null && !sourceReachable[pc])
+            {
+                sourceReachable[pc] = true;
+                sourceStack.Push(pc);
+            }
+        }
+        SeedSource(entry);
+        while (sourceStack.Count > 0)
+        {
+            var node = nodes[sourceStack.Pop()];
+            if (node == null) continue;
+            foreach (var successor in RawSucc(node)) SeedSource(successor);
         }
 
         // Thread transparent connectors (junk JMPs and NOPs): single-out-edge
@@ -1139,5 +1302,8 @@ public sealed class Lifter
             if (sBx is > 131071 or < -131071)
                 warn($"output pc {i}: sBx {sBx} does not fit 18 bits");
         }
+
+        return nodes.Count(node => node is { Unliftable: true }
+                                  && sourceReachable[node.OldPC]);
     }
 }

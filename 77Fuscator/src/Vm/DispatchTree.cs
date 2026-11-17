@@ -110,7 +110,6 @@ public static class DispatchTree
         }
 
         var aliases = new Dictionary<string, string>();
-        if (argVar.Count == 0) return aliases;
 
         // VMP1: local BitXOR = BXOR or function... / BitBAND = BAnd or ... /
         //       BitBOR = BOR or ... / BitRSHIFT = BRSHIFT or ... / BitLSHIFT = BLSHIFT or ...
@@ -148,12 +147,31 @@ public static class DispatchTree
             var left = orExpr.Left;
             while (left is ParenthesizedExpressionSyntax lp) left = lp.Expression;
             if (left is not IdentifierNameSyntax guard) continue;
-            if (orExpr.Right is not AnonymousFunctionExpressionSyntax) continue;
+            var right = orExpr.Right;
+            while (right is ParenthesizedExpressionSyntax rp) right = rp.Expression;
+            if (right is not AnonymousFunctionExpressionSyntax fallback) continue;
             if (argVar.TryGetValue(guard.Name, out var identity)
                 && guardToHelper.TryGetValue(identity, out var helper))
                 aliases[target] = helper;
+            else if (InferFallbackBitHelper(fallback) is { } inferred)
+                aliases[target] = inferred;
         }
         return aliases;
+    }
+
+    /// <summary>
+    /// Some 0.6.1 wrappers rename or hide the loader's bit32 alias. Their
+    /// generated fallback helpers still expose an unambiguous arithmetic shape:
+    /// floor((x % 2^32) / 2^shift) for right shift, or (x * 2^shift) % 2^32
+    /// for left shift. Infer only these distinctive forms; leave other helpers
+    /// to the normal alias recovery or the conservative unknown classification.
+    /// </summary>
+    private static string? InferFallbackBitHelper(AnonymousFunctionExpressionSyntax function)
+    {
+        var text = new string(function.ToFullString().Where(ch => !char.IsWhiteSpace(ch)).ToArray());
+        if (text.Contains("/2^") && text.Contains("%")) return "BitRSHIFT";
+        if (text.Contains("*2^") && text.Contains("%")) return "BitLSHIFT";
+        return null;
     }
 
     private static DispatchInfo? TryMatch(WhileStatementSyntax loop)

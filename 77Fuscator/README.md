@@ -50,11 +50,12 @@ bundled stock `lua5.1.exe`, and diffs stdout against the original script.
   virtual opcode id. A **format v2** variant seen in the wild (prefix-less
   LZW+base36 raw blob, watermark "77fuscator 0.6.1 EARLY BUILD") is supported
   too: its uniform instruction records (descriptor + ULEB enum + four i32 + one
-  i16 payload fields under per-build numeric keys), fixed bool/number/string
-  constant tags, and ULEB-length strings are derived from the sample's own
-  embedded runtime deserializer; the on-disk field order (obscured by the
-  flattener) is brute-forced and disambiguated semantically after handler
-  classification (jump targets and constant references must be in range).
+  i16 payload fields under per-build numeric keys), per-build constant-tag
+  mappings (including builds that write a Nil tag), and ULEB-length strings are
+  derived from each sample's embedded runtime deserializer; the on-disk field
+  order (obscured by the flattener) is brute-forced and disambiguated
+  semantically after handler classification (jump targets and constant
+  references must be in range).
 - **Layer 4 — Handler classification (`src/Vm/DispatchTree.cs`,
   `src/Vm/LuaIR.cs`, `src/Vm/HandlerDb.cs`).** The binary-search dispatch tree
   is extracted from the VM script and every handler body is matched against

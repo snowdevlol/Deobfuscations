@@ -36,6 +36,8 @@ public static class BlobReader
         /// <summary>How many (key, order, mapping) combos parsed cleanly.</summary>
         public required int CandidateCount;
         public required bool KeyWasBruteForced;
+        /// <summary>True when the version-2 uniform-instruction wire format was used.</summary>
+        public required bool IsV2;
     }
 
     private sealed class ParseFail : Exception
@@ -102,6 +104,7 @@ public static class BlobReader
                             ConstantMapping = mapping,
                             CandidateCount = 0,
                             KeyWasBruteForced = ki >= preferred.Count,
+                            IsV2 = false,
                         };
                         successes.Add((res, Score(root)));
                     }
@@ -117,13 +120,15 @@ public static class BlobReader
         if (successes.Count == 0 && vmScript != null
             && V2Layout.Extract(vmScript) is { } layout)
         {
-            // v2 constant tags seen hardcoded as 0=bool,1=number,2=string; the tag
-            // assignment is still brute-forced over the 6 permutations of the three
-            // payload kinds (ConstantKind.Nil is never written by this build).
+            // 0.6.1 v2 builds use either three tags (nil omitted) or all four
+            // ConstantKinds. Brute-force both layouts because the mappings vary by build.
             // The on-disk order of the 5 payload fields is brute-forced too
             // (the flattener's state machines obscure it in the reader source).
-            var v2Mappings = Permutations(new[]
-                { (int)ConstantKind.Boolean, (int)ConstantKind.Number, (int)ConstantKind.String }).ToList();
+            var v2Mappings = new List<int[]>();
+            v2Mappings.AddRange(Permutations(new[]
+                { (int)ConstantKind.Boolean, (int)ConstantKind.Number, (int)ConstantKind.String }));
+            v2Mappings.AddRange(Permutations(new[]
+                { (int)ConstantKind.Nil, (int)ConstantKind.Boolean, (int)ConstantKind.Number, (int)ConstantKind.String }));
             var fieldOrders = Permutations(layout.Fields.ToArray()).ToList();
             for (var ki = 0; ki < keyList.Count; ki++)
             {
@@ -154,6 +159,7 @@ public static class BlobReader
                                 ConstantMapping = mapping,
                                 CandidateCount = 0,
                                 KeyWasBruteForced = ki >= preferred.Count,
+                                IsV2 = true,
                             }, Score(root)));
                         }
                         catch (ParseFail)
@@ -180,7 +186,7 @@ public static class BlobReader
         // v2 field orders cannot be distinguished by consumption (all records have
         // the same size); if several v2 candidates tie on score, keep them for
         // semantic disambiguation after handler classification.
-        PendingTies = best.Res.ConstantMapping.Length == 3
+        PendingTies = best.Res.IsV2
                       && successes.Count(s => s.Score == best.Score) > 1
             ? successes.Where(s => s.Score == best.Score).Select(s => s.Res).ToList()
             : null;
@@ -508,8 +514,8 @@ public static class BlobReader
 
         /// <summary>
         /// Format v2 chunk reader (see <see cref="V2Layout"/>). mapping[tag] =
-        /// ConstantKind for the three written tags; tag 2 strings carry a flag
-        /// byte (1 = tampered decoy, else ULEB128 length + bytes).
+        /// ConstantKind for three- or four-tag builds; string constants carry a
+        /// flag byte (1 = tampered decoy, else ULEB128 length + bytes).
         /// </summary>
         public Proto ReadChunkV2(Section[] order, int[] tagToKind, List<(int Key, bool Is16)> fieldOrder, int depth)
         {
@@ -537,6 +543,8 @@ public static class BlobReader
                                 var constant = new Constant { Type = (ConstantKind)tagToKind[tag] };
                                 switch (constant.Type)
                                 {
+                                    case ConstantKind.Nil:
+                                        break;
                                     case ConstantKind.Boolean:
                                         constant.Data = U8() != 0;
                                         break;

@@ -143,12 +143,13 @@ public static class Program
         Console.WriteLine($"XOR key used:     {result.XorKey} (0x{result.XorKey:X2})" +
                           (result.KeyWasBruteForced ? " (brute-forced)" : ""));
         Console.WriteLine($"Section order:    {string.Join(" -> ", result.Order)}");
-        Console.WriteLine(result.ConstantMapping.Length == 4
+        Console.WriteLine(!result.IsV2
             ? $"Constant mapping: Nil={result.ConstantMapping[0]} " +
               $"Boolean={result.ConstantMapping[1]} " +
               $"Number={result.ConstantMapping[2]} " +
               $"String={result.ConstantMapping[3]}"
-            : $"Constant mapping (v2 tags): bool={Array.IndexOf(result.ConstantMapping, 1)} " +
+            : $"Constant mapping (v2 tags): nil={Array.IndexOf(result.ConstantMapping, 0)} " +
+              $"bool={Array.IndexOf(result.ConstantMapping, 1)} " +
               $"number={Array.IndexOf(result.ConstantMapping, 2)} " +
               $"string={Array.IndexOf(result.ConstantMapping, 3)}");
         Console.WriteLine($"Clean parses:     {result.CandidateCount} candidate(s); best scored parse shown");
