@@ -5,7 +5,7 @@ const { outputExtensionFor, userError, detectEngine, isToolCommand } = require('
 const { parseCommand } = require('../src/commands');
 
 test('preserves Luau filenames for each deobfuscation engine', () => {
-  for (const command of ['.deobf', '.lob', '.wrd', '.msc', '.ms3', '.ms2', '.clyd', '.rbx', '.rename', '.format', '.reconstruct']) {
+  for (const command of ['.deobf', '.irv', '.lob', '.wrd', '.msc', '.ms3', '.ms2', '.clyd', '.rbx', '.rename', '.format', '.reconstruct']) {
     const { tool } = parseCommand(command);
     assert.equal(outputExtensionFor(tool, 'script.luau'), '.luau', command);
     assert.equal(outputExtensionFor(tool, 'script.lua'), '.lua', command);
@@ -14,7 +14,15 @@ test('preserves Luau filenames for each deobfuscation engine', () => {
 
 test('keeps supported commands in the Discord message handler allowlist', () => {
   assert.equal(isToolCommand('.deobf'), true);
+  assert.equal(isToolCommand('.irv'), true);
   assert.equal(isToolCommand('.unknown'), false);
+});
+
+test('auto-detects the bundled IronVeil sample before broader engine heuristics', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const sample = fs.readFileSync(path.join(__dirname, '..', '..', 'IronVeil', 'Samples', 'obf.lua'));
+  assert.equal(detectEngine(sample), 'ironveil');
 });
 
 test('.dump always emits .luau because it generates Luau, not a copy of the input', () => {

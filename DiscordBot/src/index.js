@@ -41,13 +41,14 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.irv', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
 // Each entry is [toolKey, detectionRegex] applied to the input source.
 const DEOBF_DETECTION = [
+  ['ironveil', /ironveil/i],
   ['clyde',   /(clyde|stack.vm|_G\["|getfenv\(\)_|loadstring\()/i],
   ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
   ['moonsecv2', /(moonsec\s*v?2|v2\.moonsec|moonsecv2)/i],

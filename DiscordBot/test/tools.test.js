@@ -22,6 +22,9 @@ test('builds an invocation for each engine without shell mode', (t) => {
   t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
   const moonsecExecutable = path.join(tempRoot, 'MoonsecDeobfuscator');
   fs.writeFileSync(moonsecExecutable, 'test binary placeholder');
+  const ironveilCli = path.join(tempRoot, 'IronVeil', 'deobfuscator', 'index.js');
+  fs.mkdirSync(path.dirname(ironveilCli), { recursive: true });
+  fs.writeFileSync(ironveilCli, '// test placeholder');
   const locations = {
     repoRoot: '/repo', toolsRoot: '/tools', moonsecExecutable,
     moonsecProject: '/repo/MoonSec/MoonsecDeobfuscator.csproj', unluacJar: '/tools/unluac.jar',
@@ -29,8 +32,10 @@ test('builds an invocation for each engine without shell mode', (t) => {
     renamerScript: '/repo/Renamer/Renamer.py',
     moonsecV2Adapter: '/repo/MoonSec/V2/discord_adapter.py',
     clydeCli: '/repo/Clyde/cli.js', luaObfuscatorDir: '/tools/LuaObfuscator-Deobfuscator', weAreDevsDir: '/tools/WeAreDevs-Deobfuscator',
+    ironveilCli,
   };
   const cases = [
+    ['ironveil', process.execPath, [ironveilCli, input, output]],
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],
     ['moonsecv2', 'python3', ['/repo/MoonSec/V2/discord_adapter.py', input, output]],

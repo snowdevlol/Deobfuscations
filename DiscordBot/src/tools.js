@@ -42,6 +42,7 @@ function paths() {
     clydeCli: process.env.CLYDE_CLI || path.join(TOOLS_ROOT, 'Clyde', 'cli.js'),
     luaObfuscatorDir: path.join(TOOLS_ROOT, 'LuaObfuscator-Deobfuscator'),
     weAreDevsDir: process.env.WEAREDEVS_DIR || path.join(TOOLS_ROOT, 'WeAreDevs-Deobfuscator'),
+    ironveilCli: path.join(TOOLS_ROOT, 'IronVeil', 'deobfuscator', 'index.js'),
   };
 }
 
@@ -137,6 +138,9 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
       if (!locations.f77Project || !fs.existsSync(locations.f77Project)) throw new Error('77Fuscator engine is not installed.');
       return { command: process.env.DOTNET_BIN || 'dotnet', args: ['run', '--project', locations.f77Project,
         '-c', 'Release', '--no-launch-profile', '--', inputPath, '-o', outputPath, '--strict'], cwd: locations.repoRoot };
+    case 'ironveil':
+      if (!locations.ironveilCli || !fs.existsSync(locations.ironveilCli)) throw new Error('IronVeil deobfuscator is not installed.');
+      return { command: process.execPath, args: [locations.ironveilCli, inputPath, outputPath], cwd: path.dirname(locations.ironveilCli) };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
         return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };

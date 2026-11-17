@@ -8,6 +8,7 @@ const noAttachments = { attachments: { values: () => [] } };
 
 test('parses every engine command and maps ms3/msc to V3 separately from ms2', () => {
   const cases = [
+    ['.irv', 'ironveil'],
     ['.msc MoonSec V3', 'moonsec'],
     ['.ms3 MoonSec V3', 'moonsec'],
     ['.MS3', 'moonsec'],
@@ -46,6 +47,7 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.dump/);
   assert.match(HELP, /\.lob/);
   assert.match(HELP, /\.wrd/);
+  assert.match(HELP, /\.irv/);
   assert.match(HELP, /ناتج سلوكي/);
   assert.match(HELP, /لا ينفذ البوت السكربتات الناتجة/);
 });
