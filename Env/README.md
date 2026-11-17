@@ -10,14 +10,17 @@ Install the dependencies in `DiscordBot/` with `npm ci`, then run from the repos
 node Env/run.js input.lua
 node Env/run.js input.lua output.luau
 node Env/run.js input.luau --luau
+node Env/run.js input.luau --explore
 node Env/run.js input.lua --explore-callbacks
 ```
 
-In Discord, use `.dump`, `.dump --luau`, or `.dump --legacy` with a file. The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
+In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
 
 ## Callbacks and simulated state
 
-By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a generic proxy callback does not call that callback. The output marks its body as not captured, including for Heartbeat. Script-invoked functions and simulated tasks can still run. The legacy CLI flag `--explore-callbacks` or API option `exploreCallbacks: true` restores synthetic exploration; it is not supported in the Luau backend or as a `.dump` command option. **Exploration is not isolated**: it can mutate tables and upvalues, call callbacks with missing arguments, produce synthetic errors and change later results. It is not evidence that an event fired.
+By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a generic proxy callback does not call that callback. The executable output uses a placeholder and marks its body as not captured, including for Heartbeat. When a structural Luau parse and runtime source/line uniquely identify the same function, its exact input text is included separately in an inert, labelled comment; captures and surrounding scope may be missing. Ambiguous lines, parser failures, changed legacy input, dynamic chunks and large bodies are omitted rather than guessed. Script-invoked functions and simulated tasks can still run.
+
+`--explore` (or API `exploreEvents: true`) opts into Luau-only synthetic exploration: first record the baseline, then re-run the input in a fresh worker for each of up to four matching callback registrations. Each callback is called with **zero synthetic arguments**; scenario effects and errors appear only in separately labelled comments. A changed registration is skipped, and non-cooperative callbacks are terminated by the time limit. This is not evidence that an event fired, and replay may differ for nondeterministic input. Workers isolate state from each other, but they are not a complete OS, filesystem or memory sandbox. `--explore` cannot be combined with `--legacy`. The legacy CLI flag `--explore-callbacks` or API option `exploreCallbacks: true` restores synthetic exploration; it is not supported in the Luau backend or as a `.dump` command option. **Exploration is not isolated**: it can mutate tables and upvalues, call callbacks with missing arguments, produce synthetic errors and change later results. It is not evidence that an event fired.
 
 `GetPlayers`, `LocalPlayer`, `Character`, and `FindFirstChildOfClass("Humanoid")` have declared paths in the tested legacy mock cases, but their values are simulated. Do not infer full Roblox API coverage. `task.spawn`, `defer`, `delay`, and `wait` are simulated rather than a real scheduler.
 
@@ -37,16 +40,17 @@ and run code. Use inert mocks for tests.
 The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
 common UI value constructors `Color3.new/fromRGB`, `Vector2.new`, `UDim.new`,
 `UDim2.new/fromScale/fromOffset`, with basic component fields and `typeof`.
-These mocks do not implement all Roblox value operations or APIs. Luau
-`loadstring` can trace a simulated HTTP placeholder only; local dynamic source
-compilation is unavailable there and returns an explicit error instead of
-running it. The legacy backend retains its local dynamic compilation behavior.
-Callback bodies remain unavailable unless actually observed by the logger;
-the default does not execute them or guess their contents.
+These mocks do not implement all Roblox value operations or APIs. Luau also
+simulates a local player list and connection state; those are not live Roblox
+values. For local source, Luau `loadstring` compiles in the same simulated
+environment (one MiB limit, binary source rejected to avoid lossy conversion); a
+bounded source snippet is recorded as an inert comment. The code runs only if the input calls the returned function. The legacy
+backend captures bounded snippets when there is already a trace and retains its
+existing empty-trace layer-recovery fallback. No network source is fetched.
 
 ## Capture and limits
 
-The Luau backend records observed `print`/`warn`, proxy interactions, top-level errors and returns. Closures, upvalues and coroutines run in Luau, but only values reaching observation points are captured. Graph snapshots preserve cycles and shared references within one observation, subject to limits; metatables and unobserved function bodies are not restored. Identity across separate observations is not guaranteed.
+The Luau backend records typed call and property-set observations before rendering the Luau trace, alongside `print`/`warn`, proxy interactions, top-level errors and returns. Closures, upvalues and coroutines run in Luau, but only values reaching observation points are captured. Graph snapshots preserve cycles and shared references within one observation, subject to limits; metatables and unobserved function behavior are not restored. Identity across separate observations is not guaranteed.
 
 Output is limited (including 150 entries, depth 15, and bounded graph nodes). Worker termination handles non-cooperative Luau loops, but it is not a complete system-level or WASM memory sandbox. The legacy backend has different limits. When the legacy logger emits nothing, the bot may attempt separate runtime-load recovery; a captured loader layer is not necessarily readable original source. `compat.lua` provides Lua 5.4 compatibility for the legacy backend; it is not a Luau VM.
 
@@ -55,7 +59,7 @@ Output is limited (including 150 entries, depth 15, and bounded graph nodes). Wo
 ## Tests
 
 ```sh
-node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/arena-env-ui-regression.test.js DiscordBot/test/dumper.test.js
+node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/arena-env-ui-regression.test.js DiscordBot/test/arena-env-advanced.test.js DiscordBot/test/dumper.test.js
 ```
 
 Set `LUAU_EXECUTABLE` and `LUAU_COMPILE_EXECUTABLE` to include the optional official Luau checks. See [VERIFICATION_AR.md](VERIFICATION_AR.md) for recorded test scope and limitations.

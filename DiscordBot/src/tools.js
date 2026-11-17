@@ -456,6 +456,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     dumperScript: options.dumperScript,
     runtime: options.runtime,
     exploreCallbacks: options.exploreCallbacks === true,
+    exploreEvents: options.exploreEvents === true,
   });
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });

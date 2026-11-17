@@ -1,0 +1,180 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { dumpEnvironment } = require('../src/dumper');
+const { parseCommand } = require('../src/commands');
+const { collectCallbackSources } = require('../../Env/callback-sources');
+
+async function compile(source) {
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { state.loadstring(source, '=output', true); } finally { state.destroy(); }
+  if (process.env.LUAU_COMPILE_EXECUTABLE) {
+    const fs=require('node:fs'), os=require('node:os'), path=require('node:path');
+    const {spawnSync}=require('node:child_process');
+    const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-advanced-compile-'));
+    try {
+      const file=path.join(dir,'output.luau');fs.writeFileSync(file,source);
+      const result=spawnSync(process.env.LUAU_COMPILE_EXECUTABLE,['--null',file],{encoding:'utf8',timeout:10000});
+      assert.equal(result.status,0,result.stderr || result.stdout);
+    } finally {fs.rmSync(dir,{recursive:true,force:true});}
+  }
+}
+
+for (const runtime of ['legacy','luau']) {
+  test(`${runtime}: exact unique-line callback source is included as inert annotated data`, async () => {
+    const script = `local n=0
+local function callback(x)
+  n = n + 1
+  print('inside',x,n) -- ]=] and ]==]
+end
+local signal=game:GetService('Players').PlayerAdded
+signal:Connect(callback)
+print('baseline',n)`;
+    const result = await dumpEnvironment(script,{runtime,timeoutMs:30000});
+    assert.match(result.source,/exact static callback source; upvalues may be unresolved; not executed/);
+    assert.ok(result.source.includes("local function callback(x)\n  n = n + 1\n  print('inside',x,n) -- ]=] and ]==]\nend"));
+    assert.match(result.source,/print\("baseline", 0\)/);
+    await compile(result.source);
+    const {LuauState}=await import('luau-web');const state=await LuauState.createAsync();
+    try {
+      const replay=`local invoked=0;local callbacks={};local game={GetService=function()return {PlayerAdded={Connect=function(self,fn) callbacks[1]=fn;return {} end}} end};local print=function(s,n) assert(s=='baseline' and n==0);invoked+=1 end\n${result.source}\nassert(invoked==1);callbacks[1]();assert(invoked==1)`;
+      await state.loadstring(replay,'=inert-replay',true)();
+    } finally {state.destroy();}
+  });
+  test(`${runtime}: same-line function candidates are not guessed`, async () => {
+    const result=await dumpEnvironment(`local a=function() print('a') end;local b=function() print('b') end\ngame:GetService('Players').PlayerAdded:Connect(a)`,{runtime,timeoutMs:30000});
+    assert.doesNotMatch(result.source,/exact static callback source/);
+    await compile(result.source);
+  });
+}
+
+test('static parser refuses ambiguous and invalid source and keeps Unicode offsets exact', () => {
+  assert.deepEqual(collectCallbackSources('local a=function() end;local b=function() end'),[]);
+  assert.deepEqual(collectCallbackSources('local a = function('),[]);
+  assert.deepEqual(collectCallbackSources('--😀\nlocal f = function() return "سلام" end'),[[2,'function() return "سلام" end']]);
+});
+
+test('Luau isolated synthetic events run in fresh workers without contaminating baseline or each other', async () => {
+  const src=`local n: number=0
+local signal=game:GetService('Players').PlayerAdded
+signal:Connect(function() n+=1; print('first',n) end)
+signal:Once(function() n+=10; print('second',n) end)
+print('baseline',n)`;
+  const normal=await dumpEnvironment(src,{runtime:'luau',timeoutMs:30000});
+  assert.equal(normal.stats.explored,0); assert.doesNotMatch(normal.source,/synthetic exploration/);
+  const result=await dumpEnvironment(src,{runtime:'luau',exploreEvents:true,timeoutMs:30000});
+  assert.equal(result.stats.explored,2); assert.equal(result.stats.callbackCandidates,2);
+  assert.match(result.source,/print\("baseline", 0\)/);
+  assert.match(result.source,/synthetic exploration 1[\s\S]*print\("first", 1\)/);
+  assert.match(result.source,/synthetic exploration 2[\s\S]*print\("second", 10\)/);
+  assert.doesNotMatch(result.source,/print\("second", 11\)/);
+  await compile(result.source);
+});
+
+test('synthetic events preserve zero-argument arity and report failures without claiming actual firing', async () => {
+  const src=`local signal=game:GetService('Players').PlayerAdded
+signal:Connect(function(...) print('arity',select('#',...)); error('example failure') end)
+print('baseline')`;
+  const result=await dumpEnvironment(src,{exploreEvents:true,timeoutMs:30000});
+  assert.match(result.source,/zero arguments; not an observed event/);
+  assert.match(result.source,/print\("arity", 0\)/);
+  assert.match(result.source,/synthetic callback error:.*example failure/);
+  await compile(result.source);
+});
+
+test('synthetic infinite callback is stopped by the worker timeout', {timeout:12000}, async () => {
+  const src=`game:GetService('Players').PlayerAdded:Connect(function() while true do end end)\nprint('baseline')`;
+  const start=Date.now();const result=await dumpEnvironment(src,{exploreEvents:true,timeoutMs:2500});
+  assert.match(result.source,/print\("baseline"\)/);
+  assert.match(result.source,/synthetic callback timed out|time budget/);
+  assert.ok(Date.now()-start<9000);
+});
+
+test('Luau dynamic compilation preserves values, reports parse errors and cannot see host globals', async () => {
+  const source=`local host=getfenv(0).__arena_compile
+print('host',host==nil)
+local f,e=loadstring('print("dynamic") return false,nil,42,nil')
+assert(f and e==nil)
+local a,b,c,d=f()
+print('values',a,b,c,d)
+local sandbox=loadstring([[print('sandbox', io==nil, package==nil, require==nil, getfenv(0).__arena_compile==nil)]])
+sandbox()
+local bad,err=loadstring('local = )')
+print('invalid',bad==nil,type(err))`;
+  const result=await dumpEnvironment(source,{runtime:'luau',timeoutMs:30000});
+  assert.match(result.source,/print\("host", true\)/);
+  assert.match(result.source,/source passed to loadstring; captured/);
+  assert.match(result.source,/\nprint\("dynamic"\)/);
+  assert.match(result.source,/print\("values", false, nil, 42, nil\)/);
+  assert.match(result.source,/print\("sandbox", true, true, true, true\)/);
+  assert.match(result.source,/print\("invalid", true, "string"\)/);
+  await compile(result.source);
+});
+
+test('Luau Players and connection mocks are explicitly simulated and internally coherent', async () => {
+  const source=`local p: any=game:GetService('Players')
+local t=p:GetPlayers(); print(#t,t[1]==p.LocalPlayer,typeof(t[1]))
+local c=p.PlayerAdded:Connect(function() end);print(typeof(c),c.Connected);c:Disconnect();print(c.Connected)`;
+  const result=await dumpEnvironment(source,{timeoutMs:30000});
+  assert.equal(result.recoveredFrom,'luau-logger');
+  assert.match(result.source,/print\(1, true, "Instance"\)/);
+  assert.match(result.source,/print\("RBXScriptConnection", true\)/);
+  assert.match(result.source,/simulated disconnect/);assert.match(result.source,/print\(false\)/);
+});
+
+test('the bot command routes opt-in isolated exploration without eating the source URL', () => {
+  const cmd=parseCommand('.dump --luau --explore https://example.org/input.luau');
+  assert.equal(cmd.runtime,'luau');assert.equal(cmd.exploreEvents,true);assert.equal(cmd.remainder,'https://example.org/input.luau');
+  assert.equal(parseCommand('.dump --explore').exploreEvents,true);
+});
+
+test('legacy preserves empty-trace fallback while recording dynamic code when other behavior is observed', async () => {
+  const result=await dumpEnvironment(`print('before');local f=loadstring('print("nested") return 9');print(f())`,{runtime:'legacy',timeoutMs:30000});
+  assert.match(result.source,/print\("nested"\)/);assert.match(result.source,/print\(9\)/);
+  assert.match(result.source,/source passed to loadstring; captured/);
+  await compile(result.source);
+});
+
+test('bot and CLI expose explicit isolated exploration with safe option handling', async t => {
+  const fs=require('node:fs'), os=require('node:os'), path=require('node:path');
+  const {spawnSync}=require('node:child_process');const {runDump}=require('../src/tools');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-explore-cli-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const input=path.join(dir,'in.luau'),output=path.join(dir,'out.luau');
+  fs.writeFileSync(input,`local n: number=0\ngame:GetService('Players').PlayerAdded:Connect(function() n+=1;print(n) end)\nprint(n)`);
+  const r=await runDump(input,output,{exploreEvents:true,timeoutMs:30000});
+  assert.equal(r.recoveredFrom,'luau-logger');assert.equal(r.stats.explored,1);
+  assert.match(fs.readFileSync(output,'utf8'),/synthetic exploration 1/);
+  const cli=spawnSync(process.execPath,[path.join(__dirname,'../../Env/run.js'),input,'--explore'],{encoding:'utf8',timeout:30000});
+  assert.equal(cli.status,0,cli.stderr);assert.match(cli.stdout,/synthetic exploration 1/);
+  await compile(cli.stdout);
+  await assert.rejects(dumpEnvironment('print(1)',{runtime:'legacy',exploreEvents:true}),{code:'DUMPER_OPTION_UNSUPPORTED'});
+});
+
+test('Luau captures and runs nested dynamically compiled layers in the mock environment', async () => {
+  const source=`local outer=loadstring([[local inner=loadstring("print('deep') return 9") return inner()]])\nprint(outer())`;
+  const result=await dumpEnvironment(source,{runtime:'luau',timeoutMs:30000});
+  assert.equal((result.source.match(/source passed to loadstring; captured/g)||[]).length,2);
+  assert.match(result.source,/\nprint\("deep"\)\nprint\(9\)/);
+  await compile(result.source);
+});
+
+test('isolated exploration is bounded to four callbacks', async () => {
+  const source=`local signal=game:GetService('Players').PlayerAdded
+for i=1,5 do signal:Connect(function() print('callback',i) end) end
+print('ready')`;
+  const result=await dumpEnvironment(source,{runtime:'luau',exploreEvents:true,timeoutMs:30000});
+  assert.equal(result.stats.callbackCandidates,5);assert.equal(result.stats.explored,4);
+  assert.match(result.source,/additional callback candidates omitted/);
+  await compile(result.source);
+});
+
+test('Luau rejects binary dynamic source without silently changing bytes or corrupting output', async () => {
+  const source=`local f,e=loadstring('return "'..string.char(255)..'"')
+print(f==nil,type(e))`;
+  const result=await dumpEnvironment(source,{runtime:'luau',timeoutMs:30000});
+  assert.match(result.source,/unsupported binary bytes; not compiled/);
+  assert.match(result.source,/print\(true, "string"\)/);
+  await compile(result.source);
+});

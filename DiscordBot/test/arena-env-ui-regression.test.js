@@ -93,11 +93,11 @@ test('legacy HTTP capture does not hijack unrelated local loadstring source', as
   assert.doesNotMatch(result.source, /remote source not fetched/);
 });
 
-test('Luau explicitly reports unsupported local dynamic compilation, without running it', async () => {
-  const result = await dumpEnvironment(`local f,e=loadstring('print("should not run")'); print(f==nil, type(e))`, {runtime:'luau', timeoutMs:30000});
-  assert.match(result.source, /dynamic loadstring source unavailable/);
-  assert.match(result.source, /print\(true, "string"\)/);
-  assert.doesNotMatch(result.source, /print\("should not run"\)/);
+test('Luau captures dynamic source and does not run it until the returned function is called', async () => {
+  const result = await dumpEnvironment(`local f,e=loadstring('print("dynamic run")'); print(f~=nil, type(e)); f()`, {runtime:'luau', timeoutMs:30000});
+  assert.match(result.source, /source passed to loadstring; captured/);
+  assert.match(result.source, /print\(true, "nil"\)/);
+  assert.match(result.source, /\nprint\("dynamic run"\)/);
 });
 
 test('Luau proxy methods preserve shared argument graphs and nil positions', async () => {
