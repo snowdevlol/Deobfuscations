@@ -192,10 +192,42 @@ public sealed class Lifter
                 if (key == db.KeyC) return ins.C;
                 return int.MinValue;
             }
+            // A v2 record's fields can all consume the same bytes in many orders.
+            // In particular, choosing an unused zero-valued field for an RK
+            // constant produces register 255, not a Lua constant. Score both
+            // register and constant operands to distinguish these permutations.
+            void ScoreRk(char role, bool isConstant)
+            {
+                var value = Rv(role);
+                var valid = isConstant ? value >= 1 && value <= Math.Min(256, proto.Constants.Count)
+                                       : value >= 0 && value < 255;
+                score += valid ? 3 : -6;
+            }
             switch (h.Kind)
             {
+                case HandlerKind.GetTable or HandlerKind.Self:
+                    ScoreRk('C', h.CIsConst);
+                    break;
+                case HandlerKind.SetTable or HandlerKind.Add or HandlerKind.Sub or HandlerKind.Mul
+                    or HandlerKind.Div or HandlerKind.Pow or HandlerKind.Eq:
+                    ScoreRk('B', h.BIsConst);
+                    ScoreRk('C', h.CIsConst);
+                    break;
+                case HandlerKind.Mod:
+                    ScoreRk('B', h.BIsConst);
+                    var modC = Rv('C');
+                    var modCIsConst = h.CIsConst && !(h.BIsConst &&
+                        (modC < 1 || modC > proto.Constants.Count || proto.Constants[modC - 1].Type != ConstantKind.Number));
+                    ScoreRk('C', modCIsConst);
+                    break;
+                case HandlerKind.Lt or HandlerKind.Le:
+                    ScoreRk('A', h.BIsConst); // comparison operand B lives in field A
+                    ScoreRk('C', h.CIsConst);
+                    var target = Rv('B');
+                    score += target >= 0 && target < cnt ? 3 : -3;
+                    break;
                 case HandlerKind.Jmp or HandlerKind.ForLoop or HandlerKind.ForPrep
-                    or HandlerKind.Lt or HandlerKind.Le or HandlerKind.Test or HandlerKind.TestSet:
+                    or HandlerKind.Test or HandlerKind.TestSet:
                     {
                         var t = Rv('B');
                         score += t >= 0 && t < cnt ? 3 : -3;
@@ -559,7 +591,7 @@ public sealed class Lifter
                         // number it could never have run, so C must be a register;
                         // if it IS numeric, ModBC reproduces the exact behavior).
                         if (h.Kind == HandlerKind.Mod && h.BIsConst && h.CIsConst
-                            && (c == 0 || c - 1 >= lifted.Constants.Count
+                            && (c < 1 || c - 1 >= lifted.Constants.Count
                                 || lifted.Constants[c - 1].Type != ConstantKind.Number))
                             cIsConst = false;
                         var op = h.Kind switch

@@ -54,8 +54,10 @@ bundled stock `lua5.1.exe`, and diffs stdout against the original script.
   mappings (including builds that write a Nil tag), and ULEB-length strings are
   derived from each sample's embedded runtime deserializer; the on-disk field
   order (obscured by the flattener) is brute-forced and disambiguated
-  semantically after handler classification (jump targets and constant
-  references must be in range).
+  semantically after handler classification (including jump targets, register
+  operands, and RK constant references). This is heuristic, not proof of
+  equivalence. Invalid emitted RK operands are rejected rather than encoded
+  as invalid bytecode.
 - **Layer 4 — Handler classification (`src/Vm/DispatchTree.cs`,
   `src/Vm/LuaIR.cs`, `src/Vm/HandlerDb.cs`).** The binary-search dispatch tree
   is extracted from the VM script and every handler body is matched against

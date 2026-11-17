@@ -97,7 +97,8 @@ test('Clyde keeps verified original Luau when StyLua rejects its own formatting'
   assert.equal(fs.readFileSync(output, 'utf8'), source);
   assert.equal(result.formattingWarning, true);
   assert.equal(result.formatted, false);
-  assert.ok(['luau-compile', 'stylua-parser'].includes(result.validator));
+  assert.equal(result.validator, 'luaparse-lua51');
+  assert.equal(result.syntax, 'lua51');
   assert.deepEqual(result.clydeReview, ['callmeta']);
 });
 

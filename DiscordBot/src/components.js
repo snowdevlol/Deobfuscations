@@ -40,6 +40,8 @@ function buildResultContainer(result, lang, t) {
   if (result.outputFilename) {
     lines.push(`${t('status_output', lang, { filename: result.outputFilename })}`);
   }
+  const syntaxKey = { lua51: 'status_syntax_lua51', luau: 'status_syntax_luau', lua52: 'status_syntax_lua52' }[result.syntax];
+  if (syntaxKey) lines.push(t(syntaxKey, lang));
 
   if (result.note) {
     lines.push('', result.note);

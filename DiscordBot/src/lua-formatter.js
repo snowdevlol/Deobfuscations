@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { runProcess } = require('./process-runner');
+const luaparse = require('luaparse');
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_MAX_INPUT_BYTES = 4 * 1024 * 1024;
@@ -26,13 +27,13 @@ function assertSource(source, maxInputBytes) {
   }
 }
 
-async function runStyLua(source, options = {}, verify = true) {
+async function runStyLua(source, options = {}, verify = true, syntax = 'Luau') {
   const maxInputBytes = options.maxInputBytes || DEFAULT_MAX_INPUT_BYTES;
   assertSource(source, maxInputBytes);
   const command = styluaExecutable(options);
   const args = [
     ...(verify ? ['--verify'] : []),
-    '--syntax', 'Luau',
+    '--syntax', syntax,
     '--indent-type', 'Spaces',
     '--indent-width', '2',
     '--line-endings', 'Unix',
@@ -99,4 +100,40 @@ async function validateLuau(source, options = {}) {
   }
 }
 
-module.exports = { formatLuau, validateLuau };
+// Syntax alone cannot distinguish the shared Lua 5.1/Luau subset. Prefer Lua
+// 5.1 there unless an explicit Luau mode directive is present. A failed Lua
+// parse is only a Luau *candidate*: the Luau parser/compiler must still accept it.
+function detectSyntax(source, options = {}) {
+  assertSource(source, options.maxInputBytes || DEFAULT_MAX_INPUT_BYTES);
+  if (/^(?:\uFEFF)?[ \t]*--!(?:strict|nonstrict|nocheck|native|optimize\s+\d+)\b/.test(source)) {
+    return 'luau';
+  }
+  try {
+    luaparse.parse(source, { luaVersion: '5.1' });
+    return 'lua51';
+  } catch {
+    return 'luau';
+  }
+}
+
+async function validateSource(source, options = {}, syntax = detectSyntax(source, options)) {
+  assertSource(source, options.maxInputBytes || DEFAULT_MAX_INPUT_BYTES);
+  if (syntax === 'luau') return { ...(await validateLuau(source, options)), syntax };
+  if (syntax !== 'lua51') throw new Error('Unsupported source syntax');
+  try {
+    luaparse.parse(source, { luaVersion: '5.1' });
+    return { valid: true, validator: 'luaparse-lua51', syntax };
+  } catch (error) {
+    throw Object.assign(new Error('Lua 5.1 syntax validation failed.'), { code: 'SYNTAX_INVALID', cause: error });
+  }
+}
+
+async function formatSource(source, options = {}) {
+  const syntax = detectSyntax(source, options);
+  const formatted = await runStyLua(source, options, true, syntax === 'lua51' ? 'Lua51' : 'Luau');
+  // Never re-detect formatted output: it must remain valid in the selected dialect.
+  const validation = await validateSource(formatted, options, syntax);
+  return { source: formatted, ...validation };
+}
+
+module.exports = { detectSyntax, formatSource, validateSource, formatLuau, validateLuau };
