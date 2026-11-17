@@ -116,6 +116,19 @@ function userError(error, lang) {
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'F77_FAILED') {
+    // Only fixed internal reason codes are exposed, never raw engine output.
+    const reasons = new Map([
+      ['engine-unavailable', 'err_77_engine_unavailable'],
+      ['engine-permission', 'err_77_engine_permission'],
+      ['unliftable', 'err_77_unliftable'],
+      ['blob-unparsed', 'err_77_blob_unparsed'],
+    ]);
+    if (error.stage === 'lift' && reasons.has(error.failure)) return t(reasons.get(error.failure), resolvedLang);
+    if (error.stage === 'source' && error.failure === 'label-scope'
+      && Number.isSafeInteger(error.line) && error.line > 0 && error.line <= 1_000_000
+      && Number.isSafeInteger(error.column) && error.column >= 0 && error.column <= 1_000_000) {
+      return t('err_77_label_scope', resolvedLang, { line: error.line, column: error.column + 1 });
+    }
     const stages = new Set(['lift', 'bytecode', 'decompile', 'upvalues', 'source']);
     return t(stages.has(error.stage) ? `err_77_${error.stage}` : 'err_77_failed', resolvedLang);
   }
@@ -135,6 +148,26 @@ function userError(error, lang) {
   if (isSafe) return message;
 
   return t('err_internal_error', resolvedLang);
+}
+
+// Engine messages and filenames can contain submitted source or secrets. Log
+// only bounded, fixed diagnostic codes so production failures are observable
+// without copying user content to the host logs.
+function f77FailureLog(error) {
+  if (error?.code !== 'F77_FAILED') return null;
+  const stages = new Set(['lift', 'bytecode', 'decompile', 'upvalues', 'source']);
+  const reasons = new Set(['engine-unavailable', 'engine-permission', 'unliftable', 'blob-unparsed', 'label-scope']);
+  const causes = new Set(['ENGINE_EXIT', 'ENOENT', 'EACCES', 'SYNTAX_INVALID', 'FORMAT_FAILED', 'INVALID_SOURCE']);
+  const stage = stages.has(error.stage) ? error.stage : 'unknown';
+  const reason = reasons.has(error.failure) ? error.failure : 'unknown';
+  const cause = causes.has(error.cause?.code) ? error.cause.code : 'unknown';
+  const exit = Number.isInteger(error.cause?.exitCode) && error.cause.exitCode >= 0 && error.cause.exitCode <= 255
+    ? String(error.cause.exitCode) : 'unknown';
+  const location = stage === 'source' && reason === 'label-scope'
+    && Number.isSafeInteger(error.line) && error.line > 0 && error.line <= 1_000_000
+    && Number.isSafeInteger(error.column) && error.column >= 0 && error.column <= 1_000_000
+    ? ` line=${error.line} column=${error.column + 1}` : '';
+  return `[77Fuscator] stage=${stage} reason=${reason} cause=${cause} exit=${exit}${location}`;
 }
 
 function clydeReviewNote(codes, lang) {
@@ -534,6 +567,8 @@ async function handleMessage(message) {
     }
     await sendResult(status, result, lang, { path: outputPath, name: outputName });
   } catch (error) {
+    const diagnostic = f77FailureLog(error);
+    if (diagnostic) console.warn(diagnostic);
     const text = userError(error, lang);
     if (status) await sendError(status, text, lang);
     else await sendError(message, text, lang);
@@ -594,6 +629,7 @@ if (require.main === module) {
 module.exports = {
   clydeReviewNote,
   engineReviewNote,
+  f77FailureLog,
   handleMessage,
   outputExtensionFor,
   safeOutputName,

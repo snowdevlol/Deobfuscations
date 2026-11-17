@@ -112,6 +112,37 @@ test('77 routes register-heavy output through the separate CLI; failure preserve
   assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /Restored with f77-decompiler/);
 });
 
+test('consecutive 77 jobs use their own input and never reuse another job output', async t => {
+  const parent = temp(t);
+  const engine = path.join(parent, 'engine'), jar = path.join(parent, 'jar');
+  fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const seen = [];
+  for (const marker of ['FIRST_JOB_MARKER', 'SECOND_JOB_MARKER']) {
+    // Both jobs have the same filenames, but separate per-request directories.
+    const dir = fs.mkdtempSync(path.join(parent, 'job-'));
+    const input = path.join(dir, 'input.lua'), output = path.join(dir, 'input.deobfuscated.lua');
+    fs.writeFileSync(input, marker);
+    const result = await runTool('f77', input, output, { tmpDir: dir,
+      paths: { f77Executable: engine, unluacJar: jar, toolsRoot: parent },
+      runProcess: async (cmd, args) => {
+        if (cmd === engine) {
+          const received = fs.readFileSync(args[0], 'utf8');
+          seen.push(received);
+          assert.equal(received, marker);
+          fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+          return { stdout: '', stderr: '' };
+        }
+        assert.equal(fs.existsSync(args[2]), true);
+        return { stdout: `local Register1, Register2, Register3, Register4\nRegister1 = "${marker}"\nRegister2 = 1\nRegister3 = 2\nRegister4 = 3\nreturn Register1, Register2, Register3, Register4\n`, stderr: '' };
+      } });
+    const outputSource = fs.readFileSync(output, 'utf8');
+    assert.equal(result.cleanupApplied, true);
+    assert.ok(outputSource.includes(marker));
+    assert.equal(outputSource.includes(marker === 'FIRST_JOB_MARKER' ? 'SECOND_JOB_MARKER' : 'FIRST_JOB_MARKER'), false);
+  }
+  assert.deepEqual(seen, ['FIRST_JOB_MARKER', 'SECOND_JOB_MARKER']);
+});
+
 test('77 attempts cleaner when source reconstruction fails, but still validates output', async t => {
   const dir = temp(t), input = path.join(dir, 'in'), output = path.join(dir, 'out');
   const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');

@@ -358,7 +358,7 @@ async function run77(inputPath, outputPath, options, locations) {
   const tmpDir = options.tmpDir || path.dirname(inputPath);
   const bytecodePath = path.join(tmpDir, `f77-${path.basename(outputPath)}.luac`);
   const hintsPath = path.join(tmpDir, `f77-${path.basename(outputPath)}.hints.json`);
-  let stage = 'lift', decodedSource = '', liftedStdout = '';
+  let stage = 'lift', decodedSource = '', liftedStdout = '', sourceIssue;
   const run = options.runProcess || runProcess;
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const startedAt = Date.now();
@@ -392,7 +392,19 @@ async function run77(inputPath, outputPath, options, locations) {
     // Recover a very specific unluac shared-return/label scope defect before
     // syntax validation. Unknown or only partially repaired input is rejected.
     try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }
-    catch { source = repairSharedReturnJumps(source).source; }
+    catch {
+      source = repairSharedReturnJumps(source).source;
+      // Record a specific parser finding only if it survives the safe repair.
+      // Never expose the label name or arbitrary parser text from user input.
+      try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }
+      catch (parseError) {
+        if (/^\[\d+:\d+\] no visible label '.+' for <goto>$/.test(String(parseError.message || ''))
+          && Number.isSafeInteger(parseError.line) && parseError.line > 0 && parseError.line <= 1_000_000
+          && Number.isSafeInteger(parseError.column) && parseError.column >= 0 && parseError.column <= 1_000_000) {
+          sourceIssue = { failure: 'label-scope', line: parseError.line, column: parseError.column };
+        }
+      }
+    }
     // A syntactically proven single-iteration loop can retain its local scope
     // as a do/end block. Unsupported control flow stays byte-for-byte intact.
     try { source = simplifySingleIterationLoops(source).source; } catch { /* fail closed */ }
@@ -541,7 +553,24 @@ async function run77(inputPath, outputPath, options, locations) {
         } catch { await fs.promises.rm(outputPath, { force: true }).catch(() => {}); }
       }
     }
-    throw Object.assign(new Error('77Fuscator reconstruction failed'), { code: 'F77_FAILED', stage, cause: error });
+    // The lift stage includes starting the engine as well as executing it.
+    // Keep launch failures distinct from unsupported input; never infer an
+    // internal reconstruction cause from an unsuccessful process alone.
+    const failure = stage === 'lift' && error?.syscall?.startsWith('spawn ') && error.code === 'ENOENT'
+      ? 'engine-unavailable'
+      : stage === 'lift' && error?.syscall?.startsWith('spawn ') && error.code === 'EACCES'
+        ? 'engine-permission'
+        : stage === 'lift' && error?.code === 'ENGINE_EXIT'
+          && /^Strict mode: refusing bytecode with unliftable instructions\.\r?$/m.test(String(error.stderr || ''))
+          ? 'unliftable'
+          : stage === 'lift' && error?.code === 'ENGINE_EXIT'
+            && /^error: No \(key, section order, constant mapping\) combination parsed the blob\.\r?$/m.test(String(error.stderr || ''))
+            ? 'blob-unparsed'
+            : stage === 'source' && sourceIssue?.failure === 'label-scope'
+              ? 'label-scope'
+              : undefined;
+    const location = failure === 'label-scope' ? { line: sourceIssue.line, column: sourceIssue.column } : {};
+    throw Object.assign(new Error('77Fuscator reconstruction failed'), { code: 'F77_FAILED', stage, failure, ...location, cause: error });
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
     await fs.promises.rm(hintsPath, { force: true }).catch(() => {});
