@@ -118,6 +118,49 @@ print(L0_1,L1_1)
   }
 });
 
+test('77 pipeline folds a computed key and simplifies a proven one-shot loop', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-computed-pipeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = `local function decoder(k)
+    local table1 = {}
+    table1[5] = "verified"
+    while k > 5 do k = k - 1 end
+    return table1[k]
+  end
+  local seed = 4
+  local key = seed + 3
+  local Variable1 = decoder(key)
+  while true do
+    print(Variable1)
+    break
+  end
+`;
+  const result = await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  const recovered = fs.readFileSync(output, 'utf8');
+  assert.equal(result.pureStrings, 1);
+  assert.match(recovered, /local Text = "verified"/);
+  assert.doesNotMatch(recovered, /while true|Possible XOR plaintext/);
+  if (process.env.F77_LUA51 && process.env.F77_LUA52 && process.env.F77_LUAU) {
+    const original = path.join(dir, 'before.lua'); fs.writeFileSync(original, source);
+    for (const exe of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+      const a = spawnSync(exe, [original], { encoding: 'utf8', timeout: 5000 });
+      const b = spawnSync(exe, [output], { encoding: 'utf8', timeout: 5000 });
+      assert.equal(a.status, 0, a.stderr); assert.equal(b.status, 0, b.stderr);
+      assert.equal(b.stdout, a.stdout);
+    }
+  }
+});
+
 test('77 gives register locals readable names and preserves Roblox calls and closures', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-rename-pipeline-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -135,7 +178,7 @@ test('77 gives register locals readable names and preserves Roblox calls and clo
     } });
   const text = fs.readFileSync(output, 'utf8');
   assert.match(text, /local Players = game:GetService\("Players"\)/);
-  assert.match(text, /function Callback\(Argument\)/);
+  assert.match(text, /function FunctionValue\(Argument\)/);
   assert.match(text, /return Players, Argument/);
   assert.doesNotMatch(text, /\b(?:L\d+_\d+|A\d+_\d+)\b/);
 });
@@ -158,7 +201,7 @@ test('77 repairs a proven shared-return label defect before validating source', 
   assert.notEqual(result.formattingWarning, true);
   const text = fs.readFileSync(output, 'utf8');
   assert.doesNotMatch(text, /goto|::lbl_/);
-  assert.match(text, /return Variable1/);
+  assert.match(text, /return Number/);
 });
 
 test('77 falls back to original names when formatting a renamed candidate fails', async t => {
@@ -177,7 +220,7 @@ test('77 falls back to original names when formatting a renamed candidate fails'
       return { stdout: 'local L0_1 = 4\nreturn L0_1\n', stderr: '' };
     },
     runFormatterProcess: async (cmd, args, options) => {
-      if (options.input.includes('Variable1')) { rejected = true; throw new Error('formatter refused candidate'); }
+      if (options.input.includes('local Number = 4')) { rejected = true; throw new Error('formatter refused candidate'); }
       return require('../src/process-runner').runProcess(cmd, args, options);
     } });
   assert.equal(rejected, true);

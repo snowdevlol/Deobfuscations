@@ -46,6 +46,57 @@ test('folds register-style aliases without deleting argument assignments', () =>
   assert.match(result.source, /f = decode\nkey = 13\ndata = \{76, 79, 78\}\nf = "ABC"/);
 });
 
+const whileDecoder = `local function decode(key, encrypted)
+  local chars = {}
+  chars[65] = "A"
+  chars[66] = "B"
+  chars[67] = "C"
+  local result = ""
+  for i = 1, #encrypted do
+    local a, b, value, place = encrypted[i], key, 0, 1
+    while a > 0 or b > 0 do
+      local x, y = a % 2, b % 2
+      if x ~= y then value = value + place end
+      a, b, place = (a - x) / 2, (b - y) / 2, place * 2
+    end
+    result = result .. chars[value]
+  end
+  return result
+end
+`;
+const computedFixture = whileDecoder + `local seed = 10
+local key = seed + 3
+local encrypted = {76, 79, 78}
+local text = decode(key, encrypted)
+local second = decode(2 * 5 + 3, {76, 79, 78})
+print(text, second, key, encrypted[1])
+`;
+
+test('folds bounded while-based decoders, local lookup writes, and proven changing keys', () => {
+  const result = foldPureStringCalls(computedFixture);
+  assert.equal(result.count, 2);
+  assert.match(result.source, /local text = "ABC"/);
+  assert.match(result.source, /local second = "ABC"/);
+  assert.match(result.source, /local key = seed \+ 3/);
+  assert.match(result.source, /local encrypted = \{76, 79, 78\}/);
+});
+
+test('never folds caller table mutations, mutable keys, effectful operations or invalid byte calculations', () => {
+  for (const source of [
+    'local function d(t) t[1]="B" return "A" end\nlocal t={1}\nlocal x=d(t)',
+    'local function d(t) local a=t a[1]="B" return "A" end\nlocal x=d({1})',
+    'local function d(k) return "A" end\nlocal k=1\nchange()\nlocal x=d(k)',
+    'local function d(k) return "A" end\nlocal k=1\nlocal k=change()\nlocal x=d(k)',
+    'local function d(k) return "A" end\nlocal k=1\nlocal unrelated=change()\nlocal x=d(k)',
+    'local function d(k) local t={} t[k]=1 return "A" end\nlocal x=d(nil)',
+    'local function d(k) local t={} t[k]=1 return "A" end\nlocal x=d(1/0)',
+  ]) {
+    const result = foldPureStringCalls(source);
+    assert.equal(result.count, 0, source);
+    assert.equal(result.source, source, source);
+  }
+});
+
 test('does not fold global functions, effects, captured values, aliases, writes, nonliteral args or unsupported code', () => {
   for (const source of [
     'local function d(a) print(a) return "wrong" end\nlocal x=d(1)',
@@ -53,7 +104,7 @@ test('does not fold global functions, effects, captured values, aliases, writes,
     'local function d(a) if a==0 then print(1) end return "A" end\nlocal x=d(1)',
     'local function d(a) return "A" end\nd=function() return "B" end\nlocal x=d(1)',
     'local function d(a) return "A" end\nlocal alias=d\nlocal x=d(1)',
-    'local function d(a) return "A" end\nlocal v=1\nlocal x=d(v)',
+    'local function d(a) return "A" end\nlocal v=unknown()\nlocal x=d(v)',
     'local function d(a) return "A" end\nlocal t={}\nt[print(1)] = d(1)',
     'local function d(a) return "é" end\nlocal x=d(1)',
     'local function d(a) return "\\z A" end\nlocal x=d(1)',
@@ -84,6 +135,15 @@ test('trusted pure XOR fixture matches in Lua 5.1, Lua 5.2 and Luau', {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const original = path.join(dir, 'original.lua'), output = path.join(dir, 'output.lua');
   fs.writeFileSync(original, fixture); fs.writeFileSync(output, foldPureStringCalls(fixture).source);
+  for (const exe of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+    const before = spawnSync(exe, [original], { encoding: 'utf8', timeout: 5000 });
+    const after = spawnSync(exe, [output], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(before.status, 0, before.stderr); assert.equal(after.status, 0, after.stderr);
+    assert.equal(after.stdout, before.stdout);
+  }
+  const computed = foldPureStringCalls(computedFixture);
+  assert.equal(computed.count, 2);
+  fs.writeFileSync(original, computedFixture); fs.writeFileSync(output, computed.source);
   for (const exe of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
     const before = spawnSync(exe, [original], { encoding: 'utf8', timeout: 5000 });
     const after = spawnSync(exe, [output], { encoding: 'utf8', timeout: 5000 });
