@@ -144,7 +144,7 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
     case 'rbxlol':
       return {
         command: process.env.PYTHON_BIN || 'python3',
-        args: [path.join(locations.rbxLolDir, 'deobfuscate.py'), inputPath, '-o', outputPath, '--no-rename'],
+        args: [path.join(locations.rbxLolDir, 'deobfuscate.py'), inputPath, '-o', outputPath, '--no-rename', '--report-review'],
         cwd: locations.rbxLolDir,
       };
     case 'luaobfuscator':
@@ -431,6 +431,22 @@ function parseClydeReview(stdout) {
   return [...new Set(values)];
 }
 
+// Fixed codes only; never render arbitrary engine diagnostics from untrusted input.
+function parseEngineReview(stdout, engine) {
+  const config = {
+    wearedevs: ['WRD_REVIEW_V1:', new Set(['step-failed', 'warning', 'unavailable'])],
+    rbxlol: ['RBXLOL_REVIEW_V1:', new Set(['warning', 'unavailable'])],
+  }[engine];
+  if (!config) return ['unavailable'];
+  const [prefix, allowed] = config;
+  const lines = String(stdout || '').split(/\r?\n/).filter(line => line.startsWith(prefix));
+  if (lines.length !== 1) return ['unavailable'];
+  const codes = lines[0].slice(prefix.length).split(',');
+  if (codes.length === 1 && codes[0] === 'ok') return [];
+  if (!codes.length || codes.some(code => !allowed.has(code))) return ['unavailable'];
+  return [...new Set(codes)];
+}
+
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
@@ -497,7 +513,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (selectedToolKey === 'rbxlol') {
     const processed = await applyRbxlolPostprocess(outputPath, options);
-    return { ...result, ...processed };
+    return { ...result, ...processed, engineReview: parseEngineReview(result.stdout, selectedToolKey) };
   }
   if (selectedToolKey === 'luaobfuscator') {
     const processed = await applyLuaObfuscatorPostprocess(outputPath, options);
@@ -518,17 +534,17 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   // and WeAreDevs) get formatting only; no renaming or reconstruction here.
   try {
     const formatted = await applyFormat(outputPath, outputPath, options);
-    return { ...result, ...formatted };
+    return { ...result, ...formatted, ...(selectedToolKey === 'wearedevs' ? { engineReview: parseEngineReview(result.stdout, selectedToolKey) } : {}) };
   } catch (error) {
     // These engines historically returned their source even when it is not
     // Luau (e.g. Lua goto labels). Preserve that output, never misrepresent it
     // as formatted or validated, and let the Discord caller warn the user.
     if (['ENGINE_EXIT', 'SYNTAX_INVALID', 'INVALID_SOURCE', 'INPUT_LIMIT'].includes(error.code)) {
-      return { ...result, size: stat.size, formattingWarning: true };
+      return { ...result, size: stat.size, formattingWarning: true, ...(selectedToolKey === 'wearedevs' ? { engineReview: parseEngineReview(result.stdout, selectedToolKey) } : {}) };
     }
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     throw error;
   }
 }
 
-module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, paths, runDump, runTool };
+module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };

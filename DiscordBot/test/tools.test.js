@@ -35,7 +35,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],
     ['moonsecv2', 'python3', ['/repo/MoonSec/V2/discord_adapter.py', input, output]],
     ['clyde', process.execPath, ['/repo/Clyde/cli.js', input, '-o', output, '--vm-exact']],
-    ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
+    ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename', '--report-review']],
     ['luaobfuscator', process.execPath, ['/tools/LuaObfuscator-Deobfuscator/bot-adapter.js', input, output]],
     ['wearedevs', process.execPath, ['/tools/WeAreDevs-Deobfuscator/bot-adapter.js', input, output]],
   ];

@@ -32,6 +32,7 @@ def main():
     ap.add_argument('-o', '--output')
     ap.add_argument('-v', '--verbose', action='store_true')
     ap.add_argument('--no-rename', action='store_true', help='skip the conservative Lua/Luau semantic rename pass')
+    ap.add_argument('--report-review', action='store_true', help='emit fixed review status codes for integrations')
     a = ap.parse_args()
     out_path = a.output or os.path.splitext(a.input)[0] + '_deobfuscated.lua'
     with open(a.input, 'rb') as fh:
@@ -60,6 +61,10 @@ def main():
             log('Semantic rename pass unavailable: %s' % e)
     with open(out_path, 'w', encoding='utf-8') as fh:
         fh.write(HEADER + body)
+    if a.report_review:
+        warnings = getattr(main_fn, 'warnings', None)
+        code = 'unavailable' if not isinstance(warnings, list) else ('warning' if warnings else 'ok')
+        print('RBXLOL_REVIEW_V1:' + code)
     print('Wrote %s' % out_path)
 
 if __name__ == '__main__':
