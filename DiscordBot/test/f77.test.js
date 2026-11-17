@@ -100,13 +100,34 @@ test('real 77Fuscator to unluac to formatter pipeline on trusted hello fixture',
   assert.equal(recovered.stdout, original.stdout);
 });
 
+test('trusted 77 benchmark maintains output after lifting and decompilation', { skip: !process.env.F77_INTEGRATION }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-benchmark-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(root, '77Fuscator/tests/benchmark-obfuscated.lua');
+  const original = path.join(root, '77Fuscator/tests/benchmark.lua');
+  const output = path.join(dir, 'output.lua'), bytecode = path.join(dir, 'output.luac');
+  const result = await runTool('f77', input, output, { tmpDir: dir, timeoutMs: 120000 });
+  const invocation = buildInvocation('f77', input, bytecode);
+  const lift = spawnSync(invocation.command, invocation.args, { cwd: invocation.cwd, encoding: 'utf8', timeout: 120000 });
+  assert.equal(lift.status, 0, lift.stderr);
+  const run = (exe, file) => {
+    const child = spawnSync(exe, [file], { encoding: 'utf8', timeout: 10000 });
+    assert.equal(child.status, 0, child.stderr);
+    return child.stdout.split('\n').filter(line => !line.startsWith('Time:')).join('\n');
+  };
+  const expected = run('lua5.1', original);
+  assert.equal(run('lua5.1', bytecode), expected);
+  assert.equal(run(result.syntax === 'lua52' ? 'lua5.2' : 'lua5.1', output), expected);
+  if (result.syntax !== 'lua52' && process.env.F77_LUAU) assert.equal(run(process.env.F77_LUAU, output), expected);
+});
+
 test('77 preserves Lua 5.2 goto output with an explicit Luau warning, but rejects invalid Lua', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-goto-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
   const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
   fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
-  let source = 'goto done\n::done::\nreturn 42\n';
+  let source = 'while condition do goto done end\n::done::\nreturn 42\n';
   const options = { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
     runProcess: async (cmd, args) => {
       if (cmd === engine) {
@@ -119,6 +140,12 @@ test('77 preserves Lua 5.2 goto output with an explicit Luau warning, but reject
   assert.equal(result.formattingWarning, true);
   assert.equal(result.validator, 'luaparse-lua52');
   assert.match(fs.readFileSync(output, 'utf8'), /goto done/);
+  // Do not publish a partially rewritten source if another jump is unsupported.
+  source = 'if x then goto one end\nx = 1\n::one::\nwhile x do goto two end\n::two::\nreturn x';
+  const partial = await runTool('f77', input, output, options);
+  assert.equal(partial.formattingWarning, true);
+  assert.match(fs.readFileSync(output, 'utf8'), /goto one/);
+  assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /__f77_skip/);
   source = 'goto done\n::done::\nlocal = )';
   await assert.rejects(runTool('f77', input, output, options), { code: 'F77_FAILED' });
   assert.equal(fs.existsSync(output), false);
@@ -128,6 +155,15 @@ test('77 preserves Lua 5.2 goto output with an explicit Luau warning, but reject
   source = 'return "goto done ::done:: _UPVALUE0_"';
   const noGoto = await runTool('f77', input, output, options);
   assert.notEqual(noGoto.formattingWarning, true);
+  source = 'if condition then goto done end\nvalue = 42\n::done::\nreturn value';
+  const structured = await runTool('f77', input, output, options);
+  assert.equal(structured.structuredGotos, 1);
+  assert.notEqual(structured.formattingWarning, true);
+  assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /\bgoto\b|::/);
+  const rejected = await runTool('f77', input, output, { ...options, luauCompileExecutable: 'luau-compile',
+    runValidationProcess: async () => { throw new Error('compiler rejected'); } });
+  assert.equal(rejected.formattingWarning, true);
+  assert.match(fs.readFileSync(output, 'utf8'), /goto done/);
 });
 
 test('77 reconstructs the pinned bf3d 0.6.1 sample without executing it', { skip: !process.env.F77_SAMPLE_PATH }, async t => {
@@ -145,6 +181,12 @@ test('77 reconstructs the pinned bf3d 0.6.1 sample without executing it', { skip
   assert.match(source, /-- "Players"/);
   assert.match(source, /-- Possible XOR plaintext \(unverified; call unchanged\): "Players"/);
   assert.equal(result.ambiguousHandler, true);
+  assert.ok(result.structuredGotos >= 1);
+  assert.notEqual(result.formattingWarning, true);
+  assert.doesNotMatch(source, /\bgoto\s+lbl_|::lbl_/);
+  assert.match(source, /local __f77_shared_string\s*=/);
+  assert.match(source, /for L5_3, L6_3 in L2_3, L3_3, L4_3 do/);
+  assert.match(source, /elseif L1_2 then/);
   assert.match(source, /-- "Instant Money"/);
   assert.match(source, /-- "Plant Farm \[WITH DUPE\]"/);
   assert.match(result.stdout, /Unliftable instructions \(NOP'd\): 0/);

@@ -286,7 +286,7 @@ public sealed class Lifter
         public int SkipTarget = -1; // oldPC: cond skip edge
         public int Flow = -1;       // oldPC: fallthrough
         public bool Transparent;    // junk connector JMP: thread through, don't emit
-        public bool Flippable;      // cond supports flag inversion (EQ/LT/LE/TEST/TESTSET)
+        public bool Flippable;      // cond supports flag inversion (EQ/LT/LE/TEST, not TESTSET)
         public bool NoFlow;         // RETURN/TAILCALL
         public bool IsNop;          // substituted NOP (transparent flow node)
         public bool Unliftable;     // unsupported instruction; strict mode only rejects it if reachable
@@ -681,7 +681,7 @@ public sealed class Lifter
                         Op = LuaOp.TestSet, OldPC = i, A = a,
                         B = c, // the register lives in the C field after Mutate
                         C = h.Variant == "C" ? 1 : 0,
-                        JumpTarget = b, SkipTarget = i + 2, Flippable = true,
+                        JumpTarget = b, SkipTarget = i + 2, Flippable = false,
                     };
                 case HandlerKind.TForLoop:
                     {
@@ -1163,6 +1163,8 @@ public sealed class Lifter
 
         // trace scheduling
         var order = new List<Node>();
+        var deferredGenericLoops = new HashSet<int>();
+        var deferredReturns = new HashSet<int>();
         var worklist = new Queue<int>();
         worklist.Enqueue(Thread(entry));
 
@@ -1192,6 +1194,31 @@ public sealed class Lifter
 
             while (true)
             {
+                // A Lua 5.1 generic-for enters at TFORLOOP before its body.
+                // Place the still-unemitted back-edge body ahead of the loop
+                // test and jump over it on entry, matching the layout produced
+                // by Lua's compiler. This changes only instruction order: the
+                // synthetic jump preserves the original incoming edge.
+                if (node.Op == LuaOp.TForLoop && node.JumpTarget >= 0 && node.JumpTarget < n
+                    && node.JumpTarget != node.OldPC && nodes[node.JumpTarget] is { Emitted: false } body
+                    && reachable[node.JumpTarget] && deferredGenericLoops.Add(node.OldPC))
+                {
+                    EmitJmp(node.OldPC);
+                    Enqueue(node.OldPC);
+                    node = body;
+                    continue;
+                }
+                // A shared return belongs after pending branches, rather than
+                // between one branch and the other. Preserve the current edge
+                // with a jump and let pending traces reach the same return.
+                if (node.Op == LuaOp.Return && worklist.Any(pc => pc >= 0 && pc < n
+                    && pc != node.OldPC && nodes[pc] is { Emitted: false } && reachable[pc])
+                    && deferredReturns.Add(node.OldPC))
+                {
+                    EmitJmp(node.OldPC);
+                    Enqueue(node.OldPC);
+                    break;
+                }
                 Emit(node);
                 // fused members are emitted in materialization right after their
                 // leader; just mark them so they are never scheduled standalone
@@ -1205,6 +1232,18 @@ public sealed class Lifter
                     var skip = node.SkipTarget;
                     var skipNode = skip >= 0 && skip < n ? nodes[skip] : null;
                     var jumpNode = jump >= 0 && jump < n ? nodes[jump] : null;
+                    // Keep the numeric-for tail with its body when one branch
+                    // continues the loop and the other exits it.
+                    if (node.Flippable && node.Op != LuaOp.TestSet && jumpNode is { Emitted: false, Op: LuaOp.ForLoop }
+                        && skipNode is { Emitted: false })
+                    {
+                        if (node.Op is LuaOp.Eq or LuaOp.Lt or LuaOp.Le) node.A ^= 1;
+                        else node.C ^= 1;
+                        EmitJmp(skip);
+                        Enqueue(skip);
+                        node = jumpNode;
+                        continue;
+                    }
                     if (skipNode is { Emitted: false })
                     {
                         EmitJmp(jump);
@@ -1212,7 +1251,7 @@ public sealed class Lifter
                         node = skipNode;
                         continue;
                     }
-                    if (node.Flippable && jumpNode is { Emitted: false })
+                    if (node.Flippable && node.Op != LuaOp.TestSet && jumpNode is { Emitted: false })
                     {
                         if (node.Op is LuaOp.Eq or LuaOp.Lt or LuaOp.Le) node.A ^= 1;
                         else node.C ^= 1; // TEST/TESTSET

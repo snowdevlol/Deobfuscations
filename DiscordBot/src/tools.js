@@ -6,11 +6,13 @@ const luaparse = require('luaparse');
 const { runProcess } = require('./process-runner');
 const { simplifyLua } = require('./lua-simplifier');
 const { improveLuaReadability } = require('./lua-readable');
-const { formatSource, validateSource } = require('./lua-formatter');
+const { formatSource, validateSource, validateLuau } = require('./lua-formatter');
 const { renameRegistersSemantically } = require('./semantic-renamer');
 const { renameWithGemini } = require('./gemini-renamer');
 const { dumpEnvironment } = require('./dumper');
 const { annotateStringCandidates } = require('./f77-hints');
+const { structureForwardGotos } = require('./f77-control-flow');
+const { shareRepeatedLiteral } = require('./f77-shared-strings');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -414,6 +416,34 @@ async function run77(inputPath, outputPath, options, locations) {
       (node.type === 'GotoStatement' || node.type === 'LabelStatement' ||
        Object.values(node).some(value => Array.isArray(value) ? value.some(containsGoto) : containsGoto(value)));
     if (lua52?.body.length && containsGoto(lua52)) {
+      // Only publish a structured replacement when every goto was handled and
+      // the result passes both the formatter and a separate Luau syntax check.
+      // A syntax check does not establish equivalence of the lifted program.
+      try {
+        const structured = structureForwardGotos(source);
+        if (structured.complete && structured.changed) {
+          const annotatedStructured = annotateStringCandidates(structured.source, hints);
+          const shared = shareRepeatedLiteral(annotatedStructured);
+          for (const body of new Set([shared, annotatedStructured])) {
+            try {
+              const candidate = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${body}${annotation}`;
+              const formatted = await formatSource(candidate, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+              const validation = await validateLuau(formatted.source, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+              const size = Buffer.byteLength(formatted.source, 'utf8');
+              if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
+              await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
+              return { size, validator: validation.validator, syntax: formatted.syntax, structuredGotos: structured.changed,
+                provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
+            } catch (error) {
+              if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+              // If hoisting exceeded a compiler limit, retry structured source as-is.
+            }
+          }
+        }
+      } catch (error) {
+        if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+        // Unsupported structure or failed validation: preserve the original.
+      }
       const size = Buffer.byteLength(credited, 'utf8');
       if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
       await fs.promises.writeFile(outputPath, credited, { encoding: 'utf8', mode: 0o600 });
