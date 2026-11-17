@@ -496,8 +496,9 @@ async function handleMessage(message) {
     if (toolKey === 'f77') {
       result.note = [t('status_77_note', lang),
         toolResult?.formattingWarning ? t('status_77_lua52_note', lang) : null,
+        toolResult?.structuredGotos ? t('status_77_structured', lang) : null,
         toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
-      result.reviewWarning = !!toolResult?.ambiguousHandler;
+      result.reviewWarning = true;
     }
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');

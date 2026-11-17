@@ -79,8 +79,10 @@ bundled stock `lua5.1.exe`, and diffs stdout against the original script.
   (Prep* + anti-tamper block, delimited by the `LoadNil A=0` / `PrepStackArgs`
   marker), operand decode (every `Serializer.Mutate` inverted to stock Lua 5.1
   operand meaning), then CFG recovery: junk JMP-connector threading,
-  reachability, trace-scheduling linearization with cond-flag flipping, and sBx
-  recomputation. Unreferenced child protos (anti-tamper callbacks) are pruned
+  reachability, trace-scheduling linearization with safe cond-flag flipping,
+  generic/numeric loop-tail placement and deferred shared returns, and sBx
+  recomputation. TESTSET is never inverted because its register assignment is
+  conditional. Unreferenced child protos (anti-tamper callbacks) are pruned
   and CLOSURE Bx remapped.
 - **Layer 6 — Emission (`src/Emit/LuacWriter.cs`).** Standard Lua 5.1 binary
   chunk (ESC"Lua" 0x51, LE, int=4, size_t=8, Instruction=4, number=f64).

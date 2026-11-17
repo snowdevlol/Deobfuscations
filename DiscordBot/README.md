@@ -64,10 +64,16 @@ Tests cover routing, formatting, isolation-related checks and supported engine p
 experimental support for selected 77fuscator 0.6.1 Early Build variants, not all
 versions. The static engine outputs Lua 5.1 bytecode, which is independently
 converted to source by unluac. Normally the source is formatted and syntax
-checked using the detected Lua 5.1 or Luau syntax. If unluac emits `goto`/labels, the bot instead attaches the
-unformatted source only after parsing it as Lua 5.2, with an explicit warning:
-Roblox Luau does not support `goto`. Parsing is not an execution or equivalence
-check. Strict mode rejects reported unliftable instructions rather than returning
+checked using the detected Lua 5.1 or Luau syntax. The lifter schedules generic
+and numeric loop tails to help the source decompiler recognize structured loops.
+For a restricted class of forward `goto`/labels, the bot can insert guarded
+blocks and checks the resulting source with the Luau compiler (or the StyLua
+parser when no compiler is configured). Unsupported jumps are not rewritten:
+the bot instead attaches the unformatted Lua 5.2-parsed output with a warning,
+because Roblox Luau does not support `goto`. On structured output, repeated
+identical long top-level string assignments may share a local literal; decryption
+calls are not replaced. Syntax checks do not prove execution or equivalence.
+Strict mode rejects reported unliftable instructions rather than returning
 NOP-substituted output; invalid RK operands are also rejected. The bot may add
 commented, unverified candidate XOR strings recovered from repeated bytecode
 patterns, including next to a matching source call where possible. These are

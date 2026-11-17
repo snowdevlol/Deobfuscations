@@ -34,8 +34,29 @@ jobs:
         run: |
           dotnet publish 77Fuscator/deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/f77"
           sh MoonSec/build-unluac.sh
-      - name: Test operand selection and bytecode validation
-        run: dotnet run --project DiscordBot/test/f77-regression/Regression.csproj -c Release
+      - name: Install official Luau compiler and runtime for trusted fixtures
+        run: |
+          curl -fsSL https://github.com/luau-lang/luau/releases/download/0.747/luau-ubuntu.zip -o "$RUNNER_TEMP/luau.zip"
+          echo "6a740240248e872815865a2cb03b0c327f24939478f1d0081a0540cdfd77fdaa  $RUNNER_TEMP/luau.zip" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/luau" && unzip -q "$RUNNER_TEMP/luau.zip" -d "$RUNNER_TEMP/luau"
+          chmod +x "$RUNNER_TEMP/luau/luau" "$RUNNER_TEMP/luau/luau-compile"
+      - name: Test operand selection, bytecode validation and control-flow scheduler
+        env:
+          F77_REGRESSION_OUTPUT_DIR: ${{ runner.temp }}
+        run: |
+          dotnet run --project DiscordBot/test/f77-regression/Regression.csproj -c Release
+          for case in generic-for numeric-for branch-true branch-false; do
+            case "$case" in
+              generic-for) expected=3 ;;
+              numeric-for) expected=6 ;;
+              branch-true) expected=true-branch ;;
+              branch-false) expected=false-branch ;;
+            esac
+            test "$(lua5.1 "$RUNNER_TEMP/$case.luac")" = "$expected"
+            java -jar MoonSec/deps/unluac/build/unluac.jar "$RUNNER_TEMP/$case.luac" > "$RUNNER_TEMP/$case.lua"
+            test "$(lua5.2 "$RUNNER_TEMP/$case.lua")" = "$expected"
+            test "$("$RUNNER_TEMP/luau/luau" "$RUNNER_TEMP/$case.lua")" = "$expected"
+          done
       - name: Download pinned sample for static regression
         run: |
           curl -fsSL https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/bf3d59ed16d96168.lua -o "$RUNNER_TEMP/f77-bf3d.lua"
@@ -53,7 +74,10 @@ jobs:
           F77_SAMPLE_PATH: ${{ runner.temp }}/f77-bf3d.lua
           F77_EXECUTABLE: ${{ runner.temp }}/f77/deobfuscator
           UNLUAC_JAR: ${{ github.workspace }}/MoonSec/deps/unluac/build/unluac.jar
-        run: node --test test/f77.test.js
+          LUAU_COMPILE_EXECUTABLE: ${{ runner.temp }}/luau/luau-compile
+          F77_LUA52: /usr/bin/lua5.2
+          F77_LUAU: ${{ runner.temp }}/luau/luau
+        run: node --test test/f77*.test.js
       - name: Run Discord bot regression tests
         working-directory: DiscordBot
         env:
