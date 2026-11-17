@@ -4,36 +4,27 @@ using deobfuscator.Peel;
 namespace deobfuscator.Lift;
 
 /// <summary>
-/// Optional pass: recover original string literals encrypted by the obfuscator's
-/// string encryption (77main/Rewriters/StringToLocal.cs +
-/// 77main/Obfuscator/Encryption/ConstantEncryption.cs).
+/// Optional pass for the obfuscator's XOR-encrypted strings.
 ///
-/// Every source string literal was rewritten to `(Strings_Table[i])`, and the
-/// table was built in the main chunk as
-///   `(DecryptStringForm("<keybytes>","<encbytes>",L))`
-/// per entry, with one shared random key table: `plain[j] = enc[j] ^ key[j % L]`.
-/// In the lifted bytecode each entry is a fixed 5-instruction shape:
-///
-///   MOVE    f, decryptFn        (optional for matching; left in place)
-///   LOADK   f+1, keyString
-///   LOADK   f+2, encString
-///   LOADK   f+3, L
-///   CALL    f, 4, 2             (3 args, 1 result)
-///
-/// The legacy Run pass guesses XOR from the call-site shape and compacts the
-/// rewritten instructions. It does not prove the callee's semantics and can
-/// redirect jumps into removed slots, so it is unsafe to assume equivalence.
-/// FindCandidates instead reports non-destructive, unverified hypotheses.
+/// The canonical call-site shape is three LOADK arguments followed by
+/// CALL f,4,2; a preceding MOVE that loads f is optional. The pass remains
+/// opt-in because call-site shape alone does not prove the callee's semantics.
+/// Rewrites only the CALL instruction and deliberately retains the setup
+/// instructions, preserving code length, jump targets, and argument-register
+/// values instead of compacting the proto.
 /// </summary>
 public static class StringRecovery
 {
+    private const int MaxKeyLength = 4096;
+    private const int MaxHintCipherLength = 512;
+    private const int MaxRewriteCipherLength = 1_048_576;
+
     public sealed record Candidate(string Proto, int Pc, string Value);
 
     /// <summary>
     /// Report possible plaintext without changing instructions or constants.
-    /// This recognizes a repeated call-site shape, not the callee's semantics;
-    /// callers must present the values as unverified hypotheses, never as a
-    /// replacement for executed calls. Caps keep untrusted blobs bounded.
+    /// The repeated call-site pattern is a hypothesis, not proof of the callee's
+    /// semantics. Values are therefore kept separate from program code.
     /// </summary>
     public static List<Candidate> FindCandidates(LiftedProto root)
     {
@@ -57,25 +48,45 @@ public static class StringRecovery
                     || call.B != 4 || call.C != 2) continue;
                 var key = Str(a.Bx); var enc = Str(b.Bx); var len = Num(c.Bx);
                 if (key == null || enc == null || len == null || len.Value != key.Length
-                    || key.Length is < 1 or > 4096 || enc.Length is < 1 or > 512) continue;
+                    || key.Length is < 1 or > MaxKeyLength || enc.Length > MaxHintCipherLength) continue;
                 sites.Add((i, a.Bx, move.B, key, enc));
             }
-            // Require at least two sites sharing both key constant and callee
-            // register. Even then this is only a structural heuristic.
-            foreach (var group in sites.GroupBy(s => (s.KeyIndex, s.FunctionRegister)).Where(g => g.Count() >= 2))
+
+            // Require repeated sites sharing the callee register before reporting
+            // hypotheses. The key constant may vary per call; ciphertext may be
+            // longer than its key because the decoder cycles over it.
+            foreach (var group in sites.GroupBy(s => s.FunctionRegister).Where(g => g.Count() >= 2))
             foreach (var site in group)
             {
                 if (found.Count >= maxCandidates) return;
-                var chars = new char[site.Enc.Length];
-                for (var j = 0; j < chars.Length; j++) chars[j] = (char)(site.Enc[j] ^ site.Key[j % site.Key.Length]);
-                if (chars.All(ch => ch is >= ' ' and <= '~'))
-                    found.Add(new Candidate(path, site.Pc, new string(chars)));
+                if (!TryDecodeXor(site.Key, site.Enc, MaxHintCipherLength, out var value)) continue;
+                if (value.All(ch => ch is >= ' ' and <= '~'))
+                    found.Add(new Candidate(path, site.Pc, value));
             }
             for (var i = 0; i < p.Children.Count && found.Count < maxCandidates; i++)
                 Visit(p.Children[i], $"{path}/{i}");
         }
         Visit(root, "main");
         return found;
+    }
+
+    /// <summary>
+    /// XOR each encoded byte with a cyclic key. Inputs are byte-preserving Latin-1
+    /// strings from the chunk reader; other characters are rejected rather than
+    /// silently truncated.
+    /// </summary>
+    private static bool TryDecodeXor(string key, string enc, int maxCipherLength, out string value)
+    {
+        value = "";
+        if (key.Length is < 1 or > MaxKeyLength || enc.Length > maxCipherLength
+            || key.Any(ch => ch > byte.MaxValue) || enc.Any(ch => ch > byte.MaxValue))
+            return false;
+
+        var bytes = new byte[enc.Length];
+        for (var j = 0; j < bytes.Length; j++)
+            bytes[j] = (byte)(enc[j] ^ key[j % key.Length]);
+        value = Layers.Latin1.GetString(bytes);
+        return true;
     }
 
     public static int Run(LiftedProto root, List<string> report)
@@ -92,18 +103,17 @@ public static class StringRecovery
 
         string? Str(int constIdx) =>
             constIdx >= 0 && constIdx < p.Constants.Count
-            && p.Constants[constIdx] is { Type: ConstantKind.String, Tampered: false } c
-                ? (string)c.Data!
+            && p.Constants[constIdx] is { Type: ConstantKind.String, Tampered: false, Data: string s }
+                ? s
                 : null;
 
         double? Num(int constIdx) =>
             constIdx >= 0 && constIdx < p.Constants.Count
-            && p.Constants[constIdx] is { Type: ConstantKind.Number } c
-                ? (double)c.Data!
+            && p.Constants[constIdx] is { Type: ConstantKind.Number, Data: double n }
+                ? n
                 : null;
 
-        // first pass: collect candidate call sites; all must share one key constant
-        var sites = new List<(int Pos, int FnReg, int KeyConst, string Key, string Enc)>();
+        var sites = new List<(int CallPos, int FnReg, int FunctionIdentity, string Plain)>();
         for (var i = 0; i + 3 < code.Count; i++)
         {
             if (code[i].Op != LuaOp.LoadK || code[i + 1].Op != LuaOp.LoadK
@@ -117,97 +127,77 @@ public static class StringRecovery
             var enc = Str(code[i + 1].Bx);
             var len = Num(code[i + 2].Bx);
             if (key == null || enc == null || len is not { } l) continue;
-            if (l != Math.Floor(l) || l < 1 || l > 4096 || (int)l != key.Length) continue;
-            if (enc.Length == 0 || enc.Length > (int)l) continue;
-            sites.Add((i, call.A, code[i].Bx, key, enc));
+            if (l != Math.Floor(l) || l < 1 || l > MaxKeyLength || (int)l != key.Length) continue;
+            if (!TryDecodeXor(key, enc, MaxRewriteCipherLength, out var literal)) continue;
+
+            // A branch that enters after the first setup instruction would skip
+            // arguments which were used to compute the plaintext. Leave that site
+            // untouched rather than forwarding such a target during compaction.
+            var setupStart = i > 0 && code[i - 1].Op == LuaOp.Move && code[i - 1].A == call.A
+                ? i - 1
+                : i;
+            if (HasIncomingControlFlow(code, setupStart, i + 3))
+            {
+                report.Add($"{path}: call at pc {code[i + 3].OldPC} has a branch into its setup; left untouched");
+                continue;
+            }
+            var functionIdentity = setupStart < i ? code[setupStart].B : call.A;
+            sites.Add((i + 3, call.A, functionIdentity, literal));
         }
 
-        if (sites.Count > 0 && sites.All(s => s.KeyConst == sites[0].KeyConst))
+        foreach (var group in sites.GroupBy(s => s.FunctionIdentity))
         {
-            var removed = new bool[code.Count];
-            foreach (var (pos, fnReg, _, key, enc) in sites)
+            if (group.Count() < 2)
             {
-                var bytes = new byte[enc.Length];
-                for (var j = 0; j < bytes.Length; j++)
-                    bytes[j] = (byte)(enc[j] ^ key[j % key.Length]);
-                var literal = Layers.Latin1.GetString(bytes);
+                foreach (var site in group)
+                    report.Add($"{path}: isolated XOR-shaped call at pc {code[site.CallPos].OldPC}; left untouched (no repeated callee pattern)");
+                continue;
+            }
 
-                p.Constants.Add(new Constant { Type = ConstantKind.String, Data = literal });
-                code[pos] = new LiftedIns
+            foreach (var site in group)
+            {
+                var constIndex = p.Constants.FindIndex(c => c.Type == ConstantKind.String
+                    && !c.Tampered && c.Data is string text && text == site.Plain);
+                if (constIndex < 0)
                 {
-                    Op = LuaOp.LoadK, A = fnReg, Bx = p.Constants.Count - 1, OldPC = code[pos].OldPC,
+                    p.Constants.Add(new Constant { Type = ConstantKind.String, Data = site.Plain });
+                    constIndex = p.Constants.Count - 1;
+                }
+
+                var call = code[site.CallPos];
+                code[site.CallPos] = new LiftedIns
+                {
+                    Op = LuaOp.LoadK,
+                    A = site.FnReg,
+                    Bx = constIndex,
+                    OldPC = call.OldPC,
                 };
-                // mark the argument loads + call for removal
-                for (var k = 1; k <= 3 && pos + k < code.Count; k++)
-                    removed[pos + k] = true;
-                // and the leading `MOVE fnReg, decryptFn` if present
-                if (pos > 0 && !removed[pos - 1]
-                    && code[pos - 1].Op == LuaOp.Move && code[pos - 1].A == fnReg)
-                    removed[pos - 1] = true;
                 recovered++;
             }
-            if (recovered > 0)
-            {
-                Compact(p, removed, report, path);
-                report.Add($"{path}: recovered {recovered} encrypted string literal(s)");
-            }
-        }
-        else if (sites.Count > 0)
-        {
-            report.Add($"{path}: {sites.Count} decryption-shaped call sites with inconsistent " +
-                       "key constants; left untouched");
         }
 
-        foreach (var child in p.Children)
-        {
-            var idx = p.Children.IndexOf(child);
-            recovered += RunProto(child, $"{path}/{idx}", report);
-        }
+        if (recovered > 0)
+            report.Add($"{path}: recovered {recovered} encrypted string literal(s); preserved instruction slots and setup loads");
+
+        for (var i = 0; i < p.Children.Count; i++)
+            recovered += RunProto(p.Children[i], $"{path}/{i}", report);
         return recovered;
     }
 
-    /// <summary>
-    /// Physically removes the instructions the recovery rewrite made dead (the
-    /// decrypt-fn MOVE and the argument/call slots) and compacts the code array,
-    /// remapping all AsBx jump targets. Only slots flagged by the rewrite are
-    /// removed; everything else (cond+JMP pairs, the dead RETURN after TAILCALL,
-    /// the trailing RETURN) is untouched by construction.
-    /// </summary>
-    private static void Compact(LiftedProto p, bool[] removed, List<string> report, string path)
+    private static bool HasIncomingControlFlow(IReadOnlyList<LiftedIns> code, int start, int end)
     {
-        var code = p.Code;
-        var newIdx = new int[code.Count];
-        var w = 0;
-        for (var i = 0; i < code.Count; i++)
-            if (!removed[i])
-                newIdx[i] = w++;
-
-        var retargeted = 0;
-        int Resolve(int target)
+        for (var source = 0; source < code.Count; source++)
         {
-            // a jump should never point into a removed slot (the decryption
-            // entries were straight-line table-constructor code); if it ever
-            // does, forward to the next surviving instruction
-            var t = target;
-            while (t < code.Count && removed[t])
-            {
-                t++;
-                retargeted++;
-            }
-            return t < code.Count ? newIdx[t] : w;
-        }
+            if (source >= start && source <= end) continue;
+            var ins = code[source];
+            if (LuaOp.IsAsBx(ins.Op) && ins.Target > start && ins.Target <= end)
+                return true;
 
-        var compacted = new List<LiftedIns>(w);
-        for (var i = 0; i < code.Count; i++)
-        {
-            if (removed[i]) continue;
-            var ins = code[i];
-            if (LuaOp.IsAsBx(ins.Op))
-                ins.Target = Resolve(ins.Target);
-            compacted.Add(ins);
+            var skipsNext = ins.Op is LuaOp.Eq or LuaOp.Lt or LuaOp.Le or LuaOp.Test
+                or LuaOp.TestSet or LuaOp.TForLoop || ins.Op == LuaOp.LoadBool && ins.C != 0;
+            if (skipsNext && source + 2 > start && source + 2 <= end)
+                return true;
         }
-        if (retargeted > 0)
-            report.Add($"{path}: note: {retargeted} jump target(s) pointed into removed decryption slots; forwarded");
-        p.Code = compacted;
+        return false;
     }
 }
