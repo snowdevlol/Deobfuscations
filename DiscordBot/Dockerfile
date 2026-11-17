@@ -98,6 +98,7 @@ COPY --from=deobfuscation-tools --chown=node:node /out/licenses/ /app/licenses/
 COPY --chown=node:node DiscordBot/src ./src
 COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
+COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node LuaObfuscator-Deobfuscator/ /app/tools/LuaObfuscator-Deobfuscator/
@@ -118,6 +119,6 @@ RUN set -eu; \
     code=0; output="$("$F77_EXECUTABLE" 2>&1)" || code=$?; \
     test "$code" -eq 2; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
-    node -e "require('discord.js'); require('luaparse')"; \
+    node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
     java -version
 CMD ["node", "src/index.js"]

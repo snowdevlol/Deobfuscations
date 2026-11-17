@@ -73,3 +73,9 @@ test('the bot boots with no Env directory anywhere', () => {
     fs.rmSync(empty, { recursive: true, force: true });
   }
 });
+
+test('the Docker runtime image bundles IronVeil inside TOOLS_ROOT', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /COPY --chown=node:node IronVeil\/ \/app\/tools\/IronVeil\//);
+  assert.match(dockerfile, /IronVeil\/deobfuscator\/utils\/parse\.js/);
+});
