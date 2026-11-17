@@ -85,7 +85,10 @@ public static class Layers
     }
 
     private static readonly Regex LongBase36StringRegex =
-        new Regex(@"'([0-9A-Z]{1000,})'", RegexOptions.Compiled);
+        new Regex(@"'([0-9A-Z]{256,})'", RegexOptions.Compiled);
+
+    private static readonly Regex Version060Regex =
+        new Regex(@"77fuscator\s+0\.6\.0\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>
     /// Variant shape seen in the wild: the uncompressed VM wrapper
@@ -102,9 +105,11 @@ public static class Layers
     {
         if (maxDecodedBytes is < 1) throw new ArgumentOutOfRangeException(nameof(maxDecodedBytes));
         if (script.Contains(Magic)) return null;
+        var isVersion060 = Version060Regex.IsMatch(script);
         foreach (Match m in LongBase36StringRegex.Matches(script))
         {
             var payload = m.Groups[1].Value;
+            if (payload.Length < 1000 && !isVersion060) continue;
             var decoded = TryDecode(payload, 256, maxDecodedBytes) ?? TryDecode(payload, 208, maxDecodedBytes);
             if (decoded == null || decoded.Length == 0) continue;
             // TryDecode emits chars whose values are the original bytes.

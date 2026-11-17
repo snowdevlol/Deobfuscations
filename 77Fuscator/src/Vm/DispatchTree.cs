@@ -37,6 +37,8 @@ public sealed class DispatchInfo
     public int EnumKey;
     /// <summary>enum id -> handler body statements (Loretta nodes, as they appear in the tree).</summary>
     public Dictionary<int, List<StatementSyntax>> Leaves = new();
+    /// <summary>Predicates for each canonical leaf, retained to resolve out-of-range enum aliases.</summary>
+    public List<EnumRoute> EnumRoutes = new();
     /// <summary>
     /// Renamed identifier -> semantic library identity for the VMP1 helper
     /// aliases (`BitXOR = BXOR or function...` etc.), recovered from the
@@ -46,6 +48,40 @@ public sealed class DispatchInfo
     /// — see 77main/Obfuscator/VM Generation/Compression.cs.
     /// </summary>
     public Dictionary<string, string> LibAliases = new();
+
+    public bool TryResolveEnum(int rawValue, out int canonicalValue)
+    {
+        int? found = null;
+        foreach (var route in EnumRoutes)
+        {
+            var matches = true;
+            foreach (var (condition, polarity) in route.Path)
+            {
+                var actual = Lua.XorKey.Evaluate(condition,
+                    new Dictionary<string, object?> { [EnumName] = (double)rawValue });
+                if (actual is not bool value || value != polarity)
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (!matches) continue;
+            if (found.HasValue)
+            {
+                canonicalValue = default;
+                return false;
+            }
+            found = route.EnumId;
+        }
+        canonicalValue = found.GetValueOrDefault();
+        return found.HasValue;
+    }
+
+    public sealed class EnumRoute
+    {
+        public required int EnumId;
+        public required List<(ExpressionSyntax Condition, bool Polarity)> Path;
+    }
 }
 
 public static class DispatchTree
@@ -262,6 +298,7 @@ public static class DispatchTree
                 throw new InvalidOperationException("dispatch tree: leaf with no matching enum candidate");
             if (!info.Leaves.TryAdd(match, body))
                 throw new InvalidOperationException($"dispatch tree: enum {match} resolved twice");
+            info.EnumRoutes.Add(new DispatchInfo.EnumRoute { EnumId = match, Path = path.ToList() });
         }
 
         return info;
