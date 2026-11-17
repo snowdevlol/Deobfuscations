@@ -15,6 +15,7 @@ const { structureForwardGotos } = require('./f77-control-flow');
 const { shareRepeatedLiteral } = require('./f77-shared-strings');
 const { foldPureStringCalls } = require('./f77-pure-strings');
 const { repairSharedReturnJumps } = require('./f77-return-jumps');
+const { simplifySingleIterationLoops } = require('./f77-single-iteration');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -386,6 +387,9 @@ async function run77(inputPath, outputPath, options, locations) {
     // syntax validation. Unknown or only partially repaired input is rejected.
     try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }
     catch { source = repairSharedReturnJumps(source).source; }
+    // A syntactically proven single-iteration loop can retain its local scope
+    // as a do/end block. Unsupported control flow stays byte-for-byte intact.
+    try { source = simplifySingleIterationLoops(source).source; } catch { /* fail closed */ }
     assertMoonsecSourceQuality(source);
     let hints = [];
     try {

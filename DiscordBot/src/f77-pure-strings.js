@@ -53,7 +53,7 @@ function foldPureStringCalls(source) {
   const allowedTypes = new Set(['Identifier', 'NumericLiteral', 'StringLiteral', 'BooleanLiteral', 'NilLiteral',
     'UnaryExpression', 'BinaryExpression', 'LogicalExpression', 'IndexExpression', 'TableConstructorExpression',
     'TableValue', 'TableKey', 'LocalStatement', 'AssignmentStatement', 'ReturnStatement', 'IfStatement',
-    'IfClause', 'ElseifClause', 'ElseClause', 'ForNumericStatement']);
+    'IfClause', 'ElseifClause', 'ElseClause', 'ForNumericStatement', 'WhileStatement']);
   function validHelper(fn) {
     const locals = new Set();
     for (const p of fn.parameters) {
@@ -70,17 +70,22 @@ function foldPureStringCalls(source) {
       if (node.type === 'LocalStatement') for (const v of node.variables) {
         if (v.type !== 'Identifier') valid = false; else locals.add(v.name);
       }
-      if (node.type === 'AssignmentStatement' && node.variables.some(v => v.type !== 'Identifier' || !v.isLocal)) valid = false;
+      if (node.type === 'AssignmentStatement' && node.variables.some(v =>
+        !(v.type === 'Identifier' && v.isLocal)
+        && !(node.variables.length === 1 && v.type === 'IndexExpression'
+          && v.base.type === 'Identifier' && v.base.isLocal))) valid = false;
       if (node.type === 'ForNumericStatement') locals.add(node.variable.name);
       for (const [key, value] of Object.entries(node)) if (key !== 'range' && value && typeof value === 'object') visit(value);
     }
     visit(fn.body);
     return valid && identifiers.every(id => id.isLocal && locals.has(id.name));
   }
-  function evaluate(fn, args) {
+  function evaluate(fn, args, requireString = true, known = null) {
     let budget = 10000;
     const tick = () => { if (--budget < 0) throw Error('budget'); };
     const env = environment(null);
+    if (known) for (const [name, value] of known) env.values.set(name, value);
+    const ownedTables = new Set();
     fn.parameters.forEach((p, i) => env.values.set(p.name, args[i]));
     const expr = (n, scope) => {
       tick();
@@ -94,6 +99,7 @@ function foldPureStringCalls(source) {
         case 'TableConstructorExpression': {
           if (n.fields.length > 256) throw Error('table size');
           const table = new Map(), keys = new Set(); let index = 1;
+          ownedTables.add(table);
           for (const field of n.fields) {
             let key;
             if (field.type === 'TableValue') key = index++;
@@ -161,6 +167,18 @@ function foldPureStringCalls(source) {
           if (n.arguments.length !== 1) throw Error('multiple return');
           return { returned: true, value: expr(n.arguments[0], scope) };
         }
+        if (n.type === 'AssignmentStatement' && n.variables.length === 1 && n.variables[0].type === 'IndexExpression') {
+          if (n.init.length !== 1) throw Error('table assignment');
+          const target = n.variables[0];
+          const table = expr(target.base, scope), key = expr(target.index, scope);
+          const value = expr(n.init[0], scope);
+          // Only tables allocated inside this invocation are unobservable. A
+          // parameter may point to a caller-owned table, even if currently literal.
+          if (!(table instanceof Map) || !ownedTables.has(table) || !['string', 'number', 'boolean'].includes(typeof key)
+            || !primitive(value) || (value !== null && !table.has(key) && table.size >= 4096)) throw Error('table write');
+          if (value === null) table.delete(key); else table.set(key, value);
+          continue;
+        }
         if (n.type === 'LocalStatement' || n.type === 'AssignmentStatement') {
           if (n.variables.some(v => v.type !== 'Identifier') || n.init.length > n.variables.length) throw Error('assignment');
           const values = n.init.map(value => expr(value, scope));
@@ -180,6 +198,14 @@ function foldPureStringCalls(source) {
           }
           continue;
         }
+        if (n.type === 'WhileStatement') {
+          while (truth(expr(n.condition, scope))) {
+            tick();
+            const result = block(n.body, environment(scope));
+            if (result) return result;
+          }
+          continue;
+        }
         if (n.type === 'ForNumericStatement') {
           const start = number(expr(n.start, scope)), end = number(expr(n.end, scope));
           const step = n.step ? number(expr(n.step, scope)) : 1;
@@ -195,7 +221,7 @@ function foldPureStringCalls(source) {
       return null;
     }
     const result = block(fn.body, env);
-    if (!result || typeof result.value !== 'string' || result.value.length > 4096) throw Error('not a string');
+    if (!result || (requireString && (typeof result.value !== 'string' || result.value.length > 4096))) throw Error('not a string');
     return result.value;
   }
   function literal(value) {
@@ -206,6 +232,7 @@ function foldPureStringCalls(source) {
     }).join('') + '"';
   }
   for (const fn of definitions.slice(0, 32)) {
+    if (attempts >= 128) break;
     if (!validHelper(fn)) continue;
     const name = fn.identifier.name;
     const permitted = new Set([fn.identifier]);
@@ -226,7 +253,28 @@ function foldPureStringCalls(source) {
         const call = statement.init[0];
         if (call.type === 'CallExpression' && call.base.type === 'Identifier' && call.base.name === name
           && call.base.isLocal && call.arguments.length === fn.parameters.length) {
-          permitted.add(call.base); candidates.push({ call, args: call.arguments });
+          permitted.add(call.base);
+          if (candidates.length >= 128) continue;
+          // Evaluate at most eight immediately preceding straight-line local
+          // writes in order. Any unknown expression clears the environment:
+          // even an unrelated call might mutate a captured key. Shadowing is
+          // modelled by evaluating the initializer before binding its name.
+          const prior = [];
+          for (let j = i - 1; j >= 0 && j >= i - 8; j--) {
+            const previous = ast.body[j];
+            if (previous.range[0] <= fn.range[0] || !['LocalStatement', 'AssignmentStatement'].includes(previous.type)
+              || previous.variables.length !== 1 || previous.init.length !== 1
+              || previous.variables[0].type !== 'Identifier' || !previous.variables[0].isLocal) break;
+            prior.push(previous);
+          }
+          const known = new Map();
+          for (const previous of prior.reverse()) {
+            try {
+              const value = evaluate({ parameters: [], body: [{ type: 'ReturnStatement', arguments: previous.init }] }, [], false, known);
+              known.set(previous.variables[0].name, value);
+            } catch { known.clear(); }
+          }
+          candidates.push({ call, args: call.arguments.map(node => ({ node, known })) });
         }
       }
       // Register-style unluac output: f = decoder; a = literal; ...;
@@ -245,7 +293,7 @@ function foldPureStringCalls(source) {
         || new Set([alias[0].name, ...args.map(x => x[0].name)]).size !== args.length + 1
         || args.some(x => x[0].name === name)) continue;
       permitted.add(alias[1]);
-      candidates.push({ call: last[1], args: args.map(x => x[1]) });
+      if (candidates.length < 128) candidates.push({ call: last[1], args: args.map(x => ({ node: x[1] })) });
     }
     if (!candidates.length) continue;
     // Reject unrecognized aliases, reassignments, shadowed names, nested calls
@@ -260,23 +308,25 @@ function foldPureStringCalls(source) {
       for (const [key, value] of Object.entries(node)) if (key !== 'range' && key !== 'globals' && value && typeof value === 'object') stack.push(value);
     }
     if (!safe) continue;
+    // Memoize only successful, proven evaluations, per helper and per source.
+    // This cache is analysis-only; it never changes the program's own cache.
+    const cache = new Map();
     for (const { call, args: argumentNodes } of candidates) {
       if (edits.length >= 128 || attempts++ >= 128) break;
-      // Arguments are evaluated using the same model with an empty environment;
-      // any variable, function, global, or side-effecting expression is rejected.
+      // The bounded evaluator only sees nearby proven constants: unknown
+      // variables, globals and calls are rejected. Tables are treated as
+      // caller-owned during the invocation.
       try {
-        // Accept only literal primitives or a fresh literal numeric sequence.
-        const args = argumentNodes.map(arg => {
-          if (arg.type === 'NumericLiteral') return number(arg.value);
-          if (arg.type === 'BooleanLiteral') return arg.value;
-          if (arg.type === 'NilLiteral') return null;
-          if (arg.type === 'StringLiteral') return byteString(arg);
-          if (arg.type === 'TableConstructorExpression' && arg.fields.length <= 256
-            && arg.fields.every(f => f.type === 'TableValue' && f.value.type === 'NumericLiteral'))
-            return new Map(arg.fields.map((f, i) => [i + 1, number(f.value.value)]));
-          throw Error('nonliteral argument');
-        });
-        edits.push({ start: call.range[0], end: call.range[1], text: literal(evaluate(fn, args)) });
+        const args = argumentNodes.map(({ node, known }) => evaluate({ parameters: [], body: [
+          { type: 'ReturnStatement', arguments: [node] },
+        ] }, [], false, known));
+        const cacheKey = JSON.stringify(args.map(value => value instanceof Map ? ['table', [...value]] : [typeof value, value]));
+        let decoded = cache.get(cacheKey);
+        if (decoded === undefined) {
+          decoded = evaluate(fn, args);
+          cache.set(cacheKey, decoded);
+        }
+        edits.push({ start: call.range[0], end: call.range[1], text: literal(decoded) });
       } catch { /* not proven */ }
     }
   }

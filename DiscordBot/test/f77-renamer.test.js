@@ -56,9 +56,32 @@ print(L1, f())
   const result = rename(source);
   assert.match(result, /::L1::/);
   assert.match(result, /goto L1/);
-  assert.match(result, /local function Callback\(Argument\)/);
-  assert.match(result, /return Callback\(Argument - 1\)/);
-  assert.match(result, /local Variable2 = 10/);
+  assert.match(result, /local function FunctionValue\(Argument\)/);
+  assert.match(result, /return FunctionValue\(Argument - 1\)/);
+  assert.match(result, /local Number = 10/);
+  assert.match(result, /return Number2/);
+});
+
+test('replaces prior generic names conservatively and does not type reused registers', () => {
+  const source = `local Number = 99
+local Variable1 = 5
+local Variable2 = "hello"
+local Variable3 = false
+local Variable4 = 1
+Variable4 = "changed"
+local function Variable5(Argument2)
+  return Variable1, Variable2, Variable3, Variable4, Argument2, Number
+end
+return Variable5
+`;
+  const result = rename(source);
+  assert.match(result, /local Number2 = 5/);
+  assert.match(result, /local Text = "hello"/);
+  assert.match(result, /local Flag = false/);
+  assert.match(result, /local Register\d+ = 1\nRegister\d+ = "changed"/);
+  assert.doesNotMatch(result, /\bVariable\d+\b/);
+  assert.match(result, /local function FunctionValue\(Argument\)/);
+  assert.match(result, /Argument, Number/);
 });
 
 test('only uses a Roblox service name from a literal call, never guesses from comments', () => {
@@ -96,6 +119,26 @@ test('renamed trusted fixtures preserve Lua and Luau behavior', {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const before = path.join(dir, 'before.lua'), after = path.join(dir, 'after.lua');
   fs.writeFileSync(before, fixture); fs.writeFileSync(after, rename(fixture));
+  for (const runtime of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+    const a = spawnSync(runtime, [before], { encoding: 'utf8', timeout: 5000 });
+    const b = spawnSync(runtime, [after], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(a.status, 0, a.stderr); assert.equal(b.status, 0, b.stderr);
+    assert.equal(b.stdout, a.stdout, runtime);
+  }
+  const closures = `local Variable1 = { log = "" }
+function Variable1:add(Argument2)
+  self.log = self.log .. Argument2
+  return nil, false, Argument2
+end
+local function Variable2(Argument3)
+  local Variable3 = Argument3
+  return function(Variable1) Variable3 = Variable3 + Variable1 return Variable3 end
+end
+local Variable4 = Variable2(2)
+local Variable5, Variable6, Variable7 = Variable1:add("A")
+print(Variable5 == nil, Variable6 == false, Variable7, Variable4(3), Variable4(4), Variable1.log)
+`;
+  fs.writeFileSync(before, closures); fs.writeFileSync(after, rename(closures));
   for (const runtime of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
     const a = spawnSync(runtime, [before], { encoding: 'utf8', timeout: 5000 });
     const b = spawnSync(runtime, [after], { encoding: 'utf8', timeout: 5000 });

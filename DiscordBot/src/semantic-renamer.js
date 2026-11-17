@@ -121,11 +121,11 @@ function collectAllIdentifierNames(ast) {
 function renameRegistersSemantically(source, options = {}) {
   const includeDecompilerNames = options.includeDecompilerNames === true;
   const f77 = options.f77 === true;
-  const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?)$/.test(name);
+  const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?|Variable\d+)$/.test(name);
   const isGeneratedLocal = (name) => TEMP_NAME.test(name) || f77Local(name)
     || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(name));
   const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name)
-    || (f77 && (/^A\d+_\d+$/.test(name) || f77Local(name)))
+    || (f77 && (/^(?:A\d+_\d+|Argument\d*)$/.test(name) || f77Local(name)))
     || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(name));
   let ast;
   const luaVersion = f77 ? '5.2' : '5.1';
@@ -475,7 +475,12 @@ function renameRegistersSemantically(source, options = {}) {
     if (binding.writes.length !== 1) return null;
     const { expression, resultIndex } = binding.writes[0];
     if (!expression) return null;
-    if (isFunctionExpression(expression)) return (includeDecompilerNames && inferFunctionSemanticName(expression)) || 'Callback';
+    if (isFunctionExpression(expression)) return (includeDecompilerNames && inferFunctionSemanticName(expression)) || (f77 ? 'FunctionValue' : 'Callback');
+    // Only infer a type when the binding has exactly one write; reused VM
+    // registers can hold unrelated values at different points in the program.
+    if (f77 && expression.type === 'StringLiteral') return 'Text';
+    if (f77 && expression.type === 'NumericLiteral') return 'Number';
+    if (f77 && expression.type === 'BooleanLiteral') return 'Flag';
     if (expression.type === 'Identifier') {
       const sourceBinding = referenceBindings.get(expression);
       if (sourceBinding && sourceBinding !== binding) {
@@ -541,7 +546,7 @@ function renameRegistersSemantically(source, options = {}) {
     const inferred = inferSemanticName(binding);
     let fallback = null;
     if (!inferred) {
-      do { fallback = `Variable${variableIndex++}`; } while (f77 && usedNames.has(fallback));
+      do { fallback = `${f77 ? 'Register' : 'Variable'}${variableIndex++}`; } while (f77 && usedNames.has(fallback));
     }
     const chosen = uniqueName(inferred || fallback);
     for (const reference of binding.references) {

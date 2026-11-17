@@ -73,12 +73,18 @@ the bot instead attaches the unformatted Lua 5.2-parsed output with a warning,
 because Roblox Luau does not support `goto`. On structured output, repeated
 identical long top-level string assignments may share a local literal. A bounded
 AST evaluator can also replace calls to a narrow class of self-contained, pure
-local string functions with verified results when every argument is literal.
-It rejects globals, upvalues, external calls, writes through tables, unknown
-operations and escaped or reassigned functions. It never runs submitted Lua.
-This supports some custom XOR decoders and varying constant keys, not arbitrary
-decoders: calls relying on globals such as `string` or `bit`, captured state,
-or unsupported control flow are left intact. Source-built unluac also retains
+local string functions with verified results. It models bounded loops and
+writes to fresh tables owned by the helper, and can resolve constant arithmetic
+and nearby straight-line local assignments. Repeated proven calls use an
+analysis-only cache. The evaluator rejects globals, upvalues, external calls,
+caller-table writes, unknown operations and escaped or reassigned functions; it
+never runs submitted Lua. This supports some custom XOR decoders and changing
+provably constant keys, not arbitrary decoders: calls relying on globals such
+as `string` or `bit`, captured state, or unsupported control flow are left
+intact. The program's own cache lifetime is not changed: moving a cache out of
+a decoder can change observable behavior. Simple literal-true loops ending in
+an unconditional break can be rewritten as a scope-preserving `do` block; other
+breaks and gotos prevent this simplification. Source-built unluac also retains
 all values for a narrow three-instruction vararg-forwarding pattern. Other open
 result and closure patterns may still decompile incorrectly. Syntax checks do
 not prove execution or equivalence.
