@@ -70,9 +70,10 @@ For a restricted class of forward `goto`/labels, the bot can insert guarded
 blocks. Jumps to a label at the very end of a function can be replaced with
 zero-result returns, including exits from loops. The resulting source is
 checked with the Luau compiler (or the StyLua parser when no compiler is
-configured). Unsupported jumps are not rewritten:
-the bot instead attaches the unformatted Lua 5.2-parsed output with a warning,
-because Roblox Luau does not support `goto`. On structured or validated Lua 5.2
+configured). Unsupported jumps are preserved in a Lua 5.2-parsed fallback,
+because Roblox Luau does not support `goto`. The separate cleaner described below
+may then attempt to turn this into Luau; if it fails, the Lua 5.2 source is
+attached with a warning. On structured or validated Lua 5.2
 fallback output, repeated identical long top-level string assignments may share
 a local literal, initialized before all jumps. A bounded AST evaluator can also
 replace calls to a narrow class of self-contained, pure
@@ -104,8 +105,25 @@ all values for a narrow three-instruction vararg-forwarding pattern. Other open
 result and closure patterns may still decompile incorrectly. Syntax checks do
 not prove execution or equivalence. Some source remains unrecoverable: for
 example, the pinned `da9ca0b0f4fec52b` sample currently produces an unluac
-jump into a label nested inside a loop, which Lua cannot resolve. The bot
-rejects that source instead of guessing the intended control flow.
+jump into a label nested inside a loop, which Lua cannot resolve. The normal
+reconstruction rejects it; the separate cleaner may attempt a best-effort
+recovery, which is accepted only if it passes Luau syntax validation.
+
+The user-supplied `vendor/f77-decompiler/f77-decompiler.js` and its
+`clyde-decompiler.js` dependency are kept as a separate, unchanged CLI. For
+reconstructed sources up to 1 MiB, the bot attempts this cleaner when typical
+register-heavy artifacts, a string-transform hint, or Lua 5.2 fallback remain.
+This is a readability heuristic, not a reliable measure of completeness. It
+also tries the cleaner when unluac produced source but normal source validation
+failed. The CLI runs in a time- and memory-limited subprocess on a temporary
+copy; it does not execute the Lua source. The cleaned result is published only
+if it passes Luau syntax validation. Otherwise the earlier valid output is kept
+(or the original failure is reported). The cleaner uses heuristic string,
+control-flow, and register transformations which can change behavior, so its
+output is explicitly marked for review. It cannot repair a failed bytecode lift,
+missing source, or unresolved upvalue bindings. The pipeline's
+`f77Cleanup: false` option disables this optional step for callers and tests.
+
 The bot renames decompiler-generated local registers, arguments and loop
 variables using lexical scopes, inferring descriptive names when the source
 provides evidence and neutral names otherwise. It recognizes selected

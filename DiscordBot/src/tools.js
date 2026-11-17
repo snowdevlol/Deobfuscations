@@ -19,6 +19,7 @@ const { simplifySingleIterationLoops } = require('./f77-single-iteration');
 const { simplifyRegisterReads } = require('./f77-register-reads');
 const { inlineRegisterArguments } = require('./f77-inline-arguments');
 const { simplifyDeadReturns } = require('./f77-dead-returns');
+const { needsF77Cleanup, tryF77Cleanup } = require('./f77-external-cleaner');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -357,7 +358,7 @@ async function run77(inputPath, outputPath, options, locations) {
   const tmpDir = options.tmpDir || path.dirname(inputPath);
   const bytecodePath = path.join(tmpDir, `f77-${path.basename(outputPath)}.luac`);
   const hintsPath = path.join(tmpDir, `f77-${path.basename(outputPath)}.hints.json`);
-  let stage = 'lift';
+  let stage = 'lift', decodedSource = '', liftedStdout = '';
   const run = options.runProcess || runProcess;
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const startedAt = Date.now();
@@ -372,6 +373,7 @@ async function run77(inputPath, outputPath, options, locations) {
     const invocation = buildInvocation('f77', inputPath, bytecodePath, locations);
     invocation.args.push('--string-hints', hintsPath);
     const lifted = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
+    liftedStdout = String(lifted.stdout || '');
     stage = 'bytecode';
     const stat = await fs.promises.stat(bytecodePath);
     if (!stat.isFile() || stat.size < 12 || stat.size > maxOutputBytes) throw new Error('Invalid bytecode size');
@@ -385,6 +387,7 @@ async function run77(inputPath, outputPath, options, locations) {
     }));
     stage = 'source';
     let source = String(decoded.stdout || '');
+    decodedSource = source;
     if (!source.trim()) throw new Error('Empty Lua source');
     // Recover a very specific unluac shared-return/label scope defect before
     // syntax validation. Unknown or only partially repaired input is rejected.
@@ -461,7 +464,7 @@ async function run77(inputPath, outputPath, options, locations) {
               if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
               await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
               return { size, validator: validation.validator, syntax: formatted.syntax, structuredGotos: structured.changed, pureStrings,
-                provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
+                cleanupSuggested: needsF77Cleanup(source), provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
             } catch (error) {
               if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
               // If hoisting exceeded a compiler limit, retry structured source as-is.
@@ -495,7 +498,7 @@ async function run77(inputPath, outputPath, options, locations) {
       if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
       await fs.promises.writeFile(outputPath, preserved, { encoding: 'utf8', mode: 0o600 });
       return { size, validator: 'luaparse-lua52', syntax: 'lua52', formattingWarning: true, formatted: false, pureStrings,
-        provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
+        cleanupSuggested: true, provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
     }
     let folded = { source, count: 0 };
     try { folded = foldPureStringCalls(source); } catch { /* fail closed */ }
@@ -518,10 +521,26 @@ async function run77(inputPath, outputPath, options, locations) {
     if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
     await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
     return { size, validator: formatted.validator, syntax: formatted.syntax, pureStrings,
-      provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
+      cleanupSuggested: needsF77Cleanup(source), provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
   } catch (error) {
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+    // A decoded source exists but reconstruction/validation failed: give the
+    // separate cleaner a chance to repair it. It cannot recover failed lifting
+    // or lost upvalues, and syntax validation is not a behavior guarantee.
+    if (options.f77Cleanup !== false && stage === 'source' && decodedSource && Date.now() - startedAt < (options.timeoutMs || 90000)) {
+      const cleaned = await tryF77Cleanup(decodedSource, { ...options, tmpDir, timeoutMs: remainingTime(options, startedAt) });
+      if (cleaned) {
+        try {
+          assertMoonsecSourceQuality(cleaned.source);
+          await fs.promises.writeFile(outputPath, cleaned.source, { encoding: 'utf8', mode: 0o600 });
+          return { size: cleaned.size, validator: cleaned.validator, syntax: 'luau', cleanupApplied: true,
+            sourceRecovery: true, provider: 'local', engineKey: 'f77',
+            ambiguousHandler: /^\s*main(?:\/\d+)*: pc \d+: ambiguous push-family handler treated as PushCache \(fresh table\)\s*$/m.test(liftedStdout),
+            stdout: liftedStdout, stderr: '' };
+        } catch { await fs.promises.rm(outputPath, { force: true }).catch(() => {}); }
+      }
+    }
     throw Object.assign(new Error('77Fuscator reconstruction failed'), { code: 'F77_FAILED', stage, cause: error });
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
@@ -651,7 +670,29 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
   if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
-  if (toolKey === 'f77') return run77(inputPath, outputPath, options, locations);
+  if (toolKey === 'f77') {
+    const startedAt = Date.now();
+    const result = await run77(inputPath, outputPath, options, locations);
+    if (options.f77Cleanup === false || result.cleanupApplied || result.size > 1024 * 1024 || Date.now() - startedAt >= (options.timeoutMs || 90000)) return result;
+    try {
+      const source = await fs.promises.readFile(outputPath, 'utf8');
+      if (!result.cleanupSuggested && !needsF77Cleanup(source, result)) return result;
+      const cleaned = await tryF77Cleanup(source, { ...options, tmpDir: options.tmpDir || path.dirname(outputPath),
+        timeoutMs: remainingTime(options, startedAt) });
+      if (!cleaned) return { ...result, cleanupFailed: true };
+      assertMoonsecSourceQuality(cleaned.source);
+      // Replace atomically so a failed optional cleanup cannot corrupt the
+      // already validated original result.
+      const dir = await fs.promises.mkdtemp(path.join(path.dirname(outputPath), 'f77-clean-result-'));
+      try {
+        const candidate = path.join(dir, 'output.lua');
+        await fs.promises.writeFile(candidate, cleaned.source, { encoding: 'utf8', mode: 0o600 });
+        await fs.promises.rename(candidate, outputPath);
+      } finally { await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+      return { ...result, size: cleaned.size, validator: cleaned.validator, syntax: 'luau',
+        formattingWarning: false, cleanupApplied: true };
+    } catch { return { ...result, cleanupFailed: true }; }
+  }
   if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
