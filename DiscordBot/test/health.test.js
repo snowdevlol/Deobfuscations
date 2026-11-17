@@ -43,6 +43,7 @@ test('health config fails closed on invalid ports and callback errors', async t 
 test('Railway healthcheck matches the isolated listener and restart policy', () => {
   const railway = require('../../railway.json');
   assert.equal(railway.deploy.healthcheckPath, '/healthz');
+  assert.equal(railway.deploy.sleepApplication, false);
   assert.equal(railway.deploy.restartPolicyType, 'ALWAYS');
   assert.equal(railway.build.dockerfilePath, 'DiscordBot/Dockerfile');
 });
@@ -79,4 +80,46 @@ test('actual bot startup exposes readiness on PORT without authenticating in thi
   }
   assert.equal(seenStarting, true, 'health server must not claim readiness before Discord');
   assert.equal(seenReady, true, stderr);
+});
+
+
+test('watchdog tolerates brief disconnects and restarts only on prolonged unready state', () => {
+  const { startReadinessWatchdog } = require('../src/watchdog');
+  let time = 0, ready = false, tick, cleared = false, restarts = 0;
+  const stop = startReadinessWatchdog({ isReady: () => ready, onTimeout: () => restarts++, now: () => time,
+    intervalMs: 10, graceMs: 100, setIntervalFn: fn => (tick = fn, 123), clearIntervalFn: id => { assert.equal(id, 123); cleared = true; } });
+  time = 90; tick(); assert.equal(restarts, 0);
+  ready = true; time = 95; tick();
+  ready = false; time = 100; tick();
+  time = 199; tick(); assert.equal(restarts, 0);
+  time = 200; tick(); tick(); assert.equal(restarts, 1);
+  stop(); assert.equal(cleared, true);
+});
+
+test('watchdog fires with a real timer after persistent unready state', async () => {
+  const { startReadinessWatchdog } = require('../src/watchdog');
+  let stop;
+  await new Promise((resolve, reject) => {
+    const fail = setTimeout(() => { stop(); reject(new Error('watchdog did not fire')); }, 1500);
+    stop = startReadinessWatchdog({ isReady: () => false, intervalMs: 10, graceMs: 30,
+      onTimeout: () => { clearTimeout(fail); stop(); resolve(); } });
+  });
+});
+
+test('shard reconnection changes readiness even when discord.js aggregate remains ready', () => {
+  const { EventEmitter } = require('node:events');
+  const { trackDiscordReadiness } = require('../src/watchdog');
+  const client = new EventEmitter();
+  client.isReady = () => true;
+  const log = { log() {}, warn() {} };
+  const ready = trackDiscordReadiness(client, log);
+  assert.equal(ready(), true);
+  client.emit('shardReconnecting', 0);
+  assert.equal(ready(), false);
+  client.emit('shardResume', 0);
+  assert.equal(ready(), true);
+  client.emit('shardDisconnect', { code: 4004 }, 0);
+  assert.equal(ready(), false);
+  client.emit('shardReady', 0);
+  assert.equal(ready(), true);
 });

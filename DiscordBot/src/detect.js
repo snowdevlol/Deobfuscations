@@ -35,14 +35,17 @@ function analyze(source) {
   }
   if (/LuaObfuscator\.com|Much Love,\s*Ferib/i.test(comments)) add('LuaObfuscator', 'banner');
   if (/\bLuraph Obfuscator\b/i.test(comments)) add('Luraph', 'banner');
-  if (/\bIron\s*Brew(?:[123])?\b/i.test(comments)) add('IronBrew', 'banner');
+  // An explicit version in a leading banner is only a forgeable claim.
+  const ironVersions = [...comments.matchAll(/\bIron\s*Brew\s*([123])\b/gi)];
+  for (const match of ironVersions) add(`IronBrew ${match[1]}`, 'banner');
+  if (!ironVersions.length && /\bIron\s*Brew\b/i.test(comments)) add('IronBrew', 'banner');
   if (/\bobfuscated by Hercules\b/i.test(comments)) add('Hercules', 'banner');
   if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments)) add('MoonVeil', 'banner');
   if (/\bherrtt'?s obfuscator\b/i.test(comments)) add('Boronide', 'banner');
   if (/\bSynapse\s+Xen\s+v[\d.]+/i.test(comments)) add('SynapseXen', 'banner');
   if (/\bprotected by wYnFuscate\b/i.test(comments)) add('wYnFuscate', 'banner');
   // A visible generator marker in its initial wrapper is not proof of origin.
-  if (/^do\s+local\s+\w+\s*=\s*\[\[77fuscator\s+[\d.]+[^\]]*\]\]\s*;\s*return\s*\(function\b/i.test(rest)) add('77fuscator', 'wrapperMarker');
+  if (/^(?:do\s+)?local\s+\w+\s*=\s*\[\[77fuscator\s+[\d.]+[^\]]*\]\]\s*;\s*(?:return\s*\(function\b|local\s+\w+(?:\s*,\s*\w+)*\s*=)/i.test(rest)) add('77fuscator', 'wrapperMarker');
   if (/^local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*select\s*;\s*local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*string\.byte\b/.test(rest)) add('SynapseXen', 'wrapperMarker');
   if (/clydeprotectionde\.cloud/i.test(comments)) add('Clyde', 'banner');
   if (/wearedevs\.net\/obfuscator/i.test(comments)) add('Prometheus / WeAreDevs', 'banner');
@@ -73,6 +76,51 @@ function analyze(source) {
     }
   } catch { /* parse errors mean inconclusive */ }
 
+  // A subset of wYnFuscate wrappers reconstructs these three environment keys
+  // in indexed lookups inside its leading returned function. This is a shared,
+  // forgeable shape, not proof of origin; other variants omit it entirely.
+  try {
+    const keys = ['103,101,116,102,101,110,118', '115,101,116,109,101,116,97,116,97,98,108,101', '114,97,119,103,101,116'];
+    const snippets = keys.map(key => `string.char(${key})`);
+    const positions = snippets.map(text => rest.indexOf(text));
+    if (rest.length >= 2000 && positions.every(at => at >= 0 && at < 8192)) {
+      const Parser = require('tree-sitter');
+      const parser = new Parser(); parser.setLanguage(require('tree-sitter-luau'));
+      const tree = parser.parse(rest), root = tree.rootNode;
+      const stmt = root.namedChildren[0];
+      const call = stmt?.type === 'return_statement' && stmt.namedChildren[0]?.namedChildren[0];
+      const wrapper = call?.type === 'function_call' && call.namedChildren[0]?.namedChildren[0];
+      const valid = wrapper?.type === 'function_definition' && positions.every((at, i) => {
+        let node = root.descendantForIndex(at);
+        while (node && node.type !== 'function_call') node = node.parent;
+        if (!node || node.text !== snippets[i] || node.parent?.type !== 'bracket_index_expression') return false;
+        for (let ancestor = node; ancestor; ancestor = ancestor.parent) if (ancestor.id === wrapper.id) return true;
+        return false;
+      });
+      if (!root.hasError && valid) add('wYnFuscate', 'wynShape');
+    }
+  } catch { /* invalid syntax or unavailable parser: inconclusive */ }
+
+  // The initial alias sequence occurs in IronBrew2 samples but also in forks.
+  // Parse it as AST and report a tentative family, not a proven version.
+  try {
+    if (source.length >= 4000 && source.includes('math.ldexp')) {
+      const ast = require('luaparse').parse(source, { luaVersion: '5.1' });
+      const expected = ['string.byte', 'string.char', 'string.sub', 'table.concat', 'table.insert', 'math.ldexp'];
+      const same = expected.every((name, i) => {
+        const stmt = ast.body[i], value = stmt?.init?.[0];
+        return stmt?.type === 'LocalStatement' && stmt.variables.length === 1 && stmt.init.length === 1
+          && value?.type === 'MemberExpression' && value.indexer === '.'
+          && `${value.base?.name}.${value.identifier?.name}` === name;
+      });
+      if (same) {
+        const claimed = ['IronBrew', 'IronBrew 1', 'IronBrew 2', 'IronBrew 3'].filter(name => findings.has(name));
+        if (claimed.length) claimed.forEach(name => add(name, 'ironbrewShape'));
+        else add('IronBrew-like', 'ironbrewShape');
+      }
+    }
+  } catch { /* not valid Lua 5.1 */ }
+
   // A stripped banner is common. Reuse Clyde's static wrapper/VM probes,
   // inside this bounded worker; never load or execute the Lua input.
   try {
@@ -102,21 +150,6 @@ function analyze(source) {
     }
   } catch { /* inconclusive */ }
 
-  // The initial alias sequence occurs in IronBrew2 samples but also in forks.
-  // Parse it as AST and report a tentative family, not a proven version.
-  try {
-    if (source.length >= 4000 && source.includes('math.ldexp')) {
-      const ast = require('luaparse').parse(source, { luaVersion: '5.1' });
-      const expected = ['string.byte', 'string.char', 'string.sub', 'table.concat', 'table.insert', 'math.ldexp'];
-      const same = expected.every((name, i) => {
-        const stmt = ast.body[i], value = stmt?.init?.[0];
-        return stmt?.type === 'LocalStatement' && stmt.variables.length === 1 && stmt.init.length === 1
-          && value?.type === 'MemberExpression' && value.indexer === '.'
-          && `${value.base?.name}.${value.identifier?.name}` === name;
-      });
-      if (same) add(findings.has('IronBrew') ? 'IronBrew' : 'IronBrew-like', 'ironbrewShape');
-    }
-  } catch { /* not valid Lua 5.1 */ }
   const candidates = [...findings.values()];
   return { status: candidates.length === 0 ? 'unknown' : candidates.length === 1 ? 'identified' : 'conflict', candidates };
 }

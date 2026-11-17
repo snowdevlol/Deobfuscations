@@ -114,11 +114,14 @@ test('identifies observed family banners and wrappers without confusing unrelate
     ['-- This script was generated using MoonVeil 2.0.26\nreturn 1', 'MoonVeil'],
     ['-- This script was protected using the MoonVeil Obfuscator v1.0.1\nreturn 1', 'MoonVeil'],
     ['--[[ herrtt\'s obfuscator, v0.2.4 ]]\nreturn 1', 'Boronide'],
-    ['-- this file was generated using ironbrew1\nreturn 1', 'IronBrew'],
-    ['--ironbrew3:tm:, v0.248\nreturn 1', 'IronBrew'],
+    ['-- this file was generated using ironbrew1\nreturn 1', 'IronBrew 1'],
+    ['--ironbrew3:tm:, v0.248\nreturn 1', 'IronBrew 3'],
+    ['-- IronBrew2\nreturn 1', 'IronBrew 2'],
     ['-- Protected by wYnFuscate\nreturn 1', 'wYnFuscate'],
     ['--[[ Synapse Xen v1.1.1 ]]\nreturn 1', 'SynapseXen'],
     ['do local x=[[77fuscator 0.4.8]];return(function() return 1 end)() end', '77fuscator'],
+    ['do local x=[[77fuscator 0.6.1 EARLY BUILD]];local a,b=0;return a end', '77fuscator'],
+    ['local x=[[77fuscator 0.6.1 EARLY BUILD]];return(function() return 1 end)()', '77fuscator'],
     ['local SynapseXen_llII=select;local SynapseXen_IIll=string.byte;return 1', 'SynapseXen'],
   ]) {
     const result = analyze(src);
@@ -143,7 +146,7 @@ test('optional static Hercules, MoonVeil and other sample families', { skip: !pr
   const root = process.env.DETECT_FAMILIES_DIR;
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
   assert.equal(manifest.commit, '6fe426e556401fe204e704f3d424f0cdc90232dc');
-  const aliases = { Hercules:'Hercules', MoonVeil:'MoonVeil', '77fuscator':'77fuscator', Boronide:'Boronide', Ironbrew1:'IronBrew', Ironbrew3:'IronBrew', PSU:'PSU', SynapseXen:'SynapseXen', wYnFuscate:'wYnFuscate' };
+  const aliases = { Hercules:'Hercules', MoonVeil:'MoonVeil', '77fuscator':'77fuscator', Boronide:'Boronide', Ironbrew1:'IronBrew 1', Ironbrew3:'IronBrew 3', PSU:'PSU', SynapseXen:'SynapseXen', wYnFuscate:'wYnFuscate' };
   const counts = {};
   for (const item of manifest.files) {
     const bytes = fs.readFileSync(path.join(root, item.path));
@@ -162,4 +165,63 @@ test('optional static Hercules, MoonVeil and other sample families', { skip: !pr
     counts[label] = (counts[label] || 0) + 1;
   }
   assert.deepEqual(counts, { Hercules: 9, MoonVeil: 14, '77fuscator': 5, Boronide: 6, Ironbrew1: 3, Ironbrew3: 6, PSU: 6, SynapseXen: 6, wYnFuscate: 6 });
+});
+
+
+test('version banners remain tentative, conflicts are visible, and wrapper markers are not arbitrary strings', () => {
+  assert.equal(analyze('-- IronBrew2\nreturn 1').candidates[0].confidence, 'low');
+  assert.equal(analyze('-- IronBrew1\n-- IronBrew3\nreturn 1').status, 'conflict');
+  assert.deepEqual(family('local x = "77fuscator 0.6.1"; return x'), []);
+  assert.deepEqual(family('-- 77fuscator 0.6.1\nreturn 1'), []);
+});
+
+
+test('stripped wYn-like wrapper requires real indexed calls inside the returned function', () => {
+  const calls = ['103,101,116,102,101,110,118', '115,101,116,109,101,116,97,116,97,98,108,101', '114,97,119,103,101,116'].map(x => `string.char(${x})`);
+  const src = `return(function() local e={} local a=e[${calls[0]}] local b=e[${calls[1]}] local c=e[${calls[2]}] -- ${'x'.repeat(2100)}\nreturn a,b,c end)()`;
+  assert.deepEqual(family(src), ['wYnFuscate']);
+  assert.equal(analyze(src).candidates[0].confidence, 'low');
+  assert.deepEqual(family(src.replace(`e[${calls[1]}]`, 'nil') + `\n-- ${calls[1]}`), []);
+  assert.deepEqual(family(`local text=[=[${src}]=]; return text`), []);
+});
+
+test('optional pinned requested-family corpus through the bounded worker', { skip: !process.env.DETECT_COMPLETE_DIR, timeout: 240000 }, async () => {
+  const crypto = require('node:crypto');
+  const root = process.env.DETECT_COMPLETE_DIR;
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.commit, '6fe426e556401fe204e704f3d424f0cdc90232dc');
+  assert.equal(manifest.files.length, 58);
+  const counts = {};
+  let next = 0;
+  async function run() {
+    while (next < manifest.files.length) {
+      const item = manifest.files[next++], label = item.path.split('/')[0];
+      const bytes = fs.readFileSync(path.join(root, item.path));
+      assert.equal(crypto.createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'), item.sha);
+      const source = bytes.toString('utf8'), stripped = source.replace(/^\s*(?:--[^\n]*\n\s*)+/, '');
+      const expected = { '77fuscator': '77fuscator', wYnFuscate: 'wYnFuscate', Ironbrew1: 'IronBrew 1', IronBrew2: 'IronBrew-like', Ironbrew3: 'IronBrew 3' }[label];
+      const plain = await detectStatic(source);
+      assert.equal(plain.status, 'identified', item.path);
+      assert.equal(plain.candidates[0].family, expected, item.path);
+      let without = plain;
+      if (source !== stripped) {
+        try { without = await detectStatic(stripped); }
+        catch (e) {
+          // The subprocess timeout is deliberately retained for hostile inputs.
+          assert.equal(label, 'Ironbrew3', item.path);
+          assert.match(e.message, /timed out/, item.path);
+          without = { status: 'timeout', candidates: [] };
+        }
+      }
+      if (label === '77fuscator' || label === 'IronBrew2') assert.equal(without.candidates[0]?.family, expected, item.path);
+      if (label === 'Ironbrew1' || label === 'Ironbrew3') assert.ok(['unknown', 'timeout'].includes(without.status), item.path);
+      if (label === 'wYnFuscate') {
+        assert.ok(without.status === 'unknown' || without.candidates[0]?.family === expected, item.path);
+        if (without.status === 'identified') counts.wynStripped = (counts.wynStripped || 0) + 1;
+      }
+      counts[label] = (counts[label] || 0) + 1;
+    }
+  }
+  await Promise.all([run(), run(), run()]);
+  assert.deepEqual(counts, { '77fuscator': 30, wYnFuscate: 10, wynStripped: 6, Ironbrew1: 5, IronBrew2: 5, Ironbrew3: 8 });
 });

@@ -18,6 +18,7 @@ const { runTool, paths } = require('./tools');
 const { dumpEnvironment } = require('./dumper');
 const { detectStatic } = require('./detect');
 const { startHealthServer } = require('./health');
+const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -517,22 +518,29 @@ async function start() {
   client.once('ready', (readyClient) => console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`));
   client.on('messageCreate', (message) => { handleMessage(message).catch((error) => console.error('Message handler failed:', error.message)); });
   client.on('error', (error) => console.error('Discord client error:', error.message));
+  const isReady = trackDiscordReadiness(client);
+  const stopWatchdog = startReadinessWatchdog({
+    isReady,
+    onTimeout: () => { console.error('Discord has been unready for 10 minutes; exiting for restart.'); process.exit(1); },
+  });
   let healthServer;
   try {
     if (process.env.PORT !== undefined) {
       const raw = process.env.PORT;
       if (!/^[1-9]\d*$/.test(raw) || Number(raw) > 65535) throw new Error('PORT must be a valid TCP port.');
-      healthServer = await startHealthServer({ port: Number(raw), isReady: () => client.isReady() });
+      healthServer = await startHealthServer({ port: Number(raw), isReady });
       // Avoid hiding server errors or exposing request details.
       healthServer.on('error', error => { console.error('Health server error:', error.message); process.exit(1); });
     }
     await client.login(config.token);
   } catch (error) {
+    stopWatchdog();
     if (healthServer) await new Promise(resolve => healthServer.close(resolve));
     client.destroy();
     throw error;
   }
   const shutdown = () => {
+    stopWatchdog();
     client.destroy();
     if (healthServer) healthServer.close();
     process.exit(0);
