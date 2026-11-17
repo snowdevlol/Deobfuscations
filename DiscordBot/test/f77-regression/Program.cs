@@ -324,6 +324,55 @@ foreach (var invalidSize in new[] { 0, 3, 256 * 1024 + 1 })
     try { BlobReader.InspectLegacyWire(new byte[invalidSize]); throw new Exception("legacy inspection ignored its size limit"); }
     catch (InvalidDataException) { }
 }
+// Resolve only VM-observed field initialization; keep raw wire and never
+// label this as a reconstructed program or feed it to the existing lifter.
+var modelWire = new BlobReader.LegacyWireResult { PrimaryKey = primary, EnumXorKey = 80, Root = new BlobReader.LegacyWireChunk() };
+modelWire.Root.Constants.Add(new BlobReader.LegacyWireConstant { Kind = ConstantKind.String, EncodedString = new byte[] { primary, (byte)(255 ^ primary) } });
+modelWire.Root.Constants.Add(new BlobReader.LegacyWireConstant { Kind = ConstantKind.Boolean, Boolean = true });
+modelWire.Root.Constants.Add(new BlobReader.LegacyWireConstant { Kind = ConstantKind.Number, Number = -3.5 });
+modelWire.Root.Constants.Add(new BlobReader.LegacyWireConstant { Kind = ConstantKind.Nil });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 56, RawEnum = 35, DeferredXorFlag = 2, A = 1, B = 2, C = 3 });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 20, RawEnum = 19, A = 9, B = 0 });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 38, RawEnum = uint.MaxValue, DeferredXorFlag = 1, A = 0, B = 65534, C = 4 });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 34, RawEnum = 1, A = 3, B = 42 });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 1 });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 2, RawEnum = 4, DeferredXorFlag = 1, B = 0 });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 2, RawEnum = 5, B = 0 });
+modelWire.Root.Instructions.Add(new BlobReader.LegacyWireInstruction { Descriptor = 8, RawEnum = 6, A = 1, B = 0, C = 0 });
+modelWire.Root.Children.Add(new BlobReader.LegacyWireChunk { ParameterCount = 2 });
+var state = BlobReader.ResolveLegacyOperands(modelWire, 65536);
+var state0 = state.Instructions[0];
+if (state0.Enum != (35u ^ 80u) || !state0.A!.FromConstant || state0.A.ConstantKind != ConstantKind.String
+    || !state0.A.StringBytes!.Value.Span.SequenceEqual(new byte[] { 0, 255 }) || state0.B!.ConstantKind != ConstantKind.Boolean || !state0.B.Boolean
+    || state0.C!.ConstantKind != ConstantKind.Number || state0.C.Number != -3.5
+    || state.Instructions[1].B!.Raw != -65536 || state.Instructions[1].B.ConstantKind != ConstantKind.Nil
+    || state.Instructions[2].Enum != (uint.MaxValue ^ 80u) || state.Instructions[2].B!.Raw != -2
+    || state.Instructions[2].C!.ConstantKind != ConstantKind.Nil
+    || state.Instructions[3].C!.Present || !state.Instructions[3].C.FromConstant
+    || state.Instructions[4].A != null || !state.Instructions[4].Wire.IsData
+    || state.Instructions[5].Enum != null || state.Instructions[6].Enum != 5
+    || !state0.A.StringBytes.Value.Equals(state.Instructions[7].A!.StringBytes!.Value)
+    || state.Children.Count != 1 || state.Children[0].Wire.ParameterCount != 2
+    || !modelWire.Root.Constants[0].EncodedString!.SequenceEqual(new byte[] { primary, (byte)(255 ^ primary) }))
+    throw new Exception("legacy initial operand resolution changed the VM wire data");
+modelWire.EnumXorKey = 0;
+if (BlobReader.ResolveLegacyOperands(modelWire, 65536).Instructions[5].Enum != 4)
+    throw new Exception("zero XOR should not be ambiguous after a hole");
+modelWire.EnumXorKey = 80;
+try { BlobReader.ResolveLegacyOperands(modelWire, -1); throw new Exception("invalid legacy bias accepted"); }
+catch (ArgumentOutOfRangeException) { }
+modelWire.Root.Children[0].Children.Add(modelWire.Root);
+try { BlobReader.ResolveLegacyOperands(modelWire, 65536); throw new Exception("cyclic legacy chunks accepted"); }
+catch (InvalidDataException) { }
+modelWire.Root.Children[0].Children.Clear();
+modelWire.Root.Instructions[0].B = null;
+try { BlobReader.ResolveLegacyOperands(modelWire, 65536); throw new Exception("missing legacy operand accepted"); }
+catch (InvalidDataException) { }
+modelWire.Root.Instructions[0].B = 2;
+modelWire.Root.Constants[0].EncodedString = null;
+try { BlobReader.ResolveLegacyOperands(modelWire, 65536); throw new Exception("missing encoded string accepted"); }
+catch (InvalidDataException) { }
+modelWire.Root.Constants[0].EncodedString = new byte[] { primary, (byte)(255 ^ primary) };
 if (legacy.PrimaryKey != primary || legacy.EnumXorKey != 80 || legacy.Root.ParameterCount != 3
     || legacy.Root.Children.Count != 1 || legacy.Root.Children[0].ParameterCount != 2
     || legacy.Root.Constants[2].Number != -3.5 || !legacy.Root.Constants[3].Boolean
@@ -373,5 +422,16 @@ if (Environment.GetEnvironmentVariable("F77_047_SAMPLE") is { } sample047)
     if (raw.Length != 49940 || observed.PrimaryKey != 85 || observed.EnumXorKey != 80
         || chunks != 49 || instructions != 2488 || constants != 469)
         throw new Exception("0.4.7 wire structure changed");
+    // The wrapper supplies 2^16 as the signed-format bias. These enum and
+    // operand checks were independently read from the wire, not from running Lua.
+    var initial = BlobReader.ResolveLegacyOperands(observed, 65536);
+    if (initial.Instructions.Count != 194 || initial.Children.Count != 42
+        || initial.Instructions[0].Enum != 0 || initial.Instructions[0].A!.Raw != 0
+        || initial.Instructions[0].B!.Raw != 1 || initial.Instructions[0].B.ConstantKind != ConstantKind.String
+        || initial.Instructions[1].Enum != 11 || initial.Instructions[1].C!.Raw != 2
+        || initial.Instructions[1].C.ConstantKind != ConstantKind.String
+        || initial.Instructions[2].Enum != 102 || initial.Instructions[3].Enum != 102
+        || initial.Instructions[6].Enum != 122)
+        throw new Exception("0.4.7 initial instruction values changed");
 }
 Console.WriteLine("77Fuscator legacy wire-reader tests passed");

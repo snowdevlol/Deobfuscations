@@ -332,6 +332,125 @@ public static class BlobReader
         public required LegacyWireChunk Root;
     }
 
+    /// <summary>One wire operand, after the observed VM's constant lookup.</summary>
+    public sealed class LegacyResolvedOperand
+    {
+        /// <summary>The numeric field existed on the wire; a nil lookup can still remove it in Lua.</summary>
+        public bool Present;
+        /// <summary>The descriptor selects a constant lookup, even when the wire field is absent.</summary>
+        public bool FromConstant;
+        /// <summary>Original numeric operand after the signed-format bias, before lookup.</summary>
+        public long Raw;
+        /// <summary>Null for a numeric wire operand; Nil also represents a missing constant-table entry.</summary>
+        public ConstantKind? ConstantKind;
+        public bool Boolean;
+        public double Number;
+        /// <summary>Decoded byte string; no text encoding is assumed.</summary>
+        public ReadOnlyMemory<byte>? StringBytes;
+    }
+
+    public sealed class LegacyResolvedInstruction
+    {
+        public required LegacyWireInstruction Wire;
+        /// <summary>Null for a data slot or when a sparse Lua length makes the deferred XOR uncertain.</summary>
+        public uint? Enum;
+        public LegacyResolvedOperand? A, B, C;
+    }
+
+    public sealed class LegacyResolvedChunk
+    {
+        public required LegacyWireChunk Wire;
+        public List<LegacyResolvedInstruction> Instructions = new();
+        public List<LegacyResolvedChunk> Children = new();
+    }
+
+    /// <summary>
+    /// Materialize the initial instruction operands for the observed legacy VM
+    /// layout: descriptor constant lookups, byte-string XOR, signed-format
+    /// bias and deferred enum XOR. The bias must be established independently
+    /// from the wrapper. The output is not Lua or stock bytecode, does not
+    /// classify handlers, and is never used as a successful lift. Lua code is
+    /// not executed. Wire objects are retained so raw values are not lost.
+    /// </summary>
+    public static LegacyResolvedChunk ResolveLegacyOperands(LegacyWireResult wire, long signedBias)
+    {
+        ArgumentNullException.ThrowIfNull(wire);
+        if (wire.Root == null) throw new ArgumentException("missing legacy root", nameof(wire));
+        if (signedBias < 0 || signedBias > uint.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(signedBias));
+        var seen = new HashSet<LegacyWireChunk>();
+        var total = 0;
+
+        LegacyResolvedChunk Resolve(LegacyWireChunk chunk, int depth)
+        {
+            if (depth > 32 || !seen.Add(chunk))
+                throw new InvalidDataException("legacy chunks are nested too deeply or share a chunk");
+            if ((long)total + chunk.Instructions.Count + chunk.Constants.Count + chunk.Children.Count > 1_000_000)
+                throw new InvalidDataException("too many legacy items");
+            total += chunk.Instructions.Count + chunk.Constants.Count + chunk.Children.Count;
+            var resolved = new LegacyResolvedChunk { Wire = chunk };
+            // Strings are immutable in Lua. Cache one decoded byte sequence per
+            // constant instead of copying a large constant for every reference.
+            var decodedStrings = new Dictionary<int, byte[]>();
+            LegacyResolvedOperand Operand(long? raw, bool constant)
+            {
+                var operand = new LegacyResolvedOperand { Present = raw.HasValue, FromConstant = constant, Raw = raw ?? 0 };
+                if (!raw.HasValue || !constant) return operand;
+                // Lua's array entries are one-based, and missing/nil entries
+                // resolve to nil; do not fabricate a value or constant index.
+                if (raw.Value < 1 || raw.Value > chunk.Constants.Count)
+                {
+                    operand.ConstantKind = global::deobfuscator.Chunk.ConstantKind.Nil;
+                    return operand;
+                }
+                var value = chunk.Constants[(int)raw.Value - 1];
+                operand.ConstantKind = value.Kind;
+                switch (value.Kind)
+                {
+                    case global::deobfuscator.Chunk.ConstantKind.Nil: break;
+                    case global::deobfuscator.Chunk.ConstantKind.Boolean: operand.Boolean = value.Boolean; break;
+                    case global::deobfuscator.Chunk.ConstantKind.Number: operand.Number = value.Number; break;
+                    case global::deobfuscator.Chunk.ConstantKind.String:
+                        if (value.EncodedString == null) throw new InvalidDataException("missing encoded legacy string");
+                        var index = (int)raw.Value - 1;
+                        if (!decodedStrings.TryGetValue(index, out var decoded))
+                        {
+                            decoded = value.EncodedString.Select(b => (byte)(b ^ wire.PrimaryKey)).ToArray();
+                            decodedStrings.Add(index, decoded);
+                        }
+                        operand.StringBytes = decoded;
+                        break;
+                    default: throw new InvalidDataException("unknown legacy constant kind");
+                }
+                return operand;
+            }
+            // The observed wrapper applies deferred XOR in a 1..#flags loop.
+            // A data slot leaves a hole in that Lua table; # is then undefined
+            // across implementations, so later deferred enums are uncertain.
+            var sawDataHole = false;
+            foreach (var ins in chunk.Instructions)
+            {
+                var item = new LegacyResolvedInstruction { Wire = ins };
+                if (ins.IsData) sawDataHole = true;
+                else
+                {
+                    if (!ins.B.HasValue || (ins.Format is 0 or 3) != ins.C.HasValue)
+                        throw new InvalidDataException("invalid legacy instruction fields");
+                    item.Enum = ins.DeferredXorFlag == 0 || wire.EnumXorKey == 0 ? ins.RawEnum
+                        : sawDataHole ? null : ins.RawEnum ^ wire.EnumXorKey;
+                    var b = (long)ins.B.Value - (ins.Format is 2 or 3 ? signedBias : 0);
+                    item.A = Operand(ins.A, (ins.ConstantMask & 1) != 0);
+                    item.B = Operand(b, (ins.ConstantMask & 2) != 0);
+                    item.C = Operand(ins.C.HasValue ? (long)ins.C.Value : null, (ins.ConstantMask & 4) != 0);
+                }
+                resolved.Instructions.Add(item);
+            }
+            foreach (var child in chunk.Children) resolved.Children.Add(Resolve(child, depth + 1));
+            return resolved;
+        }
+        return Resolve(wire.Root, 0);
+    }
+
     /// <summary>
     /// Read the older wire layout observed in one 0.4.7 sample, with the
     /// bootstrap key, section order and tag mapping supplied by the caller.
