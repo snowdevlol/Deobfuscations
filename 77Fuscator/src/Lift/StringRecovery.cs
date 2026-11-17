@@ -28,6 +28,57 @@ namespace deobfuscator.Lift;
 /// </summary>
 public static class StringRecovery
 {
+    public sealed record Candidate(string Proto, int Pc, string Value);
+
+    /// <summary>
+    /// Report possible plaintext without changing instructions or constants.
+    /// This recognizes a repeated call-site shape, not the callee's semantics;
+    /// callers must present the values as unverified hypotheses, never as a
+    /// replacement for executed calls. Caps keep untrusted blobs bounded.
+    /// </summary>
+    public static List<Candidate> FindCandidates(LiftedProto root)
+    {
+        const int maxCandidates = 128;
+        var found = new List<Candidate>();
+        void Visit(LiftedProto p, string path)
+        {
+            var sites = new List<(int Pc, int KeyIndex, int FunctionRegister, string Key, string Enc)>();
+            var code = p.Code;
+            string? Str(int index) => index >= 0 && index < p.Constants.Count
+                && p.Constants[index] is { Type: ConstantKind.String, Tampered: false, Data: string s } ? s : null;
+            double? Num(int index) => index >= 0 && index < p.Constants.Count
+                && p.Constants[index] is { Type: ConstantKind.Number, Data: double n } ? n : null;
+            for (var i = 1; i + 3 < code.Count; i++)
+            {
+                var move = code[i - 1]; var a = code[i]; var b = code[i + 1];
+                var c = code[i + 2]; var call = code[i + 3];
+                if (move.Op != LuaOp.Move || a.Op != LuaOp.LoadK || b.Op != LuaOp.LoadK
+                    || c.Op != LuaOp.LoadK || call.Op != LuaOp.Call || move.A != call.A
+                    || a.A != call.A + 1 || b.A != call.A + 2 || c.A != call.A + 3
+                    || call.B != 4 || call.C != 2) continue;
+                var key = Str(a.Bx); var enc = Str(b.Bx); var len = Num(c.Bx);
+                if (key == null || enc == null || len == null || len.Value != key.Length
+                    || key.Length is < 1 or > 4096 || enc.Length is < 1 or > 512) continue;
+                sites.Add((i, a.Bx, move.B, key, enc));
+            }
+            // Require at least two sites sharing both key constant and callee
+            // register. Even then this is only a structural heuristic.
+            foreach (var group in sites.GroupBy(s => (s.KeyIndex, s.FunctionRegister)).Where(g => g.Count() >= 2))
+            foreach (var site in group)
+            {
+                if (found.Count >= maxCandidates) return;
+                var chars = new char[site.Enc.Length];
+                for (var j = 0; j < chars.Length; j++) chars[j] = (char)(site.Enc[j] ^ site.Key[j % site.Key.Length]);
+                if (chars.All(ch => ch is >= ' ' and <= '~'))
+                    found.Add(new Candidate(path, site.Pc, new string(chars)));
+            }
+            for (var i = 0; i < p.Children.Count && found.Count < maxCandidates; i++)
+                Visit(p.Children[i], $"{path}/{i}");
+        }
+        Visit(root, "main");
+        return found;
+    }
+
     public static int Run(LiftedProto root, List<string> report)
     {
         var total = RunProto(root, "main", report);

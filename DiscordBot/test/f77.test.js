@@ -20,6 +20,12 @@ test('77 commands and messages describe experimental limitations', () => {
     assert.ok(t('help_cmd_77', lang).includes('.77'));
     assert.ok(t('status_77_note', lang));
     assert.equal(userError({ code: 'F77_FAILED', message: 'private @everyone' }, lang), t('err_77_failed', lang));
+    assert.equal(userError({ code: 'F77_FAILED', stage: 'constructor' }, lang), t('err_77_failed', lang));
+    for (const stage of ['lift', 'bytecode', 'decompile', 'upvalues', 'source']) {
+      const message = userError({ code: 'F77_FAILED', stage, message: 'private @everyone' }, lang);
+      assert.equal(message, t(`err_77_${stage}`, lang));
+      assert.doesNotMatch(message, /private|@everyone/);
+    }
   }
 });
 
@@ -135,9 +141,95 @@ test('77 reconstructs the pinned bf3d 0.6.1 sample without executing it', { skip
   const result = await runTool('f77', sample, output, { tmpDir: dir, timeoutMs: 120000 });
   const source = fs.readFileSync(output, 'utf8');
   assert.match(source, /GetService/);
+  assert.match(source, /possible XOR string literals \(unverified; code unchanged\)/);
+  assert.match(source, /-- "Players"/);
+  assert.match(source, /-- "Instant Money"/);
+  assert.match(source, /-- "Plant Farm \[WITH DUPE\]"/);
   assert.match(result.stdout, /Unliftable instructions \(NOP'd\): 0/);
   if (result.formattingWarning) {
     assert.equal(result.validator, 'luaparse-lua52');
     assert.ok(require('luaparse').parse(source, { luaVersion: '5.2', scope: true }).body.length);
   }
+});
+
+test('77 reports safe failure stages without exposing decoder output and removes temporary files', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-stages-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  for (const stage of ['lift', 'bytecode', 'decompile', 'upvalues', 'source']) {
+    const options = { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+      runProcess: async (cmd, args) => {
+        if (cmd === engine) {
+          fs.writeFileSync(args[args.indexOf('--string-hints') + 1], '[{"Value":"temporary"}]');
+          if (stage === 'lift') throw Object.assign(new Error('private @everyone'), { code: 'ENGINE_EXIT' });
+          fs.writeFileSync(args[args.indexOf('-o') + 1], stage === 'bytecode' ? Buffer.alloc(12) : Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+          return { stdout: '', stderr: '' };
+        }
+        if (stage === 'decompile') throw Object.assign(new Error('private @everyone'), { code: 'ENGINE_EXIT' });
+        return { stdout: stage === 'upvalues' ? 'return _UPVALUE0_' : 'local = )', stderr: '' };
+      } };
+    await assert.rejects(runTool('f77', input, output, options), e => e.code === 'F77_FAILED' && e.stage === stage);
+    assert.equal(fs.existsSync(output), false);
+    assert.equal(fs.readdirSync(dir).some(name => name.endsWith('.luac') || name.endsWith('.hints.json')), false);
+  }
+});
+
+test('77 candidate strings are escaped, bounded comments, not code replacements', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-hints-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const options = { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        fs.writeFileSync(args[args.indexOf('--string-hints') + 1], JSON.stringify([
+          { Value: 'possible "name"' }, { Value: 'possible "name"' }, { Value: 'bad\nprint(1)' }, { Value: 'x'.repeat(513) },
+        ]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: 'return 42\n', stderr: '' };
+    } };
+  await runTool('f77', input, output, options);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /return 42/);
+  assert.match(text, /unverified; code unchanged/);
+  assert.equal((text.match(/possible \\"name\\"/g) || []).length, 1);
+  assert.doesNotMatch(text, /bad|print\(1\)|x{513}/);
+  assert.equal(fs.readdirSync(dir).some(name => name.endsWith('.hints.json')), false);
+});
+
+test('source-built unluac is preferred locally; explicit UNLUAC_JAR still overrides it', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-jar-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const built = path.join(dir, 'MoonSec', 'deps', 'unluac', 'build', 'unluac.jar');
+  fs.mkdirSync(path.dirname(built), { recursive: true }); fs.writeFileSync(built, '');
+  const tools = path.join(root, 'DiscordBot', 'src', 'tools.js');
+  const call = env => spawnSync(process.execPath, ['-e', `console.log(require(${JSON.stringify(tools)}).paths().unluacJar)`], { encoding: 'utf8', env });
+  const env = { ...process.env, TOOLS_ROOT: dir }; delete env.UNLUAC_JAR;
+  let result = call(env); assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout.trim(), built);
+  result = call({ ...env, UNLUAC_JAR: '/tmp/explicit-custom.jar' });
+  assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout.trim(), '/tmp/explicit-custom.jar');
+});
+
+test('77 does not consume stale sidecars or delete a conflicting input', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-stale-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  const bytecode = path.join(dir, 'f77-out.lua.luac'), hints = path.join(dir, 'f77-out.lua.hints.json');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  fs.writeFileSync(bytecode, Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+  fs.writeFileSync(hints, '[{"Value":"stale secret"}]');
+  const options = { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async () => ({ stdout: '', stderr: '' }) };
+  await assert.rejects(runTool('f77', input, output, options), e => e.code === 'F77_FAILED' && e.stage === 'bytecode');
+  assert.equal(fs.existsSync(bytecode), false);
+  assert.equal(fs.existsSync(hints), false);
+  fs.writeFileSync(bytecode, 'do not delete');
+  await assert.rejects(runTool('f77', bytecode, output, options), e => e.code === 'F77_FAILED');
+  assert.equal(fs.readFileSync(bytecode, 'utf8'), 'do not delete');
 });

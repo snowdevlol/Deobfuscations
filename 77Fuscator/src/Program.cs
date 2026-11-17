@@ -26,12 +26,13 @@ public static class Program
     {
         if (args.Length == 0)
         {
-            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict]");
+            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict] [--string-hints file]");
             return 2;
         }
 
         string? input = null;
         string? output = null;
+        string? stringHintsPath = null;
         var dumpProtos = false;
         var dumpHandlers = false;
         var dumpLifted = false;
@@ -49,6 +50,14 @@ public static class Program
                         return 2;
                     }
                     output = args[i];
+                    break;
+                case "--string-hints":
+                    if (++i >= args.Length)
+                    {
+                        Console.Error.WriteLine("missing value for --string-hints");
+                        return 2;
+                    }
+                    stringHintsPath = args[i];
                     break;
                 case "--dump-protos":
                     dumpProtos = true;
@@ -76,10 +85,17 @@ public static class Program
             Console.Error.WriteLine($"input file not found: {input ?? "(none)"}");
             return 2;
         }
+        if (stringHintsPath != null && (output == null
+            || Path.GetFullPath(stringHintsPath) == Path.GetFullPath(output)
+            || Path.GetFullPath(stringHintsPath) == Path.GetFullPath(input)))
+        {
+            Console.Error.WriteLine("--string-hints requires a distinct output file and hint path");
+            return 2;
+        }
 
         try
         {
-            return Run(input, output, dumpProtos, dumpHandlers, dumpLifted, strings, strict);
+            return Run(input, output, dumpProtos, dumpHandlers, dumpLifted, strings, strict, stringHintsPath);
         }
         catch (Exception ex)
         {
@@ -89,7 +105,7 @@ public static class Program
     }
 
     private static int Run(string input, string? output, bool dumpProtos, bool dumpHandlers,
-        bool dumpLifted, bool strings, bool strict)
+        bool dumpLifted, bool strings, bool strict, string? stringHintsPath)
     {
         // Read as Latin-1 so byte values survive the round trip into strings.
         var script = Layers.Latin1.GetString(File.ReadAllBytes(input));
@@ -191,6 +207,7 @@ public static class Program
         if (output != null || dumpLifted)
         {
             var lift = Lifter.Lift(result.Root, db!, preDump: dumpLifted);
+            var stringHints = stringHintsPath != null ? StringRecovery.FindCandidates(lift.Root) : null;
 
             // optional: recover encrypted string literals (see Lift/StringRecovery.cs)
             if (strings)
@@ -222,6 +239,8 @@ public static class Program
             {
                 var bytes = LuacWriter.Write(lift.Root);
                 File.WriteAllBytes(output, bytes);
+                if (stringHintsPath != null)
+                    File.WriteAllText(stringHintsPath, System.Text.Json.JsonSerializer.Serialize(stringHints));
                 Console.WriteLine();
                 Console.WriteLine($"Wrote {bytes.Length} bytes to {output}");
             }

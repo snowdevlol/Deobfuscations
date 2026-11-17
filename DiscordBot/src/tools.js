@@ -15,6 +15,7 @@ const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
 
 function paths() {
+  const builtUnluac = path.join(TOOLS_ROOT, 'MoonSec', 'deps', 'unluac', 'build', 'unluac.jar');
   return {
     repoRoot: REPO_ROOT,
     toolsRoot: TOOLS_ROOT,
@@ -22,7 +23,7 @@ function paths() {
     moonsecProject: path.join(TOOLS_ROOT, 'MoonSec', 'MoonsecDeobfuscator.csproj'),
     f77Executable: process.env.F77_EXECUTABLE || path.join(TOOLS_ROOT, '77Fuscator', 'deobfuscator'),
     f77Project: path.join(TOOLS_ROOT, '77Fuscator', 'deobfuscator.csproj'),
-    unluacJar: process.env.UNLUAC_JAR || path.join(__dirname, '..', 'vendor', 'unluac-2025-10-20.jar'),
+    unluacJar: process.env.UNLUAC_JAR || (fs.existsSync(builtUnluac) ? builtUnluac : path.join(__dirname, '..', 'vendor', 'unluac-2025-10-20.jar')),
     luaDecompilerExecutable: process.env.LUA_DECOMPILER_EXECUTABLE || '/usr/local/bin/lua-decompiler',
     darkluaExecutable: process.env.DARKLUA_EXECUTABLE || '/usr/local/bin/darklua',
     rbxLolDir: process.env.RBX_LOL_DIR || path.join(TOOLS_ROOT, 'rbx.lol'),
@@ -346,25 +347,53 @@ async function applyReconstruction(inputPath, outputPath, options = {}) {
 async function run77(inputPath, outputPath, options, locations) {
   const tmpDir = options.tmpDir || path.dirname(inputPath);
   const bytecodePath = path.join(tmpDir, `f77-${path.basename(outputPath)}.luac`);
+  const hintsPath = path.join(tmpDir, `f77-${path.basename(outputPath)}.hints.json`);
+  let stage = 'lift';
   const run = options.runProcess || runProcess;
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   const startedAt = Date.now();
+  // Never treat an input/output path as a disposable sidecar.
+  if ([bytecodePath, hintsPath].some(file => path.resolve(file) === path.resolve(inputPath) || path.resolve(file) === path.resolve(outputPath))) {
+    throw Object.assign(new Error('Temporary path conflicts with input or output'), { code: 'F77_FAILED', stage });
+  }
   try {
+    // Do not reuse sidecars left by an earlier failed invocation.
+    await fs.promises.rm(bytecodePath, { force: true });
+    await fs.promises.rm(hintsPath, { force: true });
     const invocation = buildInvocation('f77', inputPath, bytecodePath, locations);
+    invocation.args.push('--string-hints', hintsPath);
     const lifted = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
+    stage = 'bytecode';
     const stat = await fs.promises.stat(bytecodePath);
     if (!stat.isFile() || stat.size < 12 || stat.size > maxOutputBytes) throw new Error('Invalid bytecode size');
     const bytes = await fs.promises.readFile(bytecodePath);
     if (!bytes.subarray(0, 5).equals(Buffer.from([0x1b, 0x4c, 0x75, 0x61, 0x51]))) throw new Error('Invalid Lua 5.1 bytecode header');
+    stage = 'decompile';
     if (!locations.unluacJar || !fs.existsSync(locations.unluacJar)) throw new Error('unluac is not installed');
     const decompiler = { command: process.env.JAVA_BIN || 'java', args: ['-jar', locations.unluacJar, bytecodePath], cwd: tmpDir };
     const decoded = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, {
       ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes,
     }));
+    stage = 'source';
     const source = String(decoded.stdout || '');
     if (!source.trim()) throw new Error('Empty Lua source');
     assertMoonsecSourceQuality(source);
-    const credited = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${source}`;
+    let hints = [];
+    try {
+      const hintStat = await fs.promises.stat(hintsPath);
+      if (hintStat.isFile() && hintStat.size <= 128 * 1024) {
+        const parsed = JSON.parse(await fs.promises.readFile(hintsPath, 'utf8'));
+        if (Array.isArray(parsed)) hints = parsed.slice(0, 128)
+          .filter(item => item && typeof item.Value === 'string' && /^[\x20-\x7e]{1,512}$/.test(item.Value))
+          .map(item => item.Value);
+      }
+    } catch { /* hints are optional, including with older engine versions */ }
+    // These are hypotheses from a bytecode pattern, not rewritten code or
+    // proof that the callee decrypts strings. JSON escaping prevents line
+    // breaks or control characters from escaping the Lua comment.
+    const annotation = hints.length ? '\n-- 77Fuscator: possible XOR string literals (unverified; code unchanged)\n'
+      + [...new Set(hints)].map(value => `-- ${JSON.stringify(value)}`).join('\n') + '\n' : '';
+    const credited = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${source}${annotation}`;
     // unluac sometimes needs Lua 5.2 goto/labels to express Lua 5.1 bytecode
     // control flow. Luau has no goto. Preserve only independently parsed Lua
     // with actual goto nodes, and explicitly mark it as not validated as Luau.
@@ -373,6 +402,7 @@ async function run77(inputPath, outputPath, options, locations) {
     // Some unluac builds emit unresolved upvalues as invented globals, which
     // parse successfully but silently lose closure bindings. Refuse those.
     if (lua52?.globals?.some(id => /^_UPVALUE\d+_$/.test(id.name))) {
+      stage = 'upvalues';
       throw new Error('Decompiler left unresolved upvalue placeholders');
     }
     const containsGoto = node => node && typeof node === 'object' &&
@@ -393,9 +423,10 @@ async function run77(inputPath, outputPath, options, locations) {
   } catch (error) {
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
-    throw Object.assign(new Error('77Fuscator reconstruction failed'), { code: 'F77_FAILED', cause: error });
+    throw Object.assign(new Error('77Fuscator reconstruction failed'), { code: 'F77_FAILED', stage, cause: error });
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
+    await fs.promises.rm(hintsPath, { force: true }).catch(() => {});
   }
 }
 
