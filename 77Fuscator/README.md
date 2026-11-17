@@ -14,8 +14,14 @@ interpreter, intended to recover the original program. Results are experimental 
 
 ```
 deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict]
+
+# Optional readable-source cleanup
+deobfuscator <input.lua> -o output.lua --auto-decompile [--decompile-threshold 20000]
 ```
 
+- `--auto-decompile` — for large/complex 77Fuscator inputs, try the bundled `tools/f77-decompiler.js` and write readable source only if its output passes a text sanity check; on any failure, continue with the normal `.luac` pipeline.
+- `--decompiler <path>` — override the Node.js decompiler path.
+- `--decompile-threshold <bytes>` — size threshold for the automatic attempt (default 20000; signature markers also trigger it).
 - `--strict` — fail without writing output if any lifted instruction is unliftable.
 - `-o <file>` — write the recovered stock Lua 5.1 binary chunk.
 - `--string-hints <file>` — write a bounded JSON list of possible XOR string

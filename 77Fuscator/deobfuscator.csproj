@@ -16,6 +16,7 @@
     <PackageReference Include="Loretta.CodeAnalysis.Lua" Version="0.2.12" />
     <PackageReference Include="Loretta.CodeAnalysis.Lua.Experimental" Version="0.2.12" />
     <PackageReference Include="System.Text.Encoding.CodePages" Version="4.6.0-preview.18571.3" />
+    <None Update="tools/*.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

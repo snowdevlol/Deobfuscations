@@ -4,6 +4,8 @@ using deobfuscator.Lift;
 using deobfuscator.Lua;
 using deobfuscator.Peel;
 using deobfuscator.Vm;
+using System.ComponentModel;
+using System.Diagnostics;
 
 namespace deobfuscator;
 
@@ -26,7 +28,7 @@ public static class Program
     {
         if (args.Length == 0)
         {
-            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict] [--string-hints file]");
+            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict] [--string-hints file] [--auto-decompile --decompile-threshold bytes --decompiler path]");
             return 2;
         }
 
@@ -38,6 +40,9 @@ public static class Program
         var dumpLifted = false;
         var strings = false;
         var strict = false;
+        var autoDecompile = false;
+        var decompilerPath = Path.Combine(AppContext.BaseDirectory, "tools", "f77-decompiler.js");
+        var decompileThreshold = 20_000;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -74,6 +79,24 @@ public static class Program
                 case "--strings":
                     strings = true;
                     break;
+                case "--auto-decompile" or "--decompile":
+                    autoDecompile = true;
+                    break;
+                case "--decompiler":
+                    if (++i >= args.Length)
+                    {
+                        Console.Error.WriteLine("missing value for --decompiler");
+                        return 2;
+                    }
+                    decompilerPath = args[i];
+                    break;
+                case "--decompile-threshold":
+                    if (++i >= args.Length || !int.TryParse(args[i], out decompileThreshold) || decompileThreshold < 0)
+                    {
+                        Console.Error.WriteLine("--decompile-threshold requires a non-negative integer");
+                        return 2;
+                    }
+                    break;
                 default:
                     input ??= args[i];
                     break;
@@ -95,7 +118,7 @@ public static class Program
 
         try
         {
-            return Run(input, output, dumpProtos, dumpHandlers, dumpLifted, strings, strict, stringHintsPath);
+            return Run(input, output, dumpProtos, dumpHandlers, dumpLifted, strings, strict, stringHintsPath, autoDecompile, decompilerPath, decompileThreshold);
         }
         catch (Exception ex)
         {
@@ -105,10 +128,21 @@ public static class Program
     }
 
     private static int Run(string input, string? output, bool dumpProtos, bool dumpHandlers,
-        bool dumpLifted, bool strings, bool strict, string? stringHintsPath)
+        bool dumpLifted, bool strings, bool strict, string? stringHintsPath, bool autoDecompile, string decompilerPath, int decompileThreshold)
     {
         // Read as Latin-1 so byte values survive the round trip into strings.
-        var script = Layers.Latin1.GetString(File.ReadAllBytes(input));
+        var inputBytes = File.ReadAllBytes(input);
+        var script = Layers.Latin1.GetString(inputBytes);
+
+        // Optional source cleanup. This is deliberately opt-in and only wins
+        // when the external tool produces credible text; otherwise the normal
+        // bytecode pipeline below is left completely unchanged.
+        if (autoDecompile && output != null && ShouldAutoDecompile(script, decompileThreshold))
+        {
+            if (TryRunSourceDecompiler(input, output, decompilerPath))
+                return 0;
+            Console.Error.WriteLine("auto-decompile did not produce valid source; continuing with the standard .luac pipeline.");
+        }
 
         // ---- Layer 1: unwrap -------------------------------------------------
         var vmScript = Layers.DecompressIfNeeded(script, out var wasCompressed);
@@ -247,6 +281,93 @@ public static class Program
         }
 
         return 0;
+    }
+
+    private static bool ShouldAutoDecompile(string script, int threshold)
+    {
+        if (script.Length >= threshold)
+            return true;
+        var registerCount = 0;
+        var at = 0;
+        while ((at = script.IndexOf("Register", at, StringComparison.Ordinal)) >= 0)
+        {
+            registerCount++;
+            at += 8;
+            if (registerCount >= 100) return true;
+        }
+        return script.Contains("__f77_shared_string", StringComparison.Ordinal)
+            || script.Contains("StringTransform", StringComparison.Ordinal)
+            || script.Contains("77FUS|", StringComparison.Ordinal);
+    }
+
+    private static bool TryRunSourceDecompiler(string input, string output, string configuredTool)
+    {
+        var tool = Path.GetFullPath(configuredTool);
+        if (!File.Exists(tool))
+        {
+            var repoTool = Path.Combine(Directory.GetCurrentDirectory(), "tools", "f77-decompiler.js");
+            if (File.Exists(repoTool)) tool = repoTool;
+        }
+        if (!File.Exists(tool))
+        {
+            Console.Error.WriteLine($"auto-decompile skipped: tool not found at {configuredTool}");
+            return false;
+        }
+
+        var outputDir = Path.GetDirectoryName(Path.GetFullPath(output));
+        if (!string.IsNullOrEmpty(outputDir)) Directory.CreateDirectory(outputDir);
+        var temp = Path.Combine(outputDir ?? Directory.GetCurrentDirectory(), $".{Path.GetFileName(output)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "node",
+                WorkingDirectory = Path.GetDirectoryName(tool) ?? Directory.GetCurrentDirectory(),
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add(tool);
+            psi.ArgumentList.Add(input);
+            psi.ArgumentList.Add("-o");
+            psi.ArgumentList.Add(temp);
+            using var process = Process.Start(psi);
+            if (process == null) return false;
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            var stderr = process.StandardError.ReadToEndAsync();
+            process.WaitForExit();
+            _ = stdout.GetAwaiter().GetResult();
+            var error = stderr.GetAwaiter().GetResult();
+            if (process.ExitCode != 0 || !File.Exists(temp))
+            {
+                if (!string.IsNullOrWhiteSpace(error)) Console.Error.WriteLine($"auto-decompile skipped: {error.Trim().Split('\n')[0]}");
+                return false;
+            }
+            var bytes = File.ReadAllBytes(temp);
+            if (!LooksLikeLuaSource(bytes)) return false;
+            File.Move(temp, output, true);
+            Console.WriteLine($"Auto-decompiler: wrote readable source to {output} ({bytes.Length} bytes)");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            Console.Error.WriteLine($"auto-decompile skipped: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { /* best effort */ }
+        }
+    }
+
+    private static bool LooksLikeLuaSource(byte[] bytes)
+    {
+        if (bytes.Length == 0 || bytes.Contains((byte)0)) return false;
+        var bad = 0;
+        foreach (var b in bytes)
+            if (b < 9 || (b > 13 && b < 32) || b == 127) bad++;
+        return bad * 100 <= bytes.Length;
     }
 
     private static int CountUnliftable(LiftedProto p) =>
