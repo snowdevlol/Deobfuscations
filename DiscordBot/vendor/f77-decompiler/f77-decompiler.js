@@ -711,6 +711,62 @@ function methodCalls(src, rep) {
   return applyEdits(src, edits);
 }
 
+// Remove compiler-generated arrays when they only carry immutable literals.
+// Mutable tables, computed values, and reassigned names are left untouched.
+function inlineStaticArrayTables(src, rep) {
+  const literal = value => /^(?:nil|true|false|-?(?:\d+(?:\.\d*)?|\.\d+)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')$/.test(value.trim());
+  let lines = src.split('\n');
+  for (let pass = 0; pass < 32; pass++) {
+    const constants = new Map();
+    for (const line of lines) {
+      const constant = line.match(/^\s*local\s+([A-Za-z_]\w*)\s*=\s*(.+?)\s*$/);
+      if (constant && literal(constant[2])) constants.set(constant[1], constant[2].trim());
+    }
+    let changed = false;
+    for (let i = 0; i < lines.length; i++) {
+      const decl = lines[i].match(/^(\s*)local\s+([A-Za-z_]\w*)\s*=\s*\{\s*\}\s*$/);
+      if (!decl) continue;
+      const name = decl[2], entries = [], remove = new Set([i]);
+      const stores = [];
+      const baseIndent = decl[1].length;
+      for (let k = i + 1; k < lines.length; k++) {
+        const row = lines[k].match(new RegExp(`^(\\s*)${name}\\[(\\d+)\\]\\s*=\\s*(.+?)\\s*$`));
+        if (!row || row[1].length !== baseIndent) continue;
+        const value = row[3].trim();
+        const resolved = literal(value) ? value : (constants.get(value) || (/^[A-Za-z_]\w*$/.test(value) ? value : null));
+        if (Number(row[2]) !== entries.length + 1 || !resolved) break;
+        entries.push(resolved); stores.push(k); remove.add(k);
+      }
+      if (!entries.length) continue;
+      const lastStore = stores[stores.length - 1];
+      const storeSet = new Set(stores);
+      const prelude = lines.slice(i + 1, lastStore)
+        .filter((_, offset) => !storeSet.has(i + 1 + offset)).join('\n');
+      if (new RegExp(`\\b${name}\\b`).test(prelude)) continue;
+      let scopeEnd = lines.length;
+      for (let k = lastStore + 1; k < lines.length; k++) {
+        const shadow = lines[k].match(/^(\s*)local\s+([A-Za-z_]\w*)\s*=\s*\{/);
+        if (shadow && shadow[2] === name && shadow[1].length > baseIndent) { scopeEnd = k; break; }
+      }
+      const body = lines.slice(lastStore + 1, scopeEnd).join('\n');
+      if (new RegExp(`\\b${name}\\s*=|\\b${name}\\s*\\[\\s*[^0-9]`).test(body)
+        || new RegExp(`\\b${name}\\s*\\.`).test(body)) continue;
+      const ctor = `{ ${entries.join(', ')} }`;
+      let rewritten = body.replace(new RegExp(`\\b${name}\\[(\\d+)\\]`, 'g'), (all, n) => {
+        const index = Number(n) - 1;
+        return index >= 0 && index < entries.length ? entries[index] : all;
+      });
+      rewritten = rewritten.replace(new RegExp(`\\b${name}\\b`, 'g'), ctor);
+      const keptPrelude = lines.slice(i, lastStore + 1).filter((_, index) => !remove.has(i + index));
+      lines = [...lines.slice(0, i), ...keptPrelude, ...rewritten.split('\n'), ...lines.slice(scopeEnd)];
+      rep.staticTables = (rep.staticTables || 0) + 1;
+      changed = true;
+      break;
+    }
+    if (!changed) break;
+  }
+  return lines.join('\n');
+}
 /* ------------------------------------------------------------------ driver */
 function renameRegisters(src) {
   return mapCode(src, c => c
@@ -732,7 +788,7 @@ function extractHeader(src) {
 
 function f77(input, opts = {}) {
   const t0 = Date.now();
-  const rep = { warnings: [], decrypted: 0, folded: 0, traps: 0, dead: 0, gotos: 0, merges: 0, loops: 0, versions: 0, methods: 0, skippedFns: 0, stripped: 0 };
+  const rep = { warnings: [], decrypted: 0, folded: 0, traps: 0, dead: 0, gotos: 0, merges: 0, loops: 0, versions: 0, methods: 0, staticTables: 0, skippedFns: 0, stripped: 0 };
   let src = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const header = extractHeader(src);
   if (!header.some(h => /Arena Deobfuscations/i.test(h))) header.unshift('-- By Arena Deobfuscations');
@@ -749,7 +805,7 @@ function f77(input, opts = {}) {
     hooks: { mid: (s) => methodCalls(foldData(s, pro.data, rep), rep) },
   }));
   const hdr = [...header.filter((h, i, a) => a.indexOf(h) === i), TOOL_CREDIT].join('\n');
-  const code = hdr + '\n\n' + res.code;
+  const code = hdr + '\n\n' + inlineStaticArrayTables(res.code, rep);
   const ctx = res.ctx; rep.warnings.forEach(w => ctx.warnings.unshift(w));
   rep.ms = Date.now() - t0;
   return { code, ctx, rep };
@@ -759,7 +815,7 @@ function formatReport(file, r) {
   const L = [core.lib.formatReport(file, r.ctx)];
   const p = r.rep;
   L.push('77F: strings decrypted ' + p.decrypted + ' | Data[] folded ' + p.folded + ' | traps removed ' + p.traps + ' | dead stmts ' + p.dead + ' | gotos->break/return ' + p.gotos +
-    ' | and/or merges ' + p.merges + ' | loops unwrapped ' + p.loops + ' | registers split ' + p.versions + ' | obj:method() ' + p.methods + ' | time ' + p.ms + 'ms');
+    ' | and/or merges ' + p.merges + ' | loops unwrapped ' + p.loops + ' | registers split ' + p.versions + ' | static tables inlined ' + p.staticTables + ' | obj:method() ' + p.methods + ' | time ' + p.ms + 'ms');
   return L.join('\n');
 }
 
