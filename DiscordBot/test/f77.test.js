@@ -390,6 +390,28 @@ test('77 repairs a proven shared-return label defect before validating source', 
   assert.match(text, /return Number/);
 });
 
+test('77 repairs a guarded synthetic loop before validating source', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-loop-pipeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = 'local x=0\nfor i=1,3 do\nif i>1 then goto lbl_3 end\nwhile true do do break end ::lbl_3:: x=x+i end\nend\nreturn x\n';
+  const result = await runTool('f77', input, output, { tmpDir: dir, f77Cleanup: false,
+    paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  assert.notEqual(result.formattingWarning, true);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.doesNotMatch(text, /goto|::lbl_|while true/);
+  require('luaparse').parse(text, { luaVersion: '5.1', scope: true });
+});
+
 test('77 falls back to original names when formatting a renamed candidate fails', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-rename-fallback-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

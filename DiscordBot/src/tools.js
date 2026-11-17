@@ -14,7 +14,7 @@ const { annotateStringCandidates } = require('./f77-hints');
 const { structureForwardGotos } = require('./f77-control-flow');
 const { shareRepeatedLiteral } = require('./f77-shared-strings');
 const { foldPureStringCalls } = require('./f77-pure-strings');
-const { repairSharedReturnJumps } = require('./f77-return-jumps');
+const { repairSharedReturnJumps, repairGuardedLoopJumps } = require('./f77-return-jumps');
 const { simplifySingleIterationLoops } = require('./f77-single-iteration');
 const { simplifyRegisterReads } = require('./f77-register-reads');
 const { inlineRegisterArguments } = require('./f77-inline-arguments');
@@ -389,11 +389,12 @@ async function run77(inputPath, outputPath, options, locations) {
     let source = String(decoded.stdout || '');
     decodedSource = source;
     if (!source.trim()) throw new Error('Empty Lua source');
-    // Recover a very specific unluac shared-return/label scope defect before
-    // syntax validation. Unknown or only partially repaired input is rejected.
+    // Recover only proven unluac label-scope patterns before validation.
+    // Unknown or only partially repaired input is rejected.
     try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }
     catch {
       source = repairSharedReturnJumps(source).source;
+      source = repairGuardedLoopJumps(source).source;
       // Record a specific parser finding only if it survives the safe repair.
       // Never expose the label name or arbitrary parser text from user input.
       try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }

@@ -115,4 +115,131 @@ function repairSharedReturnJumps(source) {
     return { source: result, changed: edits.filter(e => e.text).length };
   } catch { return unchanged; }
 }
-module.exports = { repairSharedReturnJumps };
+// unluac sometimes jumps into a synthetic loop whose first statement breaks:
+//   if condition then goto lbl end
+//   while true do do break end ::lbl:: BODY end
+// When the jumping path and the non-jumping path have no intervening work,
+// this is the same single entry into BODY guarded by a fresh local. We only
+// return an edit if *all* remaining labels are valid; complex cross-loop
+// structures remain untouched. This is not a general goto-to-loop conversion.
+function repairGuardedLoopJumps(input) {
+  const unchanged = { source: input, changed: 0 };
+  if (Buffer.byteLength(input, 'utf8') > 1024 * 1024) return unchanged;
+  let source = input, changed = 0, work = 0;
+  try {
+    for (let pass = 0; pass < 16; pass++) {
+      luaparse.parse(source, { luaVersion: '5.2', ranges: true, wait: true });
+      const tokens = [];
+      for (;;) { const token = luaparse.lex(); if (token.type === 1) break; tokens.push(token); }
+      const markers = [], byStart = new Map();
+      for (let i = 0; i < tokens.length; i++) {
+        const a = tokens[i], b = tokens[i + 1], c = tokens[i + 2];
+        let marker;
+        if (a.value === 'goto' && b?.type === 8) {
+          marker = { kind: 'goto', name: b.value, start: a.range[0], end: b.range[1] }; i++;
+        } else if (a.value === '::' && b?.type === 8 && c?.value === '::') {
+          marker = { kind: 'label', name: b.value, start: a.range[0], end: c.range[1] }; i += 2;
+        }
+        if (!marker) continue;
+        if (marker.end - marker.start < 6 || /[\r\n]/.test(source.slice(marker.start, marker.end)) || markers.length >= 512) return unchanged;
+        markers.push(marker); byStart.set(marker.start, marker);
+      }
+      // Masking copies the source once per marker. Bound the cumulative work
+      // across passes as well as each individual pass.
+      const cost = source.length * markers.length;
+      work += cost;
+      if (!markers.length || cost > 32 * 1024 * 1024 || work > 64 * 1024 * 1024) break;
+      let masked = source;
+      for (const marker of [...markers].reverse())
+        masked = masked.slice(0, marker.start) + 'do end' + ' '.repeat(marker.end - marker.start - 6) + masked.slice(marker.end);
+      const ast = luaparse.parse(masked, { luaVersion: '5.2', ranges: true });
+      const scopes = [], names = new Set();
+      const makeScope = () => { const scope = { gotos: [], labels: [] }; scopes.push(scope); return scope; };
+      const walkBlock = (body, parent, ownerIndex, kind, owner, scope) => {
+        const block = { body, parent, ownerIndex, kind, owner };
+        body.forEach((node, index) => visit(node, block, index, scope));
+      };
+      function visit(node, block, index, scope) {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) { for (const child of node) visit(child, block, index, scope); return; }
+        if (node.type === 'Identifier') names.add(node.name);
+        const marker = node.type === 'DoStatement' && node.body.length === 0 && byStart.get(node.range?.[0]);
+        if (marker) { scope[marker.kind === 'goto' ? 'gotos' : 'labels'].push({ ...marker, block, index }); return; }
+        if (node.type === 'FunctionDeclaration') {
+          visit(node.identifier, block, index, scope);
+          visit(node.parameters, block, index, scope);
+          const inner = makeScope();
+          walkBlock(node.body, null, null, 'function', node, inner);
+          return;
+        }
+        if (node.type === 'IfStatement') {
+          for (const clause of node.clauses) {
+            visit(clause.condition, block, index, scope);
+            walkBlock(clause.body, block, index, 'if', node, scope);
+          }
+          return;
+        }
+        if (['DoStatement', 'WhileStatement', 'RepeatStatement', 'ForNumericStatement', 'ForGenericStatement'].includes(node.type)) {
+          for (const [key, child] of Object.entries(node)) if (key !== 'body' && key !== 'range') visit(child, block, index, scope);
+          walkBlock(node.body, block, index, node.type, node, scope);
+          return;
+        }
+        for (const [key, child] of Object.entries(node)) if (key !== 'range') visit(child, block, index, scope);
+      }
+      const root = makeScope(); walkBlock(ast.body, null, null, 'function', ast, root);
+      const containsUnsafeControl = node => {
+        if (!node || typeof node !== 'object') return false;
+        if (Array.isArray(node)) return node.some(containsUnsafeControl);
+        if (node.type === 'FunctionDeclaration') return false;
+        if (node.type === 'BreakStatement' || byStart.has(node.range?.[0])) return true;
+        return Object.entries(node).some(([key, child]) => key !== 'range' && containsUnsafeControl(child));
+      };
+      let edits = null;
+      for (const scope of scopes) {
+        for (const target of scope.labels) {
+          const name = target.name, loopBlock = target.block, loop = loopBlock.owner;
+          if (!/^lbl_\d+$/.test(name) || loopBlock.kind !== 'WhileStatement'
+            || loop.condition?.type !== 'BooleanLiteral' || loop.condition.value !== true
+            || target.index !== 1 || loopBlock.body[0]?.type !== 'DoStatement'
+            || loopBlock.body[0].body.length !== 1 || loopBlock.body[0].body[0].type !== 'BreakStatement'
+            || scope.labels.filter(label => label.name === name).length !== 1) continue;
+          const jumps = scope.gotos.filter(jump => jump.name === name);
+          if (jumps.length !== 1 || containsUnsafeControl(loopBlock.body.slice(2))) continue;
+          const jump = jumps[0], outer = loopBlock.parent;
+          let block = jump.block, index = jump.index;
+          while (block && block !== outer && block.kind === 'if' && index === block.body.length - 1) {
+            index = block.ownerIndex; block = block.parent;
+          }
+          if (block !== outer || index !== loopBlock.ownerIndex - 1) continue;
+          const branch = outer.body[index];
+          if (branch?.type !== 'IfStatement') continue;
+          const bodyStart = loopBlock.body[0].range[0];
+          // Do not discard comments or arbitrary tokens in the loop header.
+          if (!/^while\s+true\s+do\s*$/.test(source.slice(loop.range[0], bodyStart))) continue;
+          let flag = '__f77_enter';
+          for (let n = 1; names.has(flag); n++) flag = `__f77_enter${n}`;
+          edits = [
+            { start: branch.range[0], end: branch.range[0], text: `local ${flag} = false; ` },
+            { start: jump.start, end: jump.end, text: `${flag} = true` },
+            { start: loop.range[0], end: bodyStart, text: `if ${flag} then\n` },
+            { start: loopBlock.body[0].range[0], end: loopBlock.body[0].range[1], text: '' },
+            { start: target.start, end: target.end, text: '' },
+          ];
+          break;
+        }
+        if (edits) break;
+      }
+      if (!edits) break;
+      for (const edit of edits.sort((a, b) => b.start - a.start || b.end - a.end))
+        source = source.slice(0, edit.start) + edit.text + source.slice(edit.end);
+      changed++;
+    }
+    if (!changed) return unchanged;
+    // In particular, do not publish a partial repair if any other jump is
+    // still invisible or crosses a local declaration.
+    luaparse.parse(source, { luaVersion: '5.2', scope: true });
+    return { source, changed };
+  } catch { return unchanged; }
+}
+
+module.exports = { repairSharedReturnJumps, repairGuardedLoopJumps };
