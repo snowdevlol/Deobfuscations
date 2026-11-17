@@ -7,6 +7,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
+| `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
@@ -67,7 +68,10 @@ reported unliftable instructions rather than returning NOP-substituted output.
 A successful conversion does not guarantee equivalent behavior or Roblox
 compatibility. The bot never runs submitted scripts or the generated output.
 
-Docker builds the engine from source and includes unluac and Java. In a local
+The Railway Dockerfile uses Node.js 22, builds the engine from source with the
+.NET 8 SDK, and publishes it self-contained (its .NET runtime is bundled; no
+separate .NET installation is needed at runtime). It also includes Java 17 and
+unluac. The image build checks that the engine starts in the runtime image. In a local
 checkout, install .NET 8 and Java 17, or set `F77_EXECUTABLE` to a published
 engine, and set `UNLUAC_JAR` to the independently built jar. To run the optional
 trusted-fixture integration test, also install Lua 5.1 and run

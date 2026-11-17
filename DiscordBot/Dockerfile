@@ -75,6 +75,7 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
     MOONSEC_EXECUTABLE=/app/tools/moonsec/MoonsecDeobfuscator \
+    F77_EXECUTABLE=/app/tools/77Fuscator/deobfuscator \
     UNLUAC_JAR=/app/vendor/unluac-source.jar \
     LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
@@ -111,4 +112,12 @@ COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
 
 USER node
+# Fail the image build if the published .NET app cannot start in the actual
+# Node.js runtime image (for example because a native runtime library is missing).
+RUN set -eu; \
+    code=0; output="$("$F77_EXECUTABLE" 2>&1)" || code=$?; \
+    test "$code" -eq 2; \
+    printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
+    node -e "require('discord.js'); require('luaparse')"; \
+    java -version
 CMD ["node", "src/index.js"]
