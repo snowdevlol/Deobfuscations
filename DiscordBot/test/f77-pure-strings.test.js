@@ -38,6 +38,21 @@ test('statically folds proven pure custom XOR with changing keys and byte litera
   assert.match(result.source, /local binary = "\\000\\255"/);
 });
 
+test('removes only the adjacent generated hint after a successful replacement', () => {
+  const hint = '-- Possible XOR plaintext (unverified; call unchanged): "ABC"';
+  const source = helper + `${hint}\nlocal first = decode(13, {76, 79, 78})\nreturn first\n`;
+  const result = foldPureStringCalls(source);
+  assert.equal(result.count, 1);
+  assert.match(result.source, /local first = "ABC"/);
+  assert.doesNotMatch(result.source, /Possible XOR plaintext/);
+  const failed = helper + `${hint}\nlocal first = decode(unknown, {76, 79, 78})\nreturn first\n`;
+  assert.deepEqual(foldPureStringCalls(failed), { source: failed, count: 0 });
+  const separated = helper + `${hint}\n\nlocal first = decode(13, {76, 79, 78})\nreturn first\n`;
+  assert.match(foldPureStringCalls(separated).source, /Possible XOR plaintext/);
+  const human = helper + '-- Possible XOR plaintext (unverified; call unchanged): not-json\nlocal first = decode(13, {76, 79, 78})\n';
+  assert.match(foldPureStringCalls(human).source, /not-json/);
+});
+
 test('folds register-style aliases without deleting argument assignments', () => {
   const source = 'local decode, f, key, data\n' + helper.replace('local function decode', 'function decode')
     + 'f = decode\nkey = 13\ndata = {76, 79, 78}\nf = f(key, data)\nprint(f, key, data[1])\n';
@@ -71,6 +86,28 @@ local text = decode(key, encrypted)
 local second = decode(2 * 5 + 3, {76, 79, 78})
 print(text, second, key, encrypted[1])
 `;
+
+const deadAliasFixture = `local decode, f, key, data
+function decode(a, b) return "done" end
+f = decode
+key = 7
+data = "data"
+-- Possible XOR plaintext (unverified; call unchanged): "guess"
+f = f(key, data)
+print(f, key, data)
+`;
+test('removes a proven overwritten local decoder alias without touching literal arguments', () => {
+  const result = foldPureStringCalls(deadAliasFixture);
+  assert.equal(result.count, 1);
+  assert.doesNotMatch(result.source, /f = decode|Possible XOR plaintext/);
+  assert.match(result.source, /key = 7\ndata = "data"\nf = "done"/);
+  const captured = deadAliasFixture.replace('f = decode', 'local function inspect() return f end\nf = decode');
+  const capturedResult = foldPureStringCalls(captured);
+  assert.equal(capturedResult.count, 1);
+  assert.match(capturedResult.source, /f = decode/);
+  const commented = deadAliasFixture.replace('f = decode', 'f = decode -- preserve me');
+  assert.match(foldPureStringCalls(commented).source, /f = decode -- preserve me/);
+});
 
 test('folds bounded while-based decoders, local lookup writes, and proven changing keys', () => {
   const result = foldPureStringCalls(computedFixture);
@@ -253,6 +290,15 @@ test('trusted pure XOR fixture matches in Lua 5.1, Lua 5.2 and Luau', {
   const varying = foldPureStringCalls(changingKeysFixture);
   assert.equal(varying.count, 24);
   fs.writeFileSync(original, changingKeysFixture); fs.writeFileSync(output, varying.source);
+  for (const exe of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+    const before = spawnSync(exe, [original], { encoding: 'utf8', timeout: 5000 });
+    const after = spawnSync(exe, [output], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(before.status, 0, before.stderr); assert.equal(after.status, 0, after.stderr);
+    assert.equal(after.stdout, before.stdout);
+  }
+  const aliasFolded = foldPureStringCalls(deadAliasFixture);
+  assert.equal(aliasFolded.count, 1);
+  fs.writeFileSync(original, deadAliasFixture); fs.writeFileSync(output, aliasFolded.source);
   for (const exe of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
     const before = spawnSync(exe, [original], { encoding: 'utf8', timeout: 5000 });
     const after = spawnSync(exe, [output], { encoding: 'utf8', timeout: 5000 });

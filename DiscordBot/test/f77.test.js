@@ -161,6 +161,44 @@ test('77 pipeline folds a computed key and simplifies a proven one-shot loop', a
   }
 });
 
+test('77 removes a stale XOR hint and an overwritten alias after a proven fold', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-hint-fold-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = `local decode, f, key, data
+function decode(a, b) return b end
+f = decode
+key = 7
+data = "verified"
+-- Possible XOR plaintext (unverified; call unchanged): "guess"
+f = f(key, data)
+print(f, key, data)
+`;
+  const result = await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  const recovered = fs.readFileSync(output, 'utf8');
+  assert.equal(result.pureStrings, 1);
+  assert.match(recovered, /f = "verified"/);
+  assert.doesNotMatch(recovered, /Possible XOR plaintext|f = decode/);
+  if (process.env.F77_LUA51 && process.env.F77_LUA52 && process.env.F77_LUAU) {
+    const original = path.join(dir, 'original.lua'); fs.writeFileSync(original, source);
+    for (const exe of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+      const a = spawnSync(exe, [original], { encoding: 'utf8', timeout: 5000 });
+      const b = spawnSync(exe, [output], { encoding: 'utf8', timeout: 5000 });
+      assert.equal(a.status, 0, a.stderr); assert.equal(b.status, 0, b.stderr);
+      assert.equal(b.stdout, a.stdout);
+    }
+  }
+});
+
 test('77 folds a proven captured helper through the formatter pipeline', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-helper-pipeline-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

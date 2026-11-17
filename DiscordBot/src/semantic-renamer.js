@@ -2,6 +2,7 @@
 
 const luaparse = require('luaparse');
 const { renameLuauRegisters } = require('./luau-semantic-renamer');
+const { isByteXorFunction } = require('./f77-byte-xor');
 // Several Roblox obfuscators emit plain v1/v2/... locals.
 // They are generated names too, so run them through the same semantic inference
 // instead of preserving the register spelling in the final source.
@@ -495,6 +496,9 @@ function renameRegistersSemantically(source, options = {}) {
     });
 
     if (f77) {
+      // This exact arithmetic implementation is proven XOR for byte inputs;
+      // do not make that claim for a merely similar fallback or external bit.
+      if (isByteXorFunction(fn)) return 'xorForBytes';
       // A broad role, not a claim that a function performs XOR or is pure.
       if (hasStringReference && members.has('sub') && members.has('char') && hasConcat && hasNumericFor) return 'StringTransform';
       // Recognize a bit-by-bit arithmetic combiner without claiming it is
@@ -557,7 +561,10 @@ function renameRegistersSemantically(source, options = {}) {
       const functions = binding.writes.filter(({ expression }) => isFunctionExpression(expression));
       if (f77 && functions.length !== 1) continue;
       for (const { expression } of functions) {
-        const name = binding.semanticName || inferFunctionSemanticName(expression);
+        let name = binding.semanticName || inferFunctionSemanticName(expression);
+        // A proven arithmetic fallback does not prove the alternate global
+        // bit/bit32 implementation selected at runtime has XOR semantics.
+        if (f77 && binding.writes.length !== 1 && name === 'xorForBytes') name = 'bitwiseCombiner';
         if (f77 && binding.writes.length !== 1) {
           // The common fallback slot is initialized as candidate or itself and
           // later assigned the local arithmetic function. Other reuse is unknown.
@@ -586,8 +593,25 @@ function renameRegistersSemantically(source, options = {}) {
   }
 
   if (f77) {
+    const verifiedByteXor = new WeakMap();
+    const isVerifiedByteXor = fn => {
+      if (!verifiedByteXor.has(fn)) verifiedByteXor.set(fn, isByteXorFunction(fn));
+      return verifiedByteXor.get(fn);
+    };
     for (const binding of orderedBindings) {
-      if (!binding.renameable || binding.semanticName || functionSemanticNames.get(binding.ownerFunction) !== 'bitwiseCombiner') continue;
+      if (!binding.renameable || binding.semanticName || !['bitwiseCombiner', 'xorForBytes'].includes(functionSemanticNames.get(binding.ownerFunction))) continue;
+      const expressions = binding.writes.map(write => write.expression);
+      const params = binding.ownerFunction.parameters.map(param => referenceBindings.get(param));
+      const modulo = expressions.length && expressions.every(expr => expr?.type === 'BinaryExpression' && expr.operator === '%'
+        && expr.right?.type === 'NumericLiteral' && expr.right.value === 2
+        && referenceBindings.get(expr.left) === referenceBindings.get(expressions[0].left));
+      if (modulo) {
+        const index = params.indexOf(referenceBindings.get(expressions[0].left));
+        if (index === 0 || index === 1) binding.semanticName = index === 0 ? 'leftRemainder' : 'rightRemainder';
+      }
+    }
+    for (const binding of orderedBindings) {
+      if (!binding.renameable || binding.semanticName || !['bitwiseCombiner', 'xorForBytes'].includes(functionSemanticNames.get(binding.ownerFunction))) continue;
       const expressions = binding.writes.map(write => write.expression);
       const self = node => node?.type === 'Identifier' && referenceBindings.get(node) === binding;
       if (expressions.length >= 2 && expressions[0]?.type === 'NumericLiteral' && expressions[0].value === 1
@@ -595,6 +619,15 @@ function renameRegistersSemantically(source, options = {}) {
           && self(expr.left) && expr.right?.type === 'NumericLiteral' && expr.right.value === 2)) binding.semanticName = 'bitWeight';
       else if (expressions.length >= 2 && expressions[0]?.type === 'NumericLiteral' && expressions[0].value === 0
         && expressions.slice(1).every(expr => expr?.type === 'BinaryExpression' && expr.operator === '+' && self(expr.left))) binding.semanticName = 'bitResult';
+      else if (expressions.length === 2 && expressions[0]?.type === 'BinaryExpression' && expressions[0].operator === '-'
+        && expressions[1]?.type === 'BinaryExpression' && expressions[1].operator === '/' && self(expressions[1].left)
+        && expressions[1].right?.type === 'NumericLiteral' && expressions[1].right.value === 2) {
+        const operand = referenceBindings.get(expressions[0].left);
+        const remainder = referenceBindings.get(expressions[0].right);
+        const params = binding.ownerFunction.parameters.map(param => referenceBindings.get(param));
+        if (operand === params[0] && (remainder?.semanticName === 'leftRemainder' || isVerifiedByteXor(binding.ownerFunction))) binding.semanticName = 'leftReduction';
+        else if (operand === params[1] && (remainder?.semanticName === 'rightRemainder' || isVerifiedByteXor(binding.ownerFunction))) binding.semanticName = 'rightReduction';
+      }
     }
   }
 
@@ -604,7 +637,7 @@ function renameRegistersSemantically(source, options = {}) {
     active.add(binding);
     const properties = binding.properties;
     if (binding.kind === 'parameter') {
-      if (f77 && functionSemanticNames.get(binding.functionNode) === 'bitwiseCombiner') {
+      if (f77 && ['bitwiseCombiner', 'xorForBytes'].includes(functionSemanticNames.get(binding.functionNode))) {
         return ['leftOperand', 'rightOperand'][binding.parameterIndex] || 'Argument';
       }
       if (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(binding.name)) {

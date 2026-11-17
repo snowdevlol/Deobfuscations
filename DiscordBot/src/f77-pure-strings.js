@@ -1,6 +1,7 @@
 'use strict';
 
 const luaparse = require('luaparse');
+const { isByteXorFunction } = require('./f77-byte-xor');
 
 // A bounded abstract evaluator, not a Lua runtime. It only models fresh tables,
 // primitive values and local arithmetic/control flow. Calls are allowed only
@@ -23,22 +24,57 @@ function foldPureStringCalls(source) {
     if (helperByName.has(fn.identifier.name)) ambiguous.add(fn.identifier.name);
     else helperByName.set(fn.identifier.name, fn);
   }
-  const todo = [{ node: ast, parent: null }];
+  const nestedNames = new Set();
+  const todo = [{ node: ast, parent: null, inFunction: false }];
   while (todo.length) {
-    const { node, parent } = todo.pop();
+    const { node, parent, inFunction } = todo.pop();
     if (!node || typeof node !== 'object') continue;
-    if (Array.isArray(node)) { for (const child of node) todo.push({ node: child, parent }); continue; }
+    if (Array.isArray(node)) { for (const child of node) todo.push({ node: child, parent, inFunction }); continue; }
+    if (inFunction && node.type === 'Identifier') nestedNames.add(node.name);
     if (node.type === 'Identifier' && helperByName.has(node.name)) {
       const declaration = parent?.type === 'FunctionDeclaration' && parent.isLocal && parent.identifier === node;
       const directCall = parent?.type === 'CallExpression' && parent.base === node && node.isLocal;
       if (!declaration && !directCall) ambiguous.add(node.name);
     }
-    for (const [key, value] of Object.entries(node)) if (key !== 'range' && key !== 'globals' && value && typeof value === 'object') todo.push({ node: value, parent: node });
+    for (const [key, value] of Object.entries(node)) if (key !== 'range' && key !== 'globals' && value && typeof value === 'object')
+      todo.push({ node: value, parent: node, inFunction: inFunction || node.type === 'FunctionDeclaration' });
   }
   for (const name of ambiguous) helperByName.delete(name);
-  const helperValidity = new Map();
+  const helperValidity = new Map(), byteXorProof = new WeakMap();
   const edits = [];
-  let attempts = 0;
+  let attempts = 0, foldCount = 0;
+  function removeOverwrittenAlias(candidate) {
+    const statement = candidate.aliasStatement;
+    if (!statement || nestedNames.has(candidate.aliasName)
+      || candidate.args.some(({ node }) => !['NumericLiteral', 'StringLiteral', 'BooleanLiteral', 'NilLiteral'].includes(node.type))) return;
+    // No calls, allocations, local shadowing or writes to the alias occur
+    // between this local copy and the replaced call. Remove only a standalone
+    // line, retaining comments and semicolon-separated source unchanged.
+    const start = source.lastIndexOf('\n', statement.range[0] - 1) + 1;
+    const newline = source.indexOf('\n', statement.range[1]);
+    const end = newline < 0 ? source.length : newline;
+    if (!/^[ \t]*$/.test(source.slice(start, statement.range[0]))
+      || !/^[ \t]*\r?$/.test(source.slice(statement.range[1], end))) return;
+    edits.push({ start, end: newline < 0 ? end : end + 1, text: '' });
+  }
+  function removeVerifiedAnnotation(statement) {
+    const comments = ast.comments || [];
+    let low = 0, high = comments.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (comments[mid].range[1] <= statement.range[0]) low = mid + 1; else high = mid;
+    }
+    const comment = comments[low - 1];
+    const prefix = '-- Possible XOR plaintext (unverified; call unchanged): ';
+    if (!comment?.raw.startsWith(prefix)) return;
+    try { if (typeof JSON.parse(comment.raw.slice(prefix.length)) !== 'string') return; } catch { return; }
+    const lineStart = source.lastIndexOf('\n', comment.range[0] - 1) + 1;
+    if (!/^[ \t]*$/.test(source.slice(lineStart, comment.range[0]))) return;
+    const between = source.slice(comment.range[1], statement.range[0]);
+    if (!/^[ \t]*\r?\n[ \t]*$/.test(between)) return;
+    const indent = between.slice(between.lastIndexOf('\n') + 1);
+    edits.push({ start: lineStart, end: statement.range[0], text: indent });
+  }
   const truth = value => value !== false && value !== null;
   const number = value => {
     if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw Error('not an exact integer');
@@ -149,6 +185,12 @@ function foldPureStringCalls(source) {
           if (!helperValidity.has(helper)) helperValidity.set(helper, validHelper(helper));
           if (!helperValidity.get(helper)) throw Error('impure helper');
           const values = n.arguments.map(arg => expr(arg, scope));
+          // Only the exact proven algorithm and byte operands are accelerated;
+          // all other values still go through the bounded interpreter.
+          if (!byteXorProof.has(helper)) byteXorProof.set(helper, isByteXorFunction(helper));
+          if (byteXorProof.get(helper) && values.every(value => Number.isInteger(value) && value >= 0 && value <= 255)) {
+            return values[0] ^ values[1];
+          }
           state.depth++;
           let result;
           try { result = evaluate(helper, values, false, null, state); } finally { state.depth--; }
@@ -316,7 +358,7 @@ function foldPureStringCalls(source) {
               known.set(previous.variables[0].name, value);
             } catch { known.clear(); }
           }
-          candidates.push({ call, args: call.arguments.map(node => ({ node, known })) });
+          candidates.push({ call, statement, args: call.arguments.map(node => ({ node, known })) });
         }
       }
       // Register-style unluac output: f = decoder; a = literal; ...;
@@ -335,7 +377,8 @@ function foldPureStringCalls(source) {
         || new Set([alias[0].name, ...args.map(x => x[0].name)]).size !== args.length + 1
         || args.some(x => x[0].name === name)) continue;
       permitted.add(alias[1]);
-      if (candidates.length < 128) candidates.push({ call: last[1], args: args.map(x => ({ node: x[1] })) });
+      if (candidates.length < 128) candidates.push({ call: last[1], statement: ast.body[i + 1 + fn.parameters.length],
+        aliasStatement: statement, aliasName: alias[0].name, args: args.map(x => ({ node: x[1] })) });
     }
     if (!candidates.length) continue;
     // Reject unrecognized aliases, reassignments, shadowed names, nested calls
@@ -353,8 +396,9 @@ function foldPureStringCalls(source) {
     // Memoize only successful, proven evaluations, per helper and per source.
     // This cache is analysis-only; it never changes the program's own cache.
     const cache = new Map();
-    for (const { call, args: argumentNodes } of candidates) {
-      if (edits.length >= 128 || attempts++ >= 128) break;
+    for (const candidate of candidates) {
+      const { call, statement, args: argumentNodes } = candidate;
+      if (foldCount >= 128 || attempts++ >= 128) break;
       // The bounded evaluator only sees nearby proven constants: unknown
       // variables, globals and calls are rejected. Tables are treated as
       // caller-owned during the invocation.
@@ -369,12 +413,15 @@ function foldPureStringCalls(source) {
           cache.set(cacheKey, decoded);
         }
         edits.push({ start: call.range[0], end: call.range[1], text: literal(decoded) });
+        foldCount++;
+        removeVerifiedAnnotation(statement);
+        removeOverwrittenAlias(candidate);
       } catch { /* not proven */ }
     }
   }
   edits.sort((a, b) => b.start - a.start);
   for (const edit of edits) source = source.slice(0, edit.start) + edit.text + source.slice(edit.end);
-  return { source, count: edits.length };
+  return { source, count: foldCount };
 }
 
 module.exports = { foldPureStringCalls };
