@@ -5,12 +5,38 @@ const luaparse = require('luaparse');
 // Attach hypotheses only to recognizable straight-line calls. This is not a
 // proof of the callee's identity or semantics: no executable tokens change.
 function annotateStringCandidates(source, hints) {
-  if (!hints.length) return source;
+  if (Buffer.byteLength(source, 'utf8') > 1024 * 1024) return source;
   let ast;
   try {
-    ast = luaparse.parse(source, { luaVersion: '5.2', encodingMode: 'pseudo-latin1', locations: true, ranges: true });
+    ast = luaparse.parse(source, { luaVersion: '5.2', encodingMode: 'pseudo-latin1', locations: true, ranges: true, scope: true });
   } catch { return source; }
   const candidates = new Set(hints);
+  // Also show an inline hypothesis for a single call when its locally defined
+  // helper has the shape of a byte-string transform. This is deliberately not
+  // proof of XOR: globals/upvalues may change the result or have side effects.
+  const transformNames = new Set();
+  for (const fn of ast.body) {
+    if (fn.type !== 'FunctionDeclaration' || fn.identifier?.type !== 'Identifier'
+      || !(fn.isLocal || fn.identifier.isLocal) || fn.parameters.length !== 3) continue;
+    let hasString = false, hasSub = false, hasChar = false, hasLength = false, hasMod = false, hasConcat = false, hasFor = false;
+    const nodes = [...fn.body];
+    while (nodes.length) {
+      const node = nodes.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node)) { for (const child of node) nodes.push(child); continue; }
+      if (node.type === 'FunctionDeclaration') continue;
+      if (node.type === 'Identifier' && node.name === 'string') hasString = true;
+      if (node.type === 'MemberExpression' && node.identifier?.name === 'sub') hasSub = true;
+      if (node.type === 'MemberExpression' && node.identifier?.name === 'char') hasChar = true;
+      if (node.type === 'UnaryExpression' && node.operator === '#') hasLength = true;
+      if (node.type === 'BinaryExpression' && node.operator === '%') hasMod = true;
+      if (node.type === 'BinaryExpression' && node.operator === '..') hasConcat = true;
+      if (node.type === 'ForNumericStatement') hasFor = true;
+      for (const [key, value] of Object.entries(node)) if (key !== 'range' && key !== 'loc' && value && typeof value === 'object') nodes.push(value);
+    }
+    if (hasString && hasSub && hasChar && hasLength && hasMod && hasConcat && hasFor) transformNames.add(fn.identifier.name);
+  }
+  if (!candidates.size && !transformNames.size) return source;
   const insertions = [];
   const stack = [ast];
   const assignment = statement => statement?.type === 'AssignmentStatement'
@@ -37,7 +63,7 @@ function annotateStringCandidates(source, hints) {
           || [...k, ...e].some(ch => ch.charCodeAt(0) > 255)) continue;
         let value = '';
         for (let j = 0; j < e.length; j++) value += String.fromCharCode(e.charCodeAt(j) ^ k.charCodeAt(j % k.length));
-        if (!candidates.has(value) || !/^[\x20-\x7e]{1,512}$/.test(value)) continue;
+        if ((!candidates.has(value) && !transformNames.has(fn[1].name)) || !/^[\x20-\x7e]{1,512}$/.test(value)) continue;
         const pos = node[i + 4].range[0];
         const lineStart = source.lastIndexOf('\n', pos - 1) + 1;
         const indent = source.slice(lineStart, pos);

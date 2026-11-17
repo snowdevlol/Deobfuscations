@@ -120,13 +120,17 @@ function collectAllIdentifierNames(ast) {
 
 function renameRegistersSemantically(source, options = {}) {
   const includeDecompilerNames = options.includeDecompilerNames === true;
-  const isGeneratedLocal = (name) => TEMP_NAME.test(name)
+  const f77 = options.f77 === true;
+  const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?)$/.test(name);
+  const isGeneratedLocal = (name) => TEMP_NAME.test(name) || f77Local(name)
     || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(name));
   const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name)
+    || (f77 && (/^A\d+_\d+$/.test(name) || f77Local(name)))
     || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(name));
   let ast;
-  try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
-  catch { return renameLuauRegisters(source, options); }
+  const luaVersion = f77 ? '5.2' : '5.1';
+  try { ast = luaparse.parse(source, { luaVersion, ranges: true }); }
+  catch { return f77 ? source : renameLuauRegisters(source, options); }
 
   const rootScope = makeScope();
   const orderedBindings = [];
@@ -147,6 +151,10 @@ function renameRegistersSemantically(source, options = {}) {
 
   function analyzeFunction(node, parentScope) {
     const scope = makeScope(parentScope);
+    // Lua methods bind an implicit self, which shadows any outer local self.
+    if (node.identifier?.type === 'MemberExpression' && node.identifier.indexer === ':') {
+      scope.bindings.set('self', null);
+    }
     for (const [parameterIndex, parameter] of (node.parameters || []).entries()) bindParameter(scope, parameter, node, parameterIndex);
     analyzeBlock(node.body || [], scope);
   }
@@ -247,9 +255,13 @@ function renameRegistersSemantically(source, options = {}) {
         }
         case 'AssignmentStatement': visitAssignment(statement, scope); break;
         case 'FunctionDeclaration': {
-          if (statement.identifier?.type === 'Identifier') {
+          if (statement.isLocal && statement.identifier?.type === 'Identifier') {
+            // The local is visible inside its own body (including recursion).
+            const binding = addLocal(scope, statement.identifier, 'local-function', isGeneratedLocal(statement.identifier.name));
+            addWrite(binding, f77 ? statement : { type: 'FunctionExpression' });
+          } else if (statement.identifier?.type === 'Identifier') {
             const binding = visitTarget(statement.identifier, scope);
-            addWrite(binding, { type: 'FunctionExpression' });
+            addWrite(binding, f77 ? statement : { type: 'FunctionExpression' });
           } else if (statement.identifier) visitTarget(statement.identifier, scope);
           analyzeFunction(statement, scope);
           break;
@@ -274,7 +286,8 @@ function renameRegistersSemantically(source, options = {}) {
           visitExpression([statement.start, statement.end, statement.step], scope);
           const loopScope = makeScope(scope);
           if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', REGISTER_TEMP_NAME.test(statement.variable.name)
-            || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(statement.variable.name)));
+            || f77Local(statement.variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(statement.variable.name)),
+          f77 ? { semanticName: 'Index' } : {});
           analyzeBlock(statement.body, loopScope);
           break;
         }
@@ -282,11 +295,14 @@ function renameRegistersSemantically(source, options = {}) {
           visitExpression(statement.iterators, scope);
           const loopScope = makeScope(scope);
           for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', REGISTER_TEMP_NAME.test(variable.name)
-            || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(variable.name)));
+            || f77Local(variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(variable.name)),
+          f77 ? { semanticName: 'Item' } : {});
           analyzeBlock(statement.body, loopScope);
           break;
         }
         case 'DoStatement': analyzeNestedBlock(statement.body, scope); break;
+        // Labels live in a separate namespace; they are not local references.
+        case 'GotoStatement': case 'LabelStatement': break;
         case 'ReturnStatement': visitExpression(statement.arguments, scope); break;
         case 'CallStatement': visitExpression(statement.expression, scope); break;
         default: visitExpression(statement, scope); break;
@@ -367,7 +383,11 @@ function renameRegistersSemantically(source, options = {}) {
     const members = new Set();
     const strings = new Set();
     const tableKeys = new Set();
+    let hasStringReference = false, hasConcat = false, hasNumericFor = false;
     walkAst(fn?.body, (node) => {
+      if (node.type === 'Identifier' && node.name === 'string') hasStringReference = true;
+      if (node.type === 'BinaryExpression' && node.operator === '..') hasConcat = true;
+      if (node.type === 'ForNumericStatement') hasNumericFor = true;
       if (node.type === 'StringLiteral') {
         const literal = stringIdentifier(node);
         if (literal) strings.add(literal);
@@ -391,6 +411,11 @@ function renameRegistersSemantically(source, options = {}) {
       }
     });
 
+    if (f77) {
+      // A broad role, not a claim that a function performs XOR or is pure.
+      if (hasStringReference && members.has('sub') && members.has('char') && hasConcat && hasNumericFor) return 'StringTransform';
+      return null;
+    }
     if (calls.has('math.clamp') || (calls.has('math.max') && calls.has('math.min'))) return 'Clamp';
     if (callMethods.has('GenerateGUID')) return 'GenerateId';
     if (calls.has('Instance.new')) return 'CreateInstance';
@@ -417,8 +442,9 @@ function renameRegistersSemantically(source, options = {}) {
   }
 
   const functionSemanticNames = new WeakMap();
-  if (includeDecompilerNames) {
+  if (includeDecompilerNames || f77) {
     for (const binding of orderedBindings) {
+      if (f77 && binding.writes.length !== 1) continue;
       for (const { expression } of binding.writes) {
         if (!isFunctionExpression(expression)) continue;
         const name = binding.semanticName || inferFunctionSemanticName(expression);
@@ -513,7 +539,11 @@ function renameRegistersSemantically(source, options = {}) {
   for (const binding of orderedBindings) {
     if (!binding.renameable) continue;
     const inferred = inferSemanticName(binding);
-    const chosen = uniqueName(inferred || `Variable${variableIndex++}`);
+    let fallback = null;
+    if (!inferred) {
+      do { fallback = `Variable${variableIndex++}`; } while (f77 && usedNames.has(fallback));
+    }
+    const chosen = uniqueName(inferred || fallback);
     for (const reference of binding.references) {
       edits.push({ start: reference.range[0], end: reference.range[1], replacement: chosen });
     }
@@ -522,7 +552,7 @@ function renameRegistersSemantically(source, options = {}) {
   if (!edits.length) return source;
   let result = source;
   for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
-  try { luaparse.parse(result, { luaVersion: '5.1' }); return result; }
+  try { luaparse.parse(result, { luaVersion }); return result; }
   catch { return source; }
 }
 

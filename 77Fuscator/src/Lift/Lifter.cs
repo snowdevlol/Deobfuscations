@@ -199,7 +199,9 @@ public sealed class Lifter
             void ScoreRk(char role, bool isConstant)
             {
                 var value = Rv(role);
-                var valid = isConstant ? value >= 1 && value <= Math.Min(256, proto.Constants.Count)
+                // The VM can address constants beyond Lua 5.1's RK window;
+                // those indices are remapped before emitting stock bytecode.
+                var valid = isConstant ? value >= 1 && value <= proto.Constants.Count
                                        : value >= 0 && value < 255;
                 score += valid ? 3 : -6;
             }
@@ -514,10 +516,21 @@ public sealed class Lifter
             var a = RoleVal(ins[i], h, 'A');
             var b = RoleVal(ins[i], h, 'B');
             var c = RoleVal(ins[i], h, 'C');
-            static int Rk(int val, bool isConst) => isConst ? val + 255 : val;
+            var invalidRk = false;
+            int Rk(int val, bool isConst)
+            {
+                // Mark invalid operands on their node rather than rejecting
+                // during decoding: unreachable decoy instructions are common.
+                if (isConst ? val < 1 || val > lifted.Constants.Count : val < 0 || val >= 255)
+                {
+                    invalidRk = true;
+                    return -1;
+                }
+                return isConst ? val + 255 : val;
+            }
 
             Node Simple(int op, int aa, int bb, int cc) =>
-                new() { Op = op, OldPC = i, A = aa, B = bb, C = cc };
+                new() { Op = op, OldPC = i, A = aa, B = bb, C = cc, Unliftable = invalidRk };
 
             Node Nop(string what)
             {
@@ -574,7 +587,7 @@ public sealed class Lifter
                     }
                 case HandlerKind.GetTable: return Simple(LuaOp.GetTable, a, b, Rk(c, h.CIsConst));
                 case HandlerKind.GetTableN:
-                    return Simple(LuaOp.GetTable, a, b, AddNumberConstant(c) | 256);
+                    return Simple(LuaOp.GetTable, a, b, AddNumberConstant(c) + 256);
                 case HandlerKind.SetTable:
                     return Simple(LuaOp.SetTable, a, Rk(b, h.BIsConst), Rk(c, h.CIsConst));
                 case HandlerKind.NewTable: return Simple(LuaOp.NewTable, a, 0, 0);
@@ -651,7 +664,7 @@ public sealed class Lifter
                             Op = op,
                             OldPC = i, A = isG ? 1 : 0,
                             B = Rk(a, h.BIsConst), // old B operand lives in the A field
-                            C = Rk(c, h.CIsConst),
+                            C = Rk(c, h.CIsConst), Unliftable = invalidRk,
                             JumpTarget = b, SkipTarget = i + 2, Flippable = true,
                         };
                     }
@@ -664,7 +677,7 @@ public sealed class Lifter
                         {
                             Op = LuaOp.Eq, OldPC = i,
                             A = h.Variant.StartsWith("Ne") ? 1 : 0,
-                            B = Rk(b, h.BIsConst), C = Rk(c, h.CIsConst),
+                            B = Rk(b, h.BIsConst), C = Rk(c, h.CIsConst), Unliftable = invalidRk,
                             JumpTarget = jmpTarget, SkipTarget = i + 2, Flippable = true,
                         };
                     }
@@ -974,6 +987,7 @@ public sealed class Lifter
             lifted.Children.Add(child);
         }
 
+        RkConstantRemapper.Remap(lifted);
         FinalizeHeader(lifted, isMain);
         return lifted;
     }
@@ -1185,8 +1199,16 @@ public sealed class Lifter
             order.Add(new Node { Op = LuaOp.Jmp, OldPC = -1, JumpTarget = targetPc, Emitted = true });
         }
 
-        while (worklist.Count > 0)
+        while (worklist.Count > 0 || deferredReturns.Count > 0)
         {
+            // Keep return-only traces separate until all pending non-return
+            // traces are scheduled. The same return can be reached repeatedly
+            // while other pending branches discover more work.
+            if (worklist.Count == 0)
+            {
+                foreach (var pc in deferredReturns.OrderBy(pc => pc)) worklist.Enqueue(pc);
+                deferredReturns.Clear();
+            }
             var head = worklist.Dequeue();
             if (head < 0 || head >= n) continue;
             var node = nodes[head];
@@ -1209,14 +1231,13 @@ public sealed class Lifter
                     continue;
                 }
                 // A shared return belongs after pending branches, rather than
-                // between one branch and the other. Preserve the current edge
-                // with a jump and let pending traces reach the same return.
+                // between one branch and the other. Preserve every incoming
+                // edge with a jump and deduplicate the deferred destination.
                 if (node.Op == LuaOp.Return && worklist.Any(pc => pc >= 0 && pc < n
-                    && pc != node.OldPC && nodes[pc] is { Emitted: false } && reachable[pc])
-                    && deferredReturns.Add(node.OldPC))
+                    && pc != node.OldPC && nodes[pc] is { Emitted: false, Op: not LuaOp.Return } && reachable[pc]))
                 {
                     EmitJmp(node.OldPC);
-                    Enqueue(node.OldPC);
+                    deferredReturns.Add(node.OldPC);
                     break;
                 }
                 Emit(node);
