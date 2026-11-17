@@ -36,6 +36,16 @@ test('explains that unsupported MoonSec V2 formats are not fully supported', () 
   assert.match(userError(error), /بعض صيغ V2 غير مدعومة حاليًا/);
 });
 
+test('maps IronVeil deployment and decode failures to actionable messages in every language', () => {
+  const failed = Object.assign(new Error('decode failed'), { code: 'IRONVEIL_FAILED' });
+  const unavailable = Object.assign(new Error('decoder missing'), { code: 'IRONVEIL_UNAVAILABLE' });
+  for (const lang of ['en', 'ar', 'rs']) {
+    assert.doesNotMatch(userError(failed, lang), /internal error|خطأ داخلي|internal/i);
+    assert.doesNotMatch(userError(unavailable, lang), /internal error|خطأ داخلي|internal/i);
+  }
+  assert.match(userError(unavailable, 'ar'), /إعادة النشر/);
+});
+
 test('detects LuaObfuscator Chaotic Good before Clyde loadstring heuristics', () => {
   const source = `-- LuaObfuscator.com\nlocal v0=string.char\nlocal v1=string.byte\nlocal v2=string.sub\nlocal v3=bit32 or bit\nlocal v4=v3.bxor\nlocal v5=table.concat\nlocal v6=table.insert\nfunction v7(a,b) return string.char(bit32.bxor(a,b)%256) end\nloadstring("payload")()`;
   assert.equal(detectEngine(Buffer.from(source)), 'luaobfuscator');

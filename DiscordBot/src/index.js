@@ -116,6 +116,8 @@ function userError(error, lang) {
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
+  if (code === 'IRONVEIL_FAILED') return t('err_ironveil_failed', resolvedLang);
+  if (code === 'IRONVEIL_UNAVAILABLE') return t('err_ironveil_unavailable', resolvedLang);
   if (code === 'F77_FAILED') {
     // Only fixed internal reason codes are exposed, never raw engine output.
     const reasons = new Map([
@@ -169,6 +171,14 @@ function f77FailureLog(error) {
     && Number.isSafeInteger(error.column) && error.column >= 0 && error.column <= 1_000_000
     ? ` line=${error.line} column=${error.column + 1}` : '';
   return `[77Fuscator] stage=${stage} reason=${reason} cause=${cause} exit=${exit}${location}`;
+}
+
+function ironveilFailureLog(error) {
+  if (!['IRONVEIL_FAILED', 'IRONVEIL_UNAVAILABLE'].includes(error?.code)) return null;
+  const cause = ['ENGINE_EXIT', 'ENOENT', 'EACCES', 'ETIMEDOUT'].includes(error.cause?.code)
+    ? error.cause.code : 'unknown';
+  const stage = error.code === 'IRONVEIL_FAILED' ? 'decode' : 'startup';
+  return `[IronVeil] stage=${stage} cause=${cause}`;
 }
 
 function clydeReviewNote(codes, lang) {
@@ -577,7 +587,7 @@ async function handleMessage(message) {
     }
     await sendResult(status, result, lang, { path: outputPath, name: outputName });
   } catch (error) {
-    const diagnostic = f77FailureLog(error);
+    const diagnostic = f77FailureLog(error) || ironveilFailureLog(error);
     if (diagnostic) console.warn(diagnostic);
     const text = userError(error, lang);
     if (status) await sendError(status, text, lang);

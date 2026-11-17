@@ -139,7 +139,9 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
       return { command: process.env.DOTNET_BIN || 'dotnet', args: ['run', '--project', locations.f77Project,
         '-c', 'Release', '--no-launch-profile', '--', inputPath, '-o', outputPath, '--strict'], cwd: locations.repoRoot };
     case 'ironveil':
-      if (!locations.ironveilCli || !fs.existsSync(locations.ironveilCli)) throw new Error('IronVeil deobfuscator is not installed.');
+      if (!locations.ironveilCli || !fs.existsSync(locations.ironveilCli)) {
+        throw Object.assign(new Error('IronVeil deobfuscator is not installed.'), { code: 'IRONVEIL_UNAVAILABLE' });
+      }
       return { command: process.execPath, args: [locations.ironveilCli, inputPath, outputPath], cwd: path.dirname(locations.ironveilCli) };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
@@ -739,6 +741,12 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   try {
     result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
   } catch (error) {
+    if (selectedToolKey === 'ironveil' && error.code === 'ENGINE_EXIT') {
+      throw Object.assign(new Error('IronVeil did not recognize this input or could not decode this variant.'), { code: 'IRONVEIL_FAILED', cause: error });
+    }
+    if (selectedToolKey === 'ironveil' && ['ENOENT', 'EACCES'].includes(error.code)) {
+      throw Object.assign(new Error('IronVeil deobfuscator could not be started.'), { code: 'IRONVEIL_UNAVAILABLE', cause: error });
+    }
     if (selectedToolKey === 'moonsecv2' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('MoonSec V2 did not recognize this input.'), { code: 'MOONSEC_V2_FAILED', cause: error });
     }
@@ -761,6 +769,13 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw Object.assign(new Error('engine produced an empty output file'), { code: 'NO_OUTPUT' });
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  if (selectedToolKey === 'ironveil') {
+    const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
+    const validation = await validateSource(source, options);
+    // IronVeil already beautifies its output. Validate it directly rather than
+    // running the generic StyLua formatting pass a second time.
+    return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax, formattingWarning: false };
+  }
   if (selectedToolKey === 'clyde') {
     try {
       const formatted = await applyFormat(outputPath, outputPath, options);
