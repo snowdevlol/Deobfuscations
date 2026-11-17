@@ -28,7 +28,7 @@ public static class Program
     {
         if (args.Length == 0)
         {
-            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict] [--string-hints file] [--auto-decompile --decompile-threshold bytes --decompiler path]");
+            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict] [--string-hints file] [--auto-decompile --decompile-threshold bytes --decompiler path] | <input.lua> --inspect-legacy-wire");
             return 2;
         }
 
@@ -40,6 +40,7 @@ public static class Program
         var dumpLifted = false;
         var strings = false;
         var strict = false;
+        var inspectLegacyWire = false;
         var autoDecompile = false;
         var decompilerPath = Path.Combine(AppContext.BaseDirectory, "tools", "f77-decompiler.js");
         var decompileThreshold = 20_000;
@@ -79,6 +80,9 @@ public static class Program
                 case "--strings":
                     strings = true;
                     break;
+                case "--inspect-legacy-wire":
+                    inspectLegacyWire = true;
+                    break;
                 case "--auto-decompile" or "--decompile":
                     autoDecompile = true;
                     break;
@@ -116,8 +120,15 @@ public static class Program
             return 2;
         }
 
+        if (inspectLegacyWire && (output != null || stringHintsPath != null || dumpProtos || dumpHandlers || dumpLifted || strings || strict || autoDecompile))
+        {
+            Console.Error.WriteLine("--inspect-legacy-wire is inspection only; it cannot be combined with output or lift options");
+            return 2;
+        }
+
         try
         {
+            if (inspectLegacyWire) return InspectLegacyWire(input);
             return Run(input, output, dumpProtos, dumpHandlers, dumpLifted, strings, strict, stringHintsPath, autoDecompile, decompilerPath, decompileThreshold);
         }
         catch (Exception ex)
@@ -125,6 +136,29 @@ public static class Program
             Console.Error.WriteLine($"error: {ex.Message}");
             return 1;
         }
+    }
+
+    private static int InspectLegacyWire(string input)
+    {
+        // Only the raw compressed-blob wrapper is supported here. Bound both
+        // the wrapper and decompression before attempting candidate parsing.
+        const int maxWrapperBytes = 1024 * 1024, maxBlobBytes = 256 * 1024;
+        using var stream = File.OpenRead(input);
+        if (stream.Length > maxWrapperBytes) throw new InvalidDataException("legacy inspection wrapper exceeds 1 MiB");
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        var script = Layers.Latin1.GetString(bytes);
+        var blob = Layers.TryExtractRawCompressedBlob(script, maxBlobBytes)
+            ?? throw new InvalidDataException("no bounded raw compressed legacy blob found");
+        var candidates = BlobReader.InspectLegacyWire(blob);
+        Console.WriteLine("Legacy wire inspection only: hypotheses, not deobfuscated source or semantic validation.");
+        Console.WriteLine($"Structural candidates: {candidates.Count}");
+        foreach (var c in candidates)
+            Console.WriteLine($"  bootstrap={c.BootstrapKey} primary={c.PrimaryKey} enum-xor={c.EnumXorKey} " +
+                $"order=[{string.Join(",", c.Order)}] tags=[{string.Join(",", c.TagToKind)}] " +
+                $"chunks={c.Chunks} instructions={c.Instructions} constants={c.Constants}");
+        if (candidates.Count == 0) throw new InvalidDataException("no legacy wire hypothesis parsed the entire blob");
+        return 0;
     }
 
     private static int Run(string input, string? output, bool dumpProtos, bool dumpHandlers,

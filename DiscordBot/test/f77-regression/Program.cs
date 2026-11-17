@@ -234,3 +234,144 @@ if (repeatedResult.Code.FindIndex(x => x.OldPC == 8) <= repeatedResult.Code.Find
     || repeatedResult.Code.Count(x => x.OldPC == 8) != 1 || repeatedResult.Code.Count > 30)
     throw new Exception("repeated shared return was not safely deferred");
 Console.WriteLine("77Fuscator shared-return CFG tests passed");
+
+// A tiny v1 blob parses under every section order and constant mapping; stable
+// ordering and the reported candidate count must not change when trees are dropped.
+var v1 = BlobReader.Deserialize(new byte[8], new[] { 0 }, onlyPreferred: true);
+var initialOrder = new[] { BlobReader.Section.ParameterCount, BlobReader.Section.Constants,
+    BlobReader.Section.Instructions, BlobReader.Section.Functions };
+if (v1.IsV2 || v1.KeyWasBruteForced || v1.CandidateCount != 576 || BlobReader.Candidates.Count != 576
+    || !v1.Order.SequenceEqual(initialOrder) || !v1.ConstantMapping.SequenceEqual(new[] { 0, 1, 2, 3 })
+    || BlobReader.Candidates.Any(c => c.Score != 0) || BlobReader.PendingTies != null)
+    throw new Exception("v1 candidate count or stable winner changed");
+
+// A synthetic v2 record with five distinct payload fields forces field-order
+// ambiguity. No untrusted Lua or recovered bytecode is executed here.
+var v2Bytes = new List<byte>();
+void Byte(byte b) => v2Bytes.Add(b);
+void Int32(int value) => v2Bytes.AddRange(BitConverter.GetBytes(value));
+Byte(0); Byte(0); // parameters
+Int32(0); // constants
+Byte(0); // children
+Byte(1); Byte(0); Byte(7); // one instruction, descriptor and enum
+Int32(101); Int32(202); Int32(303); Int32(404); Byte(5); Byte(0);
+const string v2Vm = "t={[99]=leb(),[11]=i32()} t[12]=i32() t[13]=i32() t[14]=i32() t[15]=i16()";
+var v2 = BlobReader.Deserialize(v2Bytes.ToArray(), new[] { 0 }, onlyPreferred: true, vmScript: v2Vm);
+if (!v2.IsV2 || BlobReader.PendingTies is not { Count: > 1 } v2Ties)
+    throw new Exception("synthetic v2 field orders were not ambiguous");
+if (v2.CandidateCount != BlobReader.Candidates.Count || v2Ties.Any(c => c.CandidateCount != v2.CandidateCount))
+    throw new Exception("candidate counts differ after lazy rebuilding");
+var firstFields = v2Ties[0].Root.Instructions[0].Fields;
+if (!firstFields.OrderBy(p => p.Key).SequenceEqual(v2.Root.Instructions[0].Fields.OrderBy(p => p.Key)))
+    throw new Exception("first tied candidate differs from initial winner");
+// Equal semantic scores must select the first candidate; enumeration must
+// preserve wire field values, and a strict winner must select the right tree.
+var chosen = BlobReader.Disambiguate(_ => 0);
+if (!firstFields.OrderBy(p => p.Key).SequenceEqual(chosen.Root.Instructions[0].Fields.OrderBy(p => p.Key)) || BlobReader.PendingTies != null)
+    throw new Exception("equal semantic scores lost stable ordering");
+var mutableBlob = v2Bytes.ToArray();
+BlobReader.Deserialize(mutableBlob, new[] { 0 }, onlyPreferred: true, vmScript: v2Vm);
+var expected = BlobReader.PendingTies!.Select(c => c.Root.Instructions[0].Fields[11]).Max();
+// Re-parsing must not depend on later mutation of the input or diagnostic arrays.
+Array.Fill(mutableBlob, (byte)0xff);
+BlobReader.Candidates[0].Mapping[0] = -1;
+try { BlobReader.Disambiguate(_ => throw new ArgumentException("scorer failure")); throw new Exception("scorer error was swallowed"); }
+catch (ArgumentException) { }
+if (BlobReader.PendingTies == null) throw new Exception("scorer failure discarded pending candidates");
+chosen = BlobReader.Disambiguate(p => p.Instructions[0].Fields[11]);
+if (chosen.Root.Instructions[0].Fields[11] != expected) throw new Exception("semantic scorer selected wrong candidate");
+try { BlobReader.Disambiguate(_ => 0); throw new Exception("missing ties were accepted"); }
+catch (InvalidOperationException) { }
+Console.WriteLine("77Fuscator lazy v2 candidate tests passed");
+
+// Synthetic old-format chunks exercise both key stages, four instruction
+// layouts, raw constant masks, string bytes, nesting and strict bounds.
+var legacyOrder = new[] { BlobReader.Section.Constants, BlobReader.Section.Instructions,
+    BlobReader.Section.Functions, BlobReader.Section.ParameterCount };
+var legacyTags = new[] { ConstantKind.Nil, ConstantKind.String, ConstantKind.Number, ConstantKind.Boolean };
+const byte bootstrap = 0xdc, primary = 0x55;
+using var wire = new MemoryStream();
+using (var writer = new BinaryWriter(wire, System.Text.Encoding.UTF8, leaveOpen: true))
+{
+    writer.Write((uint)4);
+    writer.Write((byte)0); // nil
+    writer.Write((byte)1); writer.Write((uint)3); writer.Write(new byte[] { 65, 66, 67 });
+    writer.Write((byte)2); writer.Write(-3.5);
+    writer.Write((byte)3); writer.Write((byte)1);
+    writer.Write((uint)5);
+    for (byte format = 0; format < 4; format++)
+    {
+        writer.Write((byte)((format << 1) | 0x28)); // constant mask 5
+        writer.Write((uint)(100 + format)); writer.Write((uint)(format == 2 ? 1 : 0)); writer.Write((uint)7);
+        if (format == 0) { writer.Write((ushort)8); writer.Write((ushort)9); }
+        else { writer.Write((uint)8); if (format == 3) writer.Write((uint)9); }
+    }
+    writer.Write((byte)1); // data slot, no payload
+    writer.Write((uint)1); // child
+    writer.Write((uint)0); writer.Write((uint)0); writer.Write((uint)0); writer.Write((byte)2);
+    writer.Write((byte)3);
+}
+var legacyBlob = new byte[] { (byte)(primary ^ bootstrap), bootstrap, (byte)(80 ^ bootstrap), bootstrap }
+    .Concat(wire.ToArray().Select(b => (byte)(b ^ primary))).ToArray();
+var legacy = BlobReader.ReadLegacyWire(legacyBlob, bootstrap, legacyOrder, legacyTags);
+var legacyHypotheses = BlobReader.InspectLegacyWire(legacyBlob);
+if (!legacyHypotheses.Any(c => c.BootstrapKey == bootstrap && c.PrimaryKey == primary && c.EnumXorKey == 80
+    && c.Order.SequenceEqual(legacyOrder) && c.TagToKind.SequenceEqual(legacyTags)
+    && c.Chunks == 2 && c.Instructions == 5 && c.Constants == 4))
+    throw new Exception("legacy inspection missed a valid hypothesis");
+foreach (var invalidSize in new[] { 0, 3, 256 * 1024 + 1 })
+{
+    try { BlobReader.InspectLegacyWire(new byte[invalidSize]); throw new Exception("legacy inspection ignored its size limit"); }
+    catch (InvalidDataException) { }
+}
+if (legacy.PrimaryKey != primary || legacy.EnumXorKey != 80 || legacy.Root.ParameterCount != 3
+    || legacy.Root.Children.Count != 1 || legacy.Root.Children[0].ParameterCount != 2
+    || legacy.Root.Constants[2].Number != -3.5 || !legacy.Root.Constants[3].Boolean
+    || !legacy.Root.Constants[1].EncodedString!.SequenceEqual(new byte[] { 65 ^ primary, 66 ^ primary, 67 ^ primary })
+    || legacy.Root.Instructions[2].DeferredXorFlag != 1 || legacy.Root.Instructions[3].C != 9
+    || legacy.Root.Instructions.Take(4).Where((instruction, i) => instruction.Format != i || instruction.ConstantMask != 5).Any()
+    || !legacy.Root.Instructions[4].IsData)
+    throw new Exception("legacy wire decoding lost data");
+void LegacyReject(byte[] input)
+{
+    try { BlobReader.ReadLegacyWire(input, bootstrap, legacyOrder, legacyTags); throw new Exception("invalid legacy input accepted"); }
+    catch (InvalidDataException) { }
+}
+for (var length = 0; length < legacyBlob.Length; length++) LegacyReject(legacyBlob[..length]);
+LegacyReject(legacyBlob.Concat(new byte[] { 0 }).ToArray());
+var badCount = (byte[])legacyBlob.Clone();
+for (var i = 4; i < 8; i++) badCount[i] = (byte)(0xff ^ primary);
+LegacyReject(badCount);
+try { BlobReader.ReadLegacyWire(legacyBlob, bootstrap, legacyOrder, new[] { ConstantKind.Nil, ConstantKind.Nil, ConstantKind.Number, ConstantKind.Boolean }); throw new Exception("invalid tag mapping accepted"); }
+catch (ArgumentException) { }
+
+if (Environment.GetEnvironmentVariable("F77_047_SAMPLE") is { } sample047)
+{
+    var bytes = File.ReadAllBytes(sample047);
+    if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant() !=
+        "6ccb51ff80b8ca2c411ebeaaedcadb455398d4ecb85ba8694373a2df05b0030b")
+        throw new Exception("unexpected 0.4.7 fixture");
+    var source = deobfuscator.Peel.Layers.Latin1.GetString(bytes);
+    var raw = deobfuscator.Peel.Layers.TryExtractRawCompressedBlob(source, 49940) ?? throw new Exception("missing legacy blob");
+    if (deobfuscator.Peel.Layers.TryExtractRawCompressedBlob(source, 49939) != null)
+        throw new Exception("legacy decompression ignored its output limit");
+    var hypotheses = BlobReader.InspectLegacyWire(raw);
+    if (hypotheses.Count != 1 || !hypotheses[0].Order.SequenceEqual(legacyOrder)
+        || !hypotheses[0].TagToKind.SequenceEqual(legacyTags) || hypotheses[0].Chunks != 49
+        || hypotheses[0].Instructions != 2488 || hypotheses[0].Constants != 469)
+        throw new Exception("legacy inspection hypotheses changed");
+    // These parameters are recovered from this sample's runtime reader; they
+    // are not assumed to describe every build with the same version banner.
+    var observed = BlobReader.ReadLegacyWire(raw, 220, legacyOrder, legacyTags);
+    int chunks = 0, instructions = 0, constants = 0;
+    void WalkLegacy(BlobReader.LegacyWireChunk c)
+    {
+        chunks++; instructions += c.Instructions.Count; constants += c.Constants.Count;
+        foreach (var child in c.Children) WalkLegacy(child);
+    }
+    WalkLegacy(observed.Root);
+    if (raw.Length != 49940 || observed.PrimaryKey != 85 || observed.EnumXorKey != 80
+        || chunks != 49 || instructions != 2488 || constants != 469)
+        throw new Exception("0.4.7 wire structure changed");
+}
+Console.WriteLine("77Fuscator legacy wire-reader tests passed");

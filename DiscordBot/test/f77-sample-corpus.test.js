@@ -17,6 +17,87 @@ test('77 e130 outer Lua 5.1 wrapper parses without execution', { skip: !process.
   assert.ok(ast.body.length > 0);
 });
 
+test('77 0.4.7 CLI reports wire hypotheses without writing output', { skip: !process.env.F77_047_SAMPLE || !process.env.F77_EXECUTABLE }, t => {
+  const input = process.env.F77_047_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    '6ccb51ff80b8ca2c411ebeaaedcadb455398d4ecb85ba8694373a2df05b0030b');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-047-inspect-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.luac');
+  const inspect = spawnSync(process.env.F77_EXECUTABLE, [input, '--inspect-legacy-wire'],
+    { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 });
+  assert.equal(inspect.status, 0, inspect.error?.message || inspect.stderr);
+  assert.match(inspect.stdout, /Legacy wire inspection only: hypotheses, not deobfuscated source/);
+  assert.match(inspect.stdout, /Structural candidates: 1/);
+  assert.match(inspect.stdout, /chunks=49 instructions=2488 constants=469/);
+  const conflicting = spawnSync(process.env.F77_EXECUTABLE, [input, '--inspect-legacy-wire', '-o', output],
+    { encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024 });
+  assert.equal(conflicting.status, 2);
+  assert.equal(fs.existsSync(output), false);
+  const oversized = path.join(dir, 'oversized.lua');
+  fs.writeFileSync(oversized, Buffer.alloc(1024 * 1024 + 1, 65));
+  const bounded = spawnSync(process.env.F77_EXECUTABLE, [oversized, '--inspect-legacy-wire'],
+    { encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024 });
+  assert.equal(bounded.status, 1);
+  assert.match(bounded.stderr, /wrapper exceeds 1 MiB/);
+});
+
+// The 0.4.7 wire inspector is not yet a lift. Until reconstruction is
+// supported, the real pipeline must fail closed rather than publish output.
+test('77 0.4.7 does not publish an unparsed blob as source', { skip: !process.env.F77_047_SAMPLE || !process.env.F77_EXECUTABLE }, async t => {
+  const input = process.env.F77_047_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    '6ccb51ff80b8ca2c411ebeaaedcadb455398d4ecb85ba8694373a2df05b0030b');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-047-diagnostic-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.lua');
+  try {
+    const result = await runTool('f77', input, output, { f77Cleanup: false, tmpDir: dir, timeoutMs: 120000 });
+    assert.ok(['lua51', 'luau', 'lua52'].includes(result.syntax));
+    assert.ok(fs.statSync(output).size > 0);
+  } catch (error) {
+    assert.equal(error.code, 'F77_FAILED');
+    assert.equal(error.stage, 'lift');
+    assert.equal(error.failure, 'blob-unparsed');
+    assert.equal(fs.existsSync(output), false);
+  }
+});
+
+// Explicit acceptance stays separate from the diagnostic test; this currently
+// fails and must not be treated as passing because the wire can be inspected.
+test('77 0.4.7 strict reconstruction acceptance', { skip: !process.env.F77_047_ACCEPTANCE || !process.env.F77_047_SAMPLE || !process.env.F77_EXECUTABLE }, async t => {
+  const input = process.env.F77_047_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    '6ccb51ff80b8ca2c411ebeaaedcadb455398d4ecb85ba8694373a2df05b0030b');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-047-acceptance-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.lua');
+  const result = await runTool('f77', input, output, { f77Cleanup: false, tmpDir: dir, timeoutMs: 120000 });
+  assert.ok(['lua51', 'luau', 'lua52'].includes(result.syntax));
+  assert.ok(fs.statSync(output).size > 0);
+  assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /\b_UPVALUE\d+_\b/);
+});
+
+// The lift is checked independently of the known unsupported source stage.
+// Pinned hashes catch candidate-selection changes; they do not prove semantic equivalence.
+test('77 e130 strict lift stays byte-identical', { skip: !process.env.F77_E130_SAMPLE || !process.env.F77_EXECUTABLE }, t => {
+  const input = process.env.F77_E130_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    'e130d7bc5ec6f77d8834a4e1422af8deecb70c8f5d35f602b03714faf5ed3eb1');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-e130-lift-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.luac');
+  const hints = path.join(dir, 'hints.json');
+  const run = spawnSync(process.env.F77_EXECUTABLE,
+    [input, '--strict', '-o', output, '--string-hints', hints],
+    { timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(run.status, 0, `engine failed: ${run.error?.message || run.signal || run.status}`);
+  for (const [file, hash] of [
+    [output, '0e1fe6e381a5a60a61510a6707fbca9fbda5d307db0860302c4268038f620ff4'],
+    [hints, '7ae76e54da914241571f621206abf4a13d94e9af5391e270cf9e1d70bf5c5d81'],
+  ]) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'), hash);
+});
+
 // Diagnostic regression: an unresolved cross-scope label is a failure and
 // must not leak a seemingly successful output. A future supported result is
 // also accepted here, but is independently checked by the acceptance test.

@@ -95,13 +95,17 @@ public static class Layers
     /// decode, and return the raw bytes as the blob. Returns null when the
     /// script doesn't match this variant.
     /// </summary>
-    public static byte[]? TryExtractRawCompressedBlob(string script)
+    public static byte[]? TryExtractRawCompressedBlob(string script) => TryExtractRawCompressedBlob(script, null);
+
+    /// <summary>As above, with an optional bound on decompressed bytes.</summary>
+    public static byte[]? TryExtractRawCompressedBlob(string script, int? maxDecodedBytes)
     {
+        if (maxDecodedBytes is < 1) throw new ArgumentOutOfRangeException(nameof(maxDecodedBytes));
         if (script.Contains(Magic)) return null;
         foreach (Match m in LongBase36StringRegex.Matches(script))
         {
             var payload = m.Groups[1].Value;
-            var decoded = TryDecode(payload, 256) ?? TryDecode(payload, 208);
+            var decoded = TryDecode(payload, 256, maxDecodedBytes) ?? TryDecode(payload, 208, maxDecodedBytes);
             if (decoded == null || decoded.Length == 0) continue;
             // TryDecode emits chars whose values are the original bytes.
             return Latin1.GetBytes(decoded);
@@ -163,7 +167,7 @@ public static class Layers
     /// strings; first new dictionary code = seed. Output characters are byte
     /// values (Latin-1), so the decoded string equals the original script text.
     /// </summary>
-    private static string? TryDecode(string payload, int seed)
+    private static string? TryDecode(string payload, int seed, int? maxDecodedBytes = null)
     {
         try
         {
@@ -178,6 +182,7 @@ public static class Layers
             var first = codes[0];
             if (first >= dict.Count) return null;
             var w = dict[first];
+            if (maxDecodedBytes is { } firstLimit && w.Length > firstLimit) return null;
             sb.Append(w);
 
             for (var i = 1; i < codes.Count; i++)
@@ -191,6 +196,7 @@ public static class Layers
                 else
                     return null; // desync
 
+                if (maxDecodedBytes is { } limit && entry.Length > limit - sb.Length) return null;
                 sb.Append(entry);
                 dict.Add(w + entry[0]);
                 w = entry;
