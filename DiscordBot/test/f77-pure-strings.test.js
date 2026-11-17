@@ -344,3 +344,35 @@ test('trusted pure XOR fixture matches in Lua 5.1, Lua 5.2 and Luau', {
     assert.equal(after.stdout, before.stdout);
   }
 });
+
+test('Lua 5.2 goto fallback folds only literal calls of proven local declarations', () => {
+  const source = helper + 'local n = 0\n::again::\nn = n + 1\nif n < 2 then goto again end\nlocal result = decode(13, {76,79,78})\nprint(result)\n';
+  const result = foldPureStringCalls(source, { luaVersion: '5.2' });
+  assert.equal(result.count, 1);
+  assert.match(result.source, /local result = "ABC"/);
+  require('luaparse').parse(result.source, { luaVersion: '5.2', scope: true });
+  assert.equal(foldPureStringCalls(source).count, 0);
+  const skippedWrite = helper + `local key = 1\nif true then goto call end\nkey = 13\n::call::\nlocal result = decode(key, {76,79,78})\nprint(result)\n`;
+  assert.equal(foldPureStringCalls(skippedWrite, { luaVersion: '5.2' }).count, 0);
+  const skippedDefinition = `local decode\nif true then goto call end\nfunction decode(a) return "X" end\n::call::\nlocal result = decode(1)\n`;
+  assert.equal(foldPureStringCalls(skippedDefinition, { luaVersion: '5.2' }).count, 0);
+  const skippedAlias = 'local decode, f, key, data\n' + helper.replace('local function decode', 'function decode')
+    + 'if flag then goto call end\nf = decode\nkey = 13\ndata = {76,79,78}\n::call::\nf = f(key, data)\n';
+  assert.equal(foldPureStringCalls(skippedAlias, { luaVersion: '5.2' }).count, 0);
+});
+
+test('Lua 5.2 folded literal call preserves backward-jump behavior', { skip: !process.env.F77_LUA52 }, t => {
+  const source = helper + 'local n = 0\n::again::\nn = n + 1\nif n < 2 then goto again end\nlocal result = decode(13, {76,79,78})\nprint(n, result)\n';
+  const folded = foldPureStringCalls(source, { luaVersion: '5.2' });
+  assert.equal(folded.count, 1);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-fold-goto-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const a = path.join(dir, 'a.lua'), b = path.join(dir, 'b.lua');
+  fs.writeFileSync(a, source); fs.writeFileSync(b, folded.source);
+  const run = file => {
+    const result = spawnSync(process.env.F77_LUA52, [file], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  assert.equal(run(a), run(b));
+});

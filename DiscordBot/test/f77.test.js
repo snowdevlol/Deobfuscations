@@ -397,6 +397,15 @@ test('77 preserves Lua 5.2 goto output with an explicit Luau warning, but reject
   assert.equal(partial.formattingWarning, true);
   assert.match(fs.readFileSync(output, 'utf8'), /goto one/);
   assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /__f77_skip/);
+  const literal = '"' + 'a'.repeat(100) + '"';
+  source = `local function decode(x) return "ABC" end\nlocal n=0\n::again::\nn=n+1\nif n<2 then goto again end\nlocal a,b,c,d\na=${literal}\nb=${literal}\nc=${literal}\nd=${literal}\nlocal v=decode(1)\nprint(v,a,b,c,d)`;
+  const improved = await runTool('f77', input, output, options);
+  const improvedText = fs.readFileSync(output, 'utf8');
+  assert.equal(improved.syntax, 'lua52');
+  assert.equal(improved.pureStrings, 1);
+  assert.match(improvedText, /local v="ABC"/);
+  assert.equal(improvedText.split(literal).length - 1, 1);
+  require('luaparse').parse(improvedText, { luaVersion: '5.2', scope: true });
   source = 'goto done\n::done::\nlocal = )';
   await assert.rejects(runTool('f77', input, output, options), { code: 'F77_FAILED' });
   assert.equal(fs.existsSync(output), false);
