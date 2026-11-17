@@ -70,10 +70,13 @@ Roblox Luau does not support `goto`. Parsing is not an execution or equivalence
 check. Strict mode rejects reported unliftable instructions rather than returning
 NOP-substituted output; invalid RK operands are also rejected. The bot may add
 commented, unverified candidate XOR strings recovered from repeated bytecode
-patterns. These are clues only: it does not replace calls or alter executable
-code, and matches can be wrong. A successful conversion does not guarantee
-equivalent behavior or Roblox compatibility. The bot never runs submitted
-scripts or the generated output.
+patterns, including next to a matching source call where possible. These are
+clues only: it does not replace calls or alter executable code, and matches can
+be wrong. The bot also warns when the lifter reports an ambiguous push-family
+handler. Replacing `goto` or string calls manually is not sufficient to ensure
+correct control flow or equivalent behavior. A successful conversion does not
+guarantee equivalent behavior or Roblox compatibility. The bot never runs
+submitted scripts or the generated output.
 
 The Railway Dockerfile uses Node.js 22, builds the engine from source with the
 .NET 8 SDK, and publishes it self-contained (its .NET runtime is bundled; no

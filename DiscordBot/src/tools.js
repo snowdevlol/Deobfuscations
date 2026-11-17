@@ -10,6 +10,7 @@ const { formatSource, validateSource } = require('./lua-formatter');
 const { renameRegistersSemantically } = require('./semantic-renamer');
 const { renameWithGemini } = require('./gemini-renamer');
 const { dumpEnvironment } = require('./dumper');
+const { annotateStringCandidates } = require('./f77-hints');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -393,7 +394,11 @@ async function run77(inputPath, outputPath, options, locations) {
     // breaks or control characters from escaping the Lua comment.
     const annotation = hints.length ? '\n-- 77Fuscator: possible XOR string literals (unverified; code unchanged)\n'
       + [...new Set(hints)].map(value => `-- ${JSON.stringify(value)}`).join('\n') + '\n' : '';
-    const credited = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${source}${annotation}`;
+    const annotated = annotateStringCandidates(source, hints);
+    const credited = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${annotated}${annotation}`;
+    // Only a fixed, known diagnostic is exposed; raw engine logs may contain
+    // user-controlled data and should not be shown in Discord messages.
+    const ambiguousHandler = /^\s*main(?:\/\d+)*: pc \d+: ambiguous push-family handler treated as PushCache \(fresh table\)\s*$/m.test(String(lifted.stdout || ''));
     // unluac sometimes needs Lua 5.2 goto/labels to express Lua 5.1 bytecode
     // control flow. Luau has no goto. Preserve only independently parsed Lua
     // with actual goto nodes, and explicitly mark it as not validated as Luau.
@@ -413,13 +418,13 @@ async function run77(inputPath, outputPath, options, locations) {
       if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
       await fs.promises.writeFile(outputPath, credited, { encoding: 'utf8', mode: 0o600 });
       return { size, validator: 'luaparse-lua52', syntax: 'lua52', formattingWarning: true, formatted: false,
-        provider: 'local', engineKey: 'f77', stdout: lifted.stdout, stderr: '' };
+        provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
     }
     const formatted = await formatSource(credited, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
     const size = Buffer.byteLength(formatted.source, 'utf8');
     if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
     await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
-    return { size, validator: formatted.validator, syntax: formatted.syntax, provider: 'local', engineKey: 'f77', stdout: lifted.stdout, stderr: '' };
+    return { size, validator: formatted.validator, syntax: formatted.syntax, provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
   } catch (error) {
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;

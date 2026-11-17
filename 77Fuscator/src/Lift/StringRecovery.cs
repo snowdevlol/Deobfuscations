@@ -20,11 +20,10 @@ namespace deobfuscator.Lift;
 ///   LOADK   f+3, L
 ///   CALL    f, 4, 2             (3 args, 1 result)
 ///
-/// The pass emulates the XOR statically and rewrites the 4-instruction argument/
-/// call sequence to a single direct LOADK of the recovered literal (plus inert
-/// NOPs in the remaining slots so jump targets stay valid). Matching is
-/// conservative: L must equal the byte length of the key string, and every match
-/// in a proto must use the same key constant. Anything else is left untouched.
+/// The legacy Run pass guesses XOR from the call-site shape and compacts the
+/// rewritten instructions. It does not prove the callee's semantics and can
+/// redirect jumps into removed slots, so it is unsafe to assume equivalence.
+/// FindCandidates instead reports non-destructive, unverified hypotheses.
 /// </summary>
 public static class StringRecovery
 {
