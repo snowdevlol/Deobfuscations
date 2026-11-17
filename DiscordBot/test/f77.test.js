@@ -71,6 +71,119 @@ test('77 replaces only proven pure decoder calls with literal results', async t 
   assert.match(fs.readFileSync(output, 'utf8'), /local v = "Players"/);
 });
 
+test('77 places proven custom XOR results directly in the executable source', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-xor-pipeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = `local function decode(key, data)
+  local alphabet = {[65]="A",[66]="B",[67]="C"}
+  local text = ""
+  for i=1,#data do
+    local a,b,value,place=data[i],key,0,1
+    for bit=1,8 do
+      local x,y=a%2,b%2
+      if x~=y then value=value+place end
+      a,b,place=(a-x)/2,(b-y)/2,place*2
+    end
+    text=text..alphabet[value]
+  end
+  return text
+end
+local L0_1=decode(13,{76,79,78})
+local L1_1=decode(99,{34,33,32})
+print(L0_1,L1_1)
+`;
+  const result = await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  assert.equal(result.pureStrings, 2);
+  const recovered = fs.readFileSync(output, 'utf8');
+  assert.equal((recovered.match(/= "ABC"/g) || []).length, 2);
+  assert.doesNotMatch(recovered, /possible XOR string literals/);
+  if (process.env.F77_LUA51 && process.env.F77_LUA52 && process.env.F77_LUAU) {
+    const original = path.join(dir, 'original.lua'); fs.writeFileSync(original, source);
+    for (const exe of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+      const before = spawnSync(exe, [original], { encoding: 'utf8', timeout: 5000 });
+      const after = spawnSync(exe, [output], { encoding: 'utf8', timeout: 5000 });
+      assert.equal(before.status, 0, before.stderr); assert.equal(after.status, 0, after.stderr);
+      assert.equal(after.stdout, before.stdout);
+    }
+  }
+});
+
+test('77 gives register locals readable names and preserves Roblox calls and closures', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-rename-pipeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = 'local L0_1 = game:GetService("Players")\nlocal function L1_1(A0_2) return L0_1, A0_2 end\nreturn L1_1\n';
+  await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /local Players = game:GetService\("Players"\)/);
+  assert.match(text, /function Callback\(Argument\)/);
+  assert.match(text, /return Players, Argument/);
+  assert.doesNotMatch(text, /\b(?:L\d+_\d+|A\d+_\d+)\b/);
+});
+
+test('77 repairs a proven shared-return label defect before validating source', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-return-pipeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = 'local L0_1 = 2\nif flag then goto lbl_9 end\nif flag2 then\n::lbl_9::\nreturn L0_1\nend\nreturn L0_1\n';
+  const result = await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  assert.notEqual(result.formattingWarning, true);
+  const text = fs.readFileSync(output, 'utf8');
+  assert.doesNotMatch(text, /goto|::lbl_/);
+  assert.match(text, /return Variable1/);
+});
+
+test('77 falls back to original names when formatting a renamed candidate fails', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-rename-fallback-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  let rejected = false;
+  await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: 'local L0_1 = 4\nreturn L0_1\n', stderr: '' };
+    },
+    runFormatterProcess: async (cmd, args, options) => {
+      if (options.input.includes('Variable1')) { rejected = true; throw new Error('formatter refused candidate'); }
+      return require('../src/process-runner').runProcess(cmd, args, options);
+    } });
+  assert.equal(rejected, true);
+  assert.match(fs.readFileSync(output, 'utf8'), /local L0_1 = 4/);
+});
+
 test('77 rejects lift failures, malformed bytecode and empty, invalid, or oversized source', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-fail-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -196,23 +309,23 @@ test('77 reconstructs the pinned bf3d 0.6.1 sample without executing it', { skip
   const result = await runTool('f77', sample, output, { tmpDir: dir, timeoutMs: 120000 });
   const source = fs.readFileSync(output, 'utf8');
   assert.match(source, /GetService/);
-  assert.match(source, /possible XOR string literals \(unverified; code unchanged\)/);
-  assert.match(source, /-- "Players"/);
+  assert.doesNotMatch(source, /possible XOR string literals \(unverified; code unchanged\)/);
   assert.match(source, /-- Possible XOR plaintext \(unverified; call unchanged\): "Players"/);
   assert.equal(result.ambiguousHandler, true);
   // Its decoder depends on environment-provided string/bit functions. We must
   // not turn the XOR hints into executable literals without proving them.
   assert.equal(result.pureStrings, 0);
-  assert.match(source, /L4_1 = L4_1\(L5_1, L6_1, L7_1\)/);
+  assert.doesNotMatch(source, /\bL\d+_\d+\b/);
+  assert.match(source, /-- Possible XOR plaintext \(unverified; call unchanged\): "Players"\n\s*\w+ = \w+\(\w+, \w+, \w+\)/);
   assert.match(source, /return \.\.\./);
   assert.ok(result.structuredGotos >= 1);
   assert.notEqual(result.formattingWarning, true);
   assert.doesNotMatch(source, /\bgoto\s+lbl_|::lbl_/);
   assert.match(source, /local __f77_shared_string\s*=/);
-  assert.match(source, /for L5_3, L6_3 in L2_3, L3_3, L4_3 do/);
-  assert.match(source, /elseif L1_2 then/);
-  assert.match(source, /-- "Instant Money"/);
-  assert.match(source, /-- "Plant Farm \[WITH DUPE\]"/);
+  assert.match(source, /for Item\d*, Item\d* in \w+, \w+, \w+ do/);
+  assert.match(source, /elseif \w+ then/);
+  assert.match(source, /-- Possible XOR plaintext \(unverified; call unchanged\): "Instant Money"/);
+  assert.match(source, /-- Possible XOR plaintext \(unverified; call unchanged\): "Plant Farm \[WITH DUPE\]"/);
   assert.match(result.stdout, /Unliftable instructions \(NOP'd\): 0/);
   if (result.formattingWarning) {
     assert.equal(result.validator, 'luaparse-lua52');
@@ -244,7 +357,7 @@ test('77 reports safe failure stages without exposing decoder output and removes
   }
 });
 
-test('77 candidate strings are escaped, bounded comments, not code replacements', async t => {
+test('77 keeps only adjacent unverified hints, without a detached footer', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-hints-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
@@ -255,17 +368,17 @@ test('77 candidate strings are escaped, bounded comments, not code replacements'
       if (cmd === engine) {
         fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
         fs.writeFileSync(args[args.indexOf('--string-hints') + 1], JSON.stringify([
-          { Value: 'possible "name"' }, { Value: 'possible "name"' }, { Value: 'bad\nprint(1)' }, { Value: 'x'.repeat(513) },
+          { Value: 'Players' }, { Value: 'unmatched' }, { Value: 'bad\nprint(1)' }, { Value: 'x'.repeat(513) },
         ]));
         return { stdout: '', stderr: '' };
       }
-      return { stdout: 'return 42\n', stderr: '' };
+      return { stdout: 'f = decrypt\nk = "KEY"\ne = "\\027)82 +8"\nn = 3\nf = f(k, e, n)\nreturn f\n', stderr: '' };
     } };
   await runTool('f77', input, output, options);
   const text = fs.readFileSync(output, 'utf8');
-  assert.match(text, /return 42/);
-  assert.match(text, /unverified; code unchanged/);
-  assert.equal((text.match(/possible \\"name\\"/g) || []).length, 1);
+  assert.match(text, /return f/);
+  assert.match(text, /Possible XOR plaintext \(unverified; call unchanged\): "Players"/);
+  assert.doesNotMatch(text, /possible XOR string literals|unmatched/);
   assert.doesNotMatch(text, /bad|print\(1\)|x{513}/);
   assert.equal(fs.readdirSync(dir).some(name => name.endsWith('.hints.json')), false);
 });

@@ -1,0 +1,118 @@
+'use strict';
+const luaparse = require('luaparse');
+
+// unluac can put a shared RETURN inside a nested source block while emitting
+// a goto to it from outside that block. Lua cannot resolve that label. Recover
+// only the narrowly provable case where the target is immediately followed by
+// a return of constants or function-wide locals with no shadowing. Replacing
+// the jump with the same return evaluates no extra calls or metamethods.
+// The lexer masks jumps/labels only to build an AST; the original source is
+// changed solely by the explicitly checked edits and reparsed afterwards.
+function repairSharedReturnJumps(source) {
+  const unchanged = { source, changed: 0 };
+  if (Buffer.byteLength(source, 'utf8') > 1024 * 1024) return unchanged;
+  // A nested closure can mutate a captured local during scope exit; replacing
+  // a cross-block jump by return would evaluate that local before the close.
+  // Until close/upvalue effects are proven, repair only functions without any
+  // nested closures. Ordinary lexical blocks need no close in Lua 5.1.
+  try {
+    luaparse.parse(source, { luaVersion: '5.2', ranges: true, wait: true });
+    const tokens = [];
+    for (;;) {
+      const token = luaparse.lex();
+      if (token.type === 1) break;
+      tokens.push(token);
+    }
+    const markers = [], byStart = new Map();
+    for (let i = 0; i < tokens.length; i++) {
+      const a = tokens[i], b = tokens[i + 1], c = tokens[i + 2];
+      let marker;
+      if (a.value === 'goto' && b?.type === 8) {
+        marker = { kind: 'goto', name: b.value, start: a.range[0], end: b.range[1] }; i++;
+      } else if (a.value === '::' && b?.type === 8 && c?.value === '::') {
+        marker = { kind: 'label', name: b.value, start: a.range[0], end: c.range[1] }; i += 2;
+      }
+      if (!marker) continue;
+      // Preserve every original offset. Do not reinterpret comments or multiline
+      // constructs; unsupported syntax simply falls back to the original.
+      if (marker.end - marker.start < 6 || /[\r\n]/.test(source.slice(marker.start, marker.end)) || markers.length >= 512) return unchanged;
+      markers.push(marker); byStart.set(marker.start, marker);
+    }
+    if (!markers.some(m => m.kind === 'goto') || source.length * markers.length > 32 * 1024 * 1024) return unchanged;
+    let masked = source;
+    for (const m of [...markers].reverse()) masked = masked.slice(0, m.start) + 'do end' + ' '.repeat(m.end - m.start - 6) + masked.slice(m.end);
+    const ast = luaparse.parse(masked, { luaVersion: '5.2', ranges: true });
+    const scopes = [];
+    const makeScope = body => { const s = { body, declarations: new Map(), gotos: [], labels: [], nestedClosure: false }; scopes.push(s); return s; };
+    function declare(scope, id, top, visibleAfter) {
+      if (id?.type !== 'Identifier') return;
+      if (!scope.declarations.has(id.name)) scope.declarations.set(id.name, []);
+      scope.declarations.get(id.name).push({ top, visibleAfter });
+    }
+    function walkBlock(body, scope, top) {
+      for (let i = 0; i < body.length; i++) {
+        const node = body[i], marker = byStart.get(node.range?.[0]);
+        if (marker && node.type === 'DoStatement' && node.body.length === 0) {
+          if (marker.kind === 'goto') scope.gotos.push(marker);
+          else {
+            let next = body[i + 1];
+            if (next?.type === 'DoStatement' && next.body.length === 1) next = next.body[0];
+            scope.labels.push({ ...marker, returnNode: next?.type === 'ReturnStatement' ? next : null });
+          }
+          continue;
+        }
+        walk(node, scope, top);
+      }
+    }
+    function walk(node, scope, top = false) {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { for (const item of node) walk(item, scope); return; }
+      if (node.type === 'FunctionDeclaration') {
+        scope.nestedClosure = true;
+        if (node.isLocal) declare(scope, node.identifier, top, node.range[0]);
+        const inner = makeScope(node.body);
+        for (const param of node.parameters) declare(inner, param, true, node.range[0]);
+        walkBlock(node.body, inner, true);
+        return;
+      }
+      if (node.type === 'LocalStatement') for (const id of node.variables) declare(scope, id, top, node.range[1]);
+      if (node.type === 'ForNumericStatement') declare(scope, node.variable, false, node.range[0]);
+      if (node.type === 'ForGenericStatement') for (const id of node.variables) declare(scope, id, false, node.range[0]);
+      for (const [key, value] of Object.entries(node)) {
+        if (key === 'range' || !value || typeof value !== 'object') continue;
+        if (key === 'body' && Array.isArray(value)) walkBlock(value, scope, false);
+        else walk(value, scope);
+      }
+    }
+    const root = makeScope(ast.body); walkBlock(ast.body, root, true);
+    const edits = [];
+    for (const scope of scopes) {
+      if (scope.nestedClosure) continue;
+      for (const label of scope.labels) {
+        if (!/^lbl_\d+$/.test(label.name) || !label.returnNode
+          || scope.labels.filter(item => item.name === label.name).length !== 1) continue;
+        const jumps = scope.gotos.filter(item => item.name === label.name);
+        if (!jumps.length) continue;
+        const args = label.returnNode.arguments;
+        if (args.some(arg => !['Identifier', 'StringLiteral', 'NumericLiteral', 'BooleanLiteral', 'NilLiteral'].includes(arg.type))) continue;
+        const safe = args.every(arg => {
+          if (arg.type !== 'Identifier') return true;
+          const decls = scope.declarations.get(arg.name) || [];
+          return decls.length === 1 && decls[0].top && decls[0].visibleAfter <= label.start
+            && jumps.every(jump => decls[0].visibleAfter <= jump.start);
+        });
+        if (!safe) continue;
+        const returnText = source.slice(...label.returnNode.range);
+        for (const jump of jumps) edits.push({ start: jump.start, end: jump.end, text: `do ${returnText} end` });
+        edits.push({ start: label.start, end: label.end, text: '' });
+      }
+    }
+    if (!edits.length) return unchanged;
+    let result = source;
+    for (const e of edits.sort((a, b) => b.start - a.start)) result = result.slice(0, e.start) + e.text + result.slice(e.end);
+    // Never publish a partial repair that still contains invisible labels.
+    luaparse.parse(result, { luaVersion: '5.2', scope: true });
+    return { source: result, changed: edits.filter(e => e.text).length };
+  } catch { return unchanged; }
+}
+module.exports = { repairSharedReturnJumps };

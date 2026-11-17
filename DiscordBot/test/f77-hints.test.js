@@ -21,6 +21,31 @@ test('does not guess when hints, call arguments, registers or placement do not m
   assert.equal(annotateStringCandidates('local = )', ['Players']), 'local = )');
 });
 
+test('shows a single unverified XOR hypothesis beside a recognizable byte transform', () => {
+  const source = `local d, f, k, e, n
+function d(a, b, c)
+  local out = ""
+  local sub, char = string.sub, string.char
+  for i = 1, #b do
+    local pos = (i - 1) % c + 1
+    out = out .. char(pos) .. sub(b, i, i)
+  end
+  return out
+end
+f = d
+k = "L\\131\\247\\172\\007\\163(C^E\\221o"
+e = "$\\238\\154\\193"
+n = 12
+f = f(k, e, n)
+return f
+`;
+  const result = annotateStringCandidates(source, []);
+  assert.match(result, /-- Possible XOR plaintext \(unverified; call unchanged\): "hmmm"\nf = f\(k, e, n\)/);
+  assert.equal(result.replace(/^-- Possible XOR plaintext.*\n/gm, ''), source);
+  const unsupported = source.replace('string.char', 'other.word');
+  assert.equal(annotateStringCandidates(unsupported, []), unsupported);
+});
+
 test('quotes and backslashes remain escaped inside comments', () => {
   const text = 'x"\\';
   const encoded = [...text].map(c => '\\' + String(c.charCodeAt(0) ^ 65).padStart(3, '0')).join('');

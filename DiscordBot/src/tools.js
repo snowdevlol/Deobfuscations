@@ -14,6 +14,7 @@ const { annotateStringCandidates } = require('./f77-hints');
 const { structureForwardGotos } = require('./f77-control-flow');
 const { shareRepeatedLiteral } = require('./f77-shared-strings');
 const { foldPureStringCalls } = require('./f77-pure-strings');
+const { repairSharedReturnJumps } = require('./f77-return-jumps');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -379,8 +380,12 @@ async function run77(inputPath, outputPath, options, locations) {
       ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes,
     }));
     stage = 'source';
-    const source = String(decoded.stdout || '');
+    let source = String(decoded.stdout || '');
     if (!source.trim()) throw new Error('Empty Lua source');
+    // Recover a very specific unluac shared-return/label scope defect before
+    // syntax validation. Unknown or only partially repaired input is rejected.
+    try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }
+    catch { source = repairSharedReturnJumps(source).source; }
     assertMoonsecSourceQuality(source);
     let hints = [];
     try {
@@ -392,13 +397,15 @@ async function run77(inputPath, outputPath, options, locations) {
           .map(item => item.Value);
       }
     } catch { /* hints are optional, including with older engine versions */ }
-    // These are hypotheses from a bytecode pattern, not rewritten code or
-    // proof that the callee decrypts strings. JSON escaping prevents line
-    // breaks or control characters from escaping the Lua comment.
-    const annotation = hints.length ? '\n-- 77Fuscator: possible XOR string literals (unverified; code unchanged)\n'
-      + [...new Set(hints)].map(value => `-- ${JSON.stringify(value)}`).join('\n') + '\n' : '';
+    // Hints remain explicitly unverified and are placed only beside matching
+    // calls; do not append the redundant list at the end of the file.
     const annotated = annotateStringCandidates(source, hints);
-    const credited = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${annotated}${annotation}`;
+    const credited = body => `-- By Arena Deobfuscations\n-- Credit To MooNard\n${body}`;
+    const readable = body => {
+      if (Buffer.byteLength(body, 'utf8') > 1024 * 1024) return body;
+      try { return renameRegistersSemantically(body, { f77: true }); }
+      catch { return body; }
+    };
     // Only a fixed, known diagnostic is exposed; raw engine logs may contain
     // user-controlled data and should not be shown in Discord messages.
     const ambiguousHandler = /^\s*main(?:\/\d+)*: pc \d+: ambiguous push-family handler treated as PushCache \(fresh table\)\s*$/m.test(String(lifted.stdout || ''));
@@ -430,9 +437,13 @@ async function run77(inputPath, outputPath, options, locations) {
           const alternatives = [...new Map([
             [shared, folded.count], [annotatedStructured, folded.count], [originalStructured, 0],
           ].reverse()).entries()].reverse();
-          for (const [body, pureStrings] of alternatives) {
+          const variants = [];
+          for (const [body, count] of alternatives) {
+            variants.push([readable(body), count], [body, count]);
+          }
+          for (const [body, pureStrings] of [...new Map(variants.reverse()).entries()].reverse()) {
             try {
-              const candidate = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${body}${annotation}`;
+              const candidate = credited(body);
               const formatted = await formatSource(candidate, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
               const validation = await validateLuau(formatted.source, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
               const size = Buffer.byteLength(formatted.source, 'utf8');
@@ -450,29 +461,34 @@ async function run77(inputPath, outputPath, options, locations) {
         if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
         // Unsupported structure or failed validation: preserve the original.
       }
-      const size = Buffer.byteLength(credited, 'utf8');
+      const preserved = credited(readable(annotated));
+      const size = Buffer.byteLength(preserved, 'utf8');
       if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
-      await fs.promises.writeFile(outputPath, credited, { encoding: 'utf8', mode: 0o600 });
+      await fs.promises.writeFile(outputPath, preserved, { encoding: 'utf8', mode: 0o600 });
       return { size, validator: 'luaparse-lua52', syntax: 'lua52', formattingWarning: true, formatted: false,
         provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
     }
     let folded = { source, count: 0 };
     try { folded = foldPureStringCalls(source); } catch { /* fail closed */ }
-    let formatted;
-    if (folded.count) {
+    const foldedBody = folded.count ? annotateStringCandidates(folded.source, hints) : annotated;
+    const variants = [[readable(foldedBody), folded.count], [foldedBody, folded.count],
+      [readable(annotated), 0], [annotated, 0]];
+    let formatted, pureStrings = 0, lastError;
+    for (const [body, count] of [...new Map(variants.reverse()).entries()].reverse()) {
       try {
-        const candidate = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${annotateStringCandidates(folded.source, hints)}${annotation}`;
-        formatted = await formatSource(candidate, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+        formatted = await formatSource(credited(body), { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+        pureStrings = count;
+        break;
       } catch (error) {
         if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
-        folded.count = 0; // retain the unmodified decompiler output on failure
+        lastError = error;
       }
     }
-    formatted ||= await formatSource(credited, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+    if (!formatted) throw lastError;
     const size = Buffer.byteLength(formatted.source, 'utf8');
     if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
     await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
-    return { size, validator: formatted.validator, syntax: formatted.syntax, pureStrings: folded.count,
+    return { size, validator: formatted.validator, syntax: formatted.syntax, pureStrings,
       provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
   } catch (error) {
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});

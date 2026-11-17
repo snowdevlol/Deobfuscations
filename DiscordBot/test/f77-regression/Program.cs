@@ -25,6 +25,58 @@ try { LuacWriter.Write(lifted); throw new Exception("out-of-range constant was e
 catch (InvalidDataException) { }
 Console.WriteLine("77Fuscator operand regression tests passed");
 
+// More than 256 constants are valid; RK operands have a smaller encoding
+// window. Reordering must remap every load/global reference as well as both
+// RK operand positions, without touching jump targets or closure indices.
+var wide = new LiftedProto { MaxStack = 8, IsVararg = 2 };
+for (var i = 0; i < 300; i++) wide.Constants.Add(new Constant { Type = ConstantKind.String, Data = $"unused-{i}" });
+wide.Constants[270] = new Constant { Type = ConstantKind.String, Data = "key" };
+wide.Constants[280] = new Constant { Type = ConstantKind.Number, Data = 7.0 };
+wide.Constants[290] = new Constant { Type = ConstantKind.String, Data = "print" };
+wide.Constants[299] = new Constant { Type = ConstantKind.Number, Data = 5.0 };
+wide.Code.Add(new LiftedIns { Op = LuaOp.NewTable, A = 0 });
+wide.Code.Add(new LiftedIns { Op = LuaOp.SetTable, A = 0, B = 256 + 270, C = 256 + 280 });
+wide.Code.Add(new LiftedIns { Op = LuaOp.GetTable, A = 1, B = 0, C = 256 + 270 });
+wide.Code.Add(new LiftedIns { Op = LuaOp.Add, A = 1, B = 1, C = 256 + 299 });
+wide.Code.Add(new LiftedIns { Op = LuaOp.GetGlobal, A = 2, Bx = 290 });
+wide.Code.Add(new LiftedIns { Op = LuaOp.Move, A = 3, B = 1 });
+wide.Code.Add(new LiftedIns { Op = LuaOp.Call, A = 2, B = 2, C = 1 });
+wide.Code.Add(new LiftedIns { Op = LuaOp.Return, B = 1 });
+RkConstantRemapper.Remap(wide);
+if ((string)wide.Constants[wide.Code[1].B - 256].Data! != "key"
+    || (double)wide.Constants[wide.Code[1].C - 256].Data! != 7.0
+    || (double)wide.Constants[wide.Code[3].C - 256].Data! != 5.0
+    || (string)wide.Constants[wide.Code[4].Bx].Data! != "print")
+    throw new Exception("RK remapping changed constant references");
+var wideBytecode = LuacWriter.Write(wide);
+if (Environment.GetEnvironmentVariable("F77_REGRESSION_OUTPUT_DIR") is { } wideDir)
+    File.WriteAllBytes(Path.Combine(wideDir, "wide-rk.luac"), wideBytecode);
+var fields = new LiftedProto { MaxStack = 8 };
+for (var i = 0; i < 300; i++) fields.Constants.Add(new Constant { Type = ConstantKind.String, Data = $"field-{i}" });
+fields.Code.Add(new LiftedIns { Op = LuaOp.LoadK, A = 0, Bx = 299 });
+fields.Code.Add(new LiftedIns { Op = LuaOp.SetGlobal, A = 0, Bx = 270 });
+fields.Code.Add(new LiftedIns { Op = LuaOp.Self, A = 1, B = 0, C = 256 + 280 });
+fields.Code.Add(new LiftedIns { Op = LuaOp.Eq, B = 256 + 270, C = 256 + 299 });
+fields.Code.Add(new LiftedIns { Op = LuaOp.Jmp, Target = 5 });
+fields.Code.Add(new LiftedIns { Op = LuaOp.Return, B = 1 });
+RkConstantRemapper.Remap(fields);
+if ((string)fields.Constants[fields.Code[0].Bx].Data! != "field-299"
+    || (string)fields.Constants[fields.Code[1].Bx].Data! != "field-270"
+    || (string)fields.Constants[fields.Code[2].C - 256].Data! != "field-280"
+    || (string)fields.Constants[fields.Code[3].B - 256].Data! != "field-270"
+    || (string)fields.Constants[fields.Code[3].C - 256].Data! != "field-299"
+    || fields.Code[4].Target != 5)
+    throw new Exception("RK remapping missed an opcode or changed control flow");
+var tooMany = new LiftedProto { MaxStack = 2 };
+for (var i = 0; i < 257; i++) {
+    tooMany.Constants.Add(new Constant { Type = ConstantKind.Number, Data = (double)i });
+    tooMany.Code.Add(new LiftedIns { Op = LuaOp.GetTable, A = 0, B = 0, C = 256 + i });
+}
+try { RkConstantRemapper.Remap(tooMany); throw new Exception("oversized RK window was accepted"); }
+catch (InvalidDataException) { }
+if (tooMany.Code[256].C != 512) throw new Exception("failed RK remap mutated code");
+Console.WriteLine("77Fuscator wide RK remapping tests passed");
+
 // Candidate extraction must not rewrite bytecode or claim arbitrary single calls.
 var strings = new LiftedProto { MaxStack = 10 };
 strings.Constants.Add(new Constant { Type = ConstantKind.String, Data = "K" });
@@ -168,4 +220,17 @@ foreach (var condition in new[] { false, true })
     if (Environment.GetEnvironmentVariable("F77_REGRESSION_OUTPUT_DIR") is { } outputPath)
         File.WriteAllBytes(Path.Combine(outputPath, $"branch-{condition.ToString().ToLowerInvariant()}.luac"), LuacWriter.Write(branchProto));
 }
+// The same return may be reached twice while another branch is still pending.
+// It must remain deferred both times, without looping or being emitted early.
+var repeated = Nodes(10);
+Node(repeated, 0, LuaOp.Test, ("A", 0), ("C", 0), ("JumpTarget", 6), ("SkipTarget", 1));
+Node(repeated, 1, LuaOp.Test, ("A", 0), ("C", 0), ("JumpTarget", 9), ("SkipTarget", 2));
+Node(repeated, 2, LuaOp.Move, ("A", 1), ("B", 0), ("Flow", 8));
+Node(repeated, 6, LuaOp.Move, ("A", 1), ("B", 0), ("Flow", 8));
+Node(repeated, 9, LuaOp.Move, ("A", 1), ("B", 0), ("Flow", 8));
+Node(repeated, 8, LuaOp.Return, ("A", 1), ("B", 2), ("NoFlow", true));
+var repeatedResult = Schedule(repeated, 0);
+if (repeatedResult.Code.FindIndex(x => x.OldPC == 8) <= repeatedResult.Code.FindIndex(x => x.OldPC == 9)
+    || repeatedResult.Code.Count(x => x.OldPC == 8) != 1 || repeatedResult.Code.Count > 30)
+    throw new Exception("repeated shared return was not safely deferred");
 Console.WriteLine("77Fuscator shared-return CFG tests passed");

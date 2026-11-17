@@ -82,12 +82,23 @@ or unsupported control flow are left intact. Source-built unluac also retains
 all values for a narrow three-instruction vararg-forwarding pattern. Other open
 result and closure patterns may still decompile incorrectly. Syntax checks do
 not prove execution or equivalence.
+The bot renames decompiler-generated local registers, arguments and loop
+variables using lexical scopes, inferring descriptive names when the source
+provides evidence and neutral names otherwise. Original names cannot generally
+be recovered, and introspection such as debug APIs may observe renamed locals.
 Strict mode rejects reported unliftable instructions rather than returning
-NOP-substituted output; invalid RK operands are also rejected. The bot may add
-commented, unverified candidate XOR strings recovered from repeated bytecode
-patterns, including next to a matching source call where possible. These are
-clues only: these guesses are never used for replacement, and matches can be
-wrong. The bot also warns when the lifter reports an ambiguous push-family
+NOP-substituted output; invalid RK operands are also rejected. Constant pools
+larger than 256 entries can be reordered when all RK-used constants fit the
+Lua 5.1 encoding window. Some inaccessible shared-return labels can be repaired
+when their values are provably in scope; other malformed control flow still
+fails closed. The bot may add commented, unverified candidate XOR strings next
+to matching source calls, including single calls to recognizable string
+transforms; it
+no longer appends a separate list at the end. These are clues only: guesses are
+never used for replacement, and matches can be wrong. In particular, the pinned
+sample's decoder uses environment-provided `bit` and `string` functions, so its
+calls cannot safely be replaced by the guessed plaintext in general. The bot
+also warns when the lifter reports an ambiguous push-family
 handler. Replacing `goto` or string calls manually is not sufficient to ensure
 correct control flow or equivalent behavior. A successful conversion does not
 guarantee equivalent behavior or Roblox compatibility. The bot never runs

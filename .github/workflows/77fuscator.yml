@@ -49,12 +49,13 @@ jobs:
           F77_REGRESSION_OUTPUT_DIR: ${{ runner.temp }}
         run: |
           dotnet run --project DiscordBot/test/f77-regression/Regression.csproj -c Release
-          for case in generic-for numeric-for branch-true branch-false; do
+          for case in generic-for numeric-for branch-true branch-false wide-rk; do
             case "$case" in
               generic-for) expected=3 ;;
               numeric-for) expected=6 ;;
               branch-true) expected=true-branch ;;
               branch-false) expected=false-branch ;;
+              wide-rk) expected=12 ;;
             esac
             test "$(lua5.1 "$RUNNER_TEMP/$case.luac")" = "$expected"
             java -jar MoonSec/deps/unluac/build/unluac.jar "$RUNNER_TEMP/$case.luac" > "$RUNNER_TEMP/$case.lua"
@@ -65,6 +66,10 @@ jobs:
         run: |
           curl -fsSL https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/bf3d59ed16d96168.lua -o "$RUNNER_TEMP/f77-bf3d.lua"
           echo "bf3d59ed16d96168211676348f2b2ce677d5b7aa2e256fb426628291f651ecd9  $RUNNER_TEMP/f77-bf3d.lua" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/f77-samples"
+          for sample in 0d39cafe25e1b09a 334391d760c96421 d5da068997af48e5; do
+            curl -fsSL "https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/$sample.lua" -o "$RUNNER_TEMP/f77-samples/$sample.lua"
+          done
       - name: Install Clyde dependencies for detection regression
         working-directory: Clyde
         run: npm ci
@@ -76,11 +81,13 @@ jobs:
         env:
           F77_INTEGRATION: '1'
           F77_SAMPLE_PATH: ${{ runner.temp }}/f77-bf3d.lua
+          F77_SAMPLE_DIR: ${{ runner.temp }}/f77-samples
           F77_EXECUTABLE: ${{ runner.temp }}/f77/deobfuscator
           UNLUAC_JAR: ${{ github.workspace }}/MoonSec/deps/unluac/build/unluac.jar
           LUAU_COMPILE_EXECUTABLE: ${{ runner.temp }}/luau/luau-compile
           F77_LUA51: /usr/bin/lua5.1
           F77_LUAC51: /usr/bin/luac5.1
+          F77_LUAC52: /usr/bin/luac5.2
           F77_LUA52: /usr/bin/lua5.2
           F77_LUAU: ${{ runner.temp }}/luau/luau
         run: node --test test/f77*.test.js
