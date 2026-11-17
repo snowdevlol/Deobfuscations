@@ -3,8 +3,9 @@
 const luaparse = require('luaparse');
 
 // A bounded abstract evaluator, not a Lua runtime. It only models fresh tables,
-// primitive values and local arithmetic/control flow; there are no calls,
-// metatables, globals, captured values, or writes outside the function.
+// primitive values and local arithmetic/control flow. Calls are allowed only
+// to separately validated local helpers; there are no arbitrary calls,
+// metatables, globals, mutable captured values, or writes outside the function.
 // Unknown constructs or values abort the fold instead of guessing.
 function foldPureStringCalls(source) {
   if (Buffer.byteLength(source, 'utf8') > 1024 * 1024) return { source, count: 0 };
@@ -13,6 +14,29 @@ function foldPureStringCalls(source) {
   catch { return { source, count: 0 }; }
   const definitions = ast.body.filter(n => n.type === 'FunctionDeclaration' && n.identifier?.type === 'Identifier'
     && (n.isLocal || n.identifier.isLocal));
+  // Only a uniquely declared local function referenced exclusively as a
+  // direct call can serve as a captured helper. Any shadowing, assignment,
+  // alias, or escape anywhere in the program removes it from this set.
+  const helperByName = new Map(), ambiguous = new Set();
+  for (const fn of definitions) {
+    if (!fn.isLocal) continue;
+    if (helperByName.has(fn.identifier.name)) ambiguous.add(fn.identifier.name);
+    else helperByName.set(fn.identifier.name, fn);
+  }
+  const todo = [{ node: ast, parent: null }];
+  while (todo.length) {
+    const { node, parent } = todo.pop();
+    if (!node || typeof node !== 'object') continue;
+    if (Array.isArray(node)) { for (const child of node) todo.push({ node: child, parent }); continue; }
+    if (node.type === 'Identifier' && helperByName.has(node.name)) {
+      const declaration = parent?.type === 'FunctionDeclaration' && parent.isLocal && parent.identifier === node;
+      const directCall = parent?.type === 'CallExpression' && parent.base === node && node.isLocal;
+      if (!declaration && !directCall) ambiguous.add(node.name);
+    }
+    for (const [key, value] of Object.entries(node)) if (key !== 'range' && key !== 'globals' && value && typeof value === 'object') todo.push({ node: value, parent: node });
+  }
+  for (const name of ambiguous) helperByName.delete(name);
+  const helperValidity = new Map();
   const edits = [];
   let attempts = 0;
   const truth = value => value !== false && value !== null;
@@ -65,6 +89,12 @@ function foldPureStringCalls(source) {
     function visit(node) {
       if (!node || typeof node !== 'object') return;
       if (Array.isArray(node)) { node.forEach(visit); return; }
+      if (node.type === 'CallExpression') {
+        const callee = node.base?.type === 'Identifier' && node.base.isLocal && helperByName.get(node.base.name);
+        if (!callee || node.arguments.length !== callee.parameters.length) { valid = false; return; }
+        visit(node.arguments);
+        return;
+      }
       if (!allowedTypes.has(node.type)) { valid = false; return; }
       if (node.type === 'Identifier') { identifiers.push(node); return; }
       if (node.type === 'LocalStatement') for (const v of node.variables) {
@@ -80,9 +110,9 @@ function foldPureStringCalls(source) {
     visit(fn.body);
     return valid && identifiers.every(id => id.isLocal && locals.has(id.name));
   }
-  function evaluate(fn, args, requireString = true, known = null) {
-    let budget = 10000;
-    const tick = () => { if (--budget < 0) throw Error('budget'); };
+  function evaluate(fn, args, requireString = true, known = null, state = { budget: 10000, depth: 0 }) {
+    if (state.depth > 16) throw Error('call depth');
+    const tick = () => { if (--state.budget < 0) throw Error('budget'); };
     const env = environment(null);
     if (known) for (const [name, value] of known) env.values.set(name, value);
     const ownedTables = new Set();
@@ -112,6 +142,18 @@ function foldPureStringCalls(source) {
             if (value === null) table.delete(key); else table.set(key, value);
           }
           return table;
+        }
+        case 'CallExpression': {
+          const helper = n.base?.type === 'Identifier' && n.base.isLocal && helperByName.get(n.base.name);
+          if (!helper || n.arguments.length !== helper.parameters.length) throw Error('unsupported call');
+          if (!helperValidity.has(helper)) helperValidity.set(helper, validHelper(helper));
+          if (!helperValidity.get(helper)) throw Error('impure helper');
+          const values = n.arguments.map(arg => expr(arg, scope));
+          state.depth++;
+          let result;
+          try { result = evaluate(helper, values, false, null, state); } finally { state.depth--; }
+          if (!primitive(result)) throw Error('non-primitive helper result');
+          return result;
         }
         case 'IndexExpression': {
           const table = expr(n.base, scope), key = expr(n.index, scope);

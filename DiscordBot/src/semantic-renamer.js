@@ -34,7 +34,7 @@ const FUNCTION_PARAMETER_NAMES = Object.freeze({
 });
 
 function makeScope(parent = null) {
-  return { parent, bindings: new Map() };
+  return { parent, bindings: new Map(), ownerFunction: parent?.ownerFunction || null };
 }
 
 function resolve(scope, name) {
@@ -121,7 +121,7 @@ function collectAllIdentifierNames(ast) {
 function renameRegistersSemantically(source, options = {}) {
   const includeDecompilerNames = options.includeDecompilerNames === true;
   const f77 = options.f77 === true;
-  const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?|Variable\d+)$/.test(name);
+  const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?|(?:Variable|Register)\d+)$/.test(name);
   const isGeneratedLocal = (name) => TEMP_NAME.test(name) || f77Local(name)
     || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(name));
   const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name)
@@ -137,7 +137,8 @@ function renameRegistersSemantically(source, options = {}) {
   const referenceBindings = new WeakMap();
 
   function addLocal(scope, identifier, kind = 'local', renameable = false, metadata = {}) {
-    const binding = createBinding(identifier.name, identifier, kind, renameable, orderedBindings, metadata);
+    const binding = createBinding(identifier.name, identifier, kind, renameable, orderedBindings, { ownerFunction: scope.ownerFunction, ...metadata });
+    referenceBindings.set(identifier, binding);
     scope.bindings.set(identifier.name, binding);
     return binding;
   }
@@ -151,6 +152,7 @@ function renameRegistersSemantically(source, options = {}) {
 
   function analyzeFunction(node, parentScope) {
     const scope = makeScope(parentScope);
+    scope.ownerFunction = node;
     // Lua methods bind an implicit self, which shadows any outer local self.
     if (node.identifier?.type === 'MemberExpression' && node.identifier.indexer === ':') {
       scope.bindings.set('self', null);
@@ -312,6 +314,87 @@ function renameRegistersSemantically(source, options = {}) {
 
   analyzeBlock(ast.body, rootScope);
 
+  if (f77) {
+    // Describe observed roles, not claimed original names. Work with resolved
+    // bindings rather than spellings so shadowing and captures stay separate.
+    const roles = new Map(), reads = new Map(), writes = new Map(), returned = new Set();
+    const record = (map, table, entry) => {
+      if (!table) return;
+      if (!map.has(table)) map.set(table, []);
+      map.get(table).push(entry);
+    };
+    const offer = (binding, role) => {
+      if (!binding || (!binding.renameable && !/^Data\d*$/.test(binding.name))) return;
+      if (!roles.has(binding)) roles.set(binding, new Set());
+      roles.get(binding).add(role);
+    };
+    const bindingOf = node => node?.type === 'Identifier' ? referenceBindings.get(node) : null;
+    walkAst(ast, node => {
+      if (node.type === 'UnaryExpression' && node.operator === '#') {
+        const arg = bindingOf(node.argument);
+        if (arg?.kind === 'parameter') offer(arg, 'sequence');
+      }
+      if (node.type === 'BinaryExpression' && node.operator === '%') {
+        const arg = bindingOf(node.right);
+        if (arg?.kind === 'parameter') offer(arg, 'modulus');
+      }
+      if (node.type === 'ReturnStatement') {
+        for (const arg of node.arguments) {
+          const binding = bindingOf(arg); if (binding) returned.add(binding);
+        }
+      }
+      if (node.type !== 'AssignmentStatement' || node.variables.length !== 1 || node.init.length !== 1) return;
+      const target = node.variables[0], value = node.init[0];
+      if (target.type === 'Identifier' && value.type === 'IndexExpression') {
+        record(reads, bindingOf(value.base), { key: bindingOf(value.index), value: bindingOf(target) });
+      }
+      if (target.type === 'IndexExpression' && value.type === 'Identifier') {
+        record(writes, bindingOf(target.base), { key: bindingOf(target.index), value: bindingOf(value) });
+      }
+    });
+    for (const binding of orderedBindings) {
+      if (!binding.renameable && !/^Data\d*$/.test(binding.name)) continue;
+      // Three-address pattern: loopIndex - 1; result % modulus; result + 1.
+      const expressions = binding.writes.map(write => write.expression);
+      if (expressions.length === 2 && expressions[0]?.type === 'Identifier' && expressions[0].name === 'string'
+        && !referenceBindings.get(expressions[0]) && expressions[1]?.type === 'MemberExpression'
+        && bindingOf(expressions[1].base) === binding && ['sub', 'char'].includes(memberName(expressions[1]))) {
+        offer(binding, memberName(expressions[1]) === 'sub' ? 'substringAccessor' : 'characterAccessor');
+      }
+      if (expressions.length === 3) {
+        const [a, b, c] = expressions;
+        if (a?.type === 'BinaryExpression' && a.operator === '-' && a.right?.type === 'NumericLiteral' && a.right.value === 1
+          && bindingOf(a.left)?.kind === 'loop' && b?.type === 'BinaryExpression' && b.operator === '%'
+          && bindingOf(b.left) === binding && c?.type === 'BinaryExpression' && c.operator === '+'
+          && bindingOf(c.left) === binding && c.right?.type === 'NumericLiteral' && c.right.value === 1) offer(binding, 'wrappedIndex');
+      }
+      // A concatenation fed by its own old value (possibly through one local
+      // alias) is a string-building accumulator, even when the register has
+      // multiple writes. Do not infer that the text is decrypted plaintext.
+      if (expressions.some(x => x?.type === 'StringLiteral' && (x.raw === '""' || x.raw === "''"))
+        && expressions.every(x => x?.type === 'StringLiteral' || (x?.type === 'BinaryExpression' && x.operator === '..'))
+        && expressions.some(x => x?.type === 'BinaryExpression' && x.operator === '..' && [x.left, x.right].some(side => {
+          const input = bindingOf(side);
+          return input === binding || (input?.writes.length === 1 && bindingOf(input.writes[0].expression) === binding);
+        }))) offer(binding, 'textAccumulator');
+      if (expressions.length !== 1 || expressions[0]?.type !== 'TableConstructorExpression' || expressions[0].fields.length) continue;
+      const tableReads = reads.get(binding) || [], tableWrites = writes.get(binding) || [];
+      const pairs = new Map();
+      for (const write of tableWrites) {
+        if (!write.key || !write.value) continue;
+        if (!pairs.has(write.key)) pairs.set(write.key, new Set());
+        pairs.get(write.key).add(write.value);
+      }
+      for (const read of tableReads) {
+        if (!read.key || !read.value || !returned.has(read.value) || !pairs.has(read.key)) continue;
+        offer(binding, binding.ownerFunction ? 'callCache' : 'cache');
+        if (read.value.writes.length === 1) offer(read.value, 'cachedValue');
+      }
+      if (tableWrites.some(a => a.key && a.value && a.key !== a.value && pairs.get(a.value)?.has(a.key))) offer(binding, 'bidirectionalLookup');
+    }
+    for (const [binding, candidates] of roles) if (candidates.size === 1) binding.semanticName = [...candidates][0];
+  }
+
   if (includeDecompilerNames) {
     // rbx.lol's printer emits generated names like callback12/tbl3. Public
     // return-table keys are reliable semantic evidence and do not alter keys.
@@ -414,6 +497,33 @@ function renameRegistersSemantically(source, options = {}) {
     if (f77) {
       // A broad role, not a claim that a function performs XOR or is pure.
       if (hasStringReference && members.has('sub') && members.has('char') && hasConcat && hasNumericFor) return 'StringTransform';
+      // Recognize a bit-by-bit arithmetic combiner without claiming it is
+      // necessarily XOR. Only operations in this function (not nested closures)
+      // count as evidence, and both modulo operands must be its parameters.
+      if (fn.parameters?.length === 2) {
+        const params = new Set(fn.parameters.map(p => referenceBindings.get(p)).filter(Boolean));
+        const moduloParams = new Set();
+        let hasWhile = false, hasDifferent = false, hasAdd = false, hasDouble = false;
+        const pending = [...fn.body];
+        while (pending.length) {
+          const node = pending.pop();
+          if (!node || typeof node !== 'object') continue;
+          if (Array.isArray(node)) { for (const child of node) pending.push(child); continue; }
+          if (node.type === 'FunctionDeclaration') continue;
+          if (node.type === 'WhileStatement') hasWhile = true;
+          if (node.type === 'BinaryExpression') {
+            if (node.operator === '~=') hasDifferent = true;
+            if (node.operator === '+') hasAdd = true;
+            if (node.operator === '*' && node.right?.type === 'NumericLiteral' && node.right.value === 2) hasDouble = true;
+            if (node.operator === '%' && node.right?.type === 'NumericLiteral' && node.right.value === 2) {
+              const binding = referenceBindings.get(node.left);
+              if (params.has(binding)) moduloParams.add(binding);
+            }
+          }
+          for (const [key, value] of Object.entries(node)) if (key !== 'range' && value && typeof value === 'object') pending.push(value);
+        }
+        if (params.size === 2 && moduloParams.size === 2 && hasWhile && hasDifferent && hasAdd && hasDouble) return 'bitwiseCombiner';
+      }
       return null;
     }
     if (calls.has('math.clamp') || (calls.has('math.max') && calls.has('math.min'))) return 'Clamp';
@@ -444,15 +554,47 @@ function renameRegistersSemantically(source, options = {}) {
   const functionSemanticNames = new WeakMap();
   if (includeDecompilerNames || f77) {
     for (const binding of orderedBindings) {
-      if (f77 && binding.writes.length !== 1) continue;
-      for (const { expression } of binding.writes) {
-        if (!isFunctionExpression(expression)) continue;
+      const functions = binding.writes.filter(({ expression }) => isFunctionExpression(expression));
+      if (f77 && functions.length !== 1) continue;
+      for (const { expression } of functions) {
         const name = binding.semanticName || inferFunctionSemanticName(expression);
+        if (f77 && binding.writes.length !== 1) {
+          // The common fallback slot is initialized as candidate or itself and
+          // later assigned the local arithmetic function. Other reuse is unknown.
+          const isBitCandidate = node => {
+            const candidate = node?.type === 'Identifier' ? referenceBindings.get(node) : null;
+            if (!candidate || candidate === binding || !candidate.writes.length) return false;
+            return candidate.writes.every(({ expression: value }) => value?.type === 'NilLiteral'
+              || (value?.type === 'Identifier' && ['bit', 'bit32'].includes(value.name) && !referenceBindings.get(value))
+              || (value?.type === 'MemberExpression' && memberName(value) === 'bxor'
+                && referenceBindings.get(value.base) === candidate));
+          };
+          if (name !== 'bitwiseCombiner' || binding.writes.some(write => {
+            const value = write.expression;
+            if (value === expression) return false;
+            return !(value?.type === 'LogicalExpression' && value.operator === 'or'
+              && ((referenceBindings.get(value.right) === binding && isBitCandidate(value.left))
+                || (referenceBindings.get(value.left) === binding && isBitCandidate(value.right))));
+          })) continue;
+        }
         if (name) {
           binding.semanticName ||= name;
           functionSemanticNames.set(expression, name);
         }
       }
+    }
+  }
+
+  if (f77) {
+    for (const binding of orderedBindings) {
+      if (!binding.renameable || binding.semanticName || functionSemanticNames.get(binding.ownerFunction) !== 'bitwiseCombiner') continue;
+      const expressions = binding.writes.map(write => write.expression);
+      const self = node => node?.type === 'Identifier' && referenceBindings.get(node) === binding;
+      if (expressions.length >= 2 && expressions[0]?.type === 'NumericLiteral' && expressions[0].value === 1
+        && expressions.slice(1).every(expr => expr?.type === 'BinaryExpression' && expr.operator === '*'
+          && self(expr.left) && expr.right?.type === 'NumericLiteral' && expr.right.value === 2)) binding.semanticName = 'bitWeight';
+      else if (expressions.length >= 2 && expressions[0]?.type === 'NumericLiteral' && expressions[0].value === 0
+        && expressions.slice(1).every(expr => expr?.type === 'BinaryExpression' && expr.operator === '+' && self(expr.left))) binding.semanticName = 'bitResult';
     }
   }
 
@@ -462,6 +604,9 @@ function renameRegistersSemantically(source, options = {}) {
     active.add(binding);
     const properties = binding.properties;
     if (binding.kind === 'parameter') {
+      if (f77 && functionSemanticNames.get(binding.functionNode) === 'bitwiseCombiner') {
+        return ['leftOperand', 'rightOperand'][binding.parameterIndex] || 'Argument';
+      }
       if (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(binding.name)) {
         const functionName = functionSemanticNames.get(binding.functionNode);
         const name = FUNCTION_PARAMETER_NAMES[functionName]?.[binding.parameterIndex];
@@ -485,6 +630,7 @@ function renameRegistersSemantically(source, options = {}) {
       const sourceBinding = referenceBindings.get(expression);
       if (sourceBinding && sourceBinding !== binding) {
         const inferred = inferSemanticName(sourceBinding, active);
+        if (f77 && inferred === 'textAccumulator') return 'textSnapshot';
         if (inferred) return inferred;
       }
       const globals = { game: 'Game', workspace: 'Workspace', script: 'Script', UserName: 'UserName', PlayerData: 'PlayerData', Players: 'Players', HttpService: 'HttpService' };
@@ -542,7 +688,7 @@ function renameRegistersSemantically(source, options = {}) {
   }
 
   for (const binding of orderedBindings) {
-    if (!binding.renameable) continue;
+    if (!binding.renameable && !(f77 && binding.semanticName && /^Data\d*$/.test(binding.name))) continue;
     const inferred = inferSemanticName(binding);
     let fallback = null;
     if (!inferred) {

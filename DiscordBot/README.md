@@ -76,8 +76,10 @@ AST evaluator can also replace calls to a narrow class of self-contained, pure
 local string functions with verified results. It models bounded loops and
 writes to fresh tables owned by the helper, and can resolve constant arithmetic
 and nearby straight-line local assignments. Repeated proven calls use an
-analysis-only cache. The evaluator rejects globals, upvalues, external calls,
-caller-table writes, unknown operations and escaped or reassigned functions; it
+analysis-only cache. It can interpret calls to uniquely declared, non-escaping
+local helpers after validating their bodies, using a shared instruction and call
+depth budget. It rejects globals, mutable upvalues, external calls, caller-table
+writes, unknown operations and escaped, shadowed or reassigned functions; it
 never runs submitted Lua. This supports some custom XOR decoders and changing
 provably constant keys, not arbitrary decoders: calls relying on globals such
 as `string` or `bit`, captured state, or unsupported control flow are left
@@ -90,8 +92,12 @@ result and closure patterns may still decompile incorrectly. Syntax checks do
 not prove execution or equivalence.
 The bot renames decompiler-generated local registers, arguments and loop
 variables using lexical scopes, inferring descriptive names when the source
-provides evidence and neutral names otherwise. Original names cannot generally
-be recovered, and introspection such as debug APIs may observe renamed locals.
+provides evidence and neutral names otherwise. It recognizes selected
+bit-combiner, per-invocation cache, lookup, accumulator, accessor and index
+roles from resolved bindings and their usage; these are descriptions, not
+recovered original names. Conflicting or reused roles remain neutral. Original
+names cannot generally be recovered, and introspection such as debug APIs may
+observe renamed locals.
 Strict mode rejects reported unliftable instructions rather than returning
 NOP-substituted output; invalid RK operands are also rejected. Constant pools
 larger than 256 entries can be reordered when all RK-used constants fit the

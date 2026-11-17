@@ -106,10 +106,100 @@ end
 print(L0_1("abc"))
 `;
   const result = rename(source);
-  assert.match(result, /function StringTransform\(Argument\)/);
+  assert.match(result, /function StringTransform\(sequence\)/);
   assert.match(result, /string\.sub/);
   assert.match(result, /string\.char/);
   assert.match(result, /print\(StringTransform\("abc"\)\)/);
+});
+
+// Synthetic fixture: distinct from the submitted script and safe to execute.
+// Its cache is intentionally per-call and the same input uses two keys.
+const roleFixture = `local Register1, Register2
+Register1 = nil
+Register2 = Register1 or Register2
+if not Register1 then
+  function Register2(Argument, Argument2)
+    local Register8, Register9, Register10, Register11
+    Register8 = 1
+    Register9 = 0
+    while 0 < Argument or 0 < Argument2 do
+      Register10 = Argument % 2
+      Register11 = Argument2 % 2
+      if Register10 ~= Register11 then Register9 = Register9 + Register8 end
+      Argument = (Argument - Register10) / 2
+      Argument2 = (Argument2 - Register11) / 2
+      Register8 = Register8 * 2
+    end
+    return Register9
+  end
+end
+local function StringTransform(Argument3, Argument4, Argument5)
+  local Data2, Register16, Register17, Register18, Register19, Data3
+  Data2 = {}
+  Register16 = Data2[Argument4]
+  if Register16 then return Register16 end
+  Register17 = ""
+  Register18 = string
+  Register18 = Register18.sub
+  Register19 = string
+  Register19 = Register19.char
+  Data3 = {}
+  for Index = 0, 255 do
+    local Register23 = Register19(Index)
+    Data3[Index] = Register23
+    Data3[Register23] = Index
+  end
+  for Index2 = 1, #Argument4 do
+    local Register24
+    Register24 = Index2 - 1
+    Register24 = Register24 % Argument5
+    Register24 = Register24 + 1
+    local a = Data3[Register18(Argument4, Index2, Index2)]
+    local b = Data3[Register18(Argument3, Register24, Register24)]
+    Register17 = Register17 .. Data3[Register2(a, b)]
+  end
+  Data2[Argument4] = Register17
+  return Register17
+end
+print(StringTransform("\\001", "A", 1), StringTransform("\\002", "A", 1))
+`;
+
+test('infers bound roles from fallback, lookup and accumulator usage', () => {
+  const result = rename(roleFixture);
+  for (const name of ['bitwiseCombiner', 'leftOperand', 'rightOperand', 'bitWeight', 'bitResult',
+    'callCache', 'cachedValue', 'textAccumulator', 'substringAccessor', 'characterAccessor',
+    'bidirectionalLookup', 'wrappedIndex', 'sequence', 'modulus']) {
+    assert.match(result, new RegExp(`\\b${name}\\b`), name);
+  }
+  assert.match(result, /local callCache[\s\S]*callCache = \{\}/);
+  assert.doesNotMatch(result, /\b(?:Register16|Register17|Register18|Register19|Register24|Data2|Data3)\b/);
+  assert.match(result, /StringTransform\("\\001", "A", 1\)/);
+});
+
+test('does not label an arbitrary fallback value as a bitwise operation', () => {
+  const source = roleFixture.replace('Register1 = nil', 'Register1 = opaque');
+  assert.doesNotMatch(rename(source), /\bbitwiseCombiner\b/);
+});
+
+test('semantic role names avoid collisions and keep shadowed bindings distinct', () => {
+  const collision = 'local callCache = 9\nlocal wrappedIndex = 8\n' + roleFixture;
+  const result = rename(collision);
+  assert.match(result, /local callCache = 9/);
+  assert.match(result, /local callCache2, cachedValue/);
+  assert.match(result, /local wrappedIndex2/);
+  const shadow = `local function f(Argument1)
+    local Data2, Register16
+    Data2 = {}
+    Register16 = Data2[Argument1]
+    local function inner(Register16) return Register16 end
+    Data2[Argument1] = Argument1
+    return Register16, inner(false)
+  end
+  return f("x")
+`;
+  const named = rename(shadow);
+  assert.match(named, /return cachedValue, inner\(false\)/);
+  assert.match(named, /function inner\((Argument\d*)\) return \1 end/);
 });
 
 test('renamed trusted fixtures preserve Lua and Luau behavior', {
@@ -124,6 +214,25 @@ test('renamed trusted fixtures preserve Lua and Luau behavior', {
     const b = spawnSync(runtime, [after], { encoding: 'utf8', timeout: 5000 });
     assert.equal(a.status, 0, a.stderr); assert.equal(b.status, 0, b.stderr);
     assert.equal(b.stdout, a.stdout, runtime);
+  }
+  const renamedRoles = rename(roleFixture);
+  fs.writeFileSync(before, roleFixture); fs.writeFileSync(after, renamedRoles);
+  for (const runtime of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+    const a = spawnSync(runtime, [before], { encoding: 'utf8', timeout: 5000 });
+    const b = spawnSync(runtime, [after], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(a.status, 0, a.stderr); assert.equal(b.status, 0, b.stderr);
+    assert.match(a.stdout, /^@\s+C\s*$/);
+    assert.equal(b.stdout, a.stdout, runtime);
+  }
+  // Moving this synthetically constructed cache outside the decoder changes
+  // the second result because the cache key omits the changing XOR key.
+  const sharedCache = roleFixture.replace('local function StringTransform', 'local syntheticCache = {}\nlocal function StringTransform')
+    .replace('Data2 = {}', 'Data2 = syntheticCache');
+  fs.writeFileSync(after, sharedCache);
+  for (const runtime of [process.env.F77_LUA51, process.env.F77_LUA52, process.env.F77_LUAU]) {
+    const shared = spawnSync(runtime, [after], { encoding: 'utf8', timeout: 5000 });
+    assert.equal(shared.status, 0, shared.stderr);
+    assert.match(shared.stdout, /^@\s+@\s*$/);
   }
   const closures = `local Variable1 = { log = "" }
 function Variable1:add(Argument2)
