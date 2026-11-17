@@ -6,6 +6,7 @@ from pathlib import Path
 
 from Renamer import main
 from renamer.variable_renamer import rename_source
+from renamer.validation import validate_transformation
 
 
 class ValidationAndCommandTests(unittest.TestCase):
@@ -28,6 +29,19 @@ class ValidationAndCommandTests(unittest.TestCase):
             self.assertTrue(output.exists())
             self.assertIn("Players", output.read_text(encoding="utf-8"))
             self.assertNotEqual(source.read_text(encoding="utf-8"), output.read_text(encoding="utf-8"))
+
+    def test_validation_rejects_dangling_reference_with_same_token_count(self):
+        original = "local v1 = 1\nreturn v1\n"
+        changed = "local count = 1\nreturn v1\n"
+        report = validate_transformation(original, changed, 1, renames={6: "count"})
+        self.assertFalse(report.valid)
+        self.assertTrue(any("binding" in error for error in report.errors))
+
+    def test_validation_rejects_an_unrelated_string_change(self):
+        original = "local v1 = 1\nreturn v1, 'original'\n"
+        changed = "local count = 1\nreturn count, 'changed'\n"
+        report = validate_transformation(original, changed, 2, renames={6: "count", 20: "count"})
+        self.assertFalse(report.valid)
 
     def test_strings_and_comments_are_preserved_by_validation_pass(self):
         source = "-- v1\nlocal v1 = 'v1'\nprint(v1)\n"

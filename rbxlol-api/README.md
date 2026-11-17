@@ -1,29 +1,12 @@
-# rbx.lol API + Bot
+# rbx.lol API
 
-يغلّف مشروعك الحالي `rbx.lol/deobfuscate.py` بدون أي تعديل عليه — السيرفر يشغّله بـ python3 على ملفات مؤقتة.
+A small Node HTTP wrapper around `rbx.lol/deobfuscate.py`. It writes temporary files and invokes Python; it does not execute the deobfuscated Lua.
 
-## التشغيل
-
-```bash
-pkg install python nodejs
+```sh
 node rbxlol-api/server.js
-curl -X POST --data-binary @obfuscated.luau http://127.0.0.1:8081/deobfuscate
+curl -X POST --data-binary @input.luau http://127.0.0.1:8081/deobfuscate
 ```
 
-- `GET /health` → `{"ok":true,"engine":"rbxlol-python"}`
-- `POST /deobfuscate` → جسم الطلب هو الملف الخام (latin1) → يرجع `{"ok":true,"code":"..."}`
-- يرفض ملفات Prometheus/WeAreDevs الموقعة بختمها لأنها ليست من صيغ rbx.lol
-- حد الحجم 5MB، ملفات مؤقتة تُمسح بعد كل طلب
+`GET /health` returns the service status. `POST /deobfuscate` (or `/`) accepts a raw body up to 5 MiB and returns JSON containing `code` on success. Prometheus/WeAreDevs signatures are rejected as the wrong engine. `PORT` defaults to 8081; `PYTHON` defaults to `python3`. Temporary files are removed after processing.
 
-## بوت ديسكورد
-
-```bash
-export DISCORD_TOKEN=...
-export CLIENT_ID=...
-export GUILD_ID=...
-node rbxlol-api/bot-example.js
-```
-
-أمر `/deobf` مع إرفاق الملف، يرد بالكود النظيف كمرفق `.lua`.
-
-ملاحظة: `deobfuscate.py` يحتاج python3 فقط (بدون pip packages) — نفس متطلبات مشروعك.
+`bot-example.js` is a separate Discord integration example, not the main `DiscordBot` service; it requires `discord.js` and the `DISCORD_TOKEN`, `CLIENT_ID`, and `GUILD_ID` environment variables. Review and configure it before deployment. The API has no authentication in this implementation; do not expose it publicly without appropriate access controls.

@@ -1,130 +1,44 @@
-# بوت Discord لـDeobfuscations
+# Arena Deobfuscation Discord bot
 
-بوت مستقل يوجّه ملفات Lua/Luau إلى محركات المستودع الحالية، من دون دمجها ببعضها. بعد كل محرك يُنتج مصدرًا، يحاول البوت إعادة تسمية المتغيرات المحلية المشوشة بتحليل محافظ، ثم ينسق الناتج بوضع Luau ويتحقق من الصياغة قبل إرساله. إذا فشل التحقق، يرفض الملف بدل تقديم ناتج غير صالح على أنه مكتمل.
+The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `.luau` or `.txt` attachment, a direct HTTPS file URL, or reply to a message containing one. Output is not executed by the bot. A valid syntax check does not prove that reconstructed code preserves the original behavior.
 
-- `.ms3` — MoonSec V3. يبقى `.msc` اسمًا بديلًا للتوافق. يحوّل البايت‌كود محليًا إلى مصدر Lua باستخدام `jte/lua-decompiler` أولًا، مع `unluac` كخيار احتياطي إذا فشل jte أو لم يقبل صيغة البايت‌كود. لا يحتاج هذا المسار إلى Roblox executor ولا يشغّل السكربت المستخرج. بعد فك البايت‌كود، يطبق البوت تبسيطًا وتنظيفًا وإعادة تسمية دلالية محلية محدودة، ثم يشغّل darklua بإعداد خاص وينسق الناتج ويفحص صياغته. لا يستخدم مسار MoonSec Gemini أو BetterDecompiler، حتى لو كانت مفاتيحهما مضبوطة. لا يمكن استرجاع الأسماء الأصلية المحذوفة أو استعادة بنية التحكم الأصلية دائمًا؛ اجتياز فحص الصياغة لا يثبت صحة السلوك.
-- `.ms2` — MoonSec V2 عبر مفكك Python الساكن المنفصل الموجود في `MoonSec/V2`. يستدعي البوت `recv()` مباشرةً عبر محول يقرأ المدخل ويكتب الناتج المحدد؛ لا يشغّل Lua ولا يستدعي واجهة CLI التي تفتح محررًا. التوافق تجريبي: نجح المفكك على 19 من 20 عينة مختبرة من مجموعة MoonSec V2 العامة، لكنه فشل على عينة، والعينة الموجودة في أرشيف obfuscator السابق غير مدعومة حاليًا. لا تعتبر كل ملفات V2 قابلة للفك.
-- `.rbx` — rbx.lol؛ يعالج الناتج محليًا بالكامل: تبسيط محافظ، إعادة تسمية واعية بالنطاق، استنتاج من مفاتيح الإرجاع وخصائص Roblox وأنماط الدوال مثل `Clamp` والنسخ العودي، ثم StyLua والتحقق من صياغة Luau. لا يستخدم Gemini أو BetterDecompiler. يرفض البوت بعض حالات الفهرسة غير الصالحة وفقدان حالة جدول في `pairs`/`ipairs`. الأسماء والبنية المستنتجة ليست استرجاعًا مضمونًا للمصدر الأصلي ولا تثبت التكافؤ السلوكي.
-- `.dump` — **Arena Env**. يستخدم مسار Lua 5.4 القديم (`wasmoon`) عند قبوله الصياغة، أو VM Luau (`luau-web`) عند تعذر ذلك؛ `--luau` يفرض VM Luau و`--legacy` يفرض المسار القديم. مسار Lua يستعمل `Env/ArenaEnv.lua` و`Env/compat.lua`، وهو *مسجّل بيئة* يبني Roblox وهميًا (`game`, `workspace`, `Instance`, `Enum`, …) عبر proxy tables ويسجّل كل ما يلمسه السكربت، ثم يطبع ما سجّله كـLuau. **لا يحتاج Roblox ولا اتصالًا بالشبكة**، ويعمل على سكربتات مشوشة حقيقية (مثال: عينة Clyde Normal تنتج 6.8 KB / 151 سطرًا من استدعاءات `GetService` و`Instance.new` والخواص). الناتج **سلوكي وليس المصدر الأصلي**: السكربت الذي لا يُنفّذ في المستوى الأعلى، أو يعتمد على `game.Players.LocalPlayer` فقط، أو يرفض العمل خارج Roblox، يُرجع خطأ `DUMPER_EMPTY` صريحًا بدل ملف فارغ. العزل: نظام ملفات افتراضي خاص بالـWASM، لا وصول إلى ملفات المضيف ولا شبكة، ولا يُعاد استخدام نفس المحرك بين الطلبات. التفاصيل والحدود في `Env/README.md`؛ ويمكن تشغيله يدويًا: `node Env/run.js input.lua out.luau`.
+| Command | Purpose |
+|---|---|
+| `.deobf` | Detect a supported protection and route to its engine |
+| `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
+| `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
+| `.clyd`, `.rbx` | Clyde or rbx.lol static deobfuscation |
+| `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
+| `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
-- `.format` — تنسيق مستقل لمصدر Lua/Luau بواسطة StyLua، دون تغيير أسماء المعرفات أو قصد البرنامج.
-- `.rename` — إعادة تسمية محلية محافظة، مع Gemini اختياريًا للمدخلات التي يستطيع حارس Lua 5.1 التحقق منها، ثم تنسيق Luau والتحقق من الصياغة. عند وجود تركيب Luau لا يستطيع الحارس إثبات أمانه، يستخدم البوت إعادة تسمية محلية فقط.
-- `.reconstruct` — إعادة بناء محلية تجريبية لصياغة Lua 5.1، ثم محاولة إعادة تسمية محافظة وتنسيق Luau والتحقق منه. تراكيب Luau التي لا يدعمها محول إعادة البناء لا تُعاد كتابتها.
-  يطبق post-pass نفسه تلقائيًا على مخرجات `.msc` و`.rbx`.
+Use `.dump --luau` to force the Luau backend or `.dump --legacy` to prevent fallback. Its mocked Roblox environment is not Roblox; see [Env/README.md](../Env/README.md). The Clyde default may reconstruct native operators that differ from VM arithmetic; review warnings. MoonSec V2 and other engines support only some variants. The MoonSec V3 and rbx.lol post-processing paths are local and do not use Gemini or BetterDecompiler.
 
-تقبل الأوامر مرفقًا واحدًا أو رابط HTTPS مباشرًا لمحتوى نصي، ويمكن إرسال الأمر ردًا على رسالة تحتوي مرفقًا أو رابط HTTPS مباشرًا. الامتدادات المقبولة للمرفقات هي `.txt` و`.lua` و`.luau`. رابط Pastebin أو صفحة HTML العادية ليس رابط ملف خام؛ استخدم رابط Raw مباشرًا. الملفات تُكتب إلى مجلد مؤقت خاص بالطلب وتُحذف بعده. حد الحجم الافتراضي 4 MiB للمدخل و8 MiB للمخرج، ومهلة المعالجة 150 ثانية افتراضيًا (قابلة للضبط حتى 180 ثانية). ينفذ البوت عملية واحدة في الوقت نفسه، ويرفض روابط HTTP والمضيفات المحلية والعناوين الخاصة وإعادة التوجيه إليها.
+## Local setup
 
-> ملاحظة عن `.clyd`: بعد فك Clyde بنجاح يمر الناتج تلقائيًا على معالجة
-> مستندة إلى `Clyde/ClydeDecomplier.js` لتحسين التنسيق. لا يُستبدل الناتج
-> إلا إذا ظلت رموز الكود كما هي واجتاز الفحص؛ وإلا يبقى الناتج الأصلي.
-> هذا لا يضمن صحة السكربت وقت التشغيل.
+Node.js 22+, Python 3, Java 17+, and .NET 9 are needed for the complete local toolchain; some engines can run with fewer dependencies. The supplied unluac JAR is used when applicable. jte, darklua and an official Luau compiler can be supplied via `LUA_DECOMPILER_EXECUTABLE`, `DARKLUA_EXECUTABLE`, and `LUAU_COMPILE_EXECUTABLE`. Without the compiler, the bot uses the StyLua parser for syntax validation.
 
-## النشر على Railway
-
-المشروع صورة Docker واحدة. Railway يبني `DiscordBot/Dockerfile` بسياق هو **جذر المستودع**، لأن الصورة تنسخ `Clyde/` و`MoonSec/` و`rbx.lol/` و`Env/` من الأعلى.
-
-### الخطوات
-
-1. ارفع الفرع إلى GitHub (يحدث تلقائيًا مع كل push).
-2. في Railway: **New Project → Deploy from GitHub repo** واختر المستودع.
-3. **Settings → Build**:
-   - Builder: `Dockerfile`
-   - Dockerfile Path: `DiscordBot/Dockerfile`
-   - **Root Directory: اتركه فارغًا** (يجب أن يكون سياق البناء جذر المستودع، لا `DiscordBot/`)
-4. **Variables** — أضف:
-   ```
-   DISCORD_TOKEN=...
-   NODE_ENV=production
-   ```
-5. **Deploy**. البوت worker لا يفتح منفذًا، لذلك لا حاجة إلى `PORT` ولا Public Networking.
-
-ملف `railway.json` في الجذر يضبط مسار الـDockerfile مسبقًا، فلا تحتاج الخطوة 3 يدويًا.
-
-### التحقق من أن `.dump` يعمل
-
-`Env/` يُنسخ في الصورة إلى `/app/tools/Env/`، و`TOOLS_ROOT` مضبوط إلى `/app/tools`، فيجد `src/dumper.js` الملف هناك. للتأكد بعد النشر، شغّل `.dump` على ملف صغير؛ إن ظهر `DUMPER_UNAVAILABLE` فالمشكلة في مسار البناء لا في الكود.
-
-### عن الخطأ السابق
-
-`DUMPER_UNAVAILABLE` ظهر لأن الصورة لم تكن تنسخ `Env/` إطلاقًا، ولأن الكود كان يفترض مسار نسخة العمل المحلية (`../../Env`) وهو غير موجود في الصورة (`/app/src`). كلاهما مُصلح الآن.
-
-## إنشاء تطبيق Discord
-
-1. أنشئ تطبيقًا في Discord Developer Portal، أضف Bot، ثم انسخ Bot Token.
-2. من **Bot → Privileged Gateway Intents** فعّل **Message Content Intent**؛ البادئة المطلوبة هنا هي النقطة مثل `.msc` وليست أوامر slash.
-3. ادعُ البوت إلى خادمك بصلاحيات **View Channels**, **Send Messages**, **Read Message History**, و**Attach Files**، وبنطاق `bot`.
-4. انسخ `.env.example` إلى `.env`، وضع الرمز في `DISCORD_TOKEN`. لا ترفع `.env` إلى GitHub.
-
-### إعادة التسمية والتحقق
-
-ضع `GEMINI_API_KEY` في `.env` لتفعيل إعادة التسمية عبر Gemini لأمر `.rename`، وقد يمرر بعض المحركات الأخرى مصدرها إلى حارس التسمية الاختياري. `.rbx` يبقى محليًا حتى عند ضبط المفتاح.
-مسارا MoonSec وrbx.lol محليان ولا يستخدمان هذا المفتاح. لا تُرسل صيغ Luau-only
-إلى Gemini؛ تستخدم إعادة تسمية محلية عبر Tree-sitter Luau، مع نطاقات محلية وتجنّب
-تعديل خصائص Roblox ومفاتيح الجداول والتعليقات والسلاسل والتعليقات النوعية. أسماء
-المتغيرات المقترحة استدلالية وليست استرجاعًا مضمونًا للأسماء الأصلية. النموذج الافتراضي
-هو `gemini-3.8-flash`، ويمكن تغيير النموذج وendpoint عبر `GEMINI_MODEL` و`GEMINI_ENDPOINT`.
-إذا كان Railway يحدد `GEMINI_MODEL=gemini-2.5-flash`، يحاول البوت مرة واحدة استخدام 3.8
-عند تلقي خطأ 404 المطابق لرسالة Google عن منع المستخدمين الجدد من نموذج 2.5. يعاد التحقق من مرشحي Gemini
-بمقارنة AST تسمح بتغيير أسماء locals/parameters فقط؛ وإلا يُستخدم الناتج المحلي.
-مفتاح Gemini يرسل عبر `x-goog-api-key` ولا يوضع في URL، ويُقبل endpoint فقط على مضيف
-Google الرسمي عبر HTTPS. كشف الأسرار يعتمد أنماطًا واضحة وليس ضمانًا شاملًا؛ لا ترسل
-مصدرًا يحتوي بيانات حساسة إلى خدمة خارجية.
-
-كل ناتج فك مصدر يمر عبر StyLua بوضع Luau ثم `validateLuau`. داخل Docker يستخدم
-`luau-compile --null` الرسمي؛ خارجه يستخدم compiler إذا ضُبط
-`LUAU_COMPILE_EXECUTABLE`، وإلا يستخدم محلل StyLua. هذه فحوص صياغة فقط، وليست
-فحص أنواع أو إثباتًا لتكافؤ السلوك. المحركات نفسها تبقى مستقلة، وبعضها يعتمد على
-صيغة/قواعد bytecode أو Lua خاصة به؛ مرحلة التنسيق لا تجعل كل محرك قادرًا على فك كل
-صيغة Luau، لكنها تمنع إرسال ناتج لا يجتاز محلل Luau.
-
-### معالجة MoonSec محليًا
-
-بعد فك bytecode عبر jte أو unluac، يطبق البوت تبسيطًا وتنظيفًا وإعادة تسمية دلالية محدودة عبر أدوات محلية حتمية، ثم ينسّق الناتج ويفحص صياغته. لا يرسل مسار MoonSec المصدر إلى Gemini أو BetterDecompiler، حتى عند ضبط مفاتيحهما أو عناوينهما. إذا فشل التحقق النحوي، أو لم ينتج decompiler أي تعليمات Lua، يرفض البوت إنشاء الملف ويعرض خطأً بدل إرفاق ناتج غير صالح بوضوح. هذه التحويلات لا تستعيد الأسماء الأصلية ولا تثبت تكافؤ السلوك؛ التنسيق والتحقق النحوي لا يصلحان أخطاء دلالية في decompiler.
-
-## تشغيل محليًا
-
-تحتاج Node.js 22 أو أحدث، وPython 3، وJava 17 أو أحدث، و.NET 9 SDK. تتضمن اعتماديات npm StyLua 2.6.0 وTree-sitter 0.22.4 وقواعد Luau 1.2.0. عند التشغيل خارج Docker، يكون jte وdarklua ومترجم Luau الرسمي اختياريين عبر `LUA_DECOMPILER_EXECUTABLE` و`DARKLUA_EXECUTABLE` و`LUAU_COMPILE_EXECUTABLE`؛ وإذا غاب مترجم Luau يستخدم StyLua للتحقق النحوي فقط، وإذا غاب jte يستخدم MoonSec unluac؛ صورة Docker تبنيه من المصدر المرفق، بينما يستخدم التشغيل المحلي JAR المورد في `vendor/`. صورة Docker تثبت إصدارات jte وdarklua وLuau وتتحقق من SHA-256 أثناء البناء، وتبني unluac من المصدر المرخّص وتُشغّل اختبارات محرك MoonSec الذاتية قبل إنشاء الصورة.
+Create a Discord application and bot, enable **Message Content Intent**, and grant channel view, send messages, read history and attach files permissions. Set `DISCORD_TOKEN` as a secret environment variable; **do not commit tokens**. The checked-in `.env` is not a safe place for secrets.
 
 ```sh
-cd Deobfuscations/DiscordBot
-cp .env.example .env
-# اكتب DISCORD_TOKEN في .env
+cd DiscordBot
 npm ci
+# Set DISCORD_TOKEN securely in your environment before starting.
 npm test
 npm start
 ```
 
-جرّب في Discord مثلًا: أرسل `.ms2` ردًا على رسالة فيها ملف، أو `.ms3` مع إرفاق ملف؛ ويمكن أيضًا استخدام `.msc` كاسم V3 القديم أو `.ms2 MoonSec V2`.
+`ALLOWED_GUILD_IDS` and `ALLOWED_USER_IDS` optionally restrict access. Other configuration includes `MAX_INPUT_BYTES` (default 4 MiB), `MAX_OUTPUT_BYTES` (8 MiB), `PROCESS_TIMEOUT_MS` (150 seconds), and `USER_COOLDOWN_MS`. Gemini renaming is currently disabled in the bot routing; setting `GEMINI_API_KEY` alone does not enable it. Never send sensitive source to an external service.
 
-### تشغيل Docker محليًا من جذر المستودع
+## Docker and deployment
 
-```sh
-cp DiscordBot/.env.example DiscordBot/.env
-# ضع DISCORD_TOKEN داخل DiscordBot/.env
-docker build -f DiscordBot/Dockerfile -t deobfuscations-discord-bot .
-docker run --rm --env-file DiscordBot/.env deobfuscations-discord-bot
-```
-
-## النشر على Render
-
-هذا البوت يحتاج اتصال Discord Gateway دائمًا؛ استخدم **Background Worker** وليس Web Service. يتطلب Render Background Worker خطة مدفوعة، والخطة المجانية لا تشمل هذا النوع.
-
-1. في Render اختر **New → Blueprint** واربط المستودع والفرع `fix/rbx-lol-rbxe-rbxo`.
-2. في حقل **Blueprint Path** اختر `DiscordBot/render.yaml` بدل Blueprint الجذر الخاص بأداة MoonSec.
-3. راجع الخطة والتكلفة الظاهرة في Render قبل الموافقة؛ لا تختَر نشرًا مدفوعًا إن لم تكن موافقًا عليه.
-4. أضف `DISCORD_TOKEN` كمتغير سري في إعدادات الخدمة ثم انشرها. لا تضع الرمز داخل ملفات YAML أو Git.
-
-## النشر على Railway
-
-1. أنشئ مشروعًا وخدمة جديدة من مستودع GitHub، واختر الفرع `fix/rbx-lol-rbxe-rbxo`.
-2. اترك **Root Directory** على جذر المستودع، حتى يرى Docker جميع مجلدات المحركات.
-3. أضف متغير `RAILWAY_DOCKERFILE_PATH=DiscordBot/Dockerfile`، ثم أضف `DISCORD_TOKEN` ومتغيرات `.env.example` المطلوبة. أضف `BETTERDECOMPILER_URL` و`BETTERDECOMPILER_TOKEN` فقط إذا شغّلت خدمة BetterDecompiler مستقلة. اترك أمر التشغيل الافتراضي للصورة (`node src/index.js`).
-4. انشر الخدمة كعملية مستمرة واحدة، ولا تضف replicas متعددة ما لم تضف تنسيقًا مشتركًا للمهام.
-
-## الاختبارات
+Build from the **repository root**, because the image needs the engine directories:
 
 ```sh
-npm test
+docker build -f DiscordBot/Dockerfile -t arena-deobfuscation-bot .
+# Export DISCORD_TOKEN securely first; Docker reads it from the environment.
+docker run --rm -e DISCORD_TOKEN arena-deobfuscation-bot
 ```
 
-الاختبارات تفحص تحليل الأوامر والمدخلات، حظر عناوين URL الداخلية، اختيار المحركات، تفضيل jte، fallback إلى unluac، وإعداد darklua الخاص بـMoonSec، إلى جانب تنسيق Luau، الحفاظ على أسماء المعرفات والتعليقات ومحتوى السلاسل، ومعالجة أخطاء Gemini. عند ضبط `LUAU_COMPILE_EXECUTABLE` تختبر المجموعة قبول ورفض الصياغة عبر مترجم Luau الرسمي. لا تختبر صلاحية Discord Token أو استجابة فك كل عائلة؛ لذلك يلزم تشغيل البوت برمزك وتجربة عينة فعلية صالحة لكل محرك، خصوصًا MoonSec V3 وrbx.lol.
+`railway.json` points to this Dockerfile. On Railway use the repository root as the build context, configure the token as a secret, and run one instance. The bot is a worker, not a web server. `DiscordBot/render.yaml` defines a Render background worker; inspect its branch setting and plan before deploying. The root `render.yaml` instead deploys MoonSec's web service.
+
+Tests cover routing, formatting, isolation-related checks and supported engine paths; they do not validate a Discord token or all possible protected inputs. Output limits, timeouts and sandboxing reduce risk but are not a general security guarantee.

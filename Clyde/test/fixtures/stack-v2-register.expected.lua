@@ -1,4 +1,4 @@
--- Deobfed by jamie's deobfuscator at <<https://github.com/JamiesNolandGiggleShi1er/ClydeDeobfuscator>> also join omniDBF pls <<dsc.gg/odbf>>
+-- Arena Deobfuscation
 local v6, v8
 v6 = function(p0, p1, ...)
   local v0, v1, v2
