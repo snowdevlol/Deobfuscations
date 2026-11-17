@@ -166,7 +166,7 @@ print(StringTransform("\\001", "A", 1), StringTransform("\\002", "A", 1))
 
 test('infers bound roles from fallback, lookup and accumulator usage', () => {
   const result = rename(roleFixture);
-  for (const name of ['bitwiseCombiner', 'leftOperand', 'rightOperand', 'bitWeight', 'bitResult',
+  for (const name of ['bitwiseCombiner', 'leftOperand', 'rightOperand', 'leftRemainder', 'rightRemainder', 'bitWeight', 'bitResult',
     'callCache', 'cachedValue', 'textAccumulator', 'substringAccessor', 'characterAccessor',
     'bidirectionalLookup', 'wrappedIndex', 'sequence', 'modulus']) {
     assert.match(result, new RegExp(`\\b${name}\\b`), name);
@@ -174,6 +174,13 @@ test('infers bound roles from fallback, lookup and accumulator usage', () => {
   assert.match(result, /local callCache[\s\S]*callCache = \{\}/);
   assert.doesNotMatch(result, /\b(?:Register16|Register17|Register18|Register19|Register24|Data2|Data3)\b/);
   assert.match(result, /StringTransform\("\\001", "A", 1\)/);
+});
+
+test('does not mislabel a remainder register that is reused for another value', () => {
+  const source = roleFixture.replace('Register11 = Argument2 % 2', 'Register11 = Argument2 % 2\n      Register11 = 42');
+  const result = rename(source);
+  assert.match(result, /leftRemainder/);
+  assert.doesNotMatch(result, /rightRemainder/);
 });
 
 test('does not label an arbitrary fallback value as a bitwise operation', () => {

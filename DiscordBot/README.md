@@ -78,9 +78,13 @@ writes to fresh tables owned by the helper, and can resolve constant arithmetic
 and nearby straight-line local assignments. Repeated proven calls use an
 analysis-only cache. It can interpret calls to uniquely declared, non-escaping
 local helpers after validating their bodies, using a shared instruction and call
-depth budget. It rejects globals, mutable upvalues, external calls, caller-table
-writes, unknown operations and escaped, shadowed or reassigned functions; it
-never runs submitted Lua. This supports some custom XOR decoders and changing
+depth budget. An exact AST-recognized arithmetic XOR implementation is evaluated
+as XOR only for byte operands; other implementations and operand ranges use
+the normal bounded evaluator. Proven folds remove an adjacent generated XOR
+hint and, in a narrow literal-only sequence, an overwritten local function
+alias that is not captured. The evaluator rejects globals, mutable upvalues,
+external calls, caller-table writes, unknown operations and escaped, shadowed
+or reassigned functions; it never runs submitted Lua. This supports some custom XOR decoders and changing
 provably constant keys, not arbitrary decoders: calls relying on globals such
 as `string` or `bit`, captured state, or unsupported control flow are left
 intact. The program's own cache lifetime is not changed: moving a cache out of
@@ -93,8 +97,9 @@ not prove execution or equivalence.
 The bot renames decompiler-generated local registers, arguments and loop
 variables using lexical scopes, inferring descriptive names when the source
 provides evidence and neutral names otherwise. It recognizes selected
-bit-combiner, per-invocation cache, lookup, accumulator, accessor and index
-roles from resolved bindings and their usage; these are descriptions, not
+bit-combiner, modulo remainder, per-invocation cache, lookup, accumulator,
+accessor and index roles from resolved bindings and their usage. A narrow,
+verified arithmetic byte-XOR shape is named `xorForBytes`; these are descriptions, not
 recovered original names. Conflicting or reused roles remain neutral. Original
 names cannot generally be recovered, and introspection such as debug APIs may
 observe renamed locals.
