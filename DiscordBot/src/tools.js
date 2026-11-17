@@ -13,6 +13,7 @@ const { dumpEnvironment } = require('./dumper');
 const { annotateStringCandidates } = require('./f77-hints');
 const { structureForwardGotos } = require('./f77-control-flow');
 const { shareRepeatedLiteral } = require('./f77-shared-strings');
+const { foldPureStringCalls } = require('./f77-pure-strings');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || REPO_ROOT);
@@ -422,9 +423,14 @@ async function run77(inputPath, outputPath, options, locations) {
       try {
         const structured = structureForwardGotos(source);
         if (structured.complete && structured.changed) {
-          const annotatedStructured = annotateStringCandidates(structured.source, hints);
+          const folded = foldPureStringCalls(structured.source);
+          const annotatedStructured = annotateStringCandidates(folded.source, hints);
           const shared = shareRepeatedLiteral(annotatedStructured);
-          for (const body of new Set([shared, annotatedStructured])) {
+          const originalStructured = annotateStringCandidates(structured.source, hints);
+          const alternatives = [...new Map([
+            [shared, folded.count], [annotatedStructured, folded.count], [originalStructured, 0],
+          ].reverse()).entries()].reverse();
+          for (const [body, pureStrings] of alternatives) {
             try {
               const candidate = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${body}${annotation}`;
               const formatted = await formatSource(candidate, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
@@ -432,7 +438,7 @@ async function run77(inputPath, outputPath, options, locations) {
               const size = Buffer.byteLength(formatted.source, 'utf8');
               if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
               await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
-              return { size, validator: validation.validator, syntax: formatted.syntax, structuredGotos: structured.changed,
+              return { size, validator: validation.validator, syntax: formatted.syntax, structuredGotos: structured.changed, pureStrings,
                 provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
             } catch (error) {
               if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
@@ -450,11 +456,24 @@ async function run77(inputPath, outputPath, options, locations) {
       return { size, validator: 'luaparse-lua52', syntax: 'lua52', formattingWarning: true, formatted: false,
         provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
     }
-    const formatted = await formatSource(credited, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+    let folded = { source, count: 0 };
+    try { folded = foldPureStringCalls(source); } catch { /* fail closed */ }
+    let formatted;
+    if (folded.count) {
+      try {
+        const candidate = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${annotateStringCandidates(folded.source, hints)}${annotation}`;
+        formatted = await formatSource(candidate, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+      } catch (error) {
+        if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+        folded.count = 0; // retain the unmodified decompiler output on failure
+      }
+    }
+    formatted ||= await formatSource(credited, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
     const size = Buffer.byteLength(formatted.source, 'utf8');
     if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
     await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
-    return { size, validator: formatted.validator, syntax: formatted.syntax, provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
+    return { size, validator: formatted.validator, syntax: formatted.syntax, pureStrings: folded.count,
+      provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
   } catch (error) {
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;

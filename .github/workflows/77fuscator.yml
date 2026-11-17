@@ -3,11 +3,15 @@ on:
   pull_request:
     paths:
       - '77Fuscator/**'
+      - 'MoonSec/deps/unluac/source/**'
+      - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
       - '.github/workflows/77fuscator.yml'
   push:
     paths:
       - '77Fuscator/**'
+      - 'MoonSec/deps/unluac/source/**'
+      - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
       - '.github/workflows/77fuscator.yml'
 permissions:
@@ -75,6 +79,8 @@ jobs:
           F77_EXECUTABLE: ${{ runner.temp }}/f77/deobfuscator
           UNLUAC_JAR: ${{ github.workspace }}/MoonSec/deps/unluac/build/unluac.jar
           LUAU_COMPILE_EXECUTABLE: ${{ runner.temp }}/luau/luau-compile
+          F77_LUA51: /usr/bin/lua5.1
+          F77_LUAC51: /usr/bin/luac5.1
           F77_LUA52: /usr/bin/lua5.2
           F77_LUAU: ${{ runner.temp }}/luau/luau
         run: node --test test/f77*.test.js

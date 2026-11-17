@@ -52,6 +52,25 @@ test('77 passes strict mode, independently decompiles bytecode, formats and clea
   assert.deepEqual(fs.readdirSync(dir).sort(), ['engine', 'in.lua', 'out.lua', 'unluac.jar']);
 });
 
+test('77 replaces only proven pure decoder calls with literal results', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-pure-pipeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = 'local function d(x) local t = {[1]="Players"} return t[x] end\nlocal v = d(1)\nreturn v\n';
+  const result = await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  assert.equal(result.pureStrings, 1);
+  assert.match(fs.readFileSync(output, 'utf8'), /local v = "Players"/);
+});
+
 test('77 rejects lift failures, malformed bytecode and empty, invalid, or oversized source', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-fail-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -181,6 +200,11 @@ test('77 reconstructs the pinned bf3d 0.6.1 sample without executing it', { skip
   assert.match(source, /-- "Players"/);
   assert.match(source, /-- Possible XOR plaintext \(unverified; call unchanged\): "Players"/);
   assert.equal(result.ambiguousHandler, true);
+  // Its decoder depends on environment-provided string/bit functions. We must
+  // not turn the XOR hints into executable literals without proving them.
+  assert.equal(result.pureStrings, 0);
+  assert.match(source, /L4_1 = L4_1\(L5_1, L6_1, L7_1\)/);
+  assert.match(source, /return \.\.\./);
   assert.ok(result.structuredGotos >= 1);
   assert.notEqual(result.formattingWarning, true);
   assert.doesNotMatch(source, /\bgoto\s+lbl_|::lbl_/);

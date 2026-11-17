@@ -716,6 +716,10 @@ public class Decompiler {
       }
       case RETURN:
       case RETURN54: {
+        if(B == 0 && isTrivialVarargReturn(line - 1)) {
+          operations.add(new ReturnOperation(line, r.getOpenResult(A, line)));
+          break;
+        }
         if(B == 0) B = registers - A + 1;
         Expression[] values = new Expression[B - 1];
         for(int register = A; register <= A + B - 2; register++) {
@@ -806,7 +810,7 @@ public class Decompiler {
 
         if(B == 0) B = registers - A + 1;
         Expression value = new Vararg(B - 1, multiple);
-        operations.add(new MultipleRegisterSet(line, A, A + B - 2, value));
+        operations.add(new MultipleRegisterSet(line, A, A + B - 2, value, isTrivialVarargReturn(line)));
         break;
       }
       case VARARG54: {
@@ -826,6 +830,15 @@ public class Decompiler {
         throw new IllegalStateException();
     }
     return operations;
+  }
+
+  // Restrict this to a whole three-instruction Lua 5.1 forwarding function.
+  // No jump can enter its consumer, and the trailing return is unreachable.
+  // A stack-width assignment would otherwise pad or truncate the varargs.
+  private boolean isTrivialVarargReturn(int line) {
+    return line == 1 && code.length == 3 && code.op(1) == Op.VARARG
+        && code.B(1) == 0 && code.op(2) == Op.RETURN && code.B(2) == 0
+        && code.A(1) == code.A(2) && code.op(3) == Op.RETURN;
   }
 
   private boolean isInlineOpenProducer(int line) {
