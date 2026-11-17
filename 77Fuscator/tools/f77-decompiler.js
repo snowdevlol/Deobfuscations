@@ -605,7 +605,13 @@ function versionPass(src, rep) {
     for (const o of an.occ) if (regs.has(o.name)) { if (!by.has(o.name)) by.set(o.name, []); by.get(o.name).push(o); }
     for (const [R, list] of by) {
       if (list.some(o => o.closure)) continue;
-      const defs = list.filter(o => o.role === 'def');
+      // A register may be reused as a named function after its last value
+      // (for example Register29 = "UICorner" followed by function Register29()).
+      // That function declaration is a separate binding event. Treating it as
+      // a non-simple value definition disables splitting for the whole register
+      // and later cleanup can incorrectly propagate the last value everywhere.
+      const defs = list.filter(o => o.role === 'def' &&
+        !(o.stmt && (o.stmt.k === 'Function' || o.stmt.k === 'LocalFunction')));
       if (defs.some(d => !d.simple)) continue;
       for (const D of defs) {
         const fr = D.frames[D.frames.length - 1], S = fr.block;
