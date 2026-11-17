@@ -1,16 +1,22 @@
-# 77fuscator 0.6.1 Early Build Leak Deobfuscator
+# 77fuscator 0.6.1 Early Build Deobfuscator
+
+By Arena Deobfuscations
+Credit To MooNard
+
+Original project copyright and MIT license: Bytecode1337 (see LICENSE).
 
 A static deobfuscator for scripts obfuscated with **77fuscator** (a Lua 5.1 VM
 obfuscator). It takes an obfuscated `.lua` script and reconstructs a **standard
 Lua 5.1 binary chunk** (`.luac`) that loads and runs under a stock Lua 5.1
-interpreter, with the original program's behavior.
+interpreter, intended to recover the original program. Results are experimental and not guaranteed to preserve behavior.
 
 ## Usage
 
 ```
-deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted]
+deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict]
 ```
 
+- `--strict` — fail without writing output if any lifted instruction is unliftable.
 - `-o <file>` — write the recovered stock Lua 5.1 binary chunk.
 - `--strings` — additionally recover string literals encrypted by the
   obfuscator's string encryption: decrypt them statically and rewrite the
@@ -90,8 +96,7 @@ comparisons, a mixed stress test, a string-encryption canary test) plus the
 deobfuscated in both modes, run under the bundled stock `lua5.1.exe`, and
 diffed against the original's stdout. The `--strings` mode is additionally
 verified by checking the canary literal appears as a plaintext constant inside
-the `.luac` binary. Current status: **all green in both modes** (repeated
-rounds; zero unliftable instructions in every sample).
+the `.luac` binary. These are upstream-reported results, not a guarantee for other inputs; the script requires the original Windows tools and paths.
 
 The target Lua build's loader contains a bytecode verifier; the emitted chunks
 satisfy it (cond ops followed by JMP, FORLOOP jumps backward, CLOSURE pseudo

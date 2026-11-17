@@ -20,6 +20,8 @@ function paths() {
     toolsRoot: TOOLS_ROOT,
     moonsecExecutable: process.env.MOONSEC_EXECUTABLE || path.join(TOOLS_ROOT, 'moonsec', 'MoonsecDeobfuscator'),
     moonsecProject: path.join(TOOLS_ROOT, 'MoonSec', 'MoonsecDeobfuscator.csproj'),
+    f77Executable: process.env.F77_EXECUTABLE || path.join(TOOLS_ROOT, '77Fuscator', 'deobfuscator'),
+    f77Project: path.join(TOOLS_ROOT, '77Fuscator', 'deobfuscator.csproj'),
     unluacJar: process.env.UNLUAC_JAR || path.join(__dirname, '..', 'vendor', 'unluac-2025-10-20.jar'),
     luaDecompilerExecutable: process.env.LUA_DECOMPILER_EXECUTABLE || '/usr/local/bin/lua-decompiler',
     darkluaExecutable: process.env.DARKLUA_EXECUTABLE || '/usr/local/bin/darklua',
@@ -117,6 +119,13 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         args: [locations.renamerScript, '.rename', inputPath, '-o', outputPath],
         cwd: path.dirname(locations.renamerScript),
       };
+    case 'f77':
+      if (locations.f77Executable && fs.existsSync(locations.f77Executable)) {
+        return { command: locations.f77Executable, args: [inputPath, '-o', outputPath, '--strict'], cwd: locations.toolsRoot };
+      }
+      if (!locations.f77Project || !fs.existsSync(locations.f77Project)) throw new Error('77Fuscator engine is not installed.');
+      return { command: process.env.DOTNET_BIN || 'dotnet', args: ['run', '--project', locations.f77Project,
+        '-c', 'Release', '--no-launch-profile', '--', inputPath, '-o', outputPath, '--strict'], cwd: locations.repoRoot };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
         return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
@@ -333,6 +342,45 @@ async function applyReconstruction(inputPath, outputPath, options = {}) {
   return { ...finalized, provider: 'local', used: false, reconstructionMode };
 }
 
+// 77Fuscator emits Lua 5.1 bytecode, not source. Convert it in a separate
+// decompiler process; never execute the input, bytecode, or recovered output.
+async function run77(inputPath, outputPath, options, locations) {
+  const tmpDir = options.tmpDir || path.dirname(inputPath);
+  const bytecodePath = path.join(tmpDir, `f77-${path.basename(outputPath)}.luac`);
+  const run = options.runProcess || runProcess;
+  const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
+  const startedAt = Date.now();
+  try {
+    const invocation = buildInvocation('f77', inputPath, bytecodePath, locations);
+    const lifted = await run(invocation.command, invocation.args, processOptions(tmpDir, invocation, options));
+    const stat = await fs.promises.stat(bytecodePath);
+    if (!stat.isFile() || stat.size < 12 || stat.size > maxOutputBytes) throw new Error('Invalid bytecode size');
+    const bytes = await fs.promises.readFile(bytecodePath);
+    if (!bytes.subarray(0, 5).equals(Buffer.from([0x1b, 0x4c, 0x75, 0x61, 0x51]))) throw new Error('Invalid Lua 5.1 bytecode header');
+    if (!locations.unluacJar || !fs.existsSync(locations.unluacJar)) throw new Error('unluac is not installed');
+    const decompiler = { command: process.env.JAVA_BIN || 'java', args: ['-jar', locations.unluacJar, bytecodePath], cwd: tmpDir };
+    const decoded = await run(decompiler.command, decompiler.args, processOptions(tmpDir, decompiler, {
+      ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes,
+    }));
+    const source = String(decoded.stdout || '');
+    if (!source.trim()) throw new Error('Empty Lua source');
+    assertMoonsecSourceQuality(source);
+    const credited = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${source}`;
+    const formatted = await formatLuau(credited, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+    const validation = await validateLuau(formatted, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+    const size = Buffer.byteLength(formatted, 'utf8');
+    if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
+    await fs.promises.writeFile(outputPath, formatted, { encoding: 'utf8', mode: 0o600 });
+    return { size, validator: validation.validator, provider: 'local', engineKey: 'f77', stdout: lifted.stdout, stderr: '' };
+  } catch (error) {
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+    throw Object.assign(new Error('77Fuscator reconstruction failed'), { code: 'F77_FAILED', cause: error });
+  } finally {
+    await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
+  }
+}
+
 async function runMoonsec(inputPath, outputPath, options, locations) {
   const tmpDir = options.tmpDir || path.dirname(inputPath);
   const bytecodePath = path.join(tmpDir, `moonsec-${path.basename(outputPath)}.luac`);
@@ -454,6 +502,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
   if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
   if (toolKey === 'moonsec') return runMoonsec(inputPath, outputPath, options, locations);
+  if (toolKey === 'f77') return run77(inputPath, outputPath, options, locations);
   if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);

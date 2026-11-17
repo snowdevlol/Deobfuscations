@@ -1,3 +1,11 @@
+# Build the 77Fuscator engine from its source, not the checked-in binaries.
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS f77-build
+WORKDIR /src
+COPY 77Fuscator/deobfuscator.csproj 77Fuscator/NuGet.config ./
+COPY 77Fuscator/src/ ./src/
+RUN dotnet publish deobfuscator.csproj -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -o /out
+
 # Build MoonSec as a self-contained Linux binary so the runtime image does not need .NET.
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS moonsec-build
 WORKDIR /src
@@ -97,6 +105,8 @@ COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
 COPY --chown=node:node Clyde/ /app/tools/Clyde/
 COPY --chown=node:node Env/ /app/tools/Env/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
+COPY --from=f77-build --chown=node:node /out/ /app/tools/77Fuscator/
+COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
 

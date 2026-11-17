@@ -42,7 +42,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.deobf', '.detect',
+  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -114,6 +114,7 @@ function userError(error, lang) {
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
+  if (code === 'F77_FAILED') return t('err_77_failed', resolvedLang);
   if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
   if (code === 'INVALID_UTF8') return t('err_invalid_utf8', resolvedLang);
@@ -486,6 +487,7 @@ async function handleMessage(message) {
     // `.dump` output is generated from observed behaviour, so the user is told
     // explicitly what they are looking at instead of being left to assume it is
     // the recovered original.
+    if (toolKey === 'f77') result.note = t('status_77_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;

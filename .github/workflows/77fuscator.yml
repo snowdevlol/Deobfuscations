@@ -1,0 +1,54 @@
+name: 77Fuscator integration
+on:
+  pull_request:
+    paths:
+      - '77Fuscator/**'
+      - 'DiscordBot/**'
+      - '.github/workflows/77fuscator.yml'
+  push:
+    paths:
+      - '77Fuscator/**'
+      - 'DiscordBot/**'
+      - '.github/workflows/77fuscator.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install test Lua
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Build engine and independent decompiler from source
+        run: |
+          dotnet publish 77Fuscator/deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/f77"
+          sh MoonSec/build-unluac.sh
+      - name: Install Clyde dependencies for detection regression
+        working-directory: Clyde
+        run: npm ci
+      - name: Install bot dependencies
+        working-directory: DiscordBot
+        run: npm ci
+      - name: Exercise real engine and bytecode-to-source pipeline
+        working-directory: DiscordBot
+        env:
+          F77_INTEGRATION: '1'
+          F77_EXECUTABLE: ${{ runner.temp }}/f77/deobfuscator
+          UNLUAC_JAR: ${{ github.workspace }}/MoonSec/deps/unluac/build/unluac.jar
+        run: node --test test/f77.test.js
+      - name: Run Discord bot regression tests
+        working-directory: DiscordBot
+        env:
+          NODE_PATH: ${{ github.workspace }}/DiscordBot/node_modules
+        run: npm test
