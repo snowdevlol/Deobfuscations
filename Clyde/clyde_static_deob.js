@@ -33,6 +33,41 @@ const MAX_V2_ARGCNT = {1:1,2:0,3:1,4:1,6:3,8:0,9:3,15:0,16:0,18:2,19:0,20:0,21:1
 
 const REG_OP = {0:'NOP',1:'LOADK',2:'LOADNIL',3:'LOADBOOL',4:'MOVE',5:'GETGLOBAL',6:'SETGLOBAL',7:'GETTABLE',8:'SETTABLE',9:'NEWTABLE',10:'ADD',11:'SUB',12:'MUL',13:'DIV',14:'MOD',15:'POW',16:'IDIV',17:'UNM',18:'NOT',19:'LEN',20:'CONCAT',21:'JMP',22:'EQ',23:'LT',24:'LE',25:'TEST',26:'TESTSET',27:'CALL',28:'TAILCALL',29:'RETURN',30:'FORPREP',31:'FORLOOP',32:'TFORLOOP',33:'SETLIST',34:'CLOSURE',35:'VARARG',36:'SELF',37:'GETUPVAL',38:'SETUPVAL'};
 
+// Recognize supported wrapper structures even if a banner was stripped. These
+// existing static decoders parse data and VM shapes; they never execute Lua.
+// A matching wrapper is evidence, not proof of origin or successful lifting.
+function detectClydeStructure(content) {
+  if (typeof content !== 'string' || content.length < 2000) return null;
+  // Legacy probes use textual patterns internally. Remove comments and long or
+  // interpolated string contents first so an example embedded as data is not
+  // mistaken for an active wrapper. Keep short encoded string literals intact.
+  try {
+    const { lex } = require('./clyde/hardened_restorer');
+    const tokens = lex(content);
+    const mask = text => text.replace(/[^\r\n]/g, ' ');
+    const parts = [];
+    let position = 0;
+    for (const token of tokens) {
+      parts.push(mask(content.slice(position, token.start)));
+      const value = content.slice(token.start, token.end);
+      parts.push(token.type === 'string' && (value.startsWith('[') || value.startsWith('`')) ? mask(value) : value);
+      position = token.end;
+    }
+    content = parts.join('');
+  } catch (_) { return null; }
+  for (const [mode, probe] of [
+    ['stack-vm', invertStackSiteNormal],
+    ['stack-vm', invertStackVM],
+    ['stack-vm', invertStackMax],
+    ['stack-max-v2', decodeClydeMaxPacked],
+    ['stack-max-v2', decodeMaximumStub],
+    ['stack-max-v2', peelStub],
+  ]) {
+    try { if (probe(content)?.ok) return mode; } catch (_) { /* inconclusive */ }
+  }
+  return null;
+}
+
 function detectClyde(content) {
   let s = 0;
   if (content.includes('clyde') || content.includes('Clyde')) s += 3;
@@ -59,6 +94,12 @@ function detectClyde(content) {
       const packed = decodeClydeMaxPacked(content);
       if ((packed && packed.ok) || decodeMaximumStub(content).ok || peelStub(content).ok) mode = 'stack-max-v2';
     } catch (_) { /* detection must remain conservative */ }
+  }
+  // Generic names and strings alone are not enough to recover a stripped
+  // banner. Require an actual recognized VM/wrapper structure in that case.
+  if (mode === 'direct') {
+    const structuralMode = detectClydeStructure(content);
+    if (structuralMode) return { isClyde: true, score: s, mode: structuralMode, structural: true };
   }
   return { isClyde: s >= 6, score: s, mode };
 }
@@ -4727,4 +4768,4 @@ function deobfuscateClyde(content) {
   return r;
 }
 
-module.exports = { parseMaxProtos, findVleSeeds, liftMaskedCore, detectClyde, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapBodies, mirrorAliasEntries, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };
+module.exports = { parseMaxProtos, findVleSeeds, liftMaskedCore, detectClyde, detectClydeStructure, deobfuscateClyde, deobfuscateClydeStatic, decodeMaximumStub, peelStub, peelNested, peelCipher, liftMaxCore, liftMaxCore2, invertStackVM, invertStackSiteNormal, invertStackMax, invertRegInner, regRoles, regSkeleton, helperOp, operandOffset, liftMaxProtos, liftChunk, remapShuffled, constFold, liftDebugTails, liftRegTails, tailTables, peelRegBootstrap, findRegStates, walkRegChain, bareAlias, byteTable, b85decode, sboxForward, decoderKind, applyRegDecoder, resolveLoadstring, regBlob, liftRegProtos, parseRegProtos, liftRegChunk, expandRegFused, regClosurePis, mapBodies, mirrorAliasEntries, mapInlineChain, mapHandlerTable, stripDeadHead, pureHelperAliases, tagBranchLocals, branchBindings, tagsForBody, tagEnvGlobals, dunderDot, stripJumpXor, unshadow, localNum, ctxMask, detectJumpKey, ctxBitMap, vmAliases, aliasTagMap, skeletonOf, handlerBodies, bodyFrom, DBG_SKELETON_MAP, VM_ALIAS_TAGS };

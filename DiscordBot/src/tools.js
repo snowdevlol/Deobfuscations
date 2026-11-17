@@ -134,9 +134,11 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         cwd: path.dirname(locations.moonsecV2Adapter),
       };
     case 'clyde':
+      // Preserve VM arithmetic helpers; source-operator replacement is opt-in
+      // in the standalone CLI and can differ for protected metatables.
       return {
         command: process.execPath,
-        args: [locations.clydeCli, inputPath, '-o', outputPath],
+        args: [locations.clydeCli, inputPath, '-o', outputPath, '--vm-exact'],
         cwd: path.dirname(locations.clydeCli),
       };
     case 'rbxlol':
@@ -472,9 +474,25 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       const formatted = await applyFormat(outputPath, outputPath, options);
       return { ...result, ...formatted, clydeReview: parseClydeReview(result.stdout) };
     } catch (error) {
+      // Never send a formatter result rejected by --verify. StyLua sometimes
+      // reports an AST difference even for redundant arithmetic parentheses.
+      // Validate the untouched Clyde output separately and preserve it if safe
+      // to parse; do not change arithmetic or silently label it formatted.
+      if (error.code === 'ENGINE_EXIT' && /INTERNAL WARNING: Output AST may be different/i.test(String(error.stderr || ''))) {
+        try {
+          const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
+          const validation = await validateLuau(source, options);
+          return { ...result, size: stat.size, validator: validation.validator, formattingWarning: true, formatted: false, clydeReview: parseClydeReview(result.stdout) };
+        } catch (validationError) {
+          error = validationError;
+        }
+      }
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       if (error.code === 'ETIMEDOUT') throw error;
-      throw Object.assign(new Error(`Clyde Luau validation failed: ${error.message}`), { code: 'CLYDE_FAILED', cause: error });
+      const detail = error.code === 'ENGINE_EXIT'
+        ? 'Clyde output could not be parsed or formatted by StyLua.'
+        : `Clyde Luau validation failed: ${error.message}`;
+      throw Object.assign(new Error(detail), { code: 'CLYDE_FAILED', cause: error });
     }
   }
   if (selectedToolKey === 'rbxlol') {

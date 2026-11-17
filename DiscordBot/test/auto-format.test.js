@@ -83,3 +83,52 @@ test('format warning is visibly distinguished from successful validation', () =>
     assert.ok(json.includes(t('status_format_warning', lang)));
   }
 });
+
+test('Clyde keeps verified original Luau when StyLua rejects its own formatting', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-verify-regression-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua'); fs.writeFileSync(input, 'return 1');
+  const source = 'local a = 1\nlocal b = 2\nreturn ((a + b))\n';
+  await assert.rejects(formatLuau(source), error => error.code === 'ENGINE_EXIT' && /Output AST may be different/.test(error.stderr));
+  const result = await runTool('clyde', input, output, {
+    paths: { clydeCli: path.join(dir, 'cli.js') }, tmpDir: dir,
+    runProcess: async () => { fs.writeFileSync(output, source); return { stdout: 'CLYDE_REVIEW_V1:callmeta\n', stderr: '' }; },
+  });
+  assert.equal(fs.readFileSync(output, 'utf8'), source);
+  assert.equal(result.formattingWarning, true);
+  assert.equal(result.formatted, false);
+  assert.ok(['luau-compile', 'stylua-parser'].includes(result.validator));
+  assert.deepEqual(result.clydeReview, ['callmeta']);
+});
+
+test('a verification warning cannot bypass Luau validation', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-invalid-verify-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua'); fs.writeFileSync(input, 'return 1');
+  const { runProcess } = require('../src/process-runner');
+  await assert.rejects(runTool('clyde', input, output, {
+    paths: { clydeCli: path.join(dir, 'cli.js') }, tmpDir: dir,
+    runProcess: async () => { fs.writeFileSync(output, 'local = broken'); return { stdout: '', stderr: '' }; },
+    runFormatterProcess: async (cmd, args, opts) => {
+      if (args.includes('--verify')) throw Object.assign(new Error('failed'), { code: 'ENGINE_EXIT', stderr: 'INTERNAL WARNING: Output AST may be different' });
+      return runProcess(cmd, args, opts);
+    },
+  }), { code: 'CLYDE_FAILED' });
+  assert.equal(fs.existsSync(output), false);
+});
+
+test('real Clyde bot route handles previously rejected nested and bannerless outputs', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clyde-real-format-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['stack-v2-nested.lua', 'stack-v2-attached-maximum.lua']) {
+    const source = fs.readFileSync(path.join(__dirname, '../../Clyde/test/fixtures', name), 'utf8')
+      .replace(/^\s*--\[\[[\s\S]*?\]\]\s*/, '');
+    const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.luau');
+    fs.writeFileSync(input, source);
+    const result = await runTool('clyde', input, output, { tmpDir: dir, timeoutMs: 30000 });
+    const text = fs.readFileSync(output, 'utf8');
+    assert.match(text, /__clyde_vm_op\d+/);
+    assert.ok(result.validator);
+    assert.ok(!result.clydeReview.includes('native'));
+  }
+});

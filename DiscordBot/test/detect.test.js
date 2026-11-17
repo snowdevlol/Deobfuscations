@@ -83,3 +83,26 @@ test('optional external sample corpus remains static and identifies families con
   assert.equal(recognized, 26);
   assert.equal(unknown, 1);
 });
+
+test('static detector recognizes stripped Clyde wrappers without executing their contents', async () => {
+  const engine = require('../../Clyde/clyde_static_deob');
+  for (const name of ['stack-v2-nested.lua', 'stack-v2-site-normal.lua', 'stack-v2-site-maximum.lua', 'stack-v2-attached-maximum.lua', 'stack-v2-protecth.lua']) {
+    const source = fs.readFileSync(path.join(__dirname, '../../Clyde/test/fixtures', name), 'utf8').replace(/^\s*--\[\[[\s\S]*?\]\]\s*/, '');
+    assert.equal(source.includes('clydeprotectionde.cloud'), false, name);
+    const report = await detectStatic(source);
+    assert.equal(report.status, 'identified', name);
+    assert.equal(report.candidates[0].family, 'Clyde', name);
+    assert.ok(report.candidates[0].evidence.includes('clydeShape'), name);
+    assert.equal(engine.detectClyde(source).structural, true, name);
+    assert.equal(engine.deobfuscateClyde(source).success, true, name);
+  }
+});
+
+test('Clyde structural checks reject incomplete wrappers and prose with fake markers', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../Clyde/test/fixtures/stack-v2-site-normal.lua'), 'utf8')
+    .replace(/^\s*--\[\[[\s\S]*?\]\]\s*/, '');
+  assert.deepEqual(family(source.slice(0, 3000)), []);
+  assert.deepEqual(family(`local example = [====[${source}]====]; return example`), []);
+  assert.deepEqual(family(`--[====[${source}]====]\nreturn 1`), []);
+  assert.deepEqual(family(`local text = [=[${'Clyde clydeprotectionde.cloud '.repeat(150)}]=]; return text`), []);
+});
