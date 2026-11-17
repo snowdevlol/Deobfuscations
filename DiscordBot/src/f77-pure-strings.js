@@ -8,11 +8,23 @@ const { isByteXorFunction } = require('./f77-byte-xor');
 // to separately validated local helpers; there are no arbitrary calls,
 // metatables, globals, mutable captured values, or writes outside the function.
 // Unknown constructs or values abort the fold instead of guessing.
-function foldPureStringCalls(source) {
-  if (Buffer.byteLength(source, 'utf8') > 1024 * 1024) return { source, count: 0 };
+function foldPureStringCalls(source, { luaVersion = '5.1' } = {}) {
+  if (!['5.1', '5.2'].includes(luaVersion) || Buffer.byteLength(source, 'utf8') > 1024 * 1024) return { source, count: 0 };
   let ast;
-  try { ast = luaparse.parse(source, { luaVersion: '5.1', encodingMode: 'pseudo-latin1', ranges: true, scope: true }); }
+  try { ast = luaparse.parse(source, { luaVersion, encodingMode: 'pseudo-latin1', ranges: true, scope: true }); }
   catch { return { source, count: 0 }; }
+  // Jumps can skip an earlier register assignment or a non-declaration
+  // function assignment, including via a label in a nested if/do block.
+  // In such chunks fold only literal calls to local function declarations;
+  // never infer call inputs from preceding statements or remove aliases.
+  function hasChunkJump(node) {
+    if (!node || typeof node !== 'object') return false;
+    if (Array.isArray(node)) return node.some(hasChunkJump);
+    if (node.type === 'FunctionDeclaration') return false;
+    if (node.type === 'GotoStatement') return true;
+    return Object.entries(node).some(([key, value]) => key !== 'range' && key !== 'globals' && hasChunkJump(value));
+  }
+  const chunkHasJump = hasChunkJump(ast.body);
   const definitions = ast.body.filter(n => n.type === 'FunctionDeclaration' && n.identifier?.type === 'Identifier'
     && (n.isLocal || n.identifier.isLocal));
   // Only a uniquely declared local function referenced exclusively as a
@@ -317,7 +329,7 @@ function foldPureStringCalls(source) {
   }
   for (const fn of definitions.slice(0, 32)) {
     if (attempts >= 128) break;
-    if (!validHelper(fn)) continue;
+    if (!validHelper(fn) || (chunkHasJump && !fn.isLocal)) continue;
     const name = fn.identifier.name;
     const permitted = new Set([fn.identifier]);
     if (!fn.isLocal) {
@@ -344,7 +356,7 @@ function foldPureStringCalls(source) {
           // even an unrelated call might mutate a captured key. Shadowing is
           // modelled by evaluating the initializer before binding its name.
           const prior = [];
-          for (let j = i - 1; j >= 0 && j >= i - 8; j--) {
+          for (let j = i - 1; !chunkHasJump && j >= 0 && j >= i - 8; j--) {
             const previous = ast.body[j];
             if (previous.range[0] <= fn.range[0] || !['LocalStatement', 'AssignmentStatement'].includes(previous.type)
               || previous.variables.length !== 1 || previous.init.length !== 1
@@ -365,7 +377,7 @@ function foldPureStringCalls(source) {
       // f = f(a, ...). Keep every register assignment; only the proven pure
       // call itself becomes a literal. No intervening control flow or calls.
       const alias = singleAssignment(statement);
-      if (!alias || alias[1].type !== 'Identifier' || !alias[1].isLocal || alias[1].name !== name
+      if (chunkHasJump || !alias || alias[1].type !== 'Identifier' || !alias[1].isLocal || alias[1].name !== name
         || alias[0].name === name || fn.parameters.length > 8) continue;
       const args = [];
       for (let j = 0; j < fn.parameters.length; j++) args.push(singleAssignment(ast.body[i + 1 + j]));

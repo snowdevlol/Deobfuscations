@@ -465,11 +465,29 @@ async function run77(inputPath, outputPath, options, locations) {
         if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
         // Unsupported structure or failed validation: preserve the original.
       }
-      const preserved = credited(readable(annotated));
+      // Keep the Lua 5.2 fallback readable too. The evaluator restricts
+      // goto-containing chunks to literal calls of local declarations, and
+      // sharing never assumes anything about an unknown decoder's result.
+      let fallbackFolded = { source, count: 0 };
+      try { fallbackFolded = foldPureStringCalls(source, { luaVersion: '5.2' }); } catch { /* fail closed */ }
+      const fallbackAnnotated = fallbackFolded.count ? annotateStringCandidates(fallbackFolded.source, hints) : annotated;
+      const shared = shareRepeatedLiteral(fallbackAnnotated, { luaVersion: '5.2' });
+      let preservedBody = annotated, pureStrings = 0;
+      for (const [candidate, count] of [[readable(shared), fallbackFolded.count], [shared, fallbackFolded.count],
+        [readable(fallbackAnnotated), fallbackFolded.count], [fallbackAnnotated, fallbackFolded.count],
+        [readable(annotated), 0], [annotated, 0]]) {
+        try {
+          luaparse.parse(candidate, { luaVersion: '5.2', scope: true });
+          preservedBody = candidate;
+          pureStrings = count;
+          break;
+        } catch { /* retain the validated fallback */ }
+      }
+      const preserved = credited(preservedBody);
       const size = Buffer.byteLength(preserved, 'utf8');
       if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
       await fs.promises.writeFile(outputPath, preserved, { encoding: 'utf8', mode: 0o600 });
-      return { size, validator: 'luaparse-lua52', syntax: 'lua52', formattingWarning: true, formatted: false,
+      return { size, validator: 'luaparse-lua52', syntax: 'lua52', formattingWarning: true, formatted: false, pureStrings,
         provider: 'local', engineKey: 'f77', ambiguousHandler, stdout: lifted.stdout, stderr: '' };
     }
     let folded = { source, count: 0 };

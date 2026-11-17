@@ -42,3 +42,31 @@ for (const [name, sha] of samples) {
     }
   });
 }
+
+// This sample currently exposes unluac's cross-scope loop-label defect. If it
+// cannot be reconstructed, it must fail closed rather than publish invalid
+// Lua. Once the defect is fixed this same test also accepts validated source.
+test('77 static public sample da9ca0b0f4fec52b never publishes invalid source', { skip: !process.env.F77_SAMPLE_DIR }, async t => {
+  const input = path.join(process.env.F77_SAMPLE_DIR, 'da9ca0b0f4fec52b.lua');
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    'f89719568f10729090dd3e50cc316a9eb81b3068534b703c3fa5687232b8c3b6');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-corpus-da9-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.lua');
+  let result;
+  try {
+    result = await runTool('f77', input, output, { tmpDir: dir, timeoutMs: 120000 });
+  } catch (error) {
+    assert.equal(error.code, 'F77_FAILED');
+    assert.equal(error.stage, 'source');
+    assert.equal(fs.existsSync(output), false);
+    return;
+  }
+  if (result.syntax === 'lua52') {
+    require('luaparse').parse(fs.readFileSync(output, 'utf8'), { luaVersion: '5.2', scope: true });
+    if (process.env.F77_LUAC52) {
+      const check = spawnSync(process.env.F77_LUAC52, ['-p', output], { encoding: 'utf8', timeout: 15000 });
+      assert.equal(check.status, 0, check.stderr);
+    }
+  } else assert.notEqual(result.formattingWarning, true);
+});
