@@ -41,6 +41,10 @@ def rename_source(source: str, *, preserve_names: bool = False,
     renames = choose_renames(analysis, preserve_names, rename_registers, rename_all)
     transformed = apply_renames(analysis, renames)
     report = validate_transformation(source, transformed, len(renames) if not cleanup_count else 0)
+    if report.valid and renames:
+        # Cleanup has its own earlier validation; compare renames against the
+        # cleaned source so the identifier-only invariant remains meaningful.
+        report = validate_transformation(working_source, transformed, len(renames), renames=renames)
     if not report.valid:
         rollback_warnings = warning_list + ["transformation rolled back: " + error for error in report.errors]
         return RenameResult(source, analysis, {}, cleanup_count, rollback_warnings,

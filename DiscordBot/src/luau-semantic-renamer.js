@@ -51,20 +51,57 @@ function fieldChildren(node, name) {
   return namedChildren(node).filter((child) => child.field === name).map((child) => child.node);
 }
 
+// Infer only from AST structure. A string or comment containing code-like text
+// is not evidence of a call, and nested calls do not describe the outer value.
 function inferName(initializer, includeDecompilerNames = false) {
   if (!initializer) return null;
-  const text = initializer.text;
-  if (includeDecompilerNames && (/\bmath\s*\.\s*clamp\s*\(/.test(text)
-    || (/\bmath\s*\.\s*max\s*\(/.test(text) && /\bmath\s*\.\s*min\s*\(/.test(text)))) return 'Clamp';
-  if (includeDecompilerNames && /\bGenerateGUID\s*\(/.test(text)) return 'GenerateId';
-  const service = text.match(/\bGetService\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1\s*\)/);
-  if (service) return service[2];
-  const instance = text.match(/\bInstance\s*\.\s*new\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1\s*\)/);
-  if (instance) return instance[2];
-  const child = text.match(/\b(?:WaitForChild|FindFirstChild)\s*\(\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1\s*\)/);
-  if (child) return child[2];
-  const semantic = text.match(/\.(LocalPlayer|PlayerGui|Backpack|Character|HumanoidRootPart|Humanoid|CurrentCamera|UserId|Name|Position|CFrame)\b/);
-  if (semantic) return semantic[1];
+  const first = (node, field) => fieldChildren(node, field)[0];
+  const callInfo = node => {
+    if (node?.type !== 'function_call') return null;
+    const callee = first(node, 'name');
+    if (!callee || !['method_index_expression', 'dot_index_expression'].includes(callee.type)) return null;
+    const base = first(callee, 'table');
+    const member = first(callee, callee.type === 'method_index_expression' ? 'method' : 'field');
+    const args = first(node, 'arguments');
+    return { base, member, args };
+  };
+  const literalArgument = args => {
+    const values = args ? namedChildren(args).map(c => c.node).filter(n => n.type !== 'comment') : [];
+    if (values.length !== 1 || values[0].type !== 'string') return null;
+    const raw = values[0].text;
+    // Do not interpret escape sequences, interpolations or long strings.
+    const value = raw.slice(1, -1);
+    return (raw[0] === '"' || raw[0] === "'") && raw[raw.length - 1] === raw[0]
+      && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value) ? value : null;
+  };
+  if (includeDecompilerNames && ['function_definition', 'function_expression', 'anonymous_function'].includes(initializer.type)) {
+    const calls = new Set();
+    const stack = [initializer];
+    while (stack.length) {
+      const node = stack.pop();
+      if (node.type === 'comment' || node.type === 'string') continue;
+      const info = callInfo(node);
+      if (info?.base?.type === 'identifier' && info.member?.type === 'identifier') {
+        calls.add(info.base.text + '.' + info.member.text);
+        if (info.member.text === 'GenerateGUID') calls.add('GenerateGUID');
+      }
+      for (const child of namedChildren(node)) stack.push(child.node);
+    }
+    if (calls.has('math.clamp') || (calls.has('math.max') && calls.has('math.min'))) return 'Clamp';
+    if (calls.has('GenerateGUID')) return 'GenerateId';
+  }
+  const info = callInfo(initializer);
+  if (info?.member?.type === 'identifier') {
+    const value = literalArgument(info.args);
+    if (value && ((info.member.text === 'GetService' && info.base?.text === 'game')
+      || (info.member.text === 'new' && info.base?.text === 'Instance')
+      || ['WaitForChild', 'FindFirstChild'].includes(info.member.text))) return value;
+  }
+  if (initializer.type === 'dot_index_expression') {
+    const field = first(initializer, 'field');
+    const allowed = new Set(['LocalPlayer', 'PlayerGui', 'Backpack', 'Character', 'HumanoidRootPart', 'Humanoid', 'CurrentCamera', 'UserId', 'Name', 'Position', 'CFrame']);
+    if (field && allowed.has(field.text)) return field.text;
+  }
   return null;
 }
 
@@ -78,6 +115,20 @@ function renameLuauRegisters(source, options = {}) {
 
   const ordered = [];
   const allNames = new Set();
+  // Luau typeof can refer to runtime locals in type syntax. Because the
+  // grammar flattens some type expressions, conservatively protect matching
+  // bindings everywhere rather than leaving a dangling type reference.
+  const typeNames = new Set();
+  function collectTypeNames(startNode) {
+    const stack = [{node: startNode, inType: false}];
+    while (stack.length) {
+      const item = stack.pop();
+      const inType = item.inType || isTypeNode(item.node);
+      if (inType && item.node.type === 'identifier') typeNames.add(item.node.text);
+      for (const child of namedChildren(item.node)) stack.push({node: child.node, inType});
+    }
+  }
+  collectTypeNames(root);
   function collectNames(startNode) {
     const stack = [startNode];
     while (stack.length) {
@@ -140,6 +191,10 @@ function renameLuauRegisters(source, options = {}) {
       return;
     }
     if (node.type === 'field') {
+      // Bracketed table keys are expressions; bare keys are literal names.
+      if (node.child(0)?.text === '[') {
+        for (const key of fieldChildren(node, 'name')) visitExpression(key, scope);
+      }
       for (const value of fieldChildren(node, 'value')) visitExpression(value, scope);
       return;
     }
@@ -183,7 +238,9 @@ function renameLuauRegisters(source, options = {}) {
     const initializers = expressionList ? namedChildren(expressionList).map((child) => child.node).filter((child) => child.type !== 'comment') : [];
     for (const initializer of initializers) visitExpression(initializer, scope);
     const identifiers = variableList ? variableNames(variableList) : [];
-    for (let i = 0; i < identifiers.length; i++) declare(scope, identifiers[i], initializers[i] || initializers[0] || null);
+    // A call can return multiple, unrelated values. Only the corresponding
+    // expression is evidence for its first slot; do not copy it to later slots.
+    for (let i = 0; i < identifiers.length; i++) declare(scope, identifiers[i], initializers[i] || null);
   }
 
   function analyzeFunction(node, parentScope) {
@@ -309,7 +366,7 @@ function renameLuauRegisters(source, options = {}) {
   }
 
   for (const binding of ordered) {
-    if (!binding.renameable) continue;
+    if (!binding.renameable || typeNames.has(binding.name)) continue;
     const replacement = uniqueName(binding.suggestion || `Variable${index++}`);
     for (const reference of binding.references) {
       edits.push({ start: reference.startIndex, end: reference.endIndex, replacement });
@@ -317,16 +374,16 @@ function renameLuauRegisters(source, options = {}) {
   }
   if (!edits.length) return source;
 
-  const input = Buffer.from(source, 'utf8');
+  // node-tree-sitter's JS binding uses UTF-16 string indices, not UTF-8 bytes.
   const pieces = [];
   let cursor = 0;
   for (const edit of edits.sort((a, b) => a.start - b.start)) {
     if (edit.start < cursor || edit.end < edit.start) return source;
-    pieces.push(input.subarray(cursor, edit.start), Buffer.from(edit.replacement, 'utf8'));
+    pieces.push(source.slice(cursor, edit.start), edit.replacement);
     cursor = edit.end;
   }
-  pieces.push(input.subarray(cursor));
-  const candidate = Buffer.concat(pieces).toString('utf8');
+  pieces.push(source.slice(cursor));
+  const candidate = pieces.join('');
   try {
     const checked = parser.parse(candidate);
     if (checked.rootNode.hasError) return source;

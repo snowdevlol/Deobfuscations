@@ -1,4 +1,4 @@
--- Deobfed by jamie's deobfuscator at <<https://github.com/JamiesNolandGiggleShi1er/ClydeDeobfuscator>> also join omniDBF pls <<dsc.gg/odbf>>
+-- Arena Deobfuscation
 local v1, v2, v3, v4
 local t0 = {}
 t0.Enabled = true

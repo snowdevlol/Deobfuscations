@@ -1,146 +1,38 @@
-# Arena Env — Environment Logger / Dumper
+# Arena Env — environment logger
 
-`Env/` يشغّل السكربت في VM معزول مع واجهات Roblox محاكاة، ويسجّل السلوك الذي يمر عبر نقاط التسجيل، ويطبع الناتج كـ**Luau**.
+Arena Env runs input in a simulated environment and emits a partial behavioral trace as Luau. **It is not a decompiler and does not recover the original source.** Mock Roblox objects and scheduler behavior are not Roblox, and no Roblox Studio test is claimed.
 
-هذا **ليس** مفككًا. الناتج مبني على **السلوك المرصود** أثناء التنفيذ، لا على استرجاع الكود الأصلي.
+## Usage
 
-## التشغيل
+Install the dependencies in `DiscordBot/` with `npm ci`, then run from the repository root:
 
 ```sh
-# من جذر المستودع
-node Env/run.js input.lua              # يطبع Luau على stdout
-node Env/run.js input.lua out.luau     # يكتب إلى ملف
-node Env/run.js input.luau --luau       # يفرض مسار Luau الحقيقي
-node Env/run.js input.lua --explore-callbacks # استكشاف اصطناعي اختياري في المسار القديم
+node Env/run.js input.lua
+node Env/run.js input.lua output.luau
+node Env/run.js input.luau --luau
+node Env/run.js input.lua --explore-callbacks
 ```
 
-المتطلبات: `wasmoon` للمسار القديم و`luau-web` لمسار Luau، وكلاهما في `DiscordBot/` بعد `npm ci`.
+In Discord, use `.dump`, `.dump --luau`, or `.dump --legacy` with a file. The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
 
-من داخل البوت: `.dump` مع إرفاق الملف؛ `.dump --luau` يفرض Luau و`.dump --legacy` يفرض المسار القديم. الناتج ملف `.luau`.
+## Callbacks and simulated state
 
-## الملفات ومسارات التنفيذ
+By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a generic proxy callback does not call that callback. The output marks its body as not captured, including for Heartbeat. Script-invoked functions and simulated tasks can still run. The legacy CLI flag `--explore-callbacks` or API option `exploreCallbacks: true` restores synthetic exploration; it is not supported in the Luau backend or as a `.dump` command option. **Exploration is not isolated**: it can mutate tables and upvalues, call callbacks with missing arguments, produce synthetic errors and change later results. It is not evidence that an event fired.
 
-| ملف | الدور |
-|---|---|
-| `ArenaEnv.lua` | الـlogger القديم وتطبيق Roblox المحاكى؛ يبقى صالحًا للتشغيل المباشر. |
-| `Kolenv.lua` | رابط توافق إلى `ArenaEnv.lua`، للواجهات والإعدادات القديمة. |
-| `luau-runtime.luau` | نقاط تسجيل وسطح Roblox محاكى خاصان بمسار Luau الحقيقي؛ لا ينفذ callbacks عند الاتصال. |
-| `luau-dumper.js`, `luau-worker.js` | تشغيل Luau في worker منفصل، وإنهاؤه بمهلة حقيقية، وحلّ المسار في نسخة العمل والنشر. |
-| `compat.lua` | طبقة توافق Lua 5.4 للمسار القديم فقط. |
-| `run.js` | CLI؛ تمريرة runtime-load الإضافية موجودة في البوت فقط. |
+`GetPlayers`, `LocalPlayer`, `Character`, and `FindFirstChildOfClass("Humanoid")` have declared paths in the tested legacy mock cases, but their values are simulated. Do not infer full Roblox API coverage. `task.spawn`, `defer`, `delay`, and `wait` are simulated rather than a real scheduler.
 
-افتراضيًا تُفحص صياغة Lua 5.4، وإن قُبلت تُستخدم أداة `ArenaEnv.lua` القائمة؛ وإن رُفضت تُجرّب صياغة وتنفيذ Luau الحقيقي عبر `luau-web`، لا إعادة كتابة ولا تنفيذ Luau داخل Lua 5.4. لذلك قد يُشغّل كود مشترك بين اللغتين بالمسار القديم؛ استخدم `--luau` عند الرغبة بضمان Luau حتى لهذا الكود. `--legacy` يمنع fallback، ويفيد التوافق. كلا المسارين محاكاة، ونجاح التنفيذ ليس إثبات تكافؤ Roblox.
+## Capture and limits
 
-## توصيل الأحداث والاستكشاف الاصطناعي
+The Luau backend records observed `print`/`warn`, proxy interactions, top-level errors and returns. Closures, upvalues and coroutines run in Luau, but only values reaching observation points are captured. Graph snapshots preserve cycles and shared references within one observation, subject to limits; metatables and unobserved function bodies are not restored. Identity across separate observations is not guaranteed.
 
-في المسار القديم تغيّر السلوك الافتراضي: لا تُستدعى callbacks عند `Connect` و`Once` و`ConnectParallel` أو عند تمرير callback إلى طريقة proxy عامة. يظهر تعليق `callback not executed; body not captured` بدل الإيحاء بأن الجسم فارغ؛ لذلك لا تلوث هذه الاستدعاءات counters أو upvalues وقت التسجيل، لكن أجسامها غير مستعادة، بما في ذلك Heartbeat. هذا لا يمنع السكربت نفسه أو محاكاة `task` من تشغيل دوال. مسار Luau لا ينفذ callbacks عند الاتصال أيضًا.
+Output is limited (including 150 entries, depth 15, and bounded graph nodes). Worker termination handles non-cooperative Luau loops, but it is not a complete system-level or WASM memory sandbox. The legacy backend has different limits. When the legacy logger emits nothing, the bot may attempt separate runtime-load recovery; a captured loader layer is not necessarily readable original source. `compat.lua` provides Lua 5.4 compatibility for the legacy backend; it is not a Luau VM.
 
-للتوافق واستكشاف الأجسام، يمكن تفعيل السلوك القديم بـ`--explore-callbacks` في CLI، أو `exploreCallbacks: true` في `dumpEnvironment`/`runDump` البرمجيتين. هذا الخيار غير متاح في `.dump` كخيار سطر أو في مسار Luau، ولا يعمل مع `--luau` أو fallback إليه. **ليس الاستكشاف معزولًا**: يمكنه تغيير upvalues والجداول ونتائج بقية السكربت، ولا يثبت إطلاق الحدث. بعض callbacks تُستدعى دون وسائط وقد تنتج أخطاء اصطناعية؛ Heartbeat القديم مؤجل وقد لا يُلتقط جسمه. تُعلّم المخرجات الاستكشاف والأخطاء الاصطناعية. لا تخلط هذه النتائج مع رصد أحداث Roblox.
+`ArenaEnv.lua` is the legacy logger; `Kolenv.lua` is its compatibility link. `luau-runtime.luau`, `luau-dumper.js` and `luau-worker.js` implement the Luau path; `run.js` is the CLI.
 
-`GetPlayers` و`LocalPlayer` و`Character` و`FindFirstChildOfClass("Humanoid")` في الحالات المحاكاة المختبرة تسجّل مسارات معلنة، لكن قائمة اللاعبين والـCharacter وHumanoid ما زالت قيَمًا اصطناعية؛ لا تعمم هذه التغطية على جميع خصائص وأساليب Roblox. الناتج أثر جزئي وليس إعادة بناء لتدفق التحكم أو تحققًا من وجود اللاعب في الواقع.
+## Tests
 
-## ما نُفّذ وما اختُبر
-
-- مسار Luau الجديد يجمع `print`/`warn`، العمليات على proxies، أخطاء المستوى الأعلى ونتائج الإرجاع العليا بما فيها nil والعدد. الجداول الدائرية والمتداخلة ومفاتيح الجداول تحفظ الهوية ضمن لقطة واحدة، وكذلك بين معاملات الاستدعاء الواحد أو قائمة الإرجاع ضمن الحدود. قراءتها خام ولا تستدعي `__index`/`__pairs`. لا تُستعاد metatables؛ يُعلّم فقدها.
-- تُستخدم coroutines وclosures وupvalues و`pcall` الحقيقية من Luau وقت تنفيذ البرنامج، وحُققت قيمها **عندما وصلت إلى نقاط التسجيل أو الإرجاع**. لا يوجد خطّاف يلتقط كل متغير أو كل استدعاء داخلي؛ أجسام الدوال غير المرئية والخيوط لا تُستعاد وتُعلّم بقيم نائبة.
-- `Instance`, `GetService`, `Vector3` وبعض العمليات والتوصيلات محاكاة محدودة وليست بيانات Roblox حقيقية. نتائج proxy والنسخ معلّمة؛ لا تُستدعى callbacks المسجلة عبر Connect، و`task.spawn/defer/delay/wait` محاكاة فورية معلّمة وليست scheduler Roblox. أنواع Roblox الأخرى وmetamethods الرياضية والخصائص والاستدعاءات ليست كاملة وقد تغيّر تدفق البرنامج.
-- التسجيل محدود بـ6 MiB و150 حقلًا وعمق 15 و1024 عقدة في مسار Luau (4096 في القديم). عند تجاوز حد تُعلّم النتيجة؛ هوية الجدول بين **ملاحظتين منفصلتين** ليست مضمونة. إيقاف worker ينهي الحلقات غير المتعاونة لكنه لا يوفر حدًا مستقلًا كاملًا لذاكرة WASM؛ لا يُعد بديلًا لعزل عملية/حاوية على مستوى النظام.
-- اختبارات `arena-env-luau.test.js` تستخدم مدخلات موثوقة داخل `luau-web`، وتقارن سلوك المصدر والناتج في حالات closures وcoroutines ونتائج متعددة، وتختبر الحلقات والجداول والمهلة وRoblox المحاكى. عند ضبط `LUAU_EXECUTABLE` تُشغّل التأكيدات أيضًا في Luau الرسمي. لا يوجد اختبار داخل Roblox Studio أو بيئة Roblox فعلية.
-
-### دراسة VM الرسمي
-
-`luau-web` 1.5.1 هو ربط WASM مبني على **fork من Luau عبر luau-interop**؛ ليس توزيع VM الرسمي الأصلي، ولا ينبغي وصفه بأنه مطابق له بالكامل. اخترناه لأن الاعتماد موجود أصلًا ويدعم VM معزولًا ومهلة worker دون استبدال الـlogger القديم. بُني Luau الرسمي 0.701 من المصدر محليًا لاختبارات المقارنة؛ هذا لا يغيّر runtime المنتج. دمج VM الرسمي بدل fork يتطلب حزمة وتوزيعًا عبر Docker، وآلية عزل وinterrupt وحدود ذاكرة ومراجعة الـAPI/التراخيص، إضافة إلى واجهة hooks آمنة لالتقاط locals/upvalues/returns دون تغيير الدلالات. لم تُنجز تلك الخطوات، ولا ندّعي دعم Luau أو Roblox كاملًا.
-
-## لماذا `compat.lua` ضروري
-
-الـlogger مكتوب لـLua 5.1+ ويُصلح كثيرًا بنفسه، لكن تبقى فجوتان تُسقطان عينات **Clyde Maximum** الحقيقية:
-
-1. **`loadstring` غائب.** ترويسة Maximum تفعل:
-   ```lua
-   local loader = getfenv()["loadstring"] or getfenv()["load"]
-   ```
-   في Lua 5.4 لا وجود لـ`loadstring`، وsandbox الخاص بالـlogger يمرّر `load` فقط. النتيجة: `attempt to call a nil value`.
-
-2. **بصمة `_VERSION`.** Maximum يفحص البيئة للتأكد من أنه داخل Luau/Roblox؛ عند الفشل يخرج **بصمت** عبر `if _l0Ie2>1 then return end` بدون أي خطأ.
-
-`compat.lua` يضيف: `loadstring`, `unpack`, `typeof`, `task`, `bit32`, `_VERSION="Luau"`, `shared`, `gcinfo`, `tick`, `time`, `elapsedTime`.
-
-**ما لا يفعله:** لا يفتح `io`، ولا `os.execute`، ولا `debug.sethook`، ولا `require`/`package`. قائمة الحظر في الـlogger تبقى كما هي.
-
-## القياس الفعلي
-
-| المدخل | قبل `compat.lua` | بعده |
-|---|---|---|
-| سكربت Roblox عادي | 6818 B / 151 سطرًا | نفسه |
-| Maximum `8F80994C` (232 KB) | ينتهي بصمت، 0 سطر | **يعبر فحص السلامة** (`_l0Ie2=0`) ويصل لتنفيذ الحمولة |
-| Normal `B5599BB0` (42 KB) | 6818 B / 151 سطرًا | نفسه |
-
-Maximum يستدعي `load(...)()` أي أنه يبني الـVM الداخلي **في وقت التشغيل**، ولا يلمس بيئة Roblox في المستوى الأعلى. لذلك لا يسجّل الـlogger شيئًا.
-
-### تمريرة الاستعادة (runtime-load)
-
-في المسار القديم فقط، عندما يكون ناتج الـlogger فارغًا، يشغّل `.dump` تمريرة ثانية في VM نظيف: `compat.lua` + خطّاف على `load`/`loadstring` فقط، بلا Roblox وهمي. الخطّاف يلتقط كل نصّ يُمرَّر للمُحمّل، ويُستبعد النص المدخل نفسه والمسبارات الصغيرة (< 512 بايت).
-
-النتيجة على Maximum `8F80994C`: **161,171 بايت** من الـVM الداخلي المفكوك، Luau صالح (stylua-parser). يُوسم الناتج في البوت بأنه `runtime-load` مع تنبيه مختلف عن الناتج السلوكي، حتى لا يُظن أنه إعادة بناء كاملة.
-
-> الـ161 KB هو **طبقة داخلية واحدة**، ليست المصدر النهائي. `.rbx` أو Clyde يفكّان ما بعدها.
-
-## العزل
-
-- نظام ملفات **افتراضي** داخل WASM: `/etc/passwd` والمستودع غير مرئيين من الداخل.
-- لا شبكة، لا Roblox، ولا `os.execute` (مُستبعد من بناء WASM).
-- محرك جديد لكل طلب؛ worker الخاص بـLuau يُنهى عند انتهاء المهلة، أما المسار القديم فله حدود مختلفة.
-- `argv` يُضبط إلى `/target.lua` و`/out.lua` فقط.
-
-## الحدود المعروفة
-
-- السكربت الذي لا يُنفّذ في المستوى الأعلى (أو يرفض العمل خارج Roblox) يعطي `DUMPER_EMPTY` صريحًا — لا ملف فارغ.
-- لا يوجد scheduler حقيقي: `task.delay` و`task.wait` تنفّذ فورًا.
-- الأسماء في الناتج عامة (`v1`, `v2`, …) لأن الـlogger يرقّم ما يراه.
-
-### سلسلة Luau (`Env/luau-chain.js`)
-
-الطبقة التي يُرجعها `.dump` ليست Lua 5.1/5.4: فيها فواصل أرقام `16_683` وأدبيات `0b1010`،
-فيرفضها wasmoon و luaparse. لذلك تُفكّ على **Luau حقيقي** (luau-web).
-
-نقاط يجب معرفتها عند تعديل هذا الملف:
-
-1. `load` و`loadstring` غير موجودين في نسخة Luau المستخدمة، و`_G` للقراءة فقط.
-   الحل الوحيد الذي يعمل هو تمرير مُصرِّف من JS:
-   `state.env.set('__hostLoad', (src) => state.loadstring(src, '=chain', true), true)`.
-2. الفك يجري من الداخل إلى الخارج، فالتشغيل الواحد يُنتج **كل** الطبقات معًا.
-   الطبقات الناتجة ديكويترات، والأخيرة صغيرة مثل `return table`.
-3. `assessReadability()` هي الحكم: برنامج حقيقي فيه استدعاءات Roblox وأسطر كثيرة،
-   والديكويتر يكدّس آلاف `\123` في سطر واحد ضخم.
-
-**النتيجة الموثّقة لعينة Maximum:**
-
-| المسار | الناتج | مقروء؟ |
-| --- | --- | --- |
-| `.clyd` على الملف الأصلي | 14,113 بايت / 412 سطر | نعم — مصدر عادي قابل للتشغيل |
-| `.dump` (الطبقة 1) | 161,171 بايت / 74 سطر | لا — ديكويتر |
-| سلسلة Luau (طبقتان) | 85,718 بايت / سطر واحد | لا — ما زال مشفّرًا |
-
-السبب: الطبقة الأخيرة تحتاج `game:GetService` بقيم حقيقية، وهذا لا يتوفر دون Roblox.
-لذلك لا يعد البوت أبدًا طبقة مشفّرة "نتيجة ناجحة"، بل يشرح الحالة ويوجّه إلى `.clyd`.
-
-### درس النشر: لا تستخدم مسارًا نسبيًا خارج حزمة البوت
-
-كان `DiscordBot/src/dumper.js` يستدعي:
-
-```js
-require('../../Env/luau-chain.js')   // ❌
+```sh
+node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/dumper.test.js
 ```
 
-في المستودع ينجح لأن `Env/` بجوار `DiscordBot/`. لكن صورة Docker تنسخ الكود إلى
-`/app/src` والأدوات إلى `/app/tools/Env`، فيصبح المسار `/Env/luau-chain.js` — غير موجود.
-
-**والأثر لم يكن تعطّل `.dump` فقط:** الاستدعاء في أعلى الملف، فسقط البوت كله في حلقة
-إعادة تشغيل، وكل الأوامر توقفت.
-
-القاعدة الآن، والمفروضة باختبار في `DiscordBot/test/deploy-paths.test.js`:
-
-1. لا `require` نسبي يخرج خارج `DiscordBot/` إطلاقًا.
-2. تُحلّ الأدوات بقائمة مرشحين (نفس نمط `DUMPER_CANDIDATES`):
-   `REPO_ROOT/Env` ثم `TOOLS_ROOT/Env`.
-3. التحميل **كسول**: ملف مفقود يعطّل ميزة `.dump` الإضافية فقط، ولا يُسقط العملية.
+Set `LUAU_EXECUTABLE` and `LUAU_COMPILE_EXECUTABLE` to include the optional official Luau checks. See [VERIFICATION_AR.md](VERIFICATION_AR.md) for recorded test scope and limitations.
