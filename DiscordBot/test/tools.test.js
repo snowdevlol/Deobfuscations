@@ -74,7 +74,7 @@ test('validates and formats LuaObfuscator output locally without executing the r
   assert.match(output, /return answer/);
   assert.equal(result.provider, 'local');
   assert.equal(result.used, false);
-  assert.equal(result.validator, process.env.LUAU_COMPILE_EXECUTABLE ? 'luau-compile' : 'stylua-parser');
+  assert.equal(result.validator, 'luaparse-lua51');
 });
 
 test('rejects an empty-looking LuaObfuscator reconstruction and removes the output file', async (t) => {
@@ -1145,7 +1145,7 @@ test('Clyde bot output is syntax checked and invalid output is removed', async (
     },
   };
   const result = await runTool('clyde', inputPath, outputPath, options);
-  assert.equal(result.validator, process.env.LUAU_COMPILE_EXECUTABLE ? 'luau-compile' : 'stylua-parser');
+  assert.equal(result.validator, 'luaparse-lua51');
   options.runProcess = async () => {
     fs.writeFileSync(outputPath, 'local = (\n');
     return { stdout: '', stderr: '' };

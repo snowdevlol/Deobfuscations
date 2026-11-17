@@ -18,7 +18,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 The pinned external sample check (58 inputs from `terrorlua/obfuscator-samples` at `6fe426e556401fe204e704f3d424f0cdc90232dc`) runs only as static input through the bounded worker. Results: 30/30 77fuscator wrapper markers, 10/10 wYnFuscate banners, 5/5 IronBrew 1 banners, 5/5 IronBrew2-style shapes (reported as IronBrew-like), and 8/8 IronBrew 3 banners. With leading comments removed, 6/10 wYnFuscate samples were recognized by shape, IronBrew 1/3 had no version identification, and the IronBrew2-style shapes remained recognizable. The 77fuscator marker is code, not a comment, and remained in those samples; removing it is not covered by that result. Some inputs may time out. Repository folder labels and signatures are not proof of origin, and these counts do not establish coverage of all versions or forks. The optional regression runs with `DETECT_COMPLETE_DIR` pointing to that independently obtained, hash-verified corpus; samples are not included here.
 
-Source-producing deobfuscation paths use StyLua with `--verify`, followed by a Luau syntax check; Clyde, MoonSec V2 and WeAreDevs receive formatting only, without the renamer. Formatting cannot restore the original layout, lost comments, names or behavior. For MoonSec V2 and WeAreDevs, if the output cannot safely be formatted/validated (for example, Lua labels unsupported by Luau), the original engine output is returned unchanged with a warning, not presented as verified Luau. If StyLua cannot verify its changes to Clyde output, the bot separately checks the untouched output and returns it with a warning; invalid Clyde output is still rejected. `.dump` remains a separate behavioral trace and is not reformatted.
+Source-producing deobfuscation paths automatically choose a syntax for formatting and checking: Lua 5.1 with the Lua 5.1 parser, or Luau with the official Luau compiler when installed (otherwise the StyLua parser). StyLua runs with `--verify` in the selected syntax. Shared Lua 5.1/Luau syntax is inherently ambiguous and defaults to Lua 5.1; a leading Luau mode directive or Luau-only syntax selects Luau. The status reports the chosen **output syntax**, not the source runtime or behavioral equivalence. This selection does not change individual engines or `.dump` runtimes. The Docker image pins Luau 0.747, the latest release at the time of this change; it is not automatically updated. Clyde, MoonSec V2 and WeAreDevs receive formatting only, without the renamer. Formatting cannot restore the original layout, lost comments, names or behavior. For MoonSec V2 and WeAreDevs, if the output cannot safely be formatted/validated (for example, Lua labels unsupported by Luau), the original engine output is returned unchanged with a warning, not presented as verified Luau. If StyLua cannot verify its changes to Clyde output, the bot separately checks the untouched output and returns it with a warning; invalid Clyde output is still rejected. `.dump` remains a separate behavioral trace and is not reformatted.
 
 A further static check used 66 directory-labeled files from the same corpus, including 9 Hercules and 14 MoonVeil samples. Hercules marker detection also worked after removing those sample headers; the five sampled LPS files remained unknown. No sample was executed or redistributed. These figures do not establish accuracy for all versions.
 
@@ -63,17 +63,26 @@ Tests cover routing, formatting, isolation-related checks and supported engine p
 `.77` and `.77deobf` accept one attachment, URL or replied-to source. This is
 experimental support for selected 77fuscator 0.6.1 Early Build variants, not all
 versions. The static engine outputs Lua 5.1 bytecode, which is independently
-converted to source by unluac, formatted and syntax checked. Strict mode rejects
-reported unliftable instructions rather than returning NOP-substituted output.
-A successful conversion does not guarantee equivalent behavior or Roblox
-compatibility. The bot never runs submitted scripts or the generated output.
+converted to source by unluac. Normally the source is formatted and syntax
+checked using the detected Lua 5.1 or Luau syntax. If unluac emits `goto`/labels, the bot instead attaches the
+unformatted source only after parsing it as Lua 5.2, with an explicit warning:
+Roblox Luau does not support `goto`. Parsing is not an execution or equivalence
+check. Strict mode rejects reported unliftable instructions rather than returning
+NOP-substituted output; invalid RK operands are also rejected. A successful
+conversion does not guarantee equivalent behavior or Roblox compatibility. The
+bot never runs submitted scripts or the generated output.
 
 The Railway Dockerfile uses Node.js 22, builds the engine from source with the
 .NET 8 SDK, and publishes it self-contained (its .NET runtime is bundled; no
 separate .NET installation is needed at runtime). It also includes Java 17 and
 unluac. The image build checks that the engine starts in the runtime image. In a local
 checkout, install .NET 8 and Java 17, or set `F77_EXECUTABLE` to a published
-engine, and set `UNLUAC_JAR` to the independently built jar. To run the optional
-trusted-fixture integration test, also install Lua 5.1 and run
-`F77_INTEGRATION=1 node --test test/f77.test.js` from `DiscordBot`; this test
-executes only the repository's trusted hello fixture and its reconstructed output.
+engine, and set `UNLUAC_JAR` to the jar built by `MoonSec/build-unluac.sh`.
+To run the optional trusted-fixture integration test, also install Lua 5.1 and
+Lua 5.2 and run `F77_INTEGRATION=1 node --test test/f77.test.js` from
+`DiscordBot`. This executes only the repository's trusted hello fixture and its
+reconstructed bytecode and source. Lua 5.2 is used for source containing goto;
+the emitted bytecode is independently tested with Lua 5.1.
+For the pinned bf3d sample regression, set `F77_SAMPLE_PATH` to the sample and run
+`node --test test/f77.test.js`. Its SHA-256 is checked before the test; neither
+that input nor its reconstructed output is executed.

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { runTool } = require('../src/tools');
+const { runTool, buildInvocation } = require('../src/tools');
 const { parseCommand } = require('../src/commands');
 const { isToolCommand, userError } = require('../src/index');
 const { t } = require('../src/i18n');
@@ -76,11 +76,68 @@ test('real 77Fuscator to unluac to formatter pipeline on trusted hello fixture',
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-integration-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const input = path.join(root, '77Fuscator/tests/hello-obfuscated.lua'), output = path.join(dir, 'result.lua');
-  await runTool('f77', input, output, { tmpDir: dir, timeoutMs: 120000 });
+  const result = await runTool('f77', input, output, { tmpDir: dir, timeoutMs: 120000 });
   const source = path.join(root, '77Fuscator/tests/hello.lua');
   const original = spawnSync('lua5.1', [source], { encoding: 'utf8', timeout: 10000 });
-  const recovered = spawnSync('lua5.1', [output], { encoding: 'utf8', timeout: 10000 });
   assert.equal(original.status, 0, original.stderr);
+  // The emitted bytecode is Lua 5.1 regardless of the source syntax unluac
+  // chooses. Check it separately instead of feeding 5.2 goto source to Lua 5.1.
+  const bytecode = path.join(dir, 'hello.luac');
+  const invocation = buildInvocation('f77', input, bytecode);
+  const lift = spawnSync(invocation.command, invocation.args, { cwd: invocation.cwd, encoding: 'utf8', timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(lift.status, 0, lift.stderr);
+  const recoveredBytecode = spawnSync('lua5.1', [bytecode], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(recoveredBytecode.status, 0, recoveredBytecode.stderr);
+  assert.equal(recoveredBytecode.stdout, original.stdout);
+  const recovered = spawnSync(result.syntax === 'lua52' ? 'lua5.2' : 'lua5.1', [output], { encoding: 'utf8', timeout: 10000 });
   assert.equal(recovered.status, 0, recovered.stderr);
   assert.equal(recovered.stdout, original.stdout);
+});
+
+test('77 preserves Lua 5.2 goto output with an explicit Luau warning, but rejects invalid Lua', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-goto-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  let source = 'goto done\n::done::\nreturn 42\n';
+  const options = { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } };
+  const result = await runTool('f77', input, output, options);
+  assert.equal(result.formattingWarning, true);
+  assert.equal(result.validator, 'luaparse-lua52');
+  assert.match(fs.readFileSync(output, 'utf8'), /goto done/);
+  source = 'goto done\n::done::\nlocal = )';
+  await assert.rejects(runTool('f77', input, output, options), { code: 'F77_FAILED' });
+  assert.equal(fs.existsSync(output), false);
+  source = 'goto done\n::done::\nreturn _UPVALUE0_';
+  await assert.rejects(runTool('f77', input, output, options), { code: 'F77_FAILED' });
+  assert.equal(fs.existsSync(output), false);
+  source = 'return "goto done ::done:: _UPVALUE0_"';
+  const noGoto = await runTool('f77', input, output, options);
+  assert.notEqual(noGoto.formattingWarning, true);
+});
+
+test('77 reconstructs the pinned bf3d 0.6.1 sample without executing it', { skip: !process.env.F77_SAMPLE_PATH }, async t => {
+  const crypto = require('node:crypto');
+  const sample = process.env.F77_SAMPLE_PATH;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(sample)).digest('hex'),
+    'bf3d59ed16d96168211676348f2b2ce677d5b7aa2e256fb426628291f651ecd9');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-bf3d-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'result.lua');
+  const result = await runTool('f77', sample, output, { tmpDir: dir, timeoutMs: 120000 });
+  const source = fs.readFileSync(output, 'utf8');
+  assert.match(source, /GetService/);
+  assert.match(result.stdout, /Unliftable instructions \(NOP'd\): 0/);
+  if (result.formattingWarning) {
+    assert.equal(result.validator, 'luaparse-lua52');
+    assert.ok(require('luaparse').parse(source, { luaVersion: '5.2', scope: true }).body.length);
+  }
 });

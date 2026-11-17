@@ -29,11 +29,17 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install test Lua
-        run: sudo apt-get update && sudo apt-get install -y lua5.1
+        run: sudo apt-get update && sudo apt-get install -y lua5.1 lua5.2
       - name: Build engine and independent decompiler from source
         run: |
           dotnet publish 77Fuscator/deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/f77"
           sh MoonSec/build-unluac.sh
+      - name: Test operand selection and bytecode validation
+        run: dotnet run --project DiscordBot/test/f77-regression/Regression.csproj -c Release
+      - name: Download pinned sample for static regression
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/bf3d59ed16d96168.lua -o "$RUNNER_TEMP/f77-bf3d.lua"
+          echo "bf3d59ed16d96168211676348f2b2ce677d5b7aa2e256fb426628291f651ecd9  $RUNNER_TEMP/f77-bf3d.lua" | sha256sum -c -
       - name: Install Clyde dependencies for detection regression
         working-directory: Clyde
         run: npm ci
@@ -44,6 +50,7 @@ jobs:
         working-directory: DiscordBot
         env:
           F77_INTEGRATION: '1'
+          F77_SAMPLE_PATH: ${{ runner.temp }}/f77-bf3d.lua
           F77_EXECUTABLE: ${{ runner.temp }}/f77/deobfuscator
           UNLUAC_JAR: ${{ github.workspace }}/MoonSec/deps/unluac/build/unluac.jar
         run: node --test test/f77.test.js

@@ -6,7 +6,7 @@ const luaparse = require('luaparse');
 const { runProcess } = require('./process-runner');
 const { simplifyLua } = require('./lua-simplifier');
 const { improveLuaReadability } = require('./lua-readable');
-const { formatLuau, validateLuau } = require('./lua-formatter');
+const { formatSource, validateSource } = require('./lua-formatter');
 const { renameRegistersSemantically } = require('./semantic-renamer');
 const { renameWithGemini } = require('./gemini-renamer');
 const { dumpEnvironment } = require('./dumper');
@@ -66,7 +66,7 @@ async function tryJteDecompiler(bytecodePath, options, locations, startedAt, max
     const stat = await fs.promises.stat(outputPath);
     if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('jte output is empty or exceeds the output limit.');
     const source = await fs.promises.readFile(outputPath, 'utf8');
-    await validateLuau(source, options);
+    await validateSource(source, options);
     return { source, result };
   } catch (error) {
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
@@ -101,7 +101,7 @@ async function tryDarkLua(source, options, locations, tmpDir, startedAt, maxOutp
     const stat = await fs.promises.stat(outputPath);
     if (!stat.isFile() || stat.size === 0 || stat.size > maxOutputBytes) throw new Error('darklua output is empty or exceeds the output limit.');
     const cleanedSource = await fs.promises.readFile(outputPath, 'utf8');
-    await validateLuau(cleanedSource, options);
+    await validateSource(cleanedSource, options);
     return cleanedSource;
   } catch (error) {
     warnOptionalTool(options, 'onDarkLuaWarning', 'darklua cleanup failed; keeping the previous Lua source.', error);
@@ -231,7 +231,7 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
   const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol' });
   let formatted;
   try {
-    formatted = await formatLuau(renamed, options);
+    formatted = await formatSource(renamed, options);
   } catch (error) {
     const detail = String(error?.stderr || error?.message || '');
     if (error?.code === 'ENGINE_EXIT' && /error parsing|failed to format from stdin/i.test(detail)) {
@@ -242,10 +242,9 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
     }
     throw error;
   }
-  const validation = await validateLuau(formatted, options);
-  const size = Buffer.byteLength(formatted, 'utf8');
+  const size = Buffer.byteLength(formatted.source, 'utf8');
   if (size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-  return { source: formatted, validator: validation.validator, size, engineKey };
+  return { source: formatted.source, validator: formatted.validator, syntax: formatted.syntax, size, engineKey };
 }
 
 function assertMoonsecSourceQuality(source) {
@@ -321,11 +320,11 @@ async function applyFormat(inputPath, outputPath, options = {}) {
   let source;
   try { source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw); }
   catch { throw Object.assign(new Error('Formatter input is not valid UTF-8; refusing to alter bytes.'), { code: 'INVALID_SOURCE' }); }
-  const output = await formatLuau(source, options);
-  const validation = await validateLuau(output, options);
-  if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
-  await fs.promises.writeFile(outputPath, output, { encoding: 'utf8', mode: 0o600 });
-  return { source: output, provider: 'local', used: false, validator: validation.validator, size: Buffer.byteLength(output, 'utf8') };
+  const formatted = await formatSource(source, options);
+  if (Buffer.byteLength(formatted.source, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
+  return { source: formatted.source, provider: 'local', used: false, validator: formatted.validator,
+    syntax: formatted.syntax, size: Buffer.byteLength(formatted.source, 'utf8') };
 }
 
 async function applyReconstruction(inputPath, outputPath, options = {}) {
@@ -366,12 +365,31 @@ async function run77(inputPath, outputPath, options, locations) {
     if (!source.trim()) throw new Error('Empty Lua source');
     assertMoonsecSourceQuality(source);
     const credited = `-- By Arena Deobfuscations\n-- Credit To MooNard\n${source}`;
-    const formatted = await formatLuau(credited, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
-    const validation = await validateLuau(formatted, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
-    const size = Buffer.byteLength(formatted, 'utf8');
+    // unluac sometimes needs Lua 5.2 goto/labels to express Lua 5.1 bytecode
+    // control flow. Luau has no goto. Preserve only independently parsed Lua
+    // with actual goto nodes, and explicitly mark it as not validated as Luau.
+    let lua52;
+    try { lua52 = luaparse.parse(source, { luaVersion: '5.2', scope: true }); } catch { /* use Luau path */ }
+    // Some unluac builds emit unresolved upvalues as invented globals, which
+    // parse successfully but silently lose closure bindings. Refuse those.
+    if (lua52?.globals?.some(id => /^_UPVALUE\d+_$/.test(id.name))) {
+      throw new Error('Decompiler left unresolved upvalue placeholders');
+    }
+    const containsGoto = node => node && typeof node === 'object' &&
+      (node.type === 'GotoStatement' || node.type === 'LabelStatement' ||
+       Object.values(node).some(value => Array.isArray(value) ? value.some(containsGoto) : containsGoto(value)));
+    if (lua52?.body.length && containsGoto(lua52)) {
+      const size = Buffer.byteLength(credited, 'utf8');
+      if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
+      await fs.promises.writeFile(outputPath, credited, { encoding: 'utf8', mode: 0o600 });
+      return { size, validator: 'luaparse-lua52', syntax: 'lua52', formattingWarning: true, formatted: false,
+        provider: 'local', engineKey: 'f77', stdout: lifted.stdout, stderr: '' };
+    }
+    const formatted = await formatSource(credited, { ...options, timeoutMs: remainingTime(options, startedAt), maxOutputBytes });
+    const size = Buffer.byteLength(formatted.source, 'utf8');
     if (size > maxOutputBytes) throw Object.assign(new Error('output exceeds limit'), { code: 'OUTPUT_LIMIT' });
-    await fs.promises.writeFile(outputPath, formatted, { encoding: 'utf8', mode: 0o600 });
-    return { size, validator: validation.validator, provider: 'local', engineKey: 'f77', stdout: lifted.stdout, stderr: '' };
+    await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
+    return { size, validator: formatted.validator, syntax: formatted.syntax, provider: 'local', engineKey: 'f77', stdout: lifted.stdout, stderr: '' };
   } catch (error) {
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
@@ -436,7 +454,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     }, 'moonsec');
     assertMoonsecSourceQuality(finalized.source);
     await fs.promises.writeFile(outputPath, finalized.source, { encoding: 'utf8', mode: 0o600 });
-    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, renameProvider: 'local', renamed: false };
+    return { ...firstStage, stdout: finalized.source, stderr: [firstStage.stderr, secondStage.stderr].filter(Boolean).join('\n'), size: finalized.size, validator: finalized.validator, syntax: finalized.syntax, renameProvider: 'local', renamed: false };
   } finally {
     await fs.promises.rm(bytecodePath, { force: true }).catch(() => {});
   }
@@ -547,8 +565,8 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       if (error.code === 'ENGINE_EXIT' && /INTERNAL WARNING: Output AST may be different/i.test(String(error.stderr || ''))) {
         try {
           const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
-          const validation = await validateLuau(source, options);
-          return { ...result, size: stat.size, validator: validation.validator, formattingWarning: true, formatted: false, clydeReview: parseClydeReview(result.stdout) };
+          const validation = await validateSource(source, options);
+          return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax, formattingWarning: true, formatted: false, clydeReview: parseClydeReview(result.stdout) };
         } catch (validationError) {
           error = validationError;
         }

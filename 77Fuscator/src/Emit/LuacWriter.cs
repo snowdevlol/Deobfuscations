@@ -56,7 +56,10 @@ public static class LuacWriter
         // code
         w.Write(p.Code.Count);
         for (var pc = 0; pc < p.Code.Count; pc++)
+        {
+            ValidateOperands(p.Code[pc], pc, p);
             w.Write(Encode(p.Code[pc], pc));
+        }
 
         // constants
         w.Write(p.Constants.Count);
@@ -91,6 +94,26 @@ public static class LuacWriter
         w.Write(0);
         w.Write(0);
         w.Write(0);
+    }
+
+    // Do not emit invalid RK operands as if they were successfully lifted. In
+    // particular, a zero 1-based constant index becomes register 255, which
+    // cannot fit in a Lua 5.1 stack (maxstack is at most 255, indexed from 0).
+    private static void ValidateOperands(LiftedIns ci, int pc, LiftedProto p)
+    {
+        void CheckRk(int value)
+        {
+            if (value < 0 || value > 511 || (value < 256 && value >= p.MaxStack)
+                || (value >= 256 && value - 256 >= p.Constants.Count))
+                throw new InvalidDataException($"Invalid RK operand {value} at instruction {pc} ({LuaOp.Names[ci.Op]}).");
+        }
+        if (ci.Op is LuaOp.GetTable or LuaOp.Self) CheckRk(ci.C);
+        if (ci.Op is LuaOp.SetTable or >= LuaOp.Add and <= LuaOp.Pow
+            or LuaOp.Eq or LuaOp.Lt or LuaOp.Le)
+        {
+            CheckRk(ci.B);
+            CheckRk(ci.C);
+        }
     }
 
     /// <summary>Encode with the instruction's output position (needed for sBx).</summary>
