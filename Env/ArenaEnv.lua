@@ -8,6 +8,8 @@ local _origXpcall = xpcall
 local _origError = error
 
 local debugLibrary = debug
+local callbackSources = rawget(_G, "__arena_callback_map") or {}
+rawset(_G, "__arena_callback_map", nil)
 _G._VERSION = "Luau"
 local setHook = debug.sethook
 local getInfo = debug.getinfo
@@ -22,6 +24,7 @@ local getMetatableFunction = getmetatable
 local rawEqualFunction = rawequal
 local toStringFunction = tostring
 local toNumberFunction = tonumber
+local utf8LengthFunction = utf8 and utf8.len
 local mathFloorFunction, mathMaxFunction, mathHuge = math.floor, math.max, math.huge
 local formatFunction, byteFunction, mathTypeFunction = string.format, string.byte, math.type
 local ioLibrary = io
@@ -389,6 +392,16 @@ local function emitOutput(data, isInline)
     table.insert(dumperState.output, lineString)
     dumperState.current_size = dumperState.current_size + lineSize
     if configuration.VERBOSE then printFunction(lineString) end
+end
+local function staticCallbackComment(func)
+    if typeFunction(func) ~= "function" then return nil end
+    local ok, info = pcallFunction(getInfo, func, "S")
+    if not ok or not info or info.source ~= "Obfuscated_Script" then return nil end
+    local text = callbackSources[info.linedefined]
+    if not text then return nil end
+    local equals = "="
+    while text:find("]" .. equals .. "]", 1, true) do equals = equals .. "=" end
+    return "--[" .. equals .. "[ Arena Env: exact static callback source; upvalues may be unresolved; not executed\n" .. text .. "\n]" .. equals .. "]"
 end
 local function emitComment(data)
     -- Error messages are untrusted and can contain newlines or control bytes.
@@ -1041,6 +1054,8 @@ createProxyMethod = function(methodName, parentProxy)
                 table.insert(callbackLines, 1, "-- Arena Env: callback explored with synthetic arguments")
             else
                 callbackLines = {"-- Arena Env: callback not executed; body not captured"}
+                local captured = staticCallbackComment(callbackFunc)
+                if captured then callbackLines[#callbackLines + 1] = captured end
             end
         end
         local newProxy = createProxyObject(uiPrefix or methodSignature, false, parentProxy)
@@ -1489,6 +1504,8 @@ createProxyObject = function(objName, isGlobal, parentProxy)
             emitComment("Arena Env: callback explored with synthetic arguments; this event was not observed firing")
         else
             emitComment("Arena Env: callback not executed; body not captured")
+            local captured = staticCallbackComment(func)
+            if captured then emitOutput(captured) end
         end
         if configuration.TRACE_CALLBACKS and typeFunction(func) == "function" then
             if signalName:match("Heartbeat") or signalName:match("RenderStepped") then
@@ -1546,6 +1563,8 @@ createProxyObject = function(objName, isGlobal, parentProxy)
             end
         else
             emitComment("Arena Env: callback not executed; body not captured")
+            local captured = staticCallbackComment(func)
+            if captured then emitOutput(captured) end
         end
         dumperState.indent = dumperState.indent - 1
         emitOutput("end)")
@@ -1566,6 +1585,8 @@ createProxyObject = function(objName, isGlobal, parentProxy)
             end
         else
             emitComment("Arena Env: callback not executed; body not captured")
+            local captured = staticCallbackComment(func)
+            if captured then emitOutput(captured) end
         end
         dumperState.indent = dumperState.indent - 1
         emitOutput("end)")
@@ -4567,6 +4588,20 @@ loadstring = function(code, chunkName)
         emitOutput(string.format("local %s = loadstring(%s%s) --[[ remote source not fetched ]]", name, httpName, extra))
         return loaded
     end
+    -- Record local source passed to the loader separately, without replacing
+    -- an otherwise empty trace (which retains runtime-layer fallback).
+    dumperState.dynamic_sources = dumperState.dynamic_sources or {}
+    if #dumperState.dynamic_sources < 8 then
+        local valid = not code:find("[%z\1-\8\11\12\14-\31\127]")
+        if valid and utf8LengthFunction then valid = utf8LengthFunction(code) ~= nil end
+        local captured = valid and code:sub(1, 32768) or nil
+        if captured and utf8LengthFunction then
+            while utf8LengthFunction(captured) == nil do captured = captured:sub(1, -2) end
+        end
+        dumperState.dynamic_sources[#dumperState.dynamic_sources + 1] = valid
+            and {text=captured, truncated=#code > 32768}
+            or {text="[source omitted: binary bytes]", omitted=true}
+    end
     if code:match("local%s+a%s*=%s*if%s+true%s+then") then return nil, "attempt to call a nil value" end
     if typeFunction(code) == "string" then code = processString(code) end
     local func, err = loadFunction(code)
@@ -4793,6 +4828,9 @@ function proxyTable.dump_file(inputPath, outputPath)
         printFunction("error: load " .. toStringFunction(err))
         return false
     end
+    -- processString or loose-paste recovery can change source locations; in
+    -- that case do not attach a possibly incorrect callback body.
+    if sanitized ~= code or (skipped and nextFunction(skipped)) then callbackSources = {} end
     if skipped then
         local skippedCount = 0
         for _ in pairsFunction(skipped) do skippedCount = skippedCount + 1 end
@@ -4956,6 +4994,13 @@ function proxyTable.dump_file(inputPath, outputPath)
         emitComment("Runtime: " .. runErr .. (runErr:match("TIMEOUT") and " (trace incomplete)" or ""))
     elseif not recorded then
         emitComment("Return recording failed: " .. toStringFunction(recordErr))
+    end
+    if #dumperState.output > 0 then
+        for _, item in ipairsFunction(dumperState.dynamic_sources or {}) do
+            local equals = "="
+            while item.text:find("]" .. equals .. "]", 1, true) do equals = equals .. "=" end
+            emitOutput("--[" .. equals .. "[ Arena Env: source passed to loadstring; " .. (item.omitted and "omitted" or item.truncated and "truncated" or "captured") .. "; dynamic code may execute\n" .. item.text .. "\n]" .. equals .. "]")
+        end
     end
     local saved = proxyTable.save(outputPath or configuration.OUTPUT_FILE)
     if saved then

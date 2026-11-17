@@ -30,7 +30,7 @@ const HELP = [
   '`.wrd` — WeAreDevs؛ إعادة بناء ساكنة لعينات Prometheus دون تشغيل السكربت.',
   '`.77` / `.77deobf` — 77Fuscator 0.6.1؛ فك تجريبي وتحويل bytecode إلى مصدر، مع رفض التعليمات غير المستعادة.',
   '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
-  '`.dump` — Arena Env: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي جزئي وليس المصدر الأصلي**؛ Luau-only يعمل على VM منفصل، وبعض callbacks اصطناعية. استخدم `--luau` لفرض Luau أو `--legacy` للمسار القديم.',
+  '`.dump` — Arena Env: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي جزئي وليس المصدر الأصلي**؛ Luau-only يعمل على VM منفصل، وبعض callbacks اصطناعية. استخدم `--luau` لفرض Luau أو `--legacy` للمسار القديم؛ `--explore` تجربة أحداث اصطناعية في عمليات منفصلة.',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
   'مثال: `.ms3` مع إرفاق الملف، أو `.ms2` ردًا على رسالة فيها مرفق، أو `.rbx https://example.org/script.lua`.',
   'لا ينفذ البوت السكربتات الناتجة.',
@@ -58,12 +58,17 @@ function parseCommand(content) {
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime;
+  let runtime, exploreEvents = false;
   if (command === '.dump') {
-    const mode = /^--(luau|legacy)(?:\s+|$)/i.exec(remainder);
-    if (mode) { runtime = mode[1].toLowerCase(); remainder = remainder.slice(mode[0].length).trim(); }
+    for (;;) {
+      const mode = /^--(luau|legacy|explore)(?:\s+|$)/i.exec(remainder);
+      if (!mode) break;
+      const flag = mode[1].toLowerCase();
+      if (flag === 'explore') exploreEvents = true; else runtime = flag;
+      remainder = remainder.slice(mode[0].length).trim();
+    }
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(runtime ? { runtime } : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}) };
 }
 
 function extractHttpsUrls(text) {

@@ -4,6 +4,7 @@
 const { parentPort, workerData } = require('node:worker_threads');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
+const { callbackTable } = require('./callback-sources');
 (async () => {
   let state;
   try {
@@ -16,11 +17,23 @@ const { pathToFileURL } = require('node:url');
       return;
     }
     state.env.set('__arena_target', target, true);
+    if (workerData.exploreIndex) {
+      state.env.set('__arena_explore_index', workerData.exploreIndex, true);
+      state.env.set('__arena_explore_fingerprint', workerData.exploreFingerprint, true);
+    }
+    state.env.set('__arena_compile', src => {
+      if (typeof src !== 'string' || Buffer.byteLength(src) > 1024 * 1024) return [null, 'Dynamic source exceeds the limit or is not a string'];
+      try { return [state.loadstring(src, '=arena-dynamic', true), null]; }
+      catch (error) { return [null, String(error.message || error).slice(0, 1000)]; }
+    }, true);
     const runtime = fs.readFileSync(workerData.preludePath, 'utf8');
-    const result = await state.loadstring(runtime, '=arena-env', true)();
+    const sourceMap = callbackTable(workerData.source);
+    const result = await state.loadstring('local __arena_callback_map = ' + sourceMap + '\n' + runtime, '=arena-env', true)();
     const output = Array.isArray(result) ? result[0] : result;
     const lines = Array.isArray(result) ? Number(result[1]) || 0 : 0;
-    parentPort.postMessage({ ok: true, output: String(output || ''), lines });
+    const fingerprints = Array.isArray(result) ? String(result[2] || '').split(',').filter(Boolean).map(hex => Buffer.from(hex, 'hex').toString('utf8')) : [];
+    const scenario = Array.isArray(result) ? String(result[3] || '') : '';
+    parentPort.postMessage({ ok: true, output: String(output || ''), lines, fingerprints, scenario });
   } catch (error) {
     parentPort.postMessage({ ok: false, code: 'DUMPER_LUAU_FAILED', message: String(error.message || error) });
   } finally {

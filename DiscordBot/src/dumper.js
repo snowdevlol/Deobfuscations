@@ -175,7 +175,8 @@ return "OK"
  * @returns {Promise<{source: string, stats: object, log: string[]}>}
  */
 async function dumpEnvironment(source, options = {}) {
-  if (options.runtime === 'luau') return dumpWithLuau(source, options);
+  if (options.exploreEvents && options.runtime === 'legacy') throw Object.assign(new Error('Isolated exploration requires Luau.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
+  if (options.runtime === 'luau' || options.exploreEvents) return dumpWithLuau(source, options);
   if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
   const LuaFactory = loadLuaFactory();
   const dumperPath = options.dumperScript || DUMPER_SCRIPT;
@@ -228,6 +229,12 @@ async function dumpEnvironment(source, options = {}) {
     // Capture hook goes in between: after compat (so load/loadstring exist) and
     // before Kolenv (which runs the target immediately).
     await runScript(engine, CAPTURE_HOOK, options);
+    // AST work is bounded in a separate worker; failure merely omits snippets.
+    try {
+      const { callbackTableAsync } = require(path.join(path.dirname(dumperPath), 'callback-sources.js'));
+      const table = await callbackTableAsync(source, Math.min(options.timeoutMs || 3000, 3000));
+      await runScript(engine, `__arena_callback_map = ${table}`, options);
+    } catch { /* optional; never guess a callback body */ }
 
     for (const scriptPath of [options.compatScript || COMPAT_SCRIPT, dumperPath]) {
       let chunk;

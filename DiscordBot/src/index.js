@@ -103,6 +103,7 @@ function userError(error, lang) {
   // explainable outcome (unsupported variant), not an internal fault.
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
+  if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
   if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
@@ -459,6 +460,7 @@ async function handleMessage(message) {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
+      exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
       maxOutputBytes: config.maxOutputBytes,
       geminiApiKey: config.geminiApiKey,
       geminiModel: config.geminiModel,
@@ -513,6 +515,7 @@ async function handleMessage(message) {
         result.note = t('status_dump_note_runtime', lang);
       } else {
         result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
+        if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       }
     }
     await sendResult(status, result, lang, { path: outputPath, name: outputName });

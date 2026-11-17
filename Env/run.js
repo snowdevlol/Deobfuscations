@@ -39,9 +39,10 @@ async function main() {
   const args = process.argv.slice(2);
   const useLuau = args.includes('--luau');
   const exploreCallbacks = args.includes('--explore-callbacks');
-  const [inputPath, outputPath] = args.filter((arg) => arg !== '--luau' && arg !== '--explore-callbacks');
+  const exploreEvents = args.includes('--explore');
+  const [inputPath, outputPath] = args.filter((arg) => arg !== '--luau' && arg !== '--explore-callbacks' && arg !== '--explore');
   if (!inputPath) {
-    console.error('usage: node Env/run.js <input.lua> [output.luau] [--luau | --explore-callbacks]');
+    console.error('usage: node Env/run.js <input.lua> [output.luau] [--luau | --explore | --explore-callbacks]');
     process.exit(64);
   }
 
@@ -49,7 +50,7 @@ async function main() {
   async function runLuau() {
     if (exploreCallbacks) throw new Error('--explore-callbacks is available only in the legacy logger');
     const { dumpLuau } = require('./luau-dumper.js');
-    const result = await dumpLuau(source);
+    const result = await dumpLuau(source, { exploreEvents });
     if (!result.source.trim()) {
       console.error('no observable behaviour recorded by Luau');
       process.exitCode = 66;
@@ -60,7 +61,7 @@ async function main() {
       console.error(`wrote ${outputPath} (${Buffer.byteLength(result.source)} bytes, Luau VM)`);
     } else process.stdout.write(result.source + '\n');
   }
-  if (useLuau) return runLuau();
+  if (useLuau || exploreEvents) return runLuau();
   const LuaFactory = loadLuaFactory();
   const engine = await new LuaFactory().createEngine();
   // Logger diagnostics must not contaminate generated Luau on stdout.
@@ -85,6 +86,8 @@ async function main() {
   engine.global.set('__arena_explore_callbacks', exploreCallbacks);
 
   const started = Date.now();
+  const { callbackTableAsync } = require('./callback-sources');
+  await engine.doString(`__arena_callback_map = ${await callbackTableAsync(source)}`);
   // compat.lua first (loadstring/typeof/bit32/task), then the logger, which
   // immediately dumps arg[1].
   for (const scriptPath of [COMPAT, DUMPER]) {
