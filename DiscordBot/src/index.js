@@ -16,6 +16,7 @@ const { fetchReplySource } = require('./reply-source');
 const { downloadFromUrl, validateFilename } = require('./download');
 const { runTool, paths } = require('./tools');
 const { dumpEnvironment } = require('./dumper');
+const { detectStatic } = require('./detect');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -38,7 +39,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.deobf',
+  '.dump', '.rbx', '.deobf', '.detect',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -112,6 +113,7 @@ function userError(error, lang) {
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
+  if (code === 'INVALID_UTF8') return t('err_invalid_utf8', resolvedLang);
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
 
   // Surface only safe, pre-approved messages; everything else is generic.
@@ -212,8 +214,8 @@ async function safeReply(message, payload) {
   }
 }
 
-async function safeEdit(target, payload) {
-  const fallback = textFallback(payload, 'تعذر تحديث نتيجة المعالجة.');
+async function safeEdit(target, payload, fallbackText) {
+  const fallback = textFallback(payload, fallbackText || 'تعذر تحديث نتيجة المعالجة.');
   if (target?.editable === false) {
     if (target.channel?.send) return target.channel.send(fallback);
     if (target.reply) return target.reply(fallback);
@@ -405,6 +407,24 @@ async function handleMessage(message) {
       throw new Error(t('err_empty_file', lang));
     }
 
+    if (parsed.command === '.detect') {
+      let source;
+      try { source = new TextDecoder('utf-8', { fatal: true }).decode(input.buffer); }
+      catch { throw Object.assign(new Error('invalid UTF-8'), { code: 'INVALID_UTF8' }); }
+      const report = await detectStatic(source, { timeoutMs: Math.min(config.processTimeoutMs, 15000) });
+      const lines = [`# ${t('detect_title', lang)}`];
+      if (report.status !== 'identified') lines.push(t(`detect_${report.status}`, lang));
+      for (const candidate of report.candidates) {
+        lines.push(t('detect_candidate', lang, { family: candidate.family, confidence: t(`detect_${candidate.confidence}`, lang) }));
+        for (const item of candidate.evidence) lines.push(`• ${t(`detect_${item}`, lang)}`);
+      }
+      lines.push('', t('detect_disclaimer', lang));
+      const { ContainerBuilder, TextDisplayBuilder } = require('discord.js');
+      const container = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
+      await safeEdit(status, { components: [container.toJSON()], allowedMentions: { parse: [] } }, lines.join('\n'));
+      return;
+    }
+
     // Auto-detect engine for .deobf from the downloaded source.
     if (parsed.command === '.deobf') {
       toolKey = detectEngine(input.buffer);
@@ -443,6 +463,11 @@ async function handleMessage(message) {
       durationMs,
       size: stat.size,
     };
+
+    if (toolResult?.formattingWarning) {
+      result.formattingWarning = true;
+      result.note = t('status_format_warning', lang);
+    }
 
     // `.dump` output is generated from observed behaviour, so the user is told
     // explicitly what they are looking at instead of being left to assume it is

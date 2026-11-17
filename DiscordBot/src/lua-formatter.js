@@ -31,6 +31,7 @@ async function formatLuau(source, options = {}) {
   assertSource(source, maxInputBytes);
   const command = styluaExecutable(options);
   const args = [
+    '--verify',
     '--syntax', 'Luau',
     '--indent-type', 'Spaces',
     '--indent-width', '2',

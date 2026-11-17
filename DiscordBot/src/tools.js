@@ -306,7 +306,10 @@ async function applyRbxlolPostprocess(outputPath, options = {}) {
 
 async function applyFormat(inputPath, outputPath, options = {}) {
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
-  const source = await fs.promises.readFile(inputPath, 'utf8');
+  const raw = await fs.promises.readFile(inputPath);
+  let source;
+  try { source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw); }
+  catch { throw Object.assign(new Error('Formatter input is not valid UTF-8; refusing to alter bytes.'), { code: 'INVALID_SOURCE' }); }
   const output = await formatLuau(source, options);
   const validation = await validateLuau(output, options);
   if (Buffer.byteLength(output, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
@@ -466,9 +469,8 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
   if (selectedToolKey === 'clyde') {
     try {
-      const source = await fs.promises.readFile(outputPath, 'utf8');
-      const validation = await validateLuau(source, options);
-      return { ...result, size: stat.size, validator: validation.validator, clydeReview: parseClydeReview(result.stdout) };
+      const formatted = await applyFormat(outputPath, outputPath, options);
+      return { ...result, ...formatted, clydeReview: parseClydeReview(result.stdout) };
     } catch (error) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       if (error.code === 'ETIMEDOUT') throw error;
@@ -494,7 +496,21 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       throw error;
     }
   }
-  return { ...result, size: stat.size };
+  // The remaining independent source-producing engines (including MoonSec V2
+  // and WeAreDevs) get formatting only; no renaming or reconstruction here.
+  try {
+    const formatted = await applyFormat(outputPath, outputPath, options);
+    return { ...result, ...formatted };
+  } catch (error) {
+    // These engines historically returned their source even when it is not
+    // Luau (e.g. Lua goto labels). Preserve that output, never misrepresent it
+    // as formatted or validated, and let the Discord caller warn the user.
+    if (['ENGINE_EXIT', 'SYNTAX_INVALID', 'INVALID_SOURCE', 'INPUT_LIMIT'].includes(error.code)) {
+      return { ...result, size: stat.size, formattingWarning: true };
+    }
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, paths, runDump, runTool };

@@ -4,12 +4,19 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 | Command | Purpose |
 |---|---|
-| `.deobf` | Detect a supported protection and route to its engine |
+| `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
+| `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde or rbx.lol static deobfuscation |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
+
+`.detect` accepts the same single attachment, HTTPS URL or reply as the other commands. It reports tentative MoonSec V2/V3 wrappers, LuaObfuscator and Prometheus shapes, a WeAreDevs banner, and low-confidence Luraph, Clyde and IronBrew-like indicators. Prometheus is a family; it is not automatically WeAreDevs. A banner can be forged, IronBrew-like shapes may occur in forks, and a result is not proof of origin or deobfuscator support. Unknown and conflicting results are possible. Analysis runs in a bounded subprocess and never executes the submitted source. `.deobf` retains its older routing heuristic and can differ from `.detect`.
+
+Source-producing deobfuscation paths use StyLua with `--verify`, followed by a Luau syntax check; Clyde, MoonSec V2 and WeAreDevs receive formatting only, without the renamer. Formatting cannot restore the original layout, lost comments, names or behavior. For MoonSec V2 and WeAreDevs, if the output cannot safely be formatted/validated (for example, Lua labels unsupported by Luau), the original engine output is returned unchanged with a warning, not presented as verified Luau. Clyde retains its existing reject-on-invalid behavior. `.dump` remains a separate behavioral trace and is not reformatted.
+
+The detector was checked against 27 files from [obfuscator-samples](https://github.com/terrorlua/obfuscator-samples/tree/6fe426e556401fe204e704f3d424f0cdc90232dc) without running them: 26 had the expected tentative family and one headerless LuaObfuscator VM sample remained unknown. This small, directory-labeled sample is not a measure of general accuracy; no upstream samples are distributed here.
 
 Use `.dump --luau` to force the Luau backend or `.dump --legacy` to prevent fallback. Its mocked Roblox environment is not Roblox; see [Env/README.md](../Env/README.md). The Clyde default may reconstruct native operators that differ from VM arithmetic; review warnings. MoonSec V2 and other engines support only some variants. The MoonSec V3 and rbx.lol post-processing paths are local and do not use Gemini or BetterDecompiler.
 

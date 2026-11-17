@@ -26,8 +26,8 @@ function buildProcessingContainer(engine, filename, lang, t) {
 }
 
 function buildResultContainer(result, lang, t) {
-  const statusText = result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
-  const statusEmoji = result.reviewWarning ? '⚠️' : result.success ? '✅' : '❌';
+  const statusText = result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
+  const statusEmoji = result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
 
   const lines = [
     `${statusEmoji} **${statusText}**`,
@@ -77,6 +77,7 @@ function buildHelpContainer(lang, t) {
     '',
     `## ${t('help_category_deobfuscation', lang)}`,
     t('help_cmd_deobf', lang),
+    t('help_cmd_detect', lang),
     t('help_cmd_lob', lang),
     t('help_cmd_wrd', lang),
     t('help_cmd_clyd', lang),
