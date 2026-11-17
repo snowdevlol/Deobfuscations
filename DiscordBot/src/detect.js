@@ -35,18 +35,51 @@ function analyze(source) {
   }
   if (/LuaObfuscator\.com|Much Love,\s*Ferib/i.test(comments)) add('LuaObfuscator', 'banner');
   if (/\bLuraph Obfuscator\b/i.test(comments)) add('Luraph', 'banner');
-  if (/\bIron\s*Brew\b/i.test(comments)) add('IronBrew', 'banner');
+  if (/\bIron\s*Brew(?:[123])?\b/i.test(comments)) add('IronBrew', 'banner');
+  if (/\bobfuscated by Hercules\b/i.test(comments)) add('Hercules', 'banner');
+  if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments)) add('MoonVeil', 'banner');
+  if (/\bherrtt'?s obfuscator\b/i.test(comments)) add('Boronide', 'banner');
+  if (/\bSynapse\s+Xen\s+v[\d.]+/i.test(comments)) add('SynapseXen', 'banner');
+  if (/\bprotected by wYnFuscate\b/i.test(comments)) add('wYnFuscate', 'banner');
+  // A visible generator marker in its initial wrapper is not proof of origin.
+  if (/^do\s+local\s+\w+\s*=\s*\[\[77fuscator\s+[\d.]+[^\]]*\]\]\s*;\s*return\s*\(function\b/i.test(rest)) add('77fuscator', 'wrapperMarker');
+  if (/^local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*select\s*;\s*local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*string\.byte\b/.test(rest)) add('SynapseXen', 'wrapperMarker');
   if (/clydeprotectionde\.cloud/i.test(comments)) add('Clyde', 'banner');
   if (/wearedevs\.net\/obfuscator/i.test(comments)) add('Prometheus / WeAreDevs', 'banner');
   if (/\bPrometheus\b/i.test(comments) && !findings.has('Prometheus / WeAreDevs')) add('Prometheus', 'banner');
   if (/^_,\s*Protected_by_MoonSecV2\s*,\s*Discord\s*=/.test(rest)) add('MoonSec V2', 'moonsecV2', 'medium');
   if (/^\(\s*\[\[This file was protected with MoonSec V3\]\]\s*\)\s*:\s*gsub\s*\(/i.test(rest)) add('MoonSec V3', 'moonsecV3', 'medium');
 
+  // A few generators embed a distinctive string marker in an assignment.
+  // Confirm the marker is a string expression, not a comment or arbitrary text;
+  // this remains low-confidence because the marker itself can be forged.
+  try {
+    const markers = [
+      ['PSU', 'This file was obfuscated using PSU Obfuscator'],
+      ['Hercules', 'Protected By Hercules'],
+    ];
+    const present = markers.map(([family, marker]) => [family, source.indexOf(marker)])
+      .filter(([, at]) => source.length >= 2000 && at >= 0 && at < 8192);
+    if (present.length) {
+      const Parser = require('tree-sitter');
+      const parser = new Parser(); parser.setLanguage(require('tree-sitter-luau'));
+      const tree = parser.parse(source);
+      if (!tree.rootNode.hasError) for (const [family, at] of present) {
+        const node = tree.rootNode.descendantForIndex(at);
+        const string = node?.type === 'string' ? node : node?.parent;
+        if (string?.type === 'string' && string.parent?.type === 'expression_list'
+          && string.parent.parent?.type === 'assignment_statement') add(family, 'wrapperMarker');
+      }
+    }
+  } catch { /* parse errors mean inconclusive */ }
+
   // A stripped banner is common. Reuse Clyde's static wrapper/VM probes,
   // inside this bounded worker; never load or execute the Lua input.
   try {
     const { detectClydeStructure } = require(path.join(root, 'Clyde', 'clyde_static_deob.js'));
-    if (detectClydeStructure(source)) add('Clyde', 'clydeShape', 'medium');
+    // Strong markers for other initial wrappers make the expensive Clyde
+    // probes unlikely to apply; explicit Clyde banners still form conflicts.
+    if ((!findings.size || findings.has('Clyde')) && detectClydeStructure(source)) add('Clyde', 'clydeShape', 'medium');
   } catch { /* unavailable or inconclusive */ }
 
   // Existing family detectors perform static parsing and shape checks. Errors
@@ -81,7 +114,7 @@ function analyze(source) {
           && value?.type === 'MemberExpression' && value.indexer === '.'
           && `${value.base?.name}.${value.identifier?.name}` === name;
       });
-      if (same) add('IronBrew-like', 'ironbrewShape');
+      if (same) add(findings.has('IronBrew') ? 'IronBrew' : 'IronBrew-like', 'ironbrewShape');
     }
   } catch { /* not valid Lua 5.1 */ }
   const candidates = [...findings.values()];

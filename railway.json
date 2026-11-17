@@ -6,6 +6,7 @@
   },
   "deploy": {
     "restartPolicyType": "ALWAYS",
-    "numReplicas": 1
+    "numReplicas": 1,
+    "healthcheckPath": "/healthz"
   }
 }
