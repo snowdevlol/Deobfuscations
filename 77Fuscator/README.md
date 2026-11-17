@@ -22,11 +22,11 @@ deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-ha
   literals from repeated call-site patterns. These are unverified hypotheses;
   unlike `--strings`, this does not rewrite instructions or constants. The
   file is written only after bytecode emission succeeds.
-- `--strings` — additionally recover string literals encrypted by the
-  obfuscator's string encryption: decrypt them statically and rewrite the
-  decryption call sites to direct `LOADK`s of the plaintext (opt-in; the
-  bytecode is semantically identical without it, strings just stay
-  runtime-decrypted).
+- `--strings` — experimental, unsafe opt-in: guesses XOR call sites and
+  rewrites them to plaintext constants. It does not establish the callee's
+  semantics and can redirect jumps into removed instructions; the rewrite can
+  change behavior. The Discord bot does not enable it. Use the non-destructive
+  `--string-hints` for unverified clues instead.
 - `--dump-protos` — dump the deserialized blob proto tree.
 - `--dump-handlers` — dump the dispatch-tree analysis and per-enum handler
   classification.
@@ -125,8 +125,8 @@ instructions, dead `RETURN 0 0` after TAILCALL, proto ends with RETURN,
   not reconstructed (never produced by the obfuscator's minify pipeline).
 - Genuinely unliftable instructions (none encountered in any test) are
   substituted with verifier-safe NOPs and counted in the lift report.
-- `--strings` only rewrites call sites matching the exact obfuscator scheme;
-  anything unrecognized is left untouched (runtime decryption still works).
+- `--strings` guesses from call-site shape, not verified callee semantics, and
+  its compaction can redirect jumps. Do not assume rewritten output is equivalent.
 
 ## Leaked 77fuscator 0.6.1 Early Build Source
 [Leaked source](https://github.com/dunnerulz/77fuscator-fork)

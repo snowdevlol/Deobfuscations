@@ -493,8 +493,12 @@ async function handleMessage(message) {
     // `.dump` output is generated from observed behaviour, so the user is told
     // explicitly what they are looking at instead of being left to assume it is
     // the recovered original.
-    if (toolKey === 'f77') result.note = [t('status_77_note', lang),
-      toolResult?.formattingWarning ? t('status_77_lua52_note', lang) : null].filter(Boolean).join('\n\n');
+    if (toolKey === 'f77') {
+      result.note = [t('status_77_note', lang),
+        toolResult?.formattingWarning ? t('status_77_lua52_note', lang) : null,
+        toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
+      result.reviewWarning = !!toolResult?.ambiguousHandler;
+    }
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;

@@ -143,6 +143,8 @@ test('77 reconstructs the pinned bf3d 0.6.1 sample without executing it', { skip
   assert.match(source, /GetService/);
   assert.match(source, /possible XOR string literals \(unverified; code unchanged\)/);
   assert.match(source, /-- "Players"/);
+  assert.match(source, /-- Possible XOR plaintext \(unverified; call unchanged\): "Players"/);
+  assert.equal(result.ambiguousHandler, true);
   assert.match(source, /-- "Instant Money"/);
   assert.match(source, /-- "Plant Farm \[WITH DUPE\]"/);
   assert.match(result.stdout, /Unliftable instructions \(NOP'd\): 0/);
