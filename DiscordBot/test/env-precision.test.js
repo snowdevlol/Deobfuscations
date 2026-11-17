@@ -130,7 +130,7 @@ test('mock property names are emitted with syntactically safe indexed access', a
 
 test('a proxy passed as the first argument is not discarded by an unknown method', async () => {
   const {source: output}=await dumpEnvironment('local p=Instance.new("Part");workspace.Custom(p,nil,4,nil)');
-  assert.match(output,/:Custom\(v\d+, nil, 4, nil\)/);
+  assert.match(output,/workspace\.Custom\(v\d+, nil, 4, nil\)/);
 });
 
 test('serialization does not call modified next or math.floor', async () => {

@@ -95,6 +95,7 @@ local _at = {
     folders      = {},
     files        = {},
     refBase      = {},
+    colorValues  = {},
     metaHooks    = {},
     currentNamecallMethod = nil,
     inMetaHook   = false,
@@ -110,6 +111,7 @@ setmetatable(_at.vectors, {__mode = "k"})
 setmetatable(_at.buffers, {__mode = "k"})
 setmetatable(_at.userdata, {__mode = "k"})
 setmetatable(_at.refBase, {__mode = "k"})
+setmetatable(_at.colorValues, {__mode = "k"})
 local function _getDebugId(p)
     if not _at.debugIds[p] then
         _at.debugIdCtr = _at.debugIdCtr + 1
@@ -698,12 +700,18 @@ local LUA_KEYWORDS = { ["and"]=true, ["break"]=true, ["do"]=true, ["else"]=true,
     ["or"]=true, ["repeat"]=true, ["return"]=true, ["then"]=true, ["true"]=true,
     ["until"]=true, ["while"]=true, ["continue"]=true }
 local serializeValue
+local function isTrackedColor(value)
+    return typeFunction(value) == "table" and _at.colorValues[value]
+        and typeFunction(rawget(value, "R")) == "number"
+        and typeFunction(rawget(value, "G")) == "number"
+        and typeFunction(rawget(value, "B")) == "number"
+end
 -- Preserve graph identity for observed plain-table cycles, shared values and
 -- table keys. Walk raw contents: dumping must not call target __pairs/__index.
 local function serializeGraph(root)
     local ids, nodes, repeated = {}, {}, false
     local function visit(value, depth)
-        if typeFunction(value) ~= "table" or dumperState.registry[value] or isProxy(value) or isProxyTable(value) then return end
+        if typeFunction(value) ~= "table" or dumperState.registry[value] or isTrackedColor(value) or isProxy(value) or isProxyTable(value) then return end
         if ids[value] then repeated = true; return end
         if depth > configuration.MAX_DEPTH or #nodes >= 4096 then return end
         ids[value] = #nodes + 1
@@ -723,7 +731,7 @@ local function serializeGraph(root)
     for i = 1, #nodes do result[#result + 1] = "__arena_graph[" .. i .. "] = {}" end
     local function expression(value)
         if ids[value] then return "__arena_graph[" .. ids[value] .. "]" end
-        if typeFunction(value) == "table" and not dumperState.registry[value] and not isProxy(value) and not isProxyTable(value) then
+        if typeFunction(value) == "table" and not dumperState.registry[value] and not isTrackedColor(value) and not isProxy(value) and not isProxyTable(value) then
             return "{ --[[table depth or graph limit exceeded]] }"
         end
         return serializeValue(value, 0, {}, false)
@@ -748,6 +756,11 @@ local function serializeGraph(root)
 end
 serializeValue = function(obj, depth, visited, allowInline)
     depth = depth or 0
+    if depth <= configuration.MAX_DEPTH and isTrackedColor(obj) then
+        -- The legacy mock stores Color3 as a table; serialize the known value
+        -- type rather than a plain table with a missing metatable.
+        return "Color3.new(" .. serializeValue(rawget(obj, "R"), depth + 1) .. ", " .. serializeValue(rawget(obj, "G"), depth + 1) .. ", " .. serializeValue(rawget(obj, "B"), depth + 1) .. ")"
+    end
     if depth == 0 and typeFunction(obj) == "table" and not dumperState.registry[obj] and not isProxy(obj) and not isProxyTable(obj) then
         local graph = serializeGraph(obj)
         if graph then return graph end
@@ -767,6 +780,9 @@ serializeValue = function(obj, depth, visited, allowInline)
     if valueType == "nil" then
         return "nil"
     elseif valueType == "string" then
+        if dumperState.http_results and dumperState.http_results[obj] then
+            return dumperState.http_results[obj]
+        end
         if #obj > 100 and obj:match("^[A-Za-z0-9+/=]+$") then
             table.insert(dumperState.string_refs, {value = obj:sub(1, 50) .. "...", hint = "base64", full_length = #obj})
         elseif obj:match("https?://") then
@@ -957,11 +973,14 @@ createProxyMethod = function(methodName, parentProxy)
     rawset(proxy, "__is_method", true)
     local parentName = dumperState.registry[parentProxy] or "object"
     local methodSignature = formatValue(methodName)
-    dumperState.registry[proxy] = parentName .. "." .. methodSignature
+    local isIdentifier = typeFunction(methodName) == "string" and methodName:match("^[%a_][%w_]*$") and not LUA_KEYWORDS[methodName]
+    local methodAccess = isIdentifier and ("." .. methodSignature) or ("[" .. serializeValue(methodName) .. "]")
+    dumperState.registry[proxy] = parentName .. methodAccess
     meta.__call = function(self, ...)
         local all = packValues(...)
         local firstArg = all[1]
-        local start = (all.n > 0 and (firstArg == proxy or firstArg == parentProxy)) and 2 or 1
+        local hasReceiver = all.n > 0 and firstArg == parentProxy
+        local start = hasReceiver and 2 or 1
         local args = {n = all.n - start + 1}
         for i = start, all.n do args[i - start + 1] = all[i] end
         local lowerMethod = methodSignature:lower()
@@ -979,8 +998,8 @@ createProxyMethod = function(methodName, parentProxy)
                 callbackFunc = val
                 break
             elseif typeFunction(val) == "table" and not isProxy(val) then
-                for k, v in pairsFunction(val) do
-                    local keyStr = toStringFunction(k):lower()
+                for k, v in nextFunction, val do
+                    local keyStr = typeFunction(k) == "string" and k:lower() or ""
                     if keyStr == "callback" and typeFunction(v) == "function" then
                         callbackFunc = v
                         callbackKey = k
@@ -1031,9 +1050,9 @@ createProxyMethod = function(methodName, parentProxy)
             local val = args[i]
             if typeFunction(val) == "table" and not isProxy(val) and i == callbackIndex then
                 local tableParts = {}
-                for k, v in pairsFunction(val) do
+                for k, v in nextFunction, val do
                     local keyStr
-                    if typeFunction(k) == "string" and k:match("^[%a_][%w_]*$") then
+                    if typeFunction(k) == "string" and k:match("^[%a_][%w_]*$") and not LUA_KEYWORDS[k] then
                         keyStr = k
                     else
                         keyStr = "[" .. serializeValue(k) .. "]"
@@ -1072,7 +1091,13 @@ createProxyMethod = function(methodName, parentProxy)
                 table.insert(argStrings, serializeValue(val))
             end
         end
-        emitOutput(string.format("local %s = %s:%s(%s)", varName, parentName, methodSignature, table.concat(argStrings, ", ")))
+        local callPath = parentName .. methodAccess
+        if hasReceiver and isIdentifier then
+            callPath = parentName .. ":" .. methodSignature
+        elseif hasReceiver then
+            table.insert(argStrings, 1, parentName)
+        end
+        emitOutput(string.format("local %s = %s(%s)", varName, callPath, table.concat(argStrings, ", ")))
         return newProxy
     end
     meta.__index = function(tbl, key)
@@ -2164,8 +2189,18 @@ createProxyObject = function(objName, isGlobal, parentProxy)
     serviceMethods.HttpGet = function(self, url)
         local resolvedUrl = formatValue(url)
         table.insert(dumperState.string_refs, {value = resolvedUrl, hint = "HTTP URL"})
-        dumperState.last_http_url = resolvedUrl
-        return resolvedUrl
+        -- HttpGet is simulated: no network access is performed. Associate the
+        -- returned placeholder with this observed call, not with a later,
+        -- unrelated loadstring invocation.
+        dumperState.http_results = dumperState.http_results or {}
+        local marker = {}
+        local name = registerVariable(marker, "httpResponse")
+        local parentPath = dumperState.registry[self] or "game"
+        emitOutput(string.format("local %s = %s:HttpGet(%s) --[[ simulated response; not fetched ]]", name, parentPath, serializeValue(url)))
+        dumperState.http_counter = (dumperState.http_counter or 0) + 1
+        local token = string.char(0) .. "ArenaEnvHttp:" .. dumperState.http_counter
+        dumperState.http_results[token] = name
+        return token
     end
     serviceMethods.HttpPost = function(self, url, data, contentType)
         local resolvedUrl = formatValue(url)
@@ -3080,11 +3115,13 @@ setmetatable(UDim2, {__call = function(_, ...) return _.new(...) end})
 Color3 = {
     new = function(r, g, b)
         local rv, gv, bv = _num(r), _num(g), _num(b)
-        return setmetatable({R = rv, G = gv, B = bv}, {
+        local color = setmetatable({R = rv, G = gv, B = bv}, {
             __typeof = "Color3",
             __tostring = function(self) return string.format("[R:%g, G:%g, B:%g]", self.R, self.G, self.B) end,
             __eq = function(a, b) return typeFunction(b) == "table" and a.R == b.R and a.G == b.G and a.B == b.B end,
         })
+        _at.colorValues[color] = true
+        return color
     end,
     fromRGB = function(r, g, b) return Color3.new(_num(r) / 255, _num(g) / 255, _num(b) / 255) end,
     fromHSV = function(h, s, v) return Color3.new(v or 1, v or 1, v or 1) end,
@@ -3735,14 +3772,18 @@ local exploitFuncs = {
         if not isProxy(inst) then return inst end
         local props = dumperState.property_store[inst] or {}
         local className = props.ClassName or dumperState.registry[inst] or "Instance"
-        local clone = createProxyObject(className, false, dumperState.parent_map[inst])
-        local clonedProps = {}
-        for k, v in pairsFunction(props) do clonedProps[k] = v end
-        clonedProps.ClassName = clonedProps.ClassName or className
-        clonedProps.Name = clonedProps.Name or props.Name or className
-        dumperState.property_store[clone] = clonedProps
-        dumperState.registry[clone] = (dumperState.registry[inst] or className) .. "_cloneref"
+        local clone = createProxyObject(className, false)
+        -- A reference is not a new child instance.
+        dumperState.parent_map[clone] = dumperState.parent_map[inst]
+        -- Both references denote the same simulated instance. Never invent an
+        -- undeclared suffix such as v1_cloneref in the emitted trace.
+        dumperState.property_store[clone] = props
+        local children = _at.children[inst] or {}
+        _at.children[inst], _at.children[clone] = children, children
         _at.refBase[clone] = _at.refBase[inst] or inst
+        local basePath = dumperState.registry[inst] or serializeValue(inst)
+        local cloneName = registerVariable(clone, "cloneref")
+        emitOutput(string.format("local %s = cloneref(%s) --[[ simulated reference ]]", cloneName, basePath))
         return clone
     end,
     compareinstances = function(a, b)
@@ -4508,23 +4549,23 @@ _G.tostring = tostring
 dumperState.last_http_url = nil
 loadstring = function(code, chunkName)
     if typeFunction(code) ~= "string" then return function() return createProxyObject("loaded", false) end end
-    local url = dumperState.last_http_url or code
-    dumperState.last_http_url = nil
-    local libName = nil
-    local lowerCode = url:lower()
-    local libs = {{pattern = "rayfield", name = "Rayfield"}, {pattern = "orion", name = "OrionLib"}, {pattern = "kavo", name = "Kavo"}, {pattern = "venyx", name = "Venyx"}, {pattern = "sirius", name = "Sirius"}, {pattern = "linoria", name = "Linoria"}, {pattern = "wally", name = "Wally"}, {pattern = "dex", name = "Dex"}, {pattern = "infinite", name = "InfiniteYield"}, {pattern = "hydroxide", name = "Hydroxide"}, {pattern = "simplespy", name = "SimpleSpy"}, {pattern = "remotespy", name = "RemoteSpy"}}
-    for _, lib in ipairsFunction(libs) do if lowerCode:find(lib.pattern) then libName = lib.name; break end end
-    if libName then
-        local proxy = createProxyObject(libName, false)
-        dumperState.registry[proxy] = libName
-        dumperState.names_used[libName] = true
-        if url:match("^https?://") then emitOutput(string.format('local %s = loadstring(game:HttpGet("%s"))()', libName, url)) end
-        return function() return proxy end
-    end
-    if url:match("^https?://") then
-        local proxy = createProxyObject("Library", false)
-        emitOutput(string.format('local loadstring = loadstring(game:HttpGet("%s"))()', url))
-        return function() return proxy end
+    local httpName = dumperState.http_results and dumperState.http_results[code]
+    if httpName then
+        -- Record compile and invocation separately: the returned closure may
+        -- never be invoked, or it may be invoked multiple times with arguments.
+        local loaded
+        loaded = function(...)
+            local result = createProxyObject("LoadedLibrary", false)
+            local resultName = registerVariable(result, "LoadedLibrary")
+            local args, parts = packValues(...), {}
+            for i = 1, args.n do parts[i] = serializeValue(args[i]) end
+            emitOutput(string.format("local %s = %s(%s) --[[ simulated loaded result ]]", resultName, dumperState.registry[loaded], table.concat(parts, ", ")))
+            return result
+        end
+        local name = registerVariable(loaded, "loadstring")
+        local extra = chunkName ~= nil and (", " .. serializeValue(chunkName)) or ""
+        emitOutput(string.format("local %s = loadstring(%s%s) --[[ remote source not fetched ]]", name, httpName, extra))
+        return loaded
     end
     if code:match("local%s+a%s*=%s*if%s+true%s+then") then return nil, "attempt to call a nil value" end
     if typeFunction(code) == "string" then code = processString(code) end
