@@ -141,6 +141,17 @@ function clydeReviewNote(codes, lang) {
     t('status_clyde_review_limit', lang)].join('\n');
 }
 
+// Engine review codes are whitelisted; warning text may contain user-controlled
+// source and must never be sent directly to Discord.
+function engineReviewNote(engine, codes, lang) {
+  const allowed = engine === 'wearedevs' ? new Set(['step-failed', 'warning', 'unavailable'])
+    : engine === 'rbxlol' ? new Set(['warning', 'unavailable']) : new Set();
+  const normalized = Array.isArray(codes) ? [...new Set(codes.map(code => allowed.has(code) ? code : 'unavailable'))] : ['unavailable'];
+  if (!normalized.length) return t('status_engine_review_clean', lang);
+  return [t('status_engine_review', lang), ...normalized.map(code => `• ${t('status_engine_' + code.replace('-', '_'), lang)}`),
+    t('status_engine_review_limit', lang)].join('\n');
+}
+
 function detectEngine(buffer) {
   try {
     const source = buffer.toString('utf8');
@@ -479,6 +490,11 @@ async function handleMessage(message) {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;
     }
+    if (toolKey === 'wearedevs' || toolKey === 'rbxlol') {
+      result.note = [toolResult?.formattingWarning ? t('status_format_warning', lang) : null,
+        engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
+    }
     if (toolKey === 'dump') {
       result.engine = 'dump';
       if (toolResult?.recoveredFrom === 'runtime-load' && toolResult?.layers && toolResult.layers.readable === false) {
@@ -558,6 +574,7 @@ if (require.main === module) {
 
 module.exports = {
   clydeReviewNote,
+  engineReviewNote,
   handleMessage,
   outputExtensionFor,
   safeOutputName,
