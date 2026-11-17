@@ -265,7 +265,7 @@ function assertRbxlolSourceQuality(source) {
 }
 
 function assertLuaObfuscatorSourceQuality(source) {
-  // LeakD can return only its attribution header when a VM lift is incomplete.
+  // A VM lift can return only its output header when reconstruction is incomplete.
   // Reject that misleading output when it parses as an empty Lua 5.1 program.
   let ast;
   try { ast = luaparse.parse(source, { luaVersion: '5.1' }); }

@@ -24,7 +24,7 @@ import argparse, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.setrecursionlimit(20000)
 
-HEADER = '--This File Deobfuscated at Vtrace \u2014 https://discord.gg/pymXGrrxDp\n'
+HEADER = '-- Arena Deobfuscation\n'
 
 def main():
     ap = argparse.ArgumentParser(description='Deobfuscate rbx.lol protected Lua scripts.')

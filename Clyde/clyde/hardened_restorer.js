@@ -879,7 +879,7 @@ function removeClyde(chunk, notes) {
   return replaced;
 }
 
-const WATERMARK = '-- Decompiler By MooNard';
+const WATERMARK = '-- Arena Deobfuscation';
 const encodeBytes = (codes, q = '"') => q + codes.map((c) => {
   if (c === 92) return '\\\\';
   if (c === q.charCodeAt(0)) return '\\' + q;
@@ -1838,7 +1838,7 @@ function decompile(src, opt = {}) {
   const printer = makePrinter(opt);
   let out = printer.block(chunk.body, 0) + '\n';
   if (opt.header) {
-    const lines = ['-- Restored by luadecomp.js'];
+    const lines = ['-- Restored by Arena Deobfuscation'];
     notes.forEach((n) => lines.push('--   * ' + n));
     if (warnings.length) { lines.push('-- WARNING: parts the original decompiler lost, fix them by hand:'); warnings.forEach((w) => lines.push('--   ! ' + w)); }
     out = lines.join('\n') + '\n\n' + out;

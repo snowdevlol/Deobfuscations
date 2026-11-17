@@ -1,9 +1,10 @@
 {
-  "name": "leakd",
+  "name": "arena-luaobfuscator-deobfuscator",
   "version": "1.0.0",
   "description": "deobfuscator",
   "main": "deobf.js",
   "bin": {
+    "arena-luaobfuscator": "index.js",
     "leakd": "index.js"
   },
   "scripts": {

@@ -1,4 +1,4 @@
-# WeAreDevs Deobfuscator
+# Arena Deobfuscation — WeAreDevs
 
 WeAreDevs/Prometheus deobfuscator — supports the WeAreDevs fork + latest version · MIT
 

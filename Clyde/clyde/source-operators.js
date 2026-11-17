@@ -19,8 +19,10 @@ const reserved = new Set([...ops.keys(), '__clyde_vm_getmm', '__clyde_vm_type', 
 function sourceOperators(source) {
   const unchanged = reason => ({ output: source, changed: false, reason });
   if (typeof source !== 'string') return unchanged('no generated preamble');
-  const watermark = '-- Decompiler By MooNard\n';
-  const prefixLength = source.startsWith(watermark) ? watermark.length : 0;
+  // Older generated lifts remain supported without rewriting their comments.
+  const watermarks = ['-- Arena Deobfuscation\n', '-- Decompiler By MooNard\n'];
+  const watermark = watermarks.find(value => source.startsWith(value));
+  const prefixLength = watermark ? watermark.length : 0;
   const bodySource = source.slice(prefixLength);
   if (!bodySource.startsWith('local __clyde_vm_') && !bodySource.startsWith('local function __clyde_vm_getmm')) return unchanged('no generated preamble');
   if (Buffer.byteLength(source, 'utf8') > MAX_BYTES) return unchanged('source exceeds reconstruction limit');

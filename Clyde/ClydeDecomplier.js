@@ -32,7 +32,15 @@ function decompile(source, options = {}) {
         const output = tokenData(result.code);
         const unchanged = input.tokens.length === output.tokens.length &&
           input.tokens.every((t, i) => t.type === output.tokens[i].type && t.value === output.tokens[i].value);
-        if (unchanged) return { ...checked, code: result.code, engine: 'attached' };
+        if (unchanged) {
+          // Rebrand only the exact header emitted by the attached engine; do
+          // not alter comments or strings from user-provided input.
+          const oldHeader = attached.WATERMARK + '\n';
+          const code = result.code.startsWith(oldHeader)
+            ? safety.WATERMARK + '\n' + result.code.slice(oldHeader.length)
+            : result.code;
+          return { ...checked, code, engine: 'attached' };
+        }
       }
     }
   } catch (_) { /* Preserve the independently checked fallback. */ }

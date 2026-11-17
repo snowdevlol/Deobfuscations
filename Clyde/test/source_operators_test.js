@@ -117,7 +117,7 @@ console.log('Source operator reconstruction: OK' + (process.env.LUAU_EXECUTABLE 
     const native = run([]); assert.equal(native.status, 0, native.stderr);
     const nativeSource = fs.readFileSync(out, 'utf8');
     assert.match(native.stdout, /CLYDE_REVIEW_V1:[^\n]*native/);
-    assert.match(nativeSource, /^-- Decompiler By MooNard\n-- Source-oriented arithmetic:/);
+    assert.match(nativeSource, /^-- Arena Deobfuscation\n-- Source-oriented arithmetic:/);
     assert.doesNotMatch(nativeSource, /__clyde_vm_op\d+|__clyde_vm_getmm/);
     const compatibility = run(['--source-operators']); assert.equal(compatibility.status, 0, compatibility.stderr);
     assert.equal(fs.readFileSync(out, 'utf8'), nativeSource);

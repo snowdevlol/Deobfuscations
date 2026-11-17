@@ -4,7 +4,7 @@ from vmsem import RBXVM, analyze
 from fold import fold_ast, pass_dead_locals
 from structure import thread_jumps
 
-HEADER = '--This File Deobfuscated at Vtrace \u2014 https://discord.gg/pymXGrrxDp\n'
+HEADER = '-- Arena Deobfuscation\n'
 
 def peep(e):
     if e[0] == 'call' and e[1][0] == 'idx' and e[1][2][0] == 'k' and isinstance(e[1][2][1], str) and e[2] and e[2][0] == e[1][1] \

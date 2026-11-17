@@ -15,7 +15,7 @@ assert.equal(crypto.createHash('sha256').update(attachment).digest('hex'),
   '96e70caf5c3f87974bfe01f63ef890a96dfbe1ada1a27720e864a6a6110bdf37');
 const simple = 'return false';
 assert.equal(entry.decompile(simple).engine, 'attached');
-assert.equal(entry.decompile(simple).code, supplied.decompile(simple).code);
+assert.equal(entry.decompile(simple).code, supplied.decompile(simple).code.replace(supplied.WATERMARK + '\n', entry.WATERMARK + '\n'));
 const tricky = 'local x = false\nreturn x or nil';
 assert.notEqual(supplied.decompile(tricky).code, entry.decompile(tricky).code);
 assert.equal(entry.decompile(tricky).engine, 'hardened');
@@ -46,7 +46,7 @@ warn(data.vm)
 `;
 const out = entry.decompile(example);
 assert.equal(out.valid, true, out.error);
-assert.match(out.code, /Decompiler By MooNard/);
+assert.match(out.code, /^-- Arena Deobfuscation\n/);
 assert.match(out.code, /Hello, /);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'attached-restorer-'));
 try {

@@ -16,6 +16,13 @@ class ReconstructionQualityTests(unittest.TestCase):
         self.assertEqual(parser.cur().k, "eof")
         return ast
 
+    def test_rendered_output_has_arena_brand_and_keeps_lua_body(self):
+        source = "local v1=2;return v1"
+        output = main.rend(self.parse(source), source)
+        self.assertTrue(output.startswith("-- Arena Deobfuscation\n"))
+        self.assertTrue(output.endswith("-- Arena Deobfuscation\n"))
+        self.assertIn("return 2", output)
+
     def test_confident_roblox_name_is_camel_cased(self):
         ast = self.parse('local v1 = game:GetService("Players").LocalPlayer')
         names = main.Rn(ast)
