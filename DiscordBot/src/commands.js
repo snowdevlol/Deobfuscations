@@ -47,6 +47,7 @@ const LABELS = {
 function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
+  if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
   const match = /^(\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();

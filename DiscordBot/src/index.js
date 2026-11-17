@@ -17,6 +17,7 @@ const { downloadFromUrl, validateFilename } = require('./download');
 const { runTool, paths } = require('./tools');
 const { dumpEnvironment } = require('./dumper');
 const { detectStatic } = require('./detect');
+const { startHealthServer } = require('./health');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -25,6 +26,7 @@ const {
   buildResultContainer,
   buildErrorContainer,
   buildHelpContainer,
+  buildSupportContainer,
   buildLanguageConfirmationContainer,
   buildLanguageInvalidContainer,
 } = require('./components');
@@ -204,12 +206,12 @@ async function obtainInput(choice, maxBytes) {
 /**
  * Send a processing status message using Components V2.
  */
-async function safeReply(message, payload) {
+async function safeReply(message, payload, fallbackText) {
   // Try Components V2 first; fall back to plain text if it fails.
   try {
     return await message.reply(withComponentsV2Flag(payload));
   } catch {
-    const textPayload = textFallback(payload, 'تعذر إرسال رسالة المعالجة.');
+    const textPayload = textFallback(payload, fallbackText || 'تعذر إرسال رسالة المعالجة.');
     return await message.reply(textPayload);
   }
 }
@@ -345,13 +347,13 @@ async function handleMessage(message) {
   if (!parsed) return;
   if (!allowed(message)) return;
 
-  // ---- Help ----
-  if (parsed.kind === 'help') {
-    const containers = buildHelpContainer(lang, t);
+  // Informational commands never download or execute source.
+  if (parsed.kind === 'help' || parsed.kind === 'support') {
+    const containers = parsed.kind === 'help' ? buildHelpContainer(lang, t) : buildSupportContainer(lang, t);
     await safeReply(message, {
       components: containers.map((c) => c.toJSON()),
       allowedMentions: { parse: [] },
-    });
+    }, containers[0].toJSON().components.map(c => c.content || '').filter(Boolean).join('\n'));
     return;
   }
 
@@ -515,9 +517,24 @@ async function start() {
   client.once('ready', (readyClient) => console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`));
   client.on('messageCreate', (message) => { handleMessage(message).catch((error) => console.error('Message handler failed:', error.message)); });
   client.on('error', (error) => console.error('Discord client error:', error.message));
-  await client.login(config.token);
+  let healthServer;
+  try {
+    if (process.env.PORT !== undefined) {
+      const raw = process.env.PORT;
+      if (!/^[1-9]\d*$/.test(raw) || Number(raw) > 65535) throw new Error('PORT must be a valid TCP port.');
+      healthServer = await startHealthServer({ port: Number(raw), isReady: () => client.isReady() });
+      // Avoid hiding server errors or exposing request details.
+      healthServer.on('error', error => { console.error('Health server error:', error.message); process.exit(1); });
+    }
+    await client.login(config.token);
+  } catch (error) {
+    if (healthServer) await new Promise(resolve => healthServer.close(resolve));
+    client.destroy();
+    throw error;
+  }
   const shutdown = () => {
     client.destroy();
+    if (healthServer) healthServer.close();
     process.exit(0);
   };
   process.once('SIGINT', shutdown);

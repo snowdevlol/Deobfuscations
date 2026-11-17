@@ -106,3 +106,60 @@ test('Clyde structural checks reject incomplete wrappers and prose with fake mar
   assert.deepEqual(family(`--[====[${source}]====]\nreturn 1`), []);
   assert.deepEqual(family(`local text = [=[${'Clyde clydeprotectionde.cloud '.repeat(150)}]=]; return text`), []);
 });
+
+test('identifies observed family banners and wrappers without confusing unrelated strings', () => {
+  for (const [src, expected] of [
+    ['--[Obfuscated by Hercules v1.6.2 | example]\nreturn 1', 'Hercules'],
+    ['-- This script was generated using the MoonVeil Obfuscator v1.3.3\nreturn 1', 'MoonVeil'],
+    ['-- This script was generated using MoonVeil 2.0.26\nreturn 1', 'MoonVeil'],
+    ['-- This script was protected using the MoonVeil Obfuscator v1.0.1\nreturn 1', 'MoonVeil'],
+    ['--[[ herrtt\'s obfuscator, v0.2.4 ]]\nreturn 1', 'Boronide'],
+    ['-- this file was generated using ironbrew1\nreturn 1', 'IronBrew'],
+    ['--ironbrew3:tm:, v0.248\nreturn 1', 'IronBrew'],
+    ['-- Protected by wYnFuscate\nreturn 1', 'wYnFuscate'],
+    ['--[[ Synapse Xen v1.1.1 ]]\nreturn 1', 'SynapseXen'],
+    ['do local x=[[77fuscator 0.4.8]];return(function() return 1 end)() end', '77fuscator'],
+    ['local SynapseXen_llII=select;local SynapseXen_IIll=string.byte;return 1', 'SynapseXen'],
+  ]) {
+    const result = analyze(src);
+    assert.equal(result.status, 'identified', expected);
+    assert.equal(result.candidates[0].family, expected);
+    assert.equal(result.candidates[0].confidence, 'low');
+  }
+  assert.deepEqual(family('local x = "This script was generated using MoonVeil"; return x'), []);
+  assert.deepEqual(family('-- Obfuscated by Hercules\n-- This script was generated using MoonVeil\nreturn 1').sort(), ['Hercules', 'MoonVeil']);
+  assert.equal(analyze('-- Obfuscated by Hercules\n-- This script was generated using MoonVeil\nreturn 1').status, 'conflict');
+});
+
+test('PSU marker must appear as an actual assigned string, not in a comment', () => {
+  const marker = 'This file was obfuscated using PSU Obfuscator';
+  const padding = ' '.repeat(2100);
+  assert.deepEqual(family(`local marker="${marker}";${padding}return 1`), ['PSU']);
+  assert.deepEqual(family(`-- ${marker}\n${padding}return 1`), []);
+});
+
+test('optional static Hercules, MoonVeil and other sample families', { skip: !process.env.DETECT_FAMILIES_DIR }, () => {
+  const crypto = require('node:crypto');
+  const root = process.env.DETECT_FAMILIES_DIR;
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.commit, '6fe426e556401fe204e704f3d424f0cdc90232dc');
+  const aliases = { Hercules:'Hercules', MoonVeil:'MoonVeil', '77fuscator':'77fuscator', Boronide:'Boronide', Ironbrew1:'IronBrew', Ironbrew3:'IronBrew', PSU:'PSU', SynapseXen:'SynapseXen', wYnFuscate:'wYnFuscate' };
+  const counts = {};
+  for (const item of manifest.files) {
+    const bytes = fs.readFileSync(path.join(root, item.path));
+    assert.equal(crypto.createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'), item.sha);
+    const result = analyze(bytes.toString('utf8'));
+    const label = item.path.split('/')[0];
+    if (label === 'LPS') { assert.equal(result.status, 'unknown', item.path); continue; }
+    assert.equal(result.status, 'identified', item.path);
+    assert.equal(result.candidates[0].family, aliases[label], item.path);
+    if (label === 'Hercules') {
+      const headerless = bytes.toString('utf8').replace(/^--[^\n]*\n/, '');
+      const strippedResult = analyze(headerless);
+      assert.equal(strippedResult.status, 'identified', item.path);
+      assert.equal(strippedResult.candidates[0].family, 'Hercules', item.path);
+    }
+    counts[label] = (counts[label] || 0) + 1;
+  }
+  assert.deepEqual(counts, { Hercules: 9, MoonVeil: 14, '77fuscator': 5, Boronide: 6, Ironbrew1: 3, Ironbrew3: 6, PSU: 6, SynapseXen: 6, wYnFuscate: 6 });
+});

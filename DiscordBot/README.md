@@ -4,6 +4,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 | Command | Purpose |
 |---|---|
+| `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -12,9 +13,11 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
-`.detect` accepts the same single attachment, HTTPS URL or reply as the other commands. It reports tentative MoonSec V2/V3 wrappers, LuaObfuscator and Prometheus shapes, a WeAreDevs banner, and tentative Clyde wrapper/VM structure (including stripped banners), plus low-confidence Luraph and IronBrew-like indicators. Prometheus is a family; it is not automatically WeAreDevs. A banner can be forged, IronBrew-like shapes may occur in forks, and a result is not proof of origin or deobfuscator support. Unknown and conflicting results are possible. Analysis runs in a bounded subprocess and never executes the submitted source. `.deobf` retains its older routing heuristic and can differ from `.detect`.
+`.detect` accepts the same single attachment, HTTPS URL or reply as the other commands. It reports tentative MoonSec V2/V3 wrappers, LuaObfuscator and Prometheus shapes, a WeAreDevs banner, and tentative Clyde wrapper/VM structure (including stripped banners), plus low-confidence Hercules, MoonVeil, Luraph, IronBrew-like, 77fuscator, Boronide, PSU, SynapseXen and wYnFuscate indicators. Some require a generator banner or marker; stripped MoonVeil and other variants can be unknown. Prometheus is a family; it is not automatically WeAreDevs. A banner can be forged, IronBrew-like shapes may occur in forks, and a result is not proof of origin or deobfuscator support. Unknown and conflicting results are possible. Analysis runs in a bounded subprocess and never executes the submitted source. `.deobf` retains its older routing heuristic and can differ from `.detect`.
 
 Source-producing deobfuscation paths use StyLua with `--verify`, followed by a Luau syntax check; Clyde, MoonSec V2 and WeAreDevs receive formatting only, without the renamer. Formatting cannot restore the original layout, lost comments, names or behavior. For MoonSec V2 and WeAreDevs, if the output cannot safely be formatted/validated (for example, Lua labels unsupported by Luau), the original engine output is returned unchanged with a warning, not presented as verified Luau. If StyLua cannot verify its changes to Clyde output, the bot separately checks the untouched output and returns it with a warning; invalid Clyde output is still rejected. `.dump` remains a separate behavioral trace and is not reformatted.
+
+A further static check used 66 directory-labeled files from the same corpus, including 9 Hercules and 14 MoonVeil samples. Hercules marker detection also worked after removing those sample headers; the five sampled LPS files remained unknown. No sample was executed or redistributed. These figures do not establish accuracy for all versions.
 
 The detector was checked against 27 files from [obfuscator-samples](https://github.com/terrorlua/obfuscator-samples/tree/6fe426e556401fe204e704f3d424f0cdc90232dc) without running them: 26 had the expected tentative family and one headerless LuaObfuscator VM sample remained unknown. This small, directory-labeled sample is not a measure of general accuracy; no upstream samples are distributed here.
 
@@ -46,6 +49,6 @@ docker build -f DiscordBot/Dockerfile -t arena-deobfuscation-bot .
 docker run --rm -e DISCORD_TOKEN arena-deobfuscation-bot
 ```
 
-`railway.json` points to this Dockerfile. On Railway use the repository root as the build context, configure the token as a secret, and run one instance. The bot is a worker, not a web server. `DiscordBot/render.yaml` defines a Render background worker; inspect its branch setting and plan before deploying. The root `render.yaml` instead deploys MoonSec's web service.
+`railway.json` points to this Dockerfile. On Railway use the repository root as the build context, configure the token as a secret, and run one instance. The bot remains a worker. When `PORT` is set it also exposes a minimal HTTP `GET /healthz` on `0.0.0.0:$PORT`: 200 only when the Discord client reports ready, otherwise 503. No bot commands or source are exposed. `railway.json` configures this deploy-time health check and preserves the `ALWAYS` restart policy. Railway health checks do not continuously monitor or restart a live process; Discord reconnect behavior and process restart policy remain separate. Check service-level overrides and redeploy if necessary. `DiscordBot/render.yaml` defines a Render background worker; inspect its branch setting and plan before deploying. The root `render.yaml` instead deploys MoonSec's web service.
 
 Tests cover routing, formatting, isolation-related checks and supported engine paths; they do not validate a Discord token or all possible protected inputs. Output limits, timeouts and sandboxing reduce risk but are not a general security guarantee.

@@ -71,6 +71,7 @@ function buildHelpContainer(lang, t) {
     `# ${t('help_title', lang)}`,
     '',
     t('help_description', lang),
+    t('help_cmd_help', lang),
     '',
     `## ${t('help_category_language', lang)}`,
     t('help_cmd_leg', lang),
@@ -78,6 +79,7 @@ function buildHelpContainer(lang, t) {
     `## ${t('help_category_deobfuscation', lang)}`,
     t('help_cmd_deobf', lang),
     t('help_cmd_detect', lang),
+    t('help_cmd_support', lang),
     t('help_cmd_lob', lang),
     t('help_cmd_wrd', lang),
     t('help_cmd_clyd', lang),
@@ -86,6 +88,9 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_ms3', lang),
     t('help_cmd_rbx', lang),
     t('help_cmd_dump', lang),
+    t('help_cmd_format', lang),
+    t('help_cmd_rename', lang),
+    t('help_cmd_reconstruct', lang),
     '',
     t('help_file_input', lang),
     '',
@@ -97,6 +102,19 @@ function buildHelpContainer(lang, t) {
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
 
   return [container];
+}
+
+function buildSupportContainer(lang, t) {
+  const lines = [
+    `# ${t('support_title', lang)}`,
+    `## ${t('support_deobf_title', lang)}`,
+    t('support_deobf_list', lang),
+    '',
+    `## ${t('support_detect_title', lang)}`,
+    t('support_detect_list', lang),
+    '', t('support_note', lang), '', t('support_dump', lang),
+  ];
+  return [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))];
 }
 
 function buildLanguageConfirmationContainer(lang, t, newLanguage) {
@@ -131,6 +149,7 @@ module.exports = {
   buildResultContainer,
   buildErrorContainer,
   buildHelpContainer,
+  buildSupportContainer,
   buildLanguageConfirmationContainer,
   buildLanguageInvalidContainer,
 };
