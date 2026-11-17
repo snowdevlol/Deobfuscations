@@ -497,6 +497,7 @@ async function handleMessage(message) {
       result.note = [t('status_77_note', lang),
         toolResult?.formattingWarning ? t('status_77_lua52_note', lang) : null,
         toolResult?.structuredGotos ? t('status_77_structured', lang) : null,
+        toolResult?.pureStrings ? t('status_77_pure_strings', lang) : null,
         toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }

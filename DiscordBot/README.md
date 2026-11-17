@@ -71,14 +71,23 @@ blocks and checks the resulting source with the Luau compiler (or the StyLua
 parser when no compiler is configured). Unsupported jumps are not rewritten:
 the bot instead attaches the unformatted Lua 5.2-parsed output with a warning,
 because Roblox Luau does not support `goto`. On structured output, repeated
-identical long top-level string assignments may share a local literal; decryption
-calls are not replaced. Syntax checks do not prove execution or equivalence.
+identical long top-level string assignments may share a local literal. A bounded
+AST evaluator can also replace calls to a narrow class of self-contained, pure
+local string functions with verified results when every argument is literal.
+It rejects globals, upvalues, external calls, writes through tables, unknown
+operations and escaped or reassigned functions. It never runs submitted Lua.
+This supports some custom XOR decoders and varying constant keys, not arbitrary
+decoders: calls relying on globals such as `string` or `bit`, captured state,
+or unsupported control flow are left intact. Source-built unluac also retains
+all values for a narrow three-instruction vararg-forwarding pattern. Other open
+result and closure patterns may still decompile incorrectly. Syntax checks do
+not prove execution or equivalence.
 Strict mode rejects reported unliftable instructions rather than returning
 NOP-substituted output; invalid RK operands are also rejected. The bot may add
 commented, unverified candidate XOR strings recovered from repeated bytecode
 patterns, including next to a matching source call where possible. These are
-clues only: it does not replace calls or alter executable code, and matches can
-be wrong. The bot also warns when the lifter reports an ambiguous push-family
+clues only: these guesses are never used for replacement, and matches can be
+wrong. The bot also warns when the lifter reports an ambiguous push-family
 handler. Replacing `goto` or string calls manually is not sufficient to ensure
 correct control flow or equivalent behavior. A successful conversion does not
 guarantee equivalent behavior or Roblox compatibility. The bot never runs

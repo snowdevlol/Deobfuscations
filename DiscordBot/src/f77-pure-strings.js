@@ -1,0 +1,288 @@
+'use strict';
+
+const luaparse = require('luaparse');
+
+// A bounded abstract evaluator, not a Lua runtime. It only models fresh tables,
+// primitive values and local arithmetic/control flow; there are no calls,
+// metatables, globals, captured values, or writes outside the function.
+// Unknown constructs or values abort the fold instead of guessing.
+function foldPureStringCalls(source) {
+  if (Buffer.byteLength(source, 'utf8') > 1024 * 1024) return { source, count: 0 };
+  let ast;
+  try { ast = luaparse.parse(source, { luaVersion: '5.1', encodingMode: 'pseudo-latin1', ranges: true, scope: true }); }
+  catch { return { source, count: 0 }; }
+  const definitions = ast.body.filter(n => n.type === 'FunctionDeclaration' && n.identifier?.type === 'Identifier'
+    && (n.isLocal || n.identifier.isLocal));
+  const edits = [];
+  let attempts = 0;
+  const truth = value => value !== false && value !== null;
+  const number = value => {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value)) throw Error('not an exact integer');
+    return value;
+  };
+  const primitive = value => value === null || typeof value === 'boolean' || typeof value === 'string' || typeof value === 'number';
+  // luaparse's Lua 5.1 escape handling differs from Luau for e.g. \\z and
+  // \\x, and it does not normalize newlines in long strings like Lua does.
+  // Only accept quoted ASCII byte literals with portable escape sequences.
+  function byteString(node) {
+    const raw = node.raw;
+    if (typeof node.value !== 'string' || typeof raw !== 'string' || !['"', "'"].includes(raw[0])
+      || /[^\x20-\x7e]/.test(raw) || node.value.length > 4096
+      || [...node.value].some(c => c.charCodeAt(0) > 255)) throw Error('string');
+    for (let i = 1; i < raw.length - 1; i++) {
+      if (raw[i] !== '\\') continue;
+      const c = raw[++i];
+      if ('abfnrtv\\\"\''.includes(c)) continue;
+      if (c >= '0' && c <= '9') {
+        for (let n = 1; n < 3 && raw[i + 1] >= '0' && raw[i + 1] <= '9'; n++) i++;
+      } else throw Error('nonportable escape');
+    }
+    return node.value;
+  }
+  const environment = parent => ({ parent, values: new Map() });
+  const get = (env, name) => {
+    for (let s = env; s; s = s.parent) if (s.values.has(name)) return s.values.get(name);
+    throw Error('unknown or captured variable');
+  };
+  const put = (env, name, value) => {
+    for (let s = env; s; s = s.parent) if (s.values.has(name)) { s.values.set(name, value); return; }
+    throw Error('nonlocal write');
+  };
+  // Validate the whole helper, including branches not taken by a particular
+  // call. All effects must remain inside fresh local state.
+  const allowedTypes = new Set(['Identifier', 'NumericLiteral', 'StringLiteral', 'BooleanLiteral', 'NilLiteral',
+    'UnaryExpression', 'BinaryExpression', 'LogicalExpression', 'IndexExpression', 'TableConstructorExpression',
+    'TableValue', 'TableKey', 'LocalStatement', 'AssignmentStatement', 'ReturnStatement', 'IfStatement',
+    'IfClause', 'ElseifClause', 'ElseClause', 'ForNumericStatement']);
+  function validHelper(fn) {
+    const locals = new Set();
+    for (const p of fn.parameters) {
+      if (p.type !== 'Identifier' || locals.has(p.name)) return false;
+      locals.add(p.name);
+    }
+    let valid = true;
+    const identifiers = [];
+    function visit(node) {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      if (!allowedTypes.has(node.type)) { valid = false; return; }
+      if (node.type === 'Identifier') { identifiers.push(node); return; }
+      if (node.type === 'LocalStatement') for (const v of node.variables) {
+        if (v.type !== 'Identifier') valid = false; else locals.add(v.name);
+      }
+      if (node.type === 'AssignmentStatement' && node.variables.some(v => v.type !== 'Identifier' || !v.isLocal)) valid = false;
+      if (node.type === 'ForNumericStatement') locals.add(node.variable.name);
+      for (const [key, value] of Object.entries(node)) if (key !== 'range' && value && typeof value === 'object') visit(value);
+    }
+    visit(fn.body);
+    return valid && identifiers.every(id => id.isLocal && locals.has(id.name));
+  }
+  function evaluate(fn, args) {
+    let budget = 10000;
+    const tick = () => { if (--budget < 0) throw Error('budget'); };
+    const env = environment(null);
+    fn.parameters.forEach((p, i) => env.values.set(p.name, args[i]));
+    const expr = (n, scope) => {
+      tick();
+      if (!n) throw Error('missing expression');
+      switch (n.type) {
+        case 'NumericLiteral': return number(n.value);
+        case 'StringLiteral': return byteString(n);
+        case 'BooleanLiteral': return n.value;
+        case 'NilLiteral': return null;
+        case 'Identifier': return get(scope, n.name);
+        case 'TableConstructorExpression': {
+          if (n.fields.length > 256) throw Error('table size');
+          const table = new Map(), keys = new Set(); let index = 1;
+          for (const field of n.fields) {
+            let key;
+            if (field.type === 'TableValue') key = index++;
+            else if (field.type === 'TableKey') key = expr(field.key, scope);
+            else throw Error('table field');
+            if (!['string', 'number', 'boolean'].includes(typeof key) || keys.has(key)) throw Error('table key');
+            keys.add(key);
+            const value = expr(field.value, scope);
+            if (!primitive(value)) throw Error('nested table');
+            if (value === null) table.delete(key); else table.set(key, value);
+          }
+          return table;
+        }
+        case 'IndexExpression': {
+          const table = expr(n.base, scope), key = expr(n.index, scope);
+          if (!(table instanceof Map) || !['string', 'number', 'boolean'].includes(typeof key)) throw Error('index');
+          return table.has(key) ? table.get(key) : null;
+        }
+        case 'UnaryExpression': {
+          const a = expr(n.argument, scope);
+          if (n.operator === 'not') return !truth(a);
+          if (n.operator === '-') return number(-number(a));
+          if (n.operator === '#' && typeof a === 'string') return a.length;
+          if (n.operator === '#' && a instanceof Map) {
+            let len = 0; while (a.has(len + 1)) len++;
+            if (len !== a.size) throw Error('non-sequence');
+            return len;
+          }
+          throw Error('unary');
+        }
+        case 'LogicalExpression': {
+          const a = expr(n.left, scope);
+          if (n.operator === 'and') return truth(a) ? expr(n.right, scope) : a;
+          if (n.operator === 'or') return truth(a) ? a : expr(n.right, scope);
+          throw Error('logical');
+        }
+        case 'BinaryExpression': {
+          const a = expr(n.left, scope), b = expr(n.right, scope);
+          switch (n.operator) {
+            case '==': case '~=':
+              if (!primitive(a) || !primitive(b)) throw Error('table equality');
+              return n.operator === '==' ? a === b : a !== b;
+            case '..':
+              if (typeof a !== 'string' || typeof b !== 'string' || a.length + b.length > 4096) throw Error('concat');
+              return a + b;
+            case '+': return number(number(a) + number(b));
+            case '-': return number(number(a) - number(b));
+            case '*': return number(number(a) * number(b));
+            case '/': if (number(b) === 0) throw Error('division'); return number(number(a) / b);
+            case '%': if (number(b) === 0) throw Error('modulo'); return number(number(a) - Math.floor(number(a) / b) * b);
+            case '<': return number(a) < number(b);
+            case '<=': return number(a) <= number(b);
+            case '>': return number(a) > number(b);
+            case '>=': return number(a) >= number(b);
+            default: throw Error('binary');
+          }
+        }
+        default: throw Error('unsupported expression');
+      }
+    };
+    function block(body, scope) {
+      for (const n of body) {
+        tick();
+        if (n.type === 'ReturnStatement') {
+          if (n.arguments.length !== 1) throw Error('multiple return');
+          return { returned: true, value: expr(n.arguments[0], scope) };
+        }
+        if (n.type === 'LocalStatement' || n.type === 'AssignmentStatement') {
+          if (n.variables.some(v => v.type !== 'Identifier') || n.init.length > n.variables.length) throw Error('assignment');
+          const values = n.init.map(value => expr(value, scope));
+          n.variables.forEach((id, i) => {
+            const value = i < values.length ? values[i] : null;
+            if (n.type === 'LocalStatement') scope.values.set(id.name, value); else put(scope, id.name, value);
+          });
+          continue;
+        }
+        if (n.type === 'IfStatement') {
+          for (const clause of n.clauses) {
+            if (clause.type === 'ElseClause' || truth(expr(clause.condition, scope))) {
+              const result = block(clause.body, environment(scope));
+              if (result) return result;
+              break;
+            }
+          }
+          continue;
+        }
+        if (n.type === 'ForNumericStatement') {
+          const start = number(expr(n.start, scope)), end = number(expr(n.end, scope));
+          const step = n.step ? number(expr(n.step, scope)) : 1;
+          if (!step) throw Error('zero step');
+          for (let i = start; step > 0 ? i <= end : i >= end; i = number(i + step)) {
+            tick(); const inner = environment(scope); inner.values.set(n.variable.name, i);
+            const result = block(n.body, inner); if (result) return result;
+          }
+          continue;
+        }
+        throw Error('unsupported statement');
+      }
+      return null;
+    }
+    const result = block(fn.body, env);
+    if (!result || typeof result.value !== 'string' || result.value.length > 4096) throw Error('not a string');
+    return result.value;
+  }
+  function literal(value) {
+    return '"' + [...value].map(ch => {
+      const code = ch.charCodeAt(0);
+      if (ch === '"' || ch === '\\') return '\\' + ch;
+      return code >= 32 && code <= 126 ? ch : '\\' + String(code).padStart(3, '0');
+    }).join('') + '"';
+  }
+  for (const fn of definitions.slice(0, 32)) {
+    if (!validHelper(fn)) continue;
+    const name = fn.identifier.name;
+    const permitted = new Set([fn.identifier]);
+    if (!fn.isLocal) {
+      const declarations = ast.body.filter(s => s.type === 'LocalStatement' && s.range[0] < fn.range[0]
+        && s.init.length === 0 && s.variables.some(v => v.name === name));
+      if (declarations.length !== 1) continue;
+      for (const id of declarations[0].variables) if (id.name === name) permitted.add(id);
+    }
+    const candidates = [];
+    const singleAssignment = s => s?.type === 'AssignmentStatement' && s.variables.length === 1 && s.init.length === 1
+      && s.variables[0].type === 'Identifier' && s.variables[0].isLocal ? [s.variables[0], s.init[0]] : null;
+    for (let i = 0; i < ast.body.length; i++) {
+      const statement = ast.body[i];
+      if (statement.range[0] <= fn.range[0]) continue;
+      if (['LocalStatement', 'AssignmentStatement'].includes(statement.type) && statement.init.length === 1
+        && statement.variables.length === 1 && statement.variables[0].type === 'Identifier' && statement.variables[0].isLocal) {
+        const call = statement.init[0];
+        if (call.type === 'CallExpression' && call.base.type === 'Identifier' && call.base.name === name
+          && call.base.isLocal && call.arguments.length === fn.parameters.length) {
+          permitted.add(call.base); candidates.push({ call, args: call.arguments });
+        }
+      }
+      // Register-style unluac output: f = decoder; a = literal; ...;
+      // f = f(a, ...). Keep every register assignment; only the proven pure
+      // call itself becomes a literal. No intervening control flow or calls.
+      const alias = singleAssignment(statement);
+      if (!alias || alias[1].type !== 'Identifier' || !alias[1].isLocal || alias[1].name !== name
+        || alias[0].name === name || fn.parameters.length > 8) continue;
+      const args = [];
+      for (let j = 0; j < fn.parameters.length; j++) args.push(singleAssignment(ast.body[i + 1 + j]));
+      const last = singleAssignment(ast.body[i + 1 + fn.parameters.length]);
+      if (args.some(x => !x) || !last || last[0].name !== alias[0].name || last[1].type !== 'CallExpression'
+        || last[1].base.type !== 'Identifier' || !last[1].base.isLocal || last[1].base.name !== alias[0].name
+        || last[1].arguments.length !== args.length || !last[1].arguments.every((arg, j) =>
+          arg.type === 'Identifier' && arg.isLocal && arg.name === args[j][0].name)
+        || new Set([alias[0].name, ...args.map(x => x[0].name)]).size !== args.length + 1
+        || args.some(x => x[0].name === name)) continue;
+      permitted.add(alias[1]);
+      candidates.push({ call: last[1], args: args.map(x => x[1]) });
+    }
+    if (!candidates.length) continue;
+    // Reject unrecognized aliases, reassignments, shadowed names, nested calls
+    // and escaping references to the helper.
+    let safe = true;
+    const stack = [ast];
+    while (stack.length && safe) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node)) { for (const item of node) stack.push(item); continue; }
+      if (node.type === 'Identifier' && node.name === name && !permitted.has(node)) { safe = false; break; }
+      for (const [key, value] of Object.entries(node)) if (key !== 'range' && key !== 'globals' && value && typeof value === 'object') stack.push(value);
+    }
+    if (!safe) continue;
+    for (const { call, args: argumentNodes } of candidates) {
+      if (edits.length >= 128 || attempts++ >= 128) break;
+      // Arguments are evaluated using the same model with an empty environment;
+      // any variable, function, global, or side-effecting expression is rejected.
+      try {
+        // Accept only literal primitives or a fresh literal numeric sequence.
+        const args = argumentNodes.map(arg => {
+          if (arg.type === 'NumericLiteral') return number(arg.value);
+          if (arg.type === 'BooleanLiteral') return arg.value;
+          if (arg.type === 'NilLiteral') return null;
+          if (arg.type === 'StringLiteral') return byteString(arg);
+          if (arg.type === 'TableConstructorExpression' && arg.fields.length <= 256
+            && arg.fields.every(f => f.type === 'TableValue' && f.value.type === 'NumericLiteral'))
+            return new Map(arg.fields.map((f, i) => [i + 1, number(f.value.value)]));
+          throw Error('nonliteral argument');
+        });
+        edits.push({ start: call.range[0], end: call.range[1], text: literal(evaluate(fn, args)) });
+      } catch { /* not proven */ }
+    }
+  }
+  edits.sort((a, b) => b.start - a.start);
+  for (const edit of edits) source = source.slice(0, edit.start) + edit.text + source.slice(edit.end);
+  return { source, count: edits.length };
+}
+
+module.exports = { foldPureStringCalls };
