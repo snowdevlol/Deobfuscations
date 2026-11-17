@@ -12,9 +12,15 @@ node Env/run.js input.lua output.luau
 node Env/run.js input.luau --luau
 node Env/run.js input.luau --explore
 node Env/run.js input.lua --explore-callbacks
+node Env/run.js input.luau --trace --profile multiplayer
+node Env/run.js input.luau --scheduler deterministic --profile scheduled
 ```
 
-In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
+In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. Add `--trace` for a `.json` file containing a versioned event list, timestamps, stats, per-event-type coverage counts, and the rendered trace. Coverage counts report only observed event categories; they are not a claim that all script behavior was covered. Event arguments/values are rendered Luau expressions, not lossless typed snapshots. Trace output is explicitly partial and not replay-safe. `--trace`, `--profile`, and `--scheduler` select the Luau backend and cannot be combined with `--legacy`.
+
+`--profile default|empty|multiplayer|scheduled` selects a checked-in preset from `profiles.json`. Presets only alter synthetic player-list data and scheduler defaults; they never connect to Roblox. `--scheduler deterministic` is an opt-in virtual clock: `tick()`, `time()`, and `os.clock()` advance only through simulated `task.wait`; `task.spawn` runs at enqueue time, `task.defer` runs at the next scheduler drain, and `task.delay` runs when virtual time reaches its due time. Due time and enqueue sequence determine ordering. A 64-task drain cap bounds callback churn. This is a deterministic scenario aid, not a Roblox scheduler.
+
+The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
 
 ## Callbacks and simulated state
 
@@ -61,5 +67,7 @@ Output is limited (including 150 entries, depth 15, and bounded graph nodes). Wo
 ```sh
 node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/arena-env-ui-regression.test.js DiscordBot/test/arena-env-advanced.test.js DiscordBot/test/dumper.test.js
 ```
+
+The synthetic corpus cases are in `Env/corpus/` and run with `node --test DiscordBot/test/arena-env-corpus.test.js`.
 
 Set `LUAU_EXECUTABLE` and `LUAU_COMPILE_EXECUTABLE` to include the optional official Luau checks. See [VERIFICATION_AR.md](VERIFICATION_AR.md) for recorded test scope and limitations.

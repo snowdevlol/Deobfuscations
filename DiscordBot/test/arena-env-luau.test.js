@@ -85,6 +85,58 @@ test('simulated task execution preserves arguments and labels scheduling', async
   await executeLuau(`local calls={}\nlocal function print(...) calls[#calls+1]=table.pack(...) end\n${r.source}\nlocal t=calls[1];assert(t.n==5 and t[1]==4 and t[2]==false and t[3]==nil and t[4]==3 and t[5]==nil)`);
 });
 
+test('structured trace JSON preserves typed observations, sequence, virtual time and disclaimer', async () => {
+  const r = await dumpEnvironment(`local p=game:GetService('Players'); p.Name='synthetic'; print(p.Name); return false`, {runtime:'luau', trace:true, timeoutMs:10000});
+  const doc = JSON.parse(r.source);
+  assert.equal(doc.kind, 'arena-env-trace');
+  assert.equal(doc.partial, true);
+  assert.match(doc.disclaimer, /not original source/);
+  assert.equal(doc.trace.complete, true);
+  assert.equal(doc.trace.profile, 'default');
+  assert.ok(doc.coverage.call >= 1 && doc.coverage.set >= 1 && doc.coverage.invoke >= 1);
+  assert.equal(Object.values(doc.coverage).reduce((sum,n)=>sum+n,0),doc.trace.events.length);
+  assert.ok(doc.trace.events.some(e => e.type === 'call' && e.path === 'game:GetService'));
+  assert.ok(doc.trace.events.some(e => e.type === 'set' && e.path.endsWith('.Name')));
+  assert.ok(doc.trace.events.some(e => e.type === 'invoke' && e.name === 'print'));
+  assert.ok(doc.trace.events.every((e, i) => e.sequence === i + 1 && typeof e.time === 'number'));
+});
+
+test('named profiles deterministically control synthetic player lists', async () => {
+  const source = `local p=game:GetService('Players'); local list=p:GetPlayers(); print(#list,list[1].Name,list[2].Name,list[2].UserId,p.LocalPlayer.Name)`;
+  const r = await dumpEnvironment(source, {runtime:'luau', profile:'multiplayer', timeoutMs:10000});
+  assert.match(r.source,/print\(3, "LocalPlayer", "ArenaPlayer2", 1002, "LocalPlayer"\)/);
+  await assert.rejects(dumpEnvironment(source,{runtime:'luau',profile:'unknown'}),e=>e.code==='DUMPER_OPTION_INVALID');
+});
+
+test('empty profile has no synthetic player and future tasks are explicitly left queued', async () => {
+  const r = await dumpEnvironment(`local p=game:GetService('Players'); print(#p:GetPlayers(),p.LocalPlayer); task.delay(5,function() print('must not run') end)`, {runtime:'luau',profile:'empty',scheduler:'deterministic',timeoutMs:10000});
+  assert.match(r.source,/print\(0, nil\)/);
+  assert.match(r.source,/remain queued beyond simulated time; not executed/);
+  assert.doesNotMatch(r.source,/print\("must not run"\)/);
+});
+
+test('invalid wait numbers cannot corrupt deterministic trace JSON', async () => {
+  const r = await dumpEnvironment('task.wait(0/0); print(tick(),os.clock())',{runtime:'luau',scheduler:'deterministic',trace:true,timeoutMs:10000});
+  const doc = JSON.parse(r.source);
+  assert.equal(doc.trace.complete,true);
+  assert.ok(doc.trace.events.every(event => Number.isFinite(event.time)));
+});
+
+test('deterministic scheduler advances virtual time and runs queued tasks in due order', async () => {
+  const source = `print('epoch',os.time(),os.date('!%Y-%m-%d'))
+task.delay(0.1,function() print('delay',tick(),os.clock()) end)
+task.defer(function() print('defer',tick(),os.clock()) end)
+task.wait(0.05); print('first',tick(),os.clock())
+task.wait(0.05); print('second',tick(),os.clock())`;
+  const r = await dumpEnvironment(source,{runtime:'luau',scheduler:'deterministic',timeoutMs:10000});
+  assert.match(r.source,/deterministic task\.delay queued/);
+  assert.match(r.source,/print\("epoch", 1700000000, "2023-11-14"\)/);
+  assert.match(r.source,/print\("defer", 1700000000\.05, 0\.050000000000000003\)/);
+  assert.match(r.source,/print\("first", 1700000000\.05, 0\.050000000000000003\)/);
+  assert.match(r.source,/print\("delay", 1700000000\.0999999, 0\.10000000000000001\)/);
+  assert.match(r.source,/print\("second", 1700000000\.0999999, 0\.10000000000000001\)/);
+});
+
 test('real Luau parse errors and runtime exceptions are explicit', async () => {
   await assert.rejects(dumpEnvironment('local n: number = = 1',{timeoutMs:10000}),e=>e.code==='SYNTAX_INVALID');
   const r=await dumpEnvironment('local n: number=1; print(n); error("bad\\nline")',{timeoutMs:10000});
@@ -136,6 +188,13 @@ test('bot command supports explicit Luau and legacy runtimes without consuming i
   assert.equal(modern.runtime,'luau');assert.equal(modern.remainder,'https://example.org/a.luau');
   const legacy=parseCommand('.dump --legacy');assert.equal(legacy.runtime,'legacy');assert.equal(legacy.remainder,'');
   assert.equal(parseCommand('.dump https://example.org/a.lua').runtime,undefined);
+  const trace=parseCommand('.dump --trace --profile multiplayer --scheduler deterministic https://example.org/a.luau');
+  assert.equal(trace.runtime,'luau');assert.equal(trace.trace,true);assert.equal(trace.profile,'multiplayer');assert.equal(trace.scheduler,'deterministic');
+  assert.equal(trace.remainder,'https://example.org/a.luau');
+  assert.equal(parseCommand('.dump --profile=empty https://example.org/a.luau').profile,'empty');
+  assert.equal(parseCommand('.dump --legacy --trace').kind,'invalid');
+  assert.equal(parseCommand('.dump --trace=yes').kind,'invalid');
+  assert.equal(parseCommand('.dump --profile').kind,'invalid');
 });
 
 test('Luau runtime keeps binary strings and non-finite numbers', async () => {
@@ -146,7 +205,7 @@ test('Luau runtime keeps binary strings and non-finite numbers', async () => {
 test('Luau backend resolves modules in a container-like tools layout', async (t) => {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-layout-')); t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const tools=path.join(dir,'app','tools','Env');fs.mkdirSync(tools,{recursive:true});
-  for(const file of ['luau-dumper.js','luau-worker.js','luau-runtime.luau','callback-sources.js']) fs.copyFileSync(path.join(__dirname,'../../Env',file),path.join(tools,file));
+  for(const file of ['luau-dumper.js','luau-worker.js','luau-runtime.luau','callback-sources.js','profiles.js','profiles.json']) fs.copyFileSync(path.join(__dirname,'../../Env',file),path.join(tools,file));
   fs.symlinkSync(path.join(__dirname,'../node_modules'),path.join(dir,'app','node_modules'),'dir');
   const proc=spawnSync(process.execPath,['-e',`require(${JSON.stringify(path.join(tools,'luau-dumper.js'))}).dumpLuau('local n:number=4;print(n)',{timeoutMs:10000}).then(r=>console.log(r.source),e=>{console.error(e);process.exitCode=1})`],{cwd:path.join(dir,'app'),encoding:'utf8',timeout:15000});
   assert.equal(proc.status,0,proc.stderr);assert.match(proc.stdout,/print\(4\)/);

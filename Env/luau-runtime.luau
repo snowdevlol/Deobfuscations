@@ -4,6 +4,13 @@
 -- interpolated into this recorder or given host callbacks.
 local target = __arena_target
 local compileDynamic = __arena_compile
+local profileName = __arena_profile_name or "default"
+local syntheticPlayerCount = __arena_player_count or 1
+local schedulerMode = __arena_scheduler or "immediate"
+local clockStep = __arena_clock_step or 0.05
+local clockEpoch = __arena_epoch or 1700000000
+local traceMode = __arena_trace == true
+local virtualTime = 0
 local debugInfo = debug.info
 local validUtf8 = utf8.len
 local base = getfenv(0)
@@ -12,7 +19,7 @@ local events = {}
 local callbacks = {}
 local byteCount = 0
 local truncated = false
-local maxBytes = 6 * 1024 * 1024
+local maxBytes = traceMode and 1536 * 1024 or 6 * 1024 * 1024
 local proxyInfo = setmetatable({}, {__mode = "k"})
 local counter = 0
 local serviceCache = {}
@@ -34,6 +41,8 @@ local function record(event)
         return
     end
     byteCount += #line + 1
+    event.sequence = #events + 1
+    event.time = virtualTime
     events[#events + 1] = event
 end
 local function emit(line) record({kind="line", text=line}) end
@@ -165,6 +174,7 @@ makeProxy = function(path, class, parent, key)
     setmetatable(object, {
         __index = function(_, k)
             if info.present[k] then return info.properties[k] end
+            if info.class == "Players" and k == "LocalPlayer" and syntheticPlayerCount == 0 then return nil end
             if k == "ClassName" and info.class then return info.class end
             if k == "Name" and info.class then return info.name or info.class end
             if not info.children[k] then
@@ -173,6 +183,13 @@ makeProxy = function(path, class, parent, key)
                 elseif info.class == "Player" and k == "Character" then childClass = "Model"
                 elseif info.class == "Player" and k == "PlayerGui" then childClass = "PlayerGui" end
                 info.children[k] = makeProxy(path .. access(k), childClass, object, k)
+                if info.class == "Players" and k == "LocalPlayer" and profileName ~= "default" then
+                    local playerInfo = proxyInfo[info.children[k]]
+                    playerInfo.name = "LocalPlayer"
+                    playerInfo.properties.Name, playerInfo.properties.DisplayName = "LocalPlayer", "LocalPlayer"
+                    playerInfo.properties.UserId = 1001
+                    playerInfo.present.Name, playerInfo.present.DisplayName, playerInfo.present.UserId = true, true, true
+                end
             end
             return info.children[k]
         end,
@@ -236,9 +253,28 @@ makeProxy = function(path, class, parent, key)
                 return result
             end
             if info.key == "GetPlayers" and method and proxyInfo[info.parent].class == "Players" then
-                -- A single synthetic local player, not evidence about the game.
-                local player = info.parent.LocalPlayer
-                return {player}
+                -- Profile-controlled synthetic players, never live Roblox values.
+                local players = {}
+                for i = 1, syntheticPlayerCount do
+                    local player
+                    if i == 1 then
+                        player = info.parent.LocalPlayer
+                    else
+                        player = makeProxy(proxyInfo[info.parent].path .. ".Player" .. i, "Player", info.parent, "Player" .. i)
+                    end
+                    if player then
+                        local pi = proxyInfo[player]
+                        if profileName ~= "default" then
+                            local playerName = i == 1 and "LocalPlayer" or ("ArenaPlayer" .. i)
+                            pi.name = playerName
+                            pi.properties.Name, pi.properties.DisplayName = playerName, playerName
+                            pi.properties.UserId = i == 1 and 1001 or (1000 + i)
+                            pi.present.Name, pi.present.DisplayName, pi.present.UserId = true, true, true
+                        end
+                        players[#players + 1] = player
+                    end
+                end
+                return players
             end
             if info.key == "Connect" or info.key == "Once" or info.key == "ConnectParallel" then resultClass = "RBXScriptConnection" end
             local result = makeProxy(name, resultClass)
@@ -356,6 +392,19 @@ env.Game, env.Workspace, env.shared = game, workspace, {}
 env.Instance, env.Vector3, env.Color3 = instance, vector, color
 env.Vector2, env.UDim, env.UDim2 = vector2, udim, udim2
 env.Enum = makeProxy("Enum", nil)
+env.tick = function() return clockEpoch + virtualTime end
+env.time = env.tick
+local simulatedOs = {}
+for k, v in pairs(base.os or {}) do simulatedOs[k] = v end
+simulatedOs.clock = function() return virtualTime end
+simulatedOs.time = function(dateTable)
+    if dateTable ~= nil then return base.os.time(dateTable) end
+    return math.floor(clockEpoch + virtualTime)
+end
+simulatedOs.date = function(format, timestamp)
+    return base.os.date(format, timestamp or math.floor(clockEpoch + virtualTime))
+end
+env.os = simulatedOs
 env.getgenv = function() return env end
 env.cloneref = function(value)
     local info = proxyInfo[value]
@@ -406,7 +455,36 @@ env.loadstring = function(source, chunkName)
         return makeProxy(resultName, nil)
     end
 end
+local scheduledTasks, scheduledSequence = {}, 0
+local function runDueTasks()
+    local ran = 0
+    while ran < 64 do
+        local found
+        for i, item in ipairs(scheduledTasks) do
+            if item.due <= virtualTime and (not found or item.due < scheduledTasks[found].due
+                or (item.due == scheduledTasks[found].due and item.seq < scheduledTasks[found].seq)) then found = i end
+        end
+        if not found then break end
+        local item = table.remove(scheduledTasks, found)
+        ran += 1
+        local co = type(item.fn) == "thread" and item.fn or coroutine.create(item.fn)
+        local result = table.pack(coroutine.resume(co, table.unpack(item.args, 1, item.args.n)))
+        if not result[1] then emit("-- Arena Env: deterministic task error: " .. tostring(result[2]):gsub("[\r\n]+", " ")) end
+    end
+    if #scheduledTasks > 0 and ran >= 64 then emit("-- Arena Env: deterministic scheduler task limit reached") end
+end
 local function syntheticTask(label, fn, ...)
+    if schedulerMode == "deterministic" then
+        if type(fn) ~= "function" and type(fn) ~= "thread" then error("task." .. label .. " expects a function or thread", 2) end
+        scheduledSequence += 1
+        local delay = label == "delay" and (select(1, ...) or 0) or 0
+        local args = table.pack(...)
+        if label == "delay" then args = table.pack(select(2, ...)) end
+        table.insert(scheduledTasks, {due=virtualTime + math.max(0, tonumber(delay) or 0), seq=scheduledSequence, fn=fn, args=args})
+        emit("-- Arena Env: deterministic task." .. label .. " queued at t=" .. number(virtualTime))
+        if label == "spawn" then runDueTasks() end
+        return fn
+    end
     emit("-- Arena Env: simulated task." .. label .. " runs immediately; not Roblox scheduling")
     local co
     if type(fn) == "thread" then co = fn
@@ -422,8 +500,18 @@ end
 env.task = {
     spawn = function(fn, ...) return syntheticTask("spawn", fn, ...) end,
     defer = function(fn, ...) return syntheticTask("defer", fn, ...) end,
-    delay = function(_, fn, ...) return syntheticTask("delay", fn, ...) end,
-    wait = function(_) emit("-- Arena Env: simulated task.wait returns zero immediately"); return 0 end,
+    delay = function(delay, fn, ...) return syntheticTask("delay", fn, delay, ...) end,
+    wait = function(duration)
+        if schedulerMode ~= "deterministic" then emit("-- Arena Env: simulated task.wait returns zero immediately"); return 0 end
+        local delta = tonumber(duration) or clockStep
+        if delta ~= delta or delta == math.huge or delta == -math.huge then delta = clockStep end
+        delta = math.clamp(delta, 0, 3600)
+        if virtualTime + delta > 86400 then delta = math.max(0, 86400 - virtualTime) end
+        virtualTime += delta
+        emit("-- Arena Env: simulated task.wait advanced virtual time by " .. number(delta))
+        if schedulerMode == "deterministic" then runDueTasks() end
+        return delta
+    end,
 }
 env.print = function(...) record({kind="invoke", name="print", args=arguments(...)}) end
 env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)}) end
@@ -439,6 +527,10 @@ env.typeof = function(value)
 end
 setfenv(target, env)
 local results = table.pack(pcall(target))
+if schedulerMode == "deterministic" then
+    runDueTasks()
+    if #scheduledTasks > 0 then emit("-- Arena Env: " .. #scheduledTasks .. " deterministic task(s) remain queued beyond simulated time; not executed") end
+end
 if results[1] then
     if results.n > 1 then
         local parts = arguments(table.unpack(results, 2, results.n))
@@ -477,4 +569,28 @@ for _, callback in ipairs(callbacks) do
     encoded[#encoded + 1] = table.concat(parts)
 end
 local output = #lines == 0 and "" or ("-- Arena Env: Luau VM; Roblox values and proxy returns are simulated. Trace is partial.\n" .. table.concat(lines, "\n"))
-return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n")
+local function jsonQuote(value)
+    return '"' .. tostring(value):gsub('[%z\1-\31\\"]', function(c)
+        local b = string.byte(c)
+        if c == '"' then return '\\"' end
+        if c == "\\" then return '\\\\' end
+        if c == "\n" then return '\\n' end
+        if c == "\r" then return '\\r' end
+        if c == "\t" then return '\\t' end
+        return string.format('\\u%04x', b)
+    end) .. '"'
+end
+local function eventJson(event)
+    local fields = {"\"sequence\":" .. tostring(event.sequence or 0), "\"type\":" .. jsonQuote(event.kind)}
+    for _, key in ipairs({"name", "path", "args", "note", "text", "value", "values"}) do
+        if event[key] ~= nil then fields[#fields + 1] = jsonQuote(key) .. ":" .. jsonQuote(event[key]) end
+    end
+    fields[#fields + 1] = '"time":' .. number(event.time or 0)
+    return "{" .. table.concat(fields, ",") .. "}"
+end
+local jsonEvents = {}
+for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
+local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
+    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. (truncated and "false" or "true")
+    .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]}"
+return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson

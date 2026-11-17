@@ -30,7 +30,7 @@ const HELP = [
   '`.wrd` — WeAreDevs؛ إعادة بناء ساكنة لعينات Prometheus دون تشغيل السكربت.',
   '`.77` / `.77deobf` — 77Fuscator 0.6.1؛ فك تجريبي وتحويل bytecode إلى مصدر، مع رفض التعليمات غير المستعادة.',
   '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
-  '`.dump` — Arena Env: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي جزئي وليس المصدر الأصلي**؛ Luau-only يعمل على VM منفصل، وبعض callbacks اصطناعية. استخدم `--luau` لفرض Luau أو `--legacy` للمسار القديم؛ `--explore` تجربة أحداث اصطناعية في عمليات منفصلة.',
+  '`.dump` — Arena Env: يشغّل السكربت داخل بيئة Roblox وهمية معزولة ويعيد ناتج سلوكي جزئي، وليس المصدر الأصلي. `--trace` يحفظ trace JSON منظمًا؛ `--profile default|empty|multiplayer|scheduled` يختار بيانات وهمية ثابتة؛ `--scheduler deterministic` يفعّل ساعة/مهام افتراضية حتمية؛ `--explore` يعيد تشغيل callbacks اصطناعيًا في عمليات منفصلة. هذه الخيارات تستخدم Luau WASM بلا Roblox أو شبكة فعلية.',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
   'مثال: `.ms3` مع إرفاق الملف، أو `.ms2` ردًا على رسالة فيها مرفق، أو `.rbx https://example.org/script.lua`.',
   'لا ينفذ البوت السكربتات الناتجة.',
@@ -58,17 +58,29 @@ function parseCommand(content) {
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false;
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false;
   if (command === '.dump') {
     for (;;) {
-      const mode = /^--(luau|legacy|explore)(?:\s+|$)/i.exec(remainder);
+      const mode = /^--(luau|legacy|explore|trace|profile|scheduler)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
       if (!mode) break;
       const flag = mode[1].toLowerCase();
-      if (flag === 'explore') exploreEvents = true; else runtime = flag;
+      const inlineValue = mode[2];
       remainder = remainder.slice(mode[0].length).trim();
+      if (flag === 'explore') { if (inlineValue) return {kind:'invalid', message:'--explore does not take a value'}; exploreEvents = true; }
+      else if (flag === 'trace') { if (inlineValue) return {kind:'invalid', message:'--trace does not take a value'}; trace = true; }
+      else if (flag === 'luau' || flag === 'legacy') { if (inlineValue) return {kind:'invalid', message:`--${flag} does not take a value`}; runtime = flag; if (flag === 'legacy') explicitLegacy = true; }
+      else {
+        const value = inlineValue ? null : /^([^\s]+)(?:\s+|$)/.exec(remainder);
+        if (!inlineValue && !value) return {kind: 'invalid', message: `--${flag} requires a value`};
+        const selected = inlineValue || value[1];
+        if (flag === 'profile') profile = selected; else scheduler = selected;
+        if (value) remainder = remainder.slice(value[0].length).trim();
+      }
     }
+    if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
+    if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

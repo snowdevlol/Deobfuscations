@@ -2,6 +2,7 @@
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
 const { luaLongString } = require('./callback-sources');
+const {loadProfile} = require('./profiles');
 
 function findLuau() {
   const search = [__dirname, process.cwd(), path.resolve(__dirname, '..', 'DiscordBot'), '/app'];
@@ -43,7 +44,11 @@ async function dumpLuau(source, options = {}) {
   const runtimePath = findLuau();
   const timeout = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
   const deadline = Date.now() + timeout;
-  const baseline = await runWorker(source, runtimePath, timeout, {});
+  const selected = loadProfile(options.profile || 'default');
+  const scheduler = options.scheduler || selected.scheduler;
+  if (!['immediate', 'deterministic'].includes(scheduler)) throw Object.assign(new Error('Unknown Arena Env scheduler.'), {code: 'DUMPER_OPTION_INVALID'});
+  const profile = {...selected, scheduler};
+  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true});
   let output = baseline.output;
   let explored = 0;
   if (options.exploreEvents && output) {
@@ -54,7 +59,7 @@ async function dumpLuau(source, options = {}) {
       let trace;
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i],
+          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
       } catch (error) {
@@ -71,6 +76,19 @@ async function dumpLuau(source, options = {}) {
     }
     if (baseline.fingerprints.length > candidates.length) output += '\n-- Arena Env: additional callback candidates omitted (limit 4)';
   }
-  return { source: output, stats: {lines: baseline.lines, remotes: null, strings: null, callbackCandidates: baseline.fingerprints.length, explored}, log: [], recoveredFrom: 'luau-logger', layers: null, runtime: 'luau-web' };
+  const stats = {lines: baseline.lines, remotes: null, strings: null, callbackCandidates: baseline.fingerprints.length, explored};
+  let resultSource = output;
+  if (options.trace === true) {
+    let trace;
+    try { trace = JSON.parse(baseline.trace); }
+    catch { throw Object.assign(new Error('Arena Env could not encode the structured trace.'), {code: 'DUMPER_LUAU_FAILED'}); }
+    const coverage = {};
+    for (const event of trace.events || []) coverage[event.type] = (coverage[event.type] || 0) + 1;
+    resultSource = JSON.stringify({schemaVersion: 1, kind: 'arena-env-trace', partial: true, runtime: 'luau-web',
+      profile, stats, coverage, trace, renderedTrace: output,
+      eventEncoding: 'Arguments, returned values, and assigned values are rendered Luau expressions; they are not lossless typed snapshots.',
+      disclaimer: 'Observed behavior in a simulated environment; not original source and not a replay-safe script.'}, null, 2);
+  }
+  return { source: resultSource, stats, log: [], recoveredFrom: 'luau-logger', layers: null, runtime: 'luau-web', profile, trace: baseline.trace };
 }
 module.exports = {dumpLuau};

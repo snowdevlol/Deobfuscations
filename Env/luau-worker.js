@@ -17,6 +17,13 @@ const { callbackTable } = require('./callback-sources');
       return;
     }
     state.env.set('__arena_target', target, true);
+    const profile = workerData.profile || {name: 'default', playerCount: 1, scheduler: 'immediate', clockStep: 0.05, epoch: 1700000000};
+    state.env.set('__arena_profile_name', profile.name, true);
+    state.env.set('__arena_player_count', profile.playerCount, true);
+    state.env.set('__arena_scheduler', profile.scheduler, true);
+    state.env.set('__arena_clock_step', profile.clockStep, true);
+    state.env.set('__arena_epoch', profile.epoch, true);
+    state.env.set('__arena_trace', workerData.trace === true, true);
     if (workerData.exploreIndex) {
       state.env.set('__arena_explore_index', workerData.exploreIndex, true);
       state.env.set('__arena_explore_fingerprint', workerData.exploreFingerprint, true);
@@ -33,7 +40,8 @@ const { callbackTable } = require('./callback-sources');
     const lines = Array.isArray(result) ? Number(result[1]) || 0 : 0;
     const fingerprints = Array.isArray(result) ? String(result[2] || '').split(',').filter(Boolean).map(hex => Buffer.from(hex, 'hex').toString('utf8')) : [];
     const scenario = Array.isArray(result) ? String(result[3] || '') : '';
-    parentPort.postMessage({ ok: true, output: String(output || ''), lines, fingerprints, scenario });
+    const trace = Array.isArray(result) ? String(result[4] || '') : '';
+    parentPort.postMessage({ ok: true, output: String(output || ''), lines, fingerprints, scenario, trace });
   } catch (error) {
     parentPort.postMessage({ ok: false, code: 'DUMPER_LUAU_FAILED', message: String(error.message || error) });
   } finally {

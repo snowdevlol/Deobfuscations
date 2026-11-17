@@ -37,12 +37,25 @@ function loadLuaFactory() {
 
 async function main() {
   const args = process.argv.slice(2);
-  const useLuau = args.includes('--luau');
-  const exploreCallbacks = args.includes('--explore-callbacks');
-  const exploreEvents = args.includes('--explore');
-  const [inputPath, outputPath] = args.filter((arg) => arg !== '--luau' && arg !== '--explore-callbacks' && arg !== '--explore');
+  let useLuau = false, exploreCallbacks = false, exploreEvents = false, trace = false;
+  let profile, scheduler;
+  const positional = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--luau') useLuau = true;
+    else if (arg === '--explore-callbacks') exploreCallbacks = true;
+    else if (arg === '--explore') exploreEvents = true;
+    else if (arg === '--trace') trace = true;
+    else if (arg === '--profile' || arg === '--scheduler') {
+      if (!args[i + 1]) { console.error(`error: ${arg} requires a value`); process.exit(64); }
+      if (arg === '--profile') profile = args[++i]; else scheduler = args[++i];
+    } else positional.push(arg);
+  }
+  if (trace || profile || scheduler || exploreEvents) useLuau = true;
+  const [inputPath, outputPath] = positional;
+  if (trace && exploreCallbacks) { console.error('error: --trace uses Luau; --explore-callbacks is legacy-only'); process.exit(64); }
   if (!inputPath) {
-    console.error('usage: node Env/run.js <input.lua> [output.luau] [--luau | --explore | --explore-callbacks]');
+    console.error('usage: node Env/run.js <input.lua> [output.luau|trace.json] [--luau | --explore | --trace --profile name --scheduler deterministic]');
     process.exit(64);
   }
 
@@ -50,7 +63,7 @@ async function main() {
   async function runLuau() {
     if (exploreCallbacks) throw new Error('--explore-callbacks is available only in the legacy logger');
     const { dumpLuau } = require('./luau-dumper.js');
-    const result = await dumpLuau(source, { exploreEvents });
+    const result = await dumpLuau(source, { exploreEvents, trace, profile, scheduler });
     if (!result.source.trim()) {
       console.error('no observable behaviour recorded by Luau');
       process.exitCode = 66;

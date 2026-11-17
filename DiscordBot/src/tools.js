@@ -654,6 +654,9 @@ async function runDump(inputPath, outputPath, options = {}) {
     runtime: options.runtime,
     exploreCallbacks: options.exploreCallbacks === true,
     exploreEvents: options.exploreEvents === true,
+    trace: options.trace === true,
+    profile: options.profile,
+    scheduler: options.scheduler,
   });
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });

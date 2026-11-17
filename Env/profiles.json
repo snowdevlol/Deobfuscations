@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "profiles": {
+    "default": {
+      "description": "Current minimal mock; one synthetic LocalPlayer and immediate task callbacks.",
+      "playerCount": 1,
+      "scheduler": "immediate",
+      "clockStep": 0.05,
+      "epoch": 1700000000
+    },
+    "empty": {
+      "description": "No synthetic players; useful for scripts that guard on player availability.",
+      "playerCount": 0,
+      "scheduler": "immediate",
+      "clockStep": 0.05,
+      "epoch": 1700000000
+    },
+    "multiplayer": {
+      "description": "Three deterministic synthetic players for player-list branches.",
+      "playerCount": 3,
+      "scheduler": "immediate",
+      "clockStep": 0.05,
+      "epoch": 1700000000
+    },
+    "scheduled": {
+      "description": "Three synthetic players with an opt-in deterministic virtual scheduler.",
+      "playerCount": 3,
+      "scheduler": "deterministic",
+      "clockStep": 0.05,
+      "epoch": 1700000000
+    }
+  }
+}

@@ -396,6 +396,10 @@ async function handleMessage(message) {
   const parsed = parseCommand(message.content);
   if (!parsed) return;
   if (!allowed(message)) return;
+  if (parsed.kind === 'invalid') {
+    await sendError(message, parsed.message, lang);
+    return;
+  }
 
   // Informational commands never download or execute source.
   if (parsed.kind === 'help' || parsed.kind === 'support') {
@@ -485,7 +489,7 @@ async function handleMessage(message) {
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
     await fs.promises.chmod(tempDir, 0o700);
     const inputPath = path.join(tempDir, `input${path.extname(input.name).toLowerCase()}`);
-    const outputExtension = outputExtensionFor(TOOLS[parsed.command] || { outputExtension: '.lua' }, input.name);
+    const outputExtension = parsed.trace ? '.json' : outputExtensionFor(TOOLS[parsed.command] || { outputExtension: '.lua' }, input.name);
     const outputName = safeOutputName(input.name, outputExtension);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -497,6 +501,9 @@ async function handleMessage(message) {
       timeoutMs: config.processTimeoutMs,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
+      trace: toolKey === 'dump' && parsed.trace === true,
+      profile: toolKey === 'dump' ? parsed.profile : undefined,
+      scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
       maxOutputBytes: config.maxOutputBytes,
       geminiApiKey: config.geminiApiKey,
       geminiModel: config.geminiModel,
@@ -560,6 +567,8 @@ async function handleMessage(message) {
         });
       } else if (toolResult?.recoveredFrom === 'runtime-load') {
         result.note = t('status_dump_note_runtime', lang);
+      } else if (parsed.trace) {
+        result.note = t('status_dump_trace', lang);
       } else {
         result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
         if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);

@@ -175,8 +175,11 @@ return "OK"
  * @returns {Promise<{source: string, stats: object, log: string[]}>}
  */
 async function dumpEnvironment(source, options = {}) {
+  if (options.runtime === 'legacy' && (options.trace || options.profile || options.scheduler)) {
+    throw Object.assign(new Error('Trace, profiles, and deterministic scheduling require the Luau runtime.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
+  }
   if (options.exploreEvents && options.runtime === 'legacy') throw Object.assign(new Error('Isolated exploration requires Luau.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
-  if (options.runtime === 'luau' || options.exploreEvents) return dumpWithLuau(source, options);
+  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler) return dumpWithLuau(source, options);
   if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
   const LuaFactory = loadLuaFactory();
   const dumperPath = options.dumperScript || DUMPER_SCRIPT;
