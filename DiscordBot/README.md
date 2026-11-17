@@ -66,6 +66,9 @@ versions. The static engine outputs Lua 5.1 bytecode, which is independently
 converted to source by unluac. Normally the source is formatted and syntax
 checked using the detected Lua 5.1 or Luau syntax. The lifter schedules generic
 and numeric loop tails to help the source decompiler recognize structured loops.
+This decompilation stage cannot recover source-level names or comments removed
+by the obfuscator; generated register-style identifiers and lengthy control
+flow may remain. Formatting improves layout, not semantic readability.
 For a restricted class of forward `goto`/labels, the bot can insert guarded
 blocks. Jumps to a label at the very end of a function can be replaced with
 zero-result returns, including exits from loops. The resulting source is
@@ -148,8 +151,10 @@ calls cannot safely be replaced by the guessed plaintext in general. The bot
 also warns when the lifter reports an ambiguous push-family
 handler. Replacing `goto` or string calls manually is not sufficient to ensure
 correct control flow or equivalent behavior. A successful conversion does not
-guarantee equivalent behavior or Roblox compatibility. The bot never runs
-submitted scripts or the generated output.
+guarantee equivalent behavior or Roblox compatibility. Recovered code may also
+depend on Roblox or executor-only globals, remote modules, credentials, or
+services absent in ordinary Lua. The bot never runs submitted scripts or the
+generated output.
 
 The Railway Dockerfile uses Node.js 22, builds the engine from source with the
 .NET 8 SDK, and publishes it self-contained (its .NET runtime is bundled; no

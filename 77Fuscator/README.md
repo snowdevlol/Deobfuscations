@@ -22,11 +22,16 @@ deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-ha
   literals from repeated call-site patterns. These are unverified hypotheses;
   unlike `--strings`, this does not rewrite instructions or constants. The
   file is written only after bytecode emission succeeds.
-- `--strings` — experimental, unsafe opt-in: guesses XOR call sites and
-  rewrites them to plaintext constants. It does not establish the callee's
-  semantics and can redirect jumps into removed instructions; the rewrite can
-  change behavior. The Discord bot does not enable it. Use the non-destructive
-  `--string-hints` for unverified clues instead.
+- `--strings` — experimental, opt-in: decodes structurally matching XOR call
+  sites, including ciphertext longer than the cyclic key, empty strings, and
+  sites using different key constants. It rewrites only when at least two
+  matching sites share a statically visible callee-source register; an isolated
+  candidate is left untouched. It replaces only the `CALL` at its existing
+  instruction position and retains the setup loads, so it does not compact code
+  or retarget jumps. Sites with a branch into the middle of their setup are left
+  unchanged. The repeated shape is still not proof of the callee's semantics;
+  the Discord bot does not enable this experimental pass. Use `--string-hints`
+  for non-destructive hypotheses.
 - `--dump-protos` — dump the deserialized blob proto tree.
 - `--dump-handlers` — dump the dispatch-tree analysis and per-enum handler
   classification.
@@ -36,6 +41,8 @@ deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-ha
 Verification: `bash tests/run-e2e.sh` obfuscates every `tests/t*.lua` with the
 original obfuscator CLI, deobfuscates (both modes), runs the results under the
 bundled stock `lua5.1.exe`, and diffs stdout against the original script.
+`dotnet run --project tests/Regression/Regression.csproj --configuration Release`
+runs focused XOR recovery regressions without executing Lua input.
 
 ## Pipeline
 
@@ -88,12 +95,15 @@ bundled stock `lua5.1.exe`, and diffs stdout against the original script.
   chunk (ESC"Lua" 0x51, LE, int=4, size_t=8, Instruction=4, number=f64).
   Tampered decoy constants are emitted as nil; debug sections are empty.
 - **String recovery (`src/Lift/StringRecovery.cs`, `--strings`).** StringToLocal
-  + ConstantEncryption moved every literal into `(Strings_Table[i])` backed by
-  `(DecryptStringForm(key, enc, L))` calls in the main chunk with
-  `plain[j] = enc[j] ^ key[j % L]`. The pass recognizes the lifted 5-instruction
-  call-site shape (`MOVE`; `LOADK` key; `LOADK` enc; `LOADK` L; `CALL f,4,2`
-  with `L == #key`, single shared key constant), emulates the XOR, and rewrites
-  each site to a direct `LOADK` of the recovered literal.
+  + ConstantEncryption moved literals into `DecryptStringForm(key, enc, L)`
+  calls with `plain[j] = enc[j] ^ key[j % L]`. The pass recognizes the lifted
+  setup/call shape, checks `L == #key`, and statically evaluates the cyclic XOR.
+  Rewriting requires at least two matches with the same statically visible
+  callee-source register, while the key may differ at each site. It replaces
+  the `CALL` with `LOADK` at the same PC while keeping the argument setup
+  instructions, preserving instruction count and branch destinations. Repeated
+  call-site shape is not proof that a function is a pure decryptor, so this
+  remains an opt-in experimental rewrite.
 
 ## Verification
 
@@ -127,8 +137,9 @@ instructions, dead `RETURN 0 0` after TAILCALL, proto ends with RETURN,
   not reconstructed (never produced by the obfuscator's minify pipeline).
 - Genuinely unliftable instructions (none encountered in any test) are
   substituted with verifier-safe NOPs and counted in the lift report.
-- `--strings` guesses from call-site shape, not verified callee semantics, and
-  its compaction can redirect jumps. Do not assume rewritten output is equivalent.
+- `--strings` requires repeated known-shaped call sites but does not verify the
+  callee's semantics. It is not enabled by default; do not assume rewritten
+  output is equivalent for arbitrary hand-crafted Lua input.
 
 ## Leaked 77fuscator 0.6.1 Early Build Source
 [Leaked source](https://github.com/dunnerulz/77fuscator-fork)
