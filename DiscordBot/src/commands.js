@@ -1,6 +1,8 @@
 'use strict';
 
 const TOOLS = Object.freeze({
+  '.77': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
+  '.77deobf': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
   '.detect': { key: 'detect', label: 'Static detection', outputExtension: '.lua', outputNote: 'Static family identification, not deobfuscation' },
   '.deobf': { key: 'deobf', label: 'Auto-Detect Deobfuscation', outputExtension: '.lua', outputNote: 'Automatic engine detection (WeAreDevs, Clyde, MoonSec V2/V3, LuaObfuscator, rbx.lol)' },
   '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator Chaotic Good/Evil deobfuscation; VM-folder variants may be unsupported' },
@@ -26,6 +28,7 @@ const HELP = [
   '`.ms2` — MoonSec V2 عبر المفكك الساكن المنفصل؛ التوافق تجريبي وبعض الصيغ قد تفشل.',
   '`.lob` — LuaObfuscator Chaotic Good وChaotic Evil عبر فك ساكن؛ ملفات فئة VM غير مضمونة الدعم.',
   '`.wrd` — WeAreDevs؛ إعادة بناء ساكنة لعينات Prometheus دون تشغيل السكربت.',
+  '`.77` / `.77deobf` — 77Fuscator 0.6.1؛ فك تجريبي وتحويل bytecode إلى مصدر، مع رفض التعليمات غير المستعادة.',
   '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
   '`.dump` — Arena Env: يشغّل السكربت داخل Lua معزول (WASM، بلا Roblox وبلا شبكة) مع بيئة Roblox وهمية، ويسجّل ما يلمسه السكربت ويولّد منه Luau. **الناتج سلوكي جزئي وليس المصدر الأصلي**؛ Luau-only يعمل على VM منفصل، وبعض callbacks اصطناعية. استخدم `--luau` لفرض Luau أو `--legacy` للمسار القديم.',
   '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
@@ -41,6 +44,8 @@ const LABELS = {
   '.dump': /^(?:(?:Environment\s+)?Dumper|Arena\s+Env)\b\s*/i,
   '.rbx': /^Rbx\.lol\b\s*/i,
   '.lob': /^LuaObfuscator(?:\s+Deobf)?\s*/i,
+  '.77': /^77Fuscator(?:\s+Deobf)?\s*/i,
+  '.77deobf': /^77Fuscator(?:\s+Deobf)?\s*/i,
   '.wrd': /^WeAreDevs(?:\s+Deobf)?\s*/i,
 };
 
@@ -48,7 +53,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.77deobf|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

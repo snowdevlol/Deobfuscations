@@ -1,3 +1,11 @@
+# Build the 77Fuscator engine from its source, not the checked-in binaries.
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS f77-build
+WORKDIR /src
+COPY 77Fuscator/deobfuscator.csproj 77Fuscator/NuGet.config ./
+COPY 77Fuscator/src/ ./src/
+RUN dotnet publish deobfuscator.csproj -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -o /out
+
 # Build MoonSec as a self-contained Linux binary so the runtime image does not need .NET.
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS moonsec-build
 WORKDIR /src
@@ -67,6 +75,7 @@ FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
     MOONSEC_EXECUTABLE=/app/tools/moonsec/MoonsecDeobfuscator \
+    F77_EXECUTABLE=/app/tools/77Fuscator/deobfuscator \
     UNLUAC_JAR=/app/vendor/unluac-source.jar \
     LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
@@ -97,8 +106,18 @@ COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
 COPY --chown=node:node Clyde/ /app/tools/Clyde/
 COPY --chown=node:node Env/ /app/tools/Env/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
+COPY --from=f77-build --chown=node:node /out/ /app/tools/77Fuscator/
+COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
 
 USER node
+# Fail the image build if the published .NET app cannot start in the actual
+# Node.js runtime image (for example because a native runtime library is missing).
+RUN set -eu; \
+    code=0; output="$("$F77_EXECUTABLE" 2>&1)" || code=$?; \
+    test "$code" -eq 2; \
+    printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
+    node -e "require('discord.js'); require('luaparse')"; \
+    java -version
 CMD ["node", "src/index.js"]

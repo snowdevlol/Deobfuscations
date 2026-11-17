@@ -26,7 +26,7 @@ public static class Program
     {
         if (args.Length == 0)
         {
-            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted]");
+            Console.Error.WriteLine("usage: deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-handlers] [--dump-lifted] [--strict]");
             return 2;
         }
 
@@ -36,6 +36,7 @@ public static class Program
         var dumpHandlers = false;
         var dumpLifted = false;
         var strings = false;
+        var strict = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -58,6 +59,9 @@ public static class Program
                 case "--dump-lifted":
                     dumpLifted = true;
                     break;
+                case "--strict":
+                    strict = true;
+                    break;
                 case "--strings":
                     strings = true;
                     break;
@@ -75,7 +79,7 @@ public static class Program
 
         try
         {
-            return Run(input, output, dumpProtos, dumpHandlers, dumpLifted, strings);
+            return Run(input, output, dumpProtos, dumpHandlers, dumpLifted, strings, strict);
         }
         catch (Exception ex)
         {
@@ -85,7 +89,7 @@ public static class Program
     }
 
     private static int Run(string input, string? output, bool dumpProtos, bool dumpHandlers,
-        bool dumpLifted, bool strings)
+        bool dumpLifted, bool strings, bool strict)
     {
         // Read as Latin-1 so byte values survive the round trip into strings.
         var script = Layers.Latin1.GetString(File.ReadAllBytes(input));
@@ -197,6 +201,13 @@ public static class Program
                 Console.WriteLine($"  {line}");
             var totalUnliftable = CountUnliftable(lift.Root);
             Console.WriteLine($"Unliftable instructions (NOP'd): {totalUnliftable}");
+            // Refuse output instead of silently changing program behavior when
+            // the caller requires every instruction to be liftable.
+            if (strict && totalUnliftable != 0)
+            {
+                Console.Error.WriteLine("Strict mode: refusing bytecode with unliftable instructions.");
+                return 1;
+            }
             if (lift.Root.UnliftableCount > 0)
                 Console.WriteLine($"WARNING: main proto contains {lift.Root.UnliftableCount} unliftable instruction(s)!");
 

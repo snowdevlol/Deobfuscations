@@ -7,6 +7,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
+| `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
@@ -56,3 +57,23 @@ docker run --rm -e DISCORD_TOKEN arena-deobfuscation-bot
 `railway.json` points to this Dockerfile. On Railway use the repository root as the build context, configure the token as a secret, and run one instance. The bot remains a worker. When `PORT` is set it also exposes a minimal HTTP `GET /healthz` on `0.0.0.0:$PORT`: 200 only when the Discord client reports ready and no shard is known to be reconnecting, otherwise 503. No bot commands or source are exposed. `railway.json` configures this deploy-time health check and preserves the `ALWAYS` restart policy. Railway health checks do not continuously monitor or restart a live process. `sleepApplication: false` disables Railway Serverless sleep for deployments where this config is applied; it does not change the dashboard setting. Verify Settings > Deploy > Serverless is off, check config path/service overrides, then redeploy. Continuous uptime consumes compute and is subject to plan/usage limits. Discord.js handles transient disconnects; a watchdog exits after 10 continuous minutes of unready client/shard status so the restart policy can restart a stuck worker. This cannot detect an unresponsive bot whose client and shards still report ready, nor keep a service running if Railway stops it. Check deployment logs for disconnect/restart messages, usage limits and the Discord Message Content privileged intent. Railway has announced config-as-code deprecation; migrate/check Railway settings before its cutoff. `DiscordBot/render.yaml` defines a Render background worker; inspect its branch setting and plan before deploying. The root `render.yaml` instead deploys MoonSec's web service.
 
 Tests cover routing, formatting, isolation-related checks and supported engine paths; they do not validate a Discord token or all possible protected inputs. Output limits, timeouts and sandboxing reduce risk but are not a general security guarantee.
+
+### 77Fuscator
+
+`.77` and `.77deobf` accept one attachment, URL or replied-to source. This is
+experimental support for selected 77fuscator 0.6.1 Early Build variants, not all
+versions. The static engine outputs Lua 5.1 bytecode, which is independently
+converted to source by unluac, formatted and syntax checked. Strict mode rejects
+reported unliftable instructions rather than returning NOP-substituted output.
+A successful conversion does not guarantee equivalent behavior or Roblox
+compatibility. The bot never runs submitted scripts or the generated output.
+
+The Railway Dockerfile uses Node.js 22, builds the engine from source with the
+.NET 8 SDK, and publishes it self-contained (its .NET runtime is bundled; no
+separate .NET installation is needed at runtime). It also includes Java 17 and
+unluac. The image build checks that the engine starts in the runtime image. In a local
+checkout, install .NET 8 and Java 17, or set `F77_EXECUTABLE` to a published
+engine, and set `UNLUAC_JAR` to the independently built jar. To run the optional
+trusted-fixture integration test, also install Lua 5.1 and run
+`F77_INTEGRATION=1 node --test test/f77.test.js` from `DiscordBot`; this test
+executes only the repository's trusted hello fixture and its reconstructed output.
