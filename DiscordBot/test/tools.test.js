@@ -34,7 +34,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],
     ['moonsecv2', 'python3', ['/repo/MoonSec/V2/discord_adapter.py', input, output]],
-    ['clyde', process.execPath, ['/repo/Clyde/cli.js', input, '-o', output]],
+    ['clyde', process.execPath, ['/repo/Clyde/cli.js', input, '-o', output, '--vm-exact']],
     ['rbxlol', 'python3', ['/repo/rbx.lol/deobfuscate.py', input, '-o', output, '--no-rename']],
     ['luaobfuscator', process.execPath, ['/tools/LuaObfuscator-Deobfuscator/bot-adapter.js', input, output]],
     ['wearedevs', process.execPath, ['/tools/WeAreDevs-Deobfuscator/bot-adapter.js', input, output]],
@@ -1150,6 +1150,6 @@ test('Clyde bot output is syntax checked and invalid output is removed', async (
     fs.writeFileSync(outputPath, 'local = (\n');
     return { stdout: '', stderr: '' };
   };
-  await assert.rejects(runTool('clyde', inputPath, outputPath, options), (error) => error.code === 'CLYDE_FAILED' && /validation failed/.test(error.message));
+  await assert.rejects(runTool('clyde', inputPath, outputPath, options), (error) => error.code === 'CLYDE_FAILED' && /could not be parsed or formatted|validation failed/.test(error.message));
   assert.equal(fs.existsSync(outputPath), false);
 });

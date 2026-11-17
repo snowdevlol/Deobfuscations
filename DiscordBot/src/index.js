@@ -473,7 +473,7 @@ async function handleMessage(message) {
     // explicitly what they are looking at instead of being left to assume it is
     // the recovered original.
     if (toolKey === 'clyde') {
-      result.note = clydeReviewNote(toolResult?.clydeReview, lang);
+      result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;
     }
     if (toolKey === 'dump') {

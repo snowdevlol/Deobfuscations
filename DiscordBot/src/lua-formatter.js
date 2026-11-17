@@ -26,12 +26,12 @@ function assertSource(source, maxInputBytes) {
   }
 }
 
-async function formatLuau(source, options = {}) {
+async function runStyLua(source, options = {}, verify = true) {
   const maxInputBytes = options.maxInputBytes || DEFAULT_MAX_INPUT_BYTES;
   assertSource(source, maxInputBytes);
   const command = styluaExecutable(options);
   const args = [
-    '--verify',
+    ...(verify ? ['--verify'] : []),
     '--syntax', 'Luau',
     '--indent-type', 'Spaces',
     '--indent-width', '2',
@@ -53,6 +53,10 @@ async function formatLuau(source, options = {}) {
   return `${formatted.replace(/\r\n?/g, '\n').trimEnd()}\n`;
 }
 
+async function formatLuau(source, options = {}) {
+  return runStyLua(source, options, true);
+}
+
 async function validateLuau(source, options = {}) {
   const maxInputBytes = options.maxInputBytes || DEFAULT_MAX_INPUT_BYTES;
   assertSource(source, maxInputBytes);
@@ -60,7 +64,9 @@ async function validateLuau(source, options = {}) {
   if (!compiler) {
     // StyLua parses Lua/Luau before formatting. Its output is discarded here;
     // this fallback establishes syntax only, not Luau type or runtime correctness.
-    await formatLuau(source, options);
+    // Parse the original, discarding StyLua's formatted output. Verification
+    // can reject harmless formatter changes; it is not a syntax check.
+    await runStyLua(source, options, false);
     return { valid: true, validator: 'stylua-parser' };
   }
 

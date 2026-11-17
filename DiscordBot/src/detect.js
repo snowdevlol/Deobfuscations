@@ -42,6 +42,13 @@ function analyze(source) {
   if (/^_,\s*Protected_by_MoonSecV2\s*,\s*Discord\s*=/.test(rest)) add('MoonSec V2', 'moonsecV2', 'medium');
   if (/^\(\s*\[\[This file was protected with MoonSec V3\]\]\s*\)\s*:\s*gsub\s*\(/i.test(rest)) add('MoonSec V3', 'moonsecV3', 'medium');
 
+  // A stripped banner is common. Reuse Clyde's static wrapper/VM probes,
+  // inside this bounded worker; never load or execute the Lua input.
+  try {
+    const { detectClydeStructure } = require(path.join(root, 'Clyde', 'clyde_static_deob.js'));
+    if (detectClydeStructure(source)) add('Clyde', 'clydeShape', 'medium');
+  } catch { /* unavailable or inconclusive */ }
+
   // Existing family detectors perform static parsing and shape checks. Errors
   // mean inconclusive, never that some other engine is implied.
   try {

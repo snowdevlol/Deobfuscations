@@ -9,6 +9,8 @@ const DEFAULT_LANGUAGE = 'en';
 // Command names and technical terms are preserved (not translated).
 const translations = {
   en: {
+    detect_clydeShape: "Recognized Clyde-like static VM/wrapper structure",
+    status_format_preserved: "The formatter could not verify its changes. The original Clyde output was syntax-checked and retained without applying those changes.",
     status_format_partial: "Output requires review",
     status_format_warning: "The engine output could not be safely formatted or validated as Luau. The unformatted engine output is attached; review its syntax and behavior before use.",
     help_cmd_detect: "`.detect <attachment|HTTPS URL>` — Static identification with evidence; does not run or decode the script.",
@@ -109,6 +111,8 @@ const translations = {
     not_allowed_user: 'You are not allowed to use this bot.',
   },
   ar: {
+    detect_clydeShape: "بنية VM أو غلاف ساكن يشبه Clyde",
+    status_format_preserved: "تعذر التحقق من تغييرات المنسّق. فُحص نحو ناتج Clyde الأصلي وأُبقي دون تطبيق هذه التغييرات.",
     status_format_partial: "الناتج يحتاج إلى مراجعة",
     status_format_warning: "تعذر تنسيق ناتج المحرك أو التحقق منه بأمان بصيغة Luau. أُرفق ناتج المحرك دون تنسيق؛ راجع الصياغة والسلوك قبل استخدامه.",
     help_cmd_detect: "`.detect <مرفق|رابط HTTPS>` — تحليل ساكن مع الأدلة، دون تشغيل أو فك السكربت.",
@@ -212,6 +216,8 @@ const translations = {
     not_allowed_user: 'أنت غير مصرح لك باستخدام هذا البوت.',
   },
   rs: {
+    detect_clydeShape: "Prepoznata statička VM/omotač struktura nalik Clyde-u",
+    status_format_preserved: "Promene formatiranja nisu mogle biti proverene. Originalni Clyde izlaz je sintaksno proveren i sačuvan bez tih promena.",
     status_format_partial: "Izlaz zahteva proveru",
     status_format_warning: "Izlaz nije bilo moguće bezbedno formatirati ili proveriti kao Luau. Priložen je neformatiran izlaz; proverite sintaksu i ponašanje pre upotrebe.",
     help_cmd_detect: "`.detect <prilog|HTTPS URL>` — Statička identifikacija sa dokazima; bez pokretanja ili dekodiranja.",
