@@ -5,7 +5,9 @@ const luaparse = require('luaparse');
 // Convert only forward gotos that leave a chain of if/do blocks. A private
 // boolean guards skipped statements, leaving their evaluation and order
 // unchanged. Gotos crossing loops, declarations, functions or other labels are
-// deliberately left alone. This is not a general control-flow structurer.
+// deliberately left alone. A jump to a label at the very end of a function
+// is additionally replaceable with a zero-value return, even across loops.
+// This is not a general control-flow structurer.
 function structureForwardGotos(input) {
   if (Buffer.byteLength(input, 'utf8') > 1024 * 1024) return { source: input, changed: 0, complete: false };
   let source = input;
@@ -54,7 +56,24 @@ function structureForwardGotos(input) {
     walkBlock(ast.body, null, null, 'function', root);
     if (scopes.every(scope => !scope.gotos.length && !scope.labels.length)) return { source, changed, complete: true };
     let plan;
+    // A function-final label falls through to the implicit zero-result return.
+    // Replace all jumps to that unique label together, including jumps leaving
+    // loops. No return expression is evaluated, and both paths close the same
+    // function's open locals. A do block makes an early return legal even when
+    // the decompiler emitted unreachable statements after the jump.
     for (const scope of scopes) {
+      for (const target of scope.labels) {
+        if (target.block.kind !== 'function' || target.index !== target.block.body.length - 1
+          || scope.labels.filter(l => l.node.label.name === target.node.label.name).length !== 1) continue;
+        const jumps = scope.gotos.filter(g => g.node.label.name === target.node.label.name);
+        if (!jumps.length) continue;
+        plan = [{ start: target.node.range[0], end: target.node.range[1], text: '' },
+          ...jumps.map(jump => ({ start: jump.node.range[0], end: jump.node.range[1], text: 'do return end' }))];
+        break;
+      }
+      if (plan) break;
+    }
+    for (const scope of plan ? [] : scopes) {
       for (const jump of scope.gotos) {
         const name = jump.node.label.name;
         const labels = scope.labels.filter(l => l.node.label.name === name);

@@ -67,8 +67,10 @@ converted to source by unluac. Normally the source is formatted and syntax
 checked using the detected Lua 5.1 or Luau syntax. The lifter schedules generic
 and numeric loop tails to help the source decompiler recognize structured loops.
 For a restricted class of forward `goto`/labels, the bot can insert guarded
-blocks and checks the resulting source with the Luau compiler (or the StyLua
-parser when no compiler is configured). Unsupported jumps are not rewritten:
+blocks. Jumps to a label at the very end of a function can be replaced with
+zero-result returns, including exits from loops. The resulting source is
+checked with the Luau compiler (or the StyLua parser when no compiler is
+configured). Unsupported jumps are not rewritten:
 the bot instead attaches the unformatted Lua 5.2-parsed output with a warning,
 because Roblox Luau does not support `goto`. On structured or validated Lua 5.2
 fallback output, repeated identical long top-level string assignments may share
@@ -93,7 +95,11 @@ as `string` or `bit`, captured state, or unsupported control flow are left
 intact. The program's own cache lifetime is not changed: moving a cache out of
 a decoder can change observable behavior. Simple literal-true loops ending in
 an unconditional break can be rewritten as a scope-preserving `do` block; other
-breaks and gotos prevent this simplification. Source-built unluac also retains
+breaks and gotos prevent this simplification. In goto-free source, unreachable
+statements after an unconditional return can be removed, as can loop backedges
+that cannot be reached. Adjacent property reads of uncaptured generated locals
+may be combined without removing calls or assuming metamethods are pure.
+Source-built unluac also retains
 all values for a narrow three-instruction vararg-forwarding pattern. Other open
 result and closure patterns may still decompile incorrectly. Syntax checks do
 not prove execution or equivalence. Some source remains unrecoverable: for

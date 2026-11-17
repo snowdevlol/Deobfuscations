@@ -30,6 +30,15 @@ for (const [name, sha] of samples) {
       assert.match(source, /"hmmm"\n\s*\w+ = \w+\(\w+, \w+, \w+\)/);
       assert.equal(result.pureStrings, 0);
     }
+    if (name === '334391d760c96421') {
+      assert.notEqual(result.syntax, 'lua52');
+      assert.ok(result.structuredGotos > 0);
+      assert.doesNotMatch(source, /\bgoto\s+\w+|::\w+::/);
+      if (process.env.F77_LUAU_COMPILE) {
+        const check = spawnSync(process.env.F77_LUAU_COMPILE, [output], { encoding: 'utf8', timeout: 15000, maxBuffer: 8 * 1024 * 1024 });
+        assert.equal(check.status, 0, check.stderr);
+      }
+    }
     if (result.syntax === 'lua52') {
       assert.equal(result.formattingWarning, true);
       if (process.env.F77_LUAC52) {
