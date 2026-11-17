@@ -10,6 +10,20 @@ obfuscator). It takes an obfuscated `.lua` script and reconstructs a **standard
 Lua 5.1 binary chunk** (`.luac`) that loads and runs under a stock Lua 5.1
 interpreter, intended to recover the original program. Results are experimental and not guaranteed to preserve behavior.
 
+**Older versions:** 0.4.7 source reconstruction is not yet supported. An
+experimental, parameterized `BlobReader.ReadLegacyWire` reads the descriptor
+layout observed in one 0.4.7 fixture without running its wrapper. It retains
+raw instruction flags and encrypted string bytes; it does not infer layout
+parameters from a version banner or feed the result into the lift pipeline.
+Other builds may use different layouts. Dispatch/handler analysis and safe
+lowering are still required before this can produce source. To inspect a raw
+compressed-blob wrapper, run `deobfuscator input.lua --inspect-legacy-wire`.
+It tries the observed wire layout with every section and tag order and reports
+all full-consumption hypotheses, not decompiled code or proof of equivalence.
+The opt-in inspector limits wrappers to 1 MiB and decoded blobs to 256 KiB;
+rejecting a larger input does not imply it is invalid. It cannot be combined
+with output or lifting options.
+
 ## Usage
 
 ```
@@ -72,9 +86,12 @@ runs focused XOR recovery regressions without executing Lua input.
   derived from each sample's embedded runtime deserializer; the on-disk field
   order (obscured by the flattener) is brute-forced and disambiguated
   semantically after handler classification (including jump targets, register
-  operands, and RK constant references). This is heuristic, not proof of
-  equivalence. Invalid emitted RK operands are rejected rather than encoded
-  as invalid bytecode.
+  operands, and RK constant references). Tied candidates are stored as compact
+  descriptions and re-parsed one at a time for semantic scoring, rather than
+  retaining every full proto tree. This reduces peak memory at the cost of
+  extra parsing; it is not a fixed memory bound. Selection remains heuristic,
+  not proof of equivalence. Invalid emitted RK operands are rejected rather
+  than encoded as invalid bytecode.
 - **Layer 4 — Handler classification (`src/Vm/DispatchTree.cs`,
   `src/Vm/LuaIR.cs`, `src/Vm/HandlerDb.cs`).** The binary-search dispatch tree
   is extracted from the VM script and every handler body is matched against

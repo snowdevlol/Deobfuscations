@@ -66,7 +66,25 @@ public static class BlobReader
             new[] { Section.ParameterCount, Section.Constants, Section.Instructions, Section.Functions }).ToList();
         var mappings = Permutations(new[] { 0, 1, 2, 3 }).ToList();
 
-        var successes = new List<(Result Res, long Score)>();
+        // Retain compact parse descriptions, not every complete Proto tree.
+        // A v2 blob can have 120 cleanly parsed field permutations and each tree
+        // may be very large. Keep the first highest-scoring tree only; tied v2
+        // trees are re-parsed lazily when the handler scorer needs them.
+        var successes = new List<(Candidate Candidate, long Score)>();
+        Result? bestResult = null;
+        var bestScore = long.MinValue;
+
+        void AddCandidate(Result result, long score, (int Key, bool Is16)[]? fields)
+        {
+            successes.Add((new Candidate(result.XorKey, result.Order.ToArray(), result.ConstantMapping.ToArray(),
+                result.KeyWasBruteForced, result.IsV2, fields?.ToArray()), score));
+            // OrderByDescending was stable, so preserve the first candidate on ties.
+            if (bestResult == null || score > bestScore)
+            {
+                bestResult = result;
+                bestScore = score;
+            }
+        }
 
         var keyList = keys.ToList();
         for (var ki = 0; ki < keyList.Count; ki++)
@@ -106,7 +124,7 @@ public static class BlobReader
                             KeyWasBruteForced = ki >= preferred.Count,
                             IsV2 = false,
                         };
-                        successes.Add((res, Score(root)));
+                        AddCandidate(res, Score(root), null);
                     }
                     catch (ParseFail)
                     {
@@ -151,7 +169,7 @@ public static class BlobReader
                             var root = reader.ReadChunkV2(order, mapping, fieldOrder.ToList(), depth: 0);
                             if (reader.Position != data.Length)
                                 throw new ParseFail("trailing bytes");
-                            successes.Add((new Result
+                            AddCandidate(new Result
                             {
                                 Root = root,
                                 XorKey = (byte)key,
@@ -160,7 +178,7 @@ public static class BlobReader
                                 CandidateCount = 0,
                                 KeyWasBruteForced = ki >= preferred.Count,
                                 IsV2 = true,
-                            }, Score(root)));
+                            }, Score(root), fieldOrder);
                         }
                         catch (ParseFail)
                         {
@@ -174,28 +192,76 @@ public static class BlobReader
         if (successes.Count == 0)
             throw new InvalidDataException("No (key, section order, constant mapping) combination parsed the blob.");
 
-        foreach (var s in successes)
-            s.Res.CandidateCount = successes.Count;
-
+        bestResult!.CandidateCount = successes.Count;
         Candidates = successes
             .OrderByDescending(s => s.Score)
-            .Select(s => (s.Res.XorKey, Order: s.Res.Order, Mapping: s.Res.ConstantMapping, s.Score))
+            .Select(s => (s.Candidate.Key, Order: s.Candidate.Order.ToArray(), Mapping: s.Candidate.Mapping.ToArray(), s.Score))
             .ToList();
 
-        var best = successes.OrderByDescending(s => s.Score).First();
-        // v2 field orders cannot be distinguished by consumption (all records have
-        // the same size); if several v2 candidates tie on score, keep them for
-        // semantic disambiguation after handler classification.
-        PendingTies = best.Res.IsV2
-                      && successes.Count(s => s.Score == best.Score) > 1
-            ? successes.Where(s => s.Score == best.Score).Select(s => s.Res).ToList()
+        // v2 field orders cannot be distinguished by consumption. Store the
+        // tied descriptions and rebuild one tree at a time for semantic scoring.
+        var ties = successes.Where(s => s.Score == bestScore).Select(s => s.Candidate).ToList();
+        PendingTies = bestResult.IsV2 && ties.Count > 1
+            ? new LazyV2Candidates(blob, ties, successes.Count)
             : null;
-        return best.Res;
+        return bestResult;
+    }
+
+    private sealed record Candidate(byte Key, Section[] Order, int[] Mapping,
+        bool KeyWasBruteForced, bool IsV2, (int Key, bool Is16)[]? Fields);
+
+    // Keep the public read-only list interface while rebuilding each candidate
+    // independently. In particular, enumerating it for semantic scoring must
+    // not hold all candidate trees alive simultaneously.
+    private sealed class LazyV2Candidates : IReadOnlyList<Result>
+    {
+        private readonly byte[] _blob;
+        private readonly List<Candidate> _candidates;
+        private readonly int _candidateCount;
+
+        public LazyV2Candidates(byte[] blob, List<Candidate> candidates, int candidateCount)
+        {
+            _blob = (byte[])blob.Clone();
+            _candidates = candidates;
+            _candidateCount = candidateCount;
+        }
+
+        public int Count => _candidates.Count;
+
+        public Result this[int index]
+        {
+            get
+            {
+                var candidate = _candidates[index];
+                if (!candidate.IsV2 || candidate.Fields == null)
+                    throw new InvalidOperationException("expected a v2 candidate");
+                var data = new byte[_blob.Length];
+                for (var i = 0; i < data.Length; i++) data[i] = (byte)(_blob[i] ^ candidate.Key);
+                var reader = new Reader(data, candidate.Key);
+                var root = reader.ReadChunkV2(candidate.Order, candidate.Mapping, candidate.Fields.ToList(), depth: 0);
+                if (reader.Position != data.Length)
+                    throw new InvalidDataException("previously validated v2 candidate no longer parses completely");
+                return new Result
+                {
+                    Root = root, XorKey = candidate.Key, Order = candidate.Order.ToArray(),
+                    ConstantMapping = candidate.Mapping.ToArray(), CandidateCount = _candidateCount,
+                    KeyWasBruteForced = candidate.KeyWasBruteForced, IsV2 = true,
+                };
+            }
+        }
+
+        public IEnumerator<Result> GetEnumerator()
+        {
+            for (var i = 0; i < Count; i++) yield return this[i];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     /// <summary>
     /// Tied top-scoring candidates from the last Deserialize (v2 field-order
-    /// ambiguity), or null when the winner was clear.
+    /// ambiguity), or null when the winner was clear. Candidates are rebuilt
+    /// on access, so callers should not retain all of the resulting trees.
     /// </summary>
     public static IReadOnlyList<Result>? PendingTies { get; private set; }
 
@@ -204,14 +270,247 @@ public static class BlobReader
     {
         if (PendingTies is not { Count: > 1 } ties)
             throw new InvalidOperationException("no tied candidates");
-        var best = ties.OrderByDescending(r => scorer(r.Root)).First();
+        Result? best = null;
+        var bestScore = long.MinValue;
+        foreach (var candidate in ties)
+        {
+            var score = scorer(candidate.Root);
+            // Preserve stable tie order exactly as the previous OrderByDescending.
+            if (best == null || score > bestScore)
+            {
+                best = candidate;
+                bestScore = score;
+            }
+        }
         PendingTies = null;
-        return best;
+        return best!;
     }
 
     /// <summary>All cleanly-parsing combinations from the last Deserialize call, best score first.</summary>
     public static IReadOnlyList<(byte Key, Section[] Order, int[] Mapping, long Score)> Candidates { get; private set; }
         = Array.Empty<(byte, Section[], int[], long)>();
+
+    /// <summary>
+    /// A lossless wire-level representation of the older descriptor format.
+    /// It is deliberately separate from Proto: its deferred enum XOR and
+    /// constant-reference mask have not yet been lowered to the current IR.
+    /// This reader is not evidence that an arbitrary 0.4.7 build uses the same
+    /// layout, nor is it a source decompiler.
+    /// </summary>
+    public sealed class LegacyWireChunk
+    {
+        public byte ParameterCount;
+        public List<LegacyWireConstant> Constants = new();
+        public List<LegacyWireInstruction> Instructions = new();
+        public List<LegacyWireChunk> Children = new();
+    }
+
+    public sealed class LegacyWireConstant
+    {
+        public ConstantKind Kind;
+        public bool Boolean;
+        public double Number;
+        // The runtime keeps string bytes encrypted in the pool and decodes
+        // them only when loading particular instruction fields.
+        public byte[]? EncodedString;
+    }
+
+    public sealed class LegacyWireInstruction
+    {
+        public byte Descriptor;
+        public bool IsData => (Descriptor & 1) != 0;
+        public int Format => (Descriptor >> 1) & 3;
+        public int ConstantMask => (Descriptor >> 3) & 7;
+        public uint RawEnum, DeferredXorFlag, A;
+        public uint? B, C;
+    }
+
+    public sealed class LegacyWireResult
+    {
+        public byte PrimaryKey;
+        public ushort EnumXorKey;
+        public required LegacyWireChunk Root;
+    }
+
+    /// <summary>
+    /// Read the older wire layout observed in one 0.4.7 sample, with the
+    /// bootstrap key, section order and tag mapping supplied by the caller.
+    /// This does not infer a layout from a watermark and is not wired into the
+    /// lift path. All bytes must be consumed. Input is data only, never executed.
+    /// </summary>
+    public static LegacyWireResult ReadLegacyWire(byte[] blob, byte bootstrapKey,
+        IReadOnlyList<Section> order, IReadOnlyList<ConstantKind> tagToKind)
+    {
+        ArgumentNullException.ThrowIfNull(blob);
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(tagToKind);
+        if (order.Count != 4 || order.Distinct().Count() != 4 ||
+            order.Any(section => !Enum.IsDefined(typeof(Section), section)))
+            throw new ArgumentException("section order must contain every section once", nameof(order));
+        if (tagToKind.Count != 4 || tagToKind.Distinct().Count() != 4 ||
+            tagToKind.Any(kind => !Enum.IsDefined(typeof(ConstantKind), kind)))
+            throw new ArgumentException("tag mapping must contain every constant kind once", nameof(tagToKind));
+        var reader = new LegacyWireReader(blob, bootstrapKey, order.ToArray(), tagToKind.ToArray());
+        return reader.Read();
+    }
+
+    public sealed class LegacyWireCandidate
+    {
+        public required byte BootstrapKey;
+        public required byte PrimaryKey;
+        public required ushort EnumXorKey;
+        public required Section[] Order;
+        public required ConstantKind[] TagToKind;
+        public int Chunks, Instructions, Constants;
+    }
+
+    /// <summary>
+    /// Enumerate structurally valid hypotheses for the observed legacy layout.
+    /// This is an opt-in inspection operation, not format detection or proof
+    /// that a candidate matches the VM's semantics. The first u16 is assumed
+    /// to encode an 8-bit primary key: its encoded high byte is the bootstrap
+    /// XOR key. It tries all section and constant-tag permutations, retaining
+    /// only summaries, and bounds input size and per-candidate item counts.
+    /// </summary>
+    public static IReadOnlyList<LegacyWireCandidate> InspectLegacyWire(byte[] blob)
+    {
+        ArgumentNullException.ThrowIfNull(blob);
+        const int maxBytes = 256 * 1024;
+        if (blob.Length < 4 || blob.Length > maxBytes)
+            throw new InvalidDataException($"legacy inspection requires a blob of 4..{maxBytes} bytes");
+        var bootstrap = blob[1];
+        var found = new List<LegacyWireCandidate>();
+        foreach (var order in Permutations(Enum.GetValues<Section>()))
+        foreach (var mapping in Permutations(Enum.GetValues<ConstantKind>()))
+        {
+            LegacyWireResult result;
+            try { result = ReadLegacyWire(blob, bootstrap, order, mapping); }
+            catch (InvalidDataException) { continue; }
+            var candidate = new LegacyWireCandidate
+            {
+                BootstrapKey = bootstrap, PrimaryKey = result.PrimaryKey, EnumXorKey = result.EnumXorKey,
+                Order = order, TagToKind = mapping,
+            };
+            void CountChunks(LegacyWireChunk chunk)
+            {
+                candidate.Chunks++;
+                candidate.Instructions += chunk.Instructions.Count;
+                candidate.Constants += chunk.Constants.Count;
+                foreach (var child in chunk.Children) CountChunks(child);
+            }
+            CountChunks(result.Root);
+            found.Add(candidate);
+        }
+        return found;
+    }
+
+    private sealed class LegacyWireReader
+    {
+        private const int MaxDepth = 32;
+        private const int MaxItems = 1_000_000;
+        private readonly byte[] _blob;
+        private readonly byte _bootstrapKey;
+        private readonly Section[] _order;
+        private readonly ConstantKind[] _tags;
+        private int _position;
+        private int _items;
+        private byte _key;
+
+        public LegacyWireReader(byte[] blob, byte bootstrapKey, Section[] order, ConstantKind[] tags)
+            => (_blob, _bootstrapKey, _order, _tags) = (blob, bootstrapKey, order, tags);
+
+        private byte Byte(byte key)
+        {
+            if (_position >= _blob.Length) throw new InvalidDataException("truncated legacy blob");
+            return (byte)(_blob[_position++] ^ key);
+        }
+        private ushort U16(byte key) => (ushort)(Byte(key) | (Byte(key) << 8));
+        private uint U32() => (uint)(Byte(_key) | (Byte(_key) << 8) |
+            (Byte(_key) << 16) | (Byte(_key) << 24));
+
+        private int Count()
+        {
+            var count = U32();
+            if (count > _blob.Length - _position || count > MaxItems - _items)
+                throw new InvalidDataException("invalid or excessive legacy item count");
+            _items += (int)count;
+            return (int)count;
+        }
+
+        public LegacyWireResult Read()
+        {
+            var key = U16(_bootstrapKey);
+            if (key > byte.MaxValue) throw new InvalidDataException("legacy primary key is not a byte");
+            _key = (byte)key;
+            var enumKey = U16(_bootstrapKey);
+            var root = Chunk(0);
+            if (_position != _blob.Length) throw new InvalidDataException("trailing bytes in legacy blob");
+            return new LegacyWireResult { PrimaryKey = _key, EnumXorKey = enumKey, Root = root };
+        }
+
+        private LegacyWireChunk Chunk(int depth)
+        {
+            if (depth > MaxDepth) throw new InvalidDataException("legacy chunk nesting too deep");
+            var chunk = new LegacyWireChunk();
+            foreach (var section in _order)
+            {
+                switch (section)
+                {
+                    case Section.ParameterCount:
+                        chunk.ParameterCount = Byte(_key);
+                        break;
+                    case Section.Constants:
+                        for (int i = 0, count = Count(); i < count; i++)
+                        {
+                            var tag = Byte(_key);
+                            if (tag >= _tags.Length) throw new InvalidDataException("invalid legacy constant tag");
+                            var constant = new LegacyWireConstant { Kind = _tags[tag] };
+                            switch (constant.Kind)
+                            {
+                                case ConstantKind.Nil: break;
+                                case ConstantKind.Boolean: constant.Boolean = Byte(_key) != 0; break;
+                                case ConstantKind.Number:
+                                    var low = U32(); var high = U32();
+                                    constant.Number = BitConverter.Int64BitsToDouble(unchecked((long)((ulong)low | ((ulong)high << 32))));
+                                    break;
+                                case ConstantKind.String:
+                                    var length = U32();
+                                    if (length > _blob.Length - _position)
+                                        throw new InvalidDataException("invalid legacy string length");
+                                    constant.EncodedString = _blob.AsSpan(_position, (int)length).ToArray();
+                                    _position += (int)length;
+                                    break;
+                            }
+                            chunk.Constants.Add(constant);
+                        }
+                        break;
+                    case Section.Instructions:
+                        for (int i = 0, count = Count(); i < count; i++)
+                        {
+                            var instruction = new LegacyWireInstruction { Descriptor = Byte(_key) };
+                            if (!instruction.IsData)
+                            {
+                                instruction.RawEnum = U32();
+                                instruction.DeferredXorFlag = U32();
+                                instruction.A = U32();
+                                switch (instruction.Format)
+                                {
+                                    case 0: instruction.B = U16(_key); instruction.C = U16(_key); break;
+                                    case 1: case 2: instruction.B = U32(); break;
+                                    case 3: instruction.B = U32(); instruction.C = U32(); break;
+                                }
+                            }
+                            chunk.Instructions.Add(instruction);
+                        }
+                        break;
+                    case Section.Functions:
+                        for (int i = 0, count = Count(); i < count; i++) chunk.Children.Add(Chunk(depth + 1));
+                        break;
+                }
+            }
+            return chunk;
+        }
+    }
 
     /// <summary>
     /// Wire-format v2, seen in the wild (watermark "77fuscator 0.6.1 EARLY BUILD",

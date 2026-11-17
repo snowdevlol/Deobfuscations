@@ -66,16 +66,39 @@ jobs:
         run: |
           curl -fsSL https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/bf3d59ed16d96168.lua -o "$RUNNER_TEMP/f77-bf3d.lua"
           echo "bf3d59ed16d96168211676348f2b2ce677d5b7aa2e256fb426628291f651ecd9  $RUNNER_TEMP/f77-bf3d.lua" | sha256sum -c -
+          curl -fsSL https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/e130d7bc5ec6f77d.lua -o "$RUNNER_TEMP/f77-e130.lua"
+          echo "e130d7bc5ec6f77d8834a4e1422af8deecb70c8f5d35f602b03714faf5ed3eb1  $RUNNER_TEMP/f77-e130.lua" | sha256sum -c -
+          curl -fsSL https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.4.7/6ccb51ff80b8ca2c.lua -o "$RUNNER_TEMP/f77-047.lua"
+          echo "6ccb51ff80b8ca2c411ebeaaedcadb455398d4ecb85ba8694373a2df05b0030b  $RUNNER_TEMP/f77-047.lua" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/f77-samples"
           for sample in 0d39cafe25e1b09a 334391d760c96421 d5da068997af48e5; do
             curl -fsSL "https://raw.githubusercontent.com/terrorlua/obfuscator-samples/6fe426e556401fe204e704f3d424f0cdc90232dc/77fuscator/0.6.1/$sample.lua" -o "$RUNNER_TEMP/f77-samples/$sample.lua"
           done
+      - name: Inspect pinned 0.4.7 wire format without executing it
+        env:
+          F77_047_SAMPLE: ${{ runner.temp }}/f77-047.lua
+        run: dotnet run --project DiscordBot/test/f77-regression/Regression.csproj -c Release
       - name: Install Clyde dependencies for detection regression
         working-directory: Clyde
         run: npm ci
       - name: Install bot dependencies
         working-directory: DiscordBot
         run: npm ci
+      - name: Check 0.4.7 inspection and unsupported lift behavior
+        working-directory: DiscordBot
+        env:
+          F77_047_SAMPLE: ${{ runner.temp }}/f77-047.lua
+          F77_EXECUTABLE: ${{ runner.temp }}/f77/deobfuscator
+        run: node --test --test-name-pattern='^77 0.4.7 ' test/f77-sample-corpus.test.js
+      # This checks the lift only; e130's source reconstruction remains unsupported.
+      # .NET interprets this value as hex: 0x10000000 = 256 MiB managed heap.
+      - name: Check e130 lift under a managed-heap limit
+        working-directory: DiscordBot
+        env:
+          F77_E130_SAMPLE: ${{ runner.temp }}/f77-e130.lua
+          F77_EXECUTABLE: ${{ runner.temp }}/f77/deobfuscator
+          DOTNET_GCHeapHardLimit: '10000000'
+        run: node --test --test-name-pattern='^77 e130 strict lift stays byte-identical$' test/f77-sample-corpus.test.js
       - name: Exercise real engine and bytecode-to-source pipeline
         working-directory: DiscordBot
         env:
