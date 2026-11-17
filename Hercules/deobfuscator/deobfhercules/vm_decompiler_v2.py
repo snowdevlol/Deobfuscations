@@ -266,6 +266,7 @@ def _is_ident(s: str) -> bool:
 class RegState:
     values: Dict[int, str] = field(default_factory=dict)
     declared: Set[int] = field(default_factory=set)
+    names: Dict[int, str] = field(default_factory=dict)
 
     def get(self, r: Optional[int]) -> str:
         if r is None:
@@ -278,6 +279,7 @@ class RegState:
     def kill(self, r: int) -> None:
         self.values.pop(r, None)
         self.declared.discard(r)
+        self.names.pop(r, None)
 
     def kill_range(self, start: int, end: int) -> None:
         for r in range(start, end + 1):
@@ -351,7 +353,9 @@ class DecompilerV2:
         # Name function parameters: a1, a2, ...
         for i in range(self.chunk.Parameters):
             reg.declared.add(i)
-            reg.set(i, f"a{i + 1}")
+            name = f"a{i + 1}"
+            reg.names[i] = name
+            reg.set(i, name)
 
         # If this is a main chunk with vararg, name the vararg as "..."
         # (already implicit in Lua).
@@ -489,6 +493,7 @@ class DecompilerV2:
                 hint = f"v{counter[0]}"
                 counter[0] += 1
             reg.declared.add(A)
+            reg.names[A] = hint
             # Store the EXPRESSION (not the variable name) so that subsequent
             # reads of this register get the expression. This is critical for
             # table-literal tracking and constant folding.
@@ -501,9 +506,19 @@ class DecompilerV2:
                 if cur == expr:
                     return ""
                 reg.set(A, expr)
-                # If the current register has a named local, use it
-                # Otherwise just update the expression silently
-                return f"{cur} = {expr}" if not cur.startswith("@") else ""
+                if cur.startswith("@"):
+                    return ""
+                # Register values are expressions used for read substitution;
+                # they are not necessarily valid Lua assignment targets.
+                # Keep the emitted local name separately (e.g. don't emit
+                # `type(debug) = false` after a CALL overwrote that register).
+                name = reg.names.get(A)
+                if name:
+                    return f"{name} = {expr}"
+                hint = f"v{counter[0]}"
+                counter[0] += 1
+                reg.names[A] = hint
+                return f"local {hint} = {expr}"
             return decl(expr)
 
         # ---- Moves and loads ----
@@ -717,6 +732,7 @@ class DecompilerV2:
                     hint = f"v{counter[0]}"
                     counter[0] += 1
                     reg.declared.add(A + j)
+                    reg.names[A + j] = hint
                     reg.set(A + j, hint)
                     names.append(hint)
                 return f"local {', '.join(names)} = {expr}"
@@ -754,6 +770,7 @@ class DecompilerV2:
                 return f"-- proto {sub_idx} elided (antitamper/string-decoder)"
             fname = f"fn_{self.name.replace('.', '_')}_P{sub_idx}"
             reg.declared.add(A)
+            reg.names[A] = fname
             reg.set(A, fname)
             # NOTE: We do NOT decompile the child body here. The upvalue
             # binding (MOVE/GETUPVAL instructions after CLOSURE) happens

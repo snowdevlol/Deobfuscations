@@ -40,6 +40,23 @@ test('statically deobfuscates bundled Hercules VM and BytecodeEncoder samples in
   assert.doesNotThrow(() => luaparse.parse(source53, { luaVersion: '5.3', scope: true }));
 });
 
+test('VM decompiler assigns to the stable local name, not the previous expression', () => {
+  const script = [
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OP_NAME_BY_NUM',
+    'from deobfhercules.vm_decompiler_v2 import DecompilerV2, RegState',
+    'opcode = next(k for k, v in OP_NAME_BY_NUM.items() if v == "LOADBOOL")',
+    'decompiler = DecompilerV2(Chunk())',
+    'reg = RegState(values={0: "type(debug)"}, declared={0}, names={0: "v0"})',
+    'print(decompiler._handle(Instruction(S=opcode, A=0, B=0), 0, [], reg, [1], "", set()))',
+  ].join('\n');
+  const result = spawnSync(python, ['-c', script], {
+    cwd: path.join(root, 'deobfuscator'), encoding: 'utf8', timeout: 30000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), 'v0 = false');
+});
+
 test('runs the real Hercules adapter through the bot process pipeline', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-e2e-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
