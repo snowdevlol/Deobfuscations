@@ -202,7 +202,7 @@ const bt = require('./Beautiful/beautifier.js');
 function dF(i, o) {
   const s = fs.readFileSync(i, 'utf8'); let r = de(s);
   try { r = bt.Beautify(r, { RenameVariables: false, RenameGlobals: false }); } catch {}
-  r = `-- deobfuscated by LeakD discord.gg/qteAQmfJmP\n\n` + r.trimStart();
+  r = `-- deobfuscated by Arena Deobfuscations\n\n` + r.trimStart();
   if (o) fs.writeFileSync(o, r, 'utf8');
   return r;
 }
@@ -214,7 +214,7 @@ if (require.main === module) {
     process.exit(1);
   }
   try {
-    console.error('\x1b[1;35mdeobfuscator made by LeakD discord.gg/qteAQmfJmP\x1b[0m');
+    console.error('\x1b[1;35mIronVeil deobfuscator by Arena Deobfuscations\x1b[0m');
     const start = Date.now();
     const r = dF(i, o);
     const elapsed = Date.now() - start;

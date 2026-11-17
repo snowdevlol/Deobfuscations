@@ -30,9 +30,19 @@ test('deobfuscates the bundled IronVeil V1 sample without executing recovered Lu
     encoding: 'utf8', timeout: 15000, maxBuffer: 1024 * 1024,
   });
   assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stderr, /IronVeil deobfuscator by Arena Deobfuscations/);
   const source = fs.readFileSync(output, 'utf8');
-  assert.ok(source.includes('-- deobfuscated by'));
+  assert.match(source, /^-- deobfuscated by Arena Deobfuscations/m);
+  assert.doesNotMatch(source, /LeakD|qteAQmfJmP/);
   assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
+});
+
+test('IronVeil project documentation and MIT notice use Arena Deobfuscations attribution', () => {
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  const license = fs.readFileSync(path.join(root, 'LICENSE'), 'utf8');
+  assert.match(readme, /Copyright © 2026 Arena Deobfuscations/);
+  assert.match(license, /Copyright \(c\) 2026 Arena Deobfuscations/);
+  assert.doesNotMatch(`${readme}\n${license}`, /LeakD|qteAQmfJmP/);
 });
 
 

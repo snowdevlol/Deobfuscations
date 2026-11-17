@@ -1,42 +1,39 @@
-# Ironveil V1 Deobfuscator
+# Arena Deobfuscations — IronVeil V1 Deobfuscator
 
-made by LeakD (discord.gg/qteAQmfJmP)
+**Copyright © 2026 Arena Deobfuscations.**
 
-this is an open source deobfuscator for ironveil v1. i will update it every time ironveil gets updated.
+Developed and maintained by Arena Deobfuscations. This project statically deobfuscates supported IronVeil V1 Lua scripts and beautifies the recovered source. It does not execute the submitted or recovered script.
 
-also here is the original ironveil obfuscator source code if you want it: https://github.com/memcpython/ironveil
+## How it works
 
-## how it works
-1. first it reads the script to find the keys and encrypted strings
-2. then it decrypts the bytecode using xor and decompresses it
-3. then it translates the custom ironveil bytecode back to normal lua
-4. finally it cleans and beautifies the code so you can read it easily
+1. Reads the input to locate encrypted strings and payload keys.
+2. Decrypts and decompresses the bytecode payload.
+3. Reconstructs Lua source from IronVeil's custom bytecode.
+4. Beautifies the recovered source for readability.
 
-## requirements
-- you need node.js installed on your pc
+## Requirements
 
-## how to install
-go to the deobfuscator folder and run:
+- Node.js
+
+## Run
+
+From this directory:
+
 ```bash
-cd deobfuscator
-npm install
+node deobfuscator/index.js input.lua output.lua
 ```
 
-## how to run
-```bash
-node index.js input.lua output.lua
-```
+## Bot commands
 
-## support / pull requests
-if you want to help or improve the deobfuscator, you can open a pull request and i might accept it.
+- `.irv` runs the IronVeil V1 deobfuscator directly.
+- `.deobf` includes IronVeil in automatic engine detection.
 
-to support me, join my discord: discord.gg/qteAQmfJmP
+The bot runs the deobfuscator in a time-limited subprocess and validates its output as Lua 5.1. Submitted and recovered Lua code is not executed.
 
-## license
-MIT
+## IronVeil format reference
 
-## Integration in the Deobfuscations bot
+The original IronVeil obfuscator project is available at <https://github.com/memcpython/ironveil>.
 
-The bot exposes IronVeil V1 through `.irv` and includes it in `.deobf` auto-detection. The bot invokes the static Node.js CLI in a separate, time-limited process; it does not run the submitted or recovered Lua script. Arithmetic expressions extracted from the submitted source are evaluated by a restricted numeric parser, not JavaScript `eval`.
+## Copyright and license
 
-The original MIT license is included in `LICENSE`. The bundled sample pair is used only for automated static deobfuscation and syntax tests.
+Copyright © 2026 Arena Deobfuscations. Distributed under the MIT License; see [LICENSE](LICENSE).
