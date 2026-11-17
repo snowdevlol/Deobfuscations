@@ -7,6 +7,7 @@ const { reviewLift } = require('./clyde/review.js');
 const { sourceOperators } = require('./clyde/source-operators.js');
 const { restoreClydeOutput } = require('./clyde/postprocess.js');
 const { annotateReview } = require('./clyde/review-annotations.js');
+const { WATERMARK } = require('./ClydeDecomplier.js');
 
 const args = process.argv.slice(2);
 if (!args.length) {
@@ -94,7 +95,7 @@ let output = restored ? restored.output : source.output;
 if (source.changed) {
   const warning = '-- Source-oriented arithmetic: VM metamethod behavior may differ; use --vm-exact for VM arithmetic.\n';
   const nl = output.indexOf('\n');
-  output = output.startsWith('-- Decompiler By MooNard\n') && nl !== -1
+  output = output.startsWith(WATERMARK + '\n') && nl !== -1
     ? output.slice(0, nl + 1) + warning + output.slice(nl + 1) : warning + output;
 }
 // Re-review the final text: raw line numbers and names can change in restoration.

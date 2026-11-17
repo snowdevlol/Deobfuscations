@@ -88,7 +88,7 @@ test('rejects an empty-looking LuaObfuscator reconstruction and removes the outp
     paths: { luaObfuscatorDir: tempRoot },
     tmpDir: tempRoot,
     runProcess: async () => {
-      fs.writeFileSync(outputPath, '-- Deobfuscated by LeakD\n');
+      fs.writeFileSync(outputPath, '-- Arena Deobfuscation\n');
       return { stdout: '', stderr: '', code: 0 };
     },
   }), (error) => error.code === 'LUAOBF_QUALITY_REJECTED');

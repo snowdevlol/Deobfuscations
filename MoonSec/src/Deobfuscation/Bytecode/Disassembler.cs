@@ -9,7 +9,8 @@ public class Disassembler(Function rootFunction)
 
     public string Disassemble()
     {
-        _builder.AppendLine("-- Disassembled with MoonSec V3 deobfuscator by #tupsutumppu");
+        // Upstream MoonSec V3 disassembler attributed to #tupsutumppu.
+        _builder.AppendLine("-- Arena Deobfuscation (MoonSec V3 disassembly)");
         DisassembleFunction(rootFunction);
         return _builder.ToString();
     }
