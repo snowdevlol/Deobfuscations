@@ -37,7 +37,8 @@ local configuration = {
     MAX_TABLE_ITEMS = 150,
     OUTPUT_FILE = "dumped_output.lua",
     VERBOSE = false,
-    TRACE_CALLBACKS = true,
+    -- Calling a subscription callback is not an observed event; opt in only.
+    TRACE_CALLBACKS = rawget(_G, "__arena_explore_callbacks") == true,
     TIMEOUT_SECONDS = 24,
     MAX_REPEATED_LINES = 8,
     MIN_DEOBF_LENGTH = 150,
@@ -1016,7 +1017,12 @@ createProxyMethod = function(methodName, parentProxy)
         end
         local callbackLines = {}
         if callbackFunc then
-            callbackLines = executeFunction(callbackFunc, dummyArgs)
+            if configuration.TRACE_CALLBACKS then
+                callbackLines = executeFunction(callbackFunc, dummyArgs)
+                table.insert(callbackLines, 1, "-- Arena Env: callback explored with synthetic arguments")
+            else
+                callbackLines = {"-- Arena Env: callback not executed; body not captured"}
+            end
         end
         local newProxy = createProxyObject(uiPrefix or methodSignature, false, parentProxy)
         local varName = registerVariable(newProxy, uiPrefix or methodSignature, nil, methodSignature)
@@ -1033,7 +1039,7 @@ createProxyMethod = function(methodName, parentProxy)
                         keyStr = "[" .. serializeValue(k) .. "]"
                     end
                     if k == callbackKey and #callbackLines > 0 then
-                        local funcSignature = defaultParam ~= '"' and "function(" .. "bI" .. ")" or "function()"
+                        local funcSignature = defaultParam ~= "\\" and "function(" .. defaultParam .. ")" or "function()"
                         local indent = string.rep("    ", dumperState.indent + 2)
                         local funcBody = {}
                         for _, line in ipairsFunction(callbackLines) do
@@ -1051,7 +1057,7 @@ createProxyMethod = function(methodName, parentProxy)
                 table.insert(argStrings, "{\n" .. string.rep("    ", dumperState.indent + 1) .. table.concat(tableParts, ",\n" .. string.rep("    ", dumperState.indent + 1)) .. "\n" .. string.rep("    ", dumperState.indent) .. "}")
             elseif typeFunction(val) == "function" then
                 if #callbackLines > 0 then
-                    local funcSignature = defaultParam ~= '"' and "function(" .. defaultParam .. ")" or "function()"
+                    local funcSignature = defaultParam ~= "\\" and "function(" .. defaultParam .. ")" or "function()"
                     local indent = string.rep("    ", dumperState.indent + 1)
                     local funcBody = {}
                     for _, line in ipairsFunction(callbackLines) do
@@ -1059,7 +1065,7 @@ createProxyMethod = function(methodName, parentProxy)
                     end
                     table.insert(argStrings, funcSignature .. "\n" .. table.concat(funcBody, "\n") .. "\n" .. string.rep("    ", dumperState.indent) .. "end")
                 else
-                    local funcDef = defaultParam ~= '"' and "function(" .. defaultParam .. ") end" or "function() end"
+                    local funcDef = defaultParam ~= "\\" and "function(" .. defaultParam .. ") end" or "function() end"
                     table.insert(argStrings, funcDef)
                 end
             else
@@ -1454,8 +1460,12 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         end
         emitOutput(string.format("local %s = %s:Connect(function(%s)", varName, signalPath, table.concat(args, ", ")))
         dumperState.indent = dumperState.indent + 1
-        emitComment("Arena Env: callback explored with synthetic arguments; this event was not observed firing")
-        if typeFunction(func) == "function" then
+        if configuration.TRACE_CALLBACKS then
+            emitComment("Arena Env: callback explored with synthetic arguments; this event was not observed firing")
+        else
+            emitComment("Arena Env: callback not executed; body not captured")
+        end
+        if configuration.TRACE_CALLBACKS and typeFunction(func) == "function" then
             if signalName:match("Heartbeat") or signalName:match("RenderStepped") then
                 -- use coroutine to defer so connectionProxy is returned first
                 -- meaning conn local in script is assigned before callbacks fire
@@ -1504,9 +1514,13 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         local varName = registerVariable(connectionProxy, "conn")
         emitOutput(string.format("local %s = %s:Once(function(...)", varName, signalPath))
         dumperState.indent = dumperState.indent + 1
-        emitComment("Arena Env: callback explored with synthetic arguments; this event was not observed firing")
-        if typeFunction(func) == "function" then
-            xpcallFunction( function() func() end, function(err) emitComment("synthetic callback error: " .. toStringFunction(err)) end )
+        if configuration.TRACE_CALLBACKS then
+            emitComment("Arena Env: callback explored with synthetic arguments; this event was not observed firing")
+            if typeFunction(func) == "function" then
+                xpcallFunction( function() func() end, function(err) emitComment("synthetic callback error: " .. toStringFunction(err)) end )
+            end
+        else
+            emitComment("Arena Env: callback not executed; body not captured")
         end
         dumperState.indent = dumperState.indent - 1
         emitOutput("end)")
@@ -1520,8 +1534,13 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         local varName = registerVariable(connectionProxy, "conn")
         emitOutput(string.format("local %s = %s:ConnectParallel(function(...)", varName, signalPath))
         dumperState.indent = dumperState.indent + 1
-        if typeFunction(func) == "function" then
-            xpcallFunction( function() func() end, function(err) emitComment("synthetic callback error: " .. toStringFunction(err)) end )
+        if configuration.TRACE_CALLBACKS then
+            emitComment("Arena Env: callback explored with synthetic arguments; this event was not observed firing")
+            if typeFunction(func) == "function" then
+                xpcallFunction( function() func() end, function(err) emitComment("synthetic callback error: " .. toStringFunction(err)) end )
+            end
+        else
+            emitComment("Arena Env: callback not executed; body not captured")
         end
         dumperState.indent = dumperState.indent - 1
         emitOutput("end)")
@@ -1737,7 +1756,11 @@ createProxyObject = function(objName, isGlobal, parentProxy)
             return proxy.CurrentCamera
         end
         if targetClass == "Humanoid" and ((formattedName and formattedName:match("Character")) or props.Name == "Character") then
-            return createProxyObject("Humanoid", false, proxy)
+            local result = createProxyObject("Humanoid", false, proxy)
+            local resultName = registerVariable(result, "Humanoid")
+            local parentName = dumperState.registry[proxy] or formattedName or "object"
+            emitOutput(string.format("local %s = %s:FindFirstChildOfClass(%s) --[[ simulated result ]]", resultName, parentName, serializeValue(class)))
+            return result
         end
         for _, child in ipairsFunction(_at.children[proxy] or {}) do
             local props = dumperState.property_store[child] or {}
@@ -1759,7 +1782,14 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         end
         return nil
     end
-    serviceMethods.GetPlayers = function(self) return _at.localPlayer and {_at.localPlayer} or {} end
+    serviceMethods.GetPlayers = function(self)
+        local list = _at.localPlayer and {_at.localPlayer} or {}
+        local name = registerVariable(list, "players")
+        local parentName = dumperState.registry[proxy] or "Players"
+        emitOutput(string.format("local %s = %s:GetPlayers() --[[ simulated player list ]]", name, parentName))
+        if _at.localPlayer then dumperState.registry[_at.localPlayer] = name .. "[1]" end
+        return list
+    end
     serviceMethods.GetPlayerFromCharacter = function(self, character)
         local playerPath = dumperState.registry[proxy] or "Players"
         local playerProxy = createProxyObject("player", false)
@@ -2367,9 +2397,9 @@ createProxyObject = function(objName, isGlobal, parentProxy)
                         return function(_, ...)
                             previousMethod = _at.currentNamecallMethod
                             _at.currentNamecallMethod = key
-                            local results = {sm(proxy, ...)}
+                            local results = packValues(sm(proxy, ...))
                             _at.currentNamecallMethod = previousMethod
-                            return table.unpack(results)
+                            return tableUnpackFunction(results, 1, results.n)
                         end
                     end
                     return sm
@@ -2403,9 +2433,9 @@ createProxyObject = function(objName, isGlobal, parentProxy)
                 end
                 local previousMethod = _at.currentNamecallMethod
                 _at.currentNamecallMethod = propertyName
-                local results = {serviceMethods[propertyName](proxy, ...)}
+                local results = packValues(serviceMethods[propertyName](proxy, ...))
                 _at.currentNamecallMethod = previousMethod
-                return table.unpack(results)
+                return tableUnpackFunction(results, 1, results.n)
             end
         end
         if pathName:match("^Enum") then
@@ -2451,10 +2481,12 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         if key == "Players" then return serviceMethods.GetService(game, "Players") end
         if key == "Workspace" then return workspace end
         if key == "LocalPlayer" then
-            if _at.localPlayer then return _at.localPlayer end
-            local lpProxy = createProxyObject("LocalPlayer", false, proxy)
-            dumperState.property_store[lpProxy] = {Name = "Player", ClassName = "Player", UserId = 1}
-            _at.localPlayer = lpProxy
+            local lpProxy = _at.localPlayer
+            if not lpProxy then
+                lpProxy = createProxyObject("LocalPlayer", false, proxy)
+                dumperState.property_store[lpProxy] = {Name = "Player", ClassName = "Player", UserId = 1}
+                _at.localPlayer = lpProxy
+            end
             local varName = registerVariable(lpProxy, "LocalPlayer")
             emitOutput(string.format("local %s = %s.LocalPlayer", varName, pathName))
             return lpProxy
@@ -2481,6 +2513,8 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         if key == "Character" then
             local charProxy = createProxyObject("Character", false, proxy)
             dumperState.property_store[charProxy] = {Name = "Character", ClassName = "Model"}
+            local charName = registerVariable(charProxy, "Character")
+            emitOutput(string.format("local %s = %s.Character --[[ simulated result ]]", charName, pathName))
             return charProxy
         end
         if key == "Humanoid" then

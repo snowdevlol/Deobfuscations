@@ -68,6 +68,7 @@ const LUAU_DUMPER_CANDIDATES = [
   path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'luau-dumper.js'),
 ];
 function dumpWithLuau(source, options) {
+  if (options.exploreCallbacks) throw Object.assign(new Error('Synthetic callback exploration is available only with --legacy.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
   const target = resolveFirstExisting(LUAU_DUMPER_CANDIDATES);
   let backend;
   try { backend = require(target); }
@@ -222,6 +223,7 @@ async function dumpEnvironment(source, options = {}) {
     //    the shim must be in place before any script touches the VM.
     FS.writeFile('/target.lua', source);
     engine.global.set('arg', ['/target.lua', '/out.lua']);
+    engine.global.set('__arena_explore_callbacks', options.exploreCallbacks === true);
 
     // Capture hook goes in between: after compat (so load/loadstring exist) and
     // before Kolenv (which runs the target immediately).

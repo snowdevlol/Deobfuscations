@@ -38,14 +38,16 @@ function loadLuaFactory() {
 async function main() {
   const args = process.argv.slice(2);
   const useLuau = args.includes('--luau');
-  const [inputPath, outputPath] = args.filter((arg) => arg !== '--luau');
+  const exploreCallbacks = args.includes('--explore-callbacks');
+  const [inputPath, outputPath] = args.filter((arg) => arg !== '--luau' && arg !== '--explore-callbacks');
   if (!inputPath) {
-    console.error('usage: node Env/run.js <input.lua> [output.luau]');
+    console.error('usage: node Env/run.js <input.lua> [output.luau] [--luau | --explore-callbacks]');
     process.exit(64);
   }
 
   const source = fs.readFileSync(inputPath, 'utf8');
   async function runLuau() {
+    if (exploreCallbacks) throw new Error('--explore-callbacks is available only in the legacy logger');
     const { dumpLuau } = require('./luau-dumper.js');
     const result = await dumpLuau(source);
     if (!result.source.trim()) {
@@ -61,6 +63,9 @@ async function main() {
   if (useLuau) return runLuau();
   const LuaFactory = loadLuaFactory();
   const engine = await new LuaFactory().createEngine();
+  // Logger diagnostics must not contaminate generated Luau on stdout.
+  engine.global.set('print', (...args) => console.error(args.join('\t')));
+  engine.global.set('warn', (...args) => console.error(args.join('\t')));
   const FS = engine.cmodule.module.FS;
 
   // Compile-check first: a syntax error should be a clear message, not an
@@ -77,6 +82,7 @@ async function main() {
 
   FS.writeFile('/target.lua', source);
   engine.global.set('arg', ['/target.lua', '/out.lua']);
+  engine.global.set('__arena_explore_callbacks', exploreCallbacks);
 
   const started = Date.now();
   // compat.lua first (loadstring/typeof/bit32/task), then the logger, which
