@@ -19,8 +19,6 @@ if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("F77_060_SAMPL
     tests.Add(("0.6.0 build-B sample passes strict lift and emits parseable Lua 5.1", TestVersion060StrictPipeline));
 if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("F77_060_SAMPLE_A")))
     tests.Add(("unsupported 0.6.0 sample is rejected rather than misparsed", TestVersion060UnsupportedFixtureRejected));
-if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("F77_060_SAMPLE_C")))
-    tests.Add(("0.6.0 constants-first sample deserializes with its pinned layout", TestVersion060ConstantsFirstPipeline));
 
 var failed = 0;
 foreach (var (name, run) in tests)
@@ -181,28 +179,7 @@ static void TestVersion060RawBlobExtraction()
 
 static void TestVersion060StrictPipeline()
 {
-    TestVersion060StrictPipelineForSample(Environment.GetEnvironmentVariable("F77_060_SAMPLE_B")!, "build-B instruction-first");
-}
-
-static void TestVersion060ConstantsFirstPipeline()
-{
-    var input = Environment.GetEnvironmentVariable("F77_060_SAMPLE_C")!;
-    var inputBytes = File.ReadAllBytes(input);
-    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(inputBytes)).ToLowerInvariant();
-    Check(hash == "1da35ba0c49d7382ed49412cf6a1e0c4268135a478aa2c73c01a45742718d735",
-        "constants-first 0.6.0 fixture hash mismatch");
-    var script = deobfuscator.Peel.Layers.Latin1.GetString(inputBytes);
-    var blob = deobfuscator.Peel.Layers.TryExtractRawCompressedBlob(script);
-    Check(blob?.Length == 38459, $"expected 38459 raw bytes, got {blob?.Length ?? 0}");
-    var parsed = Version060Reader.Deserialize(blob!, deobfuscator.Lua.XorKey.FindCandidateKeys(script));
-    Check(parsed.XorKey == 66 && parsed.Layout == "constants-first variant",
-        $"unexpected key/layout: {parsed.XorKey}/{parsed.Layout}");
-    Check(parsed.Root.Children.Count == 7 && parsed.CandidateCount == 1,
-        "constants-first sample did not produce the expected unique fully-consumed parse");
-}
-
-static void TestVersion060StrictPipelineForSample(string input, string expectedLayout)
-{
+    var input = Environment.GetEnvironmentVariable("F77_060_SAMPLE_B")!;
     var temp = Directory.CreateTempSubdirectory("f77-060-");
     var bytecode = Path.Combine(temp.FullName, "sample.luac");
     var oldOut = Console.Out;
@@ -227,10 +204,9 @@ static void TestVersion060StrictPipelineForSample(string input, string expectedL
     Check(status == 0, $"strict CLI failed: {log}");
     Check(File.Exists(bytecode) && new FileInfo(bytecode).Length > 100,
         "strict CLI did not produce a non-empty Lua chunk");
-    Check(log.Contains(expectedLayout, StringComparison.Ordinal)
-          && log.Contains("0.6.0 raw stream", StringComparison.Ordinal)
+    Check(log.Contains("0.6.0 raw stream", StringComparison.Ordinal)
           && log.Contains("Unliftable instructions (NOP'd): 0", StringComparison.Ordinal),
-        $"strict run did not report a fully lifted 0.6.0 {expectedLayout} chunk");
+        "strict run did not report a fully lifted 0.6.0 build-B chunk");
 
     var luac = Environment.GetEnvironmentVariable("F77_LUAC51");
     if (!string.IsNullOrWhiteSpace(luac))

@@ -102,12 +102,10 @@ layout pinned by `f7c21de3efb1ea73.lua`: instruction-first records, per-word
 XOR masks, nested protos, and that build's constant tags. The fixture passes
 `--strict`, emits a stock Lua 5.1 chunk, and its output was parsed by `luac5.1`
 and decompiled back to syntactically valid source with `unluac`. This does not
-establish support for every 0.6.0 build. The sample
-`1da35ba0c49d7382.lua` has a separate constants-first layout; its bounded raw
-blob parser is pinned by a regression fixture, but its handler roles/fixup
-patterns are not yet fully lifted. `--strict` correctly refuses that sample
-rather than emit a known-incomplete result. Other unrecognized layouts are
-also rejected rather than guessed.
+establish support for every 0.6.0 build: the other pinned 0.6.0 sample uses a
+different wrapper/layout and is currently rejected rather than guessed. A
+separate descriptor and regression fixture are needed before claiming support
+for that build or for 0.6.0 generally.
 - **Layer 4 — Handler classification (`src/Vm/DispatchTree.cs`,
   `src/Vm/LuaIR.cs`, `src/Vm/HandlerDb.cs`).** The binary-search dispatch tree
   is extracted from the VM script and every handler body is matched against

@@ -237,7 +237,7 @@ public static class Program
                 KeyWasBruteForced = parsed.KeyWasBruteForced,
                 IsV2 = false,
             };
-            Console.WriteLine($"Wire format:      0.6.0 raw stream ({parsed.Layout})");
+            Console.WriteLine("Wire format:      0.6.0 raw stream (build-specific layout)");
             Console.WriteLine($"XOR key used:     {result.XorKey} (0x{result.XorKey:X2})" +
                               (result.KeyWasBruteForced ? " (brute-forced)" : " (recovered statically)"));
             Console.WriteLine($"Clean parses:     {result.CandidateCount} complete bounded parse");
