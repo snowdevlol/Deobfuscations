@@ -11,6 +11,8 @@ local maxBytes = 6 * 1024 * 1024
 local proxyInfo = setmetatable({}, {__mode = "k"})
 local counter = 0
 local serviceCache = {}
+local httpResults = {}
+local httpCounter = 0
 local function emit(line)
     if truncated then return end
     if byteCount + #line + 1 > maxBytes then
@@ -47,7 +49,7 @@ local function scalar(v)
     if kind == "nil" then return "nil" end
     if kind == "boolean" then return v and "true" or "false" end
     if kind == "number" then return number(v) end
-    if kind == "string" then return quote(v) end
+    if kind == "string" then return httpResults[v] or quote(v) end
     if kind == "function" then return "function(...) --[[ function body not captured ]] end" end
     if kind == "thread" then return "nil --[[ thread value not captured ]]" end
     return "nil --[[ unsupported value not captured ]]"
@@ -153,11 +155,19 @@ makeProxy = function(path, class, parent, key)
             local args = table.pack(...)
             local method = info.parent ~= nil and args.n > 0 and args[1] == info.parent and type(info.key) == "string" and access(info.key) == "." .. info.key
             local start = method and 2 or 1
-            local parts = {}
-            for i = start, args.n do parts[#parts + 1] = serialize(args[i]) end
+            local parts = arguments(table.unpack(args, start, args.n))
             local callpath = method and (proxyInfo[info.parent].path .. ":" .. info.key) or path
             local name = fresh()
-            emit("local " .. name .. " = " .. callpath .. "(" .. table.concat(parts, ", ") .. ") --[[ simulated return ]]" )
+            if method and (proxyInfo[info.parent].reference or info.parent) == game and info.key == "HttpGet" then
+                -- No network: use a per-call synthetic string which can be
+                -- traced through loadstring without confusing unrelated code.
+                httpCounter += 1
+                local token = "\0ArenaEnvHttp:" .. httpCounter
+                httpResults[token] = name
+                emit("local " .. name .. " = " .. callpath .. "(" .. parts .. ") --[[ simulated response; not fetched ]]")
+                return token
+            end
+            emit("local " .. name .. " = " .. callpath .. "(" .. parts .. ") --[[ simulated return ]]" )
             local resultClass = nil
             if info.key == "GetService" and info.parent == game and type(args[start]) == "string" then
                 local service = args[start]
@@ -199,6 +209,64 @@ vector.new = function(x, y, z)
     proxyInfo[v].present.X, proxyInfo[v].present.Y, proxyInfo[v].present.Z = true, true, true
     return v
 end
+-- A small set of value constructors used by UI scripts. Values are simulated,
+-- not complete Roblox implementations; unsupported operations still fail.
+local function checkedNumber(value, name)
+    if value == nil then return 0 end
+    if type(value) ~= "number" then error(name .. " expects numbers", 3) end
+    return value
+end
+local function valueProxy(path, class, properties)
+    local value = makeProxy(path, class)
+    local info = proxyInfo[value]
+    for key, item in pairs(properties) do info.properties[key] = item; info.present[key] = true end
+    return value
+end
+local vector2 = {}
+vector2.new = function(x, y)
+    x, y = checkedNumber(x, "Vector2.new"), checkedNumber(y, "Vector2.new")
+    return valueProxy("Vector2.new(" .. arguments(x, y) .. ")", "Vector2", {X=x, Y=y})
+end
+local udim = {}
+udim.new = function(scale, offset)
+    scale, offset = checkedNumber(scale, "UDim.new"), checkedNumber(offset, "UDim.new")
+    return valueProxy("UDim.new(" .. arguments(scale, offset) .. ")", "UDim", {Scale=scale, Offset=offset})
+end
+local udim2 = {}
+local function makeUDim2(path, xs, xo, ys, yo)
+    return valueProxy(path, "UDim2", {X=udim.new(xs, xo), Y=udim.new(ys, yo)})
+end
+udim2.new = function(xs, xo, ys, yo)
+    xs, xo, ys, yo = checkedNumber(xs, "UDim2.new"), checkedNumber(xo, "UDim2.new"), checkedNumber(ys, "UDim2.new"), checkedNumber(yo, "UDim2.new")
+    return makeUDim2("UDim2.new(" .. arguments(xs, xo, ys, yo) .. ")", xs, xo, ys, yo)
+end
+udim2.fromScale = function(x, y)
+    x, y = checkedNumber(x, "UDim2.fromScale"), checkedNumber(y, "UDim2.fromScale")
+    return makeUDim2("UDim2.fromScale(" .. arguments(x, y) .. ")", x, 0, y, 0)
+end
+udim2.fromOffset = function(x, y)
+    x, y = checkedNumber(x, "UDim2.fromOffset"), checkedNumber(y, "UDim2.fromOffset")
+    return makeUDim2("UDim2.fromOffset(" .. arguments(x, y) .. ")", 0, x, 0, y)
+end
+local color = {}
+local function makeColor(r, g, b, constructor, ...)
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then error("Color3 expects numbers", 3) end
+    local object = makeProxy("Color3." .. constructor .. "(" .. arguments(...) .. ")", "Color3")
+    local info = proxyInfo[object]
+    info.properties.R, info.properties.G, info.properties.B = r, g, b
+    info.present.R, info.present.G, info.present.B = true, true, true
+    return object
+end
+color.new = function(r, g, b)
+    if r == nil then r = 0 end
+    if g == nil then g = 0 end
+    if b == nil then b = 0 end
+    return makeColor(r, g, b, "new", r, g, b)
+end
+color.fromRGB = function(r, g, b)
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then error("Color3.fromRGB expects numbers", 2) end
+    return makeColor(r / 255, g / 255, b / 255, "fromRGB", r, g, b)
+end
 local env = {}
 for _, k in ipairs({"assert","error","ipairs","next","pairs","pcall","xpcall","select","tonumber","tostring","type","unpack","rawequal","rawget","rawset","getmetatable","setmetatable","getfenv","setfenv","math","string","table","coroutine","utf8","bit32","buffer","debug","os"}) do
     env[k] = base[k]
@@ -206,8 +274,40 @@ end
 env._VERSION = "Luau"
 env._G = env
 env.game, env.workspace, env.script = game, workspace, script
-env.Instance, env.Vector3 = instance, vector
+env.Instance, env.Vector3, env.Color3 = instance, vector, color
+env.Vector2, env.UDim, env.UDim2 = vector2, udim, udim2
 env.Enum = makeProxy("Enum", nil)
+env.getgenv = function() return env end
+env.cloneref = function(value)
+    local info = proxyInfo[value]
+    if not info then return value end
+    local name = fresh()
+    local clone = makeProxy(name, info.class, info.parent, info.key)
+    local copy = proxyInfo[clone]
+    copy.properties, copy.present, copy.children = info.properties, info.present, info.children
+    copy.name, copy.reference = info.name, info.reference or value
+    emit("local " .. name .. " = cloneref(" .. info.path .. ") --[[ simulated reference ]]")
+    return clone
+end
+env.compareinstances = function(a, b)
+    local ia, ib = proxyInfo[a], proxyInfo[b]
+    return (ia and ia.reference or a) == (ib and ib.reference or b)
+end
+env.loadstring = function(source, chunkName)
+    local httpName = type(source) == "string" and httpResults[source] or nil
+    if not httpName then
+        emit("-- Arena Env: dynamic loadstring source unavailable in Luau backend; not executed")
+        return nil, "Arena Env: Luau dynamic source compilation is unavailable"
+    end
+    local loadedName = fresh()
+    local extra = chunkName ~= nil and (", " .. serialize(chunkName)) or ""
+    emit("local " .. loadedName .. " = loadstring(" .. httpName .. extra .. ") --[[ remote source not fetched ]]")
+    return function(...)
+        local resultName = fresh()
+        emit("local " .. resultName .. " = " .. loadedName .. "(" .. arguments(...) .. ") --[[ simulated loaded result ]]")
+        return makeProxy(resultName, nil)
+    end
+end
 local function syntheticTask(label, fn, ...)
     emit("-- Arena Env: simulated task." .. label .. " runs immediately; not Roblox scheduling")
     local co
@@ -232,7 +332,7 @@ env.warn = function(...) emit("warn(" .. arguments(...) .. ")") end
 env.typeof = function(value)
     local info = proxyInfo[value]
     if info then
-        if info.class == "Vector3" then return "Vector3" end
+        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" then return info.class end
         if info.class == "RBXScriptConnection" then return info.class end
         if info.class then return "Instance" end
         return "ArenaEnvProxy"

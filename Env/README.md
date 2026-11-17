@@ -21,6 +21,29 @@ By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a gener
 
 `GetPlayers`, `LocalPlayer`, `Character`, and `FindFirstChildOfClass("Humanoid")` have declared paths in the tested legacy mock cases, but their values are simulated. Do not infer full Roblox API coverage. `task.spawn`, `defer`, `delay`, and `wait` are simulated rather than a real scheduler.
 
+## Simulated UI and HTTP calls
+
+Both backends record `cloneref` aliases as declared references and maintain
+shared simulated properties for common proxy cases. `HttpGet` does **not** fetch
+anything: it returns a synthetic string tied to that call. A subsequent
+`loadstring` of that exact string is recorded separately from each invocation,
+which returns a simulated proxy so calls such as `library:Window(...)` can be
+traced. This is a placeholder, not the remote library or its real behavior;
+string operations on the placeholder are not evidence about the response.
+Do not execute a generated trace expecting it to be safe: replaying recorded
+`HttpGet` or `loadstring` calls in a real environment can perform network access
+and run code. Use inert mocks for tests.
+
+The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
+common UI value constructors `Color3.new/fromRGB`, `Vector2.new`, `UDim.new`,
+`UDim2.new/fromScale/fromOffset`, with basic component fields and `typeof`.
+These mocks do not implement all Roblox value operations or APIs. Luau
+`loadstring` can trace a simulated HTTP placeholder only; local dynamic source
+compilation is unavailable there and returns an explicit error instead of
+running it. The legacy backend retains its local dynamic compilation behavior.
+Callback bodies remain unavailable unless actually observed by the logger;
+the default does not execute them or guess their contents.
+
 ## Capture and limits
 
 The Luau backend records observed `print`/`warn`, proxy interactions, top-level errors and returns. Closures, upvalues and coroutines run in Luau, but only values reaching observation points are captured. Graph snapshots preserve cycles and shared references within one observation, subject to limits; metatables and unobserved function bodies are not restored. Identity across separate observations is not guaranteed.
@@ -32,7 +55,7 @@ Output is limited (including 150 entries, depth 15, and bounded graph nodes). Wo
 ## Tests
 
 ```sh
-node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/dumper.test.js
+node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/arena-env-ui-regression.test.js DiscordBot/test/dumper.test.js
 ```
 
 Set `LUAU_EXECUTABLE` and `LUAU_COMPILE_EXECUTABLE` to include the optional official Luau checks. See [VERIFICATION_AR.md](VERIFICATION_AR.md) for recorded test scope and limitations.

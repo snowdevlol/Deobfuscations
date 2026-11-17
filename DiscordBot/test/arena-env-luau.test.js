@@ -102,7 +102,7 @@ test('the Luau worker is terminated for non-yielding targets', {timeout: 12000},
 
 test('Luau workers isolate host APIs and sequential runs', async () => {
   const a=await dumpEnvironment('print(io,package,require,loadstring); sharedMarker=42',{runtime:'luau',timeoutMs:10000});
-  assert.match(a.source,/print\(nil, nil, nil, nil\)/);
+  assert.match(a.source,/print\(nil, nil, nil, function\(\.\.\.\) --\[\[ function body not captured \]\] end\)/);
   const b=await dumpEnvironment('print(sharedMarker)',{runtime:'luau',timeoutMs:10000}); assert.match(b.source,/print\(nil\)/);
 });
 
