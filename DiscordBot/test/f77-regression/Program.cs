@@ -24,3 +24,26 @@ lifted.Code[0].C = 257;
 try { LuacWriter.Write(lifted); throw new Exception("out-of-range constant was emitted"); }
 catch (InvalidDataException) { }
 Console.WriteLine("77Fuscator operand regression tests passed");
+
+// Candidate extraction must not rewrite bytecode or claim arbitrary single calls.
+var strings = new LiftedProto { MaxStack = 10 };
+strings.Constants.Add(new Constant { Type = ConstantKind.String, Data = "K" });
+strings.Constants.Add(new Constant { Type = ConstantKind.String, Data = new string("abc".Select(c => (char)(c ^ 'K')).ToArray()) });
+strings.Constants.Add(new Constant { Type = ConstantKind.String, Data = new string("xyz".Select(c => (char)(c ^ 'K')).ToArray()) });
+strings.Constants.Add(new Constant { Type = ConstantKind.Number, Data = 1.0 });
+void AddCandidate(int encrypted)
+{
+    strings.Code.Add(new LiftedIns { Op = LuaOp.Move, A = 1, B = 0 });
+    strings.Code.Add(new LiftedIns { Op = LuaOp.LoadK, A = 2, Bx = 0 });
+    strings.Code.Add(new LiftedIns { Op = LuaOp.LoadK, A = 3, Bx = encrypted });
+    strings.Code.Add(new LiftedIns { Op = LuaOp.LoadK, A = 4, Bx = 3 });
+    strings.Code.Add(new LiftedIns { Op = LuaOp.Call, A = 1, B = 4, C = 2 });
+}
+AddCandidate(1);
+if (StringRecovery.FindCandidates(strings).Count != 0) throw new Exception("single lookalike should not be reported");
+AddCandidate(2);
+var before = LuacWriter.Write(strings);
+var hints = StringRecovery.FindCandidates(strings);
+if (hints.Count != 2 || hints[0].Value != "abc" || hints[1].Value != "xyz") throw new Exception("candidate extraction failed");
+if (!before.SequenceEqual(LuacWriter.Write(strings))) throw new Exception("candidate extraction changed bytecode");
+Console.WriteLine("77Fuscator passive candidate tests passed");

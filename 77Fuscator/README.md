@@ -18,6 +18,10 @@ deobfuscator <input.lua> [-o output.luac] [--strings] [--dump-protos] [--dump-ha
 
 - `--strict` — fail without writing output if any lifted instruction is unliftable.
 - `-o <file>` — write the recovered stock Lua 5.1 binary chunk.
+- `--string-hints <file>` — write a bounded JSON list of possible XOR string
+  literals from repeated call-site patterns. These are unverified hypotheses;
+  unlike `--strings`, this does not rewrite instructions or constants. The
+  file is written only after bytecode emission succeeds.
 - `--strings` — additionally recover string literals encrypted by the
   obfuscator's string encryption: decrypt them statically and rewrite the
   decryption call sites to direct `LOADK`s of the plaintext (opt-in; the

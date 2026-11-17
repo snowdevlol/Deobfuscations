@@ -68,16 +68,24 @@ checked using the detected Lua 5.1 or Luau syntax. If unluac emits `goto`/labels
 unformatted source only after parsing it as Lua 5.2, with an explicit warning:
 Roblox Luau does not support `goto`. Parsing is not an execution or equivalence
 check. Strict mode rejects reported unliftable instructions rather than returning
-NOP-substituted output; invalid RK operands are also rejected. A successful
-conversion does not guarantee equivalent behavior or Roblox compatibility. The
-bot never runs submitted scripts or the generated output.
+NOP-substituted output; invalid RK operands are also rejected. The bot may add
+commented, unverified candidate XOR strings recovered from repeated bytecode
+patterns. These are clues only: it does not replace calls or alter executable
+code, and matches can be wrong. A successful conversion does not guarantee
+equivalent behavior or Roblox compatibility. The bot never runs submitted
+scripts or the generated output.
 
 The Railway Dockerfile uses Node.js 22, builds the engine from source with the
 .NET 8 SDK, and publishes it self-contained (its .NET runtime is bundled; no
 separate .NET installation is needed at runtime). It also includes Java 17 and
 unluac. The image build checks that the engine starts in the runtime image. In a local
 checkout, install .NET 8 and Java 17, or set `F77_EXECUTABLE` to a published
-engine, and set `UNLUAC_JAR` to the jar built by `MoonSec/build-unluac.sh`.
+engine, and build the unluac jar with `sh MoonSec/build-unluac.sh`. The bot
+prefers that source-built jar when present; `UNLUAC_JAR` overrides it. The older
+vendored jar may produce unresolved upvalue placeholders and is rejected for
+such outputs. If a deployment still reports an error, the stage-specific message
+can distinguish an engine failure from a decompiler or upvalue failure, but it
+cannot establish which version is deployed.
 To run the optional trusted-fixture integration test, also install Lua 5.1 and
 Lua 5.2 and run `F77_INTEGRATION=1 node --test test/f77.test.js` from
 `DiscordBot`. This executes only the repository's trusted hello fixture and its

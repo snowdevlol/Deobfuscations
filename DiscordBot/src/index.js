@@ -115,7 +115,10 @@ function userError(error, lang) {
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
-  if (code === 'F77_FAILED') return t('err_77_failed', resolvedLang);
+  if (code === 'F77_FAILED') {
+    const stages = new Set(['lift', 'bytecode', 'decompile', 'upvalues', 'source']);
+    return t(stages.has(error.stage) ? `err_77_${error.stage}` : 'err_77_failed', resolvedLang);
+  }
   if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
   if (code === 'INVALID_UTF8') return t('err_invalid_utf8', resolvedLang);
