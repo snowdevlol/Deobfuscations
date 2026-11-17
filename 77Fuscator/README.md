@@ -15,6 +15,10 @@ experimental, parameterized `BlobReader.ReadLegacyWire` reads the descriptor
 layout observed in one 0.4.7 fixture without running its wrapper. It retains
 raw instruction flags and encrypted string bytes; it does not infer layout
 parameters from a version banner or feed the result into the lift pipeline.
+`BlobReader.ResolveLegacyOperands` can model the observed VM's initial operand
+lookups and deferred enum XOR when supplied the independently verified signed
+bias. It preserves raw records, marks deferred XOR after a sparse instruction
+hole as uncertain, and does not classify handlers or execute the program.
 Other builds may use different layouts. Dispatch/handler analysis and safe
 lowering are still required before this can produce source. To inspect a raw
 compressed-blob wrapper, run `deobfuscator input.lua --inspect-legacy-wire`.
