@@ -52,6 +52,31 @@ test('77 passes strict mode, independently decompiles bytecode, formats and clea
   assert.deepEqual(fs.readdirSync(dir).sort(), ['engine', 'in.lua', 'out.lua', 'unluac.jar']);
 });
 
+test('77 pipeline inlines safe register arguments while preserving the call', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-arguments-pipeline-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
+  const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
+  fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
+  const source = `local Register0, Register1
+Register0 = print
+Register1 = 'hello'
+Register0 = Register0(Register1)
+Register1 = 0
+return Register0, Register1`;
+  await runTool('f77', input, output, { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+    runProcess: async (cmd, args) => {
+      if (cmd === engine) {
+        fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
+        return { stdout: '', stderr: '' };
+      }
+      return { stdout: source, stderr: '' };
+    } });
+  const result = fs.readFileSync(output, 'utf8');
+  assert.match(result, /Register\d+\(["']hello["']\)/);
+  assert.doesNotMatch(result, /Register\d+\s*=\s*["']hello["']/);
+});
+
 test('77 replaces only proven pure decoder calls with literal results', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-pure-pipeline-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

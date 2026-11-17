@@ -17,6 +17,7 @@ const { foldPureStringCalls } = require('./f77-pure-strings');
 const { repairSharedReturnJumps } = require('./f77-return-jumps');
 const { simplifySingleIterationLoops } = require('./f77-single-iteration');
 const { simplifyRegisterReads } = require('./f77-register-reads');
+const { inlineRegisterArguments } = require('./f77-inline-arguments');
 const { simplifyDeadReturns } = require('./f77-dead-returns');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
@@ -412,7 +413,8 @@ async function run77(inputPath, outputPath, options, locations) {
       try {
         const renamed = renameRegistersSemantically(body, { f77: true });
         const reachable = simplifyDeadReturns(renamed).source;
-        return simplifyRegisterReads(reachable).source;
+        const combined = simplifyRegisterReads(reachable).source;
+        return inlineRegisterArguments(combined).source;
       } catch { return body; }
     };
     // Only a fixed, known diagnostic is exposed; raw engine logs may contain
