@@ -407,7 +407,7 @@ test('77 preserves Lua 5.2 goto output with an explicit Luau warning, but reject
   const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
   fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
   let source = 'while condition do goto done end\n::done::\nreturn 42\n';
-  const options = { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+  const options = { f77Cleanup: false, tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
     runProcess: async (cmd, args) => {
       if (cmd === engine) {
         fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));
@@ -519,7 +519,7 @@ test('77 keeps only adjacent unverified hints, without a detached footer', async
   const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua');
   const engine = path.join(dir, 'engine'), jar = path.join(dir, 'jar');
   fs.writeFileSync(input, 'input'); fs.writeFileSync(engine, ''); fs.writeFileSync(jar, '');
-  const options = { tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
+  const options = { f77Cleanup: false, tmpDir: dir, paths: { f77Executable: engine, unluacJar: jar, toolsRoot: dir },
     runProcess: async (cmd, args) => {
       if (cmd === engine) {
         fs.writeFileSync(args[args.indexOf('-o') + 1], Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));

@@ -22,7 +22,7 @@ for (const [name, sha] of samples) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-corpus-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const output = path.join(dir, 'result.lua');
-    const result = await runTool('f77', input, output, { tmpDir: dir, timeoutMs: 120000 });
+    const result = await runTool('f77', input, output, { f77Cleanup: false, tmpDir: dir, timeoutMs: 120000 });
     const source = fs.readFileSync(output, 'utf8');
     assert.doesNotMatch(source, /possible XOR string literals \(unverified; code unchanged\)/);
     if (name === '0d39cafe25e1b09a') {
@@ -64,7 +64,7 @@ test('77 static public sample da9ca0b0f4fec52b never publishes invalid source', 
   const output = path.join(dir, 'result.lua');
   let result;
   try {
-    result = await runTool('f77', input, output, { tmpDir: dir, timeoutMs: 120000 });
+    result = await runTool('f77', input, output, { f77Cleanup: false, tmpDir: dir, timeoutMs: 120000 });
   } catch (error) {
     assert.equal(error.code, 'F77_FAILED');
     assert.equal(error.stage, 'source');

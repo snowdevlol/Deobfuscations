@@ -8,7 +8,7 @@ const { t } = require('../src/i18n');
 download.downloadFromUrl = async () => ({ buffer: Buffer.from('return 1'), name: 'input.lua' });
 tools.runTool = async (_engine, _input, output) => {
   fs.writeFileSync(output, 'return 42\n');
-  return { ambiguousHandler: true, stdout: 'private @everyone', syntax: 'lua51' };
+  return { ambiguousHandler: true, cleanupApplied: true, sourceRecovery: true, stdout: 'private @everyone', syntax: 'lua51' };
 };
 const { handleMessage } = require('../src/index');
 
@@ -21,6 +21,8 @@ test('77 reports ambiguous handler without exposing raw logs', async () => {
   assert.equal(sends.length, 2);
   const result = JSON.stringify(sends[0]);
   assert.ok(result.includes(t('status_77_ambiguous_handler', 'en')));
+  assert.ok(result.includes(t('status_77_cleaner', 'en')));
+  assert.ok(result.includes(t('status_77_cleaner_recovery', 'en')));
   assert.ok(result.includes(t('status_clyde_partial', 'en')));
   assert.doesNotMatch(result, /private|@everyone/);
   assert.equal(sends[1].files.length, 1);

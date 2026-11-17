@@ -498,6 +498,9 @@ async function handleMessage(message) {
         toolResult?.formattingWarning ? t('status_77_lua52_note', lang) : null,
         toolResult?.structuredGotos ? t('status_77_structured', lang) : null,
         toolResult?.pureStrings ? t('status_77_pure_strings', lang) : null,
+        toolResult?.cleanupApplied ? t('status_77_cleaner', lang) : null,
+        toolResult?.cleanupFailed ? t('status_77_cleaner_failed', lang) : null,
+        toolResult?.sourceRecovery ? t('status_77_cleaner_recovery', lang) : null,
         toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
