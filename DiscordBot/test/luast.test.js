@@ -69,6 +69,45 @@ test('Luast v1.1.3 Level 1 statically recovers the complete print("67") source',
   assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
 });
 
+test('Luast v1.1.3 Level 1 completes the full bot tool path and retains source output', async t => {
+  const dir = tempDir(t);
+  const input = path.join(dir, 'level1.lua');
+  const output = path.join(dir, 'decoded.luau');
+  fs.copyFileSync(sampleV113Level1, input);
+  assert.equal(detectEngine(fs.readFileSync(input)), 'luast');
+  const result = await runTool('luast', input, output, {
+    tmpDir: dir,
+    timeoutMs: 30000,
+    runFormatterProcess: async (_command, _args, options) => ({ stdout: options.input, stderr: '', code: 0 }),
+  });
+  assert.equal(result.syntax, 'lua51');
+  assert.equal(result.validator, 'luaparse-lua51');
+  assert.notEqual(result.partialAnalysis, true);
+  const source = fs.readFileSync(output, 'utf8');
+  assert.match(source, /^-- Deobfuscated by Arena Deobfuscations \(Luast Deobfuscation\)/);
+  assert.equal(source.replace(/^--[^\n]*\n/, '').trim(), 'print("67")');
+  assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
+});
+
+test('Luast v1.1.3 Level 1 dispatcher is recovered through the bot path', async t => {
+  const dir = tempDir(t);
+  const input = path.join(dir, 'dispatch.lua');
+  const output = path.join(dir, 'decoded.luau');
+  fs.copyFileSync(path.join(engine, 'deobfuscator', 'tests', 'fixtures', 'level1_dispatch_synthetic.lua'), input);
+  assert.equal(detectEngine(fs.readFileSync(input)), 'luast');
+  const result = await runTool('luast', input, output, {
+    tmpDir: dir,
+    timeoutMs: 30000,
+    runFormatterProcess: async (_command, _args, options) => ({ stdout: options.input, stderr: '', code: 0 }),
+  });
+  assert.notEqual(result.partialAnalysis, true);
+  const source = fs.readFileSync(output, 'utf8');
+  assert.match(source, /Arena1\("hello"\)/);
+  assert.doesNotMatch(source, /\{|e\[/);
+  assert.doesNotMatch(source, /while true/);
+  assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
+});
+
 test('Luast v1.1.3 Level 2 does not attach a constants file as source', async t => {
   const dir = tempDir(t);
   const input = path.join(dir, 'level2.lua');

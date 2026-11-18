@@ -12,6 +12,7 @@ from .cleanup import (dce, find_accumulator, fold_program, strip_tamper,
 from .crypto import DEFAULT_MIX, MixSpec, decode_roblox_json_value
 from .devirt import devirtualize
 from .level1 import recover_level1
+from .level1_dispatch import recover_dispatch_level1
 from .level2 import extract_guarded_level2_entry, extract_level2_constants
 from .parser import parse
 from .polish import polish
@@ -73,6 +74,11 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                 text = recover_level1(tree)
                 if text is not None:
                     rep.static_recovery = "v1.1.3-level1-constant-shuffle"
+                    rep.elapsed = time.time() - t0
+                    return text, rep
+                text = recover_dispatch_level1(tree)
+                if text is not None:
+                    rep.static_recovery = "v1.1.3-level1-dispatch-unrolled"
                     rep.elapsed = time.time() - t0
                     return text, rep
                 level2 = extract_level2_constants(tree)

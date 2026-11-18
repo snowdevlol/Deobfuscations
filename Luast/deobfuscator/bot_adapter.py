@@ -66,7 +66,7 @@ def main(argv: list[str]) -> int:
         output, report = deobfuscate(source, emit_static_data=False)
         if report.output_kind == "static-data":
             # The bot is a source-recovery interface, not a pool dump.
-            raise PartialRecovery("Level 2 source recovery is incomplete")
+            raise PartialRecovery("LEVEL2_ANALYSIS_INCOMPLETE: Level 2 source recovery is incomplete")
         has_vm_recovery = report.states_total > 0 and report.states_reachable > 0
         if not output.strip() or (not has_vm_recovery and not report.static_recovery):
             raise PartialRecovery()
