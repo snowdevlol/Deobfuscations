@@ -6,6 +6,7 @@ This adapter statically parses/deobfuscates source and never executes Lua/Luau.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -63,7 +64,9 @@ def main(argv: list[str]) -> int:
         raw = input_path.read_bytes()
         source = raw.decode("utf-8-sig", errors="strict")
 
-        output, report = deobfuscate(source, emit_static_data=False)
+        # The adapter is intentionally source-only: expand the proven Level 1
+        # pool reads inside closures instead of returning a constant-pool dump.
+        output, report = deobfuscate(source, emit_static_data=False, source_only=True)
         if report.output_kind == "static-data":
             # The bot is a source-recovery interface, not a pool dump.
             raise PartialRecovery("LEVEL2_ANALYSIS_INCOMPLETE: Level 2 source recovery is incomplete")
@@ -74,6 +77,11 @@ def main(argv: list[str]) -> int:
             raise PartialRecovery()
         if "[deobf] unstructured jump" in output.lower():
             raise PartialRecovery()
+        if "while true do" in output.lower() and report.static_recovery == "v1.1.3-level1-dispatch-unrolled":
+            # A remaining loop is acceptable user logic, but a dispatcher-shaped
+            # state loop means the source recovery did not finish.
+            if re.search(r"while true do\s+local\s+Arena\d+", output, re.IGNORECASE):
+                raise PartialRecovery("LEVEL1_SOURCE_RECOVERY_INCOMPLETE: dispatcher loop remains")
         if any("key-derivation pipeline not recognised" in str(w).lower() for w in report.warnings):
             raise PartialRecovery()
 

@@ -54,7 +54,8 @@ def _top_level_locals(tree: A.Block) -> set:
 
 
 def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
-                do_polish: bool = True, emit_static_data: bool = True):
+                do_polish: bool = True, emit_static_data: bool = True,
+                source_only: bool = False):
     """Returns (source_text, Report)."""
     t0 = time.time()
     rep = Report()
@@ -76,7 +77,7 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                     rep.static_recovery = "v1.1.3-level1-constant-shuffle"
                     rep.elapsed = time.time() - t0
                     return text, rep
-                text = recover_dispatch_level1(tree)
+                text = recover_dispatch_level1(tree, source_only=source_only)
                 if text is not None:
                     rep.static_recovery = "v1.1.3-level1-dispatch-unrolled"
                     rep.elapsed = time.time() - t0

@@ -14,3 +14,8 @@
 python3 -m unittest discover -s Luast/deobfuscator/tests -p 'test_level1*.py'
 python3 Luast/deobfuscator/bot_adapter.py input.lua output.lua
 ```
+
+`bot_adapter.py` هو مسار **Source-only**: لا يعرض constant pool أو static-data
+dump. في Luast v1.1.3 يعيد تشغيل خلط جدول الـ pool ساكنًا، يوسّع قراءات
+`M[index]` داخل الدوال والـ closures، ويتحقق من أن الناتج قابل للتحليل كـ Lua/Luau
+قبل كتابته. أي مدخل لا يمكن استعادته بأمان يُرفض بدل إخراج نتيجة ناقصة.

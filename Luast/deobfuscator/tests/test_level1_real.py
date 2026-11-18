@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,6 +36,19 @@ class RealLevel1RecoveryTest(unittest.TestCase):
             self.assertIn("LUAST_V1:MODE=source", proc.stdout)
             self.assertTrue(output.exists())
             self.assertGreater(output.stat().st_size, 1000)
+
+    def test_source_only_expands_constant_pool_reads(self):
+        sys.path.insert(0, str(ROOT / "deobfuscator"))
+        from luastdeob.pipeline import deobfuscate
+
+        source = FIXTURE.read_text(encoding="utf-8")
+        output, report = deobfuscate(source, emit_static_data=False, source_only=True)
+        self.assertEqual(report.output_kind, "source")
+        self.assertEqual(report.static_recovery, "v1.1.3-level1-dispatch-unrolled")
+        self.assertEqual(re.findall(r"\b[A-Za-z_]\w*\[\d+\]", output), [])
+        self.assertNotRegex(output, r"\bM\b")
+        from luastdeob.parser import parse
+        parse(output)
 
 
 if __name__ == "__main__":

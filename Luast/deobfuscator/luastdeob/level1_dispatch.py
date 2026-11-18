@@ -159,20 +159,57 @@ def _safe_expr(node, aliases, state_name, size, vararg=False):
     raise _CannotLift()
 
 
-def _rewrite(node, aliases, pool):
+def _rewrite(node, aliases, pool, expand_functions=False):
     """Replace proven pool reads across expressions and structured blocks."""
     if isinstance(node, A.Index) and isinstance(node.obj, A.Name) and node.obj.name in aliases:
-        return copy.deepcopy(pool[_pool_index(node, aliases, len(pool))])
-    if isinstance(node, A.Function) and _ALLOW_POOL_FUNCTIONS:
+        value = copy.deepcopy(pool[_pool_index(node, aliases, len(pool))])
+        return _rewrite(value, aliases, pool, expand_functions) if expand_functions else value
+    if isinstance(node, A.Function) and _ALLOW_POOL_FUNCTIONS and not expand_functions:
         return copy.deepcopy(node)
     if isinstance(node, A.Node):
         node = copy.copy(node)
         for field in fields(node):
-            setattr(node, field.name, _rewrite(getattr(node, field.name), aliases, pool))
+            setattr(node, field.name, _rewrite(getattr(node, field.name), aliases, pool, expand_functions))
     elif isinstance(node, list):
-        return [_rewrite(item, aliases, pool) for item in node]
+        return [_rewrite(item, aliases, pool, expand_functions) for item in node]
     elif isinstance(node, tuple):
-        return tuple(_rewrite(item, aliases, pool) for item in node)
+        return tuple(_rewrite(item, aliases, pool, expand_functions) for item in node)
+    return node
+
+
+def _rewrite_source(node, aliases, pool):
+    """Expand pool reads while following local aliases such as `local x = M`."""
+    if isinstance(node, A.Index) and isinstance(node.obj, A.Name) and node.obj.name in aliases:
+        value = copy.deepcopy(pool[_pool_index(node, aliases, len(pool))])
+        return _rewrite_source(value, aliases, pool)
+    if isinstance(node, A.Function):
+        inner = set(aliases) - set(node.params)
+        out = copy.copy(node)
+        out.body = _rewrite_source(node.body, inner, pool)
+        return out
+    if isinstance(node, A.Block):
+        active = set(aliases)
+        statements = []
+        for statement in node.stmts:
+            if (isinstance(statement, A.LocalAssign) and len(statement.names) == 1
+                    and len(statement.values) == 1
+                    and isinstance(statement.values[0], A.Name)
+                    and statement.values[0].name in active):
+                active.add(statement.names[0])
+                continue
+            statements.append(_rewrite_source(statement, active, pool))
+        out = copy.copy(node)
+        out.stmts = statements
+        return out
+    if isinstance(node, A.Node):
+        out = copy.copy(node)
+        for field in fields(out):
+            setattr(out, field.name, _rewrite_source(getattr(out, field.name), aliases, pool))
+        return out
+    if isinstance(node, list):
+        return [_rewrite_source(item, aliases, pool) for item in node]
+    if isinstance(node, tuple):
+        return tuple(_rewrite_source(item, aliases, pool) for item in node)
     return node
 
 
@@ -353,11 +390,11 @@ def _rename_block(block, scope, names, rename_map=None):
     return A.Block(result, line=block.line)
 
 
-def _capture_pool(stmts, pool_name, state_name, pool, names, declared=None):
+def _capture_pool(stmts, pool_name, state_name, pool, names, declared=None, source_only=False):
     """Preserve non-literal pool expressions without constructing a table."""
     out = []
     captured = []
-    preserve_pool_binding = any(isinstance(item, A.Function) for item in pool)
+    preserve_pool_binding = any(isinstance(item, A.Function) for item in pool) and not source_only
     for st in stmts:
         if isinstance(st, A.LocalAssign):
             keep = [i for i, n in enumerate(st.names)
@@ -389,7 +426,7 @@ def _capture_pool(stmts, pool_name, state_name, pool, names, declared=None):
     return out, captured
 
 
-def _unroll(tree):
+def _unroll(tree, source_only=False):
     stmts = [s for s in tree.stmts if not isinstance(s, A.Comment)]
     if not stmts or not isinstance(stmts[-1], A.While):
         raise _CannotLift()
@@ -468,7 +505,8 @@ def _unroll(tree):
         raise _CannotLift()
     names = _Names(tree)
     pool_has_functions = any(isinstance(item, A.Function) for item in pool)
-    out, pool = _capture_pool(stmts[:-1], pool_name, state_name, pool, names, declared)
+    out, pool = _capture_pool(stmts[:-1], pool_name, state_name, pool, names, declared,
+                              source_only=source_only)
     budget = [512]
     node_budget = [100000]
 
@@ -523,7 +561,7 @@ def _unroll(tree):
                         raise _CannotLift()
                     for value in st.values:
                         _safe_expr(value, aliases, state_name, len(pool))
-                    lifted = _rewrite(st, aliases, pool)
+                    lifted = _rewrite(st, aliases, pool, expand_functions=source_only)
                     account(lifted)
                     emitted.append(lifted)
                     ended = True
@@ -604,7 +642,7 @@ def _unroll(tree):
                     _validate_runtime_block(A.Block([st]), aliases, state_name, len(pool))
                 else:
                     raise _CannotLift()
-                lifted = _rewrite(st, aliases, pool)
+                lifted = _rewrite(st, aliases, pool, expand_functions=source_only)
                 account(lifted)
                 emitted.append(lifted)
                 if any(isinstance(node, A.Function) for node in A.walk(st)):
@@ -633,10 +671,18 @@ def _unroll(tree):
     global _ALLOW_POOL_FUNCTIONS
     _ALLOW_POOL_FUNCTIONS = pool_has_functions
     recovered = trace(state, pool, set(), False)
+    if source_only:
+        # Pool functions are captured as local declarations before dispatch
+        # tracing. Rewrite those bodies too; rewriting only emitted dispatcher
+        # statements leaves their original M[index] reads behind.
+        aliases = {pool_name}
+        out = [_rewrite_source(statement, aliases, pool) for statement in out]
+        recovered = [_rewrite_source(statement, aliases, pool)
+                     for statement in recovered]
     # Keep the final pool available to closures captured from M. The original
     # generator declares M before assigning the table, so function captures
     # retain the same local binding without executing the obfuscated shuffle.
-    if _ALLOW_POOL_FUNCTIONS:
+    if _ALLOW_POOL_FUNCTIONS and not source_only:
         out.append(A.Assign([A.Name(pool_name)], [A.Table(list(pool), [])]))
     out.extend(recovered)
     result = _rename_block(A.Block(out), {}, _Names(tree))
@@ -644,11 +690,11 @@ def _unroll(tree):
     return to_source(_rename_block(result, {}, _Names(tree), semantic))
 
 
-def recover_dispatch_level1(tree):
+def recover_dispatch_level1(tree, *, source_only=False):
     global _ALLOW_POOL_FUNCTIONS
     _ALLOW_POOL_FUNCTIONS = False
     try:
-        return _unroll(tree)
+        return _unroll(tree, source_only=source_only)
     except _CannotLift:
         return None
     finally:
