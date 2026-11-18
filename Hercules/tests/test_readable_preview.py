@@ -25,9 +25,9 @@ class ReadablePreviewTests(unittest.TestCase):
         source, reason = readable_preview(c)
         self.assertFalse(reason)
         self.assertIn('candidate_entry(__herc_ambiguous_empty)', source)
-        self.assertIn('__herc_r0 = __herc_ambiguous_empty', source)
-        self.assertNotIn('__herc_r0 = nil', source)
-        self.assertNotIn('__herc_r0 = ""', source)
+        self.assertIn('Arena1 = __herc_ambiguous_empty', source)
+        self.assertNotIn('Arena1 = nil', source)
+        self.assertNotIn('Arena1 = ""', source)
         self.assertEqual(c.Constants, [''])
 
     def test_unresolved_index_is_never_replaced_by_binding(self):
@@ -143,7 +143,7 @@ class ReadablePreviewTests(unittest.TestCase):
         self.assertTrue(normal.source, normal.reason)
         self.assertTrue(readable.source, readable.reason)
         self.assertIn('fixture.method', readable.source)
-        self.assertIn('__herc_r1(9)', readable.source)
+        self.assertIn('fixture.method(9)', readable.source)
         script = '''
 local events = {}
 fixture = setmetatable({}, {__index=function(_,key)
@@ -190,3 +190,211 @@ print('lookup and literals match')
         r = reconstruct(analysis, compact_dispatch=True)
         self.assertTrue(r.source, r.reason)
         self.assertIn('__herc_pc', r.source)
+
+    def test_arena_names_do_not_shadow_globals_or_change_strings(self):
+        from test_reconstruction import run_lua
+        c = Chunk(MaxStack=2, Constants=['Arena1', '__herc_r0'], Instructions=[
+            op('GETGLOBAL', A=0, F=0, g=True), op('LOADK', A=1, F=1, g=True),
+            op('RETURN', A=0, B=3)])
+        source, reason = readable_preview(c)
+        self.assertFalse(reason)
+        self.assertIn('local Arena_1, Arena_2', source)
+        self.assertIn('Arena_1 = Arena1', source)
+        self.assertIn('"__herc_r0"', source)
+        script = 'Arena1=123\n' + source + '''
+local f=candidate_entry()
+local a,b=f()
+assert(a==123 and b=='__herc_r0')
+print('global name safe')
+'''
+        self.assertEqual(run_lua(script).strip(), 'global name safe')
+
+    def test_nested_globals_and_candidate_factory_do_not_shadow(self):
+        from test_reconstruction import run_lua
+        child = Chunk(MaxStack=2, Constants=['Arena1', 'candidate_entry'], Instructions=[
+            op('GETGLOBAL', A=0, F=0, g=True), op('GETGLOBAL', A=1, F=1, g=True),
+            op('RETURN', A=0, B=3)])
+        root = Chunk(MaxStack=1, Protos=[child], Instructions=[op('CLOSURE', A=0, F=0), op('RETURN', A=0, B=2)])
+        source, reason = readable_preview(root)
+        self.assertFalse(reason)
+        self.assertIn('local function __herc_candidate_entry(', source)
+        self.assertIn('Arena_1 = Arena1', source)
+        self.assertIn('Arena_2 = candidate_entry', source)
+        script = 'Arena1=20; candidate_entry=30\n' + source + '''
+local outer=__herc_candidate_entry()
+local inner=outer()
+local a,b=inner()
+assert(a==20 and b==30)
+print('nested globals safe')
+'''
+        self.assertEqual(run_lua(script).strip(), 'nested globals safe')
+
+    def test_prefix_selection_is_bounded_and_fails_safe(self):
+        from deobfhercules.readable_preview import _synthetic_names
+        names = ['Arena' + '_' * i + '1' for i in range(65)]
+        c = Chunk(MaxStack=1, Constants=names, Instructions=[op('GETGLOBAL', A=0, F=i, g=True) for i in range(65)])
+        prefix, factory = _synthetic_names(c)
+        self.assertIsNone(prefix)
+        self.assertEqual(factory, 'candidate_entry')
+
+    def test_self_lowering_preserves_dynamic_keys_and_register_aliasing(self):
+        from test_reconstruction import run_lua
+        simple = Chunk(Parameters=1, MaxStack=2, Constants=['method'], Instructions=[
+            op('SELF', A=0, B=0, C=256, a=True), op('CALL', A=0, B=2, C=2), op('RETURN', A=0, B=2)])
+        dynamic = Chunk(Parameters=2, MaxStack=2, Instructions=[
+            op('SELF', A=0, B=0, C=1), op('CALL', A=0, B=2, C=2), op('RETURN', A=0, B=2)])
+        old = reconstruct(analyse_proto(simple, 'main'))
+        new = reconstruct(analyse_proto(simple, 'main'), compact_dispatch=True)
+        dyn = reconstruct(analyse_proto(dynamic, 'main'), compact_dispatch=True)
+        self.assertTrue(new.source, new.reason)
+        self.assertIn('__herc_r0 = __herc_r0:method()', new.source)
+        self.assertIn('local __herc_key = __herc_r1', dyn.source)
+        code = '''
+local hits=0
+local obj=setmetatable({}, {__index=function(t,k)
+  hits=hits+1; assert(k=='method')
+  return function(self) assert(self==t); return 42 end
+end})
+local a=%s
+local b=%s
+local d=%s
+assert(a(obj)==42 and b(obj)==42 and d(obj,'method')==42 and hits==3)
+print('self matches')
+''' % (old.source, new.source, dyn.source)
+        self.assertEqual(run_lua(code).strip(), 'self matches')
+
+    def test_global_write_avoids_arena_local(self):
+        from test_reconstruction import run_lua
+        c = Chunk(Parameters=1, MaxStack=1, Constants=['Arena1'], Instructions=[
+            op('SETGLOBAL', A=0, F=0, g=True), op('RETURN', B=1)])
+        source, reason = readable_preview(c)
+        self.assertFalse(reason)
+        self.assertIn('function(Arena_1)', source)
+        self.assertIn('Arena1 = Arena_1', source)
+        self.assertEqual(run_lua(source + '\ncandidate_entry()(17)\nassert(Arena1==17)\nprint("write safe")\n').strip(), 'write safe')
+
+    def test_method_and_named_call_lifting_matches_metamethods_and_results(self):
+        from test_reconstruction import run_lua
+        c = Chunk(Parameters=1, MaxStack=3, Constants=['Invoke', 8], Instructions=[
+            op('SELF', A=0, B=0, C=256, a=True), op('LOADK', A=2, F=1, g=True),
+            op('CALL', A=0, B=3, C=2), op('RETURN', A=0, B=2)])
+        normal = reconstruct(analyse_proto(c, 'main'))
+        pretty = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertTrue(pretty.source, pretty.reason)
+        self.assertIn('__herc_r0:Invoke(8)', pretty.source)
+        code = '''
+local events={}
+local obj=setmetatable({}, {__index=function(self,k)
+  events[#events+1]='lookup:'..k
+  return function(receiver,n) assert(receiver==self); events[#events+1]='call:'..n; return 73 end
+end})
+local a=%s
+local b=%s
+assert(a(obj)==73 and b(obj)==73)
+assert(table.concat(events,',')=='lookup:Invoke,call:8,lookup:Invoke,call:8')
+print('method matches')
+''' % (normal.source, pretty.source)
+        self.assertEqual(run_lua(code).strip(), 'method matches')
+
+    def test_manual_method_pattern_and_live_receiver_fallback(self):
+        from test_reconstruction import run_lua
+        c = Chunk(Parameters=1, MaxStack=3, Constants=['Invoke', 8], Instructions=[
+            op('MOVE', A=1, B=0), op('GETTABLE', A=0, B=0, C=256, a=True),
+            op('LOADK', A=2, F=1, g=True), op('CALL', A=0, B=3, C=2), op('RETURN', A=0, B=2)])
+        result = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertIn('__herc_r0:Invoke(8)', result.source)
+        self.assertEqual(run_lua('local f=' + result.source + '''
+local obj={Invoke=function(self,n) assert(self); return n end}
+assert(f(obj)==8); print('manual matches')
+''').strip(), 'manual matches')
+        c.Instructions[-1] = op('RETURN', A=1, B=2)
+        result = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertNotIn(':Invoke(', result.source)
+        self.assertIn('__herc_r1 = __herc_r0', result.source)
+
+    def test_method_lifting_rejects_captured_and_modified_receiver(self):
+        child = Chunk(Upvals=1, MaxStack=1, Instructions=[op('GETUPVAL', A=0, B=0), op('RETURN', A=0, B=2)])
+        c = Chunk(Parameters=2, MaxStack=4, Protos=[child], Constants=['Invoke'], Instructions=[
+            op('CLOSURE', A=3, F=0), op('MOVE', B=1),
+            op('SELF', A=0, B=0, C=256, a=True), op('CALL', A=0, B=2, C=2),
+            op('RETURN', A=0, B=2)])
+        r = reconstruct(analyse_proto(c, 'main'), connect_closures=True, compact_dispatch=True)
+        self.assertTrue(r.source, r.reason)
+        self.assertNotIn(':Invoke(', r.source)
+        self.assertIn('__herc_r1 = __herc_r0', r.source)
+        # Replacing the self register with a literal invalidates a colon call.
+        c = Chunk(Parameters=1, MaxStack=2, Constants=['Invoke', 5], Instructions=[
+            op('SELF', A=0, B=0, C=256, a=True), op('LOADK', A=1, F=1, g=True),
+            op('CALL', A=0, B=2, C=2), op('RETURN', A=0, B=2)])
+        r = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertNotIn(':Invoke(', r.source)
+
+    def test_open_method_calls_preserve_results_and_live_values(self):
+        from test_reconstruction import run_lua
+        c = Chunk(Parameters=2, MaxStack=4, Constants=['Fetch', 8], Instructions=[
+            op('SELF', A=1, B=1, C=256, a=True), op('LOADK', A=3, F=1, g=True),
+            op('CALL', A=1, B=3, C=0), op('CALL', A=0, B=0, C=2), op('RETURN', A=0, B=2)])
+        normal = reconstruct(analyse_proto(c, 'main'), compact_dispatch=False)
+        pretty = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertTrue(pretty.source, pretty.reason)
+        self.assertIn('__herc_r1:Fetch(__herc_r3)', pretty.source)
+        code = '''
+local __herc_vm_select, __herc_vm_unpack = select, unpack
+local seen={}
+local obj=setmetatable({}, {__index=function(self,k)
+  seen[#seen+1]='lookup'; return function(receiver,n)
+    assert(receiver==self and n==8); seen[#seen+1]='fetch'; return 4,nil,6
+  end
+end})
+local function consumer(...) assert(select('#',...)==3); local a,b,c=...; assert(a==4 and b==nil and c==6); return 99 end
+local a=%s
+local b=%s
+assert(a(consumer,obj)==99 and b(consumer,obj)==99)
+assert(table.concat(seen,',')=='lookup,fetch,lookup,fetch')
+print('open method matches')
+''' % (normal.source, pretty.source)
+        self.assertEqual(run_lua(code).strip(), 'open method matches')
+        # A value surviving the open call is observable on zero results.
+        c.Instructions[-1] = op('RETURN', A=2, B=2)
+        fallback = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertNotIn(':Fetch(', fallback.source)
+
+    def test_call_target_not_inlined_if_live_or_crossing_captured_load(self):
+        c = Chunk(MaxStack=1, Constants=['callback'], Instructions=[op('GETGLOBAL', A=0, F=0, g=True),
+            op('CALL', A=0, B=1, C=1), op('RETURN', A=0, B=2)])
+        result = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertIn('__herc_r0 = callback', result.source)
+        self.assertIn('__herc_r0()', result.source)
+        self.assertNotIn('callback()', result.source)
+        child = Chunk(Upvals=1, MaxStack=1, Instructions=[op('GETUPVAL', A=0, B=0), op('RETURN', A=0, B=2)])
+        c = Chunk(Parameters=2, MaxStack=3, Protos=[child], Constants=['callback', 1], Instructions=[
+            op('CLOSURE', A=2, F=0), op('MOVE', B=1), op('GETGLOBAL', A=0, F=0, g=True),
+            op('LOADK', A=1, F=1, g=True), op('CALL', A=0, B=2, C=2), op('RETURN', A=0, B=2)])
+        result = reconstruct(analyse_proto(c, 'main'), connect_closures=True, compact_dispatch=True)
+        self.assertIn('__herc_r0 = callback', result.source)
+        self.assertNotIn('callback(', result.source)
+
+    def test_method_lookup_exception_order_and_nonliteral_barriers(self):
+        from test_reconstruction import run_lua
+        c = Chunk(Parameters=1, MaxStack=3, Constants=['Fail', 8], Instructions=[
+            op('SELF', A=0, B=0, C=256, a=True), op('LOADK', A=2, F=1, g=True),
+            op('CALL', A=0, B=3, C=2), op('RETURN', A=0, B=2)])
+        a = reconstruct(analyse_proto(c, 'main'))
+        b = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        script = '''
+local n=0
+local obj=setmetatable({}, {__index=function(_,key) n=n+1; error('failure '..key) end})
+local a=%s
+local b=%s
+local ok1,e1=pcall(a,obj); local ok2,e2=pcall(b,obj)
+assert(not ok1 and not ok2 and n==2 and string.find(e1,'failure Fail') and string.find(e2,'failure Fail'))
+print('exception matches')
+''' % (a.source, b.source)
+        self.assertEqual(run_lua(script).strip(), 'exception matches')
+        c = Chunk(Parameters=1, MaxStack=3, Constants=['Fail'], Instructions=[
+            op('SELF', A=0, B=0, C=256, a=True), op('NEWTABLE', A=2),
+            op('CALL', A=0, B=3, C=2), op('RETURN', A=0, B=2)])
+        candidate = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
+        self.assertTrue(candidate.source, candidate.reason)
+        self.assertNotIn(':Fail(', candidate.source)
+        self.assertIn('__herc_r0 = __herc_r0.Fail', candidate.source)

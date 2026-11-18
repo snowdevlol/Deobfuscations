@@ -134,3 +134,66 @@ assert(not ok1 and not ok2 and string.find(err1,'deliberate') and string.find(er
   try { await state.loadstring(script, '=trusted-literal-lifting', true)(); }
   finally { state.destroy(); }
 });
+
+test('Arena candidate names avoid global shadowing and preserve shared captured cells', async () => {
+  const code = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.readable_preview import readable_preview',
+    'def op(n, **kw): return Instruction(S=OPNAMES.index(n), **kw)',
+    "get=Chunk(Upvals=1,MaxStack=1,Instructions=[op('GETUPVAL',A=0,B=0),op('RETURN',A=0,B=2)])",
+    "put=Chunk(Upvals=1,Parameters=1,MaxStack=1,Instructions=[op('SETUPVAL',A=0,B=0),op('RETURN',B=1)])",
+    "root=Chunk(Parameters=1,MaxStack=4,Protos=[get,put],Constants=['Arena1','candidate_entry'],Instructions=[op('CLOSURE',A=1,F=0),op('MOVE',B=0),op('CLOSURE',A=2,F=1),op('MOVE',B=0),op('GETGLOBAL',A=3,F=0,g=True),op('RETURN',A=1,B=4)])",
+    "child=Chunk(MaxStack=1,Constants=['candidate_entry'],Instructions=[op('GETGLOBAL',A=0,F=0,g=True),op('RETURN',A=0,B=2)])",
+    'root.Protos.append(child)',
+    'code,reason=readable_preview(root)',
+    'assert code, reason',
+    'print(code)',
+  ].join('\n'));
+  assert.match(code, /local function __herc_candidate_entry\(/);
+  assert.match(code, /Arena_1/);
+  assert.match(code, /Arena_4 = Arena1/);
+  assert.doesNotMatch(code, /__herc_r\d+/);
+  const script = 'Arena1=31; candidate_entry=22\n' + code + `
+local outer=__herc_candidate_entry()
+local get,put,global=outer(10)
+assert(global==31 and get()==10)
+put(false); assert(get()==false)
+put(44); assert(get()==44)
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(script, '=trusted-arena-cells', true)(); }
+  finally { state.destroy(); }
+});
+
+test('named and method calls preserve lookup order and open-result counts in Luau', async () => {
+  const code = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n,**kw): return Instruction(S=OPNAMES.index(n),**kw)',
+    "c=Chunk(Parameters=2,MaxStack=4,Constants=['Fetch',8],Instructions=[op('SELF',A=1,B=1,C=256,a=True),op('LOADK',A=3,F=1,g=True),op('CALL',A=1,B=3,C=0),op('CALL',A=0,B=0,C=2),op('RETURN',A=0,B=2)])",
+    "r=reconstruct(analyse_proto(c,'main'),compact_dispatch=True,register_prefix='Arena')",
+    'assert r.source, r.reason',
+    'print(r.source)',
+  ].join('\n'));
+  assert.match(code, /Arena2:Fetch\(Arena4\)/);
+  const script = `
+local __herc_vm_select, __herc_vm_unpack = select, table.unpack
+local events={}
+local obj=setmetatable({}, {__index=function(self,key)
+  table.insert(events,key)
+  return function(receiver,n) assert(receiver==self and n==8); table.insert(events,'call'); return 4,nil,6 end
+end})
+local f=${code}
+local function consume(...) assert(select('#',...)==3); local a,b,c=...; assert(a==4 and b==nil and c==6); return 99 end
+assert(f(consume,obj)==99)
+assert(table.concat(events,',')=='Fetch,call')
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(script, '=trusted-method-calls', true)(); }
+  finally { state.destroy(); }
+});
