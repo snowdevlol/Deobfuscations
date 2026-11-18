@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         result = deobfuscate(source)
     except Exception:
-        return fail("DECODE")
+        return fail("INTERNAL_ERROR")
 
     if not result.success or result.mode not in {"source", "decompiled"} or not result.output.strip():
         if (report_path is not None and result.mode == "partial" and result.output.strip()
@@ -59,7 +59,11 @@ def main(argv: list[str] | None = None) -> int:
             except OSError:
                 return fail("OUTPUT")
             return fail("PARTIAL")
-        return fail("UNSUPPORTED")
+        # Use only fixed, bounded protocol codes; never echo submitted source
+        # or exception text into Discord messages.
+        statuses = {"ANALYSIS_REPORT", "UNSUPPORTED_FORMAT", "NO_PAYLOAD", "MALFORMED_VM",
+                    "MALFORMED_BYTECODE", "TRUNCATED_PAYLOAD"}
+        return fail(result.status if result.status in statuses else "INCOMPLETE")
 
     output = BANNER + result.output.lstrip("\ufeff\r\n")
     try:

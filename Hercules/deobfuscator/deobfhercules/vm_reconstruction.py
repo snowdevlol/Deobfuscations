@@ -26,10 +26,14 @@ class Unsupported(Exception):
 KEYWORDS = set('and break do else elseif end false for function if in local nil not or repeat return then true until while goto'.split())
 BINARY = {'ADD': '+', 'SUB': '-', 'MUL': '*', 'DIV': '/', 'MOD': '%', 'POW': '^'}
 UNARY = {'UNM': '-', 'NOT': 'not ', 'LEN': '#'}
+# Some wrappers omit these VM handlers entirely; opcode numbers alone do not
+# establish native Lua behavior. Only explicit, externally verified profiles
+# may request the native candidates; the normal pipeline does not infer one.
+PROFILE_DEPENDENT = {'LEN', 'NOT', 'POW'}
 SUPPORTED = {'MOVE', 'LOADK', 'LOADBOOL', 'LOADNIL', 'GETGLOBAL', 'SETGLOBAL',
              'GETTABLE', 'SETTABLE', 'NEWTABLE', 'SELF', 'CALL', 'RETURN',
              'JMP', 'EQ', 'LT', 'LE', 'TEST', 'TESTSET', 'SETLIST', 'GETUPVAL', 'SETUPVAL', 'TAILCALL', 'CONCAT',
-             'FORPREP', 'FORLOOP', 'TFORLOOP', 'CLOSURE', 'CLOSE', 'VARARG'} | set(BINARY) | set(UNARY)
+             'FORPREP', 'FORLOOP', 'TFORLOOP', 'CLOSURE', 'CLOSE', 'VARARG'} | (set(BINARY) | set(UNARY)) - PROFILE_DEPENDENT
 
 
 def literal(value) -> str:
@@ -206,7 +210,7 @@ def definite_registers(analysis: ProtoAnalysis, groups: dict[int, tuple[int, ...
     return incoming
 
 
-def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0) -> Reconstruction:
+def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0, *, native_len_not_pow: bool = False) -> Reconstruction:
     chunk = analysis.chunk
     result = Reconstruction(cell_captures=connect_closures)
     if nesting > 32:
@@ -225,7 +229,10 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
     # non-terminating or alternate path just because another path returned.
     for pc in sorted(analysis.reachable):
         op = chunk.Instructions[pc]
-        if op.opname not in SUPPORTED or (op.opname in ('CLOSURE', 'CLOSE') and not connect_closures):
+        if op.opname in PROFILE_DEPENDENT and not native_len_not_pow:
+            result.reason = f'pc {pc}: {op.opname} requires a verified VM semantics profile'
+            return result
+        if (op.opname not in SUPPORTED and not (native_len_not_pow and op.opname in PROFILE_DEPENDENT)) or (op.opname in ('CLOSURE', 'CLOSE') and not connect_closures):
             result.reason = f'pc {pc}: unsupported {op.opname}'
             return result
         if op.unresolved:
@@ -379,7 +386,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                         raise Unsupported(f'pc {pc}: invalid closure capture')
                     visited.add(pc + 1 + i)
                 from .vm_analysis import analyse_proto
-                nested_result = reconstruct(analyse_proto(child, f'{analysis.path}.P{ins.F}'), total_work, True, nesting + 1)
+                nested_result = reconstruct(analyse_proto(child, f'{analysis.path}.P{ins.F}'), total_work, True, nesting + 1, native_len_not_pow=native_len_not_pow)
                 if not nested_result.source:
                     raise Unsupported(f'pc {pc}: child P{ins.F}: {nested_result.reason}')
                 result.runtime_bindings.update(nested_result.runtime_bindings - {'__herc_up'})

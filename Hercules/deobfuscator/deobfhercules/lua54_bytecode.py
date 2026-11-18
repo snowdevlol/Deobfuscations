@@ -286,16 +286,19 @@ class Lua54Reader:
         return self.pos >= len(self.data)
 
     def u8(self) -> int:
+        self.require(1)
         v = self.data[self.pos]
         self.pos += 1
         return v
 
     def u16(self) -> int:
+        self.require(2)
         v1, v2 = self.data[self.pos], self.data[self.pos + 1]
         self.pos += 2
         return v1 | (v2 << 8)
 
     def u32(self) -> int:
+        self.require(4)
         v1, v2, v3, v4 = (
             self.data[self.pos],
             self.data[self.pos + 1],
@@ -306,11 +309,13 @@ class Lua54Reader:
         return v1 | (v2 << 8) | (v3 << 16) | (v4 << 24)
 
     def i64(self) -> int:
+        self.require(8)
         v = struct.unpack_from("<q", self.data, self.pos)[0]
         self.pos += 8
         return v
 
     def f64(self) -> float:
+        self.require(8)
         v = struct.unpack_from("<d", self.data, self.pos)[0]
         self.pos += 8
         return v
@@ -321,8 +326,10 @@ class Lua54Reader:
 
     def count(self, minimum_bytes: int = 0) -> int:
         value = self.size_t()
-        if value > 1_000_000 or (minimum_bytes and value > (len(self.data) - self.pos) // minimum_bytes):
+        if value > 1_000_000:
             raise ValueError(f"invalid Lua 5.4 count {value} at byte {self.pos}")
+        if minimum_bytes and value > (len(self.data) - self.pos) // minimum_bytes:
+            raise ValueError(f"truncated Lua 5.4 records at byte {self.pos}")
         return value
 
     def size_t(self) -> int:
@@ -396,6 +403,7 @@ def looks_like_lua54_bytecode(data: bytes) -> bool:
 
 def parse_header(r: Lua54Reader) -> dict:
     """Parse and validate the Lua 5.4 dump header. Returns header metadata."""
+    r.require(4)
     sig = bytes(r.data[r.pos : r.pos + 4]); r.pos += 4
     if sig != LUAC_SIGNATURE:
         raise ValueError(f"Bad Lua signature: {sig!r}")
@@ -405,6 +413,7 @@ def parse_header(r: Lua54Reader) -> dict:
     fmt = r.u8()
     if fmt != 0:
         raise ValueError(f"Unknown Lua dump format: {fmt}")
+    r.require(6)
     data_check = bytes(r.data[r.pos : r.pos + 6]); r.pos += 6
     if data_check != LUAC_DATA:
         raise ValueError("LUAC_DATA mismatch")

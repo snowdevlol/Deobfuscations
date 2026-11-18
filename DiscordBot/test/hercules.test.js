@@ -27,7 +27,7 @@ test('does not label a partial bundled VM as decompiled Lua; BytecodeEncoder sou
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const lua51 = runAdapter('sample_calculator_maximum.lua', dir);
   assert.equal(lua51.status, 2);
-  assert.match(lua51.stderr, /HERCULES_V1:ERROR=UNSUPPORTED/);
+  assert.match(lua51.stderr, /HERCULES_V1:ERROR=INCOMPLETE/);
   assert.equal(fs.existsSync(lua51.output), false);
 
   const lua53 = runAdapter('sample_BE.lua', dir);
@@ -73,7 +73,7 @@ test('rejects Hercules source-only LIGHT preset without creating a misleading Lu
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const result = runAdapter('sample_LIGHT.lua', dir);
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /HERCULES_V1:ERROR=UNSUPPORTED/);
+  assert.match(result.stderr, /HERCULES_V1:ERROR=NO_PAYLOAD/);
   assert.equal(fs.existsSync(result.output), false);
 });
 
@@ -232,4 +232,75 @@ test('public Hercules corpus is analyzed statically without publishing partial L
     }
   }
   t.diagnostic(`Corpus: ${samples.length} total; ${counts.partial} partial reports, ${counts.source} validated source files; scripts not executed`);
+});
+
+test('adapter failure protocol distinguishes unsupported, source-only possibility, malformed and truncated inputs', async t => {
+  const { userError } = require('../src/index');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-diagnostics-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const be = raw => `local e,o,d="${Buffer.from(raw).toString('hex')}",0,{}; tonumber(e:sub(i, i + 1),16)`;
+  const vm = raw => {
+    const bytes = []; for (const b of raw) bytes.push(b, 92);
+    return `wrap(deser('${bytes.map(x => x.toString(2)).join('_')}','01'),(getfenv and getfenv(0)) or _ENV)()`;
+  };
+  const cases = [
+    ['return 1', 'HERCULES_UNSUPPORTED_FORMAT', 'supported VM or BytecodeEncoder format'],
+    ['-- Obfuscated by Hercules\nreturn 1', 'HERCULES_NO_PAYLOAD', 'source-only preset'],
+    ["wrap(deser('1','00'),(getfenv and getfenv(0)) or _ENV)()", 'HERCULES_MALFORMED_VM', 'malformed'],
+    [vm(Buffer.from([0,0,1,1,0,0,0,0])), 'HERCULES_TRUNCATED_PAYLOAD', 'truncated'],
+    [be(Buffer.from('bad')), 'HERCULES_MALFORMED_BYTECODE', 'malformed'],
+    [be(Buffer.from([0x1b,0x4c,0x75,0x61,0x54])), 'HERCULES_TRUNCATED_PAYLOAD', 'truncated'],
+    ['STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS\n\n' + vm(Buffer.from([1])), 'HERCULES_ANALYSIS_REPORT', 'static analysis report'],
+  ];
+  for (const [content, code, detail] of cases) {
+    const input = path.join(dir, 'input.lua'), output = path.join(dir, 'out.lua');
+    fs.writeFileSync(input, content);
+    await assert.rejects(runTool('hercules', input, output, { paths: { herculesAdapter: adapter }, tmpDir: dir }), error => {
+      assert.equal(error.code, code);
+      assert.ok(userError(error, 'en').includes(detail));
+      assert.match(userError(error, 'en'), /Nothing was attached/);
+      return true;
+    });
+    assert.equal(fs.existsSync(output), false);
+    assert.equal(fs.existsSync(output + '.analysis.txt'), false);
+  }
+});
+
+test('adapter internal errors are not presented as unsupported and unknown markers are not trusted', async t => {
+  const { userError } = require('../src/index');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-internal-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'in.lua'), output = path.join(dir, 'out.lua'), cli = path.join(dir, 'adapter.py');
+  fs.writeFileSync(input, 'return 1'); fs.writeFileSync(cli, '# placeholder');
+  for (const [marker, expected] of [['INTERNAL_ERROR', 'HERCULES_INTERNAL_ERROR'], ['USER_SECRET', 'HERCULES_FAILED']]) {
+    await assert.rejects(runTool('hercules', input, output, {
+      paths: { herculesAdapter: cli }, tmpDir: dir,
+      runProcess: async () => { throw Object.assign(new Error('secret'), { code: 'ENGINE_EXIT', exitCode: 2, stderr: `HERCULES_V1:ERROR=${marker}\n` }); },
+    }), error => {
+      assert.equal(error.code, expected);
+      assert.doesNotMatch(userError(error, 'en'), /USER_SECRET|secret/);
+      if (marker === 'INTERNAL_ERROR') assert.match(userError(error, 'en'), /internal Hercules parser failure/);
+      return true;
+    });
+  }
+});
+
+test('optional Luau target validates syntax separately and never equates it with semantic proof', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-luau-target-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'input.lua'), output = path.join(dir, 'output.lua'), cli = path.join(dir, 'adapter.py');
+  fs.writeFileSync(input, 'return 1'); fs.writeFileSync(cli, '# placeholder');
+  const runProcess = async () => { fs.writeFileSync(output, 'local x = 1\nreturn x\n'); return { stdout: 'HERCULES_V1:MODE=decompiled\n', stderr: '', code: 0 }; };
+  const result = await runTool('hercules', input, output, {
+    paths: { herculesAdapter: cli }, tmpDir: dir, herculesRequireLuau: true, runProcess,
+  });
+  assert.equal(result.luauValidation.valid, true);
+  assert.equal(result.luauValidation.validator, 'stylua-parser');
+  assert.equal(result.validator, 'luaparse-lua5.1');
+  await assert.rejects(runTool('hercules', input, output, {
+    paths: { herculesAdapter: cli }, tmpDir: dir, herculesRequireLuau: true, lua54CompilerExecutable: '/dummy',
+    runProcess: async () => { fs.writeFileSync(output, 'local x <const> = 42\nreturn x\n'); return { stdout: 'HERCULES_V1:MODE=source\n', stderr: '', code: 0 }; },
+    runValidationProcess: async () => ({ stdout: '', stderr: '', code: 0 }),
+  }), error => error.code === 'HERCULES_LUAU_SYNTAX');
+  assert.equal(fs.existsSync(output), false);
 });

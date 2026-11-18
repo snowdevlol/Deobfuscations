@@ -802,7 +802,9 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
           await fs.promises.rm(herculesReportPath, { force: true }).catch(() => {});
         }
       }
-      throw Object.assign(new Error('Hercules could not fully reconstruct this payload.'), { code: 'HERCULES_FAILED', cause: error });
+      const marker = error.exitCode === 2 ? /^HERCULES_V1:ERROR=(ANALYSIS_REPORT|UNSUPPORTED_FORMAT|NO_PAYLOAD|MALFORMED_VM|MALFORMED_BYTECODE|TRUNCATED_PAYLOAD|INTERNAL_ERROR|INCOMPLETE)$/.exec(String(error.stderr || '').trim()) : null;
+      const code = marker ? `HERCULES_${marker[1]}` : 'HERCULES_FAILED';
+      throw Object.assign(new Error('Hercules analysis failed.'), { code, cause: error });
     }
     if (selectedToolKey === 'hercules' && ['ENOENT', 'EACCES'].includes(error.code)) {
       throw Object.assign(new Error('Hercules deobfuscator could not be started.'), { code: 'HERCULES_UNAVAILABLE', cause: error });
@@ -851,7 +853,18 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     }
     try {
       const validation = await validateHerculesSource(source, outputPath, options);
-      return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax, formattingWarning: false };
+      // Luau is an explicit additional target. Preserve support for standard Lua
+      // source when this option is not requested; parsing is not semantic proof.
+      let luauValidation;
+      if (options.herculesRequireLuau === true) {
+        try { luauValidation = await validateLuau(source, options); }
+        catch (error) {
+          if (error.code === 'ETIMEDOUT' || ['ENOENT', 'EACCES'].includes(error.code)) throw error;
+          throw Object.assign(new Error('Hercules source did not pass Luau syntax validation.'), { code: 'HERCULES_LUAU_SYNTAX', cause: error });
+        }
+      }
+      return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax,
+        luauValidation, formattingWarning: false };
     } catch (error) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       throw error;

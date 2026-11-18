@@ -25,6 +25,22 @@ Candidate-only support includes fixed-count `VARARG` and adjacent single-entry c
 
 For partial VM or Lua 5.4 structural analysis, the CLI writes the report to the requested output path and exits nonzero with `PARTIAL_SUCCESS`, `UNSUPPORTED_OPCODE`, or `RECONSTRUCTION_ERROR`; parse failures report `PARSE_ERROR`. Use a `.txt` output filename for a partial report. The bot attaches partial reports only as `.analysis.txt`, explicitly marked as non-executable diagnostics; it never attaches them as decompiled Lua. The legacy v1/v2 generator APIs remain in the project for explicit analysis, but they must not be treated as semantically verified output.
 
+### Wrapper-specific semantics and Luau target
+
+`LEN`, `NOT`, and `POW` are not inferred from the opcode number alone: the default VM candidate generator rejects them unless a caller explicitly requests `native_len_not_pow=True` based on independently verified wrapper behavior. That flag is for controlled candidate tests; it does not certify the whole program. The pinned v1.6.2 wrapper does not dispatch these opcodes. `reports/0122-investigation.md` explains this and the zero-based constant evidence; `reports/0122-static-trace.json` inventories every decoded prototype, constant reference, closure capture, and upvalue access. Generate a fresh inventory with `python3 Hercules/tools/trace_vm.py input.lua trace.json`. It does not execute input.
+
+`DiscordBot` callers can request an additional **syntax-only** Luau check with `runTool(..., {herculesRequireLuau: true})`; the regular Lua target remains unchanged. This option does not claim Roblox compatibility or behavioral equivalence. Diagnostics report syntax validation and cleaning as not evaluated/not performed when appropriate. A semantics-aware cleaner and Clean/Readable/Debug Luau output modes are **not implemented**; reports must not be presented as final Luau programs.
+
+`reports/corpus-semantics.json` records the conservative result after rejecting unverified native operator semantics. Compared with `corpus-current.json`, candidate counts decreased for `Maximum/00116618f12e8230` (1769→1428), `Medium/000c87ab6b8e4047` (653→625), and `Minimum/00ab3fe56cfe11d8` (1087→923); other counts did not change. These decreases are deliberate fail-closed behavior, not lost input or proof of source recovery.
+
+## Input pipeline and failure categories
+
+An attachment or HTTPS URL is downloaded into a private temporary file. `.deobf` detects the family before calling the same Hercules adapter used by `.hec`. The adapter searches for a VM wrapper first and BytecodeEncoder second, decodes and parses without executing Lua, then writes either validated source or a separately named, header-checked `.analysis.txt`. The bot labels partial status explicitly and never treats this report as an original payload, including on `.deobf`. A failed decode sends a message without an attachment. Fixed adapter error codes distinguish report input, unrecognized format, watermark without a supported payload, malformed VM, malformed BytecodeEncoder, truncation, and internal failures without exposing raw source. A watermark without a known payload can indicate a source-only preset such as `--light` **or** an unsupported wrapper; the watermark alone cannot establish which.
+
+The parser retains both the declared constant count and the entries actually decoded. Its compatibility mode can infer one missing final constant only when the ordinary parse fails; the warning is not proof of the wire layout. Out-of-range references are recorded with their PC and are never clamped or filled with a fabricated value, and they prevent certified VM success. `deserialize(data, strict=True)` disables the historical inference and rejects unresolved indexes outright. These policies preserve partial diagnostics rather than claiming that the missing entry is nil. A truncated or malformed stream may be intrinsically ambiguous with an inferred historical boundary; any such inference remains unverified.
+
+For the pinned `0122f99ff444ae05.lua`, static analysis recognizes a VM and yields `PARTIAL_SUCCESS`, not a complete executable. Four inferred-boundary warnings are emitted; `main:920` refers to index 188 outside the 188 decoded constants (valid zero-based indexes 0–187). This observation does not identify a missing constant or prove the historical boundary rule for the sample. A report containing these facts is diagnostic evidence, not a replacement input.
+
 ## Tests
 
 ```sh
