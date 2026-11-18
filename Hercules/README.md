@@ -82,3 +82,37 @@ Python 3.10+ with no third-party Python dependencies. The Docker image bundles t
 ## License
 
 The included Hercules deobfuscator distribution is provided with its Apache License 2.0 text in [LICENSE](LICENSE), which is retained. Arena-specific bot integration and other additions are identified above.
+
+
+## Hercules Toolkit الموحد
+
+أضيف إلى هذا المجلد Decompiler JavaScript المرجعي داخل `decompiler/`، مع الحفاظ على `decompiler/lib/lua-core.js`. الأداة لا تشغّل Lua أو Luau؛ كل المراحل تحليل ساكن فقط.
+
+### التشغيل في Termux
+
+```sh
+pkg update -y && pkg install nodejs python unzip -y
+node Hercules/toolkit.js input.lua -o output.lua -r
+```
+
+الخط الكامل هو: Hercules Deobfuscation الحالي ثم Decompiler. إذا فشلت مرحلة Decompiler يحتفظ الـ Toolkit بناتج المرحلة السابقة ويظهر التحذير في التقرير.
+
+```sh
+node Hercules/toolkit.js input.lua                 # full pipeline
+node Hercules/toolkit.js input.lua --deobf-only    # deobfuscation فقط
+node Hercules/toolkit.js input.lua --decomp-only   # decompiler فقط
+node Hercules/toolkit.js decompiler/samples/ -o restored/ -r  # مجلد كامل
+```
+
+الخيارات المتاحة: `-o` أو `--out`، و`-r` أو `--report`، و`--keep-tamper`، و`--prefix Arena,Reg,Register`، و`--no-rename`، و`--empty nil|str`، و`--indent 2|tab`.
+
+### مخرجات المقارنة
+
+العينات المرجعية موجودة في `decompiler/samples/`، والمخرجات المتوقعة في `decompiler/examples/`. لتجربتها:
+
+```sh
+node Hercules/toolkit.js Hercules/decompiler/samples/sample1.lua -o /tmp/sample1.restored.lua -r --decomp-only
+node Hercules/toolkit.js Hercules/decompiler/samples/sample2.lua -o /tmp/sample2.restored.lua -r --decomp-only
+```
+
+لا تعتبر المخرجات مطابقة حرفيًا للأصل، وقد تبقى state-machine في الحالات التي لا يمكن إثبات تحويلها بأمان. راجع التقرير قبل استخدام أي كود.

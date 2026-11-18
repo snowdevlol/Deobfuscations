@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -15,6 +18,37 @@ from deobfhercules.constants_output import constants_output  # noqa: E402
 from deobfhercules.readable_preview import readable_preview  # noqa: E402
 
 BANNER = "-- deobfuscated by Arena Deobfuscations (Hercules)\n\n"
+DECOMPILER = HERE.parent / "decompiler" / "hercules-decompiler.js"
+
+
+def run_decompiler(source: str, output_path: Path) -> tuple[bool, str]:
+    """Run the bundled static JS decompiler without executing Lua/Luau."""
+    node = os.environ.get("NODE_BIN") or shutil.which("node")
+    def restore() -> None:
+        output_path.write_text(source, encoding="utf-8", newline="\n")
+
+    if not node or not DECOMPILER.is_file():
+        return False, "unavailable"
+    try:
+        with tempfile.TemporaryDirectory(prefix="hercules-decomp-") as work:
+            input_path = Path(work) / "recovered.lua"
+            input_path.write_text(source, encoding="utf-8", newline="\n")
+            proc = subprocess.run(
+                [node, str(DECOMPILER), str(input_path), "-o", str(output_path), "-r"],
+                cwd=str(DECOMPILER.parent), text=True, capture_output=True,
+                timeout=int(os.environ.get("HERCULES_DECOMPILER_TIMEOUT", "90")),
+                check=False,
+            )
+            if proc.returncode == 0 and output_path.is_file() and output_path.stat().st_size:
+                return True, "ok"
+            restore()
+            return False, "failed"
+    except (OSError, subprocess.SubprocessError, ValueError):
+        try:
+            restore()
+        except OSError:
+            pass
+        return False, "failed"
 
 
 def fail(code: str) -> int:
@@ -87,16 +121,21 @@ def main(argv: list[str] | None = None) -> int:
                     "MALFORMED_BYTECODE", "TRUNCATED_PAYLOAD"}
         return fail(result.status if result.status in statuses else "INCOMPLETE")
 
-    output = BANNER + result.output.lstrip("\ufeff\r\n")
+    recovered = BANNER + result.output.lstrip("\ufeff\r\n")
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(output_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(output)
+            stream.write(recovered)
     except OSError:
         return fail("OUTPUT")
 
     print(f"HERCULES_V1:MODE={result.mode}")
+    if os.environ.get("HERCULES_SKIP_DECOMPILER") != "1":
+        ok, state = run_decompiler(recovered, output_path)
+        print(f"HERCULES_V1:DECOMPILER={'standalone' if ok else 'fallback'}")
+        if not ok:
+            print(f"HERCULES_V1:DECOMPILER_STATUS={state}")
     return 0
 
 
