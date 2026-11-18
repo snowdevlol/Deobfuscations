@@ -13,6 +13,10 @@ from pathlib import Path
 
 from luastdeob.pipeline import UnsupportedLuastVersion, deobfuscate
 
+DECOMPILER_ROOT = Path(__file__).resolve().parents[1] / "decompiler"
+sys.path.insert(0, str(DECOMPILER_ROOT))
+from decompile import clean_source  # noqa: E402
+
 MAX_INPUT_BYTES = 4 * 1024 * 1024
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 BANNER = "-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)\n"
@@ -85,11 +89,22 @@ def main(argv: list[str]) -> int:
         if any("key-derivation pipeline not recognised" in str(w).lower() for w in report.warnings):
             raise PartialRecovery()
 
+        decompiler_stats = None
+        try:
+            output, decompiler_stats = clean_source(output)
+        except Exception as exc:
+            # Level 1 recovery already produced validated source. Keep it if
+            # the optional readability pass cannot handle a new Luau construct.
+            print(f"LUAST_V1:DECOMPILER=fallback;DETAIL={type(exc).__name__}", file=sys.stderr)
         output = BANNER + output.lstrip("\ufeff\r\n")
         if len(output.encode("utf-8")) > _limit("LUAST_MAX_OUTPUT_BYTES", MAX_OUTPUT_BYTES):
             raise ValueError("output size limit")
         _atomic_write(output_path, output)
         print("LUAST_V1:MODE=source")
+        if decompiler_stats is not None:
+            print("LUAST_V1:DECOMPILER=standalone")
+            print(f"LUAST_V1:DO_REMOVED={decompiler_stats['do_blocks_removed']}")
+            print(f"LUAST_V1:EXPORTS_RENAMED={decompiler_stats['api_exports_renamed']}")
         if report.static_recovery:
             print(f"LUAST_V1:STATIC={report.static_recovery}")
         else:

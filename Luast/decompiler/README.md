@@ -1,6 +1,6 @@
 # Luast Source Decompiler
 
-Decompiler مستقل يعمل على Source الناتج من `Luast/deobfuscator/bot_adapter.py`. لا يشغّل Lua/Luau ولا ينفذ أي كود من العينة.
+Decompiler مستقل يعمل على Source الناتج من `Luast/deobfuscator/bot_adapter.py`. وهو مربوط الآن تلقائيًا داخل `bot_adapter.py`؛ لذلك مسار البوت `.lus` و`.deobf` يمرران الناتج عبر التنظيف قبل إرساله. لا يشغّل Lua/Luau ولا ينفذ أي كود من العينة.
 
 ## الاستخدام
 
@@ -11,6 +11,8 @@ python3 Luast/deobfuscator/bot_adapter.py input.lua level1.lua
 # المرحلة الثانية: تنظيف Source واستعادة الاستدعاءات والأسماء الآمنة
 python3 Luast/decompiler/decompile.py level1.lua clean.lua
 ```
+
+يمكن تشغيل الأمر الثاني يدويًا لإعادة تنظيف ملف Source موجود مسبقًا، أو تركه لمسار Luast المربوط تلقائيًا. عند تعذر تنظيف صيغة Luau جديدة، يحتفظ adapter بناتج Luast المتحقق منه ويطبع marker باسم `LUAST_V1:DECOMPILER=fallback` بدل حذف الناتج.
 
 يمرر الـ Decompiler الناتج عبر parser للتحقق من الصياغة، يزيل أغلفة `do` الفارغة أو الخاصة بالـ VM عندما يكون flattening آمنًا، يطبّق استعادة method calls وcopy propagation وnumeric-loop cleanup، ويستعيد أسماء API من جدول `return` مثل `Start`, `Stop`, `GetPlayers`, و`GenerateReport`. لا يصدر constant-pool dump، ولا يحاول تخمين أو حذف منطق runtime.
 

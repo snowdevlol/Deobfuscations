@@ -101,8 +101,9 @@ test('Luast v1.1.3 Level 1 dispatcher is recovered through the bot path', async 
     runFormatterProcess: async (_command, _args, options) => ({ stdout: options.input, stderr: '', code: 0 }),
   });
   assert.notEqual(result.partialAnalysis, true);
+  assert.match(result.stdout || '', /LUAST_V1:DECOMPILER=standalone/);
   const source = fs.readFileSync(output, 'utf8');
-  assert.match(source, /printRef\("hello"\)/);
+  assert.match(source, /print\("hello"\)/);
   assert.doesNotMatch(source, /\{|e\[/);
   assert.doesNotMatch(source, /while true/);
   assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
