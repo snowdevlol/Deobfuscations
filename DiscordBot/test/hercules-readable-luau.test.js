@@ -179,7 +179,7 @@ test('named and method calls preserve lookup order and open-result counts in Lua
     'assert r.source, r.reason',
     'print(r.source)',
   ].join('\n'));
-  assert.match(code, /Arena2:Fetch\(Arena4\)/);
+  assert.match(code, /Arena2:Fetch\(8\)/);
   const script = `
 local __herc_vm_select, __herc_vm_unpack = select, table.unpack
 local events={}
@@ -265,5 +265,57 @@ assert(not ok and string.find(err,'stop',1,true) and count==3)
   const { LuauState } = await import('luau-web');
   const state = await LuauState.createAsync();
   try { await state.loadstring(script, '=trusted-closures-loop', true)(); }
+  finally { state.destroy(); }
+});
+
+test('named open calls retain metamethods and nil results on Luau', async () => {
+  const code = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n,**kw): return Instruction(S=OPNAMES.index(n),**kw)',
+    "c=Chunk(Parameters=1,MaxStack=4,Constants=['fixture','Fetch',8],Instructions=[op('GETGLOBAL',A=1,F=0,g=True),op('SELF',A=1,B=1,C=257,a=True),op('LOADK',A=3,F=2,g=True),op('CALL',A=1,B=3,C=0),op('CALL',A=0,B=0,C=2),op('RETURN',A=0,B=2)])",
+    "for compact in [False,True]:\n r=reconstruct(analyse_proto(c,'main'),compact_dispatch=compact,register_prefix='Arena')\n assert r.source,r.reason\n print('local '+('new' if compact else 'old')+' = '+r.source)",
+  ].join('\n'));
+  assert.match(code, /fixture:Fetch\(8\)/);
+  const script = `local __herc_vm_select,__herc_vm_unpack=select,table.unpack\n${code}\n` + `
+local events={}
+fixture=setmetatable({}, {__index=function(self,key)
+ table.insert(events,key)
+ return function(obj,n) assert(obj==self and n==8); table.insert(events,'call'); return 4,nil,6 end
+end})
+local function consumer(...) assert(select('#',...)==3); local a,b,c=...; assert(a==4 and b==nil and c==6); return 77 end
+assert(old(consumer)==77 and new(consumer)==77)
+assert(table.concat(events,',')=='Fetch,call,Fetch,call')
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(script, '=trusted-named-open', true)(); }
+  finally { state.destroy(); }
+});
+
+test('single-header conditional loops preserve ordered calls in Luau', async () => {
+  const code = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n,**kw): return Instruction(S=OPNAMES.index(n),**kw)',
+    "c=Chunk(Parameters=2,MaxStack=3,Instructions=[op('MOVE',A=2,B=0),op('CALL',A=2,B=1,C=2),op('TEST',A=2,C=1),op('JMP',f=1),op('RETURN',B=1),op('MOVE',A=2,B=1),op('CALL',A=2,B=1,C=1),op('JMP',f=-8)])",
+    "for compact in [False,True]:\n r=reconstruct(analyse_proto(c,'main'),compact_dispatch=compact)\n assert r.source,r.reason\n print('local '+('new' if compact else 'old')+' = '+r.source)",
+  ].join('\n'));
+  assert.match(code, /while true do/);
+  const script = code + `
+local log={}; local n=0
+local function cond() n+=1; table.insert(log,'cond'); return n<=3 end
+local function body() table.insert(log,'body') end
+old(cond,body); local expected=table.concat(log,',')
+log={}; n=0; new(cond,body)
+assert(expected=='cond,body,cond,body,cond,body,cond' and table.concat(log,',')==expected)
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(script, '=trusted-structured-loop', true)(); }
   finally { state.destroy(); }
 });
