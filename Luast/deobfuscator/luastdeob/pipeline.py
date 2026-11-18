@@ -1,8 +1,8 @@
 """End-to-end deobfuscation pipeline."""
 from __future__ import annotations
 
-import time
 import re
+import time
 from dataclasses import dataclass, field
 
 from . import ast_nodes as A
@@ -11,6 +11,7 @@ from .cleanup import (dce, find_accumulator, fold_program, strip_tamper,
                       unreachable_sweep)
 from .crypto import DEFAULT_MIX, MixSpec, decode_roblox_json_value
 from .devirt import devirtualize
+from .level1 import recover_level1
 from .parser import parse
 from .polish import polish
 from .printer import to_source
@@ -25,6 +26,7 @@ class UnsupportedLuastVersion(RuntimeError):
 @dataclass
 class Report:
     banner: str = ""
+    static_recovery: str | None = None
     consts: int = 0
     states_total: int = 0
     states_reachable: int = 0
@@ -60,10 +62,18 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
 
     version_match = re.search(r"\bluast\s+v?(\d+(?:\.\d+){1,2})\b", rep.banner, re.IGNORECASE)
     if version_match:
-        version = tuple(int(part) for part in version_match.group(1).split("."))
+        version_text = version_match.group(1)
+        version = tuple(int(part) for part in version_text.split("."))
         if version[:2] != (1, 0):
+            if version == (1, 1, 3):
+                tree = parse(src)
+                text = recover_level1(tree)
+                if text is not None:
+                    rep.static_recovery = "v1.1.3-level1-constant-shuffle"
+                    rep.elapsed = time.time() - t0
+                    return text, rep
             raise UnsupportedLuastVersion(
-                f"Luast v{version_match.group(1)} is not supported; static recovery is validated for v1.0.x"
+                f"Luast v{version_text} is not supported by a complete static recovery path"
             )
 
     tree = parse(src)
@@ -138,6 +148,8 @@ def format_report(rep: Report) -> str:
     L.append(f"  opaque branches   : {rep.branches_folded} folded")
     L.append(f"  anti-tamper stmts : {rep.tamper_removed} removed")
     L.append(f"  dead stores       : {rep.dead_removed} removed")
+    if rep.static_recovery:
+        L.append(f"  static recovery   : {rep.static_recovery}")
     L.append(f"  strings decrypted : {len(rep.strings)}")
     for d in rep.strings:
         flag = "  (!) ambiguous" if d.ambiguous else ""

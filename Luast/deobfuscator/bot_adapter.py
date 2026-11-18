@@ -64,7 +64,8 @@ def main(argv: list[str]) -> int:
         source = raw.decode("utf-8-sig", errors="strict")
 
         output, report = deobfuscate(source)
-        if not output.strip() or report.states_total <= 0 or report.states_reachable <= 0:
+        has_vm_recovery = report.states_total > 0 and report.states_reachable > 0
+        if not output.strip() or (not has_vm_recovery and not report.static_recovery):
             raise PartialRecovery()
         if any(getattr(item, "ambiguous", False) for item in report.strings):
             raise PartialRecovery()
@@ -78,7 +79,10 @@ def main(argv: list[str]) -> int:
             raise ValueError("output size limit")
         _atomic_write(output_path, output)
         print("LUAST_V1:MODE=source")
-        print(f"LUAST_V1:STATES={report.states_reachable}/{report.states_total}")
+        if report.static_recovery:
+            print(f"LUAST_V1:STATIC={report.static_recovery}")
+        else:
+            print(f"LUAST_V1:STATES={report.states_reachable}/{report.states_total}")
         return 0
     except (PartialRecovery, UnsupportedLuastVersion):
         try:
