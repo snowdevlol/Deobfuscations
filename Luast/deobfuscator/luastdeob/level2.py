@@ -12,7 +12,8 @@ from dataclasses import dataclass
 
 from . import ast_nodes as A
 from .analysis import apply_pool_shuffle
-from .devirt import devirtualize
+from .devirt import (build_consts, devirtualize, extract_prelude, find_const_table,
+                     find_dispatcher, resolve_state_body)
 from .values import Builtin, NIL, UNDEF, UNKNOWN
 
 MAX_AST_NODES = 1_000_000
@@ -85,22 +86,59 @@ class Level2Dump:
     shuffles: int
     layout: Level2Layout
     profile: str = LEVEL2_PROFILE
+    pool_snapshot: str = "post-shuffle"
 
-    def infer_terminal_candidate(self) -> str | None:
-        """Infer only a narrow, evidence-backed source candidate.
+    def render_readable_constants(self) -> str:
+        """Render bounded pool values, not claims about the original program."""
+        from .printer import quote
 
-        This is deliberately not marked as recovered source: the lazy-value
-        cipher is still opaque.  The candidate is accepted only when the
-        proven terminal layout, the ``print`` builtin, and the integer literal
-        67 all coexist in the shuffled pool.  No Lua is executed.
-        """
-        has_print = any(isinstance(value, Builtin) and value.name == "print"
-                        for value in self.constants.values())
-        has_67 = any(isinstance(value, int) and not isinstance(value, bool)
-                      and value == 67 for value in self.constants.values())
-        if self.layout.terminal_instruction == 204 and has_print and has_67:
-            return 'print("67")'
-        return None
+        rows = []
+        omitted = 0
+        sum_bytes = 0
+        encoded_blobs = {blob.pool_index for blob in self.blobs}
+        for index, value in sorted(self.constants.items()):
+            kind = None
+            rendered = None
+            if isinstance(value, bytes):
+                # Encoded data/alphabet and non-text bytes are not source strings.
+                if (index not in encoded_blobs and len(value) <= 256
+                        and not (len(value) == 85 and len(set(value)) == 85)
+                        and all(32 <= byte <= 126 for byte in value)):
+                    kind, rendered = "string", quote(value)
+            elif isinstance(value, Builtin):
+                name = value.name.encode("utf-8")
+                if len(name) <= 256 and all(32 <= byte <= 126 for byte in name):
+                    kind, rendered = "builtin-reference", quote(name)
+            elif isinstance(value, bool):
+                kind, rendered = "boolean", "true" if value else "false"
+            elif isinstance(value, (int, float)) and (not isinstance(value, float) or math.isfinite(value)):
+                kind, rendered = "number", str(value)
+            if kind is None:
+                omitted += 1
+                continue
+            row = f'    [{index}] = {{ kind = "{kind}", value = {rendered} }},'
+            # Cap the result independently of the caller's output limit.
+            if sum_bytes + len(row) + 1 > 256 * 1024:
+                omitted += 1
+                continue
+            rows.append(row)
+            sum_bytes += len(row) + 1
+        return "\n".join([
+            "-- Static Luast data dump; this is NOT reconstructed source.",
+            "-- Pool values may belong to the obfuscator and are not proven program behavior.",
+            "-- Pool snapshot may not reflect later runtime mutations.",
+            "-- Opaque, non-text, unsupported, or excess values are omitted.",
+            "return {",
+            "  source_recovered = false,",
+            f"  pool_snapshot = {quote(self.pool_snapshot.encode('ascii'))},",
+            f"  pool_entries = {len(self.constants)},",
+            f"  omitted_entries = {omitted},",
+            "  constants = {",
+            *rows,
+            "  },",
+            "}",
+            "",
+        ])
 
     def render_lua(self) -> str:
         rows = [
@@ -252,9 +290,11 @@ def _parse_level2_layout(blobs: list[DecodedBlob]) -> Level2Layout | None:
 
 def extract_level2_constants(tree: A.Block) -> Level2Dump | None:
     """Recognize and dump the known Level 2 layout, otherwise return None."""
-    nodes = list(A.walk(tree))
-    if len(nodes) > MAX_AST_NODES:
-        raise ValueError("AST node limit exceeded")
+    nodes = []
+    for node in A.walk(tree):
+        if len(nodes) >= MAX_AST_NODES:
+            raise ValueError("AST node limit exceeded")
+        nodes.append(node)
 
     try:
         program = devirtualize(tree)
@@ -320,3 +360,215 @@ def extract_level2_constants(tree: A.Block) -> Level2Dump | None:
         shuffles=shuffles,
         layout=layout,
     )
+
+
+def _guarded_entry_pool(tree: A.Block):
+    """Replay only a proven straight-line entry shuffle, never a VM path.
+
+    This handles a dispatcher with a false initial guard, but makes no
+    assumption that the guard stays false on later iterations.
+    """
+    found = find_const_table(tree)
+    disp = find_dispatcher(tree)
+    if not found or not disp:
+        return None
+    pool_name, table, table_stmt = found
+    wh, state_var, remap, body = disp
+    if remap is not None or len(body) != 1 or not isinstance(body[0], A.If):
+        return None
+    first_condition = body[0].branches[0][0]
+    if not isinstance(first_condition, A.Name) or first_condition.name == state_var:
+        return None
+    guard = first_condition.name
+    loop_index = next((i for i, st in enumerate(tree.stmts) if st is wh), -1)
+    if loop_index < 2:
+        return None
+    guard_set, entry_set = tree.stmts[loop_index - 2:loop_index]
+
+    def simple_assignment(st, name, cls):
+        return (isinstance(st, A.Assign) and len(st.targets) == len(st.values) == 1
+                and isinstance(st.targets[0], A.Name) and st.targets[0].name == name
+                and isinstance(st.values[0], cls))
+
+    if not simple_assignment(guard_set, guard, A.FalseLit) or not simple_assignment(entry_set, state_var, A.Number):
+        return None
+    if not any(isinstance(st, A.LocalAssign) and guard in st.names
+               for st in tree.stmts[:loop_index - 2]):
+        return None
+    # Prove the prelude after pool allocation cannot call arbitrary functions,
+    # leak an alias, or trigger an indexed write through an unknown metatable.
+    table_index = next((i for i, st in enumerate(tree.stmts) if st is table_stmt), -1)
+    if table_index < 0 or table_index >= loop_index:
+        return None
+    locals_seen = set()
+    fresh_tables = set()
+    for st in tree.stmts[:table_index]:
+        used = {n.name for n in A.walk(st) if isinstance(n, A.Name)}
+        fresh_tables.difference_update(used)
+        if isinstance(st, A.LocalAssign):
+            for name in st.names:
+                locals_seen.add(name)
+                fresh_tables.discard(name)
+            if (len(st.names) == len(st.values) == 1 and isinstance(st.values[0], A.Table)
+                    and not st.values[0].array_items and not st.values[0].hash_items):
+                fresh_tables.add(st.names[0])
+        elif isinstance(st, A.FunctionStat) and st.is_local and isinstance(st.target, A.Name):
+            locals_seen.add(st.target.name)
+    if pool_name not in locals_seen and not isinstance(table_stmt, A.LocalAssign):
+        return None
+    locals_seen.add(pool_name)
+
+    def harmless_value(node):
+        if isinstance(node, (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String, A.Function)):
+            return True
+        if isinstance(node, A.Table):
+            return (all(harmless_value(v) for v in node.array_items)
+                    and all(harmless_value(k) and harmless_value(v) for k, v in node.hash_items))
+        return False
+
+    for st in tree.stmts[table_index + 1:loop_index]:
+        if isinstance(st, A.LocalAssign):
+            if pool_name in st.names or not all(harmless_value(v) for v in st.values):
+                return None
+            locals_seen.update(st.names)
+            fresh_tables.difference_update(st.names)
+        elif isinstance(st, A.Assign):
+            if not all(harmless_value(v) for v in st.values):
+                return None
+            for target in st.targets:
+                if isinstance(target, A.Name) and target.name in locals_seen and target.name != pool_name:
+                    fresh_tables.discard(target.name)
+                elif (isinstance(target, A.Index) and isinstance(target.obj, A.Name)
+                      and target.obj.name in fresh_tables and isinstance(target.key, A.Number)):
+                    pass
+                else:
+                    return None
+        elif isinstance(st, A.FunctionStat) and st.is_local and isinstance(st.target, A.Name):
+            if st.target.name == pool_name:
+                return None
+            locals_seen.add(st.target.name)
+            fresh_tables.discard(st.target.name)
+        else:
+            return None
+    entry = entry_set.values[0].value
+    if isinstance(entry, bool) or not isinstance(entry, (int, float)) or not float(entry).is_integer():
+        return None
+    # Only the outermost guard is known false at entry. Do not assume it
+    # remains false inside the selected branch or in later iterations.
+    outer = body[0]
+    remaining = A.If(outer.branches[1:], outer.orelse, line=outer.line)
+    resolved = resolve_state_body([remaining], state_var, int(entry))
+    if not resolved or not isinstance(resolved[0], A.LocalAssign):
+        return None
+    alias_decl = resolved[0]
+    if (len(alias_decl.names) != 1 or len(alias_decl.values) != 1
+            or not isinstance(alias_decl.values[0], A.Name)
+            or alias_decl.values[0].name != pool_name):
+        return None
+    alias = alias_decl.names[0]
+    if len(table.array_items) > MAX_POOL_ENTRIES:
+        raise ValueError("constant pool limit exceeded")
+    constants = build_consts(table, extract_prelude(tree))
+
+    def pool_index(expr):
+        if (not isinstance(expr, A.Index) or not isinstance(expr.obj, A.Name)
+                or expr.obj.name != alias or not isinstance(expr.key, A.Number)):
+            return None
+        v = expr.key.value
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not float(v).is_integer():
+            return None
+        index = int(v)
+        return index if 1 <= index <= len(constants) else None
+
+    shuffles = 0
+    for st in resolved[1:]:
+        if not isinstance(st, A.Assign) or len(st.targets) < 2 or len(st.targets) != len(st.values):
+            break
+        targets = [pool_index(e) for e in st.targets]
+        sources = [pool_index(e) for e in st.values]
+        if (None in targets or None in sources or len(set(targets)) != len(targets)
+                or set(targets) != set(sources) or len(set(sources)) != len(sources)):
+            return None
+        old = [constants[index] for index in sources]
+        for index, value in zip(targets, old):
+            constants[index] = value
+        shuffles += 1
+    if not shuffles:
+        return None
+    return constants, shuffles
+
+
+def extract_guarded_level2_entry(tree: A.Block) -> Level2Dump | None:
+    """Recognize the generic record format; expose only the entry pool snapshot."""
+    entry = _guarded_entry_pool(tree)
+    if entry is None:
+        return None
+    constants, shuffles = entry
+    alphabets = [v for v in constants.values()
+                 if isinstance(v, bytes) and len(v) == 85 and len(set(v)) == 85]
+    if len(alphabets) != 1:
+        return None
+    alphabet = alphabets[0]
+    calls = []
+    for node in A.walk(tree):
+        if (isinstance(node, A.Call) and isinstance(node.func, A.Name)
+                and len(node.args) == 2 and isinstance(node.args[0], A.String)
+                and isinstance(node.args[1], A.Number)):
+            encoded, size = node.args[0].value, node.args[1].value
+            if (isinstance(size, (int, float)) and not isinstance(size, bool)
+                    and math.isfinite(size) and int(size) == size and size > 0
+                    and len(encoded) >= 5 and len(encoded) % 5 == 0
+                    and (len(encoded) // 5 * 4 - 3) <= size <= len(encoded) // 5 * 4):
+                calls.append((node.func.name, encoded, int(size)))
+    if len(calls) != 3 or len({name for name, _, _ in calls}) != 1:
+        return None
+    by_size = {size: (encoded, name) for name, encoded, size in calls}
+    if len(by_size) != 3:
+        return None
+    count_candidates = [size // 15 for size in by_size if size % 15 == 0
+                        and size // 15 >= 2 and (size // 15) * 4 in by_size
+                        and (size // 15 - 1) * 2 in by_size]
+    if len(count_candidates) != 1:
+        return None
+    count = count_candidates[0]
+    blobs = []
+    for size in (count * 15, count * 4, (count - 1) * 2):
+        encoded, _ = by_size[size]
+        matches = [i for i, value in constants.items() if value == encoded]
+        if len(matches) != 1:
+            return None
+        try:
+            decoded = _decode_custom_base85(encoded, alphabet, size)
+        except ValueError:
+            return None
+        blobs.append(DecodedBlob(matches[0], len(encoded), decoded))
+    layout = _parse_variable_level2_layout(blobs, count)
+    if layout is None:
+        return None
+    return Level2Dump(constants, tuple(blobs), 0, 0, shuffles, layout,
+                      profile="luast-v1.1.3-level2-guarded-entry",
+                      pool_snapshot="entry-prefix")
+
+
+def _parse_variable_level2_layout(blobs: list[DecodedBlob], count: int) -> Level2Layout | None:
+    record_bytes, instruction_bytes, dependency_bytes = (blob.decoded for blob in blobs)
+    records = tuple(StateRecord(
+        int.from_bytes(row[0:2], "little"), int.from_bytes(row[3:5], "little"),
+        row[5], int.from_bytes(row[6:10], "little"), int.from_bytes(row[10:14], "little"), row[14],
+    ) for row in (record_bytes[i:i + 15] for i in range(0, len(record_bytes), 15)))
+    instructions = tuple(VmInstruction(row[0], row[1], int.from_bytes(row[2:4], "little"))
+                         for row in (instruction_bytes[i:i + 4] for i in range(0, len(instruction_bytes), 4)))
+    links = tuple(int.from_bytes(dependency_bytes[i:i + 2], "little")
+                  for i in range(0, len(dependency_bytes), 2))
+    terminals = [i for i, op in enumerate(instructions) if op.opcode == 3]
+    if len(records) != count or len(instructions) != count or len(links) != count - 1 or len(terminals) != 1:
+        return None
+    terminal = terminals[0]
+    if (tuple(r.state for r in records) != tuple(range(count))
+            or any(r.instruction_count != (0 if r.state == terminal else 1) for r in records)
+            or any(r.instruction_start != (r.state - 1 if r.state > terminal else r.state)
+                   for r in records)
+            or sum(op.opcode == 2 for op in instructions) != count - 1
+            or any(not 1 <= link <= count for link in links)):
+        return None
+    return Level2Layout(records, instructions, links, terminal)

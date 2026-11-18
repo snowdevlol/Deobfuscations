@@ -236,10 +236,20 @@ LITERALS = (Nil, TrueLit, FalseLit, Number, String)
 
 def walk(node: Any):
     """Yield every Node in the tree rooted at `node` (pre-order)."""
-    if isinstance(node, Node):
-        yield node
-        for f in getattr(node, "__dataclass_fields__", {}):
-            yield from walk(getattr(node, f))
-    elif isinstance(node, (list, tuple)):
-        for item in node:
-            yield from walk(item)
+    def fields(current):
+        for name in getattr(current, "__dataclass_fields__", {}):
+            yield getattr(current, name)
+
+    stack = [iter((node,))]
+    while stack:
+        try:
+            current = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            continue
+        if isinstance(current, Node):
+            yield current
+            # Read fields lazily: callers may modify a yielded node.
+            stack.append(fields(current))
+        elif isinstance(current, (list, tuple)):
+            stack.append(iter(current))

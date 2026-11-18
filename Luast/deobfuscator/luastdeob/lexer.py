@@ -115,15 +115,15 @@ class Lexer:
     def _read_number(self) -> Token:
         line, col = self.line, self.col
         start = self.pos
-        if self._peek() == "0" and self._peek(1) in "xX":
+        if self._peek() == "0" and self._peek(1) and self._peek(1) in "xX":
             self._advance(2)
             while self._peek() and (self._peek() in "0123456789abcdefABCDEF_"):
                 self._advance()
             raw = self.src[start:self.pos]
             val = int(raw.replace("_", ""), 16)
-        elif self._peek() == "0" and self._peek(1) in "bB":
+        elif self._peek() == "0" and self._peek(1) and self._peek(1) in "bB":
             self._advance(2)
-            while self._peek() in "01_":
+            while self._peek() and self._peek() in "01_":
                 self._advance()
             raw = self.src[start:self.pos]
             val = int(raw.replace("_", "")[2:], 2)
@@ -136,10 +136,10 @@ class Lexer:
                 elif c == "." and not seen_dot and not seen_exp:
                     seen_dot = True
                     self._advance()
-                elif c in "eE" and not seen_exp:
+                elif c and c in "eE" and not seen_exp:
                     seen_exp = True
                     self._advance()
-                    if self._peek() in "+-":
+                    if self._peek() and self._peek() in "+-":
                         self._advance()
                 else:
                     break
@@ -173,16 +173,17 @@ class Lexer:
                     out.append(int(h, 16))
                 elif e == "z":
                     self._advance()
-                    while self._peek() in " \t\r\n":
+                    while self._peek() and self._peek() in " \t\r\n":
                         self._advance()
                 elif e == "u":
                     self._advance()
                     if self._peek() != "{":
                         self._error("malformed \\u escape")
                     self._advance()
-                    h = ""
-                    while self._peek() != "}":
-                        h += self._advance()
+                    end = self.src.find("}", self.pos)
+                    if end < 0:
+                        self._error("unterminated \\u escape")
+                    h = self._advance(end - self.pos)
                     self._advance()
                     out.extend(chr(int(h, 16)).encode("utf-8"))
                 elif e.isdigit():
