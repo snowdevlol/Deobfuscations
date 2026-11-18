@@ -800,6 +800,10 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     if (selectedToolKey === 'ironveil' && ['ENOENT', 'EACCES'].includes(error.code)) {
       throw Object.assign(new Error('IronVeil deobfuscator could not be started.'), { code: 'IRONVEIL_UNAVAILABLE', cause: error });
     }
+    if (selectedToolKey === 'luast') {
+      // A killed or failed adapter must never leave a partial/stale artifact.
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    }
     if (selectedToolKey === 'luast' && error.code === 'ENGINE_EXIT') {
       if (/^LUAST_V1:ERROR=PARTIAL(?:;DETAIL=[^\r\n]*)?\s*$/m.test(String(error.stderr || ''))) {
         throw Object.assign(new Error('Luast reconstruction is incomplete.'), { code: 'LUAST_PARTIAL', cause: error });

@@ -17,57 +17,12 @@ MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 BANNER = "-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)\n"
 STATIC_DATA_BANNER = (
     "-- Static Luast data dump; this is NOT reconstructed source.\n"
-    "-- Use the constant pool and decoded arrays with a downstream decompiler.\n"
+    "-- Only readable pool values are included; they may be obfuscator data.\n"
 )
 
 
 class PartialRecovery(Exception):
     """The engine reported output that cannot safely be presented as complete."""
-
-
-def _static_summary(report) -> str:
-    """Return readable structural Lua without exposing opaque pool/blob bytes."""
-    return "\n".join([
-        "-- Static Luast data dump; this is NOT reconstructed source.",
-        "-- Structural Lua/Luau pseudocode; opaque Constant/Base85 bytes are omitted.",
-        "-- Names Arena1..Arena11 are placeholders for a downstream decompiler.",
-        "-- The following candidate is inferred from static terminal references; it is not behavior-proven.",
-        f"-- Candidate source: {report.candidate_source or 'none'}",
-        "local Arena1 = {} -- state records and decoded instruction layout",
-        "local Arena2 = {} -- lazy values / encrypted payload references",
-        f"local Arena3 = {report.states_total} -- decoded VM states",
-        f"local Arena4 = {report.states_reachable} -- reachable states",
-        "local Arena5 = 204 -- terminal instruction/state identified statically",
-        "local Arena6 = 0 -- entry state placeholder",
-        "",
-        "local function Arena7(Arena8)",
-        "    local Arena9 = Arena8",
-        "    while Arena9 ~= Arena5 do",
-        "        -- Resolve state -> instruction -> dependency -> next state.",
-        "        -- The encrypted lazy-value VM is intentionally not executed here.",
-        "        local Arena10 = Arena1[Arena9]",
-        "        if Arena10 == nil then",
-        "            break",
-        "        end",
-        "        Arena9 = Arena10.next_state or Arena5",
-        "    end",
-        "    return Arena9",
-        "end",
-        "",
-        "local Arena11 = Arena7(Arena6)",
-        *( [report.candidate_source, ""] if report.candidate_source else [] ),
-        "return {",
-        "    source_recovered = false,",
-        "    reconstruction_kind = \"structural-pseudocode\",",
-        f"    constant_pool_entries = {report.consts},",
-        "    vm_states_decoded = Arena3,",
-        "    vm_states_reachable = Arena4,",
-        f"    pool_shuffles = {report.shuffles},",
-        "    terminal_state = Arena11,",
-        "    recovery_blocker = \"lazy-value VM, buffer payload decrypt, and final dispatch not statically lifted\",",
-        "}",
-        "",
-    ])
 
 
 def _limit(name: str, default: int) -> int:
@@ -117,12 +72,7 @@ def main(argv: list[str]) -> int:
         if not output.strip() or (not has_vm_recovery and not report.static_recovery):
             raise PartialRecovery()
         is_static_data = report.output_kind == "static-data"
-        if is_static_data:
-            # Replace the opaque multi-megabyte dump with a small readable
-            # metadata artifact. It is explicitly not source and contains no
-            # encrypted Constant/Base85 bytes.
-            output = _static_summary(report)
-        else:
+        if not is_static_data:
             if any(getattr(item, "ambiguous", False) for item in report.strings):
                 raise PartialRecovery()
             if "[deobf] unstructured jump" in output.lower():

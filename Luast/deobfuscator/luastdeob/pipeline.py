@@ -12,7 +12,7 @@ from .cleanup import (dce, find_accumulator, fold_program, strip_tamper,
 from .crypto import DEFAULT_MIX, MixSpec, decode_roblox_json_value
 from .devirt import devirtualize
 from .level1 import recover_level1
-from .level2 import extract_level2_constants
+from .level2 import extract_guarded_level2_entry, extract_level2_constants
 from .parser import parse
 from .polish import polish
 from .printer import to_source
@@ -76,32 +76,24 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                     rep.elapsed = time.time() - t0
                     return text, rep
                 level2 = extract_level2_constants(tree)
+                if level2 is None:
+                    level2 = extract_guarded_level2_entry(tree)
                 if level2 is not None:
-                    rep.static_recovery = "v1.1.3-level2-static-data-only"
+                    rep.static_recovery = ("v1.1.3-level2-entry-pool-only"
+                                           if level2.pool_snapshot == "entry-prefix"
+                                           else "v1.1.3-level2-static-data-only")
                     rep.output_kind = "static-data"
                     rep.consts = len(level2.constants)
                     rep.states_total = level2.state_count
                     rep.states_reachable = level2.reachable_states
                     rep.shuffles = level2.shuffles
-                    rep.candidate_source = level2.infer_terminal_candidate()
-                    if rep.candidate_source:
-                        rep.warnings.append(
-                            "A narrow terminal source candidate was inferred from static pool evidence; "
-                            "the encrypted lazy-value VM was not executed or fully proven."
-                        )
                     rep.warnings.append(
                         "Level 2 tables were parsed after Base85, but the encrypted lazy-value "
                         "VM and final dispatch were not statically lifted; output is not source."
                     )
                     rep.elapsed = time.time() - t0
-                    # Do not render the multi-megabyte constant/bytes artifact
-                    # on the normal bot path.  The adapter builds a bounded,
-                    # readable structural report from ``rep`` instead.
-                    return (
-                        "-- LUAST Level 2 static analysis completed; "
-                        "opaque constant/Base85 dump intentionally suppressed.\n",
-                        rep,
-                    )
+                    return level2.render_readable_constants(), rep
+
             raise UnsupportedLuastVersion(
                 f"Luast v{version_text} is not supported by a complete static recovery path"
             )

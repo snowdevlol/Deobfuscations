@@ -23,18 +23,29 @@ def _is_pool_index(e, aliases: set):
 
 def collect_aliases(prog: Program) -> set:
     """Names that refer to the constant pool (`aX`, plus `local bb = aX`)."""
+    # The old fixpoint rescanned every statement tree once per alias chain.
+    # Build the same directed name dependencies once and traverse each edge.
+    from collections import defaultdict, deque
+    dependents = defaultdict(set)
+    seen_roots = set()
+    for st in prog.states.values():
+        for root in st.stmts:
+            if id(root) in seen_roots:
+                continue
+            seen_roots.add(id(root))
+            for n in A.walk(root):
+                if (isinstance(n, A.LocalAssign) and len(n.names) == 1
+                        and len(n.values) == 1 and isinstance(n.values[0], A.Name)):
+                    dependents[n.values[0].name].add(n.names[0])
     aliases = {prog.table_var}
-    changed = True
-    while changed:
-        changed = False
-        for st in prog.states.values():
-            for n in A.walk(st.stmts):
-                if isinstance(n, A.LocalAssign) and len(n.names) == 1 and \
-                        len(n.values) == 1 and isinstance(n.values[0], A.Name) and \
-                        n.values[0].name in aliases and n.names[0] not in aliases:
-                    aliases.add(n.names[0])
-                    changed = True
+    queue = deque(aliases)
+    while queue:
+        for alias in dependents[queue.popleft()]:
+            if alias not in aliases:
+                aliases.add(alias)
+                queue.append(alias)
     return aliases
+
 
 
 def apply_pool_shuffle(prog: Program) -> int:
