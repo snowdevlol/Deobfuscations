@@ -6,9 +6,15 @@
 
 ناتج المصدر المستعاد يُفحص ويُنسّق بصياغة Lua/Luau في البوت. نجاح فحص الصياغة لا يثبت التكافؤ السلوكي أو التوافق مع Roblox، ولا يعيد الأسماء والتعليقات الأصلية. دعم Level 2 محدود: تخطيط fixture المعروف ومسار محافظ يقرأ لقطة جدول الثوابت في بداية تنفيذ dispatcher ذي الحارس. اللقطة لا تثبت أن الجدول لا يتغير لاحقًا، ولا تثبت دعم جميع عينات Level 2 أو الإصدارات الأخرى. لا يستعيد أي من المسارين سورس Level 2.
 
+## أداة Level 2 مستقلة
+
+توجد أداة مستقلة قابلة للتشغيل دون تثبيت حزم في [`level2_standalone/`](level2_standalone/README.md). تحلل Level 2 ساكنًا وتفك سلسلة واحدة عند توفر مفاتيح ومرجع مستقل؛ لا تستعيد سورس Level 2 أو مفاتيح VM تلقائيًا حتى الآن.
+
 ## تقدم بحث Level 2
 
 يحتوي `luastdeob/level2_cipher.py` على حسابات ساكنة لمرحلة key-word ذات 22 جولة وجدول 27 جولة وفك lazy-string عند توفر قيم المفاتيح والحالة **المثبتة مسبقًا**. اختُبرت الحسابات على بيانات صناعية ومرجع Lua صناعي مستقل؛ لا ينفذ المحلل عينة المستخدم. استرجاع قيم الحالة والمفاتيح من الـVM وربط الاستدعاءات لم يكتمل، لذا هذه الدوال وحدها لا تستعيد السورس ولا تغيّر نتيجة البوت بعد.
+
+التشخيص المرحلي الاختياري لـv1.1.3 موجود في `deobfuscator/analyze_v113.py`، وتفاصيل الأدلة والبوابات والحالات والقيود في [LEVEL2_RESEARCH.md](LEVEL2_RESEARCH.md). هذا المسار لا يغيّر دعم Level 1 أو يرسل بيانات Luast إلى Hercules، ولا ينتج سورسًا لـLevel 2.
 
 ## تشغيل الاختبارات
 
@@ -16,6 +22,9 @@
 
 ```sh
 python3 Luast/deobfuscator/tests/test_deob.py
+python3 -m unittest discover -s Luast/deobfuscator/tests -p 'test_research.py'
+python3 -m unittest discover -s Luast/deobfuscator/tests -p 'test_level2_material.py'
+python3 -m unittest discover -s Luast/deobfuscator/tests -p 'test_scheduler_chain.py'
 node --test DiscordBot/test/luast.test.js
 ```
 

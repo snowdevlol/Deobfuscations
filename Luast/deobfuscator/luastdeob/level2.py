@@ -2,7 +2,7 @@
 
 This module does not execute Lua/Luau and does not claim to reconstruct source.
 It emits a Lua table containing the shuffled constants and decoded opaque arrays
-for a downstream bytecode/VM decompiler.
+for diagnostic inspection; they are not identified bytecode.
 """
 from __future__ import annotations
 
@@ -45,6 +45,22 @@ class StateRecord:
     seed_word: int
     mix_word: int
     rotation: int
+    # The older API used "state" for operation_start and "instruction_*"
+    # for dependency_start/count. Keep those fields for compatibility, but
+    # expose their actual meaning and retain the previously ignored byte 2.
+    operation_count: int = 1
+
+    @property
+    def operation_start(self) -> int:
+        return self.state
+
+    @property
+    def dependency_start(self) -> int:
+        return self.instruction_start
+
+    @property
+    def dependency_count(self) -> int:
+        return self.instruction_count
 
 
 @dataclass(frozen=True)
@@ -143,7 +159,7 @@ class Level2Dump:
     def render_lua(self) -> str:
         rows = [
             "-- LUAST v1.1.3 Level 2: STATIC DATA ONLY; NOT ORIGINAL SOURCE.",
-            "-- Constant pool and opaque arrays are provided for a downstream decompiler.",
+            "-- Constant pool and opaque arrays are provided for diagnostic inspection only.",
             "return {",
             f"  format = {_lua_string(b'luast-static-data-v1')},",
             f"  profile = {_lua_string(self.profile.encode('ascii'))},",
@@ -262,6 +278,7 @@ def _parse_level2_layout(blobs: list[DecodedBlob]) -> Level2Layout | None:
             seed_word=int.from_bytes(row[6:10], "little"),
             mix_word=int.from_bytes(row[10:14], "little"),
             rotation=row[14],
+            operation_count=row[2],
         ))
     instructions = []
     for offset in range(0, len(instruction_bytes), 4):
@@ -272,7 +289,8 @@ def _parse_level2_layout(blobs: list[DecodedBlob]) -> Level2Layout | None:
         for offset in range(0, len(dependency_bytes), 2)
     )
 
-    if tuple(r.state for r in records) != tuple(range(408)):
+    if (tuple(r.operation_start for r in records) != tuple(range(408))
+            or any(r.operation_count != 1 for r in records)):
         return None
     starts = tuple(r.instruction_start for r in records)
     expected_starts = tuple(range(205)) + tuple(range(204, 407))
@@ -554,7 +572,7 @@ def _parse_variable_level2_layout(blobs: list[DecodedBlob], count: int) -> Level
     record_bytes, instruction_bytes, dependency_bytes = (blob.decoded for blob in blobs)
     records = tuple(StateRecord(
         int.from_bytes(row[0:2], "little"), int.from_bytes(row[3:5], "little"),
-        row[5], int.from_bytes(row[6:10], "little"), int.from_bytes(row[10:14], "little"), row[14],
+        row[5], int.from_bytes(row[6:10], "little"), int.from_bytes(row[10:14], "little"), row[14], row[2],
     ) for row in (record_bytes[i:i + 15] for i in range(0, len(record_bytes), 15)))
     instructions = tuple(VmInstruction(row[0], row[1], int.from_bytes(row[2:4], "little"))
                          for row in (instruction_bytes[i:i + 4] for i in range(0, len(instruction_bytes), 4)))
@@ -564,7 +582,8 @@ def _parse_variable_level2_layout(blobs: list[DecodedBlob], count: int) -> Level
     if len(records) != count or len(instructions) != count or len(links) != count - 1 or len(terminals) != 1:
         return None
     terminal = terminals[0]
-    if (tuple(r.state for r in records) != tuple(range(count))
+    if (tuple(r.operation_start for r in records) != tuple(range(count))
+            or any(r.operation_count != 1 for r in records)
             or any(r.instruction_count != (0 if r.state == terminal else 1) for r in records)
             or any(r.instruction_start != (r.state - 1 if r.state > terminal else r.state)
                    for r in records)

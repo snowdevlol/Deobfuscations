@@ -244,7 +244,7 @@ def test_guarded_level2_synthetic_format_never_claims_source():
         return bytes(out)
     rows = []
     for i in range(3):
-        rows.append(i.to_bytes(2, "little") + b"\0" + min(i, 1).to_bytes(2, "little")
+        rows.append(i.to_bytes(2, "little") + b"\1" + min(i, 1).to_bytes(2, "little")
                     + bytes([0 if i == 1 else 1]) + b"\0" * 9)
     records = b"".join(rows)
     instructions = bytes([2, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0])
@@ -273,6 +273,16 @@ def test_guarded_level2_synthetic_format_never_claims_source():
         pass
     else:
         raise AssertionError("corrupt VM layout was accepted")
+    # Byte 2 is the number of operations, not unused padding.
+    bad_records = bytearray(records)
+    bad_records[2] = 2
+    damaged = src.replace(quote(blobs[0]), quote(base85(bytes(bad_records))))
+    try:
+        deobfuscate(damaged)
+    except UnsupportedLuastVersion:
+        pass
+    else:
+        raise AssertionError("corrupt scheduler operation count was accepted")
 
 
 def test_level2_known_key_lazy_string_vectors():
