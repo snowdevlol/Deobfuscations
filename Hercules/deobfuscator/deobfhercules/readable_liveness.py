@@ -91,7 +91,67 @@ def _access(ins, stack):
     return reads, writes
 
 
-def dead_after(analysis, pc: int, register: int, limit: int = 10000, budget: list | None = None) -> bool:
+def summarize_open_groups(analysis, groups):
+    """Summarize only proven single-entry open-result chains.
+
+    Mirror writes are conditional and are *not* definite kills. Arguments
+    below the current open-result base and each function register are reads;
+    the final fixed-result CALL is the only definite register write. Rejected
+    chains retain the normal unknown-effect barrier.
+    """
+    chunk = analysis.chunk
+    stack = chunk.MaxStack
+    result = {}
+    predecessors = {pc: set() for pc in analysis.reachable}
+    for source in analysis.reachable:
+        for target in analysis.edges.get(source, ()):
+            if target in predecessors:
+                predecessors[target].add(source)
+    for pc, group in groups.items():
+        if pc not in analysis.reachable or not group or group[0] != pc or len(group) < 2:
+            continue
+        producer = chunk.Instructions[pc]
+        base = producer.A
+        if not isinstance(base, int) or not 0 <= base < stack:
+            continue
+        reads, writes = set(), set()
+        if producer.opname == 'CALL' and producer.C == 0 and isinstance(producer.B, int) and producer.B >= 1 and base + producer.B <= stack:
+            reads.update(range(base, base + producer.B))
+        elif not (producer.opname == 'VARARG' and producer.B == 0):
+            continue
+        valid = True
+        for i, node in enumerate(group[1:], 1):
+            if node not in analysis.reachable or predecessors.get(node) != {group[i - 1]}:
+                valid = False; break
+            op = chunk.Instructions[node]
+            if analysis.edges.get(group[i - 1]) != (node,) or op.B != 0 or not isinstance(op.A, int):
+                valid = False; break
+            if op.opname not in ('CALL', 'TAILCALL', 'RETURN') or not 0 <= op.A < stack:
+                valid = False; break
+            start = op.A if op.opname == 'RETURN' else op.A + 1
+            if start > base:
+                valid = False; break
+            reads.update(range(start, base))
+            if op.opname != 'RETURN':
+                reads.add(op.A)
+            last = i == len(group) - 1
+            if op.opname in ('RETURN', 'TAILCALL'):
+                if not last: valid = False
+            elif op.C == 0:
+                if last: valid = False
+                base = op.A
+            elif isinstance(op.C, int) and op.C >= 1 and last and op.A + op.C - 1 <= stack:
+                writes.update(range(op.A, op.A + op.C - 1))
+            else:
+                valid = False
+            if not valid:
+                break
+        if valid:
+            result[pc] = (frozenset(reads), frozenset(writes), group[-1], len(group))
+    return result
+
+
+def dead_after(analysis, pc: int, register: int, limit: int = 10000, budget: list | None = None, open_summaries=None) -> bool:
     """True only if every path overwrites or terminates before reading register."""
     pending = list(analysis.edges.get(pc, ()))
     seen = set()
@@ -106,6 +166,16 @@ def dead_after(analysis, pc: int, register: int, limit: int = 10000, budget: lis
                 return False
         if len(seen) > limit or node not in analysis.reachable:
             return False
+        summary = open_summaries.get(node) if open_summaries else None
+        if summary is not None:
+            reads, writes, last, cost = summary
+            if budget is not None:
+                budget[0] -= cost - 1
+                if budget[0] < 0: return False
+            if register in reads: return False
+            if register not in writes:
+                pending.extend(analysis.edges.get(last, ()))
+            continue
         access = _access(analysis.chunk.Instructions[node], analysis.chunk.MaxStack)
         if access is None:
             return False

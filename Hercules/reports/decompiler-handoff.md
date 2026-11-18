@@ -13,10 +13,13 @@ source, and falls back to `.constants.txt` when no root candidate is available.
   liveness to inline proven-dead literal and register-copy call arguments, remove dead literal
   writes, fold fresh literal-only tables, and skip unobservable open-result
   register mirrors. Zero-capture closures avoid cell wrappers, and bounded
-  single-block self-loops are emitted as loops without removing their effects.
-  Nested closure indentation is retained.
+  single-header cycles with terminal exits can be emitted as structured loops
+  and branches without removing their effects. Other cycles retain the
+  dispatcher. Nested closure indentation is retained.
 - `readable_liveness.py` is conservative: unrecognized instructions and open
-  call ranges are barriers; captured registers are excluded by the caller. A
+  call ranges remain barriers unless a validated single-entry chain has a
+  conservative summary; conditional result writes never count as definite
+  kills. Captured registers are excluded by the caller. A
   bounded may-open cell analysis tracks CLOSE, falling back to the global set.
   Later CLOSURE captures count as reads for liveness.
 - `test_readable_preview.py` and `hercules-readable-luau.test.js` exercise

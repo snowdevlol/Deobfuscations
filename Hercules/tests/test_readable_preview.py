@@ -47,7 +47,7 @@ class ReadablePreviewTests(unittest.TestCase):
         self.assertTrue(compact.source, compact.reason)
         self.assertEqual(compact.translated, normal.translated)
         self.assertLess(compact.source.count('__herc_pc =='), normal.source.count('__herc_pc =='))
-        self.assertIn('__herc_pc == 2', compact.source)  # back edge target remains
+        self.assertIn('while true do', compact.source)  # back edge remains a real loop
 
     @unittest.skipUnless(os.environ.get('HERCULES_2142_SAMPLE'), 'pinned sample not configured')
     def test_pinned_sample_has_entry_candidate_and_ambiguous_binding(self):
@@ -61,6 +61,8 @@ class ReadablePreviewTests(unittest.TestCase):
         self.assertIn('local function candidate_entry(', source)
         self.assertIn('__herc_ambiguous_empty', source)
         self.assertIn('ZENX HUB KEY SYSTEM', source)
+        self.assertIn('game:HttpGet(', source)
+        self.assertLess(source.count('__herc_pc'), 146)
         self.assertIn('NOT THE ORIGINAL PROGRAM', source)
         self.assertFalse(result.success)
 
@@ -189,7 +191,7 @@ print('lookup and literals match')
         self.assertTrue(has_cfg_cycle(analysis))
         r = reconstruct(analysis, compact_dispatch=True)
         self.assertTrue(r.source, r.reason)
-        self.assertIn('__herc_pc', r.source)
+        self.assertIn('while true do', r.source)
 
     def test_arena_names_do_not_shadow_globals_or_change_strings(self):
         from test_reconstruction import run_lua
@@ -337,7 +339,7 @@ assert(f(obj)==8); print('manual matches')
         normal = reconstruct(analyse_proto(c, 'main'), compact_dispatch=False)
         pretty = reconstruct(analyse_proto(c, 'main'), compact_dispatch=True)
         self.assertTrue(pretty.source, pretty.reason)
-        self.assertIn('__herc_r1:Fetch(__herc_r3)', pretty.source)
+        self.assertIn('__herc_r1:Fetch(8)', pretty.source)
         code = '''
 local __herc_vm_select, __herc_vm_unpack = select, unpack
 local seen={}
