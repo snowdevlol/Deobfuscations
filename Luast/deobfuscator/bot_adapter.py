@@ -15,6 +15,10 @@ from luastdeob.pipeline import UnsupportedLuastVersion, deobfuscate
 MAX_INPUT_BYTES = 4 * 1024 * 1024
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 BANNER = "-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)\n"
+STATIC_DATA_BANNER = (
+    "-- Static Luast data dump; this is NOT reconstructed source.\n"
+    "-- Use the constant pool and decoded arrays with a downstream decompiler.\n"
+)
 
 
 class PartialRecovery(Exception):
@@ -67,18 +71,24 @@ def main(argv: list[str]) -> int:
         has_vm_recovery = report.states_total > 0 and report.states_reachable > 0
         if not output.strip() or (not has_vm_recovery and not report.static_recovery):
             raise PartialRecovery()
-        if any(getattr(item, "ambiguous", False) for item in report.strings):
-            raise PartialRecovery()
-        if "[deobf] unstructured jump" in output.lower():
-            raise PartialRecovery()
-        if any("key-derivation pipeline not recognised" in str(w).lower() for w in report.warnings):
-            raise PartialRecovery()
+        is_static_data = report.output_kind == "static-data"
+        if is_static_data:
+            if (report.static_recovery != "v1.1.3-level2-static-data-only"
+                    or "source_recovered = false" not in output):
+                raise PartialRecovery()
+        else:
+            if any(getattr(item, "ambiguous", False) for item in report.strings):
+                raise PartialRecovery()
+            if "[deobf] unstructured jump" in output.lower():
+                raise PartialRecovery()
+            if any("key-derivation pipeline not recognised" in str(w).lower() for w in report.warnings):
+                raise PartialRecovery()
 
-        output = BANNER + output.lstrip("\ufeff\r\n")
+        output = (STATIC_DATA_BANNER if is_static_data else BANNER) + output.lstrip("\ufeff\r\n")
         if len(output.encode("utf-8")) > _limit("LUAST_MAX_OUTPUT_BYTES", MAX_OUTPUT_BYTES):
             raise ValueError("output size limit")
         _atomic_write(output_path, output)
-        print("LUAST_V1:MODE=source")
+        print("LUAST_V1:MODE=static-data" if is_static_data else "LUAST_V1:MODE=source")
         if report.static_recovery:
             print(f"LUAST_V1:STATIC={report.static_recovery}")
         else:

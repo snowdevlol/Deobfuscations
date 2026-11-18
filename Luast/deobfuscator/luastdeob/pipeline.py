@@ -12,6 +12,7 @@ from .cleanup import (dce, find_accumulator, fold_program, strip_tamper,
 from .crypto import DEFAULT_MIX, MixSpec, decode_roblox_json_value
 from .devirt import devirtualize
 from .level1 import recover_level1
+from .level2 import extract_level2_constants
 from .parser import parse
 from .polish import polish
 from .printer import to_source
@@ -27,6 +28,7 @@ class UnsupportedLuastVersion(RuntimeError):
 class Report:
     banner: str = ""
     static_recovery: str | None = None
+    output_kind: str = "source"
     consts: int = 0
     states_total: int = 0
     states_reachable: int = 0
@@ -72,6 +74,19 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                     rep.static_recovery = "v1.1.3-level1-constant-shuffle"
                     rep.elapsed = time.time() - t0
                     return text, rep
+                level2 = extract_level2_constants(tree)
+                if level2 is not None:
+                    rep.static_recovery = "v1.1.3-level2-static-data-only"
+                    rep.output_kind = "static-data"
+                    rep.consts = len(level2.constants)
+                    rep.states_total = level2.state_count
+                    rep.states_reachable = level2.reachable_states
+                    rep.shuffles = level2.shuffles
+                    rep.warnings.append(
+                        "Level 2 output is a constant/payload dump, not reconstructed source."
+                    )
+                    rep.elapsed = time.time() - t0
+                    return level2.render_lua(), rep
             raise UnsupportedLuastVersion(
                 f"Luast v{version_text} is not supported by a complete static recovery path"
             )
@@ -150,6 +165,7 @@ def format_report(rep: Report) -> str:
     L.append(f"  dead stores       : {rep.dead_removed} removed")
     if rep.static_recovery:
         L.append(f"  static recovery   : {rep.static_recovery}")
+    L.append(f"  output kind       : {rep.output_kind}")
     L.append(f"  strings decrypted : {len(rep.strings)}")
     for d in rep.strings:
         flag = "  (!) ambiguous" if d.ambiguous else ""

@@ -568,9 +568,14 @@ async function handleMessage(message) {
       onGeminiWarning: (warning) => console.warn(`[${toolKey}] ${warning}`),
     });
     const durationMs = Date.now() - startedAt;
-    const partialAnalysis = toolKey === 'hercules' && toolResult?.partialAnalysis === true;
-    const resultPath = partialAnalysis ? toolResult.outputPath : outputPath;
-    const resultName = partialAnalysis ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants') : outputName;
+    const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
+    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData;
+    const resultPath = partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
+    const resultName = luastStaticData
+      ? safeOutputName(input.name, '.luau', '.constants')
+      : partialAnalysis
+        ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
+        : outputName;
 
     const stat = await fs.promises.stat(resultPath);
     const result = {
@@ -608,7 +613,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
-    if (toolKey === 'luast') result.note = t('status_luast_note', lang);
+    if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;

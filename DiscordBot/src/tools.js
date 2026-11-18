@@ -864,16 +864,24 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax, formattingWarning: false };
   }
   if (selectedToolKey === 'luast') {
-    const mode = /^LUAST_V1:MODE=source\s*$/m.test(String(result.stdout || ''));
+    const mode = /^LUAST_V1:MODE=(source|static-data)\s*$/m.exec(String(result.stdout || ''))?.[1];
     if (!mode) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
-      throw Object.assign(new Error('Luast adapter returned no source-mode marker.'), { code: 'LUAST_FAILED' });
+      throw Object.assign(new Error('Luast adapter returned no recognized output-mode marker.'), { code: 'LUAST_FAILED' });
     }
     try {
       const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
+      if (mode === 'static-data' && !/^-- Static Luast data dump; this is NOT reconstructed source\./m.test(source)) {
+        throw Object.assign(new Error('Luast static-data marker missing.'), { code: 'SYNTAX_INVALID' });
+      }
       if (/\[deobf\]\s+unstructured jump/i.test(source)) throw Object.assign(new Error('unstructured Luast output'), { code: 'SYNTAX_INVALID' });
       const formatted = await applyFormat(outputPath, outputPath, options);
-      return { ...result, ...formatted, size: formatted.size, formattingWarning: false };
+      if (mode === 'static-data' && !formatted.source.includes('source_recovered = false')) {
+        throw Object.assign(new Error('Luast static-data marker lost during formatting.'), { code: 'SYNTAX_INVALID' });
+      }
+      return { ...result, ...formatted, size: formatted.size, formattingWarning: false,
+        partialAnalysis: mode === 'static-data', partialKind: mode === 'static-data' ? 'constants' : undefined,
+        outputPath: mode === 'static-data' ? outputPath : undefined };
     } catch (error) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;

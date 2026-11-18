@@ -18,6 +18,7 @@ const engine = path.join(repo, 'Luast');
 const adapter = path.join(engine, 'deobfuscator', 'bot_adapter.py');
 const sample = path.join(engine, 'deobfuscator', 'samples', 'hello.obf.lua');
 const sampleV113Level1 = path.join(engine, 'deobfuscator', 'samples', 'hello.v1.1.3.level1.obf.lua');
+const sampleV113Level2 = path.join(engine, 'deobfuscator', 'tests', 'fixtures', 'luast_v113_level2.obf.lua');
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luast-test-'));
@@ -66,6 +67,25 @@ test('Luast v1.1.3 Level 1 statically recovers the complete print("67") source',
   const source = fs.readFileSync(output, 'utf8').replace(/^--[^\n]*\n/, '').trim();
   assert.equal(source, 'print("67")');
   assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
+});
+
+test('Luast v1.1.3 Level 2 returns a labeled constants artifact, never a source-success result', async t => {
+  const dir = tempDir(t);
+  const input = path.join(dir, 'level2.lua');
+  const output = path.join(dir, 'decoded.luau');
+  fs.copyFileSync(sampleV113Level2, input);
+  const result = await runTool('luast', input, output, {
+    tmpDir: dir,
+    timeoutMs: 60000,
+    runFormatterProcess: async (_command, _args, options) => ({ stdout: options.input, stderr: '', code: 0 }),
+  });
+  assert.equal(result.partialAnalysis, true);
+  assert.equal(result.partialKind, 'constants');
+  assert.equal(result.syntax, 'lua51');
+  const artifact = fs.readFileSync(output, 'utf8');
+  assert.match(artifact, /^-- Static Luast data dump; this is NOT reconstructed source\./);
+  assert.match(artifact, /source_recovered = false/);
+  assert.doesNotThrow(() => luaparse.parse(artifact, { luaVersion: '5.1', scope: true }));
 });
 
 test('unsupported Luast v1.1.3 control flow remains fail-closed', t => {
