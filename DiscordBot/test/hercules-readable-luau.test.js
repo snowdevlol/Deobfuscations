@@ -61,3 +61,76 @@ test('unknown 2142 candidate compiles as Luau, without execution', { skip: !proc
   try { assert.equal(typeof state.loadstring(code, '=unknown-syntax-only', true), 'function'); }
   finally { state.destroy(); }
 });
+
+test('lookup lifting preserves metamethod order and captured-register visibility on synthetic input', async () => {
+  const source = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n, **kw): return Instruction(S=OPNAMES.index(n), **kw)',
+    "plain=Chunk(MaxStack=1, Constants=['fixture', 'one', 'two'], Instructions=[op('GETGLOBAL', A=0, F=0, g=True), op('GETTABLE', A=0, B=0, C=257, a=True), op('GETTABLE', A=0, B=0, C=258, a=True), op('RETURN', A=0, B=2)])",
+    "get=Chunk(Upvals=1, MaxStack=1, Instructions=[op('GETUPVAL', A=0, B=0), op('RETURN', A=0, B=2)])",
+    "captured=Chunk(Parameters=2, MaxStack=4, Protos=[get], Constants=['fixture', 'one'], Instructions=[op('CLOSURE', A=2, F=0),op('MOVE', B=0),op('MOVE', A=3, B=2),op('MOVE', A=2, B=1),op('CALL', A=2, B=2, C=1),op('GETGLOBAL', A=0, F=0, g=True),op('GETTABLE', A=0, B=0, C=257, a=True),op('RETURN', A=0, B=2)])",
+    'for name,chunk in [("plain",plain),("captured",captured)]:\n for compact in [False, True]:\n  r=reconstruct(analyse_proto(chunk,"main"),connect_closures=True,compact_dispatch=compact)\n  assert r.source, r.reason\n  print("local " + name + ("_new" if compact else "_old") + " = " + r.source)',
+  ].join('\n')) + `
+local log = {}
+fixture = setmetatable({}, {__index = function(_, key)
+  table.insert(log, key)
+  return setmetatable({}, {__index=function(_, key2) table.insert(log,key2); return 19 end})
+end})
+assert(plain_old() == 19 and table.concat(log, ',') == 'one,two')
+table.clear(log)
+assert(plain_new() == 19 and table.concat(log, ',') == 'one,two')
+local getter
+fixture = setmetatable({}, {__index=function(_, key) assert(getter() == fixture); return 41 end})
+local function setgetter(f) getter=f end
+assert(captured_old('old',setgetter)==41)
+assert(captured_new('old',setgetter)==41)
+fixture = setmetatable({}, {__index=function() error('sentinel') end})
+local ok1,err1=pcall(plain_old); local ok2,err2=pcall(plain_new)
+assert(not ok1 and not ok2 and string.find(err1, 'sentinel') and string.find(err2, 'sentinel'))
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(source, '=trusted-lookups', true)(); }
+  finally { state.destroy(); }
+});
+
+test('literal lifting preserves calls, captured cells, multiple returns and exceptions on synthetic inputs', async () => {
+  const script = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n, **kw): return Instruction(S=OPNAMES.index(n), **kw)',
+    "plain=Chunk(Parameters=1, MaxStack=3, Constants=[460,320], Instructions=[op('LOADK',A=1,F=0,g=True),op('LOADK',A=2,F=1,g=True),op('CALL',A=0,B=3,C=2),op('RETURN',A=0,B=2)])",
+    "get=Chunk(Upvals=1, MaxStack=1, Instructions=[op('GETUPVAL',A=0,B=0),op('RETURN',A=0,B=2)])",
+    "captured=Chunk(Parameters=2, MaxStack=4, Protos=[get], Constants=[7], Instructions=[op('CLOSURE',A=2,F=0),op('MOVE',B=1),op('MOVE',A=3,B=2),op('MOVE',A=2,B=0),op('CALL',A=2,B=2,C=1),op('LOADK',A=1,F=0,g=True),op('CALL',A=0,B=2,C=2),op('RETURN',A=0,B=2)])",
+    "multi=Chunk(Parameters=1, MaxStack=3, Constants=[11], Instructions=[op('LOADK',A=1,F=0,g=True),op('CALL',A=0,B=2,C=4),op('RETURN',A=0,B=4)])",
+    'for name,chunk in [("plain",plain),("captured",captured),("multi",multi)]:\n for compact in [False, True]:\n  r=reconstruct(analyse_proto(chunk,"main"),connect_closures=True,compact_dispatch=compact)\n  assert r.source, r.reason\n  print("local " + name + ("_new" if compact else "_old") + " = " + r.source)',
+  ].join('\n')) + `
+local order={}
+local function sum(x,y) table.insert(order,x); table.insert(order,y); return x+y end
+assert(plain_old(sum)==780 and plain_new(sum)==780)
+assert(table.concat(order, ',')=='460,320,460,320')
+local getter
+local function setup_or_test(value)
+  if type(value)=='function' then getter=value; return end
+  assert(value==7 and getter()==7); return value*2
+end
+assert(captured_old(setup_or_test,'initial')==14)
+assert(captured_new(setup_or_test,'initial')==14)
+local function many(n) return n,nil,false end
+local function snapshot(...) local t={n=select('#',...),...}; return t.n,t[1],t[2],t[3] end
+local n,a,b,c=snapshot(multi_old(many)); local n2,a2,b2,c2=snapshot(multi_new(many))
+assert(n==3 and n2==n and a==a2 and b==b2 and c==c2)
+local function fail() error('deliberate') end
+local ok1,err1=pcall(plain_old,fail); local ok2,err2=pcall(plain_new,fail)
+assert(not ok1 and not ok2 and string.find(err1,'deliberate') and string.find(err2,'deliberate'))
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(script, '=trusted-literal-lifting', true)(); }
+  finally { state.destroy(); }
+});

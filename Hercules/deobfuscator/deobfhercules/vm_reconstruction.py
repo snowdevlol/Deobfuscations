@@ -1,8 +1,9 @@
 """Conservative source recovery from the Hercules VM CFG.
 
-No expression substitution: registers are mutable locals and each instruction
-is emitted in order. Acyclic control flow is structured; cyclic candidates use
-an explicit PC dispatcher and must-defined register data flow. Closures can be
+Registers are mutable locals and instructions are emitted in order. Optional
+candidate readability uses bounded, conservative instruction-metadata passes.
+Acyclic control flow is structured; cyclic candidates use an explicit PC
+dispatcher and must-defined register data flow. Closures can be
 connected using mutable capture cells, and selected adjacent open call/return
 pairs preserve result counts. These are unverified, isolated candidates, not
 whole-program output. Unsupported operands, ambiguous constants and malformed
@@ -17,13 +18,14 @@ from collections import deque
 
 from .deserializer import Chunk, Instruction
 from .vm_analysis import ProtoAnalysis
+from .readable_liveness import dead_after
 
 
 class Unsupported(Exception):
     pass
 
 
-KEYWORDS = set('and break do else elseif end false for function if in local nil not or repeat return then true until while goto'.split())
+KEYWORDS = set('and break do else elseif end false for function if in local nil not or repeat return then true until while goto continue'.split())
 BINARY = {'ADD': '+', 'SUB': '-', 'MUL': '*', 'DIV': '/', 'MOD': '%', 'POW': '^'}
 UNARY = {'UNM': '-', 'NOT': 'not ', 'LEN': '#'}
 # Some wrappers omit these VM handlers entirely; opcode numbers alone do not
@@ -68,6 +70,8 @@ def identifier(value) -> bool:
 @dataclass
 class Statement:
     text: str
+    # Internal lifting metadata; not parsed back from generated source.
+    lift: tuple | None = None
 
 
 @dataclass
@@ -101,6 +105,98 @@ def render(nodes: list, depth: int = 1) -> List[str]:
             lines.extend(render(node.else_body, depth + 1))
             lines.append(prefix + 'end')
     return lines
+
+
+def has_cfg_cycle(analysis: ProtoAnalysis) -> bool:
+    """A backward-address jump is not necessarily a cycle; use Kahn's test."""
+    incoming = {pc: 0 for pc in analysis.reachable}
+    for pc in analysis.reachable:
+        for target in analysis.edges[pc]:
+            if target in incoming:
+                incoming[target] += 1
+    queue = deque(pc for pc, count in incoming.items() if count == 0)
+    processed = 0
+    while queue:
+        pc = queue.popleft()
+        processed += 1
+        for target in analysis.edges[pc]:
+            if target in incoming:
+                incoming[target] -= 1
+                if incoming[target] == 0:
+                    queue.append(target)
+    return processed != len(incoming)
+
+
+def fold_lookup_chains(nodes: list, captured: set[int]) -> list:
+    """Fuse consecutive global/table reads only for uncaptured registers.
+
+    Metadata comes from decoded instructions, not regex over Lua. Both global
+    and table lookups remain in their original order and can still raise or
+    invoke metamethods. Never move expressions across another statement or a
+    branch, or hide an intermediate assignment visible to an upvalue cell.
+    """
+    output = []
+    for node in nodes:
+        if isinstance(node, If):
+            output.append(If(node.condition, fold_lookup_chains(node.then_body, captured),
+                             fold_lookup_chains(node.else_body, captured)))
+            continue
+        if (isinstance(node, Statement) and node.lift and node.lift[0] == 'index'
+                and output and isinstance(output[-1], Statement) and output[-1].lift):
+            kind, target, key = node.lift
+            prev = output[-1]
+            if (prev.lift[0] == 'lookup' and prev.lift[1] == target and target not in captured
+                    and len(prev.lift[2]) + len(key) <= 4096):
+                expr = prev.lift[2] + key
+                output[-1] = Statement(f'__herc_r{target} = {expr}', ('lookup', target, expr))
+                continue
+        output.append(node)
+    return output
+
+
+def inline_literal_arguments(nodes: list, analysis: ProtoAnalysis, captured: set[int], budget: list) -> list:
+    """Inline adjacent literal call arguments only when their registers die.
+
+    Generated instruction metadata provides every expression and register.
+    Unknown instructions, open calls and unknown paths stop liveness proofs.
+    """
+    out = []
+    for node in nodes:
+        if isinstance(node, If):
+            out.append(If(node.condition, inline_literal_arguments(node.then_body, analysis, captured, budget),
+                          inline_literal_arguments(node.else_body, analysis, captured, budget)))
+            continue
+        if not (isinstance(node, Statement) and node.lift and node.lift[0] == 'call'):
+            out.append(node)
+            continue
+        _, pc, base, nargs, nresults = node.lift
+        start = len(out)
+        while start and isinstance(out[start - 1], Statement) and out[start - 1].lift and out[start - 1].lift[0] == 'literal':
+            start -= 1
+        loads = out[start:]
+        # Repeated assignments cannot all be substituted independently.
+        counts = {}
+        for item in loads:
+            reg = item.lift[1]
+            counts[reg] = counts.get(reg, 0) + 1
+        replacements = {}
+        for item in loads:
+            _, reg, value = item.lift
+            if (base < reg < base + nargs and counts[reg] == 1 and reg not in captured
+                    and budget[0] > 0 and dead_after(analysis, pc, reg, budget=budget)):
+                replacements[reg] = value
+        if not replacements:
+            out.append(node)
+            continue
+        out[start:] = [item for item in loads if item.lift[1] not in replacements]
+        args = ', '.join(replacements.get(base + i, f'__herc_r{base + i}') for i in range(1, nargs))
+        call = f'__herc_r{base}({args})'
+        if nresults == 1:
+            out.append(Statement(call))
+        else:
+            dests = ', '.join(f'__herc_r{base + i}' for i in range(nresults - 1))
+            out.append(Statement(f'{dests} = {call}'))
+    return out
 
 
 def open_result_groups(analysis: ProtoAnalysis) -> dict[int, tuple[int, ...]]:
@@ -252,8 +348,24 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 del edges[pc]
                 consumed.add(pc)
         analysis = replace(analysis, edges=edges, reachable=analysis.reachable - consumed)
-    cyclic = any(target <= pc for pc in analysis.reachable for target in analysis.edges[pc])
+    if compact_dispatch:
+        # A single backward JMP can still form an acyclic graph. Loop opcodes
+        # retain the dispatcher because their lowering requires it.
+        cyclic = has_cfg_cycle(analysis) or any(
+            chunk.Instructions[pc].opname in ('FORPREP', 'FORLOOP', 'TFORLOOP')
+            for pc in analysis.reachable)
+    else:
+        cyclic = any(target <= pc for pc in analysis.reachable for target in analysis.edges[pc])
     size_budget = [0]
+    liveness_budget = [200000]
+    # Captured registers can be read or changed by a closure during a lookup.
+    # Reject folding for them anywhere in this prototype, including backedges.
+    captured_registers = set()
+    for pc, inst in enumerate(chunk.Instructions):
+        if inst.opname == 'CLOSURE' and inst.F is not None and 0 <= inst.F < len(chunk.Protos):
+            for cap in chunk.Instructions[pc + 1:pc + 1 + chunk.Protos[inst.F].Upvals]:
+                if cap.opname == 'MOVE' and isinstance(cap.B, int):
+                    captured_registers.add(cap.B)
     visited: Set[int] = set()
     branch_sites: Set[int] = set()
 
@@ -281,6 +393,15 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             if not 0 <= idx < len(chunk.Constants): raise Unsupported(f'unresolved constant K{idx}')
             return candidate_literal(chunk.Constants[idx])
         return reg(value, defined)
+
+    def index_suffix(ins: Instruction, value, is_b: bool, defined):
+        """Use field syntax only for identifier constants; no names are inferred."""
+        constant = ins.s if is_b else ins.a
+        if compact_dispatch and constant and isinstance(value, int):
+            idx = value - 256
+            if 0 <= idx < len(chunk.Constants) and identifier(chunk.Constants[idx]):
+                return '.' + chunk.Constants[idx]
+        return '[' + operand(ins, value, is_b, defined) + ']'
 
     def trace(start: int, defined: Set[int], ancestors: Set[int], depth: int, dispatch: bool = False) -> list:
         if depth > 64: raise Unsupported('branch nesting exceeds 64')
@@ -357,6 +478,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 visited.add(pc + 1)
                 return statements
             expr = None
+            lift = None
             if op == 'MOVE': expr = reg(B, defined)
             elif op in ('GETUPVAL', 'SETUPVAL'):
                 if not isinstance(B, int) or not 0 <= B < chunk.Upvals:
@@ -404,9 +526,12 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 if not ins.g or ins.F is None or not 0 <= ins.F < len(chunk.Constants):
                     raise Unsupported(f'pc {pc}: unresolved LOADK')
                 expr = candidate_literal(chunk.Constants[ins.F])
+                if isinstance(chunk.Constants[ins.F], (bool, int, float, str)) and chunk.Constants[ins.F] != '':
+                    lift = ('literal', A, expr)
             elif op == 'LOADBOOL':
                 if B not in (0, 1) or C not in (0, 1): raise Unsupported(f'pc {pc}: invalid LOADBOOL')
                 expr = 'true' if B else 'false'
+                lift = ('literal', A, expr)
             elif op == 'LOADNIL':
                 if B is None or B < A: raise Unsupported(f'pc {pc}: invalid LOADNIL range')
                 dests = [dst(i) for i in range(A, B + 1)]
@@ -416,12 +541,18 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 if not ins.g or ins.F is None or not 0 <= ins.F < len(chunk.Constants): raise Unsupported(f'pc {pc}: unresolved global')
                 name = chunk.Constants[ins.F]
                 if not identifier(name): raise Unsupported(f'pc {pc}: non-identifier global')
-                if op == 'GETGLOBAL': expr = name
+                if op == 'GETGLOBAL':
+                    expr = name
+                    lift = ('lookup', A, expr)
                 else: statements.append(Statement(f'{name} = {reg(A, defined)}'))
             elif op == 'NEWTABLE': expr = '{}'
-            elif op == 'GETTABLE': expr = f'{reg(B, defined)}[{operand(ins, C, False, defined)}]'
+            elif op == 'GETTABLE':
+                key = index_suffix(ins, C, False, defined)
+                expr = f'{reg(B, defined)}{key}'
+                if B == A and ins.a:
+                    lift = ('index', A, key)
             elif op == 'SETTABLE':
-                statements.append(Statement(f'{reg(A, defined)}[{operand(ins, B, True, defined)}] = {operand(ins, C, False, defined)}'))
+                statements.append(Statement(f'{reg(A, defined)}{index_suffix(ins, B, True, defined)} = {operand(ins, C, False, defined)}'))
             elif op == 'SETLIST':
                 if B is None or B == 0 or C is None:
                     raise Unsupported(f'pc {pc}: open SETLIST')
@@ -522,10 +653,10 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 fn = reg(A, defined)
                 args = ', '.join(reg(A + j, defined) for j in range(1, B))
                 call = f'{fn}({args})'
-                if C == 1: statements.append(Statement(call))
+                if C == 1: statements.append(Statement(call, ('call', pc, A, B, C)))
                 else:
                     dests = [dst(A + j) for j in range(C - 1)]
-                    statements.append(Statement(', '.join(dests) + ' = ' + call))
+                    statements.append(Statement(', '.join(dests) + ' = ' + call, ('call', pc, A, B, C)))
                     defined.update(range(A, A + C - 1))
             elif op == 'TAILCALL':
                 if B is None or B == 0: raise Unsupported(f'pc {pc}: open tail-call arguments')
@@ -542,7 +673,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 return statements
             else: raise Unsupported(f'pc {pc}: unsupported {op}')
             if expr is not None:
-                statements.append(Statement(f'{dst(A)} = {expr}'))
+                statements.append(Statement(f'{dst(A)} = {expr}', lift))
                 defined.add(A)
             if dispatch:
                 statements.append(Statement(f'__herc_pc = {nexts[0]}'))
@@ -586,9 +717,13 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                             break
                     compacted.append((pc, chain))
                 blocks = compacted
+            if compact_dispatch:
+                blocks = [(pc, inline_literal_arguments(fold_lookup_chains(nodes, captured_registers), original_analysis, captured_registers, liveness_budget)) for pc, nodes in blocks]
             body = []
         else:
             body = trace(0, set(range(chunk.Parameters)), set(), 0)
+            if compact_dispatch:
+                body = inline_literal_arguments(fold_lookup_chains(body, captured_registers), original_analysis, captured_registers, liveness_budget)
         params = ', '.join([*(f'__herc_r{i}' for i in range(chunk.Parameters)), *(['...'] if uses_varargs else [])])
         locals_ = ', '.join(f'__herc_r{i}' for i in range(chunk.Parameters, chunk.MaxStack))
         header = [f'function({params})']
