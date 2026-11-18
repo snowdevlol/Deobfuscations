@@ -8,6 +8,7 @@ const {
   buildProcessingContainer,
   buildResultContainer,
   buildErrorContainer,
+  buildObfuscatorSelectionContainer,
   buildHelpContainer,
   buildLanguageConfirmationContainer,
   buildLanguageInvalidContainer,
@@ -35,6 +36,16 @@ test('buildProcessingContainer uses Arabic for ar language', () => {
     if (comp.type === 10) content += comp.content || ''; // TextDisplay
   }
   assert.match(content, /[\u0600-\u06FF]/); // Arabic script
+});
+
+test('obfuscator selection renders ten colored engine buttons in two rows', () => {
+  const json = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'ar', t, 'token').at(0).toJSON();
+  const rows = json.components.filter(component => component.type === 1);
+  const buttons = rows.flatMap(row => row.components || []);
+  assert.equal(rows.length, 2);
+  assert.equal(buttons.length, 10);
+  assert.ok(buttons.every(button => button.custom_id.startsWith('deobf-select:token:')));
+  assert.deepEqual(new Set(buttons.map(button => button.style)), new Set([1, 2, 3, 4]));
 });
 
 test('buildResultContainer includes engine, filename, duration', () => {

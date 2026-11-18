@@ -20,14 +20,14 @@ test('77 reports ambiguous handler without exposing raw logs', async () => {
   await handleMessage({ content: '.77 77Fuscator https://example.org/input.lua', attachments: { values: () => [] },
     author: { id: 'f77-review', bot: false }, guildId: null, channelId: 'c', channel,
     reply: async () => ({ channel, delete: async () => {} }) });
-  assert.equal(sends.length, 2);
+  assert.equal(sends.length, 1);
   const result = JSON.stringify(sends[0]);
   assert.ok(result.includes(t('status_77_ambiguous_handler', 'en')));
   assert.ok(result.includes(t('status_77_cleaner', 'en')));
   assert.ok(result.includes(t('status_77_cleaner_recovery', 'en')));
   assert.ok(result.includes(t('status_clyde_partial', 'en')));
   assert.doesNotMatch(result, /private|@everyone/);
-  assert.equal(sends[1].files.length, 1);
+  assert.equal(sends[0].files.length, 1);
 });
 
 test('77 failure is logged with fixed codes and no raw diagnostics', async () => {

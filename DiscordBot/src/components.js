@@ -5,6 +5,9 @@ const {
   TextDisplayBuilder,
   SeparatorBuilder,
   SeparatorSpacingSize,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
 } = require('discord.js');
 
 const IS_COMPONENTS_V2 = true;
@@ -68,6 +71,31 @@ function buildErrorContainer(message, lang, t) {
       new TextDisplayBuilder().setContent(detail ? `# ❌ ${detail}` : `# ❌ ${t('err_internal_error', lang)}`)
     );
 
+  return [container];
+}
+
+function buildObfuscatorSelectionContainer(report, lang, t, token) {
+  const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
+  const evidence = candidates.length
+    ? candidates.map(candidate => `${candidate.family} (${candidate.confidence})`).join(', ')
+    : t('detect_unknown', lang);
+  const engines = [
+    ['rbxlol', 'Rbx.lol', ButtonStyle.Primary], ['hercules', 'Hercules', ButtonStyle.Danger],
+    ['luast', 'Luast', ButtonStyle.Success], ['clyde', 'Clyde', ButtonStyle.Secondary],
+    ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
+    ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
+    ['ironveil', 'IronVeil', ButtonStyle.Secondary], ['f77', '77Fuscator', ButtonStyle.Secondary],
+  ];
+  const container = new ContainerBuilder()
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+      `# ⚠️ ${t('detect_select_title', lang)}\n\n${t('detect_select_body', lang)}\n\n${t('detect_select_evidence', lang, { evidence })}`
+    ))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+  for (let i = 0; i < engines.length; i += 5) {
+    const row = new ActionRowBuilder().addComponents(...engines.slice(i, i + 5).map(([key, label, style]) =>
+      new ButtonBuilder().setCustomId(`deobf-select:${token}:${key}`).setLabel(label).setStyle(style)));
+    container.addActionRowComponents(row);
+  }
   return [container];
 }
 
@@ -157,6 +185,7 @@ module.exports = {
   buildProcessingContainer,
   buildResultContainer,
   buildErrorContainer,
+  buildObfuscatorSelectionContainer,
   buildHelpContainer,
   buildSupportContainer,
   buildLanguageConfirmationContainer,

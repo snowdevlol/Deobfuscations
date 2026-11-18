@@ -21,15 +21,15 @@ test('Hercules commands attach only a clearly labeled constants list', async () 
     await handleMessage({ content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
       author: { id: `hercules-partial-${command}`, bot: false }, guildId: null, channelId: 'c', channel,
       reply: async () => ({ channel, delete: async () => {} }) });
-    assert.equal(sends.length, 2);
+    assert.equal(sends.length, 1);
     assert.ok(JSON.stringify(sends[0]).includes(t('status_hercules_partial', 'en')));
     assert.ok(JSON.stringify(sends[0]).includes(t('status_hercules_partial_note', 'en')));
     assert.ok(JSON.stringify(sends[0]).includes('PARTIAL_SUCCESS'));
-    assert.match(sends[1].files[0].name, /\.constants\.txt$/);
-    assert.match(sends[1].fileContents, /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS/);
-    assert.match(sends[1].fileContents, /"print"/);
-    assert.doesNotMatch(sends[1].fileContents, /-- \||LOADK|Prototype/);
-    assert.deepEqual(sends[1].allowedMentions, { parse: [] });
+    assert.match(sends[0].files[0].name, /\.constants\.txt$/);
+    assert.match(sends[0].fileContents, /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS/);
+    assert.match(sends[0].fileContents, /"print"/);
+    assert.doesNotMatch(sends[0].fileContents, /-- \||LOADK|Prototype/);
+    assert.deepEqual(sends[0].allowedMentions, { parse: [] });
   }
 });
 
@@ -63,10 +63,10 @@ test('uploaded file returns constants, not Lua', async () => {
   await handleMessage({ content: '.hec', attachments: { values: () => [attachment].values() },
     author: { id: 'hercules-upload-fixture', bot: false }, guildId: null, channelId: 'c', channel,
     reply: async () => ({ channel, delete: async () => {} }) });
-  assert.equal(sends.length, 2);
+  assert.equal(sends.length, 1);
   assert.ok(JSON.stringify(sends[0]).includes('PARTIAL_SUCCESS'));
-  assert.equal(sends[1].files[0].name, 'original.constants.txt');
-  assert.match(sends[1].fileContents, /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS/);
+  assert.equal(sends[0].files[0].name, 'original.constants.txt');
+  assert.match(sends[0].fileContents, /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS/);
 });
 
 
@@ -82,13 +82,13 @@ test('pinned 2142 bot sends clearly labeled candidate text without executing it'
       await handleMessage({ content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
         author: { id: `hercules-candidate-${command}`, bot: false }, guildId: null, channelId: 'c', channel,
         reply: async () => ({ channel, delete: async () => {} }) });
-      assert.equal(sends.length, 2);
+      assert.equal(sends.length, 1);
       assert.ok(JSON.stringify(sends[0]).includes(t('status_hercules_candidate', 'en')));
       assert.ok(JSON.stringify(sends[0]).includes(t('status_hercules_candidate_note', 'en')));
-      assert.match(sends[1].files[0].name, /\.candidate\.txt$/);
-      assert.match(sends[1].fileContents, /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM/);
-      assert.match(sends[1].fileContents, /ZENX HUB KEY SYSTEM/);
-      assert.deepEqual(sends[1].allowedMentions, { parse: [] });
+      assert.match(sends[0].files[0].name, /\.candidate\.txt$/);
+      assert.match(sends[0].fileContents, /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM/);
+      assert.match(sends[0].fileContents, /ZENX HUB KEY SYSTEM/);
+      assert.deepEqual(sends[0].allowedMentions, { parse: [] });
     }
   } finally { inputBuffer = sample; }
 });

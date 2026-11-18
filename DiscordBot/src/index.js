@@ -26,6 +26,7 @@ const {
   buildProcessingContainer,
   buildResultContainer,
   buildErrorContainer,
+  buildObfuscatorSelectionContainer,
   buildHelpContainer,
   buildSupportContainer,
   buildLanguageConfirmationContainer,
@@ -34,6 +35,7 @@ const {
 
 const activeUsers = new Set();
 const lastStarted = new Map();
+const pendingSelections = new Map();
 let activeJobs = 0;
 
 // Language command: .leg <en|ar/rs>
@@ -55,6 +57,17 @@ const DEOBF_DETECTION = [
   ['moonsec', /(moonsec|bytecode|__MOONSEC|decompile)/i],
   ['moonsecv2', /(moonsec\s*v?2|v2\.moonsec|moonsecv2)/i],
 ];
+
+const FAMILY_TO_TOOL = new Map([
+  ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['Luast', 'luast'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
+  ['LuaObfuscator', 'luaobfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'],
+]);
+const TOOL_COMMAND_FOR_KEY = new Map([
+  ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
+  ['luaobfuscator', '.lob'], ['ironveil', '.irv'], ['f77', '.77'],
+]);
 
 function isToolCommand(command) {
   return TOOL_COMMANDS.has(command);
@@ -373,19 +386,25 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
   });
 
   if (attachment && channel?.send) {
-    // Keep the result Embed/Components message, then upload the output as a
-    // separate normal Discord message. Never edit the processing message with
-    // an attachment: Discord can reject that operation and lose the file.
-    await channel.send(resultPayload);
-    const fileMessage = await channel.send({
-      content: `📎 ${attachment.name}`,
-      files: [{ attachment: attachment.path, name: attachment.name }],
-      allowedMentions: { parse: [] },
-    });
-    if (typeof channelOrMessage.delete === 'function') {
-      await channelOrMessage.delete().catch(() => {});
+    // Discord supports attachments alongside Components V2. Keep the status,
+    // metadata, buttons/components and output file in one message. Some older
+    // mocks/Discord-compatible APIs reject this combination, so retain a safe
+    // two-message fallback that never drops the file.
+    try {
+      const combined = { ...resultPayload, files: [{ attachment: attachment.path, name: attachment.name }] };
+      const resultMessage = await channel.send(combined);
+      if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+      return resultMessage;
+    } catch {
+      await channel.send(resultPayload);
+      const fileMessage = await channel.send({
+        content: `📎 ${attachment.name}`,
+        files: [{ attachment: attachment.path, name: attachment.name }],
+        allowedMentions: { parse: [] },
+      });
+      if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+      return fileMessage;
     }
-    return fileMessage;
   }
 
   if (channelOrMessage.edit && channelOrMessage.editable !== false) return safeEdit(channelOrMessage, resultPayload);
@@ -405,6 +424,42 @@ async function sendError(target, messageText, lang) {
     return await safeEdit(target, payload);
   }
   return await safeReplyTarget(target, payload);
+}
+
+function selectionMessage(sourceMessage, choice, command, interactionMessage) {
+  const selected = Object.create(Object.getPrototypeOf(sourceMessage));
+  Object.assign(selected, sourceMessage, {
+    content: choice.kind === 'url' ? `${command} ${choice.url}` : command,
+    reference: null,
+    attachments: choice.kind === 'attachment' ? { values: () => [choice.attachment] } : { values: () => [] },
+    // Reuse the already-visible selection message instead of creating a second
+    // processing message. The normal result path can still upload its file.
+    reply: async payload => interactionMessage.edit(withComponentsV2Flag(payload)),
+  });
+  return selected;
+}
+
+async function handleObfuscatorSelection(interaction) {
+  if (!interaction?.isButton?.() || !String(interaction.customId).startsWith('deobf-select:')) return false;
+  const [, token, toolKey] = String(interaction.customId).split(':');
+  const pending = pendingSelections.get(token);
+  if (!pending) {
+    await interaction.reply({ content: 'انتهت صلاحية اختيار المحرك. أعد إرسال الأمر.', ephemeral: true });
+    return true;
+  }
+  if (interaction.user?.id !== pending.userId) {
+    await interaction.reply({ content: 'هذا الاختيار مخصص لصاحب الطلب.', ephemeral: true });
+    return true;
+  }
+  const allowedTools = new Set(['rbxlol', 'hercules', 'luast', 'clyde', 'moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'ironveil', 'f77']);
+  if (!allowedTools.has(toolKey)) return true;
+  pendingSelections.delete(token);
+  clearTimeout(pending.timer);
+  lastStarted.delete(pending.userId);
+  await interaction.deferUpdate();
+  const selected = selectionMessage(pending.message, pending.choice, TOOL_COMMAND_FOR_KEY.get(toolKey), interaction.message);
+  await handleMessage(selected);
+  return true;
 }
 
 async function handleMessage(message) {
@@ -535,9 +590,23 @@ async function handleMessage(message) {
       }
     }
 
-    // Auto-detect engine for .deobf from the downloaded source.
+    // Auto-detect engine for .deobf from the bounded static detector. Never
+    // silently guess Clyde: unknown/conflicting evidence gets a user choice.
     if (parsed.command === '.deobf') {
-      toolKey = detectEngine(input.buffer);
+      const detected = await detectStatic(new TextDecoder('utf-8', { fatal: true }).decode(input.buffer), {
+        timeoutMs: Math.min(config.processTimeoutMs, 15000),
+      });
+      const candidate = detected.status === 'identified' ? detected.candidates[0] : null;
+      toolKey = candidate ? FAMILY_TO_TOOL.get(candidate.family) : null;
+      if (!toolKey) {
+        const token = `${message.author.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const containers = buildObfuscatorSelectionContainer(detected, lang, t, token);
+        const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000);
+        timer.unref?.();
+        pendingSelections.set(token, { userId: message.author.id, message, choice, lang, timer });
+        await safeEdit(status, { components: containers.map(c => c.toJSON()), allowedMentions: { parse: [] } }, 'Select an obfuscator.');
+        return;
+      }
     }
 
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
@@ -668,6 +737,9 @@ async function start() {
   client.on('messageCreate', (message) => { handleMessage(message).catch((error) => console.error('Message handler failed:', error.message)); });
   client.on('error', (error) => console.error('Discord client error:', error.message));
   const isReady = trackDiscordReadiness(client);
+  client.on('interactionCreate', (interaction) => {
+    handleObfuscatorSelection(interaction).catch(error => console.error('Obfuscator selection failed:', error.message));
+  });
   const stopWatchdog = startReadinessWatchdog({
     isReady,
     onTimeout: () => { console.error('Discord has been unready for 10 minutes; exiting for restart.'); process.exit(1); },

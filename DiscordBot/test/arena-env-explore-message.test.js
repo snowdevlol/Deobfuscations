@@ -18,6 +18,6 @@ test('Discord handler forwards explore mode and labels the synthetic result',asy
   const message={content:'.dump --luau --explore https://example.org/input.lua',attachments:{values:()=>[]},author:{id:'env-explore-message',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})};
   await handleMessage(message);
   assert.equal(received.engine,'dump');assert.equal(received.options.runtime,'luau');assert.equal(received.options.exploreEvents,true);
-  assert.equal(sends.length,2);assert.ok(JSON.stringify(sends[0]).includes(t('status_dump_explore','en')));assert.equal(sends[1].files.length,1);
+  assert.equal(sends.length,1);assert.ok(JSON.stringify(sends[0]).includes(t('status_dump_explore','en')));assert.equal(sends[0].files.length,1);
   assert.deepEqual(sends[0].allowedMentions,{parse:[]});
 });

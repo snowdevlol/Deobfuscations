@@ -23,12 +23,12 @@ test('message handler shows each engine warning, preserves format warning and at
       reply: async () => ({ channel, delete: async () => {} }),
     };
     await handleMessage(message);
-    assert.equal(sends.length, 2);
+    assert.equal(sends.length, 1);
     const result = JSON.stringify(sends[0]);
     assert.ok(result.includes(t(key, 'en')));
     assert.ok(result.includes(t('status_clyde_partial', 'en')) || result.includes(t('status_format_partial', 'en')));
     if (command === '.wrd') assert.ok(result.includes(t('status_format_warning', 'en')));
-    assert.equal(sends[1].files.length, 1);
+    assert.equal(sends[0].files.length, 1);
     assert.deepEqual(sends[0].allowedMentions, { parse: [] });
   }
 });
