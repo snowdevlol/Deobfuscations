@@ -210,7 +210,8 @@ def definite_registers(analysis: ProtoAnalysis, groups: dict[int, tuple[int, ...
     return incoming
 
 
-def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0, *, native_len_not_pow: bool = False) -> Reconstruction:
+def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0, *, native_len_not_pow: bool = False, _force_dispatch: bool = False) -> Reconstruction:
+    original_analysis = analysis
     chunk = analysis.chunk
     result = Reconstruction(cell_captures=connect_closures)
     if nesting > 32:
@@ -239,6 +240,8 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             result.reason = f'pc {pc}: {op.unresolved[0]}'
             return result
     uses_varargs = any(chunk.Instructions[pc].opname == 'VARARG' for pc in analysis.reachable)
+    needs_capture_helpers = connect_closures and any(
+        chunk.Instructions[pc].opname in ('CLOSURE', 'CLOSE') for pc in analysis.reachable)
     groups = open_result_groups(analysis)
     if groups:
         edges = dict(analysis.edges)
@@ -483,13 +486,13 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                     values = ', '.join(prefix + ['__herc_vm_unpack(__herc_values, 1, __herc_values.n)'])
                     visited.add(consumer_pc)
                     if consumer.opname == 'RETURN':
-                        if connect_closures: statements.append(Statement('__herc_close(0)'))
+                        if needs_capture_helpers: statements.append(Statement('__herc_close(0)'))
                         statements.append(Statement('return ' + values + ' end'))
                         return statements
                     target = reg(consumer.A, defined)
                     call = f'{target}({values})'
                     if consumer.opname == 'TAILCALL':
-                        if connect_closures: statements.append(Statement('__herc_close(0)'))
+                        if needs_capture_helpers: statements.append(Statement('__herc_close(0)'))
                         statements.append(Statement('return ' + call + ' end'))
                         return statements
                     if consumer.C == 0:
@@ -522,13 +525,13 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 if B is None or B == 0: raise Unsupported(f'pc {pc}: open tail-call arguments')
                 fn = reg(A, defined)
                 args = ', '.join(reg(A + j, defined) for j in range(1, B))
-                if connect_closures: statements.append(Statement('__herc_close(0)'))
+                if needs_capture_helpers: statements.append(Statement('__herc_close(0)'))
                 statements.append(Statement(f'return {fn}({args})'))
                 return statements
             elif op == 'RETURN':
                 if B is None or B == 0: raise Unsupported(f'pc {pc}: open return')
                 values = ', '.join(reg(A + j, defined) for j in range(B - 1))
-                if connect_closures: statements.append(Statement('__herc_close(0)'))
+                if needs_capture_helpers: statements.append(Statement('__herc_close(0)'))
                 statements.append(Statement('return' + (' ' + values if values else '')))
                 return statements
             else: raise Unsupported(f'pc {pc}: unsupported {op}')
@@ -541,7 +544,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             pc = nexts[0]
 
     try:
-        if cyclic:
+        if cyclic or _force_dispatch:
             facts = definite_registers(analysis, groups)
             blocks = []
             for pc in sorted(analysis.reachable):
@@ -556,7 +559,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
         if uses_varargs:
             result.runtime_bindings.add('__herc_vm_select')
             header.append('    local __herc_varargs = {n = __herc_vm_select("#", ...), ...}')
-        if connect_closures:
+        if needs_capture_helpers:
             header.extend([
                 '    local __herc_open = {}',
                 '    local function __herc_capture(i, get, set)',
@@ -576,7 +579,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 '        end',
                 '    end',
             ])
-        if cyclic:
+        if cyclic or _force_dispatch:
             header.extend(['    local __herc_pc = 0', '    while true do'])
             for i, (pc, nodes) in enumerate(blocks):
                 header.append(f"        {'if' if i == 0 else 'elseif'} __herc_pc == {pc} then")
@@ -592,6 +595,12 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
         if cyclic:
             result.loop_edges = sum(target <= pc for pc in analysis.reachable for target in analysis.edges[pc])
     except (Unsupported, RecursionError) as exc:
+        # Acyclic graphs with many joins can explode if both branches are
+        # recursively duplicated. Retry as a bounded CFG dispatcher rather
+        # than dropping the function. This remains an isolated candidate.
+        if not cyclic and not _force_dispatch and (str(exc) in ('structured output budget exceeded', 'branch nesting exceeds 64') or isinstance(exc, RecursionError)):
+            return reconstruct(original_analysis, total_work, connect_closures, nesting,
+                               native_len_not_pow=native_len_not_pow, _force_dispatch=True)
         result.source = ''
         result.reason = str(exc) or 'reconstruction depth exceeded'
     return result
