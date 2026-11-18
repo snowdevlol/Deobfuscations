@@ -105,7 +105,7 @@ class Level2Dump:
             f"    shuffle_instructions = {self.layout.shuffle_instructions},",
             f"    terminal_instruction = {self.layout.terminal_instruction},",
             "    source_recovered = false,",
-            "    recovery_blocker = \"encrypted lazy-value VM and final dispatch not statically lifted\",",
+            "    recovery_blocker = \"lazy-value VM, buffer payload decrypt, and final dispatch not statically lifted\",",
             "  },",
             "  constant_pool = {",
         ]
