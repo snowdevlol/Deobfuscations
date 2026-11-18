@@ -386,24 +386,60 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
   });
 
   if (attachment && channel?.send) {
-    // Discord supports attachments alongside Components V2. Keep the status,
-    // metadata, buttons/components and output file in one message. Some older
-    // mocks/Discord-compatible APIs reject this combination, so retain a safe
-    // two-message fallback that never drops the file.
+    // Try the compact Components-V2 message first. If Discord accepts the
+    // message but does not report an uploaded attachment, retry with a plain
+    // file message. This avoids a false success where only the embed arrives.
     try {
       const combined = { ...resultPayload, files: [{ attachment: attachment.path, name: attachment.name }] };
-      const resultMessage = await channel.send(combined);
+      const resultMessage = await safeChannelSend(channel, combined);
+      const reportedAttachments = resultMessage?.attachments;
+      const attachmentWasReported = reportedAttachments !== undefined
+        && (reportedAttachments.size > 0 || (Array.isArray(reportedAttachments) && reportedAttachments.length > 0));
+      if (reportedAttachments !== undefined && !attachmentWasReported) {
+        try {
+          const fileMessage = await channel.send({
+            content: `📎 ${attachment.name}`,
+            files: [{ attachment: attachment.path, name: attachment.name }],
+            allowedMentions: { parse: [] },
+          });
+          if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+          return fileMessage;
+        } catch (error) {
+          // Fall through to a visible, actionable diagnostic below.
+          const diagnostic = { name: attachment.name, code: error?.code || 'ATTACHMENT_UPLOAD_FAILED' };
+          try {
+            const message = await channel.send({
+              content: `⚠️ تمت المعالجة لكن تعذر إرفاق الملف **${diagnostic.name}**.\nرمز الخطأ: \`${diagnostic.code}\`\nأعد المحاولة أو استخدم قناة تسمح برفع الملفات.`,
+              allowedMentions: { parse: [] },
+            });
+            if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+            return message;
+          } catch { /* preserve the original send result if diagnostics also fail */ }
+        }
+      }
       if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
       return resultMessage;
-    } catch {
-      await channel.send(resultPayload);
-      const fileMessage = await channel.send({
-        content: `📎 ${attachment.name}`,
-        files: [{ attachment: attachment.path, name: attachment.name }],
-        allowedMentions: { parse: [] },
-      });
-      if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
-      return fileMessage;
+    } catch (error) {
+      try {
+        const fileMessage = await channel.send({
+          content: `📎 ${attachment.name}`,
+          files: [{ attachment: attachment.path, name: attachment.name }],
+          allowedMentions: { parse: [] },
+        });
+        if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+        return fileMessage;
+      } catch (uploadError) {
+        try {
+          const message = await channel.send({
+            content: `⚠️ تمت المعالجة لكن تعذر إرفاق الملف **${attachment.name}**.\nرمز الخطأ: \`${uploadError?.code || error?.code || 'ATTACHMENT_UPLOAD_FAILED'}\`\nتحقق من صلاحية رفع الملفات وحجم الملف ثم أعد المحاولة.`,
+            allowedMentions: { parse: [] },
+          });
+          if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+          return message;
+        } catch {
+          throw error;
+        }
+      }
     }
   }
 
