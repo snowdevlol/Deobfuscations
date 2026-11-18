@@ -20,6 +20,9 @@ class _CannotLift(Exception):
     pass
 
 
+_ALLOW_POOL_FUNCTIONS = False
+
+
 def _number(n):
     if not isinstance(n, A.Number):
         raise _CannotLift()
@@ -125,7 +128,10 @@ def _safe_expr(node, aliases, state_name, size, vararg=False):
         if (len(set(node.params)) != len(node.params)
                 or any(n in aliases or n == state_name for n in node.params)):
             raise _CannotLift()
-        _validate_runtime_block(node.body, aliases, state_name, size, vararg=node.is_vararg)
+        if not _ALLOW_POOL_FUNCTIONS:
+            _validate_runtime_block(node.body, aliases, state_name, size, vararg=node.is_vararg)
+        # Pool functions intentionally close over VM locals and M.
+        # Treat their bodies as opaque to avoid recursive pool expansion.
         return
     if isinstance(node, A.IfExpr):
         for cond, value in node.branches:
@@ -157,6 +163,8 @@ def _rewrite(node, aliases, pool):
     """Replace proven pool reads across expressions and structured blocks."""
     if isinstance(node, A.Index) and isinstance(node.obj, A.Name) and node.obj.name in aliases:
         return copy.deepcopy(pool[_pool_index(node, aliases, len(pool))])
+    if isinstance(node, A.Function) and _ALLOW_POOL_FUNCTIONS:
+        return copy.deepcopy(node)
     if isinstance(node, A.Node):
         node = copy.copy(node)
         for field in fields(node):
@@ -177,6 +185,13 @@ def _validate_runtime_block(block, aliases, state_name, size, loop_depth=0, vara
     for st in block.stmts:
         if isinstance(st, A.LocalAssign):
             if len(set(st.names)) != len(st.names) or any(n in aliases or n == state_name for n in st.names):
+                if (len(st.names) == len(st.values) == 1
+                        and isinstance(st.values[0], A.Name)
+                        and st.values[0].name in aliases
+                        and st.names[0] not in aliases
+                        and st.names[0] != state_name):
+                    aliases.add(st.names[0])
+                    continue
                 raise _CannotLift()
             for expr in st.values:
                 _safe_expr(expr, aliases, state_name, size, vararg)
@@ -338,16 +353,26 @@ def _rename_block(block, scope, names, rename_map=None):
     return A.Block(result, line=block.line)
 
 
-def _capture_pool(stmts, pool_name, state_name, pool, names):
+def _capture_pool(stmts, pool_name, state_name, pool, names, declared=None):
     """Preserve non-literal pool expressions without constructing a table."""
     out = []
     captured = []
+    preserve_pool_binding = any(isinstance(item, A.Function) for item in pool)
     for st in stmts:
         if isinstance(st, A.LocalAssign):
-            keep = [i for i, n in enumerate(st.names) if n not in (pool_name, state_name)]
+            keep = [i for i, n in enumerate(st.names)
+                    if n != state_name and (n != pool_name or preserve_pool_binding)]
             if keep:
                 out.append(A.LocalAssign([st.names[i] for i in keep],
                                          [st.values[i] for i in keep] if st.values else [], line=st.line))
+        elif (isinstance(st, A.Assign) and len(st.targets) == len(st.values) == 1
+              and isinstance(st.targets[0], A.Name)
+              and isinstance(st.values[0], A.Nil)
+              and (declared is None or st.targets[0].name in declared)):
+            # Luast v1.1.3 emits explicit nil clears for locals captured by
+            # pool functions before entering the dispatcher. They are already
+            # nil after the declarations and carry no recoverable statement.
+            continue
         elif st.targets[0].name == pool_name:
             for item in pool:
                 if isinstance(item, A.Number):
@@ -414,17 +439,25 @@ def _unroll(tree):
                 if any(isinstance(n, A.Name) for n in A.walk(val)):
                     raise _CannotLift()
                 state = _choice(val, state_name, 0, set(), [])
+            elif isinstance(val, A.Nil):
+                # Generated v1.1.3 Level 1 prelude clears its captured locals.
+                continue
             elif isinstance(val, A.Table) and pool is None and not val.hash_items and name != state_name:
                 if not val.array_items or len(val.array_items) > 5000:
                     raise _CannotLift()
                 # Pool values may read globals/properties; preserve those reads.
                 for item in val.array_items:
-                    if not isinstance(item, (A.Number, A.String, A.TrueLit, A.FalseLit, A.Nil, A.Name, A.Index)):
+                    if not isinstance(item, (A.Number, A.String, A.TrueLit, A.FalseLit, A.Nil, A.Name, A.Index, A.Function)):
                         raise _CannotLift()
+                    if isinstance(item, A.Function):
+                        # Pool functions intentionally close over the VM locals
+                        # and the pool itself. Their bodies are validated when
+                        # they are emitted, not treated as initializer reads.
+                        continue
                     for n in A.walk(item):
                         if isinstance(n, A.Name) and n.name in declared:
                             raise _CannotLift()
-                        if isinstance(n, (A.Call, A.MethodCall, A.Function, A.Table)):
+                        if isinstance(n, (A.Call, A.MethodCall, A.Table)):
                             raise _CannotLift()
                 pool_name, pool = name, list(val.array_items)
             else:
@@ -434,7 +467,8 @@ def _unroll(tree):
     if pool is None or state is None or state_name not in declared:
         raise _CannotLift()
     names = _Names(tree)
-    out, pool = _capture_pool(stmts[:-1], pool_name, state_name, pool, names)
+    pool_has_functions = any(isinstance(item, A.Function) for item in pool)
+    out, pool = _capture_pool(stmts[:-1], pool_name, state_name, pool, names, declared)
     budget = [512]
     node_budget = [100000]
 
@@ -596,14 +630,26 @@ def _unroll(tree):
             state = next_state
         raise _CannotLift()
 
-    out.extend(trace(state, pool, set(), False))
+    global _ALLOW_POOL_FUNCTIONS
+    _ALLOW_POOL_FUNCTIONS = pool_has_functions
+    recovered = trace(state, pool, set(), False)
+    # Keep the final pool available to closures captured from M. The original
+    # generator declares M before assigning the table, so function captures
+    # retain the same local binding without executing the obfuscated shuffle.
+    if _ALLOW_POOL_FUNCTIONS:
+        out.append(A.Assign([A.Name(pool_name)], [A.Table(list(pool), [])]))
+    out.extend(recovered)
     result = _rename_block(A.Block(out), {}, _Names(tree))
     semantic = infer_local_names(result, tree)
     return to_source(_rename_block(result, {}, _Names(tree), semantic))
 
 
 def recover_dispatch_level1(tree):
+    global _ALLOW_POOL_FUNCTIONS
+    _ALLOW_POOL_FUNCTIONS = False
     try:
         return _unroll(tree)
     except _CannotLift:
         return None
+    finally:
+        _ALLOW_POOL_FUNCTIONS = False
