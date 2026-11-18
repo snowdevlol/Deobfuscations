@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from luastdeob.pipeline import deobfuscate
+from luastdeob.pipeline import UnsupportedLuastVersion, deobfuscate
 
 MAX_INPUT_BYTES = 4 * 1024 * 1024
 MAX_OUTPUT_BYTES = 8 * 1024 * 1024
@@ -80,7 +80,7 @@ def main(argv: list[str]) -> int:
         print("LUAST_V1:MODE=source")
         print(f"LUAST_V1:STATES={report.states_reachable}/{report.states_total}")
         return 0
-    except PartialRecovery:
+    except (PartialRecovery, UnsupportedLuastVersion):
         try:
             output_path.unlink(missing_ok=True)
         except OSError:

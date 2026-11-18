@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+import re
 from dataclasses import dataclass, field
 
 from . import ast_nodes as A
@@ -15,6 +16,10 @@ from .polish import polish
 from .printer import to_source
 from .structure import structure
 from .values import UNKNOWN, Builtin, is_string
+
+
+class UnsupportedLuastVersion(RuntimeError):
+    """Raised when a Luast generation is outside the statically supported set."""
 
 
 @dataclass
@@ -52,6 +57,14 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
         if s.startswith("--") and "luast" in s.lower():
             rep.banner = s.lstrip("- ").strip()
             break
+
+    version_match = re.search(r"\bluast\s+v?(\d+(?:\.\d+){1,2})\b", rep.banner, re.IGNORECASE)
+    if version_match:
+        version = tuple(int(part) for part in version_match.group(1).split("."))
+        if version[:2] != (1, 0):
+            raise UnsupportedLuastVersion(
+                f"Luast v{version_match.group(1)} is not supported; static recovery is validated for v1.0.x"
+            )
 
     tree = parse(src)
     known_locals = _top_level_locals(tree)
