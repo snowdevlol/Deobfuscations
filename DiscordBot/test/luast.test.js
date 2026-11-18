@@ -83,6 +83,8 @@ test('Luast v1.1.3 Level 2 attaches a compact summary, never opaque constants', 
   assert.equal(result.partialKind, 'constants');
   const summary = fs.readFileSync(output, 'utf8');
   assert.match(summary, /source_recovered = false/);
+  assert.match(summary, /Candidate source: print\("67"\)/);
+  assert.match(summary, /print\("67"\)/);
   assert.match(summary, /opaque Constant\/Base85 bytes are omitted/);
   assert.doesNotMatch(summary, /decoded_arrays/);
   assert.ok(Buffer.byteLength(summary) < 4096);

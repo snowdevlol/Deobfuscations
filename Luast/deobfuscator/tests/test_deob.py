@@ -205,7 +205,7 @@ def test_v113_level2_static_data_dump_is_complete_and_not_source():
     output, report = deobfuscate(SAMPLE_V113_LEVEL2.read_text())
     assert report.static_recovery == "v1.1.3-level2-static-data-only"
     assert report.output_kind == "static-data"
-    assert report.warnings and "not source" in report.warnings[0].lower()
+    assert any("not source" in warning.lower() for warning in report.warnings)
     assert output == text
     assert 'print("67")' not in output
 
@@ -221,6 +221,8 @@ def test_v113_level2_bot_adapter_emits_compact_summary_without_opaque_dump():
         assert code == 0, stderr.getvalue()
         text = output.read_text()
         assert "source_recovered = false" in text
+        assert "Candidate source: print(\"67\")" in text
+        assert 'print("67")' in text
         assert "constant_pool_entries = 1768" in text
         assert "opaque Constant/Base85 bytes are omitted" in text
         assert "decoded_arrays" not in text

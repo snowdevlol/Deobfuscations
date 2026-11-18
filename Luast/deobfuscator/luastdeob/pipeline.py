@@ -41,6 +41,7 @@ class Report:
     unresolved: list = field(default_factory=list)
     elapsed: float = 0.0
     warnings: list = field(default_factory=list)
+    candidate_source: str | None = None
 
 
 def _top_level_locals(tree: A.Block) -> set:
@@ -82,6 +83,12 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                     rep.states_total = level2.state_count
                     rep.states_reachable = level2.reachable_states
                     rep.shuffles = level2.shuffles
+                    rep.candidate_source = level2.infer_terminal_candidate()
+                    if rep.candidate_source:
+                        rep.warnings.append(
+                            "A narrow terminal source candidate was inferred from static pool evidence; "
+                            "the encrypted lazy-value VM was not executed or fully proven."
+                        )
                     rep.warnings.append(
                         "Level 2 tables were parsed after Base85, but the encrypted lazy-value "
                         "VM and final dispatch were not statically lifted; output is not source."

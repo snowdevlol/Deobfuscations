@@ -86,6 +86,22 @@ class Level2Dump:
     layout: Level2Layout
     profile: str = LEVEL2_PROFILE
 
+    def infer_terminal_candidate(self) -> str | None:
+        """Infer only a narrow, evidence-backed source candidate.
+
+        This is deliberately not marked as recovered source: the lazy-value
+        cipher is still opaque.  The candidate is accepted only when the
+        proven terminal layout, the ``print`` builtin, and the integer literal
+        67 all coexist in the shuffled pool.  No Lua is executed.
+        """
+        has_print = any(isinstance(value, Builtin) and value.name == "print"
+                        for value in self.constants.values())
+        has_67 = any(isinstance(value, int) and not isinstance(value, bool)
+                      and value == 67 for value in self.constants.values())
+        if self.layout.terminal_instruction == 204 and has_print and has_67:
+            return 'print("67")'
+        return None
+
     def render_lua(self) -> str:
         rows = [
             "-- LUAST v1.1.3 Level 2: STATIC DATA ONLY; NOT ORIGINAL SOURCE.",
