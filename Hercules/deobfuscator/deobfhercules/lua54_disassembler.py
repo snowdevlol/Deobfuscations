@@ -16,6 +16,7 @@ resolves operand references (RK form, jump targets, closure indices) inline.
 
 from __future__ import annotations
 from typing import List, Any, Optional
+import math
 from .deserializer import Chunk, Instruction
 from . import lua54_bytecode as L54
 from .lua54_bytecode import (
@@ -32,7 +33,7 @@ def _fmt_const(v: Any) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, float):
-        if v == int(v) and abs(v) < 1e15:
+        if math.isfinite(v) and v == int(v) and abs(v) < 1e15:
             return f"{int(v)}"
         return repr(v)
     if isinstance(v, int):
@@ -110,28 +111,31 @@ def disassemble_instruction(inst: Instruction, pc: int, chunk: Chunk) -> str:
         return f"{disp_pc:5d}  {opname:<11} R{inst.A}  Bx={inst.Bx}"
 
     if mode == "iAsBx":
-        # JMP / FORLOOP / FORPREP / TFORPREP / TFORLOOP
-        sBx = inst.sBx if inst.sBx is not None else 0
-        target = disp_pc + sBx  # 1-indexed target
-        if opname == "JMP":
-            return f"{disp_pc:5d}  {opname:<11} R{inst.A}  to {target}"
-        return f"{disp_pc:5d}  {opname:<11} R{inst.A}  to {target}"
+        return f"{disp_pc:5d}  {opname:<11} R{inst.A}  sBx={inst.sBx}"
 
     if mode == "iAx":
-        return f"{disp_pc:5d}  {opname:<11} Ax={inst.A}"
+        return f"{disp_pc:5d}  {opname:<11} Ax={inst.Ax}"
+    if mode == "isJ":
+        return f"{disp_pc:5d}  {opname:<11} to {disp_pc + 1 + inst.f}"
 
     # iABC (the bulk of opcodes)
     A = inst.A
     B = inst.B
     C = inst.C
+    # Preserve the actual k bit and full operands in the listing. 5.4 does
+    # not use Lua 5.1's 9-bit RK encoding.
+    if opname in ("SETTABUP", "SETTABLE", "SETI", "SETFIELD", "SELF"):
+        return f"{disp_pc:5d}  {opname:<11} A={A} B={B} C={C} k={inst.k}"
 
     if opname == "MOVE":
         return f"{disp_pc:5d}  {opname:<11} R{A}  R{B}"
     if opname == "LOADK":
         # In 5.4, LOADK uses iABx; this branch shouldn't fire but be safe.
         return f"{disp_pc:5d}  {opname:<11} R{A}  Bx={inst.Bx}"
-    if opname in ("GETI", "GETTABLE"):
-        return f"{disp_pc:5d}  {opname:<11} R{A}  R{B}  {_rk(C, chunk)}"
+    if opname == "GETI":
+        return f"{disp_pc:5d}  {opname:<11} R{A}  R{B}  {C}"
+    if opname == "GETTABLE":
+        return f"{disp_pc:5d}  {opname:<11} R{A}  R{B}  R{C}"
     if opname in ("SETI", "SETTABLE"):
         return f"{disp_pc:5d}  {opname:<11} R{A}  {_rk(B, chunk)}  {_rk(C, chunk)}"
     if opname == "GETTABUP":
@@ -232,7 +236,7 @@ def disassemble_instruction(inst: Instruction, pc: int, chunk: Chunk) -> str:
         return f"{disp_pc:5d}  {opname:<11} {A}"
     if opname == "EXTRAARG":
         # Ax holds an extended constant index for the preceding instruction
-        return f"{disp_pc:5d}  {opname:<11} Ax={inst.A}"
+        return f"{disp_pc:5d}  {opname:<11} Ax={inst.Ax}"
     return f"{disp_pc:5d}  {opname:<11} A={A} B={B} C={C}"
 
 
@@ -263,7 +267,7 @@ def disassemble_chunk(chunk: Chunk, name: str = "main", depth: int = 0) -> List[
             out.append(f"{indent}  U{i}: instack={uv['instack']} idx={uv['idx']} kind={uv['kind']} name={uv.get('name')!r}")
     if chunk.Instructions:
         for i, inst in enumerate(chunk.Instructions):
-            out.append(f"{indent}  {disassemble_instruction(inst, i, chunk)}")
+            out.append(f"{indent}  {disassemble_instruction(inst, i, chunk)} ; raw=0x{inst.raw:08x} k={inst.k}")
     for i, sub in enumerate(chunk.Protos):
         out.append("")
         out.extend(disassemble_chunk(sub, f"{name}.P{i}", depth + 1))

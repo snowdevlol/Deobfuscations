@@ -140,10 +140,14 @@ def _arm_timeout(seconds: float):
 
 def _format_result(input_path: str, output_path: str, result: DeobfResult, elapsed: float) -> str:
     if not result.success:
-        return f"[FAIL] {input_path}: {result.error}"
-    extra = ""
+        stats = result.stats or {}
+        detail = (f" ({stats.get('translated_instructions', 0)}/{stats.get('total_instructions', '?')} records translated, "
+                  f"{stats.get('recovered_functions', 0)}/{stats.get('prototypes', '?')} candidate functions)"
+                  if result.mode == "partial" else "")
+        return f"[{result.status}] {input_path}: {result.error}{detail}"
+    extra = f" status={result.status}"
     if result.error:
-        extra = f"  (warning: {result.error.splitlines()[0]})"
+        extra += f"  (warning: {result.error.splitlines()[0]})"
     stats = result.stats or {}
     return (
         f"[OK]   {input_path} -> {output_path}  "
@@ -187,12 +191,12 @@ def process_one(input_path: str, output_path: str, mode: str, timeout: float = 3
                     _pkg._extract_embedded_source = orig
             else:  # mode == "source"
                 result = _pkg.deobfuscate(src, prefer="decompiled")
-                if result.success and result.mode != "source":
+                if result.mode != "source":
                     result = DeobfResult(
                         success=False, mode="skipped", output="",
                         error="No embedded source found in this payload (try --mode bytecode or decompiled).",
                     )
-            if result.success and result.output:
+            if (result.success or (mode == "bytecode" and result.mode == "partial")) and result.output:
                 with open(output_path, "w", encoding="utf-8") as f:
                     f.write(result.output)
         except _TimeoutError as e:
@@ -227,7 +231,7 @@ def process_one(input_path: str, output_path: str, mode: str, timeout: float = 3
     elapsed = time.time() - t0
     print(_format_result(input_path, output_path, result, elapsed))
 
-    if mode == "both" and result.success:
+    if mode == "both" and (result.success or (result.mode == "partial" and result.chunk is not None)):
         # Also produce the disassembly side-by-side.
         asm_path = output_path + ".asm"
         t1 = time.time()

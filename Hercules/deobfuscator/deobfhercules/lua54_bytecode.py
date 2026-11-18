@@ -52,12 +52,13 @@ The Lua 5.4 binary format is documented in the Lua source (`lundump.c`,
     (the runtime distinguishes them, but for decompilation they're equivalent).
 
   * Instruction encoding (Lua 5.4): 32-bit little-endian. Fields:
-        C (7 bits) | B (8 bits) | Bx (18 bits) | A (8 bits) | opcode (7 bits)
+        C (8 bits) | B (8 bits) | k (1 bit) | A (8 bits) | opcode (7 bits)
     Modes:
-        iABC  : A B C
-        iABx  : A Bx
-        iAsBx : A sBx (signed: sBx = Bx - MAXARG_sBx = Bx - 65535)
-        iAx   : A x  (Ax = A | (rest << 8))
+        iABC  : A B C k
+        iABx  : A Bx (17 bits)
+        iAsBx : A sBx (sBx = Bx - 65535)
+        iAx   : Ax (25 bits)
+        isJ   : sJ (signed, biased 25-bit jump)
     The full opcode list for Lua 5.4 is in `lopcodes.h`.
 
 This module reuses the existing `Chunk`/`Instruction` dataclasses defined in
@@ -259,9 +260,9 @@ OP_MODE_BY_NUM_54 = {i: mode for i, (_, mode) in enumerate(OPCODES_54)}
 # Maximum value of sBx (signed offset) in Lua 5.4 — see lopcodes.h
 MAXARG_sBx = 65535
 MAXARG_Bx  = 131071
-MAXARG_Ax  = (1 << 26) - 1
-MAXARG_sJ  = (1 << 19) - 1  # signed offset for JMP, biased by this
-OFFSET_sJ  = MAXARG_sJ
+MAXARG_Ax  = (1 << 25) - 1
+MAXARG_sJ  = (1 << 25) - 1
+OFFSET_sJ  = MAXARG_sJ >> 1
 
 # Lua 5.4 constant type tags (tag byte = type | (variant << 4))
 LUA_VNIL    = 0x00
@@ -314,6 +315,16 @@ class Lua54Reader:
         self.pos += 8
         return v
 
+    def require(self, size: int) -> None:
+        if size < 0 or self.pos + size > len(self.data):
+            raise ValueError(f"truncated Lua 5.4 bytecode at byte {self.pos}")
+
+    def count(self, minimum_bytes: int = 0) -> int:
+        value = self.size_t()
+        if value > 1_000_000 or (minimum_bytes and value > (len(self.data) - self.pos) // minimum_bytes):
+            raise ValueError(f"invalid Lua 5.4 count {value} at byte {self.pos}")
+        return value
+
     def size_t(self) -> int:
         """Lua 5.4 size_t is variable-length (loadUnsigned in lundump.c).
 
@@ -339,7 +350,7 @@ class Lua54Reader:
                 raise ValueError("size_t overflow (corrupt dump?)")
         return x
 
-    def string(self) -> Optional[str]:
+    def string(self, binary: bool = False) -> Optional[str]:
         n = self.size_t()
         if n == 0:
             return None  # NULL string in Lua source == no name
@@ -347,12 +358,16 @@ class Lua54Reader:
         # in the dump). loadStringN reads size_t, decrements by 1, then reads
         # that many bytes. We mirror that here.
         length = n - 1
+        if length > len(self.data) - self.pos:
+            raise ValueError(f"truncated Lua 5.4 string at byte {self.pos}")
         raw = self.data[self.pos : self.pos + length]
         self.pos += length
+        if binary:
+            return raw.decode("latin-1")  # one code point per byte, no replacement
         try:
-            return raw.decode("utf-8", errors="replace")
-        except Exception:
-            return raw.decode("latin-1", errors="replace")
+            return raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"invalid UTF-8 in Lua source name at byte {self.pos - length}") from exc
 
 
 # ---------------------------------------------------------------------------
@@ -433,7 +448,7 @@ def parse_constant(r: Lua54Reader) -> Any:
     if t == LUA_VNUMFLT:
         return r.f64()
     if t in (LUA_VSHRSTR, LUA_VLNGSTR):
-        return r.string()
+        return r.string(binary=True)
     raise ValueError(f"Unknown constant type byte: 0x{t:02x}")
 
 
@@ -486,19 +501,18 @@ def decode_instruction(raw: int) -> Instruction:
         A      : 8 bits at POS_A   = 7       -> 0xFF << 7
         k      : 1 bit  at POS_k   = 15
         B      : 8 bits at POS_B   = 16
-        C      : 8 bits at POS_C   = 24      -> 0x7F << 24 (only 7 bits!)
+        C      : 8 bits at POS_C   = 24
         Bx     : 17 bits at POS_Bx = 15      (k | B | C as one field)
         Ax     : 25 bits at POS_Ax = 7       (A | Bx as one field)
         sJ     : 25 bits at POS_sJ = 7       (Ax, signed with OFFSET_sJ bias)
 
-    Note: C is only 7 bits (high bit of the 32-bit instruction is unused),
-    because the 32-bit instruction has 7+8+1+8+8 = 32 bits exactly.
+    All 32 bits are used (7 + 8 + 1 + 8 + 8).
     """
     opcode = raw & 0x7F
     A = (raw >> 7) & 0xFF
     k_flag = (raw >> 15) & 0x1
     B = (raw >> 16) & 0xFF
-    C = (raw >> 24) & 0x7F   # only 7 bits — bit 31 is the sign of nothing
+    C = (raw >> 24) & 0xFF   # full 8-bit C operand
     Bx = (raw >> 15) & 0x1FFFF    # 17 bits
     sBx = Bx - (0x1FFFF >> 1)     # OFFSET_sBx = MAXARG_Bx >> 1 = 65535
     Ax = (raw >> 7) & 0x1FFFFFF   # 25 bits
@@ -507,11 +521,11 @@ def decode_instruction(raw: int) -> Instruction:
     mode = OP_MODE_BY_NUM_54.get(opcode, "iABC")
     if mode == "isJ":
         return Instruction(
-            S=opcode, A=A, B=B, C=C, Bx=Bx, sBx=sBx,
+            S=opcode, A=A, B=B, C=C, Bx=Bx, sBx=sBx, raw=raw, k=k_flag, Ax=Ax,
             f=sJ,  # store the JMP offset in `f`
         )
     return Instruction(
-        S=opcode,
+        S=opcode, raw=raw, k=k_flag, Ax=Ax,
         A=A,
         B=B,
         C=C,
@@ -525,9 +539,20 @@ def decode_instruction(raw: int) -> Instruction:
 # ---------------------------------------------------------------------------
 # Proto (function) parsing
 # ---------------------------------------------------------------------------
-def parse_proto(r: Lua54Reader, parent: Optional[Chunk], idx: int) -> Chunk:
-    """Parse a single Proto (function definition) from the byte stream."""
-    source = r.string()  # source name (often None / repeated from main)
+def parse_proto(r: Lua54Reader, parent: Optional[Chunk], idx: int, depth: int = 0) -> Chunk:
+    """Parse a single bounded Proto (function definition) from the byte stream."""
+    if depth > 64:
+        raise ValueError("Lua 5.4 proto nesting exceeds 64")
+    r.prototypes = getattr(r, 'prototypes', 0) + 1
+    if r.prototypes > 10000:
+        raise ValueError("too many Lua 5.4 prototypes")
+    source_bytes = r.string(binary=True)
+    source = None
+    if source_bytes is not None:
+        try:
+            source = source_bytes.encode("latin-1").decode("utf-8")
+        except UnicodeDecodeError:
+            pass  # Keep the exact raw source-name bytes, but do not guess source text.
     linedefined = r.size_t()
     lastlinedefined = r.size_t()
     numparams = r.u8()
@@ -547,65 +572,73 @@ def parse_proto(r: Lua54Reader, parent: Optional[Chunk], idx: int) -> Chunk:
     chunk.lastlinedefined = lastlinedefined  # type: ignore[attr-defined]
     chunk.is_vararg = bool(is_vararg)        # type: ignore[attr-defined]
     chunk.source = source                    # type: ignore[attr-defined]
+    chunk.source_bytes = source_bytes        # type: ignore[attr-defined]
 
     # Code
-    n_inst = r.size_t()
+    n_inst = r.count(4)
     chunk.Instructions = [decode_instruction(r.u32()) for _ in range(n_inst)]
 
     # Constants
-    n_const = r.size_t()
+    n_const = r.count(1)
     chunk.Constants = [parse_constant(r) for _ in range(n_const)]
 
     # Upvalues (descriptors in 5.4: instack, idx, kind, name)
     # The name comes from loadDebug (later); here we only read 3 bytes:
     # instack, idx, kind (in that order — see lundump.c:loadUpvalues).
-    n_up = r.size_t()
+    n_up = r.count(3)
     chunk.Upvals = n_up
     chunk.UpvalueDescs = []  # type: ignore[attr-defined]
     for _ in range(n_up):
         instack = r.u8()
+        if instack not in (0, 1):
+            raise ValueError("invalid Lua 5.4 upvalue instack flag")
         idx_ = r.u8()
         kind = r.u8()
         chunk.UpvalueDescs.append({"instack": instack, "kind": kind, "idx": idx_, "name": None})  # type: ignore[attr-defined]
 
     # Nested protos
-    n_sub = r.size_t()
+    n_sub = r.count(1)
     for i in range(n_sub):
-        sub = parse_proto(r, chunk, i)
+        sub = parse_proto(r, chunk, i, depth + 1)
         chunk.Protos.append(sub)
 
     # --- Debug info (line info, absline info, local vars, upvalue names) ---
     # We skip it semantically, but we must consume the bytes.
     # In Lua 5.4 lundump.c: loadDebug().
     # 1. lineinfo: array of signed bytes (1 byte per instruction)
-    sizelineinfo = r.size_t()
+    sizelineinfo = r.count(1)
+    r.require(sizelineinfo)
     r.pos += sizelineinfo
 
     # 2. abslineinfo: array of {pc: int, line: int}
-    sizeabslineinfo = r.size_t()
+    sizeabslineinfo = r.count(2)
     for _ in range(sizeabslineinfo):
         r.size_t()  # pc
         r.size_t()  # line
 
     # 3. locvars: array of {varname: string, startpc: int, endpc: int}
-    sizelocvars = r.size_t()
+    sizelocvars = r.count(3)
     for _ in range(sizelocvars):
-        r.string()  # varname
+        r.string(binary=True)  # varname
         r.size_t()  # startpc
         r.size_t()  # endpc
 
     # 4. upvalue names: size_t count followed by that many strings.
     #    If count is 0, no debug info for upvalues. If non-zero, it must
     #    equal the proto's upvalue count.
-    sizeupvalnames = r.size_t()
+    sizeupvalnames = r.count(1)
+    if sizeupvalnames not in (0, n_up):
+        raise ValueError("Lua 5.4 upvalue-name count mismatch")
     for _ in range(sizeupvalnames):
-        r.string()
+        r.string(binary=True)
 
     return chunk
 
 
 def parse(data: bytes) -> Chunk:
     """Parse a Lua 5.4 binary chunk (header + main proto) into a Chunk tree."""
+    if not data or len(data) > 32 * 1024 * 1024:
+        raise ValueError("Lua 5.4 bytecode must be 1..32 MiB")
     r = Lua54Reader(data, 0)
     parse_header(r)
     # After the header, luaU_undump reads ONE byte: the number of upvalues
@@ -614,6 +647,10 @@ def parse(data: bytes) -> Chunk:
     # descriptors are loaded later inside loadFunction -> loadUpvalues.
     closure_nup = r.u8()
     main = parse_proto(r, None, 0)
+    if r.pos != len(data):
+        raise ValueError(f"{len(data) - r.pos} trailing or missing Lua 5.4 bytecode bytes")
+    if closure_nup != main.Upvals:
+        raise ValueError("Lua 5.4 main closure upvalue count mismatch")
     # Make sure the chunk's Upvals field reflects what was actually loaded
     # inside the proto (it should already match closure_nup).
     return main

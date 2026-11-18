@@ -74,11 +74,6 @@ import re
 import sys
 from typing import Tuple, Optional
 
-# Lift Python's default int-string conversion limit where that API exists.
-# Python 3.10 has no limit/API; Python 3.11+ needs this for large base-N chunks.
-if hasattr(sys, "set_int_max_str_digits"):
-    sys.set_int_max_str_digits(2_000_000)
-
 
 # ---------------------------------------------------------------------------
 # Anchor: the unique `_ENV)()` tail that every Hercules payload ends with.
@@ -142,11 +137,14 @@ def _decode_backslash_string(s: str) -> bytes:
         if ch == "\\" and i + 1 < n:
             j = i + 1
             num = ""
-            while j < n and s[j].isdigit():
+            while j < n and s[j].isdigit() and j - i <= 3:
                 num += s[j]
                 j += 1
             if num:
-                out.append(int(num) & 0xFF)
+                value = int(num)
+                if value > 255:
+                    raise ValueError("decimal escape exceeds byte range")
+                out.append(value)
                 i = j
                 continue
         out.append(ord(ch) & 0xFF)
@@ -198,9 +196,11 @@ def find_payload(src: str) -> Optional[Tuple[str, str, str, str, int]]:
 
 def decode_payload(encoded_str: str, charset_str: str) -> bytes:
     """Decode the (encoded, charset) pair into raw Hercules bytecode bytes."""
+    if len(encoded_str) > 128 * 1024 * 1024 or len(charset_str) > 4096:
+        raise ValueError("encoded Hercules payload exceeds limit")
     charset_bytes = _decode_backslash_string(charset_str)
-    if not charset_bytes:
-        raise ValueError("Empty charset")
+    if len(charset_bytes) < 2 or len(set(charset_bytes)) != len(charset_bytes) or b"_" in charset_bytes:
+        raise ValueError("invalid or ambiguous Hercules charset")
     base = len(charset_bytes)
     decode_lookup = {chr(charset_bytes[i]): i for i in range(base)}
 
@@ -212,19 +212,27 @@ def decode_payload(encoded_str: str, charset_str: str) -> bytes:
     for chunk in inner.split("_"):
         if not chunk:
             continue
+        if len(chunk) > 512:
+            raise ValueError("encoded Hercules byte exceeds digit limit")
         n = 0
         for ch in chunk:
             v = decode_lookup.get(ch)
             if v is None:
                 raise ValueError(f"Character {ch!r} not in charset")
             n = n * base + v
+            if n > 0xFF:
+                raise ValueError("encoded Hercules byte exceeds byte range")
         if n < 0 or n > 0xFF:
             raise ValueError(f"Decoded value {n} out of byte range")
         raw.append(n)
 
     # Step 3: serializer interleaved each data byte with a literal backslash.
     # Strip the backslash separators (every odd-indexed byte).
+    if len(raw) % 2 or any(value != 92 for value in raw[1::2]):
+        raise ValueError("invalid Hercules byte separators")
     data = bytes(raw[0::2])
+    if len(data) > 32 * 1024 * 1024:
+        raise ValueError("decoded Hercules bytecode exceeds limit")
     return data
 
 
