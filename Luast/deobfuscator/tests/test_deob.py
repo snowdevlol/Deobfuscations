@@ -206,7 +206,8 @@ def test_v113_level2_static_data_dump_is_complete_and_not_source():
     assert report.static_recovery == "v1.1.3-level2-static-data-only"
     assert report.output_kind == "static-data"
     assert any("not source" in warning.lower() for warning in report.warnings)
-    assert output == text
+    assert "opaque constant/Base85 dump intentionally suppressed" in output
+    assert len(output.encode()) < 512
     assert 'print("67")' not in output
 
 

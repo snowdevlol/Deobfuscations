@@ -94,7 +94,14 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                         "VM and final dispatch were not statically lifted; output is not source."
                     )
                     rep.elapsed = time.time() - t0
-                    return level2.render_lua(), rep
+                    # Do not render the multi-megabyte constant/bytes artifact
+                    # on the normal bot path.  The adapter builds a bounded,
+                    # readable structural report from ``rep`` instead.
+                    return (
+                        "-- LUAST Level 2 static analysis completed; "
+                        "opaque constant/Base85 dump intentionally suppressed.\n",
+                        rep,
+                    )
             raise UnsupportedLuastVersion(
                 f"Luast v{version_text} is not supported by a complete static recovery path"
             )
