@@ -73,9 +73,13 @@ def main(argv: list[str]) -> int:
             raise PartialRecovery()
         is_static_data = report.output_kind == "static-data"
         if is_static_data:
-            if (report.static_recovery != "v1.1.3-level2-static-data-only"
-                    or "source_recovered = false" not in output):
-                raise PartialRecovery()
+            # A Level 2 static dump contains encrypted Base85/constant data, not
+            # Lua source.  Never attach that opaque multi-megabyte artifact to a
+            # Discord response; fail closed and let the caller show a concise
+            # partial-recovery message instead.
+            raise PartialRecovery(
+                "Level 2 produced static constant/Base85 data, not recovered Lua source"
+            )
         else:
             if any(getattr(item, "ambiguous", False) for item in report.strings):
                 raise PartialRecovery()
@@ -94,12 +98,14 @@ def main(argv: list[str]) -> int:
         else:
             print(f"LUAST_V1:STATES={report.states_reachable}/{report.states_total}")
         return 0
-    except (PartialRecovery, UnsupportedLuastVersion):
+    except (PartialRecovery, UnsupportedLuastVersion) as exc:
         try:
             output_path.unlink(missing_ok=True)
         except OSError:
             pass
-        print("LUAST_V1:ERROR=PARTIAL", file=sys.stderr)
+        detail = str(exc).strip()
+        print("LUAST_V1:ERROR=PARTIAL" + (f";DETAIL={detail}" if detail else ""),
+              file=sys.stderr)
         return 3
     except Exception:
         try:

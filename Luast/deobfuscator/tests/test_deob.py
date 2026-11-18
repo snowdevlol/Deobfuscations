@@ -210,7 +210,7 @@ def test_v113_level2_static_data_dump_is_complete_and_not_source():
     assert 'print("67")' not in output
 
 
-def test_v113_level2_bot_adapter_emits_labeled_dump():
+def test_v113_level2_bot_adapter_rejects_opaque_dump_without_file():
     import bot_adapter
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -218,12 +218,10 @@ def test_v113_level2_bot_adapter_emits_labeled_dump():
         stdout, stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
             code = bot_adapter.main(["bot_adapter.py", str(SAMPLE_V113_LEVEL2), str(output)])
-        assert code == 0, stderr.getvalue()
-        text = output.read_text()
-        assert "NOT reconstructed source" in text
-        assert "source_recovered = false" in text
-        parse(text)
-        assert "LUAST_V1:MODE=static-data" in stdout.getvalue()
+        assert code == 3, stderr.getvalue()
+        assert not output.exists()
+        assert "LUAST_V1:ERROR=PARTIAL" in stderr.getvalue()
+        assert "constant/Base85" in stderr.getvalue()
 
 
 def test_v113_level2_unsupported_input_writes_no_output():
