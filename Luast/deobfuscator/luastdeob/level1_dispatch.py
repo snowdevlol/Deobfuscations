@@ -13,6 +13,7 @@ from dataclasses import fields
 
 from . import ast_nodes as A
 from .printer import is_ident, to_source
+from .level1_names import infer_local_names
 
 
 class _CannotLift(Exception):
@@ -192,13 +193,14 @@ def _rename_expr(node, scope):
     return node
 
 
-def _rename_block(block, scope, names):
+def _rename_block(block, scope, names, rename_map=None):
     scope = dict(scope)
     result = []
     for st in block.stmts:
         if isinstance(st, A.LocalAssign):
             values = [_rename_expr(v, scope) for v in st.values]
-            new_names = [names.fresh() for _ in st.names]
+            new_names = [rename_map.get(n, n) if rename_map is not None else names.fresh()
+                         for n in st.names]
             scope.update(zip(st.names, new_names))
             if len(scope) > 190:
                 raise _CannotLift()
@@ -209,7 +211,7 @@ def _rename_block(block, scope, names):
         elif isinstance(st, A.CallStat):
             result.append(A.CallStat(_rename_expr(st.call, scope), line=st.line))
         elif isinstance(st, A.Do):
-            result.append(A.Do(_rename_block(st.body, scope, names), line=st.line))
+            result.append(A.Do(_rename_block(st.body, scope, names, rename_map), line=st.line))
         else:
             raise _CannotLift()
     return A.Block(result, line=block.line)
@@ -375,7 +377,9 @@ def _unroll(tree):
         if emitted:
             out.append(A.Do(A.Block(emitted)))
         if ended:
-            return to_source(_rename_block(A.Block(out), {}, _Names(tree)))
+            result = _rename_block(A.Block(out), {}, _Names(tree))
+            semantic = infer_local_names(result, tree)
+            return to_source(_rename_block(result, {}, _Names(tree), semantic))
         if next_state is None:
             raise _CannotLift()
         state = next_state
