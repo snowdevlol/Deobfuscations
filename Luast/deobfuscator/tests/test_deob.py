@@ -275,6 +275,155 @@ def test_guarded_level2_synthetic_format_never_claims_source():
         raise AssertionError("corrupt VM layout was accepted")
 
 
+def test_level2_known_key_lazy_string_vectors():
+    # Independently generated from the 27-round wrapper formulas, with only
+    # synthetic inputs. No Luast script or recovered source is executed.
+    from luastdeob.level2_cipher import decrypt_lazy_string
+    key = (0x10203040, 0x50607080, 0x90A0B0C0, 0xD0E0F000)
+    mask = 0xFEDCBA98
+    vectors = [
+        ("78563412efcdab895152def84e343549", b"67"),
+        ("78563412efcdab897b52a9ef3c51542d9266b402a4e292fbb78fe4b75237c39610210c73ab75c722c1f9c5f7a124f910d22908dd5d7f9270", b"A readable string longer than one block!"),
+        ("78563412efcdab895352e8cf4e343549", b""),
+    ]
+    for encoded, expected in vectors:
+        assert decrypt_lazy_string(bytes.fromhex(encoded), key, mask) == expected
+    # The unencrypted trailer is not treated as another encrypted block.
+    assert decrypt_lazy_string(bytes.fromhex(vectors[0][0]) + b"trailer!", key, mask, 8) == b"67"
+
+
+def test_level2_known_key_against_independent_synthetic_lua():
+    # This is a trusted, synthetic reference only. Never pass an obfuscated
+    # input to Lua, the deobfuscator output, or a Roblox script.
+    try:
+        import lupa
+    except ImportError:
+        return
+    from luastdeob.level2_cipher import decrypt_lazy_string
+    lua = lupa.LuaRuntime(encoding=None)
+    reference = lua.execute(b"""
+        local mask = 0xffffffff
+        local function rot(x, n)
+            return ((x << n) | (x >> (32 - n))) & mask
+        end
+        return function(plain, words, iv, nonce, seed)
+            local schedule = {words[1]}
+            local rest = {words[2], words[3], words[4]}
+            for i = 1, 26 do
+                rest[i + 3] = ((schedule[i] + rot(rest[i], 24)) ~ (i - 1)) & mask
+                schedule[i + 1] = (rot(schedule[i], 3) ~ rest[i + 3]) & mask
+            end
+            local padded = string.pack('<I2', #plain) .. plain
+            padded = padded .. string.rep('\\0', (-#padded) % 8)
+            local out = {string.pack('<I4I4', iv, nonce)}
+            local counter = (iv ~ seed) & mask
+            for offset = 1, #padded, 8 do
+                local x, y = nonce, counter
+                counter = (counter + 1) & mask
+                for i = 1, 27 do
+                    x = ((rot(x, 24) + y) ~ schedule[i]) & mask
+                    y = (rot(y, 3) ~ x) & mask
+                end
+                local a, b = string.unpack('<I4I4', padded, offset)
+                out[#out + 1] = string.pack('<I4I4', (a ~ x) & mask, (b ~ y) & mask)
+            end
+            return table.concat(out)
+        end
+    """)
+    rng = random.Random(348216)
+    for length in [0, 1, 2, 6, 7, 8, 14, 15, 16, 63, 128]:
+        for _ in range(4):
+            plain = rng.randbytes(length)
+            words = tuple(rng.getrandbits(32) for _ in range(4))
+            seed = rng.getrandbits(32)
+            # Include a wrap of the 32-bit counter across blocks.
+            iv = seed ^ 0xFFFFFFFF if length > 8 else rng.getrandbits(32)
+            nonce = rng.getrandbits(32)
+            cipher = reference(plain, lua.table_from(words), iv, nonce, seed)
+            assert decrypt_lazy_string(cipher, words, seed) == plain
+            assert decrypt_lazy_string(cipher + b"tail", words, seed, 4) == plain
+
+
+def test_level2_key_word_and_seed_fixed_vectors():
+    from luastdeob.level2_cipher import decode_key_word, derive_seed_word
+    # Values cross-checked against the independent synthetic Lua reference.
+    vectors = [
+        (0, 0, 0, 0, 0x2BB9C642, 0),
+        (0x12345678, 0x9ABCDEF0, 0x31415926, 0xFEDCBA98, 0x3C4EEDDB, 0x6854F4C2),
+        (0xFFFFFFFF, 0x87654321, 0xAAAAAAAA, 0x55555555, 0xE7D085C5, 0xE9F0A528),
+    ]
+    for left, right, word, state, expected_word, expected_seed in vectors:
+        assert decode_key_word(left, right, word) == expected_word
+        assert derive_seed_word(left, right, state) == expected_seed
+
+
+def test_level2_key_word_and_seed_against_synthetic_lua():
+    try:
+        import lupa
+    except ImportError:
+        return
+    from luastdeob.level2_cipher import decode_key_word, derive_seed_word
+    lua = lupa.LuaRuntime()
+    reference = lua.execute("""
+        local m16, m32 = 0xffff, 0xffffffff
+        local function rot(x, n) return ((x << n) | (x >> (32 - n))) & m32 end
+        return function(k0, k1, v, state)
+            local keys = {k0 & m16}
+            local rest = {(k0 >> 16) & m16, k1 & m16, (k1 >> 16) & m16}
+            for i = 0, 20 do
+                local q = ((rest[i + 1] >> 7) ~ (rest[i + 1] << 9)) & m16
+                rest[i + 4] = ((q + keys[i + 1]) & m16) ~ i
+                local a = ((keys[i + 1] << 2) ~ (keys[i + 1] >> 14)) & m16
+                keys[i + 2] = a ~ rest[i + 4]
+            end
+            local a, b = (v >> 16) & m16, v & m16
+            for i = 1, 22 do
+                a = ((((a >> 7) ~ (a << 9)) & m16) + b) & m16
+                a = a ~ keys[i]
+                b = (((b << 2) ~ (b >> 14)) & m16) ~ a
+            end
+            local x = ((state ~ k0) + k1) & m32
+            x = x ~ (x >> 15)
+            local mult = ((x ~ k0) & 0xfffff) | 1
+            x = (x * mult) & m32
+            x = x ~ rot(x, 13)
+            return (a << 16) ~ b, (x ~ (x >> 16)) & m32
+        end
+    """)
+    rng = random.Random(72945)
+    for _ in range(100):
+        left, right, word, state = (rng.getrandbits(32) for _ in range(4))
+        expected_key_word, expected_seed = reference(left, right, word, state)
+        assert decode_key_word(left, right, word) == expected_key_word
+        assert derive_seed_word(left, right, state) == expected_seed
+
+
+def test_level2_known_key_decoder_rejects_unproven_or_malformed_values():
+    from luastdeob.level2_cipher import (decode_key_word, decrypt_lazy_string,
+                                         derive_seed_word, expand_round_keys)
+    key = (0, 1, 2, 3)
+    assert len(expand_round_keys(key)) == 27
+    for thunk in (
+        lambda: decode_key_word(-1, 0, 0),
+        lambda: derive_seed_word(0, 1 << 32, 0),
+        lambda: expand_round_keys(None),
+        lambda: expand_round_keys((0, 1, 2)),
+        lambda: expand_round_keys((0, 1, 2, True)),
+        lambda: expand_round_keys((0, 1, 2, 1 << 32)),
+        lambda: decrypt_lazy_string(b"short", key, 0),
+        lambda: decrypt_lazy_string(bytearray(16), key, 0),
+        lambda: decrypt_lazy_string(bytes(16), key, -1),
+        lambda: decrypt_lazy_string(bytes(16), key, 0, 9),
+        lambda: decrypt_lazy_string(bytes.fromhex("0000000000000000ffff"), key, 0, 2),
+    ):
+        try:
+            thunk()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unsafe decoder input was accepted")
+
+
 def test_v113_level1_recovers_print_67_statically():
     text, report = deobfuscate(SAMPLE_V113_LEVEL1.read_text())
     assert text.strip() == 'print("67")', text
