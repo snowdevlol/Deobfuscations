@@ -45,6 +45,14 @@ def _preferred(expr, locals_, known):
         name = _field(expr.args[0])
         if name:
             return name + 'Service'
+    if (isinstance(expr, A.Call) and isinstance(expr.func, A.Index)
+            and _field(expr.func.key) == 'getService'
+            and isinstance(expr.func.obj, A.Name) and len(expr.args) == 2
+            and isinstance(expr.args[0], A.Name)
+            and expr.args[0].name == expr.func.obj.name):
+        name = _field(expr.args[1])
+        if name:
+            return name + 'Service'
     return None
 
 
@@ -75,8 +83,31 @@ def infer_local_names(tree, original_tree):
             if isinstance(target, A.Name) and target.name in writes:
                 writes[target.name].append(value)
 
-    # Walk in program order; the emitter contains only locals, assignments,
-    # calls, and lexical do-blocks, so preorder is statement execution order.
+    # Preorder is not execution order inside a branch, loop or closure. Do not
+    # infer from any bindings assigned there, or modified by compound writes.
+    uncertain = set()
+    def mark_writes(root):
+        for item in A.walk(root):
+            if isinstance(item, A.LocalAssign):
+                uncertain.update(item.names)
+            elif isinstance(item, A.Assign):
+                uncertain.update(t.name for t in item.targets if isinstance(t, A.Name))
+            elif isinstance(item, A.CompoundAssign) and isinstance(item.target, A.Name):
+                uncertain.add(item.target.name)
+
+    for node in A.walk(tree):
+        if isinstance(node, A.If):
+            for _, block in node.branches:
+                mark_writes(block)
+            if node.orelse:
+                mark_writes(node.orelse)
+        elif isinstance(node, (A.While, A.Repeat, A.NumericFor, A.GenericFor, A.Function)):
+            mark_writes(node.body)
+        elif isinstance(node, A.CompoundAssign) and isinstance(node.target, A.Name):
+            uncertain.add(node.target.name)
+
+    # For straight-line writes the order is lexical; uncertain bindings above
+    # never receive a label based on this sequence.
     for node in A.walk(tree):
         if isinstance(node, A.LocalAssign):
             record([A.Name(name) for name in node.names], node.values)
@@ -86,7 +117,7 @@ def infer_local_names(tree, original_tree):
     candidates = {}
     for name, values in writes.items():
         non_nil = [v for v in values if not isinstance(v, A.Nil)]
-        if len(non_nil) == 1 and non_nil[0] is not unknown and values[-1] is non_nil[0]:
+        if name not in uncertain and len(non_nil) == 1 and non_nil[0] is not unknown and values[-1] is non_nil[0]:
             candidates[name] = non_nil[0]
 
     known = {}

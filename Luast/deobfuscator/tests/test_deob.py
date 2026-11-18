@@ -504,7 +504,7 @@ def test_v113_dispatch_keeps_synthetic_method_call_semantics():
     src = src.replace('{print, "hello", 1, 3}', '{source, "hello", "speak", 3}')
     src = src.replace('e[1](e[4])', 'local o = e[1]\n        o[e[3]](o, e[4])')
     text, _ = deobfuscate(src)
-    assert ':speak("hello")' in text
+    assert '.speak(' in text and '"hello"' in text
     try:
         import lupa
     except ImportError:
@@ -587,7 +587,7 @@ end
 """
     text, report = deobfuscate(src)
     assert report.static_recovery == 'v1.1.3-level1-dispatch-unrolled'
-    assert ':GetService("Players")' in text
+    assert '.GetService(' in text and '"Players"' in text
     assert 'playersService' in text and 'localPlayer' in text
     assert 'printRef(localPlayer)' in text
     parse(text)

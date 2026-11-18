@@ -26,6 +26,12 @@ local Arena5 = Arena2
                                  'Arena3': 'playersService', 'Arena4': 'localPlayer',
                                  'Arena5': 'gameRef2'})
 
+    def test_explicit_receiver_call_can_be_named_without_resugaring(self):
+        names = self.names('''local Arena1 = game
+local Arena2 = Arena1.GetService(Arena1, "Players")
+''')
+        self.assertEqual(names, {'Arena1': 'gameRef', 'Arena2': 'playersService'})
+
     def test_never_confuse_reassignment_with_original_value(self):
         names = self.names('''local Arena1 = game
 Arena1 = other
@@ -41,6 +47,19 @@ Arena4 = source.Name
         self.assertNotIn('Arena2', names)
         self.assertEqual(names['Arena3'], 'gameRef')
         self.assertEqual(names['Arena4'], 'nameRef')
+
+    def test_conditional_loop_closure_and_compound_writes_are_neutral(self):
+        names = self.names('''local Arena1 = game
+if flag then Arena1 = other end
+local Arena2 = game
+while flag do Arena2 = other end
+local Arena3 = game
+local Arena4 = function() Arena3 = other end
+local Arena5 = game
+Arena5 += 1
+''')
+        for name in ('Arena1', 'Arena2', 'Arena3', 'Arena5'):
+            self.assertNotIn(name, names)
 
     def test_ambiguous_multiple_returns_and_dynamic_service_remain_neutral(self):
         names = self.names('''local Arena1, Arena2 = fn()
