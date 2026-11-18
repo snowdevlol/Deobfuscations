@@ -108,6 +108,149 @@ def _rename_api_exports(tree: A.Block) -> int:
     return len(mapping)
 
 
+class _DynamicState(Exception):
+    pass
+
+
+def _constant_value(node, env):
+    if isinstance(node, A.Number):
+        return node.value
+    if isinstance(node, A.TrueLit):
+        return True
+    if isinstance(node, A.FalseLit):
+        return False
+    if isinstance(node, A.Name) and node.name in env:
+        return env[node.name]
+    if isinstance(node, A.UnOp):
+        value = _constant_value(node.operand, env)
+        if node.op == "-": return -value
+        if node.op == "not": return not value
+    if isinstance(node, A.BinOp):
+        left = _constant_value(node.left, env)
+        right = _constant_value(node.right, env)
+        operations = {
+            "+": lambda: left + right, "-": lambda: left - right,
+            "*": lambda: left * right, "/": lambda: left / right,
+            "%": lambda: left % right, "<": lambda: left < right,
+            "<=": lambda: left <= right, ">": lambda: left > right,
+            ">=": lambda: left >= right, "==": lambda: left == right,
+            "~=": lambda: left != right,
+        }
+        if node.op not in operations:
+            raise _DynamicState()
+        return operations[node.op]()
+    if isinstance(node, A.IfExpr):
+        for condition, value in node.branches:
+            selected = _constant_value(condition, env)
+            if not isinstance(selected, bool):
+                raise _DynamicState()
+            if selected:
+                return _constant_value(value, env)
+        return _constant_value(node.orelse, env)
+    raise _DynamicState()
+
+
+def _execute_static(statements, env, state_name):
+    emitted = []
+    for statement in statements:
+        if isinstance(statement, A.If):
+            chosen = None
+            for condition, body in statement.branches:
+                selected = _constant_value(condition, env)
+                if not isinstance(selected, bool):
+                    raise _DynamicState()
+                if selected:
+                    chosen = body
+                    break
+            if chosen is None:
+                chosen = statement.orelse
+            if chosen is not None:
+                nested, signal = _execute_static(chosen.stmts, env, state_name)
+                emitted.extend(nested)
+                if signal:
+                    return emitted, signal
+            continue
+        if isinstance(statement, A.Do):
+            nested, signal = _execute_static(statement.body.stmts, env, state_name)
+            emitted.extend(nested)
+            if signal:
+                return emitted, signal
+            continue
+        if isinstance(statement, A.Break):
+            return emitted, "break"
+        if isinstance(statement, A.Continue):
+            return emitted, "continue"
+        if isinstance(statement, A.Return):
+            emitted.append(statement)
+            return emitted, "return"
+        if isinstance(statement, A.CompoundAssign) and isinstance(statement.target, A.Name) \
+                and statement.target.name == state_name:
+            old = env[state_name]
+            value = _constant_value(statement.value, env)
+            env[state_name] = old + value if statement.op == "+" else old - value
+            continue
+        if isinstance(statement, A.Assign) and len(statement.targets) == len(statement.values) == 1 \
+                and isinstance(statement.targets[0], A.Name) and statement.targets[0].name == state_name:
+            env[state_name] = _constant_value(statement.values[0], env)
+            continue
+        emitted.append(statement)
+    return emitted, None
+
+
+def _unroll_static_loop(loop, known):
+    if not isinstance(loop, A.While) or not isinstance(loop.cond, A.TrueLit):
+        return None
+    candidates = []
+    for item in A.walk(loop.body):
+        if isinstance(item, A.CompoundAssign) and isinstance(item.target, A.Name):
+            candidates.append(item.target.name)
+        elif isinstance(item, A.Assign) and item.targets and isinstance(item.targets[0], A.Name):
+            candidates.append(item.targets[0].name)
+    for state_name in candidates:
+        if state_name not in known:
+            continue
+        env = dict(known)
+        emitted = []
+        try:
+            for _ in range(256):
+                part, signal = _execute_static(loop.body.stmts, env, state_name)
+                emitted.extend(part)
+                if signal in ("break", "return"):
+                    return A.Block(emitted, line=loop.line)
+                if signal is None:
+                    break
+        except (_DynamicState, ZeroDivisionError):
+            continue
+    return None
+
+
+def _simplify_state_loops(block: A.Block) -> int:
+    changed = 0
+    for statement in block.stmts:
+        for item in A.walk(statement):
+            if isinstance(item, A.Block) and item is not block:
+                changed += _simplify_state_loops(item)
+    known = {}
+    output = []
+    for statement in block.stmts:
+        if isinstance(statement, A.LocalAssign):
+            for name, value in zip(statement.names, statement.values):
+                try: known[name] = _constant_value(value, known)
+                except _DynamicState: known.pop(name, None)
+        elif isinstance(statement, A.Assign) and len(statement.targets) == len(statement.values) == 1 \
+                and isinstance(statement.targets[0], A.Name):
+            try: known[statement.targets[0].name] = _constant_value(statement.values[0], known)
+            except _DynamicState: known.pop(statement.targets[0].name, None)
+        replacement = _unroll_static_loop(statement, known)
+        if replacement is not None:
+            output.extend(replacement.stmts)
+            changed += 1
+        else:
+            output.append(statement)
+    block.stmts = output
+    return changed
+
+
 def clean_source(source: str) -> tuple[str, dict[str, int]]:
     tree = parse(source)
     before = {
@@ -118,6 +261,8 @@ def clean_source(source: str) -> tuple[str, dict[str, int]]:
             for n in A.walk(tree)
         ),
     }
+    tree = _clean_block(tree)
+    state_loops_removed = _simplify_state_loops(tree)
     tree = _clean_block(tree)
     # Existing polish passes are intentionally run only after source recovery;
     # they restore obj:method(...) calls, propagate one-use copies, recover
@@ -142,6 +287,7 @@ def clean_source(source: str) -> tuple[str, dict[str, int]]:
             0, before["empty_generated_locals"] - after["empty_generated_locals"]
         ),
         "api_exports_renamed": renamed_exports,
+        "state_loops_removed": state_loops_removed,
     }
 
 
@@ -159,6 +305,7 @@ def main(argv: list[str]) -> int:
         print(f"LUAST_DECOMPILER:DO_REMOVED={stats['do_blocks_removed']}")
         print(f"LUAST_DECOMPILER:LOCALS_REMOVED={stats['empty_generated_locals_removed']}")
         print(f"LUAST_DECOMPILER:EXPORTS_RENAMED={stats['api_exports_renamed']}")
+        print(f"LUAST_DECOMPILER:STATE_LOOPS_REMOVED={stats['state_loops_removed']}")
         print(f"LUAST_DECOMPILER:BYTES={len(output.encode('utf-8'))}")
         return 0
     except Exception as exc:

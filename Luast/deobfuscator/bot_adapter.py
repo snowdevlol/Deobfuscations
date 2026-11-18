@@ -105,6 +105,7 @@ def main(argv: list[str]) -> int:
             print("LUAST_V1:DECOMPILER=standalone")
             print(f"LUAST_V1:DO_REMOVED={decompiler_stats['do_blocks_removed']}")
             print(f"LUAST_V1:EXPORTS_RENAMED={decompiler_stats['api_exports_renamed']}")
+            print(f"LUAST_V1:STATE_LOOPS_REMOVED={decompiler_stats['state_loops_removed']}")
         if report.static_recovery:
             print(f"LUAST_V1:STATIC={report.static_recovery}")
         else:

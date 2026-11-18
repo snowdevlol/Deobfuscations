@@ -23,6 +23,7 @@ def test_clean_recovered_level1_source():
     parse(cleaned)
     assert not re.search(r"\b[A-Za-z_]\w*\[\d+\]", cleaned)
     assert stats["do_blocks_removed"] > 0
+    assert stats["state_loops_removed"] >= 1
     assert "GetPlayers" in cleaned
     assert "GenerateReport" in cleaned
 
