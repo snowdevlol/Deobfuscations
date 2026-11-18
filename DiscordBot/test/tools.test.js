@@ -38,7 +38,7 @@ test('builds an invocation for each engine without shell mode', (t) => {
     ironveilCli, herculesAdapter,
   };
   const cases = [
-    ['hercules', process.env.HERCULES_PYTHON || process.env.PYTHON_BIN || 'python3', [herculesAdapter, input, output, '--partial-report', output + '.analysis.txt']],
+    ['hercules', process.env.HERCULES_PYTHON || process.env.PYTHON_BIN || 'python3', [herculesAdapter, input, output, '--candidate-or-constants', output + '.partial.txt']],
     ['ironveil', process.execPath, [ironveilCli, input, output]],
     ['rename', 'python3', ['/repo/Renamer/Renamer.py', '.rename', input, '-o', output]],
     ['moonsec', moonsecExecutable, ['-dev', '-i', input, '-o', output]],

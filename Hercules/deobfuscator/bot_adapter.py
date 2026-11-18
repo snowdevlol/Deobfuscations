@@ -11,6 +11,8 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from deobfhercules import deobfuscate  # noqa: E402
+from deobfhercules.constants_output import constants_output  # noqa: E402
+from deobfhercules.readable_preview import readable_preview  # noqa: E402
 
 BANNER = "-- deobfuscated by Arena Deobfuscations (Hercules)\n\n"
 
@@ -23,7 +25,7 @@ def fail(code: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) not in (2, 4) or (len(args) == 4 and args[2] != "--partial-report"):
+    if len(args) not in (2, 4) or (len(args) == 4 and args[2] not in ("--partial-report", "--constants-report", "--candidate-or-constants")):
         return fail("USAGE")
 
     input_path, output_path = map(Path, args[:2])
@@ -51,14 +53,34 @@ def main(argv: list[str] | None = None) -> int:
         if (report_path is not None and result.mode == "partial" and result.output.strip()
                 and result.status in {"PARTIAL_SUCCESS", "UNSUPPORTED_OPCODE", "RECONSTRUCTION_ERROR"}):
             try:
+                mode = args[2]
+                marker = "PARTIAL"
+                if mode == "--candidate-or-constants":
+                    kind = (result.stats or {}).get('payload_kind')
+                    text = None
+                    if result.chunk is not None and kind in ("VM", "VM-in-BytecodeEncoder"):
+                        text, _ = readable_preview(result.chunk, result.status)
+                    if text:
+                        marker = "CANDIDATE"
+                    else:
+                        marker = "CONSTANTS"
+                        text = constants_output(result.chunk, result.status, kind or 'VM')
+                elif mode == "--constants-report":
+                    marker = "CONSTANTS"
+                    text = constants_output(result.chunk, result.status, (result.stats or {}).get('payload_kind', 'VM'))
+                else:
+                    text = ("STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\n"
+                            f"Status: {result.status}\n\n" + result.output)
+            except Exception:
+                return fail("INTERNAL_ERROR")
+            try:
                 report_path.parent.mkdir(parents=True, exist_ok=True)
                 fd = os.open(report_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
                 with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
-                    stream.write("STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\n"
-                                 f"Status: {result.status}\n\n" + result.output)
+                    stream.write(text)
             except OSError:
                 return fail("OUTPUT")
-            return fail("PARTIAL")
+            return fail(marker)
         # Use only fixed, bounded protocol codes; never echo submitted source
         # or exception text into Discord messages.
         statuses = {"ANALYSIS_REPORT", "UNSUPPORTED_FORMAT", "NO_PAYLOAD", "MALFORMED_VM",

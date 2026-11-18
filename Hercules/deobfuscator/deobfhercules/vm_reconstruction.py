@@ -210,7 +210,7 @@ def definite_registers(analysis: ProtoAnalysis, groups: dict[int, tuple[int, ...
     return incoming
 
 
-def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0, *, native_len_not_pow: bool = False, _force_dispatch: bool = False) -> Reconstruction:
+def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0, *, native_len_not_pow: bool = False, allow_ambiguous_empty: bool = False, compact_dispatch: bool = False, _force_dispatch: bool = False) -> Reconstruction:
     original_analysis = analysis
     chunk = analysis.chunk
     result = Reconstruction(cell_captures=connect_closures)
@@ -269,11 +269,17 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             raise Unsupported(f'invalid register R{num}')
         return f'__herc_r{num}'
 
+    def candidate_literal(value):
+        if isinstance(value, str) and value == '' and allow_ambiguous_empty:
+            result.runtime_bindings.add('__herc_ambiguous_empty')
+            return '__herc_ambiguous_empty'
+        return literal(value)
+
     def operand(ins: Instruction, value, is_b: bool, defined):
         if ins.s if is_b else ins.a:
             idx = value - 256 if isinstance(value, int) else -1
             if not 0 <= idx < len(chunk.Constants): raise Unsupported(f'unresolved constant K{idx}')
-            return literal(chunk.Constants[idx])
+            return candidate_literal(chunk.Constants[idx])
         return reg(value, defined)
 
     def trace(start: int, defined: Set[int], ancestors: Set[int], depth: int, dispatch: bool = False) -> list:
@@ -389,7 +395,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                         raise Unsupported(f'pc {pc}: invalid closure capture')
                     visited.add(pc + 1 + i)
                 from .vm_analysis import analyse_proto
-                nested_result = reconstruct(analyse_proto(child, f'{analysis.path}.P{ins.F}'), total_work, True, nesting + 1, native_len_not_pow=native_len_not_pow)
+                nested_result = reconstruct(analyse_proto(child, f'{analysis.path}.P{ins.F}'), total_work, True, nesting + 1, native_len_not_pow=native_len_not_pow, allow_ambiguous_empty=allow_ambiguous_empty, compact_dispatch=compact_dispatch)
                 if not nested_result.source:
                     raise Unsupported(f'pc {pc}: child P{ins.F}: {nested_result.reason}')
                 result.runtime_bindings.update(nested_result.runtime_bindings - {'__herc_up'})
@@ -397,7 +403,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             elif op == 'LOADK':
                 if not ins.g or ins.F is None or not 0 <= ins.F < len(chunk.Constants):
                     raise Unsupported(f'pc {pc}: unresolved LOADK')
-                expr = literal(chunk.Constants[ins.F])
+                expr = candidate_literal(chunk.Constants[ins.F])
             elif op == 'LOADBOOL':
                 if B not in (0, 1) or C not in (0, 1): raise Unsupported(f'pc {pc}: invalid LOADBOOL')
                 expr = 'true' if B else 'false'
@@ -549,6 +555,37 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             blocks = []
             for pc in sorted(analysis.reachable):
                 blocks.append((pc, trace(pc, facts[pc], set(), 0, dispatch=True)))
+            if compact_dispatch:
+                # Fuse only linear, single-predecessor blocks.  Control-flow
+                # joins and loop entries retain their dispatcher targets.
+                predecessors = {pc: set() for pc in analysis.reachable}
+                for pc in analysis.reachable:
+                    for target in analysis.edges[pc]:
+                        if target in predecessors:
+                            predecessors[target].add(pc)
+                block_map = dict(blocks)
+                consumed = set()
+                compacted = []
+                for pc, _ in blocks:
+                    if pc in consumed:
+                        continue
+                    chain = []
+                    current = pc
+                    while True:
+                        consumed.add(current)
+                        nodes = block_map[current]
+                        targets = analysis.edges[current]
+                        if (len(targets) == 1 and nodes and isinstance(nodes[-1], Statement)
+                                and nodes[-1].text == f'__herc_pc = {targets[0]}'
+                                and targets[0] != 0 and targets[0] not in consumed
+                                and predecessors.get(targets[0]) == {current}):
+                            chain.extend(nodes[:-1])
+                            current = targets[0]
+                        else:
+                            chain.extend(nodes)
+                            break
+                    compacted.append((pc, chain))
+                blocks = compacted
             body = []
         else:
             body = trace(0, set(range(chunk.Parameters)), set(), 0)
@@ -600,7 +637,8 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
         # than dropping the function. This remains an isolated candidate.
         if not cyclic and not _force_dispatch and (str(exc) in ('structured output budget exceeded', 'branch nesting exceeds 64') or isinstance(exc, RecursionError)):
             return reconstruct(original_analysis, total_work, connect_closures, nesting,
-                               native_len_not_pow=native_len_not_pow, _force_dispatch=True)
+                               native_len_not_pow=native_len_not_pow, allow_ambiguous_empty=allow_ambiguous_empty,
+                               compact_dispatch=compact_dispatch, _force_dispatch=True)
         result.source = ''
         result.reason = str(exc) or 'reconstruction depth exceeded'
     return result

@@ -87,7 +87,9 @@ def deobfuscate(src: str, prefer: str = "decompiled") -> DeobfResult:
     # our own static analysis back into either payload detector.
     head = src.lstrip("\ufeff\r\n \t")
     if head.startswith(("STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM",
-                        "-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program")):
+                        "-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program",
+                        "HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM",
+                        "-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM.")):
         return DeobfResult(False, "skipped", "", status="ANALYSIS_REPORT",
                            error="Input is a static analysis report, not the original payload.")
     if not is_hercules(src):

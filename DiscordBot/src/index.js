@@ -523,7 +523,9 @@ async function handleMessage(message) {
     if (['.hec', '.deobf'].includes(parsed.command)) {
       const head = input.buffer.subarray(0, 256).toString('utf8').replace(/^[\uFEFF\r\n\t ]+/, '');
       if (head.startsWith('STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM') ||
-          head.startsWith('-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program')) {
+          head.startsWith('-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program') ||
+          head.startsWith('HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM') ||
+          head.startsWith('-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM.')) {
         throw Object.assign(new Error('Hercules static report input'), { code: 'HERCULES_ANALYSIS_REPORT' });
       }
     }
@@ -560,12 +562,13 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const partialAnalysis = toolKey === 'hercules' && toolResult?.partialAnalysis === true;
     const resultPath = partialAnalysis ? toolResult.outputPath : outputPath;
-    const resultName = partialAnalysis ? safeOutputName(input.name, '.txt', '.analysis') : outputName;
+    const resultName = partialAnalysis ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants') : outputName;
 
     const stat = await fs.promises.stat(resultPath);
     const result = {
       success: !partialAnalysis,
       partialAnalysis,
+      partialKind: partialAnalysis ? toolResult.partialKind : undefined,
       analysisStatus: partialAnalysis ? toolResult.analysisStatus : undefined,
       engine: toolKey,
       originalFilename: input.name,
@@ -596,7 +599,7 @@ async function handleMessage(message) {
         toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey === 'hercules') result.note = t(partialAnalysis ? 'status_hercules_partial_note' : 'status_hercules_note', lang);
+    if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;
