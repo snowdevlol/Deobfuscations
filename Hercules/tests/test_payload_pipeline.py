@@ -126,7 +126,10 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(unresolved, [('main', 920, 188), ('main.P11', 132, 41), ('main.P11.P0', 79, 23), ('main.P15', 53, 10)])
         self.assertEqual((protos[0]['declared_constants'], protos[0]['decoded_constants']), (189, 188))
         self.assertFalse(protos[0]['candidate_generated'])
-        self.assertEqual(sum(p['candidate_generated'] for p in protos), 24)
+        self.assertEqual(sum(p['candidate_generated'] for p in protos), 25)
+        p3 = next(p for p in protos if p['prototype'] == 'main.P11.P3')
+        self.assertTrue(p3['candidate_generated'])
+        self.assertEqual(p3['candidate_records'], 143)
 
     def test_proto_links_constants_and_capture_slots(self):
         from deobfhercules.vm_trace import trace_vm

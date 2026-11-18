@@ -185,6 +185,60 @@ print('native profile operators match')
 """ % tuple(operators)
         self.assertEqual(run_lua(script).strip(), 'native profile operators match')
 
+    def test_join_explosion_falls_back_to_dispatch_and_preserves_open_results(self):
+        # Each branch rejoins the next: naive tree expansion is exponential.
+        instructions = []
+        for _ in range(16):
+            instructions += [ins('TEST', A=0, C=1), ins('JMP', f=1), ins('MOVE', A=3, B=1)]
+        instructions += [ins('CALL', A=2, B=1, C=0), ins('RETURN', A=2, B=0)]
+        c = Chunk(Parameters=3, MaxStack=4, Instructions=instructions)
+        a = analyse_proto(c, 'main')
+        result = reconstruct(a)
+        self.assertTrue(result.source, result.reason)
+        self.assertIn('local __herc_pc = 0', result.source)
+        self.assertEqual(result.loop_edges, 0)
+        self.assertEqual(result.translated, set(range(len(instructions))))
+        script = """
+local __herc_vm_select, __herc_vm_unpack = select, unpack or table.unpack
+local generated = %s
+local count = 0
+local function producer() count=count+1; return false, nil, 9, nil end
+local function snap(...) local t={n=select('#',...),...};local s=tostring(t.n);for i=1,t.n do s=s..'|'..type(t[i])..':'..tostring(t[i]) end;return s end
+local function reference(flag, value, f) return f() end
+assert(snap(generated(true, 1, producer))==snap(reference(true, 1, producer)))
+assert(snap(generated(false, nil, producer))==snap(reference(false, nil, producer)))
+assert(count == 4)
+print('joined branches and open results match')
+""" % result.source
+        self.assertEqual(run_lua(script).strip(), 'joined branches and open results match')
+
+    def test_dispatch_fallback_still_rejects_unresolved_values(self):
+        instructions = []
+        for _ in range(16):
+            instructions += [ins('TEST', A=0, C=1), ins('JMP', f=1), ins('MOVE', A=1, B=0)]
+        instructions += [ins('LOADK', A=1, F=0, g=True), ins('RETURN', A=1, B=2)]
+        c = Chunk(Parameters=1, MaxStack=2, Instructions=instructions)
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertFalse(result.source)
+        self.assertIn('unresolved LOADK', result.reason)
+
+    def test_upvalue_only_candidates_do_not_emit_unused_closure_helpers(self):
+        c = Chunk(Parameters=1, Upvals=1, MaxStack=2, Instructions=[
+            ins('SETUPVAL', A=0, B=0), ins('GETUPVAL', A=1, B=0), ins('RETURN', A=1, B=2)])
+        r = reconstruct(analyse_proto(c, 'main'), connect_closures=True)
+        self.assertTrue(r.source, r.reason)
+        self.assertIn('__herc_up[0].set', r.source)
+        self.assertNotIn('__herc_close', r.source)
+        script = """
+local value = 0
+local __herc_up = {[0] = {get=function() return value end, set=function(x) value=x end}}
+local f = %s
+assert(f(false)==false and value==false)
+assert(f(7)==7 and value==7)
+print('shared cell matches')
+""" % r.source
+        self.assertEqual(run_lua(script).strip(), 'shared cell matches')
+
     def test_if_else_and_reachable_return_paths(self):
         c = Chunk(Parameters=1, MaxStack=2, Constants=[0, False], Instructions=[
             ins('TEST', A=0, C=1), ins('JMP', f=2),

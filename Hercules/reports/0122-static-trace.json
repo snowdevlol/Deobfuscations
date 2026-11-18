@@ -11960,9 +11960,9 @@
         }
       ],
       "cfg_issues": [],
-      "candidate_generated": false,
-      "candidate_records": 0,
-      "candidate_rejection": "structured output budget exceeded"
+      "candidate_generated": true,
+      "candidate_records": 143,
+      "candidate_rejection": null
     },
     {
       "prototype": "main.P11.P4",

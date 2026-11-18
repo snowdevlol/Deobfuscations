@@ -15,9 +15,10 @@ of actual execution or correct upvalue lifetime.
   references, 28 CLOSURE records, 103 capture records and 156 ordinary upvalue
   operations. All captured register/upvalue indexes fit the decoded metadata.
   A fitting index is not a proof that a binding has the right runtime lifetime.
-  Twenty-four prototypes have isolated candidate functions; five have no candidate:
-  four due to unresolved constants and `main.P11.P3` due to the structured output
-  budget. None is certified as recovered original source.
+  Twenty-five prototypes have isolated candidate functions; four are omitted
+  due to unresolved constants. `main.P11.P3` now has an isolated candidate via
+  bounded control-flow dispatch after structured expansion exceeded its budget.
+  None is certified as recovered original source.
 * At main PC 920, `LOADK` uses F=188. The wrapper assigns constants to `D[i-1]`
   and looks up `D[F]` directly, so the documented zero-based lookup is
   consistent with the parser; valid decoded indexes are 0 through 187. Changing
