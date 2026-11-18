@@ -127,7 +127,7 @@ def has_cfg_cycle(analysis: ProtoAnalysis) -> bool:
     return processed != len(incoming)
 
 
-def fold_lookup_chains(nodes: list, captured: set[int]) -> list:
+def fold_lookup_chains(nodes: list, captured: set[int], register_name) -> list:
     """Fuse consecutive global/table reads only for uncaptured registers.
 
     Metadata comes from decoded instructions, not regex over Lua. Both global
@@ -138,8 +138,8 @@ def fold_lookup_chains(nodes: list, captured: set[int]) -> list:
     output = []
     for node in nodes:
         if isinstance(node, If):
-            output.append(If(node.condition, fold_lookup_chains(node.then_body, captured),
-                             fold_lookup_chains(node.else_body, captured)))
+            output.append(If(node.condition, fold_lookup_chains(node.then_body, captured, register_name),
+                             fold_lookup_chains(node.else_body, captured, register_name)))
             continue
         if (isinstance(node, Statement) and node.lift and node.lift[0] == 'index'
                 and output and isinstance(output[-1], Statement) and output[-1].lift):
@@ -148,28 +148,35 @@ def fold_lookup_chains(nodes: list, captured: set[int]) -> list:
             if (prev.lift[0] == 'lookup' and prev.lift[1] == target and target not in captured
                     and len(prev.lift[2]) + len(key) <= 4096):
                 expr = prev.lift[2] + key
-                output[-1] = Statement(f'__herc_r{target} = {expr}', ('lookup', target, expr))
+                output[-1] = Statement(f'{register_name(target)} = {expr}', ('lookup', target, expr))
                 continue
         output.append(node)
     return output
 
 
-def inline_literal_arguments(nodes: list, analysis: ProtoAnalysis, captured: set[int], budget: list) -> list:
-    """Inline adjacent literal call arguments only when their registers die.
+def inline_literal_arguments(nodes: list, analysis: ProtoAnalysis, captured: set[int], budget: list, register_name) -> list:
+    """Lift adjacent call targets, method names and dead literal arguments.
 
-    Generated instruction metadata provides every expression and register.
-    Unknown instructions, open calls and unknown paths stop liveness proofs.
+    Uses instruction metadata, never source-text matching. Open-result groups
+    require both method temporaries to be dead after the final consumer;
+    unknown effects or exhausted liveness budgets prevent the rewrite.
     """
     out = []
     for node in nodes:
         if isinstance(node, If):
-            out.append(If(node.condition, inline_literal_arguments(node.then_body, analysis, captured, budget),
-                          inline_literal_arguments(node.else_body, analysis, captured, budget)))
+            out.append(If(node.condition, inline_literal_arguments(node.then_body, analysis, captured, budget, register_name),
+                          inline_literal_arguments(node.else_body, analysis, captured, budget, register_name)))
             continue
-        if not (isinstance(node, Statement) and node.lift and node.lift[0] == 'call'):
+        if not (isinstance(node, Statement) and node.lift and node.lift[0] in ('call', 'open_call')):
             out.append(node)
             continue
-        _, pc, base, nargs, nresults = node.lift
+        is_open = node.lift[0] == 'open_call'
+        if is_open:
+            _, pc, base, nargs, last_pc = node.lift
+            nresults = 0
+        else:
+            _, pc, base, nargs, nresults = node.lift
+            last_pc = pc
         start = len(out)
         while start and isinstance(out[start - 1], Statement) and out[start - 1].lift and out[start - 1].lift[0] == 'literal':
             start -= 1
@@ -183,18 +190,57 @@ def inline_literal_arguments(nodes: list, analysis: ProtoAnalysis, captured: set
         for item in loads:
             _, reg, value = item.lift
             if (base < reg < base + nargs and counts[reg] == 1 and reg not in captured
-                    and budget[0] > 0 and dead_after(analysis, pc, reg, budget=budget)):
+                    and not is_open and budget[0] > 0 and dead_after(analysis, pc, reg, budget=budget)):
                 replacements[reg] = value
-        if not replacements:
+        # A global/field chain or SELF immediately followed only by literal
+        # loads may be used as the call target.  Do not move a lookup across
+        # captured writes (metamethods can observe them) or across writes to
+        # its receiver.  Reused registers must be dead or overwritten by the
+        # call, and captured cells must retain every intermediate assignment.
+        callee = register_name(base)
+        method_receiver = None
+        lookup_index = start - 1
+        if lookup_index >= 0 and isinstance(out[lookup_index], Statement):
+            lookup = out[lookup_index].lift
+            safe_loads = all(item.lift[1] not in captured for item in loads)
+            # MOVE receiver to A+1 followed by GETTABLE is an alternative
+            # encoding of SELF; require a literal identifier and the exact
+            # same receiver in both instructions.
+            move_index = lookup_index - 1
+            move = out[move_index].lift if move_index >= 0 and isinstance(out[move_index], Statement) else None
+            manual_method = None
+            if lookup and move and move[0] == 'move' and move[1] == base + 1:
+                if lookup[0] == 'index' and lookup[1] == base and move[2] == base and lookup[2].startswith('.'):
+                    manual_method = (move[2], lookup[2][1:])
+                elif lookup[0] == 'method_lookup' and lookup[1] == base and move[2] == lookup[2]:
+                    manual_method = (move[2], lookup[3])
+            base_dead = nresults > 1 or (budget[0] > 0 and dead_after(analysis, last_pc, base, budget=budget))
+            if lookup and safe_loads and base not in captured and base_dead:
+                if lookup[0] == 'lookup' and lookup[1] == base and all(item.lift[1] != base for item in loads):
+                    callee = lookup[2]
+                    del out[lookup_index]
+                    start -= 1
+                elif (manual_method and nargs >= 2 and base + 1 not in captured
+                      and all(item.lift[1] not in (base, base + 1, manual_method[0]) for item in loads)
+                      and (nresults > 2 or (budget[0] > 0 and dead_after(analysis, last_pc, base + 1, budget=budget)))):
+                    method_receiver = manual_method[0]
+                    callee = f'{register_name(method_receiver)}:{manual_method[1]}'
+                    del out[move_index:lookup_index + 1]
+                    start -= 2
+        if not replacements and method_receiver is None and callee == register_name(base):
             out.append(node)
             continue
         out[start:] = [item for item in loads if item.lift[1] not in replacements]
-        args = ', '.join(replacements.get(base + i, f'__herc_r{base + i}') for i in range(1, nargs))
-        call = f'__herc_r{base}({args})'
-        if nresults == 1:
+        first_arg = 2 if method_receiver is not None else 1
+        args = ', '.join(replacements.get(base + i, register_name(base + i)) for i in range(first_arg, nargs))
+        call = f'{callee}({args})'
+        if is_open:
+            pack = '(function(...) return {n = __herc_vm_select("#", ...), ...} end)'
+            out.append(Statement('do local __herc_values = ' + pack + '(' + call + ')'))
+        elif nresults == 1:
             out.append(Statement(call))
         else:
-            dests = ', '.join(f'__herc_r{base + i}' for i in range(nresults - 1))
+            dests = ', '.join(register_name(base + i) for i in range(nresults - 1))
             out.append(Statement(f'{dests} = {call}'))
     return out
 
@@ -306,7 +352,13 @@ def definite_registers(analysis: ProtoAnalysis, groups: dict[int, tuple[int, ...
     return incoming
 
 
-def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0, *, native_len_not_pow: bool = False, allow_ambiguous_empty: bool = False, compact_dispatch: bool = False, _force_dispatch: bool = False) -> Reconstruction:
+def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0, *, native_len_not_pow: bool = False, allow_ambiguous_empty: bool = False, compact_dispatch: bool = False, register_prefix: str | None = None, _force_dispatch: bool = False) -> Reconstruction:
+    if register_prefix is not None and (not register_prefix.startswith('Arena') or
+                                        any(c != '_' for c in register_prefix[5:]) or len(register_prefix) > 69):
+        raise ValueError('invalid synthetic register prefix')
+    def register_name(num):
+        return f'{register_prefix}{num + 1}' if register_prefix else f'__herc_r{num}'
+
     original_analysis = analysis
     chunk = analysis.chunk
     result = Reconstruction(cell_captures=connect_closures)
@@ -374,12 +426,12 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             raise Unsupported(f'invalid register {num}')
         if num not in defined:
             raise Unsupported(f'unresolved register R{num}')
-        return f'__herc_r{num}'
+        return register_name(num)
 
     def dst(num):
         if not isinstance(num, int) or not 0 <= num < chunk.MaxStack:
             raise Unsupported(f'invalid register R{num}')
-        return f'__herc_r{num}'
+        return register_name(num)
 
     def candidate_literal(value):
         if isinstance(value, str) and value == '' and allow_ambiguous_empty:
@@ -479,7 +531,9 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 return statements
             expr = None
             lift = None
-            if op == 'MOVE': expr = reg(B, defined)
+            if op == 'MOVE':
+                expr = reg(B, defined)
+                lift = ('move', A, B)
             elif op in ('GETUPVAL', 'SETUPVAL'):
                 if not isinstance(B, int) or not 0 <= B < chunk.Upvals:
                     raise Unsupported(f'pc {pc}: invalid upvalue U{B}')
@@ -517,7 +571,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                         raise Unsupported(f'pc {pc}: invalid closure capture')
                     visited.add(pc + 1 + i)
                 from .vm_analysis import analyse_proto
-                nested_result = reconstruct(analyse_proto(child, f'{analysis.path}.P{ins.F}'), total_work, True, nesting + 1, native_len_not_pow=native_len_not_pow, allow_ambiguous_empty=allow_ambiguous_empty, compact_dispatch=compact_dispatch)
+                nested_result = reconstruct(analyse_proto(child, f'{analysis.path}.P{ins.F}'), total_work, True, nesting + 1, native_len_not_pow=native_len_not_pow, allow_ambiguous_empty=allow_ambiguous_empty, compact_dispatch=compact_dispatch, register_prefix=register_prefix)
                 if not nested_result.source:
                     raise Unsupported(f'pc {pc}: child P{ins.F}: {nested_result.reason}')
                 result.runtime_bindings.update(nested_result.runtime_bindings - {'__herc_up'})
@@ -551,6 +605,8 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 expr = f'{reg(B, defined)}{key}'
                 if B == A and ins.a:
                     lift = ('index', A, key)
+                elif ins.a and key.startswith('.'):
+                    lift = ('method_lookup', A, B, key[1:])
             elif op == 'SETTABLE':
                 statements.append(Statement(f'{reg(A, defined)}{index_suffix(ins, B, True, defined)} = {operand(ins, C, False, defined)}'))
             elif op == 'SETLIST':
@@ -568,7 +624,15 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             elif op == 'SELF':
                 key = operand(ins, C, False, defined)
                 obj = reg(B, defined)
-                statements.append(Statement(f'do local __herc_key = {key}; {dst(A + 1)} = {obj}; {dst(A)} = {reg(B, defined)}[__herc_key] end'))
+                index = C - 256 if ins.a and isinstance(C, int) else -1
+                if compact_dispatch and 0 <= index < len(chunk.Constants) and identifier(chunk.Constants[index]):
+                    # Only a literal key: no mutable key register is re-read
+                    # after writing A+1. Preserve assignment and lookup order.
+                    statements.append(Statement(f'{dst(A + 1)} = {obj}', ('move', A + 1, B)))
+                    method_lift = ('index', A, '.' + chunk.Constants[index]) if B == A else ('method_lookup', A, B, chunk.Constants[index])
+                    statements.append(Statement(f'{dst(A)} = {reg(B, defined)}.{chunk.Constants[index]}', method_lift))
+                else:
+                    statements.append(Statement(f'do local __herc_key = {key}; {dst(A + 1)} = {obj}; {dst(A)} = {reg(B, defined)}[__herc_key] end'))
                 defined.update((A, A + 1))
             elif op == 'CONCAT':
                 # Hercules VMStrings/Opcode profile: concatenate left-to-right,
@@ -607,7 +671,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                     fn = reg(A, defined)
                     args = ', '.join(reg(A + j, defined) for j in range(1, B))
                     pack = '(function(...) return {n = __herc_vm_select("#", ...), ...} end)'
-                    statements.append(Statement('do local __herc_values = ' + pack + '(' + fn + '(' + args + '))'))
+                    statements.append(Statement('do local __herc_values = ' + pack + '(' + fn + '(' + args + '))', ('open_call', pc, A, B, group[-1])))
                 else:
                     dst(A)
                     statements.append(Statement('do local __herc_values = __herc_varargs'))
@@ -718,14 +782,14 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                     compacted.append((pc, chain))
                 blocks = compacted
             if compact_dispatch:
-                blocks = [(pc, inline_literal_arguments(fold_lookup_chains(nodes, captured_registers), original_analysis, captured_registers, liveness_budget)) for pc, nodes in blocks]
+                blocks = [(pc, inline_literal_arguments(fold_lookup_chains(nodes, captured_registers, register_name), original_analysis, captured_registers, liveness_budget, register_name)) for pc, nodes in blocks]
             body = []
         else:
             body = trace(0, set(range(chunk.Parameters)), set(), 0)
             if compact_dispatch:
-                body = inline_literal_arguments(fold_lookup_chains(body, captured_registers), original_analysis, captured_registers, liveness_budget)
-        params = ', '.join([*(f'__herc_r{i}' for i in range(chunk.Parameters)), *(['...'] if uses_varargs else [])])
-        locals_ = ', '.join(f'__herc_r{i}' for i in range(chunk.Parameters, chunk.MaxStack))
+                body = inline_literal_arguments(fold_lookup_chains(body, captured_registers, register_name), original_analysis, captured_registers, liveness_budget, register_name)
+        params = ', '.join([*(register_name(i) for i in range(chunk.Parameters)), *(['...'] if uses_varargs else [])])
+        locals_ = ', '.join(register_name(i) for i in range(chunk.Parameters, chunk.MaxStack))
         header = [f'function({params})']
         if locals_: header.append('    local ' + locals_)
         if uses_varargs:
@@ -773,7 +837,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
         if not cyclic and not _force_dispatch and (str(exc) in ('structured output budget exceeded', 'branch nesting exceeds 64') or isinstance(exc, RecursionError)):
             return reconstruct(original_analysis, total_work, connect_closures, nesting,
                                native_len_not_pow=native_len_not_pow, allow_ambiguous_empty=allow_ambiguous_empty,
-                               compact_dispatch=compact_dispatch, _force_dispatch=True)
+                               compact_dispatch=compact_dispatch, register_prefix=register_prefix, _force_dispatch=True)
         result.source = ''
         result.reason = str(exc) or 'reconstruction depth exceeded'
     return result
