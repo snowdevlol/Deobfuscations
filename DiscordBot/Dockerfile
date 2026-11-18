@@ -81,12 +81,13 @@ ENV NODE_ENV=production \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
     HERCULES_PYTHON=/usr/bin/python3 \
+    LUAST_PYTHON=/usr/bin/python3 \
     LUA54C_EXECUTABLE=/usr/bin/luac5.4 \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 lua5.4 openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
+       python3 lua5.4 python3-numpy openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -102,6 +103,7 @@ COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
+COPY --chown=node:node Luast/ /app/tools/Luast/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node LuaObfuscator-Deobfuscator/ /app/tools/LuaObfuscator-Deobfuscator/
@@ -125,6 +127,9 @@ RUN set -eu; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
+    test -s /app/tools/Luast/deobfuscator/bot_adapter.py; \
+    python3 /app/tools/Luast/deobfuscator/bot_adapter.py /app/tools/Luast/deobfuscator/samples/hello.obf.lua /tmp/luast-smoke.lua | grep -F 'LUAST_V1:MODE=source'; \
+    grep -F 'Hello from luast' /tmp/luast-smoke.lua; rm -f /tmp/luast-smoke.lua; \
     /usr/bin/luac5.4 -v >/dev/null; \
     java -version
 CMD ["node", "src/index.js"]

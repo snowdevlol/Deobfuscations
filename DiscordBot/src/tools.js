@@ -44,6 +44,7 @@ function paths() {
     weAreDevsDir: process.env.WEAREDEVS_DIR || path.join(TOOLS_ROOT, 'WeAreDevs-Deobfuscator'),
     ironveilCli: path.join(TOOLS_ROOT, 'IronVeil', 'deobfuscator', 'index.js'),
     herculesAdapter: process.env.HERCULES_ADAPTER || path.join(TOOLS_ROOT, 'Hercules', 'deobfuscator', 'bot_adapter.py'),
+    luastAdapter: process.env.LUAST_ADAPTER || path.join(TOOLS_ROOT, 'Luast', 'deobfuscator', 'bot_adapter.py'),
   };
 }
 
@@ -150,6 +151,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
       }
       return { command: process.env.HERCULES_PYTHON || process.env.PYTHON_BIN || 'python3',
         args: [locations.herculesAdapter, inputPath, outputPath, '--partial-report', `${outputPath}.analysis.txt`], cwd: path.dirname(locations.herculesAdapter) };
+    case 'luast':
+      if (!locations.luastAdapter || !fs.existsSync(locations.luastAdapter)) {
+        throw Object.assign(new Error('Luast deobfuscator is not installed.'), { code: 'LUAST_UNAVAILABLE' });
+      }
+      return { command: process.env.LUAST_PYTHON || process.env.PYTHON_BIN || 'python3',
+        args: [locations.luastAdapter, inputPath, outputPath], cwd: path.dirname(locations.luastAdapter) };
     case 'moonsec':
       if (fs.existsSync(locations.moonsecExecutable)) {
         return { command: locations.moonsecExecutable, args: ['-dev', '-i', inputPath, '-o', outputPath], cwd: locations.toolsRoot };
@@ -738,6 +745,12 @@ async function validateHerculesSource(source, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
+  if (selectedToolKey === 'luast') {
+    if (path.resolve(inputPath) === path.resolve(outputPath)) {
+      throw Object.assign(new Error('Luast input and output paths must differ.'), { code: 'LUAST_FAILED' });
+    }
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+  }
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
   if (toolKey === 'rename') return applyGeminiRename(inputPath, outputPath, options);
@@ -786,6 +799,15 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     }
     if (selectedToolKey === 'ironveil' && ['ENOENT', 'EACCES'].includes(error.code)) {
       throw Object.assign(new Error('IronVeil deobfuscator could not be started.'), { code: 'IRONVEIL_UNAVAILABLE', cause: error });
+    }
+    if (selectedToolKey === 'luast' && error.code === 'ENGINE_EXIT') {
+      if (/^LUAST_V1:ERROR=PARTIAL\s*$/m.test(String(error.stderr || ''))) {
+        throw Object.assign(new Error('Luast reconstruction is incomplete.'), { code: 'LUAST_PARTIAL', cause: error });
+      }
+      throw Object.assign(new Error('Luast did not recognize a supported input.'), { code: 'LUAST_FAILED', cause: error });
+    }
+    if (selectedToolKey === 'luast' && ['ENOENT', 'EACCES'].includes(error.code)) {
+      throw Object.assign(new Error('Luast deobfuscator could not be started.'), { code: 'LUAST_UNAVAILABLE', cause: error });
     }
     if (selectedToolKey === 'hercules' && error.code === 'ENGINE_EXIT') {
       if (error.exitCode === 2 && String(error.stderr || '').trim() === 'HERCULES_V1:ERROR=PARTIAL') {
@@ -837,6 +859,23 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     // IronVeil already beautifies its output. Validate it directly rather than
     // running the generic StyLua formatting pass a second time.
     return { ...result, size: stat.size, validator: validation.validator, syntax: validation.syntax, formattingWarning: false };
+  }
+  if (selectedToolKey === 'luast') {
+    const mode = /^LUAST_V1:MODE=source\s*$/m.test(String(result.stdout || ''));
+    if (!mode) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw Object.assign(new Error('Luast adapter returned no source-mode marker.'), { code: 'LUAST_FAILED' });
+    }
+    try {
+      const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
+      if (/\[deobf\]\s+unstructured jump/i.test(source)) throw Object.assign(new Error('unstructured Luast output'), { code: 'SYNTAX_INVALID' });
+      const formatted = await applyFormat(outputPath, outputPath, options);
+      return { ...result, ...formatted, size: formatted.size, formattingWarning: false };
+    } catch (error) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
+      throw Object.assign(new Error('Luast output did not pass Lua/Luau syntax validation.'), { code: 'LUAST_INVALID_OUTPUT', cause: error });
+    }
   }
   if (selectedToolKey === 'hercules') {
     const mode = /^HERCULES_V1:MODE=(source|decompiled)$/m.exec(String(result.stdout || ''))?.[1];
