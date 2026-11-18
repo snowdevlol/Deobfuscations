@@ -157,7 +157,9 @@ function analyze(source) {
 async function detectStatic(source, options = {}) {
   const result = await runProcess(process.execPath, ['--max-old-space-size=256', __filename, '--worker'], {
     input: source, timeoutMs: options.timeoutMs || 15000, maxOutputBytes: 16384,
-    env: { PATH: process.env.PATH || '', TOOLS_ROOT: root, ...(process.env.WEAREDEVS_DIR ? { WEAREDEVS_DIR: process.env.WEAREDEVS_DIR } : {}) },
+    env: { PATH: process.env.PATH || '', TOOLS_ROOT: root,
+      ...(process.env.NODE_PATH ? { NODE_PATH: process.env.NODE_PATH } : {}),
+      ...(process.env.WEAREDEVS_DIR ? { WEAREDEVS_DIR: process.env.WEAREDEVS_DIR } : {}) },
   });
   return JSON.parse(result.stdout);
 }

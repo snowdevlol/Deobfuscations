@@ -293,6 +293,8 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
             attempt = vm_reconstruction.Reconstruction(reason="candidate output budget exceeded")
         else:
             attempt = vm_reconstruction.reconstruct(a, total_work)
+            if not attempt.source and any(a.chunk.Instructions[pc].opname in ('CLOSURE', 'CLOSE') for pc in a.reachable):
+                attempt = vm_reconstruction.reconstruct(a, total_work, connect_closures=True)
             candidate_bytes += len(attempt.source.encode("utf-8"))
         attempts.append(attempt)
     instructions = sum(len(a.chunk.Instructions) for a in analyses)
@@ -314,25 +316,45 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
                          for v in chunk.Constants)
     complete = (len(analyses) == 1 and bool(attempts[0].source)
                 and not wire_warnings and not unresolved_constants and not unsupported
-                and not chunk.Upvals and safe_constants
+                and not chunk.Upvals and safe_constants and not analyses[0].back_edges
                 and all(ins.opname in safe_ops for ins in chunk.Instructions))
     recovered = sum(bool(r.source) for r in attempts)
     status = "SUCCESS" if complete else ("PARTIAL_SUCCESS" if recovered else ("UNSUPPORTED_OPCODE" if unsupported else "RECONSTRUCTION_ERROR"))
     from .hercules_opcode import OPNAMES
     coverage = {name: 0 for name in OPNAMES}
-    for a in analyses:
-        for name, count in a.opcode_counts.items():
-            coverage[name] = coverage.get(name, 0) + count
+    translated_opcodes, reachable_opcodes, data_opcodes = {}, {}, {}
+    translated_reachable_opcodes, translated_data_opcodes = {}, {}
+    for a, attempt in zip(analyses, attempts):
+        for pc, ins in enumerate(a.chunk.Instructions):
+            name = ins.opname
+            coverage[name] = coverage.get(name, 0) + 1
+            if pc in attempt.translated:
+                translated_opcodes[name] = translated_opcodes.get(name, 0) + 1
+            if pc in a.data:
+                data_opcodes[name] = data_opcodes.get(name, 0) + 1
+                if pc in attempt.translated:
+                    translated_data_opcodes[name] = translated_data_opcodes.get(name, 0) + 1
+            elif pc in a.reachable:
+                reachable_opcodes[name] = reachable_opcodes.get(name, 0) + 1
+                if pc in attempt.translated:
+                    translated_reachable_opcodes[name] = translated_reachable_opcodes.get(name, 0) + 1
     stats.update({
-        "opcode_coverage": {name: {"records": count, "candidate_handler": name in supported}
+        "opcode_coverage": {name: {"records": count, "translated_candidate_records": translated_opcodes.get(name, 0),
+                                    "reachable_executable_records": reachable_opcodes.get(name, 0),
+                                    "translated_reachable_executable_records": translated_reachable_opcodes.get(name, 0),
+                                    "data_records": data_opcodes.get(name, 0),
+                                    "translated_data_records": translated_data_opcodes.get(name, 0),
+                                    "candidate_handler": name in supported}
                             for name, count in sorted(coverage.items())},
         "total_instructions": instructions, "translated_instructions": translated,
         "unsupported_opcodes": dict(sorted(unsupported.items())),
         "prototypes": len(analyses), "recovered_prototypes": recovered,
         "recovered_functions": recovered, "detected_branches": sum(a.branch_count for a in analyses),
         "recovered_branches": sum(r.branches for r in attempts),
-        "detected_back_edges": sum(a.back_edges for a in analyses), "recovered_loops": 0,
+        "detected_back_edges": sum(a.back_edges for a in analyses), "recovered_loops": sum(r.loop_edges for r in attempts),
         "unresolved_constants": unresolved_constants, "unresolved_registers": None,
+        "prototype_failures": [{"prototype": a.path, "reason": r.reason}
+                               for a, r in zip(analyses, attempts) if not r.source],
         "wire_warnings": list(wire_warnings), "ast_status": "partial" if recovered else "unsupported",
         "codegen_status": "partial" if recovered else "unsupported",
     })
@@ -366,7 +388,7 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
         f"-- Status: {status}",
         f"-- Instructions: {instructions}; translated in isolated candidate prototypes: {translated}",
         f"-- Prototypes: {len(analyses)}; isolated function candidates: {recovered}",
-        f"-- Branches: detected {stats['detected_branches']}, reconstructed {stats['recovered_branches']}; back edges {stats['detected_back_edges']}, reconstructed loops 0",
+        f"-- Branches: detected {stats['detected_branches']}, reconstructed {stats['recovered_branches']}; back edges {stats['detected_back_edges']}, candidate reconstructed back edges {stats['recovered_loops']}",
         f"-- Unresolved constant references: {unresolved_constants}; unresolved registers: not fully analysed",
         "-- Opcode coverage (candidate handler, not full verification): " + ', '.join(
             f"{k}={v}{'*' if k not in supported else ''}" for k, v in sorted(coverage.items())),
@@ -388,7 +410,13 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
                 lines.append(f'-- | K{index}={ascii(value)}')
         if result.source:
             if a.chunk.Upvals:
-                lines.append('-- | requires external mutable capture bindings: ' + ', '.join(f'__herc_u{i}' for i in range(a.chunk.Upvals)))
+                if result.cell_captures:
+                    lines.append('-- | requires external __herc_up cell bindings for this isolated prototype')
+                else:
+                    lines.append('-- | requires external mutable capture bindings: ' + ', '.join(f'__herc_u{i}' for i in range(a.chunk.Upvals)))
+            wrapper_bindings = result.runtime_bindings - {'__herc_up'}
+            if wrapper_bindings:
+                lines.append('-- | requires original VM wrapper function bindings (semantics profile unverified): ' + ', '.join(sorted(wrapper_bindings)))
             lines.extend('-- | ' + line for line in result.source.splitlines())
         else:
             lines.append('-- | not reconstructed: ' + result.reason.replace('\n', ' '))

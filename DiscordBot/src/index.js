@@ -65,11 +65,11 @@ function allowed(message) {
   return true;
 }
 
-function safeOutputName(inputName, outputExtension) {
+function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
   const base = path.basename(inputName, path.extname(inputName))
     .replace(/[^\p{L}\p{N}._-]+/gu, '_')
     .slice(0, 70) || 'script';
-  return `${base}.deobfuscated${outputExtension}`;
+  return `${base}${suffix}${outputExtension}`;
 }
 
 function outputExtensionFor(tool, inputName) {
@@ -537,15 +537,19 @@ async function handleMessage(message) {
       onGeminiWarning: (warning) => console.warn(`[${toolKey}] ${warning}`),
     });
     const durationMs = Date.now() - startedAt;
+    const partialAnalysis = toolKey === 'hercules' && toolResult?.partialAnalysis === true;
+    const resultPath = partialAnalysis ? toolResult.outputPath : outputPath;
+    const resultName = partialAnalysis ? safeOutputName(input.name, '.txt', '.analysis') : outputName;
 
-    const stat = await fs.promises.stat(outputPath);
+    const stat = await fs.promises.stat(resultPath);
     const result = {
-      success: true,
+      success: !partialAnalysis,
+      partialAnalysis,
       engine: toolKey,
       originalFilename: input.name,
-      outputFilename: outputName,
-      outputFilePath: outputPath,
-      outputFileId: outputName,
+      outputFilename: resultName,
+      outputFilePath: resultPath,
+      outputFileId: resultName,
       durationMs,
       size: stat.size,
       syntax: ['lua51', 'lua52', 'lua53', 'lua54', 'luau'].includes(toolResult?.syntax) ? toolResult.syntax : undefined,
@@ -570,7 +574,7 @@ async function handleMessage(message) {
         toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey === 'hercules') result.note = t('status_hercules_note', lang);
+    if (toolKey === 'hercules') result.note = t(partialAnalysis ? 'status_hercules_partial_note' : 'status_hercules_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;
@@ -601,7 +605,7 @@ async function handleMessage(message) {
         if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       }
     }
-    await sendResult(status, result, lang, { path: outputPath, name: outputName });
+    await sendResult(status, result, lang, { path: resultPath, name: resultName });
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);

@@ -1,0 +1,2974 @@
+{
+  "description": "Static analysis only. Candidate records are not a connected or verified program.",
+  "sample_count": 15,
+  "unsupported_reachable_totals": {},
+  "samples": [
+    {
+      "sample": "Maximum/00116618f12e8230.lua",
+      "sha256": "6256bd71612a7bf14c477dc1972e339fcb3c8931ce59992a28562b9a020fef4f",
+      "bytes": 407243,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 1812,
+      "translated_candidate_records": 1346,
+      "prototypes": 44,
+      "candidate_functions": 42,
+      "wire_warnings": 0,
+      "unresolved_constants": 0,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 23,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 153,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 43,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 37,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 153,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 252,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 241,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 157,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 37,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 152,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 161,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 16,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 13,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 68,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 70,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 109,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 30,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 56,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 23,
+        "CALL": 153,
+        "CLOSE": 2,
+        "CLOSURE": 43,
+        "CONCAT": 8,
+        "EQ": 37,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 153,
+        "GETTABLE": 252,
+        "GETUPVAL": 211,
+        "JMP": 33,
+        "LOADBOOL": 37,
+        "LOADK": 142,
+        "LOADNIL": 7,
+        "MOVE": 51,
+        "MUL": 16,
+        "NEWTABLE": 13,
+        "NOT": 1,
+        "RETURN": 58,
+        "SELF": 70,
+        "SETLIST": 6,
+        "SETTABLE": 109,
+        "SETUPVAL": 30,
+        "SUB": 4,
+        "TEST": 56,
+        "TESTSET": 3,
+        "TFORLOOP": 5,
+        "UNM": 3
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Maximum/002e20609fc509d9.lua",
+      "sha256": "7d468bf2541dba53574ec25390d5ebe38d9d1e41b7659a224603055a906816b4",
+      "bytes": 349933,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 1681,
+      "translated_candidate_records": 725,
+      "prototypes": 38,
+      "candidate_functions": 30,
+      "wire_warnings": 3,
+      "unresolved_constants": 4,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 179,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 37,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 9,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 20,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 199,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 228,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 143,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 101,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 28,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 257,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 171,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 14,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 62,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 40,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 9,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 100,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 36,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 10,
+        "CALL": 179,
+        "CLOSE": 4,
+        "CLOSURE": 37,
+        "CONCAT": 9,
+        "EQ": 20,
+        "FORLOOP": 4,
+        "FORPREP": 4,
+        "GETGLOBAL": 199,
+        "GETTABLE": 228,
+        "GETUPVAL": 125,
+        "JMP": 27,
+        "LOADBOOL": 28,
+        "LOADK": 249,
+        "LOADNIL": 7,
+        "MOVE": 100,
+        "MUL": 3,
+        "NEWTABLE": 14,
+        "RETURN": 50,
+        "SELF": 40,
+        "SETLIST": 9,
+        "SETTABLE": 100,
+        "SETUPVAL": 8,
+        "SUB": 1,
+        "TEST": 36,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Maximum/012aba7abd587771.lua",
+      "sha256": "929e94a123c3c5c198ca369f0733cea37bdae39b6ccda42f648c39aea85fbb50",
+      "bytes": 227158,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 924,
+      "translated_candidate_records": 588,
+      "prototypes": 22,
+      "candidate_functions": 21,
+      "wire_warnings": 0,
+      "unresolved_constants": 0,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 80,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 21,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 118,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 119,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 68,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 70,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 25,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 141,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 115,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 45,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 44,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 21,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 3,
+        "CALL": 80,
+        "CLOSE": 1,
+        "CLOSURE": 21,
+        "CONCAT": 10,
+        "DIV": 1,
+        "EQ": 10,
+        "FORLOOP": 2,
+        "FORPREP": 2,
+        "GETGLOBAL": 118,
+        "GETTABLE": 119,
+        "GETUPVAL": 68,
+        "JMP": 17,
+        "LOADBOOL": 25,
+        "LOADK": 132,
+        "MOD": 1,
+        "MOVE": 72,
+        "NEWTABLE": 7,
+        "RETURN": 35,
+        "SELF": 7,
+        "SETLIST": 6,
+        "SETTABLE": 44,
+        "TEST": 21,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Maximum/01451dbe7973b4d2.lua",
+      "sha256": "3d6ff010a92eed42560d100aafa0d0905321f0c773f008fd97bf0e95ebb16c53",
+      "bytes": 176170,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 729,
+      "translated_candidate_records": 694,
+      "prototypes": 23,
+      "candidate_functions": 23,
+      "wire_warnings": 0,
+      "unresolved_constants": 0,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 52,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 22,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 100,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 93,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 63,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 80,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 24,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 80,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 91,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 45,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 27,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 2,
+        "CALL": 52,
+        "CLOSE": 1,
+        "CLOSURE": 22,
+        "CONCAT": 10,
+        "EQ": 10,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 100,
+        "GETTABLE": 93,
+        "GETUPVAL": 61,
+        "JMP": 19,
+        "LE": 2,
+        "LOADBOOL": 24,
+        "LOADK": 69,
+        "MOVE": 49,
+        "NEWTABLE": 5,
+        "RETURN": 36,
+        "SELF": 5,
+        "SETLIST": 6,
+        "SETUPVAL": 1,
+        "SUB": 1,
+        "TEST": 27,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Maximum/01cc6ccc3c304263.lua",
+      "sha256": "c2940598946c50683f5e8e9b873c2a101cb50785d173416683c8c70436b37398",
+      "bytes": 219110,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 906,
+      "translated_candidate_records": 462,
+      "prototypes": 18,
+      "candidate_functions": 12,
+      "wire_warnings": 1,
+      "unresolved_constants": 1,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 84,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 17,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 11,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 118,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 150,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 55,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 83,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 23,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 103,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 90,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 17,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 39,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 32,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 13,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 20,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 26,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 2,
+        "CALL": 84,
+        "CLOSE": 1,
+        "CLOSURE": 17,
+        "CONCAT": 8,
+        "EQ": 11,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 118,
+        "GETTABLE": 150,
+        "GETUPVAL": 55,
+        "JMP": 20,
+        "LOADBOOL": 23,
+        "LOADK": 92,
+        "LOADNIL": 2,
+        "LT": 1,
+        "MOVE": 54,
+        "NEWTABLE": 17,
+        "RETURN": 31,
+        "SELF": 32,
+        "SETGLOBAL": 1,
+        "SETLIST": 13,
+        "SETTABLE": 20,
+        "SUB": 1,
+        "TEST": 26,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Medium/0008c483db58a965.lua",
+      "sha256": "9ba1d56df3596f77eb2e7785ef7927eaaf6f958a6e004ff47393dfb9ebff1e0a",
+      "bytes": 154479,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 628,
+      "translated_candidate_records": 456,
+      "prototypes": 17,
+      "candidate_functions": 16,
+      "wire_warnings": 0,
+      "unresolved_constants": 0,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 43,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 16,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 93,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 77,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 55,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 64,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 22,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 75,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 81,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 38,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 18,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 2,
+        "CALL": 43,
+        "CLOSE": 1,
+        "CLOSURE": 16,
+        "CONCAT": 8,
+        "EQ": 10,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 93,
+        "GETTABLE": 77,
+        "GETUPVAL": 55,
+        "JMP": 18,
+        "LOADBOOL": 22,
+        "LOADK": 66,
+        "MOVE": 45,
+        "NEWTABLE": 5,
+        "RETURN": 30,
+        "SELF": 3,
+        "SETLIST": 6,
+        "SETTABLE": 2,
+        "TEST": 18,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Medium/000c87ab6b8e4047.lua",
+      "sha256": "f9082a3cd9b93077af1676b7e2c8893a0f2d7d14169a587a4b73bd49f3c3a037",
+      "bytes": 270712,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 1168,
+      "translated_candidate_records": 592,
+      "prototypes": 22,
+      "candidate_functions": 20,
+      "wire_warnings": 0,
+      "unresolved_constants": 0,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 102,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 21,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 19,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 153,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 177,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 91,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 79,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 26,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 192,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 109,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 44,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 14,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 64,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 25,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 4,
+        "CALL": 102,
+        "CLOSE": 1,
+        "CLOSURE": 21,
+        "CONCAT": 10,
+        "DIV": 2,
+        "EQ": 19,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 153,
+        "GETTABLE": 177,
+        "GETUPVAL": 88,
+        "JMP": 22,
+        "LOADBOOL": 26,
+        "LOADK": 184,
+        "LOADNIL": 1,
+        "LT": 1,
+        "MOD": 1,
+        "MOVE": 55,
+        "MUL": 1,
+        "NEWTABLE": 6,
+        "NOT": 1,
+        "RETURN": 36,
+        "SELF": 14,
+        "SETLIST": 7,
+        "SETTABLE": 64,
+        "SETUPVAL": 5,
+        "SUB": 2,
+        "TEST": 25,
+        "TESTSET": 2,
+        "TFORLOOP": 5,
+        "UNM": 1
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Medium/0122f99ff444ae05.lua",
+      "sha256": "8e63a2c4aba12de1814ed75853b30f73622796cc4add60fa5af1dd06901db509",
+      "bytes": 437137,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 2027,
+      "translated_candidate_records": 666,
+      "prototypes": 29,
+      "candidate_functions": 24,
+      "wire_warnings": 4,
+      "unresolved_constants": 4,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 206,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 28,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 11,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 13,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 30,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 213,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 283,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 150,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 130,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 34,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 285,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 14,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 225,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 12,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 16,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 53,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 49,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 175,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 12,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 48,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 7,
+        "CALL": 206,
+        "CLOSE": 4,
+        "CLOSURE": 28,
+        "CONCAT": 11,
+        "DIV": 13,
+        "EQ": 30,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 213,
+        "GETTABLE": 283,
+        "GETUPVAL": 144,
+        "JMP": 37,
+        "LE": 1,
+        "LOADBOOL": 34,
+        "LOADK": 282,
+        "LOADNIL": 14,
+        "LT": 2,
+        "MOD": 1,
+        "MOVE": 128,
+        "MUL": 12,
+        "NEWTABLE": 16,
+        "RETURN": 41,
+        "SELF": 49,
+        "SETLIST": 6,
+        "SETTABLE": 175,
+        "SETUPVAL": 12,
+        "SUB": 2,
+        "TAILCALL": 1,
+        "TEST": 48,
+        "TESTSET": 4,
+        "TFORLOOP": 5,
+        "UNM": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Medium/026686c18e1d349b.lua",
+      "sha256": "9c31ae6a3eb3ab57c49918ae099ab5e6d6d5ae7e50d8e447382162f4cf74785c",
+      "bytes": 314378,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 1413,
+      "translated_candidate_records": 504,
+      "prototypes": 27,
+      "candidate_functions": 19,
+      "wire_warnings": 4,
+      "unresolved_constants": 4,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 130,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 26,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 9,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 31,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 131,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 206,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 171,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 124,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 22,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 151,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 9,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 127,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 13,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 52,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 48,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 76,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 41,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 4,
+        "CALL": 130,
+        "CLOSE": 2,
+        "CLOSURE": 26,
+        "CONCAT": 8,
+        "DIV": 9,
+        "EQ": 31,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 131,
+        "GETTABLE": 206,
+        "GETUPVAL": 143,
+        "JMP": 29,
+        "LE": 1,
+        "LOADBOOL": 22,
+        "LOADK": 144,
+        "LOADNIL": 9,
+        "MOVE": 66,
+        "MUL": 3,
+        "NEWTABLE": 13,
+        "RETURN": 43,
+        "SELF": 48,
+        "SETGLOBAL": 2,
+        "SETLIST": 6,
+        "SETTABLE": 76,
+        "SETUPVAL": 3,
+        "SUB": 6,
+        "TEST": 41,
+        "TESTSET": 4,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Medium/02d495d7ccfcdf1e.lua",
+      "sha256": "485fe308ab22fd57ded38df5555e2d33ce058ff84c7330281d061399706c890a",
+      "bytes": 207739,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 884,
+      "translated_candidate_records": 673,
+      "prototypes": 22,
+      "candidate_functions": 21,
+      "wire_warnings": 0,
+      "unresolved_constants": 0,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 77,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 21,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 9,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 11,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 106,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 106,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 91,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 79,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 28,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 99,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 103,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 45,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 18,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 13,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 33,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 4,
+        "CALL": 77,
+        "CLOSE": 1,
+        "CLOSURE": 21,
+        "CONCAT": 9,
+        "DIV": 3,
+        "EQ": 11,
+        "FORLOOP": 3,
+        "FORPREP": 3,
+        "GETGLOBAL": 106,
+        "GETTABLE": 106,
+        "GETUPVAL": 83,
+        "JMP": 20,
+        "LOADBOOL": 28,
+        "LOADK": 92,
+        "LOADNIL": 2,
+        "MOVE": 49,
+        "NEWTABLE": 8,
+        "RETURN": 36,
+        "SELF": 18,
+        "SETLIST": 6,
+        "SETTABLE": 13,
+        "SETUPVAL": 7,
+        "SUB": 1,
+        "TEST": 33,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Minimum/005b8d1a287f69ac.lua",
+      "sha256": "18fb7416142a8d1e49ea1196f185970c77c0243b40b3804866e7b032f74cf918",
+      "bytes": 189908,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 801,
+      "translated_candidate_records": 462,
+      "prototypes": 21,
+      "candidate_functions": 18,
+      "wire_warnings": 3,
+      "unresolved_constants": 3,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 63,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 20,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 16,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 99,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 99,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 64,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 79,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 22,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 80,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 113,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 43,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 15,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 18,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 25,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 2,
+        "CALL": 63,
+        "CLOSE": 1,
+        "CLOSURE": 20,
+        "CONCAT": 8,
+        "EQ": 16,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 99,
+        "GETTABLE": 99,
+        "GETUPVAL": 64,
+        "JMP": 22,
+        "LEN": 2,
+        "LOADBOOL": 22,
+        "LOADK": 74,
+        "LOADNIL": 5,
+        "MOVE": 70,
+        "NEWTABLE": 10,
+        "RETURN": 35,
+        "SELF": 15,
+        "SETLIST": 7,
+        "SETTABLE": 18,
+        "SETUPVAL": 1,
+        "TEST": 25,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Minimum/00ab3fe56cfe11d8.lua",
+      "sha256": "f5ec3bf3715585117bdf5d0c40aa360fbc017adcca0f79c006d9f78e01c8f269",
+      "bytes": 474500,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 1965,
+      "translated_candidate_records": 913,
+      "prototypes": 46,
+      "candidate_functions": 36,
+      "wire_warnings": 4,
+      "unresolved_constants": 4,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 211,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 45,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 12,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 22,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 251,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 358,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 108,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 130,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 38,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 163,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 196,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 4,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 42,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 69,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 92,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 17,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 15,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 103,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 36,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 4,
+        "CALL": 211,
+        "CLOSE": 7,
+        "CLOSURE": 42,
+        "CONCAT": 12,
+        "DIV": 4,
+        "EQ": 22,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 251,
+        "GETTABLE": 358,
+        "GETUPVAL": 102,
+        "JMP": 38,
+        "LE": 3,
+        "LOADBOOL": 38,
+        "LOADK": 147,
+        "LOADNIL": 6,
+        "LT": 4,
+        "MOD": 2,
+        "MOVE": 127,
+        "MUL": 4,
+        "NEWTABLE": 42,
+        "NOT": 2,
+        "RETURN": 54,
+        "SELF": 92,
+        "SETGLOBAL": 17,
+        "SETLIST": 15,
+        "SETTABLE": 103,
+        "SETUPVAL": 2,
+        "SUB": 8,
+        "TAILCALL": 2,
+        "TEST": 36,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Minimum/00fd60902320e7ea.lua",
+      "sha256": "6cad66e8699008c5293abb2cb03dfcc4754153a240be0891890f45cf5712c0a7",
+      "bytes": 249568,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 1013,
+      "translated_candidate_records": 536,
+      "prototypes": 33,
+      "candidate_functions": 30,
+      "wire_warnings": 1,
+      "unresolved_constants": 1,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 91,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 32,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 17,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 108,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 114,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 68,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 84,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 23,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 96,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 105,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 32,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 54,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 35,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 106,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 19,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 2,
+        "CALL": 91,
+        "CLOSE": 1,
+        "CLOSURE": 32,
+        "CONCAT": 8,
+        "DIV": 2,
+        "EQ": 17,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 108,
+        "GETTABLE": 114,
+        "GETUPVAL": 68,
+        "JMP": 19,
+        "LOADBOOL": 23,
+        "LOADK": 84,
+        "LOADNIL": 1,
+        "MOVE": 57,
+        "NEWTABLE": 32,
+        "RETURN": 46,
+        "SELF": 35,
+        "SETLIST": 6,
+        "SETTABLE": 106,
+        "TEST": 19,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Minimum/01bdc34d72eeba45.lua",
+      "sha256": "5e3c33d4cbb4e0719e212a210d3afc059e9dc2dc0d1775c1dd77ca460c3ed853",
+      "bytes": 214032,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 894,
+      "translated_candidate_records": 485,
+      "prototypes": 21,
+      "candidate_functions": 17,
+      "wire_warnings": 1,
+      "unresolved_constants": 1,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 69,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 20,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 12,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 110,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 115,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 81,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 84,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 27,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 107,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 103,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 42,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 16,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 8,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 22,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 10,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 30,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 2,
+        "CALL": 69,
+        "CLOSE": 1,
+        "CLOSURE": 20,
+        "CONCAT": 8,
+        "EQ": 12,
+        "FORLOOP": 1,
+        "FORPREP": 1,
+        "GETGLOBAL": 110,
+        "GETTABLE": 115,
+        "GETUPVAL": 78,
+        "JMP": 19,
+        "LOADBOOL": 27,
+        "LOADK": 98,
+        "LOADNIL": 7,
+        "MOVE": 52,
+        "MUL": 2,
+        "NEWTABLE": 8,
+        "NOT": 1,
+        "RETURN": 34,
+        "SELF": 16,
+        "SETLIST": 8,
+        "SETTABLE": 22,
+        "SETUPVAL": 10,
+        "TEST": 30,
+        "TESTSET": 2,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    },
+    {
+      "sample": "Minimum/01bf5cbbcbf5f2fa.lua",
+      "sha256": "04e749832e05a6d4f2916d64ca169422bc60e68dde3f8e30670aed6b36c8adba",
+      "bytes": 268950,
+      "status": "PARTIAL_SUCCESS",
+      "success": false,
+      "instructions": 1157,
+      "translated_candidate_records": 612,
+      "prototypes": 36,
+      "candidate_functions": 34,
+      "wire_warnings": 1,
+      "unresolved_constants": 1,
+      "opcode_coverage": {
+        "ADD": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "CALL": {
+          "records": 96,
+          "candidate_handler": true
+        },
+        "CLOSE": {
+          "records": 1,
+          "candidate_handler": true
+        },
+        "CLOSURE": {
+          "records": 35,
+          "candidate_handler": true
+        },
+        "CONCAT": {
+          "records": 18,
+          "candidate_handler": true
+        },
+        "DIV": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "EQ": {
+          "records": 22,
+          "candidate_handler": true
+        },
+        "FORLOOP": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "FORPREP": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "GETGLOBAL": {
+          "records": 160,
+          "candidate_handler": true
+        },
+        "GETTABLE": {
+          "records": 117,
+          "candidate_handler": true
+        },
+        "GETUPVAL": {
+          "records": 61,
+          "candidate_handler": true
+        },
+        "JMP": {
+          "records": 149,
+          "candidate_handler": true
+        },
+        "LE": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "LEN": {
+          "records": 2,
+          "candidate_handler": true
+        },
+        "LOADBOOL": {
+          "records": 24,
+          "candidate_handler": true
+        },
+        "LOADK": {
+          "records": 112,
+          "candidate_handler": true
+        },
+        "LOADNIL": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "LT": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "MOD": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "MOVE": {
+          "records": 140,
+          "candidate_handler": true
+        },
+        "MUL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "NEWTABLE": {
+          "records": 11,
+          "candidate_handler": true
+        },
+        "NOT": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "POW": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "RETURN": {
+          "records": 90,
+          "candidate_handler": true
+        },
+        "SELF": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "SETGLOBAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SETLIST": {
+          "records": 7,
+          "candidate_handler": true
+        },
+        "SETTABLE": {
+          "records": 15,
+          "candidate_handler": true
+        },
+        "SETUPVAL": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "SUB": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "TAILCALL": {
+          "records": 3,
+          "candidate_handler": true
+        },
+        "TEST": {
+          "records": 61,
+          "candidate_handler": true
+        },
+        "TESTSET": {
+          "records": 6,
+          "candidate_handler": true
+        },
+        "TFORLOOP": {
+          "records": 5,
+          "candidate_handler": true
+        },
+        "UNM": {
+          "records": 0,
+          "candidate_handler": true
+        },
+        "VARARG": {
+          "records": 0,
+          "candidate_handler": false
+        }
+      },
+      "reachable_opcodes": {
+        "ADD": 2,
+        "CALL": 96,
+        "CLOSE": 1,
+        "CLOSURE": 35,
+        "CONCAT": 18,
+        "EQ": 22,
+        "FORLOOP": 2,
+        "FORPREP": 2,
+        "GETGLOBAL": 160,
+        "GETTABLE": 117,
+        "GETUPVAL": 61,
+        "JMP": 25,
+        "LEN": 2,
+        "LOADBOOL": 23,
+        "LOADK": 100,
+        "LOADNIL": 6,
+        "LT": 3,
+        "MOVE": 98,
+        "NEWTABLE": 11,
+        "RETURN": 63,
+        "SELF": 7,
+        "SETLIST": 7,
+        "SETTABLE": 15,
+        "TAILCALL": 3,
+        "TEST": 61,
+        "TESTSET": 6,
+        "TFORLOOP": 5
+      },
+      "unsupported_reachable_opcodes": {}
+    }
+  ]
+}
