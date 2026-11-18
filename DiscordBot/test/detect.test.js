@@ -225,3 +225,25 @@ test('optional pinned requested-family corpus through the bounded worker', { ski
   await Promise.all([run(), run(), run()]);
   assert.deepEqual(counts, { '77fuscator': 30, wYnFuscate: 10, wynStripped: 6, Ironbrew1: 5, IronBrew2: 5, Ironbrew3: 8 });
 });
+
+test('bounded detector worker inherits configured module lookup for Clyde', t => {
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'detect-node-path-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'root');
+  const modules = path.join(dir, 'modules');
+  fs.mkdirSync(path.join(root, 'Clyde'), { recursive: true });
+  fs.mkdirSync(path.join(modules, 'worker-fixture'), { recursive: true });
+  fs.writeFileSync(path.join(modules, 'worker-fixture', 'index.js'), 'module.exports = true;');
+  fs.writeFileSync(path.join(root, 'Clyde', 'clyde_static_deob.js'),
+    "exports.detectClydeStructure = () => require('worker-fixture');");
+  const script = `require(${JSON.stringify(path.join(__dirname, '../src/detect'))}).detectStatic('return 1').then(r => console.log(JSON.stringify(r))).catch(() => process.exit(1))`;
+  const result = spawnSync(process.execPath, ['-e', script], {
+    env: { PATH: process.env.PATH || '', NODE_PATH: modules, TOOLS_ROOT: root }, encoding: 'utf8', timeout: 10000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.status, 'identified');
+  assert.deepEqual(report.candidates[0].evidence, ['clydeShape']);
+});

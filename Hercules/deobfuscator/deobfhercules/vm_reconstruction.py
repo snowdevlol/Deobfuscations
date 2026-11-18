@@ -1,16 +1,19 @@
 """Conservative source recovery from the Hercules VM CFG.
 
 No expression substitution: registers are mutable locals and each instruction
-is emitted in order. Only a finite, explicitly checked acyclic subset is
-reconstructed. Unknown semantics, open result counts, upvalues, loops, and
-malformed operands are reported instead of fabricated. All prototypes and raw
-records remain available in the separate static report.
+is emitted in order. Acyclic control flow is structured; cyclic candidates use
+an explicit PC dispatcher and must-defined register data flow. Closures can be
+connected using mutable capture cells, and selected adjacent open call/return
+pairs preserve result counts. These are unverified, isolated candidates, not
+whole-program output. Unsupported operands, ambiguous constants and malformed
+records are reported rather than fabricated.
 """
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import List, Set
+from collections import deque
 
 from .deserializer import Chunk, Instruction
 from .vm_analysis import ProtoAnalysis
@@ -25,7 +28,8 @@ BINARY = {'ADD': '+', 'SUB': '-', 'MUL': '*', 'DIV': '/', 'MOD': '%', 'POW': '^'
 UNARY = {'UNM': '-', 'NOT': 'not ', 'LEN': '#'}
 SUPPORTED = {'MOVE', 'LOADK', 'LOADBOOL', 'LOADNIL', 'GETGLOBAL', 'SETGLOBAL',
              'GETTABLE', 'SETTABLE', 'NEWTABLE', 'SELF', 'CALL', 'RETURN',
-             'JMP', 'EQ', 'LT', 'LE', 'TEST', 'TESTSET', 'SETLIST', 'GETUPVAL', 'SETUPVAL', 'TAILCALL'} | set(BINARY) | set(UNARY)
+             'JMP', 'EQ', 'LT', 'LE', 'TEST', 'TESTSET', 'SETLIST', 'GETUPVAL', 'SETUPVAL', 'TAILCALL', 'CONCAT',
+             'FORPREP', 'FORLOOP', 'TFORLOOP', 'CLOSURE', 'CLOSE', 'VARARG'} | set(BINARY) | set(UNARY)
 
 
 def literal(value) -> str:
@@ -37,6 +41,9 @@ def literal(value) -> str:
         # Preserve signed zero and floating-point exponent; do not fold.
         return repr(value)
     if isinstance(value, str):
+        # Some Hercules readers return nil for zero-length wire strings. Keep
+        # the original bytes in the decoder, but do not guess the VM value.
+        if not value: raise Unsupported('empty string constant semantics are wrapper-dependent')
         if any(ord(c) > 255 for c in value): raise Unsupported('non-byte string constant')
         parts = []
         for c in value:
@@ -71,7 +78,10 @@ class Reconstruction:
     source: str = ''
     translated: Set[int] = field(default_factory=set)
     branches: int = 0
+    loop_edges: int = 0
     reason: str = ''
+    runtime_bindings: Set[str] = field(default_factory=set)
+    cell_captures: bool = False
 
 
 def render(nodes: list, depth: int = 1) -> List[str]:
@@ -89,9 +99,119 @@ def render(nodes: list, depth: int = 1) -> List[str]:
     return lines
 
 
-def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None) -> Reconstruction:
+def open_result_groups(analysis: ProtoAnalysis) -> dict[int, tuple[int, ...]]:
+    """Find single-entry adjacent open-result chains without guessing TOP.
+
+    Each producer is a fixed-argument CALL or VARARG with open results, then
+    zero or more open CALLs, terminated by a fixed-result CALL, TAILCALL or
+    RETURN with open arguments. Branches into the chain reject the whole group.
+    """
+    predecessors = {pc: set() for pc in analysis.reachable}
+    for pc in analysis.reachable:
+        for target in analysis.edges[pc]:
+            if target in predecessors:
+                predecessors[target].add(pc)
+    groups = {}
+    consumed = set()
+    instructions = analysis.chunk.Instructions
+    for pc in sorted(analysis.reachable):
+        if pc in consumed:
+            continue
+        op = instructions[pc]
+        starts = (op.opname == 'CALL' and isinstance(op.B, int) and op.B >= 1 and op.C == 0
+                  or op.opname == 'VARARG' and op.B == 0)
+        if not starts or not isinstance(op.A, int):
+            continue
+        group, base, current = [pc], op.A, pc
+        while len(group) < 64:
+            nxt = current + 1
+            if nxt not in analysis.reachable or analysis.edges[current] != (nxt,) or predecessors[nxt] != {current}:
+                break
+            consumer = instructions[nxt]
+            if consumer.B != 0 or consumer.opname not in ('CALL', 'TAILCALL', 'RETURN') or not isinstance(consumer.A, int):
+                break
+            minimum = consumer.A if consumer.opname == 'RETURN' else consumer.A + 1
+            if base < minimum:
+                break
+            group.append(nxt)
+            if consumer.opname in ('TAILCALL', 'RETURN') or (consumer.opname == 'CALL' and isinstance(consumer.C, int) and consumer.C >= 1):
+                groups[pc] = tuple(group)
+                consumed.update(group[1:])
+                break
+            if consumer.opname != 'CALL' or consumer.C != 0:
+                break
+            current, base = nxt, consumer.A
+    return groups
+
+
+def paired_open_calls(analysis: ProtoAnalysis) -> dict[int, int]:
+    """Compatibility view of the previously supported two-instruction pairs."""
+    return {pc: group[1] for pc, group in open_result_groups(analysis).items() if len(group) == 2}
+
+
+def definite_registers(analysis: ProtoAnalysis, groups: dict[int, tuple[int, ...]] | None = None) -> dict[int, set[int]]:
+    """Must-defined registers at each reachable PC, intersecting all incoming edges.
+
+    A loop backedge cannot define a value on its first iteration. Conditional
+    writes are applied only to the corresponding successor edge. Reads are
+    checked independently by code generation against these sets.
+    """
     chunk = analysis.chunk
-    result = Reconstruction()
+    groups = groups or {}
+    universe = set(range(chunk.MaxStack))
+    incoming = {pc: set(universe) for pc in analysis.reachable}
+    incoming[0] = set(range(chunk.Parameters))
+    queue = deque(sorted(analysis.reachable))
+    in_queue = set(queue)
+    def checked(start, end):
+        if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end >= chunk.MaxStack or end < start:
+            raise Unsupported('invalid register write range')
+        return set(range(start, end + 1))
+    while queue:
+        pc = queue.popleft(); in_queue.discard(pc)
+        ins = chunk.Instructions[pc]
+        op, A, B, C = ins.opname, ins.A, ins.B, ins.C
+        defs = set(incoming[pc])
+        if op in ('MOVE', 'LOADK', 'LOADBOOL', 'GETGLOBAL', 'GETUPVAL', 'GETTABLE', 'NEWTABLE', 'CONCAT', 'CLOSURE') or op in BINARY or op in UNARY:
+            defs.update(checked(A, A))
+        elif op == 'LOADNIL': defs.update(checked(A, B))
+        elif op == 'SELF': defs.update(checked(A, A + 1))
+        elif pc in groups:
+            consumer = chunk.Instructions[groups[pc][-1]]
+            if consumer.opname == 'CALL' and consumer.C > 1:
+                defs.update(checked(consumer.A, consumer.A + consumer.C - 2))
+        elif op == 'CALL':
+            if not isinstance(C, int) or C == 0: raise Unsupported(f'pc {pc}: open call results')
+            if C > 1: defs.update(checked(A, A + C - 2))
+        elif op == 'VARARG':
+            if not isinstance(B, int) or B < 1: raise Unsupported(f'pc {pc}: open vararg results')
+            defs.update(checked(A, A + B - 1))
+        elif op == 'FORPREP': defs.update(checked(A, A + 2))
+        elif op == 'TFORLOOP':
+            if not isinstance(C, int) or C < 1: raise Unsupported(f'pc {pc}: unsupported iterator result count')
+            defs.update(checked(A + 3, A + 2 + C))
+        for edge_index, target in enumerate(analysis.edges[pc]):
+            if target not in incoming: continue
+            out = set(defs)
+            if op == 'TESTSET' and edge_index == 0: out.update(checked(A, A))
+            if op == 'FORLOOP' and edge_index == 0:
+                out.update(checked(A, A))
+                out.update(checked(A + 3, A + 3))
+            if op == 'TFORLOOP' and edge_index == 0: out.update(checked(A + 2, A + 2))
+            merged = incoming[target] & out
+            if merged != incoming[target]:
+                incoming[target] = merged
+                if target not in in_queue:
+                    queue.append(target); in_queue.add(target)
+    return incoming
+
+
+def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect_closures: bool = False, nesting: int = 0) -> Reconstruction:
+    chunk = analysis.chunk
+    result = Reconstruction(cell_captures=connect_closures)
+    if nesting > 32:
+        result.reason = 'candidate prototype nesting exceeds 32'
+        return result
     if analysis.issues:
         result.reason = analysis.issues[0]
         return result
@@ -105,15 +225,24 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None) -> Reco
     # non-terminating or alternate path just because another path returned.
     for pc in sorted(analysis.reachable):
         op = chunk.Instructions[pc]
-        if op.opname not in SUPPORTED:
+        if op.opname not in SUPPORTED or (op.opname in ('CLOSURE', 'CLOSE') and not connect_closures):
             result.reason = f'pc {pc}: unsupported {op.opname}'
             return result
         if op.unresolved:
             result.reason = f'pc {pc}: {op.unresolved[0]}'
             return result
-    if analysis.back_edges:
-        result.reason = 'cyclic control flow is not reconstructed'
-        return result
+    uses_varargs = any(chunk.Instructions[pc].opname == 'VARARG' for pc in analysis.reachable)
+    groups = open_result_groups(analysis)
+    if groups:
+        edges = dict(analysis.edges)
+        consumed = set()
+        for producer, group in groups.items():
+            edges[producer] = edges[group[-1]]
+            for pc in group[1:]:
+                del edges[pc]
+                consumed.add(pc)
+        analysis = replace(analysis, edges=edges, reachable=analysis.reachable - consumed)
+    cyclic = any(target <= pc for pc in analysis.reachable for target in analysis.edges[pc])
     size_budget = [0]
     visited: Set[int] = set()
     branch_sites: Set[int] = set()
@@ -137,7 +266,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None) -> Reco
             return literal(chunk.Constants[idx])
         return reg(value, defined)
 
-    def trace(start: int, defined: Set[int], ancestors: Set[int], depth: int) -> list:
+    def trace(start: int, defined: Set[int], ancestors: Set[int], depth: int, dispatch: bool = False) -> list:
         if depth > 64: raise Unsupported('branch nesting exceeds 64')
         statements = []
         pc = start
@@ -173,21 +302,88 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None) -> Reco
                 if op == 'TESTSET':
                     assign = [Statement(f'{dst(A)} = {reg(B, defined)}')]
                     yes_defined.add(A)
-                yes = assign + trace(nexts[0], yes_defined, set(ancestors), depth + 1)
-                no = trace(nexts[1], set(defined), set(ancestors), depth + 1)
+                if dispatch:
+                    yes = assign + [Statement(f'__herc_pc = {nexts[0]}')]
+                    no = [Statement(f'__herc_pc = {nexts[1]}')]
+                else:
+                    yes = assign + trace(nexts[0], yes_defined, set(ancestors), depth + 1)
+                    no = trace(nexts[1], set(defined), set(ancestors), depth + 1)
                 statements.append(If(cond, yes, no))
                 return statements
             if op == 'JMP':
+                if dispatch:
+                    statements.append(Statement(f'__herc_pc = {nexts[0]}'))
+                    return statements
                 pc = nexts[0]
                 continue
+            if op == 'FORPREP':
+                if not dispatch: raise Unsupported('loop requires graph reconstruction')
+                init, limit, step = (reg(A + j, defined) for j in range(3))
+                result.runtime_bindings.add('__herc_vm_tonumber')
+                statements.append(Statement(f'do local __herc_i, __herc_l, __herc_s = __herc_vm_tonumber({init}), __herc_vm_tonumber({limit}), __herc_vm_tonumber({step}); {dst(A)} = __herc_i - __herc_s; {dst(A+1)} = __herc_l; {dst(A+2)} = __herc_s end'))
+                statements.append(Statement(f'__herc_pc = {nexts[0]}'))
+                return statements
+            if op == 'FORLOOP':
+                if not dispatch: raise Unsupported('loop requires graph reconstruction')
+                index, limit, step = (reg(A + j, defined) for j in range(3))
+                result.runtime_bindings.add('__herc_vm_abs')
+                statements.append(Statement(f'do local __herc_step = {step}; local __herc_n = {index} + __herc_step; local __herc_limit = {limit}; local __herc_positive = __herc_step == __herc_vm_abs(__herc_step); if (__herc_positive and __herc_n <= __herc_limit) or (not __herc_positive and __herc_n >= __herc_limit) then {dst(A)} = __herc_n; {dst(A+3)} = __herc_n; __herc_pc = {nexts[0]} else __herc_pc = {nexts[1]} end end'))
+                branch_sites.add(pc)
+                return statements
+            if op == 'TFORLOOP':
+                if not dispatch: raise Unsupported('loop requires graph reconstruction')
+                if not isinstance(C, int) or C < 1: raise Unsupported(f'pc {pc}: unsupported iterator result count')
+                fn, state, control = (reg(A + j, defined) for j in range(3))
+                dests = [dst(A + 3 + j) for j in range(C)]
+                statements.append(Statement(f'{", ".join(dests)} = {fn}({state}, {control})'))
+                statements.append(If(f'{dests[0]} ~= nil', [Statement(f'{dst(A+2)} = {dests[0]}'), Statement(f'__herc_pc = {nexts[0]}')], [Statement(f'__herc_pc = {nexts[1]}')]))
+                branch_sites.add(pc)
+                visited.add(pc + 1)
+                return statements
             expr = None
             if op == 'MOVE': expr = reg(B, defined)
             elif op in ('GETUPVAL', 'SETUPVAL'):
                 if not isinstance(B, int) or not 0 <= B < chunk.Upvals:
                     raise Unsupported(f'pc {pc}: invalid upvalue U{B}')
-                name = f'__herc_u{B}'
-                if op == 'GETUPVAL': expr = name
-                else: statements.append(Statement(f'{name} = {reg(A, defined)}'))
+                if connect_closures:
+                    result.runtime_bindings.add('__herc_up')
+                    if op == 'GETUPVAL': expr = f'__herc_up[{B}].get()'
+                    else: statements.append(Statement(f'__herc_up[{B}].set({reg(A, defined)})'))
+                else:
+                    name = f'__herc_u{B}'
+                    if op == 'GETUPVAL': expr = name
+                    else: statements.append(Statement(f'{name} = {reg(A, defined)}'))
+            elif op == 'CLOSE':
+                if not connect_closures: raise Unsupported(f'pc {pc}: closure integration is disabled')
+                if not isinstance(A, int) or not 0 <= A <= chunk.MaxStack:
+                    raise Unsupported(f'pc {pc}: invalid CLOSE base')
+                statements.append(Statement(f'__herc_close({A})'))
+            elif op == 'CLOSURE':
+                if not connect_closures: raise Unsupported(f'pc {pc}: closure integration is disabled')
+                if ins.F is None or not 0 <= ins.F < len(chunk.Protos):
+                    raise Unsupported(f'pc {pc}: invalid closure prototype')
+                child = chunk.Protos[ins.F]
+                # Upvalue cells are shared by register number until CLOSE.
+                captures = []
+                for i in range(child.Upvals):
+                    pseudo = chunk.Instructions[pc + 1 + i]
+                    if pseudo.opname == 'MOVE':
+                        name = reg(pseudo.B, defined)
+                        captures.append(f'[{i}] = __herc_capture({pseudo.B}, function() return {name} end, function(__herc_v) {name} = __herc_v end)')
+                    elif pseudo.opname == 'GETUPVAL':
+                        if not isinstance(pseudo.B, int) or not 0 <= pseudo.B < chunk.Upvals:
+                            raise Unsupported(f'pc {pc}: invalid enclosing upvalue')
+                        result.runtime_bindings.add('__herc_up')
+                        captures.append(f'[{i}] = __herc_up[{pseudo.B}]')
+                    else:
+                        raise Unsupported(f'pc {pc}: invalid closure capture')
+                    visited.add(pc + 1 + i)
+                from .vm_analysis import analyse_proto
+                nested_result = reconstruct(analyse_proto(child, f'{analysis.path}.P{ins.F}'), total_work, True, nesting + 1)
+                if not nested_result.source:
+                    raise Unsupported(f'pc {pc}: child P{ins.F}: {nested_result.reason}')
+                result.runtime_bindings.update(nested_result.runtime_bindings - {'__herc_up'})
+                expr = '(function(__herc_up) return ' + nested_result.source + ' end)({' + ', '.join(captures) + '})'
             elif op == 'LOADK':
                 if not ins.g or ins.F is None or not 0 <= ins.F < len(chunk.Constants):
                     raise Unsupported(f'pc {pc}: unresolved LOADK')
@@ -227,9 +423,83 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None) -> Reco
                 obj = reg(B, defined)
                 statements.append(Statement(f'do local __herc_key = {key}; {dst(A + 1)} = {obj}; {dst(A)} = {reg(B, defined)}[__herc_key] end'))
                 defined.update((A, A + 1))
+            elif op == 'CONCAT':
+                # Hercules VMStrings/Opcode profile: concatenate left-to-right,
+                # converting each value with the wrapper's captured functions.
+                # This is NOT Lua's native right-associative concat opcode.
+                # The actual wrapper bindings are deliberately left external;
+                # this remains a candidate, never a certified full program.
+                if not isinstance(B, int) or not isinstance(C, int) or B > C:
+                    raise Unsupported(f'pc {pc}: invalid CONCAT range')
+                values = [reg(i, defined) for i in range(B, C + 1)]
+                result.runtime_bindings.update(('__herc_vm_type', '__herc_vm_tostring', '__herc_vm_format'))
+                statements.append(Statement('do local __herc_concat = ""'))
+                for value in values:
+                    statements.append(Statement(
+                        f'do local __herc_value = {value}; '
+                        'if __herc_vm_type(__herc_value) == "number" then '
+                        'if __herc_value % 1 == 0 then '
+                        '__herc_concat = __herc_concat .. __herc_vm_format("%d", __herc_value) '
+                        'else __herc_concat = __herc_concat .. __herc_vm_format("%g", __herc_value) end '
+                        'else __herc_concat = __herc_concat .. __herc_vm_tostring(__herc_value) end end'))
+                statements.append(Statement(f'{dst(A)} = __herc_concat end'))
+                defined.add(A)
             elif op in BINARY:
                 expr = f'({operand(ins, B, True, defined)} {BINARY[op]} {operand(ins, C, False, defined)})'
             elif op in UNARY: expr = f'({UNARY[op]}{reg(B, defined)})'
+            elif pc in groups:
+                group = groups[pc]
+                # Count work for the records folded into this block as well.
+                size_budget[0] += len(group) - 1
+                if total_work is not None:
+                    total_work[0] += len(group) - 1
+                    if total_work[0] > 200000: raise Unsupported('aggregate reconstruction work budget exceeded')
+                if size_budget[0] > 10000: raise Unsupported('structured output budget exceeded')
+                result.runtime_bindings.update(('__herc_vm_select', '__herc_vm_unpack'))
+                if op == 'CALL':
+                    fn = reg(A, defined)
+                    args = ', '.join(reg(A + j, defined) for j in range(1, B))
+                    pack = '(function(...) return {n = __herc_vm_select("#", ...), ...} end)'
+                    statements.append(Statement('do local __herc_values = ' + pack + '(' + fn + '(' + args + '))'))
+                else:
+                    dst(A)
+                    statements.append(Statement('do local __herc_values = __herc_varargs'))
+                base = A
+                for consumer_pc in group[1:]:
+                    # Write in-range values before calling the next function;
+                    # captured upvalues may observe these register updates.
+                    for offset in range(chunk.MaxStack - base):
+                        statements.append(Statement(f'if __herc_values.n >= {offset + 1} then {dst(base + offset)} = __herc_values[{offset + 1}] end'))
+                    consumer = chunk.Instructions[consumer_pc]
+                    start = consumer.A if consumer.opname == 'RETURN' else consumer.A + 1
+                    prefix = [reg(i, defined) for i in range(start, base)]
+                    values = ', '.join(prefix + ['__herc_vm_unpack(__herc_values, 1, __herc_values.n)'])
+                    visited.add(consumer_pc)
+                    if consumer.opname == 'RETURN':
+                        if connect_closures: statements.append(Statement('__herc_close(0)'))
+                        statements.append(Statement('return ' + values + ' end'))
+                        return statements
+                    target = reg(consumer.A, defined)
+                    call = f'{target}({values})'
+                    if consumer.opname == 'TAILCALL':
+                        if connect_closures: statements.append(Statement('__herc_close(0)'))
+                        statements.append(Statement('return ' + call + ' end'))
+                        return statements
+                    if consumer.C == 0:
+                        statements.append(Statement('__herc_values = (function(...) return {n = __herc_vm_select("#", ...), ...} end)(' + call + ')'))
+                        base = consumer.A
+                        continue
+                    if consumer.C == 1:
+                        statements.append(Statement(call + ' end'))
+                    else:
+                        dests = [dst(consumer.A + j) for j in range(consumer.C - 1)]
+                        statements.append(Statement(', '.join(dests) + ' = ' + call + ' end'))
+                        defined.update(range(consumer.A, consumer.A + consumer.C - 1))
+            elif op == 'VARARG':
+                if not isinstance(B, int) or B < 1: raise Unsupported(f'pc {pc}: open vararg results')
+                dests = [dst(A + j) for j in range(B)]
+                statements.append(Statement(', '.join(dests) + ' = ' + ', '.join(f'__herc_varargs[{j + 1}]' for j in range(B))))
+                defined.update(range(A, A + B))
             elif op == 'CALL':
                 if B is None or C is None or B == 0 or C == 0:
                     raise Unsupported(f'pc {pc}: open call arguments/results')
@@ -245,28 +515,76 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None) -> Reco
                 if B is None or B == 0: raise Unsupported(f'pc {pc}: open tail-call arguments')
                 fn = reg(A, defined)
                 args = ', '.join(reg(A + j, defined) for j in range(1, B))
+                if connect_closures: statements.append(Statement('__herc_close(0)'))
                 statements.append(Statement(f'return {fn}({args})'))
                 return statements
             elif op == 'RETURN':
                 if B is None or B == 0: raise Unsupported(f'pc {pc}: open return')
                 values = ', '.join(reg(A + j, defined) for j in range(B - 1))
+                if connect_closures: statements.append(Statement('__herc_close(0)'))
                 statements.append(Statement('return' + (' ' + values if values else '')))
                 return statements
             else: raise Unsupported(f'pc {pc}: unsupported {op}')
             if expr is not None:
                 statements.append(Statement(f'{dst(A)} = {expr}'))
                 defined.add(A)
+            if dispatch:
+                statements.append(Statement(f'__herc_pc = {nexts[0]}'))
+                return statements
             pc = nexts[0]
 
     try:
-        body = trace(0, set(range(chunk.Parameters)), set(), 0)
-        params = ', '.join(f'__herc_r{i}' for i in range(chunk.Parameters))
+        if cyclic:
+            facts = definite_registers(analysis, groups)
+            blocks = []
+            for pc in sorted(analysis.reachable):
+                blocks.append((pc, trace(pc, facts[pc], set(), 0, dispatch=True)))
+            body = []
+        else:
+            body = trace(0, set(range(chunk.Parameters)), set(), 0)
+        params = ', '.join([*(f'__herc_r{i}' for i in range(chunk.Parameters)), *(['...'] if uses_varargs else [])])
         locals_ = ', '.join(f'__herc_r{i}' for i in range(chunk.Parameters, chunk.MaxStack))
         header = [f'function({params})']
         if locals_: header.append('    local ' + locals_)
-        result.source = '\n'.join(header + render(body) + ['end'])
+        if uses_varargs:
+            result.runtime_bindings.add('__herc_vm_select')
+            header.append('    local __herc_varargs = {n = __herc_vm_select("#", ...), ...}')
+        if connect_closures:
+            header.extend([
+                '    local __herc_open = {}',
+                '    local function __herc_capture(i, get, set)',
+                '        local cell = __herc_open[i]',
+                '        if not cell then cell = {get = get, set = set}; __herc_open[i] = cell end',
+                '        return cell',
+                '    end',
+                '    local function __herc_close(base)',
+                f'        for i = base, {chunk.MaxStack - 1} do',
+                '            local cell = __herc_open[i]',
+                '            if cell then',
+                '                local value = cell.get()',
+                '                cell.get = function() return value end',
+                '                cell.set = function(v) value = v end',
+                '                __herc_open[i] = nil',
+                '            end',
+                '        end',
+                '    end',
+            ])
+        if cyclic:
+            header.extend(['    local __herc_pc = 0', '    while true do'])
+            for i, (pc, nodes) in enumerate(blocks):
+                header.append(f"        {'if' if i == 0 else 'elseif'} __herc_pc == {pc} then")
+                header.extend(render(nodes, 3))
+            header.extend(['        else', '            error("invalid Hercules control-flow target")', '        end', '    end'])
+            result.source = '\n'.join(header + ['end'])
+        else:
+            result.source = '\n'.join(header + render(body) + ['end'])
+        if len(result.source.encode('utf-8')) > 1024 * 1024:
+            raise Unsupported('candidate function exceeds output budget')
         result.translated = visited
         result.branches = len(branch_sites)
+        if cyclic:
+            result.loop_edges = sum(target <= pc for pc in analysis.reachable for target in analysis.edges[pc])
     except (Unsupported, RecursionError) as exc:
+        result.source = ''
         result.reason = str(exc) or 'reconstruction depth exceeded'
     return result

@@ -23,10 +23,20 @@ def fail(code: str) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) != 2:
+    if len(args) not in (2, 4) or (len(args) == 4 and args[2] != "--partial-report"):
         return fail("USAGE")
 
-    input_path, output_path = map(Path, args)
+    input_path, output_path = map(Path, args[:2])
+    report_path = Path(args[3]) if len(args) == 4 else None
+    if report_path is not None and report_path.resolve() in {input_path.resolve(), output_path.resolve()}:
+        return fail("USAGE")
+    # Do not allow a stale report from a previous invocation to be mistaken
+    # for this result. The report is opt-in and never replaces source output.
+    if report_path is not None:
+        try:
+            report_path.unlink(missing_ok=True)
+        except OSError:
+            return fail("OUTPUT")
     try:
         source = input_path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
@@ -38,6 +48,17 @@ def main(argv: list[str] | None = None) -> int:
         return fail("DECODE")
 
     if not result.success or result.mode not in {"source", "decompiled"} or not result.output.strip():
+        if (report_path is not None and result.mode == "partial" and result.output.strip()
+                and result.status in {"PARTIAL_SUCCESS", "UNSUPPORTED_OPCODE", "RECONSTRUCTION_ERROR"}):
+            try:
+                report_path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(report_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+                    stream.write("STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\n"
+                                 f"Status: {result.status}\n\n" + result.output)
+            except OSError:
+                return fail("OUTPUT")
+            return fail("PARTIAL")
         return fail("UNSUPPORTED")
 
     output = BANNER + result.output.lstrip("\ufeff\r\n")

@@ -76,6 +76,15 @@ class DecoderTests(unittest.TestCase):
         self.assertIs(root.Protos[0].Parent, root)
         self.assertEqual(root.Protos[0].Index, 0)
 
+    def test_empty_wire_constant_is_preserved_but_not_guessed_in_candidate(self):
+        blob = chunk_bytes([abx('LOADK', bx=0, mb=1), abc('RETURN', b=2)], [b''], stack=1)
+        root = deserialize(blob)
+        self.assertEqual(root.Constants, [''])
+        result = reconstruct(analyse_proto(root, 'main'))
+        self.assertFalse(result.source)
+        self.assertIn('empty string constant semantics', result.reason)
+        self.assertFalse(_emit(root, blob, 'decompiled', 'VM').success)
+
     def test_bad_records_never_return_empty_chunk(self):
         blob = chunk_bytes([abc('RETURN', b=1)], children=[chunk_bytes([abc('RETURN', b=1)])])
         for damaged in (b'', blob[:-1], blob + b'\x00', blob[:4], b'\x00\x00\x01\xff\xff\xff\xff'):
@@ -201,12 +210,11 @@ class FlowTests(unittest.TestCase):
         script = 'local f=' + candidate(d) + '\nlocal function target() end\nprint(f(target))\n'
         self.assertEqual(run_lua(script).strip(), 'Lua')
 
-    def test_rejects_unknown_open_return_invalid_jump_and_cycles(self):
+    def test_rejects_unknown_open_return_invalid_jump_and_uninitialized_registers(self):
         cases = [
             Chunk(MaxStack=1, Instructions=[Instruction(S=99)]),
             Chunk(MaxStack=1, Instructions=[ins('RETURN', A=0, B=0)]),
             Chunk(MaxStack=1, Instructions=[ins('JMP', f=100)]),
-            Chunk(MaxStack=1, Instructions=[ins('JMP', f=-1)]),
             Chunk(MaxStack=1, Instructions=[ins('MOVE', A=0, B=0), ins('RETURN', A=0, B=2)]),
         ]
         for c in cases:
@@ -223,17 +231,369 @@ class FlowTests(unittest.TestCase):
         self.assertIn('==', src)
         self.assertEqual(run_lua('local f=' + src + '\nprint(f(3), f(0/0))\n').strip().split(), ['true', 'false'])
 
-    def test_numeric_loop_cfg_is_preserved_but_not_synthesized(self):
-        c = Chunk(Parameters=3, MaxStack=4, Instructions=[
-            ins('FORPREP', A=0, f=1), ins('MOVE', A=3, B=0),
-            ins('FORLOOP', A=0, f=-2), ins('RETURN', A=0, B=1)])
+    def test_concat_candidate_uses_vm_conversions_and_order(self):
+        c = Chunk(Parameters=3, MaxStack=3, Instructions=[
+            ins('CONCAT', A=0, B=0, C=2), ins('RETURN', A=0, B=2)])
+        r = reconstruct(analyse_proto(c, 'main'))
+        self.assertEqual(r.runtime_bindings, {'__herc_vm_type', '__herc_vm_tostring', '__herc_vm_format'})
+        result = _emit(c, b'fixture', 'decompiled', 'VM')
+        self.assertFalse(result.success)
+        self.assertIn('requires original VM wrapper function bindings', result.output)
+        self.assertIn('__herc_vm_format', result.output)
+        script = """
+local __herc_vm_type, __herc_vm_tostring, __herc_vm_format = type, tostring, string.format
+local f = %s
+local log = ''
+local function value(label)
+  return setmetatable({}, {__tostring = function() log = log .. label; return label end})
+end
+print(f(12, 1.5, false))
+print(f(value('A'), value('B'), nil), log)
+""" % r.source
+        self.assertEqual(run_lua(script).strip().splitlines(), ['121.5false', 'ABnil\tAB'])
+        bad = Chunk(Parameters=1, MaxStack=1, Instructions=[ins('CONCAT', A=0, B=1, C=0), ins('RETURN', A=0, B=2)])
+        self.assertIn('invalid CONCAT range', reconstruct(analyse_proto(bad, 'main')).reason)
+
+    def test_numeric_forprep_and_forloop_use_vm_semantics(self):
+        c = Chunk(Parameters=4, MaxStack=5, Instructions=[
+            ins('MOVE', A=4, B=3), ins('FORPREP', A=0, f=1),
+            ins('ADD', A=4, B=4, C=3), ins('FORLOOP', A=0, f=-2), ins('RETURN', A=4, B=2)])
         flow = analyse_proto(c, 'main')
-        self.assertEqual(flow.edges[0], (2,))
-        self.assertEqual(flow.edges[2], (1, 3))
-        self.assertGreater(flow.back_edges, 0)
+        self.assertEqual(flow.edges[1], (3,))
+        self.assertEqual(flow.edges[3], (2, 4))
         result = reconstruct(flow)
-        self.assertFalse(result.source)
-        self.assertTrue(result.reason)
+        self.assertTrue(result.source, result.reason)
+        self.assertEqual(result.loop_edges, 1)
+        self.assertEqual(result.runtime_bindings, {'__herc_vm_tonumber', '__herc_vm_abs'})
+        script = """
+local calls = 0
+local __herc_vm_tonumber = tonumber
+local __herc_vm_abs = function(x) calls = calls + 1; return math.abs(x) end
+local f = %s
+print(f('1', '3', '1', 0), calls)
+calls = 0; print(f(3, 1, -1, 0), calls)
+calls = 0; print(f(2, 1, 1, 0), calls)
+print(pcall(f, 'bad', 3, 1, 0))
+""" % result.source
+        output = run_lua(script).strip().splitlines()
+        self.assertEqual([x.split() for x in output[:3]], [['6', '4'], ['6', '4'], ['0', '1']])
+        self.assertEqual(output[3].split()[0], 'false')
+        self.assertFalse(_emit(c, b'fixture', 'decompiled', 'VM').success)
+
+    def test_forloop_reads_limit_before_calling_vm_abs(self):
+        setter = Chunk(Upvals=1, Parameters=1, MaxStack=1, Instructions=[
+            ins('SETUPVAL', A=0, B=0), ins('RETURN', B=1)])
+        root = Chunk(Parameters=4, MaxStack=6, Protos=[setter], Constants=[0], Instructions=[
+            ins('CLOSURE', A=4, F=0), ins('MOVE', B=1), ins('CALL', A=3, B=2, C=1),
+            ins('LOADK', A=5, F=0, g=True), ins('FORPREP', A=0, f=1),
+            ins('ADD', A=5, B=5, C=3), ins('FORLOOP', A=0, f=-2), ins('RETURN', A=5, B=2)])
+        result = reconstruct(analyse_proto(root, 'main'), connect_closures=True)
+        self.assertTrue(result.source, result.reason)
+        script = """
+local setter
+local __herc_vm_tonumber = tonumber
+local __herc_vm_abs = function(x) setter(0); return math.abs(x) end
+local f = %s
+print(f(1, 1, 1, function(s) setter = s end))
+""" % result.source
+        self.assertEqual(run_lua(script).strip(), '1')
+
+    def test_tforloop_iterator_values_and_control(self):
+        c = Chunk(Parameters=4, MaxStack=5, Instructions=[
+            ins('JMP', f=1), ins('ADD', A=0, B=0, C=4),
+            ins('TFORLOOP', A=1, C=1), ins('JMP', f=-3), ins('RETURN', A=0, B=2)])
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(result.source, result.reason)
+        self.assertEqual(result.loop_edges, 1)
+        script = """
+local f = %s
+local calls = 0
+local function iter(limit, control)
+  calls = calls + 1
+  if control < limit then return control + 1 end
+end
+print(f(0, iter, 3, 0), calls)
+print(f(9, iter, 0, 0), calls)
+""" % result.source
+        self.assertEqual([line.split() for line in run_lua(script).strip().splitlines()], [['6', '4'], ['9', '5']])
+
+    def test_loop_dataflow_intersects_paths_and_keeps_nontermination(self):
+        loop = Chunk(MaxStack=1, Instructions=[ins('JMP', f=-1)])
+        result = reconstruct(analyse_proto(loop, 'main'))
+        self.assertTrue(result.source, result.reason)
+        self.assertEqual(result.loop_edges, 1)
+        # Do not execute the deliberately infinite fixture.
+        self.assertFalse(_emit(loop, b'fixture', 'decompiled', 'VM').success)
+        invalid = Chunk(Parameters=1, MaxStack=2, Instructions=[
+            ins('TESTSET', A=1, B=0, C=1), ins('JMP', f=1),
+            ins('RETURN', A=1, B=2), ins('JMP', f=-4)])
+        self.assertIn('unresolved register R1', reconstruct(analyse_proto(invalid, 'main')).reason)
+
+    def test_nested_loops_branch_and_join_match_reference(self):
+        c = Chunk(Parameters=1, MaxStack=9, Constants=[1, 2, 0], Instructions=[
+            ins('MOVE', A=1, B=0), ins('LOADK', A=0, F=0, g=True), ins('LOADK', A=2, F=0, g=True),
+            ins('LOADK', A=4, F=2, g=True), ins('FORPREP', A=0, f=10),
+            ins('LOADK', A=5, F=0, g=True), ins('LOADK', A=6, F=1, g=True), ins('LOADK', A=7, F=0, g=True),
+            ins('FORPREP', A=5, f=4), ins('EQ', A=1, B=3, C=8), ins('JMP', f=1),
+            ins('JMP', f=1), ins('ADD', A=4, B=4, C=3), ins('FORLOOP', A=5, f=-5),
+            ins('JMP', f=0), ins('FORLOOP', A=0, f=-11), ins('RETURN', A=4, B=2)])
+        r = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(r.source, r.reason)
+        self.assertGreaterEqual(r.loop_edges, 2)
+        script = """
+local __herc_vm_tonumber, __herc_vm_abs = tonumber, math.abs
+local generated = %s
+local function reference(n) local total=0; for i=1,n do for j=1,2 do if i==j then total=total+i end end end; return total end
+for _, n in ipairs({-1,0,1,2,3,6}) do assert(generated(n)==reference(n)) end
+print('nested loops match')
+""" % r.source
+        self.assertEqual(run_lua(script).strip(), 'nested loops match')
+
+    def test_close_only_separates_selected_upvalue_registers(self):
+        get = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        root = Chunk(Parameters=2, MaxStack=4, Protos=[get], Instructions=[
+            ins('CLOSURE', A=2, F=0), ins('MOVE', B=0),
+            ins('CLOSURE', A=3, F=0), ins('MOVE', B=1), ins('CLOSE', A=1),
+            ins('LOADBOOL', A=0, B=1, C=0), ins('LOADBOOL', A=1, B=0, C=0), ins('RETURN', A=2, B=3)])
+        r = reconstruct(analyse_proto(root, 'main'), connect_closures=True)
+        self.assertTrue(r.source, r.reason)
+        script = """
+local generated = %s
+local a,b = generated(false, 42)
+assert(a()==true and b()==42)
+local c,d = generated(nil, 'other')
+assert(c()==true and d()=='other' and a()==true and b()==42)
+print('selective close matches')
+""" % r.source
+        self.assertEqual(run_lua(script).strip(), 'selective close matches')
+
+    def test_closures_share_mutable_cells_and_close_splits_register_reuse(self):
+        get = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        put = Chunk(Upvals=1, Parameters=1, MaxStack=1, Instructions=[ins('SETUPVAL', A=0, B=0), ins('RETURN', A=0, B=1)])
+        root = Chunk(Parameters=1, MaxStack=4, Protos=[get, put], Instructions=[
+            ins('CLOSURE', A=1, F=0), ins('MOVE', B=0),
+            ins('CLOSURE', A=2, F=1), ins('MOVE', B=0), ins('CLOSE', A=0),
+            ins('LOADBOOL', A=0, B=0, C=0),
+            ins('CLOSURE', A=3, F=0), ins('MOVE', B=0), ins('RETURN', A=1, B=4)])
+        r = reconstruct(analyse_proto(root, 'main'), connect_closures=True)
+        self.assertTrue(r.source, r.reason)
+        self.assertEqual(r.translated, set(range(9)))
+        result = _emit(root, b'fixture', 'decompiled', 'VM')
+        self.assertFalse(result.success)
+        self.assertIn('STATIC PARTIAL ANALYSIS ONLY', result.output)
+        script = """
+local f = %s
+local get, put, second = f(7)
+print(get(), second())
+put(33)
+print(get(), second())
+local get2, put2, second2 = f(9)
+put2(12)
+print(get(), get2(), second2())
+""" % r.source
+        self.assertEqual([x.split() for x in run_lua(script).strip().splitlines()],
+                         [['7', 'false'], ['33', 'false'], ['33', '12', 'false']])
+
+    def test_nested_closure_inherits_upvalue_cell_from_parent(self):
+        get = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        middle = Chunk(Upvals=1, MaxStack=1, Protos=[get], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('GETUPVAL', B=0), ins('RETURN', A=0, B=2)])
+        put = Chunk(Upvals=1, Parameters=1, MaxStack=1, Instructions=[ins('SETUPVAL', A=0, B=0), ins('RETURN', B=1)])
+        root = Chunk(Parameters=1, MaxStack=3, Protos=[middle, put], Instructions=[
+            ins('CLOSURE', A=1, F=0), ins('MOVE', B=0),
+            ins('CLOSURE', A=2, F=1), ins('MOVE', B=0), ins('RETURN', A=1, B=3)])
+        r = reconstruct(analyse_proto(root, 'main'), connect_closures=True)
+        self.assertTrue(r.source, r.reason)
+        script = """
+local f = %s
+local make, put = f(10)
+local get = make()
+print(get())
+put(40)
+print(get(), make()())
+""" % r.source
+        self.assertEqual([x.split() for x in run_lua(script).strip().splitlines()], [['10'], ['40', '40']])
+
+    def test_closures_in_numeric_loop_close_each_iteration(self):
+        get = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        root = Chunk(Parameters=3, MaxStack=6, Protos=[get], Instructions=[
+            ins('NEWTABLE', A=4), ins('FORPREP', A=0, f=4),
+            ins('CLOSURE', A=5, F=0), ins('MOVE', B=3),
+            ins('SETTABLE', A=4, B=3, C=5), ins('CLOSE', A=3),
+            ins('FORLOOP', A=0, f=-5), ins('RETURN', A=4, B=2)])
+        r = reconstruct(analyse_proto(root, 'main'), connect_closures=True)
+        self.assertTrue(r.source, r.reason)
+        script = """
+local __herc_vm_tonumber, __herc_vm_abs = tonumber, math.abs
+local f = %s
+local table_ = f(1, 3, 1)
+print(table_[1](), table_[2](), table_[3]())
+""" % r.source
+        self.assertEqual(run_lua(script).strip().split(), ['1', '2', '3'])
+
+    def test_closure_rejects_uninitialized_or_invalid_captures(self):
+        child = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        root = Chunk(MaxStack=2, Protos=[child], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=1), ins('RETURN', A=0, B=2)])
+        self.assertIn('unresolved register R1', reconstruct(analyse_proto(root, 'main'), connect_closures=True).reason)
+        root.Instructions[1] = ins('GETUPVAL', B=0)
+        self.assertIn('invalid enclosing upvalue', reconstruct(analyse_proto(root, 'main'), connect_closures=True).reason)
+
+    def test_fixed_vararg_counts_match_vm_with_missing_and_nil_arguments(self):
+        # This Hercules VM profile copies B values, not Lua 5.1's B-1 convention.
+        c = Chunk(Parameters=1, MaxStack=4, Instructions=[
+            ins('VARARG', A=1, B=3), ins('RETURN', A=0, B=5)])
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(result.source, result.reason)
+        self.assertEqual(result.translated, {0, 1})
+        self.assertIn('__herc_vm_select', result.runtime_bindings)
+        script = """
+local __herc_vm_select = select
+local generated = %s
+local function reference(first, ...) local a,b,c = ...; return first,a,b,c end
+local function snap(...)
+  local result = {n = select('#', ...), ...}; local parts = {tostring(result.n)}
+  for i=1,result.n do parts[#parts+1] = type(result[i])..':'..tostring(result[i]) end
+  return table.concat(parts, '|')
+end
+local function check(...) assert(snap(generated(...)) == snap(reference(...))) end
+check(); check('x'); check('x', 0); check('x', false, nil, 7); check('x', false, nil, 7, 'ignored')
+print('fixed varargs match')
+""" % result.source
+        self.assertEqual(run_lua(script).strip(), 'fixed varargs match')
+
+    def test_open_vararg_return_preserves_all_values_and_trailing_nil(self):
+        c = Chunk(Parameters=1, MaxStack=2, Instructions=[
+            ins('VARARG', A=1, B=0), ins('RETURN', A=0, B=0)])
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(result.source, result.reason)
+        self.assertEqual(result.translated, {0, 1})
+        script = """
+local __herc_vm_select, __herc_vm_unpack = select, unpack or table.unpack
+local generated = %s
+local function reference(first, ...) return first, ... end
+local function snap(...) local t={n=select('#',...),...}; local s=tostring(t.n); for i=1,t.n do s=s..'|'..type(t[i])..':'..tostring(t[i]) end; return s end
+local function check(...) assert(snap(generated(...)) == snap(reference(...))) end
+check('x'); check('x', nil); check('x', 0, false, nil, 9, nil)
+print('open vararg return matches')
+""" % result.source
+        self.assertEqual(run_lua(script).strip(), 'open vararg return matches')
+
+    def test_open_vararg_call_chain_preserves_order_counts_and_results(self):
+        c = Chunk(Parameters=4, MaxStack=5, Instructions=[
+            ins('VARARG', A=4, B=0), ins('CALL', A=2, B=0, C=0),
+            ins('CALL', A=0, B=0, C=0), ins('RETURN', A=0, B=0)])
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(result.source, result.reason)
+        self.assertEqual(result.translated, {0, 1, 2, 3})
+        script = """
+local __herc_vm_select, __herc_vm_unpack = select, unpack or table.unpack
+local generated = %s
+local function reference(final, a, middle, b, ...) return final(a, middle(b, ...)) end
+local log = ''
+local function middle(...) log=log..'M'; return select('#', ...), ... end
+local function final(...) log=log..'F'; return select('#', ...), ... end
+local function snap(...) local t={n=select('#',...),...}; local s=tostring(t.n); for i=1,t.n do s=s..'|'..type(t[i])..':'..tostring(t[i]) end; return s end
+local function check(...) log=''; local a=snap(reference(final,'a',middle,'b',...)); local l=log; log=''; local b=snap(generated(final,'a',middle,'b',...)); assert(a==b and log==l and log=='MF') end
+check(); check(nil); check(0, false, nil, 9, nil)
+print('open call chain matches')
+""" % result.source
+        self.assertEqual(run_lua(script).strip(), 'open call chain matches')
+
+    def test_open_call_chain_matches_original_and_preserves_nil(self):
+        c = Chunk(Parameters=3, MaxStack=3, Instructions=[
+            ins('CALL', A=2, B=1, C=0), ins('CALL', A=1, B=0, C=0), ins('TAILCALL', A=0, B=0)])
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(result.source, result.reason)
+        script = """
+local __herc_vm_select, __herc_vm_unpack = select, unpack or table.unpack
+local generated = %s
+local function reference(final, middle, producer) return final(middle(producer())) end
+local log=''
+local function middle(...) log=log..'M'; return select('#', ...), ... end
+local function final(...) log=log..'F'; return select('#', ...), ... end
+local function some() log=log..'P'; return false,nil,0,nil end
+local function none() log=log..'P' end
+local function snap(...) local t={n=select('#',...),...};local s=tostring(t.n);for i=1,t.n do s=s..'|'..type(t[i])..':'..tostring(t[i]) end;return s end
+for _, producer in ipairs({some,none}) do
+  log=''; local a=snap(reference(final,middle,producer)); local l=log
+  log=''; local b=snap(generated(final,middle,producer)); assert(a==b and log==l and log=='PMF')
+end
+print('open call chain matches reference')
+""" % result.source
+        self.assertEqual(run_lua(script).strip(), 'open call chain matches reference')
+
+    def test_open_vararg_tailcall_preserves_nil_and_argument_count(self):
+        c = Chunk(Parameters=1, MaxStack=2, Instructions=[
+            ins('VARARG', A=1, B=0), ins('TAILCALL', A=0, B=0)])
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(result.source, result.reason)
+        script = """
+local __herc_vm_select, __herc_vm_unpack = select, unpack or table.unpack
+local generated = %s
+local function reference(f, ...) return f(...) end
+local function sink(...) return select('#', ...), select(2, ...) end
+local function snap(...) local t={n=select('#',...),...}; local s=tostring(t.n); for i=1,t.n do s=s..'|'..type(t[i])..':'..tostring(t[i]) end; return s end
+assert(snap(generated(sink))==snap(reference(sink)))
+assert(snap(generated(sink, false, nil, 0, nil))==snap(reference(sink, false, nil, 0, nil)))
+print('open vararg tailcall matches')
+""" % result.source
+        self.assertEqual(run_lua(script).strip(), 'open vararg tailcall matches')
+
+    def test_vararg_and_open_chains_reject_invalid_or_multi_entry_inputs(self):
+        invalid = Chunk(Parameters=0, MaxStack=2, Instructions=[ins('VARARG', A=1, B=2), ins('RETURN', B=1)])
+        self.assertIn('invalid register', reconstruct(analyse_proto(invalid, 'main')).reason)
+        unpaired = Chunk(MaxStack=2, Instructions=[ins('VARARG', A=0, B=0), ins('LOADBOOL', A=1, B=1, C=0), ins('RETURN', A=0, B=0)])
+        self.assertIn('open vararg results', reconstruct(analyse_proto(unpaired, 'main')).reason)
+        branch = Chunk(Parameters=2, MaxStack=3, Instructions=[
+            ins('TEST', A=1, C=1), ins('JMP', f=1), ins('VARARG', A=2, B=0),
+            ins('CALL', A=0, B=0, C=1), ins('RETURN', B=1)])
+        self.assertFalse(reconstruct(analyse_proto(branch, 'main')).source)
+
+    def test_open_call_pair_preserves_nil_counts_and_fixed_prefix(self):
+        c = Chunk(Parameters=3, MaxStack=5, Instructions=[
+            ins('CALL', A=2, B=1, C=0), ins('CALL', A=0, B=0, C=2), ins('RETURN', A=0, B=2)])
+        result = reconstruct(analyse_proto(c, 'main'))
+        self.assertTrue(result.source, result.reason)
+        self.assertEqual(result.translated, {0, 1, 2})
+        self.assertEqual(result.runtime_bindings, {'__herc_vm_select', '__herc_vm_unpack'})
+        script = """
+local __herc_vm_select = select
+local __herc_vm_unpack = unpack or table.unpack
+local f = %s
+local function consume(...) return select('#', ...) .. ':' .. tostring((select(2, ...))) .. ':' .. tostring((select(5, ...))) end
+local function many() return nil, false, 9, nil end
+local function none() end
+print(f(consume, 'prefix', many))
+print(f(consume, 'prefix', none))
+""" % result.source
+        self.assertEqual(run_lua(script).strip().splitlines(), ['5:nil:nil', '1:nil:nil'])
+
+    def test_open_results_can_feed_return_and_tailcall(self):
+        c = Chunk(Parameters=2, MaxStack=4, Instructions=[
+            ins('CALL', A=1, B=1, C=0), ins('RETURN', A=0, B=0)])
+        t = Chunk(Parameters=2, MaxStack=4, Instructions=[
+            ins('CALL', A=1, B=1, C=0), ins('TAILCALL', A=0, B=0)])
+        ret, tail = reconstruct(analyse_proto(c, 'main')), reconstruct(analyse_proto(t, 'main'))
+        self.assertTrue(ret.source, ret.reason); self.assertTrue(tail.source, tail.reason)
+        script = """
+local __herc_vm_select, __herc_vm_unpack = select, unpack or table.unpack
+local ret = %s
+local tail = %s
+local function produce() return 4, nil, false end
+local function count(...) return select('#', ...), select(3, ...) end
+print(count(ret('prefix', produce)))
+print(tail(count, produce))
+""" % (ret.source, tail.source)
+        self.assertEqual([x.split() for x in run_lua(script).strip().splitlines()], [['4', 'nil', 'false'], ['3', 'false']])
+
+    def test_open_pair_with_other_incoming_edge_is_not_assumed(self):
+        c = Chunk(Parameters=3, MaxStack=3, Instructions=[
+            ins('TEST', A=1, C=1), ins('JMP', f=1), ins('CALL', A=2, B=1, C=0),
+            ins('CALL', A=0, B=0, C=1), ins('RETURN', B=1)])
+        r = reconstruct(analyse_proto(c, 'main'))
+        self.assertFalse(r.source)
+        self.assertIn('open call', r.reason)
 
     def test_loadnil_uses_inclusive_destination_range(self):
         c = Chunk(Parameters=3, MaxStack=3, Instructions=[ins('LOADNIL', A=1, B=2), ins('RETURN', A=0, B=4)])
@@ -295,6 +655,14 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(process.returncode, 2)
             self.assertIn('HERCULES_V1:ERROR=UNSUPPORTED', process.stderr)
             self.assertFalse(output.exists())
+            report = Path(d) / 'analysis.txt'
+            report.write_text('stale report')
+            process = subprocess.run([sys.executable, str(base / 'deobfuscator' / 'bot_adapter.py'), str(sample), str(output),
+                                      '--partial-report', str(report)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(process.returncode, 2)
+            self.assertIn('HERCULES_V1:ERROR=PARTIAL', process.stderr)
+            self.assertFalse(output.exists())
+            self.assertTrue(report.read_text().startswith('STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS\n'))
 
     def test_vm_never_claims_success_on_extraction_alone(self):
         sample = os.environ.get('HERCULES_0122_SAMPLE')
@@ -304,6 +672,10 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(r.status, 'PARTIAL_SUCCESS')
         self.assertEqual((r.stats['top_instrs'], r.stats['top_consts'], r.stats['top_protos'], r.stats['raw_bytes']), (923, 188, 21, 34561))
         self.assertEqual(r.stats['total_instructions'], 2027)
+        coverage = r.stats['opcode_coverage']
+        self.assertEqual(sum(x['records'] for x in coverage.values()), r.stats['total_instructions'])
+        self.assertEqual(sum(x['translated_candidate_records'] for x in coverage.values()), r.stats['translated_instructions'])
+        self.assertGreater(sum(x['data_records'] for x in coverage.values()), 0)
         self.assertGreater(r.stats['recovered_functions'], 0)
         self.assertGreater(r.stats['recovered_branches'], 0)
         self.assertIn('STATIC PARTIAL ANALYSIS ONLY', r.output)

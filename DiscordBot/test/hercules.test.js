@@ -22,22 +22,18 @@ function runAdapter(sampleName, outDir) {
   return { ...result, output };
 }
 
-test('statically deobfuscates bundled Hercules VM and BytecodeEncoder samples into syntax-valid Lua', t => {
+test('does not label a partial bundled VM as decompiled Lua; BytecodeEncoder source still succeeds', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-samples-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-
   const lua51 = runAdapter('sample_calculator_maximum.lua', dir);
-  assert.equal(lua51.status, 0, lua51.stderr);
-  assert.match(lua51.stdout, /HERCULES_V1:MODE=decompiled/);
-  const source51 = fs.readFileSync(lua51.output, 'utf8');
-  assert.match(source51, /^-- deobfuscated by Arena Deobfuscations \(Hercules\)/);
-  assert.doesNotThrow(() => luaparse.parse(source51, { luaVersion: '5.1', scope: true }));
+  assert.equal(lua51.status, 2);
+  assert.match(lua51.stderr, /HERCULES_V1:ERROR=UNSUPPORTED/);
+  assert.equal(fs.existsSync(lua51.output), false);
 
   const lua53 = runAdapter('sample_BE.lua', dir);
   assert.equal(lua53.status, 0, lua53.stderr);
   assert.match(lua53.stdout, /HERCULES_V1:MODE=source/);
-  const source53 = fs.readFileSync(lua53.output, 'utf8');
-  assert.doesNotThrow(() => luaparse.parse(source53, { luaVersion: '5.3', scope: true }));
+  assert.doesNotThrow(() => luaparse.parse(fs.readFileSync(lua53.output, 'utf8'), { luaVersion: '5.3', scope: true }));
 });
 
 test('VM decompiler assigns to the stable local name, not the previous expression', () => {
@@ -57,7 +53,7 @@ test('VM decompiler assigns to the stable local name, not the previous expressio
   assert.equal(result.stdout.trim(), 'v0 = false');
 });
 
-test('runs the real Hercules adapter through the bot process pipeline', async t => {
+test('returns a separately named partial report for the bundled VM through the bot pipeline', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-e2e-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const input = path.join(root, 'Samples', 'sample_calculator_maximum.lua');
@@ -65,9 +61,11 @@ test('runs the real Hercules adapter through the bot process pipeline', async t 
   const result = await runTool('hercules', input, output, {
     paths: { herculesAdapter: adapter }, tmpDir: dir, timeoutMs: 30000, maxOutputBytes: 1024 * 1024,
   });
-  assert.equal(result.syntax, 'lua51');
-  assert.equal(result.formattingWarning, false);
-  assert.match(fs.readFileSync(output, 'utf8'), /^-- deobfuscated by Arena Deobfuscations/m);
+  assert.equal(result.partialAnalysis, true);
+  assert.equal(result.analysisStatus, 'PARTIAL_SUCCESS');
+  assert.equal(result.outputPath, output + '.analysis.txt');
+  assert.equal(fs.existsSync(output), false);
+  assert.match(fs.readFileSync(result.outputPath, 'utf8'), /^STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS/);
 });
 
 test('rejects Hercules source-only LIGHT preset without creating a misleading Lua file', t => {
@@ -93,7 +91,7 @@ test('runTool validates Hercules Lua 5.1 output directly without running a forma
     paths: { herculesAdapter: cli }, tmpDir: dir, timeoutMs: 5000,
     runProcess: async (command, args) => {
       assert.equal(command, python);
-      assert.deepEqual(args, [cli, input, output]);
+      assert.deepEqual(args, [cli, input, output, '--partial-report', output + '.analysis.txt']);
       fs.writeFileSync(output, '-- deobfuscated by Arena Deobfuscations (Hercules)\nlocal answer = 42\nreturn answer\n');
       return { stdout: 'HERCULES_V1:MODE=decompiled\n', stderr: '', code: 0 };
     },
@@ -180,4 +178,58 @@ test('keeps Arena branding for the integration and the Apache license notice for
   assert.match(notice, /Copyright © 2026 Arena Deobfuscations/);
   assert.match(license, /Apache License/);
   assert.match(license, /Version 2\.0/);
+});
+
+test('partial protocol rejects stale, missing, oversized or malformed reports', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-partial-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'input.lua');
+  const output = path.join(dir, 'output.lua');
+  const report = output + '.analysis.txt';
+  const cli = path.join(dir, 'bot_adapter.py');
+  fs.writeFileSync(cli, '# placeholder');
+  fs.writeFileSync(input, '-- test input');
+  const partialError = () => Object.assign(new Error('failure'), { code: 'ENGINE_EXIT', exitCode: 2, stderr: 'HERCULES_V1:ERROR=PARTIAL\n' });
+  for (const content of [null, 'not a report', 'STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\nStatus: SUCCESS\n\ninvalid', 'x'.repeat(2000)]) {
+    fs.writeFileSync(report, 'stale report');
+    await assert.rejects(runTool('hercules', input, output, {
+      paths: { herculesAdapter: cli }, tmpDir: dir, maxOutputBytes: 1024,
+      runProcess: async () => {
+        assert.equal(fs.existsSync(report), false, 'stale report must be deleted before running');
+        if (content !== null) fs.writeFileSync(report, content);
+        throw partialError();
+      },
+    }), error => error.code === 'HERCULES_FAILED');
+    assert.equal(fs.existsSync(report), false);
+    assert.equal(fs.existsSync(output), false);
+  }
+});
+
+test('public Hercules corpus is analyzed statically without publishing partial Lua', { skip: !process.env.HERCULES_CORPUS }, async t => {
+  const corpus = process.env.HERCULES_CORPUS;
+  const samples = [];
+  for (const level of ['Minimum', 'Medium', 'Maximum']) {
+    for (const entry of fs.readdirSync(path.join(corpus, level))) {
+      if (entry.endsWith('.lua')) samples.push(path.join(corpus, level, entry));
+    }
+  }
+  assert.ok(samples.length, 'corpus must contain Lua samples');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-corpus-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const counts = { partial: 0, source: 0 };
+  for (const [index, sample] of samples.entries()) {
+    const output = path.join(dir, `${index}.lua`);
+    const result = await runTool('hercules', sample, output, {
+      paths: { herculesAdapter: adapter }, tmpDir: dir, timeoutMs: 30000, maxOutputBytes: 8 * 1024 * 1024,
+    });
+    if (result.partialAnalysis) {
+      counts.partial++;
+      assert.equal(fs.existsSync(output), false, sample);
+      assert.match(fs.readFileSync(result.outputPath, 'utf8'), /^STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\n/);
+    } else {
+      counts.source++;
+      assert.ok(result.validator, sample);
+    }
+  }
+  t.diagnostic(`Corpus: ${samples.length} total; ${counts.partial} partial reports, ${counts.source} validated source files; scripts not executed`);
 });
