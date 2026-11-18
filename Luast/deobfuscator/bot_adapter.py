@@ -25,6 +25,27 @@ class PartialRecovery(Exception):
     """The engine reported output that cannot safely be presented as complete."""
 
 
+def _static_summary(report) -> str:
+    """Return a small readable artifact; never expose the opaque pool/blobs."""
+    return "\n".join([
+        "-- Static Luast data dump; this is NOT reconstructed source.",
+        "-- Static Luast analysis summary; opaque Constant/Base85 bytes are omitted.",
+        "-- The encrypted Constant/Base85 payload was intentionally omitted.",
+        "return {",
+        "  format = \"luast-static-summary-v1\",",
+        "  source_recovered = false,",
+        f"  constant_pool_entries = {report.consts},",
+        f"  vm_states_decoded = {report.states_total},",
+        f"  vm_states_reachable = {report.states_reachable},",
+        f"  pool_shuffles = {report.shuffles},",
+        "  post_base85_layout = \"parsed\",",
+        "  recovery_blocker = \"lazy-value VM, buffer payload decrypt, and final dispatch not statically lifted\",",
+        "  note = \"This report is metadata only; it is not executable recovered program code.\",",
+        "}",
+        "",
+    ])
+
+
 def _limit(name: str, default: int) -> int:
     raw = os.environ.get(name, "")
     try:
@@ -73,13 +94,10 @@ def main(argv: list[str]) -> int:
             raise PartialRecovery()
         is_static_data = report.output_kind == "static-data"
         if is_static_data:
-            # A Level 2 static dump contains encrypted Base85/constant data, not
-            # Lua source.  Never attach that opaque multi-megabyte artifact to a
-            # Discord response; fail closed and let the caller show a concise
-            # partial-recovery message instead.
-            raise PartialRecovery(
-                "Level 2 produced static constant/Base85 data, not recovered Lua source"
-            )
+            # Replace the opaque multi-megabyte dump with a small readable
+            # metadata artifact. It is explicitly not source and contains no
+            # encrypted Constant/Base85 bytes.
+            output = _static_summary(report)
         else:
             if any(getattr(item, "ambiguous", False) for item in report.strings):
                 raise PartialRecovery()
