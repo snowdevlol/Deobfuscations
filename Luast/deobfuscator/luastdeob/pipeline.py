@@ -53,7 +53,7 @@ def _top_level_locals(tree: A.Block) -> set:
 
 
 def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
-                do_polish: bool = True):
+                do_polish: bool = True, emit_static_data: bool = True):
     """Returns (source_text, Report)."""
     t0 = time.time()
     rep = Report()
@@ -92,7 +92,7 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                         "VM and final dispatch were not statically lifted; output is not source."
                     )
                     rep.elapsed = time.time() - t0
-                    return level2.render_readable_constants(), rep
+                    return (level2.render_readable_constants() if emit_static_data else ""), rep
 
             raise UnsupportedLuastVersion(
                 f"Luast v{version_text} is not supported by a complete static recovery path"

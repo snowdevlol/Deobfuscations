@@ -873,19 +873,16 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       throw Object.assign(new Error('Luast adapter returned no recognized output-mode marker.'), { code: 'LUAST_FAILED' });
     }
+    // Older adapters can still return static-data; never send it as source.
+    if (mode === 'static-data') {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw Object.assign(new Error('Luast source recovery is incomplete.'), { code: 'LUAST_PARTIAL' });
+    }
     try {
       const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
-      if (mode === 'static-data' && !/^-- Static Luast data dump; this is NOT reconstructed source\./m.test(source)) {
-        throw Object.assign(new Error('Luast static-data marker missing.'), { code: 'SYNTAX_INVALID' });
-      }
       if (/\[deobf\]\s+unstructured jump/i.test(source)) throw Object.assign(new Error('unstructured Luast output'), { code: 'SYNTAX_INVALID' });
       const formatted = await applyFormat(outputPath, outputPath, options);
-      if (mode === 'static-data' && !formatted.source.includes('source_recovered = false')) {
-        throw Object.assign(new Error('Luast static-data marker lost during formatting.'), { code: 'SYNTAX_INVALID' });
-      }
-      return { ...result, ...formatted, size: formatted.size, formattingWarning: false,
-        partialAnalysis: mode === 'static-data', partialKind: mode === 'static-data' ? 'constants' : undefined,
-        outputPath: mode === 'static-data' ? outputPath : undefined };
+      return { ...result, ...formatted, size: formatted.size, formattingWarning: false };
     } catch (error) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;

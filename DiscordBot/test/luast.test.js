@@ -69,25 +69,30 @@ test('Luast v1.1.3 Level 1 statically recovers the complete print("67") source',
   assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
 });
 
-test('Luast v1.1.3 Level 2 attaches readable pool values, never a guessed source', async t => {
+test('Luast v1.1.3 Level 2 does not attach a constants file as source', async t => {
   const dir = tempDir(t);
   const input = path.join(dir, 'level2.lua');
   const output = path.join(dir, 'decoded.luau');
   fs.copyFileSync(sampleV113Level2, input);
-  const result = await runTool('luast', input, output, {
+  fs.writeFileSync(output, 'stale');
+  await assert.rejects(runTool('luast', input, output, { tmpDir: dir, timeoutMs: 60000 }),
+    error => error.code === 'LUAST_PARTIAL');
+  assert.equal(fs.existsSync(output), false);
+});
+
+test('older Luast adapters returning static data cannot attach a constants file', async t => {
+  const dir = tempDir(t);
+  const input = path.join(dir, 'input.lua');
+  const output = path.join(dir, 'decoded.luau');
+  fs.writeFileSync(input, '-- luast');
+  await assert.rejects(runTool('luast', input, output, {
     tmpDir: dir,
-    timeoutMs: 60000,
-    runFormatterProcess: async (_command, _args, options) => ({ stdout: options.input, stderr: '', code: 0 }),
-  });
-  assert.equal(result.partialAnalysis, true);
-  assert.equal(result.partialKind, 'constants');
-  const summary = fs.readFileSync(output, 'utf8');
-  assert.match(summary, /source_recovered = false/);
-  assert.doesNotMatch(summary, /print\("67"\)/);
-  assert.match(summary, /value = "leaderstats"/);
-  assert.match(summary, /Opaque, non-text, unsupported, or excess values are omitted/);
-  assert.doesNotMatch(summary, /decoded_arrays/);
-  assert.ok(Buffer.byteLength(summary) < 256 * 1024 + 1024);
+    runProcess: async () => {
+      fs.writeFileSync(output, '-- Static Luast data dump; this is NOT reconstructed source.\nreturn {}');
+      return { stdout: 'LUAST_V1:MODE=static-data\n', stderr: '', code: 0 };
+    },
+  }), error => error.code === 'LUAST_PARTIAL');
+  assert.equal(fs.existsSync(output), false);
 });
 
 test('unsupported Luast v1.1.3 control flow remains fail-closed', t => {

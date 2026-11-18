@@ -352,25 +352,30 @@ def test_level2_readable_pool_omits_opaque_values_and_never_invents_code():
     assert not any(isinstance(n, (A.Call, A.MethodCall)) for n in A.walk(tree))
 
 
-def test_v113_level2_bot_adapter_emits_compact_summary_without_opaque_dump():
+def test_v113_level2_bot_adapter_refuses_constants_and_removes_stale_output():
     import bot_adapter
 
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "level2.lua"
+        output.write_text("stale output")
         stdout, stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
             code = bot_adapter.main(["bot_adapter.py", str(SAMPLE_V113_LEVEL2), str(output)])
-        assert code == 0, stderr.getvalue()
-        text = output.read_text()
-        assert "source_recovered = false" in text
-        assert 'print("67")' not in text
-        assert "pool_entries = 1768" in text
-        assert 'value = "leaderstats"' in text
-        assert "Opaque, non-text, unsupported, or excess values are omitted" in text
-        assert "decoded_arrays" not in text
-        assert len(text.encode()) < 256 * 1024 + 1024
-        parse(text)
-        assert "LUAST_V1:MODE=static-data" in stdout.getvalue()
+        assert code == 3
+        assert "LUAST_V1:ERROR=PARTIAL" in stderr.getvalue()
+        assert "source recovery is incomplete" in stderr.getvalue()
+        assert not output.exists()
+        assert "LUAST_V1:MODE=source" not in stdout.getvalue()
+
+
+def test_v113_level2_source_only_does_not_render_constants():
+    from unittest.mock import patch
+    from luastdeob.level2 import Level2Dump
+    with patch.object(Level2Dump, "render_readable_constants", side_effect=AssertionError("must not render")):
+        output, report = deobfuscate(SAMPLE_V113_LEVEL2.read_text(), emit_static_data=False)
+    assert output == ""
+    assert report.output_kind == "static-data"
+    assert report.static_recovery == "v1.1.3-level2-static-data-only"
 
 
 def test_v113_level2_unsupported_input_writes_no_output():
