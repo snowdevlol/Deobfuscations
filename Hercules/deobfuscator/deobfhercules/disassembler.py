@@ -12,6 +12,7 @@ closure references to nested protos).
 
 from __future__ import annotations
 from typing import List, Any, Optional
+import math
 from .deserializer import Chunk, Instruction
 from .hercules_opcode import OP_NAME_BY_NUM, OP_TYPES, is_k, indexk, BITRK
 
@@ -23,7 +24,7 @@ def _fmt_const(v: Any) -> str:
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, float):
-        if v == int(v) and abs(v) < 1e15:
+        if math.isfinite(v) and v == int(v) and abs(v) < 1e15:
             return f"{int(v)}"
         return repr(v)
     if isinstance(v, int):
@@ -65,6 +66,9 @@ def _fmt_rk(inst: Instruction, value: Optional[int], resolved: Any, is_b: bool) 
 def disassemble_instruction(inst: Instruction, pc: int, chunk: Chunk) -> str:
     """Render a single instruction as a string."""
     opname = inst.opname
+    if inst.unresolved:
+        return (f"{pc:4d}  {opname:<10} A={inst.A} B={inst.B} C={inst.C} "
+                f"Bx={inst.Bx} sBx={inst.sBx} [UNRESOLVED: {'; '.join(inst.unresolved)}]")
     op_type = OP_TYPES.get(opname, "ABC")
 
     if op_type == "ABC":
@@ -102,7 +106,7 @@ def disassemble_instruction(inst: Instruction, pc: int, chunk: Chunk) -> str:
         if opname == "LOADBOOL":
             return f"{pc:4d}  {opname:<10} R{inst.A}  {inst.B}  {inst.C}"
         if opname == "LOADNIL":
-            return f"{pc:4d}  {opname:<10} R{inst.A}..R{inst.A + inst.B - 1}"
+            return f"{pc:4d}  {opname:<10} R{inst.A}..R{inst.B}"
         if opname == "GETUPVAL":
             return f"{pc:4d}  {opname:<10} R{inst.A}  U{inst.B}"
         if opname == "SETUPVAL":
@@ -142,6 +146,8 @@ def disassemble_chunk(chunk: Chunk, depth: int = 0, name: str = "main") -> List[
     out: List[str] = []
     indent = "  " * depth
     out.append(f"{indent}=== Chunk[{name}] (upvals={chunk.Upvals}, params={chunk.Parameters}, stack={chunk.MaxStack}) ===")
+    for warning in getattr(chunk, "wire_warnings", ()):
+        out.append(f"{indent}WARNING: {warning}")
 
     if chunk.Constants:
         out.append(f"{indent}Constants:")
@@ -151,7 +157,7 @@ def disassemble_chunk(chunk: Chunk, depth: int = 0, name: str = "main") -> List[
     if chunk.Instructions:
         out.append(f"{indent}Instructions ({len(chunk.Instructions)}):")
         for i, inst in enumerate(chunk.Instructions):
-            out.append(f"{indent}  {disassemble_instruction(inst, i, chunk)}")
+            out.append(f"{indent}  {disassemble_instruction(inst, i, chunk)} ; raw=0x{inst.raw:08x} type={inst.wire_type} modeB={inst.mode_b} modeC={inst.mode_c}")
 
     for i, sub in enumerate(chunk.Protos):
         out.append("")

@@ -30,14 +30,14 @@ After parsing, each instruction has its `D` (constant value) or `L`/`R`
 (constant-as-operand) reference resolved so the disassembler can read them
 directly without redoing the bookkeeping.
 
-Tolerance
----------
+Boundary recovery
+-----------------
 
-The v1.6.x Hercules format occasionally encodes a constant count that is one
-greater than the actual number of constants in the byte stream. We detect this
-by checking the num_sub field that follows the constants: if it is unreasonably
-large (> 65536), we backtrack one constant and re-read num_sub. This recovers
-the correct chunk boundary without crashing.
+Some observed streams declare one more constant than appears on the wire.
+When the ordinary interpretation is impossible, the parser tries the prior
+boundary and records a warning. This is an inference, not proof. Missing
+constant references are retained as unresolved; malformed or truncated chunks
+are rejected instead of returning an empty or incomplete tree.
 """
 
 from __future__ import annotations
@@ -63,6 +63,13 @@ class Instruction:
     D: Any = None                  # resolved constant for ABx (when g)
     L: Any = None                  # resolved constant for B (when s)
     R: Any = None                  # resolved constant for C (when a)
+    raw: int = 0         # original word, including SETLIST extension records
+    wire_type: int = 0
+    k: int = 0
+    Ax: Optional[int] = None
+    mode_b: int = 0
+    mode_c: int = 0
+    unresolved: List[str] = field(default_factory=list)
 
     @property
     def opname(self) -> str:
@@ -88,18 +95,29 @@ class BytecodeReader:
     def __init__(self, data: bytes):
         self.data = data
         self.pos = 0
+        self.instructions = 0
+        self.constants = 0
+        self.prototypes = 0
+        self.warnings: list[str] = []
+
+    def require(self, size: int) -> None:
+        if size < 0 or self.pos + size > len(self.data):
+            raise ValueError(f"truncated Hercules bytecode at byte {self.pos} (need {size})")
 
     def g8(self) -> int:
+        self.require(1)
         v = self.data[self.pos]
         self.pos += 1
         return v
 
     def g16(self) -> int:
+        self.require(2)
         v1, v2 = self.data[self.pos], self.data[self.pos + 1]
         self.pos += 2
         return (v2 << 8) | v1
 
     def g32(self) -> int:
+        self.require(4)
         v1, v2, v3, v4 = (
             self.data[self.pos],
             self.data[self.pos + 1],
@@ -110,12 +128,14 @@ class BytecodeReader:
         return (v4 << 24) | (v3 << 16) | (v2 << 8) | v1
 
     def f64(self) -> float:
+        self.require(8)
         v = self.data[self.pos:self.pos + 8]
         self.pos += 8
         return struct.unpack("<d", v)[0]
 
     def string(self) -> str:
         length = self.g32()
+        self.require(length)
         s = self.data[self.pos:self.pos + length].decode("latin-1")
         self.pos += length
         return s
@@ -128,11 +148,7 @@ _MAX_SENSIBLE_SUBPROTOS = 65536
 
 
 def _parse_one_constant(reader: BytecodeReader) -> Optional[Any]:
-    """Parse a single constant. Returns None if the type byte is invalid.
-
-    Matches the runtime deserializer's tolerance: unknown type bytes consume
-    no data bytes (the if-elseif chain in `BcToState` has no else clause).
-    """
+    """Parse a wire constant or reject an unknown tag without inventing nil."""
     t = reader.g8()
     if t == 1:
         return reader.g8() != 0
@@ -140,8 +156,7 @@ def _parse_one_constant(reader: BytecodeReader) -> Optional[Any]:
         return reader.f64()
     if t == 4:
         return reader.string()
-    # Unknown type — the runtime deserializer skips silently.
-    return None
+    raise ValueError(f"unsupported Hercules constant tag {t} at byte {reader.pos - 1}")
 
 
 def _parse_instructions(reader: BytecodeReader, count: int) -> List[Instruction]:
@@ -153,7 +168,9 @@ def _parse_instructions(reader: BytecodeReader, count: int) -> List[Instruction]
         A = reader.g16()
         ModeB = reader.g8()
         ModeC = reader.g8()
-        inst = Instruction(S=Sco, A=A)
+        if ModeB not in (0, 1) or ModeC not in (0, 1):
+            raise ValueError(f"invalid operand mode at byte {reader.pos - 2}")
+        inst = Instruction(S=Sco, A=A, raw=Data, wire_type=Type, mode_b=ModeB, mode_c=ModeC)
         if Type == 1:  # ABC
             inst.B = reader.g16()
             inst.C = reader.g16()
@@ -167,9 +184,7 @@ def _parse_instructions(reader: BytecodeReader, count: int) -> List[Instruction]
             inst.sBx = reader.g32() - 131071
             inst.f = inst.sBx
         else:
-            # Unknown type — the runtime deserializer treats this as having
-            # no extra operand bytes (the if-elseif chain falls through).
-            pass
+            raise ValueError(f"unsupported instruction type {Type} at byte {reader.pos - 5}")
         insts.append(inst)
     return insts
 
@@ -186,96 +201,89 @@ def _resolve_refs(chunk: Chunk) -> None:
     """Resolve operand constant references (matches VMStrings post-pass)."""
     for inst in chunk.Instructions:
         if inst.g and inst.F is not None:
-            if 0 <= inst.F < len(chunk.Constants):
+            if not 0 <= inst.F < len(chunk.Constants):
+                inst.unresolved.append(f"constant index {inst.F} outside table of {len(chunk.Constants)}")
+            else:
                 inst.D = chunk.Constants[inst.F]
         else:
             if inst.s and inst.B is not None:
                 idx = inst.B - 256
-                if 0 <= idx < len(chunk.Constants):
+                if not 0 <= idx < len(chunk.Constants):
+                    inst.unresolved.append(f"constant index {idx} outside table of {len(chunk.Constants)}")
+                else:
                     inst.L = chunk.Constants[idx]
             if inst.a and inst.C is not None:
                 idx = inst.C - 256
-                if 0 <= idx < len(chunk.Constants):
+                if not 0 <= idx < len(chunk.Constants):
+                    inst.unresolved.append(f"constant index {idx} outside table of {len(chunk.Constants)}")
+                else:
                     inst.R = chunk.Constants[idx]
 
 
-def parse_chunk(reader: BytecodeReader, parent: Optional[Chunk] = None, idx: int = 0) -> Chunk:
-    """Parse a single Hercules Chunk from the byte stream.
-
-    Includes a recovery heuristic for the v1.6.x off-by-one constant-count
-    quirk: if the num_sub field that follows the constants is unreasonably
-    large, we backtrack one constant and re-read num_sub.
-    """
-    chunk = Chunk(
-        Upvals=reader.g8(),
-        Parameters=reader.g8(),
-        MaxStack=reader.g8(),
-        Parent=parent,
-        Index=idx,
-    )
-
+def parse_chunk(reader: BytecodeReader, parent: Optional[Chunk] = None, idx: int = 0, depth: int = 0) -> Chunk:
+    """Parse a complete bounded proto; malformed children are never dropped."""
+    if depth > 64:
+        raise ValueError("Hercules proto nesting exceeds 64")
+    reader.prototypes += 1
+    if reader.prototypes > 10000:
+        raise ValueError("too many Hercules prototypes")
+    chunk = Chunk(Upvals=reader.g8(), Parameters=reader.g8(), MaxStack=reader.g8(),
+                  Parent=parent, Index=idx)
     num_inst = reader.g32()
+    if num_inst > 1_000_000 - reader.instructions or num_inst > (len(reader.data) - reader.pos) // 14:
+        raise ValueError(f"invalid instruction count {num_inst} at byte {reader.pos - 4}")
+    reader.instructions += num_inst
     chunk.Instructions = _parse_instructions(reader, num_inst)
-
     num_const = reader.g32()
-    const_start_pos = reader.pos
-    chunk.Constants = _parse_constants(reader, num_const)
-    after_consts_pos = reader.pos
-
-    num_sub = reader.g32()
-
-    # Recovery: if num_sub is implausibly large AND we parsed at least one
-    # constant, try removing the last constant and re-reading num_sub from
-    # there. This handles the v1.6.x off-by-one quirk where the constant
-    # count is 1 greater than the actual number of constants.
-    if num_sub > _MAX_SENSIBLE_SUBPROTOS and num_const > 0:
-        # Save current state
-        saved_consts = list(chunk.Constants)
-        saved_pos = reader.pos
-
-        # Rewind: undo the num_sub read + the last constant
-        # Re-parse constants with one fewer
-        reader.pos = const_start_pos
-        chunk.Constants = _parse_constants(reader, num_const - 1)
-        new_after_consts_pos = reader.pos
-        new_num_sub = reader.g32()
-
-        if new_num_sub <= _MAX_SENSIBLE_SUBPROTOS:
-            # Recovery succeeded.
-            num_sub = new_num_sub
-        else:
-            # Recovery didn't help — restore original state and continue
-            # with the (probably broken) num_sub. We'll stop adding sub-protos
-            # at the first failure below.
-            chunk.Constants = saved_consts
-            reader.pos = saved_pos
-            num_sub = new_num_sub if new_num_sub <= _MAX_SENSIBLE_SUBPROTOS else 0
-
-    # Cap num_sub to avoid runaway loops on truly corrupted data.
-    if num_sub > _MAX_SENSIBLE_SUBPROTOS:
-        num_sub = 0
-
-    for i in range(num_sub):
+    if num_const > 1_000_000 - reader.constants or num_const > len(reader.data) - reader.pos:
+        raise ValueError(f"invalid constant count {num_const} at byte {reader.pos - 4}")
+    reader.constants += num_const
+    # Some historical streams declare one more constant than they write.
+    # Retain this compatibility only when the normal interpretation is
+    # impossible, and expose the fact that the boundary was inferred.
+    chunk.Constants = []
+    last_start = reader.pos
+    fallback = False
+    for i in range(num_const):
+        last_start = reader.pos
         try:
-            sub = parse_chunk(reader, chunk, i)
-            chunk.Protos.append(sub)
-        except Exception:
-            # Cannot easily recover mid-stream — stop adding sub-protos.
-            break
-
+            chunk.Constants.append(_parse_one_constant(reader))
+        except (ValueError, IndexError, struct.error):
+            if i != num_const - 1:
+                raise
+            reader.pos = last_start
+            fallback = True
+    num_sub = reader.g32()
+    def valid_child_count(value: int) -> bool:
+        return value <= 10000 - reader.prototypes and value <= (len(reader.data) - reader.pos) // 15
+    if not valid_child_count(num_sub) and num_const and not fallback:
+        reader.pos = last_start
+        chunk.Constants.pop()
+        num_sub = reader.g32()
+        fallback = True
+    if not valid_child_count(num_sub):
+        raise ValueError(f"invalid sub-prototype count {num_sub} at byte {reader.pos - 4}")
+    if fallback:
+        reader.constants -= 1
+        reader.warnings.append(f"inferred off-by-one constant count at byte {last_start}")
+    for i in range(num_sub):
+        chunk.Protos.append(parse_chunk(reader, chunk, i, depth + 1))
     _resolve_refs(chunk)
     return chunk
 
 
 def deserialize(data: bytes) -> Chunk:
-    """Parse a full Hercules bytecode buffer into a Chunk tree.
+    """Parse the entire VM byte stream or raise a descriptive error.
 
-    Tolerant of partial corruption: if the top-level parse fails, returns an
-    empty Chunk so the caller can still inspect whatever was recovered.
+    In particular, a truncated child cannot masquerade as a complete program.
+    Historical off-by-one recovery is explicitly reported as an inference;
+    callers must not treat it as proof of semantic reconstruction.
     """
+    if not data or len(data) > 32 * 1024 * 1024:
+        raise ValueError("Hercules bytecode must be 1..32 MiB")
     reader = BytecodeReader(data)
-    try:
-        chunk = parse_chunk(reader, None, 0)
-    except Exception:
-        chunk = Chunk()
+    chunk = parse_chunk(reader)
+    chunk.wire_warnings = tuple(reader.warnings)
+    if reader.pos != len(data):
+        raise ValueError(f"{len(data) - reader.pos} trailing Hercules bytecode bytes")
     return chunk

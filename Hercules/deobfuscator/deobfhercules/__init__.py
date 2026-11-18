@@ -17,6 +17,7 @@ from . import lua54_disassembler
 from . import lua54_decompiler
 from . import source_formatter
 from . import vm_decompiler_v2
+from . import vm_analysis, vm_reconstruction
 from dataclasses import dataclass
 from typing import Optional, List
 
@@ -29,6 +30,13 @@ class DeobfResult:
     error: Optional[str] = None
     chunk: Optional[Chunk] = None
     stats: Optional[dict] = None
+    status: str = ""
+
+    def __post_init__(self):
+        if not self.status:
+            self.status = ("SUCCESS" if self.success and self.mode != "disassembly"
+                           else "PARTIAL_SUCCESS" if self.mode in ("partial", "disassembly")
+                           else "PARSE_ERROR")
 
 
 def _extract_embedded_source(chunk: Chunk) -> Optional[str]:
@@ -187,7 +195,7 @@ def _emit(chunk: Chunk, raw_bytes: bytes, prefer: str, payload_kind: str) -> Deo
                         # completeness). The actual decompiled output is the
                         # VM decompilation, which contains the user code.
                         header = (
-                            "-- Decompiled by deobfhercules (nested VM-in-BytecodeEncoder path)\n"
+                            "-- Nested VM-in-BytecodeEncoder static analysis\n"
                             "-- Recovery method: BE-extract source → detect VM payload → decode VM bytecode → decompile\n"
                             f"-- Outer BytecodeEncoder raw: {len(raw_bytes)} bytes\n"
                             f"-- Embedded VM-runtime source: {len(embedded)} bytes\n"
@@ -196,10 +204,11 @@ def _emit(chunk: Chunk, raw_bytes: bytes, prefer: str, payload_kind: str) -> Deo
                             f"{len(vm_chunk.Constants)} constants, {len(vm_chunk.Protos)} sub-protos\n\n"
                         )
                         return DeobfResult(
-                            success=True, mode=vm_result.mode,
+                            success=vm_result.success, mode=vm_result.mode,
                             output=header + vm_result.output,
+                            error=vm_result.error, status=vm_result.status,
                             chunk=vm_chunk,
-                            stats={
+                            stats={**(vm_result.stats or {}),
                                 "raw_bytes": len(vm_raw),
                                 "top_instrs": len(vm_chunk.Instructions),
                                 "top_consts": len(vm_chunk.Constants),
@@ -210,17 +219,18 @@ def _emit(chunk: Chunk, raw_bytes: bytes, prefer: str, payload_kind: str) -> Deo
                             },
                         )
                     except Exception as e:
-                        # If VM decoding fails, fall through to the normal
-                        # BE-extracted-source path (which at least gives the
-                        # user the VM runtime source).
-                        pass
+                        # Preserve the original VM runtime source, not a guessed
+                        # reconstruction, but report that inner analysis failed.
+                        return DeobfResult(
+                            success=False, mode="partial", status="PARSE_ERROR",
+                            output="-- Inner Hercules VM could not be decoded; original embedded runtime follows.\n" + embedded,
+                            error=f"Inner Hercules VM parse failed: {e}", chunk=chunk, stats=stats,
+                        )
 
-                # No VM payload inside the embedded source (or VM decoding
-                # failed). Reformat the source for readability.
-                try:
-                    formatted = source_formatter.format_lua(embedded)
-                except Exception:
-                    formatted = embedded
+                # The source-field text is preserved byte-for-byte as decoded.
+                # The heuristic token formatter can change program semantics;
+                # callers may opt into formatting separately, not implicitly.
+                formatted = embedded
                 stats["embedded_source_bytes"] = len(embedded)
                 header = (
                     "-- Decompiled by deobfhercules (Lua 5.4 BytecodeEncoder path)\n"
@@ -239,67 +249,166 @@ def _emit(chunk: Chunk, raw_bytes: bytes, prefer: str, payload_kind: str) -> Deo
         if prefer == "disassembly":
             out = lua54_disassembler.disassemble(chunk)
             return DeobfResult(success=True, mode="disassembly", output=out, chunk=chunk, stats=stats)
-        try:
-            out = lua54_decompiler.decompile(chunk)
-            header = (
-                "-- Decompiled by deobfhercules (Lua 5.4 BytecodeEncoder path)\n"
-                "-- Recovery method: structural bytecode decompilation (fallback)\n"
-                "-- Note: no embedded source was found in the bytecode chunk.\n"
-                f"-- Top-level: {len(chunk.Instructions)} instructions, "
-                f"{len(chunk.Constants)} constants, {len(chunk.Protos)} sub-protos\n"
-                f"-- Raw bytecode: {len(raw_bytes)} bytes\n\n"
-            )
-            return DeobfResult(success=True, mode="decompiled", output=header + out, chunk=chunk, stats=stats)
-        except Exception as e:
-            import traceback
-            tb = traceback.format_exc()
-            out = lua54_disassembler.disassemble(chunk)
-            return DeobfResult(
-                success=True, mode="disassembly", output=out, chunk=chunk, stats=stats,
-                error=f"Lua 5.4 decompiler crashed, fell back to disassembly: {e}\n{tb}",
-            )
+        # The legacy Lua 5.4 generator drops control flow and open results.
+        # Keep disassembly available rather than label its guess as source.
+        out = lua54_disassembler.disassemble(chunk)
+        counts = {}
+        pending = [chunk]
+        prototypes = 0
+        while pending:
+            current = pending.pop()
+            prototypes += 1
+            pending.extend(current.Protos)
+            for inst in current.Instructions:
+                name = lua54_bytecode.OP_NAME_BY_NUM_54.get(inst.S, f"OP_{inst.S}")
+                counts[name] = counts.get(name, 0) + 1
+        stats.update({"total_instructions": sum(counts.values()), "translated_instructions": 0,
+                      "unsupported_opcodes": dict(sorted(counts.items())), "prototypes": prototypes,
+                      "recovered_functions": 0, "recovered_branches": 0, "recovered_loops": 0,
+                      "unresolved_registers": None, "ast_status": "unsupported", "codegen_status": "unsupported"})
+        report = ("Lua 5.4 structural reconstruction is not yet verified.\n"
+                  f"Status: RECONSTRUCTION_ERROR; {stats['total_instructions']} records; {prototypes} prototypes.\n"
+                  "Unsupported for source generation: " + ', '.join(f"{k}={v}" for k, v in sorted(counts.items())) + "\n\n")
+        return DeobfResult(success=False, mode="partial", status="RECONSTRUCTION_ERROR",
+                           output=report + out,
+                           chunk=chunk, stats=stats,
+                           error="Lua 5.4 structural reconstruction is not verified; disassembly retained.")
 
-    else:
-        # Hercules-VM path — use the v2 decompiler for clean output
-        if prefer == "disassembly":
-            out = disassemble(chunk)
-            return DeobfResult(success=True, mode="disassembly", output=out, chunk=chunk, stats=stats)
-        try:
-            out = vm_decompiler_v2.decompile_v2(chunk)
-            const_summary = _build_constant_summary(chunk)
-            header = (
-                "-- Decompiled by deobfhercules (Hercules VM path, v2 decompiler)\n"
-                f"-- Top-level: {len(chunk.Instructions)} instructions, "
-                f"{len(chunk.Constants)} constants, {len(chunk.Protos)} sub-protos\n"
-                f"-- Raw bytecode: {len(raw_bytes)} bytes\n"
-            )
-            if const_summary:
-                header += "--\n-- Recovered constants (strings and numbers found in the bytecode):\n"
-                header += const_summary
-            header += "\n"
-            return DeobfResult(success=True, mode="decompiled", output=header + out, chunk=chunk, stats=stats)
-        except Exception as e:
-            import traceback
-            tb = traceback.format_exc()
-            # Fall back to v1 decompiler, then disassembly
-            try:
-                out = decompile(chunk)
-                const_summary = _build_constant_summary(chunk)
-                header = (
-                    "-- Decompiled by deobfhercules (Hercules VM path, v1 fallback)\n"
-                    f"-- Top-level: {len(chunk.Instructions)} instructions, "
-                    f"{len(chunk.Constants)} constants, {len(chunk.Protos)} sub-protos\n"
-                    f"-- Raw bytecode: {len(raw_bytes)} bytes\n"
-                    f"-- WARNING: v2 decompiler crashed ({e}), using v1 fallback\n\n"
-                )
-                return DeobfResult(success=True, mode="decompiled", output=header + out, chunk=chunk, stats=stats,
-                                   error=f"v2 decompiler crashed, using v1: {e}\n{tb}")
-            except Exception:
-                out = disassemble(chunk)
-                return DeobfResult(
-                    success=True, mode="disassembly", output=out, chunk=chunk, stats=stats,
-                    error=f"Both decompilers crashed, fell back to disassembly: {e}\n{tb}",
-                )
+    # Hercules VM: construct CFGs for the complete proto tree. The legacy v1
+    # and v2 generators remain available as explicitly invoked APIs, but are
+    # not used as an implicit fallback because they silently drop instructions.
+    if prefer == "disassembly":
+        out = disassemble(chunk)
+        return DeobfResult(success=True, mode="disassembly", output=out, chunk=chunk, stats=stats)
+    return _emit_vm_checked(chunk, raw_bytes, stats)
+
+
+def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult:
+    analyses = vm_analysis.analyse_tree(chunk)
+    attempts = []
+    candidate_bytes = 0
+    total_work = [0]
+    for a in analyses:
+        if candidate_bytes >= 2 * 1024 * 1024 or total_work[0] >= 200000:
+            attempt = vm_reconstruction.Reconstruction(reason="candidate output budget exceeded")
+        else:
+            attempt = vm_reconstruction.reconstruct(a, total_work)
+            candidate_bytes += len(attempt.source.encode("utf-8"))
+        attempts.append(attempt)
+    instructions = sum(len(a.chunk.Instructions) for a in analyses)
+    translated = sum(len(r.translated) for r in attempts)
+    supported = vm_reconstruction.SUPPORTED
+    unsupported = {}
+    unresolved_constants = 0
+    for a in analyses:
+        for ins in a.chunk.Instructions:
+            if ins.opname not in supported:
+                unsupported[ins.opname] = unsupported.get(ins.opname, 0) + 1
+            unresolved_constants += len(ins.unresolved)
+    wire_warnings = getattr(chunk, "wire_warnings", ())
+    # Complete output is confined to operations whose behavior does not depend
+    # on numeric, global-environment, closure, or metamethod profiles. Richer
+    # programs remain partial until their particular VM semantics are proven.
+    safe_ops = {"MOVE", "LOADBOOL", "LOADNIL", "LOADK", "RETURN", "JMP", "TEST", "TESTSET"}
+    safe_constants = all(isinstance(v, bool) or (isinstance(v, str) and v and v.isascii())
+                         for v in chunk.Constants)
+    complete = (len(analyses) == 1 and bool(attempts[0].source)
+                and not wire_warnings and not unresolved_constants and not unsupported
+                and not chunk.Upvals and safe_constants
+                and all(ins.opname in safe_ops for ins in chunk.Instructions))
+    recovered = sum(bool(r.source) for r in attempts)
+    status = "SUCCESS" if complete else ("PARTIAL_SUCCESS" if recovered else ("UNSUPPORTED_OPCODE" if unsupported else "RECONSTRUCTION_ERROR"))
+    from .hercules_opcode import OPNAMES
+    coverage = {name: 0 for name in OPNAMES}
+    for a in analyses:
+        for name, count in a.opcode_counts.items():
+            coverage[name] = coverage.get(name, 0) + count
+    stats.update({
+        "opcode_coverage": {name: {"records": count, "candidate_handler": name in supported}
+                            for name, count in sorted(coverage.items())},
+        "total_instructions": instructions, "translated_instructions": translated,
+        "unsupported_opcodes": dict(sorted(unsupported.items())),
+        "prototypes": len(analyses), "recovered_prototypes": recovered,
+        "recovered_functions": recovered, "detected_branches": sum(a.branch_count for a in analyses),
+        "recovered_branches": sum(r.branches for r in attempts),
+        "detected_back_edges": sum(a.back_edges for a in analyses), "recovered_loops": 0,
+        "unresolved_constants": unresolved_constants, "unresolved_registers": None,
+        "wire_warnings": list(wire_warnings), "ast_status": "partial" if recovered else "unsupported",
+        "codegen_status": "partial" if recovered else "unsupported",
+    })
+    if complete:
+        stats.update({"ast_status": "complete", "codegen_status": "complete", "unresolved_registers": 0})
+        header = ("-- Hercules VM: conservative control-flow reconstruction\n"
+                  f"-- Status: SUCCESS; {instructions} decoded records, {translated} translated records\n")
+        source = header + "return (" + attempts[0].source + ")(...)\n"
+        return DeobfResult(success=True, mode="decompiled", status="SUCCESS", output=source,
+                           chunk=chunk, stats=stats)
+
+    class BoundedLines(list):
+        def __init__(self):
+            super().__init__()
+            self.used = 0
+            self.omitted = 0
+        def append(self, value):
+            size = len(value.encode("utf-8")) + 1
+            if self.used + size > 8 * 1024 * 1024:
+                self.omitted += 1
+                return
+            self.used += size
+            super().append(value)
+        def extend(self, values):
+            for value in values:
+                self.append(value)
+
+    lines = BoundedLines()
+    lines.extend([
+        "-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program",
+        f"-- Status: {status}",
+        f"-- Instructions: {instructions}; translated in isolated candidate prototypes: {translated}",
+        f"-- Prototypes: {len(analyses)}; isolated function candidates: {recovered}",
+        f"-- Branches: detected {stats['detected_branches']}, reconstructed {stats['recovered_branches']}; back edges {stats['detected_back_edges']}, reconstructed loops 0",
+        f"-- Unresolved constant references: {unresolved_constants}; unresolved registers: not fully analysed",
+        "-- Opcode coverage (candidate handler, not full verification): " + ', '.join(
+            f"{k}={v}{'*' if k not in supported else ''}" for k, v in sorted(coverage.items())),
+        "-- Unsupported opcode inventory (*): " + (", ".join(f"{k}={v}" for k, v in sorted(unsupported.items())) or "none"),
+        "-- AST/code generation: partial; semantic equivalence is not established",
+    ])
+    for warning in wire_warnings:
+        lines.append('-- Wire warning: ' + warning)
+    lines.append('-- The following isolated candidate functions are comments; they are NOT connected to the program.')
+    for a, result in zip(analyses, attempts):
+        lines.append(f'-- {a.path}: {len(a.chunk.Instructions)} records, {len(a.reachable)} modelled CFG-reachable, {len(a.chunk.Protos)} children')
+        for index, value in enumerate(a.chunk.Constants):
+            # Keep recovered values distinct, even false/zero/empty strings.
+            # Very large constants are explicitly truncated in this report;
+            # disassembly mode remains available for their full representation.
+            if isinstance(value, str) and len(value) > 4096:
+                lines.append(f'-- | K{index}={ascii(value[:4096])} [TRUNCATED: {len(value) - 4096} characters omitted]')
+            else:
+                lines.append(f'-- | K{index}={ascii(value)}')
+        if result.source:
+            if a.chunk.Upvals:
+                lines.append('-- | requires external mutable capture bindings: ' + ', '.join(f'__herc_u{i}' for i in range(a.chunk.Upvals)))
+            lines.extend('-- | ' + line for line in result.source.splitlines())
+        else:
+            lines.append('-- | not reconstructed: ' + result.reason.replace('\n', ' '))
+        for issue in a.issues[:10]:
+            lines.append('-- | CFG issue: ' + issue.replace('\n', ' '))
+    lines.append('-- Full decoded instruction records follow (including unreachable code and data).')
+    for a in analyses:
+        for pc, ins in enumerate(a.chunk.Instructions):
+            entry = (f'-- {a.path}:{pc} {ins.opname} raw=0x{ins.raw:08x} type={ins.wire_type} '
+                     f'A={ins.A} B={ins.B} C={ins.C} Bx={ins.Bx} sBx={ins.sBx} '
+                     f'modeB={ins.mode_b} modeC={ins.mode_c}'
+                     + (' [data]' if pc in a.data else '')
+                     + (' [unresolved: ' + '; '.join(ins.unresolved) + ']' if ins.unresolved else ''))
+            lines.append(entry)
+    if lines.omitted:
+        # Bypass the cap for one explicit truncation notice.
+        list.append(lines, f'-- REPORT TRUNCATED: {lines.omitted} lines omitted; use disassembly mode for a complete listing.')
+    return DeobfResult(success=False, mode="partial", status=status,
+                       output='\n'.join(lines) + '\n', chunk=chunk, stats=stats,
+                       error="VM reconstruction is incomplete or its runtime semantics are unverified; static analysis only.")
 
 
 def deobfuscate_file(input_path: str, output_path: str, prefer: str = "decompiled") -> DeobfResult:
@@ -307,7 +416,7 @@ def deobfuscate_file(input_path: str, output_path: str, prefer: str = "decompile
     with open(input_path, "r", encoding="utf-8", errors="replace") as f:
         src = f.read()
     result = deobfuscate(src, prefer=prefer)
-    if result.success and result.output:
+    if (result.success or result.mode == "partial") and result.output:
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(result.output)
     return result
