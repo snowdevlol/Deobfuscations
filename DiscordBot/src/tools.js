@@ -150,7 +150,7 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         throw Object.assign(new Error('Hercules deobfuscator is not installed.'), { code: 'HERCULES_UNAVAILABLE' });
       }
       return { command: process.env.HERCULES_PYTHON || process.env.PYTHON_BIN || 'python3',
-        args: [locations.herculesAdapter, inputPath, outputPath, '--partial-report', `${outputPath}.analysis.txt`], cwd: path.dirname(locations.herculesAdapter) };
+        args: [locations.herculesAdapter, inputPath, outputPath, '--candidate-or-constants', `${outputPath}.partial.txt`], cwd: path.dirname(locations.herculesAdapter) };
     case 'luast':
       if (!locations.luastAdapter || !fs.existsSync(locations.luastAdapter)) {
         throw Object.assign(new Error('Luast deobfuscator is not installed.'), { code: 'LUAST_UNAVAILABLE' });
@@ -783,7 +783,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
   const processRunOptions = options;
-  const herculesReportPath = `${outputPath}.analysis.txt`;
+  const herculesReportPath = `${outputPath}.partial.txt`;
   if (selectedToolKey === 'hercules') {
     if (path.resolve(herculesReportPath) === path.resolve(inputPath)) {
       throw Object.assign(new Error('Hercules report path conflicts with input.'), { code: 'HERCULES_FAILED' });
@@ -810,16 +810,19 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       throw Object.assign(new Error('Luast deobfuscator could not be started.'), { code: 'LUAST_UNAVAILABLE', cause: error });
     }
     if (selectedToolKey === 'hercules' && error.code === 'ENGINE_EXIT') {
-      if (error.exitCode === 2 && String(error.stderr || '').trim() === 'HERCULES_V1:ERROR=PARTIAL') {
+      const partialMarker = error.exitCode === 2 ? /^HERCULES_V1:ERROR=(CONSTANTS|CANDIDATE)$/.exec(String(error.stderr || '').trim()) : null;
+      if (partialMarker) {
         // This is a diagnostic, never a source-mode success. Require a fresh,
         // bounded regular file and our fixed header before exposing it as .txt.
         try {
           const stat = await fs.promises.lstat(herculesReportPath);
           if (!stat.isFile() || !stat.size || stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw new Error('invalid report size');
           const text = new TextDecoder('utf-8', { fatal: true }).decode(await fs.promises.readFile(herculesReportPath));
-          const match = /^STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\nStatus: (PARTIAL_SUCCESS|UNSUPPORTED_OPCODE|RECONSTRUCTION_ERROR)\n\n/.exec(text);
+          const match = partialMarker[1] === 'CANDIDATE'
+            ? /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM\.\n-- Status: (PARTIAL_SUCCESS|UNSUPPORTED_OPCODE|RECONSTRUCTION_ERROR)\n/.exec(text)
+            : /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: (PARTIAL_SUCCESS|UNSUPPORTED_OPCODE|RECONSTRUCTION_ERROR)\n/.exec(text);
           if (!match) throw new Error('invalid report marker');
-          return { partialAnalysis: true, analysisStatus: match[1], outputPath: herculesReportPath, size: stat.size };
+          return { partialAnalysis: true, partialKind: partialMarker[1] === 'CANDIDATE' ? 'candidate' : 'constants', analysisStatus: match[1], outputPath: herculesReportPath, size: stat.size };
         } catch {
           await fs.promises.rm(herculesReportPath, { force: true }).catch(() => {});
         }

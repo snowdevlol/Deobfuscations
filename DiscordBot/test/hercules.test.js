@@ -63,9 +63,26 @@ test('returns a separately named partial report for the bundled VM through the b
   });
   assert.equal(result.partialAnalysis, true);
   assert.equal(result.analysisStatus, 'PARTIAL_SUCCESS');
-  assert.equal(result.outputPath, output + '.analysis.txt');
+  assert.equal(result.outputPath, output + '.partial.txt');
   assert.equal(fs.existsSync(output), false);
-  assert.match(fs.readFileSync(result.outputPath, 'utf8'), /^STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS/);
+  assert.match(fs.readFileSync(result.outputPath, 'utf8'), /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS/);
+});
+
+test('pinned 2142 returns unverified candidate, never source success', { skip: !process.env.HERCULES_2142_SAMPLE }, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-candidate-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'output.lua');
+  const result = await runTool('hercules', process.env.HERCULES_2142_SAMPLE, output, {
+    paths: { herculesAdapter: adapter }, tmpDir: dir, timeoutMs: 30000, maxOutputBytes: 1024 * 1024,
+  });
+  assert.equal(result.partialAnalysis, true);
+  assert.equal(result.partialKind, 'candidate');
+  assert.equal(result.analysisStatus, 'PARTIAL_SUCCESS');
+  assert.equal(fs.existsSync(output), false);
+  const code = fs.readFileSync(result.outputPath, 'utf8');
+  assert.match(code, /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM\.\n-- Status: PARTIAL_SUCCESS/);
+  assert.match(code, /local function candidate_entry\(/);
+  assert.match(code, /ZENX HUB KEY SYSTEM/);
 });
 
 test('rejects Hercules source-only LIGHT preset without creating a misleading Lua file', t => {
@@ -91,7 +108,7 @@ test('runTool validates Hercules Lua 5.1 output directly without running a forma
     paths: { herculesAdapter: cli }, tmpDir: dir, timeoutMs: 5000,
     runProcess: async (command, args) => {
       assert.equal(command, python);
-      assert.deepEqual(args, [cli, input, output, '--partial-report', output + '.analysis.txt']);
+      assert.deepEqual(args, [cli, input, output, '--candidate-or-constants', output + '.partial.txt']);
       fs.writeFileSync(output, '-- deobfuscated by Arena Deobfuscations (Hercules)\nlocal answer = 42\nreturn answer\n');
       return { stdout: 'HERCULES_V1:MODE=decompiled\n', stderr: '', code: 0 };
     },
@@ -185,12 +202,12 @@ test('partial protocol rejects stale, missing, oversized or malformed reports', 
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const input = path.join(dir, 'input.lua');
   const output = path.join(dir, 'output.lua');
-  const report = output + '.analysis.txt';
+  const report = output + '.partial.txt';
   const cli = path.join(dir, 'bot_adapter.py');
   fs.writeFileSync(cli, '# placeholder');
   fs.writeFileSync(input, '-- test input');
-  const partialError = () => Object.assign(new Error('failure'), { code: 'ENGINE_EXIT', exitCode: 2, stderr: 'HERCULES_V1:ERROR=PARTIAL\n' });
-  for (const content of [null, 'not a report', 'STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\nStatus: SUCCESS\n\ninvalid', 'x'.repeat(2000)]) {
+  const partialError = () => Object.assign(new Error('failure'), { code: 'ENGINE_EXIT', exitCode: 2, stderr: 'HERCULES_V1:ERROR=CONSTANTS\n' });
+  for (const content of [null, 'not a report', 'HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: SUCCESS\n\ninvalid', 'x'.repeat(2000)]) {
     fs.writeFileSync(report, 'stale report');
     await assert.rejects(runTool('hercules', input, output, {
       paths: { herculesAdapter: cli }, tmpDir: dir, maxOutputBytes: 1024,
@@ -202,6 +219,30 @@ test('partial protocol rejects stale, missing, oversized or malformed reports', 
     }), error => error.code === 'HERCULES_FAILED');
     assert.equal(fs.existsSync(report), false);
     assert.equal(fs.existsSync(output), false);
+  }
+});
+
+test('candidate protocol rejects stale and mismatched markers', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-candidate-protocol-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'input.lua'); const output = path.join(dir, 'out.lua');
+  const report = output + '.partial.txt'; const cli = path.join(dir, 'adapter.py');
+  fs.writeFileSync(cli, '# placeholder'); fs.writeFileSync(input, '-- test');
+  const bad = [null,
+    'HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: PARTIAL_SUCCESS\n',
+    '-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM.\n-- Status: SUCCESS\n',
+    'x'.repeat(2048)];
+  for (const content of bad) {
+    fs.writeFileSync(report, 'stale');
+    await assert.rejects(runTool('hercules', input, output, {
+      paths: { herculesAdapter: cli }, tmpDir: dir, maxOutputBytes: 1024,
+      runProcess: async () => {
+        assert.equal(fs.existsSync(report), false);
+        if (content !== null) fs.writeFileSync(report, content);
+        throw Object.assign(new Error('failure'), { code: 'ENGINE_EXIT', exitCode: 2, stderr: 'HERCULES_V1:ERROR=CANDIDATE\n' });
+      },
+    }), error => error.code === 'HERCULES_FAILED');
+    assert.equal(fs.existsSync(report), false);
   }
 });
 
@@ -225,7 +266,7 @@ test('public Hercules corpus is analyzed statically without publishing partial L
     if (result.partialAnalysis) {
       counts.partial++;
       assert.equal(fs.existsSync(output), false, sample);
-      assert.match(fs.readFileSync(result.outputPath, 'utf8'), /^STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM\n/);
+      assert.match(fs.readFileSync(result.outputPath, 'utf8'), result.partialKind === 'candidate' ? /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM\./ : /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\n/);
     } else {
       counts.source++;
       assert.ok(result.validator, sample);
@@ -262,7 +303,7 @@ test('adapter failure protocol distinguishes unsupported, source-only possibilit
       return true;
     });
     assert.equal(fs.existsSync(output), false);
-    assert.equal(fs.existsSync(output + '.analysis.txt'), false);
+    assert.equal(fs.existsSync(output + '.partial.txt'), false);
   }
 });
 
