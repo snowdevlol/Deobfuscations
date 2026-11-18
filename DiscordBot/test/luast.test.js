@@ -69,23 +69,17 @@ test('Luast v1.1.3 Level 1 statically recovers the complete print("67") source',
   assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
 });
 
-test('Luast v1.1.3 Level 2 returns a labeled constants artifact, never a source-success result', async t => {
+test('Luast v1.1.3 Level 2 is recognized as partial and never attaches opaque constants', async t => {
   const dir = tempDir(t);
   const input = path.join(dir, 'level2.lua');
   const output = path.join(dir, 'decoded.luau');
   fs.copyFileSync(sampleV113Level2, input);
-  const result = await runTool('luast', input, output, {
+  await assert.rejects(() => runTool('luast', input, output, {
     tmpDir: dir,
     timeoutMs: 60000,
     runFormatterProcess: async (_command, _args, options) => ({ stdout: options.input, stderr: '', code: 0 }),
-  });
-  assert.equal(result.partialAnalysis, true);
-  assert.equal(result.partialKind, 'constants');
-  assert.equal(result.syntax, 'lua51');
-  const artifact = fs.readFileSync(output, 'utf8');
-  assert.match(artifact, /^-- Static Luast data dump; this is NOT reconstructed source\./);
-  assert.match(artifact, /source_recovered = false/);
-  assert.doesNotThrow(() => luaparse.parse(artifact, { luaVersion: '5.1', scope: true }));
+  }), error => error.code === 'LUAST_PARTIAL');
+  assert.equal(fs.existsSync(output), false);
 });
 
 test('unsupported Luast v1.1.3 control flow remains fail-closed', t => {
@@ -135,7 +129,7 @@ test('Luast deployment errors and output licensing are explicit', async t => {
   await assert.rejects(runTool('luast', input, path.join(dir, 'out.lua'), {
     paths: { luastAdapter: path.join(dir, 'missing', 'bot_adapter.py') }, tmpDir: dir,
   }), error => error.code === 'LUAST_UNAVAILABLE');
-  assert.match(userError(Object.assign(new Error('partial'), { code: 'LUAST_PARTIAL' }), 'ar'), /غير مدعوم/);
+  assert.match(userError(Object.assign(new Error('partial'), { code: 'LUAST_PARTIAL' }), 'ar'), /تم التعرف على Luast/);
   assert.match(fs.readFileSync(path.join(engine, 'README.md'), 'utf8'), /© 2026 Arena Deobfuscations/);
   assert.match(fs.readFileSync(path.join(engine, 'LICENSE'), 'utf8'), /Copyright \(c\) 2026 paglsj43dx/);
 });

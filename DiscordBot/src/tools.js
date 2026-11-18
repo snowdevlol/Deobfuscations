@@ -801,7 +801,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       throw Object.assign(new Error('IronVeil deobfuscator could not be started.'), { code: 'IRONVEIL_UNAVAILABLE', cause: error });
     }
     if (selectedToolKey === 'luast' && error.code === 'ENGINE_EXIT') {
-      if (/^LUAST_V1:ERROR=PARTIAL\s*$/m.test(String(error.stderr || ''))) {
+      if (/^LUAST_V1:ERROR=PARTIAL(?:;DETAIL=[^\r\n]*)?\s*$/m.test(String(error.stderr || ''))) {
         throw Object.assign(new Error('Luast reconstruction is incomplete.'), { code: 'LUAST_PARTIAL', cause: error });
       }
       throw Object.assign(new Error('Luast did not recognize a supported input.'), { code: 'LUAST_FAILED', cause: error });
