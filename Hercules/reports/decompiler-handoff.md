@@ -10,14 +10,20 @@ source, and falls back to `.constants.txt` when no root candidate is available.
 - `vm_reconstruction.py` lifts candidate instructions to statements and CFG
   edges. The optional compact path recognizes acyclic backward-address jumps,
   combines consecutive uncaptured global/member lookups, and uses bounded
-  liveness to inline proven-dead literal call arguments.
+  liveness to inline proven-dead literal and register-copy call arguments, remove dead literal
+  writes, fold fresh literal-only tables, and skip unobservable open-result
+  register mirrors. Zero-capture closures avoid cell wrappers, and bounded
+  single-block self-loops are emitted as loops without removing their effects.
+  Nested closure indentation is retained.
 - `readable_liveness.py` is conservative: unrecognized instructions and open
-  call ranges are barriers; captured registers are excluded by the caller.
+  call ranges are barriers; captured registers are excluded by the caller. A
+  bounded may-open cell analysis tracks CLOSE, falling back to the global set.
+  Later CLOSURE captures count as reads for liveness.
 - `test_readable_preview.py` and `hercules-readable-luau.test.js` exercise
   synthetic calls, side effects, closures, branches, and multiple returns;
   unknown inputs are never executed.
-- For the pinned 2142 sample, the candidate still contains 1,102 lines and
-  explicit `__herc_pc`, capture cells and VM bindings. `2142-investigation.md`
+- For the pinned 2142 sample, the candidate still contains explicit
+  `__herc_pc`, capture cells and VM bindings. `2142-investigation.md`
   documents a specific known discrepancy between its wrapper and the generic
   candidate translation; the other decompiler's text is not ground truth.
 

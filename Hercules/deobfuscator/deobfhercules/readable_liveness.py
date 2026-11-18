@@ -5,6 +5,8 @@ this module never examines generated Lua text or executes the input.
 """
 from __future__ import annotations
 
+from collections import deque
+
 
 def _access(ins, stack):
     op, a, b, c = ins.opname, ins.A, ins.B, ins.C
@@ -17,6 +19,17 @@ def _access(ins, stack):
             reads.add(value)
     try:
         if op in ('LOADK', 'LOADBOOL', 'GETGLOBAL', 'GETUPVAL', 'NEWTABLE'):
+            writes.add(a)
+        elif op == 'LOADNIL':
+            if not isinstance(b, int) or b < a or b >= stack: return None
+            writes.update(range(a, b + 1))
+        elif op in ('SETGLOBAL', 'SETUPVAL'):
+            operand(a, False)
+        elif op == 'CLOSE':
+            pass  # callers exclude registers whose open cells can observe writes
+        elif op == 'CONCAT':
+            if not isinstance(b, int) or not isinstance(c, int) or b > c: return None
+            for i in range(b, c + 1): operand(i, False)
             writes.add(a)
         elif op == 'MOVE':
             operand(b, False); writes.add(a)
@@ -36,6 +49,16 @@ def _access(ins, stack):
             operand(a, False)
         elif op == 'TESTSET':
             operand(b, False)  # conditional write does not kill the old value
+        elif op == 'FORPREP':
+            for i in range(a, a + 3): operand(i, False)
+            writes.update(range(a, a + 3))
+        elif op == 'FORLOOP':
+            for i in range(a, a + 3): operand(i, False)
+            # Both writes depend on the loop continuing, so neither kills.
+        elif op == 'TFORLOOP':
+            if not isinstance(c, int) or c < 1 or a + 2 + c >= stack: return None
+            for i in range(a, a + 3): operand(i, False)
+            writes.update(range(a + 3, a + 3 + c))
         elif op == 'JMP':
             pass
         elif op == 'CALL':
@@ -87,8 +110,67 @@ def dead_after(analysis, pc: int, register: int, limit: int = 10000, budget: lis
         if access is None:
             return False
         reads, writes = access
+        ins = analysis.chunk.Instructions[node]
+        if ins.opname == 'CLOSURE':
+            # Capturing a local preserves its current value for a later call;
+            # it is a read even if the closure is not called immediately.
+            if not isinstance(ins.F, int) or not 0 <= ins.F < len(analysis.chunk.Protos): return False
+            count = analysis.chunk.Protos[ins.F].Upvals
+            captures = analysis.chunk.Instructions[node + 1:node + 1 + count]
+            if len(captures) != count: return False
+            for cap in captures:
+                if cap.opname == 'MOVE':
+                    if not isinstance(cap.B, int) or not 0 <= cap.B < analysis.chunk.MaxStack: return False
+                    reads.add(cap.B)
+                elif cap.opname != 'GETUPVAL': return False
         if register in reads:
             return False
         if register not in writes:
             pending.extend(analysis.edges.get(node, ()))
     return True
+
+
+def possibly_open_captures(analysis, limit: int = 200000):
+    """Conservative may-open register cells at every reachable instruction.
+
+    CLOSE detaches existing cells from registers. Merge by union so an open
+    cell on any incoming path is retained. Invalid data or work exhaustion
+    returns None and callers must fall back to the global captured set.
+    """
+    if 0 not in analysis.reachable:
+        return None
+    incoming = {0: set()}
+    queue = deque([0])
+    in_queue = {0}
+    chunk = analysis.chunk
+    while queue:
+        limit -= 1
+        if limit < 0:
+            return None
+        pc = queue.popleft()
+        in_queue.discard(pc)
+        ins = chunk.Instructions[pc]
+        cells = set(incoming[pc])
+        if ins.opname == 'CLOSURE':
+            if not isinstance(ins.F, int) or not 0 <= ins.F < len(chunk.Protos): return None
+            count = chunk.Protos[ins.F].Upvals
+            caps = chunk.Instructions[pc + 1:pc + 1 + count]
+            if len(caps) != count: return None
+            for cap in caps:
+                if cap.opname == 'MOVE':
+                    if not isinstance(cap.B, int) or not 0 <= cap.B < chunk.MaxStack: return None
+                    cells.add(cap.B)
+                elif cap.opname != 'GETUPVAL': return None
+        elif ins.opname == 'CLOSE':
+            if not isinstance(ins.A, int) or not 0 <= ins.A <= chunk.MaxStack: return None
+            cells = {r for r in cells if r < ins.A}
+        for target in analysis.edges.get(pc, ()):
+            if target not in analysis.reachable: return None
+            old = incoming.get(target)
+            merged = cells if old is None else old | cells
+            if old is None or merged != old:
+                incoming[target] = set(merged)
+                if target not in in_queue:
+                    queue.append(target)
+                    in_queue.add(target)
+    return incoming if len(incoming) == len(analysis.reachable) else None
