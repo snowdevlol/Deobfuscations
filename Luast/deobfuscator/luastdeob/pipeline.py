@@ -83,7 +83,8 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
                     rep.states_reachable = level2.reachable_states
                     rep.shuffles = level2.shuffles
                     rep.warnings.append(
-                        "Level 2 output is a constant/payload dump, not reconstructed source."
+                        "Level 2 tables were parsed after Base85, but the encrypted lazy-value "
+                        "VM and final dispatch were not statically lifted; output is not source."
                     )
                     rep.elapsed = time.time() - t0
                     return level2.render_lua(), rep

@@ -35,12 +35,55 @@ class DecodedBlob:
 
 
 @dataclass(frozen=True)
+class StateRecord:
+    """One 15-byte scheduler/VM record, decoded but not executed."""
+
+    state: int
+    instruction_start: int
+    instruction_count: int
+    seed_word: int
+    mix_word: int
+    rotation: int
+
+
+@dataclass(frozen=True)
+class VmInstruction:
+    """One 4-byte post-Base85 VM table entry."""
+
+    opcode: int
+    operand: int
+    value: int
+
+
+@dataclass(frozen=True)
+class Level2Layout:
+    """The proven structural layer between Base85 and the encrypted VM values."""
+
+    records: tuple[StateRecord, ...]
+    instructions: tuple[VmInstruction, ...]
+    dependency_links: tuple[int, ...]
+    terminal_instruction: int
+
+    @property
+    def opcode_histogram(self) -> dict[int, int]:
+        out: dict[int, int] = {}
+        for instruction in self.instructions:
+            out[instruction.opcode] = out.get(instruction.opcode, 0) + 1
+        return out
+
+    @property
+    def shuffle_instructions(self) -> int:
+        return self.opcode_histogram.get(2, 0)
+
+
+@dataclass(frozen=True)
 class Level2Dump:
     constants: dict
     blobs: tuple[DecodedBlob, ...]
     state_count: int
     reachable_states: int
     shuffles: int
+    layout: Level2Layout
     profile: str = LEVEL2_PROFILE
 
     def render_lua(self) -> str:
@@ -54,6 +97,16 @@ class Level2Dump:
             f"  state_count = {self.state_count},",
             f"  reachable_states = {self.reachable_states},",
             f"  pool_shuffles = {self.shuffles},",
+            "  post_base85 = {",
+            "    parsed = true,",
+            f"    state_records = {len(self.layout.records)},",
+            f"    instructions = {len(self.layout.instructions)},",
+            f"    dependency_links = {len(self.layout.dependency_links)},",
+            f"    shuffle_instructions = {self.layout.shuffle_instructions},",
+            f"    terminal_instruction = {self.layout.terminal_instruction},",
+            "    source_recovered = false,",
+            "    recovery_blocker = \"encrypted lazy-value VM and final dispatch not statically lifted\",",
+            "  },",
             "  constant_pool = {",
         ]
         for index, value in sorted(self.constants.items()):
@@ -130,6 +183,57 @@ def _decode_custom_base85(text: bytes, alphabet: bytes, output_length: int) -> b
     return bytes(out[:output_length])
 
 
+def _parse_level2_layout(blobs: list[DecodedBlob]) -> Level2Layout | None:
+    """Parse the proven records/tables without running any VM code.
+
+    The first table is 408 records of 15 bytes, the second is 408 entries of
+    (u8 opcode, u8 operand, u16 value), and the third is 407 u16 links.  This
+    function deliberately stops here: the records describe an encrypted
+    scheduler and are not Lua instructions by themselves.
+    """
+    by_length = {len(blob.decoded): blob.decoded for blob in blobs}
+    record_bytes = by_length.get(6120)
+    instruction_bytes = by_length.get(1632)
+    dependency_bytes = by_length.get(814)
+    if not (record_bytes and instruction_bytes and dependency_bytes):
+        return None
+
+    records = []
+    for offset in range(0, len(record_bytes), 15):
+        row = record_bytes[offset:offset + 15]
+        records.append(StateRecord(
+            state=int.from_bytes(row[0:2], "little"),
+            instruction_start=int.from_bytes(row[3:5], "little"),
+            instruction_count=row[5],
+            seed_word=int.from_bytes(row[6:10], "little"),
+            mix_word=int.from_bytes(row[10:14], "little"),
+            rotation=row[14],
+        ))
+    instructions = []
+    for offset in range(0, len(instruction_bytes), 4):
+        row = instruction_bytes[offset:offset + 4]
+        instructions.append(VmInstruction(row[0], row[1], int.from_bytes(row[2:4], "little")))
+    links = tuple(
+        int.from_bytes(dependency_bytes[offset:offset + 2], "little")
+        for offset in range(0, len(dependency_bytes), 2)
+    )
+
+    if tuple(r.state for r in records) != tuple(range(408)):
+        return None
+    starts = tuple(r.instruction_start for r in records)
+    expected_starts = tuple(range(205)) + tuple(range(204, 407))
+    if starts != expected_starts:
+        return None
+    if any(r.instruction_count != (0 if r.state == 204 else 1) for r in records):
+        return None
+    if any(link < 1 or link > 408 for link in links):
+        return None
+    terminal = [i for i, item in enumerate(instructions) if item.opcode == 3]
+    if terminal != [204] or sum(item.opcode == 2 for item in instructions) != 407:
+        return None
+    return Level2Layout(tuple(records), tuple(instructions), links, terminal[0])
+
+
 def extract_level2_constants(tree: A.Block) -> Level2Dump | None:
     """Recognize and dump the known Level 2 layout, otherwise return None."""
     nodes = list(A.walk(tree))
@@ -188,10 +292,15 @@ def extract_level2_constants(tree: A.Block) -> Level2Dump | None:
     if shuffles != 6:
         return None
 
+    layout = _parse_level2_layout(blobs)
+    if layout is None:
+        return None
+
     return Level2Dump(
         constants=dict(program.consts),
         blobs=tuple(blobs),
         state_count=len(program.states),
         reachable_states=sum(1 for state in program.states.values() if state.reachable),
         shuffles=shuffles,
+        layout=layout,
     )

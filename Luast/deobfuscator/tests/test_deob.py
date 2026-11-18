@@ -184,6 +184,13 @@ def test_v113_level2_static_data_dump_is_complete_and_not_source():
     assert [(b.pool_index, b.encoded_length, len(b.decoded)) for b in dump.blobs] == [
         (1247, 7650, 6120), (64, 2040, 1632), (375, 1020, 814),
     ]
+    assert len(dump.layout.records) == 408
+    assert len(dump.layout.instructions) == 408
+    assert len(dump.layout.dependency_links) == 407
+    assert dump.layout.shuffle_instructions == 407
+    assert dump.layout.terminal_instruction == 204
+    assert dump.layout.instructions[204].opcode == 3
+    assert dump.layout.instructions[204].value == 0
     assert [hashlib.sha256(b.decoded).hexdigest() for b in dump.blobs] == [
         "9bf507aac58bf147ce2061a7864a13be7dd8232d704558b1ab6efb2d5c01dedd",
         "1c9cb90049588faa3e57349e1b9f090227a765f146b0aa3d0c48ab80eadb99fd",
@@ -191,14 +198,16 @@ def test_v113_level2_static_data_dump_is_complete_and_not_source():
     ]
     text = dump.render_lua()
     assert "source_recovered = false" in text
+    assert "recovery_blocker" in text
     parse(text)
 
     # The pipeline advertises the artifact honestly and keeps source recovery incomplete.
     output, report = deobfuscate(SAMPLE_V113_LEVEL2.read_text())
     assert report.static_recovery == "v1.1.3-level2-static-data-only"
     assert report.output_kind == "static-data"
-    assert report.warnings and "not reconstructed source" in report.warnings[0].lower()
+    assert report.warnings and "not source" in report.warnings[0].lower()
     assert output == text
+    assert 'print("67")' not in output
 
 
 def test_v113_level2_bot_adapter_emits_labeled_dump():
