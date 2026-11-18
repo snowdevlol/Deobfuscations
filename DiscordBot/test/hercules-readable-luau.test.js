@@ -197,3 +197,73 @@ assert(table.concat(events,',')=='Fetch,call')
   try { await state.loadstring(script, '=trusted-method-calls', true)(); }
   finally { state.destroy(); }
 });
+
+test('cleanup retains live captures, closed cells and open-result counts in Luau', async () => {
+  const code = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n,**kw): return Instruction(S=OPNAMES.index(n),**kw)',
+    "getter=Chunk(Upvals=1,MaxStack=1,Instructions=[op('GETUPVAL',A=0,B=0),op('RETURN',A=0,B=2)])",
+    "def chunk(close):\n ins=[op('CLOSURE',A=4,F=0),op('MOVE',B=2)]\n if close: ins.append(op('CLOSE',A=2))\n ins += [op('CALL',A=1,B=1,C=0),op('CALL',A=0,B=0,C=2),op('MOVE',A=1,B=4),op('RETURN',A=0,B=3)]\n return Chunk(Parameters=3,MaxStack=6,Protos=[getter],Instructions=ins)",
+    "tab=Chunk(MaxStack=3,Constants=['first','second'],Instructions=[op('NEWTABLE',A=0),op('LOADK',A=1,F=0,g=True),op('LOADK',A=2,F=1,g=True),op('SETLIST',A=0,B=2,C=1),op('RETURN',A=0,B=2)])",
+    "for label,c in [('live',chunk(False)),('closed',chunk(True)),('tab',tab)]:\n r=reconstruct(analyse_proto(c,'main'),connect_closures=True,compact_dispatch=True)\n assert r.source,r.reason\n print('local '+label+' = '+r.source)",
+  ].join('\n'));
+  assert.match(code, /\{"first", "second"\}/);
+  const script = 'local __herc_vm_select,__herc_vm_unpack=select,table.unpack\n' + code + `
+local function producer() return 10,nil,30 end
+local function consumer(...) assert(select('#',...)==3); return 7 end
+local n, get=live(consumer,producer,99); assert(n==7 and get()==nil)
+local n2, get2=closed(consumer,producer,99); assert(n2==7 and get2()==99)
+local t=tab(); assert(t[1]=='first' and t[2]=='second')
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(script, '=trusted-cleanup', true)(); }
+  finally { state.destroy(); }
+});
+
+test('call copy inlining preserves dependent moves and argument values in Luau', async () => {
+  const code = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n,**kw): return Instruction(S=OPNAMES.index(n),**kw)',
+    "c=Chunk(Parameters=4,MaxStack=4,Instructions=[op('MOVE',A=2,B=3),op('MOVE',A=1,B=2),op('CALL',A=0,B=3,C=2),op('RETURN',A=0,B=2)])",
+    "r=reconstruct(analyse_proto(c,'main'),compact_dispatch=True,register_prefix='Arena')",
+    'assert r.source, r.reason',
+    'print(r.source)',
+  ].join('\n'));
+  assert.match(code, /Arena3 = Arena4/);
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(`local f=${code}\nlocal function join(a,b) return a..':'..b end\nassert(f(join,0,'old','new')=='new:new')`, '=trusted-dependent-moves', true)(); }
+  finally { state.destroy(); }
+});
+
+test('zero-capture closures and simple backedges preserve behavior in Luau', async () => {
+  const code = generate([
+    'from deobfhercules.deserializer import Chunk, Instruction',
+    'from deobfhercules.hercules_opcode import OPNAMES',
+    'from deobfhercules.vm_analysis import analyse_proto',
+    'from deobfhercules.vm_reconstruction import reconstruct',
+    'def op(n,**kw): return Instruction(S=OPNAMES.index(n),**kw)',
+    "child=Chunk(Parameters=1,MaxStack=1,Instructions=[op('RETURN',A=0,B=2)])",
+    "c=Chunk(MaxStack=1,Protos=[child],Instructions=[op('CLOSURE',A=0,F=0),op('RETURN',A=0,B=2)])",
+    "loop=Chunk(Parameters=1,MaxStack=1,Instructions=[op('CALL',A=0,B=1,C=1),op('JMP',f=-2)])",
+    "for name,chunk in [('make',c),('loop',loop)]:\n r=reconstruct(analyse_proto(chunk,'main'),connect_closures=True,compact_dispatch=True)\n assert r.source,r.reason\n print('local '+name+' = '+r.source)",
+  ].join('\n'));
+  assert.doesNotMatch(code, /__herc_capture/);
+  const script = code + `
+assert(make()(42)==42)
+local count=0
+local ok,err=pcall(loop,function() count+=1; if count==3 then error('stop') end end)
+assert(not ok and string.find(err,'stop',1,true) and count==3)
+`;
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try { await state.loadstring(script, '=trusted-closures-loop', true)(); }
+  finally { state.destroy(); }
+});

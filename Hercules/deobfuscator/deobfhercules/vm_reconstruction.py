@@ -18,7 +18,7 @@ from collections import deque
 
 from .deserializer import Chunk, Instruction
 from .vm_analysis import ProtoAnalysis
-from .readable_liveness import dead_after
+from .readable_liveness import dead_after, possibly_open_captures
 
 
 class Unsupported(Exception):
@@ -72,6 +72,7 @@ class Statement:
     text: str
     # Internal lifting metadata; not parsed back from generated source.
     lift: tuple | None = None
+    instruction_pc: int | None = None
 
 
 @dataclass
@@ -79,6 +80,11 @@ class If:
     condition: str
     then_body: list
     else_body: list
+
+
+@dataclass
+class Forever:
+    body: list
 
 
 @dataclass
@@ -97,7 +103,13 @@ def render(nodes: list, depth: int = 1) -> List[str]:
     for node in nodes:
         prefix = '    ' * depth
         if isinstance(node, Statement):
-            lines.append(prefix + node.text)
+            # Nested closure source is already internally indented; apply the
+            # enclosing block indentation to every line, not just the first.
+            lines.extend(prefix + line for line in node.text.split('\n'))
+        elif isinstance(node, Forever):
+            lines.append(prefix + 'while true do')
+            lines.extend(render(node.body, depth + 1))
+            lines.append(prefix + 'end')
         else:
             lines.append(prefix + 'if ' + node.condition + ' then')
             lines.extend(render(node.then_body, depth + 1))
@@ -245,6 +257,113 @@ def inline_literal_arguments(nodes: list, analysis: ProtoAnalysis, captured: set
     return out
 
 
+def inline_move_arguments(nodes: list, analysis: ProtoAnalysis, captured: set[int], budget: list, register_name) -> list:
+    """Inline adjacent register copies into fixed calls when their values die.
+
+    Call targets must remain local-register reads, and a source overwritten by
+    a subsequent move cannot be substituted. Never erase a captured target.
+    """
+    out = []
+    for node in nodes:
+        if isinstance(node, If):
+            out.append(If(node.condition, inline_move_arguments(node.then_body, analysis, captured, budget, register_name),
+                          inline_move_arguments(node.else_body, analysis, captured, budget, register_name)))
+            continue
+        if not (isinstance(node, Statement) and node.lift and node.lift[0] == 'call'):
+            out.append(node); continue
+        _, pc, base, nargs, nresults = node.lift
+        start = len(out)
+        while start and isinstance(out[start - 1], Statement) and out[start - 1].lift and out[start - 1].lift[0] == 'move':
+            start -= 1
+        moves = out[start:]
+        counts = {}
+        for item in moves:
+            target = item.lift[1]
+            counts[target] = counts.get(target, 0) + 1
+        replacements = {}
+        later_writes = set()
+        later_reads = set()
+        for item in reversed(moves):
+            _, target, source = item.lift
+            if (base < target < base + nargs and target not in captured and counts[target] == 1
+                    and source not in later_writes and target not in later_reads and budget[0] > 0
+                    and dead_after(analysis, pc, target, budget=budget)):
+                replacements[target] = source
+            later_writes.add(target)
+            later_reads.add(source)
+        if not replacements:
+            out.append(node); continue
+        out[start:] = [item for item in moves if item.lift[1] not in replacements]
+        args = ', '.join(register_name(replacements.get(base + i, base + i)) for i in range(1, nargs))
+        call = f'{register_name(base)}({args})'
+        if nresults == 1:
+            out.append(Statement(call))
+        else:
+            dests = ', '.join(register_name(base + i) for i in range(nresults - 1))
+            out.append(Statement(f'{dests} = {call}'))
+    return out
+
+
+def fold_literal_tables(nodes: list, analysis: ProtoAnalysis, captured: set[int], budget: list, register_name) -> list:
+    """Fold a fresh, unobserved table filled solely by adjacent literals.
+
+    Only contiguous SETLIST block one is handled. No lookup or callback can
+    occur between creation and writes; each removed value register must be
+    uncaptured and dead on every later path. Everything else is left intact.
+    """
+    out = []
+    i = 0
+    while i < len(nodes):
+        node = nodes[i]
+        if isinstance(node, If):
+            out.append(If(node.condition, fold_literal_tables(node.then_body, analysis, captured, budget, register_name),
+                          fold_literal_tables(node.else_body, analysis, captured, budget, register_name)))
+            i += 1
+            continue
+        if not (isinstance(node, Statement) and node.lift and node.lift[0] == 'newtable'):
+            out.append(node); i += 1; continue
+        base = node.lift[1]
+        j = i + 1
+        while j < len(nodes) and isinstance(nodes[j], Statement) and nodes[j].lift and nodes[j].lift[0] == 'literal':
+            j += 1
+        count = j - i - 1
+        loads = nodes[i + 1:j]
+        items = nodes[j:j + count]
+        if (not count or base in captured or len(items) != count
+                or any(load.lift[1] != base + off or load.lift[1] in captured for off, load in enumerate(loads, 1))
+                or any(not isinstance(item, Statement) or not item.lift or item.lift[0] != 'setlist_item'
+                       or item.lift[2:] != (base, base + off, off, count) for off, item in enumerate(items, 1))
+                or len({item.lift[1] for item in items}) != 1):
+            out.append(node); i += 1; continue
+        pc = items[0].lift[1]
+        if not all(budget[0] > 0 and dead_after(analysis, pc, base + off, budget=budget)
+                   for off in range(1, count + 1)):
+            out.append(node); i += 1; continue
+        out.append(Statement(f'{register_name(base)} = {{' + ', '.join(load.lift[2] for load in loads) + '}'))
+        i = j + count
+    return out
+
+
+def remove_dead_literal_writes(nodes: list, analysis: ProtoAnalysis, captured: set[int], budget: list) -> list:
+    """Drop pure literal writes only after a bounded whole-CFG liveness proof.
+
+    Captured registers are always retained. No global reads, calls, table
+    accesses, ambiguous constants, or arithmetic are classified as literals.
+    """
+    out = []
+    for node in nodes:
+        if isinstance(node, If):
+            out.append(If(node.condition, remove_dead_literal_writes(node.then_body, analysis, captured, budget),
+                          remove_dead_literal_writes(node.else_body, analysis, captured, budget)))
+        elif (isinstance(node, Statement) and node.lift and node.lift[0] == 'literal'
+              and node.instruction_pc is not None and node.lift[1] not in captured
+              and budget[0] > 0 and dead_after(analysis, node.instruction_pc, node.lift[1], budget=budget)):
+            continue
+        else:
+            out.append(node)
+    return out
+
+
 def open_result_groups(analysis: ProtoAnalysis) -> dict[int, tuple[int, ...]]:
     """Find single-entry adjacent open-result chains without guessing TOP.
 
@@ -388,8 +507,16 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             result.reason = f'pc {pc}: {op.unresolved[0]}'
             return result
     uses_varargs = any(chunk.Instructions[pc].opname == 'VARARG' for pc in analysis.reachable)
+    # Zero-capture closures do not open a cell in this frame. Upvalues
+    # forwarded from an enclosing frame already have their own shared cells.
     needs_capture_helpers = connect_closures and any(
-        chunk.Instructions[pc].opname in ('CLOSURE', 'CLOSE') for pc in analysis.reachable)
+        chunk.Instructions[pc].opname == 'CLOSE' or (
+            chunk.Instructions[pc].opname == 'CLOSURE'
+            and isinstance(chunk.Instructions[pc].F, int)
+            and 0 <= chunk.Instructions[pc].F < len(chunk.Protos)
+            and any(cap.opname == 'MOVE' for cap in chunk.Instructions[
+                pc + 1:pc + 1 + chunk.Protos[chunk.Instructions[pc].F].Upvals]))
+        for pc in analysis.reachable)
     groups = open_result_groups(analysis)
     if groups:
         edges = dict(analysis.edges)
@@ -418,6 +545,15 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
             for cap in chunk.Instructions[pc + 1:pc + 1 + chunk.Protos[inst.F].Upvals]:
                 if cap.opname == 'MOVE' and isinstance(cap.B, int):
                     captured_registers.add(cap.B)
+    capture_facts = possibly_open_captures(original_analysis) if compact_dispatch and groups and connect_closures else None
+
+    def improve(nodes):
+        nodes = fold_lookup_chains(nodes, captured_registers, register_name)
+        nodes = inline_literal_arguments(nodes, original_analysis, captured_registers, liveness_budget, register_name)
+        nodes = inline_move_arguments(nodes, original_analysis, captured_registers, liveness_budget, register_name)
+        nodes = fold_literal_tables(nodes, original_analysis, captured_registers, liveness_budget, register_name)
+        return remove_dead_literal_writes(nodes, original_analysis, captured_registers, liveness_budget)
+
     visited: Set[int] = set()
     branch_sites: Set[int] = set()
 
@@ -501,7 +637,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 return statements
             if op == 'JMP':
                 if dispatch:
-                    statements.append(Statement(f'__herc_pc = {nexts[0]}'))
+                    statements.append(Statement(f'__herc_pc = {nexts[0]}', ('dispatch', nexts[0])))
                     return statements
                 pc = nexts[0]
                 continue
@@ -510,7 +646,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 init, limit, step = (reg(A + j, defined) for j in range(3))
                 result.runtime_bindings.add('__herc_vm_tonumber')
                 statements.append(Statement(f'do local __herc_i, __herc_l, __herc_s = __herc_vm_tonumber({init}), __herc_vm_tonumber({limit}), __herc_vm_tonumber({step}); {dst(A)} = __herc_i - __herc_s; {dst(A+1)} = __herc_l; {dst(A+2)} = __herc_s end'))
-                statements.append(Statement(f'__herc_pc = {nexts[0]}'))
+                statements.append(Statement(f'__herc_pc = {nexts[0]}', ('dispatch', nexts[0])))
                 return statements
             if op == 'FORLOOP':
                 if not dispatch: raise Unsupported('loop requires graph reconstruction')
@@ -575,7 +711,11 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 if not nested_result.source:
                     raise Unsupported(f'pc {pc}: child P{ins.F}: {nested_result.reason}')
                 result.runtime_bindings.update(nested_result.runtime_bindings - {'__herc_up'})
-                expr = '(function(__herc_up) return ' + nested_result.source + ' end)({' + ', '.join(captures) + '})'
+                if compact_dispatch and not captures:
+                    # The child cannot refer to __herc_up when Upvals == 0.
+                    expr = nested_result.source
+                else:
+                    expr = '(function(__herc_up) return ' + nested_result.source + ' end)({' + ', '.join(captures) + '})'
             elif op == 'LOADK':
                 if not ins.g or ins.F is None or not 0 <= ins.F < len(chunk.Constants):
                     raise Unsupported(f'pc {pc}: unresolved LOADK')
@@ -599,7 +739,9 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                     expr = name
                     lift = ('lookup', A, expr)
                 else: statements.append(Statement(f'{name} = {reg(A, defined)}'))
-            elif op == 'NEWTABLE': expr = '{}'
+            elif op == 'NEWTABLE':
+                expr = '{}'
+                lift = ('newtable', A)
             elif op == 'GETTABLE':
                 key = index_suffix(ins, C, False, defined)
                 expr = f'{reg(B, defined)}{key}'
@@ -620,7 +762,7 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                     raise Unsupported(f'pc {pc}: invalid SETLIST block')
                 table = reg(A, defined)
                 for j in range(1, B + 1):
-                    statements.append(Statement(f'{table}[{(block - 1) * 50 + j}] = {reg(A + j, defined)}'))
+                    statements.append(Statement(f'{table}[{(block - 1) * 50 + j}] = {reg(A + j, defined)}', ('setlist_item', pc, A, A + j, (block - 1) * 50 + j, B)))
             elif op == 'SELF':
                 key = operand(ins, C, False, defined)
                 obj = reg(B, defined)
@@ -680,7 +822,18 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                     # Write in-range values before calling the next function;
                     # captured upvalues may observe these register updates.
                     for offset in range(chunk.MaxStack - base):
-                        statements.append(Statement(f'if __herc_values.n >= {offset + 1} then {dst(base + offset)} = __herc_values[{offset + 1}] end'))
+                        regnum = base + offset
+                        # The open values themselves still flow to every
+                        # consumer.  Only omit the mirror write to a register
+                        # when no capture can observe it and no path after the
+                        # group reads it before a definite overwrite.  Later
+                        # consumers in this group read their call target and
+                        # fixed prefix strictly below the current base.
+                        if (compact_dispatch and regnum not in (capture_facts.get(pc, captured_registers) if capture_facts is not None else captured_registers)
+                                and liveness_budget[0] > 0
+                                and dead_after(original_analysis, group[-1], regnum, budget=liveness_budget)):
+                            continue
+                        statements.append(Statement(f'if __herc_values.n >= {offset + 1} then {dst(regnum)} = __herc_values[{offset + 1}] end'))
                     consumer = chunk.Instructions[consumer_pc]
                     start = consumer.A if consumer.opname == 'RETURN' else consumer.A + 1
                     prefix = [reg(i, defined) for i in range(start, base)]
@@ -737,10 +890,10 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 return statements
             else: raise Unsupported(f'pc {pc}: unsupported {op}')
             if expr is not None:
-                statements.append(Statement(f'{dst(A)} = {expr}', lift))
+                statements.append(Statement(f'{dst(A)} = {expr}', lift, pc if lift and lift[0] == 'literal' else None))
                 defined.add(A)
             if dispatch:
-                statements.append(Statement(f'__herc_pc = {nexts[0]}'))
+                statements.append(Statement(f'__herc_pc = {nexts[0]}', ('dispatch', nexts[0])))
                 return statements
             pc = nexts[0]
 
@@ -782,12 +935,19 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                     compacted.append((pc, chain))
                 blocks = compacted
             if compact_dispatch:
-                blocks = [(pc, inline_literal_arguments(fold_lookup_chains(nodes, captured_registers, register_name), original_analysis, captured_registers, liveness_budget, register_name)) for pc, nodes in blocks]
+                blocks = [(pc, improve(nodes)) for pc, nodes in blocks]
+                # A linear block whose only exit returns to its own entry is
+                # an actual endless loop, not dead code. Keep every operation
+                # and its order; only replace the dispatch backedge.
+                blocks = [(pc, [Forever(nodes[:-1])]
+                           if nodes and isinstance(nodes[-1], Statement)
+                           and nodes[-1].lift == ('dispatch', pc)
+                           else nodes) for pc, nodes in blocks]
             body = []
         else:
             body = trace(0, set(range(chunk.Parameters)), set(), 0)
             if compact_dispatch:
-                body = inline_literal_arguments(fold_lookup_chains(body, captured_registers, register_name), original_analysis, captured_registers, liveness_budget, register_name)
+                body = improve(body)
         params = ', '.join([*(register_name(i) for i in range(chunk.Parameters)), *(['...'] if uses_varargs else [])])
         locals_ = ', '.join(register_name(i) for i in range(chunk.Parameters, chunk.MaxStack))
         header = [f'function({params})']
