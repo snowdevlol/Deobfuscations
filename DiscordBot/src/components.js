@@ -37,6 +37,9 @@ function buildResultContainer(result, lang, t) {
     `${t('status_duration', lang, { duration: result.durationMs })}`,
   ];
 
+  if (result.partialAnalysis && ['PARTIAL_SUCCESS', 'UNSUPPORTED_OPCODE', 'RECONSTRUCTION_ERROR'].includes(result.analysisStatus)) {
+    lines.push(`Status: ${result.analysisStatus}`);
+  }
   if (result.outputFilename) {
     lines.push(`${t('status_output', lang, { filename: result.outputFilename })}`);
   }

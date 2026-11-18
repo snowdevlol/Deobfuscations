@@ -21,7 +21,7 @@ from deobfhercules import deobfuscate, vm_analysis, vm_reconstruction
 class CorpusTests(unittest.TestCase):
     def test_every_pinned_sample_and_candidate_syntax(self):
         root = Path(os.environ['HERCULES_CORPUS'])
-        manifest = json.loads((HERE / 'reports/corpus-current.json').read_text())
+        manifest = json.loads((HERE / 'reports/corpus-semantics.json').read_text())
         compiler = os.environ.get('HERCULES_TEST_LUAC51')
         compiled = 0
         expected_compiled = 0

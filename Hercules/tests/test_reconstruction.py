@@ -155,6 +155,36 @@ class DecoderTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
+    def test_profile_dependent_operators_fail_closed_without_proof(self):
+        for name in ('LEN', 'NOT', 'POW'):
+            with self.subTest(op=name):
+                c = Chunk(Parameters=2, MaxStack=3, Instructions=[
+                    ins(name, A=2, B=0, C=1), ins('RETURN', A=2, B=2)])
+                a = analyse_proto(c, 'main')
+                result = reconstruct(a)
+                self.assertFalse(result.source)
+                self.assertIn('requires a verified VM semantics profile', result.reason)
+                self.assertTrue(reconstruct(a, native_len_not_pow=True).source)
+
+    def test_explicit_native_operator_profile_synthetic_behavior(self):
+        operators = []
+        for name in ('LEN', 'NOT', 'POW'):
+            c = Chunk(Parameters=2, MaxStack=3, Instructions=[
+                ins(name, A=2, B=0, C=1), ins('RETURN', A=2, B=2)])
+            result = reconstruct(analyse_proto(c, 'main'), native_len_not_pow=True)
+            self.assertTrue(result.source, result.reason)
+            operators.append(result.source)
+        script = """
+local len = %s
+local neg = %s
+local pow = %s
+assert(len('hello')==5 and len({1,2,3})==3)
+assert(neg(nil)==true and neg(false)==true and neg(0)==false and neg('')==false)
+assert(pow(2,3)==8 and pow(-2,3)==-8 and pow(3,0)==1)
+print('native profile operators match')
+""" % tuple(operators)
+        self.assertEqual(run_lua(script).strip(), 'native profile operators match')
+
     def test_if_else_and_reachable_return_paths(self):
         c = Chunk(Parameters=1, MaxStack=2, Constants=[0, False], Instructions=[
             ins('TEST', A=0, C=1), ins('JMP', f=2),
@@ -653,7 +683,7 @@ class IntegrationTests(unittest.TestCase):
             process = subprocess.run([sys.executable, str(base / 'deobfuscator' / 'bot_adapter.py'), str(sample), str(output)],
                                      capture_output=True, text=True, timeout=10)
             self.assertEqual(process.returncode, 2)
-            self.assertIn('HERCULES_V1:ERROR=UNSUPPORTED', process.stderr)
+            self.assertIn('HERCULES_V1:ERROR=INCOMPLETE', process.stderr)
             self.assertFalse(output.exists())
             report = Path(d) / 'analysis.txt'
             report.write_text('stale report')

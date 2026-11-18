@@ -120,9 +120,21 @@ function userError(error, lang) {
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'IRONVEIL_FAILED') return t('err_ironveil_failed', resolvedLang);
   if (code === 'IRONVEIL_UNAVAILABLE') return t('err_ironveil_unavailable', resolvedLang);
+  const herculesErrors = {
+    HERCULES_ANALYSIS_REPORT: 'err_hercules_analysis_report',
+    HERCULES_UNSUPPORTED_FORMAT: 'err_hercules_unsupported_format',
+    HERCULES_NO_PAYLOAD: 'err_hercules_no_payload',
+    HERCULES_MALFORMED_VM: 'err_hercules_malformed_vm',
+    HERCULES_MALFORMED_BYTECODE: 'err_hercules_malformed_bytecode',
+    HERCULES_TRUNCATED_PAYLOAD: 'err_hercules_truncated',
+    HERCULES_INTERNAL_ERROR: 'err_hercules_internal',
+    HERCULES_INCOMPLETE: 'err_hercules_incomplete',
+  };
+  if (Object.hasOwn(herculesErrors, code)) return t(herculesErrors[code], resolvedLang);
   if (code === 'HERCULES_FAILED') return t('err_hercules_failed', resolvedLang);
   if (code === 'HERCULES_UNAVAILABLE') return t('err_hercules_unavailable', resolvedLang);
   if (code === 'HERCULES_INVALID_OUTPUT') return t('err_hercules_invalid_output', resolvedLang);
+  if (code === 'HERCULES_LUAU_SYNTAX') return t('err_hercules_luau_syntax', resolvedLang);
   if (code === 'F77_FAILED') {
     // Only fixed internal reason codes are exposed, never raw engine output.
     const reasons = new Map([
@@ -507,6 +519,15 @@ async function handleMessage(message) {
       return;
     }
 
+    // A report is not a payload, even if quoted disassembly contains a wrapper.
+    if (['.hec', '.deobf'].includes(parsed.command)) {
+      const head = input.buffer.subarray(0, 256).toString('utf8').replace(/^[\uFEFF\r\n\t ]+/, '');
+      if (head.startsWith('STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM') ||
+          head.startsWith('-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program')) {
+        throw Object.assign(new Error('Hercules static report input'), { code: 'HERCULES_ANALYSIS_REPORT' });
+      }
+    }
+
     // Auto-detect engine for .deobf from the downloaded source.
     if (parsed.command === '.deobf') {
       toolKey = detectEngine(input.buffer);
@@ -545,6 +566,7 @@ async function handleMessage(message) {
     const result = {
       success: !partialAnalysis,
       partialAnalysis,
+      analysisStatus: partialAnalysis ? toolResult.analysisStatus : undefined,
       engine: toolKey,
       originalFilename: input.name,
       outputFilename: resultName,
