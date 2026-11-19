@@ -9,6 +9,9 @@ const DEFAULT_LANGUAGE = 'en';
 // Command names and technical terms are preserved (not translated).
 const translations = {
   en: {
+    status_dynamic_empty: "The engine produced only comments and no recovered code. This input may be malformed or unsupported; original source was not recovered.",
+    status_dynamic_partial: "The candidate contains devirtualizer errors: recovery is incomplete and the output may not run. It is not the original source.",
+    status_dynamic_extra_trace: "A separate behavioral trace is attached. It reflects only observed behavior in a simulated environment, not original source.",
     err_dynamic_runtime_missing: "The dynamic Luau runtime or engine files are missing. Redeploy the current bot image.",
     help_cmd_lph: "`.lph <attachment|URL>` — Luraph v15 dynamic analysis; may return a partial behavioral trace.",
     help_cmd_ib1: "`.ib1 <attachment|URL>` — IronBrew 1 Luau dynamic analysis; may return a partial behavioral trace.",
@@ -239,6 +242,9 @@ const translations = {
     not_allowed_user: 'You are not allowed to use this bot.',
   },
   ar: {
+    status_dynamic_empty: "أنتج المحرك تعليقات فقط دون كود مستعاد. قد يكون الملف تالفًا أو غير مدعوم؛ لم يُستعد السورس الأصلي.",
+    status_dynamic_partial: "المرشح يحتوي أخطاء من محرك فك VM؛ الاستعادة ناقصة وقد لا يعمل الناتج، وليس السورس الأصلي.",
+    status_dynamic_extra_trace: "أُرفق تتبّع سلوكي منفصل؛ يعكس ما لوحظ في بيئة وهمية فقط وليس السورس الأصلي.",
     err_dynamic_runtime_missing: "ملفات محرك Luau الديناميكي أو بيئة تشغيله غير موجودة. أعد نشر صورة البوت الحالية.",
     help_cmd_lph: "`.lph <ملف|رابط>` — تحليل Luraph v15 ديناميكي؛ قد يعيد تتبعًا سلوكيًا جزئيًا.",
     help_cmd_ib1: "`.ib1 <ملف|رابط>` — تحليل IronBrew 1 Luau ديناميكي؛ قد يعيد تتبعًا سلوكيًا جزئيًا.",
@@ -472,6 +478,9 @@ const translations = {
     not_allowed_user: 'أنت غير مصرح لك باستخدام هذا البوت.',
   },
   rs: {
+    status_dynamic_empty: "Alat je proizveo samo komentare, bez vraćenog koda. Ulaz može biti oštećen ili nepodržan; originalni izvor nije vraćen.",
+    status_dynamic_partial: "Rezultat sadrži greške devirtualizatora: oporavak je nepotpun i rezultat možda neće raditi. To nije originalni izvor.",
+    status_dynamic_extra_trace: "Priložen je zaseban trag ponašanja iz simuliranog okruženja, ne originalni izvor.",
     err_dynamic_runtime_missing: "Nedostaju dinamički Luau runtime ili datoteke alata. Ponovo postavite trenutnu sliku bota.",
     help_cmd_lph: "`.lph <prilog|URL>` — dinamička analiza Luraph v15; može vratiti delimičan trag ponašanja.",
     help_cmd_ib1: "`.ib1 <prilog|URL>` — dinamička analiza IronBrew 1 Luau; može vratiti delimičan trag ponašanja.",

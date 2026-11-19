@@ -44,7 +44,7 @@ async function runDynamicLuau(toolKey, inputPath, outputPath, options = {}) {
     try {
       await run('/usr/bin/unshare',
         ['--user', '--map-root-user', '--mount', '--net', '--pid', '--fork', '--kill-child=SIGKILL',
-          '/bin/sh', path.join(__dirname, 'dynamic-luau-sandbox.sh'), root, plugin],
+          '/bin/sh', path.join(__dirname, 'dynamic-luau-sandbox.sh'), root, plugin, options.traceOnly ? 'trace' : 'candidate'],
         { cwd: temp, timeoutMs, maxOutputBytes: 1024 * 1024, env });
     } catch (error) {
       if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error.code)) throw error;
@@ -58,7 +58,7 @@ async function runDynamicLuau(toolKey, inputPath, outputPath, options = {}) {
       try {
         // This is not an unisolated fallback: the launcher itself refuses to
         // run the engine unless BOTH filesystem and syscall filters are active.
-        await run('/usr/bin/python3.11', [path.join(__dirname, 'dynamic-luau-landlock.py'), work, plugin],
+        await run('/usr/bin/python3.11', [path.join(__dirname, 'dynamic-luau-landlock.py'), work, plugin, options.traceOnly ? 'trace' : 'candidate'],
           { cwd: temp, timeoutMs: remaining, maxOutputBytes: 1024 * 1024, env });
       } catch (fallbackError) {
         if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(fallbackError.code)) throw fallbackError;
@@ -79,8 +79,27 @@ async function runDynamicLuau(toolKey, inputPath, outputPath, options = {}) {
       const contents = await file.readFile();
       const source = new TextDecoder('utf-8', { fatal: true }).decode(contents);
       const trace = /^-- Deobfuscated by deobf \(dynamic trace\)\s*$/m.test(source.slice(0, 1024));
+      // These conservative checks identify known engine failure artifacts, not
+      // all incomplete outputs and not proof that other candidates are valid.
+      const noCode = !trace && source.split(/\r?\n/).every(line => !line.trim() || line.trimStart().startsWith('--'));
+      const partial = !trace && /^\s*error\s*\(\s*["']devirt:/m.test(source);
       await fs.writeFile(outputPath, contents, { mode: 0o600 });
-      return { size: contents.length, dynamicMode: trace ? 'trace' : 'candidate' };
+      const result = { size: contents.length, dynamicMode: trace ? 'trace' : noCode ? 'empty' : partial ? 'partial' : 'candidate' };
+      if ((noCode || partial) && !options.traceOnly) {
+        const remaining = timeoutMs - (Date.now() - started);
+        const tracePath = `${outputPath}.trace.luau`;
+        if (remaining > 1000) {
+          try {
+            // A fresh job re-runs the original only inside the same fail-closed
+            // sandbox. Never replace a partial candidate with an unlabelled trace.
+            const fallback = await runDynamicLuau(toolKey, inputPath, tracePath,
+              { ...options, timeoutMs: remaining, traceOnly: true });
+            if (fallback.dynamicMode === 'trace') result.dynamicTrace = { outputPath: tracePath };
+            else await fs.rm(tracePath, { force: true });
+          } catch { await fs.rm(tracePath, { force: true }).catch(() => {}); }
+        }
+      }
+      return result;
     } catch { throw Object.assign(new Error('invalid result'), { code: 'DYNAMIC_FAILED' }); }
     finally { if (file) await file.close(); }
   } finally { await fs.rm(temp, { recursive: true, force: true }).catch(() => {}); }

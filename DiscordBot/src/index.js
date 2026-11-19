@@ -705,8 +705,13 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData;
-    const resultPath = partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
-    const resultName = toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
+    const dynamicEmptyTrace = ['luraph15', 'ironbrew1'].includes(toolKey) && toolResult?.dynamicMode === 'empty' && toolResult?.dynamicTrace;
+    const resultPath = dynamicEmptyTrace ? toolResult.dynamicTrace.outputPath : partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
+    const resultName = dynamicEmptyTrace
+      ? safeOutputName(input.name, '.luau', '.trace')
+      : toolResult?.dynamicMode === 'partial'
+      ? safeOutputName(input.name, '.luau', '.partial-candidate')
+      : toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
       ? safeOutputName(input.name, '.txt', ['candidate', 'candidate-fallback'].includes(toolResult.mode) ? '.candidate' : toolResult.mode === 'constants' ? '.constants' : '.formatted')
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
@@ -773,7 +778,10 @@ async function handleMessage(message) {
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
     }
     if (toolKey === 'luraph15' || toolKey === 'ironbrew1') {
-      result.note = t(toolResult?.dynamicMode === 'trace' ? 'status_dynamic_trace' : 'status_dynamic_candidate', lang);
+      const note = { trace: 'status_dynamic_trace', candidate: 'status_dynamic_candidate',
+        empty: 'status_dynamic_empty', partial: 'status_dynamic_partial' }[toolResult?.dynamicMode] || 'status_dynamic_candidate';
+      result.note = t(note, lang);
+      if (toolResult?.dynamicTrace) result.note += `\n\n${t('status_dynamic_extra_trace', lang)}`;
       result.reviewWarning = true;
     }
     if (toolKey === 'dump') {
@@ -806,6 +814,9 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolResult?.dynamicTrace && !dynamicEmptyTrace && ['luraph15', 'ironbrew1'].includes(toolKey)) {
+      extraFiles.push({ path: toolResult.dynamicTrace.outputPath, name: safeOutputName(input.name, '.luau', '.trace') });
+    }
     if (toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });

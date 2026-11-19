@@ -4,7 +4,9 @@
 set -eu
 root=$1
 plugin=$2
+mode=${3:-candidate}
 case "$plugin" in luraph_v15|ironbrew1) ;; *) exit 64 ;; esac
+case "$mode" in candidate) set -- ;; trace) set -- --no-devirt ;; *) exit 64 ;; esac
 mount --make-rprivate /
 mkdir -p "$root/usr/lib" "$root/usr/bin" "$root/dev" "$root/work"
 mount --bind /usr/lib "$root/usr/lib"
@@ -32,4 +34,4 @@ exec /usr/sbin/chroot "$root" /usr/bin/setpriv --bounding-set=-all --inh-caps=-a
   /usr/bin/prlimit --as=2147483648 --fsize=134217728 --nofile=128 --cpu=145 -- \
   /usr/bin/python3 -c 'import os,sys; sys.stderr.write("DYNAMIC_NAMESPACE_READY\n"); sys.stderr.flush(); os.execv(sys.executable, [sys.executable] + sys.argv[1:])' \
   /work/engine/deob.py /work/input.lua --obfuscator "$plugin" \
-  --no-pypy --timeout 65 --budget 30 -o /work/result.luau
+  --no-pypy --timeout 65 --budget 30 -o /work/result.luau "$@"

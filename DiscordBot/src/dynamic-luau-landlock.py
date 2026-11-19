@@ -156,8 +156,11 @@ STAGE = 'arguments'
 
 def main():
     global STAGE
-    if len(sys.argv) != 3 or sys.argv[2] not in ('luraph_v15', 'ironbrew1'):
+    if len(sys.argv) not in (3, 4) or sys.argv[2] not in ('luraph_v15', 'ironbrew1'):
         raise RuntimeError('invalid sandbox arguments')
+    mode = sys.argv[3] if len(sys.argv) == 4 else 'candidate'
+    if mode not in ('candidate', 'trace'):
+        raise RuntimeError('invalid sandbox mode')
     work = os.path.realpath(sys.argv[1])
     plugin = sys.argv[2]
     if not os.path.isdir(work) or not os.path.isabs(work):
@@ -181,9 +184,12 @@ def main():
                        'DEOB_NO_SERVE': '1'})
     sys.stderr.write('DYNAMIC_LANDLOCK_READY\n')
     sys.stderr.flush()
-    os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'engine', 'deob.py'),
-             os.path.join(work, 'input.lua'), '--obfuscator', plugin, '--no-pypy', '--timeout', '65',
-             '--budget', '30', '-o', os.path.join(work, 'result.luau')])
+    argv = ['/usr/bin/python3.11', os.path.join(work, 'engine', 'deob.py'),
+            os.path.join(work, 'input.lua'), '--obfuscator', plugin, '--no-pypy', '--timeout', '65',
+            '--budget', '30', '-o', os.path.join(work, 'result.luau')]
+    if mode == 'trace':
+        argv.append('--no-devirt')
+    os.execv('/usr/bin/python3.11', argv)
 
 
 if __name__ == '__main__':
