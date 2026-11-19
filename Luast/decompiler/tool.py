@@ -659,6 +659,102 @@ def rename_locals(tree, source):
     return renamer.unresolved
 
 
+HASH_TEMPLATE = '''local check = function(value, length, expected, literal)
+  if type(value) ~= "string" then return false end
+  if #value ~= length then return false end
+  local hash = 5381
+  local data = buffer.fromstring(value)
+  local index = 0
+  while true do
+    if index <= length - 4 then
+      local word = buffer.readu32(data, index)
+      hash = bit32.bxor(hash, word)
+      hash = bit32.band(hash * 33, 4294967295)
+      index = index + 4
+    else
+      break
+    end
+  end
+  while true do
+    if index < length then
+      local byte = buffer.readu8(data, index)
+      hash = bit32.bxor(hash, byte)
+      hash = bit32.band(hash * 33, 4294967295)
+      index = index + 1
+    else
+      break
+    end
+  end
+  if hash ~= expected then return false end
+  return value == literal
+end
+'''
+
+
+def hash_shape(node):
+    if not isinstance(node, A.Function) or len(node.params) != 4 or node.is_vararg:
+        return None
+    locals_ = [name for item in A.walk(node.body) if isinstance(item, A.LocalAssign) for name in item.names]
+    names = node.params + locals_
+    if len(locals_) != 5 or len(set(names)) != len(names) or set(names) & {'type', 'buffer', 'bit32'}:
+        return None
+    mapping = {name: f'__hash_local_{index}' for index, name in enumerate(names)}
+
+    def shape(value):
+        if isinstance(value, A.Name):
+            return ('Name', mapping.get(value.name, value.name))
+        if isinstance(value, A.Node):
+            fields = []
+            for field in getattr(value, '__dataclass_fields__', {}):
+                if field in ('line', 'raw'):
+                    continue
+                item = getattr(value, field)
+                if isinstance(value, A.Function) and field == 'params':
+                    item = [mapping.get(name, name) for name in item]
+                elif isinstance(value, A.LocalAssign) and field == 'names':
+                    item = [mapping.get(name, name) for name in item]
+                fields.append((field, shape(item)))
+            return (type(value).__name__, tuple(fields))
+        if isinstance(value, (list, tuple)):
+            return tuple(shape(item) for item in value)
+        return value
+
+    return shape(node)
+
+
+def string_hash(data):
+    value = 5381
+    cutoff = len(data) - len(data) % 4
+    for offset in range(0, cutoff, 4):
+        word = int.from_bytes(data[offset:offset + 4], 'little')
+        value = ((value ^ word) * 33) & 0xffffffff
+    for byte in data[cutoff:]:
+        value = ((value ^ byte) * 33) & 0xffffffff
+    return value
+
+
+def hash_candidate(call, template_shape):
+    if not isinstance(call, A.Call) or len(call.args) != 4:
+        return None
+    function = call.func
+    while isinstance(function, A.Paren):
+        function = function.inner
+    if hash_shape(function) != template_shape:
+        return None
+    argument, length, expected, literal = call.args
+    if not isinstance(literal, A.String):
+        return None
+    try:
+        length_value = integer(const(length))
+        hash_value = integer(const(expected))
+    except (Unsupported, ArithmeticError, OverflowError):
+        return None
+    computed = string_hash(literal.value)
+    matches = length_value == len(literal.value) and hash_value == computed
+    typed = isinstance(argument, A.Call) and isinstance(argument.func, A.Name) and argument.func.name == 'type' and len(argument.args) == 1
+    return matches, typed
+
+
 class AssignmentAnalysis:
     def __init__(self):
         self.scopes = [{}]
@@ -832,8 +928,12 @@ def report(original, output, unresolved):
                                if isinstance(key, A.String) and re.fullmatch(rb'Arena\d+', key.value))
     predicates = [x for x in remaining if isinstance(x, A.Call) and isinstance(x.func, (A.Function, A.Paren))
                   and any(isinstance(n, A.Function) for n in A.walk(x.func))]
+    template = parse(HASH_TEMPLATE).stmts[0].values[0]
+    template_shape = hash_shape(template)
+    hash_candidates = [(item.line, result) for item in predicates
+                       if (result := hash_candidate(item, template_shape)) is not None]
     lines = ['Parser: existing Lua/Luau subset, not full Luau.',
-             'Hash predicate folding: not implemented.',
+             'Hash predicates are not folded: standard type, buffer and bit32 behavior is not proven.',
              'Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.',
              'Cleanup and name recovery: limited; observable behavior is not proven.',
              'Unstructured while-true loops:']
@@ -842,6 +942,10 @@ def report(original, output, unresolved):
     lines.extend(f'line {line}: {name}' for line, name in sorted(identifiers))
     lines.append('Unresolved global Arena references:')
     lines.extend(f'line {line}: {name}' for line, name in sorted(unresolved))
+    lines.append('Recognized unresolved hash predicates:')
+    lines.extend(f'line {line}: {"matching" if matches else "mismatching"} length and hash; '
+                 f'{"type call" if typed else "other argument"}'
+                 for line, (matches, typed) in hash_candidates)
     lines.append('Unresolved inline function predicates:')
     lines.extend(f'line {x.line}' for x in predicates)
     analysis = AssignmentAnalysis()
@@ -858,7 +962,7 @@ def report(original, output, unresolved):
     return '\n'.join(lines) + '\n'
 
 
-def run(source, args):
+def transform(source, args):
     if re.search(r'^\s*--!', source, re.MULTILINE):
         raise Unsupported('Luau directives cannot be safely round-tripped')
     original = checked_tree(source)
@@ -880,6 +984,11 @@ def run(source, args):
     if not args.no_cleanup:
         transform_blocks(result, cleanup_block)
     unresolved = rename_locals(result if not args.no_rename else copy.deepcopy(result), source)
+    return original, result, unresolved
+
+
+def run(source, args):
+    original, result, unresolved = transform(source, args)
     text = to_source(result)
     checked_tree(text)
     return text, report(original, result, unresolved)

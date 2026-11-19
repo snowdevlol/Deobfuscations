@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import shutil
@@ -5,7 +6,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / 'Luast' / 'decompiler' / 'tool.py'
@@ -14,9 +17,10 @@ EXPECTED = Path(__file__).with_name('expected.luau')
 EXPECTED_REPORT = Path(__file__).with_name('report.txt')
 sys.path.insert(0, str(ROOT / 'Luast' / 'deobfuscator'))
 sys.path.insert(0, str(ROOT / 'Luast' / 'decompiler'))
-from tool import true_loop
+from tool import HASH_TEMPLATE, hash_candidate, hash_shape, string_hash, transform, true_loop
 from luastdeob.lexer import tokenize
 from luastdeob.parser import parse
+from luastdeob.printer import to_source
 from luastdeob import ast_nodes as A
 
 
@@ -32,6 +36,38 @@ def unreported(output, report):
     return identifiers - reported, max(0, loops - loops_reported)
 
 
+def verify_source_locations(source, output, report):
+    args = SimpleNamespace(no_fold=False, no_unflatten=False, no_cleanup=False, no_rename=False)
+    _, tree, _ = transform(source, args)
+    if to_source(tree) != output:
+        raise AssertionError('Output differs from the source-mapped transformation')
+    section = report.split('Remaining Arena identifiers:\n', 1)[1].split('Unresolved global Arena references:\n', 1)[0]
+    reported = {(int(line), name) for line, name in re.findall(r'^line (\d+): (Arena\d+)$', section, re.MULTILINE)}
+    names = set()
+    loops = Counter()
+    for node in A.walk(tree):
+        if true_loop(node):
+            loops[node.line] += 1
+        if isinstance(node, A.Name) and re.fullmatch(r'Arena\d+', node.name):
+            names.add((node.line, node.name))
+        if isinstance(node, (A.LocalAssign, A.GenericFor)):
+            names.update((node.line, name) for name in node.names if re.fullmatch(r'Arena\d+', name))
+        if isinstance(node, A.Function):
+            names.update((node.line, name) for name in node.params if re.fullmatch(r'Arena\d+', name))
+        if isinstance(node, A.NumericFor) and re.fullmatch(r'Arena\d+', node.var):
+            names.add((node.line, node.var))
+        if isinstance(node, A.MethodCall) and re.fullmatch(r'Arena\d+', node.method):
+            names.add((node.line, node.method))
+        if isinstance(node, A.Index) and isinstance(node.key, A.String) and re.fullmatch(rb'Arena\d+', node.key.value):
+            names.add((node.key.line, node.key.value.decode('ascii')))
+        if isinstance(node, A.Table):
+            names.update((key.line, key.value.decode('ascii')) for key, _ in node.hash_items
+                         if isinstance(key, A.String) and re.fullmatch(rb'Arena\d+', key.value))
+    loop_section = report.split('Unstructured while-true loops:\n', 1)[1].split('Remaining Arena identifiers:\n', 1)[0]
+    reported_loops = Counter(map(int, re.findall(r'^line (\d+)$', loop_section, re.MULTILINE)))
+    return names - reported, loops - reported_loops
+
+
 def run_tool(source, options=()):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -42,13 +78,215 @@ def run_tool(source, options=()):
         return result, out.read_text(encoding='utf-8') if out.exists() else None, report.read_text(encoding='utf-8') if report.exists() else None
 
 
+class BreakFlow(Exception):
+    pass
+
+
+class ContinueFlow(Exception):
+    pass
+
+
+class ReturnFlow(Exception):
+    def __init__(self, values):
+        self.values = values
+
+
+class PathInterpreter:
+    def __init__(self, reverse=False, limit=4):
+        self.scopes = [{}]
+        self.events = []
+        self.count = 0
+        self.limit = limit
+        self.reverse = reverse
+        self.steps = 0
+
+    def truth(self, value):
+        return value is not None and value is not False
+
+    def equal(self, left, right):
+        numbers = (int, float)
+        if isinstance(left, numbers) and not isinstance(left, bool) and isinstance(right, numbers) and not isinstance(right, bool):
+            return left == right
+        return type(left) is type(right) and left == right
+
+    def advance(self):
+        self.steps += 1
+        if self.steps > 10000:
+            raise AssertionError('Test execution exceeded its step limit')
+
+    def lookup(self, name):
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        raise AssertionError(f'Unbound test variable: {name}')
+
+    def store(self, name, value):
+        for scope in reversed(self.scopes):
+            if name in scope:
+                scope[name] = value
+                return
+        raise AssertionError(f'Unbound test variable: {name}')
+
+    def expression(self, node):
+        if isinstance(node, A.Paren):
+            return self.expression(node.inner)
+        if isinstance(node, A.Number):
+            return node.value
+        if isinstance(node, A.String):
+            return node.value
+        if isinstance(node, A.TrueLit):
+            return True
+        if isinstance(node, A.FalseLit):
+            return False
+        if isinstance(node, A.Nil):
+            return None
+        if isinstance(node, A.Name):
+            return self.lookup(node.name)
+        if isinstance(node, A.UnOp):
+            value = self.expression(node.operand)
+            if node.op == 'not':
+                return not self.truth(value)
+            if node.op == '-':
+                return -value
+        if isinstance(node, A.BinOp):
+            left = self.expression(node.left)
+            if node.op == 'and':
+                return self.expression(node.right) if self.truth(left) else left
+            if node.op == 'or':
+                return left if self.truth(left) else self.expression(node.right)
+            right = self.expression(node.right)
+            if node.op == '+': return left + right
+            if node.op == '-': return left - right
+            if node.op == '*': return left * right
+            if node.op == '%': return left % right
+            if node.op == '==': return self.equal(left, right)
+            if node.op == '~=': return not self.equal(left, right)
+            if node.op == '<': return left < right
+            if node.op == '<=': return left <= right
+            if node.op == '>': return left > right
+            if node.op == '>=': return left >= right
+        if isinstance(node, A.IfExpr):
+            for condition, value in node.branches:
+                if self.truth(self.expression(condition)):
+                    return self.expression(value)
+            return self.expression(node.orelse)
+        if isinstance(node, A.Call) and isinstance(node.func, A.Name):
+            args = [self.expression(arg) for arg in node.args]
+            if node.func.name == 'tick':
+                self.count += 1
+                self.events.append(('tick', self.count))
+                return self.count
+            if node.func.name == 'emit':
+                self.events.append(('emit', *args))
+                return None
+            if node.func.name == 'guard':
+                self.events.append(('guard', *args))
+                return args[0] >= self.limit if self.reverse else args[0] < self.limit
+        raise AssertionError(f'Unsupported test expression: {type(node).__name__}')
+
+    def block(self, node, nested=True):
+        if nested:
+            self.scopes.append({})
+        try:
+            for statement in node.stmts:
+                self.statement(statement)
+        finally:
+            if nested:
+                self.scopes.pop()
+
+    def statement(self, node):
+        self.advance()
+        if isinstance(node, A.LocalAssign):
+            values = [self.expression(value) for value in node.values]
+            for index, name in enumerate(node.names):
+                self.scopes[-1][name] = values[index] if index < len(values) else None
+        elif isinstance(node, A.Assign):
+            values = [self.expression(value) for value in node.values]
+            for index, target in enumerate(node.targets):
+                if not isinstance(target, A.Name):
+                    raise AssertionError('Unsupported test assignment target')
+                self.store(target.name, values[index] if index < len(values) else None)
+        elif isinstance(node, A.CompoundAssign) and isinstance(node.target, A.Name):
+            value = self.expression(A.BinOp(node.op, node.target, node.value))
+            self.store(node.target.name, value)
+        elif isinstance(node, A.CallStat):
+            self.expression(node.call)
+        elif isinstance(node, A.Do):
+            self.block(node.body)
+        elif isinstance(node, A.If):
+            for condition, body in node.branches:
+                if self.truth(self.expression(condition)):
+                    self.block(body)
+                    break
+            else:
+                if node.orelse is not None:
+                    self.block(node.orelse)
+        elif isinstance(node, A.While):
+            while self.truth(self.expression(node.cond)):
+                self.advance()
+                try:
+                    self.block(node.body)
+                except ContinueFlow:
+                    continue
+                except BreakFlow:
+                    break
+        elif isinstance(node, A.Repeat):
+            while True:
+                self.advance()
+                self.scopes.append({})
+                try:
+                    try:
+                        self.block(node.body, False)
+                    except ContinueFlow:
+                        pass
+                    except BreakFlow:
+                        break
+                    if self.truth(self.expression(node.cond)):
+                        break
+                finally:
+                    self.scopes.pop()
+        elif isinstance(node, A.NumericFor):
+            start, stop = int(self.expression(node.start)), int(self.expression(node.stop))
+            step = int(self.expression(node.step)) if node.step is not None else 1
+            for value in range(start, stop + (1 if step > 0 else -1), step):
+                self.advance()
+                self.scopes.append({node.var: value})
+                try:
+                    try:
+                        self.block(node.body, False)
+                    except ContinueFlow:
+                        continue
+                    except BreakFlow:
+                        break
+                finally:
+                    self.scopes.pop()
+        elif isinstance(node, A.Break):
+            raise BreakFlow()
+        elif isinstance(node, A.Continue):
+            raise ContinueFlow()
+        elif isinstance(node, A.Return):
+            raise ReturnFlow(tuple(self.expression(value) for value in node.values))
+        else:
+            raise AssertionError(f'Unsupported test statement: {type(node).__name__}')
+
+    def run(self, source):
+        try:
+            self.block(parse(source), False)
+        except ReturnFlow as result:
+            return self.events, result.values
+        return self.events, ()
+
+
 class LuastToolTests(unittest.TestCase):
     def test_sample_is_deterministic_and_records_unresolved_states(self):
+        self.assertEqual(hashlib.sha256(SAMPLE.read_bytes()).hexdigest(),
+                         'd5aa8620b653def795dc3024d94f0bca57a4bda480c423c187b4b1798c5853e2')
         result, output, report = run_tool(SAMPLE.read_text(encoding='utf-8'))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(output, EXPECTED.read_text(encoding='utf-8'))
         self.assertEqual(report, EXPECTED_REPORT.read_text(encoding='utf-8'))
         self.assertEqual(unreported(output, report), (set(), 0))
+        self.assertEqual(verify_source_locations(SAMPLE.read_text(encoding='utf-8'), output, report), (set(), Counter()))
         self.assertIn('Input while-true loops: 28', report)
         self.assertIn('Remaining while-true loops: 7', report)
         self.assertIn('Potential reads of locals declared without a value or with nil before a later assignment:', report)
@@ -66,6 +304,84 @@ class LuastToolTests(unittest.TestCase):
                   'Remaining Arena identifiers:\nline 1: Arena1\n'
                   'Unresolved global Arena references:\n')
         self.assertEqual(unreported('print(Arena1)\nwhile true do break end\n', report), (set(), 0))
+
+    def test_report_check_rejects_wrong_input_lines(self):
+        source = 'print(Arena1)\nwhile true do break end\n'
+        result, output, report = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(verify_source_locations(source, output, report), (set(), Counter()))
+        report = report.replace('line 2\nRemaining Arena identifiers:', 'line 99\nRemaining Arena identifiers:')
+        report = report.replace('line 1: Arena1\nUnresolved global Arena references:', 'line 98: Arena1\nUnresolved global Arena references:')
+        self.assertEqual(verify_source_locations(source, output, report), ({(1, 'Arena1')}, Counter({2: 1})))
+
+    def test_hash_shape_and_literal_validation(self):
+        self.assertEqual(string_hash(b''), 5381)
+        self.assertEqual(string_hash(b'table'), 248602996)
+        self.assertEqual(string_hash(b'string'), 2175009567)
+        function = parse(HASH_TEMPLATE).stmts[0].values[0]
+        shape = hash_shape(function)
+        self.assertIsNotNone(shape)
+        arg = A.Call(A.Name('type'), [A.Name('x')])
+        call = A.Call(A.Paren(function), [arg, A.Number(5), A.Number(248602996), A.String(b'table')])
+        self.assertEqual(hash_candidate(call, shape), (True, True))
+        call.args[1] = A.Number(4)
+        self.assertEqual(hash_candidate(call, shape), (False, True))
+        call.args[1] = A.Number(5)
+        call.args[2] = A.Number(248602997)
+        self.assertEqual(hash_candidate(call, shape), (False, True))
+        altered = parse(HASH_TEMPLATE.replace('hash * 33', 'hash * 34')).stmts[0].values[0]
+        call.func = A.Paren(altered)
+        self.assertIsNone(hash_candidate(call, shape))
+
+    def test_hash_predicate_remains_when_builtins_are_not_proven(self):
+        function = HASH_TEMPLATE.removeprefix('local check = ').strip()
+        source = 'local type = function(x) return if x == 1 then "table" else "number" end\nreturn (' + function + ')(type(1), 5, 248602996, "table")\n'
+        result, output, report = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('buffer.fromstring', output)
+        self.assertIn('matching length and hash; type call', report)
+        self.assertIn('standard type, buffer and bit32 behavior is not proven', report)
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if node and module.exists():
+            script = '''
+const {LuauState} = await import(process.argv[1]);
+const [before, after] = JSON.parse(process.argv[2]);
+const state = await LuauState.createAsync();
+try {
+  const code = `local function before()\n${before}\nend\nlocal function after()\n${after}\nend\nlocal type = function(x) return if x == 1 then "table" else "number" end\nassert(before() == false and after() == false and (type(1) == "table") == true)`;
+  await state.loadstring(code, '=trusted-shadow', true)();
+} finally { state.destroy(); }
+'''
+            checked = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps([source, output])],
+                                     capture_output=True, text=True, timeout=30)
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_sample_public_table_keys_and_named_bindings_are_preserved(self):
+        source = SAMPLE.read_text(encoding='utf-8')
+        result, output, _ = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        public = {'Start', 'Stop', 'Refresh', 'GetSummary', 'GetPlayers', 'FindPlayer',
+                  'GetStatistics', 'GenerateReport'}
+
+        def exported(text):
+            result = set()
+            for node in A.walk(parse(text)):
+                if not isinstance(node, A.Return):
+                    continue
+                for value in node.values:
+                    if not isinstance(value, A.Table):
+                        continue
+                    entries = {(key.value.decode('ascii'), item.name) for key, item in value.hash_items
+                               if isinstance(key, A.String) and isinstance(item, A.Name)
+                               and key.value.decode('ascii', errors='ignore') in public}
+                    if {name for name, _ in entries} == public:
+                        result.add(frozenset(entries))
+            return result
+
+        original_exports = exported(source)
+        self.assertTrue(original_exports)
+        self.assertEqual(exported(output), original_exports)
 
     def test_bounded_dispatch_preserves_scope_and_condition(self):
         source = '''local x = "outer"
@@ -227,6 +543,44 @@ end
         self.assertIn('repeat\n', output)
         self.assertIn('guard(x)', output)
         self.assertIn('Remaining while-true loops: 0', report)
+
+    def test_stdlib_path_interpreter_compares_synthetic_execution(self):
+        for reverse in (False, True):
+            yes, no = ('3', '2') if reverse else ('2', '3')
+            source = f'''local total = 0
+local Arena1 = 0
+while true do
+  Arena1 += 10
+  if Arena1 == 10 then
+    local x = tick()
+    total += x
+    for i = 1, 3 do
+      if i == 2 then continue end
+      emit(i)
+    end
+    Arena1 = 1
+  elseif Arena1 == 11 then
+    local x = tick()
+    total += x
+    Arena1 = if guard(x) then {yes} else {no}
+  elseif Arena1 == 12 then
+    emit(total)
+    Arena1 = 0
+  else
+    emit(total)
+    break
+  end
+end
+return total
+'''
+            result, output, _ = run_tool(source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('while true do', output)
+            for limit in range(1, 13):
+                with self.subTest(reverse=reverse, limit=limit):
+                    before = PathInterpreter(reverse, limit).run(source)
+                    after = PathInterpreter(reverse, limit).run(output)
+                    self.assertEqual(after, before)
 
     def test_self_loop_runtime_when_luau_is_available(self):
         module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
@@ -491,8 +845,10 @@ def strict_check():
         print(result.stderr, file=sys.stderr)
         return 1
     identifiers, loops = unreported(output, report)
-    if identifiers or loops:
-        print(f'Acceptance failed: unreported identifiers {sorted(identifiers)}; unreported loops {loops}.', file=sys.stderr)
+    missing_names, missing_loops = verify_source_locations(SAMPLE.read_text(encoding='utf-8'), output, report)
+    if identifiers or loops or missing_names or missing_loops:
+        print(f'Acceptance failed: unreported identifiers {sorted(identifiers)}; unreported loops {loops}; '
+              f'missing source identifiers {sorted(missing_names)}; missing source loops {missing_loops}.', file=sys.stderr)
         return 1
     print('Output parsed; remaining identifiers and while-true loops are recorded in the report.')
     return 0

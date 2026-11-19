@@ -1,5 +1,5 @@
 Parser: existing Lua/Luau subset, not full Luau.
-Hash predicate folding: not implemented.
+Hash predicates are not folded: standard type, buffer and bit32 behavior is not proven.
 Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.
 Cleanup and name recovery: limited; observable behavior is not proven.
 Unstructured while-true loops:
@@ -28,6 +28,9 @@ line 452: Arena27
 line 502: Arena27
 line 839: Arena27
 line 894: Arena27
+Recognized unresolved hash predicates:
+line 86: matching length and hash; type call
+line 826: matching length and hash; type call
 Unresolved inline function predicates:
 line 86
 line 706
