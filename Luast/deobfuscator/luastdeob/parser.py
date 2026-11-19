@@ -22,9 +22,10 @@ BLOCK_ENDERS = {"end", "else", "elseif", "until"}
 
 
 class Parser:
-    def __init__(self, src: str):
+    def __init__(self, src: str, strict: bool = False):
         self.toks = tokenize(src)
         self.i = 0
+        self.strict = strict
 
     # ---------------- token helpers ----------------
     @property
@@ -74,8 +75,8 @@ class Parser:
             # `continue` is contextual in Luau
             if self.cur.kind == "name" and self.cur.value == "continue" and \
                     not self._starts_expression_continuation():
-                self.next()
-                stmts.append(A.Continue(line=self.cur.line))
+                line = self.next().line
+                stmts.append(A.Continue(line=line))
                 continue
             st = self.parse_statement()
             stmts.append(st)
@@ -95,6 +96,10 @@ class Parser:
     def parse_statement(self) -> A.Node:
         t = self.cur
         line = t.line
+        if self.strict and t.kind == "name" and (
+                (t.value == "type" and self.la(1).kind == "name") or
+                (t.value == "export" and self.la(1).is_("name", "type"))):
+            raise LuaSyntaxError(f"unsupported Luau type declaration at line {line}")
         if t.kind == "keyword":
             kw = t.value
             if kw == "local":
@@ -164,6 +169,8 @@ class Parser:
         """Luau type annotations are irrelevant to us; consume and discard."""
         if not self.check("symbol", ":"):
             return
+        if self.strict:
+            raise LuaSyntaxError(f"unsupported Luau type annotation at line {self.cur.line}")
         self.next()
         depth = 0
         while True:
@@ -204,6 +211,8 @@ class Parser:
     def parse_funcbody(self, line: int, is_method: bool) -> A.Function:
         # optional generic type params <T, U>
         if self.check("symbol", "<"):
+            if self.strict:
+                raise LuaSyntaxError(f"unsupported Luau generic type parameters at line {self.cur.line}")
             depth = 0
             while True:
                 t = self.next()
@@ -325,7 +334,10 @@ class Parser:
             right = self.parse_expr(rp)
             left = A.BinOp(op, left, right, line=t.line)
         # `::` type cast
-        while self.accept("symbol", "::"):
+        while self.check("symbol", "::"):
+            if self.strict:
+                raise LuaSyntaxError(f"unsupported Luau type cast at line {self.cur.line}")
+            self.next()
             self.skip_cast_type()
         return left
 
@@ -393,23 +405,27 @@ class Parser:
         line = self.expect("symbol", "{").line
         arr: list[A.Node] = []
         hash_: list[tuple[A.Node, A.Node]] = []
+        order: list[tuple[str, int]] = []
         while not self.check("symbol", "}"):
             if self.check("symbol", "["):
+                order.append(("indexed", len(hash_)))
                 self.next()
                 k = self.parse_expr()
                 self.expect("symbol", "]")
                 self.expect("symbol", "=")
                 hash_.append((k, self.parse_expr()))
             elif self.cur.kind == "name" and self.la(1).is_("symbol", "="):
+                order.append(("named", len(hash_)))
                 k = self.next()
                 self.next()
                 hash_.append((A.String(k.value.encode(), line=k.line), self.parse_expr()))
             else:
+                order.append(("array", len(arr)))
                 arr.append(self.parse_expr())
             if not (self.accept("symbol", ",") or self.accept("symbol", ";")):
                 break
         self.expect("symbol", "}")
-        return A.Table(arr, hash_, line=line)
+        return A.Table(arr, hash_, line=line, field_order=order)
 
     def parse_primary(self) -> A.Node:
         t = self.cur
@@ -470,5 +486,5 @@ class Parser:
         return args
 
 
-def parse(src: str) -> A.Block:
-    return Parser(src).parse_chunk()
+def parse(src: str, strict: bool = False) -> A.Block:
+    return Parser(src, strict=strict).parse_chunk()

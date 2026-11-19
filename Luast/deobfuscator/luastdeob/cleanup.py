@@ -92,7 +92,7 @@ class Folder:
         if isinstance(e, A.Table):
             return A.Table([self.fold_expr(x, full) for x in e.array_items],
                            [(self.fold_expr(k, full), self.fold_expr(v, full))
-                            for k, v in e.hash_items], line=e.line)
+                            for k, v in e.hash_items], line=e.line, field_order=list(e.field_order))
         return e
 
     def fold_stmt(self, s, env):

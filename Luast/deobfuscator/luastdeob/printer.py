@@ -85,7 +85,7 @@ class Printer:
             base = self.expr(e.obj, 100)
             if isinstance(e.obj, (A.Number, A.String, A.Table, A.Function)):
                 base = "(" + self.expr(e.obj) + ")"
-            if isinstance(e.key, A.String):
+            if e.dot and isinstance(e.key, A.String):
                 k = e.key.value.decode("latin-1")
                 if is_ident(k):
                     return f"{base}.{k}"
@@ -121,9 +121,16 @@ class Printer:
         raise TypeError(f"cannot print expression {type(e).__name__}")
 
     def table(self, t: A.Table) -> str:
-        items = [self.expr(v) for v in t.array_items]
-        for k, v in t.hash_items:
-            if isinstance(k, A.String) and is_ident(k.value.decode("latin-1")):
+        items = []
+        order = t.field_order or ([('array', i) for i in range(len(t.array_items))] +
+                                  [('auto', i) for i in range(len(t.hash_items))])
+        for kind, index in order:
+            if kind == 'array':
+                items.append(self.expr(t.array_items[index]))
+                continue
+            k, v = t.hash_items[index]
+            named = kind in ('named', 'auto') and isinstance(k, A.String) and is_ident(k.value.decode('latin-1'))
+            if named:
                 items.append(f"{k.value.decode('latin-1')} = {self.expr(v)}")
             else:
                 items.append(f"[{self.expr(k)}] = {self.expr(v)}")
@@ -132,7 +139,7 @@ class Printer:
         one = "{ " + ", ".join(items) + " }"
         if len(one) <= 96:
             return one
-        return "{\n" + "".join(f"\t{i},\n" for i in items) + "}"
+        return "{\n" + "".join(f"{self.indent * (self.depth + 1)}{i},\n" for i in items) + self.indent * self.depth + "}"
 
     def function_literal(self, f: A.Function) -> str:
         """Render an anonymous function *expression*, body included."""
@@ -205,6 +212,8 @@ class Printer:
         if isinstance(s, A.FunctionStat):
             if s.is_local:
                 head = f"{pad}local function {self.expr(s.target)}"
+            elif s.is_method and isinstance(s.target, A.Index) and isinstance(s.target.key, A.String):
+                head = f"{pad}function {self.expr(s.target.obj)}:{s.target.key.value.decode('utf-8')}"
             else:
                 head = f"{pad}function {self.expr(s.target)}"
             params = list(s.func.params)

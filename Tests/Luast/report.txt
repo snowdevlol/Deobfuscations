@@ -1,0 +1,164 @@
+Parser: existing Lua/Luau subset, not full Luau.
+Hash folding and bit32 state recovery assume standard globals; external mutation is not verified.
+Hash predicates folded: 2; rejected by conservative type scope check: 0; rejected by other environment checks: 0; disabled: False.
+Type scope check conservatively scans the entire input, including unrelated scopes.
+Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.
+Cleanup and name recovery: limited; observable behavior is not proven.
+Unstructured while-true loops:
+Hash-function loops removed with folded predicates (CFG path counts not computed):
+line 62: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established
+line 72: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established
+line 802: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established
+line 812: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established
+Dispatcher CFG path checks (state-graph paths; payload control flow and branch feasibility are not counted):
+line 38: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 105: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 153: before=3; after=3; accepted
+  independent per-branch side-effect equivalence: not established
+line 276: before=3; after=3; accepted
+  independent per-branch side-effect equivalence: not established
+line 218: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 337: before=6; after=6; accepted
+  independent per-branch side-effect equivalence: not established
+line 462: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 512: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 496: before=1; after=1; accepted
+  independent per-branch side-effect equivalence: not established
+line 548: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 581: before=3; after=3; accepted
+  independent per-branch side-effect equivalence: not established
+line 634: before=unbounded; after=unbounded; accepted
+  independent per-branch side-effect equivalence: not established
+line 737: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 850: before=3; after=3; accepted
+  independent per-branch side-effect equivalence: not established
+line 776: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 903: before=1; after=1; accepted
+  independent per-branch side-effect equivalence: not established
+line 1019: before=4; after=4; accepted
+  independent per-branch side-effect equivalence: not established
+line 1003: before=3; after=3; accepted
+  independent per-branch side-effect equivalence: not established
+line 1127: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 1166: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 1268: before=4; after=4; accepted
+  independent per-branch side-effect equivalence: not established
+line 1252: before=3; after=3; accepted
+  independent per-branch side-effect equivalence: not established
+line 1372: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+line 1409: before=2; after=2; accepted
+  independent per-branch side-effect equivalence: not established
+Remaining Arena identifiers:
+line 179: Arena21
+line 193: Arena28
+line 194: Arena28
+line 266: Arena27
+line 452: Arena27
+line 502: Arena27
+line 839: Arena27
+line 894: Arena27
+Unresolved global Arena references:
+line 179: Arena21
+line 193: Arena28
+line 194: Arena28
+line 266: Arena27
+line 452: Arena27
+line 502: Arena27
+line 839: Arena27
+line 894: Arena27
+Remaining local Arena bindings (input declaration and write lines):
+Unresolved global values:
+Arena21: unknown global; observed fields: new; inferred candidate: TweenInfo (new and Create in same function); not substituted or proven
+Arena27: unknown global; observed fields: none identified; no proven binding in input
+Arena28: unknown global; observed fields: EasingDirection, EasingStyle; inferred candidate: Enum (field signature); not substituted or proven
+Output regex Arena[0-9]+ occurrences: 10
+Output regex counts by name:
+Arena21: 1
+Arena27: 5
+Arena28: 4
+Output regex occurrence locations (includes strings and substrings):
+output line 98, column 23: Arena21
+output line 104, column 30: Arena28
+output line 105, column 29: Arena28
+output line 116, column 31: Arena28
+output line 117, column 30: Arena28
+output line 140, column 17: Arena27
+output line 284, column 21: Arena27
+output line 318, column 25: Arena27
+output line 483, column 29: Arena27
+output line 528, column 21: Arena27
+Input read-before-assignment diagnostics below refer to original names and input lines, not output identifiers.
+Recognized unresolved hash predicates:
+Unresolved inline function predicates:
+line 706
+Captured forward-declaration reads (invocation order unknown): 48
+Other potential reads before definite assignment (may include infeasible paths):
+line 195: Arena71 (declared line 150)
+line 195: Arena72 (declared line 150)
+line 226: Arena82 (declared line 214)
+line 234: Arena82 (declared line 214)
+line 246: Arena81 (declared line 214)
+line 246: Arena82 (declared line 214)
+line 289: Arena83 (declared line 214)
+line 289: Arena84 (declared line 214)
+line 289: Arena85 (declared line 214)
+line 297: Arena83 (declared line 214)
+line 298: Arena83 (declared line 214)
+line 299: Arena83 (declared line 214)
+line 300: Arena83 (declared line 214)
+line 358: Arena108 (declared line 334)
+line 379: Arena108 (declared line 334)
+line 390: Arena108 (declared line 334)
+line 469: Arena129 (declared line 448)
+line 470: Arena129 (declared line 448)
+line 471: Arena129 (declared line 448)
+line 473: Arena129 (declared line 448)
+line 607: Arena163 (declared line 578)
+line 663: Arena171 (declared line 631)
+line 684: Arena171 (declared line 631)
+line 750: Arena188 (declared line 734)
+line 756: Arena188 (declared line 734)
+line 1010: Arena261 (declared line 1000)
+line 1028: Arena267 (declared line 1016)
+line 1052: name (declared line 1016)
+line 1053: displayName (declared line 1016)
+line 1054: userId (declared line 1016)
+line 1055: accountAge (declared line 1016)
+line 1056: team (declared line 1016)
+line 1096: Arena261 (declared line 1000)
+line 1192: Arena280 (declared line 1163)
+line 1194: Arena280 (declared line 1163)
+line 1259: Arena284 (declared line 1249)
+line 1277: Arena290 (declared line 1265)
+line 1301: Arena286 (declared line 1265)
+line 1302: Arena287 (declared line 1265)
+line 1303: Arena288 (declared line 1265)
+line 1304: Arena289 (declared line 1265)
+line 1305: Arena291 (declared line 1265)
+line 1345: Arena284 (declared line 1249)
+line 1435: Arena303 (declared line 1406)
+line 1437: Arena303 (declared line 1406)
+Unresolved global Arena reads in input (may be intentional globals):
+line 179: Arena21
+line 193: Arena28
+line 194: Arena28
+line 266: Arena27
+line 452: Arena27
+line 502: Arena27
+line 839: Arena27
+line 894: Arena27
+Assignment analysis is conservative and does not establish closure invocation order or full control flow.
+Input while-true loops: 28
+Remaining while-true loops: 0
+Input and output were not executed by this tool; behavioral equivalence has not been established.

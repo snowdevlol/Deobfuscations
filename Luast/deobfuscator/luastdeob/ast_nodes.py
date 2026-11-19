@@ -88,6 +88,7 @@ class Table(Node):
     array_items: list[Node] = field(default_factory=list)
     hash_items: list[tuple[Node, Node]] = field(default_factory=list)
     line: int = 0
+    field_order: list[tuple[str, int]] = field(default_factory=list)
 
 
 @dataclass
