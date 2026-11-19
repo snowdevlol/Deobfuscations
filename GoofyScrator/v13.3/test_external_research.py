@@ -17,7 +17,7 @@ from codec_research import (decode_bootstrap_stream, decode_constant_bytes, deco
 from inspect_v13 import (DataReader, Unsupported, decode_bootstrap_constants,
                          decode_descriptor as bootstrap_descriptor, decode_layer, inspect, inspect_vm_graph)
 from bootstrap_entry import find_return_candidates
-from cfg_structurer import structure_acyclic
+from cfg_structurer import build_graph, structure_acyclic
 from stream_recognizer import recognize_stream
 from vm_cache import resolve_caches
 from vm_model import ExpressionModel
@@ -139,7 +139,13 @@ class ExternalStaticExperiment(unittest.TestCase):
         self.assertEqual(sum(block_kinds.values()), 340)
         self.assertEqual(block_kinds['fused'], 21)
         structured = 0
+        graph_count = 0
         for prototype_id in root[b's']:
+            try:
+                build_graph(root, prototype_id, model, verified_compiler=True)
+                graph_count += 1
+            except Unsupported:
+                pass
             try:
                 structure_acyclic(root, prototype_id, model, verified_compiler=True)
                 structured += 1
@@ -147,6 +153,27 @@ class ExternalStaticExperiment(unittest.TestCase):
                 pass
         # A structural pass is not a guarantee of source-level equivalence.
         self.assertGreater(structured, 0)
+        self.assertGreaterEqual(graph_count, structured)
+        # Graph shape alone proves neither runtime execution nor Lua semantics.
+        self.assertGreater(graph_count, structured)
+        # Exercise the restricted dispatcher on individual prototypes only.
+        # These flags deliberately encode unproven experiment assumptions;
+        # this is NOT a linked program, a successful sample deobfuscation,
+        # nor proof the proposed constants or runtime semantics are correct.
+        from lua_subset import lower_subset
+        lowered = 0
+        for prototype_id in root[b's']:
+            try:
+                source = lower_subset(root, prototype_id, model,
+                                      verified_compiler=True, verified_literals=True,
+                                      verified_runtime=True, control_flow='dispatcher',
+                                      _factory=True, _closure_ids=set())
+            except Unsupported:
+                continue
+            lowered += 1
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                ast.parse(source)
+        self.assertGreater(lowered, 0)
         resolved, unresolved = resolve_caches(root, model, verified_fused=True)
         self.assertEqual(len(resolved), 2)
         self.assertFalse(unresolved)

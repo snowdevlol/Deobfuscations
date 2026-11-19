@@ -2,7 +2,7 @@
 import unittest
 from inspect_v13 import Unsupported
 from test_vm_statements import sample_model
-from cfg_structurer import structure_acyclic
+from cfg_structurer import build_graph, structure_acyclic
 
 
 def fixture():
@@ -50,6 +50,23 @@ class CfgStructurerTests(unittest.TestCase):
         root, expressions = fixture()
         root[b's'][1][b'H'] = 0  # zero is truthy in Lua
         with self.assertRaises(Unsupported): structure_acyclic(root, 1, expressions, verified_compiler=True)
+
+    def test_flat_graph_accepts_back_edges_but_validates_every_edge(self):
+        root, expressions = fixture()
+        root[b'h'][15] = [10]
+        entry, graph = build_graph(root, 1, expressions, verified_compiler=True)
+        self.assertEqual(entry, 10)
+        self.assertEqual(graph[10].successors, (20, 30))
+        self.assertEqual(graph[30].successors, (10,))
+        self.assertEqual(graph[20].successors, (40,))
+        root[b'h'][15] = [0]
+        with self.assertRaises(Unsupported):
+            build_graph(root, 1, expressions, verified_compiler=True)
+        root[b'h'][15] = [True]
+        with self.assertRaises(Unsupported):
+            build_graph(root, 1, expressions, verified_compiler=True)
+        with self.assertRaises(Unsupported):
+            build_graph(root, 1, expressions, verified_compiler=1)
 
     def test_bounded_depth(self):
         root, expressions = fixture()

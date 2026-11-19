@@ -9,7 +9,7 @@ The output is returned in memory; this module never writes or executes it.
 """
 from inspect_v13 import MAX_DECODED, Unsupported
 from vm_model import Expr, ExpressionModel
-from cfg_structurer import structure_acyclic
+from cfg_structurer import build_graph, structure_acyclic
 
 _MAX_DEPTH = 128
 _MAX_PARAMS = 64
@@ -17,7 +17,7 @@ _MAX_LINES = 20000
 
 
 def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, verified_literals=False, verified_runtime=False,
-                 _factory=False, _closure_ids=None):
+                 _factory=False, _closure_ids=None, control_flow="acyclic"):
     if verified_compiler is not True or verified_literals is not True or verified_runtime is not True:
         raise Unsupported('compiler, literal provenance and runtime mode must be verified')
     if not isinstance(expressions, ExpressionModel) or not isinstance(root, dict):
@@ -50,7 +50,12 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
     mode = prototype.get(b'j')
     if type(mode) is not int or mode not in (0, 1):
         raise Unsupported('unsupported Lua lowering argument mode')
-    graph = structure_acyclic(root, prototype_id, expressions, verified_compiler=True)
+    if control_flow == 'acyclic':
+        graph = structure_acyclic(root, prototype_id, expressions, verified_compiler=True)
+    elif control_flow == 'dispatcher':
+        entry_label, graph = build_graph(root, prototype_id, expressions, verified_compiler=True)
+    else:
+        raise Unsupported('unsupported control-flow lowering mode')
     lines, size = [], 0
     expression_work = 0
     indent_offset = 0
@@ -137,12 +142,39 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
         return [scalar(value) if i < len(values) - 1 else expression(value)
                 for i, value in enumerate(values)]
 
+    def advance(target, depth):
+        if control_flow == 'dispatcher':
+            add(depth + 1, 'pc = ' + str(target))
+        else:
+            generate(target, depth)
+
     def generate(node, depth=0):
         if depth >= _MAX_DEPTH:
             raise Unsupported('Lua lowering depth limit exceeded')
         instruction = node.statement
         kind = instruction.kind
-        if kind in ('assign', 'assign-initialize'):
+        if kind == 'fused':
+            for child in instruction.children:
+                if child.kind == 'fused-write' and len(child.expressions) == 1:
+                    action, slot = child.value
+                    if action not in ('register', 'cell-write', 'cell-new'):
+                        raise Unsupported('unsupported fused write')
+                    # Evaluate the RHS before retrieving or replacing the cell:
+                    # a call could mutate a captured cell during evaluation.
+                    add(depth + 1, 'do')
+                    add(depth + 2, 'local value_1 = ' + expression(child.expressions[0]))
+                    target = reg(slot) if action == 'register' else cell(slot)
+                    if action == 'cell-write':
+                        target += '[1]'
+                    rhs = '{value_1}' if action == 'cell-new' else 'value_1'
+                    add(depth + 2, target + ' = ' + rhs)
+                    add(depth + 1, 'end')
+                elif child.kind == 'effect' and len(child.expressions) == 1 and child.expressions[0].kind == 'call':
+                    add(depth + 1, expression(child.expressions[0]))
+                else:
+                    raise Unsupported('unsupported fused instruction')
+            advance(node.successors[0], depth)
+        elif kind in ('assign', 'assign-initialize'):
             count = instruction.value
             if type(count) is not int or not 1 <= count <= min(_MAX_PARAMS, len(instruction.expressions)):
                 raise Unsupported('invalid Lua assignment')
@@ -165,27 +197,29 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
                 else:
                     add(depth + 2, cell(target.value) + '[1] = ' + value)
             add(depth + 1, 'end')
-            generate(node.successors[0], depth)
+            advance(node.successors[0], depth)
         elif kind == 'jump':
-            generate(node.successors[0], depth)
+            advance(node.successors[0], depth)
         elif kind == 'effect':
             if len(instruction.expressions) != 1 or instruction.expressions[0].kind != 'call':
                 raise Unsupported('unsupported Lua effect statement')
             add(depth + 1, expression(instruction.expressions[0]))
-            generate(node.successors[0], depth)
+            advance(node.successors[0], depth)
         elif kind == 'branch':
             if len(instruction.expressions) != 1:
                 raise Unsupported('invalid Lua branch')
             add(depth + 1, 'if ' + expression(instruction.expressions[0]) + ' then')
-            generate(node.successors[0], depth + 1)
+            advance(node.successors[0], depth + 1)
             add(depth + 1, 'else')
-            generate(node.successors[1], depth + 1)
+            advance(node.successors[1], depth + 1)
             add(depth + 1, 'end')
-        elif kind == 'return':
+        elif kind in ('return', 'tail-return'):
+            if kind == 'tail-return' and (len(instruction.expressions) != 1 or instruction.expressions[0].kind != 'call'):
+                raise Unsupported('unsupported Lua tail return')
             values = expressions(instruction.expressions)
             add(depth + 1, 'return' + (' ' + ', '.join(values) if values else ''))
         else:
-            raise Unsupported('Lua statement kind is not supported')
+            raise Unsupported('Lua statement kind is not supported: ' + kind)
 
     arguments = ['arg_' + str(i) for i in range(1, len(params) + 1)]
     signature = arguments + (['...'] if mode == 1 else [])
@@ -206,7 +240,16 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
             add(1, cell(slot) + ' = {' + name + '}')
         else:
             add(1, reg(slot) + ' = ' + name)
-    generate(graph)
+    if control_flow == 'dispatcher':
+        add(1, 'local pc = ' + str(entry_label))
+        add(1, 'while true do')
+        for index, label in enumerate(sorted(graph)):
+            add(2, ('if ' if index == 0 else 'elseif ') + 'pc == ' + str(label) + ' then')
+            generate(graph[label], 2)
+        add(2, 'end')
+        add(1, 'end')
+    else:
+        generate(graph)
     add(0, 'end')
     if _factory:
         indent_offset = 0
