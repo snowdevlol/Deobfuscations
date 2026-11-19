@@ -13,7 +13,7 @@ const {
 const config = require('./config');
 const { HELP, TOOLS, parseCommand, resolveInputChoice } = require('./commands');
 const { fetchReplySource } = require('./reply-source');
-const { downloadFromUrl, validateFilename } = require('./download');
+const { downloadFromUrl, fetchRobloxUrl, validateFilename } = require('./download');
 const { runTool, paths } = require('./tools');
 const { dumpEnvironment } = require('./dumper');
 const { detectStatic } = require('./detect');
@@ -559,15 +559,20 @@ async function handleMessage(message) {
   }
 
   // ---- Deobfuscation commands ----
-  if (!isToolCommand(parsed.command)) return;
+  if (parsed.kind !== 'get' && !isToolCommand(parsed.command)) return;
 
   let choice;
   let repliedMessage = null;
   try {
-    repliedMessage = await fetchReplySource(message);
-    choice = resolveInputChoice(message, parsed, repliedMessage);
+    if (parsed.kind === 'get') {
+      if (!parsed.url || Array.from(message.attachments?.values?.() || []).length || message.reference) throw new Error(t('get_usage', lang));
+      choice = { kind: 'url', url: parsed.url };
+    } else {
+      repliedMessage = await fetchReplySource(message);
+      choice = resolveInputChoice(message, parsed, repliedMessage);
+    }
   } catch (error) {
-    await sendError(message, error.message, lang);
+    await sendError(message, parsed.kind === 'get' ? t('get_usage', lang) : error.message, lang);
     return;
   }
 
@@ -604,6 +609,13 @@ async function handleMessage(message) {
     // Send Components V2 processing message.
     const displayEngine = parsed.command === '.deobf' ? 'Auto-detect' : parsed.tool.label;
     status = await sendProcessing(message, displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang);
+
+    if (parsed.kind === 'get') {
+      const response = await fetchRobloxUrl(choice.url, Math.min(config.maxInputBytes, config.maxOutputBytes));
+      const note = [t('get_note', lang, { status: response.status }), response.html ? t('get_html', lang) : '', response.encoded ? t('get_encoded', lang) : ''].filter(Boolean).join('\n');
+      await sendResult(status, { success: response.status >= 200 && response.status < 300, engine: 'Roblox HTTP', originalFilename: 'URL', outputFilename: 'response.txt', durationMs: Date.now() - lastStarted.get(message.author.id), note }, lang, { path: response.buffer, name: 'response.txt' });
+      return;
+    }
 
     const input = await obtainInput(choice, config.maxInputBytes);
     if (!input.buffer.length || input.buffer.includes(0)) {
@@ -818,7 +830,7 @@ async function handleMessage(message) {
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);
-    const text = userError(error, lang);
+    const text = parsed.kind === 'get' ? t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang) : userError(error, lang);
     if (status) await sendError(status, text, lang);
     else await sendError(message, text, lang);
   } finally {

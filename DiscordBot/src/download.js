@@ -88,7 +88,7 @@ async function resolvePublicAddresses(url) {
   return records;
 }
 
-function requestOnce(url, records, maxBytes) {
+function requestOnce(url, records, maxBytes, options = {}) {
   return new Promise((resolve, reject) => {
     const hostname = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
     let req;
@@ -111,7 +111,9 @@ function requestOnce(url, records, maxBytes) {
       agent: false,
       lookup,
       servername: net.isIP(hostname) ? undefined : hostname,
-      headers: { 'user-agent': 'DeobfuscationsDiscordBot/1.0', accept: 'text/plain, application/octet-stream, */*;q=0.1' },
+      headers: options.roblox
+        ? { 'user-agent': 'Roblox/WinInet', accept: '*/*', 'accept-encoding': 'identity' }
+        : { 'user-agent': 'DeobfuscationsDiscordBot/1.0', accept: 'text/plain, application/octet-stream, */*;q=0.1' },
     }, (res) => {
       const status = res.statusCode || 0;
       if ([301, 302, 303, 307, 308].includes(status)) {
@@ -120,35 +122,38 @@ function requestOnce(url, records, maxBytes) {
         if (!location) return finish(new Error('الرابط أعاد إعادة توجيه غير صالحة.'));
         return finish(null, { redirect: location });
       }
-      if (status < 200 || status >= 300) {
+      if (!options.roblox && (status < 200 || status >= 300)) {
         res.resume();
         return finish(new Error(`تعذر تنزيل الرابط (HTTP ${status}).`));
       }
       const contentType = String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-      if (contentType && !(contentType.startsWith('text/') && contentType !== 'text/html' || ['application/octet-stream', 'application/x-lua', 'application/lua'].includes(contentType))) {
+      if (!options.roblox && contentType && !(contentType.startsWith('text/') && contentType !== 'text/html' || ['application/octet-stream', 'application/x-lua', 'application/lua'].includes(contentType))) {
         res.resume();
         return finish(new Error('الرابط لا يعيد ملفًا نصيًا مدعومًا. أرسل رابط Raw مباشرًا.'));
       }
       const declared = Number(res.headers['content-length'] || 0);
       if (declared > maxBytes) {
         res.resume();
-        return finish(new Error('حجم الملف يتجاوز الحد المسموح.'));
+        return finish(Object.assign(new Error('حجم الملف يتجاوز الحد المسموح.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
       }
       const chunks = [];
       let size = 0;
       res.on('data', (chunk) => {
         size += chunk.length;
         if (size > maxBytes) {
-          req.destroy(new Error('حجم الملف يتجاوز الحد المسموح.'));
+          req.destroy(Object.assign(new Error('حجم الملف يتجاوز الحد المسموح.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
           return;
         }
         chunks.push(chunk);
       });
-      res.on('end', () => finish(null, { buffer: Buffer.concat(chunks), headers: res.headers }));
+      res.on('end', () => finish(null, { buffer: Buffer.concat(chunks), headers: res.headers, status }));
       res.on('error', (error) => finish(error));
+      res.on('aborted', () => finish(new Error('response aborted')));
     });
-    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error('انتهت مهلة تنزيل الملف.')));
-    totalTimer = setTimeout(() => req.destroy(new Error('انتهت مهلة تنزيل الملف.')), REQUEST_TIMEOUT_MS);
+    const timeoutError = () => Object.assign(new Error('انتهت مهلة تنزيل الملف.'), options.roblox ? { code: 'GET_TIMEOUT' } : {});
+    const timeoutMs = options.timeoutMs || REQUEST_TIMEOUT_MS;
+    req.setTimeout(timeoutMs, () => req.destroy(timeoutError()));
+    totalTimer = setTimeout(() => req.destroy(timeoutError()), timeoutMs);
     req.on('error', (error) => finish(error));
     req.end();
   });
@@ -196,4 +201,45 @@ async function downloadFromUrl(value, maxBytes) {
   throw new Error('تعذر تنزيل الرابط.');
 }
 
-module.exports = { ALLOWED_EXTENSIONS, downloadFromUrl, isPublicIp, parseSafeUrl, validateFilename };
+async function fetchRobloxUrl(value, maxBytes) {
+  // No credentials, cookies, Lua execution or follow-up requests from the
+  // returned content. Resolve and pin public DNS on every redirect.
+  const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+  let url;
+  try { url = parseSafeUrl(value); }
+  catch { throw Object.assign(new Error('unsafe URL'), { code: 'GET_UNSAFE_URL' }); }
+  for (let count = 0; count <= MAX_REDIRECTS; count += 1) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw Object.assign(new Error('request timeout'), { code: 'GET_TIMEOUT' });
+    let timer;
+    let addresses;
+    try {
+      addresses = await Promise.race([
+        resolvePublicAddresses(url),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('DNS timeout'), { code: 'GET_TIMEOUT' })), remaining); }),
+      ]);
+    } catch (error) {
+      if (error.code === 'GET_TIMEOUT') throw error;
+      throw Object.assign(new Error('DNS resolution rejected or failed'), { code: 'GET_UNSAFE_URL' });
+    } finally { clearTimeout(timer); }
+    const timeoutMs = deadline - Date.now();
+    if (timeoutMs <= 0) throw Object.assign(new Error('request timeout'), { code: 'GET_TIMEOUT' });
+    let result;
+    try { result = await requestOnce(url, addresses, maxBytes, { roblox: true, timeoutMs }); }
+    catch (error) {
+      if (['GET_TOO_LARGE', 'GET_TIMEOUT'].includes(error.code)) throw error;
+      throw Object.assign(new Error('request failed'), { code: 'GET_FAILED' });
+    }
+    if (result.redirect) {
+      if (count === MAX_REDIRECTS) throw Object.assign(new Error('too many redirects'), { code: 'GET_REDIRECTS' });
+      try { url = parseSafeUrl(new URL(result.redirect, url).href); }
+      catch { throw Object.assign(new Error('unsafe redirect'), { code: 'GET_UNSAFE_URL' }); }
+      continue;
+    }
+    const contentType = String(result.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    return { buffer: result.buffer, status: result.status, html: contentType === 'text/html' || contentType === 'application/xhtml+xml', encoded: !['', 'identity'].includes(String(result.headers['content-encoding'] || '').trim().toLowerCase()) };
+  }
+  throw Object.assign(new Error('too many redirects'), { code: 'GET_REDIRECTS' });
+}
+
+module.exports = { ALLOWED_EXTENSIONS, downloadFromUrl, fetchRobloxUrl, isPublicIp, parseSafeUrl, validateFilename };

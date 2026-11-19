@@ -4,6 +4,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 | Command | Purpose |
 |---|---|
+| `.get <HTTPS URL>` | Retrieve raw response bytes with a Roblox-style User-Agent, without executing or decrypting |
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
@@ -15,6 +16,8 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
+
+`.get https://example.org/script` requests one HTTPS URL, not an attachment or reply, using `User-Agent: Roblox/WinInet` and `Accept-Encoding: identity`. It attaches the final HTTP response body byte-for-byte as `response.txt`, including non-2xx bodies and binary data; it reports the status and warns for declared HTML or content encoding. It neither executes, analyzes, decrypts, decompresses, nor follows URLs found in the body. This User-Agent is not a Roblox client session or an executor identity: services may require authentication, other headers, or a particular IP and return different content. Avoid posting private URLs or sensitive responses in public channels. Only public HTTPS destinations on port 443 are allowed, with DNS pinning and revalidation on up to three redirects; the whole request has a 30-second deadline and a size limit of the smaller of `MAX_INPUT_BYTES` and `MAX_OUTPUT_BYTES`. Discord upload limits also apply.
 
 `.decomplier` detects Hercules or Luast, deobfuscates first, then uses a compatible adapter and manifest inside `Decompliers/<family>/`; the bundled Hercules adapter returns an unverified candidate, while the Luast adapter reconstructs a bounded subset of numeric dispatcher loops and formats the result; unsupported control flow remains. Signatures are forgeable and unknown reports are rejected. Plugins are trusted programs, **not sandboxed**, and are responsible for treating input as data. Syntax validation does not prove a complete or equivalent recovery.
 
