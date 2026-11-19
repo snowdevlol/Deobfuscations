@@ -225,6 +225,9 @@ class Lexer:
                 self.tokens.append(self._read_string())
                 continue
 
+            if ch == '`':
+                self._error('unsupported Luau interpolated string')
+
             lvl = self._long_bracket_level()
             if lvl is not None:
                 body = self._read_long_bracket(lvl)

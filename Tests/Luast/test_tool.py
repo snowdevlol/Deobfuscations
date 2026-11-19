@@ -37,6 +37,19 @@ def unreported(output, report):
     return identifiers - reported, max(0, loops - loops_reported)
 
 
+def unreported_regex(output, report):
+    actual = Counter((line, match.start() + 1, match.group())
+                     for line, text in enumerate(output.splitlines(), 1)
+                     for match in re.finditer(r'Arena[0-9]+', text))
+    marker = 'Output regex occurrence locations (includes strings and substrings):\n'
+    if marker not in report:
+        return actual
+    section = report.split(marker, 1)[1].split('Input read-before-assignment diagnostics below', 1)[0]
+    reported = Counter((int(line), int(column), name) for line, column, name in
+                       re.findall(r'^output line (\d+), column (\d+): (Arena[0-9]+)$', section, re.MULTILINE))
+    return actual - reported
+
+
 def verify_source_locations(source, output, report):
     args = SimpleNamespace(no_fold=False, no_unflatten=False, no_cleanup=False, no_rename=False)
     _, tree, _ = transform(source, args)
@@ -287,12 +300,14 @@ class LuastToolTests(unittest.TestCase):
         self.assertEqual(output, EXPECTED.read_text(encoding='utf-8'))
         self.assertEqual(report, EXPECTED_REPORT.read_text(encoding='utf-8'))
         self.assertEqual(unreported(output, report), (set(), 0))
+        self.assertEqual(unreported_regex(output, report), Counter())
         self.assertEqual(verify_source_locations(SAMPLE.read_text(encoding='utf-8'), output, report), (set(), Counter()))
         self.assertIn('Input while-true loops: 28', report)
         self.assertIn('Remaining while-true loops: 0', report)
         self.assertIn('Hash predicates folded: 2; rejected by conservative type scope check: 0;', report)
         self.assertIn('line 634: before=unbounded; after=unbounded; accepted', report)
-        self.assertIn('Potential reads of locals declared without a value or with nil before a later assignment:', report)
+        self.assertIn('Captured forward-declaration reads (invocation order unknown):', report)
+        self.assertIn('Other potential reads before definite assignment (may include infeasible paths):', report)
         self.assertIn('Assignment analysis is conservative', report)
         self.assertIn('Unresolved inline function predicates:', report)
         self.assertIn('Remaining Arena identifiers:', report)
@@ -307,6 +322,16 @@ class LuastToolTests(unittest.TestCase):
                   'Remaining Arena identifiers:\nline 1: Arena1\n'
                   'Unresolved global Arena references:\n')
         self.assertEqual(unreported('print(Arena1)\nwhile true do break end\n', report), (set(), 0))
+
+    def test_regex_report_requires_every_output_occurrence(self):
+        source = 'print(Arena1, Arena1, "prefixArena3suffix")\n'
+        result, output, report = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(unreported_regex(output, report), Counter())
+        occurrence = next(line for line in report.splitlines() if line.startswith('output line ') and line.endswith(': Arena1'))
+        broken = report.replace(occurrence + '\n', '', 1)
+        self.assertEqual(sum(unreported_regex(output, broken).values()), 1)
+        self.assertIn('Arena3: 1', report)
 
     def test_report_check_rejects_wrong_input_lines(self):
         source = 'print(Arena1)\nwhile true do break end\n'
@@ -897,6 +922,17 @@ return total
         result, output, _ = run_tool(source)
         self.assertEqual(result.returncode, 0, result.stderr)
         programs.append([source, output, False])
+        source = '''local value = {first = tick(), tick(), ["key"] = tick(), tick(), [5] = tick()}
+emit(value["key"])
+emit(value.first)
+emit(value[1])
+emit(value[2])
+emit(value[5])
+return value["key"]
+'''
+        result, output, _ = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        programs.append([source, output, False])
         source = '''local function values() return 1, 2 end
 local a, b = if 1 + 1 == 2 then values() else 0
 assert(a == 1 and b == nil)
@@ -947,6 +983,27 @@ print(Arena1)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('local Arena1 = Arena1', unchanged)
 
+    def test_later_assignments_inform_local_names(self):
+        source = '''local Arena1, Arena2, Arena3, Arena4
+Arena1 = getThing()
+Arena2 = object.Field
+Arena3 = {}
+Arena4 = 42
+return Arena1, Arena2, Arena3, Arena4
+'''
+        result, output, _ = run_tool(source, ['--no-fold', '--no-unflatten', '--no-cleanup'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('local getThingResult, field, data, number', output)
+        self.assertIn('getThingResult = getThing()', output)
+        result, output, report = run_tool(source, ['--no-fold', '--no-unflatten', '--no-cleanup', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('line 1: Arena1; initial value: <implicit nil or additional return>', report)
+        self.assertIn('assignment line 2: getThing()', report)
+        self.assertIn('assignment line 3: object.Field', report)
+        self.assertIn('assignment line 4: {}', report)
+        self.assertIn('assignment line 5: 42', report)
+        self.assertEqual(unreported_regex(output, report), Counter())
+
     def test_assignment_analysis_tracks_scopes_and_branch_paths(self):
         source = '''local Arena1
 print(Arena1)
@@ -971,7 +1028,7 @@ local Arena4 = 7
 '''
         result, _, report = run_tool(source, ['--no-fold', '--no-unflatten', '--no-cleanup'])
         self.assertEqual(result.returncode, 0, result.stderr)
-        section = report.split('Potential reads of locals declared without a value or with nil before a later assignment:\n', 1)[1].split('Unresolved global Arena reads in input', 1)[0]
+        section = report.split('Other potential reads before definite assignment (may include infeasible paths):\n', 1)[1].split('Unresolved global Arena reads in input', 1)[0]
         self.assertIn('line 2: Arena1 (declared line 1)', section)
         self.assertIn('line 7: Arena1 (declared line 6)', section)
         self.assertIn('line 18: Arena3 (declared line 16)', section)
@@ -992,9 +1049,10 @@ print(Arena3)
 '''
         result, _, report = run_tool(source, ['--no-fold', '--no-unflatten', '--no-cleanup'])
         self.assertEqual(result.returncode, 0, result.stderr)
-        section = report.split('Potential reads of locals declared without a value or with nil before a later assignment:\n', 1)[1].split('Unresolved global Arena reads in input', 1)[0]
+        section = report.split('Other potential reads before definite assignment (may include infeasible paths):\n', 1)[1].split('Unresolved global Arena reads in input', 1)[0]
         self.assertIn('line 3: Arena1 (declared line 1)', section)
-        self.assertIn('line 5: Arena2 (declared line 4)', section)
+        self.assertNotIn('line 5: Arena2 (declared line 4)', section)
+        self.assertIn('Captured forward-declaration reads (invocation order unknown): 1', report)
         self.assertNotIn('Arena3', section)
 
     def test_method_definitions_keep_colon_and_implicit_self(self):
@@ -1020,6 +1078,36 @@ return Arena1
         self.assertIn('line 1: Arena1', report)
         self.assertIn('line 2: Arena2', report)
         self.assertIn('line 3: Arena1', report)
+
+    def test_bracket_index_and_table_field_order_roundtrip(self):
+        source = '''local input = {first = mark(1), mark(2), ["key"] = mark(3), mark(4), [5] = mark(5)}
+return input["key"], input.first, input[1], input[2], input[5]
+'''
+        result, output, _ = run_tool(source, ['--no-fold', '--no-unflatten', '--no-cleanup', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('input["key"]', output)
+        self.assertIn('["key"] = mark(3)', output)
+        self.assertLess(output.index('first = mark(1)'), output.index('mark(2)'))
+        self.assertLess(output.index('mark(2)'), output.index('["key"] = mark(3)'))
+        self.assertLess(output.index('["key"] = mark(3)'), output.index('mark(4)'))
+        before = [(token.kind, token.value) for token in tokenize(source)]
+        after = [(token.kind, token.value) for token in tokenize(output)]
+        self.assertEqual(before, after)
+
+    def test_unsupported_type_and_interpolated_syntax_fails_closed(self):
+        cases = [('type T = number\n', 'type declaration'),
+                 ('export type T = number\n', 'type declaration'),
+                 ('local x: number = 1\n', 'type annotation'),
+                 ('local x = 1 :: number\n', 'type cast'),
+                 ('local function f<T>(x) return x end\n', 'generic type parameters'),
+                 ('local x = `hello {1}`\n', 'interpolated string')]
+        for source, message in cases:
+            with self.subTest(source=source):
+                result, output, _ = run_tool(source)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIsNone(output)
+                self.assertIn(message, result.stderr)
+                self.assertIn('line 1', result.stderr)
 
     def test_compound_subtract_roundtrips(self):
         source = 'local value = 4\nvalue -= 2\nreturn if value == 2 then value else 0\n'
@@ -1090,14 +1178,24 @@ def strict_check():
         print(result.stderr, file=sys.stderr)
         return 1
     identifiers, loops = unreported(output, report)
-    remaining = {token.value for token in tokenize(output)
-                 if token.kind == 'name' and re.fullmatch(r'Arena\d+', token.value)}
     missing_names, missing_loops = verify_source_locations(SAMPLE.read_text(encoding='utf-8'), output, report)
-    if remaining or identifiers or loops or missing_names or missing_loops:
-        print(f'Acceptance failed: remaining Arena identifiers {sorted(remaining)}; unreported loops {loops}; '
-              f'missing source identifiers {sorted(missing_names)}; missing source loops {missing_loops}.', file=sys.stderr)
+    missing_occurrences = unreported_regex(output, report)
+    if identifiers or loops or missing_names or missing_loops or missing_occurrences:
+        print(f'Acceptance failed: unreported identifiers {sorted(identifiers)}; unreported loops {loops}; '
+              f'missing source identifiers {sorted(missing_names)}; missing source loops {missing_loops}; '
+              f'missing output regex occurrences {missing_occurrences}.', file=sys.stderr)
         return 1
-    print('Output parsed; remaining identifiers and while-true loops are recorded in the report.')
+    args = SimpleNamespace(no_fold=False, no_unflatten=False, no_cleanup=False, no_rename=False)
+    _, transformed, _ = transform(SAMPLE.read_text(encoding='utf-8'), args)
+    remaining = Counter(re.findall(r'Arena[0-9]+', output))
+    folded_loops = [line for line, _, _, accepted in transformed.cfg_records if accepted]
+    folded_loops += transformed.hash_stats['hash_loop_lines']
+    if remaining or folded_loops:
+        print(f'Acceptance failed: unresolved output occurrences {dict(remaining)}; '
+              f'folded loops without independent per-branch behavioral verification {sorted(folded_loops)}.',
+              file=sys.stderr)
+        return 1
+    print('Output parsed; no unresolved Arena occurrences or unverified folded loops.')
     return 0
 
 

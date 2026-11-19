@@ -85,7 +85,7 @@ class Printer:
             base = self.expr(e.obj, 100)
             if isinstance(e.obj, (A.Number, A.String, A.Table, A.Function)):
                 base = "(" + self.expr(e.obj) + ")"
-            if isinstance(e.key, A.String):
+            if e.dot and isinstance(e.key, A.String):
                 k = e.key.value.decode("latin-1")
                 if is_ident(k):
                     return f"{base}.{k}"
@@ -121,9 +121,16 @@ class Printer:
         raise TypeError(f"cannot print expression {type(e).__name__}")
 
     def table(self, t: A.Table) -> str:
-        items = [self.expr(v) for v in t.array_items]
-        for k, v in t.hash_items:
-            if isinstance(k, A.String) and is_ident(k.value.decode("latin-1")):
+        items = []
+        order = t.field_order or ([('array', i) for i in range(len(t.array_items))] +
+                                  [('auto', i) for i in range(len(t.hash_items))])
+        for kind, index in order:
+            if kind == 'array':
+                items.append(self.expr(t.array_items[index]))
+                continue
+            k, v = t.hash_items[index]
+            named = kind in ('named', 'auto') and isinstance(k, A.String) and is_ident(k.value.decode('latin-1'))
+            if named:
                 items.append(f"{k.value.decode('latin-1')} = {self.expr(v)}")
             else:
                 items.append(f"[{self.expr(k)}] = {self.expr(v)}")

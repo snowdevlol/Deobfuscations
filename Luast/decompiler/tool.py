@@ -3,6 +3,7 @@ import copy
 import math
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'deobfuscator'))
 from luastdeob import ast_nodes as A
 from luastdeob.lexer import KEYWORDS, LuaSyntaxError, tokenize
 from luastdeob.parser import parse
-from luastdeob.printer import to_source
+from luastdeob.printer import Printer, to_source
 
 
 class Unsupported(Exception):
@@ -18,7 +19,7 @@ class Unsupported(Exception):
 
 
 def checked_tree(source):
-    tree = parse(source)
+    tree = parse(source, strict=True)
     printed = to_source(tree)
     original_tokens = tokenize(source)
     printed_tokens = tokenize(printed)
@@ -28,7 +29,7 @@ def checked_tree(source):
     if len(original_tokens) != len(printed_tokens):
         line = original_tokens[min(len(printed_tokens), len(original_tokens) - 1)].line
         raise Unsupported(f'Input contains syntax that cannot be safely round-tripped at line {line}')
-    parse(printed)
+    parse(printed, strict=True)
     return tree
 
 
@@ -613,6 +614,17 @@ def preferred_name(expr, default='value'):
             name = expr.func.obj.name
             if not re.fullmatch(r'Arena\d+', name):
                 return name[0].lower() + name[1:]
+        try:
+            name = expr.func.key.value.decode('ascii')
+        except UnicodeDecodeError:
+            return default
+        if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
+            return name[0].lower() + name[1:] + 'Result'
+    if isinstance(expr, A.Call) and isinstance(expr.func, A.Name) and not re.fullmatch(r'Arena\d+', expr.func.name):
+        name = expr.func.name
+        return name[0].lower() + name[1:] + 'Result'
+    if isinstance(expr, A.MethodCall):
+        return expr.method[0].lower() + expr.method[1:] + 'Result'
     return default
 
 
@@ -675,15 +687,33 @@ class Renamer:
     def block(self, node, nested=True):
         if nested:
             self.scopes.append({})
-        for statement in node.stmts:
-            self.statement(statement)
+        for index, statement in enumerate(node.stmts):
+            hints = {}
+            if isinstance(statement, A.LocalAssign):
+                for position, name in enumerate(statement.names):
+                    if position < len(statement.values) and not isinstance(statement.values[position], A.Nil):
+                        continue
+                    for later in node.stmts[index + 1:]:
+                        if isinstance(later, A.LocalAssign) and name in later.names:
+                            break
+                        if isinstance(later, A.FunctionStat) and later.is_local and isinstance(later.target, A.Name) and later.target.name == name:
+                            break
+                        if isinstance(later, A.Assign) and len(later.targets) == len(later.values):
+                            for target, value in zip(later.targets, later.values):
+                                if isinstance(target, A.Name) and target.name == name:
+                                    hints[name] = preferred_name(value)
+                                    break
+                            if name in hints:
+                                break
+            self.statement(statement, hints)
         if nested:
             self.scopes.pop()
 
-    def statement(self, node):
+    def statement(self, node, hints=None):
         if isinstance(node, A.LocalAssign):
-            preferred = [preferred_name(node.values[i]) if i < len(node.values) else 'value'
-                         for i in range(len(node.names))]
+            hints = hints or {}
+            preferred = [preferred_name(node.values[i]) if i < len(node.values) and not isinstance(node.values[i], A.Nil)
+                         else hints.get(name, 'value') for i, name in enumerate(node.names)]
             self.expression(node.values)
             node.names = [self.declare(name, preferred[i]) for i, name in enumerate(node.names)]
         elif isinstance(node, A.FunctionStat):
@@ -914,11 +944,15 @@ class AssignmentAnalysis:
         self.assigned = set()
         self.counter = 0
         self.reads = set()
+        self.captured_reads = set()
+        self.function_depth = 0
+        self.binding_depth = {}
         self.global_reads = set()
 
     def declare(self, name, line, assigned=False):
         self.counter += 1
         binding = (self.counter, name, line)
+        self.binding_depth[binding] = self.function_depth
         self.scopes[-1][name] = binding
         if assigned:
             self.assigned.add(binding)
@@ -936,7 +970,10 @@ class AssignmentAnalysis:
             if re.fullmatch(r'Arena\d+', node.name):
                 self.global_reads.add((node.line, node.name))
         elif binding not in self.assigned:
-            self.reads.add((node.line, node.name, binding[2]))
+            read = (node.line, node.name, binding[2])
+            self.reads.add(read)
+            if self.binding_depth[binding] < self.function_depth:
+                self.captured_reads.add(read)
 
     def expression(self, node):
         if isinstance(node, A.Name):
@@ -953,11 +990,13 @@ class AssignmentAnalysis:
 
     def function(self, node):
         initial = self.assigned.copy()
+        self.function_depth += 1
         self.scopes.append({})
         for name in node.params:
             self.declare(name, node.line, True)
         self.block(node.body, False)
         self.scopes.pop()
+        self.function_depth -= 1
         self.assigned = initial
 
     def block(self, node, nested=True):
@@ -1054,6 +1093,46 @@ class AssignmentAnalysis:
             self.assigned = initial
         else:
             self.expression(node)
+
+
+class LocalBindingDetails(AssignmentAnalysis):
+    def __init__(self):
+        super().__init__()
+        self.details = {}
+        self.declarations = []
+
+    def declare(self, name, line, assigned=False):
+        binding = super().declare(name, line, assigned)
+        self.declarations.append(binding)
+        self.details[binding] = {'initial': '<parameter or loop variable>' if assigned else '<implicit nil>', 'writes': []}
+        return binding
+
+    def render(self, node):
+        return Printer().expr(node).replace('\n', '\\n')
+
+    def statement(self, node):
+        if isinstance(node, A.Assign):
+            for index, target in enumerate(node.targets):
+                if isinstance(target, A.Name):
+                    binding = self.resolve(target.name)
+                    if binding in self.details:
+                        value = self.render(node.values[index]) if index < len(node.values) else '<implicit nil or additional return>'
+                        self.details[binding]['writes'].append((node.line, value))
+        elif isinstance(node, A.CompoundAssign) and isinstance(node.target, A.Name):
+            binding = self.resolve(node.target.name)
+            if binding in self.details:
+                self.details[binding]['writes'].append((node.line, node.op + '= ' + self.render(node.value)))
+        super().statement(node)
+        if isinstance(node, A.LocalAssign):
+            bindings = self.declarations[-len(node.names):]
+            for index, binding in enumerate(bindings):
+                if binding in self.details:
+                    initial = self.render(node.values[index]) if index < len(node.values) else '<implicit nil or additional return>'
+                    self.details[binding]['initial'] = initial
+        elif isinstance(node, A.FunctionStat) and node.is_local and isinstance(node.target, A.Name):
+            binding = self.resolve(node.target.name)
+            if binding in self.details:
+                self.details[binding]['initial'] = self.render(node.func)
 
 
 def loop_details(original, loop, standard_libraries):
@@ -1173,17 +1252,27 @@ def report(original, output, unresolved):
                      f'observed literal values: {values}; reachable values may be incomplete')
         lines.append(f'  reason: {reason}')
     lines.append('Hash-function loops removed with folded predicates (CFG path counts not computed):')
-    lines.extend(f'line {line}: before=unknown; after=unknown' for line in stats['hash_loop_lines'])
+    lines.extend(f'line {line}: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established' for line in stats['hash_loop_lines'])
     lines.append('Dispatcher CFG path checks (state-graph paths; payload control flow and branch feasibility are not counted):')
     for line, before_paths, after_paths, accepted in getattr(output, 'cfg_records', []):
         before_count = 'unbounded' if before_paths == math.inf else str(before_paths)
         after_count = 'unbounded' if after_paths == math.inf else str(after_paths)
         lines.append(f'line {line}: before={before_count}; after={after_count}; '
                      f'{"accepted" if accepted else "rejected: path count mismatch"}')
+        lines.append('  independent per-branch side-effect equivalence: not established')
     lines.append('Remaining Arena identifiers:')
     lines.extend(f'line {line}: {name}' for line, name in sorted(identifiers))
     lines.append('Unresolved global Arena references:')
     lines.extend(f'line {line}: {name}' for line, name in sorted(unresolved))
+    details = LocalBindingDetails()
+    details.block(output, False)
+    lines.append('Remaining local Arena bindings (input declaration and write lines):')
+    for binding, detail in sorted(details.details.items(), key=lambda pair: (pair[0][2], pair[0][0])):
+        if not re.fullmatch(r'Arena\d+', binding[1]):
+            continue
+        lines.append(f'line {binding[2]}: {binding[1]}; initial value: {detail["initial"]}; '
+                     'reason: local identifier was not renamed')
+        lines.extend(f'  assignment line {line}: {value}' for line, value in detail['writes'])
     lines.append('Unresolved global values:')
     for name in sorted({name for _, name in unresolved}):
         fields = set()
@@ -1193,18 +1282,46 @@ def report(original, output, unresolved):
                     and isinstance(item.key, A.String)):
                 fields.add(item.key.value.decode('ascii', errors='backslashreplace'))
         detail = ', '.join(sorted(fields)) if fields else 'none identified'
-        lines.append(f'{name}: unknown global; observed fields: {detail}; no proven binding in input')
+        inferred = None
+        if {'EasingStyle', 'EasingDirection'} <= fields:
+            inferred = 'Enum (field signature)'
+        elif 'new' in fields:
+            for function in (item for item in before if isinstance(item, A.Function)):
+                parts = list(A.walk(function))
+                has_name = any(isinstance(item, A.Name) and (item.line, item.name) in unresolved
+                               and item.name == name for item in parts)
+                has_create = any(isinstance(item, A.MethodCall) and item.method == 'Create' for item in parts)
+                if has_name and has_create:
+                    inferred = 'TweenInfo (new and Create in same function)'
+                    break
+        suffix = f'; inferred candidate: {inferred}; not substituted or proven' if inferred else '; no proven binding in input'
+        lines.append(f'{name}: unknown global; observed fields: {detail}{suffix}')
+    occurrences = [(line, match.start() + 1, match.group())
+                   for line, text in enumerate(to_source(output).splitlines(), 1)
+                   for match in re.finditer(r'Arena[0-9]+', text)]
+    counts = Counter(name for _, _, name in occurrences)
+    lines.append(f'Output regex Arena[0-9]+ occurrences: {len(occurrences)}')
+    lines.append('Output regex counts by name:')
+    lines.extend(f'{name}: {counts[name]}' for name in sorted(counts))
+    lines.append('Output regex occurrence locations (includes strings and substrings):')
+    lines.extend(f'output line {line}, column {column}: {name}' for line, column, name in occurrences)
+    lines.append('Input read-before-assignment diagnostics below refer to original names and input lines, not output identifiers.')
     lines.append('Recognized unresolved hash predicates:')
     lines.extend(f'line {line}: {"matching" if matches else "mismatching"} length and hash; '
                  f'{"type call" if typed else "other argument"}'
                  for line, (matches, typed) in hash_candidates)
     lines.append('Unresolved inline function predicates:')
     lines.extend(f'line {x.line}' for x in predicates)
-    analysis = AssignmentAnalysis()
+    analysis = LocalBindingDetails()
     analysis.block(original, False)
-    lines.append('Potential reads of locals declared without a value or with nil before a later assignment:')
+    forward_bindings = {(binding[1], binding[2]) for binding, detail in analysis.details.items()
+                        if detail['initial'] in ('nil', '<implicit nil>', '<implicit nil or additional return>')
+                        and any(line > binding[2] for line, _ in detail['writes'])}
+    forward_reads = {read for read in analysis.captured_reads if (read[1], read[2]) in forward_bindings}
+    lines.append(f'Captured forward-declaration reads (invocation order unknown): {len(forward_reads)}')
+    lines.append('Other potential reads before definite assignment (may include infeasible paths):')
     lines.extend(f'line {line}: {name} (declared line {declared})'
-                 for line, name, declared in sorted(analysis.reads))
+                 for line, name, declared in sorted(analysis.reads - forward_reads))
     lines.append('Unresolved global Arena reads in input (may be intentional globals):')
     lines.extend(f'line {line}: {name}' for line, name in sorted(analysis.global_reads))
     lines.append('Assignment analysis is conservative and does not establish closure invocation order or full control flow.')
