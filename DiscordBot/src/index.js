@@ -45,7 +45,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.hec', '.irv', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.lph', '.ib1', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
+  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -61,13 +61,13 @@ const DEOBF_DETECTION = [
 
 const FAMILY_TO_TOOL = new Map([
   ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
-  ['Luast', 'luast'], ['Luraph v15', 'luraph15'], ['IronBrew 1 Luau', 'ironbrew1'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
+  ['Luast', 'luast'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
   ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
-  ['luaobfuscator', '.lob'], ['ironveil', '.irv'], ['f77', '.77'], ['luraph15', '.lph'], ['ironbrew1', '.ib1'],
+  ['luaobfuscator', '.lob'], ['ironveil', '.irv'], ['f77', '.77'],
 ]);
 
 function isToolCommand(command) {
@@ -89,7 +89,6 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 
 function outputExtensionFor(tool, inputName) {
   if (tool?.key === 'hercules') return '.lua';
-  if (['luraph15', 'ironbrew1'].includes(tool?.key)) return '.luau';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
@@ -121,9 +120,6 @@ function userError(error, lang) {
   // NO_OUTPUT: the engine exited cleanly but wrote nothing. This is a real,
   // explainable outcome (unsupported variant), not an internal fault.
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
-  if (code === 'DYNAMIC_RUNTIME_MISSING') return t('err_dynamic_runtime_missing', resolvedLang);
-  if (code === 'DYNAMIC_UNAVAILABLE') return t('err_dynamic_unavailable', resolvedLang);
-  if (code === 'DYNAMIC_FAILED') return t('err_dynamic_failed', resolvedLang);
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
@@ -504,7 +500,7 @@ async function handleObfuscatorSelection(interaction) {
     await interaction.reply({ content: 'هذا الاختيار مخصص لصاحب الطلب.', ephemeral: true });
     return true;
   }
-  const allowedTools = new Set(['rbxlol', 'hercules', 'luast', 'clyde', 'moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'ironveil', 'f77', 'luraph15', 'ironbrew1']);
+  const allowedTools = new Set(['rbxlol', 'hercules', 'luast', 'clyde', 'moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'ironveil', 'f77']);
   if (!allowedTools.has(toolKey)) return true;
   pendingSelections.delete(token);
   clearTimeout(pending.timer);
@@ -705,13 +701,8 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData;
-    const dynamicEmptyTrace = ['luraph15', 'ironbrew1'].includes(toolKey) && toolResult?.dynamicMode === 'empty' && toolResult?.dynamicTrace;
-    const resultPath = dynamicEmptyTrace ? toolResult.dynamicTrace.outputPath : partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
-    const resultName = dynamicEmptyTrace
-      ? safeOutputName(input.name, '.luau', '.trace')
-      : toolResult?.dynamicMode === 'partial'
-      ? safeOutputName(input.name, '.luau', '.partial-candidate')
-      : toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
+    const resultPath = partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
+    const resultName = toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
       ? safeOutputName(input.name, '.txt', ['candidate', 'candidate-fallback'].includes(toolResult.mode) ? '.candidate' : toolResult.mode === 'constants' ? '.constants' : '.formatted')
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
@@ -777,13 +768,6 @@ async function handleMessage(message) {
         engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
     }
-    if (toolKey === 'luraph15' || toolKey === 'ironbrew1') {
-      const note = { trace: 'status_dynamic_trace', candidate: 'status_dynamic_candidate',
-        empty: 'status_dynamic_empty', partial: 'status_dynamic_partial' }[toolResult?.dynamicMode] || 'status_dynamic_candidate';
-      result.note = t(note, lang);
-      if (toolResult?.dynamicTrace) result.note += `\n\n${t('status_dynamic_extra_trace', lang)}`;
-      result.reviewWarning = true;
-    }
     if (toolKey === 'dump') {
       result.engine = 'dump';
       if (toolResult?.recoveredFrom === 'runtime-load' && toolResult?.layers && toolResult.layers.readable === false) {
@@ -814,9 +798,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolResult?.dynamicTrace && !dynamicEmptyTrace && ['luraph15', 'ironbrew1'].includes(toolKey)) {
-      extraFiles.push({ path: toolResult.dynamicTrace.outputPath, name: safeOutputName(input.name, '.luau', '.trace') });
-    }
     if (toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });
@@ -849,11 +830,6 @@ async function handleMessage(message) {
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);
-    if (error.code === 'DYNAMIC_UNAVAILABLE') {
-      const stage = ['arguments', 'privileges', 'limits', 'landlock', 'seccomp', 'exec', 'startup'].includes(error.isolationStage) ? error.isolationStage : 'startup';
-      const errno = Number.isInteger(error.isolationErrno) && error.isolationErrno > 0 && error.isolationErrno < 256 ? error.isolationErrno : 0;
-      console.warn(`[dynamic] isolation unavailable stage=${stage} errno=${errno}`);
-    }
     const text = parsed.kind === 'get'
       ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
         : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang)

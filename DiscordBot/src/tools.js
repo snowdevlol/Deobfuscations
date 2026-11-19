@@ -781,10 +781,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     } catch { return { ...result, cleanupFailed: true }; }
   }
   if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
-  if (toolKey === 'luraph15' || toolKey === 'ironbrew1') {
-    const { runDynamicLuau } = require('./dynamic-luau');
-    return runDynamicLuau(toolKey, inputPath, outputPath, { ...options, toolsRoot: locations.toolsRoot });
-  }
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;

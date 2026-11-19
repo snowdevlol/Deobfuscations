@@ -85,7 +85,6 @@ function buildObfuscatorSelectionContainer(report, lang, t, token) {
     ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
     ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
     ['ironveil', 'IronVeil', ButtonStyle.Secondary], ['f77', '77Fuscator', ButtonStyle.Secondary],
-    ['luraph15', 'Luraph v15', ButtonStyle.Primary], ['ironbrew1', 'IronBrew 1 Luau', ButtonStyle.Primary],
   ];
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(
@@ -120,8 +119,6 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_hec', lang),
     t('help_cmd_irv', lang),
     t('help_cmd_lus', lang),
-    t('help_cmd_lph', lang),
-    t('help_cmd_ib1', lang),
     t('help_cmd_wrd', lang),
     t('help_cmd_77', lang),
     t('help_cmd_clyd', lang),
