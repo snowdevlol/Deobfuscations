@@ -1,0 +1,2 @@
+# Local listings can contain private user data; never commit generated output.
+output/
