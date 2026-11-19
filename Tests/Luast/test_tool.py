@@ -50,7 +50,7 @@ class LuastToolTests(unittest.TestCase):
         self.assertEqual(report, EXPECTED_REPORT.read_text(encoding='utf-8'))
         self.assertEqual(unreported(output, report), (set(), 0))
         self.assertIn('Input while-true loops: 28', report)
-        self.assertIn('Remaining while-true loops: 8', report)
+        self.assertIn('Remaining while-true loops: 7', report)
         self.assertIn('Potential reads of locals declared without a value or with nil before a later assignment:', report)
         self.assertIn('Assignment analysis is conservative', report)
         self.assertIn('Unresolved inline function predicates:', report)
@@ -160,8 +160,10 @@ end
 while true do
   Arena1 += 10
   if Arena1 == 10 then
-    Arena1 = 1
+    Arena1 = if first() then 1 else 2
   elseif Arena1 == 11 then
+    Arena1 = if second() then 0 else 3
+  elseif Arena1 == 12 then
     Arena1 = 0
   else
     break
@@ -198,6 +200,34 @@ end
             self.assertIn('guard(localValue)', output)
             self.assertIn('Remaining while-true loops: 0', report)
 
+    def test_linear_multi_state_cycle_is_structured(self):
+        source = '''local Arena1 = 0
+while true do
+  Arena1 += 10
+  if Arena1 == 10 then
+    local x = beginIteration()
+    emit(x)
+    Arena1 = 1
+  elseif Arena1 == 11 then
+    local x = nextValue()
+    Arena1 = if guard(x) then 2 else 3
+  elseif Arena1 == 12 then
+    emit("continue")
+    Arena1 = 0
+  else
+    emit("exit")
+    break
+  end
+end
+'''
+        result, output, report = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('while true do', output)
+        self.assertNotIn('Arena1', output)
+        self.assertIn('repeat\n', output)
+        self.assertIn('guard(x)', output)
+        self.assertIn('Remaining while-true loops: 0', report)
+
     def test_self_loop_runtime_when_luau_is_available(self):
         module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
         node = shutil.which('node')
@@ -225,6 +255,35 @@ return total
 '''
             result, output, _ = run_tool(source)
             self.assertEqual(result.returncode, 0, result.stderr)
+            programs.append([source, output, reverse])
+        for reverse in (False, True):
+            yes, no = ('3', '2') if reverse else ('2', '3')
+            source = f'''local total = 0
+local Arena1 = 0
+while true do
+  Arena1 += 10
+  if Arena1 == 10 then
+    local localValue = tick()
+    emit(localValue)
+    total += localValue
+    Arena1 = 1
+  elseif Arena1 == 11 then
+    local localValue = tick()
+    total += localValue
+    Arena1 = if guard(localValue) then {yes} else {no}
+  elseif Arena1 == 12 then
+    emit(total)
+    Arena1 = 0
+  else
+    emit(total)
+    break
+  end
+end
+return total
+'''
+            result, output, _ = run_tool(source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('while true do', output)
             programs.append([source, output, reverse])
         source = '''local total = 0
 local Arena1 = 0

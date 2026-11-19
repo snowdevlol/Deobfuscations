@@ -1,11 +1,10 @@
 Parser: existing Lua/Luau subset, not full Luau.
 Hash predicate folding: not implemented.
-Control-flow recovery: bounded acyclic dispatchers and single-state cycles only.
+Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.
 Cleanup and name recovery: limited; observable behavior is not proven.
 Unstructured while-true loops:
 line 62
 line 72
-line 634
 line 737
 line 802
 line 812
@@ -138,5 +137,5 @@ line 839: Arena27
 line 894: Arena27
 Assignment analysis is conservative and does not establish closure invocation order or full control flow.
 Input while-true loops: 28
-Remaining while-true loops: 8
+Remaining while-true loops: 7
 Behavioral equivalence has not been established.

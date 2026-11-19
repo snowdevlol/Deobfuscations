@@ -190,11 +190,7 @@ def rewrite_dispatch(loop, state_name, initial, fresh):
     steps = [0]
     total = [0]
 
-    def trace(value, visited, depth):
-        steps[0] += 1
-        if steps[0] > 256 or depth > 48 or value in visited:
-            raise Unsupported()
-        visited = visited | {value}
+    def read_step(value):
         mapped = value
         if update:
             mapped = integer(const(update[2], state_name, value))
@@ -228,6 +224,103 @@ def rewrite_dispatch(loop, state_name, initial, fresh):
         output = copy.deepcopy(statements)
         if isinstance(tail, A.Return):
             output.append(copy.deepcopy(tail))
+        return mapped, tail, transition, output
+
+    def transition_value(mapped, transition):
+        node = transition[2]
+        while isinstance(node, A.Paren):
+            node = node.inner
+        if not isinstance(node, A.IfExpr):
+            return integer(const(node, state_name, mapped))
+        if len(node.branches) != 1:
+            raise Unsupported()
+        condition, yes = node.branches[0]
+        try:
+            selected = const(condition, state_name, mapped)
+        except (Unsupported, ArithmeticError, OverflowError):
+            selected = None
+        if isinstance(selected, bool):
+            return integer(const(yes if selected else node.orelse, state_name, mapped))
+        if mentions(condition, state_name):
+            raise Unsupported()
+        return (condition, integer(const(yes, state_name, mapped)),
+                integer(const(node.orelse, state_name, mapped)))
+
+    def chase(value, header, forbidden):
+        path = []
+        seen = set(forbidden)
+        for _ in range(48):
+            if value == header:
+                return path
+            if value in seen:
+                return None
+            seen.add(value)
+            try:
+                mapped, _, transition, output = read_step(value)
+                if transition is None:
+                    return None
+                target = transition_value(mapped, transition)
+            except (Unsupported, ArithmeticError, OverflowError):
+                return None
+            if not isinstance(target, int):
+                return None
+            path.append((value, output))
+            value = target
+        return None
+
+    def linear_cycle(header, visited, depth):
+        path = []
+        seen = set(visited)
+        current = header
+        for _ in range(48 - depth):
+            if current in seen:
+                return None
+            seen.add(current)
+            try:
+                mapped, tail, transition, output = read_step(current)
+                if transition is None:
+                    return None
+                target = transition_value(mapped, transition)
+            except (Unsupported, ArithmeticError, OverflowError):
+                return None
+            if isinstance(target, int):
+                path.append((current, output))
+                if target == header:
+                    body = [A.Do(A.Block(block), line=loop.line) for _, block in path if block]
+                    return [A.Repeat(A.Block(body), A.FalseLit(line=tail.line), line=loop.line)]
+                current = target
+                continue
+            condition, yes, no = target
+            yes_path = chase(yes, header, seen)
+            no_path = chase(no, header, seen)
+            if (yes_path is None) == (no_path is None):
+                return None
+            continues = yes_path if yes_path is not None else no_path
+            exit_value = no if yes_path is not None else yes
+            exit_condition = A.UnOp('not', copy.deepcopy(condition), line=tail.line) if yes_path is not None else copy.deepcopy(condition)
+            stop = A.If([(exit_condition, A.Block([A.Break(line=tail.line)]))], None, line=tail.line)
+            path.append((current, output + [stop]))
+            path.extend(continues)
+            cycle_states = {state for state, _ in path}
+            if depth + len(cycle_states) > 48:
+                raise Unsupported()
+            suffix = trace(exit_value, visited | cycle_states, depth + len(cycle_states))
+            body = [A.Do(A.Block(block), line=loop.line) for _, block in path if block]
+            return [A.Repeat(A.Block(body), A.FalseLit(line=tail.line), line=loop.line)] + suffix
+        return None
+
+    def trace(value, visited, depth):
+        steps[0] += 1
+        if steps[0] > 256 or depth > 48 or value in visited:
+            raise Unsupported()
+        cycle = linear_cycle(value, visited, depth)
+        if cycle is not None:
+            total[0] += sum(1 for node in A.walk(cycle))
+            if total[0] > 50000:
+                raise Unsupported()
+            return cycle
+        visited = visited | {value}
+        mapped, tail, transition, output = read_step(value)
         result = []
         if transition:
             value_node = transition[2]
@@ -741,7 +834,7 @@ def report(original, output, unresolved):
                   and any(isinstance(n, A.Function) for n in A.walk(x.func))]
     lines = ['Parser: existing Lua/Luau subset, not full Luau.',
              'Hash predicate folding: not implemented.',
-             'Control-flow recovery: bounded acyclic dispatchers and single-state cycles only.',
+             'Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.',
              'Cleanup and name recovery: limited; observable behavior is not proven.',
              'Unstructured while-true loops:']
     lines.extend(f'line {x.line}' for x in loops)
