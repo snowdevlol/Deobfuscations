@@ -106,6 +106,16 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
             )
 
     tree = parse(src)
+    if not version_match:
+        # Explicit .lus requests may omit the generator banner. Try only the
+        # narrow bounded dispatcher recognizer: the simpler constant-shuffle
+        # evaluator also accepts ordinary Lua and cannot identify a family.
+        text = recover_dispatch_level1(tree, source_only=source_only)
+        if text is not None:
+            rep.static_recovery = "v1.1.3-level1-dispatch-unrolled"
+            rep.warnings.append("Headerless dispatcher shape is not proof of Luast version or origin.")
+            rep.elapsed = time.time() - t0
+            return text, rep
     known_locals = _top_level_locals(tree)
     prog = devirtualize(tree)
     rep.consts = len(prog.consts)

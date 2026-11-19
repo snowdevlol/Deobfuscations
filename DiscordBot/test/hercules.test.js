@@ -83,6 +83,12 @@ test('pinned 2142 returns unverified candidate, never source success', { skip: !
   assert.match(code, /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM\.\n-- Status: PARTIAL_SUCCESS/);
   assert.match(code, /local function candidate_entry\(/);
   assert.match(code, /ZENX HUB KEY SYSTEM/);
+  assert.ok(result.herculesReadableCandidate);
+  const readable = fs.readFileSync(result.herculesReadableCandidate.outputPath, 'utf8');
+  assert.match(readable, /^-- UNVERIFIED HERCULES CANDIDATE/);
+  assert.match(readable, /candidate_entry\(__herc_ambiguous_empty/);
+  assert.match(readable, /ZENX HUB KEY SYSTEM/);
+  assert.doesNotMatch(readable, /unknown empty value.*was replaced/);
 });
 
 test('rejects Hercules source-only LIGHT preset without creating a misleading Lua file', t => {

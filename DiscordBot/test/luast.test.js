@@ -334,3 +334,26 @@ test('Luast deployment errors and output licensing are explicit', async t => {
   assert.match(fs.readFileSync(path.join(engine, 'README.md'), 'utf8'), /© 2026 Arena Deobfuscations/);
   assert.match(fs.readFileSync(path.join(engine, 'LICENSE'), 'utf8'), /Copyright \(c\) 2026 paglsj43dx/);
 });
+
+test('headerless Luast-like 1.1.3 dispatcher works through .lus without guessing a version', async t => {
+  const dir = tempDir(t), input = path.join(dir, 'no-banner.lua'), output = path.join(dir, 'decoded.luau');
+  const fixture = fs.readFileSync(path.join(engine, 'deobfuscator', 'tests', 'fixtures', 'level1_dispatch_synthetic.lua'), 'utf8');
+  fs.writeFileSync(input, fixture.replace(/^--[^\n]*\n/, ''));
+  const result = await runTool('luast', input, output, { tmpDir: dir, timeoutMs: 30000 });
+  assert.match(result.stdout, /LUAST_V1:STATIC=v1\.1\.3-level1-dispatch-unrolled/);
+  const recovered = fs.readFileSync(output, 'utf8');
+  assert.match(recovered, /"hello"/);
+  assert.doesNotMatch(recovered, /while true do/);
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try {
+    await state.loadstring(`local log = {}\nlocal function print(s) table.insert(log,s) end\nlocal function before()\n${fixture}\nend\nlocal function after()\n${recovered}\nend\nbefore(); local expected = table.concat(log)\ntable.clear(log); after(); assert(table.concat(log) == expected and expected == "hello")`, '=trusted-headerless-luast', true)();
+  } finally { state.destroy(); }
+});
+
+test('headerless simple ordinary Lua is not claimed as Luast', async t => {
+  const dir = tempDir(t), input = path.join(dir, 'ordinary.lua'), output = path.join(dir, 'out.lua');
+  fs.writeFileSync(input, 'local x = 67\nprint(x)\n');
+  await assert.rejects(runTool('luast', input, output, { tmpDir: dir, timeoutMs: 30000 }), e => ['LUAST_FAILED', 'LUAST_PARTIAL'].includes(e.code));
+  assert.equal(fs.existsSync(output), false);
+});
