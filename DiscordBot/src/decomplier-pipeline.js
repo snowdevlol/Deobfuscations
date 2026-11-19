@@ -53,14 +53,17 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
     if (result.family.toLowerCase() !== family.toLowerCase()) throw error('DECOMPLIER_AMBIGUOUS');
     if (key === 'luast' && result.mode === 'formatted') result.mode = 'formatted-source';
     if (key === 'luast' && result.mode === 'decompiled') result.mode = 'decompiled-source';
-    return result;
+    return { ...result, ...(decoded.stringsCandidate ? { stringsCandidate: decoded.stringsCandidate } : {}),
+      ...(decoded.stringsCandidateUnavailable ? { stringsCandidateUnavailable: true } : {}) };
   } catch (err) {
     // Keep the upstream artifact if the optional plugin cannot process it.
     // Never hide timeouts, input limits, or ambiguous family detection.
     if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'DECOMPLIER_AMBIGUOUS'].includes(err.code)) throw err;
     await fs.copyFile(stage, outputPath);
     return { family, mode: key === 'hercules' ? (decoded.partialAnalysis ? 'candidate-fallback' : 'source-unprocessed') : 'formatted-fallback',
-      size: (await fs.stat(outputPath)).size, syntax: decoded.syntax };
+      size: (await fs.stat(outputPath)).size, syntax: decoded.syntax,
+      ...(decoded.stringsCandidate ? { stringsCandidate: decoded.stringsCandidate } : {}),
+      ...(decoded.stringsCandidateUnavailable ? { stringsCandidateUnavailable: true } : {}) };
   }
 }
 module.exports = { runDecomplier };

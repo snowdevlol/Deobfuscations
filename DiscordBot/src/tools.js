@@ -988,7 +988,9 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 // One bounded final static scan for source output of the eight independent engines.
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const result = await runToolRaw(toolKey, inputPath, outputPath, options);
-  return require('./universal-final-scan').finalScan(toolKey, outputPath, result, options);
+  const scanner = require('./universal-final-scan');
+  const scanned = await scanner.finalScan(toolKey, outputPath, result, options);
+  return scanner.recoverStringsCandidate(toolKey, inputPath, outputPath, scanned, options);
 }
 
 module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };

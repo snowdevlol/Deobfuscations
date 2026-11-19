@@ -388,27 +388,31 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
   });
 
   if (attachment && channel?.send) {
+    const attachments = [attachment, ...(attachment.additional || [])];
+    const files = attachments.map(item => ({ attachment: item.path, name: item.name }));
+    const attachmentNames = attachments.map(item => item.name).join(', ');
+    const fallbackText = `📎 ${attachmentNames}` + (result.note ? `\n\n${result.note.slice(0, 1500)}` : '');
     // Try the compact Components-V2 message first. If Discord accepts the
     // message but does not report an uploaded attachment, retry with a plain
     // file message. This avoids a false success where only the embed arrives.
     try {
-      const combined = { ...resultPayload, files: [{ attachment: attachment.path, name: attachment.name }] };
+      const combined = { ...resultPayload, files };
       const resultMessage = await safeChannelSend(channel, combined);
       const reportedAttachments = resultMessage?.attachments;
       const attachmentWasReported = reportedAttachments !== undefined
-        && (reportedAttachments.size > 0 || (Array.isArray(reportedAttachments) && reportedAttachments.length > 0));
+        && (reportedAttachments.size >= files.length || (Array.isArray(reportedAttachments) && reportedAttachments.length >= files.length));
       if (reportedAttachments !== undefined && !attachmentWasReported) {
         try {
           const fileMessage = await channel.send({
-            content: `📎 ${attachment.name}`,
-            files: [{ attachment: attachment.path, name: attachment.name }],
+            content: fallbackText,
+            files,
             allowedMentions: { parse: [] },
           });
           if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
           return fileMessage;
         } catch (error) {
           // Fall through to a visible, actionable diagnostic below.
-          const diagnostic = { name: attachment.name, code: error?.code || 'ATTACHMENT_UPLOAD_FAILED' };
+          const diagnostic = { name: attachmentNames, code: error?.code || 'ATTACHMENT_UPLOAD_FAILED' };
           try {
             const message = await channel.send({
               content: `⚠️ تمت المعالجة لكن تعذر إرفاق الملف **${diagnostic.name}**.\nرمز الخطأ: \`${diagnostic.code}\`\nأعد المحاولة أو استخدم قناة تسمح برفع الملفات.`,
@@ -424,8 +428,8 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
     } catch (error) {
       try {
         const fileMessage = await channel.send({
-          content: `📎 ${attachment.name}`,
-          files: [{ attachment: attachment.path, name: attachment.name }],
+          content: fallbackText,
+          files,
           allowedMentions: { parse: [] },
         });
         if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -433,7 +437,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
       } catch (uploadError) {
         try {
           const message = await channel.send({
-            content: `⚠️ تمت المعالجة لكن تعذر إرفاق الملف **${attachment.name}**.\nرمز الخطأ: \`${uploadError?.code || error?.code || 'ATTACHMENT_UPLOAD_FAILED'}\`\nتحقق من صلاحية رفع الملفات وحجم الملف ثم أعد المحاولة.`,
+            content: `⚠️ تمت المعالجة لكن تعذر إرفاق الملف **${attachmentNames}**.\nرمز الخطأ: \`${uploadError?.code || error?.code || 'ATTACHMENT_UPLOAD_FAILED'}\`\nتحقق من صلاحية رفع الملفات وحجم الملف ثم أعد المحاولة.`,
             allowedMentions: { parse: [] },
           });
           if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -773,7 +777,18 @@ async function handleMessage(message) {
       result.note = [result.note, summary].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    await sendResult(status, result, lang, { path: resultPath, name: resultName });
+    const extraFiles = [];
+    if (toolResult?.stringsCandidate) {
+      const candidate = toolResult.stringsCandidate;
+      const candidateName = safeOutputName(input.name, '.txt', '.strings-candidate');
+      extraFiles.push({ path: candidate.outputPath, name: candidateName });
+      result.note = [result.note, t('status_strings_candidate', lang, { count: candidate.decoded, refs: candidate.unexaminedFunctionReferences })].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    } else if (toolResult?.stringsCandidateUnavailable) {
+      result.note = [result.note, t('status_strings_candidate_unavailable', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
+    await sendResult(status, result, lang, { path: resultPath, name: resultName, additional: extraFiles });
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);

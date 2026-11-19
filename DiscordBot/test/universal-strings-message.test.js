@@ -1,0 +1,43 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const download = require('../src/download');
+const tools = require('../src/tools');
+const { t } = require('../src/i18n');
+download.downloadFromUrl = async () => ({ buffer: Buffer.from('return 1'), name: 'input.lua' });
+tools.runTool = async (_engine, _input, output) => {
+  fs.writeFileSync(output, 'return "original"\n');
+  const candidate = `${output}.strings-candidate.txt`;
+  fs.writeFileSync(candidate, '-- HEURISTIC RECOVERY CANDIDATE: unverified\nreturn "readable"\n');
+  return { stringsCandidate: { outputPath: candidate, size: fs.statSync(candidate).size, decoded: 10, simplified: 9, unexaminedFunctionReferences: 2 } };
+};
+const { handleMessage } = require('../src/index');
+async function run(id, send) {
+  const channel = { send }, message = { content: '.ms2 https://example.org/input.lua', attachments: { values: () => [] },
+    author: { id, bot: false }, guildId: null, channelId: 'strings-channel', channel,
+    reply: async () => ({ channel, delete: async () => {} }) };
+  await handleMessage(message);
+}
+test('Discord returns the original and clearly labelled candidate with recovery counts', async () => {
+  const sends = [];
+  await run('strings-message-one', async payload => {
+    sends.push({ ...payload, contentByName: Object.fromEntries(payload.files.map(f => [f.name, fs.readFileSync(f.attachment, 'utf8')])) });
+    return { attachments: { size: 2 } };
+  });
+  assert.equal(sends.length, 1);
+  assert.deepEqual(sends[0].files.map(f => f.name), ['input.deobfuscated.lua', 'input.strings-candidate.txt']);
+  assert.equal(sends[0].contentByName['input.deobfuscated.lua'], 'return "original"\n');
+  assert.match(sends[0].contentByName['input.strings-candidate.txt'], /HEURISTIC RECOVERY CANDIDATE/);
+  assert.ok(JSON.stringify(sends[0].components).includes(t('status_strings_candidate', 'en', { count: 10, refs: 2 })));
+});
+test('partial upload falls back with both files and the candidate warning', async () => {
+  const sends = [];
+  await run('strings-message-two', async payload => {
+    sends.push(payload);
+    return { attachments: { size: sends.length === 1 ? 1 : 2 } };
+  });
+  assert.equal(sends.length, 2);
+  assert.equal(sends[1].files.length, 2);
+  assert.ok(sends[1].content.includes(t('status_strings_candidate', 'en', { count: 10, refs: 2 })));
+});
