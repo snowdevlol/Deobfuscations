@@ -23,7 +23,7 @@ from stream_recognizer import recognize_stream
 from vm_model import ExpressionModel
 
 
-def listing_for_candidate(text):
+def extract_candidate_data(text):
     """Return a diagnostic listing for the researched schema, with hypotheses.
 
     Caller must apply process resource limits and suppress parser diagnostics.
@@ -117,7 +117,7 @@ def listing_for_candidate(text):
     words = [(state * mul + add) % transform.modulus for mul, add in transform.state_coefficients]
     vm_slots, encoded_constants = flatten(root)
     contexts = derive_contexts(vm_slots, root[b'M'], {opcodes['J'], opcodes['h'], opcodes['z']})
-    constants, work = {}, 0
+    constants, records, work = {}, {}, 0
     for slot, item in encoded_constants.items():
         if not item or item[0] not in (1, 2) or slot not in contexts:
             raise Unsupported('candidate constant is unsupported')
@@ -127,6 +127,7 @@ def listing_for_candidate(text):
             raise Unsupported('candidate decoding work limit exceeded')
         if desc['mode'] == 1:
             constants[slot] = ('lazy-bytes', b'')  # deliberately unresolved
+            records[slot] = ('unresolved-lazy', None, b'')
             continue
         if desc['mode'] != 0:
             raise Unsupported('candidate constant mode is unsupported')
@@ -134,9 +135,18 @@ def listing_for_candidate(text):
         plain = decode_constant_bytes(value, byte_map, desc['seed'], desc['codec'])
         if not plain:
             raise Unsupported('candidate constant is empty')
-        kind = {69: 'string', 119: 'number', 133: 'boolean'}.get(plain[-1], 'nil')
+        tag = plain[-1]
+        kind = {69: 'string', 119: 'number', 133: 'boolean'}.get(tag, 'nil')
+        records[slot] = (kind if kind != 'nil' else 'unknown-tag', tag, plain[:-1])
         constants[slot] = (kind, plain[:-1] if kind != 'nil' else None)
     model = ExpressionModel(vm_slots, root[b'M'], root[b'w'], opcodes, constants)
+    return root, model, records
+
+
+def listing_for_candidate(text):
+    """Return the disabled diagnostic listing, never a recovered program."""
+    from luaparser import ast
+    root, model, _ = extract_candidate_data(text)
     result = render_listing(root, model, verified_compiler=True)
     try:
         with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):

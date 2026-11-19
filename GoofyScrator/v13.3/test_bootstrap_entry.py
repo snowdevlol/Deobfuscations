@@ -26,6 +26,13 @@ class BootstrapEntryTests(unittest.TestCase):
         root, model = example(with_effect=True)
         self.assertEqual(find_return_candidates(root, model), (None,))
 
+    def test_isolated_registers_is_explicit_and_conditional(self):
+        root, model = example(with_effect=True)
+        self.assertEqual(find_return_candidates(root, model), (None,))
+        self.assertEqual(find_return_candidates(root, model, isolated_registers=True), (100,))
+        with self.assertRaises(Unsupported):
+            find_return_candidates(root, model, isolated_registers=1)
+
     def test_effectful_return_expression_invalidates_later_register(self):
         root, model = example()
         # Return a call first and a captured register second.

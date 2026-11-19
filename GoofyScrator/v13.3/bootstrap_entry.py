@@ -9,7 +9,13 @@ from vm_model import ExpressionModel, Expr
 from vm_statements import StatementModel
 
 
-def find_return_candidates(root, expressions, *, verified_fused=False):
+def find_return_candidates(root, expressions, *, verified_fused=False, isolated_registers=False):
+    # Optional conditional analysis: only valid if the caller has independently
+    # established that calls/metamethods/debug hooks cannot access this frame's
+    # ordinary register table. Closure cells are *not* tracked. This is not
+    # established for the external sample and is never a production guarantee.
+    if type(isolated_registers) is not bool:
+        raise Unsupported('invalid isolated-register assumption')
     if not isinstance(expressions, ExpressionModel) or not isinstance(root, dict):
         raise Unsupported('invalid bootstrap entry input')
     prototypes = root.get(b's')
@@ -30,6 +36,10 @@ def find_return_candidates(root, expressions, *, verified_fused=False):
     registers = {}
     label = prototype.get(b'n')
     seen = set()
+
+    def invalidate_on_effect():
+        if not isolated_registers:
+            registers.clear()
 
     def possible_effect(expr):
         if not isinstance(expr, Expr):
@@ -57,7 +67,7 @@ def find_return_candidates(root, expressions, *, verified_fused=False):
             targets = stmt.expressions[:stmt.value]
             values = stmt.expressions[stmt.value:]
             if any(possible_effect(v) for v in values) or any(t.kind not in ('target-register', 'target-cell') for t in targets):
-                registers.clear()
+                invalidate_on_effect()
             interpreted = [value(v) for v in values] if len(targets) == len(values) else []
             for i, target in enumerate(targets):
                 if target.kind == 'target-register':
@@ -70,7 +80,7 @@ def find_return_candidates(root, expressions, *, verified_fused=False):
             action, reg = stmt.value
             (expression,) = stmt.expressions
             if possible_effect(expression):
-                registers.clear()
+                invalidate_on_effect()
             if action == 'register':
                 candidate = value(expression)
                 if candidate is None:
@@ -80,7 +90,7 @@ def find_return_candidates(root, expressions, *, verified_fused=False):
         elif stmt.kind == 'cached-assignment':
             (mode, register), (expression,) = stmt.value, stmt.expressions
             if possible_effect(expression):
-                registers.clear()
+                invalidate_on_effect()
             if mode == 0:
                 candidate = value(expression)
                 if candidate is None:
@@ -88,12 +98,12 @@ def find_return_candidates(root, expressions, *, verified_fused=False):
                 else:
                     registers[register] = candidate
         elif stmt.kind == 'effect':
-            registers.clear()
+            invalidate_on_effect()
         elif stmt.kind == 'unresolved-cache-setup':
             # Cache setup may evaluate arbitrary expressions. Do not retain
             # closure candidates across a potentially effectful setup.
             if any(possible_effect(v) for v in stmt.expressions):
-                registers.clear()
+                invalidate_on_effect()
         elif stmt.kind != 'jump':
             raise Unsupported('bootstrap entry needs a branch or unsupported effect')
 
@@ -116,7 +126,7 @@ def find_return_candidates(root, expressions, *, verified_fused=False):
                 # An earlier returned call/index/operator may alter captured
                 # registers before a later return expression is evaluated.
                 if possible_effect(expression):
-                    registers.clear()
+                    invalidate_on_effect()
                 candidates.append(value(expression))
             return tuple(candidates)
         apply(statement)

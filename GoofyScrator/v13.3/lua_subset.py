@@ -17,9 +17,13 @@ _MAX_LINES = 20000
 
 
 def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, verified_literals=False, verified_runtime=False,
-                 _factory=False, _closure_ids=None, control_flow="acyclic"):
+                 _factory=False, _closure_ids=None, control_flow="acyclic", verified_cache=False, _environment=False):
     if verified_compiler is not True or verified_literals is not True or verified_runtime is not True:
         raise Unsupported('compiler, literal provenance and runtime mode must be verified')
+    if type(_environment) is not bool or (_environment and not _factory):
+        raise Unsupported('environment cell requires linked lowering')
+    if type(verified_cache) is not bool:
+        raise Unsupported('invalid cache verification flag')
     if not isinstance(expressions, ExpressionModel) or not isinstance(root, dict):
         raise Unsupported('invalid Lua lowering input')
     prototypes = root.get(b's')
@@ -51,9 +55,9 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
     if type(mode) is not int or mode not in (0, 1):
         raise Unsupported('unsupported Lua lowering argument mode')
     if control_flow == 'acyclic':
-        graph = structure_acyclic(root, prototype_id, expressions, verified_compiler=True)
+        graph = structure_acyclic(root, prototype_id, expressions, verified_compiler=True, verified_cache=verified_cache)
     elif control_flow == 'dispatcher':
-        entry_label, graph = build_graph(root, prototype_id, expressions, verified_compiler=True)
+        entry_label, graph = build_graph(root, prototype_id, expressions, verified_compiler=True, verified_cache=verified_cache)
     else:
         raise Unsupported('unsupported control-flow lowering mode')
     lines, size = [], 0
@@ -105,7 +109,7 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
             return checked('(not ' + scalar(expr.children[0], depth + 1) + ')')
         if expr.kind == 'binary' and expr.value in ('and', 'or') and len(expr.children) == 2:
             return checked('(' + scalar(expr.children[0], depth + 1) + ' ' + expr.value + ' ' + scalar(expr.children[1], depth + 1) + ')')
-        raise Unsupported('Lua scalar expression kind is not supported')
+        raise Unsupported('Lua scalar expression kind is not supported: ' + expr.kind)
 
     def cell(index):
         if type(index) is not int or not 1 <= index <= 65520:
@@ -124,15 +128,25 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
                     or expr.value not in prototypes):
                 raise Unsupported('unlinked Lua closure')
             _closure_ids.add(expr.value)
-            return checked('factories[' + str(expr.value) + '](cells)')
+            environment_arg = ', environment_cell[1]' if _environment else ''
+            return checked('factories[' + str(expr.value) + '](cells' + environment_arg + ')')
         if expr.kind == 'call' and expr.children:
             # Restrict callee and arguments to side-effect-free scalar reads.
             # This keeps evaluation order explicit without duplicating calls.
-            callee = scalar(expr.children[0])
+            target = expr.children[0]
+            unwrapped = target
+            while unwrapped.kind == 'single-value' and len(unwrapped.children) == 1:
+                unwrapped = unwrapped.children[0]
+            # A newly-created linked closure is a safe callee here: it is
+            # constructed exactly once before the scalar argument reads.
+            callee = (expression(target, depth + 1) if unwrapped.kind == 'closure'
+                      else scalar(target))
             args = [scalar(child) for child in expr.children[1:]]
             return checked('(' + callee + ')(' + ', '.join(args) + ')')
         if expr.kind == 'single-value' and len(expr.children) == 1:
             return checked('(' + expression(expr.children[0], depth + 1) + ')')
+        if expr.kind == 'environment-index' and len(expr.children) == 1 and _environment:
+            return checked('environment_cell[1][' + scalar(expr.children[0]) + ']')
         return scalar(expr)
 
     def expressions(values):
@@ -153,19 +167,38 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
             raise Unsupported('Lua lowering depth limit exceeded')
         instruction = node.statement
         kind = instruction.kind
-        if kind == 'fused':
+        if kind == 'cache-setup':
+            advance(node.successors[0], depth)
+        elif kind == 'cached-assignment':
+            mode, slot = instruction.value
+            if mode not in (0, 1, 2) or len(instruction.expressions) != 1:
+                raise Unsupported('unsupported cached assignment')
+            # The QU handler evaluates its stored expression before looking up
+            # the target cell (unlike the optimized single-write handler).
+            add(depth + 1, 'do')
+            add(depth + 2, 'local value_1 = ' + expression(instruction.expressions[0]))
+            target = reg(slot) if mode == 0 else cell(slot)
+            if mode == 1:
+                target += '[1]'
+            add(depth + 2, target + ' = ' + ('{value_1}' if mode == 2 else 'value_1'))
+            add(depth + 1, 'end')
+            advance(node.successors[0], depth)
+        elif kind == 'fused':
             for child in instruction.children:
                 if child.kind == 'fused-write' and len(child.expressions) == 1:
                     action, slot = child.value
                     if action not in ('register', 'cell-write', 'cell-new'):
                         raise Unsupported('unsupported fused write')
-                    # Evaluate the RHS before retrieving or replacing the cell:
-                    # a call could mutate a captured cell during evaluation.
+                    # The audited single-write handler evaluates its table
+                    # target before the RHS. Preserve that reference even if
+                    # evaluating the RHS replaces the current cell slot.
                     add(depth + 1, 'do')
+                    if action == 'cell-write':
+                        add(depth + 2, 'local target_cell = ' + cell(slot))
                     add(depth + 2, 'local value_1 = ' + expression(child.expressions[0]))
                     target = reg(slot) if action == 'register' else cell(slot)
                     if action == 'cell-write':
-                        target += '[1]'
+                        target = 'target_cell[1]'
                     rhs = '{value_1}' if action == 'cell-new' else 'value_1'
                     add(depth + 2, target + ' = ' + rhs)
                     add(depth + 1, 'end')
@@ -180,22 +213,55 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
                 raise Unsupported('invalid Lua assignment')
             targets = instruction.expressions[:count]
             values = instruction.expressions[count:]
-            if any(x.kind not in ('target-register', 'target-cell') or x.children for x in targets):
-                raise Unsupported('only register and cell targets are supported')
+            if any((x.kind in ('target-register', 'target-cell') and x.children)
+                   or (x.kind == 'target-index' and len(x.children) != 2)
+                   or (x.kind == 'target-environment' and (not _environment or len(x.children) != 1))
+                   or x.kind not in ('target-register', 'target-cell', 'target-index', 'target-environment')
+                   for x in targets):
+                raise Unsupported('unsupported assignment target')
+            if kind == 'assign-initialize' and any(x.kind in ('target-index', 'target-environment') for x in targets):
+                raise Unsupported('indexed initialization is unsupported')
             # Evaluate the full RHS first, preserving both last-result expansion
             # and excess expressions. Then commit targets in VM order. This is
             # essential for repeated targets and cell replacement on LF.
             rhs = expressions(values) if values else ['nil']
             temporaries = ['value_' + str(i) for i in range(1, count + 1)]
             add(depth + 1, 'do')
+            # Indexed target objects and keys are captured in order before any
+            # RHS expressions, matching the VM's assignment handler. Only
+            # side-effect-free scalar subexpressions are currently accepted.
+            for i, target in enumerate(targets, 1):
+                if target.kind == 'target-index':
+                    add(depth + 2, 'local target_object_' + str(i) + ' = ' + scalar(target.children[0]))
+                    add(depth + 2, 'local target_key_' + str(i) + ' = ' + scalar(target.children[1]))
+            # The VM has an optimized one-target/one-expression cell write
+            # whose table reference is evaluated before the RHS. Its general
+            # multiple-assignment path instead writes cells after the RHS.
+            single_cell_write = (kind == 'assign' and count == 1 and len(values) == 1
+                                 and targets[0].kind == 'target-cell')
+            if single_cell_write:
+                add(depth + 2, 'local target_cell = ' + cell(targets[0].value))
+            single_environment_write = (kind == 'assign' and count == 1 and len(values) == 1
+                                        and targets[0].kind == 'target-environment')
+            if single_environment_write:
+                add(depth + 2, 'local target_env_key = ' + scalar(targets[0].children[0]))
+                add(depth + 2, 'local target_env_object = environment_cell[1]')
             add(depth + 2, 'local ' + ', '.join(temporaries) + ' = ' + ', '.join(rhs))
-            for target, value in zip(targets, temporaries):
-                if target.kind == 'target-register':
+            for i, (target, value) in enumerate(zip(targets, temporaries), 1):
+                if target.kind == 'target-index':
+                    add(depth + 2, 'target_object_' + str(i) + '[target_key_' + str(i) + '] = ' + value)
+                elif target.kind == 'target-environment':
+                    if single_environment_write:
+                        add(depth + 2, 'target_env_object[target_env_key] = ' + value)
+                    else:
+                        add(depth + 2, 'environment_cell[1][' + scalar(target.children[0]) + '] = ' + value)
+                elif target.kind == 'target-register':
                     add(depth + 2, reg(target.value) + ' = ' + value)
                 elif kind == 'assign-initialize':
                     add(depth + 2, cell(target.value) + ' = {' + value + '}')
                 else:
-                    add(depth + 2, cell(target.value) + '[1] = ' + value)
+                    destination = 'target_cell' if single_cell_write else cell(target.value)
+                    add(depth + 2, destination + '[1] = ' + value)
             add(depth + 1, 'end')
             advance(node.successors[0], depth)
         elif kind == 'jump':
@@ -224,7 +290,11 @@ def lower_subset(root, prototype_id, expressions, *, verified_compiler=False, ve
     arguments = ['arg_' + str(i) for i in range(1, len(params) + 1)]
     signature = arguments + (['...'] if mode == 1 else [])
     if _factory:
-        add(0, 'return function(parent_cells)')
+        add(0, 'return function(parent_cells' + (', inherited_environment' if _environment else '') + ')')
+        if _environment:
+            # Each VM closure owns an independent environment cell seeded
+            # from its creator's current environment value.
+            add(1, 'local environment_cell = {inherited_environment}')
         add(1, 'local captured_cells = {}')
         for slot in captures:
             add(1, 'captured_cells[' + str(slot) + '] = parent_cells[' + str(slot) + ']')

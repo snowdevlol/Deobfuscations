@@ -48,6 +48,49 @@ class LinkedClosureTests(unittest.TestCase):
         ast.parse(output)
         self.assertEqual(output.count('factories[2] = function(parent_cells)'), 1)
 
+    def test_environment_requires_explicit_cell_binding(self):
+        root, model = fixture()
+        # Entry assigns an environment key; child reads that key.
+        model.slots[6] = 8
+        model.names[8] = 'KX'
+        model.operands[7] = [2]
+        model.slots[13] = 9
+        model.names[9] = 'wC'
+        model.operands[14] = [2]
+        with self.assertRaises(Unsupported):
+            lower(root, model)
+        output = lower_program(root, model, verified_compiler=True,
+                               verified_literals=True, verified_runtime=True,
+                               external_environment=True)
+        ast.parse(output)
+        self.assertTrue(output.startswith('return function(initial_environment)\n'))
+        self.assertIn('local target_env_key = ', output)
+        self.assertIn('local target_env_object = environment_cell[1]', output)
+        self.assertIn('target_env_object[target_env_key] = value_1', output)
+        self.assertIn('environment_cell[1][', output)
+        self.assertIn('local environment_cell = {inherited_environment}', output)
+        self.assertIn('factories[2](cells, environment_cell[1])', output)
+        self.assertNotIn('getfenv', output)
+        self.assertNotIn('_G', output)
+        self.assertNotIn('_ENV', output)
+        self.assertLess(output.index('local target_env_key ='),
+                        output.index('local target_env_object ='))
+        self.assertLess(output.index('local target_env_object ='),
+                        output.index('local value_1 = factories[2](cells, environment_cell[1])'))
+
+    def test_new_closure_can_be_a_call_target(self):
+        root, model = fixture()
+        model.slots.extend([8, 9, 99])
+        model.names.update({8: 'aL', 9: 'xh'})
+        model.operands[17] = [18, 19]
+        model.operands[18] = [6]
+        model.operands[19] = []
+        model.operands[9] = [17]
+        output = lower(root, model)
+        ast.parse(output)
+        self.assertIn('factories[2](cells)', output)
+        self.assertIn('factories[2] = function(parent_cells)', output)
+
     def test_dispatcher_mode_links_a_cyclic_child(self):
         root, model = fixture()
         model.slots.append(8)
