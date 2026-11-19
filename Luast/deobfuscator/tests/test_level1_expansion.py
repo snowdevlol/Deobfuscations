@@ -51,6 +51,23 @@ class DispatchExpansionTest(unittest.TestCase):
         self.assertNotIn('{', output)
         self.assert_same(original, output)
 
+    def test_compound_dispatch_remap(self):
+        for operator, offset in (('+', 10), ('-', -10)):
+            with self.subTest(operator=operator):
+                original = self.source.replace('s = 10 - s', f's {operator}= 10')
+                for old, value in ((10, offset), (9, offset + 1), (8, offset + 2)):
+                    original = original.replace(f's == {old}', f's == {value}')
+                output = self.lift(original)
+                self.assertNotIn('while true', output)
+                self.assertIn('printRef("hello")', output)
+                lua_source = original.replace(f's {operator}= 10', f's = s {operator} 10')
+                self.assert_same(lua_source, output)
+
+    def test_compound_dispatch_remap_rejects_runtime_value(self):
+        original = self.source.replace('s = 10 - s', 's += offset')
+        with self.assertRaises(UnsupportedLuastVersion):
+            deobfuscate(original)
+
     def test_dispatch_search_wrapped_in_do_scope(self):
         original = self.source.replace('    if s == 10 then', '    do\n    if s == 10 then')
         original = original.replace('    end\nend\n', '    end\n    end\nend\n')

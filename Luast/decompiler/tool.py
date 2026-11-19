@@ -524,6 +524,74 @@ def fold_block(block):
     block.stmts = output
 
 
+def constant_with_bindings(node, bindings):
+    def substitute(value):
+        if isinstance(value, A.Name):
+            if value.name not in bindings:
+                raise Unsupported()
+            item = bindings[value.name]
+            if isinstance(item, bool):
+                return A.TrueLit(line=value.line) if item else A.FalseLit(line=value.line)
+            return A.Number(item, line=value.line)
+        if isinstance(value, A.Node):
+            result = copy.copy(value)
+            for field in getattr(value, '__dataclass_fields__', {}):
+                if field not in ('line', 'raw'):
+                    setattr(result, field, substitute(getattr(value, field)))
+            return result
+        if isinstance(value, list):
+            return [substitute(item) for item in value]
+        if isinstance(value, tuple):
+            return tuple(substitute(item) for item in value)
+        return value
+    return const(substitute(node))
+
+
+def fold_known_do(block, records=None):
+    declared = set()
+    for index, statement in enumerate(block.stmts):
+        if isinstance(statement, A.LocalAssign):
+            declared.update(statement.names)
+            continue
+        if not isinstance(statement, A.Do) or index + 1 >= len(block.stmts):
+            continue
+        following = block.stmts[index + 1]
+        if not isinstance(following, A.If) or len(following.branches) != 1:
+            continue
+        condition, then = following.branches[0]
+        if not isinstance(condition, A.Name) or condition.name not in declared:
+            continue
+        known, outer, inner = {}, {}, set()
+        try:
+            for item in statement.body.stmts:
+                if isinstance(item, A.LocalAssign) and len(item.names) == len(item.values) == 1:
+                    value = constant_with_bindings(item.values[0], known)
+                    inner.add(item.names[0])
+                    known[item.names[0]] = value
+                elif (isinstance(item, A.Assign) and len(item.targets) == len(item.values) == 1
+                      and isinstance(item.targets[0], A.Name)):
+                    name = item.targets[0].name
+                    if name not in declared and name not in inner:
+                        raise Unsupported()
+                    value = constant_with_bindings(item.values[0], known)
+                    known[name] = value
+                    if name not in inner:
+                        outer[name] = value
+                else:
+                    raise Unsupported()
+            value = outer.get(condition.name)
+            if not isinstance(value, bool):
+                continue
+        except (Unsupported, ArithmeticError, OverflowError, ValueError):
+            continue
+        selected = then if value else following.orelse
+        dead = following.orelse if value else then
+        if records is not None:
+            dead_loops = [node.line for node in A.walk(dead) if true_loop(node)] if dead else []
+            records.append((following.line, value, dead_loops))
+        block.stmts[index + 1] = A.Do(selected or A.Block([]), line=following.line)
+
+
 def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None):
     result = []
     i = 0
@@ -1251,6 +1319,9 @@ def report(original, output, unresolved):
         lines.append(f'  state: {state or "unknown"}; initial: {initial if initial is not None else "unknown"}; '
                      f'observed literal values: {values}; reachable values may be incomplete')
         lines.append(f'  reason: {reason}')
+    lines.append('Branches folded from consecutive constant local assignments:')
+    for line, value, dead_loops in getattr(output, 'constant_records', []):
+        lines.append(f'line {line}: {str(value).lower()}; discarded branch while-true loops: {dead_loops}')
     lines.append('Hash-function loops removed with folded predicates (CFG path counts not computed):')
     lines.extend(f'line {line}: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established' for line in stats['hash_loop_lines'])
     lines.append('Dispatcher CFG path checks (state-graph paths; payload control flow and branch feasibility are not counted):')
@@ -1339,6 +1410,7 @@ def transform(source, args):
     standard_libraries = standard_library_candidates(original)
     stats = {'folded': 0, 'type_scope_rejected': 0, 'environment_rejected': 0,
              'disabled': args.no_fold, 'hash_loop_lines': []}
+    constant_records = []
     if not args.no_fold:
         template = parse(HASH_TEMPLATE).stmts[0].values[0]
         template_shape = hash_shape(template)
@@ -1350,6 +1422,7 @@ def transform(source, args):
             stats[reason] = candidates
         result = fold_expressions(result)
         transform_blocks(result, fold_block)
+        transform_blocks(result, lambda block: fold_known_do(block, constant_records))
     cfg_records = []
     if not args.no_unflatten:
         used = {t.value for t in tokenize(source) if t.kind == 'name'}
@@ -1367,6 +1440,7 @@ def transform(source, args):
     unresolved = rename_locals(result if not args.no_rename else copy.deepcopy(result), source)
     result.hash_stats = stats
     result.cfg_records = cfg_records
+    result.constant_records = constant_records
     return original, result, unresolved
 
 
