@@ -142,3 +142,63 @@ test('Landlock fallback runs both fixture engines and preserves the real trace f
     runProcess: async (...args) => { if (++calls === 1) throw Object.assign(new Error('blocked'), { code: 'ENGINE_EXIT', stderr: 'unshare: operation not permitted' }); return runProcess(...args); } });
   assert.equal(result.dynamicMode, 'trace'); assert.match(fs.readFileSync(output, 'utf8'), /dynamic trace/);
 });
+
+test('empty and partial output trigger an isolated trace retry without hiding the candidate', async t => {
+  const dir = tmp(t), input = path.join(dir, 'input.lua'), bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin); fs.writeFileSync(input, 'return 1');
+  for (const f of ['luau', 'luau-ast']) fs.writeFileSync(path.join(bin, f), '', { mode: 0o755 });
+  for (const [label, candidate, expected] of [
+    ['empty', '-- engine header\n\n', 'empty'],
+    ['partial', 'local x = 1\nerror("devirt: unlifted block")\n', 'partial'],
+  ]) {
+    const output = path.join(dir, label + '.luau'), calls = [];
+    const result = await runDynamicLuau('ironbrew1', input, output, { tmpDir: dir, runtimeDir: bin,
+      runProcess: async (cmd, args) => {
+        assert.equal(cmd, '/usr/bin/unshare');
+        const [root, plugin, mode] = args.slice(-3);
+        assert.equal(plugin, 'ironbrew1'); calls.push(mode);
+        fs.writeFileSync(path.join(root, 'work', 'result.luau'), mode === 'trace'
+          ? '-- Deobfuscated by deobf (dynamic trace)\nprint(1)\n' : candidate);
+      } });
+    assert.deepEqual(calls, ['candidate', 'trace']);
+    assert.equal(result.dynamicMode, expected); assert.equal(fs.readFileSync(output, 'utf8'), candidate);
+    assert.match(fs.readFileSync(result.dynamicTrace.outputPath, 'utf8'), /dynamic trace/);
+  }
+});
+
+test('trace retry failure preserves and identifies the incomplete candidate', async t => {
+  const dir = tmp(t), input = path.join(dir, 'input.lua'), bin = path.join(dir, 'bin'), output = path.join(dir, 'result.luau');
+  fs.mkdirSync(bin); fs.writeFileSync(input, 'return 1');
+  for (const f of ['luau', 'luau-ast']) fs.writeFileSync(path.join(bin, f), '', { mode: 0o755 });
+  const candidate = 'error("devirt: unsupported")\n';
+  const result = await runDynamicLuau('ironbrew1', input, output, { tmpDir: dir, runtimeDir: bin,
+    runProcess: async (cmd, args) => {
+      if (args.at(-1) === 'trace' || cmd === '/usr/bin/python3.11') throw Object.assign(new Error('failed'), { code: 'ENGINE_EXIT', stderr: 'DYNAMIC_NAMESPACE_READY\n' });
+      fs.writeFileSync(path.join(args.at(-3), 'work', 'result.luau'), candidate);
+    } });
+  assert.equal(result.dynamicMode, 'partial'); assert.equal(result.dynamicTrace, undefined);
+  assert.equal(fs.readFileSync(output, 'utf8'), candidate);
+});
+
+const externalDir = process.env.DYNAMIC_EXTERNAL_SAMPLES_DIR;
+test('external user samples reproduce incomplete results and generate labelled traces', { skip: !externalDir || !runtimeDir, timeout: 120000 }, async t => {
+  const crypto = require('node:crypto');
+  const dir = tmp(t);
+  for (const [key, file, hash, mode] of [
+    ['luraph15', 'luraph.lua', 'c7ff39155ae433085c9266aebc366db45534772740265b16a9c243b247377090', 'empty'],
+    ['ironbrew1', 'ironbrew.lua', '6bff48bf32f765a92aad6c514988f6fd47b8ef9a95a3d1c2fc559ad2ae08f56c', 'partial'],
+  ]) {
+    const input = path.join(externalDir, file), output = path.join(dir, file);
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'), hash);
+    const result = await runDynamicLuau(key, input, output, { tmpDir: dir, runtimeDir,
+      runProcess: async (...args) => {
+        if (args[0] === '/usr/bin/unshare') throw Object.assign(new Error('namespaces blocked'), { code: 'ENGINE_EXIT' });
+        return runProcess(...args);
+      } });
+    assert.equal(result.dynamicMode, mode); assert.ok(result.dynamicTrace);
+    const trace = fs.readFileSync(result.dynamicTrace.outputPath, 'utf8');
+    assert.match(trace, /Deobfuscated by deobf \(dynamic trace\)/);
+    if (mode === 'empty') assert.match(trace, /0 statements recorded/);
+    else assert.match(fs.readFileSync(output, 'utf8'), /error\("devirt:/);
+  }
+});
