@@ -40,6 +40,25 @@ test('Discord labels Luast output as formatted data, not recovered code', async 
   source = '-- Static Luast data dump; this is NOT reconstructed source.\nreturn {source_recovered = false}\n';
   const result = await submit('installed-luast-message');
   assert.equal(result.files[0].name, 'input.formatted.txt');
-  assert.match(JSON.stringify(result.components), /only adjusted indentation/);
+  assert.match(JSON.stringify(result.components), /No supported Luast dispatcher was reconstructed/);
   assert.match(result.contents, /source_recovered = false/);
+});
+
+test('Discord sends reconstructed Luast source with a partial-equivalence warning', async () => {
+  source = `-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)
+local Arena1 = 0
+while true do
+  Arena1 += 10
+  if Arena1 == 10 then
+    print("synthetic")
+    Arena1 = 1
+  else
+    break
+  end
+end`;
+  const result = await submit('installed-luast-decompiled');
+  assert.equal(result.files[0].name, 'input.deobfuscated.luau');
+  assert.match(JSON.stringify(result.components), /control flow was partially reconstructed/);
+  assert.match(result.contents, /print\("synthetic"\)/);
+  assert.doesNotMatch(result.contents, /while true/);
 });

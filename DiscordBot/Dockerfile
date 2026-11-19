@@ -105,6 +105,7 @@ COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
 COPY --chown=node:node Luast/ /app/tools/Luast/
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
+COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryptionEngine/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node LuaObfuscator-Deobfuscator/ /app/tools/LuaObfuscator-Deobfuscator/

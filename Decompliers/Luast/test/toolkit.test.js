@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { tokenize } from "../src/lexer.js";
 import { formatSource } from "../src/formatter.js";
 import { inspectSource } from "../src/report.js";
@@ -40,4 +41,13 @@ test("multiline strings are kept intact", () => {
   const source = "local x = [=[\n  end\nvalue\n]=]\nprint(x)";
   const formatted = formatSource(source);
   assert.equal(formatted, source);
+});
+
+test("standalone decompiler reconstructs a bounded synthetic dispatcher", () => {
+  const require = createRequire(import.meta.url);
+  const { transform } = require("../src/decompiler.cjs");
+  const source = "local Arena1 = 0\nwhile true do\n Arena1 += 10\n if Arena1 == 10 then print('synthetic'); Arena1 = 1 else break end\nend";
+  const result = transform(source);
+  assert.equal(result.loops, 1);
+  assert.doesNotMatch(result.source, /while true/);
 });

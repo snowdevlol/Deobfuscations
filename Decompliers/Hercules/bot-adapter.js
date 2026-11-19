@@ -10,15 +10,19 @@ try {
   const marked = /^\s*-- PARTIAL, UNVERIFIED CODE CANDIDATE(?:; NOT THE ORIGINAL PROGRAM\.)?(?:\r?\n|$)/.test(source);
   const wrapper = /^\s*local\s+function\s+(?:__herc_)?candidate_entry\s*\(\s*__herc_/.test(source);
   const recovered = /^\s*-- deobfuscated by Arena Deobfuscations \(Hercules\)(?:\r?\n|$)/i.test(source);
-  if (!(marked || wrapper || recovered)) throw new Error('unsupported input');
+  const already = /^\s*-- UNVERIFIED HERCULES CANDIDATE; NOT THE ORIGINAL PROGRAM\.(?:\r?\n|$)/.test(source);
+  if (!(marked || wrapper || recovered || already)) throw new Error('unsupported input');
   if ((marked || wrapper) && (!/\blocal\s+function\s+(?:__herc_)?candidate_entry\s*\(/.test(source)
       || !/\b__herc_pc\b/.test(source))) throw new Error('not a supported entry candidate');
-  const result = decompile(source, { keepTamper: true, keepFloats: true });
-  if (!result.valid || ((marked || wrapper) && !result.st.notes.some(note => note.startsWith('entry wrapper removed')))) throw new Error('candidate not reconstructed');
+  const result = decompile(source, { keepTamper: true, keepFloats: true, keepEntry: marked || wrapper || already });
+  if (!result.valid) throw new Error('candidate not reconstructed');
   fs.writeFileSync(output,
     '-- UNVERIFIED HERCULES CANDIDATE; NOT THE ORIGINAL PROGRAM.\n' +
-    '-- Heuristic transformation; values, helpers, names and control flow may be guessed or incomplete.\n' +
-    '-- Do not execute unknown code. Syntax checks do not establish behavioral equivalence.\n\n' + result.code,
+    '-- Heuristic transformation; names and control flow may be guessed or incomplete.\n' +
+    '-- Unknown helper values and the entry factory are retained where available.\n' +
+    '-- Do not execute unknown code. Syntax checks do not establish behavioral equivalence.\n' +
+    (/unknown empty value.*was replaced/i.test(source) ? '-- Earlier stage guessed an unknown empty value; it cannot be recovered from this input.\n' : '') +
+    '\n' + result.code,
     { mode: 0o600 });
   process.stdout.write('DECOMPLIER_V1:MODE=candidate\n');
 } catch {

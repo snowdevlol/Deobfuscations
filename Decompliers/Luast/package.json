@@ -1,7 +1,7 @@
 {
   "name": "luast-source-toolkit",
   "version": "1.0.0",
-  "description": "Conservative static formatter and source inspector for Lua/Luau",
+  "description": "Bounded static Luast source-level decompiler and formatter",
   "type": "module",
   "bin": {
     "luast-toolkit": "./src/cli.js"
@@ -14,5 +14,10 @@
   "engines": {
     "node": ">=18"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@johnnymorganz/stylua-bin": "2.6.0",
+    "tree-sitter": "0.22.4",
+    "tree-sitter-luau": "1.2.0"
+  }
 }

@@ -112,7 +112,7 @@ async function decompile(inputPath, outputPath, options = {}) {
     if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error.code)) throw error;
     throw fail('DECOMPLIER_FAILED');
   }
-  const mode = /^DECOMPLIER_V1:MODE=(source|candidate|formatted)$/.exec(String(result.stdout || '').trim())?.[1];
+  const mode = /^DECOMPLIER_V1:MODE=(source|candidate|formatted|decompiled)$/.exec(String(result.stdout || '').trim())?.[1];
   if (!mode) throw fail('DECOMPLIER_FAILED');
   let stat, bytes, text;
   try {

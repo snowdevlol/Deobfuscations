@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { tokenize } from "./lexer.js";
 
 const OPENERS = new Set(["function", "then", "do", "repeat"]);
@@ -8,7 +9,7 @@ const BRANCHES = new Set(["else", "elseif"]);
  * Re-indents existing physical lines only. It deliberately does not split,
  * remove, evaluate, or rewrite source tokens.
  */
-export function formatSource(source, indentSize = 2) {
+function legacyFormat(source, indentSize = 2) {
   if (!Number.isInteger(indentSize) || indentSize < 1 || indentSize > 8) {
     throw new Error("Indent size must be an integer from 1 to 8.");
   }
@@ -69,4 +70,17 @@ export function formatSource(source, indentSize = 2) {
   });
 
   return result.join("\n");
+}
+
+// Prefer StyLua with token verification. If it would rewrite a literal, try
+// the legacy indentation-only formatter, but reject token changes and the
+// runaway indentation growth previously caused by Luau if-expressions.
+export function formatSource(source, indentSize = 2) {
+  const require = createRequire(import.meta.url);
+  const { formatConservatively, sameTokens } = require('./decompiler.cjs');
+  const formatted = formatConservatively(source, indentSize);
+  if (formatted !== source) return formatted;
+  const fallback = legacyFormat(source, indentSize);
+  return fallback.length <= Math.max(source.length * 1.2, source.length + 1024) && sameTokens(source, fallback)
+    ? fallback : source;
 }
