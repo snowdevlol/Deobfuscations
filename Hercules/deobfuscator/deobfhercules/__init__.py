@@ -89,6 +89,7 @@ def deobfuscate(src: str, prefer: str = "decompiled") -> DeobfResult:
     if head.startswith(("STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM",
                         "-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program",
                         "HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM",
+                        "-- HERCULES ISOLATED CANDIDATES — NOT THE RECOVERED PROGRAM",
                         "-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM.")):
         return DeobfResult(False, "skipped", "", status="ANALYSIS_REPORT",
                            error="Input is a static analysis report, not the original payload.")

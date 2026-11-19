@@ -786,11 +786,13 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   const invocation = baseInvocation;
   const processRunOptions = options;
   const herculesReportPath = `${outputPath}.partial.txt`;
+  const herculesIsolatedPath = `${herculesReportPath}.isolated.txt`;
   if (selectedToolKey === 'hercules') {
-    if (path.resolve(herculesReportPath) === path.resolve(inputPath)) {
+    if ([herculesReportPath, herculesIsolatedPath].some(p => path.resolve(p) === path.resolve(inputPath))) {
       throw Object.assign(new Error('Hercules report path conflicts with input.'), { code: 'HERCULES_FAILED' });
     }
     await fs.promises.rm(herculesReportPath, { force: true });
+    await fs.promises.rm(herculesIsolatedPath, { force: true });
   }
   let result;
   try {
@@ -828,7 +830,19 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
             ? /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM\.\n-- Status: (PARTIAL_SUCCESS|UNSUPPORTED_OPCODE|RECONSTRUCTION_ERROR)\n/.exec(text)
             : /^HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM\nStatus: (PARTIAL_SUCCESS|UNSUPPORTED_OPCODE|RECONSTRUCTION_ERROR)\n/.exec(text);
           if (!match) throw new Error('invalid report marker');
-          return { partialAnalysis: true, partialKind: partialMarker[1] === 'CANDIDATE' ? 'candidate' : 'constants', analysisStatus: match[1], outputPath: herculesReportPath, size: stat.size };
+          let isolated;
+          if (partialMarker[1] === 'CONSTANTS') {
+            try {
+              const info = await fs.promises.lstat(herculesIsolatedPath);
+              if (!info.isFile() || !info.size || info.size > Math.min(options.maxOutputBytes || 8 * 1024 * 1024, 2 * 1024 * 1024)) throw new Error('invalid isolated candidate size');
+              const candidate = new TextDecoder('utf-8', { fatal: true }).decode(await fs.promises.readFile(herculesIsolatedPath));
+              if (!candidate.startsWith('-- HERCULES ISOLATED CANDIDATES — NOT THE RECOVERED PROGRAM\n')
+                  || !candidate.includes('-- OMITTED: unresolved or unsupported prototypes')) throw new Error('invalid candidate');
+              isolated = { outputPath: herculesIsolatedPath, size: info.size };
+            } catch { await fs.promises.rm(herculesIsolatedPath, { force: true }).catch(() => {}); }
+          }
+          return { partialAnalysis: true, partialKind: partialMarker[1] === 'CANDIDATE' ? 'candidate' : 'constants', analysisStatus: match[1], outputPath: herculesReportPath, size: stat.size,
+            ...(isolated ? { herculesIsolatedCandidates: isolated } : {}) };
         } catch {
           await fs.promises.rm(herculesReportPath, { force: true }).catch(() => {});
         }
@@ -1011,7 +1025,23 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   }
   const scanner = require('./universal-final-scan');
   const scanned = await scanner.finalScan(toolKey, outputPath, result, options);
-  return scanner.recoverStringsCandidate(toolKey, inputPath, outputPath, scanned, options);
+  result = await scanner.recoverStringsCandidate(toolKey, inputPath, outputPath, scanned, options);
+  // Selected Luast source can still contain nested dispatcher loops. Offer a
+  // separate unverified source-level candidate; never overwrite the result.
+  if (toolKey === 'luast' && !result.partialAnalysis && !options.skipLuastDecompiler) {
+    const readable = outputPath + '.luast-candidate.luau';
+    if (![inputPath, outputPath].some(p => path.resolve(p) === path.resolve(readable))) {
+      try {
+        const { decompile } = require('./decomplier');
+        const budget = Math.min(15000, Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt)));
+        const processed = await decompile(outputPath, readable, { tmpDir: options.tmpDir,
+          timeoutMs: budget, maxOutputBytes: options.maxOutputBytes });
+        if (processed.family.toLowerCase() !== 'luast' || processed.mode !== 'decompiled') throw new Error('no Luast lifting');
+        result = { ...result, luastReadableCandidate: { outputPath: readable, size: processed.size } };
+      } catch { await fs.promises.rm(readable, { force: true }).catch(() => {}); }
+    }
+  }
+  return result;
 }
 
 module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };
