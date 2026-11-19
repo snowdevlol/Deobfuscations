@@ -1,8 +1,40 @@
 Parser: existing Lua/Luau subset, not full Luau.
 Hash folding and bit32 state recovery assume standard globals; external mutation is not verified.
+Hash predicates folded: 2; rejected by conservative type scope check: 0; rejected by other environment checks: 0; disabled: False.
+Type scope check conservatively scans the entire input, including unrelated scopes.
 Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.
 Cleanup and name recovery: limited; observable behavior is not proven.
 Unstructured while-true loops:
+Hash-function loops removed with folded predicates (CFG path counts not computed):
+line 62: before=unknown; after=unknown
+line 72: before=unknown; after=unknown
+line 802: before=unknown; after=unknown
+line 812: before=unknown; after=unknown
+Dispatcher CFG path checks (state-graph paths; payload control flow and branch feasibility are not counted):
+line 38: before=2; after=2; accepted
+line 105: before=2; after=2; accepted
+line 153: before=3; after=3; accepted
+line 276: before=3; after=3; accepted
+line 218: before=2; after=2; accepted
+line 337: before=6; after=6; accepted
+line 462: before=2; after=2; accepted
+line 512: before=2; after=2; accepted
+line 496: before=1; after=1; accepted
+line 548: before=2; after=2; accepted
+line 581: before=3; after=3; accepted
+line 634: before=unbounded; after=unbounded; accepted
+line 737: before=2; after=2; accepted
+line 850: before=3; after=3; accepted
+line 776: before=2; after=2; accepted
+line 903: before=1; after=1; accepted
+line 1019: before=4; after=4; accepted
+line 1003: before=3; after=3; accepted
+line 1127: before=2; after=2; accepted
+line 1166: before=2; after=2; accepted
+line 1268: before=4; after=4; accepted
+line 1252: before=3; after=3; accepted
+line 1372: before=2; after=2; accepted
+line 1409: before=2; after=2; accepted
 Remaining Arena identifiers:
 line 179: Arena21
 line 193: Arena28

@@ -189,6 +189,11 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
         raise Unsupported()
     steps = [0]
     total = [0]
+    controls = set()
+
+    def mark(node):
+        controls.add(id(node))
+        return node
 
     def read_step(value):
         mapped = value
@@ -297,8 +302,8 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
             if isinstance(target, int):
                 path.append((current, output))
                 if target == header:
-                    body = [A.Do(A.Block(block), line=loop.line) for _, block in path if block]
-                    return [A.Repeat(A.Block(body), A.FalseLit(line=tail.line), line=loop.line)]
+                    body = [mark(A.Do(A.Block(block), line=loop.line)) for _, block in path if block]
+                    return [mark(A.Repeat(A.Block(body), A.FalseLit(line=tail.line), line=loop.line))]
                 current = target
                 continue
             condition, yes, no = target
@@ -316,8 +321,8 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
             if depth + len(cycle_states) > 48:
                 raise Unsupported()
             suffix = trace(exit_value, visited | cycle_states, depth + len(cycle_states))
-            body = [A.Do(A.Block(block), line=loop.line) for _, block in path if block]
-            return [A.Repeat(A.Block(body), A.FalseLit(line=tail.line), line=loop.line)] + suffix
+            body = [mark(A.Do(A.Block(block), line=loop.line)) for _, block in path if block]
+            return [mark(A.Repeat(A.Block(body), A.FalseLit(line=tail.line), line=loop.line))] + suffix
         return None
 
     def trace(value, visited, depth):
@@ -346,10 +351,10 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
                 if isinstance(selected, bool):
                     target = integer(const(yes if selected else value_node.orelse, state_name, mapped))
                     if target == value:
-                        result.append(A.Repeat(A.Block(output), A.FalseLit(line=tail.line), line=loop.line))
+                        result.append(mark(A.Repeat(A.Block(output), A.FalseLit(line=tail.line), line=loop.line)))
                     else:
                         if output:
-                            result.append(A.Do(A.Block(output), line=loop.line))
+                            result.append(mark(A.Do(A.Block(output), line=loop.line)))
                         result.extend(trace(target, visited, depth + 1))
                 else:
                     if mentions(condition, state_name):
@@ -366,7 +371,7 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
                         else:
                             done = copy.deepcopy(condition)
                             suffix = trace(a, visited, depth + 1)
-                        result.append(A.Repeat(A.Block(output), done, line=loop.line))
+                        result.append(mark(A.Repeat(A.Block(output), done, line=loop.line)))
                         result.extend(suffix)
                     else:
                         left = trace(a, visited, depth + 1)
@@ -374,24 +379,76 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
                         decision = fresh()
                         output.append(A.Assign([A.Name(decision, line=tail.line)], [copy.deepcopy(condition)], line=tail.line))
                         result.append(A.LocalAssign([decision], [], line=tail.line))
-                        result.append(A.Do(A.Block(output), line=loop.line))
-                        result.append(A.If([(A.Name(decision, line=tail.line), A.Block(left))], A.Block(right), line=tail.line))
+                        result.append(mark(A.Do(A.Block(output), line=loop.line)))
+                        result.append(mark(A.If([(A.Name(decision, line=tail.line), A.Block(left))], A.Block(right), line=tail.line)))
             else:
                 target = integer(const(value_node, state_name, mapped))
                 if target == value:
-                    result.append(A.Repeat(A.Block(output), A.FalseLit(line=tail.line), line=loop.line))
+                    result.append(mark(A.Repeat(A.Block(output), A.FalseLit(line=tail.line), line=loop.line)))
                 else:
                     if output:
-                        result.append(A.Do(A.Block(output), line=loop.line))
+                        result.append(mark(A.Do(A.Block(output), line=loop.line)))
                     result.extend(trace(target, visited, depth + 1))
         elif output:
-            result.append(A.Do(A.Block(output), line=loop.line))
+            result.append(mark(A.Do(A.Block(output), line=loop.line)))
         total[0] += sum(1 for node in A.walk(result))
         if total[0] > 50000:
             raise Unsupported()
         return result
 
-    return trace(initial, set(), 0)
+    def input_paths():
+        graph = {}
+        pending = [initial]
+        while pending:
+            value = pending.pop()
+            if value in graph:
+                continue
+            if len(graph) >= 256:
+                raise Unsupported('CFG exceeds state limit')
+            mapped, _, transition, _ = read_step(value)
+            if transition is None:
+                targets = []
+            else:
+                target = transition_value(mapped, transition)
+                targets = [target] if isinstance(target, int) else [target[1], target[2]]
+            graph[value] = targets
+            pending.extend(targets)
+        cache = {}
+        active = set()
+
+        def count(value):
+            if value in active:
+                return math.inf
+            if value in cache:
+                return cache[value]
+            active.add(value)
+            targets = graph[value]
+            paths = sum(count(target) for target in targets) if targets else 1
+            active.remove(value)
+            cache[value] = paths
+            return paths
+
+        return count(initial)
+
+    def output_paths(statements):
+        paths = 1
+        for node in statements:
+            if id(node) not in controls:
+                continue
+            if isinstance(node, A.Repeat):
+                return math.inf
+            if isinstance(node, A.Do):
+                paths *= output_paths(node.body.stmts)
+            elif isinstance(node, A.If):
+                alternatives = sum(output_paths(block.stmts) for _, block in node.branches)
+                alternatives += output_paths(node.orelse.stmts) if node.orelse is not None else 1
+                paths *= alternatives
+        return paths
+
+    before_paths = input_paths()
+    lifted = trace(initial, set(), 0)
+    after_paths = output_paths(lifted)
+    return lifted, before_paths, after_paths
 
 
 def transform_blocks(node, action):
@@ -466,7 +523,7 @@ def fold_block(block):
     block.stmts = output
 
 
-def unflatten_block(block, fresh, allow_bit32=False):
+def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None):
     result = []
     i = 0
     while i < len(block.stmts):
@@ -498,8 +555,14 @@ def unflatten_block(block, fresh, allow_bit32=False):
             continue
         try:
             initial = integer(const(value))
-            lifted = rewrite_dispatch(loop, name, initial, fresh, allow_bit32)
+            lifted, before_paths, after_paths = rewrite_dispatch(loop, name, initial, fresh, allow_bit32)
         except (Unsupported, ArithmeticError, OverflowError, RecursionError):
+            result.append(local)
+            i += 1
+            continue
+        if cfg_records is not None:
+            cfg_records.append((loop.line, before_paths, after_paths, before_paths == after_paths))
+        if before_paths != after_paths:
             result.append(local)
             i += 1
             continue
@@ -801,13 +864,34 @@ def standard_library_candidates(tree):
     return True
 
 
-def fold_hashes(node, template_shape):
+def type_scope_blocked(tree):
+    for item in A.walk(tree):
+        if isinstance(item, (A.LocalAssign, A.GenericFor)) and 'type' in item.names:
+            return True
+        if isinstance(item, A.Function) and 'type' in item.params:
+            return True
+        if isinstance(item, A.NumericFor) and item.var == 'type':
+            return True
+        if isinstance(item, A.FunctionStat) and isinstance(item.target, A.Name) and item.target.name == 'type':
+            return True
+        targets = item.targets if isinstance(item, A.Assign) else [item.target] if isinstance(item, A.CompoundAssign) else []
+        if any(isinstance(target, A.Name) and target.name == 'type' for target in targets):
+            return True
+    return False
+
+
+def fold_hashes(node, template_shape, stats):
     if isinstance(node, A.Node):
         for field in getattr(node, '__dataclass_fields__', {}):
             if field != 'line':
-                setattr(node, field, fold_hashes(getattr(node, field), template_shape))
+                setattr(node, field, fold_hashes(getattr(node, field), template_shape, stats))
         candidate = hash_candidate(node, template_shape)
         if candidate is not None:
+            stats['folded'] += 1
+            function = node.func
+            while isinstance(function, A.Paren):
+                function = function.inner
+            stats['hash_loop_lines'].extend(item.line for item in A.walk(function) if isinstance(item, A.While))
             matches, _ = candidate
             argument, _, _, literal = node.args
             if matches:
@@ -818,9 +902,9 @@ def fold_hashes(node, template_shape):
             return A.BinOp('and', evaluated, A.FalseLit(line=node.line), line=node.line)
         return node
     if isinstance(node, list):
-        return [fold_hashes(item, template_shape) for item in node]
+        return [fold_hashes(item, template_shape, stats) for item in node]
     if isinstance(node, tuple):
-        return tuple(fold_hashes(item, template_shape) for item in node)
+        return tuple(fold_hashes(item, template_shape, stats) for item in node)
     return node
 
 
@@ -1071,8 +1155,13 @@ def report(original, output, unresolved):
     template_shape = hash_shape(template)
     hash_candidates = [(item.line, result) for item in predicates
                        if (result := hash_candidate(item, template_shape)) is not None]
+    stats = getattr(output, 'hash_stats', {'folded': 0, 'type_scope_rejected': 0, 'environment_rejected': 0,
+                                          'disabled': True, 'hash_loop_lines': []})
     lines = ['Parser: existing Lua/Luau subset, not full Luau.',
              'Hash folding and bit32 state recovery assume standard globals; external mutation is not verified.',
+             f'Hash predicates folded: {stats["folded"]}; rejected by conservative type scope check: {stats["type_scope_rejected"]}; '
+             f'rejected by other environment checks: {stats["environment_rejected"]}; disabled: {stats["disabled"]}.',
+             'Type scope check conservatively scans the entire input, including unrelated scopes.',
              'Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.',
              'Cleanup and name recovery: limited; observable behavior is not proven.',
              'Unstructured while-true loops:']
@@ -1083,6 +1172,14 @@ def report(original, output, unresolved):
         lines.append(f'  state: {state or "unknown"}; initial: {initial if initial is not None else "unknown"}; '
                      f'observed literal values: {values}; reachable values may be incomplete')
         lines.append(f'  reason: {reason}')
+    lines.append('Hash-function loops removed with folded predicates (CFG path counts not computed):')
+    lines.extend(f'line {line}: before=unknown; after=unknown' for line in stats['hash_loop_lines'])
+    lines.append('Dispatcher CFG path checks (state-graph paths; payload control flow and branch feasibility are not counted):')
+    for line, before_paths, after_paths, accepted in getattr(output, 'cfg_records', []):
+        before_count = 'unbounded' if before_paths == math.inf else str(before_paths)
+        after_count = 'unbounded' if after_paths == math.inf else str(after_paths)
+        lines.append(f'line {line}: before={before_count}; after={after_count}; '
+                     f'{"accepted" if accepted else "rejected: path count mismatch"}')
     lines.append('Remaining Arena identifiers:')
     lines.extend(f'line {line}: {name}' for line, name in sorted(identifiers))
     lines.append('Unresolved global Arena references:')
@@ -1123,12 +1220,20 @@ def transform(source, args):
     original = checked_tree(source)
     result = copy.deepcopy(original)
     standard_libraries = standard_library_candidates(original)
+    stats = {'folded': 0, 'type_scope_rejected': 0, 'environment_rejected': 0,
+             'disabled': args.no_fold, 'hash_loop_lines': []}
     if not args.no_fold:
+        template = parse(HASH_TEMPLATE).stmts[0].values[0]
+        template_shape = hash_shape(template)
         if standard_libraries:
-            template = parse(HASH_TEMPLATE).stmts[0].values[0]
-            result = fold_hashes(result, hash_shape(template))
+            result = fold_hashes(result, template_shape, stats)
+        else:
+            candidates = sum(hash_candidate(item, template_shape) is not None for item in A.walk(result))
+            reason = 'type_scope_rejected' if type_scope_blocked(original) else 'environment_rejected'
+            stats[reason] = candidates
         result = fold_expressions(result)
         transform_blocks(result, fold_block)
+    cfg_records = []
     if not args.no_unflatten:
         used = {t.value for t in tokenize(source) if t.kind == 'name'}
         counter = [0]
@@ -1139,10 +1244,12 @@ def transform(source, args):
                 if name not in used:
                     used.add(name)
                     return name
-        transform_blocks(result, lambda block: unflatten_block(block, fresh, standard_libraries))
+        transform_blocks(result, lambda block: unflatten_block(block, fresh, standard_libraries, cfg_records))
     if not args.no_cleanup:
         transform_blocks(result, cleanup_block)
     unresolved = rename_locals(result if not args.no_rename else copy.deepcopy(result), source)
+    result.hash_stats = stats
+    result.cfg_records = cfg_records
     return original, result, unresolved
 
 

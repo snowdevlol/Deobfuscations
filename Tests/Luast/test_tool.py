@@ -9,6 +9,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / 'Luast' / 'decompiler' / 'tool.py'
@@ -17,7 +18,7 @@ EXPECTED = Path(__file__).with_name('expected.luau')
 EXPECTED_REPORT = Path(__file__).with_name('report.txt')
 sys.path.insert(0, str(ROOT / 'Luast' / 'deobfuscator'))
 sys.path.insert(0, str(ROOT / 'Luast' / 'decompiler'))
-from tool import HASH_TEMPLATE, hash_candidate, hash_shape, string_hash, transform, true_loop
+from tool import HASH_TEMPLATE, hash_candidate, hash_shape, string_hash, transform, true_loop, unflatten_block
 from luastdeob.lexer import tokenize
 from luastdeob.parser import parse
 from luastdeob.printer import to_source
@@ -289,6 +290,8 @@ class LuastToolTests(unittest.TestCase):
         self.assertEqual(verify_source_locations(SAMPLE.read_text(encoding='utf-8'), output, report), (set(), Counter()))
         self.assertIn('Input while-true loops: 28', report)
         self.assertIn('Remaining while-true loops: 0', report)
+        self.assertIn('Hash predicates folded: 2; rejected by conservative type scope check: 0;', report)
+        self.assertIn('line 634: before=unbounded; after=unbounded; accepted', report)
         self.assertIn('Potential reads of locals declared without a value or with nil before a later assignment:', report)
         self.assertIn('Assignment analysis is conservative', report)
         self.assertIn('Unresolved inline function predicates:', report)
@@ -341,6 +344,7 @@ class LuastToolTests(unittest.TestCase):
         self.assertIn('type(x) == "table"', output)
         self.assertNotIn('buffer.fromstring', output)
         self.assertIn('external mutation is not verified', report)
+        self.assertIn('Hash predicates folded: 1; rejected by conservative type scope check: 0;', report)
         result, output, _ = run_tool(source, ['--no-fold'])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('buffer.fromstring', output)
@@ -402,6 +406,7 @@ try {
         self.assertIn('buffer.fromstring', output)
         self.assertIn('matching length and hash; type call', report)
         self.assertIn('external mutation is not verified', report)
+        self.assertIn('Hash predicates folded: 0; rejected by conservative type scope check: 1;', report)
         module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
         node = shutil.which('node')
         if node and module.exists():
@@ -435,6 +440,104 @@ try {
         self.assertTrue(any(isinstance(node, A.Continue) for node in nodes))
         self.assertTrue(any(isinstance(node, A.IfExpr) for node in nodes))
 
+    def test_sample_mock_players_when_luau_is_available(self):
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if not node or not module.exists():
+            self.skipTest('Luau runtime not installed')
+        source = SAMPLE.read_text(encoding='utf-8')
+        result, output, _ = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        script = r'''
+const {LuauState} = await import(process.argv[1]);
+const inputs=[['empty',[]],['single',[['Alpha','A',101,120,'Red']]],['two',[['Alpha','A',101,120,'Red'],['Beta','B',202,400,'Blue']]],['missing-globals',[]],['bad-team',[['Alpha','A',101,120,'BAD']]],['json-failure',[]]];
+const [source, output] = JSON.parse(process.argv[2]);
+function generate(program, data, missing, failJson){
+ const players=data.map(([name,display,id,age,team])=>`{Name=${JSON.stringify(name)},DisplayName=${JSON.stringify(display)},UserId=${id},AccountAge=${age},Team=${team === "BAD" ? "true" : "{Name=" + JSON.stringify(team) + "}"}}`).join(',');
+ return `local events = {}
+local function encode(v, seen)
+ local kind = type(v)
+ if kind == "string" then return string.format("%q",v) end
+ if kind == "nil" or kind == "boolean" or kind == "number" then return tostring(v) end
+ if kind ~= "table" then return "<"..kind..">" end
+ seen = seen or {}
+ if seen[v] then return "<cycle>" end
+ seen[v]=true
+ local keys = {} for k in pairs(v) do table.insert(keys,k) end
+ table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
+ local parts = {} for _,k in ipairs(keys) do table.insert(parts,encode(k,seen).."="..encode(v[k],seen)) end
+ seen[v]=nil
+ return "{"..table.concat(parts,",").."}"
+end
+local function record(kind,...)
+ local items = {} for i=1,select("#",...) do table.insert(items, encode(select(i,...))) end
+ table.insert(events,kind..":"..table.concat(items,","))
+end
+local print = function(...) record("print",...) end
+local warn = function(...) local values=table.pack(...); for i=1,values.n do if type(values[i]) == "string" then values[i]=string.gsub(values[i],":%d+: ",":<line>: ") end end; record("warn",table.unpack(values,1,values.n)) end
+local os = {time=function() return 1700000000 end,clock=function() return 10 end}
+local debug = {info=function() return "mock" end}
+local TweenInfo = {new=function(...) return {args={...}} end}
+local Enum = {EasingStyle={Quad="Quad"},EasingDirection={Out="Out"}}
+local CFrame = {}
+local Arena21 = ${missing?'nil':'TweenInfo'}
+local Arena27 = ${missing?'nil':'pairs'}
+local Arena28 = ${missing?'nil':'Enum'}
+local playerList = {${players}}
+local function signal()
+ return {Connect=function(_, callback) return {Connected=true,Disconnect=function(self) self.Connected=false end} end}
+end
+local Players = {LocalPlayer=playerList[1],PlayerAdded=signal(),PlayerRemoving=signal()}
+function Players:GetPlayers() local copy={} for i,p in ipairs(playerList) do copy[i]=p end return copy end
+local RunService = {}
+local TweenService = {Create=function(_,...) return {Play=function() end} end}
+local ReplicatedStorage = {}
+local HttpService = {JSONEncode=function(_, value) ${failJson ? "error(\"mock JSON failure\",0)" : "return encode(value)"} end}
+local services={Players=Players,RunService=RunService,TweenService=TweenService,ReplicatedStorage=ReplicatedStorage,HttpService=HttpService}
+local game={GetService=function(_, name) return services[name] end}
+local function run_script()
+${program}
+end
+local ok, api = pcall(run_script)
+if not ok then
+ record("init-error",string.gsub(tostring(api),":%d+: ",":<line>: "))
+else
+ record("init",api)
+ local function call(name,...)
+  local results = table.pack(pcall(api[name],...))
+  if not results[1] then results[2]=string.gsub(tostring(results[2]),":%d+: ",":<line>: ") end
+  record(name,table.unpack(results,1,results.n))
+ end
+ call("GetPlayers")
+ call("GetStatistics")
+ call("GetSummary")
+ call("FindPlayer","alpha")
+ call("FindPlayer","missing")
+ call("Refresh")
+ call("Stop")
+ call("Start")
+ call("GenerateReport")
+end
+return table.concat(events,"\\n")`;
+}
+for(const [name,data] of inputs){const results=[];for(const [kind,program] of [['original',source],['generated',output]]){const st=await LuauState.createAsync();try{let code=generate(program,data,name==='missing-globals',name==='json-failure');let answer=await st.loadstring(code,'=sample',true)(); results.push(answer[0]);}catch(e){results.push('host-error: '+String(e))}finally{st.destroy()}}console.log(JSON.stringify({case:name,original:results[0],generated:results[1],identical:results[0]===results[1]}));}
+'''
+        result = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps([source, output])],
+                                capture_output=True, text=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cases = [json.loads(line) for line in result.stdout.splitlines()]
+        self.assertEqual(len(cases), 6)
+        for case in cases:
+            with self.subTest(case=case['case']):
+                self.assertTrue(case['identical'], case)
+                self.assertNotIn('host-error:', case['original'])
+                if case['case'] == 'missing-globals':
+                    self.assertIn('init-error:', case['original'])
+                else:
+                    self.assertIn('init:', case['original'])
+                if case['case'] in ('bad-team', 'json-failure'):
+                    self.assertIn('warn:', case['original'])
+
     def test_sample_public_table_keys_and_named_bindings_are_preserved(self):
         source = SAMPLE.read_text(encoding='utf-8')
         result, output, _ = run_tool(source)
@@ -460,6 +563,14 @@ try {
         original_exports = exported(source)
         self.assertTrue(original_exports)
         self.assertEqual(exported(output), original_exports)
+
+    def test_cfg_path_mismatch_rejects_rewrite(self):
+        tree = parse('local Arena1 = 0\nwhile true do\n if Arena1 == 0 then break else break end\nend\n')
+        records = []
+        with patch('tool.rewrite_dispatch', return_value=([], 2, 1)):
+            unflatten_block(tree, lambda: 'fresh', cfg_records=records)
+        self.assertTrue(any(isinstance(node, A.While) for node in A.walk(tree)))
+        self.assertEqual(records, [(2, 2, 1, False)])
 
     def test_bounded_dispatch_preserves_scope_and_condition(self):
         source = '''local x = "outer"
