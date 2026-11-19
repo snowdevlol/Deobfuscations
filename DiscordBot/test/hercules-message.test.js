@@ -76,7 +76,7 @@ test('pinned 2142 bot sends clearly labeled candidate text without executing it'
     for (const command of ['.hec', '.deobf']) {
       const sends = [];
       const channel = { send: async payload => {
-        if (payload.files) payload.fileContents = fs.readFileSync(payload.files[0].attachment, 'utf8');
+        if (payload.files) { payload.fileContents = fs.readFileSync(payload.files[0].attachment, 'utf8'); payload.readableContents = fs.readFileSync(payload.files[1].attachment, 'utf8'); }
         sends.push(payload); return {};
       } };
       await handleMessage({ content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
@@ -88,6 +88,11 @@ test('pinned 2142 bot sends clearly labeled candidate text without executing it'
       assert.match(sends[0].files[0].name, /\.candidate\.txt$/);
       assert.match(sends[0].fileContents, /^-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM/);
       assert.match(sends[0].fileContents, /ZENX HUB KEY SYSTEM/);
+      assert.equal(sends[0].files.length, 2);
+      assert.match(sends[0].files[1].name, /\.readable-candidate\.txt$/);
+      assert.match(sends[0].readableContents, /^-- UNVERIFIED HERCULES CANDIDATE/);
+      assert.match(sends[0].readableContents, /candidate_entry\(__herc_ambiguous_empty/);
+      assert.ok(JSON.stringify(sends[0]).includes(t('status_hercules_readable_candidate', 'en')));
       assert.deepEqual(sends[0].allowedMentions, { parse: [] });
     }
   } finally { inputBuffer = sample; }

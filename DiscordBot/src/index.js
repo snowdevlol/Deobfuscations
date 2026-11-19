@@ -778,6 +778,12 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolResult?.herculesReadableCandidate) {
+      extraFiles.push({ path: toolResult.herculesReadableCandidate.outputPath,
+        name: safeOutputName(input.name, '.txt', '.readable-candidate') });
+      result.note = [result.note, t('status_hercules_readable_candidate', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolResult?.stringsCandidate) {
       const candidate = toolResult.stringsCandidate;
       const candidateName = safeOutputName(input.name, '.txt', '.strings-candidate');

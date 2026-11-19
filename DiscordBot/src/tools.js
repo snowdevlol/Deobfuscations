@@ -987,7 +987,28 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 
 // One bounded final static scan for source output of the eight independent engines.
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
-  const result = await runToolRaw(toolKey, inputPath, outputPath, options);
+  const startedAt = Date.now();
+  let result = await runToolRaw(toolKey, inputPath, outputPath, options);
+  // A partial Hercules candidate is not source. Keep it intact, and offer the
+  // existing conservative decompiler's reading aid as a second attachment.
+  // .decomplier runs its own plugin later and must not process it twice.
+  if (toolKey === 'hercules' && result.partialAnalysis && result.partialKind === 'candidate'
+      && result.outputPath && !options.skipHerculesDecompiler) {
+    const readable = result.outputPath + '.readable.txt';
+    if (![inputPath, outputPath, result.outputPath].some(p => path.resolve(p) === path.resolve(readable))) {
+      try {
+        const { decompile } = require('./decomplier');
+        const budget = Math.min(15000, Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt)));
+        const processed = await decompile(result.outputPath, readable, { tmpDir: options.tmpDir,
+          timeoutMs: budget, maxOutputBytes: options.maxOutputBytes });
+        if (processed.family.toLowerCase() !== 'hercules' || processed.mode !== 'candidate') throw new Error('unexpected plugin output');
+        result = { ...result, herculesReadableCandidate: { outputPath: readable, size: processed.size } };
+      } catch {
+        await fs.promises.rm(readable, { force: true }).catch(() => {});
+        // The raw partial candidate is still returned if optional polishing fails.
+      }
+    }
+  }
   const scanner = require('./universal-final-scan');
   const scanned = await scanner.finalScan(toolKey, outputPath, result, options);
   return scanner.recoverStringsCandidate(toolKey, inputPath, outputPath, scanned, options);
