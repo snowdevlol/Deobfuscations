@@ -105,7 +105,7 @@ test('real Luast synthetic fixture completes detect, decode and Luast formatter 
   const result = await runDecomplier(p.input, p.output, p.options);
   assert.equal(result.family, 'Luast'); assert.equal(result.mode, 'formatted-source');
   const output = await fs.readFile(p.output, 'utf8');
-  assert.match(output, /print\("hello"\)/); assert.doesNotMatch(output, /while true/);
+  assert.match(output, /(?:print|printRef)\("hello"\)/); assert.doesNotMatch(output, /while true/);
 });
 
 test('separate string candidate survives the decompiler success and fallback paths', async t => {

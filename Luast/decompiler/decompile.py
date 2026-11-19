@@ -251,7 +251,7 @@ def _simplify_state_loops(block: A.Block) -> int:
     return changed
 
 
-def clean_source(source: str) -> tuple[str, dict[str, int]]:
+def clean_source(source: str, *, conservative: bool = False) -> tuple[str, dict[str, int]]:
     tree = parse(source)
     before = {
         "do_blocks": sum(isinstance(n, A.Do) for n in A.walk(tree)),
@@ -262,15 +262,14 @@ def clean_source(source: str) -> tuple[str, dict[str, int]]:
         ),
     }
     tree = _clean_block(tree)
-    state_loops_removed = _simplify_state_loops(tree)
-    tree = _clean_block(tree)
-    # Existing polish passes are intentionally run only after source recovery;
-    # they restore obj:method(...) calls, propagate one-use copies, recover
-    # simple numeric loops, localize safe assignments, and rename short junk
-    # identifiers. No pass evaluates Lua or calls user code.
-    tree = polish(tree, set())
-    tree = _clean_block(tree)
-    renamed_exports = _rename_api_exports(tree)
+    state_loops_removed = 0
+    renamed_exports = 0
+    if not conservative:
+        state_loops_removed = _simplify_state_loops(tree)
+        tree = _clean_block(tree)
+        tree = polish(tree, set())
+        tree = _clean_block(tree)
+        renamed_exports = _rename_api_exports(tree)
     text = to_source(tree)
     parse(text)
     after = {

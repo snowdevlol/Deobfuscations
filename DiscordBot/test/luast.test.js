@@ -103,11 +103,25 @@ test('Luast v1.1.3 Level 1 dispatcher is recovered through the bot path', async 
   assert.notEqual(result.partialAnalysis, true);
   assert.match(result.stdout || '', /LUAST_V1:DECOMPILER=standalone/);
   const source = fs.readFileSync(output, 'utf8');
-  assert.match(source, /print\("hello"\)/);
+  assert.match(source, /(?:print|printRef)\("hello"\)/);
   assert.doesNotMatch(source, /\{|e\[/);
   assert.doesNotMatch(source, /while true/);
   assert.doesNotThrow(() => luaparse.parse(source, { luaVersion: '5.1', scope: true }));
 });
+
+test('Luast v1.1.3 supplied sample reaches the bot output path without executing it',
+  { skip: !process.env.LUAST_LEVEL1_SAMPLE }, async t => {
+    const dir = tempDir(t);
+    const output = path.join(dir, 'decoded.luau');
+    const input = process.env.LUAST_LEVEL1_SAMPLE;
+    const result = await runTool('luast', input, output, { tmpDir: dir, timeoutMs: 90000 });
+    const source = fs.readFileSync(output, 'utf8');
+    assert.match(result.stdout || '', /LUAST_V1:STATIC=v1\.1\.3-level1-dispatch-unrolled/);
+    assert.match(source, /^-- Deobfuscated by Arena Deobfuscations/);
+    assert.doesNotMatch(source, /STATIC DATA ONLY|\[deobf\]\s+unstructured jump/i);
+    assert.equal(result.syntax, 'luau');
+    assert.ok(result.size > 1000 && result.size < 300000);
+  });
 
 test('Luast Level 1 retains synthetic Luau conditionals, loops, and compound assignments', async t => {
   const dir = tempDir(t);
