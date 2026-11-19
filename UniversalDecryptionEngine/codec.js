@@ -44,6 +44,35 @@ function decodeAscii85(text, alphabet = Array.from({length: 85}, (_, i) => Strin
   }
   return Buffer.concat(result);
 }
+// Explicit parameters only; never identify this cipher by ciphertext appearance.
+// The 45-bit LCG arithmetic stays exact, including when JavaScript numbers
+// would lose integer precision. Each seed produces a four-byte-at-a-time PRNG.
+function decodePrometheus(input, { seed, mul45, add45, mul8, initial }) {
+  const data = bytes(input);
+  if (data.length > LIMIT || ![seed, mul45, add45, mul8, initial].every(Number.isSafeInteger)
+      || seed < 0 || seed > 2 ** 45 || mul45 < 1 || mul45 > 253 || mul45 % 4 !== 1
+      || add45 < 1 || add45 >= 2 ** 45 || add45 % 2 !== 1
+      || mul8 < 1 || mul8 > 256 || initial < 0 || initial > 255) throw new Error('invalid Prometheus parameters');
+  let state45 = BigInt(seed) % (1n << 45n), state8 = seed % 255 + 2, prev = initial, pool = [];
+  const out = Buffer.alloc(data.length);
+  for (let i = 0; i < data.length; i++) {
+    if (!pool.length) {
+      state45 = (state45 * BigInt(mul45) + BigInt(add45)) % (1n << 45n);
+      let rounds = 0;
+      do {
+        state8 = (state8 * mul8) % 257;
+        if (++rounds > 256) throw new Error('invalid Prometheus generator');
+      } while (state8 === 1);
+      const r = state8 % 32, shift = 13 - (state8 - r) / 32;
+      const word = Number((state45 >> BigInt(shift)) & 0xffffffffn);
+      const random = r === 0 ? word : ((word >>> r) | (word << (32 - r))) >>> 0;
+      pool = [random & 255, (random >>> 8) & 255, (random >>> 16) & 255, random >>> 24];
+    }
+    prev = (data[i] + pool.pop() + prev) % 256;
+    out[i] = prev;
+  }
+  return out;
+}
 function bytes(value) {
   if (Buffer.isBuffer(value) || value instanceof Uint8Array) return Buffer.from(value);
   throw new Error('byte input required');
@@ -65,6 +94,7 @@ function decode(input, stages, opts = {}) {
         output = Buffer.from(value, 'hex'); break;
       }
       case 'ascii85': output = decodeAscii85(text(output), stage.alphabet); break;
+      case 'prometheus-strings': output = decodePrometheus(output, stage); break;
       case 'xor': {
         const key = bytes(stage.key);
         if (!key.length || key.length > 4096) throw new Error('invalid XOR key');
@@ -79,4 +109,4 @@ function decode(input, stages, opts = {}) {
   }
   return output;
 }
-module.exports = { decode, decodeBase32, decodeBase64, decodeAscii85 };
+module.exports = { decode, decodeBase32, decodeBase64, decodeAscii85, decodePrometheus };

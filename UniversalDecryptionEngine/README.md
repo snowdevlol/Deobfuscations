@@ -4,13 +4,29 @@
 
 ## ما يعمل الآن
 
-`codec.js` يفك **وصفة يحددها المستدعي مسبقًا**: hex وBase32 وBase64 وASCII85 (بدون اختصار `z` أو أغلفة Adobe)، مع أبجدية صريحة مخصصة لـBase32/Base64/ASCII85. ويدعم XOR بمفتاح بايتات صريح، متكرر أو أحادي، وبقناع position اختياري خطي. يمكن تركيب حتى ثماني طبقات في ترتيب معلن. API يقبل ويعيد bytes، ولا يختار المفتاح أو الخوارزمية من النص المقروء.
+`codec.js` يفك **وصفة يحددها المستدعي مسبقًا**: hex وBase32 وBase64 وASCII85 (بدون اختصار `z` أو أغلفة Adobe)، مع أبجدية صريحة مخصصة لـBase32/Base64/ASCII85. ويدعم XOR بمفتاح بايتات صريح، متكرر أو أحادي، وبقناع position اختياري خطي، وكذلك طبقة سلاسل Prometheus بالـseed ومعاملات مولّدها الصريحة. يمكن تركيب حتى ثماني طبقات في ترتيب معلن. API يقبل ويعيد bytes، ولا يختار المفتاح أو الخوارزمية من النص المقروء.
 
 ```js
 const { decode } = require('./UniversalDecryptionEngine/codec');
 const plain = decode(Buffer.from('SGVsbG8='), [{ type: 'base64' }]);
 // لسلسلة XOR: { type: 'xor', key: Buffer.from([0x12, 0x34]) }
+// لسلسلة Prometheus: { type: 'prometheus-strings', seed, mul45, add45, mul8, initial }
 ```
+
+### ملاحظة عن عينة VM المرفقة
+
+في العينة ذات ناتج 755,635 بايت، كانت طبقة جدول الثوابت في الملف الأصلي تستخدم أبجدية Base85 مخصصة (8116 مدخلاً بالبادئة `e`)؛ أما السلاسل الباقية في الناتج فتستخدم مولّدًا مختلفًا مع seed لكل سلسلة، وليست Base64 مباشرة. استُخرجت المعاملات من حسابات تعليمات VM في الأصل: `mul45 = 213`, `add45 = 27552854471197`, `mul8 = 201`, `initial = 204`، وليس بتخمين نص مقروء. هذه القيم خاصة بالعينة وليست مفاتيح عامة. دالة فك السلاسل في الناتج المرفق ناقصة أصلًا، ويحتوي الناتج على أخطاء نحوية ومراجع غير مستعادة، لذلك لا يكفي فك السلاسل لإنتاج برنامج مكافئ.
+
+### استعادة مرشح تلقائية تجريبية
+
+`recover-candidate.js` يقبل **الملف الأصلي وناتج decompiler منفصلًا**، ويطابق أنماط تعليمات AST محدودة لاستنتاج المعاملات، ثم يفك استدعاءات ثابتة في شكل stub معين. لا يحتاج إلى إدخال المفاتيح يدويًا ولا ينفذ Lua:
+
+```sh
+npm ci --prefix DiscordBot
+node --max-old-space-size=512 UniversalDecryptionEngine/recover-candidate.js original.lua decompiled.lua candidate.lua
+```
+
+الخرج ملف جديد فقط ولا يُستبدل أي مدخل. لا يُشغَّل من البوت أو محركات CLI تلقائيًا؛ وحدة `prometheus-strings` نفسها ما زالت تقبل المعاملات الصريحة. لا يثبت تطابق التعليمات وحده ترابط تدفق التحكم أو أن الملفين من البرنامج نفسه؛ تحليل bindings في الناتج المعطوب غير مثبت، وتبسيط cache قد يغير السلوك. لذلك الخرج **مرشح heuristic للقراءة، ليس برنامجًا موثوقًا أو صالحًا للتشغيل**، حتى إذا كان شكله النحوي صحيحًا. تقرير `unexaminedFunctionReferences` يبيّن مراجع الاسم التي لم تكن استدعاءات حرفية مباشرة، و`encrypted: unknown` لا يعني عدم بقاء التشفير. الرفض عند النمط غير المعروف أو تعدد المطابقات أو تضارب seed أو صياغة المصدر الأصلي غير المدعومة مقصود؛ لا يدعم كل إصدارات VM أو أبجديات Base64/85 تلقائيًا.
 
 `scan.js` يحلل Lua/Luau عبر tree-sitter دون تنفيذ، ويستبدل فقط concatenation بين نصوص حرفية قابلة للإثبات، وescapes عشرية أو hex تُنتج ASCII مطبوعًا. لا يحذف دوال فك التشفير ولا يُسند اسمًا أو مفتاحًا استنادًا إلى شكل النص. يعيد عدادًا حقيقيًا للنصوص والتغييرات وحالة `encrypted: unknown` لأن عدم اكتشاف تشفير ليس إثباتًا لغيابه.
 
@@ -22,6 +38,6 @@ const plain = decode(Buffer.from('SGVsbG8='), [{ type: 'base64' }]);
 - لا يدعم الكشف الحالي تلقائيًا Base/XOR أو custom encoders أو runtime decoding أو constant pools، ولا يعرف عدد الأجزاء المشفرة المتبقية. لا يدعم بعد binary/decimal byte arrays أو Unicode escapes أو base custom العامة أو كل أشكال Base85.
 - لم يُنفذ VariableRecoveryEngine عام، ولا VM/Opcode/prototype/closure recovery عبر المحركات الثمانية. الأنظمة السابقة بقيت مستقلة كما هي.
 - الفحص النهائي لا يعمل تلقائيًا عند تشغيل CLI المستقل لأي محرك، ولا على التقارير الجزئية أو الأوامر الأخرى. اختبارات التوجيه للأدوات الثمانية الصناعية ليست اختبارًا لكل engine على عينات فعلية.
-- العينة الموصوفة بحجم ~1.1MB والناتج ~755KB وبالأسماء `ApplyMobileUILayout`, `CaptureRejoinTarget`, `ShowOptimizerToast` غير متاحين في الملفات الحالية؛ لذلك لا توجد نتيجة قياس عليها. اختبار حجم صناعي >1MB لا يقوم مقامها.
+- في العينة اللاحقة ذات الناتج 755,635 بايت والأسماء `ApplyMobileUILayout`, `CaptureRejoinTarget`, `ShowOptimizerToast`، استُخرجت معاملات طبقة السلاسل من الأصل وفُكت ساكنًا في مرشح منفصل غير مكافئ أو صالح للتشغيل؛ لا يعني ذلك أن المسار الآلي في البوت يفعل ذلك. اختبار حجم صناعي >1MB لا يقوم مقام اختبار التكامل الفعلي.
 
-اختبارات: `node --test UniversalDecryptionEngine/test/codec.test.js` و`cd DiscordBot && node --test test/universal-engine.test.js`؛ تقارن اختبارات التنفيذ برامج صناعية موثوقة فقط.
+اختبارات: `node --test UniversalDecryptionEngine/test/codec.test.js` و`cd DiscordBot && node --test test/universal-engine.test.js test/prometheus-candidate.test.js test/prometheus-codec.test.js`؛ تقارن اختبارات التنفيذ برامج صناعية موثوقة فقط.
