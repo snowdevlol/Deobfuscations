@@ -48,6 +48,22 @@ class LinkedClosureTests(unittest.TestCase):
         ast.parse(output)
         self.assertEqual(output.count('factories[2] = function(parent_cells)'), 1)
 
+    def test_dispatcher_mode_links_a_cyclic_child(self):
+        root, model = fixture()
+        model.slots.append(8)
+        model.names[8] = 'dU'
+        root[b's'][2][b'G'][40] = [17, 189, 0, 0]
+        root[b'h'][17] = [40]
+        with self.assertRaises(Unsupported):
+            lower(root, model)
+        output = lower_program(root, model, verified_compiler=True,
+                               verified_literals=True, verified_runtime=True,
+                               control_flow='dispatcher')
+        ast.parse(output)
+        self.assertIn('factories[2] = function(parent_cells)', output)
+        self.assertIn('pc = 40', output)
+        self.assertEqual(output.count('while true do'), 2)
+
     def test_refuses_unproven_or_incomplete_program(self):
         root, model = fixture()
         with self.assertRaises(Unsupported): lower_program(root, model)

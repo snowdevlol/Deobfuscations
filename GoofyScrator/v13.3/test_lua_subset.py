@@ -114,6 +114,63 @@ class LuaSubsetTests(unittest.TestCase):
         self.assertIn('cells[1] = {value_1}', output)
         self.assertIn('cells[1] = {value_2}', output)
 
+    def test_tail_return_preserves_all_call_results(self):
+        root, model = fixture()
+        model.slots.extend([8, 9, 99])
+        model.names.update({8: 'aL', 9: 'ST'})
+        model.operands[11] = [1, 13]
+        model.operands[13] = []
+        model.operands[12] = [11]
+        root[b's'][9][b'G'][40][0] = 12
+        root[b'h'][12] = []
+        for flow in ('acyclic', 'dispatcher'):
+            output = lower_subset(root, 9, model, verified_compiler=True,
+                                  verified_literals=True, verified_runtime=True,
+                                  control_flow=flow)
+            ast.parse(output)
+            self.assertIn('return (registers[1])()', output)
+
+    def test_verified_fused_writes_are_lowered_sequentially(self):
+        from test_vm_statements import sample_model
+        model = sample_model(True).expressions
+        root = {b's': {9: {b'n': 10, b'X': [], b'p': [], b'J': [], b'j': 0,
+                           b'G': {10: [8, 27, 20, 0], 20: [11, 189, 0, 0]}}},
+                b'h': {11: []}}
+        output = self.lower(root, model)
+        ast.parse(output)
+        self.assertEqual(output.count('registers[7] = value_1'), 2)
+        self.assertEqual(output.count('local value_1 = '), 2)
+        self.assertLess(output.index('registers[7] = value_1'),
+                        output.rindex('local value_1 = '))
+
+    def test_opt_in_dispatcher_preserves_cycle_and_ordered_edges(self):
+        root, model = fixture()
+        # Branch true assigns then loops; false exits via jump and return.
+        root[b's'][9][b'G'][20][2] = 10
+        with self.assertRaises(Unsupported):
+            self.lower(root, model)
+        output = lower_subset(root, 9, model, verified_compiler=True,
+                              verified_literals=True, verified_runtime=True,
+                              control_flow='dispatcher')
+        ast.parse(output)
+        self.assertIn('local pc = 10', output)
+        self.assertIn('while true do', output)
+        self.assertEqual(output.count('pc = 10'), 2)
+        self.assertIn('pc = 20', output)
+        self.assertIn('pc = 30', output)
+        self.assertIn('pc = 40', output)
+        self.assertNotIn('goto', output)
+        self.assertNotIn('loadstring', output)
+        with self.assertRaises(Unsupported):
+            lower_subset(root, 9, model, verified_compiler=True,
+                         verified_literals=True, verified_runtime=True,
+                         control_flow='unknown')
+        model.slots[5] = 123456  # Unsupported node: never emit a partial program.
+        with self.assertRaises(Unsupported):
+            lower_subset(root, 9, model, verified_compiler=True,
+                         verified_literals=True, verified_runtime=True,
+                         control_flow='dispatcher')
+
     def test_effect_call_statement_and_reject_multiple_effectful_values(self):
         root, model = fixture()
         model.slots.extend([8, 9, 99])

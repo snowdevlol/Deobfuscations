@@ -8,7 +8,7 @@ from inspect_v13 import MAX_DECODED, Unsupported
 from lua_subset import lower_subset
 
 
-def lower_program(root, expressions, *, verified_compiler=False, verified_literals=False, verified_runtime=False):
+def lower_program(root, expressions, *, verified_compiler=False, verified_literals=False, verified_runtime=False, control_flow="acyclic"):
     if verified_compiler is not True or verified_literals is not True or verified_runtime is not True:
         raise Unsupported('compiler, literal provenance and runtime mode must be verified')
     if not isinstance(root, dict) or not isinstance(root.get(b's'), dict):
@@ -33,7 +33,7 @@ def lower_program(root, expressions, *, verified_compiler=False, verified_litera
         discovered = set()
         source = lower_subset(root, ident, expressions, verified_compiler=True,
                               verified_literals=True, verified_runtime=True,
-                              _factory=True, _closure_ids=discovered)
+                              _factory=True, _closure_ids=discovered, control_flow=control_flow)
         if not source.startswith('return function('):
             raise Unsupported('invalid internal closure output')
         line = 'factories[' + str(ident) + '] = ' + source[len('return '):]
