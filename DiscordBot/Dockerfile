@@ -131,7 +131,10 @@ RUN set -eu; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
     test -s /app/tools/Luast/deobfuscator/bot_adapter.py; \
     python3 /app/tools/Luast/deobfuscator/bot_adapter.py /app/tools/Luast/deobfuscator/samples/hello.obf.lua /tmp/luast-smoke.lua | grep -F 'LUAST_V1:MODE=source'; \
-    grep -F 'Hello from luast' /tmp/luast-smoke.lua; rm -f /tmp/luast-smoke.lua; \
+    grep -F 'Hello from luast' /tmp/luast-smoke.lua; \
+    python3 /app/tools/Luast/decompiler/tool.py /tmp/luast-smoke.lua -o /tmp/luast-smoke-candidate.lua --report /tmp/luast-smoke-report.txt --factor-joins; \
+    grep -F 'Hello from luast' /tmp/luast-smoke-candidate.lua; \
+    rm -f /tmp/luast-smoke.lua /tmp/luast-smoke-candidate.lua /tmp/luast-smoke-report.txt; \
     /usr/bin/luac5.4 -v >/dev/null; \
     java -version
 CMD ["node", "src/index.js"]

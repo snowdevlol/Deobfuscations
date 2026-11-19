@@ -1032,12 +1032,22 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     const readable = outputPath + '.luast-candidate.luau';
     if (![inputPath, outputPath].some(p => path.resolve(p) === path.resolve(readable))) {
       try {
-        const { decompile } = require('./decomplier');
+        await fs.promises.rm(readable, { force: true });
+        const { compactLuastCandidate } = require('./luast-compact-candidate');
         const budget = Math.min(15000, Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt)));
-        const processed = await decompile(outputPath, readable, { tmpDir: options.tmpDir,
-          timeoutMs: budget, maxOutputBytes: options.maxOutputBytes });
-        if (processed.family.toLowerCase() !== 'luast' || processed.mode !== 'decompiled') throw new Error('no Luast lifting');
-        result = { ...result, luastReadableCandidate: { outputPath: readable, size: processed.size } };
+        const compact = await compactLuastCandidate(outputPath, readable, { ...options, timeoutMs: budget });
+        if (compact) {
+          result = { ...result, luastReadableCandidate: compact };
+        } else {
+          // Retain the existing separate candidate when the bounded Python
+          // pass cannot produce a smaller validated result.
+          const { decompile } = require('./decomplier');
+          const left = Math.min(15000, Math.max(1, (options.timeoutMs || 90000) - (Date.now() - startedAt)));
+          const processed = await decompile(outputPath, readable, { tmpDir: options.tmpDir,
+            timeoutMs: left, maxOutputBytes: options.maxOutputBytes });
+          if (processed.family.toLowerCase() !== 'luast' || processed.mode !== 'decompiled') throw new Error('no Luast lifting');
+          result = { ...result, luastReadableCandidate: { outputPath: readable, size: processed.size } };
+        }
       } catch { await fs.promises.rm(readable, { force: true }).catch(() => {}); }
     }
   }

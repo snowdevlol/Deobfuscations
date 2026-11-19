@@ -640,6 +640,147 @@ end
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('while true do', unchanged)
 
+    def test_opt_in_join_factoring_shares_tails_and_preserves_synthetic_paths(self):
+        source = '''local Arena1 = 0
+while true do
+  if Arena1 == 0 then
+    Arena1 = if guard(tick()) then 1 else 2
+  elseif Arena1 == 1 then
+    emit("left")
+    Arena1 = 3
+  elseif Arena1 == 2 then
+    emit("right")
+    Arena1 = 3
+  elseif Arena1 == 3 then
+    Arena1 = if guard(tick()) then 4 else 5
+  elseif Arena1 == 4 then
+    emit("up")
+    Arena1 = 6
+  elseif Arena1 == 5 then
+    emit("down")
+    Arena1 = 6
+  elseif Arena1 == 6 then
+    emit("shared-tail")
+    Arena1 = 7
+  else
+    break
+  end
+end
+'''
+        flags = ['--no-fold', '--no-rename']
+        result, baseline, _ = run_tool(source, flags)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, compact, report = run_tool(source, flags + ['--factor-joins'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('while true', compact)
+        self.assertEqual(compact.count('emit("shared-tail")'), 1)
+        self.assertGreater(baseline.count('emit("shared-tail")'), 1)
+        self.assertIn('runtime equivalence is not established', report)
+        for reverse in (False, True):
+            for limit in (0, 1, 2, 3, 4):
+                with self.subTest(reverse=reverse, limit=limit):
+                    expected = PathInterpreter(reverse, limit).run(source)
+                    self.assertEqual(expected, PathInterpreter(reverse, limit).run(baseline))
+                    self.assertEqual(expected, PathInterpreter(reverse, limit).run(compact))
+
+    def test_join_factoring_keeps_many_rejoined_branches_bounded(self):
+        def program(count):
+            branches = []
+            for index in range(count):
+                state = index * 3
+                keyword = 'if' if index == 0 else 'elseif'
+                branches.extend([
+                    f'{keyword} Arena1 == {state} then\n  Arena1 = if guard({index}) then {state + 1} else {state + 2}',
+                    f'elseif Arena1 == {state + 1} then\n  emit({index})\n  Arena1 = {state + 3}',
+                    f'elseif Arena1 == {state + 2} then\n  emit({index + 10})\n  Arena1 = {state + 3}',
+                ])
+            return 'local Arena1 = 0\nwhile true do\n' + '\n'.join(branches) + '\nelse\n  emit(99)\n  break\nend\nend\n'
+        flags = ['--no-fold', '--no-rename', '--factor-joins']
+        result, output, _ = run_tool(program(9), flags)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('while true', output)
+        self.assertEqual(output.count('emit(99)'), 1)
+        self.assertLess(len(output), 10000)
+        result, output, report = run_tool(program(13), flags)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('while true', output)
+        self.assertIn('Remaining while-true loops: 1', report)
+
+    def test_join_factoring_luau_runtime_all_synthetic_diamond_paths(self):
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if not node or not module.exists():
+            self.skipTest('Luau runtime not installed')
+        branches = []
+        for index in range(4):
+            state = index * 3
+            keyword = 'if' if index == 0 else 'elseif'
+            branches.extend([
+                f'{keyword} Arena1 == {state} then\n  Arena1 = if guard({index}) then {state + 1} else {state + 2}',
+                f'elseif Arena1 == {state + 1} then\n  local shadow = {index}\n  emit(shadow)\n  Arena1 = {state + 3}',
+                f'elseif Arena1 == {state + 2} then\n  local shadow = {index + 10}\n  emit(shadow)\n  Arena1 = {state + 3}',
+            ])
+        source = 'local Arena1 = 0\nwhile true do\n' + '\n'.join(branches) + '''
+else
+  emit(99)
+  break
+end
+end
+return 42, "finished"
+'''
+        result, baseline, _ = run_tool(source, ['--no-fold', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, compact, _ = run_tool(source, ['--no-fold', '--no-rename', '--factor-joins'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(compact.count('emit(99)'), 1)
+        self.assertGreater(baseline.count('emit(99)'), 1)
+        script = '''
+const {LuauState} = await import(process.argv[1]);
+const [before, after] = JSON.parse(process.argv[2]);
+const state = await LuauState.createAsync();
+try {
+  const code = `local events = {}\nlocal mask = 0\nlocal function guard(n) table.insert(events, "g" .. n); return bit32.band(mask, 2 ^ n) ~= 0 end\nlocal function emit(n) table.insert(events, "e" .. n) end\nlocal function before()\n${before}\nend\nlocal function after()\n${after}\nend\nfor i = 0, 15 do mask = i; events = {}; local a,b = before(); local old = table.concat(events, ","); events = {}; local c,d = after(); assert(a == c and b == d and old == table.concat(events, ",")) end`;
+  await state.loadstring(code, '=synthetic-diamonds', true)();
+} finally { state.destroy(); }
+'''
+        checked = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(),
+                                  json.dumps([source, compact])], capture_output=True, text=True, timeout=30)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_factored_candidate_tidying_preserves_effects_and_do_scope(self):
+        source = '''local x = 9
+do
+  local x = 3
+  emit(x)
+end
+if guard(tick()) then
+else
+  emit(x)
+end
+do
+  return x
+end
+emit(99)
+'''
+        result, output, _ = run_tool(source, ['--factor-joins', '--no-fold', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('if not guard(tick()) then', output)
+        self.assertIn('local x = 3', output)
+        parse(output, strict=True)
+        for reverse in (False, True):
+            for limit in (0, 2):
+                self.assertEqual(PathInterpreter(reverse, limit).run(source),
+                                 PathInterpreter(reverse, limit).run(output))
+
+    def test_join_factoring_never_moves_a_branch_local_out_of_scope(self):
+        from luastdeob.level1_dispatch import _factor_suffix
+        left = parse('local x = 1\nemit(x)\n').stmts
+        right = parse('local x = 2\nemit(x)\n').stmts
+        left_result, right_result, suffix = _factor_suffix(left, right, set())
+        self.assertFalse(suffix)
+        self.assertEqual(left_result, left)
+        self.assertEqual(right_result, right)
+
     def test_xor_dispatch_requires_unshadowed_bit32(self):
         source = '''local Arena1 = 0
 while true do

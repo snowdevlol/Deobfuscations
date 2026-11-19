@@ -20,6 +20,7 @@ while true do
   elseif Arena99 == 12 then
     result += 5
     Arena99 = 3
+${Array.from({length: 20}, (_, i) => `  elseif Arena99 == ${i + 14} then\n    result += ${i}\n    Arena99 = 3`).join('\n')}
   else
     break
   end
@@ -48,6 +49,8 @@ for (const command of ['.lus', '.deobf']) test(`${command} attaches separate par
   assert.match(sends[0].files[1].name, /\.partial-candidate\.luau$/);
   assert.match(sends[0].contents[0], /while true do/);
   assert.match(sends[0].contents[1], /^-- Luast source-level decompilation; control flow is partially reconstructed, behavior is unverified/);
+  assert.match(sends[0].contents[1], /Hash folding may assume standard/);
+  assert.ok(Buffer.byteLength(sends[0].contents[1]) < Buffer.byteLength(sends[0].contents[0]));
   assert.doesNotMatch(sends[0].contents[1], /while true do/);
   assert.match(JSON.stringify(sends[0].components), /unverified/);
 });
