@@ -91,7 +91,8 @@ def main(argv: list[str]) -> int:
 
         decompiler_stats = None
         try:
-            output, decompiler_stats = clean_source(output)
+            output, decompiler_stats = clean_source(
+                output, conservative=report.static_recovery == "v1.1.3-level1-dispatch-unrolled")
         except Exception as exc:
             # Level 1 recovery already produced validated source. Keep it if
             # the optional readability pass cannot handle a new Luau construct.

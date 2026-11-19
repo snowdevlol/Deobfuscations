@@ -108,6 +108,59 @@ def _choice(node, state_name, state_value, aliases, pool):
     return int(v)
 
 
+def _known_value(node, known):
+    if isinstance(node, A.Number):
+        return _number(node)
+    if isinstance(node, A.TrueLit):
+        return True
+    if isinstance(node, A.FalseLit):
+        return False
+    if isinstance(node, A.Name):
+        if node.name not in known:
+            raise _CannotLift()
+        return known[node.name]
+    if isinstance(node, A.Paren):
+        return _known_value(node.inner, known)
+    if isinstance(node, A.IfExpr):
+        for condition, value in node.branches:
+            result = _known_value(condition, known)
+            if not isinstance(result, bool):
+                raise _CannotLift()
+            if result:
+                return _known_value(value, known)
+        return _known_value(node.orelse, known)
+    if isinstance(node, A.UnOp) and node.op == '-':
+        value = _known_value(node.operand, known)
+        if isinstance(value, bool):
+            raise _CannotLift()
+        return _numeric(A.UnOp('-', A.Number(value)), None, None, set(), [])
+    if isinstance(node, A.BinOp):
+        left = _known_value(node.left, known)
+        right = _known_value(node.right, known)
+        if isinstance(left, bool) or isinstance(right, bool):
+            raise _CannotLift()
+        return _numeric(A.BinOp(node.op, A.Number(left), A.Number(right)), None, None, set(), [])
+    raise _CannotLift()
+
+
+def _known_assignments(statements, local_names):
+    known = {}
+    for statement in statements:
+        if isinstance(statement, A.LocalAssign) and len(statement.names) == len(statement.values) == 1:
+            name, value = statement.names[0], statement.values[0]
+        elif (isinstance(statement, A.Assign) and len(statement.targets) == len(statement.values) == 1
+              and isinstance(statement.targets[0], A.Name) and statement.targets[0].name in local_names):
+            name, value = statement.targets[0].name, statement.values[0]
+        else:
+            known.clear()
+            continue
+        try:
+            known[name] = _known_value(value, known)
+        except _CannotLift:
+            known.clear()
+    return known
+
+
 def _safe_expr(node, aliases, state_name, size, vararg=False):
     # Pool handles may only be used as bases of fixed-index reads, never
     # passed to a function, returned, stored, or accessed dynamically.
@@ -175,6 +228,80 @@ def _rewrite(node, aliases, pool, expand_functions=False):
     elif isinstance(node, tuple):
         return tuple(_rewrite(item, aliases, pool, expand_functions) for item in node)
     return node
+
+
+def _validate_pool_function(function, pool_names, size):
+    def target(node, aliases):
+        if isinstance(node, A.Index) and isinstance(node.obj, A.Name) and node.obj.name in aliases:
+            raise _CannotLift()
+        expression(node, aliases)
+
+    def expression(node, aliases):
+        if isinstance(node, A.Name):
+            if node.name in aliases:
+                raise _CannotLift()
+            return
+        if isinstance(node, A.Index) and isinstance(node.obj, A.Name) and node.obj.name in aliases:
+            _pool_index(node, aliases, size)
+            return
+        if isinstance(node, A.Function):
+            if set(node.params) & aliases:
+                raise _CannotLift()
+            block(node.body, aliases)
+            return
+        if isinstance(node, A.Block):
+            block(node, aliases)
+            return
+        if isinstance(node, A.Repeat):
+            raise _CannotLift()
+        if isinstance(node, A.NumericFor) and node.var in aliases:
+            raise _CannotLift()
+        if isinstance(node, A.GenericFor) and set(node.names) & aliases:
+            raise _CannotLift()
+        if isinstance(node, A.FunctionStat):
+            target(node.target, aliases)
+            expression(node.func, aliases)
+            return
+        if isinstance(node, A.Assign):
+            for item in node.targets:
+                target(item, aliases)
+            expression(node.values, aliases)
+            return
+        if isinstance(node, A.CompoundAssign):
+            target(node.target, aliases)
+            expression(node.value, aliases)
+            return
+        if isinstance(node, A.Node):
+            for field in fields(node):
+                expression(getattr(node, field.name), aliases)
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                expression(item, aliases)
+
+    def block(node, aliases):
+        active = set(aliases)
+        for statement in node.stmts:
+            if isinstance(statement, A.LocalAssign):
+                if set(statement.names) & active:
+                    raise _CannotLift()
+                if (len(statement.names) == len(statement.values) == 1
+                        and isinstance(statement.values[0], A.Name)
+                        and statement.values[0].name in active):
+                    active.add(statement.names[0])
+                    continue
+                expression(statement.values, active)
+            else:
+                expression(statement, active)
+
+    if set(function.params) & pool_names:
+        raise _CannotLift()
+    block(function.body, pool_names)
+
+
+def _validate_dispatch_function(function, pool_names, state_name, size):
+    if any(isinstance(node, A.Name) and node.name == state_name for node in A.walk(function)):
+        raise _CannotLift()
+    _validate_pool_function(function, pool_names, size)
 
 
 def _rewrite_source(node, aliases, pool):
@@ -411,19 +538,77 @@ def _capture_pool(stmts, pool_name, state_name, pool, names, declared=None, sour
             # nil after the declarations and carry no recoverable statement.
             continue
         elif st.targets[0].name == pool_name:
+            pending = []
             for item in pool:
                 if isinstance(item, A.Number):
-                    _number(item)  # fail closed on non-finite numeric literals
+                    _number(item)
                     captured.append(item)
                 elif isinstance(item, (A.String, A.TrueLit, A.FalseLit)):
                     captured.append(item)
                 else:
                     name = names.fresh()
-                    out.append(A.LocalAssign([name], [item], line=item.line))
+                    pending.append((name, item))
                     captured.append(A.Name(name, line=item.line))
+            if source_only and any(isinstance(item, A.Function) for item in pool):
+                if pending:
+                    out.append(A.LocalAssign([name for name, _ in pending], [], line=st.line))
+                out.extend(A.Assign([A.Name(name)], [item], line=item.line) for name, item in pending)
+            else:
+                out.extend(A.LocalAssign([name], [item], line=item.line) for name, item in pending)
         elif st.targets[0].name != state_name:
             raise _CannotLift()
     return out, captured
+
+
+def _equivalent_suffix(left, right, condition_names, left_map, right_map):
+    def same_name(a, b):
+        if a not in condition_names and b not in condition_names:
+            return a == b
+        if a not in condition_names or b not in condition_names:
+            return False
+        if a in left_map or b in right_map:
+            return left_map.get(a) == b and right_map.get(b) == a
+        left_map[a], right_map[b] = b, a
+        return True
+
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, A.Name):
+        return same_name(left.name, right.name) and left.line == right.line
+    if isinstance(left, A.LocalAssign):
+        return (len(left.names) == len(right.names)
+                and all(same_name(a, b) for a, b in zip(left.names, right.names))
+                and _equivalent_suffix(left.values, right.values, condition_names, left_map, right_map)
+                and left.line == right.line)
+    if isinstance(left, A.Node):
+        return all(_equivalent_suffix(getattr(left, field.name), getattr(right, field.name),
+                                      condition_names, left_map, right_map)
+                   for field in fields(left))
+    if isinstance(left, (list, tuple)):
+        return len(left) == len(right) and all(
+            _equivalent_suffix(a, b, condition_names, left_map, right_map)
+            for a, b in zip(left, right))
+    return left == right
+
+
+def _factor_suffix(left, right, condition_names):
+    left_map, right_map = {}, {}
+    count = 0
+    for a, b in zip(reversed(left), reversed(right)):
+        new_left, new_right = dict(left_map), dict(right_map)
+        if not _equivalent_suffix(a, b, condition_names, new_left, new_right):
+            break
+        left_map, right_map = new_left, new_right
+        count += 1
+    if not count:
+        return left, right, []
+    left_refs = {node.name for item in left[-count:] for node in A.walk(item) if isinstance(node, A.Name)}
+    right_refs = {node.name for item in right[-count:] for node in A.walk(item) if isinstance(node, A.Name)}
+    left_locals = {name for item in left[:-count] if isinstance(item, A.LocalAssign) for name in item.names}
+    right_locals = {name for item in right[:-count] if isinstance(item, A.LocalAssign) for name in item.names}
+    if left_refs & left_locals or right_refs & right_locals:
+        return left, right, []
+    return left[:-count], right[:-count], left[-count:]
 
 
 def _unroll(tree, source_only=False):
@@ -507,10 +692,24 @@ def _unroll(tree, source_only=False):
         raise _CannotLift()
     names = _Names(tree)
     pool_has_functions = any(isinstance(item, A.Function) for item in pool)
+    if source_only and pool_has_functions:
+        prior = []
+        for item in stmts[:-1]:
+            if (isinstance(item, A.Assign) and len(item.targets) == 1
+                    and isinstance(item.targets[0], A.Name) and item.targets[0].name == pool_name):
+                break
+            prior.append(item)
+        state_in_scope = any(isinstance(item, A.LocalAssign) and state_name in item.names for item in prior)
+        for item in pool:
+            if isinstance(item, A.Function):
+                if state_in_scope and any(isinstance(n, A.Name) and n.name == state_name for n in A.walk(item)):
+                    raise _CannotLift()
+                _validate_pool_function(item, {pool_name}, len(pool))
     out, pool = _capture_pool(stmts[:-1], pool_name, state_name, pool, names, declared,
                               source_only=source_only)
-    budget = [512]
-    node_budget = [100000]
+    condition_names = set()
+    budget = [4096]
+    node_budget = [150000]
 
     def account(node):
         for _ in A.walk(node):
@@ -563,6 +762,10 @@ def _unroll(tree, source_only=False):
                         raise _CannotLift()
                     for value in st.values:
                         _safe_expr(value, aliases, state_name, len(pool))
+                        if source_only and pool_has_functions:
+                            for item in A.walk(value):
+                                if isinstance(item, A.Function):
+                                    _validate_dispatch_function(item, aliases, state_name, len(pool))
                     lifted = _rewrite(st, aliases, pool, expand_functions=source_only)
                     account(lifted)
                     emitted.append(lifted)
@@ -591,11 +794,23 @@ def _unroll(tree, source_only=False):
                             raise
                         condition, true_value = value.branches[0]
                         _safe_expr(condition, aliases, state_name, len(pool))
+                        if source_only and pool_has_functions:
+                            for item in A.walk(condition):
+                                if isinstance(item, A.Function):
+                                    _validate_dispatch_function(item, aliases, state_name, len(pool))
                         yes = _choice(true_value, state_name, raw, aliases, pool)
                         no = _choice(value.orelse, state_name, raw, aliases, pool)
-                        next_state = ('dynamic', _rewrite(condition, aliases, pool), yes, no)
-                        if any(isinstance(node, A.Function) for node in A.walk(condition)):
-                            pool_frozen = True
+                        rewritten_condition = _rewrite(condition, aliases, pool)
+                        try:
+                            known = _known_assignments(emitted, declared | local_names)
+                            evaluated = _known_value(rewritten_condition, known)
+                            if not isinstance(evaluated, bool):
+                                raise _CannotLift()
+                            next_state = yes if evaluated else no
+                        except _CannotLift:
+                            next_state = ('dynamic', rewritten_condition, yes, no)
+                            if any(isinstance(node, A.Function) for node in A.walk(condition)):
+                                pool_frozen = True
                     continue
                 if (isinstance(st, A.LocalAssign) and len(st.names) == len(st.values) == 1
                         and isinstance(st.values[0], A.Name) and st.values[0].name in aliases):
@@ -608,6 +823,8 @@ def _unroll(tree, source_only=False):
                 if isinstance(st, A.Assign) and st.targets and all(
                         isinstance(t, A.Index) and isinstance(t.obj, A.Name) and t.obj.name in aliases for t in st.targets):
                     if len(st.targets) != len(st.values):
+                        raise _CannotLift()
+                    if source_only and pool_has_functions and branch_depth:
                         raise _CannotLift()
                     if pool_frozen:
                         # A previously created closure may read these values later.
@@ -644,6 +861,11 @@ def _unroll(tree, source_only=False):
                     _validate_runtime_block(A.Block([st]), aliases, state_name, len(pool))
                 else:
                     raise _CannotLift()
+                if source_only and pool_has_functions:
+                    for item in A.walk(st):
+                        if isinstance(item, A.Function):
+                            _validate_dispatch_function(item, aliases, state_name, len(pool))
+                    pool_frozen = True
                 lifted = _rewrite(st, aliases, pool, expand_functions=source_only)
                 account(lifted)
                 emitted.append(lifted)
@@ -652,6 +874,7 @@ def _unroll(tree, source_only=False):
             if isinstance(next_state, tuple):
                 _, condition, yes, no = next_state
                 cond_name = names.fresh()
+                condition_names.add(cond_name)
                 out.append(A.LocalAssign([cond_name], []))
                 condition_assignment = A.Assign([A.Name(cond_name)], [condition])
                 account(condition_assignment)
@@ -659,7 +882,9 @@ def _unroll(tree, source_only=False):
                 out.append(A.Do(A.Block(emitted)))
                 true_path = trace(yes, list(pool), set(seen), pool_frozen, branch_depth + 1)
                 false_path = trace(no, list(pool), set(seen), pool_frozen, branch_depth + 1)
+                true_path, false_path, suffix = _factor_suffix(true_path, false_path, condition_names)
                 out.append(A.If([(A.Name(cond_name), A.Block(true_path))], A.Block(false_path)))
+                out.extend(suffix)
                 return out
             if emitted:
                 out.append(A.Do(A.Block(emitted)))

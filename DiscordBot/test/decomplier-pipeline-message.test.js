@@ -22,7 +22,7 @@ test('Discord decompiles a synthetic Luast input automatically after deobfuscati
   file = path.join(repo, 'Luast/deobfuscator/tests/fixtures/level1_dispatch_synthetic.lua');
   const result = await request('chain-luast-test');
   assert.equal(result.files[0].name, 'input.deobfuscated.lua');
-  assert.match(result.contents, /print\("hello"\)/);
+  assert.match(result.contents, /(?:print|printRef)\("hello"\)/);
   assert.match(JSON.stringify(result.components), /Luast deobfuscation returned source/);
 });
 
