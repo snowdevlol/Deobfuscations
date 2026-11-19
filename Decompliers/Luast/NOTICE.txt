@@ -1,0 +1,5 @@
+Arena Devs
+Luast Source Toolkit
+
+Tooling copyright: © 2026 Arena Devs. All rights reserved.
+The attached Luau sample remains user-provided material and is included unchanged.

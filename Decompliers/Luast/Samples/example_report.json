@@ -1,0 +1,21 @@
+{
+  "file": "example_input.luau",
+  "note": "Static lexical inventory only; names and call targets are not inferred or recovered.",
+  "sourceLines": 10,
+  "tokenCount": 38,
+  "identifierOccurrences": 11,
+  "identifiers": {
+    "_": 1,
+    "count": 3,
+    "countPlayers": 2,
+    "ipairs": 1,
+    "player": 1,
+    "players": 2,
+    "print": 1
+  },
+  "calls": {
+    "countPlayers": 2,
+    "ipairs": 1,
+    "print": 1
+  }
+}
