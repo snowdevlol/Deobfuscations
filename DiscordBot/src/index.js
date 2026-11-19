@@ -691,6 +691,8 @@ async function handleMessage(message) {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       sourceFilename: input.name,
+      // .gof returns only its main reconstructed Lua, not extra candidates.
+      skipGoofyDecompiler: toolKey === 'goofy',
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
       trace: toolKey === 'dump' && parsed.trace === true,
@@ -702,6 +704,9 @@ async function handleMessage(message) {
       geminiEndpoint: config.geminiEndpoint,
       onGeminiWarning: (warning) => console.warn(`[${toolKey}] ${warning}`),
     });
+    if (toolKey === 'goofy' && (toolResult?.inspectionOnly === true || toolResult?.partialAnalysis === true)) {
+      throw Object.assign(new Error('Goofy did not produce a reconstructed Lua result.'), {code: 'GOOFY_FAILED'});
+    }
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData;
@@ -807,32 +812,25 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolResult?.herculesIsolatedCandidates) {
+    if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });
       result.note = [result.note, t('status_hercules_isolated_candidates', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey === 'goofy' && toolResult?.goofyReadableCandidate) {
-      extraFiles.push({ path: toolResult.goofyReadableCandidate.outputPath,
-        name: safeOutputName(input.name, '.lua', '.goofy.readable-candidate') });
-      result.note = [t('status_goofy_readable_candidate', lang),
-        toolResult?.universalScan && toolResult.universalScan.status !== 'scanned' ? t('status_universal_unavailable', lang) : null].filter(Boolean).join('\n');
-      result.reviewWarning = true;
-    }
-    if (toolResult?.luastReadableCandidate) {
+    if (toolKey !== 'goofy' && toolResult?.luastReadableCandidate) {
       extraFiles.push({ path: toolResult.luastReadableCandidate.outputPath,
         name: safeOutputName(input.name, '.luau', '.luast.partial-candidate') });
       result.note = [result.note, t('status_luast_readable_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolResult?.herculesReadableCandidate) {
+    if (toolKey !== 'goofy' && toolResult?.herculesReadableCandidate) {
       extraFiles.push({ path: toolResult.herculesReadableCandidate.outputPath,
         name: safeOutputName(input.name, '.txt', '.readable-candidate') });
       result.note = [result.note, t('status_hercules_readable_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolResult?.stringsCandidate) {
+    if (toolKey !== 'goofy' && toolResult?.stringsCandidate) {
       const candidate = toolResult.stringsCandidate;
       const candidateName = safeOutputName(input.name, '.txt', '.strings-candidate');
       extraFiles.push({ path: candidate.outputPath, name: candidateName });

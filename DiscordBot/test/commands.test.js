@@ -13,7 +13,7 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
     ['.hec', 'hercules'],
     ['.hec Hercules', 'hercules'],
     ['.irv', 'ironveil'],
-    ['.gof', 'goofy-v13-inspect'],
+    ['.gof', 'goofy'],
     ['.msc MoonSec V3', 'moonsec'],
     ['.ms3 MoonSec V3', 'moonsec'],
     ['.MS3', 'moonsec'],
@@ -36,8 +36,8 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
     assert.equal(parsed.remainder, '', input);
   }
   assert.equal(parseCommand('.ms2').tool.outputExtension, '.lua');
-  assert.equal(parseCommand('.gof').tool.outputExtension, '.json');
-  assert.match(parseCommand('.gof').tool.label, /inspection only/i);
+  assert.equal(parseCommand('.gof').tool.outputExtension, '.lua');
+  assert.equal(parseCommand('.gof').tool.label, 'Goofy');
   assert.equal(parseCommand('.msc').tool.key, parseCommand('.ms3').tool.key);
   assert.notEqual(parseCommand('.ms2').tool.key, parseCommand('.ms3').tool.key);
 });
