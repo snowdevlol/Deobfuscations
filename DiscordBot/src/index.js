@@ -679,7 +679,8 @@ async function handleMessage(message) {
       ? Object.values(TOOLS).find(tool => tool.key === toolKey) || TOOLS[parsed.command]
       : TOOLS[parsed.command];
     const outputExtension = parsed.trace ? '.json' : outputExtensionFor(outputTool || { outputExtension: '.lua' }, input.name);
-    const familySuffix = ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
+    const familySuffix = toolKey === 'goofy-v13-inspect' ? '.goofy-v13-inspection'
+      : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
     const outputName = safeOutputName(input.name, outputExtension, familySuffix);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -719,11 +720,12 @@ async function handleMessage(message) {
 
     const stat = await fs.promises.stat(resultPath);
     const result = {
-      success: !partialAnalysis,
+      success: !partialAnalysis && toolResult?.inspectionOnly !== true,
       partialAnalysis,
+      inspectionOnly: toolResult?.inspectionOnly === true,
       partialKind: partialAnalysis ? toolResult.partialKind : undefined,
       analysisStatus: partialAnalysis ? toolResult.analysisStatus : undefined,
-      engine: toolKey,
+      engine: toolKey === 'goofy-v13-inspect' ? 'Goofy v13.3 inspection only' : toolKey,
       originalFilename: input.name,
       outputFilename: resultName,
       outputFilePath: resultPath,
@@ -762,6 +764,7 @@ async function handleMessage(message) {
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'goofy') { result.note = t('status_goofy_note', lang); result.reviewWarning = true; }
+    if (toolKey === 'goofy-v13-inspect') { result.note = t('status_goofy_v13_inspection', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
@@ -810,7 +813,7 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_hercules_isolated_candidates', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolResult?.goofyReadableCandidate) {
+    if (toolKey === 'goofy' && toolResult?.goofyReadableCandidate) {
       extraFiles.push({ path: toolResult.goofyReadableCandidate.outputPath,
         name: safeOutputName(input.name, '.lua', '.goofy.readable-candidate') });
       result.note = [t('status_goofy_readable_candidate', lang),
@@ -838,7 +841,7 @@ async function handleMessage(message) {
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
-      i === 0 && partialAnalysis ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+      i === 0 && (partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);

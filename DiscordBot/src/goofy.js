@@ -5,8 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const {runProcess} = require('./process-runner');
 
-// The input is partly executed in Lupa. Do not run it outside this fail-closed
-// Landlock/seccomp boundary, and never make bot credentials visible to it.
+// The v11 input is partly executed in Lupa. Keep it inside the existing
+// fail-closed Landlock/seccomp boundary and never expose bot credentials.
 async function runGoofy(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'GOOFY_FAILED'});
   const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname,'../..'));
@@ -53,4 +53,88 @@ async function runGoofy(inputPath, outputPath, options = {}) {
     throw error;
   } finally { await fs.promises.rm(work,{recursive:true,force:true}).catch(()=>{}); }
 }
-module.exports={runGoofy};
+
+const INSPECTION_MAX_INPUT = 1024 * 1024;
+const INSPECTION_MAX_REPORT = 64 * 1024;
+const INSPECTION_STATUS = 'inspection_only_not_deobfuscated';
+const INSPECTION_TOP_KEYS = new Set(['status','decoded_bytes','second_stage_transport_bytes','serialized_values','root_fields','bootstrap_vm','constant_types','tag_counts']);
+const INSPECTION_VM_KEYS = new Set(['prototypes','blocks','edges','unreachable_blocks','slots','referenced_slots']);
+
+function isCountMap(value) {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    && Object.values(value).every(n => Number.isSafeInteger(n) && n >= 0);
+}
+
+function validateInspectionReport(report) {
+  if (!report || typeof report !== 'object' || Array.isArray(report)
+      || report.status !== INSPECTION_STATUS
+      || Object.keys(report).some(key => !INSPECTION_TOP_KEYS.has(key))) return false;
+  for (const key of ['decoded_bytes','second_stage_transport_bytes','serialized_values','root_fields']) {
+    if (!Number.isSafeInteger(report[key]) || report[key] < 0) return false;
+  }
+  const graph = report.bootstrap_vm;
+  if (!graph || typeof graph !== 'object' || Array.isArray(graph)
+      || Object.keys(graph).length !== INSPECTION_VM_KEYS.size
+      || Object.keys(graph).some(key => !INSPECTION_VM_KEYS.has(key))
+      || !Object.values(graph).every(n => Number.isSafeInteger(n) && n >= 0)
+      || !isCountMap(report.constant_types) || !isCountMap(report.tag_counts)) return false;
+  return true;
+}
+
+// Goofy v13.3 is deliberately exposed through a separate inspection-only
+// route. It returns bounded metadata JSON, never decoded Lua or VM contents.
+async function inspectGoofyV13(inputPath, outputPath, options = {}) {
+  if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'GOOFY_FAILED'});
+  const root = path.resolve(options.toolsRoot || process.env.TOOLS_ROOT || path.join(__dirname,'../..'));
+  const engine = path.join(root,'GoofyScrator');
+  const inspector = path.join(engine,'v13.3','inspect_v13.py');
+  const parser = path.join(engine,'lua_parse.py');
+  const deps = options.dependenciesPath || process.env.GOOFY_DEPS || path.join(engine,'.bot-deps');
+  const sandbox = path.join(__dirname,'goofy-sandbox.py');
+  const python = options.pythonExecutable || '/usr/bin/python3.11';
+  if (process.platform !== 'linux' || !fs.existsSync(python)
+      || !fs.existsSync(inspector) || !fs.existsSync(parser) || !fs.existsSync(deps)) {
+    throw Object.assign(new Error('Goofy v13.3 inspector or sandbox dependencies unavailable.'),{code:'GOOFY_UNAVAILABLE'});
+  }
+  await fs.promises.rm(outputPath,{force:true});
+  const work = await fs.promises.mkdtemp(path.join(os.tmpdir(),'goofy-v13-inspect-'));
+  try {
+    const input = await fs.promises.readFile(inputPath);
+    if (!input.length || input.length > INSPECTION_MAX_INPUT || input.includes(0)) {
+      throw Object.assign(new Error('Invalid Goofy v13.3 inspection input.'),{code:'GOOFY_FAILED'});
+    }
+    await fs.promises.mkdir(path.join(work,'engine','v13.3'),{recursive:true});
+    await fs.promises.mkdir(path.join(work,'tmp'));
+    await fs.promises.copyFile(parser,path.join(work,'engine','lua_parse.py'));
+    await fs.promises.copyFile(inspector,path.join(work,'engine','v13.3','inspect_v13.py'));
+    await fs.promises.cp(deps,path.join(work,'deps'),{recursive:true,filter: src => !src.includes('__pycache__')});
+    await fs.promises.writeFile(path.join(work,'input.lua'),input,{mode:0o600});
+    let result;
+    try {
+      result = await (options.runProcess || runProcess)(python,[sandbox,work,'inspect-v13'],{
+        cwd:work,
+        env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'},
+        timeoutMs:Math.min(options.timeoutMs || 30000,30000),
+        maxOutputBytes:INSPECTION_MAX_REPORT,
+      });
+    } catch (cause) {
+      if (cause.code === 'ETIMEDOUT' || cause.code === 'OUTPUT_LIMIT') throw cause;
+      const code = /GOOFY_SANDBOX_UNAVAILABLE/.test(cause.stderr || '') ? 'GOOFY_UNAVAILABLE' : 'GOOFY_FAILED';
+      throw Object.assign(new Error('Goofy v13.3 static inspection failed or is unsupported.'),{code,cause});
+    }
+    if (!/GOOFY_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Goofy v13.3 sandbox did not initialize.'),{code:'GOOFY_UNAVAILABLE'});
+    let report;
+    try { report = JSON.parse(result.stdout); } catch { throw Object.assign(new Error('Goofy v13.3 returned an invalid inspection report.'),{code:'GOOFY_FAILED'}); }
+    if (!validateInspectionReport(report)) throw Object.assign(new Error('Goofy v13.3 returned an incomplete inspection-only report.'),{code:'GOOFY_FAILED'});
+    const data = Buffer.from(JSON.stringify(report,null,2)+'\n','utf8');
+    if (!data.length || data.length > INSPECTION_MAX_REPORT) throw Object.assign(new Error('Goofy v13.3 inspection report exceeds the output limit.'),{code:'GOOFY_FAILED'});
+    await fs.promises.writeFile(outputPath,data,{mode:0o600});
+    return {stdout:'',stderr:'',size:data.length,provider:'local',inspectionOnly:true,inspectionStatus:INSPECTION_STATUS};
+  } catch (error) {
+    await fs.promises.rm(outputPath,{force:true}).catch(()=>{});
+    if (!error.code || error.code === 'ENOENT') throw Object.assign(new Error('Goofy v13.3 inspection failed without a report.'),{code:'GOOFY_FAILED',cause:error});
+    throw error;
+  } finally { await fs.promises.rm(work,{recursive:true,force:true}).catch(()=>{}); }
+}
+
+module.exports={runGoofy,inspectGoofyV13,validateInspectionReport,INSPECTION_STATUS};

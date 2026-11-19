@@ -135,6 +135,9 @@ RUN set -eu; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
+    test -s /app/tools/GoofyScrator/v13.3/inspect_v13.py; \
+    test -s /app/tools/GoofyScrator/lua_parse.py; \
+    PYTHONPATH=/app/goofy-deps python3 /app/tools/GoofyScrator/v13.3/inspect_v13.py --help >/dev/null; \
     test -s /app/tools/GoofyScrator/deobf.py; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \

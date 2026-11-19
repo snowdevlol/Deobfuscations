@@ -29,8 +29,8 @@ function buildProcessingContainer(engine, filename, lang, t) {
 }
 
 function buildResultContainer(result, lang, t) {
-  const statusText = result.partialAnalysis ? t(result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
-  const statusEmoji = result.partialAnalysis || result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
+  const statusText = result.inspectionOnly ? t('status_goofy_v13_inspection_title', lang) : result.partialAnalysis ? t(result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
+  const statusEmoji = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
 
   const lines = [
     `${statusEmoji} **${statusText}**`,

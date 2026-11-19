@@ -9,7 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
-| `.gof` | Goofy v11: isolated analyzer for supported table-based VM variants; reconstruction is not behaviorally guaranteed |
+| `.gof` | Temporary Goofy v13.3 static inspection only; attaches JSON metadata, not recovered Lua |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -219,11 +219,11 @@ For Hercules partial VM entry candidates, `.hec` and `.deobf` may attach an addi
 
 For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler and may additionally attach a partially restructured `.partial-candidate.luau`. The original result is retained, loops not proven safe remain, and the candidate is not behaviorally verified. For Hercules VM results that otherwise only yield constants, the bot may additionally attach `.isolated-candidates.txt`: independent, unconnected function candidates with omitted prototypes listed. This is not a recovered program and does not recover missing constants.
 
-### Goofy v11 (`.gof`)
+### Goofy v13.3 inspection (`.gof`, temporary)
 
-Uses the supplied GoofyScrator analyzer for supported table-based VM shapes. It executes portions of untrusted input in Lupa and therefore requires Linux Landlock ABI 2+, seccomp, a non-root no-capabilities process, Python 3.11 and the pinned dependencies in `GOOFY_DEPS`; it fails closed if the sandbox is unavailable. The disposable private job has resource limits, no access to bot credentials, and blocked sockets; it is defense in depth, not a defense against kernel/runtime vulnerabilities. Syntax validation is not behavioral equivalence, and unsupported samples are rejected. Local setup: `python3 -m pip install --target GoofyScrator/.bot-deps lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1`.
+`.gof` is temporarily routed to the bounded GoofyScrator v13.3 static inspector. It attaches a small JSON metadata report only; it does **not** recover or attach Lua and must not be presented as deobfuscation. It does not execute the input, VM, or any candidate output, and does not simulate `getfenv`, `_ENV`, or `_G`. Inputs are limited to 1 MiB; the inspector applies 512 MiB memory and 20-second CPU/wall limits, while the existing private Landlock/seccomp sandbox blocks network and filesystem access outside the job. The container requires the pinned Python parser dependencies already included by the Goofy runtime build. This is defense in depth, not protection against kernel/runtime vulnerabilities. Unsupported syntax or environments are rejected with no report.
 
-For `.gof`, the optional Goofy source decompiler attaches a separate `.readable-candidate.lua` when a supported rewrite applies. Its heuristic guard-bundle removal can delete real side effects and early returns; it is **not** a verified reconstruction. The main Goofy code is kept intact apart from the delivery banner; its line numbers can change. If the pattern is unknown, parsing fails, or the optional step times out, no candidate is attached. See [Decompliers/Goofy](../Decompliers/Goofy/README.md).
+The legacy Goofy v11 analyzer and optional reading-candidate plugin remain in the repository for existing internal tests and tooling, but `.gof` no longer invokes them while this temporary v13.3 inspection route is active. See [GoofyScrator v13.3](../GoofyScrator/v13.3/README.md) for the inspector’s limitations.
 
 ### Compact Discord results
 

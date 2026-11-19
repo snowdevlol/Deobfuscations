@@ -11,9 +11,9 @@ const root=path.resolve(__dirname,'../..');
 const deps=process.env.GOOFY_DEPS || path.join(root,'GoofyScrator/.bot-deps');
 const available=process.platform==='linux' && fs.existsSync('/usr/bin/python3.11') && fs.existsSync(path.join(deps,'lupa'));
 
-test('.gof is a dedicated command with the normal attachment/URL interface',()=>{
+test('.gof is a dedicated v13.3 inspection-only command with the normal attachment/URL interface',()=>{
   const parsed=parseCommand('.gof https://example.org/script.lua');
-  assert.equal(parsed.tool.key,'goofy'); assert.equal(parsed.remainder,'https://example.org/script.lua');
+  assert.equal(parsed.tool.key,'goofy-v13-inspect'); assert.equal(parsed.tool.outputExtension,'.json'); assert.equal(parsed.remainder,'https://example.org/script.lua');
   assert.equal(parseCommand('.goofy'),null);
 });
 
@@ -54,4 +54,14 @@ test('Goofy sandbox blocks sockets and filesystem outside the job', {skip:!avail
   const result=await runProcess('/usr/bin/python3.11',[path.join(root,'DiscordBot/src/goofy-sandbox.py'),dir],{env:{PATH:'/usr/bin:/bin',DISCORD_TOKEN:'canary'},timeoutMs:10000});
   assert.match(result.stderr,/GOOFY_SANDBOX_READY/);assert.match(result.stdout,/FS_DENIED/);assert.match(result.stdout,/NET_DENIED/);assert.match(result.stdout,/SECRET_ABSENT/);
   assert.doesNotMatch(result.stdout,/FS_BAD|NET_BAD|SECRET_SET/);
+});
+
+test('Goofy v13 sandbox mode invokes only the synthetic inspection entrypoint', {skip:process.platform!=='linux'||!fs.existsSync('/usr/bin/python3.11')||process.getuid?.()===0,timeout:15000},async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'goofy-v13-sandbox-test-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(dir,'engine','v13.3'),{recursive:true});fs.mkdirSync(path.join(dir,'tmp'));
+  fs.writeFileSync(path.join(dir,'input.lua'),'synthetic input');
+  fs.writeFileSync(path.join(dir,'engine','v13.3','inspect_v13.py'),`print('{"status":"inspection_only_not_deobfuscated"}')\n`);
+  const result=await runProcess('/usr/bin/python3.11',[path.join(root,'DiscordBot/src/goofy-sandbox.py'),dir,'inspect-v13'],{env:{PATH:'/usr/bin:/bin',DISCORD_TOKEN:'canary'},timeoutMs:10000});
+  assert.match(result.stderr,/GOOFY_SANDBOX_READY/);assert.equal(result.stdout.trim(),' {"status":"inspection_only_not_deobfuscated"}'.trim());
+  assert.doesNotMatch(result.stdout,/DISCORD_TOKEN|canary/);
 });
