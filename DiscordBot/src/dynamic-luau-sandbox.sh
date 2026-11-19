@@ -30,5 +30,6 @@ ln -s work/tmp "$root/tmp"
 cd "$root/work"
 exec /usr/sbin/chroot "$root" /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
   /usr/bin/prlimit --as=2147483648 --fsize=134217728 --nofile=128 --cpu=145 -- \
-  /usr/bin/python3 /work/engine/deob.py /work/input.lua --obfuscator "$plugin" \
+  /usr/bin/python3 -c 'import os,sys; sys.stderr.write("DYNAMIC_NAMESPACE_READY\n"); sys.stderr.flush(); os.execv(sys.executable, [sys.executable] + sys.argv[1:])' \
+  /work/engine/deob.py /work/input.lua --obfuscator "$plugin" \
   --no-pypy --timeout 65 --budget 30 -o /work/result.luau

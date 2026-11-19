@@ -1,8 +1,8 @@
 'use strict';
 
-// The supplied engine is left untouched. Each run receives a private copy,
-// and requires Linux namespaces + a chroot with no network, credentials, host
-// home or application tree. If isolation cannot be established, fail closed.
+// The supplied engine is left untouched. Each run receives a private copy.
+// Prefer Linux namespaces + chroot; when unavailable, require both Landlock
+// and seccomp. Neither mode receives credentials or network access. Fail closed.
 const fs = require('node:fs/promises');
 const constants = require('node:fs').constants;
 const path = require('node:path');
@@ -15,10 +15,11 @@ async function runDynamicLuau(toolKey, inputPath, outputPath, options = {}) {
   await fs.rm(outputPath, { force: true });
   const engine = path.join(options.toolsRoot || process.env.TOOLS_ROOT || path.resolve(__dirname, '../..'), 'Luraph', 'v15', 'deobf');
   const bin = options.runtimeDir || process.env.LURAPH_LUAU_DIR || '';
-  if (process.platform !== 'linux' || !bin) throw Object.assign(new Error('isolated runtime unavailable'), { code: 'DYNAMIC_UNAVAILABLE' });
+  if (process.platform !== 'linux') throw Object.assign(new Error('isolated runtime unavailable'), { code: 'DYNAMIC_UNAVAILABLE' });
+  if (!bin) throw Object.assign(new Error('runtime missing'), { code: 'DYNAMIC_RUNTIME_MISSING' });
   try {
     await Promise.all([fs.access(path.join(engine, 'deob.py')), fs.access(path.join(bin, 'luau'), constants.X_OK), fs.access(path.join(bin, 'luau-ast'), constants.X_OK)]);
-  } catch { throw Object.assign(new Error('isolated runtime unavailable'), { code: 'DYNAMIC_UNAVAILABLE' }); }
+  } catch { throw Object.assign(new Error('runtime missing'), { code: 'DYNAMIC_RUNTIME_MISSING' }); }
   const temp = await fs.mkdtemp(path.join(options.tmpDir || path.dirname(outputPath), 'dynamic-'));
   try {
     const root = path.join(temp, 'root'), work = path.join(root, 'work');
@@ -37,22 +38,37 @@ async function runDynamicLuau(toolKey, inputPath, outputPath, options = {}) {
     await fs.chmod(path.join(work, 'engine', 'bin', 'luau'), 0o755);
     await fs.chmod(path.join(work, 'engine', 'bin', 'luau-ast'), 0o755);
     await fs.copyFile(inputPath, path.join(work, 'input.lua'));
+    const run = options.runProcess || runProcess;
+    const started = Date.now(), timeoutMs = options.timeoutMs || 150000;
+    const env = { PATH: '/usr/bin:/bin', HOME: '/work', TMPDIR: '/work/tmp', LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1', PYTHONNOUSERSITE: '1' };
     try {
-      await (options.runProcess || runProcess)('/usr/bin/unshare',
+      await run('/usr/bin/unshare',
         ['--user', '--map-root-user', '--mount', '--net', '--pid', '--fork', '--kill-child=SIGKILL',
-          '/bin/sh', path.join(__dirname, 'dynamic-luau-sandbox.sh'), root, plugin], {
-          cwd: temp, timeoutMs: options.timeoutMs || 150000, maxOutputBytes: 1024 * 1024,
-          env: { PATH: '/usr/bin:/bin', HOME: '/work', TMPDIR: '/work/tmp', LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1', PYTHONNOUSERSITE: '1' },
-        });
+          '/bin/sh', path.join(__dirname, 'dynamic-luau-sandbox.sh'), root, plugin],
+        { cwd: temp, timeoutMs, maxOutputBytes: 1024 * 1024, env });
     } catch (error) {
       if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error.code)) throw error;
-      const marker = String(error.stderr || '');
-      // No engine execution is attempted without successfully entering all
-      // namespaces, mounting the jail and dropping capabilities.
-      if (['ENOENT', 'EACCES'].includes(error.code) || /unshare:|mount:|chroot:|setpriv:|prlimit:/.test(marker)) {
-        throw Object.assign(new Error('isolation unavailable'), { code: 'DYNAMIC_UNAVAILABLE' });
+      // The marker is emitted only after chroot, capability drop and limits.
+      // If execution started, never run the submitted script a second time.
+      if (/^DYNAMIC_NAMESPACE_READY$/m.test(String(error.stderr || ''))) {
+        throw Object.assign(new Error('dynamic engine failed'), { code: 'DYNAMIC_FAILED' });
       }
-      throw Object.assign(new Error('dynamic engine failed'), { code: 'DYNAMIC_FAILED' });
+      const remaining = timeoutMs - (Date.now() - started);
+      if (remaining <= 0) throw Object.assign(new Error('process timed out'), { code: 'ETIMEDOUT' });
+      try {
+        // This is not an unisolated fallback: the launcher itself refuses to
+        // run the engine unless BOTH filesystem and syscall filters are active.
+        await run('/usr/bin/python3.11', [path.join(__dirname, 'dynamic-luau-landlock.py'), work, plugin],
+          { cwd: temp, timeoutMs: remaining, maxOutputBytes: 1024 * 1024, env });
+      } catch (fallbackError) {
+        if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(fallbackError.code)) throw fallbackError;
+        if (/^DYNAMIC_LANDLOCK_READY$/m.test(String(fallbackError.stderr || ''))) {
+          throw Object.assign(new Error('dynamic engine failed'), { code: 'DYNAMIC_FAILED' });
+        }
+        const diagnostic = /^DYNAMIC_LANDLOCK_UNAVAILABLE stage=(arguments|privileges|limits|landlock|seccomp|exec) errno=(\d{1,3})$/m.exec(String(fallbackError.stderr || ''));
+        throw Object.assign(new Error('isolation unavailable'), { code: 'DYNAMIC_UNAVAILABLE',
+          isolationStage: diagnostic?.[1] || 'startup', isolationErrno: diagnostic ? Number(diagnostic[2]) : 0 });
+      }
     }
     const resultPath = path.join(work, 'result.luau');
     let file;

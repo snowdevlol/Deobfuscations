@@ -9,11 +9,12 @@ const DEFAULT_LANGUAGE = 'en';
 // Command names and technical terms are preserved (not translated).
 const translations = {
   en: {
+    err_dynamic_runtime_missing: "The dynamic Luau runtime or engine files are missing. Redeploy the current bot image.",
     help_cmd_lph: "`.lph <attachment|URL>` — Luraph v15 dynamic analysis; may return a partial behavioral trace.",
     help_cmd_ib1: "`.ib1 <attachment|URL>` — IronBrew 1 Luau dynamic analysis; may return a partial behavioral trace.",
     status_dynamic_trace: "Behavioral trace from a simulated environment, not recovered original source. Untaken branches may be missing; never assume equivalence.",
     status_dynamic_candidate: "Unverified devirtualization candidate, not original source. Input was executed in a simulated environment; syntax and behavior are not guaranteed.",
-    err_dynamic_unavailable: "Isolated dynamic engine is unavailable. The host must support unprivileged user, mount, PID and network namespaces and the runtime must be installed.",
+    err_dynamic_unavailable: "Isolated dynamic engine is unavailable. Neither namespace isolation nor the Landlock and seccomp fallback could be enabled; the script was not run.",
     err_dynamic_failed: "The dynamic engine failed or does not support this input; no result was returned.",
     detect_ironbrew1LuauShape: "IronBrew1 header and Luau VM wrapper signature (forgeable, version not guaranteed).",
     detect_luarmorLoader: "A Luarmor CDN HttpGet and loadstring call occur in the syntax. Possible loader only: execution path and original source are not recovered or verified.",
@@ -238,11 +239,12 @@ const translations = {
     not_allowed_user: 'You are not allowed to use this bot.',
   },
   ar: {
+    err_dynamic_runtime_missing: "ملفات محرك Luau الديناميكي أو بيئة تشغيله غير موجودة. أعد نشر صورة البوت الحالية.",
     help_cmd_lph: "`.lph <ملف|رابط>` — تحليل Luraph v15 ديناميكي؛ قد يعيد تتبعًا سلوكيًا جزئيًا.",
     help_cmd_ib1: "`.ib1 <ملف|رابط>` — تحليل IronBrew 1 Luau ديناميكي؛ قد يعيد تتبعًا سلوكيًا جزئيًا.",
     status_dynamic_trace: "تتبع سلوكي من بيئة وهمية، وليس السورس الأصلي. قد تغيب الفروع غير المنفذة؛ لا تفترض التكافؤ.",
     status_dynamic_candidate: "مرشح فك VM غير مثبت، وليس السورس الأصلي. شُغّل المدخل في بيئة وهمية؛ النحو والسلوك غير مضمونين.",
-    err_dynamic_unavailable: "محرك التحليل المعزول غير متاح. يجب تثبيت التشغيل ودعم عزل المستخدم والملفات والعمليات والشبكة في المضيف.",
+    err_dynamic_unavailable: "تعذر تفعيل عزل المحرك: لم تعمل namespaces ولا بديل Landlock مع seccomp؛ لم يُشغّل السكربت.",
     err_dynamic_failed: "فشل المحرك الديناميكي أو أن الصيغة غير مدعومة؛ لم يُرسل ناتج.",
     detect_ironbrew1LuauShape: "ترويسة IronBrew1 وغلاف VM خاص بـLuau؛ يمكن تزويرهما ولا يثبتان الإصدار.",
     detect_luarmorLoader: "يحتوي النص على استدعائي HttpGet لنطاق Luarmor وloadstring؛ هذا مؤشر على loader فقط، ولا يستعيد السورس الأصلي أو يثبت مسار التنفيذ.",
@@ -470,11 +472,12 @@ const translations = {
     not_allowed_user: 'أنت غير مصرح لك باستخدام هذا البوت.',
   },
   rs: {
+    err_dynamic_runtime_missing: "Nedostaju dinamički Luau runtime ili datoteke alata. Ponovo postavite trenutnu sliku bota.",
     help_cmd_lph: "`.lph <prilog|URL>` — dinamička analiza Luraph v15; može vratiti delimičan trag ponašanja.",
     help_cmd_ib1: "`.ib1 <prilog|URL>` — dinamička analiza IronBrew 1 Luau; može vratiti delimičan trag ponašanja.",
     status_dynamic_trace: "Trag ponašanja iz simuliranog okruženja, ne originalni izvor. Neizvršene grane mogu nedostajati; ekvivalentnost nije potvrđena.",
     status_dynamic_candidate: "Nepotvrđen rezultat devirtualizacije, ne originalni izvor. Ulaz je izvršen u simuliranom okruženju; sintaksa i ponašanje nisu garantovani.",
-    err_dynamic_unavailable: "Izolovani dinamički alat nije dostupan. Potrebni su runtime i korisnički, mount, PID i mrežni namespace-ovi.",
+    err_dynamic_unavailable: "Izolacija nije dostupna: ni namespace izolacija ni Landlock i seccomp nisu mogli biti uključeni; skripta nije izvršena.",
     err_dynamic_failed: "Dinamički alat nije uspeo ili format nije podržan; rezultat nije poslat.",
     detect_ironbrew1LuauShape: "IronBrew1 oznaka i Luau VM omotač (mogu se falsifikovati; verzija nije potvrđena).",
     detect_luarmorLoader: "Sintaksa sadrži HttpGet ka Luarmor CDN-u i loadstring. Mogući loader; tok izvršavanja i originalni izvor nisu vraćeni niti potvrđeni.",
