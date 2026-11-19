@@ -27,9 +27,9 @@ async function simulate(responses, run, dnsAnswers = [{ address: '8.8.8.8', fami
 
 test('raw bytes and HTTP status survive with Roblox-style headers, including binary and errors', async () => {
   const raw = Buffer.from([0, 255, 13, 10, 65]);
-  await simulate([{ status: 403, headers: { 'content-type': 'text/html', 'content-encoding': 'gzip' }, body: raw }], async requests => {
+  await simulate([{ status: 403, headers: { 'content-type': 'application/octet-stream', 'content-encoding': 'gzip' }, body: raw }], async requests => {
     const result = await fetchRobloxUrl('https://example.org/a?secret=x', 100);
-    assert.deepEqual(result.buffer, raw); assert.equal(result.status, 403); assert.equal(result.html, true); assert.equal(result.encoded, true);
+    assert.deepEqual(result.buffer, raw); assert.equal(result.status, 403); assert.equal(result.encoded, true);
     const { options } = requests[0];
     assert.equal(options.headers['user-agent'], 'Roblox/WinInet'); assert.equal(options.headers['accept-encoding'], 'identity');
     assert.equal(options.headers.cookie, undefined); assert.equal(options.headers.authorization, undefined);
@@ -62,5 +62,28 @@ test('existing engine downloads retain their text-only policy and headers', asyn
   await simulate([{ status: 200, headers: { 'content-type': 'text/html' }, body: Buffer.from('<html>') }], async requests => {
     await assert.rejects(downloadFromUrl('https://example.org/a.lua', 100));
     assert.match(requests[0].options.headers['user-agent'], /DeobfuscationsDiscordBot/);
+  });
+});
+
+
+test('HTML is an error by MIME type or an unmistakable unencoded prefix, without changing script data', async () => {
+  for (const [headers, body, status] of [
+    [{ 'content-type': 'text/html; charset=utf-8' }, Buffer.from('not necessarily markup'), 403],
+    [{ 'content-type': 'application/xhtml+xml' }, Buffer.from('encoded'), 200],
+    [{ 'content-type': 'text/plain' }, Buffer.from('\ufeff \n<!DOCTYPE html><html></html>'), 200],
+    [{}, Buffer.from('  <HTML lang="en">challenge'), 503],
+  ]) {
+    await simulate([{ status, headers, body }], async () => {
+      await assert.rejects(fetchRobloxUrl('https://example.org/a', 1000), error => error.code === 'GET_HTML' && error.httpStatus === status);
+    });
+  }
+  for (const body of ['return "<html>"', '-- <html>\nreturn 1', 'local a = "<!DOCTYPE html>"']) {
+    await simulate([{ status: 200, headers: { 'content-type': 'text/plain' }, body: Buffer.from(body) }], async () => {
+      assert.equal((await fetchRobloxUrl('https://example.org/a', 1000)).buffer.toString(), body);
+    });
+  }
+  // An encoded, non-HTML-labeled body is not decompressed or guessed.
+  await simulate([{ status: 200, headers: { 'content-encoding': 'gzip' }, body: Buffer.from('<html>') }], async () => {
+    assert.equal((await fetchRobloxUrl('https://example.org/a', 1000)).encoded, true);
   });
 });

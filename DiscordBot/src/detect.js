@@ -145,6 +145,38 @@ function analyze(source) {
     if ((!findings.size || findings.has('Clyde')) && detectClydeStructure(source)) add('Clyde', 'clydeShape', 'medium');
   } catch { /* unavailable or inconclusive */ }
 
+  // A literal Luarmor CDN URL passed to game:HttpGet plus a loadstring call
+  // suggests a loader, not a recovered script. Never evaluate or follow it.
+  // Tree-sitter prevents matches in comments and strings containing code.
+  try {
+    if (source.includes('cdn.luarmor.net') && source.includes('HttpGet') && source.includes('loadstring')) {
+      const Parser = require('tree-sitter');
+      const parser = new Parser(); parser.setLanguage(require('tree-sitter-luau'));
+      const tree = parser.parse(source);
+      if (!tree.rootNode.hasError) {
+        let fetch = false, loader = false;
+        const pending = [tree.rootNode];
+        while (pending.length) {
+          const node = pending.pop();
+          if (node.type === 'function_call') {
+            const name = node.childForFieldName('name');
+            const args = node.childForFieldName('arguments');
+            if (name?.type === 'identifier' && name.text === 'loadstring') loader = true;
+            if (name?.type === 'method_index_expression' && name.childForFieldName('table')?.text === 'game'
+              && ['HttpGet', 'HttpGetAsync'].includes(name.childForFieldName('method')?.text)) {
+              let arg = args?.namedChildren[0];
+              while (arg?.type === 'binary_expression' && arg.childForFieldName('left')) arg = arg.childForFieldName('left');
+              if (arg?.type === 'string' && /^["']https:\/\/cdn\.luarmor\.net\/[^"'\\\s]*["']$/.test(arg.text)) fetch = true;
+            }
+          }
+          if (fetch && loader) break;
+          pending.push(...node.namedChildren);
+        }
+        if (fetch && loader) add('Luarmor-like loader', 'luarmorLoader');
+      }
+    }
+  } catch { /* unsupported syntax or unavailable parser means inconclusive */ }
+
   // Existing family detectors perform static parsing and shape checks. Errors
   // mean inconclusive, never that some other engine is implied.
   try {

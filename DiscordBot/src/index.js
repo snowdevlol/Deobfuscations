@@ -612,7 +612,7 @@ async function handleMessage(message) {
 
     if (parsed.kind === 'get') {
       const response = await fetchRobloxUrl(choice.url, Math.min(config.maxInputBytes, config.maxOutputBytes));
-      const note = [t('get_note', lang, { status: response.status }), response.html ? t('get_html', lang) : '', response.encoded ? t('get_encoded', lang) : ''].filter(Boolean).join('\n');
+      const note = [t('get_note', lang, { status: response.status }), response.encoded ? t('get_encoded', lang) : ''].filter(Boolean).join('\n');
       await sendResult(status, { success: response.status >= 200 && response.status < 300, engine: 'Roblox HTTP', originalFilename: 'URL', outputFilename: 'response.txt', durationMs: Date.now() - lastStarted.get(message.author.id), note }, lang, { path: response.buffer, name: 'response.txt' });
       return;
     }
@@ -830,7 +830,10 @@ async function handleMessage(message) {
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);
-    const text = parsed.kind === 'get' ? t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang) : userError(error, lang);
+    const text = parsed.kind === 'get'
+      ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
+        : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang)
+      : userError(error, lang);
     if (status) await sendError(status, text, lang);
     else await sendError(message, text, lang);
   } finally {

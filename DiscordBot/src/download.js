@@ -201,6 +201,15 @@ async function downloadFromUrl(value, maxBytes) {
   throw new Error('تعذر تنزيل الرابط.');
 }
 
+// Only definite HTML indicators are treated as HTML. A Lua string or comment
+// mentioning HTML should not be rejected. Encoded bodies cannot be sniffed.
+function responseIsHtml(buffer, contentType, encoded) {
+  if (['text/html', 'application/xhtml+xml'].includes(contentType)) return true;
+  if (encoded) return false;
+  const prefix = buffer.subarray(0, 2048).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  return /^(?:<!doctype\s+html\b|<html(?:\s|>)|<head(?:\s|>)|<body(?:\s|>))/i.test(prefix);
+}
+
 async function fetchRobloxUrl(value, maxBytes) {
   // No credentials, cookies, Lua execution or follow-up requests from the
   // returned content. Resolve and pin public DNS on every redirect.
@@ -237,7 +246,11 @@ async function fetchRobloxUrl(value, maxBytes) {
       continue;
     }
     const contentType = String(result.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    return { buffer: result.buffer, status: result.status, html: contentType === 'text/html' || contentType === 'application/xhtml+xml', encoded: !['', 'identity'].includes(String(result.headers['content-encoding'] || '').trim().toLowerCase()) };
+    const encoded = !['', 'identity'].includes(String(result.headers['content-encoding'] || '').trim().toLowerCase());
+    if (responseIsHtml(result.buffer, contentType, encoded)) {
+      throw Object.assign(new Error('HTML response'), { code: 'GET_HTML', httpStatus: result.status });
+    }
+    return { buffer: result.buffer, status: result.status, encoded };
   }
   throw Object.assign(new Error('too many redirects'), { code: 'GET_REDIRECTS' });
 }

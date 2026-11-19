@@ -247,3 +247,27 @@ test('bounded detector worker inherits configured module lookup for Clyde', t =>
   assert.equal(report.status, 'identified');
   assert.deepEqual(report.candidates[0].evidence, ['clydeShape']);
 });
+
+test('Luarmor-like loader detection is syntax-based, tentative, and does not follow or execute code', async () => {
+  // Synthetic loader; no subscription identifiers or upstream payloads are included.
+  const source = `local data = {123, "encrypted"}
+local saved, version = "cache", "synthetic"
+local init = game:HttpGet("https://cdn.luarmor.net/bootstrap.lua" .. (suffix or ""))
+return loadstring(init)(version)`;
+  const report = await detectStatic(source);
+  assert.equal(report.status, 'identified');
+  assert.equal(report.candidates[0].family, 'Luarmor-like loader');
+  assert.equal(report.candidates[0].confidence, 'low');
+  assert.deepEqual(report.candidates[0].evidence, ['luarmorLoader']);
+  const examples = [
+    '-- game:HttpGet("https://cdn.luarmor.net/bootstrap.lua") loadstring(x)\nreturn 1',
+    'local x = [=[game:HttpGet("https://cdn.luarmor.net/bootstrap.lua") loadstring(x)]=]; return x',
+    'local x = "https://cdn.luarmor.net/bootstrap.lua"; return loadstring(x)',
+    'local x = game:HttpGet("https://cdn.luarmor.net.evil.test/bootstrap.lua"); return loadstring(x)',
+    'local x = other:HttpGet("https://cdn.luarmor.net/bootstrap.lua"); return loadstring(x)',
+    'local x = game:HttpGet("https://cdn.luarmor.net/bootstrap.lua"); return x',
+    'local x = game:HttpGet("https://cdn.luarmor.net/bootstrap.lua"); return loadstring(',
+  ];
+  for (const sample of examples) assert.ok(!family(sample).includes('Luarmor-like loader'), sample);
+  for (const lang of ['en', 'ar', 'rs']) assert.notEqual(t('detect_luarmorLoader', lang), 'detect_luarmorLoader');
+});
