@@ -118,3 +118,41 @@ test('unavailable compact pass falls back to the existing separately labelled ca
   assert.match(fs.readFileSync(result.luastReadableCandidate.outputPath, 'utf8'), /behavior is unverified/);
   assert.match(fs.readFileSync(output, 'utf8'), /while true do/);
 });
+
+test('factored candidate preserves trusted nested-table mutations and call order on both branches', async t => {
+  const dir = temp(t), input = path.join(dir, 'input.luau'), output = path.join(dir, 'candidate.luau');
+  const source = syntheticSource();
+  fs.writeFileSync(input, source);
+  assert.equal((await compactLuastCandidate(input, output, { tmpDir: dir, timeoutMs: 30000 }))?.method, 'factored');
+  const candidate = fs.readFileSync(output, 'utf8');
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try {
+    const code = `local context
+local function guard()
+  table.insert(context.nested.events, "guard")
+  context.nested.total += 2
+  return context.choice
+end
+local function emit(value)
+  table.insert(context.nested.events, "emit:" .. tostring(value))
+  context.nested.total += value
+end
+local function before()
+${source}
+end
+local function after()
+${candidate}
+end
+for _, choice in {false, true} do
+  context = {choice = choice, nested = {events = {}, total = 0}}
+  local a = before()
+  local beforeEvents = table.concat(context.nested.events, ",")
+  local beforeTotal = context.nested.total
+  context = {choice = choice, nested = {events = {}, total = 0}}
+  local b = after()
+  assert(a == b and beforeEvents == table.concat(context.nested.events, ",") and beforeTotal == context.nested.total)
+end`;
+    await state.loadstring(code, '=trusted-nested-fixture', true)();
+  } finally { state.destroy(); }
+});

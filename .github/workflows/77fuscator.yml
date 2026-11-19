@@ -6,6 +6,9 @@ on:
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
+      - 'Tests/Luast/**'
+      - 'Luast/**'
+      - 'Decompliers/Luast/**'
       - '.github/workflows/77fuscator.yml'
   push:
     paths:
@@ -13,6 +16,9 @@ on:
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
+      - 'Tests/Luast/**'
+      - 'Luast/**'
+      - 'Decompliers/Luast/**'
       - '.github/workflows/77fuscator.yml'
 permissions:
   contents: read
@@ -119,3 +125,5 @@ jobs:
         env:
           NODE_PATH: ${{ github.workspace }}/DiscordBot/node_modules
         run: npm test
+      - name: Run Luast synthetic behavioral and regression tests
+        run: python3 -m unittest discover -s Tests/Luast -p 'test_tool.py'

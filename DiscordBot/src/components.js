@@ -105,6 +105,7 @@ function buildHelpContainer(lang, t) {
     '',
     t('help_description', lang),
     t('help_cmd_help', lang),
+    t('help_cmd_get', lang),
     '',
     `## ${t('help_category_language', lang)}`,
     t('help_cmd_leg', lang),
