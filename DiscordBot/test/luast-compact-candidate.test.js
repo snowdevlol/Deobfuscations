@@ -58,6 +58,38 @@ test('factored Luast candidate is smaller, separate, labelled and preserves synt
   } finally { state.destroy(); }
 });
 
+test('cyclic dispatcher specialization remains a separate unverified candidate', async t => {
+  const dir = temp(t), input = path.join(dir, 'source.luau'), output = path.join(dir, 'candidate.luau');
+  let source = `local count = 0
+local signal = 0
+while true do
+ signal += 10
+ if signal == 10 then
+  signal = if count < 3 then 1 else 2
+ elseif signal == 11 then
+  count += 1
+  signal = 0
+ elseif signal == 12 then
+  break
+`;
+  for (let i = 20; i < 45; i++) source += ` elseif signal == ${i} then\n  count += ${i}\n  signal = 0\n`;
+  source += ' else\n  break\n end\nend\nreturn count\n';
+  fs.writeFileSync(input, source);
+  const result = await compactLuastCandidate(input, output, { tmpDir: dir, timeoutMs: 30000 });
+  assert.equal(result?.method, 'factored');
+  const candidate = fs.readFileSync(output, 'utf8');
+  assert.match(candidate, /behavior is unverified/);
+  assert.match(candidate, /while true do/); // real runtime loop is not claimed removed
+  assert.doesNotMatch(candidate, /signal == 44/);
+  assert.equal(fs.readFileSync(input, 'utf8'), source);
+  const { LuauState } = await import('luau-web');
+  const state = await LuauState.createAsync();
+  try {
+    const code = `local function before()\n${source}\nend\nlocal function after()\n${candidate}\nend\nassert(before() == 3 and before() == after())`;
+    await state.loadstring(code, '=trusted-pruned-dispatch', true)();
+  } finally { state.destroy(); }
+});
+
 test('candidate rejects no-lift, unsupported syntax and oversized input without modifying the original', async t => {
   const dir = temp(t), input = path.join(dir, 'source.luau'), output = path.join(dir, 'candidate.luau');
   for (const source of ['print("hello")\n', 'type Unknown = number\nwhile true do break end\n', 'x'.repeat(MAX_INPUT + 1)]) {

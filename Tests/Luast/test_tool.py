@@ -400,6 +400,130 @@ try {
                                  capture_output=True, text=True, timeout=30)
         self.assertEqual(checked.returncode, 0, checked.stderr)
 
+    def test_base64_hints_never_replace_executable_strings(self):
+        source = '''local data = { ["player"] = "UGxheWVycy", ["message"] = "SGVsbG8gQXJlbmE=", ["binary"] = "AAECAw==", ["bad"] = "aGk=oops", }
+return data'''
+        result, output, _ = run_tool(source, ['--factor-joins', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Possible Base64 text (unverified; encoded values unchanged)', output)
+        self.assertIn('"player": "Players"', output)
+        self.assertIn('"message": "Hello Arena"', output)
+        self.assertNotIn('"binary":', output)
+        original = parse(source).stmts[0].values[0]
+        generated = parse(output).stmts[0].values[0]
+        self.assertEqual([(k.value, v.value) for k, v in original.hash_items],
+                         [(k.value, v.value) for k, v in generated.hash_items])
+        result, output, _ = run_tool(source, ['--factor-joins', '--no-fold', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Possible Base64 text', output)
+        result, output, _ = run_tool('local t = { ["value"] = "SGVsbG8=" }\nreturn t', ['--factor-joins'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('Possible Base64 text', output)
+
+    def test_pruned_cyclic_dispatch_keeps_behavior_and_rejects_escaping_state(self):
+        source = '''local count = 0
+local signal = 3
+while true do
+ signal += 10
+ if signal == 10 then
+  emit("check", count)
+  signal = if count < limit then 1 else 4
+ elseif signal == 11 then
+  count += 1
+  signal = 2
+ elseif signal == 12 then
+  signal = if choose() then 3 else 0
+ elseif signal == 13 then
+  emit("step", count)
+  signal = 0
+ elseif signal == 14 then
+  break
+'''
+        for unused in range(20, 45):
+            source += f' elseif signal == {unused} then\n  emit("unreachable")\n  signal = 0\n'
+        source += ' else\n  break\n end\nend\nreturn count\n'
+        result, output, report = run_tool(source, ['--factor-joins', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Dispatcher graphs specialized; runtime loops retained:', report)
+        self.assertIn('states=5; pruned', report)
+        self.assertIn('while true do', output)
+        self.assertNotIn('unreachable', output)
+        for modified in (source + 'print(signal)\n',
+                         source.replace('emit("step", count)', 'emit(signal, count)'),
+                         source.replace('emit("step", count)', 'local f = function() return signal end\n  emit(f())')):
+            # The first variant must not put a statement after top-level return.
+            modified = modified.replace('return count\nprint(signal)\n', 'print(signal)\nreturn count\n')
+            result, safe, safe_report = run_tool(modified, ['--factor-joins', '--no-rename'])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('Dispatcher graphs specialized;', safe_report)
+            self.assertIn('unreachable', safe)
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if not node or not module.exists():
+            self.skipTest('Luau runtime not installed')
+        script = '''
+const {LuauState} = await import(process.argv[1]);
+const [before, after] = JSON.parse(process.argv[2]);
+const state = await LuauState.createAsync();
+try {
+  const code = `local events = {}\nlocal limit = 0\nlocal selected = false\nlocal function emit(a,b) table.insert(events, tostring(a)..":"..tostring(b)) end\nlocal function choose() table.insert(events, "choose"); return selected end\nlocal function before()\n${before}\nend\nlocal function after()\n${after}\nend\nfor _, n in {0, 1, 4} do for _, c in {false, true} do limit = n; selected = c; events = {}; local a = before(); local expected = table.concat(events, ","); events = {}; local b = after(); assert(a == b and table.concat(events, ",") == expected) end end`;
+  await state.loadstring(code, '=trusted-pruned-dispatch', true)();
+} finally { state.destroy(); }
+'''
+        checked = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps([source, output])],
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_boolean_numeric_obfuscation_preserves_synthetic_luau(self):
+        common = '''local bit, a, b, condition
+bit = if choose() then 1 else 0
+local inverse = 1 - bit
+a = 17 * bit + 23 * inverse
+b = 13 * bit + 31 * inverse
+local product = a * b
+condition = (a * 5 + b * 7 + product) % 1000003 == 397
+if not condition then emit("no") else emit("yes") end'''
+        # 17*5 + 13*7 + 17*13 = 397; the false branch differs.
+        mutate_root = '''local bit, old, condition
+bit = if choose() then 1 else 0
+old = bit * 2
+bit = 1
+condition = old == 2
+if condition then emit("yes") else emit("no") end'''
+        mutate_effect = '''local bit, a, condition
+bit = if choose() then 1 else 0
+a = bit * 2
+local mutate = function() bit = 1 - bit end
+mutate()
+condition = a == 2
+if condition then emit("yes") else emit("no") end'''
+        pairs = []
+        for source in (common, mutate_root, mutate_effect):
+            result, output, _ = run_tool(source, ['--factor-joins', '--no-rename'])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            pairs.append((source, output))
+        self.assertIn('condition = bit == 1', pairs[0][1])
+        self.assertNotIn('condition = bit == 1', pairs[1][1])
+        self.assertNotIn('condition = bit == 1', pairs[2][1])
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if not node or not module.exists():
+            self.skipTest('Luau runtime not installed')
+        script = '''
+const {LuauState} = await import(process.argv[1]);
+const cases = JSON.parse(process.argv[2]);
+const state = await LuauState.createAsync();
+try {
+  for (const [before, after] of cases) {
+    const code = `local events = {}\nlocal selected = false\nlocal function emit(x) table.insert(events, x) end\nlocal function choose() table.insert(events, "choose"); return selected end\nlocal function before()\n${before}\nend\nlocal function after()\n${after}\nend\nfor _, c in {false, true, 0, "x"} do selected = c; events = {}; before(); local expected = table.concat(events, ","); events = {}; after(); assert(table.concat(events, ",") == expected) end`;
+    await state.loadstring(code, '=trusted-binary-condition', true)();
+  }
+} finally { state.destroy(); }
+'''
+        checked = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps(pairs)],
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
     def test_integer_hash_inverse_and_shape_gates(self):
         def encoded(value):
             value = (value & 0xffffffff) ^ 1540483477
