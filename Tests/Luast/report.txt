@@ -1,0 +1,78 @@
+Parser: existing Lua/Luau subset, not full Luau.
+Hash predicate folding: not implemented.
+Control-flow recovery: bounded acyclic dispatchers only.
+Cleanup and name recovery: limited; observable behavior is not proven.
+Unstructured while-true loops:
+line 62
+line 72
+line 218
+line 496
+line 634
+line 737
+line 776
+line 802
+line 812
+line 1127
+line 1372
+Remaining Arena identifiers:
+line 179: Arena21
+line 193: Arena28
+line 194: Arena28
+line 266: Arena27
+line 452: Arena27
+line 502: Arena27
+line 839: Arena27
+line 894: Arena27
+Unresolved global Arena references:
+line 179: Arena21
+line 193: Arena28
+line 194: Arena28
+line 266: Arena27
+line 452: Arena27
+line 502: Arena27
+line 839: Arena27
+line 894: Arena27
+Unresolved inline function predicates:
+line 86
+line 706
+line 826
+Use-before-define: not analyzed; the following regions require review:
+line 1: top-level scope
+line 20: function scope
+line 24: function scope
+line 52: function scope
+line 102: function scope
+line 139: function scope
+line 141: function scope
+line 149: function scope
+line 213: function scope
+line 322: function scope
+line 333: function scope
+line 432: function scope
+line 434: function scope
+line 439: function scope
+line 447: function scope
+line 492: function scope
+line 545: function scope
+line 577: function scope
+line 630: function scope
+line 686: function scope
+line 733: function scope
+line 772: function scope
+line 792: function scope
+line 889: function scope
+line 999: function scope
+line 1015: function scope
+line 1120: function scope
+line 1122: function scope
+line 1162: function scope
+line 1183: function scope
+line 1248: function scope
+line 1264: function scope
+line 1365: function scope
+line 1367: function scope
+line 1405: function scope
+line 1426: function scope
+Input while-true loops: 28
+Remaining while-true loops: 11
+Behavioral equivalence has not been established.

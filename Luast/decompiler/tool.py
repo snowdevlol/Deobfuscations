@@ -1,0 +1,571 @@
+import argparse
+import copy
+import math
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'deobfuscator'))
+from luastdeob import ast_nodes as A
+from luastdeob.lexer import KEYWORDS, LuaSyntaxError, tokenize
+from luastdeob.parser import parse
+from luastdeob.printer import to_source
+
+
+class Unsupported(Exception):
+    pass
+
+
+def tokens(source):
+    return [(t.kind, t.value) for t in tokenize(source)]
+
+
+def checked_tree(source):
+    tree = parse(source)
+    printed = to_source(tree)
+    if tokens(source) != tokens(printed):
+        raise Unsupported('Input contains syntax that cannot be safely round-tripped')
+    parse(printed)
+    return tree
+
+
+def number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise Unsupported()
+    result = float(value)
+    if not math.isfinite(result) or abs(result) > 2**53:
+        raise Unsupported()
+    return result
+
+
+def const(node, name=None, state=None):
+    if isinstance(node, A.Paren):
+        return const(node.inner, name, state)
+    if isinstance(node, A.Number):
+        return number(node.value)
+    if isinstance(node, A.TrueLit):
+        return True
+    if isinstance(node, A.FalseLit):
+        return False
+    if isinstance(node, A.Name) and node.name == name and state is not None:
+        return number(state)
+    if isinstance(node, A.IfExpr):
+        for condition, value in node.branches:
+            selected = const(condition, name, state)
+            if not isinstance(selected, bool):
+                raise Unsupported()
+            if selected:
+                return const(value, name, state)
+        return const(node.orelse, name, state)
+    if isinstance(node, A.UnOp):
+        value = const(node.operand, name, state)
+        if node.op == '-':
+            return number(-number(value))
+        if node.op == 'not' and isinstance(value, bool):
+            return not value
+        raise Unsupported()
+    if isinstance(node, A.BinOp):
+        left = const(node.left, name, state)
+        right = const(node.right, name, state)
+        if node.op in ('==', '~='):
+            result = type(left) is type(right) and left == right
+            return result if node.op == '==' else not result
+        a, b = number(left), number(right)
+        if node.op == '+': result = a + b
+        elif node.op == '-': result = a - b
+        elif node.op == '*': result = a * b
+        elif node.op == '/' and b != 0: result = a / b
+        elif node.op == '//' and b != 0: result = math.floor(a / b)
+        elif node.op == '%' and b != 0:
+            result = math.fmod(a, b)
+            if result != 0 and (result < 0) != (b < 0):
+                result += b
+        elif node.op == '<': return a < b
+        elif node.op == '<=': return a <= b
+        elif node.op == '>': return a > b
+        elif node.op == '>=': return a >= b
+        else: raise Unsupported()
+        return number(result)
+    raise Unsupported()
+
+
+def statement_state(statement):
+    if isinstance(statement, A.Assign) and len(statement.targets) == len(statement.values) == 1:
+        target = statement.targets[0]
+        if isinstance(target, A.Name):
+            return target.name, '=', statement.values[0]
+    if isinstance(statement, A.CompoundAssign) and isinstance(statement.target, A.Name):
+        return statement.target.name, statement.op + '=', statement.value
+    return None
+
+
+def mentions(node, name):
+    for item in A.walk(node):
+        if isinstance(item, A.Name) and item.name == name:
+            return True
+        if isinstance(item, A.LocalAssign) and name in item.names:
+            return True
+        if isinstance(item, A.Function) and name in item.params:
+            return True
+        if isinstance(item, A.NumericFor) and name == item.var:
+            return True
+        if isinstance(item, A.GenericFor) and name in item.names:
+            return True
+    return False
+
+
+def select(statement, name, state):
+    for condition, block in statement.branches:
+        value = const(condition, name, state)
+        if not isinstance(value, bool):
+            raise Unsupported()
+        if value:
+            return block
+    if statement.orelse is None:
+        raise Unsupported()
+    return statement.orelse
+
+
+def integer(value):
+    value = number(value)
+    if not value.is_integer():
+        raise Unsupported()
+    return int(value)
+
+
+def rewrite_dispatch(loop, state_name, initial, fresh):
+    if not isinstance(loop.cond, A.TrueLit):
+        raise Unsupported()
+    body = loop.body.stmts
+    if len(body) == 1:
+        remap = None
+        dispatch = body[0]
+    elif len(body) == 2:
+        remap, dispatch = body
+    else:
+        raise Unsupported()
+    if not isinstance(dispatch, A.If):
+        raise Unsupported()
+    update = statement_state(remap) if remap else None
+    if remap and (not update or update[0] != state_name or update[1] not in ('=', '+=', '-=')):
+        raise Unsupported()
+    steps = [0]
+    total = [0]
+
+    def trace(value, visited, depth):
+        steps[0] += 1
+        if steps[0] > 256 or depth > 48 or value in visited:
+            raise Unsupported()
+        visited = visited | {value}
+        mapped = value
+        if update:
+            mapped = integer(const(update[2], state_name, value))
+            if update[1] == '+=': mapped = integer(value + mapped)
+            elif update[1] == '-=': mapped = integer(value - mapped)
+        block = select(dispatch, state_name, mapped)
+        while len(block.stmts) == 1 and isinstance(block.stmts[0], (A.If, A.Do)):
+            item = block.stmts[0]
+            block = item.body if isinstance(item, A.Do) else select(item, state_name, mapped)
+        sequence = list(block.stmts)
+        if not sequence:
+            raise Unsupported()
+        if isinstance(sequence[-1], A.Continue):
+            sequence.pop()
+        if not sequence:
+            raise Unsupported()
+        tail = sequence[-1]
+        transition = statement_state(tail)
+        if transition and transition[0] == state_name and transition[1] == '=':
+            statements = sequence[:-1]
+        elif isinstance(tail, (A.Break, A.Return)):
+            transition = None
+            statements = sequence[:-1]
+        else:
+            raise Unsupported()
+        for statement in statements:
+            if mentions(statement, state_name) or any(isinstance(x, (A.Break, A.Continue)) for x in A.walk(statement)):
+                raise Unsupported()
+        if isinstance(tail, A.Return) and mentions(tail, state_name):
+            raise Unsupported()
+        output = copy.deepcopy(statements)
+        if isinstance(tail, A.Return):
+            output.append(copy.deepcopy(tail))
+        result = []
+        if transition:
+            value_node = transition[2]
+            if isinstance(value_node, A.IfExpr):
+                if len(value_node.branches) != 1:
+                    raise Unsupported()
+                condition, yes = value_node.branches[0]
+                try:
+                    selected = const(condition, state_name, mapped)
+                except (Unsupported, ArithmeticError, OverflowError):
+                    selected = None
+                if isinstance(selected, bool):
+                    target = integer(const(yes if selected else value_node.orelse, state_name, mapped))
+                    if output:
+                        result.append(A.Do(A.Block(output), line=loop.line))
+                    result.extend(trace(target, visited, depth + 1))
+                else:
+                    if mentions(condition, state_name):
+                        raise Unsupported()
+                    a = integer(const(yes, state_name, mapped))
+                    b = integer(const(value_node.orelse, state_name, mapped))
+                    left = trace(a, visited, depth + 1)
+                    right = trace(b, visited, depth + 1)
+                    decision = fresh()
+                    output.append(A.Assign([A.Name(decision, line=tail.line)], [copy.deepcopy(condition)], line=tail.line))
+                    result.append(A.LocalAssign([decision], [], line=tail.line))
+                    result.append(A.Do(A.Block(output), line=loop.line))
+                    result.append(A.If([(A.Name(decision, line=tail.line), A.Block(left))], A.Block(right), line=tail.line))
+            else:
+                target = integer(const(value_node, state_name, mapped))
+                if output:
+                    result.append(A.Do(A.Block(output), line=loop.line))
+                result.extend(trace(target, visited, depth + 1))
+        elif output:
+            result.append(A.Do(A.Block(output), line=loop.line))
+        total[0] += sum(1 for node in A.walk(result))
+        if total[0] > 50000:
+            raise Unsupported()
+        return result
+
+    return trace(initial, set(), 0)
+
+
+def transform_blocks(node, action):
+    if isinstance(node, A.Node):
+        for field in getattr(node, '__dataclass_fields__', {}):
+            value = getattr(node, field)
+            if field != 'line':
+                transform_blocks(value, action)
+        if isinstance(node, A.Block):
+            action(node)
+    elif isinstance(node, (list, tuple)):
+        for item in node:
+            transform_blocks(item, action)
+
+
+def fold_block(block):
+    output = []
+    for stmt in block.stmts:
+        if not isinstance(stmt, A.If):
+            output.append(stmt)
+            continue
+        branches = []
+        other = stmt.orelse
+        for condition, body in stmt.branches:
+            try:
+                result = const(condition)
+            except (Unsupported, ArithmeticError, OverflowError):
+                branches.append((condition, body))
+                continue
+            if result is False:
+                continue
+            if result is True:
+                other = body
+                break
+            branches.append((condition, body))
+        if branches:
+            output.append(A.If(branches, other, line=stmt.line))
+        elif other is not None:
+            output.append(A.Do(other, line=stmt.line))
+    block.stmts = output
+
+
+def unflatten_block(block, fresh):
+    result = []
+    i = 0
+    while i < len(block.stmts):
+        local = block.stmts[i]
+        if not isinstance(local, A.LocalAssign) or len(local.names) != 1:
+            result.append(local)
+            i += 1
+            continue
+        name = local.names[0]
+        if not re.fullmatch(r'Arena\d+', name):
+            result.append(local)
+            i += 1
+            continue
+        loop_index = i + 1
+        value = local.values[0] if len(local.values) == 1 else None
+        if isinstance(value, A.Nil) and loop_index < len(block.stmts):
+            item = statement_state(block.stmts[loop_index])
+            if item and item[0] == name and item[1] == '=':
+                value = item[2]
+                loop_index += 1
+        if loop_index >= len(block.stmts) or not isinstance(block.stmts[loop_index], A.While):
+            result.append(local)
+            i += 1
+            continue
+        loop = block.stmts[loop_index]
+        if any(mentions(x, name) for x in block.stmts[loop_index + 1:]):
+            result.append(local)
+            i += 1
+            continue
+        try:
+            initial = integer(const(value))
+            lifted = rewrite_dispatch(loop, name, initial, fresh)
+        except (Unsupported, ArithmeticError, OverflowError, RecursionError):
+            result.append(local)
+            i += 1
+            continue
+        result.extend(lifted)
+        i = loop_index + 1
+    block.stmts = result
+
+
+def cleanup_block(block):
+    for stmt in block.stmts:
+        if isinstance(stmt, A.LocalAssign) and stmt.values and all(isinstance(x, A.Nil) for x in stmt.values):
+            stmt.values = []
+
+
+def preferred_name(expr, default='value'):
+    while isinstance(expr, A.Paren):
+        expr = expr.inner
+    if isinstance(expr, A.Function):
+        return 'callback'
+    if isinstance(expr, A.Table):
+        return 'data'
+    if isinstance(expr, A.String):
+        return 'text'
+    if isinstance(expr, A.Number):
+        return 'number'
+    if isinstance(expr, (A.TrueLit, A.FalseLit)):
+        return 'flag'
+    if isinstance(expr, A.Name) and not re.fullmatch(r'Arena\d+', expr.name):
+        return expr.name[0].lower() + expr.name[1:] + 'Ref'
+    if isinstance(expr, A.Index) and isinstance(expr.key, A.String):
+        try:
+            name = expr.key.value.decode('ascii')
+        except UnicodeDecodeError:
+            return default
+        if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
+            return name[0].lower() + name[1:]
+    if isinstance(expr, A.MethodCall) and expr.method == 'GetService' and len(expr.args) == 1:
+        arg = expr.args[0]
+        if isinstance(arg, A.String):
+            try:
+                name = arg.value.decode('ascii')
+            except UnicodeDecodeError:
+                return default
+            if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
+                return name[0].lower() + name[1:] + 'Service'
+    if isinstance(expr, A.Call) and isinstance(expr.func, A.Index) and isinstance(expr.func.key, A.String):
+        if expr.func.key.value == b'new' and isinstance(expr.func.obj, A.Name):
+            name = expr.func.obj.name
+            if not re.fullmatch(r'Arena\d+', name):
+                return name[0].lower() + name[1:]
+    return default
+
+
+class Renamer:
+    def __init__(self, source):
+        self.used = {t.value for t in tokenize(source) if t.kind == 'name'}
+        self.used.update(KEYWORDS)
+        self.used.update(('continue', 'export', 'type', 'game', 'workspace', 'script', 'shared', '_G', '_ENV',
+                          'math', 'string', 'table', 'buffer', 'bit32', 'type', 'pairs', 'ipairs', 'print',
+                          'warn', 'task', 'coroutine', 'assert', 'error', 'pcall', 'xpcall', 'select',
+                          'getmetatable', 'setmetatable', 'rawget', 'rawset', 'rawequal', 'tostring',
+                          'tonumber', 'next', 'unpack', 'debug', 'utf8', 'os', 'self'))
+        self.scopes = [{}]
+        self.unresolved = set()
+
+    def fresh(self, preferred):
+        if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', preferred):
+            preferred = 'value'
+        candidate, suffix = preferred, 2
+        while candidate in self.used:
+            candidate = preferred + str(suffix)
+            suffix += 1
+        self.used.add(candidate)
+        return candidate
+
+    def declare(self, name, preferred):
+        replacement = self.fresh(preferred) if re.fullmatch(r'Arena\d+', name) else name
+        self.scopes[-1][name] = replacement
+        return replacement
+
+    def resolve(self, name, line):
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        if re.fullmatch(r'Arena\d+', name):
+            self.unresolved.add((line, name))
+        return name
+
+    def expression(self, node):
+        if node is None:
+            return
+        if isinstance(node, A.Name):
+            node.name = self.resolve(node.name, node.line)
+        elif isinstance(node, A.Function):
+            self.function(node)
+        elif isinstance(node, A.Node):
+            for field in getattr(node, '__dataclass_fields__', {}):
+                if field != 'line':
+                    self.expression(getattr(node, field))
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                self.expression(item)
+
+    def function(self, node):
+        self.scopes.append({})
+        node.params = [self.declare(name, 'argument') for name in node.params]
+        self.block(node.body, False)
+        self.scopes.pop()
+
+    def block(self, node, nested=True):
+        if nested:
+            self.scopes.append({})
+        for statement in node.stmts:
+            self.statement(statement)
+        if nested:
+            self.scopes.pop()
+
+    def statement(self, node):
+        if isinstance(node, A.LocalAssign):
+            preferred = [preferred_name(node.values[i]) if i < len(node.values) else 'value'
+                         for i in range(len(node.names))]
+            self.expression(node.values)
+            node.names = [self.declare(name, preferred[i]) for i, name in enumerate(node.names)]
+        elif isinstance(node, A.FunctionStat):
+            if node.is_local and isinstance(node.target, A.Name):
+                node.target.name = self.declare(node.target.name, 'callback')
+            else:
+                self.expression(node.target)
+            self.function(node.func)
+        elif isinstance(node, A.If):
+            for condition, body in node.branches:
+                self.expression(condition)
+                self.block(body)
+            if node.orelse is not None:
+                self.block(node.orelse)
+        elif isinstance(node, A.While):
+            self.expression(node.cond)
+            self.block(node.body)
+        elif isinstance(node, A.Repeat):
+            self.scopes.append({})
+            self.block(node.body, False)
+            self.expression(node.cond)
+            self.scopes.pop()
+        elif isinstance(node, A.Do):
+            self.block(node.body)
+        elif isinstance(node, A.NumericFor):
+            self.expression((node.start, node.stop, node.step))
+            self.scopes.append({})
+            node.var = self.declare(node.var, 'index')
+            self.block(node.body, False)
+            self.scopes.pop()
+        elif isinstance(node, A.GenericFor):
+            child = any(isinstance(item, A.MethodCall) and item.method == 'GetChildren'
+                        for expr in node.exprs for item in A.walk(expr))
+            self.expression(node.exprs)
+            self.scopes.append({})
+            node.names = [self.declare(name, 'child' if child and i == 1 else 'index' if i == 0 else 'item')
+                          for i, name in enumerate(node.names)]
+            self.block(node.body, False)
+            self.scopes.pop()
+        else:
+            self.expression(node)
+
+
+def rename_locals(tree, source):
+    renamer = Renamer(source)
+    renamer.block(tree, False)
+    return renamer.unresolved
+
+
+def report(original, output, unresolved):
+    before = list(A.walk(original))
+    remaining = list(A.walk(output))
+    loops = [x for x in remaining if isinstance(x, A.While) and isinstance(x.cond, A.TrueLit)]
+    identifiers = set()
+    for item in remaining:
+        if isinstance(item, A.Name) and re.fullmatch(r'Arena\d+', item.name):
+            identifiers.add((item.line, item.name))
+        elif isinstance(item, A.LocalAssign):
+            identifiers.update((item.line, name) for name in item.names if re.fullmatch(r'Arena\d+', name))
+        elif isinstance(item, A.Function):
+            identifiers.update((item.line, name) for name in item.params if re.fullmatch(r'Arena\d+', name))
+        elif isinstance(item, A.NumericFor) and re.fullmatch(r'Arena\d+', item.var):
+            identifiers.add((item.line, item.var))
+        elif isinstance(item, A.GenericFor):
+            identifiers.update((item.line, name) for name in item.names if re.fullmatch(r'Arena\d+', name))
+    predicates = [x for x in remaining if isinstance(x, A.Call) and isinstance(x.func, (A.Function, A.Paren))
+                  and any(isinstance(n, A.Function) for n in A.walk(x.func))]
+    lines = ['Parser: existing Lua/Luau subset, not full Luau.',
+             'Hash predicate folding: not implemented.',
+             'Control-flow recovery: bounded acyclic dispatchers only.',
+             'Cleanup and name recovery: limited; observable behavior is not proven.',
+             'Unstructured while-true loops:']
+    lines.extend(f'line {x.line}' for x in loops)
+    lines.append('Remaining Arena identifiers:')
+    lines.extend(f'line {line}: {name}' for line, name in sorted(identifiers))
+    lines.append('Unresolved global Arena references:')
+    lines.extend(f'line {line}: {name}' for line, name in sorted(unresolved))
+    lines.append('Unresolved inline function predicates:')
+    lines.extend(f'line {x.line}' for x in predicates)
+    lines.append('Use-before-define: not analyzed; the following regions require review:')
+    lines.append('line 1: top-level scope')
+    lines.extend(f'line {x.line}: function scope' for x in before if isinstance(x, A.Function))
+    lines.append(f'Input while-true loops: {sum(isinstance(x, A.While) and isinstance(x.cond, A.TrueLit) for x in before)}')
+    lines.append(f'Remaining while-true loops: {len(loops)}')
+    lines.append('Behavioral equivalence has not been established.')
+    return '\n'.join(lines) + '\n'
+
+
+def run(source, args):
+    if re.search(r'^\s*--!', source, re.MULTILINE):
+        raise Unsupported('Luau directives cannot be safely round-tripped')
+    original = checked_tree(source)
+    result = copy.deepcopy(original)
+    if not args.no_fold:
+        transform_blocks(result, fold_block)
+    if not args.no_unflatten:
+        used = {t.value for t in tokenize(source) if t.kind == 'name'}
+        counter = [0]
+        def fresh():
+            while True:
+                counter[0] += 1
+                name = '__luast_condition_' + str(counter[0])
+                if name not in used:
+                    used.add(name)
+                    return name
+        transform_blocks(result, lambda block: unflatten_block(block, fresh))
+    if not args.no_cleanup:
+        transform_blocks(result, cleanup_block)
+    unresolved = rename_locals(result if not args.no_rename else copy.deepcopy(result), source)
+    text = to_source(result)
+    checked_tree(text)
+    return text, report(original, result, unresolved)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('input', type=Path)
+    parser.add_argument('-o', '--output', required=True, type=Path)
+    parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--no-fold', action='store_true')
+    parser.add_argument('--no-unflatten', action='store_true')
+    parser.add_argument('--no-cleanup', action='store_true')
+    parser.add_argument('--no-rename', action='store_true')
+    args = parser.parse_args()
+    paths = [p.resolve() for p in (args.input, args.output, args.report)]
+    if len(set(paths)) != 3:
+        parser.error('Input, output, and report must be different files')
+    try:
+        source = args.input.read_text(encoding='utf-8')
+        text, summary = run(source, args)
+        args.output.write_text(text, encoding='utf-8')
+        args.report.write_text(summary, encoding='utf-8')
+    except (OSError, UnicodeError, LuaSyntaxError, Unsupported) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
