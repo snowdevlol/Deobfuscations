@@ -809,8 +809,11 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     }
     if (selectedToolKey === 'luast' && error.code === 'ENGINE_EXIT') {
-      if (/^LUAST_V1:ERROR=PARTIAL(?:;DETAIL=[^\r\n]*)?\s*$/m.test(String(error.stderr || ''))) {
-        throw Object.assign(new Error('Luast reconstruction is incomplete.'), { code: 'LUAST_PARTIAL', cause: error });
+      const partial = /^LUAST_V1:ERROR=PARTIAL(?:;(?:REASON=([A-Z0-9_]+)|DETAIL=[^\r\n]*))?\s*$/m.exec(String(error.stderr || ''));
+      if (partial) {
+        const allowedReasons = new Set(['LEVEL2', 'KEY_SCHEDULE', 'AMBIGUOUS_STRINGS', 'CONTROL_FLOW', 'UNSUPPORTED_VARIANT']);
+        const reason = allowedReasons.has(partial[1]) ? partial[1] : undefined;
+        throw Object.assign(new Error('Luast reconstruction is incomplete.'), { code: 'LUAST_PARTIAL', reason, cause: error });
       }
       throw Object.assign(new Error('Luast did not recognize a supported input.'), { code: 'LUAST_FAILED', cause: error });
     }

@@ -54,9 +54,13 @@ def _numeric(node, state_name, state_value, aliases, pool):
         return state_value
     if isinstance(node, A.Index):
         v = pool[_pool_index(node, aliases, len(pool))]
-        if not isinstance(v, A.Number):
-            raise _CannotLift()
-        return _number(v)
+        if isinstance(v, A.Number):
+            return _number(v)
+        # A syntactic negative numeric literal has no user-observable effects.
+        # Never evaluate arbitrary pool expressions as dispatcher constants.
+        if isinstance(v, A.UnOp) and v.op == '-' and isinstance(v.operand, A.Number):
+            return -_number(v.operand)
+        raise _CannotLift()
     if isinstance(node, A.UnOp) and node.op == '-':
         v = _numeric(node.operand, state_name, state_value, aliases, pool)
         if isinstance(v, bool):
@@ -543,6 +547,9 @@ def _capture_pool(stmts, pool_name, state_name, pool, names, declared=None, sour
                 if isinstance(item, A.Number):
                     _number(item)
                     captured.append(item)
+                elif isinstance(item, A.UnOp) and item.op == '-' and isinstance(item.operand, A.Number):
+                    _number(item.operand)
+                    captured.append(item)
                 elif isinstance(item, (A.String, A.TrueLit, A.FalseLit)):
                     captured.append(item)
                 else:
@@ -671,7 +678,9 @@ def _unroll(tree, source_only=False):
                     raise _CannotLift()
                 # Pool values may read globals/properties; preserve those reads.
                 for item in val.array_items:
-                    if not isinstance(item, (A.Number, A.String, A.TrueLit, A.FalseLit, A.Nil, A.Name, A.Index, A.Function)):
+                    negative_literal = (isinstance(item, A.UnOp) and item.op == '-'
+                                        and isinstance(item.operand, A.Number))
+                    if not negative_literal and not isinstance(item, (A.Number, A.String, A.TrueLit, A.FalseLit, A.Nil, A.Name, A.Index, A.Function)):
                         raise _CannotLift()
                     if isinstance(item, A.Function):
                         # Pool functions intentionally close over the VM locals

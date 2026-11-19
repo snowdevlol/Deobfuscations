@@ -73,26 +73,27 @@ def main(argv: list[str]) -> int:
         output, report = deobfuscate(source, emit_static_data=False, source_only=True)
         if report.output_kind == "static-data":
             # The bot is a source-recovery interface, not a pool dump.
-            raise PartialRecovery("LEVEL2_ANALYSIS_INCOMPLETE: Level 2 source recovery is incomplete")
+            raise PartialRecovery("LEVEL2")
+        if any("key-derivation pipeline not recognised" in str(w).lower() for w in report.warnings):
+            raise PartialRecovery("KEY_SCHEDULE")
         has_vm_recovery = report.states_total > 0 and report.states_reachable > 0
         if not output.strip() or (not has_vm_recovery and not report.static_recovery):
             raise PartialRecovery()
         if any(getattr(item, "ambiguous", False) for item in report.strings):
-            raise PartialRecovery()
+            raise PartialRecovery("AMBIGUOUS_STRINGS")
         if "[deobf] unstructured jump" in output.lower():
-            raise PartialRecovery()
-        if "while true do" in output.lower() and report.static_recovery == "v1.1.3-level1-dispatch-unrolled":
+            raise PartialRecovery("CONTROL_FLOW")
+        dispatch_recovery = bool(report.static_recovery and report.static_recovery.endswith("-level1-dispatch-unrolled"))
+        if "while true do" in output.lower() and dispatch_recovery:
             # A remaining loop is acceptable user logic, but a dispatcher-shaped
             # state loop means the source recovery did not finish.
             if re.search(r"while true do\s+local\s+Arena\d+", output, re.IGNORECASE):
-                raise PartialRecovery("LEVEL1_SOURCE_RECOVERY_INCOMPLETE: dispatcher loop remains")
-        if any("key-derivation pipeline not recognised" in str(w).lower() for w in report.warnings):
-            raise PartialRecovery()
+                raise PartialRecovery("CONTROL_FLOW")
 
         decompiler_stats = None
         try:
             output, decompiler_stats = clean_source(
-                output, conservative=report.static_recovery == "v1.1.3-level1-dispatch-unrolled")
+                output, conservative=dispatch_recovery)
         except Exception as exc:
             # Level 1 recovery already produced validated source. Keep it if
             # the optional readability pass cannot handle a new Luau construct.
@@ -117,8 +118,10 @@ def main(argv: list[str]) -> int:
             output_path.unlink(missing_ok=True)
         except OSError:
             pass
-        detail = str(exc).strip()
-        print("LUAST_V1:ERROR=PARTIAL" + (f";DETAIL={detail}" if detail else ""),
+        # Emit only stable allowlisted codes, never arbitrary input or parser text.
+        reason = "UNSUPPORTED_VARIANT" if isinstance(exc, UnsupportedLuastVersion) else str(exc)
+        allowed = {"LEVEL2", "KEY_SCHEDULE", "AMBIGUOUS_STRINGS", "CONTROL_FLOW", "UNSUPPORTED_VARIANT"}
+        print("LUAST_V1:ERROR=PARTIAL" + (f";REASON={reason}" if reason in allowed else ""),
               file=sys.stderr)
         return 3
     except Exception:
