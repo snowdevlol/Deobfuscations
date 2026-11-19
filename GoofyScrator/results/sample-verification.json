@@ -1,0 +1,76 @@
+[
+  {
+    "input": "obfuscated (13).txt",
+    "output": "obfuscated (13).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 3.884,
+    "output_lines": 41
+  },
+  {
+    "input": "obfuscated (19).lua",
+    "output": "obfuscated (19).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 3.995,
+    "output_lines": 54
+  }
+]

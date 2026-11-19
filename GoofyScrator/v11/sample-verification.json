@@ -1,0 +1,409 @@
+[
+  {
+    "input": "obfuscated (13).txt",
+    "output": "obfuscated (13).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 2.07,
+    "output_lines": 37
+  },
+  {
+    "input": "obfuscated (19).lua",
+    "output": "obfuscated (19).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 2.048,
+    "output_lines": 50
+  },
+  {
+    "input": "obfuscated (20).lua",
+    "output": "obfuscated (20).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 1.894,
+    "output_lines": 42
+  },
+  {
+    "input": "obfuscated (22).lua",
+    "output": "obfuscated (22).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 2.057,
+    "output_lines": 37
+  },
+  {
+    "input": "obfuscated (23).lua",
+    "output": "obfuscated (23).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 1.92,
+    "output_lines": 37
+  },
+  {
+    "input": "obfuscated (24).lua",
+    "output": "obfuscated (24).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 2.048,
+    "output_lines": 37
+  },
+  {
+    "input": "obfuscated (27).txt",
+    "output": "obfuscated (27).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 1.954,
+    "output_lines": 37
+  },
+  {
+    "input": "obfuscated (28).txt",
+    "output": "obfuscated (28).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 2.215,
+    "output_lines": 40
+  },
+  {
+    "input": "obfuscated (36).txt",
+    "output": "obfuscated (36).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 1.956,
+    "output_lines": 45
+  },
+  {
+    "input": "obfuscated (37).txt",
+    "output": "obfuscated (37).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 2.061,
+    "output_lines": 37
+  },
+  {
+    "input": "obfuscated (43).txt",
+    "output": "obfuscated (43).deobfuscated.lua",
+    "verified": true,
+    "checks": [
+      {
+        "case": "normal",
+        "matches": true
+      },
+      {
+        "case": "no-trace",
+        "matches": true
+      },
+      {
+        "case": "clock-low",
+        "matches": true
+      },
+      {
+        "case": "clock-high",
+        "matches": true
+      },
+      {
+        "case": "missing-platform",
+        "matches": true
+      },
+      {
+        "case": "camera-error",
+        "matches": true
+      },
+      {
+        "case": "guard",
+        "matches": true
+      }
+    ],
+    "analysis_seconds": 2.016,
+    "output_lines": 38
+  }
+]
