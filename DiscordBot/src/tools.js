@@ -744,7 +744,7 @@ async function validateHerculesSource(source, outputPath, options = {}) {
   throw Object.assign(new Error('Hercules output did not pass standard Lua syntax validation.'), { code: 'HERCULES_INVALID_OUTPUT' });
 }
 
-async function runTool(toolKey, inputPath, outputPath, options = {}) {
+async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
   if (selectedToolKey === 'luast') {
@@ -983,6 +983,12 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
     throw error;
   }
+}
+
+// One bounded final static scan for source output of the eight independent engines.
+async function runTool(toolKey, inputPath, outputPath, options = {}) {
+  const result = await runToolRaw(toolKey, inputPath, outputPath, options);
+  return require('./universal-final-scan').finalScan(toolKey, outputPath, result, options);
 }
 
 module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };

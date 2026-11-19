@@ -486,13 +486,13 @@ function unwrapCaptures(chunk, st) {
     return inner;
   });
 }
-function dropHelpers(chunk) {
+function dropHelpers(chunk, keepRuntimeHelpers = false) {
   for (const block of allBlocks(chunk)) {
     for (let i = block.length - 1; i >= 0; i--) {
       const s = block[i];
-      if ((s.type === 'Local' && s.names.every((n) => isHerc(n.name))) || (s.type === 'LocalFunction' && isHerc(s.name)) ||
-          (s.type === 'CallStat' && s.call.type === 'Call' && isName(s.call.fn) && isHerc(s.call.fn.name)) ||
-          s.type === 'HercNumPrep' || s.type === 'HercNumFor') block.splice(i, 1);
+      if (s.type === 'HercNumPrep' || s.type === 'HercNumFor' || (!keepRuntimeHelpers &&
+          ((s.type === 'Local' && s.names.every((n) => isHerc(n.name))) || (s.type === 'LocalFunction' && isHerc(s.name)) ||
+          (s.type === 'CallStat' && s.call.type === 'Call' && isName(s.call.fn) && isHerc(s.call.fn.name))))) block.splice(i, 1);
     }
   }
 }
@@ -761,8 +761,16 @@ function decompile(src, opt = {}) {
   const st = { notes: [], warnings: [], tamper: 0, structured: 0, failedStruct: 0, captures: 0, versions: 0, tc: 0, regs: 0, regAny: /^$/ };
   src = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const chunk = new Parser(src).parseChunk();
-  const body = unwrapEntry(chunk, opt, st.notes);
-  if (body) chunk.body = body; else st.notes.push('no candidate_entry wrapper found, the file was processed as it is');
+  const hasEntry = chunk.body.some(s => {
+    const f = (s.type === 'LocalFunction' || s.type === 'Function') ? s.func :
+      (s.type === 'Local' && s.values.length === 1 && s.values[0].type === 'Func' ? s.values[0] : null);
+    return f && f.params.some(p => isHerc(p.name));
+  });
+  const body = opt.keepEntry ? null : unwrapEntry(chunk, opt, st.notes);
+  if (body) chunk.body = body;
+  else if (opt.keepEntry && hasEntry) st.notes.push('entry factory and unknown helper bindings retained; input remains an unverified candidate');
+  else if (opt.keepEntry) st.notes.push('no original entry factory in this input; missing information cannot be restored');
+  else st.notes.push('no candidate_entry wrapper found, the file was processed as it is');
   foldIdioms(chunk);
   const prefixes = detectPrefixes(chunk, opt);
   st.regAny = prefixes.length ? new RegExp('^(' + prefixes.join('|') + ')\\d+$') : /^$/;
@@ -771,15 +779,15 @@ function decompile(src, opt = {}) {
   unwrapCaptures(chunk, st);
   let leftover = false;
   walk(chunk, (x) => { if (x.type === 'Name' && /^__herc_pc/.test(x.name)) leftover = true; return !leftover; });
-  if (!leftover) dropHelpers(chunk);
+  if (!leftover) dropHelpers(chunk, opt.keepEntry);
   tidy(chunk, opt); simplify(chunk, {});
   for (let it = 0; it < 60; it++) {
     let ch = false;
     if (versionRegisters(chunk, st)) ch = true;
-    if (aliasPass(chunk)) ch = true;
+    if (!opt.keepEntry && aliasPass(chunk)) ch = true;
     analyze(chunk); if (inlinePass(chunk, { inlineAll: false })) ch = true;
     analyze(chunk); if (tableFold(chunk)) ch = true;
-    analyze(chunk); if (methodFold(chunk)) ch = true;
+    analyze(chunk); if (!opt.keepEntry && methodFold(chunk)) ch = true;
     if (deadStore(chunk)) ch = true;
     analyze(chunk); if (hoistPass(chunk)) ch = true;
     analyze(chunk); if (cleanupPass(chunk)) ch = true;

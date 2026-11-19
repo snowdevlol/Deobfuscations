@@ -52,6 +52,7 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
     const result = await runDecompile(stage, outputPath, { ...options, timeoutMs: remaining() });
     if (result.family.toLowerCase() !== family.toLowerCase()) throw error('DECOMPLIER_AMBIGUOUS');
     if (key === 'luast' && result.mode === 'formatted') result.mode = 'formatted-source';
+    if (key === 'luast' && result.mode === 'decompiled') result.mode = 'decompiled-source';
     return result;
   } catch (err) {
     // Keep the upstream artifact if the optional plugin cannot process it.

@@ -76,7 +76,9 @@ test('Luast readable-result banner identifies its toolkit for formatting only', 
   assert.match(await fs.readFile(p.output, 'utf8'), /  print/);
 });
 
-test('Luast rejects formatting that changes string tokens', async t => {
+test('Luast keeps the original when formatting would change a multiline string', async t => {
   const p = await paths(t, '-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)\r\nlocal text = [=[line one\r\nline two]=]\r\n');
-  await assert.rejects(decompile(p.input, p.output, p.options), { code: 'DECOMPLIER_INVALID_OUTPUT' });
+  const result = await decompile(p.input, p.output, p.options);
+  assert.equal(result.mode, 'formatted');
+  assert.equal(await fs.readFile(p.output, 'utf8'), await fs.readFile(p.input, 'utf8'));
 });

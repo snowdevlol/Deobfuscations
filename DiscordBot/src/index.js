@@ -728,6 +728,7 @@ async function handleMessage(message) {
       const note = { candidate: 'status_decomplier_candidate', 'candidate-fallback': 'status_decomplier_candidate_fallback',
         formatted: 'status_decomplier_formatted', 'formatted-source': 'status_decomplier_formatted_source',
         'formatted-fallback': 'status_decomplier_formatted_fallback',
+        decompiled: 'status_decomplier_decompiled', 'decompiled-source': 'status_decomplier_decompiled',
         constants: 'status_decomplier_constants', 'source-unprocessed': 'status_decomplier_source_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
       result.note = t(note, lang);
       result.reviewWarning = true;
@@ -763,6 +764,14 @@ async function handleMessage(message) {
         result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
         if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       }
+    }
+    if (toolResult?.universalScan) {
+      const scan = toolResult.universalScan;
+      const summary = scan.status === 'scanned'
+        ? t('status_universal_scan', lang, { strings: scan.strings, folded: scan.concatFolded, escapes: scan.escapeDecoded || 0 })
+        : t('status_universal_unavailable', lang);
+      result.note = [result.note, summary].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
     }
     await sendResult(status, result, lang, { path: resultPath, name: resultName });
   } catch (error) {
