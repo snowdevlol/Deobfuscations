@@ -812,6 +812,12 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_hercules_isolated_candidates', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
+    if (toolResult?.goofyReadableCandidate) {
+      extraFiles.push({ path: toolResult.goofyReadableCandidate.outputPath,
+        name: safeOutputName(input.name, '.lua', '.readable-candidate') });
+      result.note = [result.note, t('status_goofy_readable_candidate', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolResult?.luastReadableCandidate) {
       extraFiles.push({ path: toolResult.luastReadableCandidate.outputPath,
         name: safeOutputName(input.name, '.luau', '.partial-candidate') });

@@ -33,3 +33,5 @@
 - **Luast:** تعيد بناء نطاق محدود من حلقات dispatcher ذات الحالة الرقمية والانتقالات ثابتة الأهداف وغير الدورية، مع الحفاظ على شرط runtime بدل تخمينه. الحلقات الأخرى تبقى كما هي. لا تحول تقرير الثوابت إلى برنامج، ولا تفك VM كاملًا ولا تستعيد الأسماء الأصلية. يتحقق المنسق من بقاء الرموز دون تغيير؛ فحص النحو والاختبارات الصناعية لا يثبتان تكافؤ Roblox.
 
 الملفات غير المعروفة أو المتعارضة لا تمر إلى أداة بالتخمين. يمكن تزوير العلامات؛ لا يعتبر التعرف دليلًا على هوية الملف.
+
+- **Goofy:** `.gof` automatically attempts the static reading aid in `Decompliers/Goofy/` on a marked copy, keeping the main output unchanged. A separately attached heuristic candidate can remove an exact known guard bundle (including live calls, early returns, and errors) or inline adjacent single-use call results; this can alter behavior and is never an authoritative source. Unknown patterns are retained. Manually submitted output requires the documented marker; unmarked Lua is not automatically identified. See [Goofy/README.md](Goofy/README.md).

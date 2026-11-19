@@ -1055,6 +1055,30 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       } catch { await fs.promises.rm(readable, { force: true }).catch(() => {}); }
     }
   }
+  if (toolKey === 'goofy' && !options.skipGoofyDecompiler) {
+    // Feed a marked *copy* to the optional static plugin. Keep the raw Goofy
+    // source byte-for-byte intact, including line numbers and debug guards.
+    const readable = outputPath + '.goofy-candidate.lua';
+    const marked = outputPath + '.goofy-decompiler-input';
+    if (![inputPath, outputPath].some(p => [readable, marked].some(q => path.resolve(p) === path.resolve(q)))) {
+      try {
+        const elapsed = Date.now() - startedAt;
+        const remaining = (options.timeoutMs || 90000) - elapsed;
+        if (remaining <= 0) throw new Error('No time remains for optional Goofy analysis');
+        const data = await fs.promises.readFile(outputPath);
+        if (!data.length || data.length > 512 * 1024) throw new Error('Goofy source exceeds decompiler limit');
+        await fs.promises.writeFile(marked, Buffer.concat([Buffer.from('-- Arena Goofy v11 reconstructed source; behavior not verified.\n'), data]), {mode: 0o600});
+        const { decompile } = require('./decomplier');
+        const processed = await decompile(marked, readable, {tmpDir: options.tmpDir, timeoutMs: Math.min(15000, remaining), maxOutputBytes: options.maxOutputBytes});
+        if (processed.family.toLowerCase() !== 'goofy' || processed.mode !== 'candidate') throw new Error('No supported Goofy source transformation');
+        result = {...result, goofyReadableCandidate: {outputPath: readable, size: processed.size}};
+      } catch {
+        await fs.promises.rm(readable, {force:true}).catch(() => {});
+      } finally {
+        await fs.promises.rm(marked, {force:true}).catch(() => {});
+      }
+    }
+  }
   return result;
 }
 

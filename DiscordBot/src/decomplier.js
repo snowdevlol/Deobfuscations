@@ -99,7 +99,10 @@ async function decompile(inputPath, outputPath, options = {}) {
   // responsible for interpreting data safely and returning source or failure.
   await fs.rm(outputPath, { force: true });
   const command = plugin.runtime === 'node' ? process.execPath : plugin.runtime === 'python3' ? 'python3' : plugin.executable;
-  const args = plugin.runtime === 'executable' ? [inputPath, outputPath] : [plugin.executable, inputPath, outputPath];
+  const args = plugin.runtime === 'executable' ? [inputPath, outputPath]
+    : plugin.runtime === 'node' && plugin.family.toLowerCase() === 'goofy'
+      ? ['--max-old-space-size=256', plugin.executable, inputPath, outputPath]
+      : [plugin.executable, inputPath, outputPath];
   const tmpDir = options.tmpDir || path.dirname(outputPath);
   let result;
   try {
