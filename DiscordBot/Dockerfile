@@ -59,6 +59,21 @@ RUN set -eux; \
     unzip -q /tmp/luau.zip -d /out; \
     chmod 755 /out/luau-compile /out/luau-ast
 
+# The supplied Luraph/IronBrew engines need Luau 0.739 with the vector
+# metatable change described in their build_luau.py. Their source remains
+# untouched; build two ephemeral tools from a pinned upstream source archive.
+FROM debian:bookworm-slim AS dynamic-luau-build
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl cmake g++ make python3 \
+    && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    curl -fsSL https://codeload.github.com/luau-lang/luau/tar.gz/refs/tags/0.739 -o /tmp/luau.tar.gz; \
+    echo '7eca9d2e4362588e9ce95f2fa976e46252231564b29a88fe77f0806a4eae9b40  /tmp/luau.tar.gz' | sha256sum -c -; \
+    mkdir /src && tar -xzf /tmp/luau.tar.gz --strip-components=1 -C /src; \
+    python3 -c "p='/src/VM/src/lveclib.cpp'; s=open(p).read(); a='    lua_setreadonly(L, -1, true);\\n    lua_pop(L, 1); // pop the metatable\\n'; assert s.count(a)==1; open(p,'w').write(s.replace(a,'    lua_pop(L, 1); // pop the metatable\\n'))"; \
+    cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DLUAU_BUILD_TESTS=OFF; \
+    cmake --build /build --target Luau.Repl.CLI Luau.Ast.CLI --parallel 2; \
+    mkdir /out && cp /build/luau /build/luau-ast /out/ && cp /src/LICENSE.txt /out/LUAU-LICENSE.txt
+
 # Build native npm addons outside the runtime image. The Luau grammar's
 # deprecated transitive Lua package invokes node-gyp and needs a compiler.
 FROM node:22-bookworm-slim AS node-deps
@@ -82,12 +97,13 @@ ENV NODE_ENV=production \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
     HERCULES_PYTHON=/usr/bin/python3 \
     LUAST_PYTHON=/usr/bin/python3 \
+    LURAPH_LUAU_DIR=/app/vendor/luraph-luau \
     LUA54C_EXECUTABLE=/usr/bin/luac5.4 \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 lua5.4 python3-numpy openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
+       python3 lua5.4 python3-numpy util-linux mount openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -104,6 +120,8 @@ COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
 COPY --chown=node:node Luast/ /app/tools/Luast/
+COPY --chown=node:node Luraph/v15/ /app/tools/Luraph/v15/
+COPY --from=dynamic-luau-build --chown=node:node /out/ /app/vendor/luraph-luau/
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
 COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryptionEngine/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar

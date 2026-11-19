@@ -34,10 +34,14 @@ function analyze(source) {
     }
   }
   if (/LuaObfuscator\.com|Much Love,\s*Ferib/i.test(comments)) add('LuaObfuscator', 'banner');
-  if (/\bLuraph Obfuscator\b/i.test(comments)) add('Luraph', 'banner');
+  if (/\bLuraph Obfuscator\s+v15(?:\.\d+)?\b/i.test(comments)) add('Luraph v15', 'banner');
+  else if (/\bLuraph Obfuscator\b/i.test(comments)) add('Luraph', 'banner');
   // An explicit version in a leading banner is only a forgeable claim.
+  const ironLuau = /--\s*this file was generated using ironbrew1\b/i.test(comments)
+    && /^return\s*\(\s*function\s*\((?:[a-z]{1,2}\s*,\s*){20,}\.\.\.\s*\)/.test(rest.slice(0, 600));
   const ironVersions = [...comments.matchAll(/\bIron\s*Brew\s*([123])\b/gi)];
-  for (const match of ironVersions) add(`IronBrew ${match[1]}`, 'banner');
+  if (ironLuau) add('IronBrew 1 Luau', 'ironbrew1LuauShape');
+  for (const match of ironVersions) if (!(ironLuau && match[1] === '1')) add(`IronBrew ${match[1]}`, 'banner');
   if (!ironVersions.length && /\bIron\s*Brew\b/i.test(comments)) add('IronBrew', 'banner');
   if (/\bobfuscated by Hercules\b/i.test(comments)) add('Hercules', 'banner');
   if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments)) add('MoonVeil', 'banner');
