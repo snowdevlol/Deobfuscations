@@ -74,8 +74,8 @@ class Parser:
             # `continue` is contextual in Luau
             if self.cur.kind == "name" and self.cur.value == "continue" and \
                     not self._starts_expression_continuation():
-                self.next()
-                stmts.append(A.Continue(line=self.cur.line))
+                line = self.next().line
+                stmts.append(A.Continue(line=line))
                 continue
             st = self.parse_statement()
             stmts.append(st)

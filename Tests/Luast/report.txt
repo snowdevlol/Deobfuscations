@@ -1,15 +1,12 @@
 Parser: existing Lua/Luau subset, not full Luau.
 Hash predicate folding: not implemented.
-Control-flow recovery: bounded acyclic dispatchers only.
+Control-flow recovery: bounded acyclic dispatchers and single-state cycles only.
 Cleanup and name recovery: limited; observable behavior is not proven.
 Unstructured while-true loops:
 line 62
 line 72
-line 218
-line 496
 line 634
 line 737
-line 776
 line 802
 line 812
 line 1127
@@ -36,43 +33,110 @@ Unresolved inline function predicates:
 line 86
 line 706
 line 826
-Use-before-define: not analyzed; the following regions require review:
-line 1: top-level scope
-line 20: function scope
-line 24: function scope
-line 52: function scope
-line 102: function scope
-line 139: function scope
-line 141: function scope
-line 149: function scope
-line 213: function scope
-line 322: function scope
-line 333: function scope
-line 432: function scope
-line 434: function scope
-line 439: function scope
-line 447: function scope
-line 492: function scope
-line 545: function scope
-line 577: function scope
-line 630: function scope
-line 686: function scope
-line 733: function scope
-line 772: function scope
-line 792: function scope
-line 889: function scope
-line 999: function scope
-line 1015: function scope
-line 1120: function scope
-line 1122: function scope
-line 1162: function scope
-line 1183: function scope
-line 1248: function scope
-line 1264: function scope
-line 1365: function scope
-line 1367: function scope
-line 1405: function scope
-line 1426: function scope
+Potential reads of locals declared without a value or with nil before a later assignment:
+line 21: Arena14 (declared line 15)
+line 22: Arena14 (declared line 15)
+line 29: getSummary (declared line 4)
+line 49: Arena8 (declared line 9)
+line 115: Arena14 (declared line 15)
+line 116: Arena5 (declared line 6)
+line 117: Arena15 (declared line 16)
+line 122: Arena14 (declared line 15)
+line 140: playersService (declared line 2)
+line 195: Arena71 (declared line 150)
+line 195: Arena72 (declared line 150)
+line 196: tweenServiceService (declared line 8)
+line 226: Arena82 (declared line 214)
+line 234: Arena82 (declared line 214)
+line 246: Arena81 (declared line 214)
+line 246: Arena82 (declared line 214)
+line 267: Arena10 (declared line 11)
+line 282: Arena18 (declared line 19)
+line 289: Arena83 (declared line 214)
+line 289: Arena84 (declared line 214)
+line 289: Arena85 (declared line 214)
+line 297: Arena83 (declared line 214)
+line 298: Arena83 (declared line 214)
+line 299: Arena83 (declared line 214)
+line 300: Arena83 (declared line 214)
+line 323: getStatistics (declared line 18)
+line 326: Arena12 (declared line 13)
+line 327: Arena12 (declared line 13)
+line 328: Arena12 (declared line 13)
+line 328: Arena14 (declared line 15)
+line 358: Arena108 (declared line 334)
+line 379: Arena108 (declared line 334)
+line 390: Arena108 (declared line 334)
+line 434: playersService (declared line 2)
+line 436: Arena15 (declared line 16)
+line 437: Arena2 (declared line 3)
+line 439: playersService (declared line 2)
+line 441: Arena15 (declared line 16)
+line 442: Arena9 (declared line 10)
+line 444: Arena14 (declared line 15)
+line 445: Arena14 (declared line 15)
+line 453: Arena10 (declared line 11)
+line 465: Arena2 (declared line 3)
+line 469: Arena129 (declared line 448)
+line 470: Arena129 (declared line 448)
+line 471: Arena129 (declared line 448)
+line 472: Arena11 (declared line 12)
+line 473: Arena129 (declared line 448)
+line 503: Arena14 (declared line 15)
+line 533: Arena14 (declared line 15)
+line 557: Arena14 (declared line 15)
+line 563: Arena14 (declared line 15)
+line 564: refresh (declared line 5)
+line 565: Arena13 (declared line 14)
+line 566: Arena15 (declared line 16)
+line 590: start (declared line 17)
+line 607: Arena163 (declared line 578)
+line 614: refresh (declared line 5)
+line 615: getSummary (declared line 4)
+line 616: generateReport (declared line 7)
+line 663: Arena171 (declared line 631)
+line 684: Arena171 (declared line 631)
+line 743: Arena18 (declared line 19)
+line 750: Arena188 (declared line 734)
+line 756: Arena14 (declared line 15)
+line 756: Arena188 (declared line 734)
+line 757: Arena14 (declared line 15)
+line 840: playersService (declared line 2)
+line 893: Arena10 (declared line 11)
+line 908: Arena2 (declared line 3)
+line 918: Arena14 (declared line 15)
+line 920: Arena14 (declared line 15)
+line 921: Arena15 (declared line 16)
+line 1010: Arena261 (declared line 1000)
+line 1028: Arena267 (declared line 1016)
+line 1052: name (declared line 1016)
+line 1053: displayName (declared line 1016)
+line 1054: userId (declared line 1016)
+line 1055: accountAge (declared line 1016)
+line 1056: team (declared line 1016)
+line 1096: Arena261 (declared line 1000)
+line 1192: Arena280 (declared line 1163)
+line 1194: Arena280 (declared line 1163)
+line 1259: Arena284 (declared line 1249)
+line 1277: Arena290 (declared line 1265)
+line 1301: Arena286 (declared line 1265)
+line 1302: Arena287 (declared line 1265)
+line 1303: Arena288 (declared line 1265)
+line 1304: Arena289 (declared line 1265)
+line 1305: Arena291 (declared line 1265)
+line 1345: Arena284 (declared line 1249)
+line 1435: Arena303 (declared line 1406)
+line 1437: Arena303 (declared line 1406)
+Unresolved global Arena reads in input (may be intentional globals):
+line 179: Arena21
+line 193: Arena28
+line 194: Arena28
+line 266: Arena27
+line 452: Arena27
+line 502: Arena27
+line 839: Arena27
+line 894: Arena27
+Assignment analysis is conservative and does not establish closure invocation order or full control flow.
 Input while-true loops: 28
-Remaining while-true loops: 11
+Remaining while-true loops: 8
 Behavioral equivalence has not been established.

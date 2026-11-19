@@ -132,7 +132,7 @@ class Printer:
         one = "{ " + ", ".join(items) + " }"
         if len(one) <= 96:
             return one
-        return "{\n" + "".join(f"\t{i},\n" for i in items) + "}"
+        return "{\n" + "".join(f"{self.indent * (self.depth + 1)}{i},\n" for i in items) + self.indent * self.depth + "}"
 
     def function_literal(self, f: A.Function) -> str:
         """Render an anonymous function *expression*, body included."""
@@ -205,6 +205,8 @@ class Printer:
         if isinstance(s, A.FunctionStat):
             if s.is_local:
                 head = f"{pad}local function {self.expr(s.target)}"
+            elif s.is_method and isinstance(s.target, A.Index) and isinstance(s.target.key, A.String):
+                head = f"{pad}function {self.expr(s.target.obj)}:{s.target.key.value.decode('utf-8')}"
             else:
                 head = f"{pad}function {self.expr(s.target)}"
             params = list(s.func.params)

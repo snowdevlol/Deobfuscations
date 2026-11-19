@@ -17,15 +17,17 @@ class Unsupported(Exception):
     pass
 
 
-def tokens(source):
-    return [(t.kind, t.value) for t in tokenize(source)]
-
-
 def checked_tree(source):
     tree = parse(source)
     printed = to_source(tree)
-    if tokens(source) != tokens(printed):
-        raise Unsupported('Input contains syntax that cannot be safely round-tripped')
+    original_tokens = tokenize(source)
+    printed_tokens = tokenize(printed)
+    for original_token, printed_token in zip(original_tokens, printed_tokens):
+        if (original_token.kind, original_token.value) != (printed_token.kind, printed_token.value):
+            raise Unsupported(f'Input contains syntax that cannot be safely round-tripped at line {original_token.line}')
+    if len(original_tokens) != len(printed_tokens):
+        line = original_tokens[min(len(printed_tokens), len(original_tokens) - 1)].line
+        raise Unsupported(f'Input contains syntax that cannot be safely round-tripped at line {line}')
     parse(printed)
     return tree
 
@@ -115,6 +117,26 @@ def mentions(node, name):
     return False
 
 
+def escapes_dispatch(node, depth=0):
+    if isinstance(node, (A.Break, A.Continue)):
+        return depth == 0
+    if isinstance(node, A.Function):
+        return False
+    if isinstance(node, (A.While, A.Repeat, A.NumericFor, A.GenericFor)):
+        for field in getattr(node, '__dataclass_fields__', {}):
+            if field == 'line':
+                continue
+            if escapes_dispatch(getattr(node, field), depth + (field == 'body')):
+                return True
+        return False
+    if isinstance(node, A.Node):
+        return any(escapes_dispatch(getattr(node, field), depth)
+                   for field in getattr(node, '__dataclass_fields__', {}) if field != 'line')
+    if isinstance(node, (list, tuple)):
+        return any(escapes_dispatch(item, depth) for item in node)
+    return False
+
+
 def select(statement, name, state):
     for condition, block in statement.branches:
         value = const(condition, name, state)
@@ -134,8 +156,23 @@ def integer(value):
     return int(value)
 
 
+def true_loop(node):
+    if not isinstance(node, A.While):
+        return False
+    condition = node.cond
+    while isinstance(condition, A.Paren):
+        condition = condition.inner
+    if isinstance(condition, (A.String, A.Number)):
+        return True
+    try:
+        value = const(condition)
+    except (Unsupported, ArithmeticError, OverflowError):
+        return False
+    return value is True or (isinstance(value, (int, float)) and not isinstance(value, bool))
+
+
 def rewrite_dispatch(loop, state_name, initial, fresh):
-    if not isinstance(loop.cond, A.TrueLit):
+    if not true_loop(loop):
         raise Unsupported()
     body = loop.body.stmts
     if len(body) == 1:
@@ -184,7 +221,7 @@ def rewrite_dispatch(loop, state_name, initial, fresh):
         else:
             raise Unsupported()
         for statement in statements:
-            if mentions(statement, state_name) or any(isinstance(x, (A.Break, A.Continue)) for x in A.walk(statement)):
+            if mentions(statement, state_name) or escapes_dispatch(statement):
                 raise Unsupported()
         if isinstance(tail, A.Return) and mentions(tail, state_name):
             raise Unsupported()
@@ -204,26 +241,45 @@ def rewrite_dispatch(loop, state_name, initial, fresh):
                     selected = None
                 if isinstance(selected, bool):
                     target = integer(const(yes if selected else value_node.orelse, state_name, mapped))
-                    if output:
-                        result.append(A.Do(A.Block(output), line=loop.line))
-                    result.extend(trace(target, visited, depth + 1))
+                    if target == value:
+                        result.append(A.Repeat(A.Block(output), A.FalseLit(line=tail.line), line=loop.line))
+                    else:
+                        if output:
+                            result.append(A.Do(A.Block(output), line=loop.line))
+                        result.extend(trace(target, visited, depth + 1))
                 else:
                     if mentions(condition, state_name):
                         raise Unsupported()
                     a = integer(const(yes, state_name, mapped))
                     b = integer(const(value_node.orelse, state_name, mapped))
-                    left = trace(a, visited, depth + 1)
-                    right = trace(b, visited, depth + 1)
-                    decision = fresh()
-                    output.append(A.Assign([A.Name(decision, line=tail.line)], [copy.deepcopy(condition)], line=tail.line))
-                    result.append(A.LocalAssign([decision], [], line=tail.line))
-                    result.append(A.Do(A.Block(output), line=loop.line))
-                    result.append(A.If([(A.Name(decision, line=tail.line), A.Block(left))], A.Block(right), line=tail.line))
+                    if a == value or b == value:
+                        if a == value and b == value:
+                            done = A.BinOp('and', copy.deepcopy(condition), A.FalseLit(line=tail.line), line=tail.line)
+                            suffix = []
+                        elif a == value:
+                            done = A.UnOp('not', copy.deepcopy(condition), line=tail.line)
+                            suffix = trace(b, visited, depth + 1)
+                        else:
+                            done = copy.deepcopy(condition)
+                            suffix = trace(a, visited, depth + 1)
+                        result.append(A.Repeat(A.Block(output), done, line=loop.line))
+                        result.extend(suffix)
+                    else:
+                        left = trace(a, visited, depth + 1)
+                        right = trace(b, visited, depth + 1)
+                        decision = fresh()
+                        output.append(A.Assign([A.Name(decision, line=tail.line)], [copy.deepcopy(condition)], line=tail.line))
+                        result.append(A.LocalAssign([decision], [], line=tail.line))
+                        result.append(A.Do(A.Block(output), line=loop.line))
+                        result.append(A.If([(A.Name(decision, line=tail.line), A.Block(left))], A.Block(right), line=tail.line))
             else:
                 target = integer(const(value_node, state_name, mapped))
-                if output:
-                    result.append(A.Do(A.Block(output), line=loop.line))
-                result.extend(trace(target, visited, depth + 1))
+                if target == value:
+                    result.append(A.Repeat(A.Block(output), A.FalseLit(line=tail.line), line=loop.line))
+                else:
+                    if output:
+                        result.append(A.Do(A.Block(output), line=loop.line))
+                    result.extend(trace(target, visited, depth + 1))
         elif output:
             result.append(A.Do(A.Block(output), line=loop.line))
         total[0] += sum(1 for node in A.walk(result))
@@ -245,6 +301,38 @@ def transform_blocks(node, action):
     elif isinstance(node, (list, tuple)):
         for item in node:
             transform_blocks(item, action)
+
+
+def fold_expressions(node):
+    if isinstance(node, A.Node):
+        for field in getattr(node, '__dataclass_fields__', {}):
+            if field != 'line':
+                setattr(node, field, fold_expressions(getattr(node, field)))
+        if isinstance(node, A.IfExpr):
+            branches = []
+            other = node.orelse
+            for condition, value in node.branches:
+                try:
+                    result = const(condition)
+                except (Unsupported, ArithmeticError, OverflowError):
+                    branches.append((condition, value))
+                    continue
+                if result is False:
+                    continue
+                if result is True:
+                    other = value
+                    break
+                branches.append((condition, value))
+            if not branches:
+                return A.Paren(other, line=node.line)
+            node.branches = branches
+            node.orelse = other
+        return node
+    if isinstance(node, list):
+        return [fold_expressions(item) for item in node]
+    if isinstance(node, tuple):
+        return tuple(fold_expressions(item) for item in node)
+    return node
 
 
 def fold_block(block):
@@ -478,10 +566,158 @@ def rename_locals(tree, source):
     return renamer.unresolved
 
 
+class AssignmentAnalysis:
+    def __init__(self):
+        self.scopes = [{}]
+        self.assigned = set()
+        self.counter = 0
+        self.reads = set()
+        self.global_reads = set()
+
+    def declare(self, name, line, assigned=False):
+        self.counter += 1
+        binding = (self.counter, name, line)
+        self.scopes[-1][name] = binding
+        if assigned:
+            self.assigned.add(binding)
+        return binding
+
+    def resolve(self, name):
+        for scope in reversed(self.scopes):
+            if name in scope:
+                return scope[name]
+        return None
+
+    def read(self, node):
+        binding = self.resolve(node.name)
+        if binding is None:
+            if re.fullmatch(r'Arena\d+', node.name):
+                self.global_reads.add((node.line, node.name))
+        elif binding not in self.assigned:
+            self.reads.add((node.line, node.name, binding[2]))
+
+    def expression(self, node):
+        if isinstance(node, A.Name):
+            self.read(node)
+        elif isinstance(node, A.Function):
+            self.function(node)
+        elif isinstance(node, A.Node):
+            for field in getattr(node, '__dataclass_fields__', {}):
+                if field != 'line':
+                    self.expression(getattr(node, field))
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                self.expression(item)
+
+    def function(self, node):
+        initial = self.assigned.copy()
+        self.scopes.append({})
+        for name in node.params:
+            self.declare(name, node.line, True)
+        self.block(node.body, False)
+        self.scopes.pop()
+        self.assigned = initial
+
+    def block(self, node, nested=True):
+        if nested:
+            self.scopes.append({})
+        for statement in node.stmts:
+            self.statement(statement)
+        if nested:
+            self.scopes.pop()
+
+    def target(self, node, reading=False):
+        if isinstance(node, A.Name):
+            if reading:
+                self.read(node)
+        else:
+            self.expression(node)
+
+    def write(self, node):
+        if isinstance(node, A.Name):
+            binding = self.resolve(node.name)
+            if binding is not None:
+                self.assigned.add(binding)
+
+    def statement(self, node):
+        if isinstance(node, A.LocalAssign):
+            self.expression(node.values)
+            for index, name in enumerate(node.names):
+                assigned = index < len(node.values) and not isinstance(node.values[index], A.Nil)
+                if index >= len(node.values) and node.values:
+                    assigned = isinstance(node.values[-1], (A.Call, A.MethodCall, A.VarArg))
+                self.declare(name, node.line, assigned)
+        elif isinstance(node, A.Assign):
+            for target in node.targets:
+                self.target(target)
+            self.expression(node.values)
+            for target in node.targets:
+                self.write(target)
+        elif isinstance(node, A.CompoundAssign):
+            self.target(node.target, True)
+            self.expression(node.value)
+            self.write(node.target)
+        elif isinstance(node, A.FunctionStat):
+            if node.is_local and isinstance(node.target, A.Name):
+                self.declare(node.target.name, node.line, True)
+            else:
+                self.target(node.target)
+                self.write(node.target)
+            self.function(node.func)
+        elif isinstance(node, A.Do):
+            self.block(node.body)
+        elif isinstance(node, A.If):
+            initial = self.assigned.copy()
+            paths = []
+            for condition, body in node.branches:
+                self.assigned = initial.copy()
+                self.expression(condition)
+                self.block(body)
+                paths.append(self.assigned.copy())
+            self.assigned = initial.copy()
+            if node.orelse is not None:
+                self.block(node.orelse)
+            paths.append(self.assigned.copy())
+            self.assigned = set.intersection(*paths)
+        elif isinstance(node, A.While):
+            self.expression(node.cond)
+            initial = self.assigned.copy()
+            self.block(node.body)
+            self.assigned = initial
+        elif isinstance(node, A.Repeat):
+            initial = self.assigned.copy()
+            self.scopes.append({})
+            self.block(node.body, False)
+            outer = {binding for scope in self.scopes[:-1] for binding in scope.values()}
+            self.assigned.difference_update(outer - initial)
+            self.expression(node.cond)
+            self.scopes.pop()
+            self.assigned = initial
+        elif isinstance(node, A.NumericFor):
+            self.expression((node.start, node.stop, node.step))
+            initial = self.assigned.copy()
+            self.scopes.append({})
+            self.declare(node.var, node.line, True)
+            self.block(node.body, False)
+            self.scopes.pop()
+            self.assigned = initial
+        elif isinstance(node, A.GenericFor):
+            self.expression(node.exprs)
+            initial = self.assigned.copy()
+            self.scopes.append({})
+            for name in node.names:
+                self.declare(name, node.line, True)
+            self.block(node.body, False)
+            self.scopes.pop()
+            self.assigned = initial
+        else:
+            self.expression(node)
+
+
 def report(original, output, unresolved):
     before = list(A.walk(original))
     remaining = list(A.walk(output))
-    loops = [x for x in remaining if isinstance(x, A.While) and isinstance(x.cond, A.TrueLit)]
+    loops = [x for x in remaining if true_loop(x)]
     identifiers = set()
     for item in remaining:
         if isinstance(item, A.Name) and re.fullmatch(r'Arena\d+', item.name):
@@ -494,11 +730,18 @@ def report(original, output, unresolved):
             identifiers.add((item.line, item.var))
         elif isinstance(item, A.GenericFor):
             identifiers.update((item.line, name) for name in item.names if re.fullmatch(r'Arena\d+', name))
+        elif isinstance(item, A.MethodCall) and re.fullmatch(r'Arena\d+', item.method):
+            identifiers.add((item.line, item.method))
+        elif isinstance(item, A.Index) and isinstance(item.key, A.String) and re.fullmatch(rb'Arena\d+', item.key.value):
+            identifiers.add((item.key.line, item.key.value.decode('ascii')))
+        elif isinstance(item, A.Table):
+            identifiers.update((key.line, key.value.decode('ascii')) for key, _ in item.hash_items
+                               if isinstance(key, A.String) and re.fullmatch(rb'Arena\d+', key.value))
     predicates = [x for x in remaining if isinstance(x, A.Call) and isinstance(x.func, (A.Function, A.Paren))
                   and any(isinstance(n, A.Function) for n in A.walk(x.func))]
     lines = ['Parser: existing Lua/Luau subset, not full Luau.',
              'Hash predicate folding: not implemented.',
-             'Control-flow recovery: bounded acyclic dispatchers only.',
+             'Control-flow recovery: bounded acyclic dispatchers and single-state cycles only.',
              'Cleanup and name recovery: limited; observable behavior is not proven.',
              'Unstructured while-true loops:']
     lines.extend(f'line {x.line}' for x in loops)
@@ -508,10 +751,15 @@ def report(original, output, unresolved):
     lines.extend(f'line {line}: {name}' for line, name in sorted(unresolved))
     lines.append('Unresolved inline function predicates:')
     lines.extend(f'line {x.line}' for x in predicates)
-    lines.append('Use-before-define: not analyzed; the following regions require review:')
-    lines.append('line 1: top-level scope')
-    lines.extend(f'line {x.line}: function scope' for x in before if isinstance(x, A.Function))
-    lines.append(f'Input while-true loops: {sum(isinstance(x, A.While) and isinstance(x.cond, A.TrueLit) for x in before)}')
+    analysis = AssignmentAnalysis()
+    analysis.block(original, False)
+    lines.append('Potential reads of locals declared without a value or with nil before a later assignment:')
+    lines.extend(f'line {line}: {name} (declared line {declared})'
+                 for line, name, declared in sorted(analysis.reads))
+    lines.append('Unresolved global Arena reads in input (may be intentional globals):')
+    lines.extend(f'line {line}: {name}' for line, name in sorted(analysis.global_reads))
+    lines.append('Assignment analysis is conservative and does not establish closure invocation order or full control flow.')
+    lines.append(f'Input while-true loops: {sum(true_loop(x) for x in before)}')
     lines.append(f'Remaining while-true loops: {len(loops)}')
     lines.append('Behavioral equivalence has not been established.')
     return '\n'.join(lines) + '\n'
@@ -523,6 +771,7 @@ def run(source, args):
     original = checked_tree(source)
     result = copy.deepcopy(original)
     if not args.no_fold:
+        result = fold_expressions(result)
         transform_blocks(result, fold_block)
     if not args.no_unflatten:
         used = {t.value for t in tokenize(source) if t.kind == 'name'}
