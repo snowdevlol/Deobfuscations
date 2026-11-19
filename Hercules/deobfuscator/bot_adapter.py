@@ -15,6 +15,7 @@ if str(HERE) not in sys.path:
 
 from deobfhercules import deobfuscate  # noqa: E402
 from deobfhercules.constants_output import constants_output  # noqa: E402
+from deobfhercules.candidate_source import candidate_source  # noqa: E402
 from deobfhercules.readable_preview import readable_preview  # noqa: E402
 
 BANNER = "-- deobfuscated by Arena Deobfuscations (Hercules)\n\n"
@@ -66,11 +67,16 @@ def main(argv: list[str] | None = None) -> int:
     report_path = Path(args[3]) if len(args) == 4 else None
     if report_path is not None and report_path.resolve() in {input_path.resolve(), output_path.resolve()}:
         return fail("USAGE")
+    if (report_path is not None and args[2] == "--candidate-or-constants"
+            and Path(str(report_path) + ".isolated.txt").resolve() in {input_path.resolve(), output_path.resolve()}):
+        return fail("USAGE")
     # Do not allow a stale report from a previous invocation to be mistaken
     # for this result. The report is opt-in and never replaces source output.
     if report_path is not None:
         try:
             report_path.unlink(missing_ok=True)
+            if args[2] == "--candidate-or-constants":
+                Path(str(report_path) + ".isolated.txt").unlink(missing_ok=True)
         except OSError:
             return fail("OUTPUT")
     try:
@@ -114,6 +120,25 @@ def main(argv: list[str] | None = None) -> int:
                     stream.write(text)
             except OSError:
                 return fail("OUTPUT")
+            # If the entry cannot be connected, retain the constants report and
+            # optionally expose independent function candidates as a separate,
+            # explicitly non-program diagnostic. Never fill unknown values.
+            if (mode == "--candidate-or-constants" and marker == "CONSTANTS"
+                    and result.chunk is not None and kind in ("VM", "VM-in-BytecodeEncoder")
+                    and os.environ.get("HERCULES_SKIP_DECOMPILER") != "1"):
+                isolated_path = Path(str(report_path) + ".isolated.txt")
+                try:
+                    isolated, generated, _ = candidate_source(result.chunk)
+                    raw = isolated.encode("utf-8")
+                    if generated and len(raw) <= 2 * 1024 * 1024:
+                        fd = os.open(isolated_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                        with os.fdopen(fd, "wb") as stream:
+                            stream.write(raw)
+                except Exception:
+                    try:
+                        isolated_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
             return fail(marker)
         # Use only fixed, bounded protocol codes; never echo submitted source
         # or exception text into Discord messages.

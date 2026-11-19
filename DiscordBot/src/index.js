@@ -627,6 +627,7 @@ async function handleMessage(message) {
       if (head.startsWith('STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM') ||
           head.startsWith('-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program') ||
           head.startsWith('HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM') ||
+          head.startsWith('-- HERCULES ISOLATED CANDIDATES — NOT THE RECOVERED PROGRAM') ||
           head.startsWith('-- PARTIAL, UNVERIFIED CODE CANDIDATE; NOT THE ORIGINAL PROGRAM.')) {
         throw Object.assign(new Error('Hercules static report input'), { code: 'HERCULES_ANALYSIS_REPORT' });
       }
@@ -778,6 +779,18 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolResult?.herculesIsolatedCandidates) {
+      extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
+        name: safeOutputName(input.name, '.txt', '.isolated-candidates') });
+      result.note = [result.note, t('status_hercules_isolated_candidates', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
+    if (toolResult?.luastReadableCandidate) {
+      extraFiles.push({ path: toolResult.luastReadableCandidate.outputPath,
+        name: safeOutputName(input.name, '.luau', '.partial-candidate') });
+      result.note = [result.note, t('status_luast_readable_candidate', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolResult?.herculesReadableCandidate) {
       extraFiles.push({ path: toolResult.herculesReadableCandidate.outputPath,
         name: safeOutputName(input.name, '.txt', '.readable-candidate') });

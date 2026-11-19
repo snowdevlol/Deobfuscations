@@ -38,7 +38,7 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   const intermediate = path.join(options.tmpDir || path.dirname(outputPath), 'decomplier-decoded-stage.lua');
   if ([inputPath, outputPath].some(p => path.resolve(p) === path.resolve(intermediate))) throw error('DECOMPLIER_CONFIG');
   const run = options.runTool || runTool;
-  const decoded = await run(key, inputPath, intermediate, { ...options, timeoutMs: remaining(), skipHerculesDecompiler: true });
+  const decoded = await run(key, inputPath, intermediate, { ...options, timeoutMs: remaining(), skipHerculesDecompiler: true, skipLuastDecompiler: true });
   const stage = decoded.partialAnalysis ? decoded.outputPath : intermediate;
   if (!stage) throw error('DECOMPLIER_FAILED');
 
