@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { runDynamicLuau } = require('../src/dynamic-luau');
+const { runProcess } = require('../src/process-runner');
 const { parseCommand } = require('../src/commands');
 const { analyze } = require('../src/detect');
 
@@ -29,21 +30,62 @@ test('missing isolated runtime fails closed without invoking the engine', async 
   const dir = tmp(t), input = path.join(dir, 'input.lua'), output = path.join(dir, 'output.luau');
   fs.writeFileSync(input, 'return 1');
   let called = false;
-  await assert.rejects(runDynamicLuau('luraph15', input, output, { tmpDir: dir, runtimeDir: path.join(dir, 'missing'), runProcess: async () => { called = true; } }), { code: 'DYNAMIC_UNAVAILABLE' });
+  await assert.rejects(runDynamicLuau('luraph15', input, output, { tmpDir: dir, runtimeDir: path.join(dir, 'missing'), runProcess: async () => { called = true; } }), { code: 'DYNAMIC_RUNTIME_MISSING' });
   assert.equal(called, false); assert.equal(fs.existsSync(output), false);
 });
 
-test('namespace failure never falls back to running the tool without isolation', async t => {
+test('if both isolation methods fail, engine is not executed', async t => {
   const dir = tmp(t), input = path.join(dir, 'input.lua'), output = path.join(dir, 'output.luau'), bin = path.join(dir, 'bin');
   fs.mkdirSync(bin); fs.writeFileSync(input, 'return 1');
   for (const f of ['luau', 'luau-ast']) fs.writeFileSync(path.join(bin, f), '', { mode: 0o755 });
   let calls = 0;
   await assert.rejects(runDynamicLuau('luraph15', input, output, { tmpDir: dir, runtimeDir: bin, runProcess: async (cmd, args, options) => {
-    calls++; assert.equal(cmd, '/usr/bin/unshare'); assert.ok(args.includes('--net')); assert.ok(args.includes('--pid'));
-    assert.equal(options.env.DISCORD_TOKEN, undefined);
-    throw Object.assign(new Error('blocked'), { code: 'ENGINE_EXIT', stderr: 'unshare: operation not permitted' });
+    calls++; assert.equal(options.env.DISCORD_TOKEN, undefined);
+    if (calls === 1) { assert.equal(cmd, '/usr/bin/unshare'); assert.ok(args.includes('--net')); throw Object.assign(new Error('blocked'), { code: 'ENGINE_EXIT', stderr: 'unshare: operation not permitted' }); }
+    assert.equal(cmd, '/usr/bin/python3.11'); assert.match(args[0], /dynamic-luau-landlock\.py$/);
+    throw Object.assign(new Error('blocked'), { code: 'ENGINE_EXIT', stderr: 'DYNAMIC_LANDLOCK_UNAVAILABLE' });
   } }), { code: 'DYNAMIC_UNAVAILABLE' });
-  assert.equal(calls, 1); assert.equal(fs.existsSync(output), false);
+  assert.equal(calls, 2); assert.equal(fs.existsSync(output), false);
+});
+
+test('an engine error after namespace startup never runs the input a second time', async t => {
+  const dir = tmp(t), input = path.join(dir, 'input.lua'), output = path.join(dir, 'output.luau'), bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin); fs.writeFileSync(input, 'return 1');
+  for (const f of ['luau', 'luau-ast']) fs.writeFileSync(path.join(bin, f), '', { mode: 0o755 });
+  let calls = 0;
+  await assert.rejects(runDynamicLuau('luraph15', input, output, { tmpDir: dir, runtimeDir: bin, runProcess: async () => {
+    calls++; throw Object.assign(new Error('failed'), { code: 'ENGINE_EXIT', stderr: 'DYNAMIC_NAMESPACE_READY\nengine failed' });
+  } }), { code: 'DYNAMIC_FAILED' });
+  assert.equal(calls, 1);
+});
+
+test('fallback installs real filesystem and syscall filters when namespaces are denied', { skip: !runtimeDir, timeout: 30000 }, async t => {
+  const dir = tmp(t), engine = path.join(dir, 'tools/Luraph/v15/deobf'), bin = path.join(dir, 'bin');
+  fs.mkdirSync(engine, { recursive: true }); fs.mkdirSync(bin);
+  for (const f of ['luau', 'luau-ast']) fs.writeFileSync(path.join(bin, f), '', { mode: 0o755 });
+  fs.writeFileSync(path.join(engine, 'deob.py'), `import os, socket, sys
+assert 'DISCORD_TOKEN' not in os.environ
+for p in ['/etc/passwd', '/proc/self/environ', '/proc/1/environ']:
+ try:
+  open(p).read()
+  raise AssertionError('outside read permitted')
+ except (PermissionError, FileNotFoundError): pass
+for action in [lambda: socket.socket(), lambda: os.kill(1,0), lambda: os.setsid(), lambda: open('/tmp/forbidden-test-write','w')]:
+ try:
+  action()
+  raise AssertionError('forbidden action permitted')
+ except PermissionError: pass
+open(sys.argv[-1], 'w').write('-- Deobfuscated by deobf (dynamic trace)\\nreturn 1\\n')
+`);
+  const input = path.join(dir, 'input.lua'), output = path.join(dir, 'out.luau'); fs.writeFileSync(input, 'return 1');
+  let calls = 0;
+  const result = await runDynamicLuau('luraph15', input, output, { tmpDir: dir, toolsRoot: path.join(dir, 'tools'), runtimeDir: bin,
+    runProcess: async (...args) => {
+      calls++;
+      if (calls === 1) throw Object.assign(new Error('blocked'), { code: 'ENGINE_EXIT', stderr: 'unshare: operation not permitted' });
+      return runProcess(...args);
+    } });
+  assert.equal(calls, 2); assert.equal(result.dynamicMode, 'trace');
 });
 
 test('isolated fixture pipeline returns both samples and preserves runtime behavior', { skip: !runtimeDir, timeout: 150000 }, async t => {
@@ -80,4 +122,23 @@ test('jail hides credentials and host files and has no network route', { skip: !
   const input = path.join(dir, 'input.lua'), output = path.join(dir, 'out.luau'); fs.writeFileSync(input, 'return 1');
   const r = await runDynamicLuau('luraph15', input, output, { tmpDir: dir, toolsRoot: path.join(dir, 'tools'), runtimeDir, timeoutMs: 20000 });
   assert.equal(r.dynamicMode, 'trace');
+});
+
+
+test('Landlock fallback runs both fixture engines and preserves the real trace fallback', { skip: !runtimeDir, timeout: 150000 }, async t => {
+  const dir = tmp(t);
+  for (const [engine, file] of [['luraph15', '001_vm_like_dispatch-obfuscated.lua'], ['ironbrew1', '001_vm_like_dispatch-ib1.lua']]) {
+    const output = path.join(dir, engine + '.luau');
+    let calls = 0;
+    const result = await runDynamicLuau(engine, path.join(examples, file), output, { tmpDir: dir, runtimeDir, timeoutMs: 100000,
+      runProcess: async (...args) => { if (++calls === 1) throw Object.assign(new Error('blocked'), { code: 'ENGINE_EXIT', stderr: 'unshare: operation not permitted' }); return runProcess(...args); } });
+    assert.equal(calls, 2); assert.equal(result.dynamicMode, 'candidate');
+    assert.equal(fs.readFileSync(output, 'utf8'), fs.readFileSync(path.join(examples, 'output', file), 'utf8'));
+  }
+  const input = path.join(dir, 'input.lua'), output = path.join(dir, 'trace.luau');
+  fs.writeFileSync(input, 'print("trusted trace fixture")\nreturn 42\n');
+  let calls = 0;
+  const result = await runDynamicLuau('ironbrew1', input, output, { tmpDir: dir, runtimeDir, timeoutMs: 90000,
+    runProcess: async (...args) => { if (++calls === 1) throw Object.assign(new Error('blocked'), { code: 'ENGINE_EXIT', stderr: 'unshare: operation not permitted' }); return runProcess(...args); } });
+  assert.equal(result.dynamicMode, 'trace'); assert.match(fs.readFileSync(output, 'utf8'), /dynamic trace/);
 });

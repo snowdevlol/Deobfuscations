@@ -121,6 +121,7 @@ function userError(error, lang) {
   // NO_OUTPUT: the engine exited cleanly but wrote nothing. This is a real,
   // explainable outcome (unsupported variant), not an internal fault.
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
+  if (code === 'DYNAMIC_RUNTIME_MISSING') return t('err_dynamic_runtime_missing', resolvedLang);
   if (code === 'DYNAMIC_UNAVAILABLE') return t('err_dynamic_unavailable', resolvedLang);
   if (code === 'DYNAMIC_FAILED') return t('err_dynamic_failed', resolvedLang);
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
@@ -837,6 +838,11 @@ async function handleMessage(message) {
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);
+    if (error.code === 'DYNAMIC_UNAVAILABLE') {
+      const stage = ['arguments', 'privileges', 'limits', 'landlock', 'seccomp', 'exec', 'startup'].includes(error.isolationStage) ? error.isolationStage : 'startup';
+      const errno = Number.isInteger(error.isolationErrno) && error.isolationErrno > 0 && error.isolationErrno < 256 ? error.isolationErrno : 0;
+      console.warn(`[dynamic] isolation unavailable stage=${stage} errno=${errno}`);
+    }
     const text = parsed.kind === 'get'
       ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
         : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang)
