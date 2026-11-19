@@ -1,0 +1,65 @@
+'use strict';
+
+// .decomplier accepts either a recognized post-deobfuscation artifact or a
+// supported obfuscated input. This orchestrator never evaluates Lua/Luau.
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { detectStatic } = require('./detect');
+const { runTool } = require('./tools');
+const { loadPlugins, matchingFamilies, decompile } = require('./decomplier');
+const error = code => Object.assign(new Error(code), { code });
+
+async function runDecomplier(inputPath, outputPath, options = {}) {
+  const started = Date.now(), limit = options.timeoutMs || 90000;
+  function remaining() {
+    const ms = limit - (Date.now() - started);
+    if (ms <= 0) throw error('ETIMEDOUT');
+    return ms;
+  }
+  const contents = await fs.readFile(inputPath);
+  let source;
+  try { source = new TextDecoder('utf-8', { fatal: true }).decode(contents); }
+  catch { throw error('INVALID_UTF8'); }
+  const plugins = await (options.loadPlugins || loadPlugins)(options.root);
+  const candidates = matchingFamilies(source, plugins);
+  if (candidates.length > 1) throw error('DECOMPLIER_AMBIGUOUS');
+  const runDecompile = options.decompile || decompile;
+  if (candidates.length === 1) {
+    return runDecompile(inputPath, outputPath, { ...options, timeoutMs: remaining() });
+  }
+
+  const detection = await (options.detectStatic || detectStatic)(source, { timeoutMs: Math.min(remaining(), 15000) });
+  if (detection.status === 'conflict') throw error('DECOMPLIER_AMBIGUOUS');
+  if (detection.status !== 'identified' || detection.candidates.length !== 1) throw error('DECOMPLIER_UNKNOWN');
+  const family = detection.candidates[0].family;
+  const key = { Hercules: 'hercules', Luast: 'luast' }[family];
+  if (!key) throw error('DECOMPLIER_UNKNOWN');
+
+  const intermediate = path.join(options.tmpDir || path.dirname(outputPath), 'decomplier-decoded-stage.lua');
+  if ([inputPath, outputPath].some(p => path.resolve(p) === path.resolve(intermediate))) throw error('DECOMPLIER_CONFIG');
+  const run = options.runTool || runTool;
+  const decoded = await run(key, inputPath, intermediate, { ...options, timeoutMs: remaining(), skipHerculesDecompiler: true });
+  const stage = decoded.partialAnalysis ? decoded.outputPath : intermediate;
+  if (!stage) throw error('DECOMPLIER_FAILED');
+
+  // Constants alone are not enough to recover the program; retain the actual
+  // diagnostic separately and label it as partial, never source success.
+  if (decoded.partialAnalysis && decoded.partialKind !== 'candidate') {
+    await fs.copyFile(stage, outputPath);
+    return { family, mode: 'constants', size: (await fs.stat(outputPath)).size };
+  }
+  try {
+    const result = await runDecompile(stage, outputPath, { ...options, timeoutMs: remaining() });
+    if (result.family.toLowerCase() !== family.toLowerCase()) throw error('DECOMPLIER_AMBIGUOUS');
+    if (key === 'luast' && result.mode === 'formatted') result.mode = 'formatted-source';
+    return result;
+  } catch (err) {
+    // Keep the upstream artifact if the optional plugin cannot process it.
+    // Never hide timeouts, input limits, or ambiguous family detection.
+    if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'DECOMPLIER_AMBIGUOUS'].includes(err.code)) throw err;
+    await fs.copyFile(stage, outputPath);
+    return { family, mode: key === 'hercules' ? (decoded.partialAnalysis ? 'candidate-fallback' : 'source-unprocessed') : 'formatted-fallback',
+      size: (await fs.stat(outputPath)).size, syntax: decoded.syntax };
+  }
+}
+module.exports = { runDecomplier };
