@@ -545,7 +545,17 @@ else
 end
 return table.concat(events,"\\n")`;
 }
-for(const [name,data] of inputs){const results=[];for(const [kind,program] of [['original',source],['generated',output]]){const st=await LuauState.createAsync();try{let code=generate(program,data,name==='missing-globals',name==='json-failure');let answer=await st.loadstring(code,'=sample',true)(); results.push(answer[0]);}catch(e){results.push('host-error: '+String(e))}finally{st.destroy()}}console.log(JSON.stringify({case:name,original:results[0],generated:results[1],identical:results[0]===results[1]}));}
+function instrument(program, name, expected) {
+ const pattern = /return\s*\{\s*Start\s*=/g;
+ let count = 0;
+ const result = program.replace(pattern, match => {
+  count++;
+  return `local nestedOk, nestedValue = pcall(${name}, {outer={inner=7}})\nif not nestedOk then nestedValue=string.gsub(tostring(nestedValue),":%d+: ",":<line>: ") end\nrecord("nested",nestedOk,nestedValue)\nlocal savedSummary = getSummary\ngetSummary = pairs\nlocal pairsOk, pairsValue = pcall(${name}, {outer={inner=7}})\ngetSummary = savedSummary\nif not pairsOk then pairsValue=string.gsub(tostring(pairsValue),":%d+: ",":<line>: ") end\nrecord("nested-pairs-test-only",pairsOk,pairsValue)\n` + match;
+ });
+ if (count !== expected) throw new Error('unexpected public return shape');
+ return result;
+}
+for(const [name,data] of inputs){const results=[];for(const [kind,program] of [['original',instrument(source,'Arena8',2)],['generated',instrument(output,'value3',1)]]){const st=await LuauState.createAsync();try{let code=generate(program,data,name==='missing-globals',name==='json-failure');let answer=await st.loadstring(code,'=sample',true)(); results.push(answer[0]);}catch(e){results.push('host-error: '+String(e))}finally{st.destroy()}}console.log(JSON.stringify({case:name,original:results[0],generated:results[1],identical:results[0]===results[1]}));}
 '''
         result = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps([source, output])],
                                 capture_output=True, text=True, timeout=45)
@@ -560,6 +570,8 @@ for(const [name,data] of inputs){const results=[];for(const [kind,program] of [[
                     self.assertIn('init-error:', case['original'])
                 else:
                     self.assertIn('init:', case['original'])
+                    self.assertIn('nested:false,', case['original'])
+                    self.assertIn('nested-pairs-test-only:true,', case['original'])
                 if case['case'] in ('bad-team', 'json-failure'):
                     self.assertIn('warn:', case['original'])
 
@@ -1141,6 +1153,43 @@ return input["key"], input.first, input[1], input[2], input[5]
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('local x = nil', output)
         self.assertIn('3 * 4 == 12', output)
+
+    def test_constant_do_assignments_fold_following_branch(self):
+        source = '''local a, b, c, choice
+ do
+  c = if 1948 * 127608907 + 5 + 3 <= 1948 * 127608907 + 5 + 3 + 6 then 1 else 0
+  local temporary = 1 - c
+  a = 492 * c + 102 * temporary
+  temporary = 1 - c
+  b = 55 * c + 1460 * temporary
+  temporary = 16777213
+  local product = a * b
+  choice = (a * 3565 + b * 245 + product) % temporary == 1794515
+ end
+ if choice then return 42 else return 19 end
+'''
+        result, output, _ = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('return 42', output)
+        self.assertNotIn('return 19', output)
+        self.assertEqual(PathInterpreter().run(source), PathInterpreter().run(output))
+        result, output, _ = run_tool(source, ['--no-fold'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('return 19', output)
+
+    def test_constant_do_rejects_shadowing_globals_and_effects(self):
+        sources = [
+            'local c\ndo local c = true end\nif c then print("then") else print("else") end\n',
+            'local c\ndo c = unknown end\nif c then print("then") else print("else") end\n',
+            'local c\ndo c = true\n external = 1 end\nif c then print("then") else print("else") end\n',
+            'local c\ndo c = true\n effect() end\nif c then print("then") else print("else") end\n',
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                result, output, _ = run_tool(source)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('print("then")', output)
+                self.assertIn('print("else")', output)
 
     def test_constant_if_expressions_preserve_single_value_context(self):
         source = '''local function f() return 1, 2 end

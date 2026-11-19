@@ -5,6 +5,8 @@ Type scope check conservatively scans the entire input, including unrelated scop
 Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.
 Cleanup and name recovery: limited; observable behavior is not proven.
 Unstructured while-true loops:
+Branches folded from consecutive constant local assignments:
+line 996: true; discarded branch while-true loops: [1252, 1268, 1372, 1409]
 Hash-function loops removed with folded predicates (CFG path counts not computed):
 line 62: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established
 line 72: before=unknown; after=unknown; independent per-branch side-effect equivalence: not established
@@ -50,14 +52,6 @@ line 1003: before=3; after=3; accepted
 line 1127: before=2; after=2; accepted
   independent per-branch side-effect equivalence: not established
 line 1166: before=2; after=2; accepted
-  independent per-branch side-effect equivalence: not established
-line 1268: before=4; after=4; accepted
-  independent per-branch side-effect equivalence: not established
-line 1252: before=3; after=3; accepted
-  independent per-branch side-effect equivalence: not established
-line 1372: before=2; after=2; accepted
-  independent per-branch side-effect equivalence: not established
-line 1409: before=2; after=2; accepted
   independent per-branch side-effect equivalence: not established
 Remaining Arena identifiers:
 line 179: Arena21

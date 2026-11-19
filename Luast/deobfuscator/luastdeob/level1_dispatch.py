@@ -434,6 +434,8 @@ def _unroll(tree, source_only=False):
     if not isinstance(wh.cond, A.TrueLit) or len(wh.body.stmts) != 2:
         raise _CannotLift()
     remap, dispatch = wh.body.stmts
+    if isinstance(remap, A.CompoundAssign) and isinstance(remap.target, A.Name) and remap.op in ('+', '-'):
+        remap = A.Assign([remap.target], [A.BinOp(remap.op, remap.target, remap.value, line=remap.line)], line=remap.line)
     # A dispatcher may wrap its search tree in one or more empty-scope `do`
     # blocks. Only unwrap blocks containing exactly one statement.
     while isinstance(dispatch, A.Do) and len(dispatch.body.stmts) == 1:
