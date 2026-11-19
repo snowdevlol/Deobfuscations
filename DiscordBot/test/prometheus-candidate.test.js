@@ -100,3 +100,15 @@ test('offline CLI extracts parameters and refuses to overwrite any file', t => {
   const bad = spawnSync(process.execPath, [cli, input, output, output], { encoding: 'utf8' });
   assert.notEqual(bad.status, 0);
 });
+
+test('accepts a formatted cache stub after a line-comment banner', () => {
+  const p = extractParameters(original);
+  const cipher = quote(encode('Formatted!', { ...p, seed: 1234 }));
+  const formattedStub = stub.replace('(setmetatable({}, { __index = strings, __metatable = nil }))',
+    'setmetatable({}, { __index = strings, __metatable = nil })');
+  const input = '-- local function banner text\n' + formattedStub + `return proxy[decode(${cipher}, 1234)]`;
+  const r = recoverCandidate(input, p);
+  assert.equal(r.report.simplified, 1);
+  assert.match(r.source, /-- local function banner text/);
+  assert.match(r.source, /return "Formatted!"/);
+});

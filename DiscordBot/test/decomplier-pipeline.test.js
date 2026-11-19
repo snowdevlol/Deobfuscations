@@ -107,3 +107,16 @@ test('real Luast synthetic fixture completes detect, decode and Luast formatter 
   const output = await fs.readFile(p.output, 'utf8');
   assert.match(output, /print\("hello"\)/); assert.doesNotMatch(output, /while true/);
 });
+
+test('separate string candidate survives the decompiler success and fallback paths', async t => {
+  const p = await setup(t), candidate = path.join(p.dir, 'strings-candidate.txt');
+  await fs.writeFile(candidate, '-- HEURISTIC RECOVERY CANDIDATE');
+  const c = { outputPath: candidate, decoded: 3, unexaminedFunctionReferences: 0 };
+  const options = { ...p.options, detectStatic: detect('Luast'),
+    runTool: async (_key, _input, output) => { await fs.writeFile(output, 'return 42'); return { stringsCandidate: c }; },
+    decompile: async (_input, output) => { await fs.writeFile(output, 'return 42'); return { family: 'Luast', mode: 'formatted' }; },
+  };
+  assert.deepEqual((await runDecomplier(p.input, p.output, options)).stringsCandidate, c);
+  const failed = await runDecomplier(p.input, p.output, { ...options, decompile: async () => { throw Object.assign(new Error('no plugin'), { code: 'DECOMPLIER_FAILED' }); } });
+  assert.equal(failed.mode, 'formatted-fallback'); assert.deepEqual(failed.stringsCandidate, c);
+});

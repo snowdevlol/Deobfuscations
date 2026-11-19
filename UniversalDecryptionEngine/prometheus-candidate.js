@@ -149,17 +149,20 @@ function lex(source) {
   }
   return t;
 }
-function stringBytes(token) {
+function stringBytes(token, encoding = 'utf8') {
   if (token.kind === 'long') {
     const m = /^\[(=*)\[/.exec(token.text);
     const body = token.text.slice(m[0].length, -(m[1].length + 2))
       .replace(/^\r\n|^\n|^\r/, '').replace(/\r\n|\n\r|\r/g, '\n');
-    return Buffer.from(body, 'utf8');
+    return Buffer.from(body, encoding);
   }
   const raw = token.text.slice(1, -1), bytes = [];
   for (let i = 0; i < raw.length; i++) {
     if (raw[i] !== '\\') {
-      const cp = raw.codePointAt(i); bytes.push(...Buffer.from(String.fromCodePoint(cp))); if (cp > 0xffff) i++; continue;
+      const cp = raw.codePointAt(i);
+      if (encoding === 'latin1') { if (cp > 255) throw new Error('invalid byte input'); bytes.push(cp); }
+      else { bytes.push(...Buffer.from(String.fromCodePoint(cp))); if (cp > 0xffff) i++; }
+      continue;
     }
     const c = raw[++i];
     if (c >= '0' && c <= '9') {
@@ -197,11 +200,21 @@ function luaString(buffer) {
   }
   return out + '"';
 }
-function recoverCandidate(source, parameters) {
+function recoverCandidate(source, parameters, options = {}) {
+  const encoding = options.sourceEncoding || 'utf8';
+  if (!['utf8', 'latin1'].includes(encoding)) throw new Error('unsupported input encoding');
   if (typeof source !== 'string' || Buffer.byteLength(source) > MAX_BYTES) throw new Error('decompiler output limit');
   // Intentionally narrow known broken stub shape, not a claim of matching all
   // Prometheus variants or proving variable binding in malformed output.
-  const stub = /^\s*local\s+([A-Za-z_]\w*)\s*=\s*\{\s*\}\s*local\s+([A-Za-z_]\w*)\s*=\s*\(\s*setmetatable\s*\(\s*\{\s*\}\s*,\s*\{\s*__index\s*=\s*\1\s*,\s*__metatable\s*=\s*nil\s*\}\s*\)\s*\)\s*local\s+function\s+([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)\s*local\s+([A-Za-z_]\w*)\s*=\s*\5\s*local\s+([A-Za-z_]\w*)\s*=\s*\1\s*if\s+not\s+\1\s*\[\s*\5\s*\]\s*then\s*\1\s*\[\s*\5\s*\]\s*=\s*""\s*return\s*end\s*return\s+\5\s*end/.exec(source);
+  // Leading line-comment banners are common after engine formatting.
+  let bodyStart = 0;
+  while (bodyStart < source.length && bodyStart < 8192) {
+    while (bodyStart < source.length && /\s/.test(source[bodyStart])) bodyStart++;
+    if (!source.startsWith('--', bodyStart) || source.startsWith('--[', bodyStart)) break;
+    const end = source.indexOf('\n', bodyStart); if (end < 0) throw new Error('unsupported decompiler cache stub');
+    bodyStart = end + 1;
+  }
+  const stub = /^\s*local\s+([A-Za-z_]\w*)\s*=\s*\{\s*\}\s*local\s+([A-Za-z_]\w*)\s*=\s*(?:\(\s*)?setmetatable\s*\(\s*\{\s*\}\s*,\s*\{\s*__index\s*=\s*\1\s*,\s*__metatable\s*=\s*nil\s*\}\s*\)(?:\s*\))?\s*local\s+function\s+([A-Za-z_]\w*)\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)\s*local\s+([A-Za-z_]\w*)\s*=\s*\5\s*local\s+([A-Za-z_]\w*)\s*=\s*\1\s*if\s+not\s+\1\s*\[\s*\5\s*\]\s*then\s*\1\s*\[\s*\5\s*\]\s*=\s*""\s*return\s*end\s*return\s+\5\s*end/.exec(source.slice(bodyStart));
   if (!stub || new Set(stub.slice(1)).size !== 7) throw new Error('unsupported decompiler cache stub');
   const [, cache, proxy, fn] = stub, tokens = lex(source), edits = [], seeds = new Map();
   let decoded = 0, simplified = 0, fnRefs = 0, directCalls = 0;
@@ -211,23 +224,37 @@ function recoverCandidate(source, parameters) {
     const z = tokens.slice(i, i + 6);
     if (z[1]?.text !== '(' || !['string', 'long'].includes(z[2]?.kind) || z[3]?.text !== ',' || z[4]?.kind !== 'number' || !/^\d+$/.test(z[4].text) || z[5]?.text !== ')') continue;
     if (i && ['function', '.', ':'].includes(tokens[i - 1].text)) continue;
-    const seed = Number(z[4].text), cipher = stringBytes(z[2]);
+    const seed = Number(z[4].text), cipher = stringBytes(z[2], encoding);
     if (!Number.isSafeInteger(seed)) throw new Error('invalid seed');
     const old = seeds.get(seed); if (old && !old.equals(cipher)) throw new Error('conflicting seed'); seeds.set(seed, cipher);
     const plain = decodePrometheus(cipher, { ...parameters, seed });
     const wrapped = i >= 3 && tokens[i-3].text === proxy && tokens[i-2].text === '[' && tokens[i-1].text === '('
       && tokens[i+6]?.text === ')' && tokens[i+7]?.text === ']';
-    if (wrapped) { edits.push({ start: tokens[i-3].start, end: tokens[i+7].end, text: luaString(plain) }); simplified++; }
+    const plainWrapped = i >= 2 && tokens[i-2].text === proxy && tokens[i-1].text === '[' && tokens[i+6]?.text === ']';
+    if (wrapped || plainWrapped) { edits.push({ start: tokens[i-(wrapped ? 3 : 2)].start, end: tokens[i+(wrapped ? 7 : 6)].end, text: luaString(plain) }); simplified++; }
     else edits.push({ start: z[2].start, end: z[2].end, text: luaString(plain) });
     decoded++; directCalls++;
   }
   if (!decoded) throw new Error('no literal calls');
-  const functionAt = source.indexOf('local function', 0);
-  if (functionAt < 0 || functionAt >= stub[0].length) throw new Error('unsupported stub formatting');
+  const functionAt = source.indexOf('local function', bodyStart);
+  if (functionAt < 0 || functionAt >= bodyStart + stub[0].length) throw new Error('unsupported stub formatting');
   let plainName = '__ude_plaintext', seedName = '__ude_seed';
   while ([cache, proxy, fn].includes(plainName)) plainName += '_';
   while ([cache, proxy, fn, plainName].includes(seedName)) seedName += '_';
-  edits.push({ start: functionAt, end: stub[0].length, text: `local function ${fn}(${plainName}, ${seedName})\n  if not ${cache}[${seedName}] then ${cache}[${seedName}] = ${plainName} end\n  return ${seedName}\nend` });
+  edits.push({ start: functionAt, end: bodyStart + stub[0].length, text: `local function ${fn}(${plainName}, ${seedName})\n  if not ${cache}[${seedName}] then ${cache}[${seedName}] = ${plainName} end\n  return ${seedName}\nend` });
+  // If the decompiler emitted raw non-UTF-8 bytes, preserve unmodified Lua
+  // string bytes too: rewrite only affected literals as byte-safe Lua literals.
+  // Comments may be transcoded; this remains a heuristic reading candidate.
+  if (encoding === 'latin1') {
+    const covered = edits.slice().sort((a, b) => a.start - b.start);
+    let index = 0;
+    for (const token of tokens) {
+      if (!['string', 'long'].includes(token.kind) || !/[^\x00-\x7f]/.test(token.text)) continue;
+      while (index < covered.length && covered[index].end <= token.start) index++;
+      if (index < covered.length && covered[index].start < token.end) continue;
+      edits.push({ start: token.start, end: token.end, text: luaString(stringBytes(token, encoding)) });
+    }
+  }
   edits.sort((a,b) => a.start - b.start);
   let at = 0, chunks = [];
   for (const edit of edits) { if (edit.start < at) throw new Error('overlapping edits'); chunks.push(source.slice(at, edit.start), edit.text); at = edit.end; }
