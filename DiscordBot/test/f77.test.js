@@ -27,8 +27,8 @@ test('77 commands and messages describe experimental limitations', () => {
       assert.doesNotMatch(message, /private|@everyone/);
     }
   }
-  assert.match(t('status_77_note', 'en'), /names and comments removed by obfuscation cannot be recovered reliably/i);
-  assert.match(t('status_77_note', 'ar'), /لا يمكن استعادة الأسماء والتعليقات/);
+  assert.match(t('status_77_note', 'en'), /behavior is unverified/i);
+  assert.match(t('status_77_note', 'ar'), /السلوك غير مضمون/);
   assert.match(t('help_cmd_77', 'ar'), /قد تبقى الأسماء مموّهة/);
 });
 

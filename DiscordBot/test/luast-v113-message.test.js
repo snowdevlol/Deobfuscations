@@ -23,7 +23,7 @@ for (const [command, headerless] of [['.lus', false], ['.lus', true], ['.deobf',
     assert.equal(sends.length, 1);
     assert.equal(sends[0].files.length, 1);
     assert.match(sends[0].files[0].name, /\.deobfuscated\.lua(u)?$/);
-    assert.match(sends[0].fileContents, /^-- Deobfuscated by Arena Deobfuscations \(Luast Deobfuscation\)/);
+    assert.match(sends[0].fileContents, /^-- This File Deobfuscation By Arena Devs,/);
     assert.doesNotMatch(sends[0].fileContents, /while true do/);
   });
 }

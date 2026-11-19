@@ -50,6 +50,6 @@ test('an engine that writes no output is explained, not reported as an internal 
   for (const lang of ['en', 'ar', 'rs']) {
     const message = userError(error, lang);
     assert.doesNotMatch(message, /internal error|خطأ داخلي|interne greške/i, `generic text leaked for ${lang}`);
-    assert.ok(message.length > 100, `too vague for ${lang}: ${message}`);
+    assert.ok(message.length > 5 && message.length < 100, `not concise for ${lang}: ${message}`);
   }
 });
