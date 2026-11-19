@@ -1,6 +1,7 @@
 Parser: existing Lua/Luau subset, not full Luau.
 Hash folding and bit32 state recovery assume standard globals; external mutation is not verified.
 Hash predicates folded: 2; rejected by conservative type scope check: 0; rejected by other environment checks: 0; disabled: False.
+Integer hash predicates folded: 1.
 Type scope check conservatively scans the entire input, including unrelated scopes.
 Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.
 Cleanup and name recovery: limited; observable behavior is not proven.
@@ -90,8 +91,8 @@ output line 117, column 30: Arena28
 output line 140, column 17: Arena27
 output line 284, column 21: Arena27
 output line 318, column 25: Arena27
-output line 483, column 29: Arena27
-output line 528, column 21: Arena27
+output line 465, column 29: Arena27
+output line 510, column 21: Arena27
 Input read-before-assignment diagnostics below refer to original names and input lines, not output identifiers.
 Recognized unresolved hash predicates:
 Unresolved inline function predicates:
