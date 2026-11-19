@@ -72,13 +72,14 @@ print('baseline',n)`;
   await compile(result.source);
 });
 
-test('synthetic events preserve zero-argument arity and report failures without claiming actual firing', async () => {
+test('known synthetic events use a simulated argument and report failures without claiming actual firing', async () => {
   const src=`local signal=game:GetService('Players').PlayerAdded
 signal:Connect(function(...) print('arity',select('#',...)); error('example failure') end)
 print('baseline')`;
   const result=await dumpEnvironment(src,{exploreEvents:true,timeoutMs:30000});
-  assert.match(result.source,/zero arguments; not an observed event/);
-  assert.match(result.source,/print\("arity", 0\)/);
+  assert.match(result.source,/synthetic arguments where known; not an observed event/);
+  assert.match(result.source,/synthetic Player; event did not fire/);
+  assert.match(result.source,/print\("arity", 1\)/);
   assert.match(result.source,/synthetic callback error:.*example failure/);
   await compile(result.source);
 });
@@ -177,4 +178,83 @@ print(f==nil,type(e))`;
   assert.match(result.source,/unsupported binary bytes; not compiled/);
   assert.match(result.source,/print\(true, "string"\)/);
   await compile(result.source);
+});
+
+test('synthetic event argument types stay separate from the baseline and JSON scenarios are labelled', async () => {
+  const src = `local players=game:GetService('Players')
+players.PlayerAdded:Connect(function(p) print('player', p.Name, p.UserId, p.Character:FindFirstChildOfClass('Humanoid').ClassName) end)
+game:GetService('RunService').Heartbeat:Connect(function(dt) print('heartbeat',type(dt),dt) end)
+players.LocalPlayer.CharacterAdded:Connect(function(c) print('character',c.ClassName) end)
+game:GetService('UserInputService').InputBegan:Connect(function(input,processed) print('input',input.ClassName,processed) end)
+print('baseline only')`;
+  const result = await dumpEnvironment(src,{runtime:'luau',exploreEvents:true,trace:true,timeoutMs:30000});
+  const doc = JSON.parse(result.source);
+  assert.equal(doc.scenarios.length, 4);
+  assert.ok(doc.scenarios.every(s => s.synthetic && s.status === 'completed'));
+  assert.match(doc.scenarios[0].trace,/print\("player", "ArenaSyntheticPlayer", 1001, "Humanoid"\)/);
+  assert.match(doc.scenarios[1].trace,/print\("heartbeat", "number", 0\.0?5/);
+  assert.match(doc.scenarios[2].trace,/print\("character", "Model"\)/);
+  assert.match(doc.scenarios[3].trace,/print\("input", "InputObject", false\)/);
+  assert.ok(doc.trace.events.some(e => e.type === 'invoke' && e.args.includes('baseline only')));
+  assert.ok(!doc.trace.events.some(e => e.type === 'invoke' && e.args.includes('ArenaSyntheticPlayer')));
+});
+
+test('unknown callbacks still receive zero arguments', async () => {
+  const src = `Instance.new('Part'):SomeButton(function(...) print('arity',select('#',...)) end)`;
+  const result=await dumpEnvironment(src,{runtime:'luau',exploreEvents:true,timeoutMs:15000});
+  assert.match(result.source,/unknown event, zero arguments/);
+  assert.match(result.source,/print\("arity", 0\)/);
+});
+
+test('mocked players preserve identity, character and Humanoid relationships', async () => {
+  const src = `local p=game:GetService('Players'); local a=p:GetPlayers(); local b=p:GetPlayers()
+local c=a[1].Character
+print('identities',a[1]==p.LocalPlayer,a[2]==b[2],c==a[1].Character,c.Humanoid==c:FindFirstChildOfClass('Humanoid'),c.Humanoid.ClassName)`;
+  const r=await dumpEnvironment(src,{runtime:'luau',profile:'multiplayer',timeoutMs:15000});
+  assert.match(r.source,/print\("identities", true, true, true, true, "Humanoid"\)/);
+});
+
+test('JSON diagnostic flags distinguish runtime errors and output/snapshot limits', async () => {
+  const err=JSON.parse((await dumpEnvironment('print(1);error("expected failure")',{runtime:'luau',trace:true,timeoutMs:15000})).source);
+  assert.equal(err.diagnostics.status,'runtime_error'); assert.match(err.diagnostics.error,/expected failure/);
+  assert.equal(err.trace.complete,false); assert.ok(err.trace.events.some(e=>e.type==='error'));
+  const limit=JSON.parse((await dumpEnvironment('local t={} for i=1,151 do t[i]=i end; print(t)',{runtime:'luau',trace:true,timeoutMs:15000})).source);
+  assert.equal(limit.diagnostics.snapshotLimit,true); assert.equal(limit.trace.complete,false);
+  const many=JSON.parse((await dumpEnvironment('for i=1,20100 do print(i) end',{runtime:'luau',trace:true,timeoutMs:20000})).source);
+  assert.equal(many.diagnostics.outputLimit,true); assert.equal(many.trace.complete,false);
+  assert.ok(many.trace.events.every((e,i)=>e.sequence===i+1));
+});
+
+test('process bounds expensive WASM allocation and the next request remains usable', {timeout:20000}, async () => {
+  const result=await dumpEnvironment('local b=buffer.create(320*1024*1024);print(buffer.len(b))',{runtime:'luau',trace:true,timeoutMs:10000});
+  const doc=JSON.parse(result.source);
+  assert.equal(doc.diagnostics.status,'runtime_error'); assert.match(doc.diagnostics.error,/memory/i);
+  const next=await dumpEnvironment('print(123)',{runtime:'luau',timeoutMs:10000}); assert.match(next.source,/print\(123\)/);
+  await assert.rejects(dumpEnvironment('x'.repeat(4*1024*1024+1),{runtime:'luau',timeoutMs:10000}),{code:'DUMPER_INPUT_LIMIT'});
+});
+
+test('scheduler caps recursive task churn and reports its limit', async () => {
+  const src=`local f; f=function() task.spawn(f) end; task.spawn(f)`;
+  const r=await dumpEnvironment(src,{runtime:'luau',scheduler:'deterministic',trace:true,timeoutMs:10000});
+  const doc=JSON.parse(r.source); assert.equal(doc.diagnostics.schedulerLimit,true); assert.equal(doc.trace.complete,false);
+});
+
+test('legacy and automatic paths terminate non-yielding loops without blocking the parent', {timeout:12000}, async () => {
+  for (const runtime of [undefined,'legacy']) {
+    const start=Date.now(); let ticked=false;
+    const timer=setTimeout(()=>{ticked=true;},100);
+    await assert.rejects(dumpEnvironment('while true do end',{runtime,timeoutMs:700}),{code:'ETIMEDOUT'});
+    clearTimeout(timer); assert.equal(ticked,true); assert.ok(Date.now()-start<5000);
+  }
+  const next=await dumpEnvironment('print("after legacy timeout")',{runtime:'legacy',timeoutMs:10000});
+  assert.match(next.source,/print\("after legacy timeout"\)/);
+});
+
+test('JSON reports callback errors and the four-scenario exploration cap', async () => {
+  const source = Array.from({length:5},(_,i)=>`game:GetService('Players').PlayerAdded:Connect(function(p) ${i===0 ? 'error("synthetic failure")' : `print(${i})`} end)`).join('\n');
+  const r=await dumpEnvironment(source,{runtime:'luau',exploreEvents:true,trace:true,timeoutMs:25000});
+  const doc=JSON.parse(r.source);
+  assert.equal(doc.scenarios.length,4); assert.equal(doc.scenarios[0].status,'callback_error');
+  assert.equal(doc.diagnostics.explorationLimit,true); assert.match(doc.renderedTrace,/additional callback candidates omitted/);
+  assert.equal(doc.diagnostics.status,'completed');
 });

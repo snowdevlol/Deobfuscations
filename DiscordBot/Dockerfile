@@ -59,6 +59,10 @@ RUN set -eux; \
     unzip -q /tmp/luau.zip -d /out; \
     chmod 755 /out/luau-compile /out/luau-ast
 
+# Isolated Goofy Python dependencies; versions match the tested runtime.
+FROM python:3.11-slim-bookworm AS goofy-deps
+RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
+
 # Build native npm addons outside the runtime image. The Luau grammar's
 # deprecated transitive Lua package invokes node-gyp and needs a compiler.
 FROM node:22-bookworm-slim AS node-deps
@@ -82,6 +86,7 @@ ENV NODE_ENV=production \
     LUAU_COMPILE_EXECUTABLE=/usr/local/bin/luau-compile \
     HERCULES_PYTHON=/usr/bin/python3 \
     LUAST_PYTHON=/usr/bin/python3 \
+    GOOFY_DEPS=/app/goofy-deps \
     LUA54C_EXECUTABLE=/usr/bin/luac5.4 \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
@@ -104,6 +109,8 @@ COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
 COPY --chown=node:node Luast/ /app/tools/Luast/
+COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
+COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
 COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryptionEngine/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
@@ -127,6 +134,8 @@ RUN set -eu; \
     test "$code" -eq 2; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
+    PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
+    test -s /app/tools/GoofyScrator/deobf.py; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
     test -s /app/tools/Luast/deobfuscator/bot_adapter.py; \

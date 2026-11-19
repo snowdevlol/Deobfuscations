@@ -1,0 +1,134 @@
+{
+  "functions": 23,
+  "instructions": 717,
+  "vm_runtime": "lua52",
+  "sample_specific_constants": false,
+  "original_names_recovered": false,
+  "output_kind": "structured_lua",
+  "syntax_checked": true,
+  "prototype_details": [
+    {
+      "id": 1,
+      "parameters": 0,
+      "instructions": 183
+    },
+    {
+      "id": 2,
+      "parameters": 0,
+      "instructions": 20
+    },
+    {
+      "id": 3,
+      "parameters": 1,
+      "instructions": 46
+    },
+    {
+      "id": 4,
+      "parameters": 3,
+      "instructions": 131
+    },
+    {
+      "id": 5,
+      "parameters": 2,
+      "instructions": 9
+    },
+    {
+      "id": 6,
+      "parameters": 0,
+      "instructions": 21
+    },
+    {
+      "id": 7,
+      "parameters": 1,
+      "instructions": 9
+    },
+    {
+      "id": 8,
+      "parameters": 1,
+      "instructions": 40
+    },
+    {
+      "id": 9,
+      "parameters": 0,
+      "instructions": 12
+    },
+    {
+      "id": 10,
+      "parameters": 0,
+      "instructions": 43
+    },
+    {
+      "id": 11,
+      "parameters": 1,
+      "instructions": 9
+    },
+    {
+      "id": 12,
+      "parameters": 0,
+      "instructions": 50
+    },
+    {
+      "id": 13,
+      "parameters": 2,
+      "instructions": 32
+    },
+    {
+      "id": 14,
+      "parameters": 1,
+      "instructions": 24
+    },
+    {
+      "id": 15,
+      "parameters": 2,
+      "instructions": 36
+    },
+    {
+      "id": 16,
+      "parameters": 0,
+      "instructions": 5
+    },
+    {
+      "id": 17,
+      "parameters": 1,
+      "instructions": 9
+    },
+    {
+      "id": 18,
+      "parameters": 0,
+      "instructions": 3
+    },
+    {
+      "id": 19,
+      "parameters": 0,
+      "instructions": 5
+    },
+    {
+      "id": 20,
+      "parameters": 0,
+      "instructions": 5
+    },
+    {
+      "id": 21,
+      "parameters": 0,
+      "instructions": 7
+    },
+    {
+      "id": 22,
+      "parameters": 2,
+      "instructions": 13
+    },
+    {
+      "id": 23,
+      "parameters": 0,
+      "instructions": 5
+    }
+  ],
+  "folded_pure_calls": 23,
+  "decoded_strings": 18,
+  "output_lines": 41,
+  "analysis_seconds": 3.884,
+  "cache_hit": false,
+  "input_sha256": "6494e932453c99a30284b1f8d6f605c7cf8ef199a080a108e684a054001044bf",
+  "engine_sha256": "02182b9c1e691468f6c14ae8e87e2f4899fd081b0374fc2bb2cdaf2f02c47c03",
+  "elapsed_seconds": 3.885
+}

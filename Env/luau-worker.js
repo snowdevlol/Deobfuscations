@@ -41,7 +41,8 @@ const { callbackTable } = require('./callback-sources');
     const fingerprints = Array.isArray(result) ? String(result[2] || '').split(',').filter(Boolean).map(hex => Buffer.from(hex, 'hex').toString('utf8')) : [];
     const scenario = Array.isArray(result) ? String(result[3] || '') : '';
     const trace = Array.isArray(result) ? String(result[4] || '') : '';
-    parentPort.postMessage({ ok: true, output: String(output || ''), lines, fingerprints, scenario, trace });
+    const diagnostics = Array.isArray(result) ? String(result[5] || '') : '';
+    parentPort.postMessage({ ok: true, output: String(output || ''), lines, fingerprints, scenario, trace, diagnostics });
   } catch (error) {
     parentPort.postMessage({ ok: false, code: 'DUMPER_LUAU_FAILED', message: String(error.message || error) });
   } finally {

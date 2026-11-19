@@ -1,6 +1,6 @@
 'use strict';
 const path = require('node:path');
-const { Worker } = require('node:worker_threads');
+const { fork } = require('node:child_process');
 const { luaLongString } = require('./callback-sources');
 const {loadProfile} = require('./profiles');
 
@@ -14,33 +14,40 @@ function findLuau() {
 
 function runWorker(source, runtimePath, timeout, scenario) {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(path.join(__dirname, 'luau-worker.js'), {
-      workerData: { source, runtimePath, preludePath: path.join(__dirname, 'luau-runtime.luau'), ...scenario },
-      resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 32, stackSizeMb: 4 },
+    // V8's WASM page cap bounds luau-web's linear memory; a disposable process
+    // isolates fatal OOM and is killed at the wall-clock deadline. These caps
+    // are defense in depth, not an OS filesystem/network security sandbox.
+    const child = fork(path.join(__dirname, 'luau-child.js'), [], {
+      execArgv: ['--max-old-space-size=192', '--wasm-max-mem-pages=4096'],
+      env: { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' },
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
     let finished = false;
-    const timer = setTimeout(() => {
-      if (finished) return;
-      finished = true;
-      worker.terminate();
-      reject(Object.assign(new Error('Arena Env Luau worker timed out; no complete trace is available.'), {code: 'ETIMEDOUT'}));
-    }, timeout);
+    const timer = setTimeout(() => done(Object.assign(new Error('Arena Env Luau worker timed out; no complete trace is available.'), {code: 'ETIMEDOUT'})), timeout);
     function done(error, value) {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      if (child.connected) child.disconnect();
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
       if (error) reject(error); else resolve(value);
     }
-    worker.on('message', message => {
-      if (!message.ok) return done(Object.assign(new Error(message.message), {code: message.code}));
+    child.on('message', message => {
+      if (!message || message.ok !== true) return done(Object.assign(new Error('Arena Env Luau worker failed.'), {code: message?.code || 'DUMPER_LUAU_FAILED'}));
       done(null, message);
     });
-    worker.on('error', error => done(Object.assign(new Error(`Luau worker failed: ${error.message}`), {code: 'DUMPER_LUAU_FAILED', cause: error})));
-    worker.on('exit', code => { if (!finished) done(Object.assign(new Error(`Luau worker exited before producing a trace (${code}).`), {code: 'DUMPER_LUAU_FAILED'})); });
+    child.on('error', error => done(Object.assign(new Error('Luau worker could not start.'), {code: 'DUMPER_LUAU_FAILED', cause: error})));
+    child.on('exit', () => { if (!finished) done(Object.assign(new Error('Luau worker exited before producing a trace (possibly a resource limit).'), {code: 'DUMPER_LUAU_FAILED'})); });
+    child.send({ source, runtimePath, preludePath: path.join(__dirname, 'luau-runtime.luau'), ...scenario }, error => {
+      if (error) done(Object.assign(new Error('Unable to send input to Luau worker.'), {code: 'DUMPER_LUAU_FAILED'}));
+    });
   });
 }
 
 async function dumpLuau(source, options = {}) {
+  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
+    throw Object.assign(new Error('Arena Env input must be text at most 4 MiB.'), {code: 'DUMPER_INPUT_LIMIT'});
+  }
   const runtimePath = findLuau();
   const timeout = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
   const deadline = Date.now() + timeout;
@@ -50,33 +57,45 @@ async function dumpLuau(source, options = {}) {
   const profile = {...selected, scheduler};
   const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true});
   let output = baseline.output;
+  let diagnostics;
+  try { diagnostics = JSON.parse(baseline.diagnostics); }
+  catch { throw Object.assign(new Error('Arena Env could not encode diagnostics.'), {code: 'DUMPER_LUAU_FAILED'}); }
   let explored = 0;
+  const scenarios = [];
   if (options.exploreEvents && output) {
     const candidates = baseline.fingerprints.slice(0, 4);
     for (let i = 0; i < candidates.length; i++) {
       const remaining = deadline - Date.now();
-      if (remaining < 100) { output += '\n-- Arena Env: exploration stopped at time budget'; break; }
-      let trace;
+      if (remaining < 100) { diagnostics.explorationLimit = true; output += '\n-- Arena Env: exploration stopped at time budget'; break; }
+      let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
           exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
+        if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';
+        else if (trace.includes('-- Arena Env: synthetic callback error:')) status = 'callback_error';
       } catch (error) {
-        trace = error.code === 'ETIMEDOUT' ? '-- Arena Env: synthetic callback timed out' : '-- Arena Env: synthetic replay failed';
+        status = error.code === 'ETIMEDOUT' ? 'timeout' : 'failed';
+        if (status === 'timeout') diagnostics.explorationLimit = true;
+        trace = status === 'timeout' ? '-- Arena Env: synthetic callback timed out' : '-- Arena Env: synthetic replay failed';
       }
       if (Buffer.byteLength(trace, 'utf8') > 65536) {
         trace = Buffer.from(trace, 'utf8').subarray(0, 65536).toString('utf8') + '\n-- Arena Env: synthetic trace truncated';
       }
       // Exploration is deliberately an inert comment, not part of the baseline
       // program. Untrusted text cannot escape its chosen long-comment delimiter.
-      const comment = luaLongString(` Arena Env: synthetic exploration ${i + 1}; fresh worker; zero arguments; not an observed event\n${trace}\n`);
+      const comment = luaLongString(` Arena Env: synthetic exploration ${i + 1}; fresh isolated process; synthetic arguments where known; not an observed event\n${trace}\n`);
       output += `\n--${comment}`;
+      scenarios.push({index: i + 1, status, synthetic: true, trace});
       explored++;
     }
-    if (baseline.fingerprints.length > candidates.length) output += '\n-- Arena Env: additional callback candidates omitted (limit 4)';
+    if (baseline.fingerprints.length > candidates.length) {
+      diagnostics.explorationLimit = true;
+      output += '\n-- Arena Env: additional callback candidates omitted (limit 4)';
+    }
   }
-  const stats = {lines: baseline.lines, remotes: null, strings: null, callbackCandidates: baseline.fingerprints.length, explored};
+  const stats = {lines: baseline.lines, remotes: null, strings: null, callbackCandidates: baseline.fingerprints.length, explored, diagnostics};
   let resultSource = output;
   if (options.trace === true) {
     let trace;
@@ -85,7 +104,7 @@ async function dumpLuau(source, options = {}) {
     const coverage = {};
     for (const event of trace.events || []) coverage[event.type] = (coverage[event.type] || 0) + 1;
     resultSource = JSON.stringify({schemaVersion: 1, kind: 'arena-env-trace', partial: true, runtime: 'luau-web',
-      profile, stats, coverage, trace, renderedTrace: output,
+      profile, stats, diagnostics, coverage, trace, scenarios, renderedTrace: output,
       eventEncoding: 'Arguments, returned values, and assigned values are rendered Luau expressions; they are not lossless typed snapshots.',
       disclaimer: 'Observed behavior in a simulated environment; not original source and not a replay-safe script.'}, null, 2);
   }
