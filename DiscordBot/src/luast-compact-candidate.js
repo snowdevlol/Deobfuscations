@@ -44,7 +44,9 @@ async function compactLuastCandidate(input, destination, options = {}) {
         || candidateStat.size + Buffer.byteLength(HEADER) > limit || !reportStat.isFile() || reportStat.size > MAX_REPORT) return null;
     const summary = new TextDecoder('utf-8', { fatal: true }).decode(await fs.readFile(report));
     const section = summary.split('Dispatcher CFG path checks (state-graph paths; payload control flow and branch feasibility are not counted):\n')[1];
-    if (!section || !/^line \d+: before=\S+; after=\S+; accepted$/m.test(section)) return null;
+    const hasLift = section && /^line \d+: before=\S+; after=\S+; accepted$/m.test(section);
+    const hasPrunedGraph = /^Dispatcher graphs specialized; runtime loops retained:\n(?:line \d+: states=\d+; pruned\n)+/m.test(summary);
+    if (!hasLift && !hasPrunedGraph) return null;
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await fs.readFile(candidate));
     if (!text.trim() || text.includes('\0')) return null;
     await validateLuau(HEADER + text, { ...options, maxInputBytes: limit, timeoutMs: remaining() });

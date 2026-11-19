@@ -1,9 +1,13 @@
 import argparse
+import base64
+import binascii
 import copy
+import json
 import math
 import re
 import sys
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -615,6 +619,13 @@ def fold_known_do(block, records=None):
         block.stmts[index + 1] = A.Do(selected or A.Block([]), line=following.line)
 
 
+@dataclass(frozen=True)
+class _BinaryChoice:
+    root: object
+    yes: object
+    no: object
+
+
 def fold_straight_line_conditions(block, records=None):
     """Fold only proven local numeric/boolean branches, retaining all writes.
 
@@ -626,8 +637,44 @@ def fold_straight_line_conditions(block, records=None):
         bindings = dict(inherited)
 
         def evaluate(expression):
-            values = {name: known[token] for name, token in bindings.items() if token in known}
-            return constant_with_bindings(expression, values)
+            referenced = {item.name for item in A.walk(expression) if isinstance(item, A.Name)}
+            values = {name: known[token] for name, token in bindings.items()
+                      if name in referenced and token in known}
+            roots = {value.root for value in values.values() if isinstance(value, _BinaryChoice)}
+            if not roots:
+                return constant_with_bindings(expression, values)
+            if len(roots) != 1:
+                raise Unsupported()
+            root = next(iter(roots))
+            yes = {name: value.yes if isinstance(value, _BinaryChoice) else value for name, value in values.items()}
+            no = {name: value.no if isinstance(value, _BinaryChoice) else value for name, value in values.items()}
+            left = constant_with_bindings(expression, yes)
+            right = constant_with_bindings(expression, no)
+            if type(left) is type(right) and left == right:
+                return left
+            return _BinaryChoice(root, left, right)
+
+        def predicate(value, line):
+            if not (isinstance(value, _BinaryChoice) and isinstance(value.yes, bool)
+                    and isinstance(value.no, bool) and value.yes != value.no):
+                return None
+            root_value = known.get(value.root)
+            if not (isinstance(root_value, _BinaryChoice) and root_value.root is value.root
+                    and isinstance(root_value.yes, (int, float)) and not isinstance(root_value.yes, bool)
+                    and isinstance(root_value.no, (int, float)) and not isinstance(root_value.no, bool)
+                    and root_value.yes != root_value.no):
+                return None
+            name = next((name for name, token in bindings.items() if token is value.root), None)
+            if name is None:
+                return None
+            target = root_value.yes if value.yes else root_value.no
+            literal = A.UnOp('-', A.Number(-target, line=line), line=line) if target < 0 else A.Number(target, line=line)
+            return A.BinOp('==', A.Name(name, line=line), literal, line=line)
+
+        def invalidate_root(token):
+            for key, value in list(known.items()):
+                if isinstance(value, _BinaryChoice) and value.root is token:
+                    del known[key]
 
         for index, statement in enumerate(scope_block.stmts):
             if isinstance(statement, A.LocalAssign):
@@ -648,10 +695,30 @@ def fold_straight_line_conditions(block, records=None):
             elif (isinstance(statement, A.Assign) and len(statement.targets) == len(statement.values) == 1
                   and isinstance(statement.targets[0], A.Name) and statement.targets[0].name in bindings):
                 token = bindings[statement.targets[0].name]
+                expression = statement.values[0]
                 try:
-                    known[token] = evaluate(statement.values[0])
+                    value = evaluate(expression)
+                    simplified = predicate(value, statement.line)
+                    if simplified is not None and value.root is not token:
+                        statement.values[0] = simplified
+                    invalidate_root(token)
+                    # A newly assigned root no longer represents its old value.
+                    if not isinstance(value, _BinaryChoice) or value.root is not token:
+                        known[token] = value
                 except (Unsupported, ArithmeticError, OverflowError, ValueError):
                     known.clear()
+                    # Capture the numeric alternatives without evaluating or
+                    # duplicating the runtime condition, which may have effects.
+                    if isinstance(expression, A.IfExpr) and len(expression.branches) == 1:
+                        try:
+                            yes = const(expression.branches[0][1])
+                            no = const(expression.orelse)
+                            if (isinstance(yes, (int, float)) and not isinstance(yes, bool)
+                                    and isinstance(no, (int, float)) and not isinstance(no, bool)
+                                    and yes != no):
+                                known[token] = _BinaryChoice(token, yes, no)
+                        except (Unsupported, ArithmeticError, OverflowError, ValueError):
+                            pass
             elif (isinstance(statement, A.FunctionStat) and statement.is_local
                   and isinstance(statement.target, A.Name)):
                 known.clear()
@@ -664,6 +731,12 @@ def fold_straight_line_conditions(block, records=None):
                 condition, body = statement.branches[0]
                 try:
                     value = evaluate(condition)
+                    if isinstance(value, _BinaryChoice):
+                        simplified = predicate(value, statement.line)
+                        if simplified is not None:
+                            statement.branches[0] = (simplified, body)
+                        known.clear()
+                        continue
                     if not isinstance(value, bool):
                         raise Unsupported()
                 except (Unsupported, ArithmeticError, OverflowError, ValueError):
@@ -683,6 +756,49 @@ def fold_straight_line_conditions(block, records=None):
                 known.clear()
 
     visit(block, {}, {})
+
+
+def annotate_possible_base64(block):
+    """Annotate plausible table literals without changing executable strings.
+
+    Base64-looking data can be intentional text or decoded by custom logic;
+    the annotations are explicitly hypotheses, not substitutions.
+    """
+    output = []
+    for statement in block.stmts:
+        values = statement.values if isinstance(statement, (A.LocalAssign, A.Assign)) else []
+        for value in values:
+            if not isinstance(value, A.Table):
+                continue
+            decoded = []
+            for key, item in value.hash_items:
+                if not isinstance(key, A.String) or not isinstance(item, A.String):
+                    continue
+                raw = item.value
+                if not 8 <= len(raw) <= 256 or not re.fullmatch(rb'[A-Za-z0-9+/]+={0,2}', raw):
+                    continue
+                try:
+                    if b'=' in raw and len(raw) % 4:
+                        continue
+                    # Trailing unused bits can be non-canonical in otherwise
+                    # decodable data; this is an annotation, never a rewrite.
+                    result = base64.b64decode(raw + b'=' * (-len(raw) % 4), validate=True)
+                    text = result.decode('ascii')
+                    label = key.value.decode('ascii')
+                    if not text or not all(32 <= ord(c) <= 126 for c in text):
+                        continue
+                    if not label or not all(32 <= ord(c) <= 126 for c in label):
+                        continue
+                except (ValueError, binascii.Error, UnicodeError):
+                    continue
+                decoded.append(f'{json.dumps(label)}: {json.dumps(text)}')
+                if len(decoded) >= 32:
+                    break
+            if len(decoded) >= 2:
+                output.append(A.Comment('Possible Base64 text (unverified; encoded values unchanged): '
+                                        + ', '.join(decoded), line=statement.line))
+        output.append(statement)
+    block.stmts = output
 
 
 def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None, factor_joins=False):
@@ -730,6 +846,113 @@ def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None, factor_jo
             continue
         result.extend(lifted)
         i = loop_index + 1
+    block.stmts = result
+
+
+def prune_dispatch_block(block, records=None):
+    """Specialize a finite dispatcher graph while retaining its runtime loop.
+
+    This does not claim the loop terminates or reconstruct its original source.
+    The local state must not escape into closures or outside the loop.
+    """
+    result = []
+    i = 0
+    while i < len(block.stmts):
+        local = block.stmts[i]
+        if not isinstance(local, A.LocalAssign) or len(local.names) != 1:
+            result.append(local)
+            i += 1
+            continue
+        name = local.names[0]
+        loop_index = i + 1
+        value = local.values[0] if len(local.values) == 1 else None
+        if (value is None or isinstance(value, A.Nil)) and loop_index < len(block.stmts):
+            item = statement_state(block.stmts[loop_index])
+            if item and item[0] == name and item[1] == '=':
+                value = item[2]
+                loop_index += 1
+        if (loop_index >= len(block.stmts) or not isinstance(block.stmts[loop_index], A.While)
+                or any(mentions(x, name) for x in block.stmts[loop_index + 1:])
+                or any(mentions(item, name) for item in A.walk(block) if isinstance(item, A.Function))
+                or any(isinstance(item, A.Name) and item.name in {'debug', 'getfenv', 'setfenv'} for item in A.walk(block))):
+            result.append(local)
+            i += 1
+            continue
+        loop = block.stmts[loop_index]
+        try:
+            initial = integer(const(value))
+            if not true_loop(loop) or len(loop.body.stmts) != 2:
+                raise Unsupported()
+            remap, dispatch = loop.body.stmts
+            update = statement_state(remap)
+            if not update or update[0] != name or update[1] not in ('=', '+=', '-=') or not isinstance(dispatch, A.If):
+                raise Unsupported()
+            graph = {}
+            pending = [initial]
+            node_count = 0
+            while pending:
+                state = pending.pop()
+                if state in graph:
+                    continue
+                if len(graph) >= 128:
+                    raise Unsupported()
+                mapped = integer(const(update[2], name, state))
+                if update[1] == '+=':
+                    mapped = integer(state + mapped)
+                elif update[1] == '-=':
+                    mapped = integer(state - mapped)
+                selected = select(dispatch, name, mapped)
+                while len(selected.stmts) == 1 and isinstance(selected.stmts[0], (A.If, A.Do)):
+                    item = selected.stmts[0]
+                    selected = item.body if isinstance(item, A.Do) else select(item, name, mapped)
+                sequence = list(selected.stmts)
+                if sequence and isinstance(sequence[-1], A.Continue):
+                    sequence.pop()
+                if not sequence:
+                    raise Unsupported()
+                tail = sequence[-1]
+                transition = statement_state(tail)
+                if transition and transition[0] == name and transition[1] == '=':
+                    if mentions(transition[2], name):
+                        raise Unsupported()
+                    expression = transition[2]
+                    while isinstance(expression, A.Paren):
+                        expression = expression.inner
+                    if isinstance(expression, A.IfExpr):
+                        if len(expression.branches) != 1:
+                            raise Unsupported()
+                        targets = [integer(const(expression.branches[0][1])), integer(const(expression.orelse))]
+                    else:
+                        targets = [integer(const(expression))]
+                    pending.extend(targets)
+                elif isinstance(tail, (A.Break, A.Return)):
+                    if isinstance(tail, A.Return) and mentions(tail, name):
+                        raise Unsupported()
+                else:
+                    raise Unsupported()
+                for statement in sequence[:-1]:
+                    if mentions(statement, name) or escapes_dispatch(statement):
+                        raise Unsupported()
+                node_count += sum(sum(1 for _ in A.walk(statement)) for statement in sequence)
+                if node_count > 100000:
+                    raise Unsupported()
+                graph[state] = copy.deepcopy(sequence)
+            branches = [(A.BinOp('==', A.Name(name), A.Number(state)), A.Block(graph[state]))
+                        for state in sorted(graph)]
+            # Every possible entry state is included, and no closure may
+            # capture the state. The default is unreachable under this proof.
+            replacement = A.While(A.TrueLit(), A.Block([A.If(
+                branches, A.Block([A.Break(line=loop.line)]))]), line=loop.line)
+            if len(to_source(A.Block([replacement]))) >= len(to_source(A.Block([loop]))):
+                raise Unsupported()
+            result.extend(block.stmts[i:loop_index])
+            result.append(replacement)
+            if records is not None:
+                records.append((loop.line, len(graph)))
+            i = loop_index + 1
+        except (Unsupported, ArithmeticError, OverflowError, RecursionError, ValueError):
+            result.append(local)
+            i += 1
     block.stmts = result
 
 
@@ -1527,6 +1750,10 @@ def report(original, output, unresolved):
         lines.append(f'line {line}: before={before_count}; after={after_count}; '
                      f'{"accepted" if accepted else "rejected: path count mismatch"}')
         lines.append('  independent per-branch side-effect equivalence: not established')
+    pruned = getattr(output, 'pruned_records', [])
+    if pruned:
+        lines.append('Dispatcher graphs specialized; runtime loops retained:')
+        lines.extend(f'line {line}: states={states}; pruned' for line, states in pruned)
     lines.append('Remaining Arena identifiers:')
     lines.extend(f'line {line}: {name}' for line, name in sorted(identifiers))
     lines.append('Unresolved global Arena references:')
@@ -1626,6 +1853,7 @@ def transform(source, args):
         transform_blocks(result, fold_block)
         transform_blocks(result, lambda block: fold_known_do(block, constant_records))
     cfg_records = []
+    pruned_records = []
     if not args.no_unflatten:
         used = {t.value for t in tokenize(source) if t.kind == 'name'}
         counter = [0]
@@ -1638,6 +1866,8 @@ def transform(source, args):
                     return name
         transform_blocks(result, lambda block: unflatten_block(
             block, fresh, standard_libraries, cfg_records, getattr(args, 'factor_joins', False)))
+        if getattr(args, 'factor_joins', False):
+            transform_blocks(result, lambda block: prune_dispatch_block(block, pruned_records))
     if getattr(args, 'factor_joins', False) and not args.no_fold:
         transform_blocks(result, lambda block: fold_straight_line_conditions(block, constant_records))
     if not args.no_cleanup:
@@ -1645,9 +1875,12 @@ def transform(source, args):
         if getattr(args, 'factor_joins', False):
             transform_blocks(result, tidy_factored_candidate)
     unresolved = rename_locals(result if not args.no_rename else copy.deepcopy(result), source)
+    if getattr(args, 'factor_joins', False) and not args.no_fold:
+        transform_blocks(result, annotate_possible_base64)
     result.hash_stats = stats
     result.factor_joins = getattr(args, 'factor_joins', False)
     result.cfg_records = cfg_records
+    result.pruned_records = pruned_records
     result.constant_records = constant_records
     return original, result, unresolved
 
