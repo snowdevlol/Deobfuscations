@@ -27,6 +27,28 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   if (candidates.length === 1) {
     return runDecompile(inputPath, outputPath, { ...options, timeoutMs: remaining() });
   }
+  // Uniform Arena headers intentionally do not encode a family. Bot output
+  // filenames carry the family for these three plugins; this is a forgeable
+  // hint, not proof. Restore the plugin marker only in a temporary copy.
+  const {BANNER} = require('./output-branding');
+  const named = /\.(luast|hercules|goofy)\.(?:deobfuscated|partial-candidate|readable-candidate)\.lua(?:u)?$/i.exec(path.basename(String(options.sourceFilename || '')));
+  const prefix = /^(?:\uFEFF)?(?:#![^\r\n]*(?:\r?\n))?(?:--![^\r\n]*(?:\r?\n))*([^\r\n]*)/.exec(source);
+  if (named && prefix?.[1] === BANNER) {
+    const family = named[1].toLowerCase();
+    const markers = {
+      luast: '-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)',
+      hercules: '-- deobfuscated by Arena Deobfuscations (Hercules)',
+      goofy: '-- Arena Goofy v11 reconstructed source; behavior not verified.',
+    };
+    const marked = path.join(options.tmpDir || path.dirname(outputPath), 'decomplier-branded-input.lua');
+    if ([inputPath, outputPath].some(p => path.resolve(p) === path.resolve(marked))) throw error('DECOMPLIER_CONFIG');
+    try {
+      await fs.writeFile(marked, `${markers[family]}\n${source}`, {encoding:'utf8', mode:0o600});
+      const result = await runDecompile(marked, outputPath, {...options, timeoutMs:remaining()});
+      if (result.family.toLowerCase() !== family) throw error('DECOMPLIER_AMBIGUOUS');
+      return result;
+    } finally { await fs.rm(marked, {force:true}).catch(() => {}); }
+  }
 
   const detection = await (options.detectStatic || detectStatic)(source, { timeoutMs: Math.min(remaining(), 15000) });
   if (detection.status === 'conflict') throw error('DECOMPLIER_AMBIGUOUS');

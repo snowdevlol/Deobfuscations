@@ -56,6 +56,6 @@ for (const command of ['.wrd', '.deobf']) {
     assert.doesNotMatch(sends[0].contents[0], /Synthetic recovered string/);
     assert.match(sends[0].contents[1], /^-- HEURISTIC RECOVERY CANDIDATE/);
     assert.match(sends[0].contents[1], /Synthetic recovered string/);
-    assert.match(JSON.stringify(sends[0].components), /Heuristic only/);
+    assert.match(JSON.stringify(sends[0].components), /Unverified/);
   });
 }

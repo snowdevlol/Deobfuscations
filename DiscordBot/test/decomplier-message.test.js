@@ -23,9 +23,9 @@ test('Discord .decomplier routes an attachment and supplies a warning with the o
   };
   await handleMessage(message);
   assert.equal(sends.length, 1); assert.equal(edits.length, 0);
-  assert.match(JSON.stringify(sends[0].components), /Unverified decompiler result/);
+  assert.match(JSON.stringify(sends[0].components), /Decompiler result is unverified/);
   assert.match(JSON.stringify(sends[0].components), /Hercules/);
-  assert.equal(sends[0].files[0].name, 'input.deobfuscated.lua');
+  assert.equal(sends[0].files[0].name, 'input.hercules.deobfuscated.lua');
 });
 
 test('Discord reports the detected family when its plugin is not installed', async () => {

@@ -35,3 +35,5 @@
 الملفات غير المعروفة أو المتعارضة لا تمر إلى أداة بالتخمين. يمكن تزوير العلامات؛ لا يعتبر التعرف دليلًا على هوية الملف.
 
 - **Goofy:** `.gof` automatically attempts the static reading aid in `Decompliers/Goofy/` on a marked copy, keeping the main output unchanged. A separately attached heuristic candidate can remove an exact known guard bundle (including live calls, early returns, and errors) or inline adjacent single-use call results; this can alter behavior and is never an authoritative source. Unknown patterns are retained. Manually submitted output requires the documented marker; unmarked Lua is not automatically identified. See [Goofy/README.md](Goofy/README.md).
+
+عند إعادة إرسال ناتج البوت ذي الترويسة الموحدة، يحتفظ اسم ملف Lua الناتج من Luast أو Hercules أو Goofy باسم العائلة ليساعد `.decomplier` على اختيار الأداة؛ الاسم والترويسة قابلان للتزوير، وإذا غُيّر الاسم قد لا يتعرف عليه. الترويسات القديمة ما زالت مدعومة. التقارير الجزئية وملفات الثوابت تبقى موسومة كما هي، وليست مصدرًا مستعادًا.

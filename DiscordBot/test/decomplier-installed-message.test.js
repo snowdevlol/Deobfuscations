@@ -32,7 +32,7 @@ local function candidate_entry(__herc_vm_type)
 end`;
   const result = await submit('installed-hercules-message');
   assert.equal(result.files[0].name, 'input.candidate.txt');
-  assert.match(JSON.stringify(result.components), /Unverified Hercules candidate/);
+  assert.match(JSON.stringify(result.components), /Unverified candidate, not original source/);
   assert.match(result.contents, /^-- UNVERIFIED HERCULES CANDIDATE/);
 });
 
@@ -40,7 +40,7 @@ test('Discord labels Luast output as formatted data, not recovered code', async 
   source = '-- Static Luast data dump; this is NOT reconstructed source.\nreturn {source_recovered = false}\n';
   const result = await submit('installed-luast-message');
   assert.equal(result.files[0].name, 'input.formatted.txt');
-  assert.match(JSON.stringify(result.components), /No supported Luast dispatcher was reconstructed/);
+  assert.match(JSON.stringify(result.components), /No dispatcher recovered/);
   assert.match(result.contents, /source_recovered = false/);
 });
 
@@ -57,8 +57,8 @@ while true do
   end
 end`;
   const result = await submit('installed-luast-decompiled');
-  assert.equal(result.files[0].name, 'input.deobfuscated.luau');
-  assert.match(JSON.stringify(result.components), /control flow was partially reconstructed/);
+  assert.equal(result.files[0].name, 'input.luast.deobfuscated.luau');
+  assert.match(JSON.stringify(result.components), /Partial control-flow reconstruction/);
   assert.match(result.contents, /print\("synthetic"\)/);
   assert.doesNotMatch(result.contents, /while true/);
 });

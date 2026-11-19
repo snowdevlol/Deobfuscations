@@ -423,7 +423,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
           const diagnostic = { name: attachmentNames, code: error?.code || 'ATTACHMENT_UPLOAD_FAILED' };
           try {
             const message = await channel.send({
-              content: `⚠️ تمت المعالجة لكن تعذر إرفاق الملف **${diagnostic.name}**.\nرمز الخطأ: \`${diagnostic.code}\`\nأعد المحاولة أو استخدم قناة تسمح برفع الملفات.`,
+              content: `⚠️ تعذر إرفاق **${diagnostic.name}** (\`${diagnostic.code}\`). تحقق من صلاحية الرفع.`,
               allowedMentions: { parse: [] },
             });
             if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -445,7 +445,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
       } catch (uploadError) {
         try {
           const message = await channel.send({
-            content: `⚠️ تمت المعالجة لكن تعذر إرفاق الملف **${attachmentNames}**.\nرمز الخطأ: \`${uploadError?.code || error?.code || 'ATTACHMENT_UPLOAD_FAILED'}\`\nتحقق من صلاحية رفع الملفات وحجم الملف ثم أعد المحاولة.`,
+            content: `⚠️ تعذر إرفاق **${attachmentNames}** (\`${uploadError?.code || error?.code || 'ATTACHMENT_UPLOAD_FAILED'}\`). تحقق من الصلاحية والحجم.`,
             allowedMentions: { parse: [] },
           });
           if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -679,7 +679,8 @@ async function handleMessage(message) {
       ? Object.values(TOOLS).find(tool => tool.key === toolKey) || TOOLS[parsed.command]
       : TOOLS[parsed.command];
     const outputExtension = parsed.trace ? '.json' : outputExtensionFor(outputTool || { outputExtension: '.lua' }, input.name);
-    const outputName = safeOutputName(input.name, outputExtension);
+    const familySuffix = ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
+    const outputName = safeOutputName(input.name, outputExtension, familySuffix);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
 
@@ -688,6 +689,7 @@ async function handleMessage(message) {
     toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
+      sourceFilename: input.name,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
       trace: toolKey === 'dump' && parsed.trace === true,
@@ -705,6 +707,8 @@ async function handleMessage(message) {
     const resultPath = partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
     const resultName = toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
       ? safeOutputName(input.name, '.txt', ['candidate', 'candidate-fallback'].includes(toolResult.mode) ? '.candidate' : toolResult.mode === 'constants' ? '.constants' : '.formatted')
+      : toolKey === 'decomplier' && ['luast', 'hercules', 'goofy'].includes(String(toolResult?.family || '').toLowerCase())
+      ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : outputExtension, `.${toolResult.family.toLowerCase()}.deobfuscated`)
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
       : luastStaticData
@@ -740,8 +744,6 @@ async function handleMessage(message) {
     if (toolKey === 'f77') {
       result.note = [t('status_77_note', lang),
         toolResult?.formattingWarning ? t('status_77_lua52_note', lang) : null,
-        toolResult?.structuredGotos ? t('status_77_structured', lang) : null,
-        toolResult?.pureStrings ? t('status_77_pure_strings', lang) : null,
         toolResult?.cleanupApplied ? t('status_77_cleaner', lang) : null,
         toolResult?.cleanupFailed ? t('status_77_cleaner_failed', lang) : null,
         toolResult?.sourceRecovery ? t('status_77_cleaner_recovery', lang) : null,
@@ -797,12 +799,8 @@ async function handleMessage(message) {
       }
       result.reviewWarning = true;
     }
-    if (toolResult?.universalScan) {
-      const scan = toolResult.universalScan;
-      const summary = scan.status === 'scanned'
-        ? t('status_universal_scan', lang, { strings: scan.strings, folded: scan.concatFolded, escapes: scan.escapeDecoded || 0 })
-        : t('status_universal_unavailable', lang);
-      result.note = [result.note, summary].filter(Boolean).join('\n\n');
+    if (toolResult?.universalScan && toolResult.universalScan.status !== 'scanned') {
+      result.note = [result.note, t('status_universal_unavailable', lang)].filter(Boolean).join('\n');
       result.reviewWarning = true;
     }
     const extraFiles = [];
@@ -814,13 +812,14 @@ async function handleMessage(message) {
     }
     if (toolResult?.goofyReadableCandidate) {
       extraFiles.push({ path: toolResult.goofyReadableCandidate.outputPath,
-        name: safeOutputName(input.name, '.lua', '.readable-candidate') });
-      result.note = [result.note, t('status_goofy_readable_candidate', lang)].filter(Boolean).join('\n\n');
+        name: safeOutputName(input.name, '.lua', '.goofy.readable-candidate') });
+      result.note = [t('status_goofy_readable_candidate', lang),
+        toolResult?.universalScan && toolResult.universalScan.status !== 'scanned' ? t('status_universal_unavailable', lang) : null].filter(Boolean).join('\n');
       result.reviewWarning = true;
     }
     if (toolResult?.luastReadableCandidate) {
       extraFiles.push({ path: toolResult.luastReadableCandidate.outputPath,
-        name: safeOutputName(input.name, '.luau', '.partial-candidate') });
+        name: safeOutputName(input.name, '.luau', '.luast.partial-candidate') });
       result.note = [result.note, t('status_luast_readable_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
@@ -836,11 +835,11 @@ async function handleMessage(message) {
       extraFiles.push({ path: candidate.outputPath, name: candidateName });
       result.note = [result.note, t('status_strings_candidate', lang, { count: candidate.decoded, refs: candidate.unexaminedFunctionReferences })].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
-    } else if (toolResult?.stringsCandidateUnavailable) {
-      result.note = [result.note, t('status_strings_candidate_unavailable', lang)].filter(Boolean).join('\n\n');
-      result.reviewWarning = true;
     }
-    await sendResult(status, result, lang, { path: resultPath, name: resultName, additional: extraFiles });
+    const { prepareSourceAttachment } = require('./output-branding');
+    const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
+      i === 0 && partialAnalysis ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+    await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
     if (diagnostic) console.warn(diagnostic);
