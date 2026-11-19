@@ -121,6 +121,12 @@ test('Luast v1.1.3 supplied sample reaches the bot output path without executing
     assert.doesNotMatch(source, /STATIC DATA ONLY|\[deobf\]\s+unstructured jump/i);
     assert.equal(result.syntax, 'luau');
     assert.ok(result.size > 1000 && result.size < 300000);
+    assert.equal(result.luastReadableCandidate?.method, 'factored');
+    const candidate = fs.readFileSync(result.luastReadableCandidate.outputPath, 'utf8');
+    assert.match(candidate, /behavior is unverified/);
+    assert.match(candidate, /Hash folding may assume standard/);
+    assert.ok(result.luastReadableCandidate.size < result.size);
+    assert.doesNotMatch(candidate, /while true do/);
   });
 
 test('Luast Level 1 retains synthetic Luau conditionals, loops, and compound assignments', async t => {

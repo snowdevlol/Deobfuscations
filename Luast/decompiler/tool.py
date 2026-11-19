@@ -12,6 +12,7 @@ from luastdeob import ast_nodes as A
 from luastdeob.lexer import KEYWORDS, LuaSyntaxError, tokenize
 from luastdeob.parser import parse
 from luastdeob.printer import Printer, to_source
+from luastdeob.level1_dispatch import _factor_suffix
 
 
 class Unsupported(Exception):
@@ -172,7 +173,7 @@ def true_loop(node):
     return value is True or (isinstance(value, (int, float)) and not isinstance(value, bool))
 
 
-def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
+def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False, factor_joins=False):
     if not true_loop(loop):
         raise Unsupported()
     body = loop.body.stmts
@@ -191,6 +192,12 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
     steps = [0]
     total = [0]
     controls = set()
+    condition_names = set()
+    # Factoring keeps the output small, but tracing still visits join paths.
+    # Keep explicit limits for untrusted inputs; the experimental mode allows
+    # a larger bounded graph than the legacy output mode.
+    max_visits = 12000 if factor_joins else 256
+    max_nodes = 1500000 if factor_joins else 50000
 
     def mark(node):
         controls.add(id(node))
@@ -328,12 +335,12 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
 
     def trace(value, visited, depth):
         steps[0] += 1
-        if steps[0] > 256 or depth > 48 or value in visited:
+        if steps[0] > max_visits or depth > 48 or value in visited:
             raise Unsupported()
         cycle = linear_cycle(value, visited, depth)
         if cycle is not None:
             total[0] += sum(1 for node in A.walk(cycle))
-            if total[0] > 50000:
+            if total[0] > max_nodes:
                 raise Unsupported()
             return cycle
         visited = visited | {value}
@@ -377,11 +384,27 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
                     else:
                         left = trace(a, visited, depth + 1)
                         right = trace(b, visited, depth + 1)
-                        decision = fresh()
-                        output.append(A.Assign([A.Name(decision, line=tail.line)], [copy.deepcopy(condition)], line=tail.line))
-                        result.append(A.LocalAssign([decision], [], line=tail.line))
-                        result.append(mark(A.Do(A.Block(output), line=loop.line)))
-                        result.append(mark(A.If([(A.Name(decision, line=tail.line), A.Block(left))], A.Block(right), line=tail.line)))
+                        shared = []
+                        if factor_joins:
+                            left, right, shared = _factor_suffix(left, right, condition_names)
+                        # In this candidate, the temporary is unnecessary when
+                        # the state body introduces no local scope that the
+                        # condition could depend on. Evaluate the condition once,
+                        # immediately after the same payload as before.
+                        scoped = any(isinstance(item, (A.LocalAssign, A.FunctionStat, A.NumericFor, A.GenericFor))
+                                     for statement in output for item in A.walk(statement))
+                        if factor_joins and not scoped:
+                            if output:
+                                result.append(mark(A.Do(A.Block(output), line=loop.line)))
+                            result.append(mark(A.If([(copy.deepcopy(condition), A.Block(left))], A.Block(right), line=tail.line)))
+                        else:
+                            decision = fresh()
+                            condition_names.add(decision)
+                            output.append(A.Assign([A.Name(decision, line=tail.line)], [copy.deepcopy(condition)], line=tail.line))
+                            result.append(A.LocalAssign([decision], [], line=tail.line))
+                            result.append(mark(A.Do(A.Block(output), line=loop.line)))
+                            result.append(mark(A.If([(A.Name(decision, line=tail.line), A.Block(left))], A.Block(right), line=tail.line)))
+                        result.extend(shared)
             else:
                 target = integer(const(value_node, state_name, mapped))
                 if target == value:
@@ -393,7 +416,7 @@ def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
         elif output:
             result.append(mark(A.Do(A.Block(output), line=loop.line)))
         total[0] += sum(1 for node in A.walk(result))
-        if total[0] > 50000:
+        if total[0] > max_nodes:
             raise Unsupported()
         return result
 
@@ -592,7 +615,7 @@ def fold_known_do(block, records=None):
         block.stmts[index + 1] = A.Do(selected or A.Block([]), line=following.line)
 
 
-def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None):
+def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None, factor_joins=False):
     result = []
     i = 0
     while i < len(block.stmts):
@@ -624,7 +647,7 @@ def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None):
             continue
         try:
             initial = integer(const(value))
-            lifted, before_paths, after_paths = rewrite_dispatch(loop, name, initial, fresh, allow_bit32)
+            lifted, before_paths, after_paths = rewrite_dispatch(loop, name, initial, fresh, allow_bit32, factor_joins)
         except (Unsupported, ArithmeticError, OverflowError, RecursionError):
             result.append(local)
             i += 1
@@ -644,6 +667,29 @@ def cleanup_block(block):
     for stmt in block.stmts:
         if isinstance(stmt, A.LocalAssign) and stmt.values and all(isinstance(x, A.Nil) for x in stmt.values):
             stmt.values = []
+
+
+def tidy_factored_candidate(block):
+    """Simplify wrappers without dropping evaluation or changing local scope."""
+    result = []
+    for statement in block.stmts:
+        if isinstance(statement, A.Do):
+            has_local = any(isinstance(item, (A.LocalAssign, A.FunctionStat))
+                            for item in A.walk(statement.body))
+            has_terminal = any(isinstance(item, (A.Return, A.Break, A.Continue))
+                               for item in statement.body.stmts)
+            if not has_local and not has_terminal:
+                result.extend(statement.body.stmts)
+                continue
+        if isinstance(statement, A.If) and len(statement.branches) == 1:
+            condition, body = statement.branches[0]
+            if not body.stmts and statement.orelse and statement.orelse.stmts:
+                statement.branches = [(A.UnOp('not', condition, line=condition.line), statement.orelse)]
+                statement.orelse = None
+            elif statement.orelse and not statement.orelse.stmts:
+                statement.orelse = None
+        result.append(statement)
+    block.stmts = result
 
 
 def preferred_name(expr, default='value'):
@@ -1312,6 +1358,8 @@ def report(original, output, unresolved):
              'Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.',
              'Cleanup and name recovery: limited; observable behavior is not proven.',
              'Unstructured while-true loops:']
+    if getattr(output, 'factor_joins', False):
+        lines.insert(-1, 'Common branch tails factored experimentally; runtime equivalence is not established.')
     standard_libraries = standard_library_candidates(original)
     for item in loops:
         state, initial, values, reason = loop_details(original, item, standard_libraries)
@@ -1434,11 +1482,15 @@ def transform(source, args):
                 if name not in used:
                     used.add(name)
                     return name
-        transform_blocks(result, lambda block: unflatten_block(block, fresh, standard_libraries, cfg_records))
+        transform_blocks(result, lambda block: unflatten_block(
+            block, fresh, standard_libraries, cfg_records, getattr(args, 'factor_joins', False)))
     if not args.no_cleanup:
         transform_blocks(result, cleanup_block)
+        if getattr(args, 'factor_joins', False):
+            transform_blocks(result, tidy_factored_candidate)
     unresolved = rename_locals(result if not args.no_rename else copy.deepcopy(result), source)
     result.hash_stats = stats
+    result.factor_joins = getattr(args, 'factor_joins', False)
     result.cfg_records = cfg_records
     result.constant_records = constant_records
     return original, result, unresolved
@@ -1460,6 +1512,8 @@ def main():
     parser.add_argument('--no-unflatten', action='store_true')
     parser.add_argument('--no-cleanup', action='store_true')
     parser.add_argument('--no-rename', action='store_true')
+    parser.add_argument('--factor-joins', action='store_true',
+                        help='factor common branch tails in the unverified source-level candidate')
     args = parser.parse_args()
     paths = [p.resolve() for p in (args.input, args.output, args.report)]
     if len(set(paths)) != 3:
