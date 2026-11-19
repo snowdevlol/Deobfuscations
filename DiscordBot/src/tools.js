@@ -224,9 +224,11 @@ function childEnvironment(tmpDir, invocation) {
 }
 
 function processOptions(tmpDir, invocation, options) {
+  const env = childEnvironment(tmpDir, invocation);
+  if (options.skipHerculesDecompiler) env.HERCULES_SKIP_DECOMPILER = '1';
   return {
     cwd: invocation.cwd,
-    env: childEnvironment(tmpDir, invocation),
+    env,
     timeoutMs: options.timeoutMs || 90000,
     maxOutputBytes: options.maxOutputBytes || 1024 * 1024,
   };

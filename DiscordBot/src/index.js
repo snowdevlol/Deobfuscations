@@ -17,6 +17,7 @@ const { downloadFromUrl, validateFilename } = require('./download');
 const { runTool, paths } = require('./tools');
 const { dumpEnvironment } = require('./dumper');
 const { detectStatic } = require('./detect');
+const { runDecomplier } = require('./decomplier-pipeline');
 const { startHealthServer } = require('./health');
 const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
 const { getUserLanguage, setUserLanguage } = require('./database');
@@ -44,7 +45,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.hec', '.irv', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect',
+  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -118,6 +119,7 @@ function userError(error, lang) {
 
   // NO_OUTPUT: the engine exited cleanly but wrote nothing. This is a real,
   // explainable outcome (unsupported variant), not an internal fault.
+  if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
@@ -658,7 +660,7 @@ async function handleMessage(message) {
 
     const startedAt = Date.now();
     let toolResult;
-    toolResult = await runTool(toolKey, inputPath, outputPath, {
+    toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
@@ -676,7 +678,11 @@ async function handleMessage(message) {
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData;
     const resultPath = partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
-    const resultName = luastStaticData
+    const resultName = toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
+      ? safeOutputName(input.name, '.txt', ['candidate', 'candidate-fallback'].includes(toolResult.mode) ? '.candidate' : toolResult.mode === 'constants' ? '.constants' : '.formatted')
+      : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
+      ? safeOutputName(input.name, '.luau')
+      : luastStaticData
       ? safeOutputName(input.name, '.luau', '.constants')
       : partialAnalysis
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
@@ -715,6 +721,15 @@ async function handleMessage(message) {
         toolResult?.cleanupFailed ? t('status_77_cleaner_failed', lang) : null,
         toolResult?.sourceRecovery ? t('status_77_cleaner_recovery', lang) : null,
         toolResult?.ambiguousHandler ? t('status_77_ambiguous_handler', lang) : null].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
+    if (toolKey === 'decomplier') {
+      result.engine = toolResult.family;
+      const note = { candidate: 'status_decomplier_candidate', 'candidate-fallback': 'status_decomplier_candidate_fallback',
+        formatted: 'status_decomplier_formatted', 'formatted-source': 'status_decomplier_formatted_source',
+        'formatted-fallback': 'status_decomplier_formatted_fallback',
+        constants: 'status_decomplier_constants', 'source-unprocessed': 'status_decomplier_source_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
+      result.note = t(note, lang);
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);

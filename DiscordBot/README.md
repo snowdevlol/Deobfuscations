@@ -7,6 +7,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
+| `.decomplier` | Detect and deobfuscate supported Hercules/Luast files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
 | `.lus` | Static Luast v1.0.x reconstruction; ambiguous strings and unsupported control flow are rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -14,6 +15,8 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
+
+`.decomplier` detects Hercules or Luast, deobfuscates first, then uses a compatible adapter and manifest inside `Decompliers/<family>/`; the bundled Hercules adapter returns an unverified candidate, while the Luast adapter only formats recognized reports or outputs. Signatures are forgeable and unknown reports are rejected. Plugins are trusted programs, **not sandboxed**, and are responsible for treating input as data. Syntax validation does not prove a complete or equivalent recovery.
 
 `.detect` accepts the same single attachment, HTTPS URL or reply as the other commands. It reports tentative MoonSec V2/V3 wrappers, LuaObfuscator and Prometheus shapes, a WeAreDevs banner, and tentative Clyde wrapper/VM structure (including stripped banners), plus low-confidence Hercules, MoonVeil, Luraph, IronBrew 1/2/3, IronBrew-like, 77fuscator, Boronide, PSU, SynapseXen and wYnFuscate indicators. IronBrew versions are reported only when explicitly claimed by a banner; the unlabelled IronBrew2-style alias sequence is reported as IronBrew-like because forks share it. Some wYnFuscate variants have a recognizable environment-key wrapper even without their banner; other variants do not. Some require a generator banner or marker; stripped MoonVeil and other variants can be unknown. Prometheus is a family; it is not automatically WeAreDevs. A banner can be forged, IronBrew-like shapes may occur in forks, and a result is not proof of origin or deobfuscator support. Unknown and conflicting results are possible. Analysis runs in a bounded subprocess and never executes the submitted source. `.deobf` retains its older routing heuristic and can differ from `.detect`.
 

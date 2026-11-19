@@ -1,0 +1,35 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const repo = path.resolve(__dirname, '../..');
+let file = '';
+const download = require('../src/download');
+download.downloadFromUrl = async () => ({ buffer: fs.readFileSync(file), name: 'input.lua' });
+const { handleMessage } = require('../src/index');
+
+async function request(id) {
+  const sends = [], edits = [];
+  const status = { editable: true, edit: async p => edits.push(p), delete: async () => {},
+    channel: { send: async p => { sends.push({ ...p, contents: fs.readFileSync(p.files[0].attachment, 'utf8') }); return { attachments: { size: 1 } }; } } };
+  await handleMessage({ content: '.decomplier', attachments: { values: () => [{ name: 'input.lua', size: fs.statSync(file).size, url: 'https://example.org/input.lua' }] },
+    author: { id, bot: false }, guildId: null, channelId: 'channel', reply: async () => status });
+  assert.equal(edits.length, 0); assert.equal(sends.length, 1); return sends[0];
+}
+
+test('Discord decompiles a synthetic Luast input automatically after deobfuscation', async () => {
+  file = path.join(repo, 'Luast/deobfuscator/tests/fixtures/level1_dispatch_synthetic.lua');
+  const result = await request('chain-luast-test');
+  assert.equal(result.files[0].name, 'input.deobfuscated.lua');
+  assert.match(result.contents, /print\("hello"\)/);
+  assert.match(JSON.stringify(result.components), /Luast deobfuscation returned source/);
+});
+
+test('Discord labels Hercules constants as diagnostic when reconstruction is incomplete', async () => {
+  file = path.join(repo, 'Hercules/Samples/sample_calculator_maximum.lua');
+  const result = await request('chain-hercules-test');
+  assert.equal(result.files[0].name, 'input.constants.txt');
+  assert.match(result.contents, /^HERCULES CONSTANTS ONLY/);
+  assert.match(JSON.stringify(result.components), /Hercules returned constants only/);
+});

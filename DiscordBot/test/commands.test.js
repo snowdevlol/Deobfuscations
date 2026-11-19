@@ -8,6 +8,8 @@ const noAttachments = { attachments: { values: () => [] } };
 
 test('parses every engine command and maps ms3/msc to V3 separately from ms2', () => {
   const cases = [
+    ['.decomplier', 'decomplier'],
+    ['.DECOMPLIER', 'decomplier'],
     ['.hec', 'hercules'],
     ['.hec Hercules', 'hercules'],
     ['.irv', 'ironveil'],
@@ -51,6 +53,7 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.wrd/);
   assert.match(HELP, /\.irv/);
   assert.match(HELP, /\.hec/);
+  assert.match(HELP, /\.decomplier/);
   assert.match(HELP, /ناتج سلوكي/);
   assert.match(HELP, /لا ينفذ البوت السكربتات الناتجة/);
 });

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "runtime": "node",
+  "entry": "bot-adapter.mjs",
+  "markers": ["-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)"]
+}
