@@ -1,8 +1,6 @@
 'use strict';
 
 const TOOLS = Object.freeze({
-  '.lph': { key: 'luraph15', label: 'Luraph v15', outputExtension: '.luau', outputNote: 'Dynamic analysis with trace fallback; unverified result' },
-  '.ib1': { key: 'ironbrew1', label: 'IronBrew 1 Luau', outputExtension: '.luau', outputNote: 'Dynamic analysis with trace fallback; unverified result' },
   '.hec': { key: 'hercules', label: 'Hercules', outputExtension: '.lua', outputNote: 'Static Hercules VM/BytecodeEncoder deobfuscation; never executes Lua' },
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
@@ -30,7 +28,6 @@ const HELP = [
   '`.get <HTTPS URL>` — يجلب الاستجابة كما هي بترويسة Roblox دون تشغيل أو فك تشفير.',
   '`.decomplier` — يكشف ويفك الملفات المدعومة ثم يشغّل أداة Decompliers المناسبة؛ لا يثبت النحو صحة السلوك.',
   '`.irv` — IronVeil V1؛ فك ساكن محلي، ولا يشغّل السكربت المدخل.',
-  '`.lph` / `.ib1` — تشغيل معزول وتحليل Luraph v15 أو IronBrew 1 Luau؛ قد يرجع تتبعًا سلوكيًا.',
   '`.lus` — Luast v1.0.x وبعض صيغ Level 1 من v1.1.3؛ يرفض الحالات غير المستعادة.',
   '`.hec` — Hercules 1.6.x و2.0.0 و2.0.1؛ يدعم حمولات VM وBytecodeEncoder فقط ويرفض المخرجات غير الصالحة نحويًا.',
   '`.rename` — إعادة تسمية محلية محافظة لمتغيرات Lua/Luau، مع Gemini اختياريًا عندما يمكن التحقق من التغيير بأمان.',
@@ -66,7 +63,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.77deobf|\.hec|\.irv|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get|\.lph|\.ib1)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.77deobf|\.hec|\.irv|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

@@ -12,6 +12,10 @@ test('.help lists all tool commands and .support separates detection from deobfu
   assert.equal(parseCommand('.support').kind, 'support');
   assert.equal(parseCommand('.SUPPORT').kind, 'support');
   assert.equal(parseCommand('.supporting'), null);
+  assert.equal(parseCommand('.lph'), null);
+  assert.equal(parseCommand('.ib1'), null);
+  assert.equal(TOOLS['.lph'], undefined);
+  assert.equal(TOOLS['.ib1'], undefined);
   for (const lang of ['en', 'ar', 'rs']) {
     const help = content(buildHelpContainer(lang, t)[0]);
     const support = content(buildSupportContainer(lang, t)[0]);
