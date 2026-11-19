@@ -19,6 +19,11 @@ local events = {}
 local callbacks = {}
 local byteCount = 0
 local truncated = false
+local snapshotLimited = false
+local callbackLimited = false
+local schedulerLimited = false
+local runStatus = "completed"
+local runError = ""
 local maxBytes = traceMode and 1536 * 1024 or 6 * 1024 * 1024
 local proxyInfo = setmetatable({}, {__mode = "k"})
 local counter = 0
@@ -35,9 +40,9 @@ end
 local function record(event)
     if truncated then return end
     local line = render(event)
-    if byteCount + #line + 1 > maxBytes then
+    if byteCount + #line + 1 > maxBytes or #events >= 20000 then
         truncated = true
-        events[#events + 1] = {kind="note", text="-- Arena Env: output limit reached; trace incomplete"}
+        events[#events + 1] = {kind="note", text="-- Arena Env: output or event limit reached; trace incomplete", sequence=#events + 1, time=virtualTime}
         return
     end
     byteCount += #line + 1
@@ -93,7 +98,7 @@ serialize = function(root)
     local ids, nodes = {}, {}
     local function visit(v, depth)
         if type(v) ~= "table" or proxyInfo[v] or ids[v] then return end
-        if depth > 15 or #nodes >= 1024 then return end
+        if depth > 15 or #nodes >= 1024 then snapshotLimited = true; return end
         ids[v] = #nodes + 1
         nodes[#nodes + 1] = v
         local n = 0
@@ -119,7 +124,7 @@ serialize = function(root)
         local n = 0
         for k, v in next, node do
             n += 1
-            if n > 150 then out[#out + 1] = "--[[ table entries truncated ]]"; break end
+            if n > 150 then snapshotLimited = true; out[#out + 1] = "--[[ table entries truncated ]]"; break end
             out[#out + 1] = "__arena_graph[" .. i .. "][" .. expr(k) .. "] = " .. expr(v)
         end
     end
@@ -183,6 +188,12 @@ makeProxy = function(path, class, parent, key)
                 elseif info.class == "Player" and k == "Character" then childClass = "Model"
                 elseif info.class == "Player" and k == "PlayerGui" then childClass = "PlayerGui" end
                 info.children[k] = makeProxy(path .. access(k), childClass, object, k)
+                if info.class == "Player" and k == "Character" then
+                    proxyInfo[info.children[k]].isCharacter = true
+                end
+                if info.isCharacter and k == "Humanoid" then
+                    proxyInfo[info.children[k]].class = "Humanoid"
+                end
                 if info.class == "Players" and k == "LocalPlayer" and profileName ~= "default" then
                     local playerInfo = proxyInfo[info.children[k]]
                     playerInfo.name = "LocalPlayer"
@@ -226,11 +237,17 @@ makeProxy = function(path, class, parent, key)
             -- Record registrations, never call them during the baseline run.
             local seen = {}
             local function collect(value, position, depth)
-                if #callbacks >= 32 then return end
+                if #callbacks >= 32 then callbackLimited = true; return end
                 if type(value) == "function" then
                     local ok, src, line = pcall(debugInfo, value, "sl")
                     local fingerprint = callpath .. "|" .. position .. "|" .. (ok and tostring(src) or "?") .. "|" .. (ok and tostring(line) or "?")
-                    if #fingerprint <= 4096 then callbacks[#callbacks + 1] = {fn=value, fingerprint=fingerprint} end
+                    if #fingerprint <= 4096 then
+                        local signal = nil
+                        if method and (info.key == "Connect" or info.key == "Once" or info.key == "ConnectParallel") and position == "1" then
+                            signal = proxyInfo[info.parent].key
+                        end
+                        callbacks[#callbacks + 1] = {fn=value, fingerprint=fingerprint, signal=signal}
+                    else callbackLimited = true end
                 elseif type(value) == "table" and not proxyInfo[value] and not seen[value] and depth < 3 then
                     seen[value] = true
                     local n = 0
@@ -260,7 +277,12 @@ makeProxy = function(path, class, parent, key)
                     if i == 1 then
                         player = info.parent.LocalPlayer
                     else
-                        player = makeProxy(proxyInfo[info.parent].path .. ".Player" .. i, "Player", info.parent, "Player" .. i)
+                        local parentInfo = proxyInfo[info.parent]
+                        parentInfo.playerCache = parentInfo.playerCache or {}
+                        if not parentInfo.playerCache[i] then
+                            parentInfo.playerCache[i] = makeProxy(parentInfo.path .. ".Player" .. i, "Player", info.parent, "Player" .. i)
+                        end
+                        player = parentInfo.playerCache[i]
                     end
                     if player then
                         local pi = proxyInfo[player]
@@ -275,6 +297,11 @@ makeProxy = function(path, class, parent, key)
                     end
                 end
                 return players
+            end
+            if method and proxyInfo[info.parent].isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
+                -- Only the synthetic player Character has this known child.
+                -- Generic proxy searches remain unsupported approximations.
+                return info.parent.Humanoid
             end
             if info.key == "Connect" or info.key == "Once" or info.key == "ConnectParallel" then resultClass = "RBXScriptConnection" end
             local result = makeProxy(name, resultClass)
@@ -456,7 +483,10 @@ env.loadstring = function(source, chunkName)
     end
 end
 local scheduledTasks, scheduledSequence = {}, 0
+local runningTasks = false
 local function runDueTasks()
+    if runningTasks then return end
+    runningTasks = true
     local ran = 0
     while ran < 64 do
         local found
@@ -471,11 +501,16 @@ local function runDueTasks()
         local result = table.pack(coroutine.resume(co, table.unpack(item.args, 1, item.args.n)))
         if not result[1] then emit("-- Arena Env: deterministic task error: " .. tostring(result[2]):gsub("[\r\n]+", " ")) end
     end
-    if #scheduledTasks > 0 and ran >= 64 then emit("-- Arena Env: deterministic scheduler task limit reached") end
+    if #scheduledTasks > 0 and ran >= 64 then schedulerLimited = true; emit("-- Arena Env: deterministic scheduler task limit reached") end
+    runningTasks = false
 end
 local function syntheticTask(label, fn, ...)
     if schedulerMode == "deterministic" then
         if type(fn) ~= "function" and type(fn) ~= "thread" then error("task." .. label .. " expects a function or thread", 2) end
+        if #scheduledTasks >= 256 or scheduledSequence >= 4096 then
+            schedulerLimited = true
+            error("Arena Env: deterministic scheduler queue limit reached", 2)
+        end
         scheduledSequence += 1
         local delay = label == "delay" and (select(1, ...) or 0) or 0
         local args = table.pack(...)
@@ -539,7 +574,9 @@ if results[1] then
     end
 else
     local message = tostring(results[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
-    emit("-- Runtime error: " .. message)
+    runStatus = "runtime_error"
+    runError = string.sub(message, 1, 400)
+    record({kind="error", text="-- Runtime error: " .. message})
 end
 local observedCount = #events
 local scenarioStart = #events
@@ -547,8 +584,41 @@ local exploreIndex = __arena_explore_index
 if type(exploreIndex) == "number" then
     local callback = callbacks[exploreIndex]
     if callback and callback.fingerprint == __arena_explore_fingerprint then
-        emit("-- Arena Env: isolated synthetic callback; no arguments; event did not fire")
-        local result = table.pack(pcall(callback.fn))
+        local signal = callback.signal
+        local args = table.pack()
+        local description = "unknown event, zero arguments"
+        if signal == "PlayerAdded" or signal == "PlayerRemoving" then
+            local player = makeProxy("game:GetService(\"Players\").LocalPlayer", "Player")
+            local pi = proxyInfo[player]
+            pi.name = "ArenaSyntheticPlayer"
+            pi.properties.Name, pi.properties.DisplayName, pi.properties.UserId = pi.name, pi.name, 1001
+            pi.present.Name, pi.present.DisplayName, pi.present.UserId = true, true, true
+            args = table.pack(player)
+            description = "synthetic Player"
+        elseif signal == "CharacterAdded" or signal == "CharacterRemoving" then
+            local character = makeProxy("workspace.ArenaSyntheticCharacter", "Model")
+            proxyInfo[character].isCharacter = true
+            args = table.pack(character)
+            description = "synthetic Character model"
+        elseif signal == "Heartbeat" or signal == "RenderStepped" then
+            args = table.pack(clockStep)
+            description = "synthetic delta time"
+        elseif signal == "Stepped" then
+            args = table.pack(virtualTime, clockStep)
+            description = "synthetic time and delta time"
+        elseif signal == "Touched" or signal == "TouchEnded" then
+            args = table.pack(makeProxy("workspace.ArenaSyntheticPart", "Part"))
+            description = "synthetic Part"
+        elseif signal == "InputBegan" or signal == "InputEnded" or signal == "InputChanged" then
+            local input = makeProxy("ArenaSyntheticInput", "InputObject")
+            local ii = proxyInfo[input]
+            ii.properties.UserInputType, ii.properties.KeyCode = env.Enum.UserInputType.Keyboard, env.Enum.KeyCode.Space
+            ii.present.UserInputType, ii.present.KeyCode = true, true
+            args = table.pack(input, false)
+            description = "synthetic InputObject and gameProcessed=false"
+        end
+        emit("-- Arena Env: isolated synthetic callback; " .. description .. "; event did not fire")
+        local result = table.pack(pcall(callback.fn, table.unpack(args, 1, args.n)))
         if not result[1] then
             local message = tostring(result[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
             emit("-- Arena Env: synthetic callback error: " .. message)
@@ -591,6 +661,9 @@ end
 local jsonEvents = {}
 for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
-    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. (truncated and "false" or "true")
+    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or schedulerLimited or runStatus ~= "completed") and "false" or "true")
     .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]}"
-return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson
+local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. jsonQuote(runError)
+    .. ",\"outputLimit\":" .. tostring(truncated) .. ",\"snapshotLimit\":" .. tostring(snapshotLimited)
+    .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited) .. "}"
+return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

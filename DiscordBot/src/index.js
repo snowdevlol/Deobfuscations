@@ -44,7 +44,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.hec', '.irv', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.hec', '.irv', '.gof', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -122,6 +122,7 @@ function userError(error, lang) {
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
+  if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : 'err_goofy_failed', resolvedLang);
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
   if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
@@ -129,7 +130,7 @@ function userError(error, lang) {
   if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
   if (code === 'SYNTAX_INVALID') return String(error.message || t('err_deobfuscation_failed', resolvedLang)).slice(0, 600);
   if (code === 'OUTPUT_SYNTAX_INVALID') return t('err_output_syntax_invalid', resolvedLang);
-  if (code === 'INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
+  if (code === 'INPUT_LIMIT' || code === 'DUMPER_INPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxInputBytes });
   if (code === 'FORMAT_FAILED') return t('err_deobfuscation_failed', resolvedLang);
   if (code === 'MOONSEC_DECOMPILE_FAILED') return t('err_moonsec_decompile_failed', resolvedLang);
   if (code === 'MOONSEC_QUALITY_REJECTED') return t('err_unsupported_format', resolvedLang);
@@ -758,6 +759,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
+    if (toolKey === 'goofy') { result.note = t('status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
@@ -786,8 +788,14 @@ async function handleMessage(message) {
         result.note = t('status_dump_trace', lang);
       } else {
         result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
-        if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       }
+      if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
+      const diagnostic = toolResult?.stats?.diagnostics;
+      if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
+      if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'explorationLimit'].some(key => diagnostic[key] === true)) {
+        result.note += '\n' + t('status_dump_limits', lang);
+      }
+      result.reviewWarning = true;
     }
     if (toolResult?.universalScan) {
       const scan = toolResult.universalScan;

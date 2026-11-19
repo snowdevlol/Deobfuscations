@@ -24,6 +24,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { fork } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 // Kolenv ships as a standalone tool under Env/ (like Clyde/ and MoonSec/), not
@@ -174,7 +175,7 @@ return "OK"
 /**
  * @returns {Promise<{source: string, stats: object, log: string[]}>}
  */
-async function dumpEnvironment(source, options = {}) {
+async function dumpEnvironmentInProcess(source, options = {}) {
   if (options.runtime === 'legacy' && (options.trace || options.profile || options.scheduler)) {
     throw Object.assign(new Error('Trace, profiles, and deterministic scheduling require the Luau runtime.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
   }
@@ -446,4 +447,47 @@ function parseStats(logs) {
   return stats;
 }
 
-module.exports = { COMPAT_SCRIPT, DUMPER_CANDIDATES, DUMPER_SCRIPT, dumpEnvironment, parseStats, resolveFirstExisting };
+// Luau has its own disposable, capped child. The legacy/auto path also needs
+// an outer process: a synchronous infinite WASM loop cannot be interrupted by
+// Promise.race on the bot's own event loop.
+async function dumpEnvironment(source, options = {}) {
+  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
+    throw Object.assign(new Error('Input exceeds the dumper limit.'), {code: 'DUMPER_INPUT_LIMIT'});
+  }
+  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler) {
+    return dumpEnvironmentInProcess(source, options);
+  }
+  const timeout = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
+  const forwarded = {};
+  for (const key of ['timeoutMs', 'runtime', 'exploreCallbacks', 'exploreEvents', 'trace', 'profile', 'scheduler', 'dumperScript', 'compatScript', 'maxLayers']) {
+    if (options[key] !== undefined) forwarded[key] = options[key];
+  }
+  const env = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
+  for (const key of ['TOOLS_ROOT', 'DUMPER_SCRIPT', 'DUMPER_COMPAT', 'DUMPER_CHAIN']) if (process.env[key]) env[key] = process.env[key];
+  return new Promise((resolve, reject) => {
+    const child = fork(path.join(__dirname, 'dumper-child.js'), [], {
+      execArgv: ['--max-old-space-size=192', '--wasm-max-mem-pages=4096'], env,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: process.platform !== 'win32',
+    });
+    let finished = false;
+    const timer = setTimeout(() => done(Object.assign(new Error('Dumper timed out; no complete trace is available.'), {code: 'ETIMEDOUT'})), timeout);
+    function done(error, value) {
+      if (finished) return;
+      finished = true; clearTimeout(timer);
+      if (child.connected) child.disconnect();
+      if (child.exitCode === null && child.signalCode === null) {
+        try { if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch {}
+      }
+      if (error) reject(error); else resolve(value);
+    }
+    child.on('message', msg => {
+      if (!msg || msg.ok !== true) return done(Object.assign(new Error(msg?.message || 'Dumper worker failed.'), {code: msg?.code || 'DUMPER_LUAU_FAILED'}));
+      done(null, msg.result);
+    });
+    child.on('error', error => done(Object.assign(new Error('Dumper worker could not start.'), {code: 'DUMPER_LUAU_FAILED', cause: error})));
+    child.on('exit', () => { if (!finished) done(Object.assign(new Error('Dumper worker exited before producing a trace (possibly a resource limit).'), {code: 'DUMPER_LUAU_FAILED'})); });
+    child.send({source, options: forwarded}, error => { if (error) done(Object.assign(new Error('Unable to send input to dumper worker.'), {code: 'DUMPER_LUAU_FAILED'})); });
+  });
+}
+
+module.exports = { COMPAT_SCRIPT, DUMPER_CANDIDATES, DUMPER_SCRIPT, dumpEnvironment, dumpEnvironmentInProcess, parseStats, resolveFirstExisting };

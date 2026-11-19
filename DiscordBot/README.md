@@ -9,6 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
+| `.gof` | Goofy v11: isolated analyzer for supported table-based VM variants; reconstruction is not behaviorally guaranteed |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -217,3 +218,7 @@ For a narrow recognized flattened string-VM/stub shape, the eight supported engi
 For Hercules partial VM entry candidates, `.hec` and `.deobf` may attach an additional `.readable-candidate.txt` from the bundled decompiler while preserving the raw `.candidate.txt`. Both remain unverified and may be incomplete or wrong. Constants-only results are not converted into source; if readability processing fails, the raw result is retained.
 
 For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler and may additionally attach a partially restructured `.partial-candidate.luau`. The original result is retained, loops not proven safe remain, and the candidate is not behaviorally verified. For Hercules VM results that otherwise only yield constants, the bot may additionally attach `.isolated-candidates.txt`: independent, unconnected function candidates with omitted prototypes listed. This is not a recovered program and does not recover missing constants.
+
+### Goofy v11 (`.gof`)
+
+Uses the supplied GoofyScrator analyzer for supported table-based VM shapes. It executes portions of untrusted input in Lupa and therefore requires Linux Landlock ABI 2+, seccomp, a non-root no-capabilities process, Python 3.11 and the pinned dependencies in `GOOFY_DEPS`; it fails closed if the sandbox is unavailable. The disposable private job has resource limits, no access to bot credentials, and blocked sockets; it is defense in depth, not a defense against kernel/runtime vulnerabilities. Syntax validation is not behavioral equivalence, and unsupported samples are rejected. Local setup: `python3 -m pip install --target GoofyScrator/.bot-deps lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1`.
