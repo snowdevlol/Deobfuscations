@@ -36,6 +36,16 @@ test('Goofy v11 real samples are reconstructed; unsupported input is not attache
   assert.equal(fs.existsSync(output),false);
 });
 
+test('non-ASCII comments on supported v11 inputs still fall back to v11', {skip:!available,timeout:30000},async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'goofy-utf8-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const source=fs.readFileSync(path.join(root,'GoofyScrator/results/v11-validated/obfuscated (13).txt'),'utf8');
+  const input=path.join(dir,'input.lua'),output=path.join(dir,'output.lua');
+  fs.writeFileSync(input,source+'\n-- تعليق\n');
+  const result=await runTool('goofy',input,output,{timeoutMs:25000,skipGoofyDecompiler:true});
+  assert.ok(result.goofyReport.functions>0);assert.equal(result.partialAnalysis,undefined);
+  assert.equal(fs.readFileSync(output,'utf8'),fs.readFileSync(path.join(root,'GoofyScrator/results/v11-validated/obfuscated (13).deobfuscated.lua'),'utf8'));
+});
+
 test('a guardless reading candidate can behave differently when a Roblox guard fails', {skip:!available,timeout:15000},async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'goofy-differential-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const original=path.join(root,'GoofyScrator/results/v11-validated/obfuscated (13).deobfuscated.lua');

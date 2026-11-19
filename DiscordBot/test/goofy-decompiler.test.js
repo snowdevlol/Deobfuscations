@@ -54,9 +54,9 @@ test('installed Goofy plugin never evaluates source and reports candidate or unc
 
 test('optional pass preserves Goofy main source when it fails or is skipped', async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'goofy-fallback-')); t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
-  const goofy=require('../src/goofy'),old=goofy.runGoofy;
-  goofy.runGoofy=async (_input,out)=>{fs.writeFileSync(out,'local x = = invalid');return {provider:'local',size:19};};
-  t.after(()=>{goofy.runGoofy=old;});
+  const goofy=require('../src/goofy'),old=goofy.runGoofyAdaptive;
+  goofy.runGoofyAdaptive=async (_input,out)=>{fs.writeFileSync(out,'local x = = invalid');return {provider:'local',size:19};};
+  t.after(()=>{goofy.runGoofyAdaptive=old;});
   const {runTool}=require('../src/tools'),input=path.join(dir,'input.lua'),output=path.join(dir,'output.lua');fs.writeFileSync(input,'print(1)');
   for(const opt of [{},{skipGoofyDecompiler:true}]) {
     const r=await runTool('goofy',input,output,{...opt,tmpDir:dir,timeoutMs:10000});

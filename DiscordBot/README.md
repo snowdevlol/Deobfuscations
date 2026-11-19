@@ -9,7 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
-| `.gof` | Reconstructs supported Goofy v11 VM formats and attaches one Lua result; v13.3 is not currently supported |
+| `.gof` | Reconstructs supported Goofy v11 formats; selected v13.3 inputs return one partial, unverified candidate-constants text file |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -221,7 +221,7 @@ For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler 
 
 ### Goofy (`.gof`)
 
-`.gof` invokes the existing Goofy v11 analyzer for supported table-based VM formats and attaches only its reconstructed Lua result. It does not attach inspection reports or optional reading candidates. Unsupported formats, including the current v13.3 sample, are rejected without an attachment; v13.3 inspection is not deobfuscation and remains internal tooling only. See [GoofyScrator v13.3](../GoofyScrator/v13.3/README.md) for its limitations.
+`.gof` first probes the selected Goofy v13.3 schema statically inside the sandbox. A match can return a single `.goofy-v13.unverified-constants.txt` file: these are candidate constants under sample-specific, unverified assumptions, not recovered Lua or a complete program. Unknown and lazy values remain unresolved, and byte strings are escaped. The v13.3 input and result are not executed. A recognized v13.3 input that cannot produce candidates is rejected without invoking the v11 engine. Other inputs fall back to the existing Goofy v11 analyzer, which attaches one reconstructed Lua result when supported. Other formats are rejected. No inspection JSON or optional reading candidates are attached. See [GoofyScrator v13.3](../GoofyScrator/v13.3/README.md) for limitations.
 
 The v11 analyzer executes portions of its input in Lupa and requires Linux Landlock ABI 2+, seccomp, a non-root no-capabilities process, Python 3.11 and the pinned dependencies in `GOOFY_DEPS`; it fails closed if the sandbox is unavailable. The private job has resource limits, no access to bot credentials and blocked sockets. This is defense in depth, not protection against kernel/runtime vulnerabilities. Syntax validation does not prove behavioral equivalence.
 

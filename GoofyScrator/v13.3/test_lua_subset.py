@@ -114,6 +114,113 @@ class LuaSubsetTests(unittest.TestCase):
         self.assertIn('cells[1] = {value_1}', output)
         self.assertIn('cells[1] = {value_2}', output)
 
+    def test_index_targets_capture_object_and_key_before_rhs(self):
+        root, model = fixture()
+        model.slots[1] = 8
+        model.names[8] = 'Ro'
+        model.operands[2] = [1, 3]
+        model.operands[5] = [2, 2]
+        output = self.lower(root, model)
+        ast.parse(output)
+        object1 = output.index('local target_object_1 = registers[1]')
+        key1 = output.index('local target_key_1 = ', object1)
+        object2 = output.index('local target_object_2 = ', key1)
+        key2 = output.index('local target_key_2 = ', object2)
+        rhs = output.index('local value_1, value_2 = ', key2)
+        self.assertLess(object1, key1)
+        self.assertLess(key1, object2)
+        self.assertLess(object2, key2)
+        self.assertLess(key2, rhs)
+        self.assertIn('target_object_1[target_key_1] = value_1', output)
+        self.assertIn('target_object_2[target_key_2] = value_2', output)
+        # Index targets under initialization are not represented as writes.
+        model.memo.clear()
+        model.slots[5] = 9
+        model.names[9] = 'LF'
+        with self.assertRaises(Unsupported):
+            self.lower(root, model)
+        # Calls in the object or key need explicit sequencing and are rejected.
+        model.memo.clear()
+        model.slots[5] = 4
+        model.slots.extend([10, 99])
+        model.names[10] = 'aL'
+        model.operands[11] = [1, 12]
+        model.operands[12] = []
+        model.operands[2] = [11, 3]
+        with self.assertRaises(Unsupported):
+            self.lower(root, model)
+
+    def test_cache_lowering_requires_opt_in_and_a_dominating_definition(self):
+        from test_vm_statements import sample_model
+        model = sample_model(True).expressions
+        root = {b's': {9: {b'n': 10, b'X': [], b'p': [], b'J': [], b'j': 0,
+                           b'G': {10: [14, 27, 20, 0], 20: [13, 27, 30, 0],
+                                  30: [11, 189, 0, 0]}}}, b'h': {11: []}}
+        with self.assertRaises(Unsupported):
+            self.lower(root, model)
+        for mode, target in ((0, 'registers[7] = value_1'),
+                             (1, 'cells[7][1] = value_1'),
+                             (2, 'cells[7] = {value_1}')):
+            model.metadata[14][2] = mode
+            for flow in ('acyclic', 'dispatcher'):
+                output = lower_subset(root, 9, model, verified_compiler=True,
+                                      verified_literals=True, verified_runtime=True,
+                                      verified_cache=True, control_flow=flow)
+                ast.parse(output)
+                self.assertIn(target, output)
+                self.assertLess(output.index('local value_1 = '), output.index(target))
+                self.assertNotIn('local target_cell =', output)
+        # A control-flow path bypassing the setup must fail closed.
+        model.slots.append(12)
+        model.names[12] = 'dU'
+        root[b's'][9][b'G'] = {10: [10, 189, 0, 0], 20: [14, 27, 40, 0],
+                               30: [15, 189, 0, 0], 40: [13, 27, 50, 0],
+                               50: [11, 189, 0, 0]}
+        root[b'h'] = {10: [20, 30], 15: [40], 11: []}
+        with self.assertRaises(Unsupported):
+            lower_subset(root, 9, model, verified_compiler=True,
+                         verified_literals=True, verified_runtime=True,
+                         verified_cache=True, control_flow='dispatcher')
+
+    def test_single_cell_assignment_captures_target_before_rhs(self):
+        root, model = fixture()
+        model.metadata[2] = [1, 1]  # target cell
+        model.slots.extend([8, 99])
+        model.names[8] = 'aL'
+        model.operands[11] = [1, 12]
+        model.operands[12] = []
+        model.operands[4] = [11]
+        output = self.lower(root, model)
+        ast.parse(output)
+        self.assertLess(output.index('local target_cell = cells[1]'),
+                        output.index('local value_1 = (registers[1])()'))
+        self.assertIn('target_cell[1] = value_1', output)
+        # The general multi-target VM path performs cell writes after the RHS.
+        model.memo.clear()
+        model.operands[5] = [2, 2]
+        output = self.lower(root, model)
+        ast.parse(output)
+        self.assertNotIn('local target_cell =', output)
+        self.assertEqual(output.count('cells[1][1] = value_'), 2)
+
+    def test_fused_cell_write_captures_target_before_rhs(self):
+        from test_vm_statements import sample_model
+        model = sample_model(True).expressions
+        model.metadata[8] = [9896]  # cell-write then register
+        model.slots.extend([13, 99])
+        model.names[13] = 'aL'
+        model.operands[15] = [1, 16]
+        model.operands[16] = []
+        model.operands[3] = [15]
+        root = {b's': {9: {b'n': 10, b'X': [], b'p': [], b'J': [], b'j': 0,
+                           b'G': {10: [8, 27, 20, 0], 20: [11, 189, 0, 0]}}},
+                b'h': {11: []}}
+        output = self.lower(root, model)
+        ast.parse(output)
+        self.assertLess(output.index('local target_cell = cells[7]'),
+                        output.index('local value_1 = ('))
+        self.assertIn('target_cell[1] = value_1', output)
+
     def test_tail_return_preserves_all_call_results(self):
         root, model = fixture()
         model.slots.extend([8, 9, 99])

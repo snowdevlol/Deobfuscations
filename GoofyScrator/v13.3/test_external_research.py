@@ -80,6 +80,12 @@ class ExternalStaticExperiment(unittest.TestCase):
         self.assertEqual(candidates, (None, 2436, 13336, 2267))
         # A prior unknown call invalidates the first candidate; its ID is an
         # independently observed hypothesis, not proven by the entry scan.
+        # Conditional only: the analyzed compiler separates ordinary registers
+        # from cells, but debug/environment effects have not been ruled out.
+        # This hypothesis is NOT used by the deobfuscation command.
+        conditional = find_return_candidates(first, first_model, verified_fused=True,
+                                             isolated_registers=True)
+        self.assertEqual(conditional, (13147, 2436, 13336, 2267))
         transform = recognize_stream(first, 13147, first_model, verified_fused=True)
         self.assertEqual((transform.seed, transform.multiplier, transform.increment,
                           transform.period, transform.offset, transform.modulus,
@@ -174,6 +180,14 @@ class ExternalStaticExperiment(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
                 ast.parse(source)
         self.assertGreater(lowered, 0)
+        # Even with research-only assumptions about compiler, constants,
+        # runtime, cache, and a caller-supplied environment, the complete
+        # linked sample is still rejected. No program is written or run.
+        from lua_program import lower_program
+        with self.assertRaises(Unsupported):
+            lower_program(root, model, verified_compiler=True, verified_literals=True,
+                          verified_runtime=True, verified_cache=True,
+                          external_environment=True, control_flow='dispatcher')
         resolved, unresolved = resolve_caches(root, model, verified_fused=True)
         self.assertEqual(len(resolved), 2)
         self.assertFalse(unresolved)

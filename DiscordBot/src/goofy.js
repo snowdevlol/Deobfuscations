@@ -138,3 +138,80 @@ async function inspectGoofyV13(inputPath, outputPath, options = {}) {
 }
 
 module.exports={runGoofy,inspectGoofyV13,validateInspectionReport,INSPECTION_STATUS};
+
+// Probe statically before invoking v11, so a recognized v13 input never runs
+// through the legacy Lupa-based path. Only the exact researched schema can
+// yield a clearly marked, bounded constants file; it is not source recovery.
+async function runGoofyAdaptive(inputPath, outputPath, options = {}) {
+  if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'GOOFY_FAILED'});
+  await fs.promises.rm(outputPath,{force:true});
+  const size = (await fs.promises.stat(inputPath)).size;
+  if (size > INSPECTION_MAX_INPUT) return runGoofy(inputPath, outputPath, options);
+  const started = Date.now();
+  try {
+    return await extractGoofyV13Constants(inputPath, outputPath, options);
+  } catch (error) {
+    if (error.code !== 'GOOFY_V13_UNRECOGNIZED') throw error;
+    const remaining = (options.timeoutMs || 90000) - (Date.now() - started);
+    if (remaining <= 0) throw Object.assign(new Error('Goofy time limit exceeded.'), {code:'ETIMEDOUT'});
+    return runGoofy(inputPath, outputPath, {...options, timeoutMs:remaining});
+  }
+}
+
+async function extractGoofyV13Constants(inputPath, outputPath, options = {}) {
+  const root = path.resolve(options.toolsRoot || process.env.TOOLS_ROOT || path.join(__dirname,'../..'));
+  const engine = path.join(root,'GoofyScrator');
+  const deps = options.dependenciesPath || process.env.GOOFY_DEPS || path.join(engine,'.bot-deps');
+  const sandbox = path.join(__dirname,'goofy-sandbox.py');
+  const python = options.pythonExecutable || '/usr/bin/python3.11';
+  const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','codec_research.py',
+    'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py'];
+  if (process.platform !== 'linux' || !fs.existsSync(python) || !fs.existsSync(deps)
+      || !fs.existsSync(path.join(engine,'lua_parse.py'))
+      || files.some(name => !fs.existsSync(path.join(engine,'v13.3',name)))) {
+    throw Object.assign(new Error('Goofy static analyzer or sandbox dependencies unavailable.'),{code:'GOOFY_UNAVAILABLE'});
+  }
+  const partialPath = `${outputPath}.v13.constants.txt`;
+  if ([inputPath, outputPath].some(p => path.resolve(p) === path.resolve(partialPath))) throw Object.assign(new Error('Invalid output path.'),{code:'GOOFY_FAILED'});
+  await fs.promises.rm(partialPath,{force:true});
+  const work = await fs.promises.mkdtemp(path.join(os.tmpdir(),'goofy-v13-constants-'));
+  try {
+    const input = await fs.promises.readFile(inputPath);
+    if (!input.length || input.length > INSPECTION_MAX_INPUT || input.includes(0)) throw Object.assign(new Error('Invalid input.'),{code:'GOOFY_FAILED'});
+    await fs.promises.mkdir(path.join(work,'engine','v13.3'),{recursive:true});
+    await fs.promises.mkdir(path.join(work,'tmp'));
+    await fs.promises.copyFile(path.join(engine,'lua_parse.py'),path.join(work,'engine','lua_parse.py'));
+    for (const name of files) await fs.promises.copyFile(path.join(engine,'v13.3',name),path.join(work,'engine','v13.3',name));
+    await fs.promises.cp(deps,path.join(work,'deps'),{recursive:true,filter: src => !src.includes('__pycache__')});
+    await fs.promises.writeFile(path.join(work,'input.lua'),input,{mode:0o600});
+    let result;
+    try {
+      result = await (options.runProcess || runProcess)(python,[sandbox,work,'constants-v13'],{
+        cwd:work,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'},
+        timeoutMs:Math.min(options.timeoutMs || 30000,30000),maxOutputBytes:64*1024,
+      });
+    } catch (cause) {
+      if (cause.code === 'ETIMEDOUT' || cause.code === 'OUTPUT_LIMIT') throw cause;
+      const stderr = cause.stderr || '';
+      const code = /GOOFY_SANDBOX_UNAVAILABLE/.test(stderr) ? 'GOOFY_UNAVAILABLE'
+        : /^GOOFY_V13_UNRECOGNIZED$/m.test(stderr) ? 'GOOFY_V13_UNRECOGNIZED' : 'GOOFY_FAILED';
+      throw Object.assign(new Error('Goofy static constants extraction failed or is unsupported.'), {code});
+    }
+    if (!/GOOFY_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Goofy sandbox did not initialize.'),{code:'GOOFY_UNAVAILABLE'});
+    const candidate = path.join(work,'result.constants.txt');
+    const stat = await fs.promises.lstat(candidate);
+    if (!stat.isFile() || !stat.size || stat.size > Math.min(options.maxOutputBytes || 1024*1024,1024*1024)) throw Object.assign(new Error('Invalid constants output.'),{code:'GOOFY_FAILED'});
+    const data = await fs.promises.readFile(candidate);
+    if (!data.subarray(0,80).toString('ascii').startsWith('GOOFY V13.3 - PARTIAL UNVERIFIED CANDIDATE CONSTANTS\n')) throw Object.assign(new Error('Invalid constants marker.'),{code:'GOOFY_FAILED'});
+    await fs.promises.writeFile(partialPath,data,{mode:0o600});
+    return {stdout:'',stderr:'',size:data.length,provider:'local',outputPath:partialPath,
+      partialAnalysis:true,partialKind:'constants',analysisStatus:'UNVERIFIED_CONSTANTS',goofyCandidateConstants:true};
+  } catch (error) {
+    await fs.promises.rm(partialPath,{force:true}).catch(()=>{});
+    if (!error.code || error.code === 'ENOENT') throw Object.assign(new Error('Goofy constants extraction failed.'),{code:'GOOFY_FAILED'});
+    throw error;
+  } finally { await fs.promises.rm(work,{recursive:true,force:true}).catch(()=>{}); }
+}
+
+module.exports.runGoofyAdaptive = runGoofyAdaptive;
+module.exports.extractGoofyV13Constants = extractGoofyV13Constants;
