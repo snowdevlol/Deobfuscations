@@ -46,6 +46,46 @@ class DispatchExpansionTest(unittest.TestCase):
             self.skipTest('lupa not installed')
         self.assertEqual(run_synthetic(original, **globals_), run_synthetic(output, **globals_))
 
+    def test_negative_pool_literals_preserve_behavior_and_dispatch(self):
+        for value in (-1, -3, -17, -1024):
+            with self.subTest(value=value):
+                original = self.source.replace('"hello", 1, 3', f'"hello", 1, {value}')
+                original = original.replace('e[1](e[4])', 'e[1](e[2])')
+                output = self.lift(original)
+                self.assert_same(original, output)
+                self.assertEqual(run_synthetic(output), [(value,)])
+        # A negative literal can also control a statically selected transition.
+        original = self.source.replace('"hello", 1, 3', '"hello", 1, -1')
+        original = original.replace('s = 1\n    elseif s == 9', 's = e[2]\n    elseif s == 11')
+        output = self.lift(original)
+        self.assert_same(original, output)
+
+    def test_effectful_unary_pool_expression_is_not_folded(self):
+        original = self.source.replace('"hello", 1, 3', '"hello", 1, -get_number()')
+        with self.assertRaises(UnsupportedLuastVersion):
+            deobfuscate(original)
+
+    def test_older_version_dispatch_shape_and_adapter(self):
+        for version in ('1.0.0', '1.0.1', '1.1.2'):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                original = self.source.replace('v1.1.3', 'v' + version)
+                result, report = deobfuscate(original, source_only=True)
+                self.assertEqual(report.static_recovery, f'v{version}-level1-dispatch-unrolled')
+                self.assert_same(original, result)
+                input_path = Path(directory) / 'input.lua'
+                output_path = Path(directory) / 'output.lua'
+                input_path.write_text(original)
+                proc = subprocess.run([sys.executable, str(ROOT / 'bot_adapter.py'), str(input_path), str(output_path)],
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertIn(f'STATIC=v{version}-level1-dispatch-unrolled', proc.stdout)
+                self.assert_same(original, output_path.read_text())
+
+    def test_old_version_dispatcher_remains_fail_closed(self):
+        original = self.source.replace('v1.1.3', 'v1.1.2').replace('e[1](e[4])', 'e[2] = 42')
+        with self.assertRaises(UnsupportedLuastVersion):
+            deobfuscate(original, source_only=True)
+
     def test_inline_pool_and_entry_initialization(self):
         original = self.source.replace('local d\nd = {', 'local d = {').replace('local s = nil\ns = 0', 'local s = 0')
         output = self.lift(original)

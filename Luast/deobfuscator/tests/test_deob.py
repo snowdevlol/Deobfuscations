@@ -729,7 +729,7 @@ def test_v113_level2_bot_adapter_refuses_constants_and_removes_stale_output():
             code = bot_adapter.main(["bot_adapter.py", str(SAMPLE_V113_LEVEL2), str(output)])
         assert code == 3
         assert "LUAST_V1:ERROR=PARTIAL" in stderr.getvalue()
-        assert "source recovery is incomplete" in stderr.getvalue()
+        assert "LUAST_V1:ERROR=PARTIAL;REASON=LEVEL2" in stderr.getvalue()
         assert not output.exists()
         assert "LUAST_V1:MODE=source" not in stdout.getvalue()
 

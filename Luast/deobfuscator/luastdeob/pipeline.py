@@ -69,6 +69,16 @@ def deobfuscate(src: str, *, rounds: int = 4, keep_dead: bool = False,
     if version_match:
         version_text = version_match.group(1)
         version = tuple(int(part) for part in version_text.split("."))
+        # The bounded Level 1 shape is not exclusive to 1.1.3. Try it for
+        # older versions too, without relaxing any of its safety checks. A
+        # failed match still follows the existing version-specific paths.
+        if version[:2] == (1, 0) or version == (1, 1, 2):
+            tree = parse(src)
+            text = recover_dispatch_level1(tree, source_only=source_only)
+            if text is not None:
+                rep.static_recovery = f"v{version_text}-level1-dispatch-unrolled"
+                rep.elapsed = time.time() - t0
+                return text, rep
         if version[:2] != (1, 0):
             if version == (1, 1, 3):
                 tree = parse(src)

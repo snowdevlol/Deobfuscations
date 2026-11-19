@@ -258,8 +258,40 @@ test('Luast v1.1.3 Level 2 does not attach a constants file as source', async t 
   fs.copyFileSync(sampleV113Level2, input);
   fs.writeFileSync(output, 'stale');
   await assert.rejects(runTool('luast', input, output, { tmpDir: dir, timeoutMs: 60000 }),
-    error => error.code === 'LUAST_PARTIAL');
+    error => error.code === 'LUAST_PARTIAL' && error.reason === 'LEVEL2');
   assert.equal(fs.existsSync(output), false);
+});
+
+test('Luast partial reasons are allowlisted and localized without leaking diagnostics', async context => {
+  const dir = tempDir(context);
+  const input = path.join(dir, 'input.lua');
+  const output = path.join(dir, 'decoded.luau');
+  fs.writeFileSync(input, '-- luast');
+  for (const [marker, expected] of [
+    ['LUAST_V1:ERROR=PARTIAL;REASON=LEVEL2', 'LEVEL2'],
+    ['LUAST_V1:ERROR=PARTIAL;REASON=KEY_SCHEDULE', 'KEY_SCHEDULE'],
+    ['LUAST_V1:ERROR=PARTIAL;REASON=AMBIGUOUS_STRINGS', 'AMBIGUOUS_STRINGS'],
+    ['LUAST_V1:ERROR=PARTIAL;REASON=CONTROL_FLOW', 'CONTROL_FLOW'],
+    ['LUAST_V1:ERROR=PARTIAL;REASON=UNSUPPORTED_VARIANT', 'UNSUPPORTED_VARIANT'],
+    ['LUAST_V1:ERROR=PARTIAL;REASON=SECRET', undefined],
+    ['LUAST_V1:ERROR=PARTIAL;DETAIL=secret input', undefined],
+    ['LUAST_V1:ERROR=PARTIAL', undefined],
+  ]) {
+    await assert.rejects(runTool('luast', input, output, {
+      tmpDir: dir,
+      runProcess: async () => { throw Object.assign(new Error('private'), { code: 'ENGINE_EXIT', stderr: marker }); },
+    }), error => {
+      assert.equal(error.code, 'LUAST_PARTIAL');
+      assert.equal(error.reason, expected);
+      for (const lang of ['en', 'ar', 'rs']) {
+        const message = userError(error, lang);
+        assert.doesNotMatch(message, /secret|private/i);
+        if (expected) assert.notEqual(message, t('err_luast_partial', lang));
+        else assert.equal(message, t('err_luast_partial', lang));
+      }
+      return true;
+    });
+  }
 });
 
 test('older Luast adapters returning static data cannot attach a constants file', async t => {

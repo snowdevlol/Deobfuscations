@@ -137,7 +137,14 @@ function userError(error, lang) {
   if (code === 'IRONVEIL_FAILED') return t('err_ironveil_failed', resolvedLang);
   if (code === 'IRONVEIL_UNAVAILABLE') return t('err_ironveil_unavailable', resolvedLang);
   if (code === 'LUAST_FAILED') return t('err_luast_failed', resolvedLang);
-  if (code === 'LUAST_PARTIAL') return t('err_luast_partial', resolvedLang);
+  if (code === 'LUAST_PARTIAL') {
+    const reasons = {
+      LEVEL2: 'err_luast_reason_level2', KEY_SCHEDULE: 'err_luast_reason_key_schedule',
+      AMBIGUOUS_STRINGS: 'err_luast_reason_ambiguous_strings', CONTROL_FLOW: 'err_luast_reason_control_flow',
+      UNSUPPORTED_VARIANT: 'err_luast_reason_unsupported_variant',
+    };
+    return [t('err_luast_partial', resolvedLang), Object.hasOwn(reasons, error.reason) ? t(reasons[error.reason], resolvedLang) : null].filter(Boolean).join('\n');
+  }
   if (code === 'LUAST_UNAVAILABLE') return t('err_luast_unavailable', resolvedLang);
   if (code === 'LUAST_INVALID_OUTPUT') return t('err_luast_invalid_output', resolvedLang);
   const herculesErrors = {
