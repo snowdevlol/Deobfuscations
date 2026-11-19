@@ -11,9 +11,9 @@ const root=path.resolve(__dirname,'../..');
 const deps=process.env.GOOFY_DEPS || path.join(root,'GoofyScrator/.bot-deps');
 const available=process.platform==='linux' && fs.existsSync('/usr/bin/python3.11') && fs.existsSync(path.join(deps,'lupa'));
 
-test('.gof is a dedicated v13.3 inspection-only command with the normal attachment/URL interface',()=>{
+test('.gof is a dedicated Goofy reconstruction command with the normal attachment/URL interface',()=>{
   const parsed=parseCommand('.gof https://example.org/script.lua');
-  assert.equal(parsed.tool.key,'goofy-v13-inspect'); assert.equal(parsed.tool.outputExtension,'.json'); assert.equal(parsed.remainder,'https://example.org/script.lua');
+  assert.equal(parsed.tool.key,'goofy'); assert.equal(parsed.tool.outputExtension,'.lua'); assert.equal(parsed.remainder,'https://example.org/script.lua');
   assert.equal(parseCommand('.goofy'),null);
 });
 
