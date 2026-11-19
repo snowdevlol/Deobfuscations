@@ -408,34 +408,16 @@ local callback14 = function(argument37, argument38, argument39)
         do
             value51, value52 = string.gsub(value50, "^(-?%d+)(%d%d%d)", "%1,%2")
             value50 = value51
-            value55 = if (function(argument40, argument41)
-                if type(argument40) ~= "number" then
-                    return false
-                end
-                if argument40 % 1 ~= 0 then
-                    return false
-                end
-                local value56 = argument40 < -2147483648
-                if value56 then
-                else
-                    value56 = argument40 > 2147483647
-                end
-                if value56 then
-                    return false
-                end
-                local value57 = argument40
-                value57 = bit32.bxor(value57, 1540483477)
-                value57 = bit32.band(value57 * 403 + bit32.lshift(value57, 24), 4294967295)
-                value57 = bit32.bxor(value57, bit32.rshift(value57, 13))
-                return value57 == argument41
-            end)(value52, 544454170) then 1 else 0
-            local value58 = 1 - value55
-            value53 = 1923 * value55 + 3905 * value58
-            value58 = 1 - value55
-            value54 = 335 * value55 + 1735 * value58
-            value58 = 16777213
-            local value59 = value53 * value54
-            if (value53 * 1731 + value54 * 2768 + value59) % value58 == 4900198 then
+            value55 = if (function(__luast_integer_value)
+                return type(__luast_integer_value) == "number" and __luast_integer_value == 0
+            end)((value52)) then 1 else 0
+            local value56 = 1 - value55
+            value53 = 1923 * value55 + 3905 * value56
+            value56 = 1 - value55
+            value54 = 335 * value55 + 1735 * value56
+            value56 = 16777213
+            local value57 = value53 * value54
+            if (value53 * 1731 + value54 * 2768 + value57) % value56 == 4900198 then
                 break
             end
         end
@@ -445,33 +427,33 @@ local callback14 = function(argument37, argument38, argument39)
     end
 end
 local tweenInfoRef = TweenInfo
-local callback15 = function(argument42, argument43)
-    local value60
+local callback15 = function(argument40, argument41)
+    local value58
     local __luast_condition_18
     do
-        value60 = value11(argument42)
-        __luast_condition_18 = value60
+        value58 = value11(argument40)
+        __luast_condition_18 = value58
     end
     if __luast_condition_18 then
         do
-            value9.PlayerData[argument42.UserId] = value60
-            value9.Cache[argument42.Name] = os.time()
+            value9.PlayerData[argument40.UserId] = value58
+            value9.Cache[argument40.Name] = os.time()
         end
         do
-            return value60
+            return value58
         end
     else
         do
-            return value60
+            return value58
         end
     end
 end
 local infoRef = debug.info
-local callback16 = function(argument44, argument45)
-    local value61, value62, value63, value64, value65, value66
+local callback16 = function(argument42, argument43)
+    local value59, value60, value61, value62, value63, value64
     local __luast_condition_21
     do
-        __luast_condition_21 = not (type(argument44) == "string")
+        __luast_condition_21 = not (type(argument42) == "string")
     end
     if __luast_condition_21 then
         do
@@ -479,39 +461,39 @@ local callback16 = function(argument44, argument45)
         end
     else
         do
-            value61 = argument44:lower()
-            local value67 = Arena27
+            value59 = argument42:lower()
+            local value65 = Arena27
             local playersServiceRef = playersService
             local getPlayers2 = playersServiceRef.GetPlayers
-            value64 = false
-            for index5, item5 in value67(getPlayers2(playersServiceRef)) do
-                value65 = index5
-                value66 = item5
-                local value68 = value65
-                local value69 = value66
+            value62 = false
+            for index5, item5 in value65(getPlayers2(playersServiceRef)) do
+                value63 = index5
+                value64 = item5
+                local value66 = value63
+                local value67 = value64
                 local __luast_condition_20
                 do
-                    value62 = value69.Name
-                    __luast_condition_20 = value62:lower() == value61
+                    value60 = value67.Name
+                    __luast_condition_20 = value60:lower() == value59
                 end
                 if __luast_condition_20 then
                     do
-                        return value69
+                        return value67
                     end
                 else
                     local __luast_condition_19
                     do
-                        value62 = value69.DisplayName
-                        __luast_condition_19 = value62:lower() == value61
+                        value60 = value67.DisplayName
+                        __luast_condition_19 = value60:lower() == value59
                     end
                     if __luast_condition_19 then
                         do
-                            return value69
+                            return value67
                         end
                     else
                     end
                 end
-                if value64 then
+                if value62 then
                     break
                 end
             end
@@ -521,36 +503,36 @@ local callback16 = function(argument44, argument45)
 end
 local lenRef = utf8.len
 local callback17 = function()
-    local value70, value71, flag3, value72, value73
+    local value68, value69, flag3, value70, value71
     local number3
     number3 = 0
-    value70 = value5()
-    local value74 = Arena27
+    value68 = value5()
+    local value72 = Arena27
     flag3 = false
-    for index6, item6 in value74(value70) do
-        value72 = index6
-        value73 = item6
-        local value75 = value72
-        local value76 = value73
+    for index6, item6 in value72(value68) do
+        value70 = index6
+        value71 = item6
+        local value73 = value70
+        local value74 = value71
         do
-            value(value76)
+            value(value74)
         end
         if flag3 then
             break
         end
     end
     value9.UpdateCount = value9.UpdateCount + 1
-    value74 = #value70
+    value72 = #value68
     local updateCount = value9.UpdateCount
-    value10("Updated %d players. Update #%d", value74, updateCount)
-    return #value70
+    value10("Updated %d players. Update #%d", value72, updateCount)
+    return #value68
 end
 local ipairsRef = ipairs
 local enumRef = Enum
 local unpackRef = unpack
 local gameRef = game
-local value77, httpServiceService, runServiceService, value78, replicatedStorageService, value79, localPlayer, value80, stop, findPlayer, getPlayers, value81, value82, value83
-playersService, runServiceService, tweenServiceService, replicatedStorageService, httpServiceService, localPlayer, value77, value9, value10, value3, value7, value11, value, value4, value5, getStatistics, value78, value79, generateReport, refresh, value8, value2, start, stop, getSummary, findPlayer, value6, getPlayers, value80 = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
+local value75, httpServiceService, runServiceService, value76, replicatedStorageService, value77, localPlayer, value78, stop, findPlayer, getPlayers, value79, value80, value81
+playersService, runServiceService, tweenServiceService, replicatedStorageService, httpServiceService, localPlayer, value75, value9, value10, value3, value7, value11, value, value4, value5, getStatistics, value76, value77, generateReport, refresh, value8, value2, start, stop, getSummary, findPlayer, value6, getPlayers, value78 = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
 playersService = gameRef:GetService("Players")
 do
     local gameRefRef = gameRef
@@ -565,7 +547,7 @@ do
     httpServiceService = gameRefRef2:GetService("HttpService")
 end
 localPlayer = playersService.LocalPlayer
-value77 = {
+value75 = {
     Enabled = true,
     Debug = false,
     MaxPlayers = 100,
@@ -576,25 +558,25 @@ value77 = {
 }
 value9 = { Running = false, Connections = {}, PlayerData = {}, Cache = {}, UpdateCount = 0 }
 value3 = callback2
-local value84
+local value82
 do
-    value83 = (1)
-    local value85 = 1 - value83
-    value81 = 492 * value83 + 102 * value85
-    value85 = 1 - value83
-    value82 = 55 * value83 + 1460 * value85
-    value85 = 16777213
-    local value86 = value81 * value82
-    value84 = (value81 * 3565 + value82 * 245 + value86) % value85 == 1794515
+    value81 = (1)
+    local value83 = 1 - value81
+    value79 = 492 * value81 + 102 * value83
+    value83 = 1 - value81
+    value80 = 55 * value81 + 1460 * value83
+    value83 = 16777213
+    local value84 = value79 * value80
+    value82 = (value79 * 3565 + value80 * 245 + value84) % value83 == 1794515
 end
 do
     do
         value7 = callback14
-        value11 = function(argument46)
-            local value87, value88
+        value11 = function(argument44)
+            local value85, value86
             local __luast_condition_26
             do
-                __luast_condition_26 = not argument46
+                __luast_condition_26 = not argument44
             end
             if __luast_condition_26 then
                 do
@@ -603,24 +585,24 @@ do
             else
                 local __luast_condition_25
                 do
-                    value87, value88 = pcallRef(function()
-                        local name, displayName, userId, accountAge, value89, team
+                    value85, value86 = pcallRef(function()
+                        local name, displayName, userId, accountAge, value87, team
                         local __luast_condition_24
                         do
-                            name = argument46.Name
-                            displayName = argument46.DisplayName
-                            userId = argument46.UserId
-                            accountAge = argument46.AccountAge
-                            value89 = argument46.Team
-                            __luast_condition_24 = value89
+                            name = argument44.Name
+                            displayName = argument44.DisplayName
+                            userId = argument44.UserId
+                            accountAge = argument44.AccountAge
+                            value87 = argument44.Team
+                            __luast_condition_24 = value87
                         end
                         if __luast_condition_24 then
                             do
-                                value89 = argument46.Team.Name
+                                value87 = argument44.Team.Name
                             end
                             local __luast_condition_22
                             do
-                                team = value89
+                                team = value87
                                 __luast_condition_22 = team
                             end
                             if __luast_condition_22 then
@@ -650,7 +632,7 @@ do
                         else
                             local __luast_condition_23
                             do
-                                team = value89
+                                team = value87
                                 __luast_condition_23 = team
                             end
                             if __luast_condition_23 then
@@ -679,15 +661,15 @@ do
                             end
                         end
                     end)
-                    __luast_condition_25 = value87
+                    __luast_condition_25 = value85
                 end
                 if __luast_condition_25 then
                     do
-                        return value88
+                        return value86
                     end
                 else
                     do
-                        warn("Failed to retrieve player information:", value88)
+                        warn("Failed to retrieve player information:", value86)
                         return nil
                     end
                 end
@@ -703,14 +685,14 @@ do
         getStatistics = callback6
     end
     do
-        value78 = function(argument47)
+        value76 = function(argument45)
             local clockResult = os.clock()
-            return function(argument48, ...)
+            return function(argument46, ...)
                 local format2 = string.format
-                local value90, value91
+                local value88, value89
                 local __luast_condition_27
                 do
-                    __luast_condition_27 = not value77.Debug
+                    __luast_condition_27 = not value75.Debug
                 end
                 if __luast_condition_27 then
                     do
@@ -718,45 +700,45 @@ do
                     end
                 else
                     do
-                        value90 = os.clock() - clockResult
-                        value91 = format2(tostring(argument48), ...)
-                        printRef(format2("[%s][%.2f] %s", argument47, value90, value91))
+                        value88 = os.clock() - clockResult
+                        value89 = format2(tostring(argument46), ...)
+                        printRef(format2("[%s][%.2f] %s", argument45, value88, value89))
                     end
                 end
             end
         end
-        value10 = value78("Arena")
+        value10 = value76("Arena")
     end
     do
-        value79 = callback5
+        value77 = callback5
     end
     do
-        generateReport = function(argument49)
-            local value92, value93, value94
+        generateReport = function(argument47)
+            local value90, value91, value92
             local __luast_condition_28
             do
-                value93 = getStatistics()
-                value92 = {
+                value91 = getStatistics()
+                value90 = {
                     Timestamp = os.time(),
-                    Version = value77.Version,
-                    PlayerCount = value93.TotalPlayers,
-                    AverageAge = value93.AverageAccountAge,
-                    OldestAccount = value93.OldestAccount,
-                    Teams = value93.Teams,
+                    Version = value75.Version,
+                    PlayerCount = value91.TotalPlayers,
+                    AverageAge = value91.AverageAccountAge,
+                    OldestAccount = value91.OldestAccount,
+                    Teams = value91.Teams,
                 }
-                value93, value94 = pcallRef(function()
-                    return httpServiceService:JSONEncode(value92)
+                value91, value92 = pcallRef(function()
+                    return httpServiceService:JSONEncode(value90)
                 end)
-                __luast_condition_28 = not value93
+                __luast_condition_28 = not value91
             end
             if __luast_condition_28 then
                 do
-                    warn("Could not encode report:", value94)
+                    warn("Could not encode report:", value92)
                     return nil
                 end
             else
                 do
-                    return value94
+                    return value92
                 end
             end
         end
@@ -787,10 +769,10 @@ do
         getPlayers = callback10
     end
     do
-        value80 = callback13
+        value78 = callback13
     end
     do
-        value80()
+        value78()
     end
     do
         return {

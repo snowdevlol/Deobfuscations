@@ -1,5 +1,6 @@
 import hashlib
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -18,7 +19,8 @@ EXPECTED = Path(__file__).with_name('expected.luau')
 EXPECTED_REPORT = Path(__file__).with_name('report.txt')
 sys.path.insert(0, str(ROOT / 'Luast' / 'deobfuscator'))
 sys.path.insert(0, str(ROOT / 'Luast' / 'decompiler'))
-from tool import HASH_TEMPLATE, hash_candidate, hash_shape, string_hash, transform, true_loop, unflatten_block
+from tool import (HASH_TEMPLATE, INTEGER_HASH_TEMPLATE, hash_candidate, hash_shape,
+                  integer_hash_inverse, string_hash, transform, true_loop, unflatten_block)
 from luastdeob.lexer import tokenize
 from luastdeob.parser import parse
 from luastdeob.printer import to_source
@@ -341,6 +343,123 @@ class LuastToolTests(unittest.TestCase):
         report = report.replace('Unstructured while-true loops:\nline 2\n', 'Unstructured while-true loops:\nline 99\n')
         report = report.replace('line 1: Arena1\nUnresolved global Arena references:', 'line 98: Arena1\nUnresolved global Arena references:')
         self.assertEqual(verify_source_locations(source, output, report), ({(1, 'Arena1')}, Counter({2: 1})))
+
+    def test_factored_constant_tracking_is_scope_and_effect_aware(self):
+        sources = [
+            '''local x = 1
+ do x = 2; local x = 3; x = 4 end
+ local condition = x == 2
+ if condition then emit("yes", x) else emit("no", x) end''',
+            '''local flag = true
+ local mutate = function() flag = false end
+ mutate()
+ if flag then emit("bad") else emit("good") end''',
+            '''local x = 1
+ do local x = 2; x = 3 end
+ if x == 1 then emit("outer", x) else emit("bad", x) end''',
+            '''local flag = true
+ local object = setmetatable({}, {__index = function() flag = false; return 1 end})
+ local ignored = object.key
+ if flag then emit("bad") else emit("property") end''',
+            '''local flag = false
+ local function change() flag = true end
+ if choose() then change() end
+ if flag then emit("true") else emit("false") end''',
+            '''local x = 1
+ do
+   local function x() return 3 end
+   x = 2
+ end
+ if x == 1 then emit("outer-function", x) else emit("bad", x) end''',
+        ]
+        pairs = []
+        for source in sources:
+            source = source.replace('; ', '\n')
+            result, output, _ = run_tool(source, ['--factor-joins', '--no-rename'])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            pairs.append((source, output))
+        self.assertNotIn('if condition then', pairs[0][1])
+        self.assertIn('if flag then', pairs[1][1])
+        self.assertIn('if flag then', pairs[3][1])
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if not node or not module.exists():
+            self.skipTest('Luau runtime not installed')
+        script = '''
+const {LuauState} = await import(process.argv[1]);
+const cases = JSON.parse(process.argv[2]);
+const state = await LuauState.createAsync();
+try {
+  for (const [before, after] of cases) {
+    const code = `local events = {}\nlocal choice = false\nlocal function emit(...) table.insert(events, table.concat({...}, ":")) end\nlocal function choose() return choice end\nlocal function before()\n${before}\nend\nlocal function after()\n${after}\nend\nfor _, c in {false, true} do choice = c; events = {}; before(); local expected = table.concat(events, ","); events = {}; after(); assert(table.concat(events, ",") == expected) end`;
+    await state.loadstring(code, '=trusted-constant-scope', true)();
+  }
+} finally { state.destroy(); }
+'''
+        checked = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps(pairs)],
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_integer_hash_inverse_and_shape_gates(self):
+        def encoded(value):
+            value = (value & 0xffffffff) ^ 1540483477
+            value = (value * 403 + ((value << 24) & 0xffffffff)) & 0xffffffff
+            return value ^ (value >> 13)
+        rng = random.Random(1337)
+        values = [0, 1, -1, -2147483648, 2147483647, 16807, -987654321]
+        values.extend(rng.randint(-2147483648, 2147483647) for _ in range(1000))
+        for value in values:
+            self.assertEqual(integer_hash_inverse(encoded(value)), value)
+        function = INTEGER_HASH_TEMPLATE.removeprefix('local check = ').strip()
+        source = f'return ({function})(next_value(), {encoded(0)})\n'
+        result, output, report = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('== 0', output)
+        self.assertNotIn('1540483477', output)
+        self.assertEqual(output.count('next_value()'), 1)
+        self.assertIn('Integer hash predicates folded: 1.', report)
+        for altered in (source.replace('* 403', '* 405'), source.replace('"number"', '"string"'),
+                        source.replace(str(encoded(0)), '4294967296'),
+                        'local type = fake\n' + source, 'bit32.bxor = fake\n' + source):
+            with self.subTest(altered=altered[:40]):
+                result, output, _ = run_tool(altered)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('1540483477', output)
+        result, output, _ = run_tool(source, ['--no-fold'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('1540483477', output)
+
+    def test_integer_hash_fold_matches_luau_synthetic_values_and_effects(self):
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if not node or not module.exists():
+            self.skipTest('Luau runtime not installed')
+        def encoded(value):
+            value = (value & 0xffffffff) ^ 1540483477
+            value = (value * 403 + ((value << 24) & 0xffffffff)) & 0xffffffff
+            return value ^ (value >> 13)
+        function = INTEGER_HASH_TEMPLATE.removeprefix('local check = ').strip()
+        cases = []
+        for target in (0, 1, -1, -2147483648, 2147483647, 16807, -987654321):
+            for argument in ('x', 'tick(x)'):
+                source = f'return ({function})({argument}, {encoded(target)})\n'
+                result, output, _ = run_tool(source, ['--no-rename'])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                cases.append([source, output])
+        script = '''
+const {LuauState} = await import(process.argv[1]);
+const cases = JSON.parse(process.argv[2]);
+const state = await LuauState.createAsync();
+try {
+  for (const [before, after] of cases) {
+    const code = `local count = 0\nlocal function tick(x) count += 1; return x, 123 end\nlocal function before(x)\n${before}\nend\nlocal function after(x)\n${after}\nend\nlocal values = {0, 1, -1, -2147483648, 2147483647, 16807, -987654321, 0.5, -0.5, 2147483648, -2147483649, math.huge, -math.huge, 0/0, true, false, "0", {}, function() end}\nfor _, x in values do count = 0; local a = before(x); local n = count; count = 0; local b = after(x); assert(a == b and n == count) end\ncount = 0; local a = before(nil); local n = count; count = 0; assert(a == after(nil) and n == count)`;
+    await state.loadstring(code, '=trusted-integer-hash', true)();
+  }
+} finally { state.destroy(); }
+'''
+        checked = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps(cases)],
+                                 capture_output=True, text=True, timeout=30)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
 
     def test_hash_shape_and_literal_validation(self):
         self.assertEqual(string_hash(b''), 5381)

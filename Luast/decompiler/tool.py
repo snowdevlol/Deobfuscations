@@ -615,6 +615,76 @@ def fold_known_do(block, records=None):
         block.stmts[index + 1] = A.Do(selected or A.Block([]), line=following.line)
 
 
+def fold_straight_line_conditions(block, records=None):
+    """Fold only proven local numeric/boolean branches, retaining all writes.
+
+    Unknown operations invalidate every known value. Unique binding tokens keep
+    a nested `do` local distinct from an outer variable with the same name.
+    This is a readability pass, not a proof of equivalence for the full file.
+    """
+    def visit(scope_block, inherited, known):
+        bindings = dict(inherited)
+
+        def evaluate(expression):
+            values = {name: known[token] for name, token in bindings.items() if token in known}
+            return constant_with_bindings(expression, values)
+
+        for index, statement in enumerate(scope_block.stmts):
+            if isinstance(statement, A.LocalAssign):
+                values = []
+                if statement.values:
+                    try:
+                        if len(statement.names) != len(statement.values):
+                            raise Unsupported()
+                        values = [evaluate(value) for value in statement.values]
+                    except (Unsupported, ArithmeticError, OverflowError, ValueError):
+                        known.clear()
+                        values = []
+                for position, name in enumerate(statement.names):
+                    token = object()
+                    bindings[name] = token
+                    if values:
+                        known[token] = values[position]
+            elif (isinstance(statement, A.Assign) and len(statement.targets) == len(statement.values) == 1
+                  and isinstance(statement.targets[0], A.Name) and statement.targets[0].name in bindings):
+                token = bindings[statement.targets[0].name]
+                try:
+                    known[token] = evaluate(statement.values[0])
+                except (Unsupported, ArithmeticError, OverflowError, ValueError):
+                    known.clear()
+            elif (isinstance(statement, A.FunctionStat) and statement.is_local
+                  and isinstance(statement.target, A.Name)):
+                known.clear()
+                # `local function x` introduces a new binding just like
+                # `local x`; never confuse it with an outer name in a do block.
+                bindings[statement.target.name] = object()
+            elif isinstance(statement, A.Do):
+                visit(statement.body, bindings, known)
+            elif isinstance(statement, A.If) and len(statement.branches) == 1:
+                condition, body = statement.branches[0]
+                try:
+                    value = evaluate(condition)
+                    if not isinstance(value, bool):
+                        raise Unsupported()
+                except (Unsupported, ArithmeticError, OverflowError, ValueError):
+                    known.clear()
+                    continue
+                selected = body if value else statement.orelse
+                dead = statement.orelse if value else body
+                if records is not None:
+                    dead_loops = [node.line for node in A.walk(dead) if true_loop(node)] if dead else []
+                    records.append((statement.line, value, dead_loops))
+                selected = selected or A.Block([])
+                scope_block.stmts[index] = A.Do(selected, line=statement.line)
+                visit(selected, bindings, known)
+            else:
+                # Calls, loops, dynamic branches, global/property writes, and
+                # unknown syntax may mutate captured locals or invoke effects.
+                known.clear()
+
+    visit(block, {}, {})
+
+
 def unflatten_block(block, fresh, allow_bit32=False, cfg_records=None, factor_joins=False):
     result = []
     i = 0
@@ -909,12 +979,12 @@ end
 '''
 
 
-def hash_shape(node):
-    if not isinstance(node, A.Function) or len(node.params) != 4 or node.is_vararg:
+def function_hash_shape(node, params, locals_count):
+    if not isinstance(node, A.Function) or len(node.params) != params or node.is_vararg:
         return None
     locals_ = [name for item in A.walk(node.body) if isinstance(item, A.LocalAssign) for name in item.names]
     names = node.params + locals_
-    if len(locals_) != 5 or len(set(names)) != len(names) or set(names) & {'type', 'buffer', 'bit32'}:
+    if len(locals_) != locals_count or len(set(names)) != len(names) or set(names) & {'type', 'buffer', 'bit32'}:
         return None
     mapping = {name: f'__hash_local_{index}' for index, name in enumerate(names)}
 
@@ -938,6 +1008,83 @@ def hash_shape(node):
         return value
 
     return shape(node)
+
+
+def hash_shape(node):
+    return function_hash_shape(node, 4, 5)
+
+
+# Exact numeric predicate emitted in some Level 1 output. The multiplier is
+# odd modulo 2^32, so the xor/shift/multiply sequence is a permutation; it is
+# safe to invert only when the entire function shape and constant match.
+INTEGER_HASH_TEMPLATE = '''local check = function(value, expected)
+  if type(value) ~= "number" then return false end
+  if value % 1 ~= 0 then return false end
+  local outside = value < -2147483648
+  if not outside then outside = value > 2147483647 end
+  if outside then return false end
+  local hash = value
+  hash = bit32.bxor(hash, 1540483477)
+  hash = bit32.band(hash * 403 + bit32.lshift(hash, 24), 4294967295)
+  hash = bit32.bxor(hash, bit32.rshift(hash, 13))
+  return hash == expected
+end
+'''
+
+
+def integer_hash_shape(node):
+    return function_hash_shape(node, 2, 2)
+
+
+def integer_hash_inverse(expected):
+    if not 0 <= expected <= 0xffffffff:
+        raise Unsupported()
+    mixed = expected ^ (expected >> 13) ^ (expected >> 26)
+    multiplier = 403 + (1 << 24)
+    unsigned = ((mixed * pow(multiplier, -1, 1 << 32)) & 0xffffffff) ^ 1540483477
+    return unsigned if unsigned < 2**31 else unsigned - 2**32
+
+
+def integer_hash_candidate(call, template_shape):
+    if not isinstance(call, A.Call) or len(call.args) != 2:
+        return None
+    function = call.func
+    while isinstance(function, A.Paren):
+        function = function.inner
+    if integer_hash_shape(function) not in template_shape:
+        return None
+    try:
+        expected = integer(const(call.args[1]))
+        return integer_hash_inverse(expected)
+    except (Unsupported, ArithmeticError, OverflowError, ValueError):
+        return None
+
+
+def fold_integer_hashes(node, template_shape, stats):
+    if isinstance(node, A.Node):
+        for field in getattr(node, '__dataclass_fields__', {}):
+            if field != 'line':
+                setattr(node, field, fold_integer_hashes(getattr(node, field), template_shape, stats))
+        value = integer_hash_candidate(node, template_shape)
+        if value is not None:
+            stats['integer_folded'] += 1
+            # Keep the type guard and evaluate the original argument once, even
+            # when it has side effects or returns multiple values.
+            name = '__luast_integer_value'
+            number = A.Number(abs(value), line=node.line)
+            literal = A.UnOp('-', number, line=node.line) if value < 0 else number
+            typed = A.BinOp('==', A.Call(A.Name('type'), [A.Name(name)]), A.String(b'number'))
+            equal = A.BinOp('==', A.Name(name), literal)
+            function = A.Function([name], False, A.Block([A.Return([A.BinOp('and', typed, equal)])]))
+            # Parentheses retain the single-result adjustment of the original
+            # first argument, which was followed by the hash constant.
+            return A.Call(function, [A.Paren(node.args[0])], line=node.line)
+        return node
+    if isinstance(node, list):
+        return [fold_integer_hashes(item, template_shape, stats) for item in node]
+    if isinstance(node, tuple):
+        return tuple(fold_integer_hashes(item, template_shape, stats) for item in node)
+    return node
 
 
 def string_hash(data):
@@ -1354,6 +1501,7 @@ def report(original, output, unresolved):
              'Hash folding and bit32 state recovery assume standard globals; external mutation is not verified.',
              f'Hash predicates folded: {stats["folded"]}; rejected by conservative type scope check: {stats["type_scope_rejected"]}; '
              f'rejected by other environment checks: {stats["environment_rejected"]}; disabled: {stats["disabled"]}.',
+             f'Integer hash predicates folded: {stats.get("integer_folded", 0)}.',
              'Type scope check conservatively scans the entire input, including unrelated scopes.',
              'Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.',
              'Cleanup and name recovery: limited; observable behavior is not proven.',
@@ -1456,7 +1604,7 @@ def transform(source, args):
     original = checked_tree(source)
     result = copy.deepcopy(original)
     standard_libraries = standard_library_candidates(original)
-    stats = {'folded': 0, 'type_scope_rejected': 0, 'environment_rejected': 0,
+    stats = {'folded': 0, 'integer_folded': 0, 'type_scope_rejected': 0, 'environment_rejected': 0,
              'disabled': args.no_fold, 'hash_loop_lines': []}
     constant_records = []
     if not args.no_fold:
@@ -1464,6 +1612,12 @@ def transform(source, args):
         template_shape = hash_shape(template)
         if standard_libraries:
             result = fold_hashes(result, template_shape, stats)
+            # The dispatcher cleaner can emit either equivalent branch form.
+            templates = [INTEGER_HASH_TEMPLATE, INTEGER_HASH_TEMPLATE.replace(
+                'if not outside then outside = value > 2147483647 end',
+                'if outside then else outside = value > 2147483647 end')]
+            integer_shapes = {integer_hash_shape(parse(text).stmts[0].values[0]) for text in templates}
+            result = fold_integer_hashes(result, integer_shapes, stats)
         else:
             candidates = sum(hash_candidate(item, template_shape) is not None for item in A.walk(result))
             reason = 'type_scope_rejected' if type_scope_blocked(original) else 'environment_rejected'
@@ -1484,6 +1638,8 @@ def transform(source, args):
                     return name
         transform_blocks(result, lambda block: unflatten_block(
             block, fresh, standard_libraries, cfg_records, getattr(args, 'factor_joins', False)))
+    if getattr(args, 'factor_joins', False) and not args.no_fold:
+        transform_blocks(result, lambda block: fold_straight_line_conditions(block, constant_records))
     if not args.no_cleanup:
         transform_blocks(result, cleanup_block)
         if getattr(args, 'factor_joins', False):
