@@ -221,8 +221,10 @@ def _rewrite(node, aliases, pool, expand_functions=False):
     if isinstance(node, A.Index) and isinstance(node.obj, A.Name) and node.obj.name in aliases:
         value = copy.deepcopy(pool[_pool_index(node, aliases, len(pool))])
         return _rewrite(value, aliases, pool, expand_functions) if expand_functions else value
-    if isinstance(node, A.Function) and _ALLOW_POOL_FUNCTIONS and not expand_functions:
-        return copy.deepcopy(node)
+    if isinstance(node, A.Function) and _ALLOW_POOL_FUNCTIONS:
+        # In source-only mode, parameters can shadow a pool alias. Follow
+        # lexical function scope rather than rewriting by name alone.
+        return _rewrite_source(node, aliases, pool) if expand_functions else copy.deepcopy(node)
     if isinstance(node, A.Node):
         node = copy.copy(node)
         for field in fields(node):
@@ -249,9 +251,9 @@ def _validate_pool_function(function, pool_names, size):
             _pool_index(node, aliases, size)
             return
         if isinstance(node, A.Function):
-            if set(node.params) & aliases:
+            if len(set(node.params)) != len(node.params):
                 raise _CannotLift()
-            block(node.body, aliases)
+            block(node.body, set(aliases) - set(node.params))
             return
         if isinstance(node, A.Block):
             block(node, aliases)
@@ -297,13 +299,27 @@ def _validate_pool_function(function, pool_names, size):
             else:
                 expression(statement, active)
 
-    if set(function.params) & pool_names:
+    if len(set(function.params)) != len(function.params):
         raise _CannotLift()
-    block(function.body, pool_names)
+    block(function.body, set(pool_names) - set(function.params))
+
+
+def _captures_dispatch_state(function, state_name):
+    # A parameter or a top-level local masks the outer state for the rest of
+    # the function. Initializers are evaluated before the local comes into
+    # scope; inspect everything before that point, including nested closures.
+    if state_name in function.params:
+        return False
+    for statement in function.body.stmts:
+        if any(isinstance(node, A.Name) and node.name == state_name for node in A.walk(statement)):
+            return True
+        if isinstance(statement, A.LocalAssign) and state_name in statement.names:
+            return False
+    return False
 
 
 def _validate_dispatch_function(function, pool_names, state_name, size):
-    if any(isinstance(node, A.Name) and node.name == state_name for node in A.walk(function)):
+    if _captures_dispatch_state(function, state_name):
         raise _CannotLift()
     _validate_pool_function(function, pool_names, size)
 
@@ -711,7 +727,7 @@ def _unroll(tree, source_only=False):
         state_in_scope = any(isinstance(item, A.LocalAssign) and state_name in item.names for item in prior)
         for item in pool:
             if isinstance(item, A.Function):
-                if state_in_scope and any(isinstance(n, A.Name) and n.name == state_name for n in A.walk(item)):
+                if state_in_scope and _captures_dispatch_state(item, state_name):
                     raise _CannotLift()
                 _validate_pool_function(item, {pool_name}, len(pool))
     out, pool = _capture_pool(stmts[:-1], pool_name, state_name, pool, names, declared,
