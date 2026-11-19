@@ -45,7 +45,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.hec', '.irv', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
+  '.dump', '.rbx', '.lph', '.ib1', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -61,13 +61,13 @@ const DEOBF_DETECTION = [
 
 const FAMILY_TO_TOOL = new Map([
   ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
-  ['Luast', 'luast'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
+  ['Luast', 'luast'], ['Luraph v15', 'luraph15'], ['IronBrew 1 Luau', 'ironbrew1'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
   ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
-  ['luaobfuscator', '.lob'], ['ironveil', '.irv'], ['f77', '.77'],
+  ['luaobfuscator', '.lob'], ['ironveil', '.irv'], ['f77', '.77'], ['luraph15', '.lph'], ['ironbrew1', '.ib1'],
 ]);
 
 function isToolCommand(command) {
@@ -89,6 +89,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 
 function outputExtensionFor(tool, inputName) {
   if (tool?.key === 'hercules') return '.lua';
+  if (['luraph15', 'ironbrew1'].includes(tool?.key)) return '.luau';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
@@ -120,6 +121,8 @@ function userError(error, lang) {
   // NO_OUTPUT: the engine exited cleanly but wrote nothing. This is a real,
   // explainable outcome (unsupported variant), not an internal fault.
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
+  if (code === 'DYNAMIC_UNAVAILABLE') return t('err_dynamic_unavailable', resolvedLang);
+  if (code === 'DYNAMIC_FAILED') return t('err_dynamic_failed', resolvedLang);
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
@@ -500,7 +503,7 @@ async function handleObfuscatorSelection(interaction) {
     await interaction.reply({ content: 'هذا الاختيار مخصص لصاحب الطلب.', ephemeral: true });
     return true;
   }
-  const allowedTools = new Set(['rbxlol', 'hercules', 'luast', 'clyde', 'moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'ironveil', 'f77']);
+  const allowedTools = new Set(['rbxlol', 'hercules', 'luast', 'clyde', 'moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'ironveil', 'f77', 'luraph15', 'ironbrew1']);
   if (!allowedTools.has(toolKey)) return true;
   pendingSelections.delete(token);
   clearTimeout(pending.timer);
@@ -767,6 +770,10 @@ async function handleMessage(message) {
       result.note = [toolResult?.formattingWarning ? t('status_format_warning', lang) : null,
         engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
+    }
+    if (toolKey === 'luraph15' || toolKey === 'ironbrew1') {
+      result.note = t(toolResult?.dynamicMode === 'trace' ? 'status_dynamic_trace' : 'status_dynamic_candidate', lang);
+      result.reviewWarning = true;
     }
     if (toolKey === 'dump') {
       result.engine = 'dump';
