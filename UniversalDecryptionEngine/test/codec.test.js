@@ -27,3 +27,12 @@ test('custom alphabet is explicit and invalid or ambiguous encodings fail closed
   assert.throws(() => d('a', [{type:'xor', key:Buffer.alloc(0)}]));
   assert.throws(() => d('a', [{type:'unknown'}]));
 });
+
+test('Prometheus-style strings require explicit parameters and decode binary bytes', () => {
+  const stage = { type: 'prometheus-strings', seed: 22126428612671, mul45: 213,
+    add45: 27552854471197, mul8: 201, initial: 204 };
+  assert.equal(decode(Buffer.from([186, 25, 188, 73, 210, 26]), [stage]).toString(), 'Loaded');
+  assert.throws(() => decode(Buffer.from('a'), [{ ...stage, mul8: 0 }]));
+  assert.throws(() => decode(Buffer.from('a'), [{ ...stage, add45: 2 }]));
+  assert.throws(() => decode(Buffer.from('a'), [{ ...stage, seed: 2 ** 45 + 1 }]));
+});
