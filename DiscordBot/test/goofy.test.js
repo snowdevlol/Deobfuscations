@@ -23,11 +23,28 @@ test('Goofy v11 real samples are reconstructed; unsupported input is not attache
     const input=path.join(root,'GoofyScrator/results/v11-validated',name), output=path.join(dir,'out.lua');
     const result=await runTool('goofy',input,output,{timeoutMs:25000});
     assert.ok(result.goofyReport.functions>0);assert.ok(result.goofyReport.instructions>0);
-    assert.ok(fs.readFileSync(output,'utf8').includes('function'));
+    const raw=fs.readFileSync(output,'utf8');
+    assert.equal(raw,fs.readFileSync(path.join(root,'GoofyScrator/results/v11-validated',name.replace(/\.(txt|lua)$/,'.deobfuscated.lua')),'utf8'));
+    assert.ok(result.goofyReadableCandidate);
+    const candidate=fs.readFileSync(result.goofyReadableCandidate.outputPath,'utf8');
+    assert.match(candidate,/UNVERIFIED GOOFY READING CANDIDATE/);
+    assert.match(candidate,/guard bundle.*removed/);
+    assert.doesNotMatch(candidate,/task\.defer|debug\.traceback/);
   }
   const input=path.join(dir,'bad.lua'),output=path.join(dir,'out.lua');fs.writeFileSync(input,'print("unsupported")');
   await assert.rejects(runTool('goofy',input,output,{timeoutMs:15000}),{code:'GOOFY_FAILED'});
   assert.equal(fs.existsSync(output),false);
+});
+
+test('a guardless reading candidate can behave differently when a Roblox guard fails', {skip:!available,timeout:15000},async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'goofy-differential-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const original=path.join(root,'GoofyScrator/results/v11-validated/obfuscated (13).deobfuscated.lua');
+  const candidate=path.join(dir,'candidate.lua');
+  fs.writeFileSync(candidate,require('../../Decompliers/Goofy/bot-adapter').transform(fs.readFileSync(original,'utf8')).source);
+  // Only the trusted checked-in sample is evaluated in the project's Lua mock.
+  const python=`from pathlib import Path\nfrom test_deobf import execute,MOCK\nimport sys\na,b=(Path(x).read_text() for x in sys.argv[1:])\nmock=MOCK+"\\nenv.workspace={CurrentCamera={CFrame={Inverse=function() error('camera failure',0) end}}}"\nx,y=execute(a,mock,with_arity=True),execute(b,mock,with_arity=True)\nassert x != y\nprint('different')\n`;
+  const result=await runProcess('/usr/bin/python3.11',['-c',python,original,candidate],{cwd:path.join(root,'GoofyScrator'),env:{PATH:'/usr/bin:/bin',PYTHONPATH:deps,PYTHONDONTWRITEBYTECODE:'1'},timeoutMs:12000});
+  assert.match(result.stdout,/different/);
 });
 
 test('Goofy sandbox blocks sockets and filesystem outside the job', {skip:!available,timeout:15000},async t=>{
