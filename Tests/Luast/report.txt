@@ -1,15 +1,8 @@
 Parser: existing Lua/Luau subset, not full Luau.
-Hash predicates are not folded: standard type, buffer and bit32 behavior is not proven.
+Hash folding and bit32 state recovery assume standard globals; external mutation is not verified.
 Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.
 Cleanup and name recovery: limited; observable behavior is not proven.
 Unstructured while-true loops:
-line 62
-line 72
-line 737
-line 802
-line 812
-line 1127
-line 1372
 Remaining Arena identifiers:
 line 179: Arena21
 line 193: Arena28
@@ -28,13 +21,13 @@ line 452: Arena27
 line 502: Arena27
 line 839: Arena27
 line 894: Arena27
+Unresolved global values:
+Arena21: unknown global; observed fields: new; no proven binding in input
+Arena27: unknown global; observed fields: none identified; no proven binding in input
+Arena28: unknown global; observed fields: EasingDirection, EasingStyle; no proven binding in input
 Recognized unresolved hash predicates:
-line 86: matching length and hash; type call
-line 826: matching length and hash; type call
 Unresolved inline function predicates:
-line 86
 line 706
-line 826
 Potential reads of locals declared without a value or with nil before a later assignment:
 line 21: Arena14 (declared line 15)
 line 22: Arena14 (declared line 15)
@@ -140,5 +133,5 @@ line 839: Arena27
 line 894: Arena27
 Assignment analysis is conservative and does not establish closure invocation order or full control flow.
 Input while-true loops: 28
-Remaining while-true loops: 7
-Behavioral equivalence has not been established.
+Remaining while-true loops: 0
+Input and output were not executed by this tool; behavioral equivalence has not been established.

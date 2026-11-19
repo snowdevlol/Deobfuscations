@@ -171,7 +171,7 @@ def true_loop(node):
     return value is True or (isinstance(value, (int, float)) and not isinstance(value, bool))
 
 
-def rewrite_dispatch(loop, state_name, initial, fresh):
+def rewrite_dispatch(loop, state_name, initial, fresh, allow_bit32=False):
     if not true_loop(loop):
         raise Unsupported()
     body = loop.body.stmts
@@ -193,9 +193,20 @@ def rewrite_dispatch(loop, state_name, initial, fresh):
     def read_step(value):
         mapped = value
         if update:
-            mapped = integer(const(update[2], state_name, value))
-            if update[1] == '+=': mapped = integer(value + mapped)
-            elif update[1] == '-=': mapped = integer(value - mapped)
+            expression = update[2]
+            fn = expression.func if isinstance(expression, A.Call) else None
+            is_xor = (allow_bit32 and update[1] == '=' and isinstance(fn, A.Index)
+                      and isinstance(fn.obj, A.Name) and fn.obj.name == 'bit32'
+                      and isinstance(fn.key, A.String) and fn.key.value == b'bxor'
+                      and len(expression.args) == 2 and isinstance(expression.args[0], A.Name)
+                      and expression.args[0].name == state_name)
+            if is_xor:
+                mask = integer(const(expression.args[1])) & 0xffffffff
+                mapped = (value & 0xffffffff) ^ mask
+            else:
+                mapped = integer(const(expression, state_name, value))
+                if update[1] == '+=': mapped = integer(value + mapped)
+                elif update[1] == '-=': mapped = integer(value - mapped)
         block = select(dispatch, state_name, mapped)
         while len(block.stmts) == 1 and isinstance(block.stmts[0], (A.If, A.Do)):
             item = block.stmts[0]
@@ -455,7 +466,7 @@ def fold_block(block):
     block.stmts = output
 
 
-def unflatten_block(block, fresh):
+def unflatten_block(block, fresh, allow_bit32=False):
     result = []
     i = 0
     while i < len(block.stmts):
@@ -487,7 +498,7 @@ def unflatten_block(block, fresh):
             continue
         try:
             initial = integer(const(value))
-            lifted = rewrite_dispatch(loop, name, initial, fresh)
+            lifted = rewrite_dispatch(loop, name, initial, fresh, allow_bit32)
         except (Unsupported, ArithmeticError, OverflowError, RecursionError):
             result.append(local)
             i += 1
@@ -755,6 +766,64 @@ def hash_candidate(call, template_shape):
     return matches, typed
 
 
+def standard_library_candidates(tree):
+    names = {'type', 'buffer', 'bit32'}
+    allowed_tables = {id(item.obj) for item in A.walk(tree)
+                      if isinstance(item, A.Index) and isinstance(item.obj, A.Name)
+                      and item.obj.name in {'buffer', 'bit32'} and isinstance(item.key, A.String)}
+    for item in A.walk(tree):
+        if isinstance(item, A.Name) and item.name in {'buffer', 'bit32'} and id(item) not in allowed_tables:
+            return False
+        if isinstance(item, A.Name) and item.name in {'_G', '_ENV', 'getfenv'}:
+            return False
+        if isinstance(item, (A.LocalAssign, A.GenericFor)) and names.intersection(item.names):
+            return False
+        if isinstance(item, A.Function) and names.intersection(item.params):
+            return False
+        if isinstance(item, A.NumericFor) and item.var in names:
+            return False
+        if isinstance(item, A.FunctionStat) and item.is_local and isinstance(item.target, A.Name) and item.target.name in names:
+            return False
+        targets = []
+        if isinstance(item, A.Assign):
+            targets = item.targets
+        elif isinstance(item, A.CompoundAssign):
+            targets = [item.target]
+        elif isinstance(item, A.FunctionStat) and not item.is_local:
+            targets = [item.target]
+        for target in targets:
+            while isinstance(target, (A.Paren, A.Index)):
+                target = target.inner if isinstance(target, A.Paren) else target.obj
+            if isinstance(target, A.Name) and target.name in names:
+                return False
+        if isinstance(item, A.Call) and isinstance(item.func, A.Name) and item.func.name in {'setfenv', 'rawset', 'setmetatable'}:
+            return False
+    return True
+
+
+def fold_hashes(node, template_shape):
+    if isinstance(node, A.Node):
+        for field in getattr(node, '__dataclass_fields__', {}):
+            if field != 'line':
+                setattr(node, field, fold_hashes(getattr(node, field), template_shape))
+        candidate = hash_candidate(node, template_shape)
+        if candidate is not None:
+            matches, _ = candidate
+            argument, _, _, literal = node.args
+            if matches:
+                return A.BinOp('==', argument, literal, line=node.line)
+            if isinstance(argument, A.LITERALS):
+                return A.FalseLit(line=node.line)
+            evaluated = A.UnOp('not', A.UnOp('not', argument, line=node.line), line=node.line)
+            return A.BinOp('and', evaluated, A.FalseLit(line=node.line), line=node.line)
+        return node
+    if isinstance(node, list):
+        return [fold_hashes(item, template_shape) for item in node]
+    if isinstance(node, tuple):
+        return tuple(fold_hashes(item, template_shape) for item in node)
+    return node
+
+
 class AssignmentAnalysis:
     def __init__(self):
         self.scopes = [{}]
@@ -903,6 +972,76 @@ class AssignmentAnalysis:
             self.expression(node)
 
 
+def loop_details(original, loop, standard_libraries):
+    source = loop
+    initial = None
+    for block in (item for item in A.walk(original) if isinstance(item, A.Block)):
+        for index, item in enumerate(block.stmts):
+            if isinstance(item, A.While) and item.line == loop.line:
+                source = item
+                previous = block.stmts[:index]
+                break
+        else:
+            continue
+        break
+    else:
+        previous = []
+    state = None
+    if source.body.stmts:
+        first = statement_state(source.body.stmts[0])
+        if first:
+            state = first[0]
+    if state is None:
+        updates = [statement_state(node) for node in A.walk(source.body)]
+        assigned = {update[0] for update in updates if update}
+        conditioned = {item.name for node in A.walk(source.body) if isinstance(node, A.If)
+                       for condition, _ in node.branches for item in A.walk(condition) if isinstance(item, A.Name)}
+        candidates = assigned & conditioned
+        if len(candidates) == 1:
+            state = next(iter(candidates))
+    if state:
+        for stmt in reversed(previous):
+            update = statement_state(stmt)
+            if update and update[0] == state and update[1] == '=':
+                try:
+                    initial = integer(const(update[2]))
+                except (Unsupported, ArithmeticError, OverflowError):
+                    pass
+                break
+            if isinstance(stmt, A.LocalAssign) and state in stmt.names:
+                index = stmt.names.index(state)
+                if index < len(stmt.values):
+                    try:
+                        initial = integer(const(stmt.values[index]))
+                    except (Unsupported, ArithmeticError, OverflowError):
+                        pass
+                break
+    values = set()
+    if initial is not None:
+        values.add(initial)
+    if state:
+        for item in A.walk(source.body):
+            update = statement_state(item)
+            if not update or update[0] != state or update[1] != '=':
+                continue
+            value = update[2]
+            options = [branch for _, branch in value.branches] + [value.orelse] if isinstance(value, A.IfExpr) else [value]
+            for option in options:
+                try:
+                    values.add(integer(const(option)))
+                except (Unsupported, ArithmeticError, OverflowError):
+                    pass
+    first = statement_state(source.body.stmts[0]) if source.body.stmts else None
+    if first and isinstance(first[2], A.Call):
+        fn = first[2].func
+        supported = (standard_libraries and isinstance(fn, A.Index) and isinstance(fn.obj, A.Name)
+                     and fn.obj.name == 'bit32' and isinstance(fn.key, A.String) and fn.key.value == b'bxor')
+        reason = 'state update pattern unsupported or builtins not proven' if not supported else 'state or exits not proven'
+    else:
+        reason = 'state or exits not proven'
+    return state, initial, sorted(values), reason
+
+
 def report(original, output, unresolved):
     before = list(A.walk(original))
     remaining = list(A.walk(output))
@@ -933,15 +1072,31 @@ def report(original, output, unresolved):
     hash_candidates = [(item.line, result) for item in predicates
                        if (result := hash_candidate(item, template_shape)) is not None]
     lines = ['Parser: existing Lua/Luau subset, not full Luau.',
-             'Hash predicates are not folded: standard type, buffer and bit32 behavior is not proven.',
+             'Hash folding and bit32 state recovery assume standard globals; external mutation is not verified.',
              'Control-flow recovery: bounded acyclic dispatchers and limited linear cycles only.',
              'Cleanup and name recovery: limited; observable behavior is not proven.',
              'Unstructured while-true loops:']
-    lines.extend(f'line {x.line}' for x in loops)
+    standard_libraries = standard_library_candidates(original)
+    for item in loops:
+        state, initial, values, reason = loop_details(original, item, standard_libraries)
+        lines.append(f'line {item.line}')
+        lines.append(f'  state: {state or "unknown"}; initial: {initial if initial is not None else "unknown"}; '
+                     f'observed literal values: {values}; reachable values may be incomplete')
+        lines.append(f'  reason: {reason}')
     lines.append('Remaining Arena identifiers:')
     lines.extend(f'line {line}: {name}' for line, name in sorted(identifiers))
     lines.append('Unresolved global Arena references:')
     lines.extend(f'line {line}: {name}' for line, name in sorted(unresolved))
+    lines.append('Unresolved global values:')
+    for name in sorted({name for _, name in unresolved}):
+        fields = set()
+        for item in before:
+            if (isinstance(item, A.Index) and isinstance(item.obj, A.Name)
+                    and (item.obj.line, item.obj.name) in unresolved and item.obj.name == name
+                    and isinstance(item.key, A.String)):
+                fields.add(item.key.value.decode('ascii', errors='backslashreplace'))
+        detail = ', '.join(sorted(fields)) if fields else 'none identified'
+        lines.append(f'{name}: unknown global; observed fields: {detail}; no proven binding in input')
     lines.append('Recognized unresolved hash predicates:')
     lines.extend(f'line {line}: {"matching" if matches else "mismatching"} length and hash; '
                  f'{"type call" if typed else "other argument"}'
@@ -958,7 +1113,7 @@ def report(original, output, unresolved):
     lines.append('Assignment analysis is conservative and does not establish closure invocation order or full control flow.')
     lines.append(f'Input while-true loops: {sum(true_loop(x) for x in before)}')
     lines.append(f'Remaining while-true loops: {len(loops)}')
-    lines.append('Behavioral equivalence has not been established.')
+    lines.append('Input and output were not executed by this tool; behavioral equivalence has not been established.')
     return '\n'.join(lines) + '\n'
 
 
@@ -967,7 +1122,11 @@ def transform(source, args):
         raise Unsupported('Luau directives cannot be safely round-tripped')
     original = checked_tree(source)
     result = copy.deepcopy(original)
+    standard_libraries = standard_library_candidates(original)
     if not args.no_fold:
+        if standard_libraries:
+            template = parse(HASH_TEMPLATE).stmts[0].values[0]
+            result = fold_hashes(result, hash_shape(template))
         result = fold_expressions(result)
         transform_blocks(result, fold_block)
     if not args.no_unflatten:
@@ -980,7 +1139,7 @@ def transform(source, args):
                 if name not in used:
                     used.add(name)
                     return name
-        transform_blocks(result, lambda block: unflatten_block(block, fresh))
+        transform_blocks(result, lambda block: unflatten_block(block, fresh, standard_libraries))
     if not args.no_cleanup:
         transform_blocks(result, cleanup_block)
     unresolved = rename_locals(result if not args.no_rename else copy.deepcopy(result), source)

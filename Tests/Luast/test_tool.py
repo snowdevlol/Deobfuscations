@@ -288,7 +288,7 @@ class LuastToolTests(unittest.TestCase):
         self.assertEqual(unreported(output, report), (set(), 0))
         self.assertEqual(verify_source_locations(SAMPLE.read_text(encoding='utf-8'), output, report), (set(), Counter()))
         self.assertIn('Input while-true loops: 28', report)
-        self.assertIn('Remaining while-true loops: 7', report)
+        self.assertIn('Remaining while-true loops: 0', report)
         self.assertIn('Potential reads of locals declared without a value or with nil before a later assignment:', report)
         self.assertIn('Assignment analysis is conservative', report)
         self.assertIn('Unresolved inline function predicates:', report)
@@ -310,7 +310,7 @@ class LuastToolTests(unittest.TestCase):
         result, output, report = run_tool(source)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(verify_source_locations(source, output, report), (set(), Counter()))
-        report = report.replace('line 2\nRemaining Arena identifiers:', 'line 99\nRemaining Arena identifiers:')
+        report = report.replace('Unstructured while-true loops:\nline 2\n', 'Unstructured while-true loops:\nline 99\n')
         report = report.replace('line 1: Arena1\nUnresolved global Arena references:', 'line 98: Arena1\nUnresolved global Arena references:')
         self.assertEqual(verify_source_locations(source, output, report), ({(1, 'Arena1')}, Counter({2: 1})))
 
@@ -333,6 +333,67 @@ class LuastToolTests(unittest.TestCase):
         call.func = A.Paren(altered)
         self.assertIsNone(hash_candidate(call, shape))
 
+    def test_hash_predicate_folds_with_unshadowed_standard_globals(self):
+        function = HASH_TEMPLATE.removeprefix('local check = ').strip()
+        source = 'return (' + function + ')(type(x), 5, 248602996, "table")\n'
+        result, output, report = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('type(x) == "table"', output)
+        self.assertNotIn('buffer.fromstring', output)
+        self.assertIn('external mutation is not verified', report)
+        result, output, _ = run_tool(source, ['--no-fold'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('buffer.fromstring', output)
+        for prefix in ('local type = replacement\n', 'type = replacement\n', '_G.type = replacement\n',
+                       'local buffer = replacement\n', 'bit32.bxor = replacement\n',
+                       'local alias = bit32\nalias.bxor = replacement\n'):
+            result, output, _ = run_tool(prefix + source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('buffer.fromstring', output)
+        result, output, _ = run_tool('local function use(type)\n' + source + 'end\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('buffer.fromstring', output)
+
+    def test_hash_folding_runtime_when_luau_is_available(self):
+        module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
+        node = shutil.which('node')
+        if not node or not module.exists():
+            self.skipTest('Luau runtime not installed')
+        function = HASH_TEMPLATE.removeprefix('local check = ').strip()
+        cases = []
+        for expected in (248602996, 248602997):
+            source = 'return (' + function + f')(type(x), 5, {expected}, "table")\n'
+            result, output, _ = run_tool(source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            cases.append([source, output])
+        source = 'return (' + function + ')(type(tick()), 5, 248602997, "table")\n'
+        result, output, _ = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        cases.append([source, output])
+        script = '''
+const {LuauState} = await import(process.argv[1]);
+const cases = JSON.parse(process.argv[2]);
+const state = await LuauState.createAsync();
+try {
+  for (const [before, after] of cases) {
+    const code = `local count = 0\nlocal function tick() count += 1; return {} end\nlocal function before(x)\n${before}\nend\nlocal function after(x)\n${after}\nend\nfor _, x in { 1, true, "x", {}, function() end } do count = 0; local a = before(x); local n = count; count = 0; local b = after(x); assert(a == b and n == count) end\nassert(before(nil) == after(nil))`;
+    await state.loadstring(code, '=trusted-hash', true)();
+  }
+} finally { state.destroy(); }
+'''
+        result = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps(cases)],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_mismatching_hash_preserves_argument_evaluation(self):
+        function = HASH_TEMPLATE.removeprefix('local check = ').strip()
+        source = 'return (' + function + ')(type(tick()), 5, 248602997, "table")\n'
+        result, output, _ = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('buffer.fromstring', output)
+        self.assertIn('type(tick())', output)
+        self.assertIn('and false', output)
+
     def test_hash_predicate_remains_when_builtins_are_not_proven(self):
         function = HASH_TEMPLATE.removeprefix('local check = ').strip()
         source = 'local type = function(x) return if x == 1 then "table" else "number" end\nreturn (' + function + ')(type(1), 5, 248602996, "table")\n'
@@ -340,7 +401,7 @@ class LuastToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('buffer.fromstring', output)
         self.assertIn('matching length and hash; type call', report)
-        self.assertIn('standard type, buffer and bit32 behavior is not proven', report)
+        self.assertIn('external mutation is not verified', report)
         module = ROOT / 'DiscordBot' / 'node_modules' / 'luau-web' / 'src' / 'index.js'
         node = shutil.which('node')
         if node and module.exists():
@@ -356,6 +417,23 @@ try {
             checked = subprocess.run([node, '--input-type=module', '-e', script, module.as_uri(), json.dumps([source, output])],
                                      capture_output=True, text=True, timeout=30)
             self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_sample_roundtrip_ast_structure(self):
+        def structure(value):
+            if isinstance(value, A.Node):
+                return (type(value).__name__, tuple((field, structure(getattr(value, field)))
+                        for field in getattr(value, '__dataclass_fields__', {}) if field not in ('line', 'raw')))
+            if isinstance(value, (list, tuple)):
+                return tuple(structure(item) for item in value)
+            return value
+
+        tree = parse(SAMPLE.read_text(encoding='utf-8'))
+        printed = to_source(tree)
+        self.assertEqual(structure(tree), structure(parse(printed)))
+        nodes = list(A.walk(tree))
+        self.assertTrue(any(isinstance(node, A.CompoundAssign) and node.op == '+' for node in nodes))
+        self.assertTrue(any(isinstance(node, A.Continue) for node in nodes))
+        self.assertTrue(any(isinstance(node, A.IfExpr) for node in nodes))
 
     def test_sample_public_table_keys_and_named_bindings_are_preserved(self):
         source = SAMPLE.read_text(encoding='utf-8')
@@ -413,6 +491,36 @@ end
         result, unchanged, _ = run_tool(source, ['--no-unflatten'])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('while true do', unchanged)
+
+    def test_xor_dispatch_requires_unshadowed_bit32(self):
+        source = '''local Arena1 = 0
+while true do
+  Arena1 = bit32.bxor(Arena1, 1924)
+  if Arena1 == 1924 then
+    emit(7)
+    Arena1 = 1
+  elseif Arena1 == 1925 then
+    break
+  else
+    break
+  end
+end
+'''
+        result, output, report = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('while true do', output)
+        self.assertIn('emit(7)', output)
+        self.assertIn('Remaining while-true loops: 0', report)
+        for prefix in ('local bit32 = replacement\n', 'bit32.bxor = replacement\n', 'type = replacement\n'):
+            result, output, report = run_tool(prefix + source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('while true do', output)
+            self.assertIn('Remaining while-true loops: 1', report)
+            self.assertIn('observed literal values: [0, 1]', report)
+            self.assertIn('reason: state update pattern unsupported or builtins not proven', report)
+        result, output, _ = run_tool(source, ['--no-unflatten'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('while true do', output)
 
     def test_parenthesized_and_truthy_constant_loops_are_reported(self):
         for condition in ('(true)', 'not false', '0', '"text"'):
@@ -659,6 +767,25 @@ return total
         result, output, _ = run_tool(source)
         self.assertEqual(result.returncode, 0, result.stderr)
         programs.append([source, output, False])
+        source = '''local total = 0
+local Arena1 = 0
+while true do
+  Arena1 = bit32.bxor(Arena1, 1924)
+  if Arena1 == 1924 then
+    total += tick()
+    emit(total)
+    Arena1 = 1
+  elseif Arena1 == 1925 then
+    break
+  else
+    break
+  end
+end
+return total
+'''
+        result, output, _ = run_tool(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        programs.append([source, output, False])
         source = '''local function values() return 1, 2 end
 local a, b = if 1 + 1 == 2 then values() else 0
 assert(a == 1 and b == nil)
@@ -783,6 +910,13 @@ return Arena1
         self.assertIn('line 2: Arena2', report)
         self.assertIn('line 3: Arena1', report)
 
+    def test_compound_subtract_roundtrips(self):
+        source = 'local value = 4\nvalue -= 2\nreturn if value == 2 then value else 0\n'
+        result, output, _ = run_tool(source, ['--no-fold', '--no-unflatten', '--no-cleanup', '--no-rename'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('value -= 2', output)
+        self.assertEqual(PathInterpreter().run(source), PathInterpreter().run(output))
+
     def test_continue_line_is_the_input_token_line(self):
         tree = parse('while true do\n  continue\nend\n')
         continuations = [node for node in A.walk(tree) if isinstance(node, A.Continue)]
@@ -845,9 +979,11 @@ def strict_check():
         print(result.stderr, file=sys.stderr)
         return 1
     identifiers, loops = unreported(output, report)
+    remaining = {token.value for token in tokenize(output)
+                 if token.kind == 'name' and re.fullmatch(r'Arena\d+', token.value)}
     missing_names, missing_loops = verify_source_locations(SAMPLE.read_text(encoding='utf-8'), output, report)
-    if identifiers or loops or missing_names or missing_loops:
-        print(f'Acceptance failed: unreported identifiers {sorted(identifiers)}; unreported loops {loops}; '
+    if remaining or identifiers or loops or missing_names or missing_loops:
+        print(f'Acceptance failed: remaining Arena identifiers {sorted(remaining)}; unreported loops {loops}; '
               f'missing source identifiers {sorted(missing_names)}; missing source loops {missing_loops}.', file=sys.stderr)
         return 1
     print('Output parsed; remaining identifiers and while-true loops are recorded in the report.')
