@@ -44,12 +44,13 @@ test('selection includes supported engines and a disabled suggestion for unknown
   const rows = json.components.filter(component => component.type === 1);
   const buttons = rows.flatMap(row => row.components || []);
   assert.equal(rows.length, 4);
-  assert.equal(buttons.length, 12);
+  assert.equal(buttons.length, 13);
   assert.ok(rows.every(row => row.components.length <= 5));
   assert.ok(buttons.every(button => !/luraph15|ironbrew1/.test(button.custom_id)));
   assert.ok(buttons.every(button => button.custom_id.startsWith('deobf-select:token:')));
   assert.equal(buttons.find(button => button.custom_id.endsWith(':auto')).disabled, true);
   assert.ok(buttons.some(button => button.custom_id.endsWith(':goofy')));
+  assert.ok(buttons.some(button => button.custom_id.endsWith(':exfuscator')));
   assert.deepEqual(new Set(buttons.map(button => button.style)), new Set([1, 2, 3, 4]));
 });
 

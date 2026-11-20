@@ -781,6 +781,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
   if (toolKey === 'goofy') return require('./goofy').runGoofy(inputPath, outputPath, options);
+  if (toolKey === 'exfuscator') return require('./exfuscator').runExfuscator(inputPath, outputPath, options);
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
