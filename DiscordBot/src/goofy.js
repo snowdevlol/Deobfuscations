@@ -230,7 +230,7 @@ async function runGoofyV13Export(inputPath, outputPath, options, luau) {
   const sandbox = path.join(__dirname,'goofy-sandbox.py');
   const python = options.pythonExecutable || '/usr/bin/python3.11';
   const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','codec_research.py',
-    'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py','vm_export.py', ...(luau ? ['readable_v13.py','cfg_structurer.py','vm_cache.py'] : [])];
+    'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py','vm_export.py', ...(luau ? ['readable_v13.py','lexical_v13.py','string_unwrap_v13.py','cfg_structurer.py','vm_cache.py'] : [])];
   if (process.platform !== 'linux' || !fs.existsSync(python) || !fs.existsSync(deps)
       || !fs.existsSync(path.join(engine,'lua_parse.py'))
       || files.some(name => !fs.existsSync(path.join(engine,'v13.3',name)))) {

@@ -18,7 +18,9 @@ test('private v13 sample produces one warned structured Luau candidate end-to-en
     assert.equal(sent[0].count,1);
     assert.match(sent[0].name,/\.goofy-v13\.unverified-candidate\.luau$/);
     assert.ok(sent[0].content.startsWith('-- GoofyScrator V13.3 BETA - UNVERIFIED STRUCTURED LUAU CANDIDATE\n'));
-    assert.ok(sent[0].content.includes('local factories = {}'));
+    assert.ok(sent[0].content.includes('local L_'));
+    assert.ok(!sent[0].content.includes('factories['));
+    assert.ok(!sent[0].content.includes('cells['));
     assert.ok(sent[0].components.includes(t('status_goofy_luau_note','en')));
     // No input strings or candidate data are logged.
   });
