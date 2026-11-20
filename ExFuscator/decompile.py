@@ -8,7 +8,7 @@ from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 9
+-- EXF LIFTER REVISION: 10
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
@@ -424,8 +424,61 @@ def _reading_order(proto, rendered):
     return [(start, ends[start]) for start in ordered]
 
 
-def lift(program):
+def _clean_literal_calls(proto, pool):
+    """Render a narrowly proven straight-line pattern without register noise.
+
+    Every instruction in the prototype must be a global lookup, literal
+    argument loads, an ignored-result call, or the final empty return. No
+    captures, children, alternate entries or unknown instructions are allowed.
+    This is still conditional on the decoded VM model and global resolver.
+    """
+    code = proto.instructions
+    if (proto.header[0] or proto.upvalues or proto.children or proto.flat or not code
+            or any(x.pc != i + 1 or x.jump_target is not None for i, x in enumerate(code))):
+        return None
+    if not (code[-1].canonical == 96 or
+            (code[-1].canonical == 53 and code[-1].b == 1)):
+        return None
+    body, i, output_bytes = [], 0, 0
+    while i < len(code) - 1:
+        get = code[i]
+        if get.canonical != 6 or not 1 <= get.k <= len(proto.constants): return None
+        key = _literal(proto.constants[get.k - 1], pool)
+        if key is None or not 0 <= get.a <= 512: return None
+        i += 1
+        values = []
+        while i < len(code) - 1 and code[i].canonical in (1, 2, 3, 4, 5):
+            ins = code[i]
+            if ins.a != get.a + len(values) + 1 or ins.a > 512: return None
+            if ins.canonical in (1, 2, 3): value = ('nil', 'true', 'false')[ins.canonical - 1]
+            elif ins.canonical == 4: value = str(ins.s)
+            elif 1 <= ins.k <= len(proto.constants): value = _literal(proto.constants[ins.k - 1], pool)
+            else: return None
+            if value is None: return None
+            output_bytes += len(value) + 2
+            if output_bytes > 8 * 1024 * 1024: raise Unsupported('output size limit')
+            values.append(value)
+            i += 1
+        if i >= len(code) - 1: return None
+        call = code[i]
+        if call.a != get.a: return None
+        if call.canonical == 50:
+            if call.b != len(values) + 1 or call.c != 1: return None
+        elif call.canonical in (93, 94, 95):
+            if len(values) != call.canonical - 92 or call.b != 1: return None
+        else: return None
+        statement = f'UNRESOLVED_ENV[{key}]({", ".join(values)}) -- UNRESOLVED environment lookup'
+        output_bytes += len(key) + 64
+        if output_bytes > 8 * 1024 * 1024: raise Unsupported('output size limit')
+        body.append(statement)
+        i += 1
+    return body if body else None
+
+
+def lift(program, detailed=False):
     lines = [BANNER]
+    if not detailed:
+        lines.append('-- Compact view: opcode operands and possible decoy writes omitted; use --detailed for those details.\n')
     decoy_writes = {opid: (kind, dst, src) for opid, kind, dst, src in getattr(program, 'decoy_writes', ())}
     unresolved = 0
     if sum(len(p.instructions) for p in program.prototypes) > 65536:
@@ -446,6 +499,16 @@ def lift(program):
             origin = f'parent register {slot}' if kind == 0 else f'parent upvalue {slot} (kind {kind})'
             lines.append(f'-- Upvalue {uv_index}: {origin}; binding/lifetime UNRESOLVED\n')
         lines.append(f'prototype_{index} = function({", ".join(args)})\n')
+        clean_body = _clean_literal_calls(proto, program.pool)
+        if clean_body is not None:
+            for statement in clean_body:
+                lines.append(f'  {statement}\n')
+            unresolved += len(clean_body)
+            total_statement_bytes += sum(len(statement) for statement in clean_body)
+            if total_statement_bytes > 8 * 1024 * 1024:
+                raise Unsupported('output size limit')
+            lines.append('end\n')
+            continue
         registers = {regbase + i for i in range(1, nparams + 1)}
         array_regs = False
         def reg(i):
@@ -505,7 +568,9 @@ def lift(program):
                     continue
                 if ins.pc in labels:
                     lines.append(f'  ::pc_{ins.pc}::\n')
-                if ins.canonical >= 114 and ins.opid in decoy_writes:
+                if not detailed and code.startswith('error("UNRESOLVED: ') and ' -- decoded ' in code:
+                    code = code.split(' -- decoded ', 1)[0]
+                if detailed and ins.canonical >= 114 and ins.opid in decoy_writes:
                     kind, dst, src = decoy_writes[ins.opid]
                     def display_reg(operand):
                         index = getattr(ins, operand)
@@ -543,6 +608,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Experimental static ExVM partial Lua lift. Never executes Lua.')
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
+    parser.add_argument('--detailed', action='store_true', help='include decoded opcode operands and tentative decoy writes')
     args = parser.parse_args(argv)
     try:
         if args.output.suffix.lower() != '.lua':
@@ -551,7 +617,7 @@ def main(argv=None):
             raise Unsupported('invalid input or output')
         with _cli_budget():
             program = decode(args.input.read_bytes().decode('utf8'))
-            result, unresolved = lift(program)
+            result, unresolved = lift(program, detailed=args.detailed)
             with args.output.open('x', encoding='utf8', newline='\n') as output:
                 output.write(result)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:

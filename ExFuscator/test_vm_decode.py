@@ -61,7 +61,7 @@ class StaticLifterTests(unittest.TestCase):
                                  (Instruction(1, 115, 1, 1, 2, 3, 0, 0, None), I(2, 96)), ())
         program = SimpleNamespace(prototypes=(proto,), pool=(),
                                   decoy_writes=_decoy_write_candidates(tree, opcodes))
-        output, unresolved = lift(program)
+        output, unresolved = lift(program, detailed=True)
         self.assertEqual(unresolved, 1)
         self.assertIn('possible handler write (partial syntax): r1 = r2; guards and binding UNRESOLVED', output)
         self.assertIn('error("UNRESOLVED: DECOY_115 at instruction 1")', output)
@@ -383,11 +383,17 @@ class StaticLifterTests(unittest.TestCase):
                 self.assertGreaterEqual(program.vault.mirrored_kvm, 2)
                 for value in expected:
                     self.assertIn(value, program.pool)
-                source, _ = lift(program)
+                source, count = lift(program)
+                detailed, detailed_count = lift(program, detailed=True)
+                self.assertEqual(count, detailed_count)
+                pattern = r'error\("UNRESOLVED: ([A-Z0-9_]+) at instruction (\d+)"\)'
+                self.assertCountEqual(re.findall(pattern, source), re.findall(pattern, detailed))
                 self.assertIn('UNRESOLVED', source)
                 self.assertTrue(program.decoy_writes)
-                self.assertIn('possible handler write (partial syntax)', source)
+                self.assertNotIn('possible handler write (partial syntax)', source)
+                self.assertIn('possible handler write (partial syntax)', detailed)
                 _parse(source)
+                _parse(detailed)
 
     @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent ExFuscator compiler not supplied')
     def test_generated_fixtures_against_compiler_ir_without_running_lua(self):
