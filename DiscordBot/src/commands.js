@@ -29,7 +29,7 @@ const HELP = [
   '`.get <HTTPS URL>` — يجلب الاستجابة كما هي بترويسة Roblox دون تشغيل أو فك تشفير.',
   '`.decomplier` — يكشف ويفك الملفات المدعومة ثم يشغّل أداة Decompliers المناسبة؛ لا يثبت النحو صحة السلوك.',
   '`.irv` — IronVeil V1؛ فك ساكن محلي، ولا يشغّل السكربت المدخل.',
-  '`.gof` — فك صيغ Goofy v11 المدعومة.',
+  '`.gof` — فك صيغ Goofy v11 المدعومة مع تنقيح اختياري للقراءة؛ `.gof --raw` للناتج دون تنقيح.',
   '`.lus` — Luast v1.0.x وبعض صيغ Level 1 من v1.1.3؛ يرفض الحالات غير المستعادة.',
   '`.hec` — Hercules 1.6.x و2.0.0 و2.0.1؛ يدعم حمولات VM وBytecodeEncoder فقط ويرفض المخرجات غير الصالحة نحويًا.',
   '`.rename` — إعادة تسمية محلية محافظة لمتغيرات Lua/Luau، مع Gemini اختياريًا عندما يمكن التحقق من التغيير بأمان.',
@@ -71,7 +71,11 @@ function parseCommand(content) {
   let remainder = (match[2] || '').trim();
   if (command === '.get') return { kind: 'get', command, url: remainder && !/\s/.test(remainder) ? remainder : null, tool: { key: 'get', label: 'Roblox HTTP' } };
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false;
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false;
+  if (command === '.gof' && /^--raw(?:\s|$)/i.test(remainder)) {
+    rawGoofy = true;
+    remainder = remainder.replace(/^--raw(?:\s+|$)/i, '').trim();
+  }
   if (command === '.dump') {
     for (;;) {
       const mode = /^--(luau|legacy|explore|trace|profile|scheduler)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
@@ -93,7 +97,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

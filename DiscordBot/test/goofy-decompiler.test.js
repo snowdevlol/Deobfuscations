@@ -19,6 +19,15 @@ test('exact known guard bundles yield clearly labelled separate payload views',(
   }
 });
 
+test('known guard can be recognized after the generated tuple helpers',()=>{
+  const helpers='local unpack_values=table.unpack or unpack\nlocal function pack_values(...) return {n=select("#",...),...} end\n';
+  const result=transform(helpers+fs.readFileSync(path.join(root,'GoofyScrator/obfuscated (28).deobfuscated.lua'),'utf8'));
+  assert.equal(result.mode,'candidate');
+  assert.match(result.source,/guard bundle.*removed/);
+  assert.match(result.source,/print\("Hello World"\)/);
+  assert.doesNotMatch(result.source,/task\.defer/);
+});
+
 test('guard stripping refuses changed statements, preserved comments and later references',()=>{
   const source=sample(13);
   for (const changed of [source.replace('workspace.CurrentCamera.CFrame:Inverse()', 'workspace.CurrentCamera.CFrame:Inverse(); print("important")'),
@@ -63,4 +72,66 @@ test('optional pass preserves Goofy main source when it fails or is skipped', as
     assert.equal(r.goofyReadableCandidate,undefined); assert.equal(fs.readFileSync(output,'utf8'),'local x = = invalid');
     assert.equal(fs.existsSync(output+'.goofy-candidate.lua'),false);assert.equal(fs.existsSync(output+'.goofy-decompiler-input'),false);
   }
+});
+
+test('tuple cleanup reduces synthetic helper plumbing without running Lua',()=>{
+  const helpers='local unpack_values=table.unpack or unpack\nlocal function pack_values(...) return {n=select("#",...),...} end\n';
+  const body='local function f()\nlocal p=pack_values(compute())\nreturn unpack_values(p,1,p.n)\nend\npack_values(print("hello"))\nreturn f\n';
+  const result=transform(helpers+body);
+  assert.equal(result.mode,'candidate');
+  assert.match(result.source,/NOT THE ORIGINAL PROGRAM/);
+  assert.match(result.source,/return compute\(\)/);
+  assert.match(result.source,/print\("hello"\)/);
+  assert.doesNotMatch(result.source,/local function pack_values|local unpack_values|pack_values\(print/);
+  assert.match(result.source,/assuming standard select\/unpack/);
+});
+
+test('tuple cleanup refuses redefined helpers, comments, and reused temporaries',()=>{
+  const helpers='local unpack_values=table.unpack or unpack\nlocal function pack_values(...) return {n=select("#",...),...} end\n';
+  const cases=[
+    'local function f(pack_values) pack_values(print("hello")) end\nreturn f',
+    'pack_values = strange\npack_values(print("hello"))',
+    'local function f() local p=pack_values(compute()) -- keep\nreturn unpack_values(p,1,p.n) end\nreturn f',
+    'local function f() local p=pack_values(compute()) print(p) return unpack_values(p,1,p.n) end\nreturn f',
+    'local function f() local p=pack_values(compute()) return unpack_values(p,2,p.n) end\nreturn f',
+  ];
+  for(const body of cases)assert.equal(transform(helpers+body).mode,'formatted',body);
+});
+
+test('new bounded beta guard template strips only the exact bundle as an unverified view',()=>{
+  const helpers='local unpack_values=table.unpack or unpack\nlocal function pack_values(...) return {n=select("#",...),...} end\n';
+  const guard=fs.readFileSync(path.join(root,'Decompliers/Goofy/guard-pattern-beta.lua'),'utf8');
+  const source=helpers+guard+'\nprint("payload")\n';
+  const result=transform(source);
+  assert.equal(result.mode,'candidate');
+  assert.match(result.source,/guard bundle.*removed/);
+  assert.doesNotMatch(result.source,/task\.defer|debug\.traceback/);
+  assert.match(result.source,/print\("payload"\)/);
+  const changed=source.replace('NextNumber(0.5, 10)', 'NextNumber(0.5, 11)');
+  assert.doesNotMatch(transform(changed).source,/guard bundle.*removed/);
+});
+
+test('legacy beta guard with leaked phi is only removed in a marked candidate',()=>{
+  const helpers='local unpack_values=table.unpack or unpack\nlocal function pack_values(...) return {n=select("#",...),...} end\n';
+  const guard=fs.readFileSync(path.join(root,'Decompliers/Goofy/guard-pattern-beta-phi.lua'),'utf8');
+  const candidate=transform(helpers+guard+'\nprint("payload")');
+  assert.match(candidate.source,/NOT THE ORIGINAL PROGRAM/);
+  assert.match(candidate.source,/guard bundle.*removed/);
+  assert.doesNotMatch(candidate.source,/__g_phi|debug\.traceback/);
+  assert.doesNotMatch(transform(helpers+guard+'\nprint(__g_phi)').source,/guard bundle.*removed/);
+});
+
+test('beta wrapper plumbing is simplified before the exact phi guard is matched',()=>{
+  const helpers='local unpack_values=table.unpack or unpack\nlocal function pack_values(...) return {n=select("#",...),...} end\n';
+  let guard=fs.readFileSync(path.join(root,'Decompliers/Goofy/guard-pattern-beta-phi.lua'),'utf8');
+  guard=guard.replace('return workspace.CurrentCamera.CFrame.Inverse(workspace.CurrentCamera.CFrame)',
+    'local pp1=pack_values(workspace.CurrentCamera.CFrame.Inverse(workspace.CurrentCamera.CFrame))\n return unpack_values(pp1,1,pp1.n)');
+  guard=guard.replace('return __g_vec1:FuzzyEq(__g_vec2)',
+    'local pp2=pack_values(__g_vec1:FuzzyEq(__g_vec2))\n return unpack_values(pp2,1,pp2.n)');
+  guard=guard.replace('    __g_fail()','    pack_values(__g_fail())');
+  const result=transform(helpers+guard+'\nprint("payload")\n');
+  assert.equal(result.mode,'candidate');
+  assert.match(result.source,/guard bundle.*removed/);
+  assert.doesNotMatch(result.source,/task\.defer|debug\.traceback|__g_phi/);
+  assert.match(result.source,/print\("payload"\)/);
 });

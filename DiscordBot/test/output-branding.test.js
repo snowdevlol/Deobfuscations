@@ -3,9 +3,12 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');const os=require('node:os');const path=require('node:path');
 const {BANNER,ENGINES,brandSource,prepareSourceAttachment}=require('../src/output-branding');
 
-test('Goofy candidate boilerplate becomes a single Arena banner',()=>{
+test('Goofy candidate keeps its behavior warnings after Arena branding',()=>{
   const source='-- UNVERIFIED GOOFY READING CANDIDATE; NOT THE ORIGINAL PROGRAM.\n-- Heuristic payload view: a matched guard bundle, including calls and early returns, was removed.\n-- This can change errors, side effects and execution paths; the original output is the authoritative reference.\n-- Arena Goofy v11 reconstructed source; behavior not verified.\n\nprint("Hello World")\n';
-  assert.equal(brandSource(source,'goofy'),`${BANNER}\n\nprint("Hello World")\n`);
+  const result=brandSource(source,'goofy');
+  assert.ok(result.startsWith(BANNER+'\n\n'));
+  assert.match(result,/NOT THE ORIGINAL PROGRAM/);
+  assert.match(result,/change errors, side effects and execution paths/);
 });
 
 test('every source deobfuscator uses the same banner and no duplicate known banner',()=>{

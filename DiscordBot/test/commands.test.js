@@ -6,6 +6,16 @@ const { HELP, parseCommand, resolveInputChoice } = require('../src/commands');
 
 const noAttachments = { attachments: { values: () => [] } };
 
+test('Goofy raw option works with a URL or attachment and is not treated as input', () => {
+  const withUrl = parseCommand('.gof --raw https://example.org/file.lua');
+  assert.equal(withUrl.rawGoofy, true);
+  assert.equal(withUrl.remainder, 'https://example.org/file.lua');
+  const withAttachment = parseCommand('.gof --raw');
+  assert.equal(withAttachment.rawGoofy, true);
+  assert.equal(withAttachment.remainder, '');
+  assert.equal(parseCommand('.gof https://example.org/file.lua').rawGoofy, undefined);
+});
+
 test('parses every engine command and maps ms3/msc to V3 separately from ms2', () => {
   const cases = [
     ['.decomplier', 'decomplier'],

@@ -105,6 +105,22 @@ class CleanupTests(unittest.TestCase):
         self.assertIn('return object.value', output)
         self.assertIn('if object.other then', output)
 
+    def test_unread_local_with_assignments_never_becomes_global(self):
+        source='local value_56; if flag then value_56=16 else value_56=15 end; return 1'
+        output=cleanup(source)
+        parse(output)
+        self.assertNotIn('value_56', output)
+        self.assertIn('flag', output)
+
+    def test_live_or_effectful_phi_assignments_keep_local_scope(self):
+        for source in ('local value_56; if flag then value_56=16 end; return value_56',
+                       'local value_56; if flag then value_56=effect() end; return 1',
+                       'value_56=0; local value_56; if flag then value_56=16 end; return 1',
+                       'local value_56; if flag then value_56=16 end; local function f(value_56) return value_56 end; return f'):
+            with self.subTest(source=source):
+                output=cleanup(source)
+                self.assertIn('local value_56', output)
+
     def test_shadowed_global_assignment_is_not_discarded(self):
         output = cleanup('do local x = 1 end; x = effect(); return x')
         self.assertIn('x = effect()', output)
