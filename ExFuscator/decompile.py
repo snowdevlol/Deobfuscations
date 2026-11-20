@@ -12,6 +12,8 @@ BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVA
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
 local UNRESOLVED_ENV = nil
+local UNRESOLVED_GETGLOBAL = nil
+local UNRESOLVED_PACK, UNRESOLVED_UNPACK = nil, nil
 '''
 
 
@@ -61,6 +63,11 @@ def _statement(ins, proto, pool, reg, closure=None):
     if op == 12: return f'{R(b)}[{R(c)}] = {R(a)}', False
     if op == 13 and K(k) is not None: return f'{R(b)}[{K(k)}] = {R(a)}', False
     if op == 14: return f'{R(a)} = {{}}', False
+    if op == 15 and b > 0:
+        # SETLIST writes in sequence; do not collapse it into parallel assignment.
+        offset = (c - 1) * 24
+        writes = '; '.join(f't[{offset + i}] = {R(a + i)}' for i in range(1, b))
+        return f'do local t = {R(a)}; {writes} end' if writes else 'do end', False
     if op == 16 and K(k) is not None:
         return f'{R(a + 1)}, {R(a)} = {R(b)}, {R(b)}[{K(k)}]', False
     if op == 17 and b <= c <= 255:
@@ -93,30 +100,65 @@ def _statement(ins, proto, pool, reg, closure=None):
         call = f'{R(a)}({args})'
         if c == 1: return call, False
         return ', '.join(R(i) for i in range(a, a + c - 1)) + ' = ' + call, False
-    if op in (93, 94, 95) and b > 0:
+    if op in (93, 94, 95):
         args = ', '.join(R(i) for i in range(a + 1, a + 1 + op - 92))
         call = f'{R(a)}({args})'
+        if b == 0:
+            return f'{R(a)} = UNRESOLVED_PACK({call}) -- UNRESOLVED multiple results', True
         if b == 1: return call, False
         return ', '.join(R(i) for i in range(a, a + b - 1)) + ' = ' + call, False
+    if op == 51:
+        args = [R(i) for i in range(a + 1, a + b + 1)]
+        args.append(f'UNRESOLVED_UNPACK({R(a + b + 1)})')
+        call = f'{R(a)}({", ".join(args)})'
+        if c == 0: code = f'{R(a)} = UNRESOLVED_PACK({call})'
+        elif c == 1: code = call
+        else: code = ', '.join(R(i) for i in range(a, a + c - 1)) + ' = ' + call
+        return code + ' -- UNRESOLVED packed arguments/results', True
     if op == 53 and b > 0:
         return 'do return' + (' ' + ', '.join(R(i) for i in range(a, a + b - 1)) if b > 1 else '') + ' end', False
+    if op == 56 and proto.header[1]:
+        return f'{R(a)} = ...', False
+    if op == 57 and b > 0:
+        targets = ', '.join(R(i) for i in range(a, a + b))
+        return f'{targets} = UNRESOLVED_UNPACK({R(a)}, {b}) -- UNRESOLVED packed results', True
     if op == 58 and closure is not None:
         target = closure(k)
         if target is not None:
             return f'{R(a)} = function(...) return {target}(...) end -- UNRESOLVED closure identity', True
+    if op == 64 and K(k) is not None and K(b) is not None:
+        # GETGF uses the VM's global resolver, not a proven host _G lookup.
+        return f'{R(a)} = UNRESOLVED_GETGLOBAL({K(k)})[{K(b)}] -- UNRESOLVED global resolver', True
+    if op == 66 and K(k) is not None: return f'do return {K(k)} end', False
+    if op == 71 and K(k) is not None: return f'do return {R(b)}[{K(k)}] end', False
+    if op == 75 and K(k) is not None and K(b) is not None:
+        return f'{R(a)}[{K(k)}] = {K(b)}', False
+    if op == 78 and K(k) is not None: return f'{R(a)}[{K(k)}] = {R(b)}', False
     if op == 96: return 'do return end', False
     if op == 97: return f'do return {R(a)} end', False
+    if op in (98, 99, 100) and K(k) is not None:
+        if op == 98: return f'{R(a)} = {R(b)}[{K(k)}][{R(c)}]', False
+        if op == 99: return f'{R(a)} = {R(b)}[{R(c)}][{K(k)}]', False
+        return f'{R(b)}[{R(c)}] = {K(k)}', False
+    if op == 101:
+        values = ', '.join(R(i) for i in range(a + 1, a + b + 1))
+        return f'{R(a)} = {{{values}}}', False
     if op in (79, 80, 81) and K(k) is not None:
         return f'{R(a)} = {K(k)} {("-", "/", "^")[op-79]} {R(b)}', False
     if op in (82, 83, 84): return f'{R(a)} = {R(b)} {("+", "-", "*")[op-82]} {ins.s}', False
     if op == 102 and K(k) is not None and K(b) is not None:
         return f'{R(a)}, {R(a + 1)} = {K(k)}, {K(b)}', False
-    if op == 103: return f'{R(a)}, {R(a + 1)} = {R(b)}, {R(b + 1)}', False
+    if op == 103:
+        # VM performs the two writes sequentially. This matters when a == b+1.
+        return f'{R(a)} = {R(b)}; {R(a + 1)} = {R(b + 1)}', False
     if op == 104: return f'{R(a)} = {R(b)} .. {R(c)}', False
     if op == 105: return f'{R(a)} = {R(b)} .. {R(b + 1)} .. {R(b + 2)}', False
     if op == 106 and K(k) is not None: return f'{R(a)} = {R(b)} .. {K(k)}', False
     if op == 107: return f'{R(a)} = {R(b)}[{ins.s}]', False
     if op == 108: return f'{R(b)}[{ins.s}] = {R(a)}', False
+    if op == 109 and jump(): return f'{R(a)} = {R(a)} - 1; {jump()}', False
+    if op == 110 and jump():
+        return f'{R(a)} = {R(a)} + 1; if {R(a)} <= {R(a + 1)} then {R(a + 3)} = {R(a)}; {jump()} end', False
     if op == 111:
         targets = [target for state, target in proto.flat if state == ins.s]
         if len(targets) == 1 and 1 <= targets[0] <= len(proto.instructions) + 1:
