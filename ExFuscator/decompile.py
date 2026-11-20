@@ -5,14 +5,14 @@ import math
 from pathlib import Path
 from exfuscator import _cli_budget, _parse, MAX_INPUT, Unsupported
 from vm_constants import PoolRef
-from vm_instructions import decode, OP_NAMES
+from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
 local UNRESOLVED_ENV = nil
-local UNRESOLVED_GETGLOBAL = nil
+local UNRESOLVED_GETGLOBAL, UNRESOLVED_ERROR, UNRESOLVED_UPVALUES = nil, nil, nil
 local UNRESOLVED_PACK, UNRESOLVED_UNPACK = nil, nil
 '''
 
@@ -58,6 +58,10 @@ def _statement(ins, proto, pool, reg, closure=None):
     if op in (6, 7) and K(k) is not None:
         if op == 6: return f'{R(a)} = UNRESOLVED_ENV[{K(k)}] -- UNRESOLVED environment lookup', True
         return f'UNRESOLVED_ENV[{K(k)}] = {R(a)} -- UNRESOLVED global-write policy', True
+    if op == 8 and 1 <= b <= len(proto.upvalues):
+        return f'{R(a)} = UNRESOLVED_UPVALUES[{b}] -- UNRESOLVED captured binding', True
+    if op == 9 and 1 <= b <= len(proto.upvalues):
+        return f'UNRESOLVED_UPVALUES[{b}] = {R(a)} -- UNRESOLVED captured binding', True
     if op == 10: return f'{R(a)} = {R(b)}[{R(c)}]', False
     if op == 11 and K(k) is not None: return f'{R(a)} = {R(b)}[{K(k)}]', False
     if op == 12: return f'{R(b)}[{R(c)}] = {R(a)}', False
@@ -117,6 +121,9 @@ def _statement(ins, proto, pool, reg, closure=None):
         return code + ' -- UNRESOLVED packed arguments/results', True
     if op == 53 and b > 0:
         return 'do return' + (' ' + ', '.join(R(i) for i in range(a, a + b - 1)) if b > 1 else '') + ' end', False
+    if op == 55 and b > 0 and proto.header[1]:
+        targets = ', '.join(R(i) for i in range(a, a + b - 1))
+        return (f'{targets} = ...' if targets else 'do end'), False
     if op == 56 and proto.header[1]:
         return f'{R(a)} = ...', False
     if op == 57 and b > 0:
@@ -126,6 +133,20 @@ def _statement(ins, proto, pool, reg, closure=None):
         target = closure(k)
         if target is not None:
             return f'{R(a)} = function(...) return {target}(...) end -- UNRESOLVED closure identity', True
+    if op == 60 and jump():
+        return (f'if {R(a + 2)} == 0 then UNRESOLVED_ERROR("for step is zero") end; '
+                f'{R(a)} = {R(a)} - {R(a + 2)}; {jump()} -- UNRESOLVED error policy'), True
+    if op == 61 and jump():
+        return (f'do local step = {R(a + 2)}; {R(a)} = {R(a)} + step; '
+                f'if step > 0 then if {R(a)} <= {R(a + 1)} then {R(a + 3)} = {R(a)}; {jump()} end '
+                f'elseif step < 0 then if {R(a)} >= {R(a + 1)} then {R(a + 3)} = {R(a)}; {jump()} end end end'), False
+    if op == 62 and jump():
+        call = f'{R(a)}({R(a + 1)}, {R(a + 2)})'
+        if c:
+            targets = ', '.join(R(i) for i in range(a + 3, a + 3 + c))
+            call = f'{targets} = {call}'
+        return (f'{call}; if {R(a + 3)} ~= nil then {R(a + 2)} = {R(a + 3)} '
+                f'else {jump()} end'), False
     if op == 64 and K(k) is not None and K(b) is not None:
         # GETGF uses the VM's global resolver, not a proven host _G lookup.
         return f'{R(a)} = UNRESOLVED_GETGLOBAL({K(k)})[{K(b)}] -- UNRESOLVED global resolver', True
@@ -166,6 +187,77 @@ def _statement(ins, proto, pool, reg, closure=None):
     return fail()
 
 
+def _reconstruct(proto, rendered, reg):
+    """Rewrite only complete local patterns with fully bounded incoming edges.
+
+    This is conditional on the decoded VM model, not a proof of wrapper
+    bindings, reachability, guards or whole-program equivalence. Unknown decoy
+    handlers and dynamic dispatch disable rewrites for the entire prototype.
+    """
+    from collections import Counter
+    instructions = proto.instructions
+    n = len(instructions)
+    if any(ins.pc != i + 1 or not 0 <= ins.canonical < 114 or ins.canonical in (63, 111)
+           or (ins.canonical in _JUMPS and (ins.jump_target is None or not 1 <= ins.jump_target <= n + 1))
+           for i, ins in enumerate(instructions)):
+        return rendered
+    incoming = Counter(ins.jump_target for ins in instructions if ins.jump_target is not None)
+    for _, target in proto.flat:
+        if not 1 <= target <= n + 1: return rendered
+        incoming[target] += 1
+    result = list(rendered)
+    consumed = set()
+    # A complete single-entry FORPREP1/body/FORLOOP1 region, with no inner
+    # branch or unresolved operation, can become a while without changing the
+    # order of the arithmetic, comparison, writes, calls or error effects.
+    control = _JUMPS | {52, 53, 54, 63, 66, 69, 70, 71, 72, 73, 74, 96, 97, 111}
+    scan_budget = 4 * n
+    for i, prep in enumerate(instructions):
+        if prep.canonical != 109 or prep.jump_target is None: continue
+        end = prep.jump_target - 1
+        if end <= i + 1 or end >= n: continue
+        loop = instructions[end]
+        if loop.canonical != 110 or loop.a != prep.a or loop.jump_target != prep.pc + 1: continue
+        if end - i > scan_budget: continue
+        scan_budget -= end - i
+        if incoming[prep.pc + 1] != 1 or incoming[loop.pc] != 1: continue
+        if any(incoming[instructions[j].pc] for j in range(i + 2, end)): continue
+        if any(instructions[j].canonical in control or rendered[j][1] for j in range(i + 1, end)): continue
+        if any(j in consumed for j in range(i, end + 1)): continue
+        a = prep.a
+        lines = [f'{reg(a)} = {reg(a)} - 1', 'while true do',
+                 f'  {reg(a)} = {reg(a)} + 1',
+                 f'  if not ({reg(a)} <= {reg(a + 1)}) then break end',
+                 f'  {reg(a + 3)} = {reg(a)}']
+        lines.extend('  ' + rendered[j][0] for j in range(i + 1, end))
+        lines.append('end -- reconstructed step-one VM loop')
+        result[i] = ('\n  '.join(lines), False)
+        for j in range(i + 1, end + 1): result[j] = ('', False)
+        consumed.update(range(i, end + 1))
+    # A packed call/vararg followed immediately by a fixed SPILL can be
+    # represented by ordinary Lua multiple assignment, but only if no branch
+    # can enter the SPILL independently and at least one result is written.
+    for i in range(n - 1):
+        if i in consumed or i + 1 in consumed: continue
+        first, spill = instructions[i:i + 2]
+        if spill.canonical != 57 or spill.a != first.a or spill.b <= 0 or incoming[spill.pc]: continue
+        a = first.a
+        if first.canonical == 50 and first.b > 0 and first.c == 0:
+            args = ', '.join(reg(x) for x in range(a + 1, a + first.b))
+            expression = f'{reg(a)}({args})'
+        elif first.canonical in (93, 94, 95) and first.b == 0:
+            args = ', '.join(reg(x) for x in range(a + 1, a + 1 + first.canonical - 92))
+            expression = f'{reg(a)}({args})'
+        elif first.canonical == 55 and first.b == 0 and proto.header[1]:
+            expression = '...'
+        else:
+            continue
+        targets = ', '.join(reg(x) for x in range(a, a + spill.b))
+        result[i] = (f'{targets} = {expression} -- reconstructed fixed results', False)
+        result[i + 1] = ('', False)
+    return result
+
+
 def lift(program):
     lines = [BANNER]
     unresolved = 0
@@ -185,12 +277,12 @@ def lift(program):
         lines.append(f'\n-- Recovered prototype {index}; reachability and guards UNRESOLVED\n')
         lines.append(f'prototype_{index} = function({", ".join(args)})\n')
         registers = {regbase + i for i in range(1, nparams + 1)}
-        statements = []
+        array_regs = False
         def reg(i):
             if not 0 <= i <= 512:
                 raise Unsupported('UNRESOLVED: invalid register index')
             registers.add(i)
-            return f'r{i}'
+            return f'r[{i}]' if array_regs else f'r{i}'
         def closure(child_index):
             if not 1 <= child_index <= len(proto.children):
                 return None
@@ -198,28 +290,39 @@ def lift(program):
             if not 0 <= child < len(program.prototypes) or program.prototypes[child].upvalues:
                 return None
             return f'prototype_{child}'
+        # Discover registers, then render again in the selected representation.
+        # Never rewrite source text by regex: string literals may contain 'r42'.
+        first_pass_bytes = 0
+        provisional = []
         for ins in proto.instructions:
-            code, unknown = _statement(ins, proto, program.pool, reg, closure)
-            unresolved += int(unknown)
-            total_statement_bytes += len(code)
-            if total_statement_bytes > 8 * 1024 * 1024:
+            item = _statement(ins, proto, program.pool, reg, closure)
+            first_pass_bytes += len(item[0])
+            if total_statement_bytes + first_pass_bytes > 8 * 1024 * 1024:
                 raise Unsupported('output size limit')
-            statements.append(code)
-        if len(registers) + nparams <= 170:
+            provisional.append(item)
+        # A reconstructed instruction can reference more registers than its
+        # unresolved placeholder (e.g. CALL with packed results).
+        _reconstruct(proto, provisional, reg)
+        array_regs = len(registers) + nparams > 170
+        if not array_regs:
             ordered = sorted(registers)
             for start in range(0, len(ordered), 12):
                 lines.append('  local ' + ', '.join(f'r{i}' for i in ordered[start:start + 12]) + '\n')
-            def name(i): return f'r{i}'
         else:
-            import re
             lines.append('  local r = {} -- UNRESOLVED source variable names\n')
-            statements = [re.sub(r'\br(\d+)\b', r'r[\1]', code) for code in statements]
-            def name(i): return f'r[{i}]'
+        rendered = [_statement(ins, proto, program.pool, reg, closure) for ins in proto.instructions]
+        rendered = _reconstruct(proto, rendered, reg)
+        unresolved += sum(int(unknown) for _, unknown in rendered)
+        total_statement_bytes += sum(len(code) for code, _ in rendered)
+        if total_statement_bytes > 8 * 1024 * 1024:
+            raise Unsupported('output size limit')
         for i in range(1, nparams + 1):
-            lines.append(f'  {name(regbase + i)} = arg{i}\n')
+            lines.append(f'  {reg(regbase + i)} = arg{i}\n')
         labels = {x.jump_target for x in proto.instructions if x.jump_target is not None}
         labels.update(target for _, target in proto.flat if 1 <= target <= len(proto.instructions) + 1)
-        for ins, code in zip(proto.instructions, statements):
+        for ins, (code, _) in zip(proto.instructions, rendered):
+            if not code:
+                continue
             if ins.pc in labels:
                 lines.append(f'  ::pc_{ins.pc}::\n')
             lines.append(f'  {code}\n')

@@ -1,0 +1,227 @@
+"""Control-flow reconstruction tests. Only fixed synthetic Lua is executed."""
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+import decompile
+from decompile import lift
+from exfuscator import _parse
+from vm_constants import PoolRef
+from vm_instructions import DecodedPrototype, Instruction, OP_NAMES, decode
+
+
+def I(pc, op, a=0, b=0, c=0, s=0, k=0, target=None):
+    return Instruction(pc, op, op + 1, a, b, c, s, k, target)
+
+
+def proto(code, params=0, vararg=0, constants=(), upvalues=(), flat=()):
+    return DecodedPrototype((params, vararg, 0, 0, 255, len(constants), len(upvalues), len(code), len(flat)),
+                            upvalues, constants, (), tuple(code), flat)
+
+
+def program(*prototypes, pool=()):
+    return SimpleNamespace(prototypes=prototypes, pool=pool)
+
+
+def trusted_runtime(source):
+    # This helper must only receive output lifted from fixed synthetic Programs
+    # defined in this test module; never pass input or output from users.
+    from lupa.lua52 import LuaRuntime
+    source = source.replace('error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+    return LuaRuntime(unpack_returned_tuples=True), source
+
+
+class ReconstructionTests(unittest.TestCase):
+    def test_step_one_loop_reconstructed_without_eliminating_effects(self):
+        p = proto([I(1, 4, a=5, s=0), I(2, 109, a=1, target=4),
+                   I(3, 18, a=5, b=5, c=4), I(4, 110, a=1, target=3),
+                   I(5, 97, a=5)], params=2)
+        source, unknown = lift(program(p))
+        self.assertEqual(unknown, 0)
+        self.assertIn('while true do', source)
+        self.assertIn('reconstructed step-one VM loop', source)
+        self.assertNotIn('goto pc_4', source)
+        _parse(source)
+        try:
+            runtime, trusted = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        original = decompile._reconstruct
+        try:
+            decompile._reconstruct = lambda _p, rendered, _reg: rendered
+            baseline, _ = lift(program(p))
+        finally:
+            decompile._reconstruct = original
+        _, baseline = trusted_runtime(baseline)
+        reference = runtime.execute(baseline + '\nreturn prototype_0')
+        reconstructed = runtime.execute(trusted + '\nreturn prototype_0')
+        for start, limit in [(1, 5), (4, 2), (-2, 2), (2, 2), (0, 0)]:
+            with self.subTest(start=start, limit=limit):
+                self.assertEqual(reference(start, limit), reconstructed(start, limit))
+
+    def test_reconstruction_rejects_other_incoming_edges_decoys_and_dynamic_dispatch(self):
+        base = [I(1, 109, a=1, target=3), I(2, 0, a=5, b=4), I(3, 110, a=1, target=2), I(4, 96)]
+        variants = [
+            (base + [I(5, 33, target=2)], ()),
+            (base + [I(5, 33, target=3)], ()),
+            (base + [I(5, 114)], ()),
+            (base + [I(5, 63)], ((42, 4),)),
+            (base, ((42, 2),)),
+            ([base[0], I(2, 6, a=5, k=1), *base[2:]], ()),
+            ([base[0], I(2, 85, a=5, k=1, target=4), *base[2:]], ()),
+        ]
+        for code, flat in variants:
+            with self.subTest(code=code, flat=flat):
+                source, _ = lift(program(proto(code, params=2, constants=(1,), flat=flat)))
+                self.assertNotIn('reconstructed step-one VM loop', source)
+                self.assertIn('goto pc_3', source)
+
+    def test_call_and_vararg_spill_fusion_is_single_entry_only(self):
+        call = [I(1, 93, a=1, b=0), I(2, 57, a=1, b=3), I(3, 53, a=1, b=4)]
+        source, unknown = lift(program(proto(call, params=2)))
+        self.assertIn('r1, r2, r3 = r1(r2) -- reconstructed fixed results', source)
+        self.assertEqual(unknown, 0)
+        self.assertNotIn('UNRESOLVED_UNPACK(r1, 3)', source)
+        for code, flat in [
+            (call + [I(4, 33, target=2)], ()),
+            (call + [I(4, 114)], ()),
+            (call, ((23, 2),)),
+            ([call[0], I(2, 57, a=1, b=0), call[2]], ()),
+            ([call[0], I(2, 57, a=2, b=3), call[2]], ()),
+        ]:
+            with self.subTest(code=code, flat=flat):
+                text, _ = lift(program(proto(code, params=2, flat=flat)))
+                self.assertNotIn('reconstructed fixed results', text)
+                self.assertIn('UNRESOLVED_PACK', text)
+        vararg = proto([I(1, 55, a=2, b=0), I(2, 57, a=2, b=3), I(3, 53, a=2, b=4)], vararg=1)
+        vararg_text, unresolved = lift(program(vararg))
+        self.assertEqual(unresolved, 0)
+        self.assertIn('r2, r3, r4 = ... -- reconstructed fixed results', vararg_text)
+        try:
+            runtime, trusted = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        actual = runtime.execute(trusted + '''
+          local n=0
+          local function f(x) n=n+1; return x,nil,x+1 end
+          local a,b,c=prototype_0(f,42)
+          return a,b,c,n
+        ''')
+        self.assertEqual(actual, (42, None, 43, 1))
+        _, trusted_vararg = trusted_runtime(vararg_text)
+        self.assertEqual(runtime.execute(trusted_vararg + '\nreturn prototype_0(9, nil, 11)'), (9, None, 11))
+        self.assertEqual(runtime.execute(trusted_vararg + '\nreturn prototype_0(9)'), (9, None, None))
+        fixed_vararg = proto([I(1, 55, a=2, b=4), I(2, 53, a=2, b=4)], vararg=1)
+        fixed, unresolved = lift(program(fixed_vararg))
+        self.assertEqual(unresolved, 0)
+        self.assertIn('r2, r3, r4 = ...', fixed)
+        _, fixed = trusted_runtime(fixed)
+        self.assertEqual(runtime.execute(fixed + '\nreturn prototype_0(1, nil, 3, 4)'), (1, None, 3))
+        self.assertEqual(runtime.execute(fixed + '\nreturn prototype_0()'), (None, None, None))
+
+    def test_fusion_discovers_all_input_registers_before_declarations(self):
+        p = proto([I(1, 50, a=10, b=4, c=0), I(2, 57, a=10, b=1), I(3, 97, a=10)])
+        source, unknown = lift(program(p))
+        self.assertEqual(unknown, 0)
+        self.assertIn('local r10, r11, r12, r13', source)
+        self.assertIn('r10 = r10(r11, r12, r13) -- reconstructed fixed results', source)
+        _parse(source)
+        large = proto([I(1, 50, a=10, b=172, c=0), I(2, 57, a=10, b=1), I(3, 97, a=10)])
+        source, _ = lift(program(large))
+        self.assertIn('local r = {}', source)
+        self.assertIn('r[10] = r[10](r[11]', source)
+        self.assertIn('r[181]) -- reconstructed fixed results', source)
+        _parse(source)
+
+    def test_generic_iterator_and_signed_numeric_loop_trusted_programs(self):
+        numeric = proto([I(1, 4, a=5, s=0), I(2, 60, a=1, target=4),
+                         I(3, 18, a=5, b=5, c=4), I(4, 61, a=1, target=3), I(5, 97, a=5)], params=3)
+        iterator = proto([I(1, 62, a=1, c=2, target=3), I(2, 53, a=4, b=3), I(3, 96)], params=3)
+        source, unknown = lift(program(numeric, iterator))
+        self.assertEqual(unknown, 1)  # error function binding is not recovered
+        self.assertIn('UNRESOLVED_ERROR("for step is zero")', source)
+        _parse(source)
+        try:
+            runtime, trusted = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        trusted = trusted.replace('local UNRESOLVED_PACK, UNRESOLVED_UNPACK = nil, nil',
+                                  'UNRESOLVED_ERROR = error\nlocal UNRESOLVED_PACK, UNRESOLVED_UNPACK = nil, nil')
+        values = runtime.execute(trusted + '''
+          local function it(state, control) if control == nil then return state, nil end end
+          local n = select('#', prototype_1(it, 7, 1))
+          local a,b = prototype_1(it, 7, nil)
+          local ok = pcall(prototype_0, 1, 5, 0)
+          return prototype_0(1,5,2), prototype_0(5,1,-2), prototype_0(1,5,-2), a,b,n,ok
+        ''')
+        self.assertEqual(values, (9, 9, 0, 7, None, 0, False))
+
+    @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent compiler not supplied')
+    def test_loop_and_capture_operands_against_compiler_ir(self):
+        # The compiler sees trusted source only; generated Lua is parsed, never run.
+        text = '''local cap=2
+        local function calc(n,step,...)
+          local t={1,2,3}; local s=0
+          for i=1,n,step do s=s+i end
+          for k,v in ipairs(t) do s=s+v end
+          cap=s; local a,b=...; return cap,a,b
+        end
+        print(calc(4,2,8,9))
+        '''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'input.lua').write_text(text)
+            result = subprocess.run([os.environ['EXF_COMPILER'], str(root / 'input.lua'), '--seed', '1431',
+                '--preset', 'light', '--no-flatten', '--no-opaque', '--no-deadcode', '--no-proxies',
+                '--no-strings', '--no-numbers', '-o', str(root / 'output.lua'), '-q'],
+                cwd=root, env=dict(os.environ, EXF_DUMP_IR2='1'), check=True, capture_output=True, text=True, timeout=30)
+            decoded = decode((root / 'output.lua').read_text())
+            index, seen = None, set()
+            for line in result.stderr.splitlines():
+                header = re.fullmatch(r'== proto (\d+) params=\d+ vararg=\d+ nregs=\d+', line)
+                if header:
+                    index = int(header[1]); continue
+                match = re.fullmatch(r'  \[(\d+)\] (\w+) a=(-?\d+) b=(-?\d+) c=(-?\d+) s=(-?\d+) k=(-?\d+)(?: -> (\d+))?', line)
+                if not match: continue
+                pc, name, a, b, c, _, _, target = match.groups()
+                if name not in {'FORPREP', 'FORLOOP', 'TFOR', 'GETUPVAL', 'SETUPVAL', 'VARARG'}: continue
+                ins = decoded.prototypes[index].instructions[int(pc)]
+                self.assertEqual(OP_NAMES[ins.canonical], name)
+                self.assertEqual(ins.a, int(a))
+                if name in {'GETUPVAL', 'SETUPVAL', 'VARARG'}: self.assertEqual(ins.b, int(b))
+                if name == 'TFOR': self.assertEqual(ins.c, int(c))
+                if target is not None: self.assertEqual(ins.jump_target, int(target) + 1)
+                seen.add(name)
+            self.assertEqual(seen, {'FORPREP', 'FORLOOP', 'TFOR', 'GETUPVAL', 'SETUPVAL', 'VARARG'})
+            source, _ = lift(decoded)
+            self.assertIn('UNRESOLVED captured binding', source)
+            self.assertIn('UNRESOLVED_ERROR', source)
+            _parse(source)
+
+    def test_many_register_fallback_does_not_rewrite_string_literals(self):
+        code = [I(i + 1, 4, a=i, s=i) for i in range(171)]
+        code.extend([I(172, 5, a=1, k=1), I(173, 97, a=1)])
+        source, _ = lift(program(proto(code, constants=(PoolRef(1),)), pool=(b'r42',)))
+        self.assertIn('local r = {}', source)
+        self.assertIn('r[1] = "r42"', source)
+        self.assertNotIn('"r[42]"', source)
+        _parse(source)
+
+    def test_captured_binding_stays_explicitly_unresolved(self):
+        p = proto([I(1, 8, a=2, b=1), I(2, 9, a=2, b=1), I(3, 97, a=2)], upvalues=((0, 1),))
+        source, unresolved = lift(program(p))
+        self.assertEqual(unresolved, 2)
+        self.assertIn('r2 = UNRESOLVED_UPVALUES[1] -- UNRESOLVED captured binding', source)
+        self.assertIn('UNRESOLVED_UPVALUES[1] = r2 -- UNRESOLVED captured binding', source)
+        invalid = proto([I(1, 8, a=2, b=2)], upvalues=((0, 1),))
+        text, unresolved = lift(program(invalid))
+        self.assertEqual(unresolved, 1)
+        self.assertIn('UNRESOLVED: GETUPVAL', text)
+
+
+if __name__ == '__main__':
+    unittest.main()
