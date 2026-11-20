@@ -795,6 +795,53 @@ class Compiler:
         if wanted==1:return values[0] if values else None
         return tuple(values if wanted<0 else (values+[None]*wanted)[:wanted])
 
+    def conditional_expression(self,node,inside_argument=False):
+        """Render a narrow residual expression without evaluating it eagerly.
+
+        Only scalar/symbol bindings are accepted. Calls to interpreter helpers,
+        captured closures, concrete tables and nested call arguments remain
+        unresolved; they need branch-aware abstract-state and tuple handling.
+        """
+        if isinstance(node,N.Name):
+            value=self.frame.scope[node.id] if node.id in self.frame.scope else self.intrinsic(node.id)
+            if isinstance(value,(Symbol,Native,bytes,int,float,bool,type(None))):
+                return '('+self.render(value)+')'
+        elif isinstance(node,(N.Number,N.String,N.Nil,N.TrueExpr,N.FalseExpr)):
+            return ast.to_lua_source(node)
+        elif isinstance(node,N.Index):
+            # Numeric reads of the internal register bank can be replaced by
+            # their current scalar binding, but never by a concrete table or
+            # a runtime/metatable-backed read.
+            if (isinstance(node.value,N.Name) and node.value.id=='r'
+                and isinstance(node.idx,N.Number) and node.idx.n==int(node.idx.n)):
+                registers=self.frame.scope.get('r')
+                if isinstance(registers,Table) and not registers.runtime and registers.meta is None and not registers.splices:
+                    value=registers.data.get(node.idx.n)
+                    if isinstance(value,(Symbol,Native,bytes,int,float,bool,type(None))):
+                        return '('+self.render(value)+')'
+                raise Unsupported('UNRESOLVED: short-circuit register read needs conditional state handling.')
+            target=self.conditional_expression(node.value,inside_argument)
+            if node.notation==N.IndexNotation.DOT and isinstance(node.idx,N.Name):
+                return '('+target+').'+node.idx.id
+            key=self.conditional_expression(node.idx,inside_argument)
+            return '('+target+')['+key+']'
+        elif isinstance(node,N.Call) and not inside_argument:
+            # Call arguments may expand their final result. Until that is
+            # represented explicitly, never parenthesize a nested call there.
+            fn=self.conditional_expression(node.func,True)
+            args=[self.conditional_expression(a,True) for a in node.args]
+            return '('+fn+')('+', '.join(args)+')'
+        elif type(node) in OPS or isinstance(node,(N.Concat,N.AndLoOp,N.OrLoOp)):
+            op=(OPS[type(node)][0] if type(node) in OPS else '..' if isinstance(node,N.Concat)
+                else 'and' if isinstance(node,N.AndLoOp) else 'or')
+            left=self.conditional_expression(node.left,inside_argument)
+            right=self.conditional_expression(node.right,inside_argument)
+            return '('+left+' '+op+' '+right+')'
+        elif isinstance(node,(N.ULNotOp,N.UMinusOp,N.ULengthOP)):
+            op='not ' if isinstance(node,N.ULNotOp) else '-' if isinstance(node,N.UMinusOp) else '#'
+            return '('+op+self.conditional_expression(node.operand,inside_argument)+')'
+        raise Unsupported('UNRESOLVED: short-circuit expression needs conditional state or tuple handling.')
+
     def eval(self,node,wanted=1):
         self.steps+=1
         if self.steps>self.step_limit:raise Unsupported('Readable reconstruction step limit exceeded.')
@@ -826,13 +873,14 @@ class Compiler:
             if t is not None:
                 if (isinstance(node,N.AndLoOp) and not t) or (isinstance(node,N.OrLoOp) and t):return left
                 return self.eval(node.right)
-            # The right side is conditional. Eagerly interpreting a call here
-            # emits it unconditionally or mutates abstract state on both paths.
-            # Refuse such cases until a branch-aware expression lowering exists.
-            if not isinstance(node.right,(N.Name,N.Number,N.String,N.Nil,N.TrueExpr,N.FalseExpr)):
-                raise Unsupported('UNRESOLVED: short-circuit expression with conditional evaluation.')
-            right=self.eval(node.right)
             op='and' if isinstance(node,N.AndLoOp) else 'or'
+            if not isinstance(node.right,(N.Name,N.Number,N.String,N.Nil,N.TrueExpr,N.FalseExpr)):
+                # Keep the right side inside Lua's short circuit and capture
+                # the resulting single value once, at this exact instruction.
+                right=self.conditional_expression(node.right)
+                name=self.fresh('short');self.emit('local '+name+' = ('+self.render(left)+' '+op+' '+right+')')
+                return Symbol(name)
+            right=self.eval(node.right)
             return Symbol('('+self.render(left)+' '+op+' '+self.render(right)+')',op=op,args=(left,right))
         if type(node) in OPS:
             left,right=self.eval(node.left),self.eval(node.right);op,fn=OPS[type(node)]
