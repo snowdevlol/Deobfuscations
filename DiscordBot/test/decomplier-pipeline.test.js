@@ -120,3 +120,80 @@ test('separate string candidate survives the decompiler success and fallback pat
   const failed = await runDecomplier(p.input, p.output, { ...options, decompile: async () => { throw Object.assign(new Error('no plugin'), { code: 'DECOMPLIER_FAILED' }); } });
   assert.equal(failed.mode, 'formatted-fallback'); assert.deepEqual(failed.stringsCandidate, c);
 });
+
+test('raw Goofy input routes to the engine, then the marked reconstruction to its plugin', async t => {
+  const p = await setup(t, '-- This file is protected by goofyscator V11 >> goofyscator.lua.cz <<\nreturn ({a=function()end}):a()');
+  let stage;
+  const result = await runDecomplier(p.input,p.output,{...p.options, detectStatic:detect('Goofy'),
+    runTool:async (key,input,output,opts)=>{
+      assert.equal(key,'goofy');assert.equal(input,p.input);assert.equal(opts.skipGoofyDecompiler,true);
+      stage=output;await fs.writeFile(stage,'return 42\n');return {};
+    },
+    decompile:async (input,output)=>{
+      const marked=await fs.readFile(input,'utf8');
+      assert.match(marked,/^-- Arena Goofy v11 reconstructed source; behavior not verified\.\nreturn 42/);
+      await fs.writeFile(output,'return 42\n');return {family:'Goofy',mode:'candidate'};
+    },
+  });
+  assert.equal(result.family,'Goofy');assert.equal(result.mode,'candidate');
+  assert.equal(await fs.readFile(p.output,'utf8'),'return 42\n');
+  await assert.rejects(fs.stat(stage+'.goofy-marked'),{code:'ENOENT'});
+});
+
+test('Goofy reconstruction failure propagates and never becomes a source output',async t=>{
+  const p=await setup(t);
+  await assert.rejects(runDecomplier(p.input,p.output,{...p.options,detectStatic:detect('Goofy'),
+    runTool:async()=>{throw Object.assign(new Error('unsupported'),{code:'GOOFY_FAILED'});},
+    decompile:async()=>assert.fail('no source was reconstructed'),
+  }),{code:'GOOFY_FAILED'});
+  await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+});
+
+test('Goofy plugin failure falls back only to the actual reconstruction',async t=>{
+  const p=await setup(t);
+  const result=await runDecomplier(p.input,p.output,{...p.options,detectStatic:detect('Goofy'),
+    runTool:async (_key,_input,output)=>{await fs.writeFile(output,'return 42\n');return {};},
+    decompile:async()=>{throw Object.assign(new Error('no plugin'),{code:'DECOMPLIER_FAILED'});},
+  });
+  assert.equal(result.mode,'source-unprocessed');assert.equal(await fs.readFile(p.output,'utf8'),'return 42\n');
+});
+
+test('Goofy pipeline invokes the real adapter on a mocked legacy reconstruction, without running Lua', async t => {
+  const repo=path.resolve(__dirname,'../..');
+  const p=await setup(t,'-- This file is protected by goofyscator V11 BETA-1 >> goofyscator.lua.cz <<\nreturn ({entry=function()end}):entry()');
+  const recovered=await fs.readFile(path.join(repo,'GoofyScrator/results/v11-validated/obfuscated (13).deobfuscated.lua'));
+  const result=await runDecomplier(p.input,p.output,{...p.options,root:path.join(repo,'Decompliers'),
+    runTool:async(key,_input,output,opts)=>{assert.equal(key,'goofy');assert.equal(opts.skipGoofyDecompiler,true);await fs.writeFile(output,recovered);return {};},
+  });
+  assert.equal(result.family,'Goofy');assert.equal(result.mode,'candidate');
+  const output=await fs.readFile(p.output,'utf8');
+  assert.match(output,/UNVERIFIED GOOFY READING CANDIDATE/);assert.match(output,/print\("Hello World"\)/);
+});
+
+test('empty Goofy reconstruction is an error, not a successful fallback',async t=>{
+  const p=await setup(t);
+  await assert.rejects(runDecomplier(p.input,p.output,{...p.options,detectStatic:detect('Goofy'),
+    runTool:async(_k,_i,output)=>{await fs.writeFile(output,'');return {};},
+  }),{code:'GOOFY_FAILED'});
+  await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+});
+
+test('Goofy static partial remains partial and never reaches the adapter',async t=>{
+  const p=await setup(t);
+  const data='-- UNVERIFIED PARTIAL CANDIDATE; NOT THE ORIGINAL PROGRAM.\n-- UNRESOLVED: guards.\nlocal environment = ...\nenvironment["test"]("value")\n';
+  const opts={...p.options,detectStatic:detect('Goofy'),
+    runTool:async(_key,_input,output)=>{await fs.writeFile(output,data);return {partialAnalysis:true,partialKind:'goofy-final-candidate',outputPath:output};},
+    decompile:async()=>assert.fail('must not process partial candidate'),
+  };
+  const result=await runDecomplier(p.input,p.output,opts);
+  assert.equal(result.mode,'partial-candidate');assert.equal(await fs.readFile(p.output,'utf8'),data);
+  await fs.rm(p.output);
+  for (const bad of [
+    async (_k,_i,out)=>{await fs.writeFile(out,'{"not":"source"}');return {partialAnalysis:true,partialKind:'goofy-final-candidate',outputPath:out};},
+    async (_k,_i,out)=>{await fs.writeFile(out,data);return {partialAnalysis:true,partialKind:'constants',outputPath:out};},
+    async (_k,_i,out)=>{await fs.writeFile(out,data);return {partialAnalysis:true,partialKind:'goofy-final-candidate',outputPath:p.input};},
+  ]) {
+    await assert.rejects(runDecomplier(p.input,p.output,{...opts,runTool:bad}),{code:'GOOFY_FAILED'});
+    await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+  }
+});

@@ -1054,7 +1054,7 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       } catch { await fs.promises.rm(readable, { force: true }).catch(() => {}); }
     }
   }
-  if (toolKey === 'goofy' && !options.skipGoofyDecompiler) {
+  if (toolKey === 'goofy' && !result.partialAnalysis && !options.skipGoofyDecompiler) {
     // Feed a marked *copy* to the optional static plugin. Keep the raw Goofy
     // source byte-for-byte intact, including line numbers and debug guards.
     const readable = outputPath + '.goofy-candidate.lua';

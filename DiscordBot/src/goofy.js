@@ -25,7 +25,7 @@ async function runGoofy(inputPath, outputPath, options = {}) {
     if (!input.length || input.length > 1024*1024 || input.includes(0)) throw Object.assign(new Error('Invalid input.'),{code:'GOOFY_FAILED'});
     await fs.promises.mkdir(path.join(work,'engine'));
     await fs.promises.mkdir(path.join(work,'tmp'));
-    for (const name of ['bot_v11.py','deobf.py','runner.py','lifter.py','flow.py','lua_parse.py','readable.py','readable_cleanup.py','scope_limit.py','sandbox.lua','requirements.txt']) {
+    for (const name of ['bot_v11.py','deobf.py','runner.py','lifter.py','flow.py','lua_parse.py','readable.py','readable_cleanup.py','scope_limit.py','sandbox.lua','requirements.txt','v11_final_static.py','v11_final_lift.py','v11_final_candidate.py']) {
       await fs.promises.copyFile(path.join(engine,name),path.join(work,'engine',name));
     }
     await fs.promises.cp(deps,path.join(work,'deps'),{recursive:true,filter: src => !src.includes('__pycache__')});
@@ -45,8 +45,14 @@ async function runGoofy(inputPath, outputPath, options = {}) {
     const reportStat = await fs.promises.lstat(reportPath);
     if (!reportStat.isFile() || reportStat.size > 1024*1024) throw Object.assign(new Error('Invalid Goofy report.'),{code:'GOOFY_FAILED'});
     const report = JSON.parse(await fs.promises.readFile(reportPath,'utf8'));
-    if (report.syntax_checked !== true || !(report.functions > 0) || !(report.instructions > 0)) throw Object.assign(new Error('Incomplete Goofy result.'),{code:'GOOFY_FAILED'});
     const data = await fs.promises.readFile(output);
+    if (report.syntax_checked !== true) throw Object.assign(new Error('Incomplete Goofy result.'),{code:'GOOFY_FAILED'});
+    if (report.partial_analysis === true && report.output_kind === 'v11-final-static-candidate') {
+      if (!data.toString('utf8').startsWith('-- UNVERIFIED PARTIAL CANDIDATE; NOT THE ORIGINAL PROGRAM.\n')) throw Object.assign(new Error('Invalid partial candidate.'),{code:'GOOFY_FAILED'});
+      await fs.promises.writeFile(outputPath,data,{mode:0o600});
+      return {stdout:'',stderr:'',size:data.length,provider:'local',partialAnalysis:true,partialKind:'goofy-final-candidate',outputPath};
+    }
+    if (report.partial_analysis || !(report.functions > 0) || !(report.instructions > 0)) throw Object.assign(new Error('Incomplete Goofy result.'),{code:'GOOFY_FAILED'});
     await fs.promises.writeFile(outputPath,data,{mode:0o600});
     return {stdout:'',stderr:'',size:data.length,provider:'local',goofyReport:{functions:report.functions,instructions:report.instructions,outputKind:report.output_kind}};
   } catch (error) {
