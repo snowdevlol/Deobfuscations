@@ -74,6 +74,12 @@ test('the bot boots with no Env directory anywhere', () => {
   }
 });
 
+test('the Render bot blueprint tracks main rather than an obsolete feature branch', () => {
+  const blueprint = fs.readFileSync(path.join(__dirname, '..', 'render.yaml'), 'utf8');
+  assert.match(blueprint, /^\s+branch:\s*main\s*$/m);
+  assert.match(blueprint, /dockerfilePath:\s*\.\/DiscordBot\/Dockerfile/);
+});
+
 test('the Docker runtime image bundles IronVeil inside TOOLS_ROOT', () => {
   const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
   assert.match(dockerfile, /COPY --chown=node:node IronVeil\/ \/app\/tools\/IronVeil\//);

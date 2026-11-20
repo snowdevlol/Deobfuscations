@@ -2,7 +2,7 @@ services:
   - type: worker
     runtime: docker
     name: deobfuscations-discord-bot
-    branch: fix/rbx-lol-rbxe-rbxo
+    branch: main
     dockerfilePath: ./DiscordBot/Dockerfile
     dockerContext: .
     numInstances: 1
