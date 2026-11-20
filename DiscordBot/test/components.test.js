@@ -8,6 +8,7 @@ const {
   buildProcessingContainer,
   buildResultContainer,
   buildErrorContainer,
+  buildDetectionContainer,
   buildObfuscatorSelectionContainer,
   buildHelpContainer,
   buildLanguageConfirmationContainer,
@@ -38,15 +39,30 @@ test('buildProcessingContainer uses Arabic for ar language', () => {
   assert.match(content, /[\u0600-\u06FF]/); // Arabic script
 });
 
-test('obfuscator selection renders ten supported engine buttons in two rows', () => {
+test('selection includes supported engines and a disabled suggestion for unknown input', () => {
   const json = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'ar', t, 'token').at(0).toJSON();
   const rows = json.components.filter(component => component.type === 1);
   const buttons = rows.flatMap(row => row.components || []);
-  assert.equal(rows.length, 2);
-  assert.equal(buttons.length, 10);
+  assert.equal(rows.length, 4);
+  assert.equal(buttons.length, 12);
+  assert.ok(rows.every(row => row.components.length <= 5));
   assert.ok(buttons.every(button => !/luraph15|ironbrew1/.test(button.custom_id)));
   assert.ok(buttons.every(button => button.custom_id.startsWith('deobf-select:token:')));
+  assert.equal(buttons.find(button => button.custom_id.endsWith(':auto')).disabled, true);
+  assert.ok(buttons.some(button => button.custom_id.endsWith(':goofy')));
   assert.deepEqual(new Set(buttons.map(button => button.style)), new Set([1, 2, 3, 4]));
+});
+
+test('detector presentation keeps candidate, confidence and warning compact', () => {
+  const report = { status: 'identified', candidates: [{family: 'Hercules', confidence: 'medium', evidence: ['banner']}] };
+  const json = buildDetectionContainer(report, 'en', t)[0].toJSON();
+  const text = json.components.map(c => c.content || '').join('\n');
+  assert.match(text, /^# 🔎/);
+  assert.match(text, /Hercules/);
+  assert.match(text, /confidence: medium/);
+  assert.match(text, /does not mean/);
+  const selection = buildObfuscatorSelectionContainer(report, 'en', t, 'token', 'hercules')[0].toJSON();
+  assert.equal(selection.components.find(c => c.type === 1).components[0].disabled, false);
 });
 
 test('buildResultContainer includes engine, filename, duration', () => {
@@ -171,4 +187,14 @@ test('buildLanguageInvalidContainer shows invalid code message', () => {
     if (comp.type === 10) content += comp.content || '';
   }
   assert.match(content, /Invalid language/);
+});
+
+test('detection retains all evidence and conflict candidates in bounded text displays', () => {
+  const candidates = Array.from({length: 12}, (_, i) => ({family:`Family${i}`, confidence:'low', evidence:['banner', 'wrapper', 'shape']}));
+  const json = buildDetectionContainer({status:'conflict', candidates}, 'en', t)[0].toJSON();
+  const text = json.components.map(c => c.content || '').join('\n');
+  assert.match(text, /conflict/i);
+  assert.match(text, /Family11/);
+  assert.equal((text.match(/• /g) || []).length, 36);
+  assert.ok(json.components.every(c => c.content.length <= 4000));
 });

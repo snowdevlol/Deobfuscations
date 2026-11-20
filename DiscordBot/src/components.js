@@ -8,6 +8,7 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  escapeMarkdown,
 } = require('discord.js');
 
 const IS_COMPONENTS_V2 = true;
@@ -18,11 +19,11 @@ const IS_COMPONENTS_V2 = true;
 function buildProcessingContainer(engine, filename, lang, t) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ${t('status_received', lang)}\n\n${t('status_processing', lang, { engine })}`)
+      new TextDisplayBuilder().setContent(`# ⏳ ${t('status_received', lang)}\n\n__${t('status_processing', lang, { engine })}__`)
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`${t('status_engine', lang, { engine })}\n${t('status_filename', lang, { filename })}`)
+      new TextDisplayBuilder().setContent(`${t('status_engine', lang, { engine: escapeMarkdown(String(engine)) })}\n${t('status_filename', lang, { filename: escapeMarkdown(String(filename)) })}`)
     );
 
   return [container];
@@ -33,10 +34,10 @@ function buildResultContainer(result, lang, t) {
   const statusEmoji = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
 
   const lines = [
-    `${statusEmoji} **${statusText}**`,
+    `# ${statusEmoji} ${statusText}`,
     '',
-    `${t('status_engine', lang, { engine: result.engine })}`,
-    `${t('status_filename', lang, { filename: result.originalFilename })}`,
+    `**${t('status_engine', lang, { engine: escapeMarkdown(String(result.engine)) })}**`,
+    `${t('status_filename', lang, { filename: escapeMarkdown(String(result.originalFilename)) })}`,
     `${t('status_duration', lang, { duration: result.durationMs })}`,
   ];
 
@@ -44,7 +45,7 @@ function buildResultContainer(result, lang, t) {
     lines.push(`Status: ${result.analysisStatus}`);
   }
   if (result.outputFilename) {
-    lines.push(`${t('status_output', lang, { filename: result.outputFilename })}`);
+    lines.push(`${t('status_output', lang, { filename: escapeMarkdown(String(result.outputFilename)) })}`);
   }
   const syntaxKey = { lua51: 'status_syntax_lua51', luau: 'status_syntax_luau', lua52: 'status_syntax_lua52' }[result.syntax];
   if (syntaxKey) lines.push(t(syntaxKey, lang));
@@ -65,19 +66,39 @@ function buildResultContainer(result, lang, t) {
 // turned every engine failure (e.g. an unsupported Clyde VM variant) into
 // "❌ An internal error occurred", which hides the real stage and reason.
 function buildErrorContainer(message, lang, t) {
-  const detail = String(message ?? '').trim();
+  const detail = escapeMarkdown(String(message ?? '').trim().slice(0, 1800));
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(detail ? `# ❌ ${detail}` : `# ❌ ${t('err_internal_error', lang)}`)
+      new TextDisplayBuilder().setContent(`# ❌ ${t('status_failed', lang)}\n\n__${detail || t('err_internal_error', lang)}__`)
     );
 
   return [container];
 }
 
-function buildObfuscatorSelectionContainer(report, lang, t, token) {
+function buildDetectionContainer(report, lang, t) {
+  const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
+  const status = ['identified', 'unknown', 'conflict'].includes(report?.status) ? report.status : 'unknown';
+  const lines = [`# 🔎 ${t('detect_title', lang)}`];
+  if (status !== 'identified' || !candidates.length) lines.push(`__${t(`detect_${status === 'identified' ? 'unknown' : status}`, lang)}__`);
+  for (const candidate of candidates) {
+    lines.push(`**${t('detect_candidate', lang, { family: candidate.family, confidence: t(`detect_${candidate.confidence}`, lang) })}**`);
+    for (const item of candidate.evidence || []) lines.push(`• ${t(`detect_${item}`, lang)}`);
+  }
+  lines.push('', `-# ${t('detect_disclaimer', lang)}`);
+  // Text displays have a size limit. Split at line boundaries rather than
+  // silently hiding evidence or conflicting candidates.
+  const chunks = [];
+  for (const line of lines) {
+    if (!chunks.length || chunks[chunks.length - 1].length + line.length + 1 > 3800) chunks.push(line);
+    else chunks[chunks.length - 1] += `\n${line}`;
+  }
+  return [new ContainerBuilder().addTextDisplayComponents(...chunks.map(chunk => new TextDisplayBuilder().setContent(chunk)))];
+}
+
+function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTool = null) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   const evidence = candidates.length
-    ? candidates.map(candidate => `${candidate.family} (${candidate.confidence})`).join(', ')
+    ? candidates.map(candidate => `${candidate.family} (${t(`detect_${candidate.confidence}`, lang)})`).join(', ')
     : t('detect_unknown', lang);
   const engines = [
     ['rbxlol', 'Rbx.lol', ButtonStyle.Primary], ['hercules', 'Hercules', ButtonStyle.Danger],
@@ -85,12 +106,18 @@ function buildObfuscatorSelectionContainer(report, lang, t, token) {
     ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
     ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
     ['ironveil', 'IronVeil', ButtonStyle.Secondary], ['f77', '77Fuscator', ButtonStyle.Secondary],
+    ['goofy', 'Goofy v11', ButtonStyle.Secondary],
   ];
+  const conflict = report?.status === 'conflict' ? `\n${t('detect_conflict', lang)}` : '';
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-      `# ⚠️ ${t('detect_select_title', lang)}\n\n${t('detect_select_body', lang)}\n\n${t('detect_select_evidence', lang, { evidence })}`
+      `# ✨ ${t('detect_select_title', lang)}\n\n__${t('detect_select_body', lang)}__\n\n**${t('detect_select_evidence', lang, { evidence })}**${conflict}\n-# ${t('detect_disclaimer', lang)}`
     ))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+  container.addActionRowComponents(new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`deobf-select:${token}:auto`).setLabel(t('detect_select_auto', lang))
+      .setStyle(ButtonStyle.Primary).setDisabled(!recommendedTool)
+  ));
   for (let i = 0; i < engines.length; i += 5) {
     const row = new ActionRowBuilder().addComponents(...engines.slice(i, i + 5).map(([key, label, style]) =>
       new ButtonBuilder().setCustomId(`deobf-select:${token}:${key}`).setLabel(label).setStyle(style)));
@@ -103,7 +130,7 @@ function buildHelpContainer(lang, t) {
   const lines = [
     `# ${t('help_title', lang)}`,
     '',
-    t('help_description', lang),
+    `__${t('help_description', lang)}__`,
     t('help_cmd_help', lang),
     t('help_cmd_get', lang),
     '',
@@ -152,7 +179,7 @@ function buildSupportContainer(lang, t) {
     '',
     `## ${t('support_detect_title', lang)}`,
     t('support_detect_list', lang),
-    '', t('support_note', lang), '', t('support_dump', lang),
+    '', `__${t('support_note', lang)}__`, '', t('support_dump', lang),
   ];
   return [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))];
 }
@@ -168,7 +195,7 @@ function buildLanguageConfirmationContainer(lang, t, newLanguage) {
 
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ✅ ${t(confirmKey, lang)}`)
+      new TextDisplayBuilder().setContent(`# ✅ ${t(confirmKey, lang)}\n\n__${t('help_supported_languages', lang)}__`)
     );
 
   return [container];
@@ -177,7 +204,7 @@ function buildLanguageConfirmationContainer(lang, t, newLanguage) {
 function buildLanguageInvalidContainer(lang, t) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ❌ ${t('lang_invalid', lang)}`)
+      new TextDisplayBuilder().setContent(`# ❌ ${t('lang_invalid', lang)}\n\n__${t('help_supported_languages', lang)}__`)
     );
 
   return [container];
@@ -188,6 +215,7 @@ module.exports = {
   buildProcessingContainer,
   buildResultContainer,
   buildErrorContainer,
+  buildDetectionContainer,
   buildObfuscatorSelectionContainer,
   buildHelpContainer,
   buildSupportContainer,

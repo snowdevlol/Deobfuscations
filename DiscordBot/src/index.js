@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { randomBytes } = require('node:crypto');
 const {
   AttachmentBuilder,
   Client,
@@ -27,6 +28,7 @@ const {
   buildProcessingContainer,
   buildResultContainer,
   buildErrorContainer,
+  buildDetectionContainer,
   buildObfuscatorSelectionContainer,
   buildHelpContainer,
   buildSupportContainer,
@@ -37,6 +39,9 @@ const {
 const activeUsers = new Set();
 const lastStarted = new Map();
 const pendingSelections = new Map();
+const SELECTION_INPUT = Symbol('selectionInput');
+const MAX_PENDING_SELECTIONS = 8;
+const MAX_PENDING_BYTES = 16 * 1024 * 1024;
 let activeJobs = 0;
 
 // Language command: .leg <en|ar/rs>
@@ -62,12 +67,12 @@ const DEOBF_DETECTION = [
 const FAMILY_TO_TOOL = new Map([
   ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
-  ['LuaObfuscator', 'luaobfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'],
+  ['LuaObfuscator', 'luaobfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
   ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
-  ['luaobfuscator', '.lob'], ['ironveil', '.irv'], ['f77', '.77'],
+  ['luaobfuscator', '.lob'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
 
 function isToolCommand(command) {
@@ -184,6 +189,7 @@ function userError(error, lang) {
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
   if (code === 'INVALID_UTF8') return t('err_invalid_utf8', resolvedLang);
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
+  if (code === 'SELECTION_BUSY') return t('detect_select_busy', resolvedLang);
 
   // Surface only safe, pre-approved messages; everything else is generic.
   const message = String(error.message || '').trim();
@@ -476,12 +482,13 @@ async function sendError(target, messageText, lang) {
   return await safeReplyTarget(target, payload);
 }
 
-function selectionMessage(sourceMessage, choice, command, interactionMessage) {
+function selectionMessage(sourceMessage, choice, command, interactionMessage, input, detectionStartedAt) {
   const selected = Object.create(Object.getPrototypeOf(sourceMessage));
   Object.assign(selected, sourceMessage, {
     content: choice.kind === 'url' ? `${command} ${choice.url}` : command,
     reference: null,
     attachments: choice.kind === 'attachment' ? { values: () => [choice.attachment] } : { values: () => [] },
+    [SELECTION_INPUT]: { input, detectionStartedAt },
     // Reuse the already-visible selection message instead of creating a second
     // processing message. The normal result path can still upload its file.
     reply: async payload => interactionMessage.edit(withComponentsV2Flag(payload)),
@@ -491,23 +498,30 @@ function selectionMessage(sourceMessage, choice, command, interactionMessage) {
 
 async function handleObfuscatorSelection(interaction) {
   if (!interaction?.isButton?.() || !String(interaction.customId).startsWith('deobf-select:')) return false;
-  const [, token, toolKey] = String(interaction.customId).split(':');
-  const pending = pendingSelections.get(token);
-  if (!pending) {
-    await interaction.reply({ content: 'انتهت صلاحية اختيار المحرك. أعد إرسال الأمر.', ephemeral: true });
+  const parts = String(interaction.customId).split(':');
+  const [, token, requested] = parts;
+  const pending = parts.length === 3 ? pendingSelections.get(token) : null;
+  if (pending && Date.now() >= pending.expiresAt) {
+    clearTimeout(pending.timer);
+    pendingSelections.delete(token);
+  }
+  if (!pending || Date.now() >= pending.expiresAt || (pending.statusId && interaction.message?.id !== pending.statusId)) {
+    await interaction.reply({ content: t('detect_select_expired', getUserLanguage(interaction.user?.id)), ephemeral: true });
     return true;
   }
   if (interaction.user?.id !== pending.userId) {
-    await interaction.reply({ content: 'هذا الاختيار مخصص لصاحب الطلب.', ephemeral: true });
+    await interaction.reply({ content: t('detect_select_owner', pending.lang), ephemeral: true });
     return true;
   }
-  const allowedTools = new Set(['rbxlol', 'hercules', 'luast', 'clyde', 'moonsecv2', 'moonsec', 'wearedevs', 'luaobfuscator', 'ironveil', 'f77']);
-  if (!allowedTools.has(toolKey)) return true;
+  const toolKey = requested === 'auto' ? pending.recommendedTool : requested;
+  if (!TOOL_COMMAND_FOR_KEY.has(toolKey)) {
+    await interaction.reply({ content: t('detect_select_expired', pending.lang), ephemeral: true });
+    return true;
+  }
   pendingSelections.delete(token);
   clearTimeout(pending.timer);
-  lastStarted.delete(pending.userId);
   await interaction.deferUpdate();
-  const selected = selectionMessage(pending.message, pending.choice, TOOL_COMMAND_FOR_KEY.get(toolKey), interaction.message);
+  const selected = selectionMessage(pending.message, pending.choice, TOOL_COMMAND_FOR_KEY.get(toolKey), interaction.message, pending.input, pending.detectionStartedAt);
   await handleMessage(selected);
   return true;
 }
@@ -588,7 +602,10 @@ async function handleMessage(message) {
     while (lastStarted.size > 10000) lastStarted.delete(lastStarted.keys().next().value);
   }
   const last = lastStarted.get(message.author.id) || 0;
-  if (Date.now() - last < config.userCooldownMs) {
+  // Only bypass the cooldown belonging to this very detection; another job
+  // started since then must retain its own cooldown.
+  const isOwnDetection = message[SELECTION_INPUT]?.detectionStartedAt === last;
+  if (!isOwnDetection && Date.now() - last < config.userCooldownMs) {
     await sendError(message, t('cooldown', lang, { ms: config.userCooldownMs }), lang);
     return;
   }
@@ -597,12 +614,8 @@ async function handleMessage(message) {
   activeUsers.add(message.author.id);
   lastStarted.set(message.author.id, Date.now());
 
-  // Determine the engine: .deobf auto-detects; others use their fixed key.
+  // .deobf detects before offering a choice; other commands have fixed keys.
   let toolKey = parsed.tool.key;
-  if (parsed.command === '.deobf') {
-    // We need the input buffer to detect. Peek at the attachment/URL first.
-    // obtainInput downloads it; we detect after download but before runTool.
-  }
 
   let status;
   let tempDir;
@@ -618,7 +631,9 @@ async function handleMessage(message) {
       return;
     }
 
-    const input = await obtainInput(choice, config.maxInputBytes);
+    // A selection consumes the exact bytes that were detected, not a second
+    // fetch of a potentially changed URL or attachment.
+    const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes);
     if (!input.buffer.length || input.buffer.includes(0)) {
       throw new Error(t('err_empty_file', lang));
     }
@@ -628,16 +643,10 @@ async function handleMessage(message) {
       try { source = new TextDecoder('utf-8', { fatal: true }).decode(input.buffer); }
       catch { throw Object.assign(new Error('invalid UTF-8'), { code: 'INVALID_UTF8' }); }
       const report = await detectStatic(source, { timeoutMs: Math.min(config.processTimeoutMs, 15000) });
-      const lines = [`# ${t('detect_title', lang)}`];
-      if (report.status !== 'identified') lines.push(t(`detect_${report.status}`, lang));
-      for (const candidate of report.candidates) {
-        lines.push(t('detect_candidate', lang, { family: candidate.family, confidence: t(`detect_${candidate.confidence}`, lang) }));
-        for (const item of candidate.evidence) lines.push(`• ${t(`detect_${item}`, lang)}`);
-      }
-      lines.push('', t('detect_disclaimer', lang));
-      const { ContainerBuilder, TextDisplayBuilder } = require('discord.js');
-      const container = new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
-      await safeEdit(status, { components: [container.toJSON()], allowedMentions: { parse: [] } }, lines.join('\n'));
+      const containers = buildDetectionContainer(report, lang, t);
+      const json = containers[0].toJSON();
+      const fallback = json.components.map(component => component.content || '').filter(Boolean).join('\n');
+      await safeEdit(status, { components: [json], allowedMentions: { parse: [] } }, fallback);
       return;
     }
 
@@ -653,23 +662,37 @@ async function handleMessage(message) {
       }
     }
 
-    // Auto-detect engine for .deobf from the bounded static detector. Never
-    // silently guess Clyde: unknown/conflicting evidence gets a user choice.
+    // Always offer a choice; only a single supported detection enables the
+    // suggested-engine button. Unknown or conflicting evidence is never guessed.
     if (parsed.command === '.deobf') {
-      const detected = await detectStatic(new TextDecoder('utf-8', { fatal: true }).decode(input.buffer), {
-        timeoutMs: Math.min(config.processTimeoutMs, 15000),
-      });
+      let source;
+      try { source = new TextDecoder('utf-8', { fatal: true }).decode(input.buffer); }
+      catch { throw Object.assign(new Error('invalid UTF-8'), { code: 'INVALID_UTF8' }); }
+      const detected = await detectStatic(source, { timeoutMs: Math.min(config.processTimeoutMs, 15000) });
       const candidate = detected.status === 'identified' ? detected.candidates[0] : null;
-      toolKey = candidate ? FAMILY_TO_TOOL.get(candidate.family) : null;
-      if (!toolKey) {
-        const token = `${message.author.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const containers = buildObfuscatorSelectionContainer(detected, lang, t, token);
-        const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000);
-        timer.unref?.();
-        pendingSelections.set(token, { userId: message.author.id, message, choice, lang, timer });
-        await safeEdit(status, { components: containers.map(c => c.toJSON()), allowedMentions: { parse: [] } }, 'Select an obfuscator.');
-        return;
+      const recommendedTool = candidate ? FAMILY_TO_TOOL.get(candidate.family) || null : null;
+      for (const [oldToken, old] of pendingSelections) {
+        if (old.userId === message.author.id) { clearTimeout(old.timer); pendingSelections.delete(oldToken); }
       }
+      const pendingBytes = [...pendingSelections.values()].reduce((sum, entry) => sum + entry.input.buffer.length, 0);
+      if (pendingSelections.size >= MAX_PENDING_SELECTIONS || pendingBytes + input.buffer.length > MAX_PENDING_BYTES) {
+        throw Object.assign(new Error('Selection queue is full.'), { code: 'SELECTION_BUSY' });
+      }
+      const token = randomBytes(12).toString('hex');
+      const containers = buildObfuscatorSelectionContainer(detected, lang, t, token, recommendedTool);
+      const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000);
+      timer.unref?.();
+      pendingSelections.set(token, { userId: message.author.id, message, choice, input, lang, timer, recommendedTool,
+        statusId: status.id, detectionStartedAt: lastStarted.get(message.author.id), expiresAt: Date.now() + 10 * 60 * 1000 });
+      try {
+        // Selection needs working components: a plain-text fallback has no buttons.
+        await status.edit(withComponentsV2Flag({ components: containers.map(c => c.toJSON()), allowedMentions: { parse: [] } }));
+      } catch (error) {
+        clearTimeout(timer);
+        pendingSelections.delete(token);
+        throw error;
+      }
+      return;
     }
 
     tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'deobfs-bot-'));
@@ -910,6 +933,7 @@ module.exports = {
   engineReviewNote,
   f77FailureLog,
   handleMessage,
+  handleObfuscatorSelection,
   outputExtensionFor,
   safeOutputName,
   userError,

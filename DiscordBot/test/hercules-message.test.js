@@ -8,7 +8,8 @@ const { t } = require('../src/i18n');
 const sample = fs.readFileSync(path.join(__dirname, '../../Hercules/Samples/sample_calculator_maximum.lua'));
 let inputBuffer = sample;
 download.downloadFromUrl = async () => ({ buffer: inputBuffer, name: 'input.lua' });
-const { handleMessage } = require('../src/index');
+const { handleMessage, handleObfuscatorSelection } = require('../src/index');
+const { runWithDeobfChoice } = require('./helpers/deobf-choice');
 
 test('Hercules commands retain constants and attach isolated unverified candidates', async () => {
   for (const command of ['.hec', '.deobf']) {
@@ -18,7 +19,7 @@ test('Hercules commands retain constants and attach isolated unverified candidat
       sends.push(payload);
       return {};
     } };
-    await handleMessage({ content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
+    await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
       author: { id: `hercules-partial-${command}`, bot: false }, guildId: null, channelId: 'c', channel,
       reply: async () => ({ channel, delete: async () => {} }) });
     assert.equal(sends.length, 1);
@@ -46,7 +47,7 @@ test('uploaded static reports are rejected by both commands with no attachment',
       for (const command of ['.hec', '.deobf']) {
         const sends = [];
         const channel = { send: async payload => { sends.push(payload); return {}; } };
-        await handleMessage({ content: `${command} https://example.org/input.txt`, attachments: { values: () => [] },
+        await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: `${command} https://example.org/input.txt`, attachments: { values: () => [] },
           author: { id: `hercules-report-${command}-${header.slice(0, 12)}`, bot: false }, guildId: null, channelId: 'c', channel,
           reply: async () => ({ channel, delete: async () => {}, edit: async payload => { sends.push(payload); return {}; } }) });
         assert.equal(sends.length, 1);
@@ -65,7 +66,7 @@ test('uploaded file returns constants, not Lua', async () => {
     sends.push(payload); return {};
   } };
   const attachment = { name: 'original.lua', size: sample.length, url: 'https://example.org/original.lua' };
-  await handleMessage({ content: '.hec', attachments: { values: () => [attachment].values() },
+  await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: '.hec', attachments: { values: () => [attachment].values() },
     author: { id: 'hercules-upload-fixture', bot: false }, guildId: null, channelId: 'c', channel,
     reply: async () => ({ channel, delete: async () => {} }) });
   assert.equal(sends.length, 1);
@@ -84,7 +85,7 @@ test('pinned 2142 bot sends clearly labeled candidate text without executing it'
         if (payload.files) { payload.fileContents = fs.readFileSync(payload.files[0].attachment, 'utf8'); payload.readableContents = fs.readFileSync(payload.files[1].attachment, 'utf8'); }
         sends.push(payload); return {};
       } };
-      await handleMessage({ content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
+      await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
         author: { id: `hercules-candidate-${command}`, bot: false }, guildId: null, channelId: 'c', channel,
         reply: async () => ({ channel, delete: async () => {} }) });
       assert.equal(sends.length, 1);
@@ -112,7 +113,7 @@ test('pinned 0122 sends unchanged constants and separate isolated functions in b
         const contents = payload.files.map(f => fs.readFileSync(f.attachment, 'utf8'));
         sends.push({ ...payload, contents }); return { attachments: { size: payload.files.length } };
       } };
-      await handleMessage({ content:`${command} https://example.org/input.lua`, attachments:{values:()=>[]},
+      await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content:`${command} https://example.org/input.lua`, attachments:{values:()=>[]},
         author:{id:`herc-0122-${command}`,bot:false}, guildId:null, channelId:'c',channel,
         reply:async()=>({channel,delete:async()=>{}}) });
       assert.equal(sends.length,1); assert.equal(sends[0].files.length,2);

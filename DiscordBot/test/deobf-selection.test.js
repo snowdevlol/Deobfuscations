@@ -1,0 +1,155 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const download = require('../src/download');
+const detector = require('../src/detect');
+const tools = require('../src/tools');
+let report = {status: 'identified', candidates: [{family: 'Hercules', confidence: 'low', evidence: ['banner']}]};
+let fetches = 0, executed = [];
+detector.detectStatic = async () => report;
+download.downloadFromUrl = async () => ({buffer: Buffer.from(++fetches === 1 ? 'return 1' : 'return 999'), name: 'input.lua'});
+tools.runTool = async (tool, input, output) => {
+  executed.push({tool, source: fs.readFileSync(input, 'utf8')});
+  fs.writeFileSync(output, 'return 1\n');
+  return {size: 9, provider: 'local'};
+};
+const {handleMessage, handleObfuscatorSelection} = require('../src/index');
+
+function makeMessage(id) {
+  const edits = [], sent = [];
+  const channel = {send: async payload => { sent.push(payload); return {attachments: {size: payload.files?.length || 0}}; }};
+  const status = {id: 'status-' + id, channel, editable: true, delete: async () => {},
+    edit: async payload => {edits.push(payload); return status;}};
+  return {edits, sent, status, message: {content: '.deobf https://example.org/input.lua',
+    attachments: {values: () => []}, author: {id, bot: false}, guildId: null, channelId: 'c', channel,
+    reply: async () => status}};
+}
+function buttons(payload) {
+  return payload.components.flatMap(c => c.components || []).flatMap(c => c.components || []).filter(c => c.type === 2);
+}
+function interaction(id, message, button) {
+  const replies = [];
+  return {replies, isButton: () => true, customId: button.custom_id, user: {id}, message,
+    deferUpdate: async () => {}, reply: async payload => replies.push(payload)};
+}
+
+test('identified .deobf offers buttons, restricts owner, and uses the exact detected input once', async () => {
+  const {edits, sent, status, message} = makeMessage('choice-owner');
+  await handleMessage(message);
+  assert.equal(executed.length, 0);
+  const list = buttons(edits.at(-1));
+  const auto = list.find(button => button.custom_id.endsWith(':auto'));
+  assert.equal(auto.disabled, false);
+  const other = interaction('stranger', status, auto);
+  await handleObfuscatorSelection(other);
+  assert.equal(other.replies[0].ephemeral, true);
+  assert.equal(executed.length, 0);
+  const wrongMessage = interaction('choice-owner', {...status, id:'other'}, auto);
+  await handleObfuscatorSelection(wrongMessage);
+  assert.equal(wrongMessage.replies[0].ephemeral, true);
+  const owner = interaction('choice-owner', status, auto);
+  await handleObfuscatorSelection(owner);
+  assert.deepEqual(executed, [{tool:'hercules', source:'return 1'}]);
+  assert.equal(fetches, 1, 'selection must not re-download changed content');
+  assert.equal(sent.length, 1);
+  const repeated = interaction('choice-owner', status, auto);
+  await handleObfuscatorSelection(repeated);
+  assert.equal(repeated.replies[0].ephemeral, true);
+  assert.equal(executed.length, 1);
+});
+
+test('conflicting evidence disables the suggested choice', async () => {
+  report = {status:'conflict', candidates:[{family:'Hercules', confidence:'low', evidence:['banner']},
+    {family:'Luast', confidence:'medium', evidence:['luastShape']}]};
+  const {edits, status, message} = makeMessage('choice-conflict');
+  await handleMessage(message);
+  const list = buttons(edits.at(-1));
+  assert.equal(list.find(x => x.custom_id.endsWith(':auto')).disabled, true);
+  assert.match(JSON.stringify(edits.at(-1)), /Conflicting evidence/);
+  const selected = interaction('choice-conflict', status, list.find(x => x.custom_id.endsWith(':luast')));
+  await handleObfuscatorSelection(selected);
+  assert.equal(executed.at(-1).tool, 'luast');
+});
+
+test('unknown detection disables suggestion and manual engine remains selectable', async () => {
+  report = {status:'unknown', candidates:[]};
+  const {edits, status, message} = makeMessage('choice-unknown');
+  await handleMessage(message);
+  const list = buttons(edits.at(-1));
+  assert.equal(list.find(x => x.custom_id.endsWith(':auto')).disabled, true);
+  const forged = interaction('choice-unknown', status, list.find(x => x.custom_id.endsWith(':auto')));
+  await handleObfuscatorSelection(forged);
+  assert.equal(forged.replies[0].ephemeral, true);
+  const manual = interaction('choice-unknown', status, list.find(x => x.custom_id.endsWith(':goofy')));
+  await handleObfuscatorSelection(manual);
+  assert.equal(executed.at(-1).tool, 'goofy');
+  assert.equal(executed.at(-1).source, 'return 999');
+});
+
+test('expired or malformed buttons cannot start a job', async () => {
+  report = {status:'unknown', candidates:[]};
+  const {edits, status, message} = makeMessage('choice-expiry');
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':clyde'));
+  const malformed = interaction('choice-expiry', status, {custom_id: button.custom_id + ':extra'});
+  await handleObfuscatorSelection(malformed);
+  assert.equal(malformed.replies[0].ephemeral, true);
+  const now = Date.now;
+  const started = executed.length;
+  try {
+    Date.now = () => now() + 10 * 60 * 1000 + 1;
+    const expired = interaction('choice-expiry', status, button);
+    await handleObfuscatorSelection(expired);
+    assert.equal(expired.replies[0].ephemeral, true);
+  } finally { Date.now = now; }
+  assert.equal(executed.length, started);
+});
+
+test('failed button display removes pending selection and reports an error', async () => {
+  const {edits, status, message} = makeMessage('choice-display-failed');
+  let failedButton;
+  status.edit = async payload => {
+    const list = buttons(payload);
+    if (list.length) { failedButton = list[0]; throw new Error('Discord rejected components'); }
+    edits.push(payload);
+    return status;
+  };
+  await handleMessage(message);
+  assert.ok(failedButton);
+  assert.match(JSON.stringify(edits), /failed/i);
+  const click = interaction('choice-display-failed', status, failedButton);
+  await handleObfuscatorSelection(click);
+  assert.equal(click.replies[0].ephemeral, true);
+});
+
+test('pending selection count is bounded and cleared on consumption', async () => {
+  const entries = [];
+  for (let i = 0; i < 9; i++) {
+    const entry = makeMessage('choice-capacity-' + i);
+    await handleMessage(entry.message);
+    entries.push(entry);
+  }
+  for (const entry of entries.slice(0, 8)) assert.equal(buttons(entry.edits.at(-1)).length, 12);
+  assert.equal(buttons(entries[8].edits.at(-1)).length, 0);
+  assert.match(JSON.stringify(entries[8].edits), /Too many selections/i);
+  for (const entry of entries.slice(0, 8)) {
+    const button = buttons(entry.edits.at(-1)).find(x => x.custom_id.endsWith(':hercules'));
+    await handleObfuscatorSelection(interaction(entry.message.author.id, entry.status, button));
+  }
+});
+
+test('selection does not bypass the cooldown of a newer command', async () => {
+  const {edits, status, message} = makeMessage('choice-cooldown');
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':hercules'));
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 310000;
+    await handleMessage({...message, content: '.hec https://example.org/input.lua'});
+    const before = executed.length;
+    await handleObfuscatorSelection(interaction(message.author.id, status, button));
+    assert.equal(executed.length, before);
+    assert.match(JSON.stringify(edits.at(-1)), /wait|cooldown/i);
+  } finally { Date.now = now; }
+});
