@@ -91,6 +91,77 @@ class StaticLifterTests(unittest.TestCase):
             self.assertTrue(unresolved)
             self.assertIn('UNRESOLVED', code)
 
+    def test_fused_table_and_arithmetic_opcodes_trusted_fixtures(self):
+        # Fixed synthetic programs only. Never execute user input or its lift.
+        def proto(instructions):
+            return DecodedPrototype((1, 0, 0, 0, 4, 4, 0, len(instructions), 0), (),
+                (PoolRef(1), PoolRef(2), 2, 3), (), tuple(instructions), ())
+        def program_for(ins):
+            return SimpleNamespace(prototypes=(proto((ins, I(2, 97, a=1))),), pool=(b'inner', b'x'))
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        runtime = LuaRuntime(unpack_returned_tuples=True)
+        ops = ('+', '-', '*', '/', '%', '^')
+        for s in range(1, 37):
+            with self.subTest(op='KARITH', s=s):
+                source, unresolved = lift(program_for(I(1, 77, a=1, b=3, c=1, s=s, k=4)))
+                self.assertEqual(unresolved, 0)
+                source = source.replace('error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+                candidate = runtime.execute(source + '\nreturn prototype_0')
+                first, second = divmod(s-1, 6)
+                expected = runtime.execute(f'return function(x) local t = x {ops[first]} 2; return t {ops[second]} 3 end')
+                self.assertEqual(candidate(5), expected(5))
+        for s in range(1, 10):
+            with self.subTest(op='TADDK', s=s):
+                source, unresolved = lift(program_for(I(1, 113, a=1, b=1, c=1, s=s, k=3)))
+                self.assertEqual(unresolved, 0)
+                source = source.replace('error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+                candidate = runtime.execute(source + '\nreturn prototype_0')
+                operator = ('+', '-', '*', '/', '%', '^', '-', '/', '^')[s-1]
+                expression = f'2 {operator} x' if s >= 7 else f'x {operator} 2'
+                expected = runtime.execute(f'return function(x) return {expression} end')
+                self.assertEqual(candidate(runtime.table_from({'inner': 5})), expected(5))
+        source, unresolved = lift(program_for(I(1, 112, a=1, b=1, c=1, k=2)))
+        self.assertEqual(unresolved, 0)
+        source = source.replace('error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+        self.assertEqual(runtime.execute(source + '''
+          local log=''
+          local inner=setmetatable({}, {__index=function(_,k) log=log..'2'; return k end})
+          local outer=setmetatable({}, {__index=function(_,k) log=log..'1'; return inner end})
+          local result=prototype_0(outer)
+          return result, log
+        '''), ('x', '12'))
+        for ins in (I(1,77,a=1,b=3,c=1,s=0,k=4), I(1,77,a=1,b=3,c=1,s=37,k=4),
+                    I(1,113,a=1,b=1,c=1,s=0,k=3), I(1,113,a=1,b=1,c=1,s=10,k=3),
+                    I(1,112,a=1,b=9,c=1,k=2), I(1,113,a=1,b=1,c=1,s=1,k=9)):
+            with self.subTest(invalid=ins):
+                text, unresolved = lift(program_for(ins))
+                self.assertEqual(unresolved, 1)
+                self.assertIn('UNRESOLVED:', text)
+
+    def test_fused_arithmetic_preserves_metamethod_order(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        # (x + 2) * 3, with callbacks recording evaluation order.
+        proto = DecodedPrototype((1, 0, 0, 0, 4, 2, 0, 2, 0), (), (2, 3), (),
+                                 (I(1, 77, a=1, b=1, c=1, s=3, k=2), I(2, 97, a=1)), ())
+        source, unresolved = lift(SimpleNamespace(prototypes=(proto,), pool=()))
+        self.assertEqual(unresolved, 0)
+        source = source.replace('error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+        runtime = LuaRuntime(unpack_returned_tuples=True)
+        self.assertEqual(runtime.execute(source + '''
+          local log=''
+          local meta={}
+          meta.__add=function(x,y) log=log..'add'..y; return setmetatable({n=x.n+y},meta) end
+          meta.__mul=function(x,y) log=log..'mul'..y; return x.n*y end
+          local result=prototype_0(setmetatable({n=4},meta))
+          return result,log
+        '''), (18, 'add2mul3'))
+
     def test_concat_keeps_serializer_evaluation_order(self):
         proto = SimpleNamespace(constants=(), flat=())
         text, unresolved = _statement(I(1, 17, a=1, b=2, c=4), proto, (), lambda i: f'r{i}')
@@ -173,6 +244,48 @@ class StaticLifterTests(unittest.TestCase):
         self.assertEqual(result, (6, 9, 12, 7, None, 9, 31, 32, None))
         self.assertEqual(runtime.execute(source + '\nreturn prototype_1()'), (9, 9))
         self.assertIsNone(runtime.execute(source + '\nreturn prototype_2()'))
+
+    @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent ExFuscator compiler not supplied')
+    def test_fused_opcode_operands_against_compiler_ir(self):
+        # The reference compiler only sees fixed trusted synthetic code; its
+        # emitted Lua is parsed as data and never executed.
+        body = ''.join(f'z = z + t.a{i}.b{i}\nz = z + t.c{i} * 7\n'
+                       'z = z + (x + 3.5) * 5.5\n' for i in range(30))
+        source = 'local function f(t,x)\nlocal z=0\n' + body + 'return z\nend\nreturn f\n'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'input.lua').write_text(source)
+            result = subprocess.run([os.environ['EXF_COMPILER'], str(root / 'input.lua'),
+                '--seed', '1234', '--preset', 'light', '--no-flatten', '--no-opaque',
+                '--no-deadcode', '--no-proxies', '--no-strings', '--no-numbers',
+                '-o', str(root / 'output.lua'), '-q'], env=dict(os.environ, EXF_DUMP_IR2='1'),
+                cwd=root, capture_output=True, text=True, check=True, timeout=30)
+            decoded = decode((root / 'output.lua').read_text())
+            constants, index, covered = {}, None, set()
+            for line in result.stderr.splitlines():
+                header = re.fullmatch(r'== proto (\d+) params=\d+ vararg=\d+ nregs=\d+', line)
+                if header:
+                    index = int(header[1]); constants[index] = {}; continue
+                const = re.fullmatch(r'  k\[(\d+)\] (str "([^"\\\\]*)"|num ([^ ]+))', line)
+                if const:
+                    constants[index][int(const[1])] = const[3].encode() if const[3] is not None else float(const[4])
+                    continue
+                match = re.fullmatch(r'  \[(\d+)\] (TGETC|TADDK|KARITH) a=(\d+) b=(\d+) c=(\d+) s=(\d+) k=(\d+)', line)
+                if not match: continue
+                pc, name, a, b, c, s, k = match.groups()
+                p = decoded.prototypes[index]
+                ins = p.instructions[int(pc)]
+                self.assertEqual(OP_NAMES[ins.canonical], name)
+                self.assertEqual((ins.a, ins.c, ins.s), (int(a), int(c), int(s)))
+                for raw, actual in ((int(b), ins.b), (int(k), ins.k)):
+                    value = p.constants[actual - 1]
+                    if isinstance(value, PoolRef): value = decoded.pool[value.index - 1]
+                    self.assertEqual(value, constants[index][raw])
+                self.assertFalse(_statement(ins, p, decoded.pool, lambda r: f'r{r}')[1])
+                covered.add(name)
+            self.assertEqual(covered, {'TGETC', 'TADDK', 'KARITH'})
+            output, _ = lift(decoded)
+            _parse(output)
 
     @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent ExFuscator compiler not supplied')
     def test_new_opcode_operands_against_compiler_ir(self):
