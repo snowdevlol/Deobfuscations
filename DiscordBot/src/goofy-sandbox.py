@@ -159,7 +159,7 @@ def main():
     if len(sys.argv) not in (2, 3):
         raise RuntimeError('invalid sandbox arguments')
     mode = sys.argv[2] if len(sys.argv) == 3 else 'deobf'
-    if mode not in ('deobf', 'inspect-v13', 'constants-v13'):
+    if mode not in ('deobf', 'inspect-v13', 'constants-v13', 'vm-v13'):
         raise RuntimeError('invalid sandbox mode')
     work = os.path.realpath(sys.argv[1])
     if not os.path.isdir(work) or not os.path.isabs(work):
@@ -183,6 +183,10 @@ def main():
     if mode == 'inspect-v13':
         script = os.path.join(work, 'engine', 'v13.3', 'inspect_v13.py')
         os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua')])
+    if mode == 'vm-v13':
+        script = os.path.join(work, 'engine', 'v13.3', 'vm_export.py')
+        os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua'),
+                 '-o', os.path.join(work, 'result.vm.json'), '--accept-unverified-candidates', '--bot-probe'])
     if mode == 'constants-v13':
         script = os.path.join(work, 'engine', 'v13.3', 'constants_v13.py')
         os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua'),
