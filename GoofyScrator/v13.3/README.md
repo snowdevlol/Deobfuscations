@@ -20,6 +20,14 @@ python3 inspect_v13.py /path/to/input.lua
 
 تطبق واجهة سطر الأوامر حد إدخال وبيانات مفكوكة 1 MiB، و512 MiB للذاكرة الافتراضية، و20 ثانية لوقت المعالجة والجدار، إضافة إلى حدود لعدد العقد والقيم والعمق. ترفض التشغيل إذا تعذر تفعيل حدود نظام التشغيل. تلك الحدود تخص أداة الفحص هذه فقط؛ استدعاء دوال Python مباشرة لا يفعّل حدود العملية. لا يوجد اتصال HTTP أو تنزيل.
 
+## كود Luau مرشح ببنية مقروءة
+
+```sh
+python3 readable_v13.py --accept-unverified-candidates /path/to/input.lua -o /private/path/structured.luau
+```
+
+يحاول رفع الدوال، والفروع، وبعض الحلقات الرقمية والعامة، إلى إسنادات و`while` و`for` و`return` باستخدام أسماء سجلات محلية، دون جدول `pc`. يربط الـcache ويحل تعليمات fused وفق فرضيات مشروطة عن المترجم؛ ويستخدم معاملات والثوابت المرشحة. الدوال ذات التحكم أو الحلقات غير المدعومة تُستبدل باستدعاء `unresolved` صريح. **الملف جزئي وغير مثبت وغير مضمون التشغيل أو التكافؤ**: لم تُثبت البيئة أو أصل القيم أو سلوك الاستدعاءات، ولا يتعين تشغيله. يولّد الدالة المرشحة لنقطة الدخول عبر مصنّع يستقبل البيئة صراحة. لا ينفذ المدخل أو المخرج، ولا يتصل بالشبكة، ويفرض حدود الإدخال والوقت والذاكرة والخرج ولا يستبدل الملفات الموجودة. الناتج خاص وقد يحوي محتوى المدخل؛ لا ترفعه إلى Git. `.gof` يرسل هذا الملف المرشح وحده مع التحذير، وليس JSON.
+
 ## قائمة Luau مرشحة قابلة للتحرير
 
 ```sh
@@ -46,7 +54,7 @@ python3 vm_export.py --accept-unverified-candidates /path/to/input.lua -o /priva
 python3 constants_v13.py --accept-unverified-candidates /path/to/input.lua -o /private/path/constants.txt
 ```
 
-ينتج ملفًا نصيًا خاصًا بقيم مرشحة في مخطط العينة المدروس، وليس كودًا مستعادًا. لم تثبت سلسلة الربط أو تحويلات البيئة؛ قد تختلف القيم والأنواع الفعلية. الأرقام والبووليانات بايتات خام، والقيم الكسولة والأنواع المجهولة لا تُخمَّن. يتحقق الأمر من البصمات والحدود، ولا ينفذ المدخل أو الناتج، ولا يستبدل ملفًا موجودًا. الملف قد يتضمن بيانات خاصة من المدخل ويجب عدم رفعه إلى Git. هذا الأمر مستقل؛ في البوت، `.gof` يرفق قائمة Luau مرشحة معطلة بدل ملف الثوابت، مع تحذير واضح. بقية v13.3 غير مدعومة.
+ينتج ملفًا نصيًا خاصًا بقيم مرشحة في مخطط العينة المدروس، وليس كودًا مستعادًا. لم تثبت سلسلة الربط أو تحويلات البيئة؛ قد تختلف القيم والأنواع الفعلية. الأرقام والبووليانات بايتات خام، والقيم الكسولة والأنواع المجهولة لا تُخمَّن. يتحقق الأمر من البصمات والحدود، ولا ينفذ المدخل أو الناتج، ولا يستبدل ملفًا موجودًا. الملف قد يتضمن بيانات خاصة من المدخل ويجب عدم رفعه إلى Git. هذا الأمر مستقل؛ في البوت، `.gof` يرفق كود Luau مرشحًا جزئيًا بدل ملف الثوابت، مع تحذير واضح. بقية v13.3 غير مدعومة.
 
 ## قائمة تشخيصية اختيارية للعينة المدروسة
 
@@ -71,7 +79,7 @@ python3 candidate_listing.py --accept-unverified-candidates /path/to/input.lua -
 ## الاختبارات
 
 ```sh
-python3 -m unittest -v test_inspect_v13 test_codec_research test_vm_model test_vm_statements test_vm_cache test_bootstrap_entry test_stream_recognizer test_cfg_structurer test_lua_subset test_lua_program test_diagnostic_lua test_candidate_listing test_constants_v13 test_vm_export test_luau_candidate test_external_research
+python3 -m unittest -v test_inspect_v13 test_codec_research test_vm_model test_vm_statements test_vm_cache test_bootstrap_entry test_stream_recognizer test_cfg_structurer test_lua_subset test_lua_program test_diagnostic_lua test_candidate_listing test_constants_v13 test_vm_export test_luau_candidate test_readable_v13 test_external_research
 GOOFY_V13_SAMPLE='/path/to/private-sample.txt' python3 -m unittest -v test_inspect_v13 test_external_research test_candidate_listing
 ```
 

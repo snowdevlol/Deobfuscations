@@ -141,7 +141,7 @@ module.exports={runGoofy,inspectGoofyV13,validateInspectionReport,INSPECTION_STA
 
 // Probe statically before invoking v11, so a recognized v13 input never runs
 // through the legacy Lupa-based path. Only the exact researched schema can
-// yield a disabled Luau candidate, not recovered source.
+// yield a partially structured Luau candidate, not recovered source.
 async function runGoofyAdaptive(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'GOOFY_FAILED'});
   await fs.promises.rm(outputPath,{force:true});
@@ -230,7 +230,7 @@ async function runGoofyV13Export(inputPath, outputPath, options, luau) {
   const sandbox = path.join(__dirname,'goofy-sandbox.py');
   const python = options.pythonExecutable || '/usr/bin/python3.11';
   const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','codec_research.py',
-    'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py','vm_export.py', ...(luau ? ['luau_candidate.py'] : [])];
+    'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py','vm_export.py', ...(luau ? ['readable_v13.py','cfg_structurer.py','vm_cache.py'] : [])];
   if (process.platform !== 'linux' || !fs.existsSync(python) || !fs.existsSync(deps)
       || !fs.existsSync(path.join(engine,'lua_parse.py'))
       || files.some(name => !fs.existsSync(path.join(engine,'v13.3',name)))) {
@@ -269,7 +269,7 @@ async function runGoofyV13Export(inputPath, outputPath, options, luau) {
     if (stat.size > Math.min(options.maxOutputBytes || 8*1024*1024,16*1024*1024)) throw Object.assign(new Error('VM data exceeds the output limit.'),{code:'OUTPUT_LIMIT'});
     const data = await fs.promises.readFile(candidate);
     if (luau) {
-      if (!data.toString('ascii',0,128).startsWith('-- GoofyScrator V13.3 BETA - UNVERIFIED LUAU CANDIDATE; NOT A RECOVERED PROGRAM\n')) {
+      if (!data.toString('ascii',0,128).startsWith('-- GoofyScrator V13.3 BETA - UNVERIFIED STRUCTURED LUAU CANDIDATE\n')) {
         throw Object.assign(new Error('Invalid Luau candidate marker.'),{code:'GOOFY_FAILED'});
       }
     } else {

@@ -36,12 +36,12 @@ test('missing marker or oversized output fails closed',async t=>{
     assert.equal(fs.existsSync(j.output+'.v13.constants.txt'),false);
   }
 });
-test('external v13 sample returns disabled Luau candidate without JSON',
+test('external v13 sample returns structured Luau candidate without JSON',
   {skip:!process.env.GOOFY_V13_SAMPLE||!process.env.GOOFY_DEPS||process.getuid?.()===0,timeout:30000},async t=>{
     const j=job(t);
     const result=await runGoofyAdaptive(process.env.GOOFY_V13_SAMPLE,j.output,{timeoutMs:25000});
     assert.equal(result.goofyCandidateLuau,true);assert.equal(fs.existsSync(j.output),false);
     assert.match(result.outputPath,/\.luau$/);
-    assert.ok(fs.readFileSync(result.outputPath,'utf8').startsWith('-- GoofyScrator V13.3 BETA - UNVERIFIED LUAU CANDIDATE'));
+    assert.ok(fs.readFileSync(result.outputPath,'utf8').startsWith('-- GoofyScrator V13.3 BETA - UNVERIFIED STRUCTURED LUAU CANDIDATE'));
     assert.equal(fs.existsSync(j.output+'.v13.vm.json'),false);
   });

@@ -184,7 +184,7 @@ def main():
         script = os.path.join(work, 'engine', 'v13.3', 'inspect_v13.py')
         os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua')])
     if mode == 'luau-v13':
-        script = os.path.join(work, 'engine', 'v13.3', 'luau_candidate.py')
+        script = os.path.join(work, 'engine', 'v13.3', 'readable_v13.py')
         os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua'),
                  '-o', os.path.join(work, 'result.candidate.luau'), '--accept-unverified-candidates', '--bot-probe'])
     if mode == 'vm-v13':

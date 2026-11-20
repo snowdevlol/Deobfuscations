@@ -39,7 +39,7 @@ test('oversized unclassified inputs never fall back to the v11 executor',async t
 
 test('Luau candidate uses sandbox, enforces its marker and output limit',async t=>{
   const j=job(t);
-  const header='-- GoofyScrator V13.3 BETA - UNVERIFIED LUAU CANDIDATE; NOT A RECOVERED PROGRAM\n';
+  const header='-- GoofyScrator V13.3 BETA - UNVERIFIED STRUCTURED LUAU CANDIDATE\n';
   const mock=content=>async (_cmd,args)=>{assert.equal(args[2],'luau-v13');fs.writeFileSync(path.join(args[1],'result.candidate.luau'),content);return {stderr:'GOOFY_SANDBOX_READY\n'};};
   const options={toolsRoot:root,dependenciesPath:j.deps,pythonExecutable:process.execPath};
   const result=await exportGoofyV13Candidate(j.input,j.output,{...options,runProcess:mock(header+'do error("disabled") end\n')});
