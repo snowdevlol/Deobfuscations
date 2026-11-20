@@ -26,7 +26,7 @@ python3 inspect_v13.py /path/to/input.lua
 python3 readable_v13.py --accept-unverified-candidates /path/to/input.lua -o /private/path/structured.luau
 ```
 
-يحاول رفع الدوال، والفروع، وبعض الحلقات الرقمية والعامة، إلى إسنادات و`while` و`for` و`return` باستخدام أسماء سجلات محلية، دون جدول `pc`. يربط الـcache ويحل تعليمات fused وفق فرضيات مشروطة عن المترجم؛ ويستخدم معاملات والثوابت المرشحة. الدوال ذات التحكم أو الحلقات غير المدعومة تُستبدل باستدعاء `unresolved` صريح. **الملف جزئي وغير مثبت وغير مضمون التشغيل أو التكافؤ**: لم تُثبت البيئة أو أصل القيم أو سلوك الاستدعاءات، ولا يتعين تشغيله. يولّد الدالة المرشحة لنقطة الدخول عبر مصنّع يستقبل البيئة صراحة. لا ينفذ المدخل أو المخرج، ولا يتصل بالشبكة، ويفرض حدود الإدخال والوقت والذاكرة والخرج ولا يستبدل الملفات الموجودة. الناتج خاص وقد يحوي محتوى المدخل؛ لا ترفعه إلى Git. `.gof` يرسل هذا الملف المرشح وحده مع التحذير، وليس JSON.
+يحاول رفع الدوال والفروع وبعض الحلقات إلى كود Luau منظم دون جدول `pc` أو `factories` أو `cells`. يضع الدوال داخل مواضع إنشائها ويستخدم متغيرات محلية مثل `L_1` للخلايا التي تُهيأ مرة واحدة خارج الحلقات؛ يتحقق من التهيئة على جميع مسارات القراءة والالتقاط، ويرفض الحالات غير المدعومة بدل افتراض هوية الخلية. يربط الـcache ويحل fused وفق فرضيات مشروطة عن المترجم؛ ويتعرف على بصمة محددة جدًا لمفكك سلاسل واحد، فيستبدل بعض الاستدعاءات الثابتة بسلاسل مرشحة. جدول الاستبدال ومفاتيحه غير مثبتة؛ إن لم تطابق البصمة تبقى الاستدعاءات دون فك. **الملف جزئي وغير مثبت وغير مضمون التشغيل أو التكافؤ**: البيئة والقيم وسلوك الاستدعاءات غير مثبتة، وتظهر المواضع غير المحسومة عبر `unresolved`، فلا تشغّله قبل المراجعة. نقطة الدخول دالة تستقبل البيئة وتعيد دالة البرنامج؛ هذا واجهة تحليل وليست استعادة مضمونة للمصدر. لا ينفذ المدخل أو المخرج، ولا يتصل بالشبكة، ويفرض حدود الإدخال والوقت والذاكرة والخرج ولا يستبدل الملفات الموجودة. الناتج خاص وقد يحوي محتوى المدخل؛ لا ترفعه إلى Git. `.gof` يرسل الملف المرشح وحده مع التحذير، وليس JSON.
 
 ## قائمة Luau مرشحة قابلة للتحرير
 
@@ -36,7 +36,7 @@ python3 luau_candidate.py --accept-unverified-candidates /path/to/input.lua -o /
 python3 luau_candidate.py --from-vm-json --accept-unverified-candidates /private/path/vm.json -o /private/path/candidate.luau
 ```
 
-تُخرج قائمة بصياغة Luau تشمل prototypes والكتل المرشحة وdispatcher للتفرعات وعمليات IR التي أمكن نمذجتها وجدول الثوابت المرشحة، بما في ذلك البايتات الخام للأعداد وbooleans. **ليست decompilation كاملة أو برنامجًا مكافئًا**: روابط closures والسجلات والبيئة والثوابت غير مثبتة، وتبقى التعليمات غير المعروفة ممثلة بـ`unknown(...)` ومعها معلوماتها الخام. القيمة الكسولة مجهولة. القائمة معطلة عمدًا بـ`error` ولا تستدعي نقطة الدخول؛ نجاح فحص الصياغة لا يثبت أنها تعمل. لا تشغّلها. في `.gof` تُرفق وحدها بامتداد `.luau` مع تحذير، دون إرفاق JSON. الأداة لا تنفذ Lua ولا تتصل بالشبكة، وتطبق حدود الوقت والذاكرة والإدخال والخرج وترفض استبدال ملف موجود. الناتج قد يحتوي بيانات خاصة ويجب عدم رفعه إلى Git.
+تُخرج قائمة بصياغة Luau تشمل prototypes والكتل المرشحة وdispatcher للتفرعات وعمليات IR التي أمكن نمذجتها وجدول الثوابت المرشحة، بما في ذلك البايتات الخام للأعداد وbooleans. **ليست decompilation كاملة أو برنامجًا مكافئًا**: روابط closures والسجلات والبيئة والثوابت غير مثبتة، وتبقى التعليمات غير المعروفة ممثلة بـ`unknown(...)` ومعها معلوماتها الخام. القيمة الكسولة مجهولة. القائمة معطلة عمدًا بـ`error` ولا تستدعي نقطة الدخول؛ نجاح فحص الصياغة لا يثبت أنها تعمل. لا تشغّلها. هذه الأداة البحثية القديمة مستقلة عن خرج `.gof`، الذي يستخدم المولد المنظم المذكور أعلاه. الأداة لا تنفذ Lua ولا تتصل بالشبكة، وتطبق حدود الوقت والذاكرة والإدخال والخرج وترفض استبدال ملف موجود. الناتج قد يحتوي بيانات خاصة ويجب عدم رفعه إلى Git.
 
 ## تصدير بيانات VM الخام للبحث
 
@@ -79,7 +79,7 @@ python3 candidate_listing.py --accept-unverified-candidates /path/to/input.lua -
 ## الاختبارات
 
 ```sh
-python3 -m unittest -v test_inspect_v13 test_codec_research test_vm_model test_vm_statements test_vm_cache test_bootstrap_entry test_stream_recognizer test_cfg_structurer test_lua_subset test_lua_program test_diagnostic_lua test_candidate_listing test_constants_v13 test_vm_export test_luau_candidate test_readable_v13 test_external_research
+python3 -m unittest -v test_inspect_v13 test_codec_research test_vm_model test_vm_statements test_vm_cache test_bootstrap_entry test_stream_recognizer test_cfg_structurer test_lua_subset test_lua_program test_diagnostic_lua test_candidate_listing test_constants_v13 test_vm_export test_luau_candidate test_readable_v13 test_lexical_v13 test_string_unwrap_v13 test_external_research
 GOOFY_V13_SAMPLE='/path/to/private-sample.txt' python3 -m unittest -v test_inspect_v13 test_external_research test_candidate_listing
 ```
 

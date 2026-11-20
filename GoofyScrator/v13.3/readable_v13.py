@@ -21,6 +21,7 @@ from constants_v13 import legacy_v11_shape
 from inspect_v13 import MAX_INPUT, Unsupported, inspect, resource_limits
 from vm_model import Expr, ExpressionModel
 from vm_statements import Stmt
+from string_unwrap_v13 import _int_constant, make_candidate_decoder
 
 HEADER = '-- GoofyScrator V13.3 BETA - UNVERIFIED STRUCTURED LUAU CANDIDATE'
 MAX_OUTPUT = 8 * 1024 * 1024
@@ -44,6 +45,22 @@ def quote(data):
                          for x in data) + '"'
 
 
+def identifier_literal(value):
+    match = re.fullmatch(r'"([A-Za-z_][A-Za-z_0-9]*)"', value)
+    return match.group(1) if match and match.group(1) not in LUA_KEYWORDS else None
+
+
+def base_expression(value):
+    if re.fullmatch(r'(?:r_[0-9]+|L_[0-9]+|environment|cells\[[0-9]+\]\[1\]|environment_cell\[1\])', value):
+        return value
+    return '(' + value + ')'
+
+
+def index_expression(base, key):
+    name = identifier_literal(key)
+    return base_expression(base) + ('.' + name if name else '[' + key + ']')
+
+
 class ConservativeExpressionModel(ExpressionModel):
     """Keep unknown tags symbolic rather than converting them to nil."""
     def __init__(self, original, records):
@@ -61,8 +78,10 @@ class ConservativeExpressionModel(ExpressionModel):
 
 
 class Renderer:
-    def __init__(self, prototype, graph):
+    def __init__(self, prototype, graph, decoder=None, used_factories=None):
         self.proto = prototype
+        self.decoder = decoder
+        self.used_factories = used_factories
         self.graph = graph
         self.lines = []
         self.visits = 0
@@ -137,6 +156,10 @@ class Renderer:
     def expression(self, e, depth=0):
         if depth >= MAX_DEPTH or not isinstance(e, Expr):
             raise Unsupported('expression depth exceeded')
+        if self.decoder is not None:
+            candidate = self.decoder.candidate(e)
+            if candidate is not None:
+                return quote(candidate)
         kind, v, c = e.kind, e.value, e.children
         def child(i): return self.expression(c[i], depth + 1)
         if kind in ('register', 'target-register') and not c:
@@ -147,7 +170,7 @@ class Renderer:
             return quote(v)
         if kind == 'constant-number' and not c and isinstance(v, bytes):
             if 1 <= len(v) <= 16 and v.isdigit() and int(v) <= 2**53 - 1:
-                return str(int(v)) + ' --[[candidate number]]'
+                return str(int(v))
             return 'unresolved("numeric constant")'
         if kind in ('constant-boolean', 'constant-lazy-bytes', 'constant-nil'):
             return 'unresolved(' + quote(('unverified ' + kind).encode()) + ')'
@@ -158,31 +181,41 @@ class Renderer:
         if kind == 'loop-variable' and not c and isinstance(v, tuple) and len(v) == 2:
             return 'loop_' + number(v[0]) + '_' + number(v[1])
         if kind == 'closure' and not c:
+            if self.used_factories is not None:
+                self.used_factories.add(v)
             return 'factories[' + number(v) + '](cells, environment_cell[1])'
         if kind == 'single-value' and len(c) == 1:
-            return '(' + child(0) + ')'
+            result = child(0)
+            if re.fullmatch(r'(?:[0-9]+|"(?:\\.|[^"\\])*")', result):
+                return result  # literals cannot expand to multiple results
+            return '(' + result + ')'
         if kind == 'binary' and len(c) == 2 and v in ('-', '..', '>', '+', '*', '<=', '~=', '/', '>=', '==', '^', '%', 'or', 'and'):
-            return '(' + child(0) + ' ' + v + ' ' + child(1) + ')'
+            try:
+                return str(_int_constant(e))
+            except Unsupported:
+                return '(' + child(0) + ' ' + v + ' ' + child(1) + ')'
         if kind == 'unary' and len(c) == 1 and v in ('-', '#', 'not'):
             return '(' + v + ' ' + child(0) + ')'
         if kind == 'index' and len(c) == 2:
-            return '(' + child(0) + ')[' + child(1) + ']'
+            return index_expression(child(0), child(1))
         if kind == 'environment-index' and len(c) == 1:
-            return 'environment_cell[1][' + child(0) + ']'
+            return index_expression('environment_cell[1]', child(0))
         if kind == 'call' and c:
-            return '(' + child(0) + ')(' + ', '.join(self.expression(x, depth + 1) for x in c[1:]) + ')'
+            return base_expression(child(0)) + '(' + ', '.join(self.expression(x, depth + 1) for x in c[1:]) + ')'
         if kind == 'method-call' and len(c) >= 2 and c[1].kind == 'constant-string':
             try:
                 method = c[1].value.decode('ascii')
             except (UnicodeError, AttributeError):
                 method = ''
             if re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', method) and method not in LUA_KEYWORDS:
-                return '(' + child(0) + '):' + method + '(' + ', '.join(self.expression(x, depth + 1) for x in c[2:]) + ')'
+                return base_expression(child(0)) + ':' + method + '(' + ', '.join(self.expression(x, depth + 1) for x in c[2:]) + ')'
         if kind == 'table':
             fields = []
             for f in c:
                 if f.kind == 'keyed-field' and len(f.children) == 2:
-                    fields.append('[' + self.expression(f.children[0], depth + 1) + '] = ' + self.expression(f.children[1], depth + 1))
+                    key = self.expression(f.children[0], depth + 1)
+                    name = identifier_literal(key)
+                    fields.append((name if name else '[' + key + ']') + ' = ' + self.expression(f.children[1], depth + 1))
                 elif f.kind == 'array-field' and len(f.children) == 1:
                     fields.append(self.expression(f.children[0], depth + 1))
                 else:
@@ -524,7 +557,7 @@ class LoopRenderer(Renderer):
         self.path(successors[0], depth, active, stops)
 
 
-def render_candidate(root, original_model, records):
+def render_candidate(root, original_model, records, details=None):
     if not isinstance(root, dict) or not isinstance(root.get(b's'), dict):
         raise Unsupported('invalid VM root')
     protos = root[b's']
@@ -532,33 +565,77 @@ def render_candidate(root, original_model, records):
     if entry not in protos or len(protos) > 10000:
         raise Unsupported('invalid VM entry')
     model = ConservativeExpressionModel(original_model, records)
+    decoder = make_candidate_decoder(root, model, details) if details is not None else None
+    used_factories = set()
+    blocks = []
     chunks = [HEADER + '\n',
               '-- Partial reconstruction under unverified decoder, control-flow and environment assumptions.\n',
               '-- Not equivalent or complete. Do not execute without review; unresolved operations raise errors.\n',
-              '-- Candidate numeric/string literals are hypotheses, not verified runtime values.\n',
+              '-- Candidate numeric/string literals, including decoded strings, are hypotheses, not verified runtime values.\n',
+              '-- ' + ('Some encrypted strings were statically replaced using an unverified candidate lookup table.' if decoder else 'String decoder was not matched; encrypted strings remain.') + '\n',
               'local function unresolved(reason) error("Unresolved VM operation: " .. reason) end\n',
               'local factories = {}\n\n']
     size, rendered, missing = sum(map(len, chunks)), 0, 0
     for pid, proto in sorted(protos.items()):
         number(pid)
+        local_used = set()
+        previous = (decoder.work, decoder.replacements) if decoder else None
         try:
             graph = structure_acyclic(root, pid, model, verified_compiler=True, verified_cache=True)
-            block = Renderer(proto, graph).render(pid)
+            block = Renderer(proto, graph, decoder, local_used).render(pid)
             rendered += 1
         except Unsupported:
+            local_used.clear()
+            if decoder:
+                decoder.work, decoder.replacements = previous
             try:
                 graph = loop_graph(root, pid, model)
-                block = LoopRenderer(proto, graph).render(pid)
+                block = LoopRenderer(proto, graph, decoder, local_used).render(pid)
                 rendered += 1
             except Unsupported:
+                local_used.clear()
+                if decoder:
+                    decoder.work, decoder.replacements = previous
                 missing += 1
                 block = ('-- Prototype ' + number(pid) + ': unsupported loop, control flow, or expression.\n'
                          'factories[' + number(pid) + '] = function(...)\n'
                          '    return function(...) return unresolved("prototype ' + number(pid) + '") end\n'
                          'end\n')
+        used_factories.update(local_used)
         size += len(block) + 1
         if size > MAX_OUTPUT:
             raise Unsupported('output size limit exceeded')
+        blocks.append((pid, block))
+    if decoder and decoder.replacements and not any('cells[293][1]' in block for _, block in blocks):
+        # If every decoder call became a candidate literal, this local capture
+        # and the sole statically identified cache assignment are no longer read.
+        # Exact-line checks fail closed if the expected lowering ever changes.
+        cleaned = []
+        removed = 0
+        cache_pattern = re.compile(r'(?m)^([ ]*)do\n\1    local value = factories\[12825\]\(cells, environment_cell\[1\]\)\n\1    cells\[293\] = \{value\}\n\1end\n')
+        for pid, block in blocks:
+            block, n = cache_pattern.subn('', block)
+            removed += n
+            cleaned.append((pid, block))
+        if removed == 1:
+            blocks = [(pid, block.replace('    captured_cells[293] = parent_cells[293]\n', '')
+                                  .replace('        cells[293] = captured_cells[293]\n', ''))
+                      for pid, block in cleaned]
+            # The decoder factory can be removed only if no other emitted
+            # expression references it; source literals may conservatively keep it.
+            if entry != 12825 and not any('factories[12825]' in block for pid, block in blocks if pid != 12825):
+                blocks = [(pid, block) for pid, block in blocks if pid != 12825]
+    for pid, block in blocks:
+        # Verified-shape forwarding wrappers are dropped only if no remaining
+        # emitted expression references them. They were never externally exposed.
+        if decoder and pid in decoder.wrappers and pid not in used_factories and pid != entry:
+            continue
+        for local_name, line in (
+                ('captured_cells', '    local captured_cells = {}\n'),
+                ('environment_cell', '    local environment_cell = {inherited_environment}\n'),
+                ('cells', '        local cells = {}\n')):
+            if len(re.findall(r'\b' + local_name + r'\b', block)) == 1:
+                block = block.replace(line, '', 1)
         chunks.append(block + '\n')
     chunks.append('-- Candidate entry; pass the actual environment explicitly.\n')
     chunks.append('return function(initial_environment)\n    return factories[' + number(entry) + ']({}, initial_environment)\nend\n')
@@ -606,8 +683,17 @@ def main(argv=None):
                     print('GOOFY_V13_UNRECOGNIZED', file=sys.stderr)
                     return 2
                 raise Unsupported('unsupported input') from None
-        root, model, records = extract_candidate_data(text)
-        output, _, _ = render_candidate(root, model, records)
+        try:
+            root, model, records, details = extract_candidate_data(text, include_details=True)
+        except Unsupported as exc:
+            if str(exc) == 'inspection time limit exceeded':
+                raise
+            # The extra experimental lazy analysis is optional; never invent a
+            # LUT when its assumptions don't apply to this recognized schema.
+            root, model, records = extract_candidate_data(text)
+            details = None
+        from lexical_v13 import render_lexical
+        output, _, _ = render_lexical(root, model, records, details)
         # Syntax parsing only: never execute the input or generated source.
         from luaparser import ast
         try:

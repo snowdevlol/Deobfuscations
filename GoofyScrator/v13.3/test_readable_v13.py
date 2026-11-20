@@ -69,7 +69,7 @@ class ReadableTests(unittest.TestCase):
         renderer = Renderer(root[b's'][9], graph)
         recv = Expr('register', 1)
         source = renderer.expression(Expr('method-call', children=(recv, Expr('constant-string', b'hello'), recv)))
-        self.assertEqual(source, '(r_1):hello(r_1)')
+        self.assertEqual(source, 'r_1:hello(r_1)')
         for name in (b'end', b'hello\nerror()', b'\xff'):
             source = renderer.expression(Expr('method-call', children=(recv, Expr('constant-string', name))))
             self.assertEqual(source, 'unresolved("expression method-call")')
@@ -159,8 +159,8 @@ class ReadableTests(unittest.TestCase):
             source, dest = Path(directory)/'input.lua', Path(directory)/'output.luau'
             source.write_text('synthetic')
             with mock.patch.object(readable_v13, 'resource_limits'), \
-                 mock.patch.object(readable_v13, 'extract_candidate_data', return_value=(None, None, None)), \
-                 mock.patch.object(readable_v13, 'render_candidate', return_value=('local = broken', 1, 0)), \
+                 mock.patch.object(readable_v13, 'extract_candidate_data', return_value=(None, None, None, None)), \
+                 mock.patch('lexical_v13.render_lexical', return_value=('local = broken', 1, 0)), \
                  contextlib.redirect_stderr(io.StringIO()):
                 status = readable_v13.main(['--accept-unverified-candidates', str(source), '-o', str(dest)])
             self.assertEqual(status, 1)
