@@ -8,7 +8,7 @@ from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 5
+-- EXF LIFTER REVISION: 6
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
@@ -49,7 +49,9 @@ def _statement(ins, proto, pool, reg, closure=None):
         return _literal(proto.constants[i - 1], pool) if 1 <= i <= len(proto.constants) else None
     def fail():
         name = OP_NAMES[op] if 0 <= op < len(OP_NAMES) else f'DECOY_{op}'
-        return f'error("UNRESOLVED: {name} at instruction {ins.pc}")', True
+        fields = f'opid={ins.opid} a={a} b={b} c={c} s={ins.s} k={k}'
+        if ins.jump_target is not None: fields += f' target={ins.jump_target}'
+        return f'error("UNRESOLVED: {name} at instruction {ins.pc}") -- decoded {fields}', True
     def jump():
         return f'goto pc_{ins.jump_target}' if ins.jump_target is not None else None
     if op == 0: return f'{R(a)} = {R(b)}', False
@@ -102,11 +104,17 @@ def _statement(ins, proto, pool, reg, closure=None):
         return f'if {left} {comparisons[op]} {right} then {jump()} end', False
     if op in (40, 41) and jump():
         return f'if {"not " if op == 40 else ""}{R(a)} then {jump()} end', False
-    if op == 50 and b > 0 and c > 0:
-        args = ', '.join(R(i) for i in range(a + 1, a + b))
+    if op == 50:
+        args = (f'UNRESOLVED_UNPACK({R(a + 1)})' if b == 0
+                else ', '.join(R(i) for i in range(a + 1, a + b)))
         call = f'{R(a)}({args})'
-        if c == 1: return call, False
-        return ', '.join(R(i) for i in range(a, a + c - 1)) + ' = ' + call, False
+        if c == 0:
+            reason = 'packed arguments and multiple results' if b == 0 else 'multiple results'
+            return f'{R(a)} = UNRESOLVED_PACK({call}) -- UNRESOLVED {reason}', True
+        if c == 1: code = call
+        else: code = ', '.join(R(i) for i in range(a, a + c - 1)) + ' = ' + call
+        if b == 0: return code + ' -- UNRESOLVED packed arguments', True
+        return code, False
     if op in (93, 94, 95):
         args = ', '.join(R(i) for i in range(a + 1, a + 1 + op - 92))
         call = f'{R(a)}({args})'
@@ -122,8 +130,19 @@ def _statement(ins, proto, pool, reg, closure=None):
         elif c == 1: code = call
         else: code = ', '.join(R(i) for i in range(a, a + c - 1)) + ' = ' + call
         return code + ' -- UNRESOLVED packed arguments/results', True
-    if op == 53 and b > 0:
+    if op == 52 and b > 0:
+        # The VM uses a tail-call trampoline whose environment and frame
+        # closing behavior are not yet recovered.
+        args = ', '.join(R(i) for i in range(a + 1, a + b))
+        return f'do return {R(a)}({args}) end -- UNRESOLVED tail-call trampoline', True
+    if op == 53:
+        if b == 0:
+            return f'do return UNRESOLVED_UNPACK({R(a)}) end -- UNRESOLVED packed return', True
         return 'do return' + (' ' + ', '.join(R(i) for i in range(a, a + b - 1)) if b > 1 else '') + ' end', False
+    if op == 54:
+        values = [R(i) for i in range(a, a + b)]
+        values.append(f'UNRESOLVED_UNPACK({R(a + b)})')
+        return f'do return {", ".join(values)} end -- UNRESOLVED packed return', True
     if op == 55 and proto.header[1]:
         if b == 0:
             return f'{R(a)} = UNRESOLVED_PACK(...) -- UNRESOLVED packed varargs', True
@@ -167,6 +186,22 @@ def _statement(ins, proto, pool, reg, closure=None):
         targets = ', '.join(R(i) for i in range(a, a + c - 1))
         return f'{setup}; {targets} = {call}', False
     if op == 66 and K(k) is not None: return f'do return {K(k)} end', False
+    if op == 67 and K(k) is not None:
+        # MCALL loads the method into the destination before reading args;
+        # do not rewrite as obj:method(...) or a single parallel assignment.
+        setup = f'{R(a)} = {R(b)}[{K(k)}]'
+        if ins.s == 0:
+            args = f'UNRESOLVED_UNPACK({R(a + 1)})'
+        else:
+            args = ', '.join(R(i) for i in range(a + 1, a + ins.s))
+        call = f'{R(a)}({args})'
+        if c == 0:
+            reason = 'packed arguments and multiple results' if ins.s == 0 else 'multiple results'
+            return f'{setup}; {R(a)} = UNRESOLVED_PACK({call}) -- UNRESOLVED {reason}', True
+        if c == 1: code = f'{setup}; {call}'
+        else: code = f'{setup}; ' + ', '.join(R(i) for i in range(a, a + c - 1)) + ' = ' + call
+        if ins.s == 0: return code + ' -- UNRESOLVED packed arguments', True
+        return code, False
     if op == 71 and K(k) is not None: return f'do return {R(b)}[{K(k)}] end', False
     if op == 75 and K(k) is not None and K(b) is not None:
         return f'{R(a)}[{K(k)}] = {K(b)}', False
@@ -326,6 +361,9 @@ def lift(program):
         args = [f'arg{i}' for i in range(1, nparams + 1)]
         if vararg: args.append('...')
         lines.append(f'\n-- Recovered prototype {index}; reachability and guards UNRESOLVED\n')
+        for uv_index, (kind, slot) in enumerate(proto.upvalues, 1):
+            origin = f'parent register {slot}' if kind == 0 else f'parent upvalue {slot} (kind {kind})'
+            lines.append(f'-- Upvalue {uv_index}: {origin}; binding/lifetime UNRESOLVED\n')
         lines.append(f'prototype_{index} = function({", ".join(args)})\n')
         registers = {regbase + i for i in range(1, nparams + 1)}
         array_regs = False
@@ -376,6 +414,13 @@ def lift(program):
                 continue
             if ins.pc in labels:
                 lines.append(f'  ::pc_{ins.pc}::\n')
+            if ins.canonical == 58:
+                if 1 <= ins.k <= len(proto.children):
+                    child = proto.children[ins.k - 1] - 1
+                    target = f'prototype_{child}' if 0 <= child < len(program.prototypes) else f'out-of-range id {child + 1}'
+                    lines.append(f'  -- CLOSURE pc {ins.pc}: child slot {ins.k} -> {target}; binding UNRESOLVED\n')
+                else:
+                    lines.append(f'  -- CLOSURE pc {ins.pc}: child slot {ins.k} out of range; binding UNRESOLVED\n')
             lines.append(f'  {code}\n')
         if len(proto.instructions) + 1 in labels:
             lines.append(f'  ::pc_{len(proto.instructions) + 1}::\n')
