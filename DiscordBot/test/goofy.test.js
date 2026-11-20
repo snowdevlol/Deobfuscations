@@ -30,6 +30,9 @@ test('Goofy v11 real samples are reconstructed; unsupported input is not attache
     assert.match(candidate,/UNVERIFIED GOOFY READING CANDIDATE/);
     assert.match(candidate,/guard bundle.*removed/);
     assert.doesNotMatch(candidate,/task\.defer|debug\.traceback/);
+    assert.ok(result.goofyCleanedCandidate);
+    const cleaned=fs.readFileSync(result.goofyCleanedCandidate.outputPath,'utf8');
+    assert.match(cleaned,/Cleaned candidate; original behavior is not verified/);
   }
   const input=path.join(dir,'bad.lua'),output=path.join(dir,'out.lua');fs.writeFileSync(input,'print("unsupported")');
   await assert.rejects(runTool('goofy',input,output,{timeoutMs:15000}),{code:'GOOFY_FAILED'});

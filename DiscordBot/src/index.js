@@ -715,6 +715,7 @@ async function handleMessage(message) {
       sourceFilename: input.name,
       // One Lua file per request: optionally ask for the unmodified reconstruction.
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
+      skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
       trace: toolKey === 'dump' && parsed.trace === true,
@@ -861,6 +862,12 @@ async function handleMessage(message) {
       const candidateName = safeOutputName(input.name, '.txt', '.strings-candidate');
       extraFiles.push({ path: candidate.outputPath, name: candidateName });
       result.note = [result.note, t('status_strings_candidate', lang, { count: candidate.decoded, refs: candidate.unexaminedFunctionReferences })].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
+    if (toolKey === 'goofy' && toolResult?.goofyCleanedCandidate?.outputPath) {
+      extraFiles.push({ path: toolResult.goofyCleanedCandidate.outputPath,
+        name: safeOutputName(input.name, '.lua', '.goofy-cleaned-candidate') });
+      result.note = [result.note, t('status_goofy_cleaner_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     const { prepareSourceAttachment } = require('./output-branding');

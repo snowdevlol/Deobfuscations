@@ -1078,6 +1078,29 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
       }
     }
   }
+  if (toolKey === 'goofy' && !options.skipGoofyCleaner) {
+    // Keep the decoder's output untouched; the attached cleaner result is only
+    // an additional, explicitly unverified reading candidate.
+    const cleanerInput = result.goofyReadableCandidate?.outputPath || outputPath;
+    const cleaned = outputPath + '.goofy-cleaned-candidate.lua';
+    if (![inputPath, outputPath, cleanerInput].some(p => path.resolve(p) === path.resolve(cleaned))) {
+      try {
+        const elapsed = Date.now() - startedAt;
+        const remaining = (options.timeoutMs || 90000) - elapsed;
+        if (remaining <= 0) throw new Error('No time remains for Goofy source cleaning');
+        const { cleanGoofySource } = require('./goofy-cleaner');
+        const processed = await cleanGoofySource(cleanerInput, cleaned, {
+          tmpDir: options.tmpDir,
+          timeoutMs: Math.min(5000, remaining),
+          maxOutputBytes: options.maxOutputBytes,
+        });
+        result = { ...result, goofyCleanedCandidate: processed };
+      } catch {
+        await fs.promises.rm(cleaned, { force: true }).catch(() => {});
+        // Optional cleaning must never invalidate the successful raw result.
+      }
+    }
+  }
   return result;
 }
 

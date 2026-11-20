@@ -138,6 +138,10 @@ RUN set -eu; \
     test -s /app/tools/GoofyScrator/bot_v11.py; \
     test -s /app/tools/GoofyScrator/lua_parse.py; \
     test -s /app/tools/GoofyScrator/deobf.py; \
+    test -s /app/tools/GoofyScrator/lua-source-cleaner/decompiler.py; \
+    python3 /app/tools/GoofyScrator/lua-source-cleaner/decompiler.py /app/tools/GoofyScrator/lua-source-cleaner/examples/goofy_candidate.lua --output /tmp/goofy-cleaner-smoke.lua --report /tmp/goofy-cleaner-report.json --calls /tmp/goofy-cleaner-calls.txt --apply-names --strip-tool-notes --force; \
+    grep -F 'Cleaned candidate; original behavior is not verified.' /tmp/goofy-cleaner-smoke.lua; \
+    rm -f /tmp/goofy-cleaner-smoke.lua /tmp/goofy-cleaner-report.json /tmp/goofy-cleaner-calls.txt; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
     test -s /app/tools/Luast/deobfuscator/bot_adapter.py; \
