@@ -22,6 +22,8 @@ local truncated = false
 local snapshotLimited = false
 local callbackLimited = false
 local schedulerLimited = false
+local instanceLimited = false
+local trackedCount = 0
 local runStatus = "completed"
 local runError = ""
 local maxBytes = traceMode and 1536 * 1024 or 6 * 1024 * 1024
@@ -171,10 +173,98 @@ local function access(key)
     return "[" .. serialize(key) .. "]"
 end
 local makeProxy
-local game
+local game, workspace
+-- State for explicitly constructed mock instances only. Generic proxy
+-- lookups remain approximate; this is not a complete Roblox data model.
+local function canonical(object)
+    local info = proxyInfo[object]
+    return info and (info.reference or object) or object
+end
+local function nameOf(object)
+    local info = proxyInfo[canonical(object)]
+    if not info then return nil end
+    if info.present.Name then return info.properties.Name end
+    return info.name or info.class
+end
+local function setParent(object, value)
+    object = canonical(object)
+    local info = proxyInfo[object]
+    local parent = value == nil and nil or canonical(value)
+    local parentInfo = parent and proxyInfo[parent]
+    if parent ~= nil and (not parentInfo or not parentInfo.class or parentInfo.valueObject) then
+        error("Arena Env: mock Parent must be an instance or nil", 3)
+    end
+    if info.destroyed and parent ~= nil then error("Arena Env: destroyed mock instance cannot be reparented", 3) end
+    if parentInfo and parentInfo.destroyed then error("Arena Env: mock parent is destroyed", 3) end
+    local ancestor = parent
+    local depth = 0
+    while ancestor do
+        if ancestor == object then error("Arena Env: mock instance parent cycle", 3) end
+        depth += 1
+        if depth > 1024 then instanceLimited = true; error("Arena Env: mock hierarchy depth limit", 3) end
+        local current = proxyInfo[ancestor]
+        ancestor = current and current.instanceParent or nil
+    end
+    if info.instanceParent then
+        local old = proxyInfo[info.instanceParent]
+        if old then
+            for i, child in ipairs(old.instanceChildren) do
+                if child == object then table.remove(old.instanceChildren, i); break end
+            end
+        end
+    end
+    info.instanceParent = parent
+    info.properties.Parent, info.present.Parent = parent, true
+    if parentInfo then
+        parentInfo.treeTracked = true
+        table.insert(parentInfo.instanceChildren, object)
+    end
+end
+local function descendants(object)
+    local result, queue, nextIndex = {}, {}, 1
+    local parentInfo = proxyInfo[canonical(object)]
+    if not parentInfo then return result end
+    for _, child in ipairs(parentInfo.instanceChildren) do queue[#queue + 1] = child end
+    while nextIndex <= #queue do
+        local child = queue[nextIndex]
+        nextIndex += 1
+        result[#result + 1] = child
+        local childInfo = proxyInfo[child]
+        if childInfo then
+            for _, nested in ipairs(childInfo.instanceChildren) do queue[#queue + 1] = nested end
+        end
+    end
+    return result
+end
+local function findChild(object, predicate, recursive)
+    local info = proxyInfo[canonical(object)]
+    local list = recursive and descendants(object) or info.instanceChildren
+    for _, child in ipairs(list) do if predicate(proxyInfo[child], child) then return child end end
+    return nil
+end
+local instanceMethods = {GetChildren=true, GetDescendants=true, FindFirstChild=true,
+    FindFirstChildOfClass=true, FindFirstChildWhichIsA=true, WaitForChild=true,
+    IsA=true, IsDescendantOf=true, GetAttribute=true, SetAttribute=true,
+    GetAttributes=true, Destroy=true}
+local classParents = {
+    Instance = {}, Folder = {Instance=true}, Model = {PVInstance=true, Instance=true},
+    Part = {BasePart=true, PVInstance=true, Instance=true},
+    MeshPart = {BasePart=true, PVInstance=true, Instance=true},
+    Frame = {GuiObject=true, GuiBase2d=true, GuiBase=true, Instance=true},
+    TextLabel = {GuiObject=true, GuiBase2d=true, GuiBase=true, Instance=true},
+    TextButton = {GuiButton=true, GuiObject=true, GuiBase2d=true, GuiBase=true, Instance=true},
+    ScreenGui = {LayerCollector=true, GuiBase2d=true, GuiBase=true, Instance=true},
+}
+local function mockIsA(info, wanted)
+    if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 3) end
+    if wanted == info.class or wanted == "Instance" then return true end
+    local parents = classParents[info.class]
+    if not parents then error("Arena Env: unsupported simulated class hierarchy", 3) end
+    return parents[wanted] == true
+end
 makeProxy = function(path, class, parent, key)
     local object = {}
-    local info = {path=path, class=class, parent=parent, key=key, children={}, properties={}, present={}}
+    local info = {path=path, class=class, parent=parent, key=key, children={}, properties={}, present={}, instanceChildren={}, attributes={}}
     proxyInfo[object] = info
     setmetatable(object, {
         __index = function(_, k)
@@ -182,6 +272,12 @@ makeProxy = function(path, class, parent, key)
             if info.class == "Players" and k == "LocalPlayer" and syntheticPlayerCount == 0 then return nil end
             if k == "ClassName" and info.class then return info.class end
             if k == "Name" and info.class then return info.name or info.class end
+            if canonical(object) == game and k == "Workspace" then return workspace end
+            local rootInfo = proxyInfo[canonical(object)]
+            if rootInfo and rootInfo.treeTracked and type(k) == "string" and not instanceMethods[k] then
+                local child = findChild(object, function(_, value) return nameOf(value) == k end, false)
+                if child then return child end
+            end
             if not info.children[k] then
                 local childClass
                 if info.class == "Players" and k == "LocalPlayer" then childClass = "Player"
@@ -205,17 +301,26 @@ makeProxy = function(path, class, parent, key)
             return info.children[k]
         end,
         __newindex = function(_, k, value)
-            info.properties[k] = value
-            info.present[k] = true
+            local rootInfo = proxyInfo[canonical(object)]
+            if k == "Parent" and rootInfo and rootInfo.treeTracked then
+                setParent(object, value)
+            else
+                info.properties[k] = value
+                info.present[k] = true
+            end
             emitSet(path .. access(k), serialize(value))
         end,
         __tostring = function() return path end,
         __call = function(_, ...)
             local args = table.pack(...)
-            local method = info.parent ~= nil and args.n > 0 and args[1] == info.parent and type(info.key) == "string" and access(info.key) == "." .. info.key
+            local method = info.parent ~= nil and args.n > 0 and proxyInfo[args[1]] ~= nil
+                and canonical(args[1]) == canonical(info.parent)
+                and type(info.key) == "string" and access(info.key) == "." .. info.key
             local start = method and 2 or 1
             local parts = arguments(table.unpack(args, start, args.n))
-            local callpath = method and (proxyInfo[info.parent].path .. ":" .. info.key) or path
+            -- Shared method proxies may have been created through another
+            -- cloneref alias. Render the receiver actually passed by Lua.
+            local callpath = method and (proxyInfo[args[1]].path .. ":" .. info.key) or path
             if method and info.key == "Disconnect" and proxyInfo[info.parent].class == "RBXScriptConnection" then
                 local conn = proxyInfo[info.parent]
                 conn.properties.Connected = false
@@ -261,9 +366,87 @@ makeProxy = function(path, class, parent, key)
             end
             for i = start, args.n do collect(args[i], tostring(i-start+1), 0) end
             local resultClass = nil
-            if info.key == "GetService" and info.parent == game and type(args[start]) == "string" then
+            local owner = method and canonical(info.parent) or nil
+            local ownerInfo = owner and proxyInfo[owner]
+            if ownerInfo and ownerInfo.isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
+                -- Preserve the pre-existing synthetic player character case,
+                -- including after a constructed child is parented to it.
+                return info.parent.Humanoid
+            end
+            if ownerInfo and ownerInfo.treeTracked and instanceMethods[info.key] then
+                local operation = info.key
+                if operation == "GetChildren" then
+                    local result = {}
+                    for i, child in ipairs(ownerInfo.instanceChildren) do result[i] = child end
+                    return result
+                elseif operation == "GetDescendants" then
+                    return descendants(owner)
+                elseif operation == "FindFirstChild" or operation == "WaitForChild" then
+                    local wanted = args[start]
+                    if type(wanted) ~= "string" then error("Arena Env: child name must be a string", 2) end
+                    -- WaitForChild does not wait or fire events in this simulation.
+                    if operation == "WaitForChild" then emit("-- Arena Env: simulated WaitForChild returns immediately") end
+                    return findChild(owner, function(_, child) return nameOf(child) == wanted end,
+                                     operation == "FindFirstChild" and args[start + 1] == true)
+                elseif operation == "FindFirstChildOfClass" or operation == "FindFirstChildWhichIsA" then
+                    local wanted = args[start]
+                    if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end
+                    return findChild(owner, function(childInfo)
+                        if operation == "FindFirstChildOfClass" then return childInfo.class == wanted end
+                        return mockIsA(childInfo, wanted)
+                    end, operation == "FindFirstChildWhichIsA" and args[start + 1] == true)
+                elseif operation == "IsA" then
+                    return mockIsA(ownerInfo, args[start])
+                elseif operation == "IsDescendantOf" then
+                    local wanted = canonical(args[start])
+                    if not proxyInfo[wanted] then error("Arena Env: ancestor must be a mock instance", 2) end
+                    local current = ownerInfo.instanceParent
+                    while current do
+                        if current == wanted then return true end
+                        current = proxyInfo[current].instanceParent
+                    end
+                    return false
+                elseif operation == "SetAttribute" or operation == "GetAttribute" then
+                    local key = args[start]
+                    if type(key) ~= "string" then error("Arena Env: invalid attribute name", 2) end
+                    if #key > 1024 then instanceLimited = true; error("Arena Env: attribute name limit", 2) end
+                    if operation == "GetAttribute" then return ownerInfo.attributes[key] end
+                    local value = args[start + 1]
+                    local valueType = type(value)
+                    if valueType ~= "nil" and valueType ~= "string" and valueType ~= "number" and valueType ~= "boolean" then
+                        error("Arena Env: unsupported simulated attribute value", 2)
+                    end
+                    if valueType == "string" and #value > 4096 then instanceLimited = true; error("Arena Env: attribute size limit", 2) end
+                    if value ~= nil and ownerInfo.attributes[key] == nil then
+                        local count = 0
+                        for _ in next, ownerInfo.attributes do count += 1 end
+                        if count >= 128 then instanceLimited = true; error("Arena Env: attribute count limit", 2) end
+                    end
+                    ownerInfo.attributes[key] = value
+                    return nil
+                elseif operation == "GetAttributes" then
+                    local copy = {}
+                    for k, value in next, ownerInfo.attributes do copy[k] = value end
+                    return copy
+                elseif operation == "Destroy" then
+                    local all = descendants(owner)
+                    for i = #all, 1, -1 do
+                        local child = all[i]
+                        setParent(child, nil)
+                        proxyInfo[child].destroyed = true
+                    end
+                    setParent(owner, nil)
+                    ownerInfo.destroyed = true
+                    return nil
+                end
+            end
+            if method and info.key == "GetService" and canonical(info.parent) == game and type(args[start]) == "string" then
                 local service = args[start]
                 if serviceCache[service] then return serviceCache[service] end
+                if service == "Workspace" then
+                    serviceCache[service] = workspace
+                    return workspace
+                end
                 local result = makeProxy(name, service)
                 proxyInfo[result].name = service
                 serviceCache[service] = result
@@ -298,11 +481,6 @@ makeProxy = function(path, class, parent, key)
                 end
                 return players
             end
-            if method and proxyInfo[info.parent].isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
-                -- Only the synthetic player Character has this known child.
-                -- Generic proxy searches remain unsupported approximations.
-                return info.parent.Humanoid
-            end
             if info.key == "Connect" or info.key == "Once" or info.key == "ConnectParallel" then resultClass = "RBXScriptConnection" end
             local result = makeProxy(name, resultClass)
             if resultClass == "RBXScriptConnection" then
@@ -315,16 +493,20 @@ makeProxy = function(path, class, parent, key)
     return object
 end
 game = makeProxy("game", "DataModel")
-local workspace = makeProxy("workspace", "Workspace")
+workspace = makeProxy("workspace", "Workspace")
+proxyInfo[workspace].treeTracked = true
 local script = makeProxy("script", "LocalScript")
 local instance = {}
 instance.new = function(class, parent)
+    if type(class) ~= "string" or #class > 256 then error("Arena Env: invalid mock instance class", 2) end
+    if trackedCount >= 1024 then instanceLimited = true; error("Arena Env: mock instance limit reached", 2) end
     local name = fresh()
     local args = parent ~= nil and arguments(class, parent) or arguments(class)
     emitCall(name, "Instance.new", args, " --[[ simulated instance ]]")
-    local obj = makeProxy(name, type(class) == "string" and class or "Instance")
-    proxyInfo[obj].properties.Parent = parent
-    proxyInfo[obj].present.Parent = true
+    local obj = makeProxy(name, class)
+    proxyInfo[obj].treeTracked = true
+    trackedCount += 1
+    setParent(obj, parent)
     return obj
 end
 local vector = {}
@@ -336,6 +518,7 @@ vector.new = function(x, y, z)
     local path = "Vector3.new(" .. arguments(x, y, z) .. ")"
     local v = makeProxy(path, "Vector3")
     local props = proxyInfo[v].properties
+    proxyInfo[v].valueObject = true
     props.X, props.Y, props.Z = x, y, z
     proxyInfo[v].present.X, proxyInfo[v].present.Y, proxyInfo[v].present.Z = true, true, true
     return v
@@ -350,6 +533,7 @@ end
 local function valueProxy(path, class, properties)
     local value = makeProxy(path, class)
     local info = proxyInfo[value]
+    info.valueObject = true
     for key, item in pairs(properties) do info.properties[key] = item; info.present[key] = true end
     return value
 end
@@ -661,9 +845,10 @@ end
 local jsonEvents = {}
 for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
-    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or schedulerLimited or runStatus ~= "completed") and "false" or "true")
+    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or schedulerLimited or instanceLimited or runStatus ~= "completed") and "false" or "true")
     .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]}"
 local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. jsonQuote(runError)
     .. ",\"outputLimit\":" .. tostring(truncated) .. ",\"snapshotLimit\":" .. tostring(snapshotLimited)
-    .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited) .. "}"
+    .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited)
+    .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. "}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

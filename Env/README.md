@@ -30,6 +30,12 @@ By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a gener
 
 `GetPlayers`, `LocalPlayer`, `Character`, and `FindFirstChildOfClass("Humanoid")` have declared paths in the tested legacy mock cases, but their values are simulated. The Luau multiplayer mock caches synthetic player identities and a synthetic character Humanoid for known lookups; arbitrary object hierarchies remain approximate. Do not infer full Roblox API coverage. `task.spawn`, `defer`, `delay`, and `wait` are simulated rather than a real scheduler.
 
+### Constructed instance tree (Luau backend)
+
+With `--luau`, objects explicitly created with `Instance.new` maintain a small in-memory parent/child tree, including parent assignment, renaming, recursive or direct searches, snapshots from `GetChildren`/`GetDescendants`, `IsDescendantOf`, and a bounded `Destroy`. `cloneref` aliases share that state. `GetAttribute`, `SetAttribute`, and `GetAttributes` support nil, strings, numbers, and booleans; `GetAttributes` returns a copy. These are synthetic values, not Roblox instances. A missing tracked child lookup returns nil; `WaitForChild` returns immediately and never waits. Destroy and parent changes do not fire events. Direct unknown property lookups still produce generic proxies, and the tree does not enumerate arbitrary Roblox services or include every synthetic child. `IsA` and `FindFirstChildWhichIsA` implement only a short explicit class hierarchy; unsupported class hierarchies raise an error instead of claiming a false result.
+
+Each run permits at most 1,024 constructed instances, 128 attributes per instance, attribute names up to 1,024 bytes and string attribute values up to 4,096 bytes. Reparenting cycles and invalid parents are rejected. `diagnostics.instanceLimit` and `trace.complete = false` record limit hits even if the target catches the error. These limits are separate from the logger's general event and time limits. The legacy backend is unchanged.
+
 ## Simulated UI and HTTP calls
 
 Both backends record `cloneref` aliases as declared references and maintain
@@ -65,7 +71,7 @@ Input is bounded to 4 MiB. Luau output is limited (20,000 events, output bytes, 
 ## Tests
 
 ```sh
-node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/arena-env-ui-regression.test.js DiscordBot/test/arena-env-advanced.test.js DiscordBot/test/dumper.test.js
+node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision.test.js DiscordBot/test/arena-env-player-regression.test.js DiscordBot/test/arena-env-ui-regression.test.js DiscordBot/test/arena-env-advanced.test.js DiscordBot/test/arena-env-instance-tree.test.js DiscordBot/test/dumper.test.js
 ```
 
 The synthetic corpus cases are in `Env/corpus/` and run with `node --test DiscordBot/test/arena-env-corpus.test.js`.
