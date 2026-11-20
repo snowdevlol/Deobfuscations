@@ -66,7 +66,7 @@ const DEOBF_DETECTION = [
 
 const FAMILY_TO_TOOL = new Map([
   ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
-  ['Luast', 'luast'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
+  ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
@@ -727,15 +727,19 @@ async function handleMessage(message) {
       geminiEndpoint: config.geminiEndpoint,
       onGeminiWarning: (warning) => console.warn(`[${toolKey}] ${warning}`),
     });
-    if (toolKey === 'goofy' && (toolResult?.inspectionOnly === true || toolResult?.partialAnalysis === true)) {
+    const goofyFinalPartial = toolKey === 'goofy' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'goofy-final-candidate';
+    const decomplierGoofyPartial = toolKey === 'decomplier' && toolResult?.family === 'Goofy' && toolResult?.mode === 'partial-candidate';
+    if (toolKey === 'goofy' && (toolResult?.inspectionOnly === true || (toolResult?.partialAnalysis === true && !goofyFinalPartial))) {
       throw Object.assign(new Error('Goofy did not produce a supported result.'), {code: 'GOOFY_FAILED'});
     }
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
-    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData;
+    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
-    const resultPath = goofyCandidate || (partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
-    const resultName = goofyCandidate
+    const resultPath = goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
+    const resultName = goofyFinalPartial || decomplierGoofyPartial
+      ? safeOutputName(input.name, '.lua', '.goofy.partial-candidate')
+      : goofyCandidate
       ? safeOutputName(input.name, '.lua', '.goofy.readable-candidate')
       : toolKey === 'decomplier' && String(toolResult?.family || '').toLowerCase() === 'goofy' && ['candidate', 'formatted'].includes(toolResult?.mode)
       ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : '.lua', toolResult.mode === 'candidate' ? '.goofy.readable-candidate' : '.goofy.deobfuscated')
@@ -756,7 +760,7 @@ async function handleMessage(message) {
       success: !partialAnalysis && toolResult?.inspectionOnly !== true,
       partialAnalysis,
       inspectionOnly: toolResult?.inspectionOnly === true,
-      partialKind: partialAnalysis ? toolResult.partialKind : undefined,
+      partialKind: goofyFinalPartial || decomplierGoofyPartial ? 'goofy-final-candidate' : partialAnalysis ? toolResult.partialKind : undefined,
       analysisStatus: partialAnalysis ? toolResult.analysisStatus : undefined,
       engine: toolKey,
       originalFilename: input.name,
@@ -792,11 +796,12 @@ async function handleMessage(message) {
         'formatted-fallback': 'status_decomplier_formatted_fallback',
         decompiled: 'status_decomplier_decompiled', 'decompiled-source': 'status_decomplier_decompiled',
         constants: 'status_decomplier_constants', 'source-unprocessed': 'status_decomplier_source_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
-      result.note = t(note, lang);
+      result.note = decomplierGoofyPartial ? t('status_goofy_final_partial_note', lang) : toolResult.family?.toLowerCase() === 'goofy' && toolResult.mode === 'candidate'
+        ? t('status_goofy_candidate', lang) : t(note, lang);
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
-    if (toolKey === 'goofy') { result.note = t(goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
+    if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');

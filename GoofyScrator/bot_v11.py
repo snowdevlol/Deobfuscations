@@ -7,6 +7,7 @@ only within the existing Landlock/seccomp sandbox.
 """
 import contextlib
 import io
+import json
 import os
 import resource
 import signal
@@ -26,8 +27,18 @@ def legacy_v11_shape(text):
         if len(statements) != 1 or not isinstance(statements[0], N.Return):
             return False
         values = statements[0].values
-        return (len(values) == 1 and isinstance(values[0], N.Invoke)
-                and isinstance(values[0].source, N.Table))
+        if len(values) != 1 or not isinstance(values[0], N.Invoke) or not isinstance(values[0].source, N.Table):
+            return False
+        # The newer observed family constructs the VM by immediately calling
+        # a function in a table initializer. The legacy analyzer would execute
+        # that initializer before checking its dispatcher, and does not support
+        # this VM. Reject this shape instead of invoking it as the old format.
+        for field in values[0].source.fields:
+            value = field.value
+            if (isinstance(value, N.Call) and isinstance(value.func, N.AnonymousFunction)
+                    and not value.args):
+                return False
+        return True
     except TimeoutError:
         raise
     except Exception:
@@ -54,7 +65,25 @@ def main():
         except UnicodeDecodeError:
             return 1
         if not legacy_v11_shape(text):
-            return 1
+            # Try only the independent fingerprinted static reader. Never pass
+            # an unrecognized/new VM to the legacy Lupa-based engine.
+            from v11_final_candidate import recover_call, render_candidate
+            from v11_final_static import Unsupported
+            try:
+                name, value = recover_call(text)
+            except Unsupported:
+                return 1
+            source = render_candidate(name, value)
+            # Syntax parsing only, not load or execution of the candidate.
+            from lua_parse import parse
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                parse(source)
+            Path('result.lua').write_text(source, encoding='utf8')
+            Path('result.report.json').write_text(json.dumps({
+                'syntax_checked': True, 'output_kind': 'v11-final-static-candidate',
+                'partial_analysis': True,
+            }), encoding='utf8')
+            return 0
     finally:
         signal.alarm(0)
         resource.setrlimit(resource.RLIMIT_AS, (old_soft, hard))

@@ -271,3 +271,11 @@ return loadstring(init)(version)`;
   for (const sample of examples) assert.ok(!family(sample).includes('Luarmor-like loader'), sample);
   for (const lang of ['en', 'ar', 'rs']) assert.notEqual(t('detect_luarmorLoader', lang), 'detect_luarmorLoader');
 });
+
+test('Goofy V11 banner is a tentative hint, not code recovery',()=>{
+  for(const version of ['V11','V11 BETA-1']) {
+    const report=analyze(`-- This file is protected by goofyscator ${version} >> goofyscator.lua.cz <<\nreturn ({entry=function() end}):entry()`);
+    assert.equal(report.status,'identified');assert.equal(report.candidates[0].family,'Goofy');assert.equal(report.candidates[0].confidence,'low');
+  }
+  assert.deepEqual(family('local s="goofyscator V11";return s'),[]);
+});

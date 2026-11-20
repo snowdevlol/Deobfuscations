@@ -54,12 +54,39 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   if (detection.status === 'conflict') throw error('DECOMPLIER_AMBIGUOUS');
   if (detection.status !== 'identified' || detection.candidates.length !== 1) throw error('DECOMPLIER_UNKNOWN');
   const family = detection.candidates[0].family;
-  const key = { Hercules: 'hercules', Luast: 'luast' }[family];
+  const key = { Hercules: 'hercules', Luast: 'luast', Goofy: 'goofy' }[family];
   if (!key) throw error('DECOMPLIER_UNKNOWN');
 
   const intermediate = path.join(options.tmpDir || path.dirname(outputPath), 'decomplier-decoded-stage.lua');
   if ([inputPath, outputPath].some(p => path.resolve(p) === path.resolve(intermediate))) throw error('DECOMPLIER_CONFIG');
   const run = options.runTool || runTool;
+  if (key === 'goofy') {
+    const decoded = await run(key, inputPath, intermediate, { ...options, timeoutMs: remaining(), skipGoofyDecompiler: true });
+    if (decoded.inspectionOnly) throw error('GOOFY_FAILED');
+    if (decoded.partialAnalysis) {
+      if (decoded.partialKind !== 'goofy-final-candidate' || path.resolve(decoded.outputPath || '') !== path.resolve(intermediate)) throw error('GOOFY_FAILED');
+      const data = await fs.readFile(intermediate);
+      if (!data.length || data.length > (options.maxOutputBytes || 8 * 1024 * 1024)
+          || !data.toString('utf8').startsWith('-- UNVERIFIED PARTIAL CANDIDATE; NOT THE ORIGINAL PROGRAM.\n')) throw error('GOOFY_FAILED');
+      await fs.writeFile(outputPath, data, {mode:0o600});
+      return {family:'Goofy', mode:'partial-candidate', size:data.length};
+    }
+    const marked = intermediate + '.goofy-marked';
+    if ([inputPath, outputPath, intermediate].some(p => path.resolve(p) === path.resolve(marked))) throw error('DECOMPLIER_CONFIG');
+    const data = await fs.readFile(intermediate);
+    if (!data.length) throw error('GOOFY_FAILED');
+    try {
+      if (data.length > 512 * 1024) throw error('DECOMPLIER_FAILED');
+      await fs.writeFile(marked, Buffer.concat([Buffer.from('-- Arena Goofy v11 reconstructed source; behavior not verified.\n'), data]), {mode:0o600});
+      const result = await runDecompile(marked, outputPath, { ...options, timeoutMs: remaining() });
+      if (result.family.toLowerCase() !== 'goofy') throw error('DECOMPLIER_AMBIGUOUS');
+      return result;
+    } catch (err) {
+      if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'DECOMPLIER_AMBIGUOUS'].includes(err.code)) throw err;
+      await fs.copyFile(intermediate, outputPath);
+      return { family: 'Goofy', mode: 'source-unprocessed', size: (await fs.stat(outputPath)).size };
+    } finally { await fs.rm(marked, {force:true}).catch(() => {}); }
+  }
   const decoded = await run(key, inputPath, intermediate, { ...options, timeoutMs: remaining(), skipHerculesDecompiler: true, skipLuastDecompiler: true });
   const stage = decoded.partialAnalysis ? decoded.outputPath : intermediate;
   if (!stage) throw error('DECOMPLIER_FAILED');

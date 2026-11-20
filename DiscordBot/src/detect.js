@@ -34,6 +34,7 @@ function analyze(source) {
     }
   }
   if (/LuaObfuscator\.com|Much Love,\s*Ferib/i.test(comments)) add('LuaObfuscator', 'banner');
+  if (/\bprotected by\s+goofyscator\s+v11\b/i.test(comments)) add('Goofy', 'banner');
   if (/\bLuraph Obfuscator\s+v15(?:\.\d+)?\b/i.test(comments)) add('Luraph v15', 'banner');
   else if (/\bLuraph Obfuscator\b/i.test(comments)) add('Luraph', 'banner');
   // An explicit version in a leading banner is only a forgeable claim.
