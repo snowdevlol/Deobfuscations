@@ -8,9 +8,13 @@
 
 **لا تعني هذه الإحصاءات أن تنفيذ العينة سيصل إلى هذه البيانات أو أن الناتج مفكوك أو آمن.** لا تحلل الأداة سياق التحكم والآثار الجانبية كلها. المرحلة المستخرجة تحتوي بنى وبيانات VM، وليست مصدر Lua صالحًا لإعطائه للمحرك القديم. يلزم عمل إضافي لفهم الـVM ومراحله وإعادة بناء البرنامج وفحص صحته.
 
+## دعم صياغة Luau للإدخال
+
+يقبل مسار v13.3 التحليل الساكن لمجموعة محدودة من صياغة Luau: تعريفات الأنواع، وتعليقات الأنواع للمتغيرات والمعاملات وقيم الإرجاع، والمعاملات النوعية للدوال، وتحويلات `::` النوعية داخل أقواس، والأرقام الثنائية وفواصل الأرقام. تزال الأنواع ويُعاد ترميز الأرقام بمحلل بنيوي دون تنفيذ المدخل؛ ثم يُطبّق محلل Lua والتحقق الصارم نفسه من بصمات الـVM. المدخلات ASCII فقط. لا يدعم هذا جميع Luau؛ تشمل الصيغ غير المدعومة `+=`، و`continue`، وعبارات `if` التعبيرية، والنصوص المدمجة بالـbacktick. يُرفض أي مدخل لم يستوفِ هذه القيود بدل تقديمه كمصدر مستعاد. الأرقام الثنائية الأكبر من `2^53 - 1` مرفوضة. هذا لا يضيف دعمًا لمخططات Goofy VM أخرى؛ رسالة الفشل قد تعني أن الـVM نفسه غير معروف، لا أن Luau غير مدعوم فقط. الدعم خاص بمسار v13 الساكن ولا يوسع اختيار v11 التنفيذي.
+
 ## التشغيل
 
-على Linux، مع Python 3.10 أو أحدث وحزم `../requirements.txt` المثبتة:
+على Linux، مع Python 3.10 أو أحدث وحزم `../requirements.txt` المثبتة (تشمل محلل Luau البنيوي):
 
 ```sh
 python3 inspect_v13.py /path/to/input.lua
@@ -79,7 +83,7 @@ python3 candidate_listing.py --accept-unverified-candidates /path/to/input.lua -
 ## الاختبارات
 
 ```sh
-python3 -m unittest -v test_inspect_v13 test_codec_research test_vm_model test_vm_statements test_vm_cache test_bootstrap_entry test_stream_recognizer test_cfg_structurer test_lua_subset test_lua_program test_diagnostic_lua test_candidate_listing test_constants_v13 test_vm_export test_luau_candidate test_readable_v13 test_lexical_v13 test_string_unwrap_v13 test_external_research
+python3 -m unittest -v test_luau_input test_inspect_v13 test_codec_research test_vm_model test_vm_statements test_vm_cache test_bootstrap_entry test_stream_recognizer test_cfg_structurer test_lua_subset test_lua_program test_diagnostic_lua test_candidate_listing test_constants_v13 test_vm_export test_luau_candidate test_readable_v13 test_lexical_v13 test_string_unwrap_v13 test_external_research
 GOOFY_V13_SAMPLE='/path/to/private-sample.txt' python3 -m unittest -v test_inspect_v13 test_external_research test_candidate_listing
 ```
 

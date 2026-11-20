@@ -93,7 +93,7 @@ async function inspectGoofyV13(inputPath, outputPath, options = {}) {
   const sandbox = path.join(__dirname,'goofy-sandbox.py');
   const python = options.pythonExecutable || '/usr/bin/python3.11';
   if (process.platform !== 'linux' || !fs.existsSync(python)
-      || !fs.existsSync(inspector) || !fs.existsSync(parser) || !fs.existsSync(deps)) {
+      || !fs.existsSync(inspector) || !fs.existsSync(path.join(engine,'v13.3','luau_input.py')) || !fs.existsSync(parser) || !fs.existsSync(deps)) {
     throw Object.assign(new Error('Goofy v13.3 inspector or sandbox dependencies unavailable.'),{code:'GOOFY_UNAVAILABLE'});
   }
   await fs.promises.rm(outputPath,{force:true});
@@ -107,6 +107,7 @@ async function inspectGoofyV13(inputPath, outputPath, options = {}) {
     await fs.promises.mkdir(path.join(work,'tmp'));
     await fs.promises.copyFile(parser,path.join(work,'engine','lua_parse.py'));
     await fs.promises.copyFile(inspector,path.join(work,'engine','v13.3','inspect_v13.py'));
+    await fs.promises.copyFile(path.join(engine,'v13.3','luau_input.py'),path.join(work,'engine','v13.3','luau_input.py'));
     await fs.promises.cp(deps,path.join(work,'deps'),{recursive:true,filter: src => !src.includes('__pycache__')});
     await fs.promises.writeFile(path.join(work,'input.lua'),input,{mode:0o600});
     let result;
@@ -165,7 +166,7 @@ async function extractGoofyV13Constants(inputPath, outputPath, options = {}) {
   const deps = options.dependenciesPath || process.env.GOOFY_DEPS || path.join(engine,'.bot-deps');
   const sandbox = path.join(__dirname,'goofy-sandbox.py');
   const python = options.pythonExecutable || '/usr/bin/python3.11';
-  const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','codec_research.py',
+  const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','luau_input.py','codec_research.py',
     'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py'];
   if (process.platform !== 'linux' || !fs.existsSync(python) || !fs.existsSync(deps)
       || !fs.existsSync(path.join(engine,'lua_parse.py'))
@@ -229,7 +230,7 @@ async function runGoofyV13Export(inputPath, outputPath, options, luau) {
   const deps = options.dependenciesPath || process.env.GOOFY_DEPS || path.join(engine,'.bot-deps');
   const sandbox = path.join(__dirname,'goofy-sandbox.py');
   const python = options.pythonExecutable || '/usr/bin/python3.11';
-  const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','codec_research.py',
+  const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','luau_input.py','codec_research.py',
     'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py','vm_export.py', ...(luau ? ['readable_v13.py','lexical_v13.py','string_unwrap_v13.py','cfg_structurer.py','vm_cache.py'] : [])];
   if (process.platform !== 'linux' || !fs.existsSync(python) || !fs.existsSync(deps)
       || !fs.existsSync(path.join(engine,'lua_parse.py'))

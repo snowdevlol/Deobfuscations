@@ -29,12 +29,11 @@ def extract_candidate_data(text, *, include_details=False):
     Caller must apply process resource limits and suppress parser diagnostics.
     Returned text can contain private candidate strings. Never log it in CI.
     """
+    from luau_input import parse_source
+    text, tree = parse_source(text)
     inspect(text)  # verifies the supported decoder/compiler AST signatures
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from lua_parse import parse
     from luaparser import ast, astnodes as N
-    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
-        tree = parse(text)
     wrappers = [x for x in ast.walk(tree) if isinstance(x, N.Invoke)
                 and getattr(x.func, 'id', None) == 'gsub' and len(x.args) == 2
                 and isinstance(x.args[1], N.AnonymousFunction)]
