@@ -44,34 +44,19 @@ def reads(node,out=None):
 def iscall(node,name):return isinstance(node,N.Call) and isinstance(node.func,N.Name) and node.func.id==name
 
 
-def effects(node):
-    if isinstance(node,N.Call):
-        if iscall(node,'pack_values') or iscall(node,'unpack_values'):
-            return [s for arg in node.args for s in effects(arg)]
-        return [node]
-    if isinstance(node,N.Invoke):return [node]
-    if isinstance(node,(N.AnonymousFunction,N.LocalFunction)):return []
-    return [s for child in children(node) for s in effects(child)]
+def discard_evaluations(values):
+    """Keep call expressions whole; discard only literal inert values.
 
-
-def strip_results(block):
+    Extracting nested calls changes short-circuiting and can suppress errors
+    and metamethods. Unknown expressions retain their original declaration.
+    """
     result=[]
-    for statement in block.body:
-        if isinstance(statement,N.Return):
-            result.extend(s for value in statement.values for s in effects(value))
-            statement.values=[]
-        elif not isinstance(statement,(N.LocalFunction,N.AnonymousFunction)):
-            for node in children(statement):
-                if isinstance(node,N.Block):strip_results(node)
-                elif isinstance(node,N.ElseIf):strip_branch_results(node)
-        result.append(statement)
-    block.body=result
-
-
-def strip_branch_results(node):
-    strip_results(node.body)
-    if isinstance(node.orelse,N.Block):strip_results(node.orelse)
-    elif isinstance(node.orelse,N.ElseIf):strip_branch_results(node.orelse)
+    inert=(N.Number,N.String,N.Nil,N.TrueExpr,N.FalseExpr,N.AnonymousFunction)
+    for value in values:
+        if isinstance(value,inert):continue
+        if isinstance(value,(N.Call,N.Invoke)):result.append(value);continue
+        return None
+    return result
 
 
 def blocks(tree):
@@ -98,7 +83,6 @@ def cleanup(source):
     for _ in range(10):
         changed=False
         counts=reads(tree)
-        locals_={t.id for x in ast.walk(tree) if isinstance(x,N.LocalAssign) for t in x.targets if isinstance(t,N.Name)}
         # A tuple used solely at index 1 can be represented by a normal local.
         occurrences={}
         bad=set()
@@ -149,14 +133,12 @@ def cleanup(source):
                 if isinstance(statement,N.LocalAssign):
                     used=[i for i,t in enumerate(statement.targets) if counts[t.id]]
                     if not used:
-                        out.extend(s for v in statement.values for s in effects(v));changed=True;continue
+                        preserved=discard_evaluations(statement.values)
+                        if preserved is not None:
+                            out.extend(preserved);changed=True;continue
+                        out.append(statement);continue
                     last=max(used)
                     if last+1<len(statement.targets):statement.targets=statement.targets[:last+1];changed=True
-                    if len(statement.targets)==1 and len(statement.values)==1 and iscall(statement.values[0],'pcall'):
-                        call=statement.values[0]
-                        if call.args and isinstance(call.args[0],N.AnonymousFunction):strip_results(call.args[0].body)
-                elif isinstance(statement,N.Assign) and all(isinstance(t,N.Name) and t.id in locals_ and not counts[t.id] for t in statement.targets):
-                    out.extend(s for v in statement.values for s in effects(v));changed=True;continue
                 if isinstance(statement,(N.If,N.ElseIf)):
                     while isinstance(statement.test,N.ULNotOp) and isinstance(statement.test.operand,N.ULNotOp):
                         statement.test=statement.test.operand.operand;changed=True
@@ -164,7 +146,7 @@ def cleanup(source):
                         statement.test=N.ULNotOp(statement.test)
                         statement.body=statement.orelse;statement.orelse=None;changed=True
                         if isinstance(statement.test.operand,N.ULNotOp):statement.test=statement.test.operand.operand
-                    if not statement.body.body and not statement.orelse:changed=True;continue
+                    if not statement.body.body and not statement.orelse and discard_evaluations([statement.test]) == []:changed=True;continue
                 out.append(statement)
             block.body=out
         def branch_pass(node):
@@ -199,7 +181,10 @@ def cleanup(source):
             elif isinstance(value,N.Node):setattr(node,key,methods(value))
         if isinstance(node,N.Call) and isinstance(node.func,N.Index) and node.func.notation==N.IndexNotation.DOT and isinstance(node.func.idx,N.Name) and node.args:
             receiver=node.func.value
-            if ast.to_lua_source(receiver)==ast.to_lua_source(node.args[0]):return N.Invoke(receiver,node.func.idx,node.args[1:])
+            # Re-evaluating a complex receiver can have effects; never collapse
+            # f().method(f()) into f():method().
+            if (isinstance(receiver,N.Name) and isinstance(node.args[0],N.Name)
+                    and receiver.id==node.args[0].id):return N.Invoke(receiver,node.func.idx,node.args[1:])
         return node
     tree=methods(tree)
     def terminal(statement):
@@ -236,6 +221,22 @@ def cleanup(source):
     if tree.body.body and isinstance(tree.body.body[-1],N.Return) and not tree.body.body[-1].values:tree.body.body.pop()
     from scope_limit import limit_scopes
     limit_scopes(tree)
+    # String keys that are valid identifiers can use the shorter equivalent
+    # Lua field syntax. Keep keywords, unusual bytes and dynamic keys intact.
+    import re
+    reserved=set('and break do else elseif end false for function goto if in local nil not or repeat return then true until while continue'.split())
+    def field_name(key):
+        if not isinstance(key,N.String) or not isinstance(key.s,bytes):return None
+        if not re.fullmatch(rb'[A-Za-z_][A-Za-z_0-9]*',key.s):return None
+        text=key.s.decode('ascii')
+        return None if text in reserved else text
+    for node in ast.walk(tree):
+        if isinstance(node,N.Index) and node.notation==N.IndexNotation.SQUARE:
+            name=field_name(node.idx)
+            if name is not None:node.idx=N.Name(name);node.notation=N.IndexNotation.DOT
+        elif isinstance(node,N.Field) and node.between_brackets:
+            name=field_name(node.key)
+            if name is not None:node.key=N.Name(name);node.between_brackets=False
     separate_statements(tree)
     # Print from the syntax tree, so multiline callbacks retain correct indentation.
     result='\n'.join(line.rstrip() for line in ast.to_lua_source(tree).splitlines())+'\n'
