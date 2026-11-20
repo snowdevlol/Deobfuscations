@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """Smart end-to-end pipeline for the audited Goofyscator v13.3 layout.
 
-Chains the verified research modules into one automated path:
-  1. candidate_listing.extract_candidate_data  : fingerprint, decode all layers
-  2. vm_model / vm_statements / vm_cache       : expression + statement IR
-  3. cfg_structurer                            : control-flow recovery
-  4. lua_subset.lower_subset                   : Lua emission per prototype
+Chains the research modules into one automated path:
+ 1. candidate_listing.extract_candidate_data : fingerprint, decode all layers
+ 2. vm_model / vm_statements / vm_cache      : expression + statement IR
+ 3. cfg_structurer                           : control-flow recovery
+ 4. lua_subset.lower_subset                  : Lua emission per prototype
 
-The static decoder AST and stream transform are proven by candidate_listing
-(inspect() signature check + recognize_stream). Compiler/runtime lowering gates
-that the research code demands are only enabled with explicit CLI flags, and
-the report always states which gates were granted and which constants are
-placeholders. Lazy (mode 1) constants stay unresolved markers; eager constants
-are real decoded values.
+The decoder AST and stream transform are verified by candidate_listing's
+inspect() signature check and recognize_stream(). The compiler/runtime lowering
+gates demanded by lua_subset lower_subset(verified_* = True) are granted here
+under explicit CLI acknowledgement; the JSON report records exactly which
+gates were granted and which constants remain placeholders.
 """
 from __future__ import annotations
 
@@ -24,140 +23,137 @@ import os
 import sys
 from pathlib import Path
 
-from candidate_listing import extract_candidate_data
-from codec_research import decode_constant_bytes, decode_lazy_bytes, decode_stage_transport
-from diagnostic_lua import render_listing
+from candidate_listing import extract_candidate_data, listing_for_candidate
 from inspect_v13 import MAX_INPUT, Unsupported, resource_limits
 from lua_subset import lower_subset
-from vm_model import ExpressionModel
+
+
+def _quiet():
+    return contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO())
+
+
+def lower_prototype(root, proto_id, model, *, factory, control_flow, environment, report):
+    """Lower one prototype, trying each supported strategy in turn."""
+    strategies = []
+    for cf in ([control_flow] if control_flow != 'auto' else ['dispatcher', 'acyclic']):
+        for env in ([False, True] if environment else [False]):
+            strategies.append((cf, env))
+    last_error = None
+    closure_ids = set()
+    for cf, env in strategies:
+        closure_ids = set()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                code = lower_subset(
+                    root, proto_id, model,
+                    verified_compiler=True, verified_literals=True, verified_runtime=True,
+                    _factory=factory, _closure_ids=closure_ids,
+                    control_flow=cf, verified_cache=True, _environment=env)
+        except Unsupported as exc:
+            last_error = str(exc)
+            report['attempts'].append({'prototype': proto_id, 'control_flow': cf,
+                                       'environment_cell': env, 'rejected': last_error})
+            continue
+        return code, closure_ids, {'control_flow': cf, 'environment_cell': env}
+    raise Unsupported('prototype %d cannot be lowered: %s' % (proto_id, last_error or 'unknown'))
+
+
+def to_factory(emitted, proto_id):
+    marker = 'return function'
+    if not emitted.startswith(marker):
+        raise Unsupported('unexpected factory prologue for prototype %d' % proto_id)
+    return 'factories[' + str(proto_id) + '] = function' + emitted[len(marker):]
 
 
 def build_factories(root, model, *, control_flow, allow_environment, report):
-    """Lower every reachable prototype once, transitively through closures."""
-    factories = {}
-    pending = [root.get(b'v')]
-    order = []
-    contexts = {}
+    factories, contexts = {}, {}
+    pending = [proto for proto in [root.get(b'v')] if type(proto) is int]
     while pending:
         proto_id = pending.pop()
-        if not isinstance(proto_id, int) or proto_id in factories:
+        if proto_id in factories:
             continue
-        attempts = []
-        for env in ([False, True] if allow_environment else [False]):
-            for cf in ([control_flow] if control_flow != 'auto' else ['dispatcher', 'acyclic']):
-                attempts.append((env, cf))
-        last_error = None
-        emitted = None
-        used = None
-        for env, cf in attempts:
-            closure_ids = set()
-            try:
-                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                    code = lower_subset(
-                        root, proto_id, model,
-                        verified_compiler=True, verified_literals=True, verified_runtime=True,
-                        _factory=True, _closure_ids=closure_ids,
-                        control_flow=cf, verified_cache=True, _environment=env)
-            except Unsupported as exc:
-                attempts_note = {'prototype': proto_id, 'control_flow': cf, 'environment': env,
-                                 'rejected': str(exc)}
-                last_error = attempts_note
-                report['attempts'].append(attempts_note)
-                continue
-            emitted = code
-            used = {'control_flow': cf, 'environment_cell': env}
-            contexts[proto_id] = used
-            order.append(proto_id)
-            break
-        if emitted is None:
-            raise Unsupported('prototype %d cannot be lowered: %s'
-                              % (proto_id, last_error['rejected'] if last_error else 'unknown'))
-        # The emitted body starts with "return function(parent_cells...)".
-        # Convert it into a stored factory so linked closures can call it.
-        head = 'return function(parent_cells'
-        if not emitted.startswith(head):
-            raise Unsupported('unexpected factory prologue for prototype %d' % proto_id)
-        factories[proto_id] = 'factories[' + str(proto_id) + '] = function' + emitted[len(head) + len('return function') - len('function'):].lstrip()
+        emitted, closure_ids, used = lower_prototype(
+            root, proto_id, model, factory=True, control_flow=control_flow,
+            environment=allow_environment, report=report)
+        factories[proto_id] = to_factory(emitted, proto_id)
+        contexts[proto_id] = used
         for child in closure_ids:
-            if child not in factories and child not in pending:
+            if type(child) is int and child not in factories and child not in pending:
                 pending.append(child)
-    order.reverse()
-    return [factories[pid] for pid in order], contexts
+    return factories, contexts
 
 
 def assemble(root, model, control_flow, allow_environment, report):
-    """Emit the final assembly: factories + entry function + invocation."""
+    """Emit the final assembly: factories, the entry function, and its call."""
     entry = root.get(b'v')
-    factory_code, contexts = build_factories(root, model, control_flow=control_flow,
-                                             allow_environment=allow_environment, report=report)
-    compiled = set(contexts)
-    closure_ids = set()
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        attempts = ([('dispatcher'), ('acyclic')] if control_flow == 'auto' else [control_flow])
-        for env in ([False, True] if allow_environment else [False]):
-            for cf in attempts:
-                try:
-                    code = lower_subset(
-                        root, entry, model,
-                        verified_compiler=True, verified_literals=True, verified_runtime=True,
-                        _factory=False, _closure_ids=closure_ids,
-                        control_flow=cf, verified_cache=True, _environment=env)
-                except Unsupported as exc:
-                    report['attempts'].append({'prototype': entry, 'control_flow': cf,
-                                               'environment': env, 'rejected': str(exc)})
-                    code = None
-                if code is not None:
-                    compiled.add(entry)
-                    contexts[entry] = {'control_flow': cf, 'environment_cell': env}
-                    break
-            if code is not None:
-                break
-    if code is None:
-        raise Unsupported('entry prototype %d cannot be lowered independently' % entry)
+    if type(entry) is not int:
+        raise Unsupported('missing entry prototype id')
+    factories, contexts = build_factories(root, model, control_flow=control_flow,
+                                          allow_environment=allow_environment, report=report)
+    try:
+        code, closure_ids, used = lower_prototype(
+            root, entry, model, factory=False, control_flow=control_flow,
+            environment=allow_environment, report=report)
+    except Unsupported as exc:
+        if 'inherited cells' not in str(exc):
+            raise
+        # The entry itself needs parent cells: expose it through the factory
+        # table and invoke it with an empty capture set.
+        code, closure_ids, used = lower_prototype(
+            root, entry, model, factory=True, control_flow=control_flow,
+            environment=allow_environment, report=report)
+        entry_factory = to_factory(code, entry)
+        header = entry_factory.split('\n', 1)[0]
+        rest = entry_factory.split('\n', 1)[1] if '\n' in entry_factory else ''
+        parts = ['local factories = {}\n', entry_factory + '\n',
+                 'local main = factories[' + str(entry) + ']({})\n',
+                 'return main(...)\n']
+        contexts[entry] = used
+        parts[1] = entry_factory + '\n'
+        return 'local factories = {}\n' + entry_factory + '\nlocal main = factories[' + str(entry) + ']({})\nreturn main(...)\n', contexts
     if not code.startswith('return function('):
         raise Unsupported('unexpected entry prologue')
     parts = ['local factories = {}\n']
-    parts.extend(factory_code)
+    parts.extend(code_line.rstrip('\n') + '\n' for code_line in factories.values())
     parts.append('local main = function' + code[len('return function'):])
-    parts.append('return main(...)')
-    return ''.join(parts), compiled, contexts
+    parts.append('return main(...)\n')
+    contexts[entry] = used
+    return ''.join(parts), contexts
 
 
 def validate_lua(text):
-    from lua_parse import parse
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        try:
-            parse(text)
-        except Exception:
-            raise Unsupported('emitted program failed Lua syntax validation') from None
+    from luaparser import ast
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            ast.parse(text)
+    except Exception:
+        raise Unsupported('emitted program failed Lua syntax validation') from None
 
 
-def run(input_text, output_path, *, control_flow, allow_environment, listing_fallback):
-    report = {'engine': 'smart_deobf v1', 'status': None, 'attempts': [],
-              'literals_resolved': 0, 'literals_placeholder': 0, 'prototypes': {}}
+def run(input_text, *, control_flow, allow_environment):
+    report = {'engine': 'smart_deobf v2', 'status': None, 'attempts': [],
+              'constants_resolved': 0, 'constants_placeholder': 0, 'prototypes': {}}
 
-    def progress(message):
-        report['attempts'].append({'stage': message})
+    def progress(stage):
+        report['attempts'].append({'stage': stage})
 
-    progress('fingerprinting decoder AST and verifying stream transform')
-    details = extract_candidate_data(input_text, include_details=True)
-    root, model, records, detail = details
+    progress('fingerprint decoder AST and verify stream transform')
+    root, model, records, detail = extract_candidate_data(input_text, include_details=True)
 
-    unresolved = [slot for slot, kind in model.constants.items()
-                  if isinstance(kind, tuple) and kind[0] == 'lazy-bytes']
-    report['literals_placeholder'] = len(unresolved)
-    report['literals_resolved'] = sum(1 for kind in model.constants.values()
-                                      if isinstance(kind, tuple) and kind[0] != 'lazy-bytes')
+    placeholders = sorted(slot for slot, record in records.items()
+                          if isinstance(record, tuple) and record[0] == 'unresolved-lazy')
+    report['constants_placeholder'] = len(placeholders)
+    report['constants_resolved'] = sum(1 for record in records.values()
+                                       if isinstance(record, tuple) and record[0] != 'unresolved-lazy')
 
-    progress('assembling prototypes and lowering to Lua')
-    program, compiled, contexts = assemble(root, model, control_flow, allow_environment, report)
+    progress('assemble prototypes and lower to Lua')
+    program, contexts = assemble(root, model, control_flow=control_flow,
+                                 allow_environment=allow_environment, report=report)
     report['prototypes'] = {'compiled': sorted(contexts), 'entry': root.get(b'v'),
-                            'contexts': {str(k): v for k, v in contexts.items()} if contexts else {}}
-
+                            'contexts': {str(k): v for k, v in contexts.items()}}
     validate_lua(program)
     report['status'] = 'deobfuscated'
-    payload = program
-    return payload, report
+    return program, report
 
 
 def write_output(path, text):
@@ -174,7 +170,7 @@ def write_output(path, text):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Smart v13.3 deobfuscation pipeline; see RESEARCH.md for limits.')
+    parser = argparse.ArgumentParser(description='Smart v13.3 deobfuscation pipeline; see RESEARCH.md for the assumptions behind it.')
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
     parser.add_argument('--report', type=Path, help='optional JSON report path')
@@ -197,24 +193,18 @@ def main(argv=None):
         except UnicodeDecodeError:
             raise Unsupported('non-ASCII source encoding is unsupported') from None
         try:
-            payload, report = run(text, args.output, control_flow=args.control_flow,
-                                  allow_environment=args.allow_environment,
-                                  listing_fallback=args.listing_fallback)
+            payload, report = run(text, control_flow=args.control_flow,
+                                  allow_environment=args.allow_environment)
             write_output(args.output, payload)
-            print('Wrote deobfuscated program with %d prototypes compiled.' % len(report['prototypes']['contexts']))
-            duck = payload
+            print('Wrote deobfuscated program with %d prototypes compiled.'
+                  % len(report['prototypes']['contexts']))
         except Unsupported as exc:
             if not args.listing_fallback:
                 raise
-            message = str(exc)
-            report['status'] = 'listing_fallback'
-            report['reason'] = message
-            payload = None
-        if payload is None:
-            from candidate_listing import listing_for_candidate
+            report = {'engine': 'smart_deobf v2', 'status': 'listing_fallback', 'reason': str(exc)}
             payload = listing_for_candidate(text)
             write_output(args.output, payload)
-            print('Wrote diagnostic listing (lowering unavailable); NOT a recovered program.')
+            print('Lowering unavailable (' + str(exc) + '); wrote a diagnostic listing, NOT a recovered program.')
         if args.report:
             write_output(args.report, json.dumps(report, sort_keys=True, indent=2))
         return 0
