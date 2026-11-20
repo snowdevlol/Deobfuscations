@@ -707,12 +707,15 @@ async function handleMessage(message) {
     const goofyConstants = toolKey === 'goofy' && toolResult?.partialAnalysis === true
       && toolResult?.partialKind === 'constants' && toolResult?.goofyCandidateConstants === true
       && toolResult?.analysisStatus === 'UNVERIFIED_CONSTANTS' && typeof toolResult?.outputPath === 'string';
-    if (toolKey === 'goofy' && (toolResult?.inspectionOnly === true || (toolResult?.partialAnalysis === true && !goofyConstants))) {
+    const goofyVmData = toolKey === 'goofy' && toolResult?.partialAnalysis === true
+      && toolResult?.partialKind === 'vm-data' && toolResult?.goofyVmData === true
+      && toolResult?.analysisStatus === 'UNVERIFIED_VM_DATA' && typeof toolResult?.outputPath === 'string';
+    if (toolKey === 'goofy' && (toolResult?.inspectionOnly === true || (toolResult?.partialAnalysis === true && !goofyConstants && !goofyVmData))) {
       throw Object.assign(new Error('Goofy did not produce a supported result.'), {code: 'GOOFY_FAILED'});
     }
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
-    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyConstants;
+    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyConstants || goofyVmData;
     const resultPath = partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
     const resultName = toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
       ? safeOutputName(input.name, '.txt', ['candidate', 'candidate-fallback'].includes(toolResult.mode) ? '.candidate' : toolResult.mode === 'constants' ? '.constants' : '.formatted')
@@ -720,6 +723,8 @@ async function handleMessage(message) {
       ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : outputExtension, `.${toolResult.family.toLowerCase()}.deobfuscated`)
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
+      : goofyVmData
+      ? safeOutputName(input.name, '.json', '.goofy-v13.vm-data')
       : goofyConstants
       ? safeOutputName(input.name, '.txt', '.goofy-v13.unverified-constants')
       : luastStaticData
@@ -773,7 +778,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
-    if (toolKey === 'goofy') { result.note = t(goofyConstants ? 'status_goofy_constants_note' : 'status_goofy_note', lang); result.reviewWarning = true; }
+    if (toolKey === 'goofy') { result.note = t(goofyVmData ? 'status_goofy_vm_note' : goofyConstants ? 'status_goofy_constants_note' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'goofy-v13-inspect') { result.note = t('status_goofy_v13_inspection', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {

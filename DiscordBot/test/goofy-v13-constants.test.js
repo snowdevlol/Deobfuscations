@@ -36,10 +36,11 @@ test('missing marker or oversized output fails closed',async t=>{
     assert.equal(fs.existsSync(j.output+'.v13.constants.txt'),false);
   }
 });
-test('external v13 sample returns a partial constants file without a Lua attachment',
+test('external v13 sample returns VM JSON without a Lua attachment',
   {skip:!process.env.GOOFY_V13_SAMPLE||!process.env.GOOFY_DEPS||process.getuid?.()===0,timeout:30000},async t=>{
     const j=job(t);
     const result=await runGoofyAdaptive(process.env.GOOFY_V13_SAMPLE,j.output,{timeoutMs:25000});
-    assert.equal(result.goofyCandidateConstants,true);assert.equal(fs.existsSync(j.output),false);
-    assert.ok(fs.readFileSync(result.outputPath,'utf8').startsWith(header));
+    assert.equal(result.goofyVmData,true);assert.equal(fs.existsSync(j.output),false);
+    const data=JSON.parse(fs.readFileSync(result.outputPath,'utf8'));
+    assert.equal(data.schema,'goofy-v13-vm-export-v1');
   });

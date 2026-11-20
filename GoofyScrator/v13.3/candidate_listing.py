@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import sys
 
-from codec_research import (decode_bootstrap_stream, decode_constant_bytes, decode_descriptor,
+from codec_research import (decode_bootstrap_stream, decode_constant_bytes, decode_descriptor, decode_lazy_bytes,
                             decode_stage_transport, derive_contexts)
 from diagnostic_lua import render_listing
 from inspect_v13 import (DataReader, MAX_INPUT, Unsupported, decode_bootstrap_constants,
@@ -23,7 +23,7 @@ from stream_recognizer import recognize_stream
 from vm_model import ExpressionModel
 
 
-def extract_candidate_data(text):
+def extract_candidate_data(text, *, include_details=False):
     """Return a diagnostic listing for the researched schema, with hypotheses.
 
     Caller must apply process resource limits and suppress parser diagnostics.
@@ -65,7 +65,8 @@ def extract_candidate_data(text):
         raise Unsupported('candidate descriptor prefix is unsupported')
     prefix = literal(prefix_nodes[0])
     seed, length, start = [x.n for x in body[166].values[0].args]
-    first = DataReader(decode_layer(encoded, alphabet, byte_map, seed, length, start)).read()
+    first_bytes = decode_layer(encoded, alphabet, byte_map, seed, length, start)
+    first = DataReader(first_bytes).read()
     inspect_vm_graph(first)
     opcodes = {s.targets[0].id: s.values[0].n for s in body[108:165]
                if isinstance(s, N.LocalAssign) and len(s.targets) == 1 and len(s.values) == 1
@@ -117,7 +118,7 @@ def extract_candidate_data(text):
     words = [(state * mul + add) % transform.modulus for mul, add in transform.state_coefficients]
     vm_slots, encoded_constants = flatten(root)
     contexts = derive_contexts(vm_slots, root[b'M'], {opcodes['J'], opcodes['h'], opcodes['z']})
-    constants, records, work = {}, {}, 0
+    constants, records, descriptors, work = {}, {}, {}, 0
     for slot, item in encoded_constants.items():
         if not item or item[0] not in (1, 2) or slot not in contexts:
             raise Unsupported('candidate constant is unsupported')
@@ -128,11 +129,22 @@ def extract_candidate_data(text):
         if desc['mode'] == 1:
             constants[slot] = ('lazy-bytes', b'')  # deliberately unresolved
             records[slot] = ('unresolved-lazy', None, b'')
+            if include_details:
+                value = decode_stage_transport(encoded, alphabet2, desc['start'], desc['length'])
+                # The key words are observations, not proven runtime bindings.
+                candidate = decode_lazy_bytes(value, byte_map, desc['seed'], [59010, 38580, 46771, 7734])
+                descriptors[slot] = {'descriptor': desc, 'context': contexts[slot], 'marker': item[0],
+                                     'descriptor_ciphertext': item[1:], 'transport_bytes': value,
+                                     'candidate_lazy_bytes': candidate}
             continue
         if desc['mode'] != 0:
             raise Unsupported('candidate constant mode is unsupported')
         value = decode_stage_transport(encoded, alphabet2, desc['start'], desc['length'])
         plain = decode_constant_bytes(value, byte_map, desc['seed'], desc['codec'])
+        if include_details:
+            descriptors[slot] = {'descriptor': desc, 'context': contexts[slot], 'marker': item[0],
+                                 'descriptor_ciphertext': item[1:], 'transport_bytes': value,
+                                 'candidate_plain_tagged_bytes': plain}
         if not plain:
             raise Unsupported('candidate constant is empty')
         tag = plain[-1]
@@ -140,6 +152,16 @@ def extract_candidate_data(text):
         records[slot] = (kind if kind != 'nil' else 'unknown-tag', tag, plain[:-1])
         constants[slot] = (kind, plain[:-1] if kind != 'nil' else None)
     model = ExpressionModel(vm_slots, root[b'M'], root[b'w'], opcodes, constants)
+    if include_details:
+        return root, model, records, {'bootstrap_root': first, 'bootstrap_bytes': first_bytes,
+            'bootstrap_model': first_model, 'stage_roots': roots, 'stage_bytes': stream,
+            'encoded': encoded, 'byte_map': byte_map, 'alphabet1': alphabet,
+            'alphabet2': alphabet2, 'prefix1': prefix, 'prefix2': prefix2,
+            'bootstrap_arguments': {'seed': seed, 'length': length, 'start': start},
+            'stage_transport': {'start': stage_start, 'length': stage_length, 'decoded': transport},
+            'transform': transform, 'final_state': state, 'seed_words': words,
+            'contexts': contexts, 'descriptors': descriptors, 'opcode_mapping': opcodes,
+            'bootstrap_constants': first_constants}
     return root, model, records
 
 
