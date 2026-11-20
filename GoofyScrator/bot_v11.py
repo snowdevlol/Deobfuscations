@@ -17,7 +17,8 @@ from pathlib import Path
 MAX_INPUT = 1024 * 1024
 
 
-def legacy_v11_shape(text):
+def classify_v11_shape(text):
+    """Classify the outer syntax only; no Lua code or initializer is run."""
     from lua_parse import parse
     from luaparser import astnodes as N
     try:
@@ -25,10 +26,10 @@ def legacy_v11_shape(text):
             tree = parse(text)
         statements = tree.body.body
         if len(statements) != 1 or not isinstance(statements[0], N.Return):
-            return False
+            return 'other'
         values = statements[0].values
         if len(values) != 1 or not isinstance(values[0], N.Invoke) or not isinstance(values[0].source, N.Table):
-            return False
+            return 'other'
         # The newer observed family constructs the VM by immediately calling
         # a function in a table initializer. The legacy analyzer would execute
         # that initializer before checking its dispatcher, and does not support
@@ -37,12 +38,16 @@ def legacy_v11_shape(text):
             value = field.value
             if (isinstance(value, N.Call) and isinstance(value.func, N.AnonymousFunction)
                     and not value.args):
-                return False
-        return True
+                return 'iife'
+        return 'legacy'
     except TimeoutError:
         raise
     except Exception:
-        return False
+        return 'other'
+
+
+def legacy_v11_shape(text):
+    return classify_v11_shape(text) == 'legacy'
 
 
 def main():
@@ -64,7 +69,8 @@ def main():
             text = raw.decode('utf-8')
         except UnicodeDecodeError:
             return 1
-        if not legacy_v11_shape(text):
+        shape = classify_v11_shape(text)
+        if shape != 'legacy':
             # Try only the independent fingerprinted static reader. Never pass
             # an unrecognized/new VM to the legacy Lupa-based engine.
             from v11_final_candidate import recover_call, render_candidate
@@ -72,6 +78,8 @@ def main():
             try:
                 name, value = recover_call(text)
             except Unsupported:
+                if shape == 'iife':
+                    print('GOOFY_UNSUPPORTED_IIFE_PROFILE', file=sys.stderr)
                 return 1
             source = render_candidate(name, value)
             # Syntax parsing only, not load or execution of the candidate.

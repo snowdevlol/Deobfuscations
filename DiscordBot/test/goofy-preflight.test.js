@@ -25,3 +25,20 @@ test('sandboxed v11 preflight rejects unknown shapes before the engine starts', 
     assert.equal(fs.existsSync(path.join(dir,'engine-ran')),false);
   }
 });
+
+
+test('new IIFE profiles never start the legacy engine and return a fixed unsupported marker', {skip:!available,timeout:30000},async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'goofy-iife-preflight-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(dir,'engine'));fs.mkdirSync(path.join(dir,'tmp'));
+  fs.cpSync(deps,path.join(dir,'deps'),{recursive:true});
+  for (const name of ['bot_v11.py','lua_parse.py','v11_final_static.py','v11_final_lift.py','v11_final_candidate.py']) fs.copyFileSync(path.join(root,'GoofyScrator',name),path.join(dir,'engine',name));
+  fs.writeFileSync(path.join(dir,'engine/deobf.py'),"from pathlib import Path\nPath('engine-ran').write_text('bad')\n");
+  fs.writeFileSync(path.join(dir,'input.lua'),'return ({value=(function() return function() end end)(), entry=function() end}):entry()');
+  const sandbox=path.join(root,'DiscordBot/src/goofy-sandbox.py');
+  await assert.rejects(runProcess('/usr/bin/python3.11',[sandbox,dir],{env:{PATH:'/usr/bin:/bin'},timeoutMs:15000}),e=>{
+    assert.match(e.stderr,/GOOFY_SANDBOX_READY/);assert.match(e.stderr,/GOOFY_UNSUPPORTED_IIFE_PROFILE/);return true;
+  });
+  assert.equal(fs.existsSync(path.join(dir,'engine-ran')),false);
+  assert.equal(fs.existsSync(path.join(dir,'result.lua')),false);
+});

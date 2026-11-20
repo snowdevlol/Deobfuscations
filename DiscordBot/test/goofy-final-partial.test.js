@@ -71,6 +71,21 @@ test('private V11 sample is statically extracted in the real bot sandbox, never 
   const bad=path.join(dir,'bad.lua'), badOut=path.join(dir,'bad-output.lua');
   const input=fs.readFileSync(sample,'utf8');
   fs.writeFileSync(bad,input.replace('goofyscator.lua.cz','unknown.example'));
-  await assert.rejects(originalRun('goofy',bad,badOut,{timeoutMs:45000,tmpDir:dir}),{code:'GOOFY_FAILED'});
+  await assert.rejects(originalRun('goofy',bad,badOut,{timeoutMs:45000,tmpDir:dir}),{code:'GOOFY_UNSUPPORTED_PROFILE'});
   assert.equal(fs.existsSync(badOut),false);
+});
+
+const newSample = process.env.GOOFY_NEW_PROFILE_SAMPLE;
+test('a different private IIFE profile is rejected by the static reader, without Lua execution', {skip:!available||!newSample,timeout:45000},async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'goofy-unknown-profile-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const output=path.join(dir,'candidate.lua');
+  await assert.rejects(originalRun('goofy',newSample,output,{timeoutMs:40000,tmpDir:dir}),{code:'GOOFY_UNSUPPORTED_PROFILE'});
+  assert.equal(fs.existsSync(output),false);
+});
+
+test('.gof reports unsupported VM profile without a file',async()=>{
+  mockRun=async()=>{throw Object.assign(new Error('unsupported'),{code:'GOOFY_UNSUPPORTED_PROFILE'});};
+  const {sent,edits}=await send('.gof','unsupported-profile-msg');
+  assert.equal(sent.length,0);assert.ok(edits.length);
+  assert.match(JSON.stringify(edits),/VM wrapper or instruction sequence is not supported/i);
 });
