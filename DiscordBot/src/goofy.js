@@ -25,7 +25,7 @@ async function runGoofy(inputPath, outputPath, options = {}) {
     if (!input.length || input.length > 1024*1024 || input.includes(0)) throw Object.assign(new Error('Invalid input.'),{code:'GOOFY_FAILED'});
     await fs.promises.mkdir(path.join(work,'engine'));
     await fs.promises.mkdir(path.join(work,'tmp'));
-    for (const name of ['bot_v11.py','deobf.py','runner.py','lifter.py','flow.py','lua_parse.py','readable.py','readable_cleanup.py','scope_limit.py','sandbox.lua','requirements.txt','v11_final_static.py','v11_final_lift.py','v11_final_candidate.py']) {
+    for (const name of ['bot_v11.py','deobf.py','runner.py','lifter.py','flow.py','lua_parse.py','readable.py','readable_cleanup.py','scope_limit.py','sandbox.lua','requirements.txt','v11_codecs.py','v11_final_static.py','v11_final_lift.py','v11_final_candidate.py']) {
       await fs.promises.copyFile(path.join(engine,name),path.join(work,'engine',name));
     }
     await fs.promises.cp(deps,path.join(work,'deps'),{recursive:true,filter: src => !src.includes('__pycache__')});

@@ -6,6 +6,9 @@ entire wrapper, so other builds are rejected rather than misinterpreted.
 """
 from dataclasses import dataclass
 import hashlib
+from v11_codecs import (Unsupported, Reader, EnvelopeSpec, InstructionSpec, MaskSpec,
+                        split_envelope, decode_base91, decompress_lz,
+                        decode_instruction, unmask_record, field_hash)
 
 MAX_SOURCE = 1024 * 1024
 MAX_DECODED = 2 * 1024 * 1024
@@ -17,86 +20,17 @@ ORDERS = ((4, 1, 3, 2), (2, 3, 1, 4), (1, 3, 4, 2),
           (3, 4, 2, 1), (2, 3, 4, 1), (1, 2, 4, 3))
 
 
-class Unsupported(ValueError):
-    """Unrecognized, truncated, inconsistent, or out-of-budget input."""
-
-
-class Reader:
-    def __init__(self, data):
-        self.data = data
-        self.pos = 0
-
-    def take(self, n):
-        if n < 0 or n > len(self.data) - self.pos:
-            raise Unsupported('truncated data')
-        start = self.pos
-        self.pos += n
-        return self.data[start:self.pos]
-
-    def integer(self):
-        value = 0
-        for i in range(9):
-            b = self.take(1)[0]
-            value |= (b & 127) << (7 * i)
-            if b < 128:
-                return value
-        raise Unsupported('oversized integer')
-
-    def block(self):
-        return self.take(self.integer())
-
-    def done(self):
-        if self.pos != len(self.data):
-            raise Unsupported('unexpected trailing data')
+_ENVELOPE = EnvelopeSpec(base=128, step=168, mask_base=46, mask_step=143,
+                         feedback=118, tag=68)
 
 
 def _split_payload(data):
-    r = Reader(data)
-    def pair():
-        a, b = r.take(2)
-        if not (65 <= a <= 80 and 80 <= b <= 95):
-            raise Unsupported('invalid header')
-        return (a - 65) * 16 + b - 80
-    tag = pair()
-    lengths = []
-    for i in (1, 2):
-        state, value = (128 + i * 168) % 256, 0
-        for h in range(1, 5):
-            n = pair() ^ ((46 + state + h * 143 + i * 168) % 256)
-            value += n * 256 ** (h - 1)
-            state = (state + n + 118 + h * i) % 256
-        lengths.append(value)
-    if tag != (68 ^ ((sum(lengths) + 128) % 256)):
-        raise Unsupported('payload header check failed')
-    result = tuple(r.take(length) for length in lengths)
-    r.done()
-    return result
+    return split_envelope(data, _ENVELOPE, max_input=MAX_SOURCE, max_section=MAX_DECODED)
 
 
 def _base91(data):
-    table = {b: i for i, b in enumerate(ALPHABET)}
-    out = bytearray()
-    value, buffer, bits = -1, 0, 0
-    for byte in data:
-        digit = table.get(byte)
-        if digit is None:
-            continue
-        if value < 0:
-            value = digit
-        else:
-            value += digit * 91
-            buffer += value << bits
-            bits += 13 if value % 8192 > 88 else 14
-            while bits >= 8:
-                out.append(buffer % 256)
-                buffer //= 256
-                bits -= 8
-            value = -1
-        if len(out) > MAX_DECODED:
-            raise Unsupported('decoded data limit')
-    if value >= 0:
-        out.append((buffer + (value << bits)) % 256)
-    return bytes(out)
+    # The observed VM ignores characters not present in the alphabet.
+    return decode_base91(data, ALPHABET, max_size=MAX_DECODED, strict=False)
 
 
 def _xor_layer(data, key):
@@ -116,30 +50,7 @@ def _xor_layer(data, key):
 
 
 def _decompress(data):
-    if not data.startswith(b'XLgOohTJqqA'):
-        return data
-    r = Reader(data[11:])
-    encoded, expected = r.block(), r.integer()
-    r.done()
-    if expected > MAX_DECODED:
-        raise Unsupported('decompression limit')
-    src = Reader(encoded)
-    out = bytearray()
-    while src.pos < len(src.data):
-        marker = src.take(1)[0]
-        if marker < 128:
-            out.extend(src.take(marker + 1))
-        else:
-            count, distance = marker - 128 + 3, src.integer() + 1
-            if distance > len(out) or len(out) + count > expected:
-                raise Unsupported('invalid backreference')
-            for _ in range(count):
-                out.append(out[-distance])
-        if len(out) > expected:
-            raise Unsupported('decompressed length exceeded')
-    if len(out) != expected:
-        raise Unsupported('decompressed length mismatch')
-    return bytes(out)
+    return decompress_lz(data, b'XLgOohTJqqA', max_size=MAX_DECODED)
 
 
 def _unwrap(data):
@@ -162,86 +73,32 @@ class Instruction:
     children: tuple = ()
 
 
+_INSTRUCTION = InstructionSpec(
+    sequences=SEQUENCES, orders=ORDERS, header_weights=(256, 1, 65536),
+    trailer_bias=25349, header_width=36213, header_position=57133,
+    header_salt=12792764, opcode_xor=14388, opcode_position_bias=25880,
+    opcode_multiplier=883, opcode_offset=8042, flag_position_bias=16894,
+    flag_multiplier=371, flag_offset=240, default_operand_tag=1814,
+    field_seed=1087, field_kind=389, field_type=241, field_value=521,
+    operand_xor=900, operand_offset=115, rolling_seed=58554,
+    opcode_checksum=361, rolling_position=63, rolling_flag=174,
+    tag_factor=305, tag_kind=621, tag_xor=59692, rolling_factor=699,
+    rolling_kind=174, checksum_string_factor=583)
+_MASK = MaskSpec(y_factor=831, y_offset=12355, index_factor=63, index_offset=28699,
+                 step_offset=71, variant_offset=3316, variant_factor=85, base_offset=5289)
+
+
 def _field_hash(kind, value):
-    if value is None:
-        value = (1814, 0) if kind in (2, 3) else b''
-    h = (1087 + kind * 389) % 65536
-    if isinstance(value, tuple):
-        h = (h + value[0] * 241 + value[1] * 521) % 65536
-    elif isinstance(value, int):
-        h = (h + value * 521) % 65536
-    else:
-        for i, byte in enumerate(value, 1):
-            h = (h * 241 + byte + i * 389) % 65536
-    return h
+    return field_hash(_INSTRUCTION, kind, value)
 
 
 def _instruction(data, position=None, depth=0):
-    if len(data) < 3 or depth > 12:
-        raise Unsupported('invalid instruction nesting')
-    width = len(data) - 3
-    trailer = (width + (position or 0) + 25349) % 2 == 1
-    a, b, c = data[width:] if trailer else data[:3]
-    encoded = (a * 256 + b + c * 65536) ^ ((width * 36213 + (position or 0) * 57133 + 12792764) % 16777216)
-    op = (encoded ^ 14388) - (((position + 25880) * 883 + 8042) % 65535 if position is not None else 0)
-    r = Reader(data[:width] if trailer else data[3:])
-    if op in SEQUENCES:
-        count = r.integer()
-        if not 1 <= count <= min(len(r.data), MAX_RECORDS):
-            raise Unsupported('invalid instruction sequence')
-        children = tuple(_instruction(r.block(), depth=depth + 1) for _ in range(count))
-        r.done()
-        return Instruction(op, children=children)
-    bits = int.from_bytes(r.take(3), 'little') ^ (((position + 16894) * 371 + 240) % 256 if position is not None else 240)
-    check, low = bits // 256, bits % 256
-    flags, order = low % 16, (low // 16) % 6
-    rolling = (58554 + op * 361 + (position or 0) * 63 + flags * 174) % 65536
-    fields = {}
-    for kind in ORDERS[order]:
-        if not flags & {1: 1, 2: 2, 3: 4, 4: 8}[kind]:
-            continue
-        tag = int.from_bytes(r.take(2), 'little')
-        if kind == 4:
-            value = r.block()
-        elif kind == 1:
-            n = r.integer()
-            value = (n // 2 if n % 2 == 0 else -(n + 1) // 2) - 5
-        else:
-            a, n = r.integer(), r.integer()
-            value = (a ^ 900, (n // 2 if n % 2 == 0 else -(n + 1) // 2) - 115)
-        digest = _field_hash(kind, value)
-        if tag != (((rolling + digest * 305 + kind * 621) % 65536) ^ 59692):
-            raise Unsupported('instruction field check failed')
-        rolling = (rolling * 699 + tag + digest + kind * 174) % 65536
-        fields[kind] = value
-    expected = (1087 + op * 361 + fields.get(1, 0) * 521
-                + _field_hash(2, fields.get(2)) * 241 + _field_hash(3, fields.get(3)) * 241
-                + _field_hash(4, fields.get(4)) * 583) % 65536
-    if check != expected:
-        raise Unsupported('instruction check failed')
-    r.done()
-    return Instruction(op, tuple(sorted(fields.items())))
+    return decode_instruction(data, position, _INSTRUCTION, Instruction,
+                              max_records=MAX_RECORDS, depth=depth)
 
 
 def _unmask(data, key, pos):
-    if not key:
-        raise Unsupported('empty instruction key')
-    y = (pos * 831 + 12355) % 256
-    offset = pos - 2 + (pos * 63 + 28699) % len(key)
-    step = (pos + 71) % 4 * 2 + 17
-    variant = (pos + 3316) * 85 % 3
-    base = pos * 29 + 5289 + y
-    out = bytearray()
-    for i, value in enumerate(data, 1):
-        branch = (variant + i) % 3
-        if branch == 0:
-            mask = base + i * step + i % 3 * y
-        elif branch == 1:
-            mask = base + i * (step + 2) + i % 5 * y + (i * i + pos) % 251
-        else:
-            mask = base + i * (step + 4) + ((i * y % 256) ^ ((pos + i) % 256))
-        out.append(value ^ (mask % 256) ^ key[(offset + i) % len(key)])
-    return bytes(out)
+    return unmask_record(data, key, pos, _MASK)
 
 
 def _key(encoded, seed):
