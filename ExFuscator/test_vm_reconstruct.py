@@ -52,7 +52,7 @@ class ReconstructionTests(unittest.TestCase):
             self.skipTest('lupa Lua 5.2 not installed')
         original = decompile._reconstruct
         try:
-            decompile._reconstruct = lambda _p, rendered, _reg: rendered
+            decompile._reconstruct = lambda _p, rendered, _reg, _pool: rendered
             baseline, _ = lift(program(p))
         finally:
             decompile._reconstruct = original
@@ -161,7 +161,7 @@ class ReconstructionTests(unittest.TestCase):
             self.skipTest('lupa Lua 5.2 not installed')
         original = decompile._reconstruct
         try:
-            decompile._reconstruct = lambda _p, rendered, _reg: rendered
+            decompile._reconstruct = lambda _p, rendered, _reg, _pool: rendered
             baseline, _ = lift(program(p))
         finally:
             decompile._reconstruct = original
@@ -492,6 +492,44 @@ class ReconstructionTests(unittest.TestCase):
             lifted, _ = lift(decoded)
             self.assertNotIn('UNRESOLVED: MCALL', lifted)
             _parse(lifted)
+
+    def test_method_call_spill_fusion_preserves_setup_and_result_count(self):
+        # Fixed synthetic programs only; no obfuscated input is executed.
+        method = proto([I(1, 65, a=1, b=1, c=0, s=3, k=1),
+                        I(2, 57, a=1, b=3), I(3, 53, a=1, b=4)],
+                       params=3, constants=(PoolRef(1),))
+        mcall = proto([I(1, 67, a=1, b=1, c=0, s=3, k=1),
+                       I(2, 57, a=1, b=3), I(3, 53, a=1, b=4)],
+                      params=3, constants=(PoolRef(1),))
+        source, unknown = lift(program(method, mcall, pool=(b'm',)))
+        self.assertEqual(unknown, 0)
+        self.assertIn('r2 = r1; r1 = r1["m"]; r1, r2, r3 = r1(r2, r3)', source)
+        self.assertIn('r1 = r1["m"]; r1, r2, r3 = r1(r2, r3)', source)
+        _parse(source)
+        try:
+            runtime, trusted = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        self.assertEqual(runtime.execute(trusted + '''
+          local count=0
+          local object=setmetatable({}, {__index=function(t,k)
+            count=count+1
+            return function(x,y) return x==t,y,nil end
+          end})
+          local a,b,c=prototype_0(object, 'old', 42)
+          local d,e,f=prototype_1(object, 'old', 42)
+          return a,b,c,d,e,f,count
+        '''), (True, 42, None, False, 42, None, 2))
+        for extra, flat in (([I(4, 33, target=2)], ()), ([I(4, 114)], ()), ([], ((4, 2),))):
+            code = list(method.instructions) + extra
+            candidate, unknown = lift(program(proto(code, params=3, constants=(PoolRef(1),), flat=flat), pool=(b'm',)))
+            self.assertNotIn('reconstructed fixed results', candidate)
+            self.assertGreaterEqual(unknown, 2)
+        for ins in (I(1, 65, a=1, b=1, c=0, s=1, k=1),
+                    I(1, 67, a=1, b=1, c=0, s=0, k=1),
+                    I(1, 67, a=1, b=1, c=0, s=2, k=9)):
+            candidate, _ = lift(program(proto([ins, I(2, 57, a=1, b=1)], constants=(PoolRef(1),)), pool=(b'm',)))
+            self.assertNotIn('reconstructed fixed results', candidate)
 
     def test_mcall_order_results_and_unresolved_packs(self):
         # Only fixed synthetic VM programs and handwritten trusted functions.

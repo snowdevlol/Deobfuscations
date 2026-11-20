@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from exfuscator import Unsupported, _parse
 from vm_constants import PoolRef, _parameters, _prototype
 from vm_decode import Reader, _kvm_constants
-from vm_instructions import Instruction, DecodedPrototype, OP_NAMES, decode, _extract, _decode
+from vm_instructions import Instruction, DecodedPrototype, OP_NAMES, decode, _extract, _decode, _decoy_write_candidates
 from decompile import lift, _statement
 from transport import InvalidData
 
@@ -36,6 +36,36 @@ class StaticLifterTests(unittest.TestCase):
         self.assertIn('error("UNRESOLVED: runtime guards', source)
         self.assertEqual(unresolved, 2)
         _parse(source)
+
+    def test_decoy_handler_write_candidates_are_static_and_fail_closed(self):
+        # Pure AST fixtures: no handler, guard, or user Lua is run.
+        entries = [SimpleNamespace(canonical=114+i, randomized_id=i, slots=(2, 5, 6, 4, 3))
+                   for i in range(1, 7)]
+        opcodes = SimpleNamespace(entries=entries)
+        tree = _parse('''local handlers = {
+          [1]=function(fr,r,m,ins,pc)
+            if ins[2] == 0 then error('guard') end
+            r[m[ins[2]]] = r[m[ins[5]]]; return pc
+          end,
+          [2]=function(fr,r,m,ins,pc) r[m[ins[2]]] = not r[m[ins[6]]]; return pc end,
+          [3]=function(fr,r,m,ins,pc) r[m[ins[5]]] = nil; return pc end,
+          [4]=function(fr,r,m,ins,pc) r[m[ins[2]]] = other(); return pc end,
+          [5]=function(fr,r,m,ins,pc) r[m[ins[2]]] = r[m[ins[5]]]; return pc end,
+          [6]=function(fr,r,m,ins,pc) r[m[ins[2]]] = r[m[ins[4]]]; return pc end,
+        }
+        local duplicate = {[5]=function(fr,r,m,ins,pc) return pc end}
+        ''')
+        self.assertEqual(_decoy_write_candidates(tree, opcodes),
+                         ((1, 'copy', 'a', 'b'), (2, 'not', 'a', 'c'), (3, 'nil', 'b', '')))
+        proto = DecodedPrototype((0, 0, 0, 0, 4, 0, 0, 2, 0), (), (), (),
+                                 (Instruction(1, 115, 1, 1, 2, 3, 0, 0, None), I(2, 96)), ())
+        program = SimpleNamespace(prototypes=(proto,), pool=(),
+                                  decoy_writes=_decoy_write_candidates(tree, opcodes))
+        output, unresolved = lift(program)
+        self.assertEqual(unresolved, 1)
+        self.assertIn('possible handler write (partial syntax): r1 = r2; guards and binding UNRESOLVED', output)
+        self.assertIn('error("UNRESOLVED: DECOY_115 at instruction 1")', output)
+        _parse(output)
 
     def test_trusted_synthetic_lift_runtime(self):
         # Only a fixed synthetic Program created here, never an external sample.
@@ -242,6 +272,8 @@ class StaticLifterTests(unittest.TestCase):
                     self.assertIn(value, program.pool)
                 source, _ = lift(program)
                 self.assertIn('UNRESOLVED', source)
+                self.assertTrue(program.decoy_writes)
+                self.assertIn('possible handler write (partial syntax)', source)
                 _parse(source)
 
     @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent ExFuscator compiler not supplied')
