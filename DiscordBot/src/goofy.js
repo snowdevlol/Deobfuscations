@@ -35,7 +35,9 @@ async function runGoofy(inputPath, outputPath, options = {}) {
       result = await runProcess('/usr/bin/python3.11',[sandbox,work],{cwd:work,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'},timeoutMs:Math.min(options.timeoutMs || 90000,90000),maxOutputBytes:1024*1024});
     } catch (cause) {
       if (cause.code === 'ETIMEDOUT' || cause.code === 'OUTPUT_LIMIT') throw cause;
-      const code = /GOOFY_SANDBOX_UNAVAILABLE/.test(cause.stderr || '') ? 'GOOFY_UNAVAILABLE' : 'GOOFY_FAILED';
+      const stderr = cause.stderr || '';
+      const code = /GOOFY_SANDBOX_UNAVAILABLE/.test(stderr) ? 'GOOFY_UNAVAILABLE'
+        : /(?:^|\n)GOOFY_UNSUPPORTED_IIFE_PROFILE(?:\r?\n|$)/.test(stderr) ? 'GOOFY_UNSUPPORTED_PROFILE' : 'GOOFY_FAILED';
       throw Object.assign(new Error('Goofy analysis failed or is unsupported.'), {code,cause});
     }
     if (!/GOOFY_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Goofy sandbox did not initialize.'),{code:'GOOFY_UNAVAILABLE'});
