@@ -141,7 +141,7 @@ module.exports={runGoofy,inspectGoofyV13,validateInspectionReport,INSPECTION_STA
 
 // Probe statically before invoking v11, so a recognized v13 input never runs
 // through the legacy Lupa-based path. Only the exact researched schema can
-// yield a clearly marked, bounded VM-data file; it is not source recovery.
+// yield a disabled Luau candidate, not recovered source.
 async function runGoofyAdaptive(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'GOOFY_FAILED'});
   await fs.promises.rm(outputPath,{force:true});
@@ -150,7 +150,7 @@ async function runGoofyAdaptive(inputPath, outputPath, options = {}) {
   if (size > INSPECTION_MAX_INPUT) throw Object.assign(new Error('Goofy input exceeds the static probe limit.'), {code:'GOOFY_FAILED'});
   const started = Date.now();
   try {
-    return await exportGoofyV13(inputPath, outputPath, options);
+    return await exportGoofyV13Candidate(inputPath, outputPath, options);
   } catch (error) {
     if (error.code !== 'GOOFY_V13_UNRECOGNIZED') throw error;
     const remaining = (options.timeoutMs || 90000) - (Date.now() - started);
@@ -216,19 +216,27 @@ async function extractGoofyV13Constants(inputPath, outputPath, options = {}) {
 
 
 async function exportGoofyV13(inputPath, outputPath, options = {}) {
+  return runGoofyV13Export(inputPath, outputPath, options, false);
+}
+
+async function exportGoofyV13Candidate(inputPath, outputPath, options = {}) {
+  return runGoofyV13Export(inputPath, outputPath, options, true);
+}
+
+async function runGoofyV13Export(inputPath, outputPath, options, luau) {
   const root = path.resolve(options.toolsRoot || process.env.TOOLS_ROOT || path.join(__dirname,'../..'));
   const engine = path.join(root,'GoofyScrator');
   const deps = options.dependenciesPath || process.env.GOOFY_DEPS || path.join(engine,'.bot-deps');
   const sandbox = path.join(__dirname,'goofy-sandbox.py');
   const python = options.pythonExecutable || '/usr/bin/python3.11';
   const files = ['constants_v13.py','candidate_listing.py','inspect_v13.py','codec_research.py',
-    'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py','vm_export.py'];
+    'diagnostic_lua.py','stream_recognizer.py','vm_model.py','vm_statements.py','vm_export.py', ...(luau ? ['luau_candidate.py'] : [])];
   if (process.platform !== 'linux' || !fs.existsSync(python) || !fs.existsSync(deps)
       || !fs.existsSync(path.join(engine,'lua_parse.py'))
       || files.some(name => !fs.existsSync(path.join(engine,'v13.3',name)))) {
     throw Object.assign(new Error('Goofy static analyzer or sandbox dependencies unavailable.'),{code:'GOOFY_UNAVAILABLE'});
   }
-  const partialPath = `${outputPath}.v13.vm.json`;
+  const partialPath = `${outputPath}${luau ? '.v13.candidate.luau' : '.v13.vm.json'}`;
   if ([inputPath, outputPath].some(p => path.resolve(p) === path.resolve(partialPath))) throw Object.assign(new Error('Invalid output path.'),{code:'GOOFY_FAILED'});
   await fs.promises.rm(partialPath,{force:true});
   const work = await fs.promises.mkdtemp(path.join(os.tmpdir(),'goofy-v13-vm-'));
@@ -243,7 +251,7 @@ async function exportGoofyV13(inputPath, outputPath, options = {}) {
     await fs.promises.writeFile(path.join(work,'input.lua'),input,{mode:0o600});
     let result;
     try {
-      result = await (options.runProcess || runProcess)(python,[sandbox,work,'vm-v13'],{
+      result = await (options.runProcess || runProcess)(python,[sandbox,work,luau ? 'luau-v13' : 'vm-v13'],{
         cwd:work,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'},
         timeoutMs:Math.min(options.timeoutMs || 30000,30000),maxOutputBytes:64*1024,
       });
@@ -255,21 +263,30 @@ async function exportGoofyV13(inputPath, outputPath, options = {}) {
       throw Object.assign(new Error('Goofy static VM export failed or is unsupported.'), {code});
     }
     if (!/GOOFY_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Goofy sandbox did not initialize.'),{code:'GOOFY_UNAVAILABLE'});
-    const candidate = path.join(work,'result.vm.json');
+    const candidate = path.join(work,luau ? 'result.candidate.luau' : 'result.vm.json');
     const stat = await fs.promises.lstat(candidate);
     if (!stat.isFile() || !stat.size) throw Object.assign(new Error('Invalid VM data output.'),{code:'GOOFY_FAILED'});
     if (stat.size > Math.min(options.maxOutputBytes || 8*1024*1024,16*1024*1024)) throw Object.assign(new Error('VM data exceeds the output limit.'),{code:'OUTPUT_LIMIT'});
     const data = await fs.promises.readFile(candidate);
-    let report;
-    try { report = JSON.parse(data.toString('utf8')); } catch { throw Object.assign(new Error('Invalid VM data JSON.'),{code:'GOOFY_FAILED'}); }
-    if (report?.schema !== 'goofy-v13-vm-export-v1' || report?.status !== 'unverified_static_candidates_not_decompiled'
-        || !Array.isArray(report.opcode_map) || !Array.isArray(report.constants_stage_0_candidate)
-        || !report.vm_stages?.bootstrap?.vm || !report.vm_stages?.stage_0_candidate?.vm || !report.vm_stages?.stage_1_candidate?.vm) {
-      throw Object.assign(new Error('Invalid VM data marker or schema.'),{code:'GOOFY_FAILED'});
+    if (luau) {
+      if (!data.toString('ascii',0,128).startsWith('-- GoofyScrator V13.3 BETA - UNVERIFIED LUAU CANDIDATE; NOT A RECOVERED PROGRAM\n')) {
+        throw Object.assign(new Error('Invalid Luau candidate marker.'),{code:'GOOFY_FAILED'});
+      }
+    } else {
+      let report;
+      try { report = JSON.parse(data.toString('utf8')); } catch { throw Object.assign(new Error('Invalid VM data JSON.'),{code:'GOOFY_FAILED'}); }
+      if (report?.schema !== 'goofy-v13-vm-export-v1' || report?.status !== 'unverified_static_candidates_not_decompiled'
+          || !Array.isArray(report.opcode_map) || !Array.isArray(report.constants_stage_0_candidate)
+          || !report.vm_stages?.bootstrap?.vm || !report.vm_stages?.stage_0_candidate?.vm || !report.vm_stages?.stage_1_candidate?.vm) {
+        throw Object.assign(new Error('Invalid VM data marker or schema.'),{code:'GOOFY_FAILED'});
+      }
     }
     await fs.promises.writeFile(partialPath,data,{mode:0o600});
-    return {stdout:'',stderr:'',size:data.length,provider:'local',outputPath:partialPath,
-      partialAnalysis:true,partialKind:'vm-data',analysisStatus:'UNVERIFIED_VM_DATA',goofyVmData:true};
+    return luau
+      ? {stdout:'',stderr:'',size:data.length,provider:'local',outputPath:partialPath,
+         partialAnalysis:true,partialKind:'candidate',analysisStatus:'UNVERIFIED_LUAU_CANDIDATE',goofyCandidateLuau:true}
+      : {stdout:'',stderr:'',size:data.length,provider:'local',outputPath:partialPath,
+         partialAnalysis:true,partialKind:'vm-data',analysisStatus:'UNVERIFIED_VM_DATA',goofyVmData:true};
   } catch (error) {
     await fs.promises.rm(partialPath,{force:true}).catch(()=>{});
     if (!error.code || error.code === 'ENOENT') throw Object.assign(new Error('Goofy VM export failed.'),{code:'GOOFY_FAILED'});
@@ -280,3 +297,4 @@ async function exportGoofyV13(inputPath, outputPath, options = {}) {
 module.exports.runGoofyAdaptive = runGoofyAdaptive;
 module.exports.extractGoofyV13Constants = extractGoofyV13Constants;
 module.exports.exportGoofyV13 = exportGoofyV13;
+module.exports.exportGoofyV13Candidate = exportGoofyV13Candidate;

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {exportGoofyV13,runGoofyAdaptive}=require('../src/goofy');
+const {exportGoofyV13,exportGoofyV13Candidate,runGoofyAdaptive}=require('../src/goofy');
 const root=path.resolve(__dirname,'../..');
 const report={schema:'goofy-v13-vm-export-v1',status:'unverified_static_candidates_not_decompiled',opcode_map:[],constants_stage_0_candidate:[],
   vm_stages:{bootstrap:{vm:{}},stage_0_candidate:{vm:{}},stage_1_candidate:{vm:{}}}};
@@ -35,4 +35,17 @@ test('oversized unclassified inputs never fall back to the v11 executor',async t
   let invoked=false;
   await assert.rejects(runGoofyAdaptive(j.input,j.output,{toolsRoot:root,dependenciesPath:j.deps,pythonExecutable:process.execPath,runProcess:async()=>{invoked=true;}}),{code:'GOOFY_FAILED'});
   assert.equal(invoked,false);assert.equal(fs.existsSync(j.output),false);
+});
+
+test('Luau candidate uses sandbox, enforces its marker and output limit',async t=>{
+  const j=job(t);
+  const header='-- GoofyScrator V13.3 BETA - UNVERIFIED LUAU CANDIDATE; NOT A RECOVERED PROGRAM\n';
+  const mock=content=>async (_cmd,args)=>{assert.equal(args[2],'luau-v13');fs.writeFileSync(path.join(args[1],'result.candidate.luau'),content);return {stderr:'GOOFY_SANDBOX_READY\n'};};
+  const options={toolsRoot:root,dependenciesPath:j.deps,pythonExecutable:process.execPath};
+  const result=await exportGoofyV13Candidate(j.input,j.output,{...options,runProcess:mock(header+'do error("disabled") end\n')});
+  assert.equal(result.goofyCandidateLuau,true);assert.equal(result.analysisStatus,'UNVERIFIED_LUAU_CANDIDATE');assert.match(result.outputPath,/\.luau$/);
+  assert.equal(fs.existsSync(j.output+'.v13.vm.json'),false);
+  await assert.rejects(exportGoofyV13Candidate(j.input,j.output,{...options,runProcess:mock('return 1')}),{code:'GOOFY_FAILED'});
+  await assert.rejects(exportGoofyV13Candidate(j.input,j.output,{...options,runProcess:mock(header+'x'.repeat(200)),maxOutputBytes:100}),{code:'OUTPUT_LIMIT'});
+  assert.equal(fs.existsSync(j.output+'.v13.candidate.luau'),false);
 });
