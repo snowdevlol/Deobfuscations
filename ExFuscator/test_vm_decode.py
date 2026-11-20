@@ -67,6 +67,139 @@ class StaticLifterTests(unittest.TestCase):
         self.assertFalse(unresolved)
         self.assertEqual(text, 'r1 = ((r2 .. r3) .. r4)')
 
+    def test_additional_instruction_lifts_and_unresolved_cases(self):
+        proto = SimpleNamespace(constants=(PoolRef(1), PoolRef(2), 42), flat=(), header=(0, 1))
+        reg = lambda i: f'r{i}'
+        pool = (b'string', b'format')
+        cases = [
+            (I(1, 15, a=1, b=3, c=2), 'do local t = r1; t[25] = r2; t[26] = r3 end', False),
+            (I(1, 15, a=1, b=1), 'do end', False),
+            (I(1, 56, a=1), 'r1 = ...', False),
+            (I(1, 57, a=1, b=2), 'r1, r2 = UNRESOLVED_UNPACK(r1, 2) -- UNRESOLVED packed results', True),
+            (I(1, 93, a=1, b=0), 'r1 = UNRESOLVED_PACK(r1(r2)) -- UNRESOLVED multiple results', True),
+            (I(1, 51, a=1, b=2, c=0), 'r1 = UNRESOLVED_PACK(r1(r2, r3, UNRESOLVED_UNPACK(r4))) -- UNRESOLVED packed arguments/results', True),
+            (I(1, 51, a=1, b=0, c=3), 'r1, r2 = r1(UNRESOLVED_UNPACK(r2)) -- UNRESOLVED packed arguments/results', True),
+            (I(1, 64, a=1, b=2, k=1), 'r1 = UNRESOLVED_GETGLOBAL("string")["format"] -- UNRESOLVED global resolver', True),
+            (I(1, 66, k=3), 'do return 42 end', False),
+            (I(1, 71, b=2, k=1), 'do return r2["string"] end', False),
+            (I(1, 75, a=1, b=3, k=1), 'r1["string"] = 42', False),
+            (I(1, 78, a=1, b=2, k=1), 'r1["string"] = r2', False),
+            (I(1, 98, a=1, b=2, c=3, k=1), 'r1 = r2["string"][r3]', False),
+            (I(1, 99, a=1, b=2, c=3, k=1), 'r1 = r2[r3]["string"]', False),
+            (I(1, 100, b=2, c=3, k=1), 'r2[r3] = "string"', False),
+            (I(1, 101, a=1, b=3), 'r1 = {r2, r3, r4}', False),
+            (I(1, 103, a=2, b=1), 'r2 = r1; r3 = r2', False),
+            (I(1, 109, a=1, target=7), 'r1 = r1 - 1; goto pc_7', False),
+            (I(1, 110, a=1, target=7), 'r1 = r1 + 1; if r1 <= r2 then r4 = r1; goto pc_7 end', False),
+        ]
+        for ins, expected, unresolved in cases:
+            with self.subTest(op=OP_NAMES[ins.canonical]):
+                self.assertEqual(_statement(ins, proto, pool, reg), (expected, unresolved))
+        for ins in (I(1, 15, a=1, b=0), I(1, 64, a=1, b=99, k=1),
+                    I(1, 109, a=1), I(1, 110, a=1)):
+            with self.subTest(op=OP_NAMES[ins.canonical]):
+                self.assertTrue(_statement(ins, proto, pool, reg)[1])
+        nonvararg = SimpleNamespace(constants=(), flat=(), header=(0, 0))
+        self.assertTrue(_statement(I(1, 56, a=1), nonvararg, (), reg)[1])
+
+    def test_additional_lifts_match_trusted_vm_semantics(self):
+        # These fixed Program objects and inputs are trusted; no external Lua runs.
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        def proto(header, instructions):
+            return DecodedPrototype(header, (), (), (), tuple(instructions), ())
+        prototypes = (
+            proto((0, 0, 0, 0, 5, 0, 0, 7, 0),
+                  (I(1, 4, a=1, s=1), I(2, 4, a=2, s=3), I(3, 4, a=5, s=0),
+                   I(4, 109, a=1, target=6), I(5, 18, a=5, b=5, c=4),
+                   I(6, 110, a=1, target=5), I(7, 97, a=5))),
+            proto((0, 0, 0, 0, 3, 0, 0, 4, 0),
+                  (I(1, 4, a=1, s=9), I(2, 4, a=2, s=8),
+                   I(3, 103, a=2, b=1), I(4, 53, a=2, b=3))),
+            proto((0, 1, 0, 0, 1, 0, 0, 2, 0),
+                  (I(1, 56, a=1), I(2, 97, a=1))),
+            proto((3, 0, 0, 0, 5, 0, 0, 3, 0),
+                  (I(1, 101, a=4, b=0), I(2, 15, a=4, b=1, c=1), I(3, 97, a=4))),
+            proto((3, 0, 0, 0, 4, 0, 0, 2, 0),
+                  (I(1, 101, a=0, b=3), I(2, 97, a=0))),
+            proto((3, 0, 0, 0, 3, 0, 0, 2, 0),
+                  (I(1, 15, a=1, b=3, c=2), I(2, 97, a=1))),
+        )
+        source, unresolved = lift(SimpleNamespace(prototypes=prototypes, pool=()))
+        self.assertEqual(unresolved, 0)
+        source = source.replace('error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+        runtime = LuaRuntime(unpack_returned_tuples=True)
+        result = runtime.execute(source + '''
+          local values = prototype_4(7, nil, 9)
+          local written = prototype_5({}, 31, 32)
+          local empty = prototype_3(1, 2, 3)
+          return prototype_0(), prototype_1(), prototype_2(12, 13),
+                 values[1], values[2], values[3], written[25], written[26], next(empty)
+        ''')
+        # Lua only expands the last expression in a return list; test the second
+        # MOVE2 result separately as well as first result here.
+        self.assertEqual(result, (6, 9, 12, 7, None, 9, 31, 32, None))
+        self.assertEqual(runtime.execute(source + '\nreturn prototype_1()'), (9, 9))
+        self.assertIsNone(runtime.execute(source + '\nreturn prototype_2()'))
+
+    @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent ExFuscator compiler not supplied')
+    def test_new_opcode_operands_against_compiler_ir(self):
+        # Compiler input is fixed and trusted. We never run the emitted Lua.
+        source = '''local function calc(n, ...)
+          local xs={1,2,3,4}; local t={label='ok'}
+          for i=1,n do xs[i]=i end
+          local s=0
+          for i=1,n do s=s+xs[i] end
+          return t.label, s, ...
+        end
+        print(calc(4, 'value'))
+        '''
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'input.lua').write_text(source)
+            env = dict(os.environ, EXF_DUMP_IR2='1')
+            result = subprocess.run([os.environ['EXF_COMPILER'], str(root / 'input.lua'),
+                '--seed', '1234', '--preset', 'light', '--no-flatten', '--no-opaque',
+                '--no-deadcode', '--no-proxies', '--no-strings', '--no-numbers',
+                '-o', str(root / 'output.lua'), '-q'], env=env, cwd=root,
+                capture_output=True, text=True, check=True, timeout=30)
+            program = decode((root / 'output.lua').read_text())
+            constants, index, covered = {}, None, set()
+            for line in result.stderr.splitlines():
+                header = re.fullmatch(r'== proto (\d+) params=\d+ vararg=\d+ nregs=\d+', line)
+                if header:
+                    index = int(header[1])
+                    constants[index] = {}
+                    continue
+                const = re.fullmatch(r'  k\[(\d+)\] str "([^"\\\\]*)"', line)
+                if const:
+                    constants[index][int(const[1])] = const[2].encode()
+                    continue
+                match = re.fullmatch(r'  \[(\d+)\] (\w+) a=(-?\d+) b=(-?\d+) c=(-?\d+) s=(-?\d+) k=(-?\d+)(?: -> (\d+))?', line)
+                if not match: continue
+                pc, name, a, b, c, _, k, target = match.groups()
+                if name not in {'CALL2', 'CALLM', 'FORPREP1', 'FORLOOP1', 'NEWTAB_LIST', 'TSETK'}:
+                    continue
+                ins = program.prototypes[index].instructions[int(pc)]
+                self.assertEqual(OP_NAMES[ins.canonical], name)
+                self.assertEqual(ins.a, int(a))
+                if name in {'CALL2', 'CALLM', 'NEWTAB_LIST'}:
+                    self.assertEqual(ins.b, int(b))
+                if name == 'CALLM': self.assertEqual(ins.c, int(c))
+                if target is not None: self.assertEqual(ins.jump_target, int(target) + 1)
+                if name == 'TSETK':
+                    for raw, decoded in ((int(b), ins.b), (int(k), ins.k)):
+                        value = program.prototypes[index].constants[decoded - 1]
+                        self.assertIsInstance(value, PoolRef)
+                        self.assertEqual(program.pool[value.index - 1], constants[index][raw])
+                covered.add(name)
+            self.assertEqual(covered, {'CALL2', 'CALLM', 'FORPREP1', 'FORLOOP1', 'NEWTAB_LIST', 'TSETK'})
+            lifted, _ = lift(program)
+            self.assertIn('UNRESOLVED_PACK', lifted)
+            _parse(lifted)
+
     def test_reader_and_untrusted_kvm_limits(self):
         reader = Reader(b'123')
         with self.assertRaises(InvalidData): reader.take(4)
