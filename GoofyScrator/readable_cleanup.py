@@ -23,9 +23,12 @@ def reads(node,out=None):
         return out
     if isinstance(node,(N.Assign,N.LocalAssign)):
         for value in node.values:reads(value,out)
-        if isinstance(node,N.Assign):
+        if isinstance(node,N.Assign) and not isinstance(node,N.LocalAssign):
             for target in node.targets:
-                if isinstance(target,N.Index):reads(target,out)
+                # A later write still depends on the local declaration even
+                # when its value is never read: otherwise it becomes global.
+                if isinstance(target,N.Name):out[target.id]+=1
+                elif isinstance(target,N.Index):reads(target,out)
         return out
     if isinstance(node,(N.AnonymousFunction,N.LocalFunction)):
         reads(node.body,out);return out
@@ -59,6 +62,49 @@ def discard_evaluations(values):
     return result
 
 
+def remove_dead_phi_locals(tree):
+    """Remove unique generated top-level temporaries with dead literal writes.
+
+    Reads, shadowing, nonliteral writes, multi-target assignments and writes
+    before the declaration disable the transformation.
+    """
+    import re
+    counts=reads(tree)
+    writes={}
+    declarations=Counter()
+    for node in ast.walk(tree):
+        if isinstance(node,N.LocalAssign):
+            declarations.update(t.id for t in node.targets if isinstance(t,N.Name))
+        elif isinstance(node,N.LocalFunction):
+            declarations[node.name.id]+=1
+        if isinstance(node,(N.AnonymousFunction,N.LocalFunction,N.Function,N.Method)):
+            declarations.update(arg.id for arg in node.args if isinstance(arg,N.Name))
+        if isinstance(node,N.Fornum) and isinstance(node.target,N.Name):declarations[node.target.id]+=1
+        if isinstance(node,N.Forin):declarations.update(t.id for t in node.targets if isinstance(t,N.Name))
+        if isinstance(node,N.Assign) and not isinstance(node,N.LocalAssign):
+            for target in node.targets:
+                if isinstance(target,N.Name):writes.setdefault(target.id,[]).append(node)
+    dead=set()
+    inert=(N.Number,N.String,N.Nil,N.TrueExpr,N.FalseExpr)
+    for statement in tree.body.body:
+        if not isinstance(statement,N.LocalAssign) or len(statement.targets)!=1:continue
+        target=statement.targets[0]
+        if not isinstance(target,N.Name) or not re.fullmatch(r'value_\d+',target.id):continue
+        name=target.id;assignments=writes.get(name,[])
+        if declarations[name]!=1 or not assignments or counts[name]!=len(assignments):continue
+        if len(statement.values)>1 or any(not isinstance(v,inert) for v in statement.values):continue
+        position=getattr(statement.first_token,'start',None)
+        if position is None:continue
+        if any(len(a.targets)!=1 or len(a.values)!=1 or not isinstance(a.values[0],inert)
+               or getattr(a.first_token,'start',-1)<=position for a in assignments):continue
+        dead.add(name)
+    if not dead:return
+    for block in blocks(tree):
+        block.body=[statement for statement in block.body
+                    if not (isinstance(statement,(N.LocalAssign,N.Assign)) and len(statement.targets)==1
+                            and isinstance(statement.targets[0],N.Name) and statement.targets[0].id in dead)]
+
+
 def blocks(tree):
     return [node for node in ast.walk(tree) if isinstance(node,N.Block)]
 
@@ -80,6 +126,7 @@ def cleanup(source):
     from lua_parse import parse
     tree=parse(source)
     for block in blocks(tree):block.body=[s for s in block.body if not isinstance(s,N.SemiColon)]
+    remove_dead_phi_locals(tree)
     for _ in range(10):
         changed=False
         counts=reads(tree)

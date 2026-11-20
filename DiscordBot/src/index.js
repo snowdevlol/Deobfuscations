@@ -713,8 +713,8 @@ async function handleMessage(message) {
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       sourceFilename: input.name,
-      // .gof returns only its main reconstructed Lua, not extra candidates.
-      skipGoofyDecompiler: toolKey === 'goofy',
+      // One Lua file per request: optionally ask for the unmodified reconstruction.
+      skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
       trace: toolKey === 'dump' && parsed.trace === true,
@@ -732,8 +732,13 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData;
-    const resultPath = partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath;
-    const resultName = toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
+    const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
+    const resultPath = goofyCandidate || (partialAnalysis ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
+    const resultName = goofyCandidate
+      ? safeOutputName(input.name, '.lua', '.goofy.readable-candidate')
+      : toolKey === 'decomplier' && String(toolResult?.family || '').toLowerCase() === 'goofy' && ['candidate', 'formatted'].includes(toolResult?.mode)
+      ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : '.lua', toolResult.mode === 'candidate' ? '.goofy.readable-candidate' : '.goofy.deobfuscated')
+      : toolKey === 'decomplier' && ['candidate', 'candidate-fallback', 'formatted', 'constants'].includes(toolResult?.mode)
       ? safeOutputName(input.name, '.txt', ['candidate', 'candidate-fallback'].includes(toolResult.mode) ? '.candidate' : toolResult.mode === 'constants' ? '.constants' : '.formatted')
       : toolKey === 'decomplier' && ['luast', 'hercules', 'goofy'].includes(String(toolResult?.family || '').toLowerCase())
       ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : outputExtension, `.${toolResult.family.toLowerCase()}.deobfuscated`)
@@ -790,7 +795,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
-    if (toolKey === 'goofy') { result.note = t('status_goofy_note', lang); result.reviewWarning = true; }
+    if (toolKey === 'goofy') { result.note = t(goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');

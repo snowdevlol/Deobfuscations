@@ -6,9 +6,10 @@ const luaparse = require(require.resolve('luaparse', {paths: [__dirname, path.re
 const MAX_INPUT = 512 * 1024;
 const HEADER = '-- UNVERIFIED GOOFY READING CANDIDATE; NOT THE ORIGINAL PROGRAM.\n';
 const parse = source => luaparse.parse(source, {luaVersion:'5.3', ranges:true, comments:true, encodingMode:'pseudo-latin1'});
-const templates = ['guard-pattern.lua','guard-pattern-19.lua','guard-pattern-28.lua']
+const templates = ['guard-pattern.lua','guard-pattern-19.lua','guard-pattern-28.lua','guard-pattern-beta.lua','guard-pattern-beta-phi.lua']
   .map(file => parse(fs.readFileSync(path.join(__dirname,file),'utf8')).body);
 const ignored = new Set(['range','loc','raw','comments']);
+const helperPattern = parse('local unpack_values = table.unpack or unpack\nlocal function pack_values(...) return { n = select("#", ...), ... } end').body;
 
 // Match every AST property and every statement of the known guard bundle.
 // Captures must map consistently to distinct identifiers; string wildcards
@@ -42,12 +43,88 @@ function mentions(nodes, names) {
   walk(nodes, node=>{if (node.type==='Identifier' && names.has(node.name)) found=true;});
   return found;
 }
+function hasStandardHelpers(ast) {
+  if (ast.body.length < 2 || !helperPattern.every((node,i)=>matches(node,ast.body[i],new Map()))) return false;
+  const names=new Set(['pack_values','unpack_values']);
+  let shadowed=false;
+  walk(ast.body.slice(2), node=>{
+    const declarations = node.type==='LocalStatement' || node.type==='ForGenericStatement' ? node.variables :
+      node.type==='ForNumericStatement' ? [node.variable] :
+      node.type==='FunctionDeclaration' ? [...(node.parameters || []), ...(node.identifier ? [node.identifier] : [])] : [];
+    if (declarations?.some(x=>x?.type==='Identifier' && names.has(x.name))) shadowed=true;
+    if (node.type==='AssignmentStatement' && node.variables.some(x=>x.type==='Identifier' && names.has(x.name))) shadowed=true;
+  });
+  return !shadowed;
+}
+
+// An explicitly unverified reading aid: these rewrites assume the generated
+// helper and ordinary select/unpack behave normally. No input is evaluated.
+function simplifyTuplePlumbing(source, ast) {
+  if (!hasStandardHelpers(ast)) return null;
+  const edits=[];
+  const references=new Map();
+  walk(ast.body,node=>{if(node.type==='Identifier')references.set(node.name,(references.get(node.name)||0)+1);});
+  const noComments=(start,end)=>!ast.comments.some(c=>c.range[0]>=start && c.range[0]<end);
+  function addReturns(body) {
+    for(let i=0; i+1<body.length; i++) {
+      const a=body[i],b=body[i+1];
+      if (a.type!=='LocalStatement' || a.variables.length!==1 || a.init.length!==1 ||
+          a.variables[0].type!=='Identifier' || a.init[0].type!=='CallExpression' ||
+          a.init[0].base?.name!=='pack_values' || !a.init[0].arguments.length ||
+          b.type!=='ReturnStatement' || b.arguments.length!==1) continue;
+      const call=b.arguments[0], name=a.variables[0].name;
+      if (call.type!=='CallExpression' || call.base?.name!=='unpack_values' || call.arguments.length!==3 ||
+          call.arguments[0]?.type!=='Identifier' || call.arguments[0].name!==name ||
+          call.arguments[1]?.type!=='NumericLiteral' || call.arguments[1].value!==1 ||
+          call.arguments[2]?.type!=='MemberExpression' || call.arguments[2].indexer!=='.' ||
+          call.arguments[2].base?.type!=='Identifier' || call.arguments[2].base.name!==name ||
+          call.arguments[2].identifier.name!=='n' || !noComments(a.range[0],b.range[1])) continue;
+      if(references.get(name)!==3)continue;
+      const args=a.init[0].arguments;
+      edits.push([a.range[0],b.range[1],'return '+source.slice(args[0].range[0],args.at(-1).range[1])]);
+      i++;
+    }
+  }
+  walk(ast.body,node=>{if(Array.isArray(node.body))addReturns(node.body);});
+  addReturns(ast.body);
+  walk(ast.body,node=>{
+    const c=node.type==='CallStatement' && node.expression;
+    if(!c || c.type!=='CallExpression' || c.base?.name!=='pack_values' || c.arguments.length!==1) return;
+    const arg=c.arguments[0];
+    if(!['CallExpression','TableCallExpression','StringCallExpression'].includes(arg.type) || !noComments(c.range[0],c.range[1])) return;
+    edits.push([c.range[0],c.range[1],source.slice(arg.range[0],arg.range[1])]);
+  });
+  if(!edits.length)return null;
+  // Nested transformations can overlap. Keep the outer edit only rather than
+  // applying stale source offsets inside it.
+  edits.sort((a,b)=>a[0]-b[0] || b[1]-a[1]);
+  const selected=[];
+  let end=-1;
+  for(const edit of edits)if(edit[0]>=end){selected.push(edit);end=edit[1];}
+  for(const [start,end,text] of selected.reverse())source=source.slice(0,start)+text+source.slice(end);
+  return source;
+}
+
+function removeUnusedHelpers(source, ast) {
+  if(!hasStandardHelpers(ast))return null;
+  const edits=[];
+  for(const [index,name] of [[0,'unpack_values'],[1,'pack_values']]) {
+    const node=ast.body[index];
+    if(!mentions(ast.body.slice(2),new Set([name])) &&
+       !ast.comments.some(c=>c.range[0]>=node.range[0] && c.range[0]<node.range[1])) edits.push(node.range);
+  }
+  if(!edits.length)return null;
+  for(const [start,end] of edits.sort((a,b)=>b[0]-a[0]))source=source.slice(0,start)+source.slice(end);
+  return source;
+}
+
 function stripKnownGuard(source, ast) {
+  const offset=hasStandardHelpers(ast) ? 2 : 0;
   for (const template of templates) {
-    if (ast.body.length <= template.length) continue;
+    if (ast.body.length <= template.length + offset) continue;
     const captures=new Map();
-    if (!template.every((statement,i)=>matches(statement,ast.body[i],captures))) continue;
-    const end=ast.body[template.length-1].range[1], start=ast.body[0].range[0];
+    if (!template.every((statement,i)=>matches(statement,ast.body[offset+i],captures))) continue;
+    const end=ast.body[offset+template.length-1].range[1], start=ast.body[offset].range[0];
     // Don't discard comments inside the bundle or locals referenced afterward.
     if (ast.comments.some(comment=>comment.range[0]>=start && comment.range[0]<end)) continue;
     const visible=[];
@@ -55,7 +132,13 @@ function stripKnownGuard(source, ast) {
       if (statement.type==='LocalStatement') visible.push(...statement.variables.map(v=>captures.get(v.name)));
       if (statement.type==='FunctionDeclaration' && statement.isLocal && statement.identifier) visible.push(captures.get(statement.identifier.name));
     }
-    if (mentions(ast.body.slice(template.length),new Set(visible))) continue;
+    // A legacy beta output can contain a leaked global phi assignment.
+    // Never strip the guard if any assigned name is referenced later.
+    walk(ast.body.slice(offset,offset+template.length), node=>{
+      if(node.type==='AssignmentStatement') for(const target of node.variables)
+        if(target.type==='Identifier')visible.push(target.name);
+    });
+    if (mentions(ast.body.slice(offset+template.length),new Set(visible))) continue;
     const rest=source.slice(0,start)+source.slice(end);
     if (!rest.trim()) continue;
     return '-- Heuristic payload view: a matched guard bundle, including calls and early returns, was removed.\n' +
@@ -84,11 +167,21 @@ function inlineAdjacentChecks(source, ast) {
 }
 function transform(source) {
   if (Buffer.byteLength(source)>MAX_INPUT || source.includes('\0')) throw new Error('input limit');
-  const tree=parse(source);
-  const stripped=stripKnownGuard(source,tree);
-  const changed=stripped || inlineAdjacentChecks(source,tree);
-  if (!changed) return {mode:'formatted',source};
-  const result=HEADER+changed;
+  const originalTree=parse(source);
+  const simplified=simplifyTuplePlumbing(source,originalTree);
+  let working=simplified || source;
+  const tree=simplified ? parse(working) : originalTree;
+  const stripped=stripKnownGuard(working,tree);
+  if(stripped) working=stripped;
+  else {
+    const inlined=inlineAdjacentChecks(working,tree);
+    if(inlined) working=inlined;
+  }
+  if (working===source) return {mode:'formatted',source};
+  const withoutHelpers=removeUnusedHelpers(working,parse(working));
+  if(withoutHelpers)working=withoutHelpers;
+  if(simplified) working='-- Tuple helpers simplified assuming standard select/unpack; behavior and debug traces may differ.\n'+working;
+  const result=HEADER+working;
   parse(result); // Reject malformed transformations before writing anything.
   return {mode:'candidate',source:result};
 }

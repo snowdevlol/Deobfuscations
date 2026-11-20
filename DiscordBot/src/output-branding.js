@@ -16,10 +16,6 @@ const COMMON = new Set([
   '-- Restored with f77-decompiler | Full credits: Arena Deobfuscations',
 ]);
 const GOOFY = new Set([
-  '-- UNVERIFIED GOOFY READING CANDIDATE; NOT THE ORIGINAL PROGRAM.',
-  '-- Heuristic payload view: a matched guard bundle, including calls and early returns, was removed.',
-  '-- This can change errors, side effects and execution paths; the original output is the authoritative reference.',
-  '-- Adjacent single-use call results were inlined; scope, stack traces and debug observations may differ.',
   '-- Arena Goofy v11 reconstructed source; behavior not verified.',
 ]);
 const LUAST = new Set([
