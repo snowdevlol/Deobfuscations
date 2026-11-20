@@ -781,8 +781,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     } catch { return { ...result, cleanupFailed: true }; }
   }
   if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
-  if (toolKey === 'goofy') return require('./goofy').runGoofyAdaptive(inputPath, outputPath, options);
-  if (toolKey === 'goofy-v13-inspect') return require('./goofy').inspectGoofyV13(inputPath, outputPath, options);
+  if (toolKey === 'goofy') return require('./goofy').runGoofy(inputPath, outputPath, options);
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
@@ -1008,9 +1007,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
-  // The inspection report is JSON metadata, never source. Do not send it
-  // through source scanners, candidate generators, or formatting passes.
-  if (toolKey === 'goofy-v13-inspect' || (toolKey === 'goofy' && (result.goofyCandidateConstants || result.goofyVmData || result.goofyCandidateLuau))) return result;
   // A partial Hercules candidate is not source. Keep it intact, and offer the
   // existing conservative decompiler's reading aid as a second attachment.
   // .decomplier runs its own plugin later and must not process it twice.

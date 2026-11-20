@@ -9,7 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Heuristically route to an engine (legacy auto-routing; use `.detect` to inspect evidence) |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
-| `.gof` | Reconstructs supported Goofy v11 formats; selected v13.3 inputs return one partially structured, unverified Luau candidate |
+| `.gof` | Reconstructs supported Goofy v11 formats |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
@@ -221,7 +221,7 @@ For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler 
 
 ### Goofy (`.gof`)
 
-`.gof` first probes the selected Goofy v13.3 schema statically inside the sandbox. A match can return one `.goofy-v13.unverified-candidate.luau` file. It contains structured candidate functions and statements with explicit unresolved operations; it may raise errors or behave incorrectly. It is **not** recovered or runnable source, and its candidate constants and bindings are unverified. The input and result are not executed. A recognized v13.3 input that cannot be processed is rejected without invoking the v11 engine. The configured output limit applies. Inputs above the static probe limit of 1 MiB are rejected rather than sent to the execution-based legacy analyzer. Compatible legacy-shaped inputs fall back to the existing Goofy v11 analyzer, which attaches one reconstructed Lua result when supported. Other formats are rejected. See [GoofyScrator v13.3](../GoofyScrator/v13.3/README.md) for limitations.
+`.gof` supports selected Goofy v11 formats and attaches one reconstructed Lua result when successful. It no longer supports Goofy v13.3. Inside the sandbox, a bounded static preflight checks the legacy entry shape before invoking the v11 analyzer. This shape check is not a safety proof or a guarantee of format support. Inputs above 1 MiB and unrecognized shapes are rejected without invoking the v11 analyzer.
 
 The v11 analyzer executes portions of its input in Lupa and requires Linux Landlock ABI 2+, seccomp, a non-root no-capabilities process, Python 3.11 and the pinned dependencies in `GOOFY_DEPS`; it fails closed if the sandbox is unavailable. The private job has resource limits, no access to bot credentials and blocked sockets. This is defense in depth, not protection against kernel/runtime vulnerabilities. Syntax validation does not prove behavioral equivalence.
 
