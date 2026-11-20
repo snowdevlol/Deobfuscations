@@ -37,7 +37,8 @@ const download = require('../src/download');
 download.downloadFromUrl = async () => ({ buffer: Buffer.from(original), name: 'input.lua' });
 const detect = require('../src/detect');
 detect.detectStatic = async () => ({ status: 'identified', candidates: [{ family: 'Prometheus' }] });
-const { handleMessage } = require('../src/index');
+const { handleMessage, handleObfuscatorSelection } = require('../src/index');
+const { runWithDeobfChoice } = require('./helpers/deobf-choice');
 test.after(() => { delete process.env.WEAREDEVS_DIR; fs.rmSync(root, { recursive:true, force:true }); });
 
 for (const command of ['.wrd', '.deobf']) {
@@ -50,7 +51,7 @@ for (const command of ['.wrd', '.deobf']) {
     const message = { content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
       author: { id: `strings-e2e-${command}`, bot: false }, guildId: null, channelId:'c', channel,
       reply: async () => ({ channel, delete: async () => {} }) };
-    await handleMessage(message);
+    await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, message);
     assert.equal(sends.length, 1);
     assert.deepEqual(sends[0].files.map(f => f.name), ['input.deobfuscated.lua', 'input.strings-candidate.txt']);
     assert.doesNotMatch(sends[0].contents[0], /Synthetic recovered string/);
