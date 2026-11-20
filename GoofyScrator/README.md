@@ -44,3 +44,9 @@ python -m unittest -v test_readable_static
 - العينة الأساسية ومخرجاتها المرفقة موجودة في الجذر.
 - `results/v11-validated` يحتوي نسخاً معاد توليدها من عينتي 13 و19 وتقاريرهما والعينات المقابلة، وقد اجتازت كل عينة سبع حالات تحقق مرفقة.
 - لا يتضمن هذا المجلد `.deobf-cache` أو ملفات `__pycache__` أو سجلات العمل المؤقتة من الأرشيف.
+
+### Synthetic differential regressions
+
+Run `PYTHONPATH=/path/to/dependencies python -m unittest -v test_behavior_synthetic test_readable_static` from this directory. The eight `tests/behavior/Test_*.lua` files are handcrafted trusted fixtures, **not user samples**: the harness runs each original and its cleanup in fresh Lua 5.4 runtimes and compares packed returns including nil/arity and observations explicitly returned by each fixture (effects, errors, aliasing and metatable identity). It also compares synthetic IR reconstruction for a nil guard and an iterator count. It is not a generic graph comparator or a security sandbox. Never point it at untrusted inputs or arbitrary generated outputs. `Test_Luau.lua` covers only Lua-compatible constructs; Luau-specific syntax and Roblox behavior are not tested.
+
+The reading compiler now keeps the nil/error branch, preserves both closure phi alternatives, and rejects symbolic short-circuit expressions whose right side is more than a simple value (`UNRESOLVED`), rather than eagerly running conditional calls. The `pack_values` cleanup rewrite is disabled because its binding and `select` can be observable. This can reduce readability or cause reconstruction to fail on previously accepted inputs. These changes do not establish full behavioral equivalence; other reconstruction and cleanup transformations still require validation. `test_deobf.py` and `verify_samples.py` run samples and are not suitable for untrusted attachments.

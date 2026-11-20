@@ -826,6 +826,11 @@ class Compiler:
             if t is not None:
                 if (isinstance(node,N.AndLoOp) and not t) or (isinstance(node,N.OrLoOp) and t):return left
                 return self.eval(node.right)
+            # The right side is conditional. Eagerly interpreting a call here
+            # emits it unconditionally or mutates abstract state on both paths.
+            # Refuse such cases until a branch-aware expression lowering exists.
+            if not isinstance(node.right,(N.Name,N.Number,N.String,N.Nil,N.TrueExpr,N.FalseExpr)):
+                raise Unsupported('UNRESOLVED: short-circuit expression with conditional evaluation.')
             right=self.eval(node.right)
             op='and' if isinstance(node,N.AndLoOp) else 'or'
             return Symbol('('+self.render(left)+' '+op+' '+self.render(right)+')',op=op,args=(left,right))
@@ -1159,13 +1164,6 @@ class Compiler:
         raise Unsupported('Unsupported readable statement '+type(node).__name__)
 
     def branch(self,node,test):
-        # Direct nil-call guards belong to the VM handler. Ordinary Lua calls
-        # perform the same validation, without retaining VM error scaffolding.
-        if (node.orelse is None and isinstance(node.test,N.EqToOp)
-            and (isinstance(node.test.left,N.Nil) or isinstance(node.test.right,N.Nil))):
-            body=[s for s in node.body.body if not isinstance(s,N.SemiColon)]
-            if body and isinstance(body[-1],N.Call) and isinstance(body[-1].func,N.Name) and body[-1].func.id=='error' and all(isinstance(s,(N.LocalAssign,N.Assign)) for s in body[:-1]):
-                return
         base=self.frame;saved_lines=self.lines
         yes=clone(base);no=clone(base);yes.facts[test.code]=True;no.facts[test.code]=False
         self.frame=yes;self.lines=[]
@@ -1189,7 +1187,6 @@ class Compiler:
             if value is not None:
                 if test.op=='==' and yes is None and same(no,value):return value
                 if test.op=='~=' and no is None and same(yes,value):return value
-                if test.op=='==' and isinstance(yes,LocalClosure) and isinstance(no,Symbol):return no
         if yes is True and no is False:return test
         if yes is False and no is True:return Symbol('(not '+test.code+')','boolean','not',(test,))
         name=self.fresh('value');self.emit('local '+name)

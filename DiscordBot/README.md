@@ -83,6 +83,11 @@ current source-built engine and unluac, the `e130` acceptance test fails at
 source validation because the generated Lua contains jumps into invisible
 label scopes. The separate diagnostic regression checks that this failure is
 reported and no invalid output is published; it is not an acceptance pass.
+The source stage can combine its two narrowly supported shared-return and
+guarded-loop repairs when both occur in the same input. Intermediate partial
+repairs are never returned: the combined output must pass the Lua 5.2 scoped
+parser, or the original invalid source is rejected. This does not establish
+support for other cross-scope patterns or for the e130 sample.
 When `.77`
 fails with `F77_FAILED`, the bot writes a fixed-code `[77Fuscator]` diagnostic
 with stage, known reason, cause category and exit code; it does not log the
@@ -221,7 +226,7 @@ For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler 
 
 ### Goofy (`.gof`)
 
-`.gof` supports selected Goofy v11 formats and attaches one Lua file. When the static Goofy decompiler recognizes a transformation, it returns a clearly marked, unverified reading candidate; it may remove live guards or change behavior and is not the original source. If no transformation applies or the plugin fails, it returns the reconstruction. Use `.gof --raw` with the same attachment or URL to skip the decompiler and receive the unmodified reconstruction instead. It does not support Goofy v13.3. Inside the sandbox, a bounded static preflight checks the legacy entry shape before invoking the v11 analyzer. This shape check is not a safety proof or a guarantee of format support. Inputs above 1 MiB and unrecognized shapes are rejected without invoking the v11 analyzer.
+`.gof` supports selected Goofy v11 formats and returns one unverified reconstruction in Lua. The static Goofy adapter currently returns its input unchanged; guard deletion and other unproven reading-aid rewrites are disabled. `.gof --raw` skips the adapter. The sandbox preflight rejects inputs above 1 MiB and unrecognized legacy entry shapes, but the v11 analyzer executes portions of recognized input; preflight is not a safety or equivalence proof. Goofy v13.3 is not supported.
 
 The v11 analyzer executes portions of its input in Lupa and requires Linux Landlock ABI 2+, seccomp, a non-root no-capabilities process, Python 3.11 and the pinned dependencies in `GOOFY_DEPS`; it fails closed if the sandbox is unavailable. The private job has resource limits, no access to bot credentials and blocked sockets. This is defense in depth, not protection against kernel/runtime vulnerabilities. Syntax validation does not prove behavioral equivalence.
 
@@ -229,4 +234,4 @@ The v11 analyzer executes portions of its input in Lupa and requires Linux Landl
 
 Discord Lua/Luau **source attachments** from the deobfuscators use `-- This File Deobfuscation By Arena Devs,` as the common leading credit. Only known generated leading boilerplate is removed; user comments, Luau mode directives, third-party credits and contextual comments inside code are retained. Adding a comment changes source line numbers, so scripts using debug/line introspection can observe a difference. Internal engine outputs are not modified by the delivery step. `.dump` behavioral traces/JSON, `.get` raw responses, formatting/renaming commands, and partial/diagnostic `.txt` or constants reports retain their original content and labels. Short Discord notes still distinguish unverified candidates, constants-only results, trace limits, and errors.
 
-For reusing a uniformly branded Luast, Hercules or Goofy source with `.decomplier`, retain the family-bearing filename produced by the bot (e.g. `input.luast.deobfuscated.lua`). The filename and banner are forgeable hints, not proof; renaming or stripping them prevents this route. Existing old family markers remain supported. Luast reading candidates remain separate from the primary result; Goofy `.gof` instead returns the candidate when available, or the reconstruction with `--raw`. Candidates can change behavior.
+For reusing a uniformly branded Luast, Hercules or Goofy source with `.decomplier`, retain the family-bearing filename produced by the bot. The filename and banner are forgeable hints, not proof. The Goofy adapter returns the input unchanged.

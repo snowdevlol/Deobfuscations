@@ -130,36 +130,7 @@ def cleanup(source):
     for _ in range(10):
         changed=False
         counts=reads(tree)
-        # A tuple used solely at index 1 can be represented by a normal local.
-        occurrences={}
-        bad=set()
-        def index_uses(node,parent=None):
-            if isinstance(node,N.Name):
-                if isinstance(parent,N.Index) and parent.value is node and isinstance(parent.idx,N.Number) and parent.idx.n==1:
-                    occurrences.setdefault(node.id,[]).append(parent)
-                elif not (isinstance(parent,(N.LocalAssign,N.Assign)) and node in parent.targets):bad.add(node.id)
-            if isinstance(node,N.Index):
-                index_uses(node.value,node)
-                if node.notation!=N.IndexNotation.DOT:index_uses(node.idx,node)
-                return
-            for child in children(node):index_uses(child,node)
-        index_uses(tree)
-        replacements={}
-        for node in ast.walk(tree):
-            if isinstance(node,N.LocalAssign) and len(node.targets)==1 and len(node.values)==1 and iscall(node.values[0],'pack_values'):
-                name=node.targets[0].id
-                if name in occurrences and name not in bad and len(node.values[0].args)==1:
-                    node.values=node.values[0].args;changed=True
-                    replacements.update({id(index):N.Name(name) for index in occurrences[name]})
-        if replacements:
-            def replace(node):
-                for key,value in list(vars(node).items()):
-                    if key.startswith('_') or key=='comments':continue
-                    if isinstance(value,N.Node):setattr(node,key,replacements.get(id(value),value));replace(getattr(node,key))
-                    elif isinstance(value,list):
-                        for i,item in enumerate(value):
-                            if isinstance(item,N.Node):value[i]=replacements.get(id(item),item);replace(value[i])
-            replace(tree)
+        # Do not fold pack_values: its binding and select effects may differ.
         processed=set()
         def block_pass(block):
             nonlocal changed

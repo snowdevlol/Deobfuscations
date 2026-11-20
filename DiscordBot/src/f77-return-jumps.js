@@ -8,7 +8,7 @@ const luaparse = require('luaparse');
 // the jump with the same return evaluates no extra calls or metamethods.
 // The lexer masks jumps/labels only to build an AST; the original source is
 // changed solely by the explicitly checked edits and reparsed afterwards.
-function repairSharedReturnJumps(source) {
+function applySharedReturnJumps(source, allowPartial) {
   const unchanged = { source, changed: 0 };
   if (Buffer.byteLength(source, 'utf8') > 1024 * 1024) return unchanged;
   // A nested closure can mutate a captured local during scope exit; replacing
@@ -111,7 +111,7 @@ function repairSharedReturnJumps(source) {
     let result = source;
     for (const e of edits.sort((a, b) => b.start - a.start)) result = result.slice(0, e.start) + e.text + result.slice(e.end);
     // Never publish a partial repair that still contains invisible labels.
-    luaparse.parse(result, { luaVersion: '5.2', scope: true });
+    if (!allowPartial) luaparse.parse(result, { luaVersion: '5.2', scope: true });
     return { source: result, changed: edits.filter(e => e.text).length };
   } catch { return unchanged; }
 }
@@ -122,7 +122,7 @@ function repairSharedReturnJumps(source) {
 // this is the same single entry into BODY guarded by a fresh local. We only
 // return an edit if *all* remaining labels are valid; complex cross-loop
 // structures remain untouched. This is not a general goto-to-loop conversion.
-function repairGuardedLoopJumps(input) {
+function applyGuardedLoopJumps(input, allowPartial) {
   const unchanged = { source: input, changed: 0 };
   if (Buffer.byteLength(input, 'utf8') > 1024 * 1024) return unchanged;
   let source = input, changed = 0, work = 0;
@@ -237,9 +237,25 @@ function repairGuardedLoopJumps(input) {
     if (!changed) return unchanged;
     // In particular, do not publish a partial repair if any other jump is
     // still invisible or crosses a local declaration.
-    luaparse.parse(source, { luaVersion: '5.2', scope: true });
+    if (!allowPartial) luaparse.parse(source, { luaVersion: '5.2', scope: true });
     return { source, changed };
   } catch { return unchanged; }
 }
 
-module.exports = { repairSharedReturnJumps, repairGuardedLoopJumps };
+// Partial edits stay private: a mixture of otherwise supported defects can only
+// be accepted if the combined result resolves every label and parses in scope.
+function repairSharedReturnJumps(source) { return applySharedReturnJumps(source, false); }
+function repairGuardedLoopJumps(source) { return applyGuardedLoopJumps(source, false); }
+function repairLabelScopeJumps(source) {
+  const unchanged = { source, changed: 0 };
+  const first = applySharedReturnJumps(source, true);
+  const second = applyGuardedLoopJumps(first.source, true);
+  const changed = first.changed + second.changed;
+  if (!changed) return unchanged;
+  try {
+    luaparse.parse(second.source, { luaVersion: '5.2', scope: true });
+    return { source: second.source, changed };
+  } catch { return unchanged; }
+}
+
+module.exports = { repairSharedReturnJumps, repairGuardedLoopJumps, repairLabelScopeJumps };
