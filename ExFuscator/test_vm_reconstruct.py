@@ -36,6 +36,70 @@ def trusted_runtime(source):
 
 
 class ReconstructionTests(unittest.TestCase):
+    def test_clean_literal_global_calls_and_effect_order(self):
+        # Synthetic input only: global lookups and calls remain observable and
+        # in order. No user-provided Lua or lifted external input is executed.
+        p = proto([I(1, 6, a=3, k=1), I(2, 5, a=4, k=2),
+                   I(3, 4, a=5, s=7), I(4, 94, a=3, b=1),
+                   I(5, 6, a=1, k=3), I(6, 50, a=1, b=1, c=1), I(7, 96)],
+                  constants=(PoolRef(1), PoolRef(2), PoolRef(3)))
+        obj = program(p, pool=(b'print', b'hello', b'finish'))
+        clean, unknown = lift(obj)
+        self.assertEqual(unknown, 2)
+        self.assertIn('UNRESOLVED_ENV["print"]("hello", 7)', clean)
+        self.assertIn('UNRESOLVED_ENV["finish"]()', clean)
+        self.assertNotIn('local r1', clean)
+        original = decompile._clean_literal_calls
+        try:
+            decompile._clean_literal_calls = lambda *_: None
+            baseline, old_unknown = lift(obj)
+        finally:
+            decompile._clean_literal_calls = original
+        self.assertEqual(unknown, old_unknown)
+        _parse(clean)
+        try:
+            runtime, clean = trusted_runtime(clean)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        _, baseline = trusted_runtime(baseline)
+        fixture = '''
+          local events={}
+          UNRESOLVED_ENV=setmetatable({}, {__index=function(_,key)
+            events[#events+1]='lookup:'..key
+            return function(...)
+              local args={...}
+              events[#events+1]='call:'..key..':'..#args..':'..tostring(args[1])
+            end
+          end})
+        '''
+        ending = '\nprototype_0()\nreturn table.concat(events, ",")'
+        expected = runtime.execute(baseline + fixture + ending)
+        self.assertEqual(runtime.execute(clean + fixture + ending), expected)
+        self.assertEqual(expected, 'lookup:print,call:print:2:hello,lookup:finish,call:finish:0:nil')
+
+    def test_clean_calls_decline_unproven_control_and_effects(self):
+        base = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2),
+                I(3, 93, a=1, b=1), I(4, 96)]
+        constants = (PoolRef(1), PoolRef(2))
+        pool = (b'print', b'hello')
+        self.assertIsNotNone(decompile._clean_literal_calls(proto(base, constants=constants), pool))
+        variations = [
+            proto(base, params=1, constants=constants),
+            proto(base, upvalues=((0, 1),), constants=constants),
+            proto(base, flat=((1, 2),), constants=constants),
+            proto([base[0], I(2, 114), base[2], base[3]], constants=constants),
+            proto([base[0], I(2, 5, a=3, k=2), base[2], base[3]], constants=constants),
+            proto([base[0], base[1], I(3, 93, a=1, b=2), base[3]], constants=constants),
+            proto([base[0], base[1], I(3, 93, a=1, b=0), base[3]], constants=constants),
+            proto([base[0], base[1], base[2], I(4, 97, a=2)], constants=constants),
+            proto([base[0], I(2, 5, a=2, k=9), base[2], base[3]], constants=constants),
+        ]
+        for p in variations:
+            with self.subTest(p=p):
+                self.assertIsNone(decompile._clean_literal_calls(p, pool))
+        altered = [base[0], base[1], base[2], base[3], I(5, 33, target=2)]
+        self.assertIsNone(decompile._clean_literal_calls(proto(altered, constants=constants), pool))
+
     def test_step_one_loop_reconstructed_without_eliminating_effects(self):
         p = proto([I(1, 4, a=5, s=0), I(2, 109, a=1, target=4),
                    I(3, 18, a=5, b=5, c=4), I(4, 110, a=1, target=3),
@@ -134,7 +198,7 @@ class ReconstructionTests(unittest.TestCase):
     def test_block_order_keeps_unknowns_and_declines_dynamic_dispatch(self):
         code = [I(1, 33, target=4), I(2, 114, a=2, b=3), I(3, 97, a=1),
                 I(4, 4, a=1, s=1), I(5, 33, target=3)]
-        source, unknown = lift(program(proto(code)))
+        source, unknown = lift(program(proto(code)), detailed=True)
         self.assertEqual(unknown, 1)
         self.assertIn('Block order follows decoded edges only', source)
         self.assertIn('UNRESOLVED: DECOY_114 at instruction 2', source)
@@ -591,7 +655,7 @@ class ReconstructionTests(unittest.TestCase):
         outer = DecodedPrototype((0, 0, 0, 0, 4, 0, 0, 2, 0), (), (), (2,),
                                  (I(1, 58, a=1, k=1), I(2, 114, a=2, b=3, c=4)), ())
         inner = proto([I(1, 96)], upvalues=((0, 3), (1, 2)))
-        source, unknown = lift(program(outer, inner))
+        source, unknown = lift(program(outer, inner), detailed=True)
         self.assertEqual(unknown, 2)
         self.assertIn('CLOSURE pc 1: child slot 1 -> prototype_1; binding UNRESOLVED', source)
         self.assertIn('r1 = UNRESOLVED_CLOSURE(prototype_1) -- UNRESOLVED captured bindings', source)
