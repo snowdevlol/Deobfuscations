@@ -367,6 +367,118 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(unresolved, 1)
             self.assertIn('error("UNRESOLVED:', result)
 
+    @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent compiler not supplied')
+    def test_mcall_operands_against_compiler_ir(self):
+        source = '''local function example(t, x, y)
+          local a=t.alpha(x)
+          local b=t.beta(x,y)
+          local c=t.gamma()
+          local d=t.delta(x,y,1)
+          return a,b,c,d
+        end
+        return example
+        '''
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'input.lua').write_text(source)
+            result = subprocess.run([os.environ['EXF_COMPILER'], str(root / 'input.lua'),
+                '--seed', '1234', '--preset', 'light', '--no-flatten', '--no-opaque',
+                '--no-deadcode', '--no-proxies', '--no-strings', '--no-numbers',
+                '-o', str(root / 'output.lua'), '-q'], cwd=root,
+                env=dict(os.environ, EXF_DUMP_IR2='1'), check=True, capture_output=True, text=True, timeout=30)
+            decoded = decode((root / 'output.lua').read_text())
+            constants, index, seen = {}, None, set()
+            for line in result.stderr.splitlines():
+                header = re.fullmatch(r'== proto (\d+) params=\d+ vararg=\d+ nregs=\d+', line)
+                if header:
+                    index = int(header[1]); constants[index] = {}; continue
+                constant = re.fullmatch(r'  k\[(\d+)\] str "([^"\\\\]*)"', line)
+                if constant:
+                    constants[index][int(constant[1])] = constant[2].encode(); continue
+                match = re.fullmatch(r'  \[(\d+)\] MCALL a=(\d+) b=(\d+) c=(\d+) s=(\d+) k=(\d+)', line)
+                if not match: continue
+                pc, a, b, c, s, k = map(int, match.groups())
+                ins = decoded.prototypes[index].instructions[pc]
+                self.assertEqual(OP_NAMES[ins.canonical], 'MCALL')
+                self.assertEqual((ins.a, ins.b, ins.c, ins.s), (a, b, c, s))
+                value = decoded.prototypes[index].constants[ins.k - 1]
+                self.assertIsInstance(value, PoolRef)
+                self.assertEqual(decoded.pool[value.index - 1], constants[index][k])
+                seen.add(constants[index][k])
+            self.assertIn(b'alpha', seen)
+            self.assertIn(b'gamma', seen)
+            lifted, _ = lift(decoded)
+            self.assertNotIn('UNRESOLVED: MCALL', lifted)
+            _parse(lifted)
+
+    def test_mcall_order_results_and_unresolved_packs(self):
+        # Only fixed synthetic VM programs and handwritten trusted functions.
+        a = proto([I(1, 67, a=1, b=1, c=3, s=3, k=1), I(2, 53, a=1, b=3)],
+                  params=3, constants=(PoolRef(1),))
+        b = proto([I(1, 67, a=1, b=2, c=1, s=2, k=1), I(2, 97, a=1)],
+                  params=2, constants=(PoolRef(1),))
+        source, unknown = lift(program(a, b, pool=(b'm',)))
+        self.assertEqual(unknown, 0)
+        self.assertIn('r1 = r1["m"]; r1, r2 = r1(r2, r3)', source)
+        self.assertIn('r1 = r2["m"]; r1(r2)', source)
+        try:
+            runtime, trusted = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        self.assertEqual(runtime.execute(trusted + '''
+          local gets, calls=0,0
+          local object=setmetatable({}, {__index=function(t,k)
+            gets=gets+1
+            return function(x,y) calls=calls+1; return x,y end
+          end})
+          local x,y=prototype_0(object, nil, 42)
+          local f=prototype_1(nil, object)
+          local ok=pcall(prototype_0, {}, 1, 2)
+          return x,y,gets,calls,type(f),ok
+        '''), (None, 42, 2, 2, 'function', False))
+        for s, c, reason in ((0, 2, 'packed arguments'), (0, 0, 'packed arguments and multiple results'),
+                             (2, 0, 'multiple results')):
+            candidate, unknown = lift(program(proto([I(1, 67, a=1, b=1, c=c, s=s, k=1)],
+                                                    constants=(PoolRef(1),)), pool=(b'm',)))
+            self.assertEqual(unknown, 1)
+            self.assertIn('UNRESOLVED ' + reason, candidate)
+            _parse(candidate)
+
+    def test_packed_call_shapes_are_explicit(self):
+        p = proto([I(1, 50, a=1, b=0, c=2), I(2, 50, a=2, b=0, c=0),
+                   I(3, 50, a=3, b=2, c=0)])
+        source, unknown = lift(program(p))
+        self.assertEqual(unknown, 3)
+        self.assertIn('r1 = r1(UNRESOLVED_UNPACK(r2)) -- UNRESOLVED packed arguments', source)
+        self.assertIn('r2 = UNRESOLVED_PACK(r2(UNRESOLVED_UNPACK(r3)))', source)
+        self.assertIn('r3 = UNRESOLVED_PACK(r3(r4))', source)
+        _parse(source)
+
+    def test_packed_returns_and_tailcalls_remain_unresolved(self):
+        p = proto([I(1, 53, a=1, b=0), I(2, 54, a=1, b=2),
+                   I(3, 52, a=1, b=3), I(4, 52, a=1, b=0)])
+        source, unknown = lift(program(p))
+        self.assertEqual(unknown, 4)
+        self.assertIn('return UNRESOLVED_UNPACK(r1)', source)
+        self.assertIn('return r1, r2, UNRESOLVED_UNPACK(r3)', source)
+        self.assertIn('return r1(r2, r3)', source)
+        self.assertIn('UNRESOLVED tail-call trampoline', source)
+        self.assertIn('UNRESOLVED: TAILCALL', source)
+        _parse(source)
+
+    def test_metadata_for_unresolved_operations_and_captures(self):
+        # Descriptor relationships are metadata, not evidence of reachability.
+        outer = DecodedPrototype((0, 0, 0, 0, 4, 0, 0, 2, 0), (), (), (2,),
+                                 (I(1, 58, a=1, k=1), I(2, 114, a=2, b=3, c=4)), ())
+        inner = proto([I(1, 96)], upvalues=((0, 3), (1, 2)))
+        source, unknown = lift(program(outer, inner))
+        self.assertEqual(unknown, 2)
+        self.assertIn('CLOSURE pc 1: child slot 1 -> prototype_1; binding UNRESOLVED', source)
+        self.assertIn('Upvalue 1: parent register 3; binding/lifetime UNRESOLVED', source)
+        self.assertIn('Upvalue 2: parent upvalue 2 (kind 1); binding/lifetime UNRESOLVED', source)
+        self.assertIn('decoded opid=115 a=2 b=3 c=4 s=0 k=0', source)
+        _parse(source)
+
     def test_many_register_fallback_does_not_rewrite_string_literals(self):
         code = [I(i + 1, 4, a=i, s=i) for i in range(171)]
         code.extend([I(172, 5, a=1, k=1), I(173, 97, a=1)])
