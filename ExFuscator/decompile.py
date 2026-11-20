@@ -8,6 +8,7 @@ from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
+-- EXF LIFTER REVISION: 4
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
@@ -121,7 +122,9 @@ def _statement(ins, proto, pool, reg, closure=None):
         return code + ' -- UNRESOLVED packed arguments/results', True
     if op == 53 and b > 0:
         return 'do return' + (' ' + ', '.join(R(i) for i in range(a, a + b - 1)) if b > 1 else '') + ' end', False
-    if op == 55 and b > 0 and proto.header[1]:
+    if op == 55 and proto.header[1]:
+        if b == 0:
+            return f'{R(a)} = UNRESOLVED_PACK(...) -- UNRESOLVED packed varargs', True
         targets = ', '.join(R(i) for i in range(a, a + b - 1))
         return (f'{targets} = ...' if targets else 'do end'), False
     if op == 56 and proto.header[1]:
@@ -150,6 +153,17 @@ def _statement(ins, proto, pool, reg, closure=None):
     if op == 64 and K(k) is not None and K(b) is not None:
         # GETGF uses the VM's global resolver, not a proven host _G lookup.
         return f'{R(a)} = UNRESOLVED_GETGLOBAL({K(k)})[{K(b)}] -- UNRESOLVED global resolver', True
+    if op == 65 and ins.s >= 2 and K(k) is not None:
+        # The VM writes self before looking up the method, then calls it.
+        # Keep the writes sequential even when source and destination overlap.
+        setup = f'{R(a + 1)} = {R(b)}; {R(a)} = {R(b)}[{K(k)}]'
+        args = ', '.join(R(i) for i in range(a + 1, a + ins.s))
+        call = f'{R(a)}({args})'
+        if c == 0:
+            return f'{setup}; {R(a)} = UNRESOLVED_PACK({call}) -- UNRESOLVED multiple results', True
+        if c == 1: return f'{setup}; {call}', False
+        targets = ', '.join(R(i) for i in range(a, a + c - 1))
+        return f'{setup}; {targets} = {call}', False
     if op == 66 and K(k) is not None: return f'do return {K(k)} end', False
     if op == 71 and K(k) is not None: return f'do return {R(b)}[{K(k)}] end', False
     if op == 75 and K(k) is not None and K(b) is not None:

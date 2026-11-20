@@ -202,6 +202,91 @@ class ReconstructionTests(unittest.TestCase):
             self.assertIn('UNRESOLVED_ERROR', source)
             _parse(source)
 
+    @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent compiler not supplied')
+    def test_scall_operands_and_method_names_against_compiler_ir(self):
+        # Static inspection only; compiler input is trusted and generated Lua is not run.
+        text = '''local function demo(s,...)
+          local first=s:sub(1,2)
+          local second=s:gsub('a','b')
+          print(first,second,...)
+          return s:find('z')
+        end
+        print(demo('abc',9))'''
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'input.lua').write_text(text)
+            result = subprocess.run([os.environ['EXF_COMPILER'], str(root / 'input.lua'), '--seed', '4321',
+                '--preset', 'light', '--no-flatten', '--no-opaque', '--no-deadcode', '--no-proxies',
+                '--no-strings', '--no-numbers', '-o', str(root / 'output.lua'), '-q'],
+                cwd=root, env=dict(os.environ, EXF_DUMP_IR2='1'), check=True, capture_output=True, text=True, timeout=30)
+            decoded = decode((root / 'output.lua').read_text())
+            constants, index, seen = {}, None, set()
+            for line in result.stderr.splitlines():
+                header = re.fullmatch(r'== proto (\d+) params=\d+ vararg=\d+ nregs=\d+', line)
+                if header:
+                    index = int(header[1]); constants[index] = {}; continue
+                constant = re.fullmatch(r'  k\[(\d+)\] str "([^"\\\\]*)"', line)
+                if constant:
+                    constants[index][int(constant[1])] = constant[2].encode(); continue
+                match = re.fullmatch(r'  \[(\d+)\] SCALL a=(\d+) b=(\d+) c=(\d+) s=(\d+) k=(\d+)', line)
+                if not match: continue
+                pc, a, b, c, s, k = map(int, match.groups())
+                ins = decoded.prototypes[index].instructions[pc]
+                self.assertEqual(OP_NAMES[ins.canonical], 'SCALL')
+                self.assertEqual((ins.a, ins.b, ins.c, ins.s), (a, b, c, s))
+                value = decoded.prototypes[index].constants[ins.k - 1]
+                self.assertIsInstance(value, PoolRef)
+                self.assertEqual(decoded.pool[value.index - 1], constants[index][k])
+                seen.add(constants[index][k])
+            self.assertEqual(seen, {b'sub', b'gsub'})
+            lifted, _ = lift(decoded)
+            self.assertIn('UNRESOLVED_PACK', lifted)
+            self.assertNotIn('UNRESOLVED: SCALL', lifted)
+            _parse(lifted)
+
+    def test_method_calls_preserve_self_order_fixed_results_and_errors(self):
+        # Fixed synthetic VM instructions only, not an uploaded Lua program.
+        method = proto([I(1, 65, a=1, b=1, c=3, s=3, k=1), I(2, 53, a=1, b=3)],
+                       params=3, constants=(PoolRef(1),))
+        no_results = proto([I(1, 65, a=1, b=2, c=1, s=2, k=1), I(2, 97, a=1)],
+                           params=2, constants=(PoolRef(1),))
+        candidate, unresolved = lift(program(method, no_results, pool=(b'm',)))
+        self.assertEqual(unresolved, 0)
+        self.assertIn('r2 = r1; r1 = r1["m"]; r1, r2 = r1(r2, r3)', candidate)
+        self.assertIn('r2 = r2; r1 = r2["m"]; r1(r2)', candidate)
+        _parse(candidate)
+        try:
+            runtime, trusted = trusted_runtime(candidate)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        result = runtime.execute(trusted + '''
+          local gets, calls = 0, 0
+          local obj = setmetatable({v=7}, {__index=function(t,k)
+            gets=gets+1
+            return function(self,x) calls=calls+1; return self.v,x end
+          end})
+          local a,b=prototype_0(obj, 'overwritten', 42)
+          local f=prototype_1(nil, obj)
+          local bad = pcall(prototype_0, {}, nil, 1)
+          return a,b,gets,calls,type(f),bad
+        ''')
+        self.assertEqual(result, (7, 42, 2, 2, 'function', False))
+
+    def test_method_call_and_vararg_pack_remain_symbolic_when_required(self):
+        p = proto([I(1, 65, a=1, b=2, c=0, s=2, k=1), I(2, 55, a=3, b=0), I(3, 96)],
+                  params=2, vararg=1, constants=(PoolRef(1),))
+        source, unknown = lift(program(p, pool=(b'm',)))
+        self.assertEqual(unknown, 2)
+        self.assertIn('r2 = r2; r1 = r2["m"]; r1 = UNRESOLVED_PACK(r1(r2)) -- UNRESOLVED multiple results', source)
+        self.assertIn('r3 = UNRESOLVED_PACK(...) -- UNRESOLVED packed varargs', source)
+        _parse(source)
+        for code in ([I(1, 65, a=1, b=2, c=2, s=1, k=1)],
+                     [I(1, 65, a=1, b=2, c=2, s=2, k=9)],
+                     [I(1, 55, a=1, b=0)]):
+            result, unresolved = lift(program(proto(code, constants=(PoolRef(1),)), pool=(b'm',)))
+            self.assertEqual(unresolved, 1)
+            self.assertIn('error("UNRESOLVED:', result)
+
     def test_many_register_fallback_does_not_rewrite_string_literals(self):
         code = [I(i + 1, 4, a=i, s=i) for i in range(171)]
         code.extend([I(172, 5, a=1, k=1), I(173, 97, a=1)])
