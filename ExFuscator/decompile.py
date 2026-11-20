@@ -8,13 +8,13 @@ from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 6
+-- EXF LIFTER REVISION: 7
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
 local UNRESOLVED_ENV = nil
 local UNRESOLVED_GETGLOBAL, UNRESOLVED_ERROR, UNRESOLVED_UPVALUES = nil, nil, nil
-local UNRESOLVED_PACK, UNRESOLVED_UNPACK = nil, nil
+local UNRESOLVED_PACK, UNRESOLVED_UNPACK, UNRESOLVED_CLOSURE = nil, nil, nil
 '''
 
 
@@ -154,8 +154,11 @@ def _statement(ins, proto, pool, reg, closure=None):
         targets = ', '.join(R(i) for i in range(a, a + b))
         return f'{targets} = UNRESOLVED_UNPACK({R(a)}, {b}) -- UNRESOLVED packed results', True
     if op == 58 and closure is not None:
-        target = closure(k)
-        if target is not None:
+        resolved = closure(k)
+        if resolved is not None:
+            target, captured = resolved
+            if captured:
+                return f'{R(a)} = UNRESOLVED_CLOSURE({target}) -- UNRESOLVED captured bindings and closure identity', True
             return f'{R(a)} = function(...) return {target}(...) end -- UNRESOLVED closure identity', True
     if op == 60 and jump():
         return (f'if {R(a + 2)} == 0 then UNRESOLVED_ERROR("for step is zero") end; '
@@ -344,6 +347,59 @@ def _reconstruct(proto, rendered, reg):
     return result
 
 
+def _reading_order(proto, rendered):
+    """Lay out all basic blocks in decoded-edge order, without deleting code.
+
+    This only rearranges the *partial lift*. Decoy/unknown handlers and the
+    wrapper are not recovered, so the edges do not prove VM reachability.
+    Return None if dynamic dispatch, invalid targets, or an existing regional
+    rewrite prevent us from representing every original instruction verbatim.
+    """
+    code = proto.instructions
+    n = len(code)
+    if not n or len(rendered) != n or any(not text for text, _ in rendered): return None
+    if any(ins.pc != i + 1 or ins.canonical in (63, 111)
+           or (ins.canonical in _JUMPS and (ins.jump_target is None or not 1 <= ins.jump_target <= n + 1))
+           or (ins.canonical not in _JUMPS and ins.jump_target is not None)
+           for i, ins in enumerate(code)): return None
+    if any(not 1 <= target <= n + 1 for _, target in proto.flat): return None
+    # Halt opcodes include unsupported variants: do not infer fallthrough for
+    # a VM return just because its partial representation is an error marker.
+    halt = {52, 53, 54, 66, 69, 70, 71, 72, 73, 74, 96, 97}
+    unconditional = {33, 60, 109}
+    transfer = _JUMPS | halt
+    starts = {1}
+    starts.update(ins.jump_target for ins in code if ins.jump_target is not None and ins.jump_target <= n)
+    starts.update(target for _, target in proto.flat if target <= n)
+    starts.update(ins.pc + 1 for ins in code if ins.canonical in transfer and ins.pc < n)
+    starts = sorted(starts)
+    ends = {start: (starts[i + 1] - 1 if i + 1 < len(starts) else n)
+            for i, start in enumerate(starts)}
+    edges = {}
+    for start, end in ends.items():
+        last = code[end - 1]
+        successors = []
+        if last.canonical not in halt | unconditional and end < n:
+            successors.append(end + 1)
+        if last.jump_target is not None and last.jump_target <= n:
+            successors.append(last.jump_target)
+        edges[start] = successors
+    ordered, seen = [], set()
+    def walk(initial):
+        stack = [initial]
+        while stack:
+            start = stack.pop()
+            if start in seen: continue
+            seen.add(start)
+            ordered.append(start)
+            stack.extend(reversed(edges[start]))
+    walk(1)
+    for start in starts:
+        if start not in seen: walk(start)
+    if ordered == starts: return None
+    return [(start, ends[start]) for start in ordered]
+
+
 def lift(program):
     lines = [BANNER]
     unresolved = 0
@@ -376,9 +432,9 @@ def lift(program):
             if not 1 <= child_index <= len(proto.children):
                 return None
             child = proto.children[child_index - 1] - 1
-            if not 0 <= child < len(program.prototypes) or program.prototypes[child].upvalues:
+            if not 0 <= child < len(program.prototypes):
                 return None
-            return f'prototype_{child}'
+            return f'prototype_{child}', bool(program.prototypes[child].upvalues)
         # Discover registers, then render again in the selected representation.
         # Never rewrite source text by regex: string literals may contain 'r42'.
         first_pass_bytes = 0
@@ -409,19 +465,34 @@ def lift(program):
             lines.append(f'  {reg(regbase + i)} = arg{i}\n')
         labels = {x.jump_target for x in proto.instructions if x.jump_target is not None}
         labels.update(target for _, target in proto.flat if 1 <= target <= len(proto.instructions) + 1)
-        for ins, (code, _) in zip(proto.instructions, rendered):
-            if not code:
-                continue
-            if ins.pc in labels:
-                lines.append(f'  ::pc_{ins.pc}::\n')
-            if ins.canonical == 58:
-                if 1 <= ins.k <= len(proto.children):
-                    child = proto.children[ins.k - 1] - 1
-                    target = f'prototype_{child}' if 0 <= child < len(program.prototypes) else f'out-of-range id {child + 1}'
-                    lines.append(f'  -- CLOSURE pc {ins.pc}: child slot {ins.k} -> {target}; binding UNRESOLVED\n')
-                else:
-                    lines.append(f'  -- CLOSURE pc {ins.pc}: child slot {ins.k} out of range; binding UNRESOLVED\n')
-            lines.append(f'  {code}\n')
+        order = _reading_order(proto, rendered)
+        if order:
+            lines.append('  -- Block order follows decoded edges only; reachability and unknown handlers UNRESOLVED.\n')
+            labels.update(start for start, _ in order)
+            # The original end can be a fallthrough even if its block is moved.
+            labels.add(len(proto.instructions) + 1)
+        else:
+            order = [(1, len(proto.instructions))]
+        halt = {52, 53, 54, 66, 69, 70, 71, 72, 73, 74, 96, 97, 33, 60, 109}
+        for block_index, (start, end) in enumerate(order):
+            for ins, (code, _) in zip(proto.instructions[start - 1:end], rendered[start - 1:end]):
+                if not code:
+                    continue
+                if ins.pc in labels:
+                    lines.append(f'  ::pc_{ins.pc}::\n')
+                if ins.canonical == 58:
+                    if 1 <= ins.k <= len(proto.children):
+                        child = proto.children[ins.k - 1] - 1
+                        target = f'prototype_{child}' if 0 <= child < len(program.prototypes) else f'out-of-range id {child + 1}'
+                        lines.append(f'  -- CLOSURE pc {ins.pc}: child slot {ins.k} -> {target}; binding UNRESOLVED\n')
+                    else:
+                        lines.append(f'  -- CLOSURE pc {ins.pc}: child slot {ins.k} out of range; binding UNRESOLVED\n')
+                lines.append(f'  {code}\n')
+            if end >= start:
+                next_block = order[block_index + 1][0] if block_index + 1 < len(order) else len(proto.instructions) + 1
+                last = proto.instructions[end - 1]
+                if last.canonical not in halt and end + 1 != next_block:
+                    lines.append(f'  goto pc_{end + 1} -- original fallthrough\n')
         if len(proto.instructions) + 1 in labels:
             lines.append(f'  ::pc_{len(proto.instructions) + 1}::\n')
         lines.append('end\n')

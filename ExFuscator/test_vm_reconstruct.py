@@ -63,6 +63,88 @@ class ReconstructionTests(unittest.TestCase):
             with self.subTest(start=start, limit=limit):
                 self.assertEqual(reference(start, limit), reconstructed(start, limit))
 
+    def test_decoded_block_layout_keeps_all_blocks_and_fallthroughs(self):
+        # Deliberately scrambled, with an unreachable block and shared targets.
+        p = proto([I(1, 40, a=1, target=5), I(2, 4, a=2, s=10),
+                   I(3, 33, target=8), I(4, 4, a=2, s=99),
+                   I(5, 4, a=2, s=20), I(6, 33, target=8),
+                   I(7, 4, a=2, s=77), I(8, 97, a=2)], params=1)
+        source, unknown = lift(program(p))
+        self.assertEqual(unknown, 0)
+        self.assertIn('Block order follows decoded edges only', source)
+        self.assertLess(source.index('::pc_8::'), source.index('::pc_5::'))
+        self.assertIn('goto pc_5 -- original fallthrough', source)
+        for value in (10, 20, 77, 99):
+            self.assertEqual(source.count(f'r2 = {value}'), 1)
+        _parse(source)
+        try:
+            runtime, actual = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        original = decompile._reading_order
+        try:
+            decompile._reading_order = lambda _p, _r: None
+            baseline, _ = lift(program(p))
+        finally:
+            decompile._reading_order = original
+        _, baseline = trusted_runtime(baseline)
+        expected = runtime.execute(baseline + '\nreturn prototype_0')
+        actual = runtime.execute(actual + '\nreturn prototype_0')
+        for value in (None, False, True, 0, 'text'):
+            with self.subTest(value=value): self.assertEqual(actual(value), expected(value))
+        self.assertEqual(actual(False), 20)
+        self.assertEqual(actual(True), 10)
+
+    def test_block_order_preserves_end_fallthrough(self):
+        p = proto([I(1, 33, target=3), I(2, 4, a=1, s=2), I(3, 4, a=1, s=3)])
+        source, _ = lift(program(p))
+        self.assertIn('goto pc_4 -- original fallthrough', source)
+        self.assertIn('goto pc_3 -- original fallthrough', source)
+        self.assertIn('::pc_4::', source)
+        _parse(source)
+        try:
+            runtime, trusted = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        self.assertIsNone(runtime.execute(trusted + '\nreturn prototype_0()'))
+
+    @unittest.skipUnless(os.getenv('EXF_SAMPLE_DIR'), 'external samples not supplied')
+    def test_reference_block_layout_preserves_all_statements_statically(self):
+        from collections import Counter
+        path = Path(os.environ['EXF_SAMPLE_DIR']) / 'examples/user_sample_v52_obfuscated.lua'
+        decoded = decode(path.read_text())  # parse/decode only; never execute sample or output
+        ordered, n = lift(decoded)
+        original = decompile._reading_order
+        try:
+            decompile._reading_order = lambda _p, _r: None
+            linear, old_n = lift(decoded)
+        finally:
+            decompile._reading_order = original
+        def lines(text):
+            return Counter(line for line in text.splitlines()
+                           if not re.fullmatch(r'\s*::pc_\d+::', line)
+                           and '-- original fallthrough' not in line
+                           and '-- Block order follows decoded edges only' not in line)
+        self.assertEqual(n, old_n)
+        self.assertEqual(lines(ordered), lines(linear))
+        self.assertGreater(ordered.count('-- Block order follows decoded edges only'), 0)
+        self.assertIn('UNRESOLVED_CLOSURE(prototype_', ordered)
+        _parse(ordered)
+
+    def test_block_order_keeps_unknowns_and_declines_dynamic_dispatch(self):
+        code = [I(1, 33, target=4), I(2, 114, a=2, b=3), I(3, 97, a=1),
+                I(4, 4, a=1, s=1), I(5, 33, target=3)]
+        source, unknown = lift(program(proto(code)))
+        self.assertEqual(unknown, 1)
+        self.assertIn('Block order follows decoded edges only', source)
+        self.assertIn('UNRESOLVED: DECOY_114 at instruction 2', source)
+        self.assertEqual(source.count('UNRESOLVED: DECOY_114 at instruction 2'), 1)
+        self.assertIn('decoded opid=115 a=2 b=3', source)
+        _parse(source)
+        for ins in (I(6, 63), I(6, 111, s=2)):
+            other, _ = lift(program(proto(code + [ins], flat=((2, 3),))))
+            self.assertNotIn('Block order follows decoded edges only', other)
+
     def test_if_else_diamond_matches_trusted_control_flow(self):
         p = proto([I(1, 40, a=1, target=5),
                    I(2, 4, a=4, s=10), I(3, 82, a=4, b=4, s=2), I(4, 33, target=7),
@@ -474,6 +556,7 @@ class ReconstructionTests(unittest.TestCase):
         source, unknown = lift(program(outer, inner))
         self.assertEqual(unknown, 2)
         self.assertIn('CLOSURE pc 1: child slot 1 -> prototype_1; binding UNRESOLVED', source)
+        self.assertIn('r1 = UNRESOLVED_CLOSURE(prototype_1) -- UNRESOLVED captured bindings', source)
         self.assertIn('Upvalue 1: parent register 3; binding/lifetime UNRESOLVED', source)
         self.assertIn('Upvalue 2: parent upvalue 2 (kind 1); binding/lifetime UNRESOLVED', source)
         self.assertIn('decoded opid=115 a=2 b=3 c=4 s=0 k=0', source)
