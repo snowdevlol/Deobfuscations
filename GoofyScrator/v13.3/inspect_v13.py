@@ -398,11 +398,10 @@ def inspect(text):
     # Import only after the CLI resource limits are active. Never emit parser
     # diagnostics: they can contain snippets from a private input file.
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from lua_parse import parse
     from luaparser import ast, astnodes as N
+    from luau_input import parse_source
     try:
-        with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
-            tree = parse(text)
+        text, tree = parse_source(text)
     except Exception:
         raise Unsupported('source is not supported Lua syntax') from None
     nodes = []

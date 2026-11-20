@@ -61,7 +61,7 @@ RUN set -eux; \
 
 # Isolated Goofy Python dependencies; versions match the tested runtime.
 FROM python:3.11-slim-bookworm AS goofy-deps
-RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
+RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1 tree-sitter==0.25.2 tree-sitter-luau==1.2.0
 
 # Build native npm addons outside the runtime image. The Luau grammar's
 # deprecated transitive Lua package invokes node-gyp and needs a compiler.
@@ -134,7 +134,7 @@ RUN set -eu; \
     test "$code" -eq 2; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
-    PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
+    PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser, tree_sitter, tree_sitter_luau"; \
     test -s /app/tools/GoofyScrator/v13.3/inspect_v13.py; \
     test -s /app/tools/GoofyScrator/lua_parse.py; \
     PYTHONPATH=/app/goofy-deps python3 /app/tools/GoofyScrator/v13.3/inspect_v13.py --help >/dev/null; \
