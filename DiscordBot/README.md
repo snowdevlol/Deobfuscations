@@ -83,6 +83,11 @@ current source-built engine and unluac, the `e130` acceptance test fails at
 source validation because the generated Lua contains jumps into invisible
 label scopes. The separate diagnostic regression checks that this failure is
 reported and no invalid output is published; it is not an acceptance pass.
+The source stage can combine its two narrowly supported shared-return and
+guarded-loop repairs when both occur in the same input. Intermediate partial
+repairs are never returned: the combined output must pass the Lua 5.2 scoped
+parser, or the original invalid source is rejected. This does not establish
+support for other cross-scope patterns or for the e130 sample.
 When `.77`
 fails with `F77_FAILED`, the bot writes a fixed-code `[77Fuscator]` diagnostic
 with stage, known reason, cause category and exit code; it does not log the

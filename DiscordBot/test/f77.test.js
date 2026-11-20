@@ -674,3 +674,33 @@ test('77 does not consume stale sidecars or delete a conflicting input', async t
   await assert.rejects(runTool('f77', bytecode, output, options), e => e.code === 'F77_FAILED');
   assert.equal(fs.readFileSync(bytecode, 'utf8'), 'do not delete');
 });
+
+test('77 combines supported cross-scope repairs before source validation', async t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'f77-mixed-pipeline-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const input=path.join(dir,'in.lua'),output=path.join(dir,'out.lua');
+  const engine=path.join(dir,'engine'),jar=path.join(dir,'jar');
+  fs.writeFileSync(input,'input');fs.writeFileSync(engine,'');fs.writeFileSync(jar,'');
+  const source=`local function choose(flag)
+    local value=7
+    if flag then goto lbl_1 end
+    if flag then ::lbl_1:: return value end
+    return value
+  end
+  local function count(flag)
+    local n=0
+    if flag then goto lbl_2 end
+    while true do do break end ::lbl_2:: n=n+1 end
+    return n
+  end
+  return choose(true),count(true)`;
+  await runTool('f77',input,output,{tmpDir:dir,f77Cleanup:false,
+    paths:{f77Executable:engine,unluacJar:jar,toolsRoot:dir},
+    runProcess:async (cmd,args)=>{
+      if(cmd===engine){fs.writeFileSync(args[args.indexOf('-o')+1],Buffer.from([27,76,117,97,81,0,0,0,0,0,0,0]));return {stdout:'',stderr:''};}
+      return {stdout:source,stderr:''};
+    }});
+  const text=fs.readFileSync(output,'utf8');
+  assert.doesNotMatch(text,/goto\s+lbl_|::lbl_/);
+  require('luaparse').parse(text,{luaVersion:'5.1',scope:true});
+});

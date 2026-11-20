@@ -143,3 +143,54 @@ for _, f in ipairs(result) do print(f()) end
     assert.match(b.stdout, /2\s+occupied\s+4\s+occupied/);
   }
 });
+
+const { repairLabelScopeJumps } = require('../src/f77-return-jumps');
+const mixedDefects = `local function choose(flag)
+  local value = 7
+  if flag then goto lbl_91 end
+  if flag == false then value = 11 end
+  if flag then ::lbl_91:: return value end
+  return value
+end
+local function count(flag)
+  local n=0
+  if flag then goto lbl_92 end
+  while true do do break end ::lbl_92:: n=n+1 end
+  return n
+end
+return choose(true), choose(false), count(true), count(false)
+`;
+
+test('repairs mixed independent label defects atomically', () => {
+  assert.equal(repairSharedReturnJumps(mixedDefects).changed, 0);
+  assert.equal(repairGuardedLoopJumps(mixedDefects).changed, 0);
+  const result = repairLabelScopeJumps(mixedDefects);
+  assert.ok(result.changed >= 2);
+  assert.doesNotMatch(result.source, /goto\s+lbl_|::lbl_/);
+  for (const luaVersion of ['5.1', '5.2'])
+    assert.doesNotThrow(() => luaparse.parse(result.source, {luaVersion, scope: true}));
+});
+
+test('mixed repair leaves the original untouched when any unknown target remains', () => {
+  const source=mixedDefects.replace('return choose(true), choose(false), count(true), count(false)',
+    'goto lbl_999\nif true then ::lbl_999:: print("unknown") end\nreturn choose(true), choose(false), count(true), count(false)');
+  const result=repairLabelScopeJumps(source);
+  assert.equal(result.changed,0); assert.equal(result.source,source);
+});
+
+test('mixed repair matches a trusted structured reference', {skip: !process.env.F77_LUA52}, t => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'f77-mixed-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const output=path.join(dir,'out.lua'),reference=path.join(dir,'reference.lua');
+  const source=mixedDefects.replace('return choose(true), choose(false), count(true), count(false)',
+    'print(choose(true), choose(false), count(true), count(false))');
+  const expected=`local function choose(flag) local value=7 if flag then return value end if flag==false then value=11 end return value end
+local function count(flag) local n=0 if flag then n=n+1 end return n end
+print(choose(true), choose(false), count(true), count(false))`;
+  const repaired=repairLabelScopeJumps(source); assert.ok(repaired.changed >= 2);
+  fs.writeFileSync(output,repaired.source);fs.writeFileSync(reference,expected);
+  const a=spawnSync(process.env.F77_LUA52,[reference],{encoding:'utf8',timeout:5000});
+  const b=spawnSync(process.env.F77_LUA52,[output],{encoding:'utf8',timeout:5000});
+  assert.equal(a.status,0,a.stderr);assert.equal(b.status,0,b.stderr);
+  assert.equal(a.stdout,'7\t11\t1\t0\n');assert.equal(b.stdout,a.stdout);
+});
