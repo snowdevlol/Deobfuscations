@@ -8,7 +8,7 @@ from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 8
+-- EXF LIFTER REVISION: 9
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
@@ -208,6 +208,13 @@ def _statement(ins, proto, pool, reg, closure=None):
     if op == 71 and K(k) is not None: return f'do return {R(b)}[{K(k)}] end', False
     if op == 75 and K(k) is not None and K(b) is not None:
         return f'{R(a)}[{K(k)}] = {K(b)}', False
+    if op == 77 and 1 <= ins.s <= 36 and K(b) is not None and K(k) is not None:
+        # KARITH performs two arithmetic operations before writing A. Keep the
+        # intermediate local so metamethods run in VM order even if A == C.
+        ops = ('+', '-', '*', '/', '%', '^')
+        first, second = divmod(ins.s - 1, 6)
+        return (f'do local x = {R(c)} {ops[first]} {K(b)}; '
+                f'x = x {ops[second]} {K(k)}; {R(a)} = x end'), False
     if op == 78 and K(k) is not None: return f'{R(a)}[{K(k)}] = {R(b)}', False
     if op == 96: return 'do return end', False
     if op == 97: return f'do return {R(a)} end', False
@@ -234,6 +241,13 @@ def _statement(ins, proto, pool, reg, closure=None):
     if op == 109 and jump(): return f'{R(a)} = {R(a)} - 1; {jump()}', False
     if op == 110 and jump():
         return f'{R(a)} = {R(a)} + 1; if {R(a)} <= {R(a + 1)} then {R(a + 3)} = {R(a)}; {jump()} end', False
+    if op == 112 and K(b) is not None and K(k) is not None:
+        return f'{R(a)} = {R(c)}[{K(b)}][{K(k)}]', False
+    if op == 113 and 1 <= ins.s <= 9 and K(b) is not None and K(k) is not None:
+        operator = ('+', '-', '*', '/', '%', '^', '-', '/', '^')[ins.s - 1]
+        left, right = (K(k), 'x') if ins.s >= 7 else ('x', K(k))
+        return (f'do local x = {R(c)}[{K(b)}]; x = {left} {operator} {right}; '
+                f'{R(a)} = x end'), False
     if op == 111:
         targets = [target for state, target in proto.flat if state == ins.s]
         if len(targets) == 1 and 1 <= targets[0] <= len(proto.instructions) + 1:
