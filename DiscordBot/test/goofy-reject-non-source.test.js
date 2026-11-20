@@ -22,7 +22,7 @@ for (const [name, flag] of [['inspection-only report',{inspectionOnly:true}],['p
     assert.equal(sent.length,0,'no attachment should be sent');
     assert.ok(edits.length>0,'a failure must be shown');
     const body=JSON.stringify(edits);
-    assert.match(body,/Goofy failed or encountered UNRESOLVED/i);
+    assert.match(body,/could not recover/i);
     assert.doesNotMatch(body,/inspection_only_not_deobfuscated/);
   });
 }

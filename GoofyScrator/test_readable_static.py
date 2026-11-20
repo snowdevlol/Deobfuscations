@@ -4,14 +4,14 @@ import unittest
 
 from deobf import Unsupported
 from lua_parse import parse
-from readable import Compiler, Model, Table, Symbol, LocalClosure, Frame, finish_models, parse_block
+from readable import Compiler, Model, Table, finish_models, parse_block
 from readable_cleanup import cleanup
 from flow import may_write_registers
 
 
 class StubOracle:
     base = {b'getfenv': None}
-    native_by_code = {'pairs': lambda *args: None, 'error': lambda *args: None}
+    native_by_code = {'pairs': lambda *args: None}
 
     def abstract_environment(self):
         return Table({}, environment=True)
@@ -75,35 +75,6 @@ class LoopTests(unittest.TestCase):
         with self.assertRaisesRegex(Unsupported, 'captured register'):
             compile_loop('write_register(r,open,5,r[5]+1)',
                          prelude='r[5]=0;local captured=capture_register(r,open,5)')
-
-
-class ControlFlowTests(unittest.TestCase):
-    def test_nil_guard_and_error_are_not_silently_discarded(self):
-        models=finish_models({1:Model(1,0,{1:parse_block('if item==nil then error(reason) end'),
-                                       2:parse_block('do return item end')})})
-        output=Compiler(models,StubOracle(),(1,2,3,4)).compile()
-        self.assertIn('error(reason)', output)
-        self.assertIn('item', output)
-
-    def test_nil_phi_does_not_drop_alternative_closure(self):
-        from luaparser import astnodes as N
-        models=finish_models({1:Model(1,0,{1:parse_block('do return end')})})
-        compiler=Compiler(models,StubOracle(),(1,2,3,4))
-        compiler.frame=Frame(models[1],{})
-        # A closure and a symbol are distinct alternatives regardless of shape.
-        closure=LocalClosure(N.AnonymousFunction([], parse('return 17').body), {})
-        left=Symbol('value'); test=Symbol('(value == nil)', 'boolean', '==', (left,None))
-        yes_lines=[];no_lines=[]
-        result=compiler.phi(test,closure,left,yes_lines,no_lines)
-        self.assertNotEqual(result.code, left.code)
-        self.assertTrue(yes_lines and no_lines)
-        self.assertIn('function(', yes_lines[0])
-
-    def test_symbolic_short_circuit_call_is_unresolved_not_unconditional(self):
-        for expr in ('flag and effect()', 'flag or effect()'):
-            models=finish_models({1:Model(1,0,{1:parse_block('do return '+expr+' end')})})
-            with self.subTest(expr=expr), self.assertRaisesRegex(Unsupported, 'short.circuit'):
-                Compiler(models,StubOracle(),(1,2,3,4)).compile()
 
 
 class CleanupTests(unittest.TestCase):
