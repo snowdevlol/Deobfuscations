@@ -8,7 +8,7 @@ from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 7
+-- EXF LIFTER REVISION: 8
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
@@ -241,7 +241,7 @@ def _statement(ins, proto, pool, reg, closure=None):
     return fail()
 
 
-def _reconstruct(proto, rendered, reg):
+def _reconstruct(proto, rendered, reg, pool=()):
     """Rewrite only complete local patterns with fully bounded incoming edges.
 
     This is conditional on the decoded VM model, not a proof of wrapper
@@ -331,7 +331,17 @@ def _reconstruct(proto, rendered, reg):
         first, spill = instructions[i:i + 2]
         if spill.canonical != 57 or spill.a != first.a or spill.b <= 0 or incoming[spill.pc]: continue
         a = first.a
-        if first.canonical == 50 and first.b > 0 and first.c == 0:
+        setup = ''
+        if first.canonical in (65, 67) and first.c == 0 and 1 <= first.k <= len(proto.constants):
+            key = _literal(proto.constants[first.k - 1], pool)
+            if key is None or first.s < (2 if first.canonical == 65 else 1): continue
+            if first.canonical == 65:
+                setup = f'{reg(a + 1)} = {reg(first.b)}; {reg(a)} = {reg(first.b)}[{key}]; '
+            else:
+                setup = f'{reg(a)} = {reg(first.b)}[{key}]; '
+            args = ', '.join(reg(x) for x in range(a + 1, a + first.s))
+            expression = f'{reg(a)}({args})'
+        elif first.canonical == 50 and first.b > 0 and first.c == 0:
             args = ', '.join(reg(x) for x in range(a + 1, a + first.b))
             expression = f'{reg(a)}({args})'
         elif first.canonical in (93, 94, 95) and first.b == 0:
@@ -342,7 +352,7 @@ def _reconstruct(proto, rendered, reg):
         else:
             continue
         targets = ', '.join(reg(x) for x in range(a, a + spill.b))
-        result[i] = (f'{targets} = {expression} -- reconstructed fixed results', False)
+        result[i] = (f'{setup}{targets} = {expression} -- reconstructed fixed results', False)
         result[i + 1] = ('', False)
     return result
 
@@ -402,6 +412,7 @@ def _reading_order(proto, rendered):
 
 def lift(program):
     lines = [BANNER]
+    decoy_writes = {opid: (kind, dst, src) for opid, kind, dst, src in getattr(program, 'decoy_writes', ())}
     unresolved = 0
     if sum(len(p.instructions) for p in program.prototypes) > 65536:
         raise Unsupported('instruction count limit')
@@ -447,7 +458,7 @@ def lift(program):
             provisional.append(item)
         # A reconstructed instruction can reference more registers than its
         # unresolved placeholder (e.g. CALL with packed results).
-        _reconstruct(proto, provisional, reg)
+        _reconstruct(proto, provisional, reg, program.pool)
         array_regs = len(registers) + nparams > 170
         if not array_regs:
             ordered = sorted(registers)
@@ -456,7 +467,7 @@ def lift(program):
         else:
             lines.append('  local r = {} -- UNRESOLVED source variable names\n')
         rendered = [_statement(ins, proto, program.pool, reg, closure) for ins in proto.instructions]
-        rendered = _reconstruct(proto, rendered, reg)
+        rendered = _reconstruct(proto, rendered, reg, program.pool)
         unresolved += sum(int(unknown) for _, unknown in rendered)
         total_statement_bytes += sum(len(code) for code, _ in rendered)
         if total_statement_bytes > 8 * 1024 * 1024:
@@ -480,6 +491,13 @@ def lift(program):
                     continue
                 if ins.pc in labels:
                     lines.append(f'  ::pc_{ins.pc}::\n')
+                if ins.canonical >= 114 and ins.opid in decoy_writes:
+                    kind, dst, src = decoy_writes[ins.opid]
+                    def display_reg(operand):
+                        index = getattr(ins, operand)
+                        return f'r[{index}]' if array_regs else f'r{index}'
+                    value = 'nil' if kind == 'nil' else ('not ' if kind == 'not' else '') + display_reg(src)
+                    code += f'; possible handler write (partial syntax): {display_reg(dst)} = {value}; guards and binding UNRESOLVED'
                 if ins.canonical == 58:
                     if 1 <= ins.k <= len(proto.children):
                         child = proto.children[ins.k - 1] - 1

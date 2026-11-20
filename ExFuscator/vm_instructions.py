@@ -80,6 +80,67 @@ class Program:
     vault: object
     pool: tuple
     prototypes: tuple[DecodedPrototype, ...]
+    decoy_writes: tuple = ()
+
+
+def _decoy_write_candidates(tree, opcodes):
+    """Find a narrow syntactic write in uniquely keyed handler-like tables.
+
+    The keyed function is only a candidate: dispatch binding, guards, local
+    rebinding, conditional effects and the remainder of the body are not
+    established. No part of the observed handler is executed or substituted.
+    """
+    entries = {e.randomized_id: e for e in opcodes.entries if e.canonical >= 114}
+    found = {}
+    for field in _walk(tree):
+        if not (isinstance(field, N.Field) and isinstance(field.key, N.Number)
+                and isinstance(field.key.n, int) and field.key.n in entries
+                and isinstance(field.value, N.AnonymousFunction)):
+            continue
+        opid, fn = field.key.n, field.value
+        if len(fn.args) != 5 or any(not isinstance(x, N.Name) for x in fn.args):
+            continue
+        names = [x.id for x in fn.args]
+        if len(set(names)) != 5: continue
+        # An ambiguous numeric key is never assigned a candidate, even when
+        # one of its bodies happens to match our narrow expression grammar.
+        found.setdefault(opid, []).append(fn)
+    result = []
+    for opid, funcs in found.items():
+        if len(funcs) != 1: continue
+        fn = funcs[0]
+        _, regs, mapping, instruction, pc = (arg.id for arg in fn.args)
+        statements = [x for x in fn.body.body if not isinstance(x, N.SemiColon)]
+        if not statements or not isinstance(statements[-1], N.Return): continue
+        ret = statements[-1].values
+        if len(ret) != 1 or not isinstance(ret[0], N.Name) or ret[0].id != pc: continue
+        entry = entries[opid]
+        slot_to_operand = {slot: operand for slot, operand in zip(entry.slots[:3], 'abc')}
+        def reg_operand(node):
+            # r[m[ins[slot]]], where slot is one of the A/B/C operands.
+            if not isinstance(node, N.Index) or not isinstance(node.value, N.Name) or node.value.id != regs: return None
+            index = node.idx
+            if not isinstance(index, N.Index) or not isinstance(index.value, N.Name) or index.value.id != mapping: return None
+            index = index.idx
+            if not isinstance(index, N.Index) or not isinstance(index.value, N.Name) or index.value.id != instruction: return None
+            if not isinstance(index.idx, N.Number) or not isinstance(index.idx.n, int): return None
+            return slot_to_operand.get(index.idx.n)
+        writes = []
+        for stmt in statements[:-1]:
+            if not isinstance(stmt, N.Assign) or len(stmt.targets) != 1 or len(stmt.values) != 1: continue
+            dst = reg_operand(stmt.targets[0])
+            value = stmt.values[0]
+            kind = 'copy'
+            if isinstance(value, N.ULNotOp): kind, value = 'not', value.operand
+            if isinstance(value, N.Nil):
+                kind, src = 'nil', ''
+            else:
+                src = reg_operand(value)
+            if dst is not None and src is not None:
+                writes.append((kind, dst, src))
+        if len(writes) == 1:
+            result.append((opid, *writes[0]))
+    return tuple(sorted(result))
 
 
 def _extract(tree, transport, sc, sb):
@@ -327,7 +388,7 @@ def decode(text):
         for proto in vault.prototypes:
             parsed = _prototype(proto, trans.build, sc, sb, pool)
             protos.append(_decode(proto, parsed, trans, params, sc, sb))
-        return Program(trans, vault, pool, tuple(protos))
+        return Program(trans, vault, pool, tuple(protos), _decoy_write_candidates(tree, trans.opcodes))
     except Unsupported:
         raise
     except Exception as exc:
