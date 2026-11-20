@@ -63,6 +63,86 @@ class ReconstructionTests(unittest.TestCase):
             with self.subTest(start=start, limit=limit):
                 self.assertEqual(reference(start, limit), reconstructed(start, limit))
 
+    def test_if_else_diamond_matches_trusted_control_flow(self):
+        p = proto([I(1, 40, a=1, target=5),
+                   I(2, 4, a=4, s=10), I(3, 82, a=4, b=4, s=2), I(4, 33, target=7),
+                   I(5, 4, a=4, s=20), I(6, 82, a=4, b=4, s=3), I(7, 97, a=4)], params=1)
+        source, unknown = lift(program(p))
+        self.assertEqual(unknown, 0)
+        self.assertIn('if not r1 then', source)
+        self.assertIn('end -- reconstructed VM branch', source)
+        self.assertNotIn('goto pc_5', source)
+        _parse(source)
+        try:
+            runtime, candidate = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        original = decompile._reconstruct
+        try:
+            decompile._reconstruct = lambda _p, rendered, _reg: rendered
+            baseline, _ = lift(program(p))
+        finally:
+            decompile._reconstruct = original
+        _, baseline = trusted_runtime(baseline)
+        expected = runtime.execute(baseline + '\nreturn prototype_0')
+        actual = runtime.execute(candidate + '\nreturn prototype_0')
+        for value in (None, False, True, 0, 'text'):
+            with self.subTest(value=value): self.assertEqual(actual(value), expected(value))
+        self.assertEqual(actual(False), 23)
+        self.assertEqual(actual(0), 12)  # Lua zero is truthy
+
+    def test_if_else_keeps_comparison_metamethod_and_rejects_other_entries(self):
+        base = [I(1, 36, a=1, b=2, target=5),
+                I(2, 4, a=4, s=10), I(3, 4, a=5, s=11), I(4, 33, target=7),
+                I(5, 4, a=4, s=20), I(6, 4, a=5, s=21), I(7, 97, a=4)]
+        source, _ = lift(program(proto(base, params=2)))
+        self.assertIn('if r1 < r2 then', source)
+        try:
+            runtime, candidate = trusted_runtime(source)
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        self.assertEqual(runtime.execute(candidate + '''
+          local count=0
+          local meta={__lt=function(a,b) count=count+1; return a.n<b.n end}
+          local a=setmetatable({n=1},meta)
+          local b=setmetatable({n=2},meta)
+          local result=prototype_0(a,b)
+          return result,count
+        '''), (20, 1))
+        for target in (2, 3, 4, 5, 6):
+            with self.subTest(target=target):
+                code = base + [I(8, 33, target=target)]
+                other, _ = lift(program(proto(code, params=2)))
+                self.assertNotIn('reconstructed VM branch', other)
+        decoy, _ = lift(program(proto(base + [I(8, 114)], params=2)))
+        self.assertNotIn('reconstructed VM branch', decoy)
+        unknown_body = list(base)
+        unknown_body[1] = I(2, 6, a=4, k=1)
+        text, _ = lift(program(proto(unknown_body, params=2, constants=(1,))))
+        self.assertNotIn('reconstructed VM branch', text)
+
+    def test_self_order_and_register_overlap_on_trusted_fixture(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        for source_reg in (1, 2, 3):
+            with self.subTest(source_reg=source_reg):
+                p = proto([I(1, 16, a=1, b=source_reg, k=1), I(2, 53, a=1, b=3)],
+                          params=3, constants=(PoolRef(1),))
+                candidate, _ = lift(program(p, pool=(b'm',)))
+                self.assertIn(f'r2 = r{source_reg}; r1 = r{source_reg}["m"]', candidate)
+                runtime, candidate = trusted_runtime(candidate)
+                self.assertEqual(runtime.execute(candidate + f'''
+                  local count=0
+                  local object=setmetatable({{}}, {{__index=function(t,k)
+                    count=count+1; return k .. "ethod"
+                  end}})
+                  local args={{false, false, false}}; args[{source_reg}]=object
+                  local method, self=prototype_0(args[1],args[2],args[3])
+                  return method, self==object, count
+                '''), ('method', True, 1))
+
     def test_reconstruction_rejects_other_incoming_edges_decoys_and_dynamic_dispatch(self):
         base = [I(1, 109, a=1, target=3), I(2, 0, a=5, b=4), I(3, 110, a=1, target=2), I(4, 96)]
         variants = [
