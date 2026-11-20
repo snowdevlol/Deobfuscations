@@ -82,6 +82,33 @@ def register_flow(block):
     return reads,writes
 
 
+def may_write_registers(block):
+    """Registers written anywhere in an instruction, including conditional arms.
+
+    This is a may-write set for loop state; it must not replace definite writes
+    in the liveness transfer function.
+    """
+    writes=set()
+    for node in ast.walk(block):
+        if isinstance(node,N.Assign):
+            for target in node.targets:
+                key=register(target)
+                if key is not None:writes.add(key)
+        elif (isinstance(node,N.Call) and isinstance(node.func,N.Name)
+              and node.func.id=='write_register' and len(node.args)>=4
+              and isinstance(node.args[2],N.Number)):
+            writes.add(int(node.args[2].n))
+    return writes
+
+
+def may_capture_registers(block):
+    """Registers captured anywhere in an IR instruction."""
+    return {int(node.args[2].n) for node in ast.walk(block)
+            if isinstance(node,N.Call) and isinstance(node.func,N.Name)
+            and node.func.id=='capture_register' and len(node.args)>=3
+            and isinstance(node.args[2],N.Number)}
+
+
 def live_registers(model):
     flow={pc:register_flow(block) for pc,block in model.instructions.items()}
     live={pc:set() for pc in model.successors}

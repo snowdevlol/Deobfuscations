@@ -920,12 +920,47 @@ class Compiler:
         if isinstance(fn,Iterator):
             header=getattr(self,'current_pc',None)
             if header not in self.frame.model.loops:raise Unsupported('Iterator call outside a structured loop.')
+            start=getattr(self,'instruction_lines_start',None)
+            if start is None or start[0] is not self.lines or start[1]!=len(self.lines):
+                raise Unsupported('Iterator header has unsupported preceding effects.')
+            # Snapshot scalar registers that the body can change and a later
+            # iteration or exit can read. Without bindings, compiling one
+            # symbolic iteration discarded changes and emitted e.g. return 0.
+            from flow import live_registers,may_write_registers,may_capture_registers
+            model=self.frame.model;region=model.loops[header]
+            if model.register_flow is None:model.register_flow=live_registers(model)
+            _,live=model.register_flow
+            exits=set().union(*(model.successors[pc]-region for pc in region))
+            exit_live=set().union(*(live.get(exit_pc,set()) for exit_pc in exits))
+            header_writes=may_write_registers(model.instructions[header])
+            if header_writes & exit_live:
+                raise Unsupported('Iterator values used after loop are unsupported.')
+            needed=set(live[header]) | exit_live
+            written=set().union(*(may_write_registers(model.instructions[pc]) for pc in region if pc!=header))
+            # Open captures may be observed through a closure after the loop,
+            # even if no later instruction reads the register directly. Until
+            # these cells can be joined safely, reject rather than lose writes.
+            captured=set(self.frame.scope['open'].data)
+            captured.update(*(may_capture_registers(model.instructions[pc]) for pc in region))
+            if written & captured:
+                raise Unsupported('Iterator loop modifies a captured register.')
+            carried=written & needed
+            if carried & header_writes:
+                raise Unsupported('Iterator loop overwrites a live control register.')
+            regs=self.frame.scope['r'];bindings=dict(self.register_bindings)
+            for key in sorted(carried):
+                if (regs.origin,key) in self.register_bindings:continue
+                value=self.get(regs,key)
+                if isinstance(value,Table):self.expose_table(value)
+                variable=Symbol(self.fresh('loop_value'))
+                self.emit('local '+variable.code+' = '+self.render(value))
+                regs.data[key]=variable;self.register_bindings[(regs.origin,key)]=variable
             for value in list(self.frame.scope['r'].data.values()):
                 if isinstance(value,Table) and not value.environment and value.meta is None and value.name is None:
                     name=self.fresh('values');initial=self.render(value);value.name=name;value.runtime=True
                     self.emit('local '+name+' = '+initial)
             matches=[Symbol(self.fresh('match' if fn.arity==1 else ('key' if i==0 else 'item'))) for i in range(fn.arity)]
-            self.pending_iterator=(self.frame,header,fn,matches)
+            self.pending_iterator=(self.frame,header,fn,matches,bindings)
             return self.results(matches,wanted)
         if isinstance(fn,Table) and isinstance(fn.meta,Table) and fn.meta.data.get(b'__call') is not None:
             return self.call(fn.meta.data[b'__call'],[fn]+args,wanted)
@@ -1296,8 +1331,11 @@ class Compiler:
             seen.add(pc);self.frame=frame;frame.pc=pc+1
             self.current_pc=pc
             frame.scope={k:v for k,v in frame.scope.items() if k in ('r','open','up','env','args','top')}
+            previous_start=getattr(self,'instruction_lines_start',None)
+            self.instruction_lines_start=(self.lines,len(self.lines))
             try:self.block(frame.model.instructions[pc])
             except PathEnd:pass
+            finally:self.instruction_lines_start=previous_start
             if frame.returned is not None or frame.failed:return
             if isinstance(frame.pc,Fork):
                 fork=frame.pc
@@ -1322,18 +1360,23 @@ class Compiler:
                     pc=frame.pc;continue
                 pending=getattr(self,'pending_iterator',None)
                 if pending and pending[0] is frame and pending[1]==pc:
-                    _,header,iterator,matches=pending;self.pending_iterator=None
+                    _,header,iterator,matches,bindings=pending;self.pending_iterator=None
                     loop=frame.model.loops[header]
                     yes_inside=fork.yes.pc in loop;no_inside=fork.no.pc in loop
                     if yes_inside==no_inside:raise Unsupported('Cannot determine generic loop exit.')
                     body=fork.yes if yes_inside else fork.no
                     exit_frame=fork.no if yes_inside else fork.yes
                     body_lines=fork.yes_lines if yes_inside else fork.no_lines
+                    exit_lines=fork.no_lines if yes_inside else fork.yes_lines
+                    if exit_lines:
+                        raise Unsupported('Iterator exit has unsupported effects.')
                     saved=self.lines;self.lines=list(body_lines)
                     context=self.loop_context(body,header,exit_frame.pc,saved)
                     self.loop_stack.append(context)
                     try:self.run_path(body,body.pc,header,set())
-                    finally:self.loop_stack.pop()
+                    finally:
+                        self.loop_stack.pop()
+                        self.register_bindings=bindings
                     if body.returned is not None:
                         self.emit('return'+(' '+', '.join(self.render(v) for v in body.returned) if body.returned else ''))
                     lines=self.lines;self.lines=saved
