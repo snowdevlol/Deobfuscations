@@ -156,11 +156,8 @@ STAGE = 'arguments'
 
 def main():
     global STAGE
-    if len(sys.argv) not in (2, 3):
+    if len(sys.argv) != 2:
         raise RuntimeError('invalid sandbox arguments')
-    mode = sys.argv[2] if len(sys.argv) == 3 else 'deobf'
-    if mode not in ('deobf', 'inspect-v13', 'constants-v13', 'vm-v13', 'luau-v13'):
-        raise RuntimeError('invalid sandbox mode')
     work = os.path.realpath(sys.argv[1])
     if not os.path.isdir(work) or not os.path.isabs(work):
         raise RuntimeError('invalid work directory')
@@ -180,23 +177,7 @@ def main():
                        'PYTHONPATH': os.path.join(work, 'deps')})
     sys.stderr.write('GOOFY_SANDBOX_READY\n')
     sys.stderr.flush()
-    if mode == 'inspect-v13':
-        script = os.path.join(work, 'engine', 'v13.3', 'inspect_v13.py')
-        os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua')])
-    if mode == 'luau-v13':
-        script = os.path.join(work, 'engine', 'v13.3', 'readable_v13.py')
-        os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua'),
-                 '-o', os.path.join(work, 'result.candidate.luau'), '--accept-unverified-candidates', '--bot-probe'])
-    if mode == 'vm-v13':
-        script = os.path.join(work, 'engine', 'v13.3', 'vm_export.py')
-        os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua'),
-                 '-o', os.path.join(work, 'result.vm.json'), '--accept-unverified-candidates', '--bot-probe'])
-    if mode == 'constants-v13':
-        script = os.path.join(work, 'engine', 'v13.3', 'constants_v13.py')
-        os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', script, os.path.join(work, 'input.lua'),
-                 '-o', os.path.join(work, 'result.constants.txt'), '--accept-unverified-candidates', '--bot-probe'])
-    os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'engine', 'deobf.py'),
-             os.path.join(work, 'input.lua'), '-o', os.path.join(work, 'result.lua'), '--force', '--timeout', '45'])
+    os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'engine', 'bot_v11.py')])
 
 
 

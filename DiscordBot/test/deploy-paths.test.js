@@ -89,10 +89,10 @@ test('the Docker runtime image bundles Hercules and its Lua 5.4 syntax checker',
   assert.match(dockerfile, /luac5\.4 -v/);
 });
 
-test('the Docker runtime image bundles the bounded Goofy v13.3 inspector and parser', () => {
+test('the Docker runtime image bundles the Goofy v11 preflight and parser', () => {
   const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
   assert.match(dockerfile, /COPY --chown=node:node GoofyScrator\/ \/app\/tools\/GoofyScrator\//);
-  assert.match(dockerfile, /test -s \/app\/tools\/GoofyScrator\/v13\.3\/inspect_v13\.py/);
+  assert.match(dockerfile, /test -s \/app\/tools\/GoofyScrator\/bot_v11\.py/);
   assert.match(dockerfile, /test -s \/app\/tools\/GoofyScrator\/lua_parse\.py/);
-  assert.match(dockerfile, /inspect_v13\.py --help/);
+  assert.match(dockerfile, /test -s \/app\/tools\/GoofyScrator\/deobf\.py/);
 });
