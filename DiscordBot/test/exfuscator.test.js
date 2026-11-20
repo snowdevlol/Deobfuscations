@@ -66,7 +66,7 @@ test('public samples are statically decoded within the real bot sandbox',
       assert.equal(result.syntax, 'lua52');
       const candidate = fs.readFileSync(output, 'utf8');
       assert.match(candidate, /^-- EXPERIMENTAL PARTIAL LIFT/);
-      assert.match(candidate, /^-- EXF LIFTER REVISION: 6$/m);
+      assert.match(candidate, /^-- EXF LIFTER REVISION: 7$/m);
       assert.match(candidate, /error\("UNRESOLVED: runtime guards/);
       assert.ok(candidate.includes(needle));
       if (file === 'out.lua') {
