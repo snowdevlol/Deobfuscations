@@ -1,0 +1,48 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const download = require('../src/download');
+const tools = require('../src/tools');
+const source = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\nerror("UNRESOLVED: runtime guards and environment have not been recovered")\n';
+download.downloadFromUrl = async () => ({buffer:Buffer.from('input'), name:'sample.luau'});
+let run;
+tools.runTool = (...args) => run(...args);
+const {handleMessage} = require('../src/index');
+async function send(command, id) {
+  const sent = [], edits = [];
+  const channel = {send:async payload => {sent.push({...payload, contents:fs.readFileSync(payload.files[0].attachment,'utf8')}); return {};}};
+  await handleMessage({content:command+' https://example.org/sample.luau', attachments:{values:()=>[]},
+    author:{id,bot:false},guildId:null,channelId:'c',channel,
+    reply:async()=>({channel,edit:async p=>{edits.push(p);return {};},delete:async()=>{}})});
+  return {sent, edits};
+}
+test('.exf attaches exactly one partial Lua and prominently explains the limits', async () => {
+  run = async (key,_input,out) => {
+    assert.equal(key,'exfuscator'); fs.writeFileSync(out,source);
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52'};
+  };
+  const {sent} = await send('.exf','exf-msg-ok');
+  assert.equal(sent.length,1); assert.equal(sent[0].files.length,1);
+  assert.match(sent[0].files[0].name,/\.exfuscator\.partial\.lua$/);
+  assert.equal(sent[0].contents,source);
+  const status = JSON.stringify(sent[0].components);
+  assert.match(status,/Partial ExFuscator Lua candidate/);
+  assert.match(status,/not the original program/i);
+  assert.match(status,/UNRESOLVED/);
+  assert.match(status,/not Luau/i);
+});
+test('.exf rejects failures without attaching output', async () => {
+  run = async () => { throw Object.assign(new Error('unsupported'), {code:'EXF_FAILED'}); };
+  const {sent,edits} = await send('.exf','exf-msg-fail');
+  assert.equal(sent.length,0); assert.match(JSON.stringify(edits),/could not decode this variant/i);
+});
+
+test('.exf sandbox or timeout failures never attach output', async () => {
+  for (const [code, id] of [['EXF_UNAVAILABLE','exf-no-sandbox'], ['ETIMEDOUT','exf-timeout'], ['OUTPUT_LIMIT','exf-output-limit']]) {
+    run = async () => { throw Object.assign(new Error('failure'), {code}); };
+    const {sent, edits} = await send('.exf', id);
+    assert.equal(sent.length, 0);
+    assert.ok(edits.length);
+  }
+});

@@ -6,13 +6,13 @@ const download = require('../src/download');
 const detector = require('../src/detect');
 const tools = require('../src/tools');
 let report = {status: 'identified', candidates: [{family: 'Hercules', confidence: 'low', evidence: ['banner']}]};
-let fetches = 0, executed = [];
+let fetches = 0, executed = [], downloadOverride = null;
 detector.detectStatic = async () => report;
-download.downloadFromUrl = async () => ({buffer: Buffer.from(++fetches === 1 ? 'return 1' : 'return 999'), name: 'input.lua'});
+download.downloadFromUrl = async () => downloadOverride || ({buffer: Buffer.from(++fetches === 1 ? 'return 1' : 'return 999'), name: 'input.lua'});
 tools.runTool = async (tool, input, output) => {
   executed.push({tool, source: fs.readFileSync(input, 'utf8')});
   fs.writeFileSync(output, 'return 1\n');
-  return {size: 9, provider: 'local'};
+  return tool === 'exfuscator' ? {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52'} : {size: 9, provider: 'local'};
 };
 const {handleMessage, handleObfuscatorSelection} = require('../src/index');
 
@@ -87,6 +87,39 @@ test('unknown detection disables suggestion and manual engine remains selectable
   assert.equal(executed.at(-1).source, 'return 999');
 });
 
+test('ExFuscator manual selection routes the detected bytes to .exf', async () => {
+  report = {status:'unknown', candidates:[]};
+  const {edits, sent, status, message} = makeMessage('choice-exfuscator');
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':exfuscator'));
+  assert.ok(button);
+  await handleObfuscatorSelection(interaction('choice-exfuscator', status, button));
+  assert.equal(executed.at(-1).tool, 'exfuscator');
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+});
+
+test('real reference detection enables ExFuscator suggestion and routes the same source',
+  {skip: !process.env.EXF_SAMPLE_DIR}, async () => {
+  const path = require('node:path');
+  const source = fs.readFileSync(path.join(process.env.EXF_SAMPLE_DIR, 'out.lua'));
+  report = require('../src/detect').analyze(source.toString('utf8'));
+  assert.equal(report.status, 'identified');
+  assert.equal(report.candidates[0].family, 'ExFuscator');
+  assert.equal(report.candidates[0].confidence, 'low');
+  downloadOverride = {buffer:source, name:'out.lua'};
+  try {
+    const {edits, sent, status, message} = makeMessage('choice-exf-suggested');
+    await handleMessage(message);
+    const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':auto'));
+    assert.equal(button.disabled, false);
+    await handleObfuscatorSelection(interaction('choice-exf-suggested', status, button));
+    assert.equal(executed.at(-1).tool, 'exfuscator');
+    assert.equal(executed.at(-1).source, source.toString('utf8'));
+    assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  } finally { downloadOverride = null; }
+});
+
 test('expired or malformed buttons cannot start a job', async () => {
   report = {status:'unknown', candidates:[]};
   const {edits, status, message} = makeMessage('choice-expiry');
@@ -130,7 +163,7 @@ test('pending selection count is bounded and cleared on consumption', async () =
     await handleMessage(entry.message);
     entries.push(entry);
   }
-  for (const entry of entries.slice(0, 8)) assert.equal(buttons(entry.edits.at(-1)).length, 12);
+  for (const entry of entries.slice(0, 8)) assert.equal(buttons(entry.edits.at(-1)).length, 13);
   assert.equal(buttons(entries[8].edits.at(-1)).length, 0);
   assert.match(JSON.stringify(entries[8].edits), /Too many selections/i);
   for (const entry of entries.slice(0, 8)) {

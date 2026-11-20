@@ -49,6 +49,30 @@ function analyze(source) {
   if (/\bherrtt'?s obfuscator\b/i.test(comments)) add('Boronide', 'banner');
   if (/\bSynapse\s+Xen\s+v[\d.]+/i.test(comments)) add('SynapseXen', 'banner');
   if (/\bprotected by wYnFuscate\b/i.test(comments)) add('wYnFuscate', 'banner');
+  // ExFuscator's error routine may contain the ASCII EXF1 marker. Match a
+  // string argument inside a local function, not comments or arbitrary text.
+  // This is forgeable evidence only; the decoder independently checks its AST.
+  try {
+    const markers = ['\\069\\088\\070\\049', 'EXF1'];
+    const positions = markers.map(marker => source.indexOf(marker)).filter(at => at >= 0 && at < 8192);
+    if (source.length >= 2000 && positions.length && source.includes('32768') && source.includes('8192')) {
+      const Parser = require('tree-sitter');
+      const parser = new Parser(); parser.setLanguage(require('tree-sitter-luau'));
+      const root = parser.parse(source).rootNode;
+      if (!root.hasError && positions.some(at => {
+        let node = root.descendantForIndex(at);
+        if (node?.type === 'string_content') node = node.parent;
+        if (node?.type !== 'string' || !/^["'](?:\\069\\088\\070\\049|EXF1)["']$/.test(node.text)) return false;
+        const args = node.parent;
+        const call = args?.parent;
+        const fn = call?.parent?.parent;
+        return args?.type === 'arguments' && args.namedChildren[0]?.id === node.id
+          && args.namedChildren[1]?.type === 'number' && args.namedChildren[1]?.text === '0'
+          && call?.type === 'function_call' && fn?.type === 'function_declaration';
+      })) add('ExFuscator', 'exfShape', 'low');
+    }
+  } catch { /* unavailable parser or unsupported syntax: inconclusive */ }
+
   // A visible generator marker in its initial wrapper is not proof of origin.
   if (/^(?:do\s+)?local\s+\w+\s*=\s*\[\[77fuscator\s+[\d.]+[^\]]*\]\]\s*;\s*(?:return\s*\(function\b|local\s+\w+(?:\s*,\s*\w+)*\s*=)/i.test(rest)) add('77fuscator', 'wrapperMarker');
   if (/^local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*select\s*;\s*local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*string\.byte\b/.test(rest)) add('SynapseXen', 'wrapperMarker');

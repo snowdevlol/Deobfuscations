@@ -110,6 +110,7 @@ COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
 COPY --chown=node:node Luast/ /app/tools/Luast/
 COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
+COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
 COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
 COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryptionEngine/
@@ -135,6 +136,8 @@ RUN set -eu; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
+    test -s /app/tools/ExFuscator/decompile.py; \
+    test -s /app/src/exfuscator-sandbox.py; \
     test -s /app/tools/GoofyScrator/bot_v11.py; \
     test -s /app/tools/GoofyScrator/lua_parse.py; \
     test -s /app/tools/GoofyScrator/deobf.py; \

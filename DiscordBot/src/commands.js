@@ -3,6 +3,7 @@
 const TOOLS = Object.freeze({
   '.hec': { key: 'hercules', label: 'Hercules', outputExtension: '.lua', outputNote: 'Static Hercules VM/BytecodeEncoder deobfuscation; never executes Lua' },
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
+  '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
   '.77': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
@@ -29,6 +30,7 @@ const HELP = [
   '`.get <HTTPS URL>` — يجلب الاستجابة كما هي بترويسة Roblox دون تشغيل أو فك تشفير.',
   '`.decomplier` — يكشف ويفك الملفات المدعومة ثم يشغّل أداة Decompliers المناسبة؛ لا يثبت النحو صحة السلوك.',
   '`.irv` — IronVeil V1؛ فك ساكن محلي، ولا يشغّل السكربت المدخل.',
+  '`.exf` — ExFuscator: ناتج Lua جزئي للقراءة فقط؛ الحماية والبيئة والتكافؤ غير مستعادة.',
   '`.gof` — فك صيغ Goofy v11 المدعومة مع تنقيح اختياري للقراءة؛ `.gof --raw` للناتج دون تنقيح.',
   '`.lus` — Luast v1.0.x وبعض صيغ Level 1 من v1.1.3؛ يرفض الحالات غير المستعادة.',
   '`.hec` — Hercules 1.6.x و2.0.0 و2.0.1؛ يدعم حمولات VM وBytecodeEncoder فقط ويرفض المخرجات غير الصالحة نحويًا.',
@@ -65,7 +67,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.77deobf|\.hec|\.irv|\.gof|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.77deobf|\.hec|\.irv|\.gof|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
