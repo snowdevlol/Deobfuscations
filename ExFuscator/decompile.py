@@ -8,7 +8,7 @@ from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 4
+-- EXF LIFTER REVISION: 5
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
@@ -74,7 +74,9 @@ def _statement(ins, proto, pool, reg, closure=None):
         writes = '; '.join(f't[{offset + i}] = {R(a + i)}' for i in range(1, b))
         return f'do local t = {R(a)}; {writes} end' if writes else 'do end', False
     if op == 16 and K(k) is not None:
-        return f'{R(a + 1)}, {R(a)} = {R(b)}, {R(b)}[{K(k)}]', False
+        # The self register is written before the method lookup. A lookup
+        # metamethod may observe captured registers, so do not combine writes.
+        return f'{R(a + 1)} = {R(b)}; {R(a)} = {R(b)}[{K(k)}]', False
     if op == 17 and b <= c <= 255:
         expression = R(b)
         for i in range(b + 1, c + 1):
@@ -248,6 +250,41 @@ def _reconstruct(proto, rendered, reg):
         result[i] = ('\n  '.join(lines), False)
         for j in range(i + 1, end + 1): result[j] = ('', False)
         consumed.update(range(i, end + 1))
+    # Structure a complete forward if/else diamond. Preserve the exact
+    # comparison, its evaluation order and every instruction in either arm.
+    # All interior entries must come only from the candidate's own edges.
+    conditional = (set(range(34, 50)) | set(range(85, 93)))
+    for i, branch in enumerate(instructions):
+        if i in consumed or branch.canonical not in conditional or rendered[i][1]: continue
+        if branch.jump_target is None: continue
+        other = branch.jump_target - 1
+        jump_index = other - 1
+        if jump_index <= i + 1 or other >= n: continue
+        skip = instructions[jump_index]
+        if skip.canonical != 33 or skip.jump_target is None: continue
+        end = skip.jump_target - 1
+        if end <= other or end > n: continue
+        if end - i > scan_budget: continue
+        scan_budget -= end - i
+        if incoming[branch.jump_target] != 1: continue
+        if any(incoming[instructions[j].pc] for j in range(i + 1, other - 1)): continue
+        if incoming[skip.pc]: continue
+        if any(incoming[instructions[j].pc] for j in range(other + 1, end)): continue
+        arms = list(range(i + 1, jump_index)) + list(range(other, end))
+        if any(j in consumed or instructions[j].canonical in control or rendered[j][1] for j in arms): continue
+        if jump_index in consumed: continue
+        prefix, suffix = 'if ', f' then goto pc_{branch.jump_target} end'
+        condition = rendered[i][0]
+        if not condition.startswith(prefix) or not condition.endswith(suffix): continue
+        condition = condition[len(prefix):-len(suffix)]
+        lines = [f'if {condition} then']
+        lines.extend('  ' + rendered[j][0] for j in range(other, end))
+        lines.append('else')
+        lines.extend('  ' + rendered[j][0] for j in range(i + 1, jump_index))
+        lines.append('end -- reconstructed VM branch')
+        result[i] = ('\n  '.join(lines), False)
+        for j in range(i + 1, end): result[j] = ('', False)
+        consumed.update(range(i, end))
     # A packed call/vararg followed immediately by a fixed SPILL can be
     # represented by ordinary Lua multiple assignment, but only if no branch
     # can enter the SPILL independently and at least one result is written.
