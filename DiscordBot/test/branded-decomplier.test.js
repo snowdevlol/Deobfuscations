@@ -9,7 +9,7 @@ test('uniform Goofy header and family filename route to its static decompiler',a
   const sample=await fs.readFile(path.join(root,'GoofyScrator/results/v11-validated/obfuscated (13).deobfuscated.lua'),'utf8');
   const data=brandSource(sample,'goofy');await fs.writeFile(input,data);
   const result=await runDecomplier(input,output,{sourceFilename:'input.goofy.deobfuscated.lua',root:path.join(root,'Decompliers'),tmpDir:dir,timeoutMs:15000});
-  assert.equal(result.family,'Goofy');assert.equal(result.mode,'formatted');assert.match(await fs.readFile(output,'utf8'),/task\.defer/);assert.match(await fs.readFile(output,'utf8'),/print\("Hello World"\)/);
+  assert.equal(result.family,'Goofy');assert.equal(result.mode,'candidate');assert.match(await fs.readFile(output,'utf8'),/print\("Hello World"\)/);
   assert.equal(await fs.readFile(input,'utf8'),data);
   await assert.rejects(fs.stat(path.join(dir,'decomplier-branded-input.lua')),{code:'ENOENT'});
 });

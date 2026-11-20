@@ -63,12 +63,13 @@ end`;
   assert.doesNotMatch(result.contents, /while true/);
 });
 
-test('Discord Goofy decompiler returns unchanged formatted data', async () => {
+test('Discord Goofy decompiler returns Lua with an unverified candidate warning', async () => {
   source = '-- Arena Goofy v11 reconstructed source; behavior not verified.\n' +
     'local unpack_values=table.unpack or unpack\nlocal function pack_values(...) return {n=select("#",...),...} end\n' +
     'local function f() local p=pack_values(compute()) return unpack_values(p,1,p.n) end\npack_values(print("synthetic"))\nreturn f\n';
   const result=await submit('installed-goofy-decompiled');
-  assert.equal(result.files[0].name,'input.goofy.deobfuscated.lua');
-  assert.match(result.contents,/pack_values\(compute\(\)\)/);
-  assert.doesNotMatch(result.contents,/NOT THE ORIGINAL PROGRAM/);
+  assert.equal(result.files[0].name,'input.goofy.readable-candidate.lua');
+  assert.match(result.contents,/NOT THE ORIGINAL PROGRAM/);
+  assert.match(result.contents,/return compute\(\)/);
+  assert.match(JSON.stringify(result.components),/Unverified candidate/);
 });
