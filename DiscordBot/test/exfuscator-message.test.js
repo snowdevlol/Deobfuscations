@@ -4,8 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const download = require('../src/download');
 const tools = require('../src/tools');
+const realRunTool = tools.runTool;
 const source = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\nerror("UNRESOLVED: runtime guards and environment have not been recovered")\n';
-download.downloadFromUrl = async () => ({buffer:Buffer.from('input'), name:'sample.luau'});
+let downloadOverride;
+download.downloadFromUrl = async () => downloadOverride || ({buffer:Buffer.from('input'), name:'sample.luau'});
 let run;
 tools.runTool = (...args) => run(...args);
 const {handleMessage} = require('../src/index');
@@ -17,22 +19,16 @@ async function send(command, id) {
     reply:async()=>({channel,edit:async p=>{edits.push(p);return {};},delete:async()=>{}})});
   return {sent, edits};
 }
-test('.exf attaches exactly one partial Lua and prominently explains the limits', async () => {
+test('.exf does not send a lift when source reconstruction is unavailable', async () => {
   run = async (key,_input,out) => {
     assert.equal(key,'exfuscator'); fs.writeFileSync(out,source);
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52'};
   };
-  const {sent} = await send('.exf','exf-msg-ok');
-  assert.equal(sent.length,1); assert.equal(sent[0].files.length,1);
-  assert.match(sent[0].files[0].name,/\.exfuscator\.partial\.lua$/);
-  assert.equal(sent[0].contents,source);
-  const status = JSON.stringify(sent[0].components);
-  assert.match(status,/Partial ExFuscator Lua candidate/);
-  assert.match(status,/not the original program/i);
-  assert.match(status,/UNRESOLVED/);
-  assert.match(status,/not Luau/i);
+  const {sent, edits} = await send('.exf','exf-msg-ok');
+  assert.equal(sent.length, 0);
+  assert.match(JSON.stringify(edits), /could not safely reconstruct source/i);
 });
-test('.exf sends a separate reading aid with an explicit safety warning', async () => {
+test('.exf does not send a reading aid in place of unavailable source', async () => {
   run = async (key, _input, out) => {
     assert.equal(key, 'exfuscator');
     fs.writeFileSync(out, source);
@@ -41,19 +37,13 @@ test('.exf sends a separate reading aid with an explicit safety warning', async 
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
       exfReadableCandidate:{outputPath:readable}};
   };
-  const {sent} = await send('.exf', 'exf-msg-two-files');
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].files.length, 2);
-  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
-  assert.match(sent[0].files[1].name, /\.exfuscator\.readable\.lua$/);
-  assert.equal(sent[0].contents, source);
-  const status = JSON.stringify(sent[0].components);
-  assert.match(status, /safety barrier/i);
-  assert.match(status, /may still contain goto and unresolved closures/i);
+  const {sent, edits} = await send('.exf', 'exf-msg-two-files');
+  assert.equal(sent.length, 0);
+  assert.match(JSON.stringify(edits), /could not safely reconstruct source/i);
 });
 
-test('.exf prioritizes reconstructed source and attaches its report and diagnostic', async () => {
-  const reconstructed = 'return function(environment)\n    environment.print("hi")\nend\n';
+test('.exf sends only the reconstructed source, with a safety warning', async () => {
+  const reconstructed = 'local text_value = "hi"\nprint(text_value)\n';
   run = async (key, _input, out) => {
     assert.equal(key, 'exfuscator');
     fs.writeFileSync(out, source);
@@ -61,16 +51,17 @@ test('.exf prioritizes reconstructed source and attaches its report and diagnost
     fs.writeFileSync(candidate, reconstructed);
     fs.writeFileSync(report, '{"status":"partial_model_reconstructed"}');
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
-      exfSourceCandidate:{outputPath:candidate, reportPath:report}};
+      exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'partial_model_reconstructed'}};
   };
   const {sent} = await send('.exf', 'exf-msg-source');
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].files.length, 3);
+  assert.equal(sent[0].files.length, 1);
   assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
-  assert.match(sent[0].files[1].name, /\.exfuscator\.diagnostic\.lua$/);
-  assert.match(sent[0].files[2].name, /\.exfuscator\.analysis\.json$/);
   assert.equal(sent[0].contents, reconstructed);
-  assert.match(JSON.stringify(sent[0].components), /never execute/i);
+  const status = JSON.stringify(sent[0].components);
+  assert.match(status, /do not execute/i);
+  assert.match(status, /may omit regions/i);
+  assert.match(status, /no safety barrier/i);
 });
 
 test('.exf reports unavailable reconstruction without substituting the lift as source', async () => {
@@ -83,10 +74,9 @@ test('.exf reports unavailable reconstruction without substituting the lift as s
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
       exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'unavailable'}};
   };
-  const {sent} = await send('.exf', 'exf-msg-unavailable-source');
-  assert.equal(sent[0].contents, unavailable);
-  assert.equal(sent[0].files.length, 3);
-  assert.match(JSON.stringify(sent[0].components), /reconstruction is unavailable/i);
+  const {sent, edits} = await send('.exf', 'exf-msg-unavailable-source');
+  assert.equal(sent.length, 0);
+  assert.match(JSON.stringify(edits), /could not safely reconstruct source/i);
 });
 
 test('.exf rejects failures without attaching output', async () => {
@@ -110,3 +100,16 @@ test('.exf sandbox or timeout failures never attach output', async () => {
     assert.ok(edits.length);
   }
 });
+
+test('.exf refuses the actual public VM sample when entry and environment are unverified',
+  {skip: !process.env.EXF_DECOMPILER_SAMPLE || !process.env.EXFUSCATOR_DEPS || process.platform !== 'linux', timeout:120000}, async () => {
+    downloadOverride = {buffer:fs.readFileSync(process.env.EXF_DECOMPILER_SAMPLE), name:'sample.lua'};
+    run = realRunTool;
+    try {
+      const {sent, edits} = await send('.exf', 'exf-real-source');
+      assert.equal(sent.length, 0);
+      assert.match(JSON.stringify(edits), /could not safely reconstruct source/i);
+    } finally {
+      downloadOverride = undefined;
+    }
+  });

@@ -129,6 +129,7 @@ function userError(error, lang) {
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
+  if (code === 'EXF_SOURCE_UNAVAILABLE') return t('err_exf_source_unavailable', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_UNAVAILABLE' || code === 'EXF_FAILED') return t(code === 'EXF_UNAVAILABLE' ? 'err_exf_unavailable' : 'err_exf_failed', resolvedLang);
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
@@ -797,8 +798,12 @@ async function handleMessage(message) {
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
-    const exfSource = exfPartial && toolResult?.exfSourceCandidate?.reportPath
-      ? toolResult?.exfSourceCandidate?.outputPath : undefined;
+    const exfSource = exfPartial && toolResult?.exfSourceCandidate?.reportPath &&
+      toolResult.exfSourceCandidate.status === 'partial_model_reconstructed'
+      ? toolResult.exfSourceCandidate.outputPath : undefined;
+    // Never substitute a lift or an empty/unavailable stub for source. The
+    // diagnostic remains available through the local CLI, not Discord.
+    if (exfPartial && !exfSource) throw Object.assign(new Error('ExFuscator source reconstruction unavailable.'), {code:'EXF_SOURCE_UNAVAILABLE'});
     const resultPath = exfSource || goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
     const resultName = exfSource
       ? safeOutputName(input.name, '.lua', '.exfuscator.source')
@@ -869,10 +874,7 @@ async function handleMessage(message) {
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
-      const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
-      result.note = [t(exfNote, lang),
-        toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
-        toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      result.note = t('status_exf_source_note', lang);
       result.reviewWarning = true;
     }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
@@ -918,16 +920,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (exfSource) {
-      extraFiles.push({path: toolResult.outputPath, name: safeOutputName(input.name, '.lua', '.exfuscator.diagnostic')});
-      extraFiles.push({path: toolResult.exfSourceCandidate.reportPath, name: safeOutputName(input.name, '.json', '.exfuscator.analysis')});
-    }
-    if (toolKey === 'exfuscator' && !exfSource && toolResult?.exfReadableCandidate?.outputPath) {
-      extraFiles.push({ path: toolResult.exfReadableCandidate.outputPath,
-        name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });
-      result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');
-      result.reviewWarning = true;
-    }
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });
@@ -960,7 +952,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const { prepareSourceAttachment } = require('./output-branding');
-    const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
+    const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...(exfPartial ? [] : extraFiles)].map((item, i) =>
       i === 0 && (partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {

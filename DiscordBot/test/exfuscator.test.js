@@ -42,7 +42,7 @@ test('ExFuscator detection checks the marker as a call argument rather than a co
   }
 });
 
-test('ExFuscator cleanup failure keeps a clearly marked raw candidate', () => {
+test('ExFuscator cleanup retains diagnostic status without sending a lift as source', () => {
   const decompile = fs.readFileSync(path.join(root, 'ExFuscator/decompile.py'), 'utf8');
   assert.match(decompile, /cleanup_failed = None/);
   assert.match(decompile, /raw partial candidate retained/);
@@ -52,8 +52,8 @@ test('ExFuscator cleanup failure keeps a clearly marked raw candidate', () => {
   assert.match(exfuscator, /cleanupFailed/);
   assert.match(exfuscator, /cleanupApplied/);
   const index = fs.readFileSync(path.join(root, 'DiscordBot/src/index.js'), 'utf8');
-  assert.match(index, /status_exf_cleanup_applied/);
-  assert.match(index, /status_exf_cleanup_failed/);
+  assert.match(index, /EXF_SOURCE_UNAVAILABLE/);
+  assert.match(index, /partial_model_reconstructed/);
 });
 
 test('partial-lift cleanup preserves the runtime barrier required by bot validation', () => {
@@ -173,9 +173,13 @@ test('public VM sample source and report are produced statically in the bot sand
     assert.ok(result.exfSourceCandidate?.reportPath);
     const candidate = fs.readFileSync(result.exfSourceCandidate.outputPath, 'utf8');
     const report = JSON.parse(fs.readFileSync(result.exfSourceCandidate.reportPath, 'utf8'));
-    assert.equal(report.status, 'partial_model_reconstructed');
-    assert.match(candidate, /local call_result = environment\.print\(text_value\)/);
-    assert.doesNotMatch(candidate, /UNRESOLVED|prototype_|goto/);
+    assert.equal(report.status, 'unavailable');
+    assert.equal(result.exfSourceCandidate.status, 'unavailable');
+    assert.match(candidate, /Source reconstruction unavailable/);
+    assert.match(report.failure.reason, /wrapper entry and environment binding/);
+    assert.match(report.hypothetical_fragment, /if print\(text_value\) == "helo" then/);
+    assert.doesNotMatch(report.hypothetical_fragment, /function\(environment\)/);
+    assert.match(report.environment, /binding identity unverified/);
     assert.match(fs.readFileSync(output, 'utf8'), /error\("UNRESOLVED: runtime guards/);
   });
 

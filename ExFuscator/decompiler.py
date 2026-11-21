@@ -2,8 +2,9 @@
 """Experimental static decompiler; source and diagnostic are not proven equivalent.
 
 The existing decoder and lifter provide the low-level diagnostic. Source mode
-uses decoded instructions directly, emits a bounded model only when supported,
-and always writes a separate evidence report. Never execute input or outputs.
+uses decoded instructions directly and always writes a separate evidence report.
+Unproven entry and environment bindings prevent a source result; a supported
+body fragment is kept in the report as a hypothesis. Never execute any output.
 """
 import argparse
 import json
