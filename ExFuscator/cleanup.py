@@ -928,6 +928,53 @@ def rebuild_loops(source, tree, report):
     return source
 
 
+def rebuild_numeric_loops(source, tree, report):
+    """Recognize numeric counter/backedge pairs; refuse non-linear CFGs."""
+    candidates = []
+    setup_re = re.compile(r'(?m)^\s*(r\d+)\s*=\s*\1\s*-\s*1;\s*goto\s+(pc_\d+)\s*$')
+    step_re = re.compile(
+        r'(?m)^\s*(r\d+)\s*=\s*\1\s*\+\s*1;\s*if\s+\1\s*<=\s*(r\d+)\s+'
+        r'then\s+(r\d+)\s*=\s*\1;\s*goto\s+(pc_\d+)\s+end\s*$')
+    for _, start, end in _prototype_blocks(source):
+        block = source[start:end]
+        setups = list(setup_re.finditer(block))
+        steps = list(step_re.finditer(block))
+        for setup in setups:
+            match = next((step for step in steps
+                          if step.group(1) == setup.group(1)), None)
+            if match:
+                candidates.append((setup.group(0).strip(), match.group(0).strip()))
+    report['numeric_loop_candidates'] += len(candidates)
+    # These counter pairs currently land in dispatcher CFGs where body,
+    # condition, and backedge are split across distinct labels. Without a
+    # complete region proof, rewriting them as a contiguous for-loop is unsafe.
+    report['numeric_loop_blockers'].extend(candidates)
+    return source
+
+
+def remove_linear_gotos(source, tree, report):
+    """Drop only a standalone goto whose target label is the next statement."""
+    pattern = re.compile(
+        r'(?m)^(?P<indent>[ \t]*)goto (?P<label>pc_\d+)[ \t]*\n'
+        r'(?P<blanks>(?:[ \t]*\n)*)[ \t]*::(?P=label)::[ \t]*\n')
+    edits = []
+    for match in pattern.finditer(source):
+        label = match.group('label')
+        refs = re.findall(r'\bgoto\s+' + re.escape(label) + r'\b', source)
+        if len(refs) == 1:
+            edits.append((match.start(), match.end(), ''))
+        else:
+            goto_end = source.find('\n', match.start()) + 1
+            edits.append((match.start(), goto_end, ''))
+    report['linear_gotos_removed'] += len(edits)
+    if edits:
+        try:
+            return _apply(source, edits)
+        except Unsupported:
+            report['linear_gotos_removed'] -= len(edits)
+    return source
+
+
 def clean_expressions(source, tree, report):
     """Change only literal identifier-style string keys to Lua dot notation."""
     edits = []
@@ -948,9 +995,243 @@ def clean_expressions(source, tree, report):
     return _apply(source, edits)
 
 
+_DEAD_REG = re.compile(r'\br\d+\b')
+_DEAD_ASSIGN = re.compile(r'^(?P<indent>[ \t]*)(?P<target>r\d+) = (?P<expr>[^\n]*?)[ \t]*;?[ \t]*$')
+_PROTO_START = re.compile(r'^prototype_\d+ = function\b')
+
+
+def _pure_expression(expr):
+    """True for literals, registers and operators only: no calls, fields, tables or functions."""
+    if ' -- ' in expr:
+        left = expr.rsplit(' -- ', 1)[0]
+        if left.count('"') % 2 == 0 and left.count("'") % 2 == 0:
+            expr = left
+        else:
+            return False
+    bare = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', '""', expr)
+    if '--' in bare or '[' in bare or '{' in bare or ':' in bare or ';' in bare or ',' in bare:
+        return False
+    if not re.fullmatch(r'[\sA-Za-z0-9_+\-*/%^<>=~#().""]*', bare):
+        return False
+    if re.search(r'[A-Za-z_0-9"]\s*\(', bare) or re.search(r'[A-Za-z_]\s*\.\s*[A-Za-z_]', bare):
+        return False
+    return not re.search(r'\b(?:function|and|or|not)\b.*\bfunction\b|\bfunction\b', bare)
+
+
+def _dead_chunk(lines, report):
+    info = {}
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(('local ', '--')):
+            continue
+        match = _DEAD_ASSIGN.match(line)
+        if match and _pure_expression(match.group('expr')):
+            info[i] = (match.group('target'), set(_DEAD_REG.findall(match.group('expr'))))
+    live, changed = set(), True
+    declaration = re.compile(r'^\s*local\s+r\d+(?:\s*,\s*r\d+)*\s*$')
+    for i, line in enumerate(lines):
+        # Only a bare `local r1, r2` declaration is not a read; every other
+        # `local x = {r8}` style line reads its registers.
+        if i in info or declaration.match(line) or line.lstrip().startswith('--'):
+            continue
+        live.update(_DEAD_REG.findall(line))
+    while changed:
+        changed = False
+        for target, used in info.values():
+            if target in live and not used <= live:
+                live |= used
+                changed = True
+    removed = {i for i, (target, _) in info.items() if target not in live}
+    report['dead_stores_removed'] += len(removed)
+    lines = [line for i, line in enumerate(lines) if i not in removed]
+    # Unreferenced labels, empty `do end`, and a `do return end` that directly
+    # follows an unconditional goto/return with no label between them.
+    text = '\n'.join(lines)
+    gotos = set(re.findall(r'\bgoto\s+([A-Za-z_][A-Za-z_0-9]*)', text))
+    out, previous = [], ''
+    for line in lines:
+        stripped = line.strip()
+        label = re.fullmatch(r'::([A-Za-z_][A-Za-z_0-9]*)::', stripped)
+        if label and label.group(1) not in gotos:
+            report['dead_labels_removed'] += 1
+            continue
+        if stripped == 'do end':
+            report['dead_labels_removed'] += 1
+            continue
+        if stripped == 'do return end' and re.fullmatch(r'goto [A-Za-z_][A-Za-z_0-9]*|do return end|return\b.*', previous):
+            report['unreachable_statements_removed'] += 1
+            continue
+        if stripped:
+            previous = stripped
+        out.append(line)
+    return out
+
+
+_FOLD_COND = re.compile(r'^(?P<indent>[ \t]*)if (?P<cond>[^\n]+?) then goto (?P<label>[A-Za-z_][A-Za-z0-9_]*) end[ \t]*$')
+_FOLD_ASSIGN = re.compile(r'^[ \t]*(?P<target>r\d+) = (?P<expr>[^\n;]+?)[ \t]*;?[ \t]*$')
+_FOLD_ATOM = r'(?:r\d+|-?\d+(?:\.\d+)?|true|false)'
+_FOLD_BIN = re.compile(r'^(?P<a>' + _FOLD_ATOM + r') (?P<op>\+|-|\*|/|%|<=|>=|<|>|==|~=) (?P<b>' + _FOLD_ATOM + r')$')
+
+
+def _fold_atom(text, env):
+    if text in ('true', 'false'):
+        return text == 'true'
+    if re.fullmatch(r'r\d+', text):
+        return env.get(text, _FOLD_UNKNOWN)
+    return float(text) if '.' in text else int(text)
+
+
+_FOLD_UNKNOWN = object()
+
+
+def _fold_value(expr, env):
+    expr = expr.strip()
+    unary = re.fullmatch(r'-(r\d+)', expr)
+    if unary:
+        value = env.get(unary.group(1), _FOLD_UNKNOWN)
+        return -value if isinstance(value, (int, float)) and not isinstance(value, bool) else _FOLD_UNKNOWN
+    match = _FOLD_BIN.match(expr)
+    if not match:
+        return _fold_atom(expr, env) if re.fullmatch(_FOLD_ATOM, expr) else _FOLD_UNKNOWN
+    a, b = _fold_atom(match.group('a'), env), _fold_atom(match.group('b'), env)
+    op = match.group('op')
+    numeric = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b))
+    if op in ('==', '~='):
+        if _FOLD_UNKNOWN in (a, b) or isinstance(a, bool) != isinstance(b, bool): return _FOLD_UNKNOWN
+        return (a == b) if op == '==' else (a != b)
+    if not numeric:
+        return _FOLD_UNKNOWN
+    try:
+        return {'+': operator.add, '-': operator.sub, '*': operator.mul,
+                '/': operator.truediv, '%': operator.mod, '<': operator.lt,
+                '<=': operator.le, '>': operator.gt, '>=': operator.ge}[op](a, b)
+    except ZeroDivisionError:
+        return _FOLD_UNKNOWN
+
+
+def _fold_condition(cond, env):
+    negate = cond.startswith('not ')
+    inner = cond[4:] if negate else cond
+    value = _fold_value(inner, env)
+    if value is _FOLD_UNKNOWN or (negate and not isinstance(value, bool) and not re.fullmatch(r'r\d+', inner)):
+        return _FOLD_UNKNOWN
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and not re.search(r'[<>=~]', inner):
+        value = True  # a number is truthy in Lua
+    if not isinstance(value, bool):
+        return _FOLD_UNKNOWN
+    return (not value) if negate else value
+
+
+def _fold_chunk(lines, report):
+    """Fold register conditions whose value is known inside one straight-line region."""
+    referenced = set(re.findall(r'\bgoto\s+([A-Za-z_][A-Za-z_0-9]*)', '\n'.join(lines)))
+    env, out = {}, []
+    for line in lines:
+        stripped = line.strip()
+        label = re.fullmatch(r'::([A-Za-z_][A-Za-z_0-9]*)::', stripped)
+        if label:
+            if label.group(1) in referenced:
+                env = {}
+            out.append(line); continue
+        cond = _FOLD_COND.match(line)
+        if cond:
+            value = _fold_condition(cond.group('cond'), env)
+            if value is True:
+                out.append(cond.group('indent') + 'goto ' + cond.group('label'))
+                report['opaque_conditions_folded'] += 1; continue
+            if value is False:
+                report['opaque_conditions_folded'] += 1; continue
+            out.append(line); continue
+        assign = _FOLD_ASSIGN.match(line)
+        if assign and _pure_expression(assign.group('expr')):
+            value = _fold_value(assign.group('expr'), env)
+            if value is _FOLD_UNKNOWN: env.pop(assign.group('target'), None)
+            else: env[assign.group('target')] = value
+        else:
+            for reg in re.findall(r'\br\d+\b', line):
+                env.pop(reg, None)
+        out.append(line)
+    return out
+
+
+_SIMPLE_JUNK = re.compile(r'^(?:r\d+ = [^\n]*|do return end|goto [A-Za-z_][A-Za-z_0-9]*)$')
+
+
+def _drop_unreachable(lines, report):
+    """After an unconditional goto/return with no label between, drop simple junk statements."""
+    out, dead = [], False
+    for line in lines:
+        stripped = line.strip()
+        if dead:
+            if _SIMPLE_JUNK.match(stripped) and 'function' not in stripped:
+                report['unreachable_statements_removed'] += 1; continue
+            dead = False
+        out.append(line)
+        if re.fullmatch(r'goto [A-Za-z_][A-Za-z_0-9]*|do return end', stripped):
+            dead = True
+    return out
+
+
+def _drop_fallthrough_goto(lines, report):
+    out, i = [], 0
+    while i < len(lines):
+        match = re.fullmatch(r'goto ([A-Za-z_][A-Za-z_0-9]*)', lines[i].strip())
+        if match:
+            k = i + 1
+            while k < len(lines) and not lines[k].strip(): k += 1
+            if k < len(lines) and lines[k].strip() == '::' + match.group(1) + '::':
+                report['linear_gotos_removed'] += 1; i += 1; continue
+        out.append(lines[i]); i += 1
+    return out
+
+
+def remove_dead_code(source, tree, report):
+    """Per-prototype dead-code sweep: fold register conditions known inside a
+    straight-line region, drop unreachable junk after an unconditional jump,
+    drop dead register stores, unreferenced labels and fallthrough gotos.
+
+    A register store is dropped only when its right side has no calls, fields
+    or tables and the register is never read except to feed other dead stores.
+    Liveness is flow-insensitive per prototype, and constants are tracked only
+    between referenced labels, so no write observable by another statement is
+    removed and no loop back-edge is folded.
+    """
+    lines, out, i = source.split('\n'), [], 0
+    while i < len(lines):
+        if not _PROTO_START.match(lines[i]):
+            out.append(lines[i]); i += 1; continue
+        # A prototype ends at its LAST column-0 `end` before the next prototype;
+        # an earlier column-0 `end` can belong to a nested block.
+        nxt = i + 1
+        while nxt < len(lines) and not _PROTO_START.match(lines[nxt]):
+            nxt += 1
+        j = nxt - 1
+        while j > i and lines[j].rstrip() != 'end':
+            j -= 1
+        if j <= i:
+            out.extend(lines[i:nxt]); i = nxt; continue
+        out.append(lines[i])
+        body = lines[i + 1:j]
+        for _ in range(8):
+            before = body
+            body = _fold_chunk(body, report)
+            body = _drop_unreachable(body, report)
+            body = _drop_fallthrough_goto(body, report)
+            body = _dead_chunk(body, report)
+            if body == before: break
+        out.extend(('  ' + l if not l[0].isspace() else l) for l in body if l.strip())
+        out.append(lines[j])
+        i = j + 1
+    return '\n'.join(out)
+
+
 def rename_and_format(source, tree, report):
-    # Source names and lexical lifetimes cannot be inferred from rN names.
-    # Keep text and comments unchanged instead of inventing names or scopes.
+    # rN identities and lexical scopes are not represented reliably enough in
+    # this partial lift to rename or introduce locals without risking captures.
+    # Keep text unchanged unless a future pass proves a complete binding map.
+    report['registers_renamed'] += 0
+    report['locals_added'] += 0
+    report['comments_removed'] += 0
+    report['format_changes'] += 0
     return source
 
 
@@ -958,6 +1239,8 @@ PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('resolve', resolve_placeholders), ('unflatten', unflatten_control_flow),
           ('states', unflatten_state_dispatchers),
           ('upvalues', bind_upvalues), ('loops', rebuild_loops),
+          ('numeric-loops', rebuild_numeric_loops),
+          ('linear', remove_linear_gotos), ('deadcode', remove_dead_code),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
           ('format', rename_and_format), ('entry', add_entry))
 
@@ -981,22 +1264,38 @@ def cleanup(source, disabled=()):
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
                   upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
                   numeric_loops_rebuilt=0, generic_loops_rebuilt=0,
+                  numeric_loop_candidates=0, numeric_loop_blockers=[],
+                  linear_gotos_removed=0,
+                  registers_renamed=0, locals_added=0,
+                  comments_removed=0, format_changes=0,
                   barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
                   dispatcher_components=0, state_machines_unflattened=0,
                   unresolved_barriers=0,
                   entry_calls_added=0, forward_declarations_verified=0,
                   forward_declarations_added=0, shared_cells_created=0,
-                  shared_cells_bound=0, close_markers_removed=0)
+                  shared_cells_bound=0, close_markers_removed=0,
+                  dead_stores_removed=0, dead_labels_removed=0,
+                  unreachable_statements_removed=0, opaque_conditions_folded=0)
     report['placeholders_resolved'] = 0
     report['_close_enabled'] = 'close' not in disabled
+    report['pass_readability'] = []
+    report['golden_reference_lines'] = _line_count(
+        (Path(__file__).parent / 'tests' / 'fixtures' / 'golden.lua').read_text(encoding='utf8')
+    )
     tree = _checked_parse(source)
     for name, transform in PASSES:
         if name in disabled: continue
+        before_metrics = readability_metrics(source)
         result = transform(source, tree, report)
         if result != source:
             if len(result.encode('utf8')) > MAX_OUTPUT: raise Unsupported('output size limit')
             tree = _checked_parse(result)
             source = result
+        report['pass_readability'].append({
+            'pass': name,
+            'before': before_metrics,
+            'after': readability_metrics(source),
+        })
     # Text/AST rewrites later in the pipeline can preserve marker statements
     # that the initial sweep did not see.  Re-run the same decoy pass as a
     # final sweep, without adding a second public pass or CLI flag.
@@ -1012,6 +1311,20 @@ def cleanup(source, disabled=()):
     return source, report
 
 
+def _line_count(source):
+    return len(source.splitlines())
+
+
+def readability_metrics(source):
+    return {
+        'lines': _line_count(source),
+        'gotos': len(re.findall(r'\bgoto\s+[A-Za-z_][A-Za-z_0-9]*', source)),
+        'labels': len(re.findall(r'::[A-Za-z_][A-Za-z_0-9]*::', source)),
+        'register_identifiers': len(re.findall(r'\br\d+\b', source)),
+        'table_pack_unpack': len(re.findall(r'\btable\.(?:pack|unpack)\b', source)),
+    }
+
+
 def add_options(parser):
     for name, _ in PASSES:
         parser.add_argument('--no-' + name, action='store_true', help='disable ' + name + ' cleanup pass')
@@ -1020,26 +1333,39 @@ def add_options(parser):
 
 
 def disabled_options(args):
-    disabled = {name for name, _ in PASSES if getattr(args, 'no_' + name)}
+    disabled = {name for name, _ in PASSES if getattr(args, 'no_' + name.replace('-', '_'))}
     if args.no_close:
         disabled.add('close')
     return disabled
 
 
 def report_text(report):
-    return ('Cleanup: decoys removed={decoys_removed}, opaque predicates removed={opaque_predicates_removed}, '
+    summary = ('Cleanup: decoys removed={decoys_removed}, opaque predicates removed={opaque_predicates_removed}, '
             'flattened blocks removed={flattened_blocks_removed}, redundant gotos removed={fallthrough_gotos_removed}, '
             'dot fields={dot_fields}, placeholders resolved={placeholders_resolved}, '
             'upvalues bound={upvalues_bound}, numeric loop headers={numeric_loop_headers}, '
             'generic loop headers={generic_loop_headers}, numeric loops rebuilt={numeric_loops_rebuilt}, '
             'generic loops rebuilt={generic_loops_rebuilt}, barrier removed={barrier_removed}, '
+            'numeric loop candidates={numeric_loop_candidates}, '
+            'linear gotos removed={linear_gotos_removed}, '
+            'registers renamed={registers_renamed}, locals added={locals_added}, '
+            'comments removed={comments_removed}, format changes={format_changes}, '
             'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
             'dispatcher components={dispatcher_components}, state machines unflattened={state_machines_unflattened}, '
             'unresolved barriers={unresolved_barriers}. '
             'Entry calls added={entry_calls_added}, forward declarations verified={forward_declarations_verified}, '
             'forward declarations added={forward_declarations_added}, shared cells created={shared_cells_created}, '
-            'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}. '
+            'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}, '
+            'dead stores removed={dead_stores_removed}, dead labels removed={dead_labels_removed}, '
+            'unreachable statements removed={unreachable_statements_removed}, '
+            'opaque conditions folded={opaque_conditions_folded}. '
             'Verification: not run; input is untrusted.').format(**report)
+    metric_lines = [f"Readability ({item['pass']}): before={item['before']} after={item['after']}"
+                    for item in report.get('pass_readability', [])]
+    metric_lines.append(f"Golden reference line count={report.get('golden_reference_lines', 'unavailable')}")
+    for setup, step in report.get('numeric_loop_blockers', []):
+        metric_lines.append(f"Numeric loop not rebuilt (split CFG): {setup} ... {step}")
+    return summary + '\n' + '\n'.join(metric_lines)
 
 
 def main(argv=None):

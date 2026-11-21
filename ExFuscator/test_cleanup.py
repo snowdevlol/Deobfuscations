@@ -173,5 +173,118 @@ return x,table.concat(events,",")
         self.assertIn('flattened blocks removed=0', report_text(stats))
 
 
+class DeadCodeTests(unittest.TestCase):
+    JUNK = '''prototype_0 = function(...)
+  local r1, r2, r40, r41, r42, r44, r43
+  r1 = 5
+  r40 = 432
+  r41 = 432
+  r41 = -r41
+  r42 = 0
+  if r41 < r40 then goto L1 end
+  r41 = r40 * r41
+  r42 = r41 .. r40
+  ::L1::
+  r44 = r43
+  print(r1)
+end
+'''
+
+    def run_pass(self, source):
+        from cleanup import remove_dead_code
+        report = dict(dead_stores_removed=0, dead_labels_removed=0,
+                      unreachable_statements_removed=0, opaque_conditions_folded=0,
+                      linear_gotos_removed=0)
+        return remove_dead_code(source, None, report), report
+
+    def test_known_condition_is_folded_and_junk_removed(self):
+        result, report = self.run_pass(self.JUNK)
+        self.assertIn('r1 = 5', result)
+        self.assertIn('print(r1)', result)
+        for junk in ('r40', 'r41', 'r42', 'r44', 'goto', '::L1::'):
+            self.assertNotIn(junk, result.split('local')[1].split('\n', 1)[1])
+        self.assertEqual(report['opaque_conditions_folded'], 1)
+        _parse(result)
+
+    def test_loop_back_edge_is_never_folded(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = 0
+  ::top::
+  r1 = r1 + 1
+  if r1 < 3 then goto top end
+  print(r1)
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('if r1 < 3 then goto top end', result)
+        self.assertIn('::top::', result)
+        self.assertEqual(report['opaque_conditions_folded'], 0)
+
+    def test_stores_that_are_read_are_kept(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = 7
+  r2 = r1 + 1
+  print(r2)
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r1 = 7', result)
+        self.assertIn('r2 = r1 + 1', result)
+        self.assertEqual(report['dead_stores_removed'], 0)
+
+    def test_calls_and_field_reads_are_never_removed_even_if_unused(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = f(1)
+  r2 = t.x
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r1 = f(1)', result)
+        self.assertIn('r2 = t.x', result)
+
+    def test_whole_prototype_is_analysed_when_a_nested_end_is_at_column_zero(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = 5
+  r2 = 1
+  while true do
+    if r2 == 1 then
+    r2 = 2
+    else
+    break
+    end
+end
+  print(r1)
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r1 = 5', result)
+        self.assertIn('print(r1)', result)
+
+    def test_local_declaration_with_register_read_keeps_the_store(self):
+        source = '''prototype_4 = function(__captures, arg1)
+  local r7, r8, r9
+  r7 = arg1
+  r8 = r7
+  local __capture_cell_r8 = {r8}
+  r9 = function(...) return prototype_5({__capture_cell_r8}, ...) end
+  do return r9 end
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r7 = arg1', result)
+        self.assertIn('r8 = r7', result)
+        self.assertEqual(report['dead_stores_removed'], 0)
+
+    def test_flag_disables_pass(self):
+        with_pass, _ = cleanup(self.JUNK)
+        without, _ = cleanup(self.JUNK, disabled={'deadcode'})
+        self.assertNotIn('r44 = r43', with_pass)
+        self.assertIn('r44 = r43', without)
+
+
 if __name__ == '__main__':
     unittest.main()
