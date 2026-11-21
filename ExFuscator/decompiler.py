@@ -56,7 +56,7 @@ def reconstruct(text, *, mode='source', target='lua52', input_kind='auto'):
     if input_kind == 'vm':
         if len(text.encode('utf8')) > MAX_INPUT:
             raise Unsupported('VM input size limit')
-        program = decode(text)
+        program = decode(text, collect_wrapper_evidence=(mode == 'source'))
         vm_report = analyze_vm(program)
         diagnostic, _ = lift(program, detailed=True)
     else:
