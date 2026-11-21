@@ -12,7 +12,7 @@ download.downloadFromUrl = async () => downloadOverride || ({buffer: Buffer.from
 tools.runTool = async (tool, input, output, options = {}) => {
   executed.push({tool, source: fs.readFileSync(input, 'utf8'), ...(options.exfFlags ? {exfFlags: options.exfFlags} : {})});
   fs.writeFileSync(output, 'return 1\n');
-  return tool === 'exfuscator' ? {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52'} : {size: 9, provider: 'local'};
+  return tool === 'exfuscator' ? {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52', exfSourceCandidate:{outputPath:output, status:'partial_model_reconstructed'}} : {size: 9, provider: 'local'};
 };
 const {handleMessage, handleObfuscatorSelection} = require('../src/index');
 
@@ -96,7 +96,7 @@ test('ExFuscator manual selection routes the detected bytes to .exf', async () =
   await handleObfuscatorSelection(interaction('choice-exfuscator', status, button));
   assert.equal(executed.at(-1).tool, 'exfuscator');
   assert.equal(sent.length, 1);
-  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
 });
 
 test('ExFuscator cleanup flags survive .deobf selection', async () => {
@@ -127,7 +127,7 @@ test('real reference detection enables ExFuscator suggestion and routes the same
     await handleObfuscatorSelection(interaction('choice-exf-suggested', status, button));
     assert.equal(executed.at(-1).tool, 'exfuscator');
     assert.equal(executed.at(-1).source, source.toString('utf8'));
-    assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+    assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
   } finally { downloadOverride = null; }
 });
 

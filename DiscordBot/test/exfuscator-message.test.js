@@ -4,8 +4,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const download = require('../src/download');
 const tools = require('../src/tools');
+const realRunTool = tools.runTool;
 const source = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\nerror("UNRESOLVED: runtime guards and environment have not been recovered")\n';
-download.downloadFromUrl = async () => ({buffer:Buffer.from('input'), name:'sample.luau'});
+let downloadOverride;
+download.downloadFromUrl = async () => downloadOverride || ({buffer:Buffer.from('input'), name:'sample.luau'});
 let run;
 tools.runTool = (...args) => run(...args);
 const {handleMessage} = require('../src/index');
@@ -17,22 +19,17 @@ async function send(command, id) {
     reply:async()=>({channel,edit:async p=>{edits.push(p);return {};},delete:async()=>{}})});
   return {sent, edits};
 }
-test('.exf attaches exactly one partial Lua and prominently explains the limits', async () => {
-  run = async (key,_input,out) => {
-    assert.equal(key,'exfuscator'); fs.writeFileSync(out,source);
+test('.exf never sends a diagnostic lift when source is missing', async () => {
+  run = async (key, _input, out) => {
+    assert.equal(key, 'exfuscator');
+    fs.writeFileSync(out, source);
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52'};
   };
-  const {sent} = await send('.exf','exf-msg-ok');
-  assert.equal(sent.length,1); assert.equal(sent[0].files.length,1);
-  assert.match(sent[0].files[0].name,/\.exfuscator\.partial\.lua$/);
-  assert.equal(sent[0].contents,source);
-  const status = JSON.stringify(sent[0].components);
-  assert.match(status,/Partial ExFuscator Lua candidate/);
-  assert.match(status,/not the original program/i);
-  assert.match(status,/UNRESOLVED/);
-  assert.match(status,/not Luau/i);
+  const {sent, edits} = await send('.exf', 'exf-msg-no-source');
+  assert.equal(sent.length, 0);
+  assert.match(JSON.stringify(edits), /source reconstruction is unavailable/i);
 });
-test('.exf sends a separate reading aid with an explicit safety warning', async () => {
+test('.exf does not send a reading aid instead of source', async () => {
   run = async (key, _input, out) => {
     assert.equal(key, 'exfuscator');
     fs.writeFileSync(out, source);
@@ -41,15 +38,9 @@ test('.exf sends a separate reading aid with an explicit safety warning', async 
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
       exfReadableCandidate:{outputPath:readable}};
   };
-  const {sent} = await send('.exf', 'exf-msg-two-files');
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].files.length, 2);
-  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
-  assert.match(sent[0].files[1].name, /\.exfuscator\.readable\.lua$/);
-  assert.equal(sent[0].contents, source);
-  const status = JSON.stringify(sent[0].components);
-  assert.match(status, /safety barrier/i);
-  assert.match(status, /may still contain goto and unresolved closures/i);
+  const {sent, edits} = await send('.exf', 'exf-msg-no-reading-aid');
+  assert.equal(sent.length, 0);
+  assert.match(JSON.stringify(edits), /source reconstruction is unavailable/i);
 });
 
 test('.exf sends only the reconstructed source on responsible success', async () => {
@@ -83,9 +74,24 @@ test('.exf reports unavailable reconstruction without substituting the lift as s
   };
   const {sent, edits} = await send('.exf', 'exf-msg-unavailable-source');
   assert.equal(sent.length, 0);
-  assert.match(JSON.stringify(edits), /responsible source reconstruction is unavailable/i);
+  assert.match(JSON.stringify(edits), /source reconstruction is unavailable/i);
   assert.match(JSON.stringify(edits), /unknown reachable opcode/);
 });
+
+test('.exf reports the real multi-closure sample failure without an attachment',
+  {skip: !process.env.EXFUSCATOR_DEPS || process.platform !== 'linux', timeout:120000}, async () => {
+    const path = require('node:path');
+    const fixture = path.join(__dirname, '../../ExFuscator/tests/fixtures/exfuscator_multi_closure.vm.lua');
+    downloadOverride = {buffer:fs.readFileSync(fixture), name:'sample.lua'};
+    run = realRunTool;
+    try {
+      const {sent, edits} = await send('.exf', 'exf-real-multi-closure');
+      assert.equal(sent.length, 0);
+      assert.match(JSON.stringify(edits), /CALL1 packed results.*instruction 6/i);
+    } finally {
+      downloadOverride = undefined;
+    }
+  });
 
 test('.exf rejects failures without attaching output', async () => {
   run = async () => { throw Object.assign(new Error('unsupported'), {code:'EXF_FAILED'}); };

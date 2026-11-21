@@ -794,11 +794,13 @@ async function handleMessage(message) {
     });
     const exfPartial = toolKey === 'exfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'exfuscator-candidate';
     if (toolKey === 'exfuscator' && !exfPartial) throw Object.assign(new Error('Invalid ExFuscator result.'), {code:'EXF_FAILED'});
-    if (toolKey === 'exfuscator' && toolResult?.exfSourceCandidate?.status === 'unavailable') {
+    if (toolKey === 'exfuscator' &&
+        (toolResult?.exfSourceCandidate?.status !== 'partial_model_reconstructed' ||
+         !toolResult.exfSourceCandidate.outputPath)) {
       throw Object.assign(new Error('Source reconstruction unavailable.'), {
         code: 'EXF_RECONSTRUCTION_UNAVAILABLE',
-        reconstructionReason: typeof toolResult.exfSourceCandidate.reason === 'string'
-          ? toolResult.exfSourceCandidate.reason : 'the decoded model contains unresolved operations',
+        reconstructionReason: typeof toolResult?.exfSourceCandidate?.reason === 'string'
+          ? toolResult.exfSourceCandidate.reason : 'no reconstructed source candidate was produced',
       });
     }
     const goofyFinalPartial = toolKey === 'goofy' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'goofy-final-candidate';
@@ -931,12 +933,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolKey === 'exfuscator' && !exfSource && toolResult?.exfReadableCandidate?.outputPath) {
-      extraFiles.push({ path: toolResult.exfReadableCandidate.outputPath,
-        name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });
-      result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');
-      result.reviewWarning = true;
-    }
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });

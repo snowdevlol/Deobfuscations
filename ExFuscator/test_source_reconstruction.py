@@ -17,8 +17,8 @@ def I(pc, op, a=0, b=0, c=0, s=0, k=0, target=None):
     return Instruction(pc, op, op + 1, a, b, c, s, k, target)
 
 
-def P(code, constants=(), flat=(), params=0, children=(), upvalues=()):
-    return DecodedPrototype((params, 1, 0, 0, 32, len(constants), len(upvalues), len(code), len(flat)),
+def P(code, constants=(), flat=(), params=0, children=(), upvalues=(), regbase=0):
+    return DecodedPrototype((params, 1, regbase, 0, 32, len(constants), len(upvalues), len(code), len(flat)),
                             upvalues, constants, children, tuple(code), tuple(flat))
 
 
@@ -124,6 +124,40 @@ end
         self.assertIn('leaf closure', ' '.join(report['decisions']))
         validate_control_flow(_checked_parse(out), 'lua52')
 
+    def test_leaf_parameters_and_concat_preserve_order_and_closure_identity(self):
+        parent = P([I(1, 58, a=1, k=1), I(2, 0, a=2, b=1), I(3, 97, a=2)], children=(2,))
+        child = P([I(1, 5, a=6, k=1), I(2, 0, a=7, b=4),
+                   I(3, 17, a=5, b=6, c=7), I(4, 106, a=5, b=5, k=2),
+                   I(5, 97, a=5), I(6, 171)], constants=(PoolRef(1), PoolRef(2)),
+                  params=1, regbase=3)
+        out, report = reconstruct_program(multi_program((parent, child), (b'Hello, ', b'!')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local closure_1 = function(arg1)', out)
+        self.assertIn('local concat_3 = ("Hello, " .. arg1); local concat_4 = (concat_3 .. "!"); return concat_4', out)
+        self.assertEqual(out.count('function(arg1)'), 1)
+        self.assertIn('return closure_1', out)
+        self.assertNotIn({'prototype': 1, 'pc': 3}, report['excluded_instructions'])
+        self.assertIn({'prototype': 1, 'pc': 6}, report['excluded_instructions'])
+        validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_leaf_concat_not_elided_when_result_overwritten(self):
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 104, a=2, b=1, c=1), I(2, 0, a=2, b=1), I(3, 97, a=2)], params=1)
+        out, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local concat_1 = (arg1 .. arg1); return arg1', out)
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_leaf_unknown_register_and_bad_layout_remain_unavailable(self):
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        for child in (P([I(1, 0, a=2, b=5), I(2, 97, a=2)], params=1, regbase=3),
+                      P([I(1, 97, a=1)], params=1, regbase=255),
+                      P([I(1, 104, a=1, b=1, c=2), I(2, 97, a=1)], params=1)):
+            out, report = reconstruct_program(multi_program((parent, child)))
+            self.assertIsNone(out)
+            self.assertEqual(report['status'], 'unavailable')
+            self.assertIn('closure', report['failure']['reason'])
+
     def test_closure_with_capture_is_rejected_without_guessing_cells(self):
         parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
         child = P([I(1, 97, a=1)], upvalues=((0, 1),))
@@ -139,7 +173,8 @@ end
         self.assertEqual(report['prototypes'][0]['children'], [2, 3])
         unresolved = report['decoded_cfg']['unresolved_instructions']
         self.assertTrue(any(x['instruction'] == 15 and x['canonical'] == 151 and x['opid'] == 162 for x in unresolved))
-        self.assertIn('closure', report['failure']['reason'])
+        self.assertEqual(report['failure'], {'reason': 'CALL1 packed results are not yet supported', 'instruction': 6})
+        self.assertIn('rendered capture-free leaf closure', ' '.join(report['decisions']))
         self.assertIn('UNRESOLVED_INSTRUCTION(151, 15)', diagnostic)
         self.assertIn('Source reconstruction unavailable', output)
 

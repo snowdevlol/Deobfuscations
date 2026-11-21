@@ -101,18 +101,37 @@ def _closure_target(program, parent, slot):
 
 
 def _simple_closure(program, parent, slot, pool):
-    """Render only a side-effect-free, capture-free leaf closure."""
+    """Render a bounded leaf under the decoded model, without executing it.
+
+    Parameter placement follows the lifter (regbase + 1, ...). This does not
+    establish the input wrapper, dispatch, or original bindings. Concat is
+    emitted at its own instruction rather than deferred.
+    """
     child_index = _closure_target(program, parent, slot)
     child = program.prototypes[child_index]
     if child.upvalues or child.children:
         raise CannotReconstruct('closure captures or nested children are not proven safe')
-    params = child.header[0]
-    if not isinstance(params, int) or not 0 <= params <= 32:
-        raise CannotReconstruct('closure parameter count is outside reconstruction limits')
+    params, regbase = child.header[0], child.header[2]
+    if (type(params) is not int or not 0 <= params <= 32 or type(regbase) is not int
+            or not 0 <= regbase <= 255 or regbase + params > 255):
+        raise CannotReconstruct('closure parameter layout is outside reconstruction limits')
     code = child.instructions
-    if not code or any(ins.pc != i + 1 for i, ins in enumerate(code)):
-        raise CannotReconstruct('closure prototype has non-contiguous instructions')
-    regs = {}
+    if not code or len(code) > 100 or any(ins.pc != i + 1 for i, ins in enumerate(code)):
+        raise CannotReconstruct('closure prototype instruction count or positions are invalid')
+    args = ['arg%d' % (i + 1) for i in range(params)]
+    regs = {regbase + i + 1: name for i, name in enumerate(args)}
+    statements = []
+
+    def get(reg, ins):
+        if type(reg) is not int or not 0 <= reg <= 512 or reg not in regs:
+            raise CannotReconstruct('closure reads unknown register %s (prototype %d)' % (reg, child_index), ins.pc)
+        return regs[reg]
+
+    def put(reg, value, ins):
+        if type(reg) is not int or not 0 <= reg <= 512:
+            raise CannotReconstruct('closure register index is invalid (prototype %d)' % child_index, ins.pc)
+        regs[reg] = value
+
     for ins in code:
         if ins.canonical == 5:
             if not 1 <= ins.k <= len(child.constants):
@@ -121,21 +140,38 @@ def _simple_closure(program, parent, slot, pool):
             literal = _literal(raw, pool)
             if literal is None:
                 raise CannotReconstruct('closure constant value is unsupported', ins.pc)
-            regs[ins.a] = literal
+            put(ins.a, literal, ins)
         elif ins.canonical == 0:
-            if ins.b not in regs:
-                raise CannotReconstruct('closure reads an unknown register', ins.pc)
-            regs[ins.a] = regs[ins.b]
+            put(ins.a, get(ins.b, ins), ins)
+        elif ins.canonical in (17, 104, 106):
+            if ins.canonical == 17:
+                if not 0 <= ins.b <= ins.c <= 255 or ins.c - ins.b > 32:
+                    raise CannotReconstruct('closure concatenation range is invalid', ins.pc)
+                operands = [get(i, ins) for i in range(ins.b, ins.c + 1)]
+            elif ins.canonical == 104:
+                operands = [get(ins.b, ins), get(ins.c, ins)]
+            else:
+                if not 1 <= ins.k <= len(child.constants):
+                    raise CannotReconstruct('closure constant index is invalid', ins.pc)
+                literal = _literal(child.constants[ins.k - 1], pool)
+                if literal is None:
+                    raise CannotReconstruct('closure constant value is unsupported', ins.pc)
+                operands = [get(ins.b, ins), literal]
+            expression = operands[0]
+            for operand in operands[1:]:
+                expression = '(' + expression + ' .. ' + operand + ')'
+            # Concat may throw or invoke a metamethod: emit once in order,
+            # even when the destination is later overwritten or not read.
+            name = 'concat_%d' % ins.pc
+            statements.append('local ' + name + ' = ' + expression)
+            put(ins.a, name, ins)
         elif ins.canonical == 97:
-            if ins.a not in regs:
-                raise CannotReconstruct('closure returns an unknown register', ins.pc)
-            args = ', '.join('arg%d' % (i + 1) for i in range(params))
-            return 'function(' + args + ') return ' + regs[ins.a] + ' end'
+            statements.append('return ' + get(ins.a, ins))
+            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc
         elif ins.canonical == 96:
-            args = ', '.join('arg%d' % (i + 1) for i in range(params))
-            return 'function(' + args + ') end'
+            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc
         else:
-            raise CannotReconstruct('closure contains unsupported operation %s' % ins.canonical, ins.pc)
+            raise CannotReconstruct('closure contains unsupported operation %s (prototype %d)' % (ins.canonical, child_index), ins.pc)
     raise CannotReconstruct('closure has no decoded return')
 
 
@@ -143,7 +179,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     """Return (source-or-None, report). Never substitutes unknown operations.
 
     Supported subset: an entry frame without parameters/captures plus bounded,
-    side-effect-free leaf closures without captures; literal and copy
+    straight-line leaf closures without captures; literal, copy and concat
     operations, fixed-arity calls, jumps, decoded state jumps, and literal
     equality branches. Straight-line paths can be specialized on known VM
     state; symbolic branches retain both arms. Reject loops, unknown
@@ -163,6 +199,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                             for i, p in enumerate(program.prototypes)],
               'decoded_cfg': cfg, 'reached_instructions': [], 'excluded_instructions': []}
     visited = set()
+    visited_children = set()
     budget = [0]
     try:
         if not program.prototypes:
@@ -272,9 +309,17 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         expression = 'environment[' + keyval.source + ']'
                     put(regs, a, Value('lookup', expression), pc)
                 elif op == 58:
-                    expression = _simple_closure(program, proto, ins.k, program.pool)
-                    put(regs, a, Value('function', expression), pc)
+                    expression, child_index, last_pc = _simple_closure(program, proto, ins.k, program.pool)
+                    if ('closure', pc) in declarations:
+                        raise CannotReconstruct('repeated closure declaration in cyclic path', pc)
+                    declarations = declarations | {('closure', pc)}
+                    name = 'closure_%d' % pc
+                    out.append(Local(name, expression))
+                    put(regs, a, Value('function', name), pc)
+                    visited_children.update((child_index, child_pc) for child_pc in range(1, last_pc + 1))
                     report['decisions'].append('rendered capture-free leaf closure from decoded child metadata at PC %d' % pc)
+                elif op == 93 and b == 0:
+                    raise CannotReconstruct('CALL1 packed results are not yet supported', pc)
                 elif op == 93 and b in (1, 2):
                     func = get(regs, a, pc)
                     arg = get(regs, a + 1, pc)
@@ -365,5 +410,5 @@ def reconstruct_program(program, target='luau', *, cfg=None):
             {'prototype': index, 'pc': ins.pc}
             for index, proto in enumerate(program.prototypes)
             for ins in proto.instructions
-            if not (index == 0 and ins.pc in visited)]
+            if not ((index == 0 and ins.pc in visited) or (index, ins.pc) in visited_children)]
     return output, report

@@ -163,6 +163,19 @@ test('non-lift VM wrappers receive unsupported format', {skip:!available, timeou
   assert.equal(fs.existsSync(output), false);
 });
 
+test('multi-closure VM reports the next unsupported instruction without sending source',
+  {skip:!available, timeout:120000}, async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-multi-source-'));
+    t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+    const input = path.join(root, 'ExFuscator/tests/fixtures/exfuscator_multi_closure.vm.lua');
+    const output = path.join(dir, 'out.lua');
+    await assert.rejects(runTool('exfuscator', input, output, {timeoutMs:90000}), err => {
+      assert.equal(err.code, 'EXF_RECONSTRUCTION_UNAVAILABLE');
+      assert.match(err.reconstructionReason, /CALL1 packed results.*instruction 6/i);
+      return true;
+    });
+  });
+
 test('public VM sample source and report are produced statically in the bot sandbox',
   {skip:!available || !process.env.EXF_DECOMPILER_SAMPLE, timeout:120000}, async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-source-sample-'));

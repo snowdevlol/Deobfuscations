@@ -134,8 +134,11 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
         const sourcePath = `${outputPath}.source.lua`, reportPath = `${outputPath}.analysis.json`;
         await fs.promises.writeFile(sourcePath, source, {mode:0o600, flag:'wx'}); created.push(sourcePath);
         await fs.promises.writeFile(reportPath, report, {mode:0o600, flag:'wx'}); created.push(reportPath);
+        const failureReason = typeof parsed.failure?.reason === 'string' ? parsed.failure.reason.slice(0, 200) : undefined;
+        const failurePc = Number.isSafeInteger(parsed.failure?.instruction) && parsed.failure.instruction > 0
+          ? ` (instruction ${parsed.failure.instruction})` : '';
         sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status,
-          reason: typeof parsed.failure?.reason === 'string' ? parsed.failure.reason.slice(0, 240) : undefined};
+          reason: failureReason ? failureReason + failurePc : undefined};
       } catch { for (const file of created) await fs.promises.unlink(file).catch(()=>{}); }
     }
     if (mode === 'vm' && sourceCandidate?.status !== 'partial_model_reconstructed') {
