@@ -84,20 +84,33 @@ end
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('DECOY_1', output.read_text())
-            self.assertIn('Quarantined (not run): decoy', result.stderr)
+            self.assertIn('Quarantined (not run): barrier, deadcode, decoy, entry, resolve, upvalues', result.stderr)
             result = subprocess.run(command + ['--quarantine=unknown'],
                                     capture_output=True, text=True, timeout=30)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('quarantine must be', result.stderr)
 
+    def test_cli_forces_safety_even_with_empty_quarantine(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'input.lua'
+            output = Path(directory) / 'output.lua'
+            source.write_text('prototype_0 = function()\nerror("UNRESOLVED: DECOY_1 at instruction 1")\nend\n', encoding='utf8')
+            result = subprocess.run([sys.executable, str(ROOT / 'cleanup.py'), str(source),
+                                     '-o', str(output), '--quarantine=', '--report'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('UNRESOLVED: runtime guards and environment have not been recovered', output.read_text(encoding='utf8'))
+            self.assertIn('UNRESOLVED: DECOY_1', output.read_text(encoding='utf8'))
+            self.assertIn('Quarantined (not run): barrier, deadcode, decoy, entry, resolve, upvalues', result.stderr)
+
     @unittest.skipUnless(shutil.which('lua5.4'), 'lua5.4 is not installed')
     def test_authorized_golden_fixture_stdout_byte_for_byte(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'output.lua'
-            command = [sys.executable, str(ROOT / 'cleanup.py'),
-                       str(FIXTURES / 'raw_lift.lua'), '-o', str(output)]
-            cleaned = subprocess.run(command, capture_output=True, timeout=90)
-            self.assertEqual(cleaned.returncode, 0, cleaned.stderr.decode(errors='replace'))
+            source = (FIXTURES / 'raw_lift.lua').read_text(encoding='utf8')
+            cleaned, report = cleanup(source, disabled=(), quarantine=frozenset())
+            self.assertEqual(report['quarantined_passes'], [])
+            output.write_text(cleaned, encoding='utf8')
             result = subprocess.run([shutil.which('lua5.4'), '-E', str(output)], cwd=directory,
                                     env={'PATH': os.defpath}, capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
