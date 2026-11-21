@@ -163,6 +163,22 @@ test('non-lift VM wrappers receive unsupported format', {skip:!available, timeou
   assert.equal(fs.existsSync(output), false);
 });
 
+test('public VM sample source and report are produced statically in the bot sandbox',
+  {skip:!available || !process.env.EXF_DECOMPILER_SAMPLE, timeout:120000}, async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-source-sample-'));
+    t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+    const output = path.join(dir, 'out.lua');
+    const result = await runTool('exfuscator', process.env.EXF_DECOMPILER_SAMPLE, output, {timeoutMs:90000});
+    assert.ok(result.exfSourceCandidate?.outputPath);
+    assert.ok(result.exfSourceCandidate?.reportPath);
+    const candidate = fs.readFileSync(result.exfSourceCandidate.outputPath, 'utf8');
+    const report = JSON.parse(fs.readFileSync(result.exfSourceCandidate.reportPath, 'utf8'));
+    assert.equal(report.status, 'partial_model_reconstructed');
+    assert.match(candidate, /local call_result = environment\.print\(text_value\)/);
+    assert.doesNotMatch(candidate, /UNRESOLVED|prototype_|goto/);
+    assert.match(fs.readFileSync(output, 'utf8'), /error\("UNRESOLVED: runtime guards/);
+  });
+
 test('public VM samples are analyzed statically through the bot sandbox',
   {skip:!available || !process.env.EXF_SAMPLE_DIR, timeout:120000}, async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-samples-'));

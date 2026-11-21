@@ -31,7 +31,7 @@ def sample():
 class ReconstructionTests(unittest.TestCase):
     def test_user_shaped_sample_preserves_unresolved_diagnostic_and_inferred_name(self):
         text = sample()
-        out, diag, report = reconstruct(text, target='luau', input_kind='partial')
+        out, diag, report = reconstruct(text, target='luau', mode='readable', input_kind='partial')
         self.assertTrue(out.startswith('-- PARTIAL DECOMPILER VIEW'))
         self.assertIn(SAFETY_BARRIER, out)
         self.assertIn('text_value = "hi"', out)
@@ -186,7 +186,7 @@ class CLITests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('EXF_DECOMPILER_SAMPLE'), 'optional public VM sample not supplied')
     def test_public_sample_decoded_and_reports_individual_operations(self):
         text = Path(os.environ['EXF_DECOMPILER_SAMPLE']).read_text()
-        out, diag, report = reconstruct(text, target='luau', input_kind='vm')
+        out, diag, report = reconstruct(text, target='luau', mode='readable', input_kind='vm')
         self.assertIn('text_value = "hi"', out)
         self.assertIn('UNRESOLVED_ENV.print(text_value)', out)
         self.assertEqual(len([o for o in report['omitted_regions'] if o['kind'] == 'labeled_region']), 5)

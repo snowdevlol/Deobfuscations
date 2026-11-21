@@ -52,6 +52,43 @@ test('.exf sends a separate reading aid with an explicit safety warning', async 
   assert.match(status, /may still contain goto and unresolved closures/i);
 });
 
+test('.exf prioritizes reconstructed source and attaches its report and diagnostic', async () => {
+  const reconstructed = 'return function(environment)\n    environment.print("hi")\nend\n';
+  run = async (key, _input, out) => {
+    assert.equal(key, 'exfuscator');
+    fs.writeFileSync(out, source);
+    const candidate = `${out}.source.lua`, report = `${out}.analysis.json`;
+    fs.writeFileSync(candidate, reconstructed);
+    fs.writeFileSync(report, '{"status":"partial_model_reconstructed"}');
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
+      exfSourceCandidate:{outputPath:candidate, reportPath:report}};
+  };
+  const {sent} = await send('.exf', 'exf-msg-source');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].files.length, 3);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
+  assert.match(sent[0].files[1].name, /\.exfuscator\.diagnostic\.lua$/);
+  assert.match(sent[0].files[2].name, /\.exfuscator\.analysis\.json$/);
+  assert.equal(sent[0].contents, reconstructed);
+  assert.match(JSON.stringify(sent[0].components), /never execute/i);
+});
+
+test('.exf reports unavailable reconstruction without substituting the lift as source', async () => {
+  const unavailable = '-- Source reconstruction unavailable; see the separate analysis report.\n';
+  run = async (_key, _input, out) => {
+    fs.writeFileSync(out, source);
+    const candidate = `${out}.source.lua`, report = `${out}.analysis.json`;
+    fs.writeFileSync(candidate, unavailable);
+    fs.writeFileSync(report, '{"status":"unavailable"}');
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
+      exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'unavailable'}};
+  };
+  const {sent} = await send('.exf', 'exf-msg-unavailable-source');
+  assert.equal(sent[0].contents, unavailable);
+  assert.equal(sent[0].files.length, 3);
+  assert.match(JSON.stringify(sent[0].components), /reconstruction is unavailable/i);
+});
+
 test('.exf rejects failures without attaching output', async () => {
   run = async () => { throw Object.assign(new Error('unsupported'), {code:'EXF_FAILED'}); };
   const {sent,edits} = await send('.exf','exf-msg-fail');

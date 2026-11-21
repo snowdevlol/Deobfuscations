@@ -797,8 +797,12 @@ async function handleMessage(message) {
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
-    const resultPath = goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
-    const resultName = exfPartial
+    const exfSource = exfPartial && toolResult?.exfSourceCandidate?.reportPath
+      ? toolResult?.exfSourceCandidate?.outputPath : undefined;
+    const resultPath = exfSource || goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
+    const resultName = exfSource
+      ? safeOutputName(input.name, '.lua', '.exfuscator.source')
+      : exfPartial
       ? safeOutputName(input.name, '.lua', '.exfuscator.partial')
       : goofyFinalPartial || decomplierGoofyPartial
       ? safeOutputName(input.name, '.lua', '.goofy.partial-candidate')
@@ -865,7 +869,8 @@ async function handleMessage(message) {
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
-      result.note = [t('status_exf_partial_note', lang),
+      const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
+      result.note = [t(exfNote, lang),
         toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
         toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
@@ -913,7 +918,11 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolKey === 'exfuscator' && toolResult?.exfReadableCandidate?.outputPath) {
+    if (exfSource) {
+      extraFiles.push({path: toolResult.outputPath, name: safeOutputName(input.name, '.lua', '.exfuscator.diagnostic')});
+      extraFiles.push({path: toolResult.exfSourceCandidate.reportPath, name: safeOutputName(input.name, '.json', '.exfuscator.analysis')});
+    }
+    if (toolKey === 'exfuscator' && !exfSource && toolResult?.exfReadableCandidate?.outputPath) {
       extraFiles.push({ path: toolResult.exfReadableCandidate.outputPath,
         name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });
       result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');

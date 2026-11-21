@@ -26,7 +26,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['bot_dispatch.py', 'decompile.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
+  const files = ['bot_dispatch.py', 'decompile.py', 'decompiler.py', 'source_reconstruction.py', 'reading_ast.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
   const flags = options.exfFlags || [];
   if (!Array.isArray(flags) || flags.length > 20 || flags.some(flag => typeof flag !== 'string' || flag.length > 256)) {
     throw Object.assign(new Error('Invalid ExFuscator cleanup options.'), {code:'EXF_FAILED'});
@@ -113,9 +113,34 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
         }
       }
     } catch { /* Optional presentation must not discard the safe candidate. */ }
+    let sourceCandidate;
+    // Reconstruct from the original VM, not the textual lift. Never deliver a
+    // source candidate without its mandatory uncertainty report and the
+    // separately retained diagnostic. Partial lift inputs lack decoded CFG.
+    if (mode === 'vm') {
+      const created = [];
+      try {
+        const sourceRun = await runProcess('/usr/bin/python3.11', [sandbox, work, '--source-reconstruction'], {
+          cwd:work, env:{PATH:'/usr/bin:/bin', LANG:'C.UTF-8', PYTHONNOUSERSITE:'1', PYTHONDONTWRITEBYTECODE:'1'},
+          timeoutMs:Math.min(options.timeoutMs || 90000, 30000), maxOutputBytes:65536,
+        });
+        if (!/EXF_SANDBOX_READY/.test(sourceRun.stderr)) throw new Error('Sandbox did not initialize.');
+        const source = await fs.promises.readFile(path.join(work, 'result.source.lua'));
+        const report = await fs.promises.readFile(path.join(work, 'result.analysis.json'));
+        if (!source.length || source.length > maxOutput || !report.length || report.length > maxOutput) throw new Error('Invalid source or report.');
+        const parsed = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(report));
+        new TextDecoder('utf-8', {fatal:true}).decode(source);
+        if (!['partial_model_reconstructed', 'unavailable'].includes(parsed.status) || parsed.schema !== 'exfuscator-source-1') throw new Error('Invalid source reconstruction report.');
+        const sourcePath = `${outputPath}.source.lua`, reportPath = `${outputPath}.analysis.json`;
+        await fs.promises.writeFile(sourcePath, source, {mode:0o600, flag:'wx'}); created.push(sourcePath);
+        await fs.promises.writeFile(reportPath, report, {mode:0o600, flag:'wx'}); created.push(reportPath);
+        sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status};
+      } catch { for (const file of created) await fs.promises.unlink(file).catch(()=>{}); }
+    }
     const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
             partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath,
+            ...(sourceCandidate ? {exfSourceCandidate:sourceCandidate} : {}),
             ...(readableCandidate ? {exfReadableCandidate:readableCandidate} : {}),
             cleanupApplied: cleanupStatus?.[1] === 'applied',
             ...(cleanupStatus?.[1] === 'failed' ? {cleanupFailed:true, cleanupError: cleanupStatus[2] || 'unknown'} : {})};

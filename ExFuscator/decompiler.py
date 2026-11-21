@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Experimental integrated static decompiler reading view, not original source.
+"""Experimental static decompiler; source and diagnostic are not proven equivalent.
 
-The existing decoder and lifter remain authoritative for the low-level
-artifact. The reading candidate may intentionally omit unreconstructed regions;
-its separate diagnostic and JSON evidence are mandatory. Never execute either.
+The existing decoder and lifter provide the low-level diagnostic. Source mode
+uses decoded instructions directly, emits a bounded model only when supported,
+and always writes a separate evidence report. Never execute input or outputs.
 """
 import argparse
 import json
@@ -17,6 +17,7 @@ from exfuscator import MAX_INPUT, Unsupported, _cli_budget
 from reading_ast import (exclude_labeled_unknown_suffixes, infer_names, portable_view,
                          remove_adjacent_gotos, simplify_literal_prefix)
 from semantic import analyze as analyze_semantic
+from source_reconstruction import reconstruct_program
 from structure import HEADER, SAFETY_BARRIER, structure_cleaned, remove_unused_register_locals
 from vm_instructions import decode
 
@@ -29,15 +30,16 @@ def _whole_chunk_stub():
     return WARNING + HEADER + SAFETY_BARRIER + '-- UNRESOLVED: entire candidate omitted; inspect the diagnostic artifact.\n'
 
 
-def reconstruct(text, *, mode='readable', target='lua52', input_kind='auto'):
+def reconstruct(text, *, mode='source', target='lua52', input_kind='auto'):
     """Return candidate, complete low-level diagnostic, and structured evidence.
 
     This is an integrated reading pipeline, not a proof or full decompiler. The
-    readable mode includes legacy structure passes whose assumptions are also
-    documented; conservative/detailed bypass those passes, but cannot undo any
-    transformations already present in a partial input or the existing lifter.
+    source mode consumes decoded instructions, not textual lifts. Readable mode
+    includes legacy structure passes whose assumptions are also documented;
+    conservative/detailed bypass those passes but cannot undo transformations
+    already present in a partial input or the existing lifter.
     """
-    if mode not in ('readable', 'conservative', 'detailed'):
+    if mode not in ('source', 'readable', 'conservative', 'detailed'):
         raise Unsupported('unknown decompiler mode')
     if target not in ('lua51', 'lua52', 'lua53', 'lua54', 'luau'):
         raise Unsupported('unknown output target')
@@ -62,6 +64,20 @@ def reconstruct(text, *, mode='readable', target='lua52', input_kind='auto'):
     if len(diagnostic.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('diagnostic size limit')
     validate_control_flow(_checked_parse(diagnostic), 'lua54')
+    if mode == 'source':
+        if program is None:
+            report = {'schema': 'exfuscator-source-1', 'target': target, 'status': 'unavailable',
+                      'equivalence': 'not established', 'decoded_cfg': None,
+                      'failure': {'reason': 'decoded instructions unavailable for partial-lift input', 'instruction': None}}
+            candidate = None
+        else:
+            candidate, report = reconstruct_program(program, target, cfg=vm_report)
+        report['input_kind'] = input_kind
+        report['mode'] = 'source'
+        report['safety'] = 'Do not execute input, source candidate, or diagnostic; the candidate has no barrier. The optional diagnostic contains a separate barrier.'
+        if candidate is None:
+            candidate = '-- Source reconstruction unavailable; see the separate analysis report.\n'
+        return candidate, diagnostic, report
     cleanup_report, cleanup_error = None, None
     # Do not feed an artificially added diagnostic barrier back into structure.
     # Strip only our exact prior reading header/barrier; the diagnostic retains it.
@@ -150,19 +166,26 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Static partial decompiler; never executes Lua or generated output.')
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True, help='new reading candidate file')
-    parser.add_argument('--diagnostic', type=Path, required=True, help='new detailed low-level Lua artifact')
-    parser.add_argument('--report', type=Path, required=True, help='new JSON evidence report')
-    parser.add_argument('--mode', choices=('readable', 'conservative', 'detailed'), default='readable')
+    parser.add_argument('--diagnostic', type=Path, help='optional new detailed low-level Lua artifact')
+    parser.add_argument('--report', type=Path, help='new JSON evidence report (default: OUTPUT.analysis.json)')
+    parser.add_argument('--mode', choices=('source', 'readable', 'conservative', 'detailed'), default='source')
     parser.add_argument('--target', choices=('lua51', 'lua52', 'lua53', 'lua54', 'luau'), default='lua52')
     parser.add_argument('--input-kind', choices=('auto', 'vm', 'partial'), default='auto')
     args = parser.parse_args(argv)
+    if args.report is None:
+        args.report = Path(str(args.output) + '.analysis.json')
     created, streams = [], []
     try:
+        if args.mode != 'source' and args.diagnostic is None:
+            raise Unsupported('legacy reading modes require a separate diagnostic file')
         expected = '.luau' if args.target == 'luau' else '.lua'
-        if args.output.suffix.lower() != expected or args.diagnostic.suffix.lower() != '.lua' or args.report.suffix.lower() != '.json':
+        if (args.output.suffix.lower() != expected or
+                (args.diagnostic is not None and args.diagnostic.suffix.lower() != '.lua') or
+                args.report.suffix.lower() != '.json'):
             raise Unsupported('candidate, diagnostic and report extensions do not match their targets')
-        paths = [args.input.resolve(), args.output.resolve(), args.diagnostic.resolve(), args.report.resolve()]
-        if len(set(paths)) != len(paths) or any(p.exists() for p in (args.output, args.diagnostic, args.report)):
+        outputs = [args.output, args.report] + ([args.diagnostic] if args.diagnostic is not None else [])
+        paths = [args.input.resolve()] + [path.resolve() for path in outputs]
+        if len(set(paths)) != len(paths) or any(p.exists() for p in outputs):
             raise Unsupported('input and new output paths must be distinct and outputs must not already exist')
         if args.input.stat().st_size > MAX_OUTPUT:
             raise Unsupported('input size limit')
@@ -172,11 +195,12 @@ def main(argv=None):
             report_json = json.dumps(report, ensure_ascii=True, indent=2) + '\n'
             if len(report_json.encode('utf8')) > 16 * 1024 * 1024:
                 raise Unsupported('report size limit')
-            for path in (args.output, args.diagnostic, args.report):
+            contents = [result, report_json] + ([diagnostic] if args.diagnostic is not None else [])
+            for path in outputs:
                 stream = path.open('x', encoding='utf8', newline='\n')
                 created.append(path)
                 streams.append(stream)
-            for stream, content in zip(streams, (result, diagnostic, report_json)):
+            for stream, content in zip(streams, contents):
                 stream.write(content)
             for stream in streams:
                 stream.close()
@@ -186,7 +210,10 @@ def main(argv=None):
         for path in created:
             path.unlink(missing_ok=True)
         parser.exit(1, f'Decompiler failed: {exc}\n')
-    print('Partial reading candidate, diagnostic and report written; equivalence not proven.')
+    if report.get('status') == 'unavailable':
+        print('Source reconstruction unavailable; see the analysis report and optional diagnostic.')
+    else:
+        print('Source/reading result and analysis report written; equivalence not proven. Do not execute output.')
 
 
 if __name__ == '__main__':
