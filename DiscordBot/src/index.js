@@ -913,6 +913,12 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolKey === 'exfuscator' && toolResult?.exfReadableCandidate?.outputPath) {
+      extraFiles.push({ path: toolResult.exfReadableCandidate.outputPath,
+        name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });
+      result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });

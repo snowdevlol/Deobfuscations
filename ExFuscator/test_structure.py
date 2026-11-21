@@ -1,0 +1,272 @@
+"""Structure regressions: runtime is restricted to the two golden fixtures."""
+from pathlib import Path
+import re
+import resource
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from cleanup import _checked_parse
+from structure import (HEADER, fold, funcs, inline_captured_functions, simplify_goto_relays,
+                       loops2, names, report_text, structure, structure_cleaned)
+
+ROOT = Path(__file__).resolve().parent
+FIXTURES = ROOT / 'tests' / 'fixtures'
+
+
+def limit_lua():
+    for key, value in ((resource.RLIMIT_CPU, 5), (resource.RLIMIT_AS, 512 * 1024 ** 2),
+                       (resource.RLIMIT_FSIZE, 1024 ** 2), (resource.RLIMIT_NOFILE, 32)):
+        resource.setrlimit(key, (value, value))
+
+
+def source(body, args='a'):
+    return ('local prototype_0\nprototype_0 = function(' + args + ')\n'
+            + body + '\nend\nprototype_0(...)\n')
+
+
+class FoldTests(unittest.TestCase):
+    def test_single_use_adjacent_local_field_read(self):
+        text = source('  local r12, r13\n  r12 = a.w\n  r13 = r12 * 31\n  do return r13 end')
+        output, stats = fold(text, _checked_parse(text))
+        self.assertEqual(stats, {'folded': 1, 'fold_skipped': 0, 'fold_skipped_details': []})
+        self.assertIn('r13 = a.w * 31', output)
+        self.assertNotIn('r12 = a.w', output)
+        _checked_parse(output)
+
+    def test_reused_or_captured_local_and_intervening_comment_stay_unchanged(self):
+        bodies = [
+            '  local r12, r13\n  r12 = a.w\n  r13 = r12 * 31\n  do return r12, r13 end',
+            '  local r12, r13\n  local x = function() return r12 end\n  r12 = a.w\n  r13 = r12 * 31\n  do return r13 end',
+            '  local r12, r13\n  r12 = a.w\n  -- keep this comment\n  r13 = r12 * 31\n  do return r13 end',
+            '  local r12\n  r12 = a.w\n  r13 = r12 * 31\n  do return r13 end',
+        ]
+        for body in bodies:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = fold(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['folded'], 0)
+                self.assertEqual(stats['fold_skipped'], 1)
+
+    def test_side_effect_and_second_assignment_are_not_folded(self):
+        for body in ('  local r12, r13\n  r12 = a.w\n  print(1)\n  r13 = r12 * 31',
+                     '  local r12, r13\n  r12 = a.w\n  r12 = a.w\n  r13 = r12 * 31'):
+            text = source(body)
+            output, stats = fold(text, _checked_parse(text))
+            self.assertEqual(output, text)
+            self.assertEqual(stats['folded'], 0)
+
+
+class FunctionTests(unittest.TestCase):
+    def test_unescaped_entry_is_renamed_as_a_local_function(self):
+        text = source('  do return a end')
+        output, stats = funcs(text, _checked_parse(text))
+        self.assertEqual(stats, {'functions_named': 1, 'functions_skipped': 0, 'functions_skipped_details': []})
+        self.assertIn('local function f1(a)', output)
+        self.assertIn('f1(...)', output)
+        self.assertNotIn('prototype_0', output)
+        _checked_parse(output)
+
+    def test_escaping_or_referenced_entry_stays_unchanged(self):
+        for text in (source('  do return a end') + 'local escaped = prototype_0\n',
+                     'local prototype_0\nprototype_0 = function() return prototype_0 end\nprototype_0(...)\n',
+                     'local prototype_0\ngoto done\nprototype_0 = function() end\n::done::\nprototype_0(...)\n'):
+            with self.subTest(text=text):
+                output, stats = funcs(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['functions_named'], 0)
+                self.assertGreaterEqual(stats['functions_skipped'], 1)
+
+    def test_function_name_collision_is_rejected(self):
+        text = 'local f1 = 1\n' + source('  do return a end')
+        output, stats = funcs(text, _checked_parse(text))
+        self.assertEqual(output, text)
+        self.assertEqual(stats['functions_named'], 0)
+
+
+class CaptureInliningTests(unittest.TestCase):
+    @staticmethod
+    def sample(parent_extra='', child_extra='', top_extra=''):
+        return ('local prototype_2\nlocal function f1()\n'
+                '  local __capture_cell_r8 = {7}\n'
+                '  local r11\n'
+                '  r11 = function(...) return prototype_2({__capture_cell_r8}, ...) end\n'
+                + parent_extra + '\n  return r11\nend\n' + top_extra +
+                'prototype_2 = function(__captures, arg1)\n'
+                + child_extra + '  __captures[1][1] = arg1\n  return __captures[1][1]\nend\nf1(...)\n')
+
+    def test_single_cell_is_lexically_captured_without_copying_cell(self):
+        text = self.sample()
+        output, stats = inline_captured_functions(text, _checked_parse(text))
+        self.assertEqual(stats['closures_inlined'], 1)
+        self.assertIn('r11 = function(arg1)', output)
+        self.assertIn('__capture_cell_r8[1] = arg1', output)
+        self.assertIn('return __capture_cell_r8[1]', output)
+        self.assertNotIn('prototype_2', output)
+        _checked_parse(output)
+
+    def test_unproven_capture_or_function_identity_is_not_rewritten(self):
+        cases = [self.sample(parent_extra='  __capture_cell_r8 = {}'),
+                 self.sample(child_extra='  __captures[1] = {}\n'),
+                 self.sample(top_extra='local shadow = 1\n'),
+                 self.sample(parent_extra='  r12 = prototype_2')]
+        for text in cases:
+            with self.subTest(text=text):
+                output, stats = inline_captured_functions(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['closures_inlined'], 0)
+
+
+class RelayTests(unittest.TestCase):
+    def test_dead_goto_only_relays_are_threaded(self):
+        text = source('  goto pc_1\n  ::pc_2::\n  goto pc_3\n  ::pc_1::\n  goto pc_2\n  ::pc_3::\n  do return a end')
+        output, stats = simplify_goto_relays(text, _checked_parse(text))
+        self.assertEqual(stats, {'goto_relays_removed': 2, 'goto_edges_redirected': 1})
+        self.assertIn('goto pc_3', output)
+        self.assertNotIn('pc_1', output)
+        self.assertNotIn('pc_2', output)
+        _checked_parse(output)
+
+    def test_fallthrough_local_scopes_and_cycles_remain(self):
+        bodies = ['  a = 1\n  ::pc_1::\n  goto pc_2\n  ::pc_2::\n  do return a end',
+                  '  goto pc_1\n  ::pc_1::\n  goto pc_2\n  ::pc_2::\n  goto pc_1',
+                  '  goto pc_1\n  ::pc_1::\n  goto pc_2\n  ::pc_2::\n  local x = 1\n  do return x end']
+        for body in bodies:
+            text = source(body)
+            output, stats = simplify_goto_relays(text, _checked_parse(text))
+            self.assertEqual(output, text)
+            self.assertEqual(stats['goto_relays_removed'], 0)
+
+
+class LoopTests(unittest.TestCase):
+    def test_closed_conditional_backedge_becomes_while(self):
+        text = source('  ::pc_1::\n  if not a then goto pc_2 end\n  a = false\n  goto pc_1\n  ::pc_2::\n  do return a end')
+        output, stats = loops2(text, _checked_parse(text))
+        self.assertEqual(stats['loops2_rebuilt'], 1)
+        self.assertEqual(stats['loops2_skipped_details'], [])
+        self.assertIn('while a do', output)
+        self.assertNotIn('goto', output)
+        self.assertNotIn('pc_', output)
+        _checked_parse(output)
+
+    def test_unproven_edges_and_locals_stay_unchanged(self):
+        bodies = [
+            '  if a then goto pc_1 end\n  ::pc_1::\n  if not a then goto pc_2 end\n  a = false\n  goto pc_1\n  ::pc_2::',
+            '  ::pc_1::\n  if not a then goto pc_2 end\n  local b = a\n  a = false\n  goto pc_1\n  ::pc_2::',
+            '  ::pc_1::\n  if not a then goto pc_2 end\n  -- preserve\n  a = false\n  goto pc_1\n  ::pc_2::',
+        ]
+        for body in bodies:
+            text = source(body)
+            output, stats = loops2(text, _checked_parse(text))
+            self.assertEqual(output, text)
+            self.assertEqual(stats['loops2_rebuilt'], 0)
+            self.assertTrue(stats['loops2_skipped_details'])
+
+
+class NamesTests(unittest.TestCase):
+    def test_terminal_do_return_is_unwrapped(self):
+        text = source('  do return a, a end')
+        output, stats = names(text, _checked_parse(text))
+        self.assertEqual(stats['names_returns_unwrapped'], 1)
+        self.assertIn('  return a, a\n', output)
+        _checked_parse(output)
+
+    def test_comments_and_nested_functions_are_preserved(self):
+        for body in ('  do -- preserve\n  return a end',
+                     '  do return function() return a end end'):
+            text = source(body)
+            output, stats = names(text, _checked_parse(text))
+            self.assertEqual(output, text)
+            self.assertEqual(stats['names_returns_unwrapped'], 0)
+            self.assertTrue(stats['names_skipped_details'])
+
+
+class PipelineTests(unittest.TestCase):
+    def test_flags_are_independent_and_header_is_three_lines(self):
+        fixture = (FIXTURES / 'raw_lift.lua').read_text(encoding='utf8')
+        output, stats, _ = structure(fixture, no_fold=True, no_funcs=True, no_loops2=True, no_names=True)
+        self.assertTrue(output.startswith(HEADER))
+        self.assertEqual(len(HEADER.splitlines()), 3)
+        self.assertNotIn('error("UNRESOLVED: runtime guards and environment have not been recovered")', output)
+        self.assertIn('prototype_0 = function', output)
+        self.assertEqual(stats['folded'], 0)
+        self.assertEqual(stats['functions_named'], 0)
+        self.assertEqual(stats['loops2_rebuilt'], 0)
+        self.assertEqual(stats['names_returns_unwrapped'], 0)
+        _checked_parse(output)
+
+    def test_remaining_structures_are_reported_by_exact_output_line(self):
+        fixture = (FIXTURES / 'raw_lift.lua').read_text(encoding='utf8')
+        output, stats, _ = structure(fixture)
+        report = report_text(output, stats)
+        for name, pattern in [('register', r'\br\d+\b'), ('goto', r'\bgoto\s+\w+'),
+                              ('pc', r'\bpc_\d+\b'), ('pack', r'\btable\.(?:pack|unpack)\b'),
+                              ('captures', r'\b(?:__captures|__capture_cell_r\d+|UNRESOLVED_CLOSURE|UNRESOLVED_UPVALUES)\b')]:
+            locations = [str(i) for i, line in enumerate(output.splitlines(), 1) if re.search(pattern, line)]
+            self.assertTrue(locations, f'{name} absent: update this interim regression')
+            self.assertIn(f"Remaining {name}: lines={','.join(locations)}; reason=", report)
+
+    def test_only_exact_top_level_lifter_guard_is_removed(self):
+        banner = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n'
+        marker = 'error("UNRESOLVED: runtime guards and environment have not been recovered")'
+        candidate = banner + marker + '\n' + source('  do return a end')
+        result, _ = structure_cleaned(candidate)
+        self.assertNotIn(marker, result)
+        hidden = banner + 'local text = [[' + marker + ']]\n' + source('  do return a end')
+        result, _ = structure_cleaned(hidden)
+        self.assertIn(marker, result)
+
+    def test_comments_removed_after_analysis_unresolved_warnings_remain(self):
+        fixture = (FIXTURES / 'raw_lift_rev12.lua').read_text(encoding='utf8')
+        cleaned, stats, _ = structure(fixture)
+        kept, _, _ = structure(fixture, no_strip_comments=True)
+        self.assertGreater(stats['comments_removed'], 0)
+        self.assertNotIn('-- Compact view:', cleaned)
+        self.assertIn('-- Compact view:', kept)
+        self.assertIn('UNRESOLVED', cleaned)
+        self.assertTrue(cleaned.startswith(HEADER))
+
+    def test_uploaded_comment_free_lift_is_analyzed_statically_only(self):
+        fixture = (FIXTURES / 'rev12_nocomments.lua').read_text(encoding='utf8')
+        cleaned, stats, _ = structure(fixture)
+        self.assertIn('UNRESOLVED_CLOSURE(prototype_2)', cleaned)
+        self.assertIn('Remaining captures:', report_text(cleaned, stats))
+        _checked_parse(cleaned)
+
+    def test_cli_does_not_overwrite_input_or_existing_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            input_path = directory / 'in.lua'
+            input_path.write_text(source('  do return a end'), encoding='utf8')
+            out = directory / 'in.readable.lua'
+            out.write_text('keep', encoding='utf8')
+            command = [sys.executable, str(ROOT / 'structure.py'), str(input_path), '-o', str(out)]
+            result = subprocess.run(command, capture_output=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(out.read_text(encoding='utf8'), 'keep')
+
+    @unittest.skipUnless(shutil.which('lua5.4'), 'lua5.4 is not installed')
+    def test_authorized_fixtures_stdout_matches_expected_after_each_stage(self):
+        expected = (FIXTURES / 'expected_output.txt').read_bytes()
+        for filename in ('raw_lift.lua', 'raw_lift_rev12.lua'):
+            for flags in (['--no-funcs', '--no-loops2', '--no-names', '--no-strip-comments'],
+                          ['--no-loops2', '--no-names', '--no-strip-comments'],
+                          ['--no-names', '--no-strip-comments'], ['--no-strip-comments'], []):
+                with self.subTest(fixture=filename, flags=flags), tempfile.TemporaryDirectory() as tmp:
+                    output = Path(tmp) / 'result.readable.lua'
+                    command = [sys.executable, str(ROOT / 'structure.py'), str(FIXTURES / filename),
+                               '-o', str(output), '--report', *flags]
+                    result = subprocess.run(command, capture_output=True, timeout=90)
+                    self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+                    run = subprocess.run([shutil.which('lua5.4'), '-E', str(output)], cwd=tmp,
+                                         env={'PATH':'/usr/bin:/bin', 'HOME':tmp}, capture_output=True,
+                                         timeout=7, preexec_fn=limit_lua)
+                    self.assertEqual(run.returncode, 0, run.stderr.decode(errors='replace'))
+                    self.assertEqual(run.stdout, expected)
+
+
+if __name__ == '__main__':
+    unittest.main()

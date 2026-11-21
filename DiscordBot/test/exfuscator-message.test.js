@@ -32,6 +32,26 @@ test('.exf attaches exactly one partial Lua and prominently explains the limits'
   assert.match(status,/UNRESOLVED/);
   assert.match(status,/not Luau/i);
 });
+test('.exf sends a separate reading aid with an explicit no-barrier warning', async () => {
+  run = async (key, _input, out) => {
+    assert.equal(key, 'exfuscator');
+    fs.writeFileSync(out, source);
+    const readable = `${out}.readable.lua`;
+    fs.writeFileSync(readable, '-- READING AID ONLY; EQUIVALENCE NOT PROVEN.\n');
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
+      exfReadableCandidate:{outputPath:readable}};
+  };
+  const {sent} = await send('.exf', 'exf-msg-two-files');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].files.length, 2);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  assert.match(sent[0].files[1].name, /\.exfuscator\.readable\.lua$/);
+  assert.equal(sent[0].contents, source);
+  const status = JSON.stringify(sent[0].components);
+  assert.match(status, /no execution barrier/i);
+  assert.match(status, /may still contain goto and unresolved closures/i);
+});
+
 test('.exf rejects failures without attaching output', async () => {
   run = async () => { throw Object.assign(new Error('unsupported'), {code:'EXF_FAILED'}); };
   const {sent,edits} = await send('.exf','exf-msg-fail');
