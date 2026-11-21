@@ -9,7 +9,7 @@ from vm_instructions import decode, OP_NAMES, _JUMPS
 from cleanup import add_options, cleanup, disabled_options, report_text
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 11
+-- EXF LIFTER REVISION: 12
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
