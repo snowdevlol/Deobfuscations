@@ -87,7 +87,7 @@ test('.exf reports the real multi-closure sample failure without an attachment',
     try {
       const {sent, edits} = await send('.exf', 'exf-real-multi-closure');
       assert.equal(sent.length, 0);
-      assert.match(JSON.stringify(edits), /CALL1 packed results.*instruction 6/i);
+      assert.match(JSON.stringify(edits), /unsupported reachable operation 151.*instruction 15/i);
     } finally {
       downloadOverride = undefined;
     }

@@ -171,7 +171,7 @@ test('multi-closure VM reports the next unsupported instruction without sending 
     const output = path.join(dir, 'out.lua');
     await assert.rejects(runTool('exfuscator', input, output, {timeoutMs:90000}), err => {
       assert.equal(err.code, 'EXF_RECONSTRUCTION_UNAVAILABLE');
-      assert.match(err.reconstructionReason, /CALL1 packed results.*instruction 6/i);
+      assert.match(err.reconstructionReason, /unsupported reachable operation 151.*instruction 15/i);
       return true;
     });
   });

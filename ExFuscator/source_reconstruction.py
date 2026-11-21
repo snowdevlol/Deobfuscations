@@ -167,9 +167,9 @@ def _simple_closure(program, parent, slot, pool):
             put(ins.a, name, ins)
         elif ins.canonical == 97:
             statements.append('return ' + get(ins.a, ins))
-            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc
+            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc, 1
         elif ins.canonical == 96:
-            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc
+            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc, 0
         else:
             raise CannotReconstruct('closure contains unsupported operation %s (prototype %d)' % (ins.canonical, child_index), ins.pc)
     raise CannotReconstruct('closure has no decoded return')
@@ -180,10 +180,10 @@ def reconstruct_program(program, target='luau', *, cfg=None):
 
     Supported subset: an entry frame without parameters/captures plus bounded,
     straight-line leaf closures without captures; literal, copy and concat
-    operations, fixed-arity calls, jumps, decoded state jumps, and literal
-    equality branches. Straight-line paths can be specialized on known VM
-    state; symbolic branches retain both arms. Reject loops, unknown
-    operations, ambiguous environment lookup timing and unmodelled effects.
+    operations, fixed-arity calls, limited known-arity packed calls, exact
+    integer division, jumps, and limited literal branches. Straight-line paths
+    specialize known VM state; symbolic branches retain both arms. Reject loops,
+    unknown operations, ambiguous lookup timing and unmodelled effects.
     """
     if target not in ('lua51', 'lua52', 'lua53', 'lua54', 'luau'):
         raise Unsupported('unknown output target')
@@ -309,21 +309,56 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         expression = 'environment[' + keyval.source + ']'
                     put(regs, a, Value('lookup', expression), pc)
                 elif op == 58:
-                    expression, child_index, last_pc = _simple_closure(program, proto, ins.k, program.pool)
+                    ensure_no_lookup(regs, pc)
+                    expression, child_index, last_pc, arity = _simple_closure(program, proto, ins.k, program.pool)
                     if ('closure', pc) in declarations:
                         raise CannotReconstruct('repeated closure declaration in cyclic path', pc)
                     declarations = declarations | {('closure', pc)}
                     name = 'closure_%d' % pc
                     out.append(Local(name, expression))
-                    put(regs, a, Value('function', name), pc)
+                    put(regs, a, Value('function', name, arity), pc)
                     visited_children.update((child_index, child_pc) for child_pc in range(1, last_pc + 1))
                     report['decisions'].append('rendered capture-free leaf closure from decoded child metadata at PC %d' % pc)
                 elif op == 93 and b == 0:
-                    raise CannotReconstruct('CALL1 packed results are not yet supported', pc)
+                    func, arg = get(regs, a, pc), get(regs, a + 1, pc)
+                    if func.kind != 'function' or func.constant not in (0, 1) or arg.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('CALL1 packed results have unknown arity or arguments', pc)
+                    # A pending global lookup happened before this call. Bind it
+                    # before the closure executes (concat may invoke a metamethod).
+                    pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                    if len(pending) > 1:
+                        raise CannotReconstruct('ambiguous environment lookup ordering', pc)
+                    if ('packed_call', pc) in declarations:
+                        raise CannotReconstruct('repeated packed call declaration in cyclic path', pc)
+                    declarations = declarations | {('packed_call', pc)}
+                    for reg, value in pending:
+                        lookup_name = 'environment_value_%d' % pc
+                        out.append(Local(lookup_name, value.source))
+                        regs[reg] = Value('bound_lookup', lookup_name)
+                    expression = func.source + '(' + arg.source + ')'
+                    if func.constant == 1:
+                        name = 'packed_result_%d' % pc
+                        out.append(Local(name, expression))
+                        values = (name,)
+                    else:
+                        out.append(Call(expression))
+                        values = ()
+                    put(regs, a, Value('packed', '', values), pc)
+                    report['decisions'].append('CALL1 packed arity derived from capture-free leaf at PC %d' % pc)
+                elif op == 51 and ins.c == 1:
+                    func, packed = get(regs, a, pc), get(regs, a + b + 1, pc)
+                    if not 0 <= b <= 32 or packed.kind != 'packed' or func.kind != 'bound_lookup':
+                        raise CannotReconstruct('CALLM packed arguments or target are not proven', pc)
+                    fixed = [get(regs, a + i, pc) for i in range(1, b + 1)]
+                    if any(v.kind in ('lookup', 'packed') for v in fixed):
+                        raise CannotReconstruct('CALLM fixed arguments are not proven', pc)
+                    ensure_no_lookup(regs, pc)
+                    out.append(Call(func.source + '(' + ', '.join([v.source for v in fixed] + list(packed.constant)) + ')'))
+                    report['decisions'].append('CALLM consumed statically known packed arity at PC %d' % pc)
                 elif op == 93 and b in (1, 2):
                     func = get(regs, a, pc)
                     arg = get(regs, a + 1, pc)
-                    if func.kind != 'lookup' or arg.kind == 'lookup':
+                    if func.kind != 'lookup' or arg.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('unsupported call target or argument', pc)
                     if sum(v.kind == 'lookup' for v in regs.values()) != 1:
                         raise CannotReconstruct('ambiguous lookup ordering', pc)
@@ -340,6 +375,33 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         name = 'call_result' + ('' if calls[pc] == 1 else '_' + str(calls[pc]))
                         out.append(Local(name, expression))
                         put(regs, a, Value('local', name), pc)
+                elif op == 21:
+                    ensure_no_lookup(regs, pc)
+                    left, right = get(regs, b, pc), get(regs, ins.c, pc)
+                    # Only exactly representable integer division is specialized;
+                    # retain the actual operation at its original position.
+                    if (left.kind != 'constant' or right.kind != 'constant' or
+                        type(left.constant) is not int or type(right.constant) is not int or
+                        abs(left.constant) > 2**53 or abs(right.constant) > 2**53 or
+                        right.constant == 0 or left.constant % right.constant != 0):
+                        raise CannotReconstruct('division operands are not exact known integers', pc)
+                    if ('division', pc) in declarations:
+                        raise CannotReconstruct('repeated division declaration in cyclic path', pc)
+                    declarations = declarations | {('division', pc)}
+                    name = 'division_%d' % pc
+                    out.append(Local(name, left.source + ' / ' + right.source))
+                    put(regs, a, Value('constant', name, left.constant // right.constant), pc)
+                elif op == 38:
+                    ensure_no_lookup(regs, pc)
+                    left, right = get(regs, a, pc), get(regs, b, pc)
+                    if (left.kind != 'constant' or right.kind != 'constant' or
+                        type(left.constant) is not int or type(right.constant) is not int or
+                        abs(left.constant) > 2**53 or abs(right.constant) > 2**53):
+                        raise CannotReconstruct('comparison operands are not exact known integers', pc)
+                    if not isinstance(ins.jump_target, int) or isinstance(ins.jump_target, bool) or not 1 <= ins.jump_target <= len(code):
+                        raise CannotReconstruct('invalid branch target', pc)
+                    pc = ins.jump_target if left.constant > right.constant else pc + 1
+                    continue
                 elif op in (33, 111):
                     ensure_no_lookup(regs, pc)
                     dest = ins.jump_target if op == 33 else states.get(ins.s)
@@ -350,6 +412,8 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 elif op in (40, 41, 42, 43):
                     ensure_no_lookup(regs, pc)
                     left = get(regs, a, pc)
+                    if left.kind == 'packed':
+                        raise CannotReconstruct('packed value used as a scalar', pc)
                     if op in (42, 43):
                         right = const(ins.k, pc)
                         condition = left.source + (' == ' if op == 42 else ' ~= ') + right.source
@@ -374,9 +438,10 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     no = run(pc + 1, regs.copy(), active, declarations, depth + 1)
                     return out + _join(condition, yes, no)
                 elif op == 97:
+                    ensure_no_lookup(regs, pc)
                     value = get(regs, a, pc)
-                    if value.kind == 'lookup':
-                        raise CannotReconstruct('return of an environment lookup is not safely bound', pc)
+                    if value.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('return of an unbound lookup or packed value is not supported', pc)
                     return out + [Return(value.source)]
                 elif op == 96 or (op == 53 and b == 1):
                     ensure_no_lookup(regs, pc)
