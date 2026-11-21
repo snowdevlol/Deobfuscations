@@ -673,6 +673,307 @@ def unflatten_acyclic_dispatchers(source, tree):
                                   'dispatcher_skipped_details': skipped}
 
 
+def fold_parameter_copies(source, tree):
+    """Remove an immutable local copy of a parameter in a closed lexical scope.
+
+    Reject closures, inner declarations, labels, jumps, table constructors and
+    loop variables. The register must be uninitialized, assigned exactly once
+    directly from a never-written parameter, and never read before that top-level
+    assignment. This is lexical substitution, not recovery of an original name.
+    """
+    edits, folded = [], 0
+    tokens = [t for t in LuaLexer(InputStream(source)).getAllTokens() if t.channel == 0]
+    starts = [t.start for t in tokens]
+    for function in (n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))):
+        bounds = _range(function, source)
+        if not bounds:
+            continue
+        nodes = list(_walk(function))
+        forbidden = (N.AnonymousFunction, N.Function, N.LocalFunction, N.Goto, N.Label,
+                     N.Fornum, N.Forin, N.Table)
+        if any(n is not function and isinstance(n, forbidden) for n in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        params = Counter(p.id for p in function.args if isinstance(p, N.Name))
+        declarations = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        assignments = {}
+        for node in nodes:
+            if type(node) is N.Assign:
+                for target in node.targets:
+                    if isinstance(target, N.Name):
+                        assignments.setdefault(target.id, []).append(node)
+        function_tokens = tokens[bisect_left(starts, bounds[0]):bisect_left(starts, bounds[1])]
+        for declaration in body[:prefix]:
+            decl = _range(declaration, source)
+            names_ = [t.id for t in declaration.targets if isinstance(t, N.Name)]
+            if (not decl or declaration.values or len(names_) != len(declaration.targets)
+                    or not re.fullmatch(r'local\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*', source[decl[0]:decl[1]])):
+                continue
+            removed = []
+            local_edits = []
+            for name in names_:
+                writes = assignments.get(name, [])
+                if (not re.fullmatch(r'r\d+', name) or declarations[name] != 1 or params[name]
+                        or len(writes) != 1):
+                    continue
+                assignment = writes[0]
+                if (assignment not in body or len(assignment.targets) != 1 or len(assignment.values) != 1
+                        or not isinstance(assignment.values[0], N.Name)):
+                    continue
+                arg = assignment.values[0].id
+                if params[arg] != 1 or declarations[arg] or assignments.get(arg):
+                    continue
+                span = _range(assignment, source)
+                if not span:
+                    continue
+                line_start = source.rfind('\n', 0, span[0]) + 1
+                line_end = source.find('\n', span[1])
+                if (line_end < 0 or source[line_start:span[0]].strip() or source[span[1]:line_end].strip()):
+                    continue
+                positions = [i for i, token in enumerate(function_tokens) if token.type == LuaLexer.NAME and token.text == name]
+                if (len(positions) != sum(isinstance(n, N.Name) and n.id == name for n in nodes)
+                        or any(i and function_tokens[i - 1].text in ('.', ':', '::') for i in positions)):
+                    continue
+                relevant = [function_tokens[i] for i in positions
+                            if not (decl[0] <= function_tokens[i].start < decl[1])
+                            and not (span[0] <= function_tokens[i].start < span[1])]
+                if any(token.start < span[1] for token in relevant):
+                    continue
+                local_edits.append((line_start, line_end + 1, ''))
+                local_edits.extend((token.start, token.stop + 1, arg) for token in relevant)
+                removed.append(name)
+            if removed:
+                keep = [name for name in names_ if name not in removed]
+                if keep:
+                    edits.append((decl[0], decl[1], 'local ' + ', '.join(keep)))
+                else:
+                    start = source.rfind('\n', 0, decl[0]) + 1
+                    end = source.find('\n', decl[1])
+                    if end < 0 or source[start:decl[0]].strip() or source[decl[1]:end].strip():
+                        continue
+                    edits.append((start, end + 1, ''))
+                edits.extend(local_edits)
+                folded += len(removed)
+    return _apply(source, edits), {'parameter_copies_folded': folded}
+
+
+def fold_adjacent_field_bases(source, tree):
+    """Inline adjacent local copies used as a dot-field base when dead afterwards.
+
+    No intervening evaluation is reordered: the base is a local and the field
+    lookup stays in the next statement. Only top-level adjacent assignments
+    in functions without nested scopes, closures, tables or jumps are handled.
+    A later overwrite must itself be unconditional and not read the old value.
+    """
+    edits, folded = [], 0
+    for function in (n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))):
+        nodes = list(_walk(function))
+        forbidden = (N.AnonymousFunction, N.Function, N.LocalFunction, N.Goto, N.Label,
+                     N.Fornum, N.Forin, N.Table, N.While, N.Repeat)
+        if any(n is not function and isinstance(n, forbidden) for n in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        declared = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        params = Counter(a.id for a in function.args if isinstance(a, N.Name))
+        locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
+        locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+        occupied = set()
+        for index in range(prefix, len(body) - 1):
+            first, second = body[index:index + 2]
+            if (index in occupied or index + 1 in occupied or type(first) is not N.Assign
+                    or len(first.targets) != 1 or len(first.values) != 1
+                    or not isinstance(first.targets[0], N.Name) or not isinstance(first.values[0], N.Name)):
+                continue
+            temp, base = first.targets[0].id, first.values[0].id
+            if not re.fullmatch(r'r\d+', temp) or temp == base or temp not in locals_ or base not in locals_:
+                continue
+            if (type(second) is not N.Assign or len(second.targets) != 1 or len(second.values) != 1
+                    or not isinstance(second.targets[0], N.Name) or second.targets[0].id not in locals_):
+                continue
+            value = second.values[0]
+            if (not isinstance(value, N.Index) or value.notation != N.IndexNotation.DOT
+                    or not isinstance(value.value, N.Name) or value.value.id != temp
+                    or not isinstance(value.idx, N.Name)):
+                continue
+            if sum(isinstance(n, N.Name) and n.id == temp for n in _walk(second)) != 1:
+                continue
+            safe = True
+            for statement in body[index + 2:]:
+                if (type(statement) is N.Assign and len(statement.targets) == 1 and len(statement.values) == 1
+                        and isinstance(statement.targets[0], N.Name) and statement.targets[0].id == temp):
+                    if any(isinstance(n, N.Name) and n.id == temp for n in _walk(statement.values[0])):
+                        safe = False
+                    break
+                if any(isinstance(n, N.Name) and n.id == temp for n in _walk(statement)):
+                    safe = False
+                    break
+            if not safe:
+                continue
+            first_span, second_span, value_span = _range(first, source), _range(second, source), _range(value, source)
+            if not all((first_span, second_span, value_span)):
+                continue
+            expression = source[value_span[0]:value_span[1]]
+            if (not re.fullmatch(re.escape(temp) + r'\s*\.\s*' + re.escape(value.idx.id), expression)
+                    or not re.fullmatch(r'\s*', source[first_span[1]:second_span[0]])):
+                continue
+            line_start = source.rfind('\n', 0, first_span[0]) + 1
+            line_end = source.find('\n', first_span[1])
+            if line_end < 0 or source[line_start:first_span[0]].strip() or source[first_span[1]:line_end].strip():
+                continue
+            edits.extend([(line_start, line_end + 1, ''),
+                          (value_span[0], value_span[1], base + expression[len(temp):])])
+            occupied.update((index, index + 1))
+            folded += 1
+    return _apply(source, edits), {'field_bases_folded': folded}
+
+
+def fold_adjacent_field_multiply(source, tree):
+    """Inline an adjacent dot-field lookup into a multiply by a literal.
+
+    The lookup remains the first operation in the next assignment. Locals and
+    liveness are checked conservatively; closures, jumps and shadowing are
+    refused. Debug-hook/local introspection is outside this source-level model.
+    """
+    edits, folded = [], 0
+    for function in (n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))):
+        nodes = list(_walk(function))
+        forbidden = (N.AnonymousFunction, N.Function, N.LocalFunction, N.Goto, N.Label,
+                     N.Fornum, N.Forin, N.Table, N.While, N.Repeat)
+        if any(n is not function and isinstance(n, forbidden) for n in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        declared = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        params = Counter(a.id for a in function.args if isinstance(a, N.Name))
+        locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
+        locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+        occupied = set()
+        for index in range(prefix, len(body) - 1):
+            first, second = body[index:index + 2]
+            if (index in occupied or index + 1 in occupied or type(first) is not N.Assign
+                    or len(first.targets) != 1 or len(first.values) != 1
+                    or not isinstance(first.targets[0], N.Name)):
+                continue
+            temp, field = first.targets[0].id, first.values[0]
+            if (not re.fullmatch(r'r\d+', temp) or temp not in locals_
+                    or not isinstance(field, N.Index) or field.notation != N.IndexNotation.DOT
+                    or not isinstance(field.value, N.Name) or field.value.id not in locals_
+                    or not isinstance(field.idx, N.Name)):
+                continue
+            if (type(second) is not N.Assign or len(second.targets) != 1 or len(second.values) != 1
+                    or not isinstance(second.targets[0], N.Name) or second.targets[0].id not in locals_):
+                continue
+            value = second.values[0]
+            if (not isinstance(value, N.MultOp) or not isinstance(value.left, N.Name) or value.left.id != temp
+                    or not isinstance(value.right, N.Number)
+                    or sum(isinstance(n, N.Name) and n.id == temp for n in _walk(second)) != 1):
+                continue
+            safe = True
+            for statement in body[index + 2:]:
+                if (type(statement) is N.Assign and len(statement.targets) == 1 and len(statement.values) == 1
+                        and isinstance(statement.targets[0], N.Name) and statement.targets[0].id == temp):
+                    if any(isinstance(n, N.Name) and n.id == temp for n in _walk(statement.values[0])):
+                        safe = False
+                    break
+                if any(isinstance(n, N.Name) and n.id == temp for n in _walk(statement)):
+                    safe = False
+                    break
+            if not safe:
+                continue
+            first_span, second_span = _range(first, source), _range(second, source)
+            field_span, value_span = _range(field, source), _range(value, source)
+            if not all((first_span, second_span, field_span, value_span)):
+                continue
+            expression = source[value_span[0]:value_span[1]]
+            field_text = source[field_span[0]:field_span[1]]
+            if (not re.fullmatch(re.escape(temp) + r'\s*\*\s*(?:\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)', expression)
+                    or not re.fullmatch(re.escape(field.value.id) + r'\s*\.\s*' + re.escape(field.idx.id), field_text)
+                    or not re.fullmatch(r'\s*', source[first_span[1]:second_span[0]])):
+                continue
+            line_start = source.rfind('\n', 0, first_span[0]) + 1
+            line_end = source.find('\n', first_span[1])
+            if line_end < 0 or source[line_start:first_span[0]].strip() or source[first_span[1]:line_end].strip():
+                continue
+            edits.extend([(line_start, line_end + 1, ''),
+                          (value_span[0], value_span[1], field_text + expression[len(temp):])])
+            occupied.update((index, index + 1))
+            folded += 1
+    return _apply(source, edits), {'field_multiplies_folded': folded}
+
+
+def remove_overwritten_literals(source, tree):
+    """Remove local literal stores overwritten on the same straight-line path.
+
+    The overwritten write must have no observable evaluation and no intervening
+    read, control-flow boundary or side effect. Nested closures, loops, jumps,
+    shadowing and table constructors are refused for the whole function.
+    """
+    edits, removed = [], 0
+    for function in (n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))):
+        nodes = list(_walk(function))
+        forbidden = (N.AnonymousFunction, N.Function, N.LocalFunction, N.Goto, N.Label,
+                     N.Fornum, N.Forin, N.Table, N.While, N.Repeat)
+        if any(n is not function and isinstance(n, forbidden) for n in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        declared = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        params = Counter(a.id for a in function.args if isinstance(a, N.Name))
+        locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
+        locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+        for block in (n for n in nodes if isinstance(n, N.Block)):
+            statements = block.body
+            for index, statement in enumerate(statements[:-1]):
+                if (type(statement) is not N.Assign or len(statement.targets) != 1 or len(statement.values) != 1
+                        or not isinstance(statement.targets[0], N.Name)
+                        or not isinstance(statement.values[0], (N.Number, N.Nil, N.TrueExpr, N.FalseExpr))):
+                    continue
+                name = statement.targets[0].id
+                if name not in locals_ or not re.fullmatch(r'r\d+', name):
+                    continue
+                overwritten = False
+                for later in statements[index + 1:]:
+                    if (type(later) is not N.Assign or len(later.targets) != 1 or len(later.values) != 1
+                            or not isinstance(later.targets[0], N.Name) or later.targets[0].id not in locals_
+                            or not isinstance(later.values[0], (N.Name, N.Number, N.Nil, N.TrueExpr, N.FalseExpr))):
+                        break
+                    reads = [n.id for n in _walk(later.values[0]) if isinstance(n, N.Name)]
+                    if name in reads:
+                        break
+                    if later.targets[0].id == name:
+                        overwritten = True
+                        break
+                if not overwritten:
+                    continue
+                span = _range(statement, source)
+                if not span:
+                    continue
+                start = source.rfind('\n', 0, span[0]) + 1
+                end = source.find('\n', span[1])
+                if end >= 0 and not source[start:span[0]].strip() and not source[span[1]:end].strip():
+                    edits.append((start, end + 1, ''))
+                    removed += 1
+    return _apply(source, edits), {'overwritten_literals_removed': removed}
+
+
 def loops2(source, tree):
     """Recover one narrow, closed label/conditional/backedge as a while loop.
 
@@ -951,7 +1252,8 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     tree = _checked_parse(cleaned)
     cleaned = _remove_lifter_barrier(cleaned, tree)
     tree = _checked_parse(cleaned)
-    stats = {'folded': 0, 'copies_folded': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
+    stats = {'folded': 0, 'copies_folded': 0, 'parameter_copies_folded': 0, 'field_bases_folded': 0,
+             'field_multiplies_folded': 0, 'overwritten_literals_removed': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
              'functions_named': 0, 'functions_skipped': 0, 'functions_skipped_details': [], 'closures_inlined': 0,
              'loops2_rebuilt': 0, 'loops2_skipped_details': [], 'goto_relays_removed': 0, 'goto_edges_redirected': 0,
              'dispatchers_unflattened': 0, 'dispatcher_state_writes_removed': 0, 'dispatcher_skipped_details': [],
@@ -981,6 +1283,19 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
         tree = _checked_parse(cleaned)
         cleaned, loop_stats = loops2(cleaned, tree)
         stats.update(loop_stats)
+        tree = _checked_parse(cleaned)
+    if not no_fold:
+        cleaned, parameter_stats = fold_parameter_copies(cleaned, tree)
+        stats.update(parameter_stats)
+        tree = _checked_parse(cleaned)
+        cleaned, field_base_stats = fold_adjacent_field_bases(cleaned, tree)
+        stats.update(field_base_stats)
+        tree = _checked_parse(cleaned)
+        cleaned, field_mult_stats = fold_adjacent_field_multiply(cleaned, tree)
+        stats.update(field_mult_stats)
+        tree = _checked_parse(cleaned)
+        cleaned, literal_stats = remove_overwritten_literals(cleaned, tree)
+        stats.update(literal_stats)
         tree = _checked_parse(cleaned)
     if not no_names:
         cleaned, name_stats = names(cleaned, tree)
@@ -1087,7 +1402,9 @@ def report_text(source, stats):
         'unresolved': (re.compile(r'\bUNRESOLVED(?:_[A-Za-z_0-9]+|:)'), 'original environment, effects or bindings not proven'),
         'prototype': (re.compile(r'\bprototype_\d+\b'), 'function identity, ordering or capture safety is not proven'),
     }
-    lines = [f"Structure: folded={stats['folded']}; copies_folded={stats['copies_folded']}; fold_skipped={stats['fold_skipped']}; "
+    lines = [f"Structure: folded={stats['folded']}; copies_folded={stats['copies_folded']}; parameter_copies_folded={stats['parameter_copies_folded']}; "
+             f"field_bases_folded={stats['field_bases_folded']}; field_multiplies_folded={stats['field_multiplies_folded']}; "
+             f"overwritten_literals_removed={stats['overwritten_literals_removed']}; fold_skipped={stats['fold_skipped']}; "
              f"functions_named={stats['functions_named']}; functions_skipped={stats['functions_skipped']}; closures_inlined={stats['closures_inlined']}; "
              f"goto_relays_removed={stats['goto_relays_removed']}; goto_edges_redirected={stats['goto_edges_redirected']}; "
              f"dispatchers_unflattened={stats['dispatchers_unflattened']}; state_writes_removed={stats['dispatcher_state_writes_removed']}; "

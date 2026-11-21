@@ -9,7 +9,8 @@ import tempfile
 import unittest
 
 from cleanup import _checked_parse
-from structure import (HEADER, fold, fold_final_copies, funcs, inline_captured_functions, simplify_goto_relays,
+from structure import (HEADER, fold, fold_final_copies, fold_parameter_copies, fold_adjacent_field_bases,
+                       fold_adjacent_field_multiply, remove_overwritten_literals, funcs, inline_captured_functions, simplify_goto_relays,
                        unflatten_acyclic_dispatchers, loops2, names, infer_local_names, remove_unused_scaffolding,
                        environment_hints, report_text, structure, structure_cleaned)
 
@@ -59,6 +60,126 @@ class FoldTests(unittest.TestCase):
             output, stats = fold(text, _checked_parse(text))
             self.assertEqual(output, text)
             self.assertEqual(stats['folded'], 0)
+
+
+class ParameterCopyFoldTests(unittest.TestCase):
+    def test_parameter_copies_replaced_through_branches(self):
+        text = source('  local r1, r2, r3\n  r1 = a\n  r2 = b\n'
+                      '  if r1 then r3 = r2 end\n  return r1, r3', args='a, b')
+        output, stats = fold_parameter_copies(text, _checked_parse(text))
+        self.assertEqual(stats['parameter_copies_folded'], 2)
+        self.assertIn('local r3', output)
+        self.assertIn('if a then r3 = b end', output)
+        self.assertIn('return a, r3', output)
+        _checked_parse(output)
+
+    def test_refuses_mutation_prior_reads_capture_shadow_and_field_keys(self):
+        cases = [
+            '  local r1\n  r1 = a\n  a = 5\n  return r1',
+            '  local r1, r2\n  r2 = r1\n  r1 = a\n  return r1',
+            '  local r1\n  r1 = a\n  r1 = 5\n  return r1',
+            '  local r1\n  r1 = a\n  local f = function() return r1 end\n  return f',
+            '  local r1\n  r1 = a\n  do local a = 4; print(r1) end\n  return r1',
+            '  local r1\n  r1 = a\n  return a.r1',
+            '  local r1\n  r1 = a\n  return {r1 = r1}',
+            '  local r1\n  r1 = a -- keep comment\n  return r1',
+            '  local r1\n  r1 = a\n  ::pc_1::\n  return r1',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = fold_parameter_copies(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['parameter_copies_folded'], 0)
+
+    def test_nested_functions_are_independent(self):
+        text = source('  local r1\n  r1 = a\n  local f = function(b)\n'
+                      '    local r2\n    r2 = b\n    return r2\n  end\n  return r1, f')
+        output, stats = fold_parameter_copies(text, _checked_parse(text))
+        self.assertEqual(stats['parameter_copies_folded'], 1)
+        self.assertIn('r1 = a', output)
+        self.assertIn('return b', output)
+        _checked_parse(output)
+
+
+class AdjacentFieldBaseTests(unittest.TestCase):
+    def test_copy_can_be_folded_before_later_overwrite(self):
+        text = source('  local r1, r2\n  r1 = a\n  r2 = r1.id\n  r1 = a\n  return r2')
+        output, stats = fold_adjacent_field_bases(text, _checked_parse(text))
+        self.assertEqual(stats['field_bases_folded'], 1)
+        self.assertIn('r2 = a.id', output)
+        _checked_parse(output)
+
+    def test_live_read_comments_shadow_or_side_effectful_base_are_preserved(self):
+        cases = [
+            '  local r1, r2\n  r1 = a\n  r2 = r1.id\n  return r1',
+            '  local r1, r2\n  r1 = a\n  r2 = r1.id\n  r1 = r1 + 1\n  return r2',
+            '  local r1, r2\n  r1 = a\n  -- keep\n  r2 = r1.id\n  return r2',
+            '  local r1, r2\n  r1 = global\n  r2 = r1.id\n  return r2',
+            '  local r1, r2\n  r1 = a\n  r2 = r1.id\n  local f = function() return r1 end\n  return f',
+            '  local r1, r2\n  r1 = a\n  r2 = r1.id\n  if a then r1 = 5 end\n  return r2',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = fold_adjacent_field_bases(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['field_bases_folded'], 0)
+
+
+class AdjacentFieldMultiplyTests(unittest.TestCase):
+    def test_single_use_field_into_multiply_with_later_overwrite(self):
+        text = source('  local r1, r2\n  r1 = a.w\n  r2 = r1 * 31\n  r1 = a.id\n  return r2, r1')
+        output, stats = fold_adjacent_field_multiply(text, _checked_parse(text))
+        self.assertEqual(stats['field_multiplies_folded'], 1)
+        self.assertIn('r2 = a.w * 31', output)
+        self.assertIn('r1 = a.id', output)
+        _checked_parse(output)
+
+    def test_live_values_and_evaluation_order_are_preserved(self):
+        cases = [
+            '  local r1, r2\n  r1 = a.w\n  r2 = r1 * 31\n  return r1',
+            '  local r1, r2\n  r1 = a.w\n  print(a)\n  r2 = r1 * 31\n  return r2',
+            '  local r1, r2\n  r1 = a.w\n  -- keep\n  r2 = r1 * 31\n  return r2',
+            '  local r1, r2\n  r1 = global.w\n  r2 = r1 * 31\n  return r2',
+            '  local r1, r2\n  r1 = a.w\n  r2 = r1 * 31\n  local f = function() return r1 end\n  return f',
+            '  local r1, r2\n  r1 = a.w\n  r2 = r1 * 31\n  r1 = r1 + 1\n  return r2',
+            '  local r1, r2\n  r1 = a.w\n  r2 = r1 * call()\n  return r2',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = fold_adjacent_field_multiply(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['field_multiplies_folded'], 0)
+
+
+class OverwrittenLiteralTests(unittest.TestCase):
+    def test_overwritten_literals_removed_in_top_and_nested_blocks(self):
+        text = source('  local r1, r2\n  r1 = 123\n  r2 = a\n  r1 = r2\n'
+                      '  if a then\n    r2 = 999\n    r2 = a\n  end\n  return r1')
+        output, stats = remove_overwritten_literals(text, _checked_parse(text))
+        self.assertEqual(stats['overwritten_literals_removed'], 2)
+        self.assertNotIn('r1 = 123', output)
+        self.assertNotIn('r2 = 999', output)
+        self.assertIn('r1 = r2', output)
+        _checked_parse(output)
+
+    def test_observable_or_conditional_stores_not_removed(self):
+        cases = [
+            '  local r1\n  r1 = 3\n  r1 = r1 + 1\n  return r1',
+            '  local r1\n  r1 = 3\n  if a then r1 = 5 end\n  return r1',
+            '  local r1\n  r1 = 3\n  print(a)\n  r1 = a\n  return r1',
+            '  local r1\n  r1 = 3 -- keep\n  r1 = a\n  return r1',
+            '  local r1\n  r1 = call()\n  r1 = a\n  return r1',
+            '  local r1\n  r1 = 3\n  r1 = a\n  local f = function() return r1 end\n  return f',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = remove_overwritten_literals(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['overwritten_literals_removed'], 0)
 
 
 class FinalCopyFoldTests(unittest.TestCase):
@@ -471,6 +592,10 @@ class PipelineTests(unittest.TestCase):
         self.assertIn('prototype_0 = function', output)
         self.assertEqual(stats['folded'], 0)
         self.assertEqual(stats['copies_folded'], 0)
+        self.assertEqual(stats['parameter_copies_folded'], 0)
+        self.assertEqual(stats['field_bases_folded'], 0)
+        self.assertEqual(stats['field_multiplies_folded'], 0)
+        self.assertEqual(stats['overwritten_literals_removed'], 0)
         self.assertEqual(stats['functions_named'], 0)
         self.assertEqual(stats['loops2_rebuilt'], 0)
         self.assertEqual(stats['names_returns_unwrapped'], 0)
