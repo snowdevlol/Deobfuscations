@@ -1,6 +1,8 @@
 """Golden runtime regression for the ExFuscator recovery pipeline."""
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 import unittest
 
 from cleanup import PASSES, cleanup
@@ -10,6 +12,25 @@ FIXTURES = ROOT / "tests" / "fixtures"
 
 
 class GoldenRuntimeTests(unittest.TestCase):
+    @unittest.skipUnless(
+        shutil.which("lua5.4"),
+        "lua5.4 is missing; raw-lift golden runtime test skipped",
+    )
+    def test_raw_lift_pipeline_matches_expected_output_byte_for_byte(self):
+        raw_lift = (FIXTURES / "raw_lift.lua").read_text(encoding="utf-8")
+        generated, _ = cleanup(raw_lift)
+        expected = (FIXTURES / "expected_output.txt").read_bytes()
+        with tempfile.TemporaryDirectory(prefix="exf-raw-golden-") as temp:
+            script = Path(temp) / "raw-lift-cleaned.lua"
+            script.write_text(generated, encoding="utf-8")
+            result = subprocess.run(
+                ["lua5.4", str(script)],
+                capture_output=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+        self.assertEqual(result.stdout, expected)
+
     def test_clean_reference_matches_expected_output_exactly(self):
         actual = subprocess.run(
             ["lua5.4", str(FIXTURES / "golden.lua")],

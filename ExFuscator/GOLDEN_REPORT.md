@@ -109,3 +109,12 @@ The first golden diff hunk is:
 
 The first four expected lines match; the remaining eight expected lines are absent.
 No further pass was added in this commit.
+
+
+## Follow-up on f65d2ff: current raw-lift golden status
+
+The current output built by `cleanup(raw_lift.lua)` runs with Lua 5.4 and its stdout matches `tests/fixtures/expected_output.txt` byte-for-byte. The earlier failure notes above are historical records from earlier commits, not the current result.
+
+The report's `shared cells created=5` and `shared cells bound=2` count different operations. The five created cells are two root tables (`log` and `stats`) plus three one-slot closure cells allocated from parent registers according to capture metadata. The bound count is two because the existing counter records the two root-register aliases that are redirected to `log` and `stats`; it does not count closure-cell allocations. In particular, sharing a cell through a child's capture environment is a creation/identity operation, not another root-register binding.
+
+`test_raw_lift_pipeline_matches_expected_output_byte_for_byte` is part of `test_golden.py`. It builds the output from the RAW lift, invokes `lua5.4`, and compares stdout bytes exactly with the golden. It is skipped only when `lua5.4` is absent, with an explicit skip message; a launch/runtime error or output mismatch fails the test.
