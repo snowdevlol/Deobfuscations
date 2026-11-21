@@ -114,9 +114,10 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
       }
     } catch { /* Optional presentation must not discard the safe candidate. */ }
     let sourceCandidate;
-    // Reconstruct from the original VM, not the textual lift. Never deliver a
-    // source candidate without its mandatory uncertainty report and the
-    // separately retained diagnostic. Partial lift inputs lack decoded CFG.
+    // Reconstruct from the original VM, not the textual lift. Validate the
+    // mandatory uncertainty report before exposing a source candidate to the
+    // caller; the bot sends only source and retains warnings in its status.
+    // Partial lift inputs lack decoded CFG.
     if (mode === 'vm') {
       const created = [];
       try {

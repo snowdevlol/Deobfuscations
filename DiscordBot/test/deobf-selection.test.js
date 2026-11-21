@@ -12,7 +12,14 @@ download.downloadFromUrl = async () => downloadOverride || ({buffer: Buffer.from
 tools.runTool = async (tool, input, output, options = {}) => {
   executed.push({tool, source: fs.readFileSync(input, 'utf8'), ...(options.exfFlags ? {exfFlags: options.exfFlags} : {})});
   fs.writeFileSync(output, 'return 1\n');
-  return tool === 'exfuscator' ? {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52'} : {size: 9, provider: 'local'};
+  if (tool === 'exfuscator') {
+    const candidate = `${output}.source.lua`, report = `${output}.analysis.json`;
+    fs.writeFileSync(candidate, 'local text_value = "hi"\nprint(text_value)\n');
+    fs.writeFileSync(report, '{"status":"partial_model_reconstructed"}');
+    return {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52',
+      exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'partial_model_reconstructed'}};
+  }
+  return {size: 9, provider: 'local'};
 };
 const {handleMessage, handleObfuscatorSelection} = require('../src/index');
 
@@ -96,7 +103,8 @@ test('ExFuscator manual selection routes the detected bytes to .exf', async () =
   await handleObfuscatorSelection(interaction('choice-exfuscator', status, button));
   assert.equal(executed.at(-1).tool, 'exfuscator');
   assert.equal(sent.length, 1);
-  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  assert.equal(sent[0].files.length, 1);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
 });
 
 test('ExFuscator cleanup flags survive .deobf selection', async () => {
@@ -127,7 +135,8 @@ test('real reference detection enables ExFuscator suggestion and routes the same
     await handleObfuscatorSelection(interaction('choice-exf-suggested', status, button));
     assert.equal(executed.at(-1).tool, 'exfuscator');
     assert.equal(executed.at(-1).source, source.toString('utf8'));
-    assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+    assert.equal(sent[0].files.length, 1);
+    assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
   } finally { downloadOverride = null; }
 });
 
