@@ -131,10 +131,7 @@ function userError(error, lang) {
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
-    const reason = typeof error.reconstructionReason === 'string'
-      ? error.reconstructionReason.replace(/[^\w .,:;()_/-]/g, '').slice(0, 180)
-      : 'the decoded model contains unresolved operations';
-    return t('err_exf_reconstruction_unavailable', resolvedLang, {reason});
+    return t('err_exf_reconstruction_unavailable', resolvedLang, {reason:'reconstruction did not produce a supported result'});
   }
   if (code === 'EXF_UNAVAILABLE' || code === 'EXF_FAILED') return t(code === 'EXF_UNAVAILABLE' ? 'err_exf_unavailable' : 'err_exf_failed', resolvedLang);
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
@@ -794,14 +791,16 @@ async function handleMessage(message) {
     });
     const exfPartial = toolKey === 'exfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'exfuscator-candidate';
     if (toolKey === 'exfuscator' && !exfPartial) throw Object.assign(new Error('Invalid ExFuscator result.'), {code:'EXF_FAILED'});
-    if (toolKey === 'exfuscator' &&
+    const exfFallback = exfPartial && toolResult?.exfSourceCandidate?.status === 'unavailable'
+      ? toolResult.exfSourceCandidate.fallback : undefined;
+    const validExfFallback = exfFallback?.stage === 'RECONSTRUCTION'
+      && Number.isSafeInteger(exfFallback.prototype) && exfFallback.prototype >= 0
+      && Number.isSafeInteger(exfFallback.instruction) && exfFallback.instruction > 0
+      && typeof toolResult.outputPath === 'string';
+    if (toolKey === 'exfuscator' && !validExfFallback &&
         (toolResult?.exfSourceCandidate?.status !== 'partial_model_reconstructed' ||
          !toolResult.exfSourceCandidate.outputPath)) {
-      throw Object.assign(new Error('Source reconstruction unavailable.'), {
-        code: 'EXF_RECONSTRUCTION_UNAVAILABLE',
-        reconstructionReason: typeof toolResult?.exfSourceCandidate?.reason === 'string'
-          ? toolResult.exfSourceCandidate.reason : 'no reconstructed source candidate was produced',
-      });
+      throw Object.assign(new Error('Source reconstruction unavailable.'), {code:'EXF_RECONSTRUCTION_UNAVAILABLE'});
     }
     const goofyFinalPartial = toolKey === 'goofy' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'goofy-final-candidate';
     const decomplierGoofyPartial = toolKey === 'decomplier' && toolResult?.family === 'Goofy' && toolResult?.mode === 'partial-candidate';
@@ -885,9 +884,11 @@ async function handleMessage(message) {
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
-      result.note = [t(exfNote, lang),
-        toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
-        toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      result.note = validExfFallback
+        ? `RECONSTRUCTION: Reconstruction unavailable at prototype ${exfFallback.prototype}, instruction ${exfFallback.instruction}; partial lift attached for inspection only. Never execute it.`
+        : [t(exfNote, lang),
+          toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
+          toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }

@@ -48,6 +48,7 @@ class CannotReconstruct(Exception):
     def __init__(self, reason, pc=None):
         super().__init__(reason)
         self.pc = pc
+        self.prototype = 0
 
 
 def _emit(statements, level=0):
@@ -310,7 +311,15 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     put(regs, a, Value('lookup', expression), pc)
                 elif op == 58:
                     ensure_no_lookup(regs, pc)
-                    expression, child_index, last_pc, arity = _simple_closure(program, proto, ins.k, program.pool)
+                    try:
+                        expression, child_index, last_pc, arity = _simple_closure(program, proto, ins.k, program.pool)
+                    except CannotReconstruct as exc:
+                        # A child instruction PC is meaningful only within that child.
+                        # Failures without a PC retain the parent location and cannot
+                        # be used for a numeric fallback diagnostic.
+                        if exc.pc is not None:
+                            exc.prototype = _closure_target(program, proto, ins.k)
+                        raise
                     if ('closure', pc) in declarations:
                         raise CannotReconstruct('repeated closure declaration in cyclic path', pc)
                     declarations = declarations | {('closure', pc)}
@@ -467,6 +476,12 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     except (CannotReconstruct, Unsupported) as exc:
         output = None
         report['failure'] = {'reason': str(exc), 'instruction': getattr(exc, 'pc', None)}
+        if isinstance(exc, CannotReconstruct):
+            # This structured, numeric-only location is the sole basis for the
+            # bot's controlled fallback; reason text stays in the local report.
+            report['reconstruction_failure'] = {'stage': 'RECONSTRUCTION',
+                                                'prototype': exc.prototype,
+                                                'instruction': exc.pc}
     report['reached_instructions'] = sorted(visited)
     if len(program.prototypes) == 1:
         report['excluded_instructions'] = [ins.pc for ins in program.prototypes[0].instructions if ins.pc not in visited]

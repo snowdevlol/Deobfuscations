@@ -134,17 +134,23 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
         const sourcePath = `${outputPath}.source.lua`, reportPath = `${outputPath}.analysis.json`;
         await fs.promises.writeFile(sourcePath, source, {mode:0o600, flag:'wx'}); created.push(sourcePath);
         await fs.promises.writeFile(reportPath, report, {mode:0o600, flag:'wx'}); created.push(reportPath);
-        const failureReason = typeof parsed.failure?.reason === 'string' ? parsed.failure.reason.slice(0, 200) : undefined;
-        const failurePc = Number.isSafeInteger(parsed.failure?.instruction) && parsed.failure.instruction > 0
-          ? ` (instruction ${parsed.failure.instruction})` : '';
+        const failure = parsed.reconstruction_failure;
+        const proto = failure?.prototype, pc = failure?.instruction;
+        const locationValid = failure?.stage === 'RECONSTRUCTION'
+          && Number.isSafeInteger(proto) && proto >= 0 && Array.isArray(parsed.prototypes)
+          && proto < parsed.prototypes.length && parsed.prototypes[proto]?.index === proto
+          && Number.isSafeInteger(pc) && pc > 0
+          && Number.isSafeInteger(parsed.prototypes[proto].instructions)
+          && pc <= parsed.prototypes[proto].instructions;
         sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status,
-          reason: failureReason ? failureReason + failurePc : undefined};
+          ...(parsed.status === 'unavailable' && locationValid
+            ? {fallback:{stage:'RECONSTRUCTION', prototype:proto, instruction:pc}} : {})};
       } catch { for (const file of created) await fs.promises.unlink(file).catch(()=>{}); }
     }
-    if (mode === 'vm' && sourceCandidate?.status !== 'partial_model_reconstructed') {
-      const reason = sourceCandidate?.reason || 'source reconstruction did not produce a responsible source candidate';
-      throw Object.assign(new Error('Source reconstruction unavailable: ' + reason), {
-        code:'EXF_RECONSTRUCTION_UNAVAILABLE', reconstructionReason:reason});
+    if (mode === 'vm' && sourceCandidate?.status !== 'partial_model_reconstructed' && !sourceCandidate?.fallback) {
+      // Timeouts, validation errors, missing reports and unknown locations do
+      // not qualify as CannotReconstruct and must not expose a fallback.
+      throw Object.assign(new Error('Source reconstruction unavailable.'), {code:'EXF_RECONSTRUCTION_UNAVAILABLE'});
     }
     const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',

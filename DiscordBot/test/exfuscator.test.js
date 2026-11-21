@@ -163,17 +163,17 @@ test('non-lift VM wrappers receive unsupported format', {skip:!available, timeou
   assert.equal(fs.existsSync(output), false);
 });
 
-test('multi-closure VM reports the next unsupported instruction without sending source',
+test('multi-closure VM returns a barrier-protected lift with numeric-only fallback metadata',
   {skip:!available, timeout:120000}, async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-multi-source-'));
     t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
     const input = path.join(root, 'ExFuscator/tests/fixtures/exfuscator_multi_closure.vm.lua');
     const output = path.join(dir, 'out.lua');
-    await assert.rejects(runTool('exfuscator', input, output, {timeoutMs:90000}), err => {
-      assert.equal(err.code, 'EXF_RECONSTRUCTION_UNAVAILABLE');
-      assert.match(err.reconstructionReason, /unsupported reachable operation 151.*instruction 15/i);
-      return true;
-    });
+    const result = await runTool('exfuscator', input, output, {timeoutMs:90000});
+    assert.equal(result.exfSourceCandidate.status, 'unavailable');
+    assert.deepEqual(result.exfSourceCandidate.fallback, {stage:'RECONSTRUCTION', prototype:0, instruction:15});
+    assert.equal(hasRequiredPartialLiftNotices(fs.readFileSync(output, 'utf8')), true);
+    assert.equal(result.outputPath, output);
   });
 
 test('public VM sample source and report are produced statically in the bot sandbox',

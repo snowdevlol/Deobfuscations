@@ -75,19 +75,54 @@ test('.exf reports unavailable reconstruction without substituting the lift as s
   const {sent, edits} = await send('.exf', 'exf-msg-unavailable-source');
   assert.equal(sent.length, 0);
   assert.match(JSON.stringify(edits), /source reconstruction is unavailable/i);
-  assert.match(JSON.stringify(edits), /unknown reachable opcode/);
+  assert.doesNotMatch(JSON.stringify(edits), /unknown reachable opcode/);
 });
 
-test('.exf reports the real multi-closure sample failure without an attachment',
+test('.exf sends only the partial lift and a controlled numeric fallback diagnostic', async () => {
+  run = async (_key, _input, out) => {
+    fs.writeFileSync(out, source);
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
+      exfSourceCandidate:{status:'unavailable', reason:'input-derived secret @everyone',
+        fallback:{stage:'RECONSTRUCTION', prototype:0, instruction:15}}};
+  };
+  const {sent, edits} = await send('.exf', 'exf-controlled-fallback');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].files.length, 1);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  assert.equal(sent[0].contents, source);
+  const message = JSON.stringify({sent:sent.map(({contents, ...rest}) => rest), edits});
+  assert.match(message, /RECONSTRUCTION: Reconstruction unavailable at prototype 0, instruction 15; partial lift attached for inspection only/);
+  assert.doesNotMatch(message, /input-derived secret|@everyone/);
+});
+
+test('.exf rejects invalid fallback metadata without leaking source text', async () => {
+  for (const fallback of [{stage:'SECRET', prototype:0, instruction:15},
+                          {stage:'RECONSTRUCTION', prototype:'0 @everyone', instruction:15},
+                          {stage:'RECONSTRUCTION', prototype:0, instruction:-1}]) {
+    run = async (_key, _input, out) => {
+      fs.writeFileSync(out, source);
+      return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out,
+        exfSourceCandidate:{status:'unavailable', reason:'input-derived secret @everyone', fallback}};
+    };
+    const {sent, edits} = await send('.exf', `exf-bad-fallback-${String(fallback.instruction)}-${String(fallback.prototype).length}`);
+    assert.equal(sent.length, 0);
+    assert.doesNotMatch(JSON.stringify(edits), /input-derived secret|@everyone|SECRET/);
+  }
+});
+
+test('.exf sends the real multi-closure sample as an inspection-only lift',
   {skip: !process.env.EXFUSCATOR_DEPS || process.platform !== 'linux', timeout:120000}, async () => {
     const path = require('node:path');
     const fixture = path.join(__dirname, '../../ExFuscator/tests/fixtures/exfuscator_multi_closure.vm.lua');
     downloadOverride = {buffer:fs.readFileSync(fixture), name:'sample.lua'};
     run = realRunTool;
     try {
-      const {sent, edits} = await send('.exf', 'exf-real-multi-closure');
-      assert.equal(sent.length, 0);
-      assert.match(JSON.stringify(edits), /unsupported reachable operation 151.*instruction 15/i);
+      const {sent} = await send('.exf', 'exf-real-multi-closure');
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].files.length, 1);
+      assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+      assert.match(sent[0].contents, /error\("UNRESOLVED: runtime guards and environment have not been recovered"\)/);
+      assert.match(JSON.stringify(sent[0].components), /RECONSTRUCTION: Reconstruction unavailable at prototype 0, instruction 15/);
     } finally {
       downloadOverride = undefined;
     }
