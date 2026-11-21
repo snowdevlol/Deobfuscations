@@ -1015,15 +1015,23 @@ def rebuild_numeric_loops(source, tree, report):
                 elif len(re.findall(r'\bgoto\s+' + re.escape(body_label) + r'\b', block)) != 1:
                     reason = 'body has an additional incoming edge'
                 else:
-                    suffix = ''.join(lines[backedge + 1:])
-                    value_access = re.search(r'(?m)^\s*' + re.escape(value) + r'\b', suffix)
-                    if value_access:
-                        first_line = value_access.group(0)
-                        write = re.match(r'\s*' + re.escape(value) + r'\s*=\s*(.*)$',
-                                         suffix[value_access.start():].splitlines()[0])
-                        prefix = suffix[:value_access.start()]
-                        if not write or re.search(r'\b' + re.escape(value) + r'\b', write.group(1)) or re.search(
-                                r'\b(?:goto|return|for|while|repeat)\b|::', prefix):
+                    suffix_lines = lines[backedge + 1:]
+                    suffix = ''.join(suffix_lines)
+                    first_access = None
+                    path_ambiguous = False
+                    for suffix_line in suffix_lines:
+                        code = suffix_line.split('--', 1)[0].strip()
+                        if not code:
+                            continue
+                        if re.search(r'\b(?:goto|return|for|while|repeat)\b|::', code):
+                            path_ambiguous = True
+                        if re.search(r'\b' + re.escape(value) + r'\b', code):
+                            first_access = code
+                            break
+                    if first_access:
+                        write = re.fullmatch(r'\b' + re.escape(value) + r'\b\s*=\s*(.+)', first_access)
+                        if (not write or re.search(r'\b' + re.escape(value) + r'\b', write.group(1)) or
+                                path_ambiguous):
                             reason = 'loop variable is read after the loop'
                     if reason is None and re.search(r'\b(?:' + re.escape(counter) + '|' + re.escape(limit) + r')\s*=', suffix):
                         reason = 'counter or limit register is reassigned after loop'
