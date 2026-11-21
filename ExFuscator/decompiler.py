@@ -2,9 +2,8 @@
 """Experimental static decompiler; source and diagnostic are not proven equivalent.
 
 The existing decoder and lifter provide the low-level diagnostic. Source mode
-uses decoded instructions directly and always writes a separate evidence report.
-Unproven entry and environment bindings prevent a source result; a supported
-body fragment is kept in the report as a hypothesis. Never execute any output.
+uses decoded instructions directly, emits a bounded model only when supported,
+and always writes a separate evidence report. Never execute input or outputs.
 """
 import argparse
 import json
@@ -56,7 +55,7 @@ def reconstruct(text, *, mode='source', target='lua52', input_kind='auto'):
     if input_kind == 'vm':
         if len(text.encode('utf8')) > MAX_INPUT:
             raise Unsupported('VM input size limit')
-        program = decode(text, collect_wrapper_evidence=(mode == 'source'))
+        program = decode(text)
         vm_report = analyze_vm(program)
         diagnostic, _ = lift(program, detailed=True)
     else:
