@@ -21,6 +21,7 @@ const { detectStatic } = require('./detect');
 const { runDecomplier } = require('./decomplier-pipeline');
 const { startHealthServer } = require('./health');
 const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
+const { deploymentInfo } = require('./deployment-info');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -902,6 +903,7 @@ async function handleMessage(message) {
 }
 
 async function start() {
+  console.log(deploymentInfo());
   if (!config.token) throw new Error('Set DISCORD_TOKEN in DiscordBot/.env or hosting environment variables.');
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
