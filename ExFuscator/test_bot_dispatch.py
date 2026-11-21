@@ -19,7 +19,7 @@ class BotDispatchTests(unittest.TestCase):
                 stream = StringIO()
                 with redirect_stdout(stream):
                     bot_dispatch.main(args)
-            cleaner.assert_called_once_with(args)
+            cleaner.assert_called_once_with(args + ['--no-decoy', '--no-resolve', '--no-upvalues', '--no-barrier', '--no-entry', '--no-deadcode'])
             decompiler.assert_not_called()
             self.assertIn('EXF_INPUT=partial', stream.getvalue())
             self.assertIn('CLEANUP_STATUS=applied', stream.getvalue())

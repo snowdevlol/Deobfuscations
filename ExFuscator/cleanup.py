@@ -1556,6 +1556,109 @@ def _checked_parse(source):
         raise Unsupported('invalid Lua syntax in cleanup') from exc
 
 
+def validate_control_flow(tree, target='lua52'):
+    """Conservatively validate lexical labels, jumps and loop breaks, without execution.
+
+    Labels are visible only within their block and descendants in the same
+    function. A jump must not enter the scope of a local. Lua's special rule
+    for a label at a block's end is deliberately not used, so a few legal
+    jumps may be rejected rather than misclassified. This checks syntax and
+    lexical legality, not whether decoded VM edges or runtime effects are true.
+    """
+    if target not in ('lua51', 'lua52', 'lua53', 'lua54', 'luau'):
+        raise ValueError('unknown compatibility target')
+    modern_ops = (N.BAndOp, N.BOrOp, N.BXorOp, N.BShiftLOp, N.BShiftROp, N.UBNotOp, N.FloorDivOp)
+    nodes = list(_walk(tree))
+    if target in ('lua51', 'lua52', 'luau') and any(isinstance(n, modern_ops) for n in nodes):
+        raise Unsupported(f'{target}: operator outside supported compatibility subset')
+    if target in ('lua51', 'lua52'):
+        unsupported_escapes = 'xzu' if target == 'lua51' else 'u'
+        for node in nodes:
+            if isinstance(node, N.String) and node.delimiter in (N.StringDelimiter.SINGLE_QUOTE, N.StringDelimiter.DOUBLE_QUOTE):
+                if any(match.group(1) in unsupported_escapes for match in re.finditer(r'\\(.)', node.raw, re.DOTALL)):
+                    raise Unsupported(f'{target}: string escape outside supported compatibility subset')
+    functions = (N.Function, N.LocalFunction, N.AnonymousFunction, N.Method)
+    varargs = [True]  # Lua/Luau top-level chunks are variadic.
+    jumps = []
+    next_binding = [0]
+
+    def binding():
+        next_binding[0] += 1
+        return next_binding[0]
+
+    def visit(value, scope, active, loops):
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                visit(item, scope, active, loops)
+        elif isinstance(value, functions):
+            # Function labels and loop contexts are never shared with parents.
+            varargs.append(any(isinstance(arg, N.Varargs) for arg in value.args))
+            try:
+                block(value.body, None, frozenset(), 0)
+            finally:
+                varargs.pop()
+        elif isinstance(value, N.Dots):
+            if not varargs[-1]:
+                raise Unsupported('vararg used outside variadic function')
+        elif isinstance(value, N.Block):
+            block(value, scope, active, loops)
+        elif isinstance(value, N.Node):
+            for key, child in vars(value).items():
+                if not key.startswith('_') and key != 'comments':
+                    visit(child, scope, active, loops)
+
+    def block(node, parent, inherited, loops):
+        scope = {'parent': parent, 'labels': {}}
+        active = set(inherited)
+        for stmt in node.body:
+            current = frozenset(active)
+            if isinstance(stmt, N.Label):
+                if target in ('lua51', 'luau'):
+                    raise Unsupported(f'{target}: goto and labels are not supported')
+                name = stmt.id.id
+                ancestor = scope
+                while ancestor is not None:
+                    if name in ancestor['labels']:
+                        raise Unsupported(f'duplicate visible label: {name}')
+                    ancestor = ancestor['parent']
+                scope['labels'][name] = current
+            elif isinstance(stmt, N.Goto):
+                if target in ('lua51', 'luau'):
+                    raise Unsupported(f'{target}: goto and labels are not supported')
+                jumps.append((stmt.label.id, scope, current))
+            elif isinstance(stmt, N.Break):
+                if not loops:
+                    raise Unsupported('break outside loop')
+            elif isinstance(stmt, N.LocalAssign):
+                visit(stmt.values, scope, current, loops)
+                active.update(binding() for _ in stmt.targets)
+            elif isinstance(stmt, N.LocalFunction):
+                visit(stmt, scope, current, loops)
+                active.add(binding())
+            elif isinstance(stmt, (N.While, N.Repeat)):
+                visit(stmt.test, scope, current, loops)
+                block(stmt.body, scope, current, loops + 1)
+            elif isinstance(stmt, (N.Fornum, N.Forin)):
+                for key, child in vars(stmt).items():
+                    if not key.startswith('_') and key not in ('comments', 'body', 'target', 'targets'):
+                        visit(child, scope, current, loops)
+                targets = [stmt.target] if isinstance(stmt, N.Fornum) else stmt.targets
+                loop_active = set(current)
+                loop_active.update(binding() for _ in targets)
+                block(stmt.body, scope, frozenset(loop_active), loops + 1)
+            else:
+                visit(stmt, scope, current, loops)
+
+    block(tree.body, None, frozenset(), 0)
+    for name, scope, active in jumps:
+        while scope is not None and name not in scope['labels']:
+            scope = scope['parent']
+        if scope is None:
+            raise Unsupported(f'no visible label for goto: {name}')
+        if not scope['labels'][name].issubset(active):
+            raise Unsupported(f'goto enters local scope: {name}')
+
+
 def cleanup(source, disabled=(), quarantine=None):
     if not isinstance(source, str) or '\0' in source or len(source.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('invalid or oversized partial lift')
@@ -1588,6 +1691,7 @@ def cleanup(source, disabled=(), quarantine=None):
     report['quarantined_passes'] = sorted(quarantine)
     report['pass_readability'] = []
     tree = _checked_parse(source)
+    validate_control_flow(tree, 'lua54')
     for name, transform in PASSES:
         if name in disabled or name in quarantine: continue
         before_metrics = readability_metrics(source)
@@ -1604,6 +1708,7 @@ def cleanup(source, disabled=(), quarantine=None):
     if 'UNRESOLVED: runtime guards' in source:
         report['unresolved_barriers'] += 1
     report.pop('_close_enabled', None)
+    validate_control_flow(tree, 'lua54')
     return source, report
 
 
@@ -1714,6 +1819,18 @@ def validate_partial_lift(source):
     raise Unsupported('unsupported format: expected a prototype_N function definition')
 
 
+def _ensure_safety_barrier(source):
+    """Add a top-level stop if the exact lifter stop is not already first."""
+    tree = _checked_parse(source)
+    first = tree.body.body[0] if tree.body.body else None
+    if (isinstance(first, N.Call) and isinstance(first.func, N.Name) and first.func.id == 'error'
+            and len(first.args) == 1 and isinstance(first.args[0], N.String)
+            and first.args[0].s == b'UNRESOLVED: runtime guards and environment have not been recovered'):
+        return source
+    return ('-- READING CANDIDATE ONLY; NOT VERIFIED EQUIVALENT.\n'
+            'error("UNRESOLVED: runtime guards and environment have not been recovered")\n' + source)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Static cleanup of a partial Lua lift; never runs Lua.')
     parser.add_argument('input', type=Path)
@@ -1727,7 +1844,11 @@ def main(argv=None):
         with _cli_budget():
             source = args.input.read_text(encoding='utf8')
             validate_partial_lift(source)
-            output, report = cleanup(source, disabled=disabled_options(args), quarantine=args.quarantine)
+            protected = set(args.quarantine) | {'barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'}
+            output, report = cleanup(source, disabled=disabled_options(args), quarantine=protected)
+            output = _ensure_safety_barrier(output)
+            report['unresolved_barriers'] = max(1, report['unresolved_barriers'])
+            validate_control_flow(_checked_parse(output), 'lua52')
             with args.output.open('x', encoding='utf8', newline='\n') as f:
                 f.write(output)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:

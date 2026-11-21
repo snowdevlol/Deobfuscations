@@ -59,7 +59,7 @@ test('ExFuscator cleanup failure keeps a clearly marked raw candidate', () => {
 test('partial-lift cleanup preserves the runtime barrier required by bot validation', () => {
   const decompile = fs.readFileSync(path.join(root, 'ExFuscator/decompile.py'), 'utf8');
   const exfuscator = fs.readFileSync(path.join(root, 'DiscordBot/src/exfuscator.js'), 'utf8');
-  assert.match(decompile, /quarantine\.add\('barrier'\)/);
+  assert.match(decompile, /quarantine\.update\(\('barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'\)\)/);
   assert.match(exfuscator, /const STOP = 'error\("UNRESOLVED: runtime guards and environment have not been recovered"\)\\n'/);
   assert.match(exfuscator, /text\.includes\(STOP\)/);
 });
@@ -116,11 +116,11 @@ test('partial lifts are cleaned statically inside the real bot sandbox', {skip:!
   assert.match(text, /^-- EXPERIMENTAL PARTIAL LIFT/);
   assert.match(text, /error\("UNRESOLVED: runtime guards/);
   assert.match(text, /UNRESOLVED: DECOY_1/);
-  assert.match(text, /Quarantined \(not run\): decoy/);
+  assert.match(text, /Quarantined \(not run\):[^\n]*\bdecoy\b/);
   assert.ok(result.exfReadableCandidate?.outputPath);
   const readable = fs.readFileSync(result.exfReadableCandidate.outputPath, 'utf8');
   assert.match(readable, /^-- READING AID ONLY; EQUIVALENCE NOT PROVEN\./);
-  assert.doesNotMatch(readable, /error\("UNRESOLVED: runtime guards and environment have not been recovered"\)/);
+  assert.match(readable, /error\("UNRESOLVED: runtime guards and environment have not been recovered"\)/);
   assert.match(readable, /UNRESOLVED: DECOY_1/);
 });
 
