@@ -231,7 +231,11 @@ class FunctionTests(unittest.TestCase):
     def test_unescaped_entry_is_renamed_as_a_local_function(self):
         text = source('  do return a end')
         output, stats = funcs(text, _checked_parse(text))
-        self.assertEqual(stats, {'functions_named': 1, 'functions_skipped': 0, 'functions_skipped_details': []})
+        self.assertEqual(stats['functions_named'], 1)
+        self.assertEqual(stats['functions_skipped'], 0)
+        self.assertEqual(stats['functions_skipped_details'], [])
+        self.assertEqual(stats['functions_named_details'][0]['original'], 'prototype_0')
+        self.assertEqual(stats['functions_named_details'][0]['proposed'], 'f1')
         self.assertIn('local function f1(a)', output)
         self.assertIn('f1(...)', output)
         self.assertNotIn('prototype_0', output)

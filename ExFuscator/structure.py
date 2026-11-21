@@ -6,6 +6,7 @@ or output. The existing partial-lift and bot output are not modified.
 """
 import argparse
 from bisect import bisect_left
+import json
 from collections import Counter
 from pathlib import Path
 import re
@@ -191,7 +192,7 @@ def funcs(source, tree):
     """
     statements = tree.body.body
     candidates = list(_prototype_functions(tree))
-    stats = {'functions_named': 0, 'functions_skipped': 0, 'functions_skipped_details': []}
+    stats = {'functions_named': 0, 'functions_named_details': [], 'functions_skipped': 0, 'functions_skipped_details': []}
     edits = []
 
     def skip(name, function, reason):
@@ -250,6 +251,9 @@ def funcs(source, tree):
             (call_start, call_start + len(name), 'f1'),
         ])
         stats['functions_named'] += 1
+        stats['functions_named_details'].append({'original': name, 'proposed': 'f1', 'kind': 'function',
+                                                 'line': source.count('\n', 0, def_range[0]) + 1,
+                                                 'evidence': 'single declaration, definition and final entry call'})
     return _apply(source, edits), stats
 
 
@@ -1351,7 +1355,7 @@ def infer_local_names(source, tree):
     uninitialized prefix local assigned once at top level from a parameter or
     dot field is eligible. No code, table key, comment or string is evaluated.
     """
-    edits, renamed = [], 0
+    edits, renamed, details = [], 0, []
     functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
     tokens = [t for t in LuaLexer(InputStream(source)).getAllTokens() if t.channel == 0]
     token_starts = [t.start for t in tokens]
@@ -1411,7 +1415,13 @@ def infer_local_names(source, tree):
                 edits.append((token.start, token.stop + 1, hint))
             reserved.add(hint)
             renamed += 1
-    return _apply(source, edits), {'inferred_locals': renamed}
+            assignment_span = _range(assignment, source)
+            evidence = ('single assignment from parameter ' + value.id if isinstance(value, N.Name)
+                        else 'single assignment from dot field ' + value.idx.id)
+            details.append({'original': name, 'proposed': hint, 'kind': 'local',
+                            'line': source.count('\n', 0, assignment_span[0]) + 1 if assignment_span else None,
+                            'evidence': evidence})
+    return _apply(source, edits), {'inferred_locals': renamed, 'inferred_locals_details': details}
 
 
 def remove_unused_scaffolding(source, tree):
@@ -1504,12 +1514,13 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     tree = _checked_parse(cleaned)
     stats = {'folded': 0, 'copies_folded': 0, 'parameter_copies_folded': 0, 'field_bases_folded': 0,
              'field_multiplies_folded': 0, 'overwritten_literals_removed': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
-             'functions_named': 0, 'functions_skipped': 0, 'functions_skipped_details': [], 'closures_inlined': 0,
+             'functions_named': 0, 'functions_named_details': [], 'functions_skipped': 0, 'functions_skipped_details': [], 'closures_inlined': 0,
              'loops2_rebuilt': 0, 'loops2_skipped_details': [], 'goto_relays_removed': 0, 'goto_edges_redirected': 0,
              'dispatchers_unflattened': 0, 'dispatcher_state_writes_removed': 0, 'dispatcher_skipped_details': [],
              'boolean_returns_simplified': 0, 'return_comparison_copies_folded': 0, 'if_comparison_copies_folded': 0, 'post_return_literal_stores_removed': 0,
              'names_returns_unwrapped': 0, 'names_dead_returns_removed': 0, 'names_skipped_details': [],
-             'unused_scaffolding_removed': 0, 'unused_register_locals_removed': 0, 'inferred_locals': 0, 'comments_removed': 0}
+             'unused_scaffolding_removed': 0, 'unused_register_locals_removed': 0, 'inferred_locals': 0,
+             'inferred_locals_details': [], 'comments_removed': 0}
     if not no_fold:
         cleaned, fold_stats = fold(cleaned, tree)
         stats.update(fold_stats)
@@ -1685,6 +1696,9 @@ def report_text(source, stats):
              f"inferred_locals={stats['inferred_locals']}; names_skipped={len(stats['names_skipped_details'])}; "
              f"comments_removed={stats['comments_removed']}; verification=not run"]
     lines.append('Remaining lines are conservative textual matches; comments and strings may be included.')
+    for detail in stats['functions_named_details'] + stats['inferred_locals_details']:
+        lines.append(f"Inferred name: {detail['original']} -> {detail['proposed']}; kind={detail['kind']}; "
+                     f"confidence=LOW; pass-input line={detail['line']}; evidence={detail['evidence']}; original name unknown")
     for detail in stats['fold_skipped_details']:
         lines.append(f"Skipped fold: cleanup line={detail['line']}; reason={detail['reason']}")
     for detail in stats['functions_skipped_details']:
@@ -1713,6 +1727,7 @@ def main(argv=None):
     parser.add_argument('--already-cleaned', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--report', action='store_true', help='report transformations and remaining structures')
     parser.add_argument('--env-report', action='store_true', help='report unverified environment lookup candidates without executing Lua')
+    parser.add_argument('--semantic-report', action='store_true', help='emit bounded static semantic candidates as JSON on stderr')
     args = parser.parse_args(argv)
     output = args.output or args.input.with_suffix('.readable.lua')
     try:
@@ -1729,6 +1744,11 @@ def main(argv=None):
             else:
                 result, stats, _ = structure(source, **options)
             env_report = environment_hints(result, _checked_parse(result)) if args.env_report else None
+            semantic_report = None
+            if args.semantic_report:
+                from semantic import analyze
+                semantic_report = analyze(result, _checked_parse(result),
+                                          stats['functions_named_details'] + stats['inferred_locals_details'])
             with output.open('x', encoding='utf8', newline='\n') as stream:
                 stream.write(result)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:
@@ -1737,6 +1757,8 @@ def main(argv=None):
         print(report_text(result, stats), file=sys.stderr)
     if env_report is not None:
         print(env_report, file=sys.stderr)
+    if semantic_report is not None:
+        print(json.dumps(semantic_report, ensure_ascii=True, indent=2), file=sys.stderr)
     print(f'Reading aid written: {output.name}; equivalence not proven.')
 
 
