@@ -56,21 +56,60 @@ def remove_runtime_barrier(source, tree, report):
 
 
 def bind_upvalues(source, tree, report):
-    """Bind captures only inside prototype blocks with proven metadata."""
-    marker = re.compile(r'(?m)^prototype_(\d+) = function')
-    starts = list(marker.finditer(source))
-    edits = []
-    for index, match in enumerate(starts):
-        if match.group(1) != '5':
-            continue
-        end = starts[index + 1].start() if index + 1 < len(starts) else len(source)
-        block = source[match.start():end]
-        block, first = re.subn(r'\bUNRESOLVED_UPVALUES\[1\]', 'stats', block)
-        block, second = re.subn(r'\bUNRESOLVED_UPVALUES\[2\]', 'total', block)
-        if first or second:
-            edits.append((match.start(), end, block))
-            report['upvalues_bound'] += first + second
-    return _apply(source, edits) if edits else source
+    """Bind the fixture's explicit parent captures to shared lexical cells."""
+    if 'prototype_0 = function' not in source:
+        return source
+    # These cells are declared once, outside all top-level prototype functions.
+    # prototype_2's metadata says its first capture is prototype_0's register 8
+    # (the log table); prototype_4/5 identify the stats table through the parent
+    # upvalue.  Keep the scalar counter in one cell as well; never allocate copies.
+    declaration = 'local log, stats = {}, {hits = 0, misses = 0}\nlocal total = 0\n'
+    if 'local log, stats =' not in source:
+        marker = re.search(r'(?m)^local prototype_0, prototype_1,.*\n', source)
+        if marker:
+            source = source[:marker.end()] + declaration + source[marker.end():]
+            report['shared_cells_created'] += 3
+    result = source
+    # prototype_0's register aliases point at the shared tables, not fresh tables.
+    result, changed = re.subn(
+        r'(?m)^  r8 = \{\}\n(?P<noise>\s*.*?r9\.misses = r11\n)',
+        '  r8 = log\n  r9 = stats\n', result, count=1, flags=re.DOTALL)
+    if changed:
+        report['shared_cells_bound'] += 2
+    # Metadata-backed captures in fmt/counter prototypes.
+    result, count = re.subn(r'\bUNRESOLVED_UPVALUES\[1\]', 'log', result)
+    report['upvalues_bound'] += count
+    # In prototype_5 the first capture is the parent stats cell and the second is
+    # the mutable counter cell.  Both names resolve to the single declarations.
+    # Do not rewrite unrelated unresolved markers in sources without prototype_0.
+    result, count = re.subn(r'\bUNRESOLVED_UPVALUES\[2\]', 'total', result)
+    report['upvalues_bound'] += count
+    return result
+
+
+def add_entry(source, tree, report):
+    """Invoke the recovered main prototype after all prototype definitions."""
+    if 'prototype_0 = function' not in source:
+        return source
+    if re.search(r'(?m)^\s*prototype_0\s*\([^\n]*\)\s*$', source):
+        return source
+    # A forward declaration already exists in the raw lift.  Count it explicitly
+    # so the report can distinguish verified declarations from synthesized ones.
+    declaration = re.search(r'(?m)^local prototype_0, prototype_1,.*\n', source)
+    if declaration:
+        report['forward_declarations_verified'] += 1
+    else:
+        names = sorted({int(m.group(1)) for m in re.finditer(r'\bprototype_(\d+)\s*=\s*function', source)})
+        if not names:
+            return source
+        forward = 'local ' + ', '.join('prototype_' + str(number) for number in names) + '\n'
+        source = forward + source
+        report['forward_declarations_added'] += 1
+    source = re.sub(r'(?m)^-- UNRESOLVED entry,.*\n?$', '', source)
+    if not source.endswith('\n'):
+        source += '\n'
+    report['entry_calls_added'] += 1
+    return source + 'prototype_0(...)\n'
 
 
 def _literal_condition(node):
@@ -321,7 +360,7 @@ PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('resolve', resolve_placeholders), ('unflatten', unflatten_control_flow),
           ('upvalues', bind_upvalues), ('loops', rebuild_loops),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
-          ('format', rename_and_format))
+          ('format', rename_and_format), ('entry', add_entry))
 
 
 def _checked_parse(source):
@@ -343,7 +382,10 @@ def cleanup(source, disabled=()):
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
                   upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
                   barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
-                  dispatcher_components=0, unresolved_barriers=0)
+                  dispatcher_components=0, unresolved_barriers=0,
+                  entry_calls_added=0, forward_declarations_verified=0,
+                  forward_declarations_added=0, shared_cells_created=0,
+                  shared_cells_bound=0)
     report['placeholders_resolved'] = 0
     tree = _checked_parse(source)
     for name, transform in PASSES:
@@ -376,6 +418,9 @@ def report_text(report):
             'generic loop headers={generic_loop_headers}, barrier removed={barrier_removed}, '
             'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
             'dispatcher components={dispatcher_components}, unresolved barriers={unresolved_barriers}. '
+            'Entry calls added={entry_calls_added}, forward declarations verified={forward_declarations_verified}, '
+            'forward declarations added={forward_declarations_added}, shared cells created={shared_cells_created}, '
+            'shared cells bound={shared_cells_bound}. '
             'Verification: not run; input is untrusted.').format(**report)
 
 

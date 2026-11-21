@@ -23,10 +23,15 @@ Cleanup completed and Lua 5.4 accepted the generated file, with these counters:
 Cleanup: decoys removed=127, opaque predicates removed=17, flattened blocks removed=0, redundant gotos removed=0, dot fields=0, placeholders resolved=60, upvalues bound=8, numeric loop headers=6, generic loop headers=3, barrier removed=1, CFG blocks=241, CFG blocks rewritten=0, dispatcher components=10, unresolved barriers=0.
 ```
 
-The generated raw-lift file produced empty stdout, while
-`expected_output.txt` contains the trusted 10-line program output. Therefore the
-raw-lift golden comparison **fails**. This is intentionally recorded as a failure;
-`golden.lua` and `expected_output.txt` were not copied, edited, or used as output.
+The generated raw-lift file previously produced empty stdout because
+`prototype_0` was only declared/defined and never invoked. An explicit `entry`
+pass now verifies the forward declaration and appends `prototype_0(...)` after all
+prototype definitions. The entry call is reached, but Lua 5.4 now fails before the
+first output at `prototype_1`: `attempt to call a nil value (upvalue
+'UNRESOLVED_PACK')`. The raw-lift golden comparison therefore still **fails** and
+the generated stdout is empty. The first diff hunk is `@@ -1,9 +0,0 @@`, meaning
+all nine expected output lines are absent. This is intentionally recorded as a
+failure; `golden.lua` and `expected_output.txt` were not copied or edited.
 
 ## Pass status
 
@@ -49,6 +54,9 @@ raw-lift golden comparison **fails**. This is intentionally recorded as a failur
   shape is recognized. No loop body is rewritten without a full data-flow proof.
 - **expressions**: safe literal identifier keys can be rendered as dot fields.
 - **format**: preserves source text; it does not invent variable names or scopes.
+- **entry**: implemented as an independent pass with `--no-entry`. It verifies the
+  existing forward declaration, adds no duplicate declaration, and appends exactly
+  one `prototype_0(...)` call after the prototype bodies.
 
 ## Tests
 
@@ -67,5 +75,5 @@ made until the generated output matches `expected_output.txt` byte-for-byte.
    are proven; retain `-- UNRESOLVED` for irreducible or multiple-entry graphs.
 3. Reconstruct numeric/generic/nested loops only after induction-variable and iterator
    data-flow proofs, including multi-return and vararg behavior.
-4. Add a real raw-lift regression that fails unless the generated stdout equals
-   `expected_output.txt`; do not replace the raw fixture with the clean reference.
+4. Resolve `UNRESOLVED_PACK`/multi-return semantics in `prototype_1` before adding
+   another pass; the current task intentionally stops at this first runtime blocker.
