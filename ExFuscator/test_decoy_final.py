@@ -13,7 +13,7 @@ end
 error("UNRESOLVED: DECOY_2 at instruction 2")
 prototype_0()
 '''
-        output, report = cleanup(source)
+        output, report = cleanup(source, quarantine={'decoy'})
         self.assertIn('UNRESOLVED: DECOY_1', output)
         self.assertIn('UNRESOLVED: DECOY_2', output)
         self.assertEqual(report['decoys_removed'], 0)

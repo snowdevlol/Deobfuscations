@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Conservative, static cleanup of Lua partial lifts; never executes input.
+"""Static cleanup of Lua partial lifts; never executes input.
 
-An unresolved handler, resolver, capture, or pack is not evidence of a no-op.
-No pass removes the lifter's execution barrier or fabricates those semantics.
+Some transforms use pattern-specific assumptions and can remove unresolved
+markers or the execution barrier. Their output is not verified equivalent.
 """
 import argparse
 import math
@@ -33,11 +33,11 @@ def _apply(source, edits):
 def strip_lifter_noise(source, tree, report):
     """Remove only explicit lifter marker statements.
 
-    A marker is not a runtime operation in the lifted source: it is emitted by
-    the lifter in place of a dead-junk instruction.  Keep the execution barrier
+    This assumes marker names denote removable junk; it does not prove the
+    corresponding VM handler has no side effects. Keep the execution barrier
     and every non-marker unresolved operation intact.
     """
-    pattern = re.compile(r'(?m)^\s*error\("UNRESOLVED: DECOY_\d+[^\n]*"\)\s*\n?')
+    pattern = re.compile(r'(?m)^[ \t]*error\("UNRESOLVED: DECOY_\d+[^\r\n]*"\)[ \t]*(?:\r?\n|$)')
     result, count = pattern.subn('', source)
     report['decoys_removed'] += count
     if report.get('_close_enabled', True):
@@ -106,10 +106,16 @@ def bind_upvalues(source, tree, report):
         if entries:
             captures[number] = entries
 
+    # A closure without the lifter's annotated, bindable spelling must not
+    # acquire an implicit captures argument that its call site cannot supply.
+    unbound = {int(match.group(1)) for match in re.finditer(
+        r'\bUNRESOLVED_CLOSURE\(prototype_(\d+)\)', result)}
+    for number in unbound:
+        captures.pop(number, None)
     replacements = []
     for index, (number, start, end) in enumerate(blocks):
         block = result[start:end]
-        entries = captures.get(number, {})
+        entries = {} if number in unbound else captures.get(number, {})
         if entries:
             signature = re.search(r'(?m)^(prototype_\d+ = function)\(([^)]*)\)', block)
             if not signature:
@@ -289,7 +295,8 @@ def resolve_placeholders(source, tree, report):
         (r'\bUNRESOLVED_ENV\.([A-Za-z_][A-Za-z0-9_]*)', r'\1'),
         (r'\bUNRESOLVED_ENV\["([A-Za-z_][A-Za-z0-9_]*)"\]', r'\1'),
         (r'UNRESOLVED_GETGLOBAL\("(table|string|math)"\)\.([A-Za-z_][A-Za-z0-9_]*)', r'\1.\2'),
-        (r'\bUNRESOLVED_CLOSURE\((prototype_\d+)\)', r'function(...) return \1(...) end'),
+        # Only the lifter's annotated closure shape is eligible for binding.
+        (r'\bUNRESOLVED_CLOSURE\((prototype_\d+)\)(?= -- UNRESOLVED captured bindings and closure identity)', r'function(...) return \1(...) end'),
     ]
     result = source
     count = 0
@@ -1363,12 +1370,10 @@ PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
           ('format', rename_and_format), ('entry', add_entry))
 
-# Retained for later research, but never run by the public pipeline: current
-# implementations infer VM effects, bindings or reachability without proof.
-# In particular, removing the execution barrier makes a partial lift appear
-# executable, and sample-specific capture names are not a binding analysis.
-QUARANTINED = frozenset({'decoy', 'resolve', 'states', 'upvalues', 'loops',
-                         'numeric-loops', 'linear', 'deadcode', 'barrier', 'entry'})
+# Previously quarantined passes, retained as a reference for explicit opt-in.
+# These transforms may infer VM effects, bindings or reachability without proof.
+QUARANTINE_CANDIDATES = frozenset({'decoy', 'resolve', 'states', 'upvalues', 'loops',
+                                   'numeric-loops', 'linear', 'deadcode', 'barrier', 'entry'})
 
 
 def _checked_parse(source):
@@ -1380,11 +1385,13 @@ def _checked_parse(source):
         raise Unsupported('invalid Lua syntax in cleanup') from exc
 
 
-def cleanup(source, disabled=()):
+def cleanup(source, disabled=(), quarantine=()):
     if not isinstance(source, str) or '\0' in source or len(source.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('invalid or oversized partial lift')
+    quarantine = frozenset(quarantine) | getattr(disabled, 'quarantine', frozenset())
     disabled = frozenset(disabled)
-    if disabled - ({name for name, _ in PASSES} | {'close'}):
+    pass_names = {name for name, _ in PASSES}
+    if disabled - (pass_names | {'close'}) or quarantine - pass_names:
         raise ValueError('unknown cleanup pass')
     report = dict(decoys_removed=0, opaque_predicates_removed=0,
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
@@ -1405,11 +1412,12 @@ def cleanup(source, disabled=()):
                   unreachable_statements_removed=0, opaque_conditions_folded=0)
     report['placeholders_resolved'] = 0
     report['structured_branches_rebuilt'] = 0
-    report['quarantined_passes'] = sorted(QUARANTINED - disabled)
+    report['quarantined_passes'] = sorted(quarantine - disabled)
+    report['_close_enabled'] = 'close' not in disabled
     report['pass_readability'] = []
     tree = _checked_parse(source)
     for name, transform in PASSES:
-        if name in disabled or name in QUARANTINED: continue
+        if name in disabled or name in quarantine: continue
         before_metrics = readability_metrics(source)
         result = transform(source, tree, report)
         if result != source:
@@ -1440,10 +1448,27 @@ def readability_metrics(source):
     }
 
 
+def _quarantine_names(value):
+    names = value.split(',')
+    valid = {name for name, _ in PASSES}
+    if not all(name in valid for name in names):
+        raise argparse.ArgumentTypeError('quarantine must be a comma-separated list of cleanup pass names')
+    return frozenset(names)
+
+
+class _DisabledOptions(set):
+    """Carry CLI quarantine through callers that already pass disabled_options."""
+    def __init__(self, values, quarantine):
+        super().__init__(values)
+        self.quarantine = quarantine
+
+
 def add_options(parser):
     for name, _ in PASSES:
         parser.add_argument('--no-' + name, action='store_true', help='disable ' + name + ' cleanup pass')
     parser.add_argument('--no-close', action='store_true', help='preserve verified CLOSE marker statements')
+    parser.add_argument('--quarantine', type=_quarantine_names, default=frozenset(), metavar='NAME,...',
+                        help='skip the named cleanup passes')
     parser.add_argument('--report', action='store_true', help='print cleanup counts to stderr')
 
 
@@ -1451,7 +1476,7 @@ def disabled_options(args):
     disabled = {name for name, _ in PASSES if getattr(args, 'no_' + name.replace('-', '_'))}
     if args.no_close:
         disabled.add('close')
-    return disabled
+    return _DisabledOptions(disabled, args.quarantine)
 
 
 def report_text(report):
@@ -1487,8 +1512,23 @@ def report_text(report):
     return summary + '\n' + '\n'.join(metric_lines)
 
 
+def validate_partial_lift(source):
+    """Require a top-level prototype_N function definition, not a VM wrapper."""
+    try:
+        tree = _checked_parse(source)
+    except Unsupported as exc:
+        raise Unsupported('unsupported format: expected a Lua partial lift') from exc
+    for node in tree.body.body:
+        if isinstance(node, N.Assign):
+            for target, value in zip(node.targets, node.values):
+                if (isinstance(target, N.Name) and re.fullmatch(r'prototype_\d+', target.id)
+                        and isinstance(value, N.AnonymousFunction)):
+                    return
+    raise Unsupported('unsupported format: expected a prototype_N function definition')
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Static, conservative cleanup of a partial Lua lift; never runs Lua.')
+    parser = argparse.ArgumentParser(description='Static cleanup of a partial Lua lift; never runs Lua.')
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
     add_options(parser)
@@ -1498,7 +1538,9 @@ def main(argv=None):
             raise Unsupported('input and .lua output must be different')
         if args.input.stat().st_size > MAX_OUTPUT: raise Unsupported('input size limit')
         with _cli_budget():
-            output, report = cleanup(args.input.read_text(encoding='utf8'), disabled_options(args))
+            source = args.input.read_text(encoding='utf8')
+            validate_partial_lift(source)
+            output, report = cleanup(source, disabled_options(args))
             with args.output.open('x', encoding='utf8', newline='\n') as f:
                 f.write(output)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:

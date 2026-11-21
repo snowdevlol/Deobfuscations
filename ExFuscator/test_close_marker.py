@@ -14,7 +14,7 @@ prototype_0()
 '''
 
     def test_close_marker_is_preserved_before_loop_goto(self):
-        output, report = cleanup(self.SOURCE)
+        output, report = cleanup(self.SOURCE, quarantine={'decoy'})
         self.assertIn('error("UNRESOLVED: CLOSE', output)
         self.assertEqual(report['close_markers_removed'], 0)
 

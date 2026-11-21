@@ -15,7 +15,11 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['decompile.py', 'cleanup.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
+  const files = ['cleanup.py', 'exfuscator.py', 'transport.py'];
+  const flags = options.exfFlags || [];
+  if (!Array.isArray(flags) || flags.length > 20 || flags.some(flag => typeof flag !== 'string' || flag.length > 256)) {
+    throw Object.assign(new Error('Invalid ExFuscator cleanup options.'), {code:'EXF_FAILED'});
+  }
   if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/python3.11') || !fs.existsSync(sandbox)
       || !fs.existsSync(path.join(__dirname, 'goofy-sandbox.py'))
       || files.some(name => !fs.existsSync(path.join(engine, name)))
@@ -41,26 +45,32 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     await fs.promises.writeFile(path.join(work, 'input.lua'), input, {mode:0o600, flag:'wx'});
     let result;
     try {
-      result = await runProcess('/usr/bin/python3.11', [sandbox, work], {
+      result = await runProcess('/usr/bin/python3.11', [sandbox, work, ...flags], {
         cwd:work, env:{PATH:'/usr/bin:/bin', LANG:'C.UTF-8', PYTHONNOUSERSITE:'1', PYTHONDONTWRITEBYTECODE:'1'},
-        timeoutMs:Math.min(options.timeoutMs || 90000, 90000), maxOutputBytes:16384,
+        timeoutMs:Math.min(options.timeoutMs || 90000, 90000), maxOutputBytes:65536,
       });
     } catch (cause) {
       if (cause.code === 'ETIMEDOUT' || cause.code === 'OUTPUT_LIMIT') throw cause;
       const code = /EXF_SANDBOX_UNAVAILABLE/.test(cause.stderr || '') || ['ENOENT', 'EACCES'].includes(cause.code)
-        ? 'EXF_UNAVAILABLE' : 'EXF_FAILED';
-      throw Object.assign(new Error('ExFuscator analysis failed or this variant is unsupported.'), {code, cause});
+        ? 'EXF_UNAVAILABLE' : /Cleanup failed: unsupported format:/.test(cause.stderr || '') ? 'EXF_UNSUPPORTED' : 'EXF_FAILED';
+      throw Object.assign(new Error(code === 'EXF_UNSUPPORTED' ? 'unsupported format: expected a partial lift' : 'ExFuscator cleanup failed.'), {code, cause});
     }
     if (!/EXF_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Sandbox did not initialize.'), {code:'EXF_UNAVAILABLE'});
     const produced = path.join(work, 'result.lua');
     const stat = await fs.promises.lstat(produced);
     const maxOutput = Math.min(options.maxOutputBytes || MAX_OUTPUT, MAX_OUTPUT);
     if (!stat.isFile() || !stat.size || stat.size > maxOutput) throw Object.assign(new Error('Invalid output.'), {code:'EXF_FAILED'});
-    const data = await fs.promises.readFile(produced);
-    const text = data.toString('utf8');
-    if (!text.startsWith(BANNER) || !text.includes(STOP) || !text.includes('-- UNRESOLVED entry,')) {
-      throw Object.assign(new Error('Missing partial-output safety notices.'), {code:'EXF_FAILED'});
+    const raw = await fs.promises.readFile(produced);
+    const text = new TextDecoder('utf-8', {fatal:true}).decode(raw);
+    const body = text.startsWith(BANNER) ? text.slice(BANNER.length) : text;
+    // Protect the reading candidate without changing the enabled cleanup passes.
+    let candidate = BANNER + '-- Cleanup may change behavior. Do not execute this candidate.\n' + STOP + body;
+    if (flags.includes('--report')) {
+      const report = result.stderr.split('\n').filter(line => line && line !== 'EXF_SANDBOX_READY');
+      candidate += '\n-- Cleanup report (verification not run):\n' + report.map(line => '-- ' + line).join('\n') + '\n';
     }
+    const data = Buffer.from(candidate, 'utf8');
+    if (data.length > maxOutput) throw Object.assign(new Error('Output exceeds limit.'), {code:'OUTPUT_LIMIT'});
     await fs.promises.writeFile(outputPath, data, {mode:0o600, flag:'wx'});
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
             partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath};

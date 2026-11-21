@@ -21,6 +21,15 @@ test('.exf is selectable and always produces .lua, even for .luau input', () => 
   assert.equal(outputExtensionFor(parsed.tool, 'file.luau'), '.lua');
 });
 
+test('ExFuscator options are retained for .exf and .deobf', () => {
+  for (const command of ['.exf', '.deobf']) {
+    const parsed = parseCommand(`${command} --no-close --no-deadcode --quarantine=decoy,upvalues --report https://example.org/a.lua`);
+    assert.deepEqual(parsed.exfFlags, ['--no-close', '--no-deadcode', '--quarantine=decoy,upvalues', '--report']);
+    assert.equal(parsed.remainder, 'https://example.org/a.lua');
+    assert.equal(parseCommand(`${command} --quarantine=unknown`).kind, 'invalid');
+  }
+});
+
 test('ExFuscator detection checks the marker as a call argument rather than a comment', () => {
   const marker = '\\069\\088\\070\\049';
   const tail = ' -- 32768 8192\n' + '-- filler\n'.repeat(300);
@@ -36,7 +45,7 @@ test('sandbox blocks filesystem, sockets and credentials', {skip:!available, tim
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-sandbox-test-'));
   t.after(() => fs.rmSync(work, {recursive:true, force:true}));
   for (const name of ['ExFuscator', 'deps', 'tmp']) fs.mkdirSync(path.join(work, name));
-  fs.writeFileSync(path.join(work, 'ExFuscator/decompile.py'), `import os, socket\ntry:\n open('/etc/passwd').read(); print('FS_BAD')\nexcept OSError: print('FS_DENIED')\ntry:\n socket.socket(); print('NET_BAD')\nexcept OSError: print('NET_DENIED')\nprint('SECRET_SET' if os.environ.get('DISCORD_TOKEN') else 'SECRET_ABSENT')\n`);
+  fs.writeFileSync(path.join(work, 'ExFuscator/cleanup.py'), `import os, socket\ntry:\n open('/etc/passwd').read(); print('FS_BAD')\nexcept OSError: print('FS_DENIED')\ntry:\n socket.socket(); print('NET_BAD')\nexcept OSError: print('NET_DENIED')\nprint('SECRET_SET' if os.environ.get('DISCORD_TOKEN') else 'SECRET_ABSENT')\n`);
   const result = await runProcess('/usr/bin/python3.11', [path.join(root, 'DiscordBot/src/exfuscator-sandbox.py'), work],
     {cwd:work, env:{PATH:'/usr/bin:/bin',DISCORD_TOKEN:'canary'}, timeoutMs:10000});
   assert.match(result.stderr, /EXF_SANDBOX_READY/);
@@ -49,29 +58,59 @@ test('unsupported input and pre-existing output fail without overwriting', {skip
   t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
   const input = path.join(dir, 'input.lua'), out = path.join(dir, 'out.lua');
   fs.writeFileSync(input, 'return "EXF1"'); fs.writeFileSync(out, 'keep');
+  await assert.rejects(runTool('exfuscator', input, out, {timeoutMs:20000}), {code:'EXF_UNSUPPORTED'});
+  assert.equal(fs.readFileSync(out, 'utf8'), 'keep');
+  fs.writeFileSync(input, 'prototype_0 = function() return 1 end\n');
   await assert.rejects(runTool('exfuscator', input, out, {timeoutMs:20000}), {code:'EXF_FAILED'});
   assert.equal(fs.readFileSync(out, 'utf8'), 'keep');
 });
 
-test('public samples are statically decoded within the real bot sandbox',
+test('partial lifts are cleaned statically inside the real bot sandbox', {skip:!available, timeout:30000}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-lift-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const input = path.join(dir, 'input.lua'), output = path.join(dir, 'out.lua');
+  fs.writeFileSync(input, 'local prototype_0\nprototype_0 = function()\nerror("UNRESOLVED: DECOY_1 at instruction 1")\nend\n');
+  const result = await runTool('exfuscator', input, output, {exfFlags:['--quarantine=decoy', '--report'], timeoutMs:20000});
+  assert.equal(result.partialKind, 'exfuscator-candidate');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /^-- EXPERIMENTAL PARTIAL LIFT/);
+  assert.match(text, /error\("UNRESOLVED: runtime guards/);
+  assert.match(text, /UNRESOLVED: DECOY_1/);
+  assert.match(text, /Quarantined \(not run\): decoy/);
+});
+
+test('checked-in lift reaches cleanup through the real sandbox without executing it', {skip:!available, timeout:45000}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-lift-fixture-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const input = path.join(root, 'ExFuscator/tests/fixtures/raw_lift.lua');
+  const output = path.join(dir, 'out.lua');
+  const result = await runTool('exfuscator', input, output, {exfFlags:['--no-upvalues', '--report'], timeoutMs:40000});
+  assert.equal(result.partialKind, 'exfuscator-candidate');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /error\("UNRESOLVED: runtime guards and environment have not been recovered"\)/);
+  assert.match(text, /prototype_0 = function/);
+  assert.match(text, /-- Cleanup report \(verification not run\)/);
+  assert.match(text, /upvalues bound=0/);
+});
+
+test('non-lift VM wrappers receive unsupported format', {skip:!available, timeout:30000}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-unsupported-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const input = path.join(dir, 'input.lua'), output = path.join(dir, 'out.lua');
+  fs.writeFileSync(input, 'return "EXF1"');
+  await assert.rejects(runTool('exfuscator', input, output, {timeoutMs:20000}), {code:'EXF_UNSUPPORTED'});
+  assert.equal(fs.existsSync(output), false);
+});
+
+test('public VM samples are rejected by the partial-lift cleanup path',
   {skip:!available || !process.env.EXF_SAMPLE_DIR, timeout:90000}, async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-samples-'));
     t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
-    for (const [file, needle] of [['out.lua', 'hello did u got the branchss'], ['examples/user_sample_v52_obfuscated.lua', 'hello v6']]) {
+    for (const file of ['out.lua', 'examples/user_sample_v52_obfuscated.lua']) {
       const input = path.join(process.env.EXF_SAMPLE_DIR, file), output = path.join(dir, path.basename(file)+'.lua');
       const report = analyze(fs.readFileSync(input, 'utf8'));
       assert.ok(report.candidates.some(x => x.family === 'ExFuscator'));
-      const result = await runTool('exfuscator', input, output, {timeoutMs:45000, maxOutputBytes:8*1024*1024});
-      assert.equal(result.partialAnalysis, true); assert.equal(result.partialKind, 'exfuscator-candidate');
-      assert.equal(result.syntax, 'lua52');
-      const candidate = fs.readFileSync(output, 'utf8');
-      assert.match(candidate, /^-- EXPERIMENTAL PARTIAL LIFT/);
-      assert.match(candidate, /^-- EXF LIFTER REVISION: 12$/m);
-      assert.match(candidate, /error\("UNRESOLVED: runtime guards/);
-      assert.ok(candidate.includes(needle));
-      if (file === 'out.lua') {
-        await assert.rejects(runTool('exfuscator', input, output, {timeoutMs:30000}), {code:'EXF_FAILED'});
-        assert.equal(fs.readFileSync(output, 'utf8'), candidate);
-      }
+      await assert.rejects(runTool('exfuscator', input, output, {timeoutMs:45000}), {code:'EXF_UNSUPPORTED'});
+      assert.equal(fs.existsSync(output), false);
     }
   });
