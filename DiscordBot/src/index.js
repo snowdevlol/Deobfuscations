@@ -956,6 +956,12 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_hercules_readable_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
+    if (toolKey === 'exfuscator' && exfPartial && toolResult?.exfLift2srcCandidate?.outputPath) {
+      extraFiles.push({ path: toolResult.exfLift2srcCandidate.outputPath,
+        name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });
+      result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolKey !== 'goofy' && toolResult?.stringsCandidate) {
       const candidate = toolResult.stringsCandidate;
       const candidateName = safeOutputName(input.name, '.txt', '.strings-candidate');

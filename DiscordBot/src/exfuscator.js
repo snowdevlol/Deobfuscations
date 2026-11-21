@@ -11,6 +11,7 @@ const STOP = 'error("UNRESOLVED: runtime guards and environment have not been re
 const READING_BANNER = '-- READING AID ONLY; EQUIVALENCE NOT PROVEN.\n'
   + '-- Not original source; guards, captures and effects can be unresolved.\n'
   + '-- Safety barrier follows; do not execute unknown input or output.\n';
+const LIFT2_BANNER = '-- reading aid, equivalence not proven\n';
 
 function hasLifterPrototype(text) {
   return /\bprototype_\d+\s*=\s*function\b/.test(text);
@@ -113,6 +114,30 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
         }
       }
     } catch { /* Optional presentation must not discard the safe candidate. */ }
+    let lift2srcCandidate;
+    let lift2srcFailure = false;
+    // lift2src is a separate static presentation pass. It receives only the
+    // already-written partial artifact and can never replace the safe output.
+    if (mode === 'partial') {
+      try {
+        const rawStat = await fs.promises.lstat(outputPath);
+        const rawText = new TextDecoder('utf-8', {fatal:true}).decode(await fs.promises.readFile(outputPath));
+        if (!rawStat.isFile() || !rawStat.size || !rawText.startsWith(BANNER)) throw new Error('not a partial lift');
+        const lift2Output = `${outputPath}.lift2src.lua`;
+        if (path.resolve(outputPath) === path.resolve(lift2Output)) throw new Error('input/output collision');
+        const lift2Root = path.join(root, 'ExFuscator');
+        await runProcess(process.env.PYTHON_BIN || 'python3', ['-m', 'lift2src', outputPath, '-o', lift2Output], {
+          cwd: lift2Root,
+          env: { PATH: '/usr/bin:/bin', PYTHONPATH: lift2Root, LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1' },
+          timeoutMs: Math.min(options.timeoutMs || 90000, 15000), maxOutputBytes: 65536,
+        });
+        const lift2Stat = await fs.promises.lstat(lift2Output);
+        if (!lift2Stat.isFile() || !lift2Stat.size || lift2Stat.size > maxOutput) throw new Error('invalid lift2src output');
+        const lift2Text = new TextDecoder('utf-8', {fatal:true}).decode(await fs.promises.readFile(lift2Output));
+        if (!lift2Text.startsWith(LIFT2_BANNER) || lift2Text.includes('\0')) throw new Error('invalid lift2src marker');
+        lift2srcCandidate = {outputPath: lift2Output, size: lift2Stat.size};
+      } catch { lift2srcFailure = true; /* Readability is optional; preserve the safe partial output. */ }
+    }
     let sourceCandidate;
     // Reconstruct from the original VM, not the textual lift. The report and
     // diagnostic are retained only inside the local job; the bot sends a source
@@ -158,6 +183,8 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
             ...(mode === 'partial' ? {exfInputKind:'partial'} : {}),
             ...(sourceCandidate ? {exfSourceCandidate:sourceCandidate} : {}),
             ...(readableCandidate ? {exfReadableCandidate:readableCandidate} : {}),
+            ...(lift2srcCandidate ? {exfLift2srcCandidate:lift2srcCandidate} : {}),
+            ...(lift2srcFailure ? {exfLift2srcFailure:true} : {}),
             cleanupApplied: cleanupStatus?.[1] === 'applied',
             ...(cleanupStatus?.[1] === 'failed' ? {cleanupFailed:true, cleanupError: cleanupStatus[2] || 'unknown'} : {})};
   } catch (error) {
