@@ -201,8 +201,8 @@ class ReconstructionTests(unittest.TestCase):
         source, unknown = lift(program(proto(code)), detailed=True)
         self.assertEqual(unknown, 1)
         self.assertNotIn('Block order follows decoded edges only', source)
-        self.assertIn('UNRESOLVED: DECOY_114 at instruction 2', source)
-        self.assertEqual(source.count('UNRESOLVED: DECOY_114 at instruction 2'), 1)
+        self.assertIn('UNRESOLVED: OPCODE_114 at instruction 2', source)
+        self.assertEqual(source.count('UNRESOLVED: OPCODE_114 at instruction 2'), 1)
         self.assertIn('decoded opid=115 a=2 b=3', source)
         _parse(source)
         for ins in (I(6, 63), I(6, 111, s=2)):
@@ -511,7 +511,7 @@ class ReconstructionTests(unittest.TestCase):
                      [I(1, 55, a=1, b=0)]):
             result, unresolved = lift(program(proto(code, constants=(PoolRef(1),)), pool=(b'm',)))
             self.assertEqual(unresolved, 1)
-            self.assertIn('error("UNRESOLVED:', result)
+            self.assertIn('UNRESOLVED_INSTRUCTION(', result)
 
     @unittest.skipUnless(os.getenv('EXF_COMPILER'), 'independent compiler not supplied')
     def test_mcall_operands_against_compiler_ir(self):

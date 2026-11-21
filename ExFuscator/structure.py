@@ -485,6 +485,43 @@ def simplify_goto_relays(source, tree):
     return _apply(source, edits), {'goto_relays_removed': removed, 'goto_edges_redirected': redirected}
 
 
+def remove_unreferenced_labels(source, tree):
+    """Remove only standalone labels with no same-function goto reference.
+
+    Unknown markers and nested functions prevent the transformation: source
+    syntax alone cannot account for hidden VM edges or cross-scope ambiguity.
+    A whole-tree parse and scope validation must still succeed afterward.
+    """
+    edits, removed = [], 0
+    functions = (n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction, N.Method)))
+    for function in functions:
+        bounds = _range(function, source)
+        if not bounds or 'UNRESOLVED' in source[bounds[0]:bounds[1]]:
+            continue
+        nodes = list(_walk(function))
+        if any(n is not function and isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction, N.Method)) for n in nodes):
+            continue
+        goto_names = {n.label.id for n in nodes if isinstance(n, N.Goto)}
+        for label in (n for n in nodes if isinstance(n, N.Label) and n.id.id not in goto_names):
+            span = _range(label, source)
+            if not span or source[span[0]:span[1]] != '::' + label.id.id + '::':
+                continue
+            start = source.rfind('\n', 0, span[0]) + 1
+            end = source.find('\n', span[1])
+            if end < 0 or source[start:span[0]].strip() or source[span[1]:end].strip():
+                continue
+            edits.append((start, end + 1, ''))
+            removed += 1
+    if not edits:
+        return source, {'unreferenced_labels_removed': 0}
+    candidate = _apply(source, edits)
+    try:
+        validate_control_flow(_checked_parse(candidate), 'lua54')
+    except Unsupported:
+        return source, {'unreferenced_labels_removed': 0}
+    return candidate, {'unreferenced_labels_removed': removed}
+
+
 def _dispatcher_action_text(node, source):
     """Copy an assignment or unambiguous standalone call without evaluation.
 
@@ -2109,6 +2146,9 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
         cleaned, inferred_stats = infer_local_names(cleaned, tree)
         stats.update(inferred_stats)
         _checked_parse(cleaned)
+    if not no_loops2:
+        cleaned, label_stats = remove_unreferenced_labels(cleaned, _checked_parse(cleaned))
+        stats.update(label_stats)
     result = _reading_header(cleaned)
     if not no_strip_comments:
         # The lifter's comments carry information needed by earlier passes;
@@ -2204,7 +2244,7 @@ def report_text(source, stats):
         'captures': (re.compile(r'\b(?:__captures|__capture_cell_r\d+|UNRESOLVED_CLOSURE|UNRESOLVED_UPVALUES)\b'), 'capture identity and lifetime are not proven'),
         'environment': (re.compile(r'UNRESOLVED_(?:ENV|GETGLOBAL)\b|UNRESOLVED (?:environment lookup|global resolver|global-write policy)'), 'environment lookup or write not verified'),
         'runtime guards': (re.compile(r'UNRESOLVED: runtime guards and environment have not been recovered'), 'safety barrier; not recovered program logic'),
-        'unsupported operations': (re.compile(r'UNRESOLVED: (?:DECOY_\d+|[A-Z][A-Z0-9_]+) at instruction'), 'opcode or operands not recovered'),
+        'unsupported operations': (re.compile(r'UNRESOLVED: (?:DECOY_\d+|[A-Z][A-Z0-9_]+) at instruction'), 'opcode or operands not recovered; not proven decoys'),
         'upvalues': (re.compile(r'UNRESOLVED_UPVALUES\b|UNRESOLVED captured binding'), 'upvalue identity or lifetime not proven'),
         'control-flow edges': (re.compile(r'UNRESOLVED: unverified control-flow edge|\bgoto\s+[A-Za-z_][A-Za-z_0-9]*'), 'decoded or dynamic edge not verified against the VM'),
         'closures': (re.compile(r'UNRESOLVED_CLOSURE\b|UNRESOLVED (?:captured bindings and closure identity|closure identity)'), 'closure identity and captures not proven'),
@@ -2224,6 +2264,7 @@ def report_text(source, stats):
              f"cyclic_state_writes_removed={stats['cyclic_state_writes_removed']}; cyclic_dispatcher_skipped={len(stats['cyclic_dispatcher_skipped_details'])}; "
              f"dispatcher_skipped={len(stats['dispatcher_skipped_details'])}; "
              f"loops2_rebuilt={stats['loops2_rebuilt']}; loops2_skipped={len(stats['loops2_skipped_details'])}; "
+             f"unreferenced_labels_removed={stats.get('unreferenced_labels_removed', 0)}; "
              f"boolean_returns_simplified={stats['boolean_returns_simplified']}; return_comparison_copies_folded={stats['return_comparison_copies_folded']}; "
              f"if_comparison_copies_folded={stats['if_comparison_copies_folded']}; "
              f"post_return_literal_stores_removed={stats['post_return_literal_stores_removed']}; "

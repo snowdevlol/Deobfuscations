@@ -17,6 +17,7 @@ error("UNRESOLVED: runtime guards and environment have not been recovered")
 local UNRESOLVED_ENV = nil
 local UNRESOLVED_GETGLOBAL, UNRESOLVED_ERROR, UNRESOLVED_UPVALUES = nil, nil, nil
 local UNRESOLVED_PACK, UNRESOLVED_UNPACK, UNRESOLVED_CLOSURE = nil, nil, nil
+local UNRESOLVED_INSTRUCTION, UNRESOLVED_EDGE = nil, nil -- symbolic placeholders, not recovered behavior
 '''
 
 
@@ -50,15 +51,16 @@ def _statement(ins, proto, pool, reg, closure=None):
     def K(i):
         return _literal(proto.constants[i - 1], pool) if 1 <= i <= len(proto.constants) else None
     def fail():
-        name = OP_NAMES[op] if 0 <= op < len(OP_NAMES) else f'DECOY_{op}'
+        name = OP_NAMES[op] if 0 <= op < len(OP_NAMES) else f'OPCODE_{op}'
         fields = f'opid={ins.opid} a={a} b={b} c={c} s={ins.s} k={k}'
         if ins.jump_target is not None: fields += f' target={ins.jump_target}'
-        return f'error("UNRESOLVED: {name} at instruction {ins.pc}") -- decoded {fields}', True
+        return (f'UNRESOLVED_INSTRUCTION({op}, {ins.pc}) -- UNRESOLVED: {name} at instruction {ins.pc}; '
+                f'decoded {fields}'), True
     def jump():
         return f'goto pc_{ins.jump_target}' if ins.jump_target is not None else None
     if op in _JUMPS and (not isinstance(ins.jump_target, int) or isinstance(ins.jump_target, bool)
                          or not 1 <= ins.jump_target <= len(proto.instructions) + 1):
-        return f'error("UNRESOLVED: unverified control-flow edge at instruction {ins.pc}")', True
+        return f'UNRESOLVED_EDGE({ins.pc}) -- UNRESOLVED: unverified control-flow edge at instruction {ins.pc}', True
     if op == 0: return f'{R(a)} = {R(b)}', False
     if op in (1, 2, 3): return f'{R(a)} = ' + ('nil', 'true', 'false')[op - 1], False
     if op == 4: return f'{R(a)} = {ins.s}', False
@@ -257,7 +259,7 @@ def _statement(ins, proto, pool, reg, closure=None):
         targets = [target for state, target in proto.flat if state == ins.s]
         if len(targets) == 1 and 1 <= targets[0] <= len(proto.instructions) + 1:
             return f'goto pc_{targets[0]}', False
-        return f'error("UNRESOLVED: unverified control-flow edge at instruction {ins.pc}")', True
+        return f'UNRESOLVED_EDGE({ins.pc}) -- UNRESOLVED: unverified control-flow edge at instruction {ins.pc}', True
     return fail()
 
 
@@ -377,6 +379,31 @@ def _reconstruct(proto, rendered, reg, pool=()):
     return result
 
 
+def _recover_literal_copies(proto, rendered, reg, pool):
+    """Render bounded IR copy propagation, retaining explicit PC provenance."""
+    from analysis_v3 import literal_copy_candidates
+    by_pc = {ins.pc: item for ins, item in zip(proto.instructions, rendered)}
+    plans = literal_copy_candidates(proto, by_pc)
+    if not plans:
+        return rendered
+    result = list(rendered)
+    for plan in plans:
+        literal = proto.instructions[plan['literal_pc'] - 1]
+        if literal.canonical in (1, 2, 3):
+            value = ('nil', 'true', 'false')[literal.canonical - 1]
+        elif literal.canonical == 4:
+            value = str(literal.s)
+        else:
+            value = _literal(proto.constants[literal.k - 1], pool) if 1 <= literal.k <= len(proto.constants) else None
+        if value is None:
+            continue
+        dst = reg(plan['destination'])
+        result[plan['literal_pc'] - 1] = ('', False)
+        result[plan['copy_pc'] - 1] = (f'{dst} = {value} -- reconstructed literal/copy; '
+                                       f'VM instructions {plan["literal_pc"]}, {plan["copy_pc"]}', False)
+    return result
+
+
 def _reading_order(proto, rendered):
     """Lay out all basic blocks in decoded-edge order, without deleting code.
 
@@ -388,7 +415,8 @@ def _reading_order(proto, rendered):
     code = proto.instructions
     n = len(code)
     if (not n or len(rendered) != n
-            or any(not text or text.startswith('error("UNRESOLVED:') for text, _ in rendered)):
+            or any(not text or text.startswith(('UNRESOLVED_INSTRUCTION(', 'UNRESOLVED_EDGE('))
+                   for text, _ in rendered)):
         return None
     if any(ins.pc != i + 1 or not 0 <= ins.canonical < 114 or ins.canonical in (63, 111)
            or (ins.canonical in _JUMPS and (ins.jump_target is None or not 1 <= ins.jump_target <= n + 1))
@@ -487,7 +515,7 @@ def _uncertainty_category(ins, text):
     """Categorize a rendered unknown operation, not a proof of VM behavior."""
     if 'unverified control-flow edge' in text or ins.canonical in (63, 111):
         return 'control_flow_edge'
-    if text.startswith('error("UNRESOLVED:'):
+    if text.startswith('UNRESOLVED_INSTRUCTION('):
         return 'unsupported_opcode_or_operands'
     if ins.canonical == 58:
         return 'closure_reconstruction'
@@ -503,7 +531,7 @@ def _uncertainty_category(ins, text):
 def lift(program, detailed=False):
     lines = [BANNER]
     if not detailed:
-        lines.append('-- Compact view: opcode operands and possible decoy writes omitted; use --detailed for those details.\n')
+        lines.append('-- Compact view: opcode operands and possible handler writes omitted; use --detailed for those details.\n')
     decoy_writes = {opid: (kind, dst, src) for opid, kind, dst, src in getattr(program, 'decoy_writes', ())}
     unresolved = 0
     categories = Counter()
@@ -574,6 +602,7 @@ def lift(program, detailed=False):
             lines.append('  local r = {} -- UNRESOLVED source variable names\n')
         rendered = [_statement(ins, proto, program.pool, reg, closure) for ins in proto.instructions]
         rendered = _reconstruct(proto, rendered, reg, program.pool)
+        rendered = _recover_literal_copies(proto, rendered, reg, program.pool)
         unresolved += sum(int(unknown) for _, unknown in rendered)
         for ins, (code, unknown) in zip(proto.instructions, rendered):
             if unknown:
@@ -600,8 +629,8 @@ def lift(program, detailed=False):
                     continue
                 if ins.pc in labels:
                     lines.append(f'  ::pc_{ins.pc}::\n')
-                if not detailed and code.startswith('error("UNRESOLVED: ') and ' -- decoded ' in code:
-                    code = code.split(' -- decoded ', 1)[0]
+                if not detailed and code.startswith('UNRESOLVED_INSTRUCTION(') and '; decoded ' in code:
+                    code = code.split('; decoded ', 1)[0]
                 if detailed and ins.canonical >= 114 and ins.opid in decoy_writes:
                     kind, dst, src = decoy_writes[ins.opid]
                     def display_reg(operand):
@@ -645,7 +674,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Experimental static ExVM partial Lua lift. Never executes Lua.')
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
-    parser.add_argument('--detailed', action='store_true', help='include decoded opcode operands and tentative decoy writes')
+    parser.add_argument('--detailed', action='store_true', help='include decoded opcode operands and tentative handler writes')
+    parser.add_argument('--analysis-json', type=Path, help='write decoded CFG, reachability and uncertainty report to a new JSON file')
     parser.add_argument('--target', choices=('lua51', 'lua52', 'lua53', 'lua54', 'luau'), default='lua52',
                         help='compatibility subset; lua51/luau require fully structured control flow')
     add_options(parser)
@@ -657,8 +687,18 @@ def main(argv=None):
                               else 'Luau output must have a .luau extension')
         if args.input.resolve() == args.output.resolve() or args.input.stat().st_size > MAX_INPUT:
             raise Unsupported('invalid input or output')
+        if args.analysis_json and (args.analysis_json.resolve() in (args.input.resolve(), args.output.resolve())
+                                   or args.analysis_json.exists()):
+            raise Unsupported('analysis report must be a new file distinct from input and output')
         with _cli_budget():
             program = decode(args.input.read_bytes().decode('utf8'))
+            analysis_json = None
+            if args.analysis_json:
+                import json
+                from analysis_v3 import analyze
+                analysis_json = json.dumps(analyze(program), indent=2, ensure_ascii=True) + '\n'
+                if len(analysis_json) > 16 * 1024 * 1024:
+                    raise Unsupported('analysis report size limit')
             result, unresolved = lift(program, detailed=args.detailed)
             cleanup_failed = None
             try:
@@ -685,6 +725,9 @@ def main(argv=None):
                 validate_control_flow(_parse(result), args.target)
             with args.output.open('x', encoding='utf8', newline='\n') as output:
                 output.write(result)
+            if args.analysis_json:
+                with args.analysis_json.open('x', encoding='utf8', newline='\n') as report_file:
+                    report_file.write(analysis_json)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:
         parser.exit(1, f'Analysis failed: {exc}\n')
     print(f'Partial Lua written: {len(program.prototypes)} prototypes, {unresolved} unresolved operations.')
