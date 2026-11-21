@@ -97,7 +97,7 @@ return t
         self.assertIn('::pc_1::', result)
         self.assertNotIn('goto pc_1', result)
         self.assertIn('goto pc_3', result)
-        self.assertEqual(cleanup(source, disabled=('unflatten', 'expressions'))[0], source)
+        self.assertEqual(cleanup(source, disabled=('unflatten', 'linear', 'expressions'))[0], source)
         _parse(result)
 
     def test_per_pass_trusted_runtime_comparison(self):
