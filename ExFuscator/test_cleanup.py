@@ -64,7 +64,7 @@ end
         _parse(result)
 
     def test_dot_keys_are_lexical_not_regex(self):
-        source = '''local t = {}
+        source = '''local t={}
 t["valid"] = 1
 t['also_valid'] = 2
 t["end"] = 3
@@ -81,6 +81,13 @@ local s = 'do not change t["valid"]'
         self.assertIn('-- t["valid"] is a comment', result)
         self.assertEqual(report['dot_fields'], 2)
         self.assertEqual(cleanup(source, disabled=('expressions',))[0], source)
+        _parse(result)
+
+    def test_dot_fields_do_not_merge_with_adjacent_lua_token(self):
+        source = 'function f() local q9 = {} q9["assert"] = q9["assert"]end\n'
+        result, report = cleanup(source, disabled={name for name, _ in PASSES if name != 'expressions'})
+        self.assertIn('q9.assert = q9["assert"]end', result)
+        self.assertEqual(report['dot_fields'], 1)
         _parse(result)
 
     def test_only_immediate_same_block_goto_is_eliminated(self):
