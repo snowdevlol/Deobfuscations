@@ -956,11 +956,24 @@ def rebuild_numeric_loops(source, tree, report):
             if not decrement:
                 continue
             setup_index = decrement_index - 1
-            while setup_index >= 0 and (not lines[setup_index].strip() or
-                                        lines[setup_index].lstrip().startswith('--')):
+            setup = None
+            while setup_index >= 0:
+                text = lines[setup_index].strip()
+                if not text or lines[setup_index].lstrip().startswith('--'):
+                    setup_index -= 1
+                    continue
+                if label_re.fullmatch(lines[setup_index].rstrip('\n')) or re.search(
+                        r'\b(?:goto|return|for|while|repeat)\b', text):
+                    break
+                match = setup_re.fullmatch(lines[setup_index].rstrip('\n'))
+                if (match and match.group('counter') == decrement.group('counter') and
+                        not re.search(r'\b' + re.escape(decrement.group('counter')) + r'\b',
+                                      match.group('start'))):
+                    setup = match
+                    break
+                if re.search(r'\b' + re.escape(decrement.group('counter')) + r'\b', text):
+                    break
                 setup_index -= 1
-            setup = (setup_re.fullmatch(lines[setup_index].rstrip('\n'))
-                     if setup_index >= 0 else None)
             label = decrement.group('label')
             step_index = significant_index(lines, labels.get(label, len(lines)) + 1)
             step = (step_re.fullmatch(lines[step_index].rstrip('\n'))
@@ -1003,11 +1016,18 @@ def rebuild_numeric_loops(source, tree, report):
                     reason = 'body has an additional incoming edge'
                 else:
                     suffix = ''.join(lines[backedge + 1:])
-                    if re.search(r'\b' + re.escape(value) + r'\b', suffix):
-                        reason = 'loop variable is read after the loop'
-                    elif re.search(r'\b(?:' + re.escape(counter) + '|' + re.escape(limit) + r')\s*=', suffix):
+                    value_access = re.search(r'(?m)^\s*' + re.escape(value) + r'\b', suffix)
+                    if value_access:
+                        first_line = value_access.group(0)
+                        write = re.match(r'\s*' + re.escape(value) + r'\s*=\s*(.*)$',
+                                         suffix[value_access.start():].splitlines()[0])
+                        prefix = suffix[:value_access.start()]
+                        if not write or re.search(r'\b' + re.escape(value) + r'\b', write.group(1)) or re.search(
+                                r'\b(?:goto|return|for|while|repeat)\b|::', prefix):
+                            reason = 'loop variable is read after the loop'
+                    if reason is None and re.search(r'\b(?:' + re.escape(counter) + '|' + re.escape(limit) + r')\s*=', suffix):
                         reason = 'counter or limit register is reassigned after loop'
-                    else:
+                    if reason is None:
                         indent = re.match(r'^[ \t]*', lines[setup_index]).group(0)
                         replacement = (f'{indent}for {value} = {setup.group("start")}, {limit} do\n'
                                        f'{body}{indent}end\n')
