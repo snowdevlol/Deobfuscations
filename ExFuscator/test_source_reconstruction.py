@@ -1,0 +1,160 @@
+"""Static-only decoded instruction reconstruction regressions; never execute Lua."""
+import json
+import os
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+from cleanup import _checked_parse, validate_control_flow
+from decompiler import main, reconstruct
+from source_reconstruction import Branch, Call, Local, _join, reconstruct_program
+from vm_constants import PoolRef
+from vm_instructions import DecodedPrototype, Instruction, decode
+
+
+def I(pc, op, a=0, b=0, c=0, s=0, k=0, target=None):
+    return Instruction(pc, op, op + 1, a, b, c, s, k, target)
+
+
+def P(code, constants=(), flat=(), params=0, children=(), upvalues=()):
+    return DecodedPrototype((params, 1, 0, 0, 32, len(constants), len(upvalues), len(code), len(flat)),
+                            upvalues, constants, children, tuple(code), tuple(flat))
+
+
+def program(code, constants=(), pool=(), flat=(), **kwargs):
+    return SimpleNamespace(prototypes=(P(code, constants, flat, **kwargs),), pool=tuple(pool), decoy_writes=())
+
+
+def branch_program():
+    # Explicitly model a side-effectful environment lookup and call before
+    # branching on its first result. Neither unknown call is evaluated here.
+    return program([I(1, 5, a=1, k=1), I(2, 0, a=2, b=1),
+                    I(3, 6, a=3, k=2), I(4, 0, a=4, b=2),
+                    I(5, 93, a=3, b=2), I(6, 43, a=3, k=3, target=11),
+                    I(7, 6, a=3, k=2), I(8, 5, a=4, k=5), I(9, 93, a=3, b=1),
+                    I(10, 33, target=14), I(11, 6, a=3, k=2), I(12, 5, a=4, k=4),
+                    I(13, 93, a=3, b=1), I(14, 6, a=3, k=2),
+                    I(15, 0, a=4, b=2), I(16, 93, a=3, b=1), I(17, 96),
+                    I(18, 171), I(19, 96)],
+                   constants=tuple(PoolRef(i) for i in range(1, 6)),
+                   pool=(b'hi', b'print', b'helo', b'hello did u got the branchss', b'hhmmhmhm'))
+
+
+class SourceReconstructionTests(unittest.TestCase):
+    def test_decoded_branch_and_call_effect_order(self):
+        expected = '''return function(environment)
+    local text_value = "hi"
+    local call_result = environment.print(text_value)
+    if call_result ~= "helo" then
+        environment.print("hello did u got the branchss")
+    else
+        environment.print("hhmmhmhm")
+    end
+    environment.print(text_value)
+end
+'''
+        for target in ('lua51', 'lua52', 'lua53', 'lua54', 'luau'):
+            with self.subTest(target=target):
+                output, report = reconstruct_program(branch_program(), target)
+                self.assertEqual(output, expected)
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn(18, report['excluded_instructions'])
+                unknown = report['decoded_cfg']['unresolved_instructions']
+                self.assertTrue(any(x['instruction'] == 18 and x['classification'] == 'UNREACHABLE' for x in unknown))
+                self.assertNotIn('r1', output)
+                self.assertNotIn('prototype_', output)
+                self.assertNotIn('UNRESOLVED', output)
+                self.assertNotIn('goto', output)
+                validate_control_flow(_checked_parse(output), target)
+
+    def test_reachable_unknown_and_open_control_never_silently_disappear(self):
+        for code in ([I(1, 171), I(2, 96)], [I(1, 111, s=1), I(2, 96)],
+                     [I(1, 33, target=1)], [I(1, 97, a=0)]):
+            with self.subTest(code=code):
+                out, report = reconstruct_program(program(code))
+                self.assertIsNone(out)
+                self.assertEqual(report['status'], 'unavailable')
+                self.assertIsNotNone(report['failure'])
+
+    def test_lookup_cannot_be_dropped_or_reordered_across_effects(self):
+        cases = ([I(1, 6, a=1, k=1), I(2, 4, a=1, s=2), I(3, 96)],
+                 [I(1, 6, a=1, k=1), I(2, 6, a=2, k=1), I(3, 96)],
+                 [I(1, 6, a=1, k=1), I(2, 33, target=3), I(3, 96)],
+                 [I(1, 6, a=1, k=1), I(2, 0, a=2, b=1), I(3, 96)])
+        for code in cases:
+            with self.subTest(code=code):
+                out, report = reconstruct_program(program(code, (PoolRef(1),), (b'print',)))
+                self.assertIsNone(out)
+                self.assertIn('lookup', report['failure']['reason'])
+
+    def test_dont_hoist_across_branch_local_scope(self):
+        yes = [Local('value', '1'), Call('consume(value)')]
+        no = [Local('value', '2'), Call('consume(value)')]
+        joined = _join('condition', yes, no)
+        self.assertEqual(len(joined), 1)
+        self.assertIsInstance(joined[0], Branch)
+        self.assertEqual(len(joined[0].yes), 2)
+        self.assertEqual(len(joined[0].no), 2)
+
+    def test_cyclic_repeated_declaration_is_not_miscompiled(self):
+        code = [I(1, 5, a=1, k=1), I(2, 0, a=2, b=1), I(3, 6, a=3, k=2),
+                I(4, 0, a=4, b=2), I(5, 93, a=3, b=2), I(6, 33, target=3)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'hi', b'print')))
+        self.assertIsNone(out)
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertIn('cyclic', report['failure']['reason'])
+
+    def test_parameters_and_captures_refused_not_invented(self):
+        for options in ({'params': 1}, {'upvalues': ((0, 1),)}, {'children': (1,)}):
+            out, report = reconstruct_program(program([I(1, 96)], **options))
+            self.assertIsNone(out)
+            self.assertIn('not yet supported', report['failure']['reason'])
+
+    def test_partial_input_source_mode_never_pretends_lift_is_source(self):
+        text = 'prototype_0 = function() return 1 end\n'
+        out, diag, report = reconstruct(text, target='luau', input_kind='partial')
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertIn('unavailable', out)
+        self.assertIn('prototype_0', diag)
+        self.assertNotIn('prototype_0', out)
+
+    def test_cli_default_report_and_optional_diagnostic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inp, out = root / 'input.lua', root / 'output.lua'
+            inp.write_text('prototype_0 = function() return 1 end\n')
+            main([str(inp), '-o', str(out)])
+            report = json.loads(Path(str(out) + '.analysis.json').read_text())
+            self.assertEqual(report['mode'], 'source')
+            self.assertEqual(report['status'], 'unavailable')
+            with self.assertRaises(SystemExit):
+                main([str(inp), '-o', str(out)])
+            legacy = root / 'legacy.lua'
+            with self.assertRaises(SystemExit):
+                main([str(inp), '-o', str(legacy), '--mode', 'readable'])
+            self.assertFalse(legacy.exists())
+
+    @unittest.skipUnless(os.environ.get('EXF_DECOMPILER_SAMPLE'), 'optional public sample not supplied')
+    def test_actual_public_sample_statically(self):
+        text = Path(os.environ['EXF_DECOMPILER_SAMPLE']).read_text()
+        output, diag, report = reconstruct(text, target='luau', input_kind='vm')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local text_value = "hi"', output)
+        self.assertIn('local call_result = environment.print(text_value)', output)
+        self.assertIn('if call_result ~= "helo" then', output)
+        self.assertLess(output.index('"hello did u got the branchss"'), output.index('else'))
+        self.assertGreater(output.index('"hhmmhmhm"'), output.index('else'))
+        self.assertEqual(output.count('environment.print(text_value)'), 2)
+        self.assertNotIn('UNRESOLVED', output)
+        self.assertNotIn('prototype_', output)
+        self.assertNotIn('goto', output)
+        self.assertNotIn('::', output)
+        self.assertEqual([x['instruction'] for x in report['decoded_cfg']['unresolved_instructions'] if x['canonical'] >= 114],
+                         [61, 64, 67, 70, 73])
+        self.assertIn('UNRESOLVED_INSTRUCTION(171, 61)', diag)
+        validate_control_flow(_checked_parse(output), 'luau')
+
+
+if __name__ == '__main__':
+    unittest.main()

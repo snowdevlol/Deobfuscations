@@ -15,7 +15,8 @@ try:
     work = os.path.realpath(sys.argv[1])
     flags = sys.argv[2:]
     readable_only = flags == ['--reading-aid']
-    if readable_only:
+    source_only = flags == ['--source-reconstruction']
+    if readable_only or source_only:
         flags = []
     allowed = {'decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues',
                'loops', 'numeric-loops', 'linear', 'deadcode', 'barrier', 'expressions',
@@ -44,6 +45,11 @@ try:
                        'PYTHONPATH': os.path.join(work, 'deps')})
     sys.stderr.write('EXF_SANDBOX_READY\n')
     sys.stderr.flush()
+    if source_only:
+        os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'ExFuscator', 'decompiler.py'),
+                                        os.path.join(work, 'input.lua'), '-o', os.path.join(work, 'result.source.lua'),
+                                        '--report', os.path.join(work, 'result.analysis.json'), '--mode', 'source',
+                                        '--target', 'lua52', '--input-kind', 'vm'])
     if readable_only:
         os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'ExFuscator', 'structure.py'),
                                         os.path.join(work, 'result.lua'), '-o', os.path.join(work, 'result.readable.lua'),
