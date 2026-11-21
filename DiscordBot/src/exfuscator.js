@@ -62,8 +62,11 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
       throw Object.assign(new Error('Missing partial-output safety notices.'), {code:'EXF_FAILED'});
     }
     await fs.promises.writeFile(outputPath, data, {mode:0o600, flag:'wx'});
+    const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
-            partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath};
+            partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath,
+            cleanupApplied: cleanupStatus?.[1] === 'applied',
+            ...(cleanupStatus?.[1] === 'failed' ? {cleanupFailed:true, cleanupError: cleanupStatus[2] || 'unknown'} : {})};
   } catch (error) {
     if (!error.code || error.code === 'ENOENT' || error.code === 'EEXIST') {
       throw Object.assign(new Error('ExFuscator analysis failed or produced no valid output.'), {code:'EXF_FAILED', cause:error});

@@ -21,6 +21,7 @@ const { detectStatic } = require('./detect');
 const { runDecomplier } = require('./decomplier-pipeline');
 const { startHealthServer } = require('./health');
 const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
+const { deploymentInfo } = require('./deployment-info');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -806,7 +807,12 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
-    if (toolKey === 'exfuscator') { result.note = t('status_exf_partial_note', lang); result.reviewWarning = true; }
+    if (toolKey === 'exfuscator') {
+      result.note = [t('status_exf_partial_note', lang),
+        toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
+        toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {
@@ -902,6 +908,7 @@ async function handleMessage(message) {
 }
 
 async function start() {
+  console.log(deploymentInfo());
   if (!config.token) throw new Error('Set DISCORD_TOKEN in DiscordBot/.env or hosting environment variables.');
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],

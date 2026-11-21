@@ -32,6 +32,15 @@ test('ExFuscator detection checks the marker as a call argument rather than a co
   }
 });
 
+test('ExFuscator cleanup failure keeps a clearly marked raw candidate', () => {
+  const decompile = fs.readFileSync(path.join(root, 'ExFuscator/decompile.py'), 'utf8');
+  assert.match(decompile, /cleanup_failed = None/);
+  assert.match(decompile, /raw partial candidate retained/);
+  assert.match(decompile, /CLEANUP_STATUS=failed/);
+  assert.match(decompile, /CLEANUP_STATUS=applied/);
+  assert.match(fs.readFileSync(path.join(root, 'DiscordBot/src/exfuscator.js'), 'utf8'), /cleanupFailed/);
+});
+
 test('sandbox blocks filesystem, sockets and credentials', {skip:!available, timeout:15000}, async t => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-sandbox-test-'));
   t.after(() => fs.rmSync(work, {recursive:true, force:true}));
@@ -66,7 +75,7 @@ test('public samples are statically decoded within the real bot sandbox',
       assert.equal(result.syntax, 'lua52');
       const candidate = fs.readFileSync(output, 'utf8');
       assert.match(candidate, /^-- EXPERIMENTAL PARTIAL LIFT/);
-      assert.match(candidate, /^-- EXF LIFTER REVISION: 11$/m);
+      assert.match(candidate, /^-- EXF LIFTER REVISION: 12$/m);
       assert.match(candidate, /error\("UNRESOLVED: runtime guards/);
       assert.ok(candidate.includes(needle));
       if (file === 'out.lua') {
