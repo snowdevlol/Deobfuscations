@@ -207,54 +207,6 @@ def _literal_condition(node):
 
 def remove_opaque_predicates(source, tree, report):
     """Simplify only literal conditions with a single goto and no else."""
-    # Track the small register-arithmetic idiom emitted by ExFuscator.  Values
-    # are invalidated on unknown writes; no symbolic or runtime expression is
-    # guessed.  This deliberately handles only finite numeric constants.
-    values = {}
-    folded = []
-    arithmetic = {'+': operator.add, '-': operator.sub, '*': operator.mul,
-                  '/': operator.truediv, '%': operator.mod}
-    assign = re.compile(r'^\s*(r\d+)\s*=\s*(-?\d+(?:\.\d+)?)\s*$')
-    calc = re.compile(r'^\s*(r\d+)\s*=\s*(r\d+)\s*([+\-*/%])\s*(r\d+|\-?\d+(?:\.\d+)?)\s*$')
-    cond = re.compile(r'^(\s*)if\s+(r\d+)\s*(==|~=|<|<=|>|>=)\s*(r\d+|\-?\d+(?:\.\d+)?)\s+then\s+goto\s+(pc_\d+)\s+end\s*$')
-    compare = {'==': operator.eq, '~=': operator.ne, '<': operator.lt,
-               '<=': operator.le, '>': operator.gt, '>=': operator.ge}
-    def operand(token):
-        if token in values:
-            return values[token]
-        try:
-            return float(token)
-        except ValueError:
-            return None
-    for line in source.splitlines(keepends=True):
-        text = line.rstrip('\n')
-        match = assign.match(text)
-        calc_match = calc.match(text)
-        condition = cond.match(text)
-        if match:
-            values[match.group(1)] = float(match.group(2))
-        elif calc_match:
-            left = values.get(calc_match.group(2))
-            right = operand(calc_match.group(4))
-            try:
-                values[calc_match.group(1)] = arithmetic[calc_match.group(3)](left, right) if left is not None else None
-            except (KeyError, ZeroDivisionError, TypeError):
-                values[calc_match.group(1)] = None
-        elif condition:
-            left = values.get(condition.group(2))
-            rhs = operand(condition.group(4))
-            if left is not None and rhs is not None:
-                value = compare[condition.group(3)](left, rhs)
-                folded.append((line, (condition.group(1) + ('goto ' + condition.group(5) if value else 'do end') + ('\n' if line.endswith('\n') else ''))))
-                report['opaque_predicates_removed'] += 1
-                continue
-        else:
-            written = re.match(r'^\s*(r\d+)\s*=', text)
-            if written:
-                values.pop(written.group(1), None)
-        folded.append((line, line))
-    source = ''.join(replacement for _, replacement in folded)
-    tree = _checked_parse(source)
     edits = []
     for node in _walk(tree):
         if not isinstance(node, N.If) or node.orelse is not None: continue
@@ -440,6 +392,68 @@ def _classify_dispatcher(cfg):
     """Classify graph shape only; data-flow proof is intentionally separate."""
     components = [component for component in _sccs(cfg) if len(component) > 1]
     return {'cyclic_components': components, 'dispatcher': bool(components)}
+
+
+def reconstruct_branches(source, tree, report):
+    """Structure single-entry diamonds without deleting either arm's effects.
+
+    Only straight-line assignment/call arms without declarations, labels or
+    jumps are accepted. Goto counts are conservatively global across the file;
+    an ambiguous label or any other entry into the true arm blocks the rewrite.
+    This transforms the lifted Lua, not a proof of original VM reachability.
+    """
+    nodes = list(_walk(tree))
+    gotos = {}
+    for node in nodes:
+        if isinstance(node, N.Goto):
+            name = node.label.id
+            gotos[name] = gotos.get(name, 0) + 1
+    edits = []
+    for block in nodes:
+        if not isinstance(block, N.Block): continue
+        body = block.body
+        positions = {}
+        for i, node in enumerate(body):
+            if isinstance(node, N.Label):
+                positions.setdefault(node.id.id, []).append(i)
+        budget = 4 * len(body)
+        consumed_until = -1
+        for i, node in enumerate(body):
+            if i <= consumed_until or not isinstance(node, N.If) or node.orelse is not None: continue
+            if len(node.body.body) != 1 or not isinstance(node.body.body[0], N.Goto): continue
+            target = node.body.body[0].label.id
+            if not re.fullmatch(r'pc_\d+', target) or gotos.get(target) != 1: continue
+            indexes = positions.get(target, ())
+            if len(indexes) != 1: continue
+            j = indexes[0]
+            if j <= i + 2: continue
+            skip = body[j - 1]
+            if not isinstance(skip, N.Goto): continue
+            join = skip.label.id
+            join_indexes = positions.get(join, ())
+            if not re.fullmatch(r'pc_\d+', join) or len(join_indexes) != 1: continue
+            k = join_indexes[0]
+            if k <= j + 1 or k - i > budget: continue
+            budget -= k - i
+            allowed = (N.Assign, N.Call, N.Invoke)
+            if any(type(stmt) not in allowed for stmt in body[i + 1:j - 1] + body[j + 1:k]): continue
+            branch_range, condition_range = _range(node, source), _range(node.test, source)
+            true_label, join_label = _range(body[j], source), _range(body[k], source)
+            skip_range = _range(skip, source)
+            if not all((branch_range, condition_range, true_label, join_label, skip_range)): continue
+            start, end = branch_range[0], join_label[0]
+            if '--' in source[start:end]: continue
+            if not (start <= condition_range[0] < condition_range[1] <= branch_range[1]
+                    <= skip_range[0] < skip_range[1] <= true_label[0] < true_label[1] <= end):
+                continue
+            false_arm = source[branch_range[1]:skip_range[0]].strip()
+            true_arm = source[true_label[1]:end].strip()
+            condition = source[condition_range[0]:condition_range[1]]
+            replacement = f'if {condition} then\n{true_arm}\nelse\n{false_arm}\nend\n'
+            edits.append((start, end, replacement))
+            consumed_until = k - 1
+    report['structured_branches_rebuilt'] += len(edits)
+    return _apply(source, edits)
 
 
 def unflatten_control_flow(source, tree, report):
@@ -1341,13 +1355,20 @@ def rename_and_format(source, tree, report):
 
 
 PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
-          ('resolve', resolve_placeholders), ('unflatten', unflatten_control_flow),
+          ('resolve', resolve_placeholders), ('branches', reconstruct_branches), ('unflatten', unflatten_control_flow),
           ('states', unflatten_state_dispatchers),
           ('upvalues', bind_upvalues), ('loops', rebuild_loops),
           ('numeric-loops', rebuild_numeric_loops),
           ('linear', remove_linear_gotos), ('deadcode', remove_dead_code),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
           ('format', rename_and_format), ('entry', add_entry))
+
+# Retained for later research, but never run by the public pipeline: current
+# implementations infer VM effects, bindings or reachability without proof.
+# In particular, removing the execution barrier makes a partial lift appear
+# executable, and sample-specific capture names are not a binding analysis.
+QUARANTINED = frozenset({'decoy', 'resolve', 'states', 'upvalues', 'loops',
+                         'numeric-loops', 'linear', 'deadcode', 'barrier', 'entry'})
 
 
 def _checked_parse(source):
@@ -1383,14 +1404,12 @@ def cleanup(source, disabled=()):
                   dead_stores_removed=0, dead_labels_removed=0,
                   unreachable_statements_removed=0, opaque_conditions_folded=0)
     report['placeholders_resolved'] = 0
-    report['_close_enabled'] = 'close' not in disabled
+    report['structured_branches_rebuilt'] = 0
+    report['quarantined_passes'] = sorted(QUARANTINED - disabled)
     report['pass_readability'] = []
-    report['golden_reference_lines'] = _line_count(
-        (Path(__file__).parent / 'tests' / 'fixtures' / 'golden.lua').read_text(encoding='utf8')
-    )
     tree = _checked_parse(source)
     for name, transform in PASSES:
-        if name in disabled: continue
+        if name in disabled or name in QUARANTINED: continue
         before_metrics = readability_metrics(source)
         result = transform(source, tree, report)
         if result != source:
@@ -1402,18 +1421,8 @@ def cleanup(source, disabled=()):
             'before': before_metrics,
             'after': readability_metrics(source),
         })
-    # Text/AST rewrites later in the pipeline can preserve marker statements
-    # that the initial sweep did not see.  Re-run the same decoy pass as a
-    # final sweep, without adding a second public pass or CLI flag.
-    if 'decoy' not in disabled:
-        result = strip_lifter_noise(source, tree, report)
-        if result != source:
-            if len(result.encode('utf8')) > MAX_OUTPUT: raise Unsupported('output size limit')
-            tree = _checked_parse(result)
-            source = result
-    if 'barrier' in disabled and 'UNRESOLVED: runtime guards' in source:
+    if 'UNRESOLVED: runtime guards' in source:
         report['unresolved_barriers'] += 1
-    report.pop('_close_enabled', None)
     return source, report
 
 
@@ -1447,7 +1456,8 @@ def disabled_options(args):
 
 def report_text(report):
     summary = ('Cleanup: decoys removed={decoys_removed}, opaque predicates removed={opaque_predicates_removed}, '
-            'flattened blocks removed={flattened_blocks_removed}, redundant gotos removed={fallthrough_gotos_removed}, '
+            'flattened blocks removed={flattened_blocks_removed}, structured branches={structured_branches_rebuilt}, '
+            'redundant gotos removed={fallthrough_gotos_removed}, '
             'dot fields={dot_fields}, placeholders resolved={placeholders_resolved}, '
             'upvalues bound={upvalues_bound}, numeric loop headers={numeric_loop_headers}, '
             'generic loop headers={generic_loop_headers}, numeric loops rebuilt={numeric_loops_rebuilt}, '
@@ -1468,7 +1478,8 @@ def report_text(report):
             'Verification: not run; input is untrusted.').format(**report)
     metric_lines = [f"Readability ({item['pass']}): before={item['before']} after={item['after']}"
                     for item in report.get('pass_readability', [])]
-    metric_lines.append(f"Golden reference line count={report.get('golden_reference_lines', 'unavailable')}")
+    if report.get('quarantined_passes'):
+        metric_lines.append('Quarantined (not run): ' + ', '.join(report['quarantined_passes']))
     for index, (setup, step) in enumerate(report.get('numeric_loop_blockers', [])):
         reasons = report.get('numeric_loop_blocker_reasons', [])
         reason = reasons[index] if index < len(reasons) else 'proof prerequisite failed'

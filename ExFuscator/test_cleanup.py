@@ -14,7 +14,7 @@ from exfuscator import _parse
 
 
 class CleanupTests(unittest.TestCase):
-    def test_barrier_pass_is_explicit_and_decoy_markers_are_stripped(self):
+    def test_unknowns_and_barrier_are_preserved(self):
         source = '''-- UNRESOLVED: guards
 error("UNRESOLVED: runtime guards and environment have not been recovered")
 local UNRESOLVED_ENV, UNRESOLVED_PACK, UNRESOLVED_CLOSURE = nil, nil, nil
@@ -26,14 +26,15 @@ r1 = UNRESOLVED_PACK(r1("x"))
 r1 = UNRESOLVED_CLOSURE(r1)
 '''
         result, report = cleanup(source)
-        self.assertNotIn('runtime guards and environment have not been recovered', result)
-        self.assertNotIn('UNRESOLVED: DECOY_114 at instruction 4', result)
+        self.assertIn('runtime guards and environment have not been recovered', result)
+        self.assertIn('UNRESOLVED: DECOY_114 at instruction 4', result)
         self.assertIn('r44 = r43', result)
-        self.assertIn('r1 = print', result)
-        self.assertNotIn('UNRESOLVED_PACK(', result)
+        self.assertIn('UNRESOLVED_ENV.print', result)
+        self.assertIn('UNRESOLVED_PACK(', result)
         self.assertIn('UNRESOLVED_CLOSURE', result)
-        self.assertEqual(report['decoys_removed'], 1)
-        self.assertEqual(report['barrier_removed'], 1)
+        self.assertEqual(report['decoys_removed'], 0)
+        self.assertEqual(report['barrier_removed'], 0)
+        self.assertIn('upvalues', report['quarantined_passes'])
         _parse(result)
         kept, kept_report = cleanup(source, disabled={'barrier'})
         self.assertIn('runtime guards and environment have not been recovered', kept)
@@ -62,6 +63,28 @@ end
         self.assertEqual(untouched, source)
         self.assertEqual(stats['opaque_predicates_removed'], 0)
         _parse(result)
+
+    def test_opaque_values_do_not_cross_gotos_or_labels(self):
+        source = '''local r1=0
+goto pc_1
+r1 = 4
+::pc_1::
+if r1 == 4 then goto pc_2 end
+do return "correct" end
+::pc_2::
+return "wrong"
+'''
+        disabled = {name for name, _ in PASSES if name != 'opaque'}
+        result, report = cleanup(source, disabled=disabled)
+        self.assertEqual(report['opaque_predicates_removed'], 0)
+        self.assertEqual(result, source)
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        runtime = LuaRuntime(unpack_returned_tuples=True)
+        self.assertEqual(runtime.execute(source), 'correct')
+        self.assertEqual(runtime.execute(result), 'correct')
 
     def test_dot_keys_are_lexical_not_regex(self):
         source = '''local t={}
@@ -108,6 +131,78 @@ return t
         self.assertEqual(cleanup(source, disabled=('unflatten', 'linear', 'expressions'))[0], source)
         _parse(result)
 
+    def test_structured_branch_preserves_comparison_and_effect_order(self):
+        # Fixed synthetic fixture only; no sample, recovered input, or lifted
+        # output from a user is executed in these tests.
+        source = '''local function run(x, y, events)
+if x < y then goto pc_1 end
+events[#events+1] = "false"
+goto pc_2
+::pc_1::
+events[#events+1] = "true"
+::pc_2::
+return table.concat(events, ",")
+end
+return run
+'''
+        disabled = {name for name, _ in PASSES if name != 'branches'}
+        result, report = cleanup(source, disabled=disabled)
+        self.assertEqual(report['structured_branches_rebuilt'], 1)
+        self.assertIn('if x < y then', result)
+        self.assertIn('else', result)
+        self.assertNotIn('goto pc_1', result)
+        self.assertNotIn('goto pc_2', result)
+        _parse(result)
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        runtime = LuaRuntime(unpack_returned_tuples=True)
+        original = runtime.execute(source)
+        candidate = runtime.execute(result)
+        for x, y in ((1, 2), (2, 1), (4, 4)):
+            with self.subTest(x=x, y=y):
+                self.assertEqual(original(x, y, runtime.table()), candidate(x, y, runtime.table()))
+        # Verify the comparison metamethod is called exactly once in both.
+        harness = '''
+return function(run)
+  local log={}
+  local mt={__lt=function() log[#log+1]='compare'; return true end}
+  local x=setmetatable({}, mt)
+  return run(x, x, log)
+end
+'''
+        compare = runtime.execute(harness)
+        self.assertEqual(compare(original), 'compare,true')
+        self.assertEqual(compare(candidate), 'compare,true')
+
+    def test_structured_branch_rejects_other_entries_and_scope_changes(self):
+        base = '''local a=0
+if a == 0 then goto pc_1 end
+a=1
+goto pc_2
+::pc_1::
+a=2
+::pc_2::
+return a
+'''
+        only_branches = {name for name, _ in PASSES if name != 'branches'}
+        cases = [
+            base.replace('local a=0', 'local a=0\nif a then goto pc_1 end'),
+            base.replace('a=1', 'local b=1'),
+            base.replace('a=2', '::extra::\na=2'),
+            base.replace('a=2', 'a=2 -- keep this comment'),
+            base.replace('a=2', 'if a then return a end'),
+        ]
+        for source in cases:
+            with self.subTest(source=source):
+                result, report = cleanup(source, disabled=only_branches)
+                self.assertEqual(report['structured_branches_rebuilt'], 0)
+                self.assertEqual(result, source)
+        unchanged, report = cleanup(base, disabled={'branches', 'opaque', 'unflatten', 'expressions'})
+        self.assertEqual(unchanged, base)
+        self.assertEqual(report['structured_branches_rebuilt'], 0)
+
     def test_per_pass_trusted_runtime_comparison(self):
         try:
             from lupa.lua52 import LuaRuntime
@@ -138,7 +233,7 @@ return x,table.concat(events,",")
             current = transformed
         self.assertEqual(expected, (42, 'ok'))
 
-    def test_numeric_loop_rebuild_requires_closed_contiguous_body(self):
+    def test_numeric_loop_rebuild_remains_quarantined(self):
         source = '''prototype_1 = function()
 local r1, r2, r3, r4
 r2 = 3
@@ -153,9 +248,9 @@ end
 '''
         disabled = {name for name, _ in PASSES if name != 'numeric-loops'}
         result, report = cleanup(source, disabled=disabled)
-        self.assertEqual(report['numeric_loops_rebuilt'], 1)
-        self.assertIn('for r3 = 1, r2 do', result)
-        self.assertNotIn('goto pc_1', result)
+        self.assertEqual(report['numeric_loops_rebuilt'], 0)
+        self.assertEqual(result, source)
+        self.assertIn('numeric-loops', report['quarantined_passes'])
         _parse(result)
 
     @unittest.skipUnless(shutil.which('lua5.4'), 'lua5.4 is not installed')
@@ -336,11 +431,12 @@ end
         self.assertIn('r8 = r7', result)
         self.assertEqual(report['dead_stores_removed'], 0)
 
-    def test_flag_disables_pass(self):
-        with_pass, _ = cleanup(self.JUNK)
+    def test_unproven_deadcode_pass_is_quarantined(self):
+        with_pass, report = cleanup(self.JUNK)
         without, _ = cleanup(self.JUNK, disabled={'deadcode'})
-        self.assertNotIn('r44 = r43', with_pass)
-        self.assertIn('r44 = r43', without)
+        self.assertEqual(with_pass, without)
+        self.assertIn('r44 = r43', with_pass)
+        self.assertIn('deadcode', report['quarantined_passes'])
 
 
 if __name__ == '__main__':

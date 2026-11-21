@@ -13,10 +13,10 @@ end
 prototype_0()
 '''
 
-    def test_close_marker_is_removed_only_before_loop_goto(self):
+    def test_close_marker_is_preserved_before_loop_goto(self):
         output, report = cleanup(self.SOURCE)
-        self.assertNotIn('error("UNRESOLVED: CLOSE', output)
-        self.assertEqual(report['close_markers_removed'], 1)
+        self.assertIn('error("UNRESOLVED: CLOSE', output)
+        self.assertEqual(report['close_markers_removed'], 0)
 
     def test_no_close_preserves_marker(self):
         output, report = cleanup(self.SOURCE, disabled={'close'})
