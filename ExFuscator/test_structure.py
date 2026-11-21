@@ -10,8 +10,9 @@ import unittest
 
 from cleanup import _checked_parse
 from structure import (HEADER, fold, fold_final_copies, fold_parameter_copies, fold_adjacent_field_bases,
+                       fold_single_call_comparisons,
                        fold_adjacent_field_multiply, remove_overwritten_literals, funcs, inline_captured_functions, simplify_goto_relays,
-                       unflatten_acyclic_dispatchers, loops2, names, simplify_boolean_returns, fold_return_comparison_copies,
+                       unflatten_acyclic_dispatchers, reconstruct_cyclic_dispatchers, loops2, names, simplify_boolean_returns, fold_return_comparison_copies,
                        fold_if_comparison_copies,
                        infer_local_names, remove_unused_register_locals, remove_unused_scaffolding,
                        environment_hints, report_text, structure, structure_cleaned)
@@ -62,6 +63,50 @@ class FoldTests(unittest.TestCase):
             output, stats = fold(text, _checked_parse(text))
             self.assertEqual(output, text)
             self.assertEqual(stats['folded'], 0)
+
+
+class CallComparisonTests(unittest.TestCase):
+    @staticmethod
+    def sample(callee='print', argument='r7', call='r10(r11)', comparator='~=', tail='  print(r7)'):
+        return source('  local r7, r10, r11\n  r7 = "hi"\n  r10 = ' + callee +
+                      '\n  r11 = ' + argument + '\n  r10 = ' + call +
+                      '\n  if r10 ' + comparator + ' "helo" then\n    print("A")\n'
+                      '  else\n    print("B")\n  end\n' + tail)
+
+    def test_dynamic_callee_single_result_and_branch_polarity_preserved(self):
+        for operator in ('~=', '=='):
+            text = self.sample(comparator=operator)
+            output, stats = fold_single_call_comparisons(text, _checked_parse(text))
+            self.assertEqual(stats['call_conditions_reconstructed'], 1)
+            self.assertFalse(stats['call_condition_skipped_details'])
+            self.assertIn('if print(r7) ' + operator + ' "helo" then', output)
+            self.assertLess(output.index('print("A")'), output.index('print("B")'))
+            self.assertIn('print(r7)', output)
+            self.assertNotIn('r10 = print', output)
+            self.assertNotIn('r11 = r7', output)
+            _checked_parse(output)
+
+    def test_shadowed_global_name_remains_a_lookup_not_assumed_standard(self):
+        text = self.sample(callee='a')
+        output, stats = fold_single_call_comparisons(text, _checked_parse(text))
+        self.assertEqual(stats['call_conditions_reconstructed'], 1)
+        self.assertIn('if a(r7) ~= "helo" then', output)
+        _checked_parse(output)
+
+    def test_liveness_capture_arity_and_layout_ambiguities_remain(self):
+        cases = [self.sample(tail='  print(r10)'), self.sample(tail='  print(r11)'),
+                 self.sample(argument='global_value'), self.sample(call='r10(r11, r7)'),
+                 self.sample(call='r10(table.unpack(r11))'),
+                 self.sample().replace('  r11 = r7', '  -- keep\n  r11 = r7'),
+                 self.sample().replace('  r7 = "hi"',
+                     '  local observer = function() return r10 end\n  r7 = "hi"'),
+                 self.sample().replace('  r10 = r10(r11)', '  r10, r7 = r10(r11)'),
+                 self.sample().replace('    print("A")', '    print(r10)')]
+        for text in cases:
+            with self.subTest(text=text):
+                output, stats = fold_single_call_comparisons(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['call_conditions_reconstructed'], 0)
 
 
 class ParameterCopyFoldTests(unittest.TestCase):
@@ -360,6 +405,9 @@ class DispatcherTests(unittest.TestCase):
         output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
         self.assertEqual(stats['dispatchers_unflattened'], 1)
         self.assertEqual(stats['dispatcher_skipped_details'], [])
+        self.assertEqual(stats['dispatcher_cfg_details'][0]['entry'], 100)
+        self.assertEqual(stats['dispatcher_cfg_details'][0]['reachable_overapprox'], [100, 200, 300, 400])
+        self.assertEqual(stats['dispatcher_cfg_details'][0]['unreachable_proven'], [])
         self.assertNotIn('while true do', output)
         self.assertIn('if a then', output)
         self.assertIn('r2 = 200', output)
@@ -368,6 +416,50 @@ class DispatcherTests(unittest.TestCase):
         self.assertIn('do return r2 end', output)
         self.assertIn('do return r3 end', output)
         _checked_parse(output)
+
+    def test_diamond_shared_successor_is_emitted_once(self):
+        text = source('  local r1\n  r1 = 100\n  while true do\n'
+                      '    if r1 == 100 then\n      if a then\n        r1 = 200\n'
+                      '      else\n        r1 = 300\n      end\n'
+                      '    elseif r1 == 200 then\n      print("A")\n      r1 = 400\n'
+                      '    elseif r1 == 300 then\n      print("B")\n      r1 = 400\n'
+                      '    elseif r1 == 400 then\n      print("shared")\n      do return end\n'
+                      '    else\n      do return end\n    end\n  end')
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertEqual(stats['dispatcher_diamond_joins_recovered'], 1)
+        self.assertEqual(output.count('print("shared")'), 1)
+        self.assertLess(output.index('print("A")'), output.index('print("shared")'))
+        self.assertLess(output.index('print("B")'), output.index('print("shared")'))
+        _checked_parse(output)
+        immediate = source('  local r1\n  r1 = 100\n  while true do\n'
+                           '    if r1 == 100 then\n      if a then\n        print("A")\n        r1 = 400\n'
+                           '      else\n        print("B")\n        r1 = 400\n      end\n'
+                           '    elseif r1 == 400 then\n      print("shared")\n      do return end\n'
+                           '    else\n      do return end\n    end\n  end')
+        output, stats = unflatten_acyclic_dispatchers(immediate, _checked_parse(immediate))
+        self.assertEqual(stats['dispatcher_diamond_joins_recovered'], 1)
+        self.assertEqual(output.count('print("shared")'), 1)
+        self.assertIn('if a then', output)
+        self.assertLess(output.index('print("A")'), output.index('print("shared")'))
+        self.assertLess(output.index('print("B")'), output.index('print("shared")'))
+        _checked_parse(output)
+
+    def test_standalone_calls_preserve_order_and_dynamic_binding(self):
+        text = self.sample(branch_prefix='        print(a)\n        a:notify("hit")\n')
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertLess(output.index('print(a)'), output.index('a:notify("hit")'))
+        self.assertLess(output.index('a:notify("hit")'), output.index('r3 = 300'))
+        _checked_parse(output)
+
+    def test_ambiguous_call_layout_is_not_reconstructed(self):
+        for statement in ('        a.print(a)\n', '        print(a); print(a)\n', '        (print)(a)\n'):
+            text = self.sample(branch_prefix=statement)
+            output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+            self.assertEqual(output, text)
+            self.assertEqual(stats['dispatchers_unflattened'], 0)
+            self.assertTrue(stats['dispatcher_skipped_details'])
 
     def test_state_writes_remain_when_state_is_observed(self):
         text = self.sample(suffix='  return r1')
@@ -420,6 +512,26 @@ class DispatcherTests(unittest.TestCase):
         self.assertNotIn('while true do', output)
         _checked_parse(output)
 
+    def test_later_local_function_shadow_blocks_reconstruction(self):
+        text = self.sample().replace('  r1 = 100',
+            '  local function r1() end\n  r1 = 100', 1)
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(output, text)
+        self.assertEqual(stats['dispatchers_unflattened'], 0)
+        self.assertIn('additional local bindings', stats['dispatcher_skipped_details'][0]['reason'])
+
+    def test_cfg_reports_unreachable_only_after_closed_graph_is_accepted(self):
+        text = self.sample().replace('    else\n      do return end',
+            '    elseif r1 == 500 then\n      do return 500 end\n    else\n      do return end', 1)
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatcher_cfg_details'][0]['unreachable_proven'], [500])
+        self.assertNotIn('return 500', output)
+        _checked_parse(output)
+        text = self.sample(second_target='999')
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(output, text)
+        self.assertEqual(stats['dispatcher_cfg_details'], [])
+
     def test_cycle_unknown_state_and_comments_are_refused(self):
         for text in (self.sample(second_target='100'), self.sample(second_target='999'),
                      self.sample(branch_prefix='        -- retain metadata\n')):
@@ -435,6 +547,97 @@ class DispatcherTests(unittest.TestCase):
             output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
             self.assertEqual(output, text)
             self.assertEqual(stats['dispatchers_unflattened'], 0)
+
+
+class CyclicDispatcherTests(unittest.TestCase):
+    @staticmethod
+    def sample(condition='a(r1)', on_true='200', on_false='300', back='100',
+               body='      print(r1)\n      r2 = r2 + 1\n', exit_body='      do return r1, r2 end\n', prefix=''):
+        return source('  local r1, r2\n' + prefix + '  r1 = 100\n'
+                      '  while true do\n    if r1 == 100 then\n'
+                      '      if ' + condition + ' then\n        r1 = ' + on_true +
+                      '\n      else\n        r1 = ' + on_false + '\n      end\n'
+                      '    elseif r1 == 200 then\n' + body + '      r1 = ' + back + '\n'
+                      '    elseif r1 == 300 then\n' + exit_body +
+                      '    else\n      do return end\n    end\n  end\n  return')
+
+    def test_closed_cycle_preserves_state_and_effect_order(self):
+        text = self.sample()
+        output, stats = reconstruct_cyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['cyclic_dispatchers_rebuilt'], 1)
+        self.assertFalse(stats['cyclic_dispatcher_skipped_details'])
+        self.assertNotIn('if r1 == 100', output)
+        self.assertNotIn('elseif r1 == 200', output)
+        self.assertIn('while true do\n    if a(r1) then', output)
+        self.assertLess(output.index('r1 = 200'), output.index('print(r1)'))
+        self.assertLess(output.index('print(r1)'), output.index('r2 = r2 + 1'))
+        self.assertLess(output.index('r2 = r2 + 1'), output.rindex('r1 = 100'))
+        self.assertLess(output.index('r1 = 300'), output.index('do return r1, r2 end'))
+        _checked_parse(output)
+
+    def test_unobserved_state_recovers_while_condition(self):
+        text = self.sample(condition='a(r2)', body='      print(r2)\n      r2 = r2 + 1\n',
+                           exit_body='      do return r2 end\n')
+        output, stats = reconstruct_cyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['cyclic_dispatchers_rebuilt'], 1)
+        self.assertEqual(stats['cyclic_while_conditions_recovered'], 1)
+        self.assertEqual(stats['cyclic_state_writes_removed'], 4)
+        self.assertIn('while a(r2) do', output)
+        self.assertIn('print(r2)', output)
+        self.assertIn('do return r2 end', output)
+        self.assertNotIn('r1 = 100', output)
+        self.assertNotIn('r1 = 200', output)
+        self.assertNotIn('r1 = 300', output)
+        _checked_parse(output)
+
+    def test_read_before_loop_or_closure_prevents_state_write_removal(self):
+        for prefix in ('  local observe = function() return r1 end\n', ''):
+            text = self.sample(condition='a(r2)', body='      print(r2)\n',
+                               exit_body='      do return r2 end\n', prefix=prefix)
+            if not prefix:
+                text = text.replace('  return\nend', '  return r1\nend')
+            output, stats = reconstruct_cyclic_dispatchers(text, _checked_parse(text))
+            self.assertEqual(stats['cyclic_dispatchers_rebuilt'], 1)
+            self.assertEqual(stats['cyclic_while_conditions_recovered'], 0)
+            self.assertEqual(stats['cyclic_state_writes_removed'], 0)
+            self.assertIn('r1 = 200', output)
+            self.assertIn('r1 = 300', output)
+            _checked_parse(output)
+
+    def test_state_captured_outside_loop_keeps_all_writes(self):
+        text = self.sample(prefix='  local observe = function() return r1 end\n',
+                           body='      observe()\n', exit_body='      do return observe(), r1 end\n')
+        output, stats = reconstruct_cyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['cyclic_dispatchers_rebuilt'], 1)
+        self.assertEqual(output.count('r1 = 100'), 2)
+        self.assertIn('r1 = 200', output)
+        self.assertIn('r1 = 300', output)
+        self.assertIn('observe()', output)
+        self.assertIn('do return observe(), r1 end', output)
+        _checked_parse(output)
+
+    def test_unproven_graphs_and_scope_are_left_unchanged(self):
+        cases = [self.sample(on_true='999'), self.sample(on_false='200'),
+                 self.sample(back='200'), self.sample(back='a'),
+                 self.sample(body='      local inside = 1\n'),
+                 self.sample(body='      print(r1); print(r2)\n'),
+                 self.sample(body='      -- keep metadata\n'),
+                 self.sample(exit_body='      r2 = 3\n'),
+                 self.sample().replace('else\n      do return end', 'else\n      do return r1 end', 1),
+                 self.sample().replace('r1 = 100\n  while', 'r1 = a\n  while', 1)]
+        for text in cases:
+            with self.subTest(text=text):
+                output, stats = reconstruct_cyclic_dispatchers(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['cyclic_dispatchers_rebuilt'], 0)
+
+    def test_nested_functions_do_not_cause_overlapping_edits(self):
+        inner = self.sample().split('prototype_0 = function(a)\n', 1)[1].rsplit('\nend\n', 1)[0]
+        text = self.sample(prefix='  local child = function(a)\n' + inner + '\n  end\n')
+        output, stats = reconstruct_cyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['cyclic_dispatchers_rebuilt'], 2)
+        self.assertNotIn('if r1 == 100', output)
+        _checked_parse(output)
 
 
 class LoopTests(unittest.TestCase):
@@ -507,6 +710,18 @@ class InferredLocalNameTests(unittest.TestCase):
         self.assertIn('id_value = a_value.id', output)
         self.assertIn('-- r1 stays in comments', output)
         self.assertIn('"r1"', output)
+        _checked_parse(output)
+
+    def test_literal_string_gets_a_low_confidence_descriptive_name(self):
+        text = source('  local r7\n  r7 = "hi"\n  print(r7)')
+        output, stats = infer_local_names(text, _checked_parse(text))
+        self.assertEqual(stats['inferred_locals'], 1)
+        self.assertIn('local text_value', output)
+        self.assertIn('text_value = "hi"', output)
+        self.assertIn('print(text_value)', output)
+        self.assertEqual(stats['inferred_locals_details'][0]['original'], 'r7')
+        self.assertEqual(stats['inferred_locals_details'][0]['proposed'], 'text_value')
+        self.assertIn('string literal', stats['inferred_locals_details'][0]['evidence'])
         _checked_parse(output)
 
     def test_reuse_shadow_capture_fields_and_names_collisions_are_not_guessed(self):
@@ -727,6 +942,41 @@ class ScaffoldingTests(unittest.TestCase):
         output, stats = remove_unused_scaffolding(text, _checked_parse(text))
         self.assertEqual(stats['unused_scaffolding_removed'], 2)
         self.assertEqual(output, 'print("stats")\n')
+
+
+class ControlFlowFixtureTests(unittest.TestCase):
+    def test_user_shaped_branch_fixture_reconstructed_statically(self):
+        from antlr4 import InputStream
+        from luaparser.parser.LuaLexer import LuaLexer
+        text = (FIXTURES / 'control_flow_branch.partial.lua').read_text(encoding='utf8')
+        reference = (FIXTURES / 'control_flow_branch.reference.lua').read_text(encoding='utf8')
+        output, stats = structure_cleaned(text)
+        tokens = lambda value: [(t.type, t.text) for t in LuaLexer(InputStream(value)).getAllTokens() if t.channel == 0]
+        self.assertEqual(tokens(output), tokens(reference))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertEqual(stats['dispatcher_diamond_joins_recovered'], 1)
+        self.assertEqual(stats['call_conditions_reconstructed'], 1)
+        self.assertEqual(output.count('print(text_value)'), 2)
+        self.assertEqual(output.count('\n  print(text_value)'), 1)
+        self.assertIn('if print(text_value) == "helo" then', output)
+        report = report_text(output, stats)
+        self.assertIn('r7 -> text_value; kind=local; confidence=LOW', report)
+        self.assertIn('original name unknown', report)
+        self.assertIn('Dispatcher CFG: pass-input line=', report)
+        self.assertIn('reachable_overapprox=', report)
+        _checked_parse(output)
+
+    def test_control_flow_and_expression_flags_disable_new_passes(self):
+        text = (FIXTURES / 'control_flow_branch.partial.lua').read_text(encoding='utf8')
+        output, stats = structure_cleaned(text, no_loops2=True)
+        self.assertIn('while true do', output)
+        self.assertEqual(stats['dispatchers_unflattened'], 0)
+        self.assertEqual(stats['dispatcher_diamond_joins_recovered'], 0)
+        self.assertEqual(stats['cyclic_dispatchers_rebuilt'], 0)
+        output, stats = structure_cleaned(text, no_fold=True)
+        self.assertEqual(stats['call_conditions_reconstructed'], 0)
+        self.assertIn('r10 = r10(r11)', output)
+        _checked_parse(output)
 
 
 class PipelineTests(unittest.TestCase):

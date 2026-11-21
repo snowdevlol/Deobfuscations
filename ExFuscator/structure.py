@@ -484,6 +484,39 @@ def simplify_goto_relays(source, tree):
     return _apply(source, edits), {'goto_relays_removed': removed, 'goto_edges_redirected': redirected}
 
 
+def _dispatcher_action_text(node, source):
+    """Copy an assignment or unambiguous standalone call without evaluation.
+
+    luaparser often gives a standalone Call a range beginning at its arguments,
+    not its callee. Recover only a single identifier call with an exact prefix;
+    do not guess for parenthesized, indexed or multi-statement call layouts.
+    """
+    span = _range(node, source)
+    if not span:
+        raise ValueError('statement range')
+    if type(node) is N.Assign:
+        return source[span[0]:span[1]]
+    if type(node) is N.Call and isinstance(node.func, N.Name) and not node.func.wrapped:
+        line_start = source.rfind('\n', 0, span[0]) + 1
+        line_end = source.find('\n', span[1])
+        if line_end < 0:
+            line_end = len(source)
+        prefix = source[line_start:span[0]]
+        if (prefix.strip() != node.func.id or source[span[1]:line_end].strip()
+                or not re.fullmatch(r'[ \t]*' + re.escape(node.func.id) + r'[ \t]*', prefix)):
+            raise ValueError('standalone call layout not proven')
+        return source[line_start:span[1]].strip()
+    if type(node) is N.Invoke and isinstance(node.source, N.Name) and isinstance(node.func, N.Name):
+        line_start = source.rfind('\n', 0, span[0]) + 1
+        line_end = source.find('\n', span[1])
+        if line_end < 0:
+            line_end = len(source)
+        if source[line_start:span[0]].strip() or source[span[1]:line_end].strip():
+            raise ValueError('standalone method call layout not proven')
+        return source[span[0]:span[1]]
+    raise ValueError('non-assignment action or call binding not proven')
+
+
 def unflatten_acyclic_dispatchers(source, tree):
     """Inline finite dispatcher states with proven literal transitions.
 
@@ -494,7 +527,7 @@ def unflatten_acyclic_dispatchers(source, tree):
     binding cannot be observed. Unknown states, expression arity and
     irreducible or cyclic flow are never guessed.
     """
-    edits, rewritten, skipped, removed_writes = [], 0, [], 0
+    edits, rewritten, skipped, removed_writes, joins_recovered, cfg_details = [], 0, [], 0, 0, []
     forbidden = (N.LocalAssign, N.LocalFunction, N.AnonymousFunction, N.Function,
                  N.Goto, N.Label, N.Break, N.Repeat, N.Fornum, N.Forin)
     functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
@@ -508,6 +541,9 @@ def unflatten_acyclic_dispatchers(source, tree):
         params = Counter(arg.id for arg in function.args if isinstance(arg, N.Name))
         locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
         locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+        ambiguous_locals = (any(isinstance(stmt, N.LocalFunction) for stmt in body[prefix:])
+                            or any(isinstance(n, (N.LocalAssign, N.Fornum, N.Forin))
+                                   for stmt in body[prefix:] for n in _walk_current_function(stmt)))
         for index, loop in enumerate(body):
             if (not isinstance(loop, N.While) or not isinstance(loop.test, N.TrueExpr)
                     or len(loop.body.body) != 1 or not isinstance(loop.body.body[0], N.If)):
@@ -515,6 +551,8 @@ def unflatten_acyclic_dispatchers(source, tree):
             bounds = _range(loop, source)
             line = source.count('\n', 0, bounds[0]) + 1 if bounds else None
             try:
+                if ambiguous_locals:
+                    raise ValueError('additional local bindings or loop variables')
                 if not bounds or index == 0 or '--' in source[bounds[0]:bounds[1]]:
                     raise ValueError('comments or source ranges')
                 if any(isinstance(n, forbidden) or (n is not loop and isinstance(n, N.While))
@@ -569,6 +607,8 @@ def unflatten_acyclic_dispatchers(source, tree):
                     raise ValueError('dispatcher layout')
                 budget = [0]
                 omitted = [0]
+                joined = [0]
+                reachable = set()
 
                 def source_text(node):
                     span = _range(node, source)
@@ -580,14 +620,12 @@ def unflatten_acyclic_dispatchers(source, tree):
                     budget[0] += 1
                     if budget[0] > 512:
                         raise ValueError('expanded dispatcher limit')
-                    if type(stmt) is not N.Assign:
-                        raise ValueError('non-assignment action')
-                    if (unused_state and len(stmt.targets) == 1 and isinstance(stmt.targets[0], N.Name)
-                            and stmt.targets[0].id == state):
+                    if (unused_state and type(stmt) is N.Assign and len(stmt.targets) == 1
+                            and isinstance(stmt.targets[0], N.Name) and stmt.targets[0].id == state):
                         omitted[0] += 1
                         return None
                     pad = indent + '  ' * depth
-                    return pad + _indent_moved_function(source_text(stmt), pad)
+                    return pad + _indent_moved_function(_dispatcher_action_text(stmt, source), pad)
 
                 def actions(stmts, depth):
                     return [line for stmt in stmts if (line := action(stmt, depth)) is not None]
@@ -617,6 +655,7 @@ def unflatten_acyclic_dispatchers(source, tree):
                         raise ValueError('transition to unknown state')
                     if depth > 64 or len(seen) > 64:
                         raise ValueError('dispatcher recursion limit')
+                    reachable.add(number)
                     return render_block(states[number], seen | {number}, depth)
 
                 def render_block(stmts, seen, depth):
@@ -635,10 +674,38 @@ def unflatten_acyclic_dispatchers(source, tree):
                             raise ValueError('conditional expression range')
                         lines = actions(stmts[:-1], depth)
                         lines.append(pad + 'if ' + source[cond[0]:cond[1]] + ' then')
-                        lines.extend(render_block(terminal.body.body, seen, depth + 1))
+                        yes, no = terminal.body.body, terminal.orelse.body
+                        # A shared literal successor is a proven diamond join.
+                        # Keep both arm effects and transition writes in place;
+                        # emit the common continuation only once after the if.
+                        yes_target = next_state(yes) if yes else None
+                        no_target = next_state(no) if no else None
+                        shared_target = yes_target if yes_target is not None and yes_target == no_target else None
+                        yes_actions, no_actions = yes, no
+                        join_seen = seen
+                        # Also accept a diamond whose two distinct successor
+                        # states each contain only actions and an unconditional
+                        # transition to the same next state.
+                        if (shared_target is None and yes_target is not None and no_target is not None
+                                and yes_target != no_target and yes_target not in seen and no_target not in seen
+                                and yes_target in states and no_target in states):
+                            yes_block, no_block = states[yes_target], states[no_target]
+                            allowed = (N.Assign, N.Call, N.Invoke)
+                            if (yes_block and no_block and all(type(stmt) in allowed for stmt in yes_block + no_block)):
+                                yes_join, no_join = next_state(yes_block), next_state(no_block)
+                                if yes_join is not None and yes_join == no_join:
+                                    shared_target = yes_join
+                                    yes_actions, no_actions = yes + yes_block, no + no_block
+                                    join_seen = seen | {yes_target, no_target}
+                                    reachable.update((yes_target, no_target))
+                        shared = shared_target is not None
+                        lines.extend(actions(yes_actions, depth + 1) if shared else render_block(yes, seen, depth + 1))
                         lines.append(pad + 'else')
-                        lines.extend(render_block(terminal.orelse.body, seen, depth + 1))
+                        lines.extend(actions(no_actions, depth + 1) if shared else render_block(no, seen, depth + 1))
                         lines.append(pad + 'end')
+                        if shared:
+                            joined[0] += 1
+                            lines.extend(render_state(shared_target, join_seen, depth))
                         return lines
                     if isinstance(terminal, N.Do) and len(terminal.body.body) == 1 and isinstance(terminal.body.body[0], N.Return):
                         lines = actions(stmts[:-1], depth)
@@ -669,12 +736,280 @@ def unflatten_acyclic_dispatchers(source, tree):
                             edits.append((initial_line, initial_end + 1, ''))
                             omitted[0] += 1
                     removed_writes += omitted[0]
+                joins_recovered += joined[0]
+                cfg_details.append({'line': line, 'entry': initial_value,
+                                    'reachable_overapprox': sorted(reachable),
+                                    'unreachable_proven': sorted(set(states) - reachable)})
                 rewritten += 1
             except ValueError as exc:
                 skipped.append({'line': line, 'reason': str(exc)})
     return _apply(source, edits), {'dispatchers_unflattened': rewritten,
+                                  'dispatcher_diamond_joins_recovered': joins_recovered,
+                                  'dispatcher_cfg_details': cfg_details,
                                   'dispatcher_state_writes_removed': removed_writes,
                                   'dispatcher_skipped_details': skipped}
+
+
+def reconstruct_cyclic_dispatchers(source, tree):
+    """Rebuild one closed three-state loop without removing state writes.
+
+    A literal initialization enters HEAD; a conditional chooses BODY or EXIT;
+    BODY unconditionally writes HEAD and EXIT returns. The exact state writes,
+    condition, action order, call lookup and return values are retained. No
+    unresolved state is removed: every next dispatcher state is proven literal.
+    Other cycles, inner scopes, dynamic transitions and ambiguous source layouts
+    stay intact. As with the existing reading aid, debug hooks/introspection and
+    equivalence to the original VM are not modeled.
+    """
+    edits, rebuilt, skipped, loops_recovered, writes_removed = [], 0, [], 0, 0
+    forbidden = (N.LocalAssign, N.LocalFunction, N.AnonymousFunction, N.Function, N.Method,
+                 N.Goto, N.Label, N.Break, N.Repeat, N.Fornum, N.Forin)
+    functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
+    for function in functions:
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        declared = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        params = Counter(a.id for a in function.args if isinstance(a, N.Name))
+        locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
+        locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+        ambiguous_locals = (any(isinstance(stmt, N.LocalFunction) for stmt in body[prefix:])
+                            or any(isinstance(n, (N.LocalAssign, N.Fornum, N.Forin))
+                                   for stmt in body[prefix:] for n in _walk_current_function(stmt)))
+        for index, loop in enumerate(body):
+            if (not isinstance(loop, N.While) or not isinstance(loop.test, N.TrueExpr)
+                    or len(loop.body.body) != 1 or not isinstance(loop.body.body[0], N.If)):
+                continue
+            bounds = _range(loop, source)
+            line = source.count('\n', 0, bounds[0]) + 1 if bounds else None
+            try:
+                if ambiguous_locals:
+                    raise ValueError('additional local bindings or loop variables')
+                if not bounds or index == 0 or '--' in source[bounds[0]:bounds[1]]:
+                    raise ValueError('comments or source ranges')
+                if any(isinstance(n, forbidden) or (n is not loop and isinstance(n, N.While)) for n in _walk(loop)):
+                    raise ValueError('nested scope, closure, jump or loop')
+                initial = body[index - 1]
+                if (type(initial) is not N.Assign or len(initial.targets) != 1 or len(initial.values) != 1
+                        or not isinstance(initial.targets[0], N.Name) or not isinstance(initial.values[0], N.Number)):
+                    raise ValueError('initial state is not a literal assignment')
+                state, start = initial.targets[0].id, initial.values[0].n
+                if (state not in locals_ or not isinstance(start, int) or isinstance(start, bool) or abs(start) > 2 ** 53):
+                    raise ValueError('state binding or integer value not proven')
+                states = {}
+                branch = loop.body.body[0]
+                while isinstance(branch, (N.If, N.ElseIf)):
+                    test = branch.test
+                    if (not isinstance(test, N.EqToOp) or not isinstance(test.left, N.Name) or test.left.id != state
+                            or not isinstance(test.right, N.Number) or not isinstance(test.right.n, int)
+                            or isinstance(test.right.n, bool) or abs(test.right.n) > 2 ** 53
+                            or test.right.n in states):
+                        raise ValueError('state comparison not a unique literal')
+                    states[test.right.n] = branch.body.body
+                    if len(states) > 3:
+                        raise ValueError('not a closed three-state loop')
+                    branch = branch.orelse
+                if len(states) != 3 or start not in states or not isinstance(branch, N.Block) or len(branch.body) != 1:
+                    raise ValueError('not a closed three-state loop')
+                fallback = branch.body[0]
+                if (not isinstance(fallback, N.Do) or len(fallback.body.body) != 1
+                        or not isinstance(fallback.body.body[0], N.Return) or fallback.body.body[0].values):
+                    raise ValueError('unknown-state fallback is not a simple return')
+
+                def literal_write(stmt):
+                    if (type(stmt) is not N.Assign or len(stmt.targets) != 1 or len(stmt.values) != 1
+                            or not isinstance(stmt.targets[0], N.Name) or stmt.targets[0].id != state
+                            or not isinstance(stmt.values[0], N.Number)):
+                        return None
+                    number = stmt.values[0].n
+                    return number if isinstance(number, int) and not isinstance(number, bool) and abs(number) <= 2 ** 53 else None
+
+                head = states[start]
+                if not head or not isinstance(head[-1], N.If) or not isinstance(head[-1].orelse, N.Block):
+                    raise ValueError('head is not a complete conditional transition')
+                test = head[-1]
+                yes, no = test.body.body, test.orelse.body
+                if len(yes) != 1 or len(no) != 1:
+                    raise ValueError('conditional transition has extra effects')
+                body_state, exit_state = literal_write(yes[0]), literal_write(no[0])
+                if (body_state is None or exit_state is None or len({start, body_state, exit_state}) != 3
+                        or body_state not in states or exit_state not in states):
+                    raise ValueError('conditional targets are not closed literals')
+                loop_body, exit_body = states[body_state], states[exit_state]
+                if not loop_body or literal_write(loop_body[-1]) != start:
+                    raise ValueError('unconditional backedge not proven')
+                if not exit_body:
+                    raise ValueError('exit return not proven')
+                terminal = exit_body[-1]
+                ret = terminal.body.body[0] if isinstance(terminal, N.Do) and len(terminal.body.body) == 1 else terminal
+                if not isinstance(ret, N.Return):
+                    raise ValueError('exit return not proven')
+                test_span, cond_span = _range(test, source), _range(test.test, source)
+                return_span = _range(terminal, source)
+                if (not test_span or not cond_span or not return_span
+                        or not re.fullmatch(r'if\s+', source[test_span[0]:cond_span[0]])):
+                    raise ValueError('condition or return source range')
+                indent = source[source.rfind('\n', 0, bounds[0]) + 1:bounds[0]]
+                if not re.fullmatch(r'[ \t]*', indent):
+                    raise ValueError('dispatcher layout')
+                action_count = len(head) + len(loop_body) + len(exit_body) + 2
+                if action_count > 256:
+                    raise ValueError('expanded dispatcher limit')
+
+                def actions(statements, depth):
+                    pad = indent + '  ' * depth
+                    return [pad + _indent_moved_function(_dispatcher_action_text(stmt, source), pad) for stmt in statements]
+
+                # Compact to while <condition> only if the state cannot be
+                # observed anywhere, including by a closure in a prefix value.
+                prefix_values = [value for stmt in body[:prefix] for value in (stmt.values or [])]
+                outside = [stmt for i, stmt in enumerate(body) if i >= prefix and i not in (index - 1, index)]
+                relevant = prefix_values + outside + [test.test] + head[:-1] + loop_body[:-1] + exit_body
+                state_unobserved = not any(isinstance(n, N.Name) and n.id == state
+                                           for stmt in relevant for n in _walk(stmt))
+                initial_span = _range(initial, source)
+                initial_line = source.rfind('\n', 0, initial_span[0]) + 1 if initial_span else None
+                initial_end = source.find('\n', initial_span[1]) if initial_span else -1
+                removable_initial = (initial_span and initial_end >= 0
+                                     and not source[initial_line:initial_span[0]].strip()
+                                     and not source[initial_span[1]:initial_end].strip())
+                compact = not head[:-1] and state_unobserved and removable_initial
+                condition_text = source[cond_span[0]:cond_span[1]]
+                if compact:
+                    lines = [indent + 'while ' + condition_text + ' do']
+                    lines.extend(actions(loop_body[:-1], 1))
+                    lines.append(indent + 'end')
+                    lines.extend(actions(exit_body[:-1], 0))
+                    terminal_text = source[return_span[0]:return_span[1]]
+                    if isinstance(terminal, N.Return):
+                        terminal_text = 'do ' + terminal_text + ' end'
+                    lines.append(indent + _indent_moved_function(terminal_text, indent))
+                else:
+                    lines = [indent + 'while true do']
+                    lines.extend(actions(head[:-1], 1))
+                    lines.append(indent + '  if ' + condition_text + ' then')
+                    lines.extend(actions(yes + loop_body, 2))
+                    lines.append(indent + '  else')
+                    lines.extend(actions(no + exit_body[:-1], 2))
+                    pad = indent + '    '
+                    lines.append(pad + _indent_moved_function(source[return_span[0]:return_span[1]], pad))
+                    lines.extend([indent + '  end', indent + 'end'])
+                rendered = '\n'.join(lines)
+                if len(rendered.encode('utf8')) > 128 * 1024:
+                    raise ValueError('expanded dispatcher limit')
+                edits.append((bounds[0], bounds[1], rendered[len(indent):]))
+                if compact:
+                    edits.append((initial_line, initial_end + 1, ''))
+                    loops_recovered += 1
+                    writes_removed += 4
+                rebuilt += 1
+            except ValueError as exc:
+                skipped.append({'line': line, 'reason': str(exc)})
+    return _apply(source, edits), {'cyclic_dispatchers_rebuilt': rebuilt,
+                                  'cyclic_while_conditions_recovered': loops_recovered,
+                                  'cyclic_state_writes_removed': writes_removed,
+                                  'cyclic_dispatcher_skipped_details': skipped}
+
+
+def fold_single_call_comparisons(source, tree):
+    """Fold a proven one-result call and adjacent copies into an if comparison.
+
+    The callee lookup, local argument read, call, and comparison remain in the
+    same order. The call is in a comparison operand, so Lua adjusts it to one
+    value just as the original single-target assignment did. No standard-global
+    identity is assumed. Closures, jumps, loops, shadowing, extra uses, arity
+    ambiguity and nontrivial layouts cause the whole candidate to be skipped.
+    Debug/local introspection is outside this source-level model.
+    """
+    edits, folded, skipped = [], 0, []
+    forbidden = (N.AnonymousFunction, N.Function, N.LocalFunction, N.Method, N.Goto, N.Label,
+                 N.While, N.Repeat, N.Fornum, N.Forin)
+    functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
+    for function in functions:
+        nodes = list(_walk(function))
+        if any(n is not function and isinstance(n, forbidden) for n in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        declared = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        params = Counter(a.id for a in function.args if isinstance(a, N.Name))
+        locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
+        locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+        occupied = set()
+        for index in range(prefix, len(body) - 3):
+            first, second, third, branch = body[index:index + 4]
+            if (any(i in occupied for i in range(index, index + 4))
+                    or type(first) is not N.Assign or len(first.targets) != 1 or len(first.values) != 1
+                    or not isinstance(first.targets[0], N.Name) or not isinstance(first.values[0], N.Name)
+                    or not re.fullmatch(r'r\d+', first.targets[0].id)):
+                continue
+            temp, callee = first.targets[0].id, first.values[0].id
+            if (type(second) is not N.Assign or len(second.targets) != 1 or len(second.values) != 1
+                    or not isinstance(second.targets[0], N.Name) or not isinstance(second.values[0], N.Name)
+                    or type(third) is not N.Assign or len(third.targets) != 1 or len(third.values) != 1
+                    or not isinstance(third.targets[0], N.Name) or third.targets[0].id != temp
+                    or not isinstance(third.values[0], N.Call) or not isinstance(third.values[0].func, N.Name)
+                    or third.values[0].func.id != temp or len(third.values[0].args) != 1
+                    or not isinstance(third.values[0].args[0], N.Name)):
+                continue
+            argument_temp, argument = second.targets[0].id, second.values[0].id
+            call = third.values[0]
+            if (not re.fullmatch(r'r\d+', argument_temp) or call.args[0].id != argument_temp
+                    or not isinstance(branch, N.If) or not isinstance(branch.test, (N.EqToOp, N.NotEqToOp))
+                    or not isinstance(branch.test.left, N.Name) or branch.test.left.id != temp
+                    or not isinstance(branch.test.right, (N.String, N.Number, N.Nil, N.TrueExpr, N.FalseExpr))):
+                continue
+            ranges = [_range(stmt, source) for stmt in (first, second, third, branch, branch.test)]
+            line = source.count('\n', 0, ranges[0][0]) + 1 if ranges[0] else None
+            reason = None
+            if (temp not in locals_ or argument_temp not in locals_ or argument not in locals_
+                    or temp == argument_temp or argument in (temp, argument_temp)
+                    or callee in (temp, argument_temp) or first.values[0].wrapped
+                    or second.values[0].wrapped or call.func.wrapped or call.args[0].wrapped):
+                reason = 'local binding or evaluation order not proven'
+            elif any(isinstance(n, N.Name) and n.id in (temp, argument_temp)
+                     for stmt in [branch.body, branch.orelse] + body[index + 4:] if stmt is not None for n in _walk(stmt)):
+                reason = 'temporary may be observed after the comparison'
+            elif not all(ranges):
+                reason = 'statement ranges not proven'
+            if reason:
+                skipped.append({'line': line, 'reason': reason})
+                continue
+            a, b, c, d, cond = ranges
+            first_text, second_text, third_text = (source[x[0]:x[1]] for x in (a, b, c))
+            condition = source[cond[0]:cond[1]]
+            if (not re.fullmatch(re.escape(temp) + r'\s*=\s*' + re.escape(callee), first_text)
+                    or not re.fullmatch(re.escape(argument_temp) + r'\s*=\s*' + re.escape(argument), second_text)
+                    or not re.fullmatch(re.escape(temp) + r'\s*=\s*' + re.escape(temp) + r'\s*\(\s*' + re.escape(argument_temp) + r'\s*\)', third_text)
+                    or not re.match(re.escape(temp) + r'\s*(?:==|~=)', condition)
+                    or '--' in condition or not re.fullmatch(r'if\s+', source[d[0]:cond[0]])
+                    or not re.fullmatch(r'\s*', source[a[1]:b[0]])
+                    or not re.fullmatch(r'\s*', source[b[1]:c[0]])
+                    or not re.fullmatch(r'\s*', source[c[1]:d[0]])):
+                skipped.append({'line': line, 'reason': 'comments, comparison or call layout not proven'})
+                continue
+            deletions = []
+            for span in (a, b, c):
+                start = source.rfind('\n', 0, span[0]) + 1
+                end = source.find('\n', span[1])
+                if end < 0 or source[start:span[0]].strip() or source[span[1]:end].strip():
+                    deletions = []
+                    break
+                deletions.append((start, end + 1, ''))
+            if len(deletions) != 3:
+                skipped.append({'line': line, 'reason': 'standalone statement layout not proven'})
+                continue
+            edits.extend(deletions)
+            edits.append((cond[0], cond[0] + len(temp), callee + '(' + argument + ')'))
+            occupied.update(range(index, index + 4))
+            folded += 1
+    return _apply(source, edits), {'call_conditions_reconstructed': folded,
+                                  'call_condition_skipped_details': skipped}
 
 
 def fold_parameter_copies(source, tree):
@@ -1353,7 +1688,7 @@ def infer_local_names(source, tree):
     functions, later local declarations, jumps, tables and loop bindings rather
     than guessing shadowing, labels, field keys or closure capture. Only an
     uninitialized prefix local assigned once at top level from a parameter or
-    dot field is eligible. No code, table key, comment or string is evaluated.
+    dot field or string literal is eligible. No code, table key, comment or string is evaluated.
     """
     edits, renamed, details = [], 0, []
     functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
@@ -1396,6 +1731,8 @@ def infer_local_names(source, tree):
             value = assignment.values[0]
             if isinstance(value, N.Name) and value.id in params:
                 hint = value.id + '_value'
+            elif isinstance(value, N.String):
+                hint = 'text_value'
             elif (isinstance(value, N.Index) and value.notation == N.IndexNotation.DOT
                   and isinstance(value.idx, N.Name) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,30}', value.idx.id)):
                 hint = value.idx.id + '_value'
@@ -1417,6 +1754,7 @@ def infer_local_names(source, tree):
             renamed += 1
             assignment_span = _range(assignment, source)
             evidence = ('single assignment from parameter ' + value.id if isinstance(value, N.Name)
+                        else 'single assignment from a string literal' if isinstance(value, N.String)
                         else 'single assignment from dot field ' + value.idx.id)
             details.append({'original': name, 'proposed': hint, 'kind': 'local',
                             'line': source.count('\n', 0, assignment_span[0]) + 1 if assignment_span else None,
@@ -1513,10 +1851,14 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     cleaned = _remove_lifter_barrier(cleaned, tree)
     tree = _checked_parse(cleaned)
     stats = {'folded': 0, 'copies_folded': 0, 'parameter_copies_folded': 0, 'field_bases_folded': 0,
+             'call_conditions_reconstructed': 0, 'call_condition_skipped_details': [],
              'field_multiplies_folded': 0, 'overwritten_literals_removed': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
              'functions_named': 0, 'functions_named_details': [], 'functions_skipped': 0, 'functions_skipped_details': [], 'closures_inlined': 0,
              'loops2_rebuilt': 0, 'loops2_skipped_details': [], 'goto_relays_removed': 0, 'goto_edges_redirected': 0,
-             'dispatchers_unflattened': 0, 'dispatcher_state_writes_removed': 0, 'dispatcher_skipped_details': [],
+             'dispatchers_unflattened': 0, 'dispatcher_diamond_joins_recovered': 0, 'dispatcher_cfg_details': [],
+             'dispatcher_state_writes_removed': 0, 'dispatcher_skipped_details': [],
+             'cyclic_dispatchers_rebuilt': 0, 'cyclic_while_conditions_recovered': 0,
+             'cyclic_state_writes_removed': 0, 'cyclic_dispatcher_skipped_details': [],
              'boolean_returns_simplified': 0, 'return_comparison_copies_folded': 0, 'if_comparison_copies_folded': 0, 'post_return_literal_stores_removed': 0,
              'names_returns_unwrapped': 0, 'names_dead_returns_removed': 0, 'names_skipped_details': [],
              'unused_scaffolding_removed': 0, 'unused_register_locals_removed': 0, 'inferred_locals': 0,
@@ -1540,6 +1882,9 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
         cleaned, relay_stats = simplify_goto_relays(cleaned, tree)
         stats.update(relay_stats)
         tree = _checked_parse(cleaned)
+        cleaned, cyclic_stats = reconstruct_cyclic_dispatchers(cleaned, tree)
+        stats.update(cyclic_stats)
+        tree = _checked_parse(cleaned)
         cleaned, dispatcher_stats = unflatten_acyclic_dispatchers(cleaned, tree)
         stats.update(dispatcher_stats)
         tree = _checked_parse(cleaned)
@@ -1547,6 +1892,9 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
         stats.update(loop_stats)
         tree = _checked_parse(cleaned)
     if not no_fold:
+        cleaned, call_condition_stats = fold_single_call_comparisons(cleaned, tree)
+        stats.update(call_condition_stats)
+        tree = _checked_parse(cleaned)
         cleaned, parameter_stats = fold_parameter_copies(cleaned, tree)
         stats.update(parameter_stats)
         tree = _checked_parse(cleaned)
@@ -1682,10 +2030,14 @@ def report_text(source, stats):
     }
     lines = [f"Structure: folded={stats['folded']}; copies_folded={stats['copies_folded']}; parameter_copies_folded={stats['parameter_copies_folded']}; "
              f"field_bases_folded={stats['field_bases_folded']}; field_multiplies_folded={stats['field_multiplies_folded']}; "
+             f"call_conditions_reconstructed={stats['call_conditions_reconstructed']}; call_condition_skipped={len(stats['call_condition_skipped_details'])}; "
              f"overwritten_literals_removed={stats['overwritten_literals_removed']}; fold_skipped={stats['fold_skipped']}; "
              f"functions_named={stats['functions_named']}; functions_skipped={stats['functions_skipped']}; closures_inlined={stats['closures_inlined']}; "
              f"goto_relays_removed={stats['goto_relays_removed']}; goto_edges_redirected={stats['goto_edges_redirected']}; "
-             f"dispatchers_unflattened={stats['dispatchers_unflattened']}; state_writes_removed={stats['dispatcher_state_writes_removed']}; "
+             f"dispatchers_unflattened={stats['dispatchers_unflattened']}; dispatcher_diamond_joins_recovered={stats['dispatcher_diamond_joins_recovered']}; "
+             f"state_writes_removed={stats['dispatcher_state_writes_removed']}; "
+             f"cyclic_dispatchers_rebuilt={stats['cyclic_dispatchers_rebuilt']}; cyclic_while_conditions_recovered={stats['cyclic_while_conditions_recovered']}; "
+             f"cyclic_state_writes_removed={stats['cyclic_state_writes_removed']}; cyclic_dispatcher_skipped={len(stats['cyclic_dispatcher_skipped_details'])}; "
              f"dispatcher_skipped={len(stats['dispatcher_skipped_details'])}; "
              f"loops2_rebuilt={stats['loops2_rebuilt']}; loops2_skipped={len(stats['loops2_skipped_details'])}; "
              f"boolean_returns_simplified={stats['boolean_returns_simplified']}; return_comparison_copies_folded={stats['return_comparison_copies_folded']}; "
@@ -1699,10 +2051,18 @@ def report_text(source, stats):
     for detail in stats['functions_named_details'] + stats['inferred_locals_details']:
         lines.append(f"Inferred name: {detail['original']} -> {detail['proposed']}; kind={detail['kind']}; "
                      f"confidence=LOW; pass-input line={detail['line']}; evidence={detail['evidence']}; original name unknown")
+    for detail in stats['call_condition_skipped_details']:
+        lines.append(f"Skipped call condition: pass-input line={detail['line']}; reason={detail['reason']}")
     for detail in stats['fold_skipped_details']:
         lines.append(f"Skipped fold: cleanup line={detail['line']}; reason={detail['reason']}")
     for detail in stats['functions_skipped_details']:
         lines.append(f"Skipped {detail['prototype']}: pass-input line={detail['line']}; reason={detail['reason']}")
+    for detail in stats['dispatcher_cfg_details']:
+        lines.append(f"Dispatcher CFG: pass-input line={detail['line']}; entry={detail['entry']}; "
+                     f"reachable_overapprox={detail['reachable_overapprox']}; "
+                     f"unreachable_in_accepted_model={detail['unreachable_proven']}")
+    for detail in stats['cyclic_dispatcher_skipped_details']:
+        lines.append(f"Skipped cyclic dispatcher: pass-input line={detail['line']}; reason={detail['reason']}")
     for detail in stats['dispatcher_skipped_details']:
         lines.append(f"Skipped dispatcher: pass-input line={detail['line']}; reason={detail['reason']}")
     for detail in stats['loops2_skipped_details']:
