@@ -40,3 +40,7 @@ The current default pipeline passed the checked-in `raw_lift.lua` fixture under 
 - The `format` pass can turn adjacent callee/literal assignments and a call into a direct call (for example, `r1 = print; r2 = "hello"; r1(r2)` becomes `print("hello")`). Reused locals require a bounded over-approximation of goto successors showing every path overwrites them before a read, and captured locals are rejected. Ambiguous nested labels, structured loops, and exhausted budgets block this extension; comments are retained. It does not model debug-hook or local-variable introspection. `--no-format` disables it and the report counts `calls inlined`.
 - The checked-in RAW lift has two eligible calls after other passes. It still retains many `rN` names and 36 `table.pack/unpack` wrappers. Original local names cannot be inferred from missing metadata.
 - A `blocks` pass was tried and reverted: Lua `goto` cannot jump to a label inside a nested block (`no visible label`).
+- `bind_upvalues` is pattern-specific; current log/stats evidence covers bindings for `r8` and `r9`, not general capture or lifetime proofs.
+- Decoy removal is by marker name; it is not a general dead-code proof.
+- `resolve` may wrap supported closures without a full capture proof, so closure identity and capture semantics can remain unresolved.
+- Barrier removal removes only the lifter's own explicit `error()` line; other error calls are preserved.

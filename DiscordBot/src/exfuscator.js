@@ -9,13 +9,21 @@ const MAX_OUTPUT = 8 * 1024 * 1024;
 const BANNER = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n';
 const STOP = 'error("UNRESOLVED: runtime guards and environment have not been recovered")\n';
 
+function hasLifterPrototype(text) {
+  return /\bprototype_\d+\s*=\s*function\b/.test(text);
+}
+
+function hasRequiredPartialLiftNotices(text) {
+  return typeof text === 'string' && text.startsWith(BANNER) && text.includes(STOP);
+}
+
 async function runExfuscator(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'EXF_FAILED'});
   const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['cleanup.py', 'exfuscator.py', 'transport.py'];
+  const files = ['bot_dispatch.py', 'decompile.py', 'cleanup.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
   const flags = options.exfFlags || [];
   if (!Array.isArray(flags) || flags.length > 20 || flags.some(flag => typeof flag !== 'string' || flag.length > 256)) {
     throw Object.assign(new Error('Invalid ExFuscator cleanup options.'), {code:'EXF_FAILED'});
@@ -52,8 +60,8 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     } catch (cause) {
       if (cause.code === 'ETIMEDOUT' || cause.code === 'OUTPUT_LIMIT') throw cause;
       const code = /EXF_SANDBOX_UNAVAILABLE/.test(cause.stderr || '') || ['ENOENT', 'EACCES'].includes(cause.code)
-        ? 'EXF_UNAVAILABLE' : /Cleanup failed: unsupported format:/.test(cause.stderr || '') ? 'EXF_UNSUPPORTED' : 'EXF_FAILED';
-      throw Object.assign(new Error(code === 'EXF_UNSUPPORTED' ? 'unsupported format: expected a partial lift' : 'ExFuscator cleanup failed.'), {code, cause});
+        ? 'EXF_UNAVAILABLE' : /(?:Cleanup failed: unsupported format:|Analysis failed:|unsupported format:)/.test(cause.stderr || '') ? 'EXF_UNSUPPORTED' : 'EXF_FAILED';
+      throw Object.assign(new Error(code === 'EXF_UNSUPPORTED' ? 'unsupported format: expected a supported ExFuscator VM or partial lift' : 'ExFuscator cleanup failed.'), {code, cause});
     }
     if (!/EXF_SANDBOX_READY/.test(result.stderr)) throw Object.assign(new Error('Sandbox did not initialize.'), {code:'EXF_UNAVAILABLE'});
     const produced = path.join(work, 'result.lua');
@@ -62,9 +70,17 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     if (!stat.isFile() || !stat.size || stat.size > maxOutput) throw Object.assign(new Error('Invalid output.'), {code:'EXF_FAILED'});
     const raw = await fs.promises.readFile(produced);
     const text = new TextDecoder('utf-8', {fatal:true}).decode(raw);
+    const mode = /^EXF_INPUT=(vm|partial)$/m.exec(String(result.stdout || ''))?.[1];
+    if (!mode || !hasLifterPrototype(text)) {
+      throw Object.assign(new Error('unsupported format: expected a supported ExFuscator VM or partial lift'), {code:'EXF_UNSUPPORTED'});
+    }
+    if (mode === 'vm' && !hasRequiredPartialLiftNotices(text)) {
+      throw Object.assign(new Error('Missing partial-output safety notices.'), {code:'EXF_FAILED'});
+    }
     const body = text.startsWith(BANNER) ? text.slice(BANNER.length) : text;
-    // Protect the reading candidate without changing the enabled cleanup passes.
-    let candidate = BANNER + '-- Cleanup may change behavior. Do not execute this candidate.\n' + STOP + body;
+    // Partial-lift cleanup can remove the old barrier. Always add our own;
+    // retain a VM lifter's already validated barrier without duplicating it.
+    let candidate = mode === 'vm' ? text : BANNER + '-- Cleanup may change behavior. Do not execute this candidate.\n' + STOP + body;
     if (flags.includes('--report')) {
       const report = result.stderr.split('\n').filter(line => line && line !== 'EXF_SANDBOX_READY');
       candidate += '\n-- Cleanup report (verification not run):\n' + report.map(line => '-- ' + line).join('\n') + '\n';
@@ -72,8 +88,11 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     const data = Buffer.from(candidate, 'utf8');
     if (data.length > maxOutput) throw Object.assign(new Error('Output exceeds limit.'), {code:'OUTPUT_LIMIT'});
     await fs.promises.writeFile(outputPath, data, {mode:0o600, flag:'wx'});
+    const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
-            partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath};
+            partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath,
+            cleanupApplied: cleanupStatus?.[1] === 'applied',
+            ...(cleanupStatus?.[1] === 'failed' ? {cleanupFailed:true, cleanupError: cleanupStatus[2] || 'unknown'} : {})};
   } catch (error) {
     if (!error.code || error.code === 'ENOENT' || error.code === 'EEXIST') {
       throw Object.assign(new Error('ExFuscator analysis failed or produced no valid output.'), {code:'EXF_FAILED', cause:error});
@@ -84,4 +103,4 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = {runExfuscator};
+module.exports = {runExfuscator, hasLifterPrototype, hasRequiredPartialLiftNotices};

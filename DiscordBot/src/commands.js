@@ -30,7 +30,7 @@ const HELP = [
   '`.get <HTTPS URL>` — يجلب الاستجابة كما هي بترويسة Roblox دون تشغيل أو فك تشفير.',
   '`.decomplier` — يكشف ويفك الملفات المدعومة ثم يشغّل أداة Decompliers المناسبة؛ لا يثبت النحو صحة السلوك.',
   '`.irv` — IronVeil V1؛ فك ساكن محلي، ولا يشغّل السكربت المدخل.',
-  '`.exf` — تنظيف partial lift لـExFuscator فقط؛ مثال: `.exf --no-decoy --quarantine=upvalues --report` مع مرفق. الخرج جزئي وغير مكافئ مثبت.',
+  '`.exf` — رفع VM المدعوم أو تنظيف partial lift لـExFuscator؛ مثال: `.exf --no-decoy --quarantine=upvalues --report` مع مرفق. الخرج جزئي وغير مكافئ مثبت.',
   '`.gof` — فك صيغ Goofy v11 المدعومة مع تنقيح اختياري للقراءة؛ `.gof --raw` للناتج دون تنقيح.',
   '`.lus` — Luast v1.0.x وبعض صيغ Level 1 من v1.1.3؛ يرفض الحالات غير المستعادة.',
   '`.hec` — Hercules 1.6.x و2.0.0 و2.0.1؛ يدعم حمولات VM وBytecodeEncoder فقط ويرفض المخرجات غير الصالحة نحويًا.',
@@ -83,7 +83,7 @@ function parseCommand(content) {
       const flag = token[1];
       const quarantined = flag.startsWith('--quarantine=') ? flag.slice(13).split(',') : null;
       if (!(flag === '--report' || (flag.startsWith('--no-') && names.has(flag.slice(5))) ||
-            (quarantined && quarantined.every(name => name !== 'close' && names.has(name))))) {
+            (quarantined && quarantined.every(name => names.has(name))))) {
         return {kind:'invalid', message:`Invalid ExFuscator option: ${flag}`};
       }
       exfFlags.push(flag);

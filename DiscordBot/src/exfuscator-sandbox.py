@@ -20,7 +20,7 @@ try:
     for flag in flags:
         if flag == '--report' or (flag.startswith('--no-') and flag[5:] in allowed):
             continue
-        if flag.startswith('--quarantine=') and all(x in allowed - {'close'} for x in flag[13:].split(',')):
+        if flag.startswith('--quarantine=') and all(x in allowed for x in flag[13:].split(',')):
             continue
         raise RuntimeError('invalid cleanup option')
     if not os.path.isabs(work) or not os.path.isdir(work):
@@ -41,7 +41,7 @@ try:
                        'PYTHONPATH': os.path.join(work, 'deps')})
     sys.stderr.write('EXF_SANDBOX_READY\n')
     sys.stderr.flush()
-    os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'ExFuscator', 'cleanup.py'),
+    os.execv('/usr/bin/python3.11', ['/usr/bin/python3.11', os.path.join(work, 'ExFuscator', 'bot_dispatch.py'),
                                     os.path.join(work, 'input.lua'), '-o', os.path.join(work, 'result.lua'), *flags])
 except Exception as error:
     code = error.errno if isinstance(error, OSError) and isinstance(error.errno, int) and 0 < error.errno < 256 else 0

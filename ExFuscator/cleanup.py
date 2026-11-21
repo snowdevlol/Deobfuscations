@@ -309,6 +309,7 @@ def resolve_placeholders(source, tree, report):
         (r'\bUNRESOLVED_ENV\.([A-Za-z_][A-Za-z0-9_]*)', r'\1'),
         (r'\bUNRESOLVED_ENV\["([A-Za-z_][A-Za-z0-9_]*)"\]', r'\1'),
         (r'UNRESOLVED_GETGLOBAL\("(table|string|math)"\)\.([A-Za-z_][A-Za-z0-9_]*)', r'\1.\2'),
+        (r'UNRESOLVED_GETGLOBAL\("(table|string|math)"\)\["([A-Za-z_][A-Za-z0-9_]*)"\]', r'\1.\2'),
         # Only the lifter's annotated closure shape is eligible for binding.
         (r'\bUNRESOLVED_CLOSURE\((prototype_\d+)\)(?= -- UNRESOLVED captured bindings and closure identity)', r'function(...) return \1(...) end'),
     ]
@@ -347,6 +348,10 @@ def resolve_placeholders(source, tree, report):
         if args.strip() else 'UNRESOLVED_UNPACK()')
     count += result.count('table.pack(') - source.count('table.pack(')
     count += result.count('table.unpack(') - source.count('table.unpack(')
+    pack_binding = 'local UNRESOLVED_PACK, UNRESOLVED_UNPACK, UNRESOLVED_CLOSURE = nil, nil, nil'
+    if result.count('UNRESOLVED_PACK') == 1 and pack_binding in result:
+        result = result.replace(pack_binding,
+                                'local UNRESOLVED_UNPACK, UNRESOLVED_CLOSURE = nil, nil', 1)
     report['placeholders_resolved'] += count
     return result
 
@@ -1534,10 +1539,12 @@ PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
           ('format', rename_and_format), ('entry', add_entry))
 
-# Previously quarantined passes, retained as a reference for explicit opt-in.
-# These transforms may infer VM effects, bindings or reachability without proof.
+# Explicit opt-in quarantine; candidates retained as a reference.
 QUARANTINE_CANDIDATES = frozenset({'decoy', 'resolve', 'states', 'upvalues', 'loops',
                                    'numeric-loops', 'linear', 'deadcode', 'barrier', 'entry'})
+QUARANTINED = frozenset()
+PASS_NAMES = frozenset(name for name, _ in PASSES)
+QUARANTINE_NAMES = PASS_NAMES | {'close'}
 
 
 def _checked_parse(source):
@@ -1549,14 +1556,15 @@ def _checked_parse(source):
         raise Unsupported('invalid Lua syntax in cleanup') from exc
 
 
-def cleanup(source, disabled=(), quarantine=()):
+def cleanup(source, disabled=(), quarantine=None):
     if not isinstance(source, str) or '\0' in source or len(source.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('invalid or oversized partial lift')
-    quarantine = frozenset(quarantine) | getattr(disabled, 'quarantine', frozenset())
+    quarantine = frozenset(quarantine or QUARANTINED) | getattr(disabled, 'quarantine', frozenset())
     disabled = frozenset(disabled)
-    pass_names = {name for name, _ in PASSES}
-    if disabled - (pass_names | {'close'}) or quarantine - pass_names:
+    if disabled - (PASS_NAMES | {'close'}):
         raise ValueError('unknown cleanup pass')
+    if quarantine - QUARANTINE_NAMES:
+        raise ValueError('unknown quarantined cleanup pass')
     report = dict(decoys_removed=0, opaque_predicates_removed=0,
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
                   upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
@@ -1575,9 +1583,9 @@ def cleanup(source, disabled=(), quarantine=()):
                   dead_stores_removed=0, dead_labels_removed=0,
                   unreachable_statements_removed=0, opaque_conditions_folded=0)
     report['placeholders_resolved'] = 0
+    report['_close_enabled'] = 'close' not in disabled and 'close' not in quarantine
     report['structured_branches_rebuilt'] = 0
-    report['quarantined_passes'] = sorted(quarantine - disabled)
-    report['_close_enabled'] = 'close' not in disabled
+    report['quarantined_passes'] = sorted(quarantine)
     report['pass_readability'] = []
     tree = _checked_parse(source)
     for name, transform in PASSES:
@@ -1595,6 +1603,7 @@ def cleanup(source, disabled=(), quarantine=()):
         })
     if 'UNRESOLVED: runtime guards' in source:
         report['unresolved_barriers'] += 1
+    report.pop('_close_enabled', None)
     return source, report
 
 
@@ -1631,9 +1640,23 @@ def add_options(parser):
     for name, _ in PASSES:
         parser.add_argument('--no-' + name, action='store_true', help='disable ' + name + ' cleanup pass')
     parser.add_argument('--no-close', action='store_true', help='preserve verified CLOSE marker statements')
-    parser.add_argument('--quarantine', type=_quarantine_names, default=frozenset(), metavar='NAME,...',
-                        help='skip the named cleanup passes')
+    parser.add_argument('--quarantine', type=parse_quarantine_option, default=QUARANTINED,
+                        metavar='NAME,...', help='skip named cleanup passes (comma-separated)')
     parser.add_argument('--report', action='store_true', help='print cleanup counts to stderr')
+
+
+def parse_quarantine_option(value):
+    if not value:
+        return frozenset()
+    names = value.split(',')
+    if any(not name or name.strip() != name for name in names):
+        raise argparse.ArgumentTypeError('quarantine names must be non-empty and have no surrounding spaces')
+    if len(set(names)) != len(names):
+        raise argparse.ArgumentTypeError('duplicate quarantine pass name')
+    unknown = set(names) - QUARANTINE_NAMES
+    if unknown:
+        raise argparse.ArgumentTypeError('quarantine must be known pass names; unknown quarantine pass: ' + ', '.join(sorted(unknown)))
+    return frozenset(names)
 
 
 def disabled_options(args):
@@ -1704,7 +1727,7 @@ def main(argv=None):
         with _cli_budget():
             source = args.input.read_text(encoding='utf8')
             validate_partial_lift(source)
-            output, report = cleanup(source, disabled_options(args))
+            output, report = cleanup(source, disabled=disabled_options(args), quarantine=args.quarantine)
             with args.output.open('x', encoding='utf8', newline='\n') as f:
                 f.write(output)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:

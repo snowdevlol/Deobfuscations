@@ -620,16 +620,37 @@ def main(argv=None):
         with _cli_budget():
             program = decode(args.input.read_bytes().decode('utf8'))
             result, unresolved = lift(program, detailed=args.detailed)
-            result, cleanup_report = cleanup(result, disabled_options(args))
+            cleanup_failed = None
+            try:
+                # A partial lift is intentionally non-executable. Preserve its
+                # top-level stop barrier even though cleanup is opt-in for all
+                # other quarantined passes; the Discord bot validates this
+                # exact notice before attaching the candidate.
+                quarantine = set(args.quarantine)
+                quarantine.add('barrier')
+                result, cleanup_report = cleanup(result, disabled_options(args), quarantine=quarantine)
+            except Exception as exc:
+                # The lifted candidate is already syntactically checked. Cleanup
+                # is a readability pass only, so retain that candidate rather
+                # than turning an optional cleanup failure into total failure.
+                cleanup_failed = str(exc).replace('\n', ' ')[:240] or exc.__class__.__name__
+                cleanup_report = None
             with args.output.open('x', encoding='utf8', newline='\n') as output:
                 output.write(result)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:
         parser.exit(1, f'Analysis failed: {exc}\n')
     print(f'Partial Lua written: {len(program.prototypes)} prototypes, {unresolved} unresolved operations.')
     print('UNRESOLVED: guards, environment, reachability and equivalence; output stops before execution.')
+    if cleanup_failed is None:
+        print('CLEANUP_STATUS=applied')
+    else:
+        print(f'CLEANUP_STATUS=failed;REASON={cleanup_failed}')
     if args.report:
         import sys
-        print(report_text(cleanup_report), file=sys.stderr)
+        if cleanup_report is not None:
+            print(report_text(cleanup_report), file=sys.stderr)
+        else:
+            print(f'Cleanup failed; raw partial candidate retained: {cleanup_failed}', file=sys.stderr)
 
 
 if __name__ == '__main__':
