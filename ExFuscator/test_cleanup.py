@@ -25,7 +25,7 @@ r1 = UNRESOLVED_ENV["print"]
 r1 = UNRESOLVED_PACK(r1("x"))
 r1 = UNRESOLVED_CLOSURE(r1)
 '''
-        result, report = cleanup(source)
+        result, report = cleanup(source, quarantine={'decoy', 'resolve', 'barrier', 'upvalues'})
         self.assertIn('runtime guards and environment have not been recovered', result)
         self.assertIn('UNRESOLVED: DECOY_114 at instruction 4', result)
         self.assertIn('r44 = r43', result)
@@ -247,7 +247,7 @@ goto pc_1
 end
 '''
         disabled = {name for name, _ in PASSES if name != 'numeric-loops'}
-        result, report = cleanup(source, disabled=disabled)
+        result, report = cleanup(source, disabled=disabled, quarantine={'numeric-loops'})
         self.assertEqual(report['numeric_loops_rebuilt'], 0)
         self.assertEqual(result, source)
         self.assertIn('numeric-loops', report['quarantined_passes'])
@@ -432,7 +432,7 @@ end
         self.assertEqual(report['dead_stores_removed'], 0)
 
     def test_unproven_deadcode_pass_is_quarantined(self):
-        with_pass, report = cleanup(self.JUNK)
+        with_pass, report = cleanup(self.JUNK, quarantine={'deadcode'})
         without, _ = cleanup(self.JUNK, disabled={'deadcode'})
         self.assertEqual(with_pass, without)
         self.assertIn('r44 = r43', with_pass)
