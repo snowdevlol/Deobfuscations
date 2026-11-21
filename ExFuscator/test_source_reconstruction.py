@@ -26,6 +26,10 @@ def program(code, constants=(), pool=(), flat=(), **kwargs):
     return SimpleNamespace(prototypes=(P(code, constants, flat, **kwargs),), pool=tuple(pool), decoy_writes=())
 
 
+def multi_program(prototypes, pool=()):
+    return SimpleNamespace(prototypes=tuple(prototypes), pool=tuple(pool), decoy_writes=())
+
+
 def branch_program():
     # Explicitly model a side-effectful environment lookup and call before
     # branching on its first result. Neither unknown call is evaluated here.
@@ -106,10 +110,38 @@ end
         self.assertIn('cyclic', report['failure']['reason'])
 
     def test_parameters_and_captures_refused_not_invented(self):
-        for options in ({'params': 1}, {'upvalues': ((0, 1),)}, {'children': (1,)}):
+        for options in ({'params': 1}, {'upvalues': ((0, 1),)}):
             out, report = reconstruct_program(program([I(1, 96)], **options))
             self.assertIsNone(out)
             self.assertIn('not yet supported', report['failure']['reason'])
+
+    def test_capture_free_leaf_closure_is_rendered_from_child_metadata(self):
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 5, a=1, k=1), I(2, 97, a=1)], constants=(PoolRef(1),), params=1)
+        out, report = reconstruct_program(multi_program((parent, child), (b'child-result',)), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('function(arg1) return "child-result" end', out)
+        self.assertIn('leaf closure', ' '.join(report['decisions']))
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_closure_with_capture_is_rejected_without_guessing_cells(self):
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 97, a=1)], upvalues=((0, 1),))
+        out, report = reconstruct_program(multi_program((parent, child)))
+        self.assertIsNone(out)
+        self.assertIn('captures/upvalues', report['failure']['reason'])
+
+    def test_attached_multi_prototype_sample_is_static_and_remains_unavailable(self):
+        fixture = Path(__file__).parent / 'tests' / 'fixtures' / 'exfuscator_multi_closure.vm.lua'
+        output, diagnostic, report = reconstruct(fixture.read_text(encoding='utf8'), target='lua52', input_kind='vm')
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertEqual(len(report['prototypes']), 2)
+        self.assertEqual(report['prototypes'][0]['children'], [2, 3])
+        unresolved = report['decoded_cfg']['unresolved_instructions']
+        self.assertTrue(any(x['instruction'] == 15 and x['canonical'] == 151 and x['opid'] == 162 for x in unresolved))
+        self.assertIn('closure', report['failure']['reason'])
+        self.assertIn('UNRESOLVED_INSTRUCTION(151, 15)', diagnostic)
+        self.assertIn('Source reconstruction unavailable', output)
 
     def test_partial_input_source_mode_never_pretends_lift_is_source(self):
         text = 'prototype_0 = function() return 1 end\n'

@@ -130,6 +130,12 @@ function userError(error, lang) {
 
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
+  if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
+    const reason = typeof error.reconstructionReason === 'string'
+      ? error.reconstructionReason.replace(/[^\w .,:;()_/-]/g, '').slice(0, 180)
+      : 'the decoded model contains unresolved operations';
+    return t('err_exf_reconstruction_unavailable', resolvedLang, {reason});
+  }
   if (code === 'EXF_UNAVAILABLE' || code === 'EXF_FAILED') return t(code === 'EXF_UNAVAILABLE' ? 'err_exf_unavailable' : 'err_exf_failed', resolvedLang);
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
@@ -788,6 +794,13 @@ async function handleMessage(message) {
     });
     const exfPartial = toolKey === 'exfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'exfuscator-candidate';
     if (toolKey === 'exfuscator' && !exfPartial) throw Object.assign(new Error('Invalid ExFuscator result.'), {code:'EXF_FAILED'});
+    if (toolKey === 'exfuscator' && toolResult?.exfSourceCandidate?.status === 'unavailable') {
+      throw Object.assign(new Error('Source reconstruction unavailable.'), {
+        code: 'EXF_RECONSTRUCTION_UNAVAILABLE',
+        reconstructionReason: typeof toolResult.exfSourceCandidate.reason === 'string'
+          ? toolResult.exfSourceCandidate.reason : 'the decoded model contains unresolved operations',
+      });
+    }
     const goofyFinalPartial = toolKey === 'goofy' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'goofy-final-candidate';
     const decomplierGoofyPartial = toolKey === 'decomplier' && toolResult?.family === 'Goofy' && toolResult?.mode === 'partial-candidate';
     if (toolKey === 'goofy' && (toolResult?.inspectionOnly === true || (toolResult?.partialAnalysis === true && !goofyFinalPartial))) {
@@ -797,7 +810,7 @@ async function handleMessage(message) {
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
-    const exfSource = exfPartial && toolResult?.exfSourceCandidate?.reportPath
+    const exfSource = exfPartial && toolResult?.exfSourceCandidate?.status === 'partial_model_reconstructed'
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
     const resultPath = exfSource || goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
     const resultName = exfSource
@@ -918,10 +931,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (exfSource) {
-      extraFiles.push({path: toolResult.outputPath, name: safeOutputName(input.name, '.lua', '.exfuscator.diagnostic')});
-      extraFiles.push({path: toolResult.exfSourceCandidate.reportPath, name: safeOutputName(input.name, '.json', '.exfuscator.analysis')});
-    }
     if (toolKey === 'exfuscator' && !exfSource && toolResult?.exfReadableCandidate?.outputPath) {
       extraFiles.push({ path: toolResult.exfReadableCandidate.outputPath,
         name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });

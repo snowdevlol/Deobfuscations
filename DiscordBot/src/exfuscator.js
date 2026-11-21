@@ -114,9 +114,9 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
       }
     } catch { /* Optional presentation must not discard the safe candidate. */ }
     let sourceCandidate;
-    // Reconstruct from the original VM, not the textual lift. Never deliver a
-    // source candidate without its mandatory uncertainty report and the
-    // separately retained diagnostic. Partial lift inputs lack decoded CFG.
+    // Reconstruct from the original VM, not the textual lift. The report and
+    // diagnostic are retained only inside the local job; the bot sends a source
+    // file only after responsible reconstruction succeeds. Partial lifts lack CFG.
     if (mode === 'vm') {
       const created = [];
       try {
@@ -134,8 +134,14 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
         const sourcePath = `${outputPath}.source.lua`, reportPath = `${outputPath}.analysis.json`;
         await fs.promises.writeFile(sourcePath, source, {mode:0o600, flag:'wx'}); created.push(sourcePath);
         await fs.promises.writeFile(reportPath, report, {mode:0o600, flag:'wx'}); created.push(reportPath);
-        sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status};
+        sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status,
+          reason: typeof parsed.failure?.reason === 'string' ? parsed.failure.reason.slice(0, 240) : undefined};
       } catch { for (const file of created) await fs.promises.unlink(file).catch(()=>{}); }
+    }
+    if (mode === 'vm' && sourceCandidate?.status !== 'partial_model_reconstructed') {
+      const reason = sourceCandidate?.reason || 'source reconstruction did not produce a responsible source candidate';
+      throw Object.assign(new Error('Source reconstruction unavailable: ' + reason), {
+        code:'EXF_RECONSTRUCTION_UNAVAILABLE', reconstructionReason:reason});
     }
     const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
