@@ -195,6 +195,67 @@ def remove_opaque_predicates(source, tree, report):
     return _apply(source, edits)
 
 
+def _replace_lua_calls(source, name, replacement):
+    """Replace balanced calls to name, including calls nested in arguments."""
+    needle = name + '('
+    edits = []
+    cursor = 0
+    while True:
+        start = source.find(needle, cursor)
+        if start < 0:
+            break
+        opening = start + len(name)
+        depth, quote, escaped, index = 0, None, False, opening
+        while index < len(source):
+            char = source[index]
+            if quote:
+                if escaped:
+                    escaped = False
+                elif char == '\\':
+                    escaped = True
+                elif char == quote:
+                    quote = None
+            elif char in ('"', "'"):
+                quote = char
+            elif char == '(':
+                depth += 1
+            elif char == ')':
+                depth -= 1
+                if depth == 0:
+                    inner = source[opening + 1:index]
+                    edits.append((start, index + 1, replacement(inner)))
+                    cursor = index + 1
+                    break
+            index += 1
+        else:
+            break
+    return _apply(source, edits) if edits else source
+
+
+def _split_top_level_args(text):
+    args, begin, depth, quote, escaped = [], 0, 0, None, False
+    for index, char in enumerate(text):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in ('"', "'"):
+            quote = char
+        elif char in '([{':
+            depth += 1
+        elif char in ')]}':
+            depth -= 1
+        elif char == ',' and depth == 0:
+            args.append(text[begin:index].strip()); begin = index + 1
+    tail = text[begin:].strip()
+    if tail or text.strip():
+        args.append(tail)
+    return args
+
+
 def resolve_placeholders(source, tree, report):
     """Resolve wrappers whose lifted spelling carries no remaining semantics."""
     replacements = [
@@ -208,24 +269,36 @@ def resolve_placeholders(source, tree, report):
     for pattern, replacement in replacements:
         result, changed = re.subn(pattern, replacement, result)
         count += changed
-    # Strip wrappers around a single call expression first, then simple
-    # register/literal expressions.  UNPACK with an explicit arity is a
-    # multiple-assignment marker; retain the corresponding values as a list.
-    pack = re.compile(r'\bUNRESOLVED_PACK\(((?:r\d+|[A-Za-z_][A-Za-z0-9_]*)(?:\([^()\n]*\))?)\)')
-    while True:
-        result, changed = pack.subn(r'\1', result)
-        count += changed
-        if not changed:
-            break
-    unpack_many = re.compile(r'\bUNRESOLVED_UNPACK\((r\d+),\s*(\d+)\)')
-    def unpack_replace(match):
-        count_values = int(match.group(2))
-        return ', '.join(match.group(1) for _ in range(count_values))
-    result, changed = unpack_many.subn(unpack_replace, result)
+    # Preserve multiple-return and nil semantics.  PACK is never unwrapped:
+    # table.pack records the exact arity in .n.  UNPACK is expanded only for
+    # the two statically provable assignment idioms below; all other calls use
+    # table.unpack with an explicit upper bound.
+    assignment_many = re.compile(
+        r'(?m)^(\s*)([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=\s*UNRESOLVED_UNPACK\(([^,()]+),\s*(\d+)\)\s*$')
+    def expand_many(match):
+        target_count = len([item for item in match.group(2).split(',') if item.strip()])
+        table_name, requested = match.group(3).strip(), int(match.group(4))
+        if target_count != requested:
+            return match.group(0)
+        values = ', '.join(f'{table_name}[{index}]' for index in range(1, requested + 1))
+        return f'{match.group(1)}{match.group(2)} = {values}'
+    result, changed = assignment_many.subn(expand_many, result)
     count += changed
-    unpack_one = re.compile(r'\bUNRESOLVED_UNPACK\((r\d+)\)')
-    result, changed = unpack_one.subn(r'\1', result)
+    assignment_one = re.compile(
+        r'(?m)^(\s*)([A-Za-z_]\w*)\s*=\s*UNRESOLVED_UNPACK\(\2,\s*1\)\s*$')
+    result, changed = assignment_one.subn(r'\1\2 = \2[1]', result)
     count += changed
+
+    result = _replace_lua_calls(result, 'UNRESOLVED_PACK',
+                                lambda args: 'table.pack(' + args + ')')
+    result = _replace_lua_calls(
+        result, 'UNRESOLVED_UNPACK',
+        lambda args: ('table.unpack(' + args.split(',', 1)[0].strip() + ', 1, ' +
+                      (args.split(',', 1)[1].strip() if ',' in args else
+                       args.split(',', 1)[0].strip() + '.n') + ')')
+        if args.strip() else 'UNRESOLVED_UNPACK()')
+    count += result.count('table.pack(') - source.count('table.pack(')
+    count += result.count('table.unpack(') - source.count('table.unpack(')
     report['placeholders_resolved'] += count
     return result
 
