@@ -31,6 +31,15 @@ class GoldenRuntimeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
         self.assertEqual(result.stdout, expected)
 
+    def test_state_dispatcher_pass_has_an_independent_flag_and_counter(self):
+        raw_lift = (FIXTURES / "raw_lift.lua").read_text(encoding="utf-8")
+        transformed, report = cleanup(raw_lift)
+        unchanged, disabled_report = cleanup(raw_lift, disabled={"states"})
+        self.assertEqual(report["state_machines_unflattened"], 2)
+        self.assertEqual(disabled_report["state_machines_unflattened"], 0)
+        self.assertNotEqual(transformed, unchanged)
+        self.assertIn("while true do", transformed)
+
     def test_clean_reference_matches_expected_output_exactly(self):
         actual = subprocess.run(
             ["lua5.4", str(FIXTURES / "golden.lua")],

@@ -465,6 +465,299 @@ def unflatten_control_flow(source, tree, report):
     return _apply(source, edits)
 
 
+def unflatten_state_dispatchers(source, tree, report):
+    """Recover guarded state dispatchers when every transition is provable.
+
+    The recognizer is prototype-agnostic: it finds a shared register copied to
+    a temporary and compared against large integer states, follows the
+    not-equal guard chain, and inlines each state action until it returns to the
+    dispatcher or returns from the function. Ambiguous or partial graphs are
+    left unchanged.
+    """
+    prototype_edits = []
+    for _, start, end in _prototype_blocks(source):
+        block = source[start:end]
+        lines = block.splitlines(keepends=True)
+        label_positions = []
+        for index, line in enumerate(lines):
+            match = re.match(r'^[ \t]*::([A-Za-z_][A-Za-z0-9_]*)::[ \t]*(?:\n)?$', line)
+            if match:
+                label_positions.append((match.group(1), index))
+        if len(label_positions) < 3:
+            continue
+        labels = [item[0] for item in label_positions]
+        nodes = {}
+        label_index = {}
+        for position, (label, line_index) in enumerate(label_positions):
+            stop = label_positions[position + 1][1] if position + 1 < len(label_positions) else len(lines)
+            nodes[label] = lines[line_index + 1:stop]
+            label_index[label] = position
+
+        def significant(body):
+            return [(i, line.strip()) for i, line in enumerate(body)
+                    if line.strip() and not line.lstrip().startswith('--')]
+
+        guards = {}
+        states = set()
+        for label, body in nodes.items():
+            items = significant(body)
+            for item_index, (line_index, text) in enumerate(items):
+                test = re.fullmatch(
+                    r'if\s+(r\d+)\s*~=\s*(\d+)\s+then\s+goto\s+([A-Za-z_]\w*)\s+end', text)
+                if not test or int(test.group(2)) < 100_000 or item_index == 0:
+                    continue
+                previous = items[item_index - 1][1]
+                copied = re.fullmatch(r'(r\d+)\s*=\s*(r\d+)', previous)
+                if not copied or copied.group(1) != test.group(1):
+                    continue
+                if item_index + 1 >= len(items):
+                    continue
+                equal = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', items[item_index + 1][1])
+                if not equal:
+                    continue
+                state_register = copied.group(2)
+                guards[label] = (state_register, int(test.group(2)), test.group(3), equal.group(1))
+                states.add(state_register)
+                break
+        if len(guards) < 2 or len(states) != 1:
+            continue
+        state_register = next(iter(states))
+        if len({item[1] for item in guards.values()}) != len(guards):
+            continue
+
+        # A dispatcher entry is a shared target of state transitions and then
+        # transfers into the first compare. Require a unique such convergence.
+        incoming = {}
+        for label, body in nodes.items():
+            if label in guards:
+                continue
+            targets = {m.group(1) for line in body
+                       if (m := re.fullmatch(r'\s*goto\s+([A-Za-z_]\w*)\s*\n?', line))}
+            for target in targets:
+                incoming[target] = incoming.get(target, 0) + 1
+        entries = []
+        for target, count in incoming.items():
+            if count < 2 or target not in nodes:
+                continue
+            body_targets = {m.group(1) for line in nodes[target]
+                            if (m := re.fullmatch(r'\s*goto\s+([A-Za-z_]\w*)\s*\n?', line))}
+            if body_targets & set(guards):
+                entries.append(target)
+        if len(entries) != 1:
+            continue
+        entry = entries[0]
+        entry_targets = {m.group(1) for line in nodes[entry]
+                         if (m := re.fullmatch(r'\s*goto\s+([A-Za-z_]\w*)\s*\n?', line))}
+        first_guards = entry_targets & set(guards)
+        if len(first_guards) != 1:
+            continue
+        chain, cursor = [], next(iter(first_guards))
+        while cursor in guards and cursor not in chain:
+            chain.append(cursor)
+            cursor = guards[cursor][2]
+        if set(chain) != set(guards):
+            continue
+        default_target = cursor
+        cases = {}
+        ambiguous = False
+        for label in chain:
+            state, value, _, equal_target = guards[label]
+            if state != state_register or value in cases:
+                ambiguous = True
+                break
+            cases[value] = equal_target
+        if ambiguous:
+            continue
+
+        machine_nodes = {entry, *chain}
+
+        def emit_action(label, depth=1, path=()):
+            if label == entry:
+                return '', {entry}, True
+            if label in path or label in chain or label not in nodes:
+                return '', set(), False
+            used = {label}
+            output = []
+            body = nodes[label]
+            items = significant(body)
+            if not items:
+                position = label_index[label]
+                next_label = labels[position + 1] if position + 1 < len(labels) else None
+                if next_label is None:
+                    return '', used, False
+                rest, added, ok = emit_action(next_label, depth, path + (label,))
+                return rest, used | added, ok
+
+            indent = '    ' * depth
+            index = 0
+            while index < len(items):
+                line_index, text = items[index]
+                jump = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', text)
+                if jump:
+                    target = jump.group(1)
+                    if target == entry:
+                        return ''.join(output), used | {entry}, True
+                    rest, added, ok = emit_action(target, depth, path + (label,))
+                    return ''.join(output) + rest, used | added, ok
+
+                conditional = re.fullmatch(
+                    r'if\s+(.+?)\s+then\s+goto\s+([A-Za-z_]\w*)\s+end', text)
+                if conditional:
+                    true_target = conditional.group(2)
+                    next_item = items[index + 1][1] if index + 1 < len(items) else None
+                    false_target = None
+                    if next_item:
+                        false_jump = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', next_item)
+                        if false_jump:
+                            false_target = false_jump.group(1)
+                            index += 1
+                    if false_target is None:
+                        if index + 1 < len(items):
+                            return '', used, False
+                        position = label_index[label]
+                        if position + 1 >= len(labels):
+                            return '', used, False
+                        false_target = labels[position + 1]
+                    yes, yes_nodes, yes_ok = emit_action(true_target, depth + 1, path + (label,))
+                    no, no_nodes, no_ok = emit_action(false_target, depth + 1, path + (label,))
+                    if not yes_ok or not no_ok:
+                        return '', used | yes_nodes | no_nodes, False
+                    output.extend((indent + 'if ' + conditional.group(1) + ' then\n', yes,
+                                   indent + 'else\n', no, indent + 'end\n'))
+                    used |= yes_nodes | no_nodes
+                    return ''.join(output), used, True
+
+                if re.search(r'\breturn\b', text):
+                    output.append(indent + text + '\n')
+                    return ''.join(output), used, True
+                output.append(indent + text + '\n')
+                index += 1
+
+            position = label_index[label]
+            if position + 1 >= len(labels):
+                return '', used, False
+            rest, added, ok = emit_action(labels[position + 1], depth, path + (label,))
+            return ''.join(output) + rest, used | added, ok
+
+        emitted = {}
+        valid = True
+        for value, target in sorted(cases.items()):
+            text, used, ok = emit_action(target)
+            emitted[value] = text
+            machine_nodes |= used
+            valid &= ok
+        default_text, default_nodes, default_ok = emit_action(default_target)
+        machine_nodes |= default_nodes
+        valid &= default_ok
+        if not valid:
+            continue
+
+        # Empty relay blocks that do nothing but return to the dispatcher are
+        # part of the same machine; they can be removed once external entries
+        # have been ruled out below.
+        changed = True
+        while changed:
+            changed = False
+            for label, body in nodes.items():
+                if label in machine_nodes:
+                    continue
+                items = significant(body)
+                if len(items) != 1:
+                    continue
+                relay = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', items[0][1])
+                if relay and relay.group(1) in machine_nodes:
+                    machine_nodes.add(label)
+                    changed = True
+
+        known_state_values = set(cases)
+        for position, label in enumerate(labels[1:], 1):
+            if label in machine_nodes:
+                continue
+            body = nodes[label]
+            items = significant(body)
+            if not items or not re.fullmatch(r'goto\s+' + re.escape(entry), items[-1][1]):
+                continue
+            writes_state = False
+            for item_index in range(1, len(items)):
+                target = re.fullmatch(r'goto\s+' + re.escape(entry), items[item_index][1])
+                assignment = re.fullmatch(r'(' + re.escape(state_register) + r')\s*=\s*(r\d+)', items[item_index - 1][1])
+                if not target or not assignment:
+                    continue
+                temp = assignment.group(2)
+                writes_state = any(
+                    (match := re.fullmatch(re.escape(temp) + r'\s*=\s*(\d+)', line))[1]
+                    and int(match[1]) in known_state_values
+                    for _, line in items[:item_index - 1]
+                    if re.fullmatch(re.escape(temp) + r'\s*=\s*(\d+)', line)
+                )
+                if writes_state:
+                    break
+            if not writes_state:
+                continue
+            incoming_sources = [other for other, other_body in nodes.items() if other != label and
+                                any(re.search(r'\bgoto\s+' + re.escape(label) + r'\b', line)
+                                    for line in other_body)]
+            previous_body = nodes[labels[position - 1]]
+            previous_items = significant(previous_body)
+            previous_ends = bool(previous_items and
+                                 (re.fullmatch(r'goto\s+[A-Za-z_]\w*', previous_items[-1][1]) or
+                                  re.search(r'\breturn\b', previous_items[-1][1])))
+            if not incoming_sources and previous_ends:
+                machine_nodes.add(label)
+
+        # The first label is the function entry. It must initialize the state
+        # and then jump directly to the shared dispatcher entry.
+        first_label = labels[0]
+        first_body = nodes[first_label]
+        entry_jumps = [i for i, line in enumerate(first_body)
+                       if re.fullmatch(r'\s*goto\s+' + re.escape(entry) + r'\s*\n?', line)]
+        if len(entry_jumps) != 1:
+            continue
+
+        clauses = []
+        for index, (value, text) in enumerate(sorted(emitted.items())):
+            keyword = 'if' if index == 0 else 'elseif'
+            clauses.append(f'    {keyword} {state_register} == {value} then\n{text}')
+        clauses.append('    else\n' + default_text + '    end\n')
+        loop = 'while true do\n' + ''.join(clauses) + 'end\n'
+
+        # Refuse to delete a dispatcher/action label if an unrelated block
+        # still targets it. This makes the rewrite proof local and auditable.
+        for label, body in nodes.items():
+            if label == first_label or label in machine_nodes:
+                continue
+            if any(re.search(r'\bgoto\s+' + re.escape(target) + r'\b', line)
+                   for line in body for target in machine_nodes):
+                valid = False
+                break
+        if not valid:
+            continue
+        if labels[-1] in machine_nodes:
+            continue
+
+        rebuilt = list(lines)
+        # Replace the initial jump with the structured dispatcher.
+        first_line = label_positions[0][1]
+        for jump_index in entry_jumps:
+            source_line = first_line + 1 + jump_index
+            rebuilt[source_line] = loop
+        # Remove all recovered state-machine blocks except the initial setup.
+        for label, line_index in reversed(label_positions):
+            if label == first_label or label not in machine_nodes:
+                continue
+            position = label_index[label]
+            stop = label_positions[position + 1][1] if position + 1 < len(label_positions) else len(lines)
+            del rebuilt[line_index:stop]
+        rewritten = ''.join(rebuilt)
+        if rewritten != block:
+            prototype_edits.append((start, end, rewritten))
+
+    for start, end, replacement in reversed(prototype_edits):
+        source = source[:start] + replacement + source[end:]
+    report['state_machines_unflattened'] += len(prototype_edits)
+    return source
+
+
 def rebuild_loops(source, tree, report):
     """Count complete loop headers without guessing their body semantics."""
     numeric = re.compile(
@@ -506,6 +799,7 @@ def rename_and_format(source, tree, report):
 
 PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('resolve', resolve_placeholders), ('unflatten', unflatten_control_flow),
+          ('states', unflatten_state_dispatchers),
           ('upvalues', bind_upvalues), ('loops', rebuild_loops),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
           ('format', rename_and_format), ('entry', add_entry))
@@ -530,7 +824,8 @@ def cleanup(source, disabled=()):
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
                   upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
                   barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
-                  dispatcher_components=0, unresolved_barriers=0,
+                  dispatcher_components=0, state_machines_unflattened=0,
+                  unresolved_barriers=0,
                   entry_calls_added=0, forward_declarations_verified=0,
                   forward_declarations_added=0, shared_cells_created=0,
                   shared_cells_bound=0, close_markers_removed=0)
@@ -580,7 +875,8 @@ def report_text(report):
             'upvalues bound={upvalues_bound}, numeric loop headers={numeric_loop_headers}, '
             'generic loop headers={generic_loop_headers}, barrier removed={barrier_removed}, '
             'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
-            'dispatcher components={dispatcher_components}, unresolved barriers={unresolved_barriers}. '
+            'dispatcher components={dispatcher_components}, state machines unflattened={state_machines_unflattened}, '
+            'unresolved barriers={unresolved_barriers}. '
             'Entry calls added={entry_calls_added}, forward declarations verified={forward_declarations_verified}, '
             'forward declarations added={forward_declarations_added}, shared cells created={shared_cells_created}, '
             'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}. '
