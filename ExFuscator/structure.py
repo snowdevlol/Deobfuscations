@@ -108,6 +108,78 @@ def fold(source, tree):
     return _apply(source, edits), {'folded': folded, 'fold_skipped': skipped, 'fold_skipped_details': skipped_details}
 
 
+def fold_final_copies(source, tree):
+    """Remove adjacent dead local copies in completely straight-line functions.
+
+    A target must have no later reference in the function, and neither local
+    declarations inside control flow nor nested functions are permitted.
+    Only direct assignment, length and single-value return uses are handled.
+    """
+    edits, folded = [], 0
+    functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
+    for function in functions:
+        nodes = list(_walk(function))
+        if any(node is not function and isinstance(node, (N.AnonymousFunction, N.Function, N.LocalFunction,
+                                                          N.If, N.While, N.Repeat, N.Fornum, N.Forin,
+                                                          N.Goto, N.Label, N.Break)) for node in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and isinstance(body[prefix], N.LocalAssign):
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        declarations = Counter(target.id for stmt in body[:prefix] for target in stmt.targets
+                               if isinstance(target, N.Name))
+        params = Counter(arg.id for arg in function.args if isinstance(arg, N.Name))
+        locals_ = {name for name in declarations if declarations[name] == 1 and not params[name]}
+        locals_ |= {name for name in params if params[name] == 1 and not declarations[name]}
+        suffix = Counter(n.id for stmt in body for n in _walk(stmt) if isinstance(n, N.Name))
+        occupied = set()
+        for index, first in enumerate(body[:-1]):
+            for n in _walk(first):
+                if isinstance(n, N.Name): suffix[n.id] -= 1
+            if (index in occupied or index + 1 in occupied or type(first) is not N.Assign
+                    or len(first.targets) != 1 or len(first.values) != 1
+                    or not isinstance(first.targets[0], N.Name) or not isinstance(first.values[0], N.Name)):
+                continue
+            temp, base = first.targets[0].id, first.values[0].id
+            if not re.fullmatch(r'r\d+', temp) or temp == base or temp not in locals_ or base not in locals_:
+                continue
+            second = body[index + 1]
+            value = None
+            if (type(second) is N.Assign and len(second.targets) == 1 and len(second.values) == 1
+                    and isinstance(second.targets[0], N.Name) and second.targets[0].id in locals_):
+                expression = second.values[0]
+                if isinstance(expression, N.Name): value = expression
+                elif isinstance(expression, N.ULengthOP) and isinstance(expression.operand, N.Name): value = expression.operand
+            elif isinstance(second, N.Do) and len(second.body.body) == 1:
+                ret = second.body.body[0]
+                if isinstance(ret, N.Return) and len(ret.values) == 1 and isinstance(ret.values[0], N.Name):
+                    value = ret.values[0]
+            if value is None or value.id != temp:
+                continue
+            uses = [n for n in _walk(second) if isinstance(n, N.Name) and n.id == temp]
+            if len(uses) != 1 or suffix[temp] != 1:
+                continue
+            first_range, second_range, use_range = _range(first, source), _range(second, source), _range(value, source)
+            if (not all((first_range, second_range, use_range))
+                    or not re.fullmatch(r'\s*', source[first_range[1]:second_range[0]])
+                    or source[use_range[0]:use_range[1]] != temp):
+                continue
+            line_start = source.rfind('\n', 0, first_range[0]) + 1
+            line_end = source.find('\n', first_range[1])
+            if (line_end >= 0 and not source[line_start:first_range[0]].strip()
+                    and not source[first_range[1]:line_end].strip()):
+                deletion = (line_start, line_end + 1, '')
+            else:
+                deletion = (first_range[0], first_range[1], '')
+            edits.extend([deletion, (use_range[0], use_range[1], base)])
+            occupied.update((index, index + 1))
+            folded += 1
+    return _apply(source, edits), {'copies_folded': folded}
+
+
 def funcs(source, tree):
     """Name an entry prototype only when its local binding cannot escape.
 
@@ -178,6 +250,31 @@ def funcs(source, tree):
         ])
         stats['functions_named'] += 1
     return _apply(source, edits), stats
+
+
+def _indent_moved_function(text, indent):
+    """Indent a moved function without altering multiline strings or comments."""
+    if not indent or not re.fullmatch(r'[ \t]+', indent):
+        return text
+    tokens = LuaLexer(InputStream(text)).getAllTokens()
+    protected = [(token.start, token.stop + 1) for token in tokens
+                 if token.type in (LuaLexer.NORMALSTRING, LuaLexer.CHARSTRING,
+                                   LuaLexer.LONGSTRING, LuaLexer.COMMENT)]
+    inserts = []
+    interval = 0
+    for match in re.finditer('\n', text):
+        pos = match.end()
+        if pos == len(text) or text[pos] in '\r\n':
+            continue
+        while interval < len(protected) and protected[interval][1] <= pos:
+            interval += 1
+        if interval == len(protected) or not (protected[interval][0] < pos < protected[interval][1]):
+            inserts.append((pos, pos, indent))
+    result = _apply(text, inserts)
+    after = LuaLexer(InputStream(result)).getAllTokens()
+    if [(t.type, t.text) for t in tokens if t.channel == 0] != [(t.type, t.text) for t in after if t.channel == 0]:
+        return text
+    return result
 
 
 def inline_captured_functions(source, tree):
@@ -273,6 +370,11 @@ def inline_captured_functions(source, tree):
             continue
         cap_edits.append((0, signature.end(), 'function('))
         new_child = _apply(child_text, cap_edits)
+        parent_line = source[source.rfind('\n', 0, wrapper_range[0]) + 1:wrapper_range[0]]
+        parent_indent = re.match(r'[ \t]*', parent_line).group(0)
+        definition_line = source[source.rfind('\n', 0, def_range[0]) + 1:def_range[0]]
+        if definition_line == '':
+            new_child = _indent_moved_function(new_child, parent_indent)
         edits.extend([(wrapper_range[0], wrapper_range[1], new_child),
                       (def_range[0], def_range[1], '')])
         removed.add(name)
@@ -283,11 +385,30 @@ def inline_captured_functions(source, tree):
     return _apply(source, edits), {'closures_inlined': len(removed)}
 
 
+def _walk_scope_including_local_functions(root):
+    """Walk the current function's scope without descending into child functions."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, N.Node):
+            if isinstance(node, N.LocalFunction):
+                yield node  # This declaration changes the enclosing scope.
+                continue
+            if isinstance(node, (N.AnonymousFunction, N.Function)):
+                continue
+            yield node
+            stack.extend(value for key, value in vars(node).items()
+                         if not key.startswith('_') and key != 'comments')
+        elif isinstance(node, (tuple, list)):
+            stack.extend(node)
+
+
 def simplify_goto_relays(source, tree):
     """Thread closed goto-only relays and remove unreachable relay blocks.
 
-    Restrict to functions with one label scope and no inner locals or closures;
-    this avoids changing local lifetime or jumping into a new lexical scope.
+    Require one label scope and no local declarations after the initial prefix.
+    Nested function bodies have independent label/local scopes and are analyzed
+    separately; their presence alone is not a reason to reject the parent.
     """
     edits, removed, redirected = [], 0, 0
     for function in (n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))):
@@ -298,8 +419,8 @@ def simplify_goto_relays(source, tree):
         while prefix < len(body) and isinstance(body[prefix], N.LocalAssign):
             prefix += 1
         executable = body[prefix:]
-        if any(isinstance(n, (N.LocalAssign, N.LocalFunction, N.AnonymousFunction, N.Function))
-               for stmt in executable for n in _walk(stmt)):
+        if any(isinstance(n, (N.LocalAssign, N.LocalFunction))
+               for stmt in executable for n in _walk_scope_including_local_functions(stmt)):
             continue
         nodes = [n for stmt in body for n in _walk_current_function(stmt)]
         labels = [n for n in nodes if isinstance(n, N.Label)]
@@ -429,13 +550,33 @@ def loops2(source, tree):
 
 
 def names(source, tree):
-    """Unwrap only a terminal do-return block; naming is not yet implemented."""
+    """Clean proven terminal returns; general naming is not yet implemented."""
     edits, skipped = [], []
+    unwrapped = 0
+    dead_returns = 0
     for function in (node for node in _walk(tree)
                      if isinstance(node, (N.AnonymousFunction, N.Function, N.LocalFunction))):
         if not function.body.body:
             continue
-        last = function.body.body[-1]
+        body = function.body.body
+        last = body[-1]
+        empty_return = (isinstance(last, N.Return) and not last.values) or (
+            isinstance(last, N.Do) and len(last.body.body) == 1
+            and isinstance(last.body.body[0], N.Return) and not last.body.body[0].values)
+        if empty_return and len(body) >= 2:
+            previous = body[-2]
+            prev_range, last_range = _range(previous, source), _range(last, source)
+            unconditional = (isinstance(previous, N.Do) and len(previous.body.body) == 1
+                             and isinstance(previous.body.body[0], N.Return))
+            if unconditional and prev_range and last_range:
+                line_start = source.rfind('\n', 0, last_range[0]) + 1
+                line_end = source.find('\n', last_range[1])
+                if (line_end >= 0 and not source[line_start:last_range[0]].strip()
+                        and not source[last_range[1]:line_end].strip()
+                        and re.fullmatch(r'\s*', source[prev_range[1]:last_range[0]])):
+                    edits.append((line_start, line_end + 1, ''))
+                    dead_returns += 1
+                    last = previous
         if not isinstance(last, N.Do) or len(last.body.body) != 1 or not isinstance(last.body.body[0], N.Return):
             continue
         block, ret = _range(last, source), _range(last.body.body[0], source)
@@ -451,7 +592,54 @@ def names(source, tree):
             skipped.append({'line': line, 'reason': 'comments, nesting or return layout not proven'})
             continue
         edits.append((block[0], block[1], source[ret[0]:ret[1]]))
-    return _apply(source, edits), {'names_returns_unwrapped': len(edits), 'names_skipped_details': skipped}
+        unwrapped += 1
+    return _apply(source, edits), {'names_returns_unwrapped': unwrapped,
+                                  'names_dead_returns_removed': dead_returns, 'names_skipped_details': skipped}
+
+
+def remove_unused_scaffolding(source, tree):
+    """Drop only unreferenced, nil-only lifter placeholders and unused empty stats.
+
+    Restrict this to exact standalone top-level declarations and retain any
+    identifier that appears anywhere else as a code token. Comments and string
+    contents are never rewritten. This runs after all metadata-dependent passes.
+    """
+    tokens = [token for token in LuaLexer(InputStream(source)).getAllTokens() if token.channel == 0]
+    counts = Counter(token.text for token in tokens)
+    edits, removed = [], 0
+    for stmt in tree.body.body:
+        if not isinstance(stmt, N.LocalAssign) or not stmt.targets:
+            continue
+        bounds = _range(stmt, source)
+        if not bounds:
+            continue
+        start, end = bounds
+        line_start = source.rfind('\n', 0, start) + 1
+        line_end = source.find('\n', end)
+        if line_end < 0 or source[line_start:start].strip() or source[end:line_end].strip():
+            continue
+        text = source[start:end]
+        targets = [target.id for target in stmt.targets if isinstance(target, N.Name)]
+        if targets == ['log', 'stats'] and text == 'local log, stats = {}, {hits = 0, misses = 0}':
+            if counts['log'] == 1 and counts['stats'] == 1:
+                edits.append((line_start, line_end + 1, ''))
+                removed += 2
+            continue
+        if (len(targets) != len(stmt.targets) or len(stmt.values or []) != len(targets)
+                or not all(isinstance(value, N.Nil) for value in stmt.values)
+                or not all(re.fullmatch(r'UNRESOLVED_[A-Z_]+', name) for name in targets)
+                or not re.fullmatch(r'local\s+UNRESOLVED_[A-Z_]+(?:\s*,\s*UNRESOLVED_[A-Z_]+)*'
+                                    r'\s*=\s*nil(?:\s*,\s*nil)*', text)):
+            continue
+        keep = [name for name in targets if counts[name] != 1]
+        removed += len(targets) - len(keep)
+        if len(keep) == len(targets):
+            continue
+        if keep:
+            edits.append((start, end, 'local ' + ', '.join(keep) + ' = ' + ', '.join('nil' for _ in keep)))
+        else:
+            edits.append((line_start, line_end + 1, ''))
+    return _apply(source, edits), {'unused_scaffolding_removed': removed}
 
 
 def _reading_header(source):
@@ -497,10 +685,11 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     tree = _checked_parse(cleaned)
     cleaned = _remove_lifter_barrier(cleaned, tree)
     tree = _checked_parse(cleaned)
-    stats = {'folded': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
+    stats = {'folded': 0, 'copies_folded': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
              'functions_named': 0, 'functions_skipped': 0, 'functions_skipped_details': [], 'closures_inlined': 0,
              'loops2_rebuilt': 0, 'loops2_skipped_details': [], 'goto_relays_removed': 0, 'goto_edges_redirected': 0,
-             'names_returns_unwrapped': 0, 'names_skipped_details': [], 'comments_removed': 0}
+             'names_returns_unwrapped': 0, 'names_dead_returns_removed': 0, 'names_skipped_details': [],
+             'unused_scaffolding_removed': 0, 'comments_removed': 0}
     if not no_fold:
         cleaned, fold_stats = fold(cleaned, tree)
         stats.update(fold_stats)
@@ -512,6 +701,10 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
         cleaned, closure_stats = inline_captured_functions(cleaned, tree)
         stats.update(closure_stats)
         tree = _checked_parse(cleaned)
+    if not no_fold:
+        cleaned, copy_stats = fold_final_copies(cleaned, tree)
+        stats.update(copy_stats)
+        tree = _checked_parse(cleaned)
     if not no_loops2:
         cleaned, relay_stats = simplify_goto_relays(cleaned, tree)
         stats.update(relay_stats)
@@ -522,6 +715,9 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     if not no_names:
         cleaned, name_stats = names(cleaned, tree)
         stats.update(name_stats)
+        tree = _checked_parse(cleaned)
+        cleaned, scaffolding_stats = remove_unused_scaffolding(cleaned, tree)
+        stats.update(scaffolding_stats)
         _checked_parse(cleaned)
     result = _reading_header(cleaned)
     if not no_strip_comments:
@@ -562,11 +758,12 @@ def report_text(source, stats):
         'unresolved': (re.compile(r'\bUNRESOLVED(?:_[A-Za-z_0-9]+|:)'), 'original environment, effects or bindings not proven'),
         'prototype': (re.compile(r'\bprototype_\d+\b'), 'function identity, ordering or capture safety is not proven'),
     }
-    lines = [f"Structure: folded={stats['folded']}; fold_skipped={stats['fold_skipped']}; "
+    lines = [f"Structure: folded={stats['folded']}; copies_folded={stats['copies_folded']}; fold_skipped={stats['fold_skipped']}; "
              f"functions_named={stats['functions_named']}; functions_skipped={stats['functions_skipped']}; closures_inlined={stats['closures_inlined']}; "
              f"goto_relays_removed={stats['goto_relays_removed']}; goto_edges_redirected={stats['goto_edges_redirected']}; "
              f"loops2_rebuilt={stats['loops2_rebuilt']}; loops2_skipped={len(stats['loops2_skipped_details'])}; "
-             f"names_returns_unwrapped={stats['names_returns_unwrapped']}; names_skipped={len(stats['names_skipped_details'])}; "
+             f"names_returns_unwrapped={stats['names_returns_unwrapped']}; names_dead_returns_removed={stats['names_dead_returns_removed']}; "
+             f"unused_scaffolding_removed={stats['unused_scaffolding_removed']}; names_skipped={len(stats['names_skipped_details'])}; "
              f"comments_removed={stats['comments_removed']}; verification=not run"]
     lines.append('Remaining lines are conservative textual matches; comments and strings may be included.')
     for detail in stats['fold_skipped_details']:

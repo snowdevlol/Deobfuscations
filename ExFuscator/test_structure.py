@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 from cleanup import _checked_parse
-from structure import (HEADER, fold, funcs, inline_captured_functions, simplify_goto_relays,
-                       loops2, names, report_text, structure, structure_cleaned)
+from structure import (HEADER, fold, fold_final_copies, funcs, inline_captured_functions, simplify_goto_relays,
+                       loops2, names, remove_unused_scaffolding, report_text, structure, structure_cleaned)
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / 'tests' / 'fixtures'
@@ -58,6 +58,33 @@ class FoldTests(unittest.TestCase):
             output, stats = fold(text, _checked_parse(text))
             self.assertEqual(output, text)
             self.assertEqual(stats['folded'], 0)
+
+
+class FinalCopyFoldTests(unittest.TestCase):
+    def test_final_copy_to_length_and_return(self):
+        text = source('  local r1, r2, r3, r4\n  r1 = r2\n  r3 = #r1\n  r4 = r3\n  do return r4 end')
+        output, stats = fold_final_copies(text, _checked_parse(text))
+        self.assertEqual(stats['copies_folded'], 2)
+        self.assertIn('r3 = #r2', output)
+        self.assertIn('do return r3 end', output)
+        self.assertNotIn('r1 = r2', output)
+        self.assertNotIn('r4 = r3', output)
+        _checked_parse(output)
+
+    def test_live_target_and_ambiguous_scope_are_not_folded(self):
+        cases = [
+            '  local r1, r2, r3\n  r1 = r2\n  r3 = #r1\n  do return r1 end',
+            '  local r1, r2, r3\n  r1 = r2\n  -- preserve\n  r3 = #r1\n  do return r3 end',
+            '  local r1, r2, r3\n  r1 = r2\n  r3 = #r1\n  if r3 then do return r3 end end',
+            '  local r1, r2, r3\n  local f = function() return r1 end\n  r1 = r2\n  r3 = #r1\n  do return r3 end',
+            '  local r1, r3\n  r1 = global_value\n  r3 = #r1\n  do return r3 end',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = fold_final_copies(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['copies_folded'], 0)
 
 
 class FunctionTests(unittest.TestCase):
@@ -108,6 +135,16 @@ class CaptureInliningTests(unittest.TestCase):
         self.assertNotIn('prototype_2', output)
         _checked_parse(output)
 
+    def test_moved_child_is_indented_without_changing_multiline_literals(self):
+        text = self.sample(child_extra='  local s = [=[one\n  two \n]=]\n  --[=[first\n second]=]\n')
+        output, stats = inline_captured_functions(text, _checked_parse(text))
+        self.assertEqual(stats['closures_inlined'], 1)
+        self.assertIn('  r11 = function(arg1)\n    local s = [=[one\n  two \n]=]', output)
+        self.assertIn('--[=[first\n second]=]', output)
+        self.assertIn('\n    __capture_cell_r8[1] = arg1', output)
+        self.assertIn('\n  end', output)
+        _checked_parse(output)
+
     def test_unproven_capture_or_function_identity_is_not_rewritten(self):
         cases = [self.sample(parent_extra='  __capture_cell_r8 = {}'),
                  self.sample(child_extra='  __captures[1] = {}\n'),
@@ -129,6 +166,23 @@ class RelayTests(unittest.TestCase):
         self.assertNotIn('pc_1', output)
         self.assertNotIn('pc_2', output)
         _checked_parse(output)
+
+    def test_nested_function_has_independent_labels(self):
+        text = source('  local r1\n  r1 = function() goto pc_1; ::pc_1:: do return end end\n'
+                      '  goto pc_1\n  ::pc_2::\n  goto pc_3\n  ::pc_1::\n  goto pc_2\n'
+                      '  ::pc_3::\n  do return a end')
+        output, stats = simplify_goto_relays(text, _checked_parse(text))
+        self.assertEqual(stats['goto_relays_removed'], 2)
+        self.assertIn('r1 = function() goto pc_1; ::pc_1:: do return end end', output)
+        self.assertIn('goto pc_3', output)
+        _checked_parse(output)
+
+    def test_local_function_declaration_in_a_nested_scope_is_blocked(self):
+        text = source('  goto pc_1\n  ::pc_2::\n  goto pc_3\n  ::pc_1::\n  goto pc_2\n'
+                      '  ::pc_3::\n  do local function f() return 1 end end\n  do return a end')
+        output, stats = simplify_goto_relays(text, _checked_parse(text))
+        self.assertEqual(output, text)
+        self.assertEqual(stats['goto_relays_removed'], 0)
 
     def test_fallthrough_local_scopes_and_cycles_remain(self):
         bodies = ['  a = 1\n  ::pc_1::\n  goto pc_2\n  ::pc_2::\n  do return a end',
@@ -174,6 +228,24 @@ class NamesTests(unittest.TestCase):
         self.assertIn('  return a, a\n', output)
         _checked_parse(output)
 
+    def test_unreachable_terminal_return_is_removed_and_previous_unwrapped(self):
+        text = source('  do return a end\n  do return end')
+        output, stats = names(text, _checked_parse(text))
+        self.assertEqual(stats['names_dead_returns_removed'], 1)
+        self.assertEqual(stats['names_returns_unwrapped'], 1)
+        self.assertIn('  return a\nend', output)
+        self.assertNotIn('do return end', output)
+        _checked_parse(output)
+
+    def test_return_with_label_or_intervening_comment_is_preserved(self):
+        for body in ('  goto pc_1\n  do return a end\n  ::pc_1::\n  do return end',
+                     '  do return a end\n  -- keep\n  do return end'):
+            text = source(body)
+            output, stats = names(text, _checked_parse(text))
+            self.assertEqual(stats['names_dead_returns_removed'], 0)
+            self.assertIn('do return a end', output)
+            _checked_parse(output)
+
     def test_comments_and_nested_functions_are_preserved(self):
         for body in ('  do -- preserve\n  return a end',
                      '  do return function() return a end end'):
@@ -182,6 +254,37 @@ class NamesTests(unittest.TestCase):
             self.assertEqual(output, text)
             self.assertEqual(stats['names_returns_unwrapped'], 0)
             self.assertTrue(stats['names_skipped_details'])
+
+
+class ScaffoldingTests(unittest.TestCase):
+    def test_only_unreferenced_nil_placeholders_are_removed(self):
+        text = ('local UNRESOLVED_ENV, UNRESOLVED_UPVALUES = nil, nil\n'
+                'local UNRESOLVED_CLOSURE = nil\n'
+                'local value = UNRESOLVED_UPVALUES[1]\n'
+                'local s = "UNRESOLVED_ENV"\n')
+        output, stats = remove_unused_scaffolding(text, _checked_parse(text))
+        self.assertEqual(stats['unused_scaffolding_removed'], 2)
+        self.assertIn('local UNRESOLVED_UPVALUES = nil', output)
+        self.assertIn('local value = UNRESOLVED_UPVALUES[1]', output)
+        self.assertNotIn('local UNRESOLVED_CLOSURE', output)
+        self.assertIn('"UNRESOLVED_ENV"', output)
+        _checked_parse(output)
+
+    def test_keep_referenced_or_nonliteral_declarations(self):
+        samples = ('local UNRESOLVED_ENV = nil\nprint(UNRESOLVED_ENV)\n',
+                   'local UNRESOLVED_ENV = side_effect()\n',
+                   'local UNRESOLVED_ENV = nil -- important\n',
+                   'local log, stats = {}, {hits = 0, misses = 0}\nprint(log)\n')
+        for text in samples:
+            output, stats = remove_unused_scaffolding(text, _checked_parse(text))
+            self.assertEqual(output, text)
+            self.assertEqual(stats['unused_scaffolding_removed'], 0)
+
+    def test_unused_generated_stats_are_removed(self):
+        text = 'local log, stats = {}, {hits = 0, misses = 0}\nprint("stats")\n'
+        output, stats = remove_unused_scaffolding(text, _checked_parse(text))
+        self.assertEqual(stats['unused_scaffolding_removed'], 2)
+        self.assertEqual(output, 'print("stats")\n')
 
 
 class PipelineTests(unittest.TestCase):
@@ -193,6 +296,7 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn('error("UNRESOLVED: runtime guards and environment have not been recovered")', output)
         self.assertIn('prototype_0 = function', output)
         self.assertEqual(stats['folded'], 0)
+        self.assertEqual(stats['copies_folded'], 0)
         self.assertEqual(stats['functions_named'], 0)
         self.assertEqual(stats['loops2_rebuilt'], 0)
         self.assertEqual(stats['names_returns_unwrapped'], 0)
