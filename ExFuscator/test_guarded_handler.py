@@ -29,6 +29,24 @@ class GuardedHandlerTests(unittest.TestCase):
         self.assertIn('dispatch binding', item['caveat'])
         self.assertIn('remains unresolved', item['caveat'])
 
+    def test_nop_handler_source_requires_same_slot_false_guard_and_binding(self):
+        body = 'if (i[6]*7+2)%13 == 0 then return -1 end r[m[i[6]]]=r[m[i[6]]] return p'
+        def check(code, a=14):
+            return self.analyze('local h={[162]=function(fr,r,m,i,p) ' + code + ' end}', a)['nop_checks'][0]
+        result = check(body)
+        self.assertEqual(result['classification'], 'UNRESOLVED')
+        self.assertEqual(result['conditional_candidate'], 'NOP')
+        self.assertIn('dispatch binding', result['failed_condition'])
+        self.assertEqual((result['guard_left'], result['guard_right']), (9, 0))
+        self.assertEqual(check(body, a=9)['failed_condition'], 'guard evaluates true')
+        self.assertEqual(check(body.replace('r[m[i[6]]] return p', 'r[m[i[5]]] return p'))['failed_condition'], 'not a same-slot register copy')
+        self.assertEqual(check(body.replace('(i[6]*7+2)%13', 'effect(i[6])'))['failed_condition'], 'pure arithmetic guard or decoded operand')
+        self.assertEqual(check(body.replace('return -1', 'side() return -1'))['failed_condition'], 'guard return')
+        self.assertEqual(check(body.replace(' return p', ' side() return p'))['failed_condition'], 'handler effects')
+        self.assertEqual(check(body.replace('r[m[i[6]]]=r[m[i[6]]]', 'local v=r[m[i[6]]]'))['failed_condition'], 'unused read effects unverified')
+        duplicate = 'local a={[162]=function(fr,r,m,i,p) ' + body + ' end} local b={[162]=function() end}'
+        self.assertEqual(self.analyze(duplicate)['nop_checks'][0]['failed_condition'], 'handler key is absent or ambiguous')
+
     def test_different_modulus_and_operand_slots_are_not_hard_coded(self):
         inventory = SimpleNamespace(entries=(SimpleNamespace(canonical=153, randomized_id=71,
                                                             slots=(2, 5, 3, 6, 4)),))

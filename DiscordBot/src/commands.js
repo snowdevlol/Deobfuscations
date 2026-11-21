@@ -76,7 +76,7 @@ function parseCommand(content) {
   let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false;
   const exfFlags = [];
   if (command === '.exf' || command === '.deobf') {
-    const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
+    const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'block-constants', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
     while (remainder.startsWith('--')) {
       const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
       if (!token || exfFlags.length >= 20) return {kind:'invalid', message:'Invalid ExFuscator option.'};

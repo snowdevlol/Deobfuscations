@@ -24,8 +24,8 @@ test('.exf is selectable and always produces .lua, even for .luau input', () => 
 
 test('ExFuscator options are retained for .exf and .deobf', () => {
   for (const command of ['.exf', '.deobf']) {
-    const parsed = parseCommand(`${command} --no-close --no-deadcode --quarantine=decoy,upvalues --report https://example.org/a.lua`);
-    assert.deepEqual(parsed.exfFlags, ['--no-close', '--no-deadcode', '--quarantine=decoy,upvalues', '--report']);
+    const parsed = parseCommand(`${command} --no-close --no-deadcode --no-block-constants --quarantine=decoy,upvalues --report https://example.org/a.lua`);
+    assert.deepEqual(parsed.exfFlags, ['--no-close', '--no-deadcode', '--no-block-constants', '--quarantine=decoy,upvalues', '--report']);
     assert.equal(parsed.remainder, 'https://example.org/a.lua');
     assert.equal(parseCommand(`${command} --quarantine=unknown`).kind, 'invalid');
   }
@@ -59,7 +59,7 @@ test('ExFuscator cleanup failure keeps a clearly marked raw candidate', () => {
 test('partial-lift cleanup preserves the runtime barrier required by bot validation', () => {
   const decompile = fs.readFileSync(path.join(root, 'ExFuscator/decompile.py'), 'utf8');
   const exfuscator = fs.readFileSync(path.join(root, 'DiscordBot/src/exfuscator.js'), 'utf8');
-  assert.match(decompile, /quarantine\.update\(\('barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'\)\)/);
+  assert.match(decompile, /conditional_safety_quarantine\(result, args\.quarantine\)/);
   assert.match(exfuscator, /const STOP = 'error\("UNRESOLVED: runtime guards and environment have not been recovered"\)\\n'/);
   assert.match(exfuscator, /text\.includes\(STOP\)/);
 });
@@ -162,6 +162,20 @@ test('non-lift VM wrappers receive unsupported format', {skip:!available, timeou
   await assert.rejects(runTool('exfuscator', input, output, {timeoutMs:20000}), {code:'EXF_UNSUPPORTED'});
   assert.equal(fs.existsSync(output), false);
 });
+
+test('attached hello partial lift remains protected and unresolved',
+  {skip:!available, timeout:60000}, async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-hello-lift-'));
+    t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+    const input = path.join(root, 'tests/fixtures/hello_lift.lua');
+    const output = path.join(dir, 'out.lua');
+    const result = await runTool('exfuscator', input, output, {timeoutMs:45000});
+    const text = fs.readFileSync(output, 'utf8');
+    assert.equal(result.exfInputKind, 'partial');
+    assert.equal(hasRequiredPartialLiftNotices(text), true);
+    assert.match(text, /UNRESOLVED_INSTRUCTION\(151, 15\)/);
+    assert.match(text, /UNRESOLVED_ENV\.print/);
+  });
 
 test('multi-closure VM returns a barrier-protected lift with numeric-only fallback metadata',
   {skip:!available, timeout:120000}, async t => {

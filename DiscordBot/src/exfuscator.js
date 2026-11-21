@@ -155,6 +155,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
             partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath,
+            ...(mode === 'partial' ? {exfInputKind:'partial'} : {}),
             ...(sourceCandidate ? {exfSourceCandidate:sourceCandidate} : {}),
             ...(readableCandidate ? {exfReadableCandidate:readableCandidate} : {}),
             cleanupApplied: cleanupStatus?.[1] === 'applied',

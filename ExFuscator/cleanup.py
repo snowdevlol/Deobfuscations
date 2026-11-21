@@ -1329,6 +1329,140 @@ def _drop_fallthrough_goto(lines, report):
     return out
 
 
+def fold_block_constants(source, tree, report):
+    """Fold exact integer conditions in a bounded, closed register-only CFG.
+
+    Unknown instructions, calls, captures, table/field access, nested blocks,
+    and unsupported syntax reject the entire prototype. The analysis joins
+    constants at control-flow merges, so one path alone cannot justify a fold.
+    """
+    lines = source.splitlines(keepends=True)
+    output = list(lines)
+    integer = r'(?:r\d+|-?\d+)'
+    expression = re.compile(r'^' + integer + r'(?:\s*(?:\+|-|\*|/|%)\s*' + integer + r')?$')
+    compare = re.compile(r'^(' + integer + r')\s*(==|~=|<=|>=|<|>)\s*(' + integer + r')$')
+    assignment = re.compile(r'^\s*(r\d+)\s*=\s*(.*?)\s*$')
+    label_re = re.compile(r'^::([A-Za-z_][A-Za-z0-9_]*)::$')
+    goto_re = re.compile(r'^goto ([A-Za-z_][A-Za-z0-9_]*)$')
+    branch_re = re.compile(r'^if (.*?) then goto ([A-Za-z_][A-Za-z0-9_]*) end$')
+    prototypes = [i for i, line in enumerate(lines) if _PROTO_START.match(line)]
+    for group, start in enumerate(prototypes):
+        boundary = prototypes[group + 1] if group + 1 < len(prototypes) else len(lines)
+        ends = [i for i in range(start + 1, boundary) if lines[i].strip() == 'end' and not lines[i][:1].isspace()]
+        if len(ends) != 1:
+            continue
+        end = ends[0]
+        body = lines[start + 1:end]
+        if len(body) > 1024:
+            continue
+        commands, labels = [], {}
+        valid, started = True, False
+        declared, referenced = set(), set()
+        for idx, line in enumerate(body):
+            text = line.strip()
+            if not text or text.startswith('--'):
+                commands.append(('next', None)); continue
+            local = re.fullmatch(r'local (r\d+(?:\s*,\s*r\d+)*)', text)
+            if local:
+                names = set(_DEAD_REG.findall(local.group(1)))
+                if started or names & declared: valid = False; break
+                declared.update(names)
+                commands.append(('next', None)); continue
+            started = True
+            referenced.update(_DEAD_REG.findall(text))
+            match = label_re.fullmatch(text)
+            if match:
+                if match.group(1) in labels: valid = False; break
+                labels[match.group(1)] = idx
+                commands.append(('next', None)); continue
+            match = goto_re.fullmatch(text)
+            if match:
+                commands.append(('goto', match.group(1))); continue
+            match = branch_re.fullmatch(text)
+            if match and compare.fullmatch(match.group(1)):
+                commands.append(('branch', (match.group(1), match.group(2)))); continue
+            match = assignment.fullmatch(text)
+            if match and expression.fullmatch(match.group(2)):
+                commands.append(('assign', (match.group(1), match.group(2)))); continue
+            if re.fullmatch(r'do return(?: r\d+)? end|return(?: r\d+)?', text):
+                commands.append(('return', None)); continue
+            valid = False; break
+        if not valid or not referenced <= declared or any((kind == 'goto' and arg not in labels) or
+                            (kind == 'branch' and arg[1] not in labels) for kind, arg in commands):
+            continue
+        if not commands:
+            continue
+        states, pending = {0: {}}, [0]
+        steps = 0
+        def join(old, new):
+            return {key: value for key, value in old.items() if key in new and type(value) is type(new[key]) and value == new[key]}
+        def safe_atom(text, env):
+            if text.startswith('r'):
+                return env.get(text, _FOLD_UNKNOWN)
+            if len(text.lstrip('-')) > 16:
+                return _FOLD_UNKNOWN
+            value = int(text)
+            return value if abs(value) <= 2**53 else _FOLD_UNKNOWN
+        def exact_value(expr, env):
+            match = re.fullmatch(r'(' + integer + r')\s*([+*/%\-])\s*(' + integer + r')', expr)
+            if match:
+                a, op, b = safe_atom(match.group(1), env), match.group(2), safe_atom(match.group(3), env)
+                if type(a) is not int or type(b) is not int or (op in ('/', '%') and b == 0): return _FOLD_UNKNOWN
+                if op == '/' and a % b: return _FOLD_UNKNOWN
+                value = {'+': lambda: a+b, '-': lambda: a-b, '*': lambda: a*b,
+                         '/': lambda: a//b, '%': lambda: a%b}[op]()
+            else:
+                value = safe_atom(expr, env)
+            return value if type(value) is int and abs(value) <= 2**53 else _FOLD_UNKNOWN
+        def exact_condition(expr, env):
+            match = compare.fullmatch(expr)
+            if not match:
+                return _FOLD_UNKNOWN
+            a, b = safe_atom(match.group(1), env), safe_atom(match.group(3), env)
+            if any(type(value) is not int or abs(value) > 2**53 for value in (a, b)):
+                return _FOLD_UNKNOWN
+            return {'==': operator.eq, '~=': operator.ne, '<': operator.lt,
+                    '<=': operator.le, '>': operator.gt, '>=': operator.ge}[match.group(2)](a, b)
+        while pending:
+            steps += 1
+            if steps > 10000:
+                valid = False; break
+            idx = pending.pop()
+            env = dict(states[idx])
+            kind, arg = commands[idx]
+            successors = []
+            if kind == 'assign':
+                target, value = arg
+                result = exact_value(value, env)
+                if result is _FOLD_UNKNOWN: env.pop(target, None)
+                else: env[target] = result
+            if kind == 'goto': successors = [labels[arg]]
+            elif kind == 'branch':
+                value = exact_condition(arg[0], env)
+                if value is not False: successors.append(labels[arg[1]])
+                if value is not True and idx + 1 < len(commands): successors.append(idx + 1)
+            elif kind != 'return' and idx + 1 < len(commands): successors = [idx + 1]
+            for dest in successors:
+                updated = env if dest not in states else join(states[dest], env)
+                if dest not in states or updated != states[dest]:
+                    states[dest] = dict(updated)
+                    pending.append(dest)
+        if not valid:
+            continue
+        for idx, (kind, arg) in enumerate(commands):
+            if kind != 'branch' or idx not in states:
+                continue
+            value = exact_condition(arg[0], states[idx])
+            if value is not True and value is not False:
+                continue
+            line = body[idx]
+            indent = line[:len(line) - len(line.lstrip())]
+            newline = '\n' if line.endswith('\n') else ''
+            output[start + 1 + idx] = indent + ('goto ' + arg[1] if value else '') + newline
+            report['block_conditions_folded'] += 1
+    return ''.join(output)
+
+
 def remove_dead_code(source, tree, report):
     """Per-prototype dead-code sweep: fold register conditions known inside a
     straight-line region, drop unreachable junk after an unconditional jump,
@@ -1535,7 +1669,7 @@ PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('states', unflatten_state_dispatchers),
           ('upvalues', bind_upvalues), ('loops', rebuild_loops),
           ('numeric-loops', rebuild_numeric_loops),
-          ('linear', remove_linear_gotos), ('deadcode', remove_dead_code),
+          ('linear', remove_linear_gotos), ('block-constants', fold_block_constants), ('deadcode', remove_dead_code),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
           ('format', rename_and_format), ('entry', add_entry))
 
@@ -1684,7 +1818,7 @@ def cleanup(source, disabled=(), quarantine=None):
                   forward_declarations_added=0, shared_cells_created=0,
                   shared_cells_bound=0, close_markers_removed=0,
                   dead_stores_removed=0, dead_labels_removed=0,
-                  unreachable_statements_removed=0, opaque_conditions_folded=0)
+                  unreachable_statements_removed=0, opaque_conditions_folded=0, block_conditions_folded=0)
     report['placeholders_resolved'] = 0
     report['_close_enabled'] = 'close' not in disabled and 'close' not in quarantine
     report['structured_branches_rebuilt'] = 0
@@ -1791,7 +1925,7 @@ def report_text(report):
             'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}, '
             'dead stores removed={dead_stores_removed}, dead labels removed={dead_labels_removed}, '
             'unreachable statements removed={unreachable_statements_removed}, '
-            'opaque conditions folded={opaque_conditions_folded}. '
+            'opaque conditions folded={opaque_conditions_folded}, block conditions folded={block_conditions_folded}. '
             'Verification: not run; input is untrusted.').format(**report)
     metric_lines = [f"Readability ({item['pass']}): before={item['before']} after={item['after']}"
                     for item in report.get('pass_readability', [])]
@@ -1819,6 +1953,70 @@ def validate_partial_lift(source):
     raise Unsupported('unsupported format: expected a prototype_N function definition')
 
 
+def conditional_safety_quarantine(source, requested=()):
+    """Only force the barrier; preserve uncertainty when unresolved code exists.
+
+    The old transformations are assumptions, not proofs. If any unresolved
+    placeholder is used, or a lifter error marker exists, retain all of the
+    potentially destructive passes. This syntactic gate is conservative but is
+    not a proof that marker-free input has the original VM's semantics.
+    """
+    tree = _checked_parse(source)
+    nodes = list(_walk(tree))
+    declaration_targets = {id(target) for node in nodes if isinstance(node, N.LocalAssign)
+                           for target in node.targets if isinstance(target, N.Name)}
+    uses_placeholder = any(isinstance(node, N.Name) and node.id.startswith('UNRESOLVED_')
+                           and id(node) not in declaration_targets for node in nodes)
+    markers = any(isinstance(node, N.Call) and isinstance(node.func, N.Name) and node.func.id == 'error'
+                  and len(node.args) == 1 and isinstance(node.args[0], N.String)
+                  and node.args[0].s.startswith(b'UNRESOLVED:')
+                  and node.args[0].s != b'UNRESOLVED: runtime guards and environment have not been recovered'
+                  for node in nodes)
+    def trivial_body(body):
+        for stmt in body.body:
+            if isinstance(stmt, N.SemiColon):
+                continue
+            if (isinstance(stmt, N.LocalAssign) and not stmt.values
+                    and all(isinstance(target, N.Name) for target in stmt.targets)):
+                continue
+            if isinstance(stmt, N.Return) and not stmt.values:
+                continue
+            if isinstance(stmt, N.Do) and trivial_body(stmt.body):
+                continue
+            return False
+        return True
+
+    # The existing aggressive passes are not generally proven. Their opt-in
+    # default is currently allowed only on an intentionally tiny shape. Any
+    # unfamiliar top-level effect or nontrivial prototype uses the old safe
+    # quarantine rather than treating absence of a marker as proof.
+    trivial = True
+    for stmt in tree.body.body:
+        if isinstance(stmt, N.SemiColon):
+            continue
+        if (isinstance(stmt, N.LocalAssign) and not stmt.values
+                and all(isinstance(t, N.Name) for t in stmt.targets)):
+            continue
+        if (type(stmt) is N.Assign and len(stmt.targets) == len(stmt.values) == 1
+                and isinstance(stmt.targets[0], N.Name)
+                and re.fullmatch(r'prototype_\d+', stmt.targets[0].id)
+                and isinstance(stmt.values[0], N.AnonymousFunction)
+                and trivial_body(stmt.values[0].body)):
+            continue
+        if (isinstance(stmt, N.Call) and isinstance(stmt.func, N.Name) and stmt.func.id == 'error'
+                and len(stmt.args) == 1 and isinstance(stmt.args[0], N.String)
+                and stmt.args[0].s == b'UNRESOLVED: runtime guards and environment have not been recovered'):
+            continue
+        trivial = False
+        break
+    protected = set(requested) | {'barrier'}
+    if uses_placeholder or markers or not trivial:
+        protected.update(('decoy', 'resolve', 'upvalues', 'entry', 'deadcode'))
+    elif re.search(r'(?m)^-- UNRESOLVED entry\b', source):
+        protected.add('entry')
+    return protected
+
+
 def _ensure_safety_barrier(source):
     """Add a top-level stop if the exact lifter stop is not already first."""
     tree = _checked_parse(source)
@@ -1844,7 +2042,7 @@ def main(argv=None):
         with _cli_budget():
             source = args.input.read_text(encoding='utf8')
             validate_partial_lift(source)
-            protected = set(args.quarantine) | {'barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'}
+            protected = conditional_safety_quarantine(source, args.quarantine)
             output, report = cleanup(source, disabled=disabled_options(args), quarantine=protected)
             output = _ensure_safety_barrier(output)
             report['unresolved_barriers'] = max(1, report['unresolved_barriers'])

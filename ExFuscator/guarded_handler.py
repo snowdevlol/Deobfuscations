@@ -142,6 +142,63 @@ def dispatch_chain_check(tree):
             'reason': 'condition 3: complete decoder/dispatch binding, aliases, refresh and opcode permutation not proved'}
 
 
+def classify_guarded_nop_handler(handler, entry, ins):
+    """Check a handler's syntax/guard without claiming VM dispatch identity.
+
+    A positive is a conditional candidate only, NOT an executable rewrite:
+    the separately necessary table binding, decoder, dispatch and register
+    table/metamethod assumptions are not established by a handler AST.
+    """
+    def unresolved(reason):
+        return {'classification': 'UNRESOLVED', 'failed_condition': reason}
+
+    if not isinstance(handler, N.AnonymousFunction) or len(handler.args) != 5:
+        return unresolved('handler signature')
+    if any(not isinstance(arg, N.Name) for arg in handler.args):
+        return unresolved('handler signature')
+    names = [arg.id for arg in handler.args]
+    if len(set(names)) != 5:
+        return unresolved('handler signature')
+    _, regs, mapping, instruction, pc = names
+    statements = _statements(handler.body)
+    if len(statements) != 3:
+        return unresolved('handler effects')
+    guard, action, finish = statements
+    if (not isinstance(guard, N.If) or guard.orelse is not None or not isinstance(guard.test, N.EqToOp)
+            or not isinstance(guard.test.right, N.Number) or type(guard.test.right.n) is not int):
+        return unresolved('pure arithmetic guard')
+    guard_body = _statements(guard.body)
+    if (len(guard_body) != 1 or not isinstance(guard_body[0], N.Return)
+            or len(guard_body[0].values) != 1
+            or _integer(guard_body[0].values[0], instruction, {}) != -1):
+        return unresolved('guard return')
+    if (not isinstance(finish, N.Return) or len(finish.values) != 1
+            or not isinstance(finish.values[0], N.Name) or finish.values[0].id != pc):
+        return unresolved('handler return')
+    if len(entry.slots) != 5 or len(set(entry.slots)) != 5:
+        return unresolved('operand slots')
+    operands = dict(zip(entry.slots[:3], (ins.a, ins.b, ins.c)))
+    left = _integer(guard.test.left, instruction, operands)
+    right = _integer(guard.test.right, instruction, operands)
+    if left is None or right is None:
+        return unresolved('pure arithmetic guard or decoded operand')
+    if left == right:
+        return unresolved('guard evaluates true')
+    if isinstance(action, N.LocalAssign):
+        # A seemingly unused read can invoke __index; no proof of the mapping
+        # and register table metatables is currently available.
+        return unresolved('unused read effects unverified')
+    if not isinstance(action, N.Assign) or len(action.targets) != 1 or len(action.values) != 1:
+        return unresolved('handler effects')
+    dst = _reg_slot(action.targets[0], regs, mapping, instruction)
+    src = _reg_slot(action.values[0], regs, mapping, instruction)
+    if dst is None or src is None or dst != src or dst not in operands:
+        return unresolved('not a same-slot register copy')
+    return {'classification': 'UNRESOLVED', 'failed_condition': 'dispatch binding and register table effects unverified',
+            'conditional_candidate': 'NOP', 'guard_left': left, 'guard_right': right,
+            'register': operands[dst]}
+
+
 def guarded_copy_observations(tree, opcodes, prototypes):
     """Match ``if integer_guard then return -1 end; r[m[...]]=...; return pc``."""
     inventory = {e.randomized_id: e for e in opcodes.entries if e.canonical >= 114}
@@ -151,11 +208,20 @@ def guarded_copy_observations(tree, opcodes, prototypes):
                 and type(node.key.n) is int and node.key.n in inventory
                 and isinstance(node.value, N.AnonymousFunction)):
             candidates.setdefault(node.key.n, []).append(node.value)
-    found, count = [], 0
+    found, count, checks, checks_count = [], 0, [], 0
     for proto_index, proto in enumerate(prototypes):
         for ins in proto.instructions:
             matches = candidates.get(ins.opid, ())
             entry = inventory.get(ins.opid)
+            if entry is not None and entry.canonical == ins.canonical:
+                checks_count += 1
+                if len(checks) < MAX_RECORDS:
+                    if len(matches) != 1:
+                        check = {'classification': 'UNRESOLVED', 'failed_condition': 'handler key is absent or ambiguous'}
+                    else:
+                        check = classify_guarded_nop_handler(matches[0], entry, ins)
+                    checks.append({'prototype': proto_index, 'instruction': ins.pc,
+                                   'opid': ins.opid, **check})
             if len(matches) != 1 or entry is None or entry.canonical != ins.canonical:
                 continue
             fn = matches[0]
@@ -197,4 +263,6 @@ def guarded_copy_observations(tree, opcodes, prototypes):
                     'guard_taken': left == right, 'copy_destination': operands[dst], 'copy_source': operands[src],
                     'caveat': 'unique matching table-field syntax only; dispatch binding, decoder and wrapper behavior unverified; instruction remains unresolved; condition 3 not proved; standard pairs/next/type/rawequal environment functions are an analysis assumption, not established'})
     return {'observations': found, 'count': count, 'truncated': count > MAX_RECORDS,
+            'nop_checks': checks, 'nop_checks_count': checks_count,
+            'nop_checks_truncated': checks_count > MAX_RECORDS,
             'dispatch_chain': dispatch_chain_check(tree)}
