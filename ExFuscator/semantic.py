@@ -162,10 +162,12 @@ def analyze(source, tree, rename_details=()):
                        else [node.source] if isinstance(node, N.Method) else [])
             for target in targets:
                 root = root_name(target)
-                if root in ('table', 'string', 'math', 'ipairs', 'pairs', 'select', 'tostring', 'print', '_ENV'):
+                if root in ('table', 'string', 'math', 'ipairs', 'pairs', 'select', 'tostring', 'tonumber',
+                            'type', 'pcall', 'assert', 'error', 'print', '_ENV'):
                     ambiguous_roots.add(root)
     library = {'table.sort', 'table.insert', 'table.concat', 'string.format', 'string.rep',
-               'string.gsub', 'string.gmatch', 'math.floor', 'ipairs', 'pairs', 'select', 'tostring', 'print'}
+               'string.gsub', 'string.gmatch', 'math.floor', 'ipairs', 'pairs', 'select', 'tostring',
+               'tonumber', 'type', 'pcall', 'assert', 'error', 'print', 'string', 'table', 'math'}
     if '_ENV' in ambiguous_roots:
         ambiguous_roots.update(path.split('.')[0] for path in library)
     def add(bucket, item):

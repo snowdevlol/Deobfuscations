@@ -106,6 +106,38 @@ prototype_9 = function(a, b) return a < b end
                             and p['confidence'] == 'LOW' and not p.get('applied', False)
                             for p in report['proposals']))
 
+    def test_standard_name_syntax_and_shadowing_do_not_assert_runtime_identity(self):
+        text = '''
+local function f(x)
+  local a, b, c
+  a = table
+  b = string
+  c = math
+  type(x)
+  tonumber(x)
+  tostring(x)
+  pairs(x)
+  ipairs(x)
+  select(1, x)
+  pcall(x)
+  assert(x)
+  error(x)
+  print(x)
+end
+'''
+        report = observe(text)
+        called = {x['callee'] for x in report['calls'] if x['kind'] == 'direct_syntax'}
+        self.assertTrue({'type', 'tonumber', 'tostring', 'pairs', 'ipairs', 'select',
+                         'pcall', 'assert', 'error', 'print'} <= called)
+        looked_up = {x['callee'] for x in report['calls'] if x['kind'] == 'lookup_syntax'}
+        self.assertTrue({'table', 'string', 'math'} <= looked_up)
+        self.assertTrue(all('unverified' in ' '.join(x['evidence']) or 'not proof' in ' '.join(x['evidence'])
+                            for x in report['calls']))
+        shadowed = observe('local print = callback\nprint(1)')
+        self.assertTrue(any(c['callee'] == 'print' and c['confidence'] == 'LOW' for c in shadowed['calls']))
+        rebound = observe('print = callback\nprint(1)')
+        self.assertTrue(any(c['callee'] == 'print' and c['confidence'] == 'LOW' for c in rebound['calls']))
+
     def test_shadowed_library_and_named_callback_are_not_claimed_certain(self):
         text = '''
 local table = {sort = function() end}
