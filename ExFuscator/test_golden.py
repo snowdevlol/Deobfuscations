@@ -52,6 +52,15 @@ class GoldenRuntimeTests(unittest.TestCase):
         self.assertEqual(disabled_report["numeric_loops_rebuilt"], 0)
         self.assertNotEqual(transformed, without_loops)
 
+    def test_expression_pass_has_an_independent_flag_and_dot_field_counter(self):
+        source = 'local value = object["field"]\n'
+        transformed, report = cleanup(source)
+        unchanged, disabled_report = cleanup(source, disabled={"expressions"})
+        self.assertIn("object.field", transformed)
+        self.assertEqual(report["dot_fields"], 1)
+        self.assertEqual(disabled_report["dot_fields"], 0)
+        self.assertEqual(unchanged, source)
+
     def test_clean_reference_matches_expected_output_exactly(self):
         actual = subprocess.run(
             ["lua5.4", str(FIXTURES / "golden.lua")],
