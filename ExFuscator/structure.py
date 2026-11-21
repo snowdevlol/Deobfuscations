@@ -479,6 +479,199 @@ def simplify_goto_relays(source, tree):
     return _apply(source, edits), {'goto_relays_removed': removed, 'goto_edges_redirected': redirected}
 
 
+def unflatten_acyclic_dispatchers(source, tree):
+    """Inline finite dispatcher states with proven literal transitions.
+
+    Only top-level, comment-free dispatchers with a local integer state, a
+    dominating literal initialization, no inner locals/jumps/closures/loops,
+    and an acyclic state graph ending in returns are considered. Statements
+    remain in their original order; state writes are removed only when the
+    binding cannot be observed. Unknown states, expression arity and
+    irreducible or cyclic flow are never guessed.
+    """
+    edits, rewritten, skipped, removed_writes = [], 0, [], 0
+    forbidden = (N.LocalAssign, N.LocalFunction, N.AnonymousFunction, N.Function,
+                 N.Goto, N.Label, N.Break, N.Repeat, N.Fornum, N.Forin)
+    functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
+    for function in functions:
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and isinstance(body[prefix], N.LocalAssign):
+            prefix += 1
+        declared = Counter(target.id for stmt in body[:prefix] for target in stmt.targets
+                           if isinstance(target, N.Name))
+        params = Counter(arg.id for arg in function.args if isinstance(arg, N.Name))
+        locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
+        locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+        for index, loop in enumerate(body):
+            if (not isinstance(loop, N.While) or not isinstance(loop.test, N.TrueExpr)
+                    or len(loop.body.body) != 1 or not isinstance(loop.body.body[0], N.If)):
+                continue
+            bounds = _range(loop, source)
+            line = source.count('\n', 0, bounds[0]) + 1 if bounds else None
+            try:
+                if not bounds or index == 0 or '--' in source[bounds[0]:bounds[1]]:
+                    raise ValueError('comments or source ranges')
+                if any(isinstance(n, forbidden) or (n is not loop and isinstance(n, N.While))
+                       for n in _walk(loop)):
+                    raise ValueError('nested scope, closure, jump or loop')
+                initial = body[index - 1]
+                if (type(initial) is not N.Assign or len(initial.targets) != 1 or len(initial.values) != 1
+                        or not isinstance(initial.targets[0], N.Name)
+                        or not isinstance(initial.values[0], N.Number)):
+                    raise ValueError('initial state is not a literal assignment')
+                state, initial_value = initial.targets[0].id, initial.values[0].n
+                if (state not in locals_ or not isinstance(initial_value, int) or isinstance(initial_value, bool)
+                        or abs(initial_value) > 2 ** 53):
+                    raise ValueError('state binding or integer value not proven')
+                states = {}
+                branch = loop.body.body[0]
+                while isinstance(branch, (N.If, N.ElseIf)):
+                    test = branch.test
+                    if (not isinstance(test, N.EqToOp) or not isinstance(test.left, N.Name)
+                            or test.left.id != state or not isinstance(test.right, N.Number)
+                            or not isinstance(test.right.n, int) or isinstance(test.right.n, bool)
+                            or abs(test.right.n) > 2 ** 53 or test.right.n in states):
+                        raise ValueError('state comparison not a unique literal')
+                    states[test.right.n] = branch.body.body
+                    if len(states) > 64:
+                        raise ValueError('too many states')
+                    branch = branch.orelse
+                if not isinstance(branch, N.Block) or len(branch.body) != 1:
+                    raise ValueError('unknown-state fallback is not a simple return')
+                fallback = branch.body[0]
+                if (not isinstance(fallback, N.Do) or len(fallback.body.body) != 1
+                        or not isinstance(fallback.body.body[0], N.Return) or fallback.body.body[0].values):
+                    raise ValueError('unknown-state fallback is not a simple return')
+                state_nodes = [n for statements in states.values() for stmt in statements for n in _walk(stmt)]
+                state_refs = sum(isinstance(n, N.Name) and n.id == state for n in state_nodes)
+                state_writes = [n for n in state_nodes if type(n) is N.Assign and len(n.targets) == 1
+                                and isinstance(n.targets[0], N.Name) and n.targets[0].id == state]
+                outside = [stmt for i, stmt in enumerate(body) if i >= prefix and i not in (index - 1, index)]
+                # Prefix declarations can create closures capturing the state;
+                # their initializers must be checked, not just later statements.
+                prefix_values = [value for stmt in body[:prefix] for value in (stmt.values or [])]
+                unused_state = (state_refs == len(state_writes) and state_writes
+                                and not any(isinstance(n, N.Name) and n.id == state
+                                            for stmt in outside + prefix_values for n in _walk(stmt))
+                                and all(len(write.values) == 1 and (
+                                    isinstance(write.values[0], N.Number) or
+                                    (isinstance(write.values[0], N.Name) and write.values[0].id in locals_))
+                                        for write in state_writes))
+                line_start = source.rfind('\n', 0, bounds[0]) + 1
+                indent = source[line_start:bounds[0]]
+                if not re.fullmatch(r'[ \t]*', indent):
+                    raise ValueError('dispatcher layout')
+                budget = [0]
+                omitted = [0]
+
+                def source_text(node):
+                    span = _range(node, source)
+                    if not span:
+                        raise ValueError('statement range')
+                    return source[span[0]:span[1]]
+
+                def action(stmt, depth):
+                    budget[0] += 1
+                    if budget[0] > 512:
+                        raise ValueError('expanded dispatcher limit')
+                    if type(stmt) is not N.Assign:
+                        raise ValueError('non-assignment action')
+                    if (unused_state and len(stmt.targets) == 1 and isinstance(stmt.targets[0], N.Name)
+                            and stmt.targets[0].id == state):
+                        omitted[0] += 1
+                        return None
+                    pad = indent + '  ' * depth
+                    return pad + _indent_moved_function(source_text(stmt), pad)
+
+                def actions(stmts, depth):
+                    return [line for stmt in stmts if (line := action(stmt, depth)) is not None]
+
+                def next_state(stmts):
+                    last = stmts[-1]
+                    if (type(last) is not N.Assign or len(last.targets) != 1 or len(last.values) != 1
+                            or not isinstance(last.targets[0], N.Name) or last.targets[0].id != state):
+                        return None
+                    value = last.values[0]
+                    if isinstance(value, N.Number):
+                        return value.n if isinstance(value.n, int) and not isinstance(value.n, bool) else None
+                    if not isinstance(value, N.Name) or value.id not in locals_ or len(stmts) < 2:
+                        return None
+                    previous = stmts[-2]
+                    if (type(previous) is not N.Assign or len(previous.targets) != 1 or len(previous.values) != 1
+                            or not isinstance(previous.targets[0], N.Name) or previous.targets[0].id != value.id
+                            or not isinstance(previous.values[0], N.Number)):
+                        return None
+                    number = previous.values[0].n
+                    return number if isinstance(number, int) and not isinstance(number, bool) else None
+
+                def render_state(number, seen, depth):
+                    if number in seen:
+                        raise ValueError('cyclic state transition')
+                    if number not in states:
+                        raise ValueError('transition to unknown state')
+                    if depth > 64 or len(seen) > 64:
+                        raise ValueError('dispatcher recursion limit')
+                    return render_block(states[number], seen | {number}, depth)
+
+                def render_block(stmts, seen, depth):
+                    if depth > 64:
+                        raise ValueError('dispatcher nesting limit')
+                    if not stmts:
+                        raise ValueError('empty state or branch')
+                    terminal = stmts[-1]
+                    pad = indent + '  ' * depth
+                    if isinstance(terminal, N.If):
+                        if not isinstance(terminal.orelse, N.Block):
+                            raise ValueError('conditional transition without else')
+                        cond = _range(terminal.test, source)
+                        term = _range(terminal, source)
+                        if not cond or not term or not re.fullmatch(r'if\s+', source[term[0]:cond[0]]):
+                            raise ValueError('conditional expression range')
+                        lines = actions(stmts[:-1], depth)
+                        lines.append(pad + 'if ' + source[cond[0]:cond[1]] + ' then')
+                        lines.extend(render_block(terminal.body.body, seen, depth + 1))
+                        lines.append(pad + 'else')
+                        lines.extend(render_block(terminal.orelse.body, seen, depth + 1))
+                        lines.append(pad + 'end')
+                        return lines
+                    if isinstance(terminal, N.Do) and len(terminal.body.body) == 1 and isinstance(terminal.body.body[0], N.Return):
+                        lines = actions(stmts[:-1], depth)
+                        lines.append(pad + _indent_moved_function(source_text(terminal), pad))
+                        return lines
+                    if isinstance(terminal, N.Return):
+                        lines = actions(stmts[:-1], depth)
+                        lines.append(pad + _indent_moved_function(source_text(terminal), pad))
+                        return lines
+                    target = next_state(stmts)
+                    if target is None:
+                        raise ValueError('state transition or return not proven')
+                    lines = actions(stmts, depth)
+                    lines.extend(render_state(target, seen, depth))
+                    return lines
+
+                rendered = '\n'.join(render_state(initial_value, set(), 0))
+                if not rendered.startswith(indent) or len(rendered.encode('utf8')) > 128 * 1024:
+                    raise ValueError('expanded dispatcher limit')
+                edits.append((bounds[0], bounds[1], rendered[len(indent):]))
+                if unused_state:
+                    initial_range = _range(initial, source)
+                    if initial_range:
+                        initial_line = source.rfind('\n', 0, initial_range[0]) + 1
+                        initial_end = source.find('\n', initial_range[1])
+                        if (initial_end >= 0 and not source[initial_line:initial_range[0]].strip()
+                                and not source[initial_range[1]:initial_end].strip()):
+                            edits.append((initial_line, initial_end + 1, ''))
+                            omitted[0] += 1
+                    removed_writes += omitted[0]
+                rewritten += 1
+            except ValueError as exc:
+                skipped.append({'line': line, 'reason': str(exc)})
+    return _apply(source, edits), {'dispatchers_unflattened': rewritten,
+                                  'dispatcher_state_writes_removed': removed_writes,
+                                  'dispatcher_skipped_details': skipped}
+
+
 def loops2(source, tree):
     """Recover one narrow, closed label/conditional/backedge as a while loop.
 
@@ -688,6 +881,7 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     stats = {'folded': 0, 'copies_folded': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
              'functions_named': 0, 'functions_skipped': 0, 'functions_skipped_details': [], 'closures_inlined': 0,
              'loops2_rebuilt': 0, 'loops2_skipped_details': [], 'goto_relays_removed': 0, 'goto_edges_redirected': 0,
+             'dispatchers_unflattened': 0, 'dispatcher_state_writes_removed': 0, 'dispatcher_skipped_details': [],
              'names_returns_unwrapped': 0, 'names_dead_returns_removed': 0, 'names_skipped_details': [],
              'unused_scaffolding_removed': 0, 'comments_removed': 0}
     if not no_fold:
@@ -708,6 +902,9 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     if not no_loops2:
         cleaned, relay_stats = simplify_goto_relays(cleaned, tree)
         stats.update(relay_stats)
+        tree = _checked_parse(cleaned)
+        cleaned, dispatcher_stats = unflatten_acyclic_dispatchers(cleaned, tree)
+        stats.update(dispatcher_stats)
         tree = _checked_parse(cleaned)
         cleaned, loop_stats = loops2(cleaned, tree)
         stats.update(loop_stats)
@@ -761,6 +958,8 @@ def report_text(source, stats):
     lines = [f"Structure: folded={stats['folded']}; copies_folded={stats['copies_folded']}; fold_skipped={stats['fold_skipped']}; "
              f"functions_named={stats['functions_named']}; functions_skipped={stats['functions_skipped']}; closures_inlined={stats['closures_inlined']}; "
              f"goto_relays_removed={stats['goto_relays_removed']}; goto_edges_redirected={stats['goto_edges_redirected']}; "
+             f"dispatchers_unflattened={stats['dispatchers_unflattened']}; state_writes_removed={stats['dispatcher_state_writes_removed']}; "
+             f"dispatcher_skipped={len(stats['dispatcher_skipped_details'])}; "
              f"loops2_rebuilt={stats['loops2_rebuilt']}; loops2_skipped={len(stats['loops2_skipped_details'])}; "
              f"names_returns_unwrapped={stats['names_returns_unwrapped']}; names_dead_returns_removed={stats['names_dead_returns_removed']}; "
              f"unused_scaffolding_removed={stats['unused_scaffolding_removed']}; names_skipped={len(stats['names_skipped_details'])}; "
@@ -770,6 +969,8 @@ def report_text(source, stats):
         lines.append(f"Skipped fold: cleanup line={detail['line']}; reason={detail['reason']}")
     for detail in stats['functions_skipped_details']:
         lines.append(f"Skipped {detail['prototype']}: pass-input line={detail['line']}; reason={detail['reason']}")
+    for detail in stats['dispatcher_skipped_details']:
+        lines.append(f"Skipped dispatcher: pass-input line={detail['line']}; reason={detail['reason']}")
     for detail in stats['loops2_skipped_details']:
         lines.append(f"Skipped loop: pass-input line={detail['line']}; reason={detail['reason']}")
     for detail in stats['names_skipped_details']:

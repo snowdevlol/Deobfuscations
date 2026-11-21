@@ -10,7 +10,8 @@ import unittest
 
 from cleanup import _checked_parse
 from structure import (HEADER, fold, fold_final_copies, funcs, inline_captured_functions, simplify_goto_relays,
-                       loops2, names, remove_unused_scaffolding, report_text, structure, structure_cleaned)
+                       unflatten_acyclic_dispatchers, loops2, names, remove_unused_scaffolding,
+                       report_text, structure, structure_cleaned)
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / 'tests' / 'fixtures'
@@ -193,6 +194,104 @@ class RelayTests(unittest.TestCase):
             output, stats = simplify_goto_relays(text, _checked_parse(text))
             self.assertEqual(output, text)
             self.assertEqual(stats['goto_relays_removed'], 0)
+
+
+class DispatcherTests(unittest.TestCase):
+    @staticmethod
+    def sample(first_target='200', second_target='300', branch_prefix='', suffix='  return'):
+        return source('  local r1, r2, r3\n'
+                      '  r1 = 100\n'
+                      '  while true do\n'
+                      '    if r1 == 100 then\n'
+                      '      r2 = ' + first_target + '\n      r1 = r2\n'
+                      '    elseif r1 == 200 then\n'
+                      '      if a then\n' + branch_prefix +
+                      '        r3 = ' + second_target + '\n        r1 = r3\n'
+                      '      else\n        r3 = 400\n        r1 = r3\n      end\n'
+                      '    elseif r1 == 300 then\n      do return r2 end\n'
+                      '    elseif r1 == 400 then\n      do return r3 end\n'
+                      '    else\n      do return end\n    end\n  end\n' + suffix)
+
+    def test_acyclic_dispatcher_removes_only_unused_state_writes(self):
+        text = self.sample()
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertEqual(stats['dispatcher_skipped_details'], [])
+        self.assertNotIn('while true do', output)
+        self.assertIn('if a then', output)
+        self.assertIn('r2 = 200', output)
+        self.assertNotIn('r1 = r2', output)
+        self.assertGreater(stats['dispatcher_state_writes_removed'], 0)
+        self.assertIn('do return r2 end', output)
+        self.assertIn('do return r3 end', output)
+        _checked_parse(output)
+
+    def test_state_writes_remain_when_state_is_observed(self):
+        text = self.sample(suffix='  return r1')
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertEqual(stats['dispatcher_state_writes_removed'], 0)
+        self.assertIn('r1 = 100', output)
+        self.assertIn('r1 = r2', output)
+        _checked_parse(output)
+
+    def test_state_reads_in_branch_or_prefix_closure_preserve_writes(self):
+        branch_read = self.sample().replace('if a then', 'if r1 == 200 then')
+        prefix_closure = self.sample().replace('  r1 = 100',
+            '  local observer = function() return r1 end\n  r1 = 100', 1)
+        for text in (branch_read, prefix_closure):
+            with self.subTest(text=text):
+                output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+                self.assertEqual(stats['dispatchers_unflattened'], 1)
+                self.assertEqual(stats['dispatcher_state_writes_removed'], 0)
+                self.assertIn('r1 = r2', output)
+                _checked_parse(output)
+
+    def test_shadowed_local_and_nested_functions_are_conservative(self):
+        text = self.sample().replace('  r1 = 100', '  local r1 = 3\n  r1 = 100', 1)
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatcher_state_writes_removed'], 0)
+        self.assertIn('r1 = r2', output)
+        _checked_parse(output)
+        text = self.sample().replace('  r1 = 100',
+            '  local nested = function() local r1 = 3; return r1 end\n  r1 = 100', 1)
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatcher_state_writes_removed'], 0)
+        _checked_parse(output)
+
+    def test_state_write_with_side_effectful_value_is_preserved(self):
+        text = self.sample(branch_prefix='        r1 = f()\n')
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertEqual(stats['dispatcher_state_writes_removed'], 0)
+        self.assertIn('r1 = f()', output)
+        self.assertIn('r1 = r3', output)
+        _checked_parse(output)
+
+    def test_nested_and_outer_dispatcher_edits_do_not_overlap(self):
+        inner = self.sample().split('prototype_0 = function(a)\n', 1)[1].rsplit('\nend\n', 1)[0]
+        text = self.sample().replace('  r1 = 100',
+            '  local child = function(a)\n' + inner + '\n  end\n  r1 = 100', 1)
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 2)
+        self.assertNotIn('while true do', output)
+        _checked_parse(output)
+
+    def test_cycle_unknown_state_and_comments_are_refused(self):
+        for text in (self.sample(second_target='100'), self.sample(second_target='999'),
+                     self.sample(branch_prefix='        -- retain metadata\n')):
+            with self.subTest(text=text):
+                output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['dispatchers_unflattened'], 0)
+                self.assertTrue(stats['dispatcher_skipped_details'])
+
+    def test_nested_local_and_dynamic_transition_are_refused(self):
+        for text in (self.sample(branch_prefix='        local inside = 1\n'),
+                     self.sample(first_target='a')):
+            output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+            self.assertEqual(output, text)
+            self.assertEqual(stats['dispatchers_unflattened'], 0)
 
 
 class LoopTests(unittest.TestCase):
