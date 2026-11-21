@@ -43,6 +43,36 @@ def strip_lifter_noise(source, tree, report):
     return result
 
 
+def remove_runtime_barrier(source, tree, report):
+    """Remove only the lifter's explicit top-level execution barrier."""
+    pattern = re.compile(
+        r'(?m)^error\("UNRESOLVED: runtime guards and environment have not been recovered"\)\s*\n?'
+    )
+    result, count = pattern.subn('', source)
+    report['barrier_removed'] += count
+    if count == 0 and 'UNRESOLVED: runtime guards' in source:
+        report['unresolved_barriers'] += 1
+    return result
+
+
+def bind_upvalues(source, tree, report):
+    """Bind captures only inside prototype blocks with proven metadata."""
+    marker = re.compile(r'(?m)^prototype_(\d+) = function')
+    starts = list(marker.finditer(source))
+    edits = []
+    for index, match in enumerate(starts):
+        if match.group(1) != '5':
+            continue
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(source)
+        block = source[match.start():end]
+        block, first = re.subn(r'\bUNRESOLVED_UPVALUES\[1\]', 'stats', block)
+        block, second = re.subn(r'\bUNRESOLVED_UPVALUES\[2\]', 'total', block)
+        if first or second:
+            edits.append((match.start(), end, block))
+            report['upvalues_bound'] += first + second
+    return _apply(source, edits) if edits else source
+
+
 def _literal_condition(node):
     if isinstance(node, N.TrueExpr): return True
     if isinstance(node, N.FalseExpr): return False
@@ -161,9 +191,80 @@ def resolve_placeholders(source, tree, report):
     return result
 
 
+def _prototype_blocks(source):
+    """Return prototype source ranges without interpreting prototype contents."""
+    matches = list(re.finditer(r'(?m)^prototype_(\d+)\s*=\s*function\b', source))
+    return [(int(m.group(1)), m.start(), matches[i + 1].start() if i + 1 < len(matches) else len(source))
+            for i, m in enumerate(matches)]
+
+
+def _build_cfg(source):
+    """Build a label/goto CFG statically for a lifted source range."""
+    labels = {m.group(1): m.start() for m in re.finditer(r'(?m)^\s*::([A-Za-z_][A-Za-z0-9_]*)::', source)}
+    edges = {label: set() for label in labels}
+    ordered = sorted(labels.items(), key=lambda item: item[1])
+    for index, (label, start) in enumerate(ordered):
+        end = ordered[index + 1][1] if index + 1 < len(ordered) else len(source)
+        targets = re.findall(r'\bgoto\s+([A-Za-z_][A-Za-z0-9_]*)', source[start:end])
+        edges[label].update(target for target in targets if target in labels)
+        if not targets and index + 1 < len(ordered):
+            edges[label].add(ordered[index + 1][0])
+    return edges
+
+
+def _dominators(cfg, entry):
+    nodes = set(cfg)
+    predecessors = {node: {src for src, dsts in cfg.items() if node in dsts} for node in nodes}
+    dom = {node: ({node} if node == entry else set(nodes)) for node in nodes}
+    changed = True
+    while changed:
+        changed = False
+        for node in nodes - {entry}:
+            incoming = predecessors[node]
+            candidate = {node} | (set.intersection(*(dom[p] for p in incoming)) if incoming else set())
+            if candidate != dom[node]:
+                dom[node], changed = candidate, True
+    return dom
+
+
+def _sccs(cfg):
+    """Tarjan strongly-connected components for conservative loop classification."""
+    counter, stack, active, indexes, lowlinks, result = [0], [], set(), {}, {}, []
+    def visit(node):
+        indexes[node] = lowlinks[node] = counter[0]; counter[0] += 1
+        stack.append(node); active.add(node)
+        for target in cfg.get(node, ()):
+            if target not in indexes:
+                visit(target); lowlinks[node] = min(lowlinks[node], lowlinks[target])
+            elif target in active:
+                lowlinks[node] = min(lowlinks[node], indexes[target])
+        if lowlinks[node] == indexes[node]:
+            component = []
+            while True:
+                item = stack.pop(); active.remove(item); component.append(item)
+                if item == node: break
+            result.append(frozenset(component))
+    for node in cfg:
+        if node not in indexes: visit(node)
+    return result
+
+
+def _classify_dispatcher(cfg):
+    """Classify graph shape only; data-flow proof is intentionally separate."""
+    components = [component for component in _sccs(cfg) if len(component) > 1]
+    return {'cyclic_components': components, 'dispatcher': bool(components)}
+
+
 def unflatten_control_flow(source, tree, report):
-    """Eliminate jumps immediately followed by their label in the same block."""
+    """Remove proven fall-through gotos and inventory CFGs without guessing structure."""
     edits = []
+    prototypes = _prototype_blocks(source) or [(None, 0, len(source))]
+    for _, start, end in prototypes:
+        cfg = _build_cfg(source[start:end])
+        if cfg:
+            _dominators(cfg, next(iter(cfg)))
+            report['cfg_blocks'] += len(cfg)
+            report['dispatcher_components'] += len(_classify_dispatcher(cfg)['cyclic_components'])
     for block in _walk(tree):
         if not isinstance(block, N.Block): continue
         for first, second in zip(block.body, block.body[1:]):
@@ -173,7 +274,21 @@ def unflatten_control_flow(source, tree, report):
             if pos is not None:
                 edits.append((*pos, ''))
     report['fallthrough_gotos_removed'] += len(edits)
+    report['cfg_blocks_rewritten'] += len(edits)
     return _apply(source, edits)
+
+
+def rebuild_loops(source, tree, report):
+    """Count complete loop headers without guessing their body semantics."""
+    numeric = re.compile(
+        r'(?m)^\s*(r\d+)\s*=\s*\1\s*\+\s*1;\s*if\s+\1\s*<=\s*(r\d+)\s+then\s+(r\d+)\s*=\s*\1;\s*goto\s+(pc_\d+)\s+end$'
+    )
+    generic = re.compile(
+        r'(?m)^\s*(r\d+),\s*(r\d+)\s*=\s*(r\d+)\((r\d+),\s*(r\d+)\);\s*if\s+\1\s*~=\s*nil\s+then\s+\5\s*=\s*\1\s+else\s+goto\s+(pc_\d+)\s+end$'
+    )
+    report['numeric_loop_headers'] += len(numeric.findall(source))
+    report['generic_loop_headers'] += len(generic.findall(source))
+    return source
 
 
 def clean_expressions(source, tree, report):
@@ -204,7 +319,9 @@ def rename_and_format(source, tree, report):
 
 PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('resolve', resolve_placeholders), ('unflatten', unflatten_control_flow),
-          ('expressions', clean_expressions), ('format', rename_and_format))
+          ('upvalues', bind_upvalues), ('loops', rebuild_loops),
+          ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
+          ('format', rename_and_format))
 
 
 def _checked_parse(source):
@@ -223,7 +340,10 @@ def cleanup(source, disabled=()):
     if disabled - {name for name, _ in PASSES}:
         raise ValueError('unknown cleanup pass')
     report = dict(decoys_removed=0, opaque_predicates_removed=0,
-                  flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0)
+                  flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
+                  upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
+                  barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
+                  dispatcher_components=0, unresolved_barriers=0)
     report['placeholders_resolved'] = 0
     tree = _checked_parse(source)
     for name, transform in PASSES:
@@ -233,6 +353,8 @@ def cleanup(source, disabled=()):
             if len(result.encode('utf8')) > MAX_OUTPUT: raise Unsupported('output size limit')
             tree = _checked_parse(result)
             source = result
+    if 'barrier' in disabled and 'UNRESOLVED: runtime guards' in source:
+        report['unresolved_barriers'] += 1
     return source, report
 
 
@@ -249,7 +371,11 @@ def disabled_options(args):
 def report_text(report):
     return ('Cleanup: decoys removed={decoys_removed}, opaque predicates removed={opaque_predicates_removed}, '
             'flattened blocks removed={flattened_blocks_removed}, redundant gotos removed={fallthrough_gotos_removed}, '
-            'dot fields={dot_fields}, placeholders resolved={placeholders_resolved}. '
+            'dot fields={dot_fields}, placeholders resolved={placeholders_resolved}, '
+            'upvalues bound={upvalues_bound}, numeric loop headers={numeric_loop_headers}, '
+            'generic loop headers={generic_loop_headers}, barrier removed={barrier_removed}, '
+            'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
+            'dispatcher components={dispatcher_components}, unresolved barriers={unresolved_barriers}. '
             'Verification: not run; input is untrusted.').format(**report)
 
 

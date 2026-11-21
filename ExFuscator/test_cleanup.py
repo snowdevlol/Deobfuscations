@@ -13,7 +13,7 @@ from exfuscator import _parse
 
 
 class CleanupTests(unittest.TestCase):
-    def test_safety_barrier_stays_but_explicit_decoy_markers_are_stripped(self):
+    def test_barrier_pass_is_explicit_and_decoy_markers_are_stripped(self):
         source = '''-- UNRESOLVED: guards
 error("UNRESOLVED: runtime guards and environment have not been recovered")
 local UNRESOLVED_ENV, UNRESOLVED_PACK, UNRESOLVED_CLOSURE = nil, nil, nil
@@ -25,14 +25,18 @@ r1 = UNRESOLVED_PACK(r1("x"))
 r1 = UNRESOLVED_CLOSURE(r1)
 '''
         result, report = cleanup(source)
-        self.assertIn('runtime guards and environment have not been recovered', result)
+        self.assertNotIn('runtime guards and environment have not been recovered', result)
         self.assertNotIn('UNRESOLVED: DECOY_114 at instruction 4', result)
         self.assertIn('r44 = r43', result)
         self.assertIn('r1 = print', result)
         self.assertNotIn('UNRESOLVED_PACK(', result)
         self.assertIn('UNRESOLVED_CLOSURE', result)
         self.assertEqual(report['decoys_removed'], 1)
+        self.assertEqual(report['barrier_removed'], 1)
         _parse(result)
+        kept, kept_report = cleanup(source, disabled={'barrier'})
+        self.assertIn('runtime guards and environment have not been recovered', kept)
+        self.assertEqual(kept_report['barrier_removed'], 0)
 
     def test_opaque_conditions_and_disabled_flags(self):
         source = '''local r1
