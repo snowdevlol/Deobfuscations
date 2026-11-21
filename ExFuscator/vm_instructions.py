@@ -12,6 +12,7 @@ from exvm_transport import MOD31, MASK32
 from transport import InvalidData
 from vm_decode import Reader, recover_vault, ENV_FOLD
 from vm_constants import _parameters, _pool, _prototype
+from guarded_handler import guarded_copy_observations
 
 _P = '''local k=mix(key,C_I)
 local q={} for v=1,214 do q[v]=v end
@@ -81,6 +82,7 @@ class Program:
     pool: tuple
     prototypes: tuple[DecodedPrototype, ...]
     decoy_writes: tuple = ()
+    guarded_handler_evidence: object = None
 
 
 def _decoy_write_candidates(tree, opcodes):
@@ -388,7 +390,8 @@ def decode(text):
         for proto in vault.prototypes:
             parsed = _prototype(proto, trans.build, sc, sb, pool)
             protos.append(_decode(proto, parsed, trans, params, sc, sb))
-        return Program(trans, vault, pool, tuple(protos), _decoy_write_candidates(tree, trans.opcodes))
+        return Program(trans, vault, pool, tuple(protos), _decoy_write_candidates(tree, trans.opcodes),
+                       guarded_copy_observations(tree, trans.opcodes, protos))
     except Unsupported:
         raise
     except Exception as exc:

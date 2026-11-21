@@ -6,13 +6,15 @@ const download = require('../src/download');
 const detector = require('../src/detect');
 const tools = require('../src/tools');
 let report = {status: 'identified', candidates: [{family: 'Hercules', confidence: 'low', evidence: ['banner']}]};
-let fetches = 0, executed = [], downloadOverride = null;
+let fetches = 0, executed = [], downloadOverride = null, exfFallback = false;
 detector.detectStatic = async () => report;
 download.downloadFromUrl = async () => downloadOverride || ({buffer: Buffer.from(++fetches === 1 ? 'return 1' : 'return 999'), name: 'input.lua'});
 tools.runTool = async (tool, input, output, options = {}) => {
   executed.push({tool, source: fs.readFileSync(input, 'utf8'), ...(options.exfFlags ? {exfFlags: options.exfFlags} : {})});
   fs.writeFileSync(output, 'return 1\n');
-  return tool === 'exfuscator' ? {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52'} : {size: 9, provider: 'local'};
+  return tool === 'exfuscator' ? {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52',
+    exfSourceCandidate:exfFallback ? {status:'unavailable', fallback:{stage:'RECONSTRUCTION', prototype:0, instruction:15}}
+      : {outputPath:output, status:'partial_model_reconstructed'}} : {size: 9, provider: 'local'};
 };
 const {handleMessage, handleObfuscatorSelection} = require('../src/index');
 
@@ -96,7 +98,23 @@ test('ExFuscator manual selection routes the detected bytes to .exf', async () =
   await handleObfuscatorSelection(interaction('choice-exfuscator', status, button));
   assert.equal(executed.at(-1).tool, 'exfuscator');
   assert.equal(sent.length, 1);
-  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
+});
+
+test('ExFuscator selection sends the controlled fallback as partial, not source', async () => {
+  report = {status:'unknown', candidates:[]};
+  exfFallback = true;
+  try {
+    const {edits, sent, status, message} = makeMessage('choice-exfuscator-fallback');
+    await handleMessage(message);
+    const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':exfuscator'));
+    await handleObfuscatorSelection(interaction('choice-exfuscator-fallback', status, button));
+    assert.equal(executed.at(-1).tool, 'exfuscator');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].files.length, 1);
+    assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+    assert.match(JSON.stringify(sent[0].components), /RECONSTRUCTION: Reconstruction unavailable at prototype 0, instruction 15/);
+  } finally { exfFallback = false; }
 });
 
 test('ExFuscator cleanup flags survive .deobf selection', async () => {
@@ -127,7 +145,7 @@ test('real reference detection enables ExFuscator suggestion and routes the same
     await handleObfuscatorSelection(interaction('choice-exf-suggested', status, button));
     assert.equal(executed.at(-1).tool, 'exfuscator');
     assert.equal(executed.at(-1).source, source.toString('utf8'));
-    assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+    assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
   } finally { downloadOverride = null; }
 });
 

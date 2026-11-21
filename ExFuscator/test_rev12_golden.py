@@ -5,14 +5,14 @@ import re
 import resource
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
+
+from cleanup import cleanup
 
 ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / 'tests' / 'fixtures' / 'raw_lift_rev12.lua'
 EXPECTED = ROOT / 'tests' / 'fixtures' / 'expected_output.txt'
-CLEANUP = ROOT / 'cleanup.py'
 
 
 def _limit_lua_process():
@@ -39,12 +39,10 @@ class Rev12GoldenTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='exfuscator-rev12-') as tmp:
             work = Path(tmp)
             cleaned = work / 'cleaned.lua'
-            cleanup_run = subprocess.run(
-                [sys.executable, str(CLEANUP), str(FIXTURE), '-o', str(cleaned), '--report'],
-                cwd=work, env={'PATH': os.defpath}, capture_output=True, timeout=30)
-            self.assertEqual(cleanup_run.returncode, 0,
-                             cleanup_run.stderr.decode('utf8', errors='replace'))
-            cleaned_source = cleaned.read_text(encoding='utf8')
+            cleaned_source, report = cleanup(FIXTURE.read_text(encoding='utf8'),
+                                             disabled=(), quarantine=frozenset())
+            self.assertEqual(report['quarantined_passes'], [])
+            cleaned.write_text(cleaned_source, encoding='utf8')
             self.assertNotIn('error("UNRESOLVED: DECOY_', cleaned_source)
             self.assertNotIn('UNRESOLVED_PACK', cleaned_source)
 
