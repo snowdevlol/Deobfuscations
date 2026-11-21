@@ -34,7 +34,7 @@ class Call:
 
 @dataclass(frozen=True)
 class Return:
-    pass
+    expression: str = None
 
 
 @dataclass(frozen=True)
@@ -59,7 +59,7 @@ def _emit(statements, level=0):
         elif isinstance(stmt, Call):
             lines.append(indent + stmt.expression)
         elif isinstance(stmt, Return):
-            lines.append(indent + 'return')
+            lines.append(indent + ('return' if stmt.expression is None else 'return ' + stmt.expression))
         elif isinstance(stmt, Branch):
             lines.append(indent + 'if ' + stmt.condition + ' then')
             lines.extend(_emit(stmt.yes, level + 1))
@@ -90,13 +90,63 @@ def _join(condition, yes, no):
     return [Branch(condition, tuple(yes), tuple(no)), *reversed(tail)]
 
 
+def _closure_target(program, parent, slot):
+    """Resolve a CLOSURE slot using decoded parent metadata only."""
+    if not isinstance(slot, int) or not 1 <= slot <= len(parent.children):
+        raise CannotReconstruct('closure slot is outside decoded child metadata')
+    child = parent.children[slot - 1] - 1
+    if not 0 <= child < len(program.prototypes):
+        raise CannotReconstruct('closure child prototype is outside the decoded program')
+    return child
+
+
+def _simple_closure(program, parent, slot, pool):
+    """Render only a side-effect-free, capture-free leaf closure."""
+    child_index = _closure_target(program, parent, slot)
+    child = program.prototypes[child_index]
+    if child.upvalues or child.children:
+        raise CannotReconstruct('closure captures or nested children are not proven safe')
+    params = child.header[0]
+    if not isinstance(params, int) or not 0 <= params <= 32:
+        raise CannotReconstruct('closure parameter count is outside reconstruction limits')
+    code = child.instructions
+    if not code or any(ins.pc != i + 1 for i, ins in enumerate(code)):
+        raise CannotReconstruct('closure prototype has non-contiguous instructions')
+    regs = {}
+    for ins in code:
+        if ins.canonical == 5:
+            if not 1 <= ins.k <= len(child.constants):
+                raise CannotReconstruct('closure constant index is invalid', ins.pc)
+            raw = child.constants[ins.k - 1]
+            literal = _literal(raw, pool)
+            if literal is None:
+                raise CannotReconstruct('closure constant value is unsupported', ins.pc)
+            regs[ins.a] = literal
+        elif ins.canonical == 0:
+            if ins.b not in regs:
+                raise CannotReconstruct('closure reads an unknown register', ins.pc)
+            regs[ins.a] = regs[ins.b]
+        elif ins.canonical == 97:
+            if ins.a not in regs:
+                raise CannotReconstruct('closure returns an unknown register', ins.pc)
+            args = ', '.join('arg%d' % (i + 1) for i in range(params))
+            return 'function(' + args + ') return ' + regs[ins.a] + ' end'
+        elif ins.canonical == 96:
+            args = ', '.join('arg%d' % (i + 1) for i in range(params))
+            return 'function(' + args + ') end'
+        else:
+            raise CannotReconstruct('closure contains unsupported operation %s' % ins.canonical, ins.pc)
+    raise CannotReconstruct('closure has no decoded return')
+
+
 def reconstruct_program(program, target='luau', *, cfg=None):
     """Return (source-or-None, report). Never substitutes unknown operations.
 
-    Supported subset: one entry frame without parameters/captures/children;
-    literal and copy operations, fixed-arity calls, jumps, decoded state jumps,
-    and literal equality branches. Straight-line paths can be specialized on
-    known VM state; symbolic branches retain both arms. Reject loops, unknown
+    Supported subset: an entry frame without parameters/captures plus bounded,
+    side-effect-free leaf closures without captures; literal and copy
+    operations, fixed-arity calls, jumps, decoded state jumps, and literal
+    equality branches. Straight-line paths can be specialized on known VM
+    state; symbolic branches retain both arms. Reject loops, unknown
     operations, ambiguous environment lookup timing and unmodelled effects.
     """
     if target not in ('lua51', 'lua52', 'lua53', 'lua54', 'luau'):
@@ -107,15 +157,21 @@ def reconstruct_program(program, target='luau', *, cfg=None):
               'entry': 'prototype 0 if invoked; wrapper entry and guards unverified',
               'environment': 'explicit environment parameter; host binding and identity unverified',
               'names': [], 'decisions': [], 'failure': None,
+              'prototypes': [{'index': i, 'parameters': p.header[0],
+                             'upvalues': list(p.upvalues), 'children': list(p.children),
+                             'instructions': len(p.instructions)}
+                            for i, p in enumerate(program.prototypes)],
               'decoded_cfg': cfg, 'reached_instructions': [], 'excluded_instructions': []}
     visited = set()
     budget = [0]
     try:
-        if len(program.prototypes) != 1:
-            raise CannotReconstruct('multiple prototypes/closures not yet supported')
+        if not program.prototypes:
+            raise CannotReconstruct('decoded program has no prototype entry')
         proto = program.prototypes[0]
-        if proto.header[0] or proto.children or proto.upvalues:
-            raise CannotReconstruct('parameters, child functions, or captures not yet supported')
+        if proto.header[0] or proto.upvalues:
+            raise CannotReconstruct('entry parameters or captures are not yet supported')
+        if any(p.upvalues for p in program.prototypes):
+            raise CannotReconstruct('prototype captures/upvalues are not proven safe')
         code = proto.instructions
         if not code or len(code) > 2048:
             raise CannotReconstruct('instruction count outside reconstruction limits')
@@ -215,6 +271,10 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     else:
                         expression = 'environment[' + keyval.source + ']'
                     put(regs, a, Value('lookup', expression), pc)
+                elif op == 58:
+                    expression = _simple_closure(program, proto, ins.k, program.pool)
+                    put(regs, a, Value('function', expression), pc)
+                    report['decisions'].append('rendered capture-free leaf closure from decoded child metadata at PC %d' % pc)
                 elif op == 93 and b in (1, 2):
                     func = get(regs, a, pc)
                     arg = get(regs, a + 1, pc)
@@ -268,6 +328,11 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     yes = run(ins.jump_target, regs.copy(), active, declarations, depth + 1)
                     no = run(pc + 1, regs.copy(), active, declarations, depth + 1)
                     return out + _join(condition, yes, no)
+                elif op == 97:
+                    value = get(regs, a, pc)
+                    if value.kind == 'lookup':
+                        raise CannotReconstruct('return of an environment lookup is not safely bound', pc)
+                    return out + [Return(value.source)]
                 elif op == 96 or (op == 53 and b == 1):
                     ensure_no_lookup(regs, pc)
                     return out + [Return()]
@@ -276,7 +341,8 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 pc += 1
 
         body = run(1, {}, set(), set(), 0)
-        if body and isinstance(body[-1], Return): body.pop()
+        if body and isinstance(body[-1], Return) and body[-1].expression is None:
+            body.pop()
         lines = ['return function(environment)'] + _emit(body, 1) + ['end']
         output = '\n'.join(lines) + '\n'
         if len(output.encode('utf8')) > MAX_OUTPUT:
@@ -294,4 +360,10 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     report['reached_instructions'] = sorted(visited)
     if len(program.prototypes) == 1:
         report['excluded_instructions'] = [ins.pc for ins in program.prototypes[0].instructions if ins.pc not in visited]
+    else:
+        report['excluded_instructions'] = [
+            {'prototype': index, 'pc': ins.pc}
+            for index, proto in enumerate(program.prototypes)
+            for ins in proto.instructions
+            if not (index == 0 and ins.pc in visited)]
     return output, report

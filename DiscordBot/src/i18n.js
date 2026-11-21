@@ -137,6 +137,7 @@ const translations = {
     status_exf_cleanup_failed: 'The static cleanup pass failed; the raw partial candidate was retained and sent as a safe fallback.',
     err_exf_failed: 'ExFuscator could not decode this variant or produce a valid partial Lua candidate. No output attached.',
     err_exf_unsupported: 'unsupported format: expected a supported ExFuscator VM or partial lift',
+    err_exf_reconstruction_unavailable: 'ExFuscator decoded the VM, but responsible source reconstruction is unavailable: {reason}. No diagnostic or report was attached.',
     err_exf_unavailable: 'ExFuscator analyzer or required sandbox is unavailable.',
     detect_exfShape: 'ExVM marker in an error-function wrapper (forgeable; not proof of compatibility)',
     status_goofy_note: "Goofy source; behavior is unverified.",

@@ -52,7 +52,7 @@ test('.exf sends a separate reading aid with an explicit safety warning', async 
   assert.match(status, /may still contain goto and unresolved closures/i);
 });
 
-test('.exf prioritizes reconstructed source and attaches its report and diagnostic', async () => {
+test('.exf sends only the reconstructed source on responsible success', async () => {
   const reconstructed = 'return function(environment)\n    environment.print("hi")\nend\n';
   run = async (key, _input, out) => {
     assert.equal(key, 'exfuscator');
@@ -61,14 +61,12 @@ test('.exf prioritizes reconstructed source and attaches its report and diagnost
     fs.writeFileSync(candidate, reconstructed);
     fs.writeFileSync(report, '{"status":"partial_model_reconstructed"}');
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
-      exfSourceCandidate:{outputPath:candidate, reportPath:report}};
+      exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'partial_model_reconstructed'}};
   };
   const {sent} = await send('.exf', 'exf-msg-source');
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].files.length, 3);
+  assert.equal(sent[0].files.length, 1);
   assert.match(sent[0].files[0].name, /\.exfuscator\.source\.lua$/);
-  assert.match(sent[0].files[1].name, /\.exfuscator\.diagnostic\.lua$/);
-  assert.match(sent[0].files[2].name, /\.exfuscator\.analysis\.json$/);
   assert.equal(sent[0].contents, reconstructed);
   assert.match(JSON.stringify(sent[0].components), /never execute/i);
 });
@@ -81,12 +79,12 @@ test('.exf reports unavailable reconstruction without substituting the lift as s
     fs.writeFileSync(candidate, unavailable);
     fs.writeFileSync(report, '{"status":"unavailable"}');
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
-      exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'unavailable'}};
+      exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'unavailable', reason:'unknown reachable opcode'}};
   };
-  const {sent} = await send('.exf', 'exf-msg-unavailable-source');
-  assert.equal(sent[0].contents, unavailable);
-  assert.equal(sent[0].files.length, 3);
-  assert.match(JSON.stringify(sent[0].components), /reconstruction is unavailable/i);
+  const {sent, edits} = await send('.exf', 'exf-msg-unavailable-source');
+  assert.equal(sent.length, 0);
+  assert.match(JSON.stringify(edits), /responsible source reconstruction is unavailable/i);
+  assert.match(JSON.stringify(edits), /unknown reachable opcode/);
 });
 
 test('.exf rejects failures without attaching output', async () => {
