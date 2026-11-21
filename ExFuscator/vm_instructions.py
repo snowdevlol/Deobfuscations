@@ -12,8 +12,6 @@ from exvm_transport import MOD31, MASK32
 from transport import InvalidData
 from vm_decode import Reader, recover_vault, ENV_FOLD
 from vm_constants import _parameters, _pool, _prototype
-from wrapper_evidence import analyze_wrapper
-from guarded_handler import guarded_copy_observations
 
 _P = '''local k=mix(key,C_I)
 local q={} for v=1,214 do q[v]=v end
@@ -83,8 +81,6 @@ class Program:
     pool: tuple
     prototypes: tuple[DecodedPrototype, ...]
     decoy_writes: tuple = ()
-    wrapper_evidence: object = None
-    guarded_handler_evidence: object = None
 
 
 def _decoy_write_candidates(tree, opcodes):
@@ -376,7 +372,7 @@ def _decode(proto, parsed, transport, params, sc, sb):
     return DecodedPrototype(parsed.header, parsed.upvalues, parsed.constants, parsed.children, tuple(out), flat)
 
 
-def decode(text, *, collect_wrapper_evidence=False):
+def decode(text):
     if not isinstance(text, str) or len(text.encode('utf8')) > MAX_INPUT:
         raise Unsupported('source limit')
     try:
@@ -392,9 +388,7 @@ def decode(text, *, collect_wrapper_evidence=False):
         for proto in vault.prototypes:
             parsed = _prototype(proto, trans.build, sc, sb, pool)
             protos.append(_decode(proto, parsed, trans, params, sc, sb))
-        return Program(trans, vault, pool, tuple(protos), _decoy_write_candidates(tree, trans.opcodes),
-                       analyze_wrapper(tree) if collect_wrapper_evidence else None,
-                       guarded_copy_observations(tree, trans.opcodes, protos) if collect_wrapper_evidence else None)
+        return Program(trans, vault, pool, tuple(protos), _decoy_write_candidates(tree, trans.opcodes))
     except Unsupported:
         raise
     except Exception as exc:

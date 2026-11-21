@@ -27,8 +27,7 @@ def _transfer(ins, proto, opaque, state_targets):
         return [], True
     if op == 111:
         targets = state_targets.get(ins.s, ())
-        if (len(targets) != 1 or not isinstance(targets[0], int) or isinstance(targets[0], bool)
-                or not 1 <= targets[0] <= n + 1):
+        if len(targets) != 1 or not 1 <= targets[0] <= n + 1:
             return [], True
         return [(targets[0], 'state_jump')], False
     if op in _JUMPS:
@@ -65,8 +64,7 @@ def _render(program, proto, ins, state_targets):
     from decompile import _statement
     if ins.canonical == 111:
         targets = state_targets.get(ins.s, ())
-        if (len(targets) == 1 and isinstance(targets[0], int) and not isinstance(targets[0], bool)
-                and 1 <= targets[0] <= len(proto.instructions) + 1):
+        if len(targets) == 1 and 1 <= targets[0] <= len(proto.instructions) + 1:
             return 'goto pc_%d' % targets[0], False
         return 'UNRESOLVED_EDGE(%d)' % ins.pc, True
     def closure(child_index):
@@ -207,208 +205,12 @@ def _dataflow(code, blocks, reachable, rendered, proto):
             'uses': uses, 'dead_literal_candidates': sorted(dead_literals, key=lambda x: x['instruction'])}
 
 
-def _prototype_relationships(program):
-    """Record decoded child slots and closure capture descriptors, not proof of bindings."""
-    result, capture_budget = [], 8192
-    truncated = False
-    for parent_index, parent in enumerate(program.prototypes):
-        sites_by_slot = defaultdict(list)
-        for ins in parent.instructions:
-            if ins.canonical == 58:
-                sites_by_slot[ins.k].append(ins.pc)
-        for slot, raw_child in enumerate(parent.children, 1):
-            if len(result) >= 4096:
-                truncated = True
-                break
-            valid = isinstance(raw_child, int) and not isinstance(raw_child, bool) and 1 <= raw_child <= len(program.prototypes)
-            child_index = raw_child - 1 if valid else None
-            captures, captures_truncated = [], False
-            if valid:
-                for upvalue, (kind, index) in enumerate(program.prototypes[child_index].upvalues, 1):
-                    if capture_budget <= 0:
-                        captures_truncated = True
-                        break
-                    capture_budget -= 1
-                    valid_index = isinstance(index, int) and not isinstance(index, bool) and index >= 1
-                    if kind != 0 and valid_index:
-                        valid_index = index <= len(parent.upvalues)
-                    if kind == 0 and valid_index:
-                        valid_index = index <= 512
-                    captures.append({'upvalue': upvalue, 'descriptor_kind': kind, 'index': index,
-                                     'source': 'parent_register_cell' if kind == 0 else 'parent_upvalue_cell',
-                                     'descriptor_valid': valid_index})
-            sites = sites_by_slot[slot]
-            result.append({'parent': parent_index, 'child_slot': slot, 'encoded_child': raw_child,
-                           'child': child_index, 'valid_child': valid, 'closure_sites': sites,
-                           'captures': captures, 'captures_truncated': captures_truncated, 'confidence': 'LOW',
-                           'evidence': 'decoded child table, closure operand and capture descriptors; conditional on VM model',
-                           'caveat': 'shared cell lifetime, invocation, handler identity and CLOSE behavior are not established'})
-        if truncated:
-            break
-    return result, truncated
-
-
-def _local_dataflow(program, proto, blocks, budget):
-    """Bounded block-local observations only; effects/calls are barriers.
-
-    This is not cross-block liveness or cross-closure dataflow. Captured cells
-    can change at calls, so a call invalidates all local value assumptions.
-    """
-    results = []
-    for block in blocks:
-        definitions, origins, events = {}, {}, []
-        for pc in range(block['start'], block['end'] + 1):
-            if budget[0] <= 0:
-                return {'available': bool(results or events), 'truncated': True,
-                        'scope': 'block-local observations only; budget exhausted',
-                        'blocks': results + ([{'start': block['start'], 'end': pc - 1,
-                                              'reachability': block['reachability'], 'events': events}] if events else []),
-                        'cross_closure': False,
-                        'limitations': ['remaining instructions not analyzed by block-local dataflow']}
-            budget[0] -= 1
-            ins = proto.instructions[pc - 1]
-            op, a, b, c = ins.canonical, ins.a, ins.b, ins.c
-            effects = _register_effects(ins)
-            kind = None
-            detail = {}
-            barrier = False
-            if 34 <= op <= 39:
-                effects = ({a, b}, set())
-                kind, barrier = 'comparison', True
-                detail = {'jump_target': ins.jump_target, 'fallthrough': pc + 1}
-            elif 18 <= op <= 29:
-                if op <= 23:
-                    effects = ({b, c}, {a})
-                elif 1 <= ins.k <= len(proto.constants):
-                    effects = ({b}, {a})
-                    detail = {'constant_index': ins.k}
-                else:
-                    effects = None
-                kind, barrier = 'arithmetic', True
-            elif op in (17, 104, 106):
-                if op == 17 and 0 <= b <= c <= 512:
-                    effects = (set(range(b, c + 1)), {a})
-                elif op == 104:
-                    effects = ({b, c}, {a})
-                elif op == 106 and 1 <= ins.k <= len(proto.constants):
-                    effects = ({b}, {a})
-                else:
-                    effects = None
-                kind, barrier = 'concatenation', True
-                if op == 106:
-                    detail = {'constant_index': ins.k}
-            elif op == 14:
-                effects = (set(), {a})
-                kind, barrier = 'table_allocation', True
-            elif op in (11, 13) and 1 <= ins.k <= len(proto.constants):
-                effects = ({b}, {a}) if op == 11 else ({a, b}, set())
-                kind = 'table_read' if op == 11 else 'table_write'
-                detail = {'constant_index': ins.k}
-                barrier = True
-            elif op in (8, 9) and 1 <= b <= len(proto.upvalues):
-                effects = (set(), {a}) if op == 8 else ({a}, set())
-                kind = 'upvalue_read' if op == 8 else 'upvalue_write'
-                detail = {'upvalue_slot': b, 'binding': 'unverified shared cell'}
-            elif op == 58 and 1 <= ins.k <= len(proto.children):
-                child = proto.children[ins.k - 1]
-                if isinstance(child, int) and not isinstance(child, bool) and 1 <= child <= len(program.prototypes):
-                    descriptors = program.prototypes[child - 1].upvalues
-                    if len(descriptors) <= 64 and all(isinstance(idx, int) and not isinstance(idx, bool) and
-                           (1 <= idx <= 512 if k == 0 else 1 <= idx <= len(proto.upvalues))
-                           for k, idx in descriptors):
-                        effects = ({idx for k, idx in descriptors if k == 0}, {a})
-                        kind = 'closure_creation'
-                        barrier = True
-                        detail = {'child': child - 1, 'child_slot': ins.k,
-                                  'captures': [{'kind': k, 'index': idx} for k, idx in descriptors]}
-            elif op in (50, 51):
-                # CALL B includes the callee; CALLM B counts fixed args and
-                # has an additional packed-argument register. C controls results.
-                if 0 <= a <= 512 and 0 <= b <= 255 and 0 <= c <= 255:
-                    if op == 51:
-                        reads = set(range(a, a + b + 2))
-                    elif b:
-                        reads = set(range(a, a + b))
-                    else:
-                        reads = {a, a + 1}
-                    writes = {a} if c == 0 else set(range(a, a + c - 1))
-                    effects = (reads, writes)
-                    kind = 'call_with_packed_arguments' if op == 51 or b == 0 else 'fixed_call'
-                    detail = {'fixed_arguments': b if op == 51 else (b - 1 if b else None),
-                              'results': 'packed' if c == 0 else c - 1}
-                    barrier = True
-            elif op in (93, 94, 95) and 0 <= b <= 255:
-                effects = (set(range(a, a + 1 + op - 92)), {a} if b == 0 else set(range(a, a + b - 1)))
-                kind = 'fixed_call'
-                detail = {'fixed_arguments': op - 92, 'results': 'packed' if b == 0 else b - 1}
-                barrier = True
-            elif op == 53 and 0 <= b <= 255:
-                effects = ({a} if b == 0 else set(range(a, a + b - 1)), set())
-                kind = 'return'
-                detail = {'results': 'packed' if b == 0 else b - 1}
-            elif op in (96, 97):
-                kind = 'return'
-                detail = {'results': 0 if op == 96 else 1}
-            elif op == 6 and 1 <= ins.k <= len(proto.constants):
-                kind = 'global_read'
-                detail = {'constant_index': ins.k, 'binding': 'unverified global resolver'}
-                barrier = True
-            elif op == 7 and 1 <= ins.k <= len(proto.constants):
-                kind = 'global_write'
-                detail = {'constant_index': ins.k, 'binding': 'unverified global policy'}
-                barrier = True
-            if op in (5, 6, 7) and not 1 <= ins.k <= len(proto.constants):
-                effects = None
-            if effects is not None and (len(effects[0]) + len(effects[1]) > 64 or
-                                        any(not isinstance(r, int) or isinstance(r, bool) or not 0 <= r <= 512
-                                            for r in effects[0] | effects[1])):
-                effects = None
-            if effects is None:
-                definitions.clear()
-                origins.clear()
-                events.append({'instruction': pc, 'kind': 'unknown_effect_barrier',
-                               'reason': 'all register and capture assumptions invalidated; control may be unknown'})
-                continue
-            reads, writes = effects
-            event = {'instruction': pc, 'kind': kind or 'register_operation',
-                     'reads': [{'register': r, 'local_definition': definitions.get(r, 'unknown_at_block_entry_or_barrier')}
-                               for r in sorted(reads)], 'writes': sorted(writes)}
-            event.update(detail)
-            if kind in ('fixed_call', 'call_with_packed_arguments', 'closure_creation', 'global_read', 'global_write', 'upvalue_read', 'upvalue_write', 'table_allocation', 'table_read', 'table_write', 'concatenation', 'arithmetic', 'comparison'):
-                event['effects'] = 'may raise; side effects and binding are conditional on decoded handler model'
-            if op == 0 and b in origins:
-                event['copied_value_origin'] = origins[b]
-            copied_origin = origins.get(b) if op == 0 else None
-            events.append(event)
-            if barrier:
-                definitions.clear()
-                origins.clear()
-            for r in writes:
-                definitions[r] = pc
-                origins.pop(r, None)
-            if op in (1, 2, 3, 4, 5) and a in writes:
-                origins[a] = {'kind': 'decoded_literal', 'instruction': pc,
-                              'opcode': _name(ins), 'operand': ins.k if op == 5 else ins.s if op == 4 else None}
-            elif op == 0 and a in writes and copied_origin is not None:
-                origins[a] = copied_origin
-            elif kind == 'closure_creation' and a in writes:
-                origins[a] = {'kind': 'closure_reference', 'instruction': pc, 'child': detail['child']}
-        results.append({'start': block['start'], 'end': block['end'], 'reachability': block['reachability'],
-                        'events': events})
-    return {'available': True, 'truncated': False, 'scope': 'block-local decoded register observations only; every block starts unknown',
-            'blocks': results, 'cross_closure': False,
-            'limitations': ['not inter-block reaching definitions or liveness',
-                            'calls, arithmetic, comparisons, concatenation, closure creation, table and environment operations invalidate all prior local register definitions',
-                            'capture descriptors are not proof of shared cell lifetime or runtime values']}
-
-
 def analyze(program):
     """Return JSON-serializable reports, conditional on the decoded VM model."""
     if sum(len(p.instructions) for p in program.prototypes) > MAX_INSTRUCTIONS:
         raise Unsupported('V3 instruction count limit')
     reports, operations, environments = [], [], []
     render_budget = 8 * 1024 * 1024
-    local_flow_budget = [4096]
     handler_candidates = {opid: (kind, dst, src) for opid, kind, dst, src in getattr(program, 'decoy_writes', ())}
     for proto_index, proto in enumerate(program.prototypes):
         code, n = proto.instructions, len(proto.instructions)
@@ -433,7 +235,7 @@ def analyze(program):
             if (unknown or ins.canonical in _JUMPS or ins.canonical in HALT or ins.canonical in (63, 111)) and ins.pc < n:
                 leaders.add(ins.pc + 1)
         # Flat-table references are address metadata, not independent entries.
-        leaders.update(target for _, target in proto.flat if isinstance(target, int) and not isinstance(target, bool) and 1 <= target <= n)
+        leaders.update(target for _, target in proto.flat if isinstance(target, int) and 1 <= target <= n)
         starts = sorted(leaders)
         blocks, owner = [], {}
         for i, start in enumerate(starts):
@@ -497,14 +299,10 @@ def analyze(program):
                 for r in effects[0]: registers[r]['reads'].append(ins.pc)
                 for r in effects[1]: registers[r]['writes'].append(ins.pc)
             if ins.canonical in (6, 7, 64):
-                from decompile import _literal
-                key = _literal(proto.constants[ins.k - 1], program.pool) if 1 <= ins.k <= len(proto.constants) else None
                 environments.append({'prototype': proto_index, 'instruction': ins.pc,
                     'operation': _name(ins), 'kind': {6:'global_read', 7:'global_write', 64:'global_resolver_then_index'}[ins.canonical],
-                    'constant_index': ins.k, 'decoded_key_literal': key,
-                    'key_evidence': 'decoded constant and pool reference, conditional on decoder model' if key is not None else 'invalid or unrenderable constant',
-                    'register': ins.a, 'binding': 'UNRESOLVED',
-                    'confidence': 'LOW', 'reason': 'decoded operation does not prove resolver identity, cache state, host environment or shadowing'})
+                    'constant_index': ins.k, 'register': ins.a, 'binding': 'UNRESOLVED',
+                    'confidence': 'LOW', 'reason': 'decoded operation does not prove host environment identity or shadowing'})
             if unresolved:
                 handler = handler_candidates.get(ins.opid)
                 indicators = []
@@ -545,18 +343,14 @@ def analyze(program):
                                                     for state, targets in state_targets.items() if len(targets) > 1],
                         'unknown_register_effect_instructions': unknown_effects,
                         'dataflow': _dataflow(code, blocks, reachable_starts, rendered, proto),
-                        'block_local_dataflow': _local_dataflow(program, proto, blocks, local_flow_budget),
                         'literal_copy_candidates': literal_copy_candidates(proto, rendered),
                         'label_references': [{'pc': start, 'decoded_incoming': len(incoming[start]),
                                               'flat_table_references': len(flat_refs[start])} for start in starts]})
-    relationships, relationships_truncated = _prototype_relationships(program)
     return {'schema': 'exfuscator-v3-1',
             'limitations': ['relative CFG only; prototype invocation and wrapper bindings unverified',
                             'conditional edges are not feasibility proofs; errors and side effects may stop execution',
                             'unresolved handlers may alter control flow and read/write any register',
                             'no decoy identity is confirmed; unreachable does not mean decoy',
                             'register observations and bounded dataflow are conditional on the model; no original names or general liveness'],
-            'prototypes': reports, 'prototype_relationships': relationships,
-            'prototype_relationships_truncated': relationships_truncated,
-            'unresolved_instructions': operations, 'environment_operations': environments,
+            'prototypes': reports, 'unresolved_instructions': operations, 'environment_operations': environments,
             'classification_counts': dict(Counter(op['classification'] for op in operations))}

@@ -26,7 +26,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['bot_dispatch.py', 'decompile.py', 'decompiler.py', 'source_reconstruction.py', 'wrapper_evidence.py', 'guarded_handler.py', 'reading_ast.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
+  const files = ['bot_dispatch.py', 'decompile.py', 'decompiler.py', 'source_reconstruction.py', 'reading_ast.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
   const flags = options.exfFlags || [];
   if (!Array.isArray(flags) || flags.length > 20 || flags.some(flag => typeof flag !== 'string' || flag.length > 256)) {
     throw Object.assign(new Error('Invalid ExFuscator cleanup options.'), {code:'EXF_FAILED'});
@@ -114,10 +114,9 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
       }
     } catch { /* Optional presentation must not discard the safe candidate. */ }
     let sourceCandidate;
-    // Reconstruct from the original VM, not the textual lift. Validate the
-    // mandatory uncertainty report before exposing a source candidate to the
-    // caller; the bot sends only source and retains warnings in its status.
-    // Partial lift inputs lack decoded CFG.
+    // Reconstruct from the original VM, not the textual lift. Never deliver a
+    // source candidate without its mandatory uncertainty report and the
+    // separately retained diagnostic. Partial lift inputs lack decoded CFG.
     if (mode === 'vm') {
       const created = [];
       try {
