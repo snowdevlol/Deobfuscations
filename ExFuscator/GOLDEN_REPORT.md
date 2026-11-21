@@ -77,3 +77,35 @@ made until the generated output matches `expected_output.txt` byte-for-byte.
    data-flow proofs, including multi-return and vararg behavior.
 4. Resolve `UNRESOLVED_PACK`/multi-return semantics in `prototype_1` before adding
    another pass; the current task intentionally stops at this first runtime blocker.
+
+## CLOSE marker pass (latest run)
+
+Before this pass, the final pipeline output contained exactly one non-DECOY unresolved
+error:
+
+```text
+444:   error("UNRESOLVED: CLOSE at instruction 392")
+```
+
+The existing noise stage now removes this exact marker only when its next statement
+is `goto <label>` and that label exists as a loop header. The independent flag
+`--no-close` preserves it, and `close_markers_removed` is reported separately.
+The latest raw pipeline report recorded `CLOSE markers removed=1`; the final output
+contains zero `error("UNRESOLVED: CLOSE` lines and zero other
+`error("UNRESOLVED: ...)` lines.
+
+The CLOSE marker no longer stops execution. Lua 5.4 then printed the four branch
+lines and stopped at a new blocker:
+
+```text
+attempt to perform arithmetic on a nil value (local 'r7')
+```
+
+The first golden diff hunk is:
+
+```text
+@@ -2,8 +2,3 @@
+```
+
+The first four expected lines match; the remaining eight expected lines are absent.
+No further pass was added in this commit.

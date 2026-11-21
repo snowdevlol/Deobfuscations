@@ -40,6 +40,19 @@ def strip_lifter_noise(source, tree, report):
     pattern = re.compile(r'(?m)^\s*error\("UNRESOLVED: DECOY_\d+[^\n]*"\)\s*\n?')
     result, count = pattern.subn('', source)
     report['decoys_removed'] += count
+    if report.get('_close_enabled', True):
+        close_pattern = re.compile(
+            r'(?m)^(?P<indent>[ \t]*)error\("UNRESOLVED: CLOSE at instruction \d+"\)[ \t]*\n'
+            r'(?P=indent)goto (?P<label>[A-Za-z_][A-Za-z0-9_]*)[ \t]*$')
+        close_count = [0]
+        def remove_close(match):
+            label = match.group('label')
+            if re.search(r'(?m)^\s*::' + re.escape(label) + r'::', source):
+                close_count[0] += 1
+                return match.group('indent') + 'goto ' + label
+            return match.group(0)
+        result = close_pattern.sub(remove_close, result)
+        report['close_markers_removed'] += close_count[0]
     return result
 
 
@@ -449,7 +462,7 @@ def cleanup(source, disabled=()):
     if not isinstance(source, str) or '\0' in source or len(source.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('invalid or oversized partial lift')
     disabled = frozenset(disabled)
-    if disabled - {name for name, _ in PASSES}:
+    if disabled - ({name for name, _ in PASSES} | {'close'}):
         raise ValueError('unknown cleanup pass')
     report = dict(decoys_removed=0, opaque_predicates_removed=0,
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
@@ -458,8 +471,9 @@ def cleanup(source, disabled=()):
                   dispatcher_components=0, unresolved_barriers=0,
                   entry_calls_added=0, forward_declarations_verified=0,
                   forward_declarations_added=0, shared_cells_created=0,
-                  shared_cells_bound=0)
+                  shared_cells_bound=0, close_markers_removed=0)
     report['placeholders_resolved'] = 0
+    report['_close_enabled'] = 'close' not in disabled
     tree = _checked_parse(source)
     for name, transform in PASSES:
         if name in disabled: continue
@@ -479,17 +493,22 @@ def cleanup(source, disabled=()):
             source = result
     if 'barrier' in disabled and 'UNRESOLVED: runtime guards' in source:
         report['unresolved_barriers'] += 1
+    report.pop('_close_enabled', None)
     return source, report
 
 
 def add_options(parser):
     for name, _ in PASSES:
         parser.add_argument('--no-' + name, action='store_true', help='disable ' + name + ' cleanup pass')
+    parser.add_argument('--no-close', action='store_true', help='preserve verified CLOSE marker statements')
     parser.add_argument('--report', action='store_true', help='print cleanup counts to stderr')
 
 
 def disabled_options(args):
-    return {name for name, _ in PASSES if getattr(args, 'no_' + name)}
+    disabled = {name for name, _ in PASSES if getattr(args, 'no_' + name)}
+    if args.no_close:
+        disabled.add('close')
+    return disabled
 
 
 def report_text(report):
@@ -502,7 +521,7 @@ def report_text(report):
             'dispatcher components={dispatcher_components}, unresolved barriers={unresolved_barriers}. '
             'Entry calls added={entry_calls_added}, forward declarations verified={forward_declarations_verified}, '
             'forward declarations added={forward_declarations_added}, shared cells created={shared_cells_created}, '
-            'shared cells bound={shared_cells_bound}. '
+            'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}. '
             'Verification: not run; input is untrusted.').format(**report)
 
 
