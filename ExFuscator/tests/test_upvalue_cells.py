@@ -5,7 +5,7 @@ from pathlib import Path
 
 EXFUSCATOR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXFUSCATOR))
-from cleanup import cleanup  # noqa: E402
+from cleanup import QUARANTINE_CANDIDATES, cleanup  # noqa: E402
 
 
 class SharedUpvalueCellTests(unittest.TestCase):
@@ -29,7 +29,7 @@ prototype_1 = function()
 end
 -- UNRESOLVED entry, call bindings, guard behavior and 2 lifted operations.
 '''
-        result, report = cleanup(source)
+        result, report = cleanup(source, quarantine=QUARANTINE_CANDIDATES)
         self.assertIn('UNRESOLVED_UPVALUES[1]', result)
         self.assertIn('UNRESOLVED_CLOSURE(prototype_1)', result)
         self.assertIn('-- UNRESOLVED entry,', result)

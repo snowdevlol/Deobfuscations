@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import unittest
 
-from cleanup import cleanup
+from cleanup import QUARANTINE_CANDIDATES, cleanup
 from exfuscator import _parse
 
 FIXTURES = Path(__file__).parent / 'tests' / 'fixtures'
@@ -17,9 +17,7 @@ class PartialLiftRegressionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.raw = (FIXTURES / 'raw_lift.lua').read_text(encoding='utf8')
-        cls.cleaned, cls.report = cleanup(cls.raw, quarantine={
-            'decoy', 'resolve', 'states', 'upvalues', 'loops', 'numeric-loops',
-            'linear', 'deadcode', 'barrier', 'entry'})
+        cls.cleaned, cls.report = cleanup(cls.raw, quarantine=QUARANTINE_CANDIDATES)
 
     def test_preserves_all_unresolved_errors_and_execution_barrier(self):
         pattern = r'error\("UNRESOLVED: [^"\n]+"\)'

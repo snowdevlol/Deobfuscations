@@ -38,6 +38,13 @@ test('.exf rejects failures without attaching output', async () => {
   assert.equal(sent.length,0); assert.match(JSON.stringify(edits),/could not decode this variant/i);
 });
 
+test('.exf shows unsupported format without attaching output', async () => {
+  run = async () => { throw Object.assign(new Error('unsupported format'), {code:'EXF_UNSUPPORTED'}); };
+  const {sent, edits} = await send('.exf', 'exf-msg-unsupported');
+  assert.equal(sent.length, 0);
+  assert.match(JSON.stringify(edits), /unsupported format/i);
+});
+
 test('.exf sandbox or timeout failures never attach output', async () => {
   for (const [code, id] of [['EXF_UNAVAILABLE','exf-no-sandbox'], ['ETIMEDOUT','exf-timeout'], ['OUTPUT_LIMIT','exf-output-limit']]) {
     run = async () => { throw Object.assign(new Error('failure'), {code}); };

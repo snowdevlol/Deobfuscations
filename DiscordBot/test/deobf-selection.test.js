@@ -9,8 +9,8 @@ let report = {status: 'identified', candidates: [{family: 'Hercules', confidence
 let fetches = 0, executed = [], downloadOverride = null;
 detector.detectStatic = async () => report;
 download.downloadFromUrl = async () => downloadOverride || ({buffer: Buffer.from(++fetches === 1 ? 'return 1' : 'return 999'), name: 'input.lua'});
-tools.runTool = async (tool, input, output) => {
-  executed.push({tool, source: fs.readFileSync(input, 'utf8')});
+tools.runTool = async (tool, input, output, options = {}) => {
+  executed.push({tool, source: fs.readFileSync(input, 'utf8'), ...(options.exfFlags ? {exfFlags: options.exfFlags} : {})});
   fs.writeFileSync(output, 'return 1\n');
   return tool === 'exfuscator' ? {size:9, provider:'local', partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:output, syntax:'lua52'} : {size: 9, provider: 'local'};
 };
@@ -97,6 +97,17 @@ test('ExFuscator manual selection routes the detected bytes to .exf', async () =
   assert.equal(executed.at(-1).tool, 'exfuscator');
   assert.equal(sent.length, 1);
   assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+});
+
+test('ExFuscator cleanup flags survive .deobf selection', async () => {
+  report = {status:'unknown', candidates:[]};
+  const {edits, status, message} = makeMessage('choice-exfuscator-flags');
+  message.content = '.deobf --no-upvalues --report https://example.org/input.lua';
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':exfuscator'));
+  await handleObfuscatorSelection(interaction('choice-exfuscator-flags', status, button));
+  assert.equal(executed.at(-1).tool, 'exfuscator');
+  assert.deepEqual(executed.at(-1).exfFlags, ['--no-upvalues', '--report']);
 });
 
 test('real reference detection enables ExFuscator suggestion and routes the same source',

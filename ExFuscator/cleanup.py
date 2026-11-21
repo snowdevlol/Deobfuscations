@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Conservative, static cleanup of Lua partial lifts; never executes input.
+"""Static cleanup of Lua partial lifts; never executes input.
 
-An unresolved handler, resolver, capture, or pack is not evidence of a no-op.
-No pass removes the lifter's execution barrier or fabricates those semantics.
+Some transforms use pattern-specific assumptions and can remove unresolved
+markers or the execution barrier. Their output is not verified equivalent.
 """
 import argparse
+from collections import Counter
 import math
 import operator
 import re
@@ -33,12 +34,11 @@ def _apply(source, edits):
 def strip_lifter_noise(source, tree, report):
     """Remove only explicit lifter marker statements.
 
-    A marker is not a runtime operation in the lifted source: it is emitted by
-    the lifter in place of a dead-junk instruction.  Keep the execution barrier
+    This assumes marker names denote removable junk; it does not prove the
+    corresponding VM handler has no side effects. Keep the execution barrier
     and every non-marker unresolved operation intact.
     """
-    pattern = re.compile(
-        r'(?m)^[ \t]*error\("UNRESOLVED: DECOY_\d+[^\n]*"\)[ \t]*(?:\r?\n|$)')
+    pattern = re.compile(r'(?m)^[ \t]*error\("UNRESOLVED: DECOY_\d+[^\r\n]*"\)[ \t]*(?:\r?\n|$)')
     result, count = pattern.subn('', source)
     report['decoys_removed'] += count
     if report.get('_close_enabled', True):
@@ -107,10 +107,16 @@ def bind_upvalues(source, tree, report):
         if entries:
             captures[number] = entries
 
+    # A closure without the lifter's annotated, bindable spelling must not
+    # acquire an implicit captures argument that its call site cannot supply.
+    unbound = {int(match.group(1)) for match in re.finditer(
+        r'\bUNRESOLVED_CLOSURE\(prototype_(\d+)\)', result)}
+    for number in unbound:
+        captures.pop(number, None)
     replacements = []
     for index, (number, start, end) in enumerate(blocks):
         block = result[start:end]
-        entries = captures.get(number, {})
+        entries = {} if number in unbound else captures.get(number, {})
         if entries:
             signature = re.search(r'(?m)^(prototype_\d+ = function)\(([^)]*)\)', block)
             if not signature:
@@ -169,13 +175,26 @@ def add_entry(source, tree, report):
         return source
     if re.search(r'(?m)^\s*prototype_0\s*\([^\n]*\)\s*$', source):
         return source
-    # A forward declaration already exists in the raw lift.  Count it explicitly
-    # so the report can distinguish verified declarations from synthesized ones.
-    declaration = re.search(r'(?m)^local prototype_0, prototype_1,.*\n', source)
-    if declaration:
+    # Respect existing top-level forward declarations, including a single
+    # prototype. Inserting a second local would shadow the original binding.
+    defined = {int(m.group(1)) for m in re.finditer(r'\bprototype_(\d+)\s*=\s*function', source)}
+    declared = set()
+    for statement in tree.body.body:
+        if (isinstance(statement, N.Assign) and not isinstance(statement, N.LocalAssign) and any(
+                isinstance(target, N.Name) and re.fullmatch(r'prototype_\d+', target.id)
+                for target in statement.targets)):
+            break
+        if isinstance(statement, N.LocalAssign):
+            declared.update(int(target.id[10:]) for target in statement.targets
+                            if isinstance(target, N.Name) and re.fullmatch(r'prototype_\d+', target.id))
+    if defined and defined <= declared:
         report['forward_declarations_verified'] += 1
+    elif declared:
+        # Partial declarations would be shadowed by a synthesized declaration.
+        report['entry_blocked'] += 1
+        return source
     else:
-        names = sorted({int(m.group(1)) for m in re.finditer(r'\bprototype_(\d+)\s*=\s*function', source)})
+        names = sorted(defined)
         if not names:
             return source
         forward = 'local ' + ', '.join('prototype_' + str(number) for number in names) + '\n'
@@ -291,7 +310,8 @@ def resolve_placeholders(source, tree, report):
         (r'\bUNRESOLVED_ENV\["([A-Za-z_][A-Za-z0-9_]*)"\]', r'\1'),
         (r'UNRESOLVED_GETGLOBAL\("(table|string|math)"\)\.([A-Za-z_][A-Za-z0-9_]*)', r'\1.\2'),
         (r'UNRESOLVED_GETGLOBAL\("(table|string|math)"\)\["([A-Za-z_][A-Za-z0-9_]*)"\]', r'\1.\2'),
-        (r'\bUNRESOLVED_CLOSURE\((prototype_\d+)\)', r'function(...) return \1(...) end'),
+        # Only the lifter's annotated closure shape is eligible for binding.
+        (r'\bUNRESOLVED_CLOSURE\((prototype_\d+)\)(?= -- UNRESOLVED captured bindings and closure identity)', r'function(...) return \1(...) end'),
     ]
     result = source
     count = 0
@@ -1349,15 +1369,165 @@ def remove_dead_code(source, tree, report):
     return '\n'.join(out)
 
 
+def _walk_current_function(root):
+    """Walk a statement without following any nested function body."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, N.Node):
+            if isinstance(node, (N.AnonymousFunction, N.Function, N.LocalFunction)):
+                continue
+            yield node
+            stack.extend(value for key, value in vars(node).items()
+                         if not key.startswith('_') and key != 'comments')
+        elif isinstance(node, (tuple, list)):
+            stack.extend(node)
+
+
+def _format_liveness(function):
+    """Over-approximate top-level Lua goto flow; refuse ambiguous shapes."""
+    body = function.body.body
+    if len(body) > 4000:
+        return None
+    labels = {}
+    for i, statement in enumerate(body):
+        nodes = list(_walk_current_function(statement))
+        if any(isinstance(node, (N.While, N.Repeat, N.Fornum, N.Forin, N.Break)) for node in nodes):
+            return None
+        nested_labels = [node for node in nodes if isinstance(node, N.Label)]
+        if nested_labels and (len(nested_labels) != 1 or nested_labels[0] is not statement):
+            return None
+        if isinstance(statement, N.Label):
+            if statement.id.id in labels:
+                return None
+            labels[statement.id.id] = i
+    successors, reads, writes = [], [], []
+    for i, statement in enumerate(body):
+        nodes = list(_walk_current_function(statement))
+        targets = [node.label.id for node in nodes if isinstance(node, N.Goto)]
+        if any(target not in labels for target in targets):
+            return None
+        following = set(labels[target] for target in targets)
+        if not isinstance(statement, (N.Goto, N.Return)) and i + 1 < len(body):
+            following.add(i + 1)
+        successors.append(following)
+        if (type(statement) is N.Assign and len(statement.targets) == 1
+                and len(statement.values) == 1 and isinstance(statement.targets[0], N.Name)):
+            writes.append({statement.targets[0].id})
+            reads.append({node.id for node in _walk_current_function(statement.values[0])
+                          if isinstance(node, N.Name)})
+        else:
+            writes.append(set())
+            reads.append({node.id for node in nodes if isinstance(node, N.Name)})
+    captured = set()
+    for node in _walk(function):
+        if node is not function and isinstance(node, (N.AnonymousFunction, N.Function, N.LocalFunction)):
+            captured.update(child.id for child in _walk(node) if isinstance(child, N.Name))
+    return successors, reads, writes, captured
+
+
+def _format_dead_after(name, index, cfg, budget):
+    """All paths after a call must overwrite a local before reading it."""
+    if cfg is None or name in cfg[3]:
+        return False
+    successors, reads, writes, _ = cfg
+    pending, seen = list(successors[index]), set()
+    while pending:
+        budget[0] -= 1
+        if budget[0] < 0:
+            return False
+        i = pending.pop()
+        if i in seen: continue
+        seen.add(i)
+        if name in reads[i]: return False
+        if name not in writes[i]: pending.extend(successors[i])
+    return True
+
+
 def rename_and_format(source, tree, report):
-    # rN identities and lexical scopes are not represented reliably enough in
-    # this partial lift to rename or introduce locals without risking captures.
-    # Keep text unchanged unless a future pass proves a complete binding map.
-    report['registers_renamed'] += 0
-    report['locals_added'] += 0
-    report['comments_removed'] += 0
-    report['format_changes'] += 0
-    return source
+    """Inline literal calls when temporary local writes are provably dead.
+
+    Candidates are adjacent statements; global lookup and literal evaluation
+    keep their order relative to the call. Reused registers require a bounded,
+    conservative goto-flow check and must not be captured. Comments are kept.
+    This does not establish equivalence to the original VM or debug hooks.
+    """
+    edits = []
+    calls_inlined = 0
+    literals = (N.String, N.Number, N.TrueExpr, N.FalseExpr, N.Nil)
+    for prototype in tree.body.body:
+        if (not isinstance(prototype, N.Assign) or len(prototype.targets) != 1
+                or len(prototype.values) != 1 or not isinstance(prototype.targets[0], N.Name)
+                or not re.fullmatch(r'prototype_\d+', prototype.targets[0].id)
+                or not isinstance(prototype.values[0], N.AnonymousFunction)):
+            continue
+        function = prototype.values[0]
+        names = Counter(n.id for n in _walk(function) if isinstance(n, N.Name))
+        body = function.body.body
+        cfg = _format_liveness(function)
+        budget = [200000]
+        declarations = Counter(target.id for node in body if isinstance(node, N.LocalAssign)
+                               and not node.values for target in node.targets
+                               if isinstance(target, N.Name) and re.fullmatch(r'r\d+', target.id))
+        declaration_positions = {target.id: index for index, node in enumerate(body)
+                                 if isinstance(node, N.LocalAssign) and not node.values
+                                 for target in node.targets if isinstance(target, N.Name)}
+        for index, node in enumerate(body):
+            if (type(node) is not N.Assign or len(node.targets) != 1 or len(node.values) != 1
+                    or not isinstance(node.targets[0], N.Name) or not isinstance(node.values[0], N.Name)):
+                continue
+            temporary, callee = node.targets[0].id, node.values[0].id
+            if (not re.fullmatch(r'r\d+', temporary) or temporary == callee
+                    or declarations[temporary] != 1 or declaration_positions[temporary] >= index):
+                continue
+            assignments, arguments, used = [], [], {temporary}
+            cursor = index + 1
+            while cursor < len(body) and len(assignments) < 8:
+                candidate = body[cursor]
+                if (type(candidate) is not N.Assign or len(candidate.targets) != 1
+                        or len(candidate.values) != 1 or not isinstance(candidate.targets[0], N.Name)
+                        or not isinstance(candidate.values[0], literals)):
+                    break
+                name = candidate.targets[0].id
+                if (not re.fullmatch(r'r\d+', name) or name in used or name == callee
+                        or declarations[name] != 1 or declaration_positions[name] >= index):
+                    break
+                pos = _range(candidate.values[0], source)
+                if pos is None: break
+                used.add(name)
+                assignments.append((name, candidate))
+                arguments.append(source[pos[0]:pos[1]])
+                cursor += 1
+            if cursor >= len(body): continue
+            call = body[cursor]
+            if (not isinstance(call, N.Call) or not isinstance(call.func, N.Name)
+                    or call.func.id != temporary or len(call.args) != len(assignments)
+                    or any(not isinstance(arg, N.Name) or arg.id != name
+                           for arg, (name, _) in zip(call.args, assignments))):
+                continue
+            if any(names[name] != 3 and not _format_dead_after(name, cursor, cfg, budget)
+                   for name in sorted(used)):
+                continue
+            sequence = [node] + [assignment for _, assignment in assignments]
+            ranges = [_range(part, source) for part in sequence]
+            call_range = _range(call, source)
+            if not all(ranges) or call_range is None: continue
+            # luaparser's Call range starts at its opening parenthesis rather
+            # than at the callee. Verify the exact preceding register spelling.
+            callee_start = call_range[0] - len(temporary)
+            if callee_start < 0 or source[callee_start:call_range[0]] != temporary: continue
+            gaps = [source[a[1]:b[0]] for a, b in zip(ranges, ranges[1:])]
+            gaps.append(source[ranges[-1][1]:callee_start])
+            if any(not re.fullmatch(r'(?:[ \t\r\n]|--[^\r\n]*(?:\r?\n|$))*', gap) for gap in gaps):
+                continue
+            call_text = source[call_range[0]:call_range[1]]
+            if not call_text.startswith('(') or '--' in call_text: continue
+            edits.extend((start, end, '') for start, end in ranges)
+            edits.append((callee_start, call_range[1], callee + '(' + ', '.join(arguments) + ')'))
+            calls_inlined += 1
+    report['calls_inlined'] += calls_inlined
+    report['format_changes'] += calls_inlined
+    return _apply(source, edits)
 
 
 PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
@@ -1369,8 +1539,9 @@ PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
           ('format', rename_and_format), ('entry', add_entry))
 
-# No passes are quarantined by default. Callers can explicitly opt into the
-# conservative quarantine behavior with --quarantine=NAME,... .
+# Explicit opt-in quarantine; candidates retained as a reference.
+QUARANTINE_CANDIDATES = frozenset({'decoy', 'resolve', 'states', 'upvalues', 'loops',
+                                   'numeric-loops', 'linear', 'deadcode', 'barrier', 'entry'})
 QUARANTINED = frozenset()
 PASS_NAMES = frozenset(name for name, _ in PASSES)
 QUARANTINE_NAMES = PASS_NAMES | {'close'}
@@ -1388,8 +1559,8 @@ def _checked_parse(source):
 def cleanup(source, disabled=(), quarantine=None):
     if not isinstance(source, str) or '\0' in source or len(source.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('invalid or oversized partial lift')
+    quarantine = frozenset(quarantine or QUARANTINED) | getattr(disabled, 'quarantine', frozenset())
     disabled = frozenset(disabled)
-    quarantine = QUARANTINED if quarantine is None else frozenset(quarantine)
     if disabled - (PASS_NAMES | {'close'}):
         raise ValueError('unknown cleanup pass')
     if quarantine - QUARANTINE_NAMES:
@@ -1401,12 +1572,12 @@ def cleanup(source, disabled=(), quarantine=None):
                       numeric_loop_candidates=0, numeric_loop_blockers=[],
                       numeric_loop_blocker_reasons=[],
                   linear_gotos_removed=0,
-                  registers_renamed=0, locals_added=0,
+                  registers_renamed=0, locals_added=0, calls_inlined=0,
                   comments_removed=0, format_changes=0,
                   barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
                   dispatcher_components=0, state_machines_unflattened=0,
                   unresolved_barriers=0,
-                  entry_calls_added=0, forward_declarations_verified=0,
+                  entry_calls_added=0, entry_blocked=0, forward_declarations_verified=0,
                   forward_declarations_added=0, shared_cells_created=0,
                   shared_cells_bound=0, close_markers_removed=0,
                   dead_stores_removed=0, dead_labels_removed=0,
@@ -1450,6 +1621,21 @@ def readability_metrics(source):
     }
 
 
+def _quarantine_names(value):
+    names = value.split(',')
+    valid = {name for name, _ in PASSES}
+    if not all(name in valid for name in names):
+        raise argparse.ArgumentTypeError('quarantine must be a comma-separated list of cleanup pass names')
+    return frozenset(names)
+
+
+class _DisabledOptions(set):
+    """Carry CLI quarantine through callers that already pass disabled_options."""
+    def __init__(self, values, quarantine):
+        super().__init__(values)
+        self.quarantine = quarantine
+
+
 def add_options(parser):
     for name, _ in PASSES:
         parser.add_argument('--no-' + name, action='store_true', help='disable ' + name + ' cleanup pass')
@@ -1469,7 +1655,7 @@ def parse_quarantine_option(value):
         raise argparse.ArgumentTypeError('duplicate quarantine pass name')
     unknown = set(names) - QUARANTINE_NAMES
     if unknown:
-        raise argparse.ArgumentTypeError('unknown quarantine pass: ' + ', '.join(sorted(unknown)))
+        raise argparse.ArgumentTypeError('quarantine must be known pass names; unknown quarantine pass: ' + ', '.join(sorted(unknown)))
     return frozenset(names)
 
 
@@ -1477,7 +1663,7 @@ def disabled_options(args):
     disabled = {name for name, _ in PASSES if getattr(args, 'no_' + name.replace('-', '_'))}
     if args.no_close:
         disabled.add('close')
-    return disabled
+    return _DisabledOptions(disabled, args.quarantine)
 
 
 def report_text(report):
@@ -1490,12 +1676,12 @@ def report_text(report):
             'generic loops rebuilt={generic_loops_rebuilt}, barrier removed={barrier_removed}, '
             'numeric loop candidates={numeric_loop_candidates}, '
             'linear gotos removed={linear_gotos_removed}, '
-            'registers renamed={registers_renamed}, locals added={locals_added}, '
+            'registers renamed={registers_renamed}, locals added={locals_added}, calls inlined={calls_inlined}, '
             'comments removed={comments_removed}, format changes={format_changes}, '
             'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
             'dispatcher components={dispatcher_components}, state machines unflattened={state_machines_unflattened}, '
             'unresolved barriers={unresolved_barriers}. '
-            'Entry calls added={entry_calls_added}, forward declarations verified={forward_declarations_verified}, '
+            'Entry calls added={entry_calls_added}, entry blocked={entry_blocked}, forward declarations verified={forward_declarations_verified}, '
             'forward declarations added={forward_declarations_added}, shared cells created={shared_cells_created}, '
             'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}, '
             'dead stores removed={dead_stores_removed}, dead labels removed={dead_labels_removed}, '
@@ -1513,8 +1699,23 @@ def report_text(report):
     return summary + '\n' + '\n'.join(metric_lines)
 
 
+def validate_partial_lift(source):
+    """Require a top-level prototype_N function definition, not a VM wrapper."""
+    try:
+        tree = _checked_parse(source)
+    except Unsupported as exc:
+        raise Unsupported('unsupported format: expected a Lua partial lift') from exc
+    for node in tree.body.body:
+        if isinstance(node, N.Assign):
+            for target, value in zip(node.targets, node.values):
+                if (isinstance(target, N.Name) and re.fullmatch(r'prototype_\d+', target.id)
+                        and isinstance(value, N.AnonymousFunction)):
+                    return
+    raise Unsupported('unsupported format: expected a prototype_N function definition')
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Static, conservative cleanup of a partial Lua lift; never runs Lua.')
+    parser = argparse.ArgumentParser(description='Static cleanup of a partial Lua lift; never runs Lua.')
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
     add_options(parser)
@@ -1524,8 +1725,9 @@ def main(argv=None):
             raise Unsupported('input and .lua output must be different')
         if args.input.stat().st_size > MAX_OUTPUT: raise Unsupported('input size limit')
         with _cli_budget():
-            output, report = cleanup(args.input.read_text(encoding='utf8'),
-                                     disabled=disabled_options(args), quarantine=args.quarantine)
+            source = args.input.read_text(encoding='utf8')
+            validate_partial_lift(source)
+            output, report = cleanup(source, disabled=disabled_options(args), quarantine=args.quarantine)
             with args.output.open('x', encoding='utf8', newline='\n') as f:
                 f.write(output)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:

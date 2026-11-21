@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from cleanup import PASSES, cleanup, report_text
+from cleanup import PASSES, QUARANTINE_CANDIDATES, cleanup, report_text
 from exfuscator import _parse
 
 
@@ -25,7 +25,7 @@ r1 = UNRESOLVED_ENV["print"]
 r1 = UNRESOLVED_PACK(r1("x"))
 r1 = UNRESOLVED_CLOSURE(r1)
 '''
-        result, report = cleanup(source, quarantine={'decoy', 'resolve', 'barrier', 'upvalues'})
+        result, report = cleanup(source, quarantine=QUARANTINE_CANDIDATES)
         self.assertIn('runtime guards and environment have not been recovered', result)
         self.assertIn('UNRESOLVED: DECOY_114 at instruction 4', result)
         self.assertIn('r44 = r43', result)
@@ -287,7 +287,7 @@ end
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             inp, out = folder / 'input.lua', folder / 'output.lua'
-            inp.write_text('local t = {}\nt["x"] = 1\n')
+            inp.write_text('local prototype_0\nprototype_0 = function()\nlocal t = {}\nt["x"] = 1\nend\n')
             result = subprocess.run([sys.executable, str(cli), str(inp), '-o', str(out), '--report'],
                                     capture_output=True, text=True, env=os.environ.copy(), timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -312,7 +312,7 @@ end
             with self.subTest(file=file):
                 path = Path(os.environ['EXF_SAMPLE_DIR']) / file
                 raw, _ = lift(decode(path.read_text(encoding='utf8')))
-                cleaned, report = cleanup(raw)
+                cleaned, report = cleanup(raw, quarantine=QUARANTINE_CANDIDATES)
                 unknown = r'error\("UNRESOLVED: [^"\n]+"\)'
                 self.assertCountEqual(re.findall(unknown, raw), re.findall(unknown, cleaned))
                 self.assertEqual(report['decoys_removed'], 0)

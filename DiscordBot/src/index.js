@@ -524,7 +524,12 @@ async function handleObfuscatorSelection(interaction) {
   pendingSelections.delete(token);
   clearTimeout(pending.timer);
   await interaction.deferUpdate();
-  const selected = selectionMessage(pending.message, pending.choice, TOOL_COMMAND_FOR_KEY.get(toolKey), interaction.message, pending.input, pending.detectionStartedAt);
+  if (pending.exfFlags?.length && toolKey !== 'exfuscator') {
+    await sendError(interaction.message, 'ExFuscator cleanup options require the ExFuscator engine.', pending.lang);
+    return true;
+  }
+  const command = TOOL_COMMAND_FOR_KEY.get(toolKey) + (pending.exfFlags?.length ? ' ' + pending.exfFlags.join(' ') : '');
+  const selected = selectionMessage(pending.message, pending.choice, command, interaction.message, pending.input, pending.detectionStartedAt);
   await handleMessage(selected);
   return true;
 }
@@ -686,7 +691,7 @@ async function handleMessage(message) {
       const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000);
       timer.unref?.();
       pendingSelections.set(token, { userId: message.author.id, message, choice, input, lang, timer, recommendedTool,
-        statusId: status.id, detectionStartedAt: lastStarted.get(message.author.id), expiresAt: Date.now() + 10 * 60 * 1000 });
+        exfFlags: parsed.exfFlags, statusId: status.id, detectionStartedAt: lastStarted.get(message.author.id), expiresAt: Date.now() + 10 * 60 * 1000 });
       try {
         // Selection needs working components: a plain-text fallback has no buttons.
         await status.edit(withComponentsV2Flag({ components: containers.map(c => c.toJSON()), allowedMentions: { parse: [] } }));
@@ -711,8 +716,12 @@ async function handleMessage(message) {
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
 
     const startedAt = Date.now();
+    if (parsed.exfFlags && toolKey !== 'exfuscator') {
+      throw Object.assign(new Error('ExFuscator cleanup options require the ExFuscator engine.'), {code:'EXF_FAILED'});
+    }
     let toolResult;
     toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
+      exfFlags: parsed.exfFlags,
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       sourceFilename: input.name,

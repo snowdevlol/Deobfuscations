@@ -30,7 +30,7 @@ const HELP = [
   '`.get <HTTPS URL>` — يجلب الاستجابة كما هي بترويسة Roblox دون تشغيل أو فك تشفير.',
   '`.decomplier` — يكشف ويفك الملفات المدعومة ثم يشغّل أداة Decompliers المناسبة؛ لا يثبت النحو صحة السلوك.',
   '`.irv` — IronVeil V1؛ فك ساكن محلي، ولا يشغّل السكربت المدخل.',
-  '`.exf` — ExFuscator: ناتج Lua جزئي للقراءة فقط؛ الحماية والبيئة والتكافؤ غير مستعادة.',
+  '`.exf` — رفع VM المدعوم أو تنظيف partial lift لـExFuscator؛ مثال: `.exf --no-decoy --quarantine=upvalues --report` مع مرفق. الخرج جزئي وغير مكافئ مثبت.',
   '`.gof` — فك صيغ Goofy v11 المدعومة مع تنقيح اختياري للقراءة؛ `.gof --raw` للناتج دون تنقيح.',
   '`.lus` — Luast v1.0.x وبعض صيغ Level 1 من v1.1.3؛ يرفض الحالات غير المستعادة.',
   '`.hec` — Hercules 1.6.x و2.0.0 و2.0.1؛ يدعم حمولات VM وBytecodeEncoder فقط ويرفض المخرجات غير الصالحة نحويًا.',
@@ -74,6 +74,22 @@ function parseCommand(content) {
   if (command === '.get') return { kind: 'get', command, url: remainder && !/\s/.test(remainder) ? remainder : null, tool: { key: 'get', label: 'Roblox HTTP' } };
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
   let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false;
+  const exfFlags = [];
+  if (command === '.exf' || command === '.deobf') {
+    const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
+    while (remainder.startsWith('--')) {
+      const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
+      if (!token || exfFlags.length >= 20) return {kind:'invalid', message:'Invalid ExFuscator option.'};
+      const flag = token[1];
+      const quarantined = flag.startsWith('--quarantine=') ? flag.slice(13).split(',') : null;
+      if (!(flag === '--report' || (flag.startsWith('--no-') && names.has(flag.slice(5))) ||
+            (quarantined && quarantined.every(name => names.has(name))))) {
+        return {kind:'invalid', message:`Invalid ExFuscator option: ${flag}`};
+      }
+      exfFlags.push(flag);
+      remainder = remainder.slice(token[0].length).trim();
+    }
+  }
   if (command === '.gof' && /^--raw(?:\s|$)/i.test(remainder)) {
     rawGoofy = true;
     remainder = remainder.replace(/^--raw(?:\s+|$)/i, '').trim();
@@ -99,7 +115,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(exfFlags.length ? {exfFlags} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {
