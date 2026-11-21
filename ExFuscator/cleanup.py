@@ -1090,6 +1090,11 @@ def clean_expressions(source, tree, report):
         if len(raw) < 3 or raw[0] not in ('"', "'") or raw[-1] != raw[0]: continue
         name = raw[1:-1]
         if (not name.isascii() or not name.isidentifier() or name in KEYWORDS): continue
+        # A bracketed field can delimit the next Lua token without whitespace,
+        # for example `q["assert"]=q["assert"]end`. Dot syntax would merge the
+        # field with that token (`q.assertend`) and change the token stream.
+        if b + 1 < len(source) and (source[b + 1].isalnum() or source[b + 1] == '_'):
+            continue
         edits.append((a - 1, b + 1, '.' + name))
     report['dot_fields'] += len(edits)
     return _apply(source, edits)
