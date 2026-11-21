@@ -622,7 +622,13 @@ def main(argv=None):
             result, unresolved = lift(program, detailed=args.detailed)
             cleanup_failed = None
             try:
-                result, cleanup_report = cleanup(result, disabled_options(args), quarantine=args.quarantine)
+                # A partial lift is intentionally non-executable. Preserve its
+                # top-level stop barrier even though cleanup is opt-in for all
+                # other quarantined passes; the Discord bot validates this
+                # exact notice before attaching the candidate.
+                quarantine = set(args.quarantine)
+                quarantine.add('barrier')
+                result, cleanup_report = cleanup(result, disabled_options(args), quarantine=quarantine)
             except Exception as exc:
                 # The lifted candidate is already syntactically checked. Cleanup
                 # is a readability pass only, so retain that candidate rather
