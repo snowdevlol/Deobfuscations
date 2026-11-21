@@ -10,7 +10,7 @@ import unittest
 
 from cleanup import _checked_parse, cleanup
 from structure import (HEADER, SAFETY_BARRIER, fold, fold_final_copies, fold_parameter_copies, fold_adjacent_field_bases,
-                       fold_single_call_comparisons,
+                       fold_single_call_comparisons, fold_local_field_call_comparisons,
                        fold_adjacent_field_multiply, remove_overwritten_literals, funcs, inline_captured_functions, simplify_goto_relays,
                        unflatten_acyclic_dispatchers, reconstruct_cyclic_dispatchers, loops2, names, simplify_boolean_returns, fold_return_comparison_copies,
                        fold_if_comparison_copies,
@@ -107,6 +107,42 @@ class CallComparisonTests(unittest.TestCase):
                 output, stats = fold_single_call_comparisons(text, _checked_parse(text))
                 self.assertEqual(output, text)
                 self.assertEqual(stats['call_conditions_reconstructed'], 0)
+
+
+class FieldCallComparisonTests(unittest.TestCase):
+    @staticmethod
+    def sample(yes='    r10 = 4\n    r11 = 5', no='    r10 = 6\n    r11 = 7',
+               first='  r10 = UNRESOLVED_ENV.print -- UNRESOLVED environment lookup', tail='  return r10, r11'):
+        return source('  local r7, r10, r11\n  r7 = "hi"\n' + first +
+                      '\n  r11 = r7\n  r10 = r10(r11)\n  if r10 ~= "helo" then\n' + yes +
+                      '\n  else\n' + no + '\n  end\n' + tail)
+
+    def test_field_lookup_is_not_assumed_global_and_comment_is_kept(self):
+        text = self.sample().replace('  return r10, r11', '  ::unused::\n  return r10, r11')
+        output, stats = fold_local_field_call_comparisons(text, _checked_parse(text))
+        self.assertEqual(stats['field_call_conditions_reconstructed'], 1)
+        self.assertIn('-- UNRESOLVED environment lookup\n  if UNRESOLVED_ENV.print(r7) ~= "helo" then', output)
+        self.assertEqual(output.count('-- UNRESOLVED environment lookup'), 1)
+        self.assertNotIn('r10 = r10(r11)', output)
+        self.assertIn('r10 = 4', output)
+        self.assertIn('r11 = 7', output)
+        _checked_parse(output)
+
+    def test_live_values_captures_jumps_and_ambiguous_layout_are_refused(self):
+        cases = [self.sample(yes='    print(r10)\n    r10 = 4\n    r11 = 5'),
+                 self.sample(no='    r10 = 6\n    print(r11)\n    r11 = 7'),
+                 self.sample(no='    r10 = 6'),
+                 self.sample(first='  r10 = a.print -- keep\n  -- between'),
+                 self.sample(first='  r10 = a.print --[[ note ]]; side_effect()'),
+                 self.sample().replace('  r7 = "hi"', '  local f = function() return r10 end\n  r7 = "hi"'),
+                 self.sample().replace('  return r10, r11', '  goto done\n  ::done::\n  return r10, r11'),
+                 self.sample().replace('  local r7, r10, r11', '  local r7, r11'),
+                 self.sample().replace('  r11 = r7', '  r11 = r10')]
+        for text in cases:
+            with self.subTest(text=text):
+                output, stats = fold_local_field_call_comparisons(text, _checked_parse(text))
+                self.assertEqual(stats['field_call_conditions_reconstructed'], 0)
+                self.assertEqual(output, text)
 
 
 class ParameterCopyFoldTests(unittest.TestCase):
@@ -451,6 +487,52 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(stats['dispatchers_unflattened'], 1)
         self.assertLess(output.index('print(a)'), output.index('a:notify("hit")'))
         self.assertLess(output.index('a:notify("hit")'), output.index('r3 = 300'))
+        _checked_parse(output)
+
+    def test_trailing_assignment_comments_preserved_when_states_are_moved(self):
+        text = self.sample(branch_prefix='        r3 = a -- UNRESOLVED environment lookup\n')
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertEqual(output.count('-- UNRESOLVED environment lookup'), 1)
+        self.assertIn('r3 = a -- UNRESOLVED environment lookup', output)
+        self.assertLess(output.index('if a then'), output.index('-- UNRESOLVED environment lookup'))
+        _checked_parse(output)
+
+    def test_comment_layout_and_unreachable_or_duplicated_comments_are_refused(self):
+        standalone = self.sample(branch_prefix='        -- important metadata\n')
+        block_comment = self.sample(branch_prefix='        r3 = a --[[ metadata ]]\n')
+        unvisited = self.sample().replace('    else\n      do return end',
+            '    elseif r1 == 500 then\n      r3 = 3 -- keep unreachable\n      do return end\n'
+            '    else\n      do return end', 1)
+        # A shared state reached through non-diamond arms would duplicate its
+        # comment if the existing expansion tried to inline it twice.
+        duplicated = source('  local r1\n  r1 = 1\n  while true do\n'
+            '    if r1 == 1 then\n      if a then\n        r1 = 2\n      else\n        r1 = 3\n      end\n'
+            '    elseif r1 == 2 then\n      if a then\n        r1 = 4\n      else\n        r1 = 5\n      end\n'
+            '    elseif r1 == 3 then\n      r1 = 4\n'
+            '    elseif r1 == 4 then\n      r1 = 0 -- keep exactly once\n      do return end\n'
+            '    elseif r1 == 5 then\n      do return end\n'
+            '    else\n      do return end\n    end\n  end')
+        for text in (standalone, block_comment, unvisited, duplicated):
+            with self.subTest(text=text):
+                output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['dispatchers_unflattened'], 0)
+                self.assertTrue(stats['dispatcher_skipped_details'])
+
+    def test_unindented_lifter_while_uses_initial_assignment_indent(self):
+        text = self.sample().replace('  while true do', 'while true do', 1)
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertIn('\n  if a then\n', output)
+        self.assertIn('\n    r3 = 300\n', output)
+        _checked_parse(output)
+
+    def test_string_with_dashes_is_not_a_comment(self):
+        text = self.sample(branch_prefix='        r3 = "-- not a comment"\n')
+        output, stats = unflatten_acyclic_dispatchers(text, _checked_parse(text))
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertIn('r3 = "-- not a comment"', output)
         _checked_parse(output)
 
     def test_ambiguous_call_layout_is_not_reconstructed(self):
@@ -965,6 +1047,55 @@ class ControlFlowFixtureTests(unittest.TestCase):
         self.assertIn('original name unknown', report)
         self.assertIn('Dispatcher CFG: pass-input line=', report)
         self.assertIn('reachable_overapprox=', report)
+        _checked_parse(output)
+
+    def test_unresolved_environment_branch_reconstructs_without_guessing_binding(self):
+        text = '''local prototype_0
+prototype_0 = function()
+  local r1, r7, r10, r11
+  r7 = "hi"
+  r1 = 100
+  while true do
+    if r1 == 100 then
+      r10 = UNRESOLVED_ENV.print -- UNRESOLVED environment lookup
+      r11 = r7
+      r10 = r10(r11)
+      if r10 ~= "helo" then
+        r1 = 200
+      else
+        r1 = 300
+      end
+    elseif r1 == 200 then
+      r10 = UNRESOLVED_ENV.print -- UNRESOLVED environment lookup
+      r11 = "A"
+      r10(r11)
+      r1 = 400
+    elseif r1 == 300 then
+      r10 = UNRESOLVED_ENV.print -- UNRESOLVED environment lookup
+      r11 = "B"
+      r10(r11)
+      r1 = 400
+    elseif r1 == 400 then
+      r10 = UNRESOLVED_ENV.print -- UNRESOLVED environment lookup
+      r11 = r7
+      r10(r11)
+      do return end
+    else
+      do return end
+    end
+  end
+end
+'''
+        output, stats = structure_cleaned(text, no_names=True)
+        self.assertEqual(stats['dispatchers_unflattened'], 1)
+        self.assertEqual(stats['dispatcher_diamond_joins_recovered'], 1)
+        self.assertEqual(stats['field_call_conditions_reconstructed'], 1)
+        self.assertIn('if UNRESOLVED_ENV.print(r7) ~= "helo" then', output)
+        self.assertEqual(output.count('-- UNRESOLVED environment lookup'), 4)
+        self.assertLess(output.index('r11 = "A"'), output.index('else'))
+        self.assertGreater(output.index('r11 = "B"'), output.index('else'))
+        self.assertGreater(output.rindex('r10(r11)'), output.index('\n  end\n'))
+        self.assertNotIn('while true do', output)
         _checked_parse(output)
 
     def test_control_flow_and_expression_flags_disable_new_passes(self):

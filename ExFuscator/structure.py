@@ -518,12 +518,53 @@ def _dispatcher_action_text(node, source):
     raise ValueError('non-assignment action or call binding not proven')
 
 
+def _dispatcher_assignment_comments(source, loop, bounds):
+    """Associate only unambiguous single-line trailing assignment comments.
+
+    Any other comment layout is refused: comments must not be detached from
+    conditions, transitions, metadata, or strings when states are moved.
+    """
+    lexer = LuaLexer(InputStream(source[bounds[0]:bounds[1]]))
+    tokens = lexer.getAllTokens()
+    if ''.join(token.text for token in tokens) != source[bounds[0]:bounds[1]]:
+        raise ValueError('dispatcher tokenization incomplete')
+    comments = [token for token in tokens if token.type in (LuaLexer.COMMENT, LuaLexer.LINE_COMMENT)]
+    assignments = []
+    for node in _walk(loop):
+        if type(node) is N.Assign:
+            span = _range(node, source)
+            if span:
+                assignments.append((span[1], span[0], node))
+    assignments.sort(key=lambda item: (item[0], item[1]))
+    ends = [item[0] for item in assignments]
+    attached = {}
+    for token in comments:
+        if token.type != LuaLexer.LINE_COMMENT:
+            raise ValueError('comment layout not proven')
+        start, end = bounds[0] + token.start, bounds[0] + token.stop + 1
+        position = bisect_left(ends, start + 1) - 1
+        if position < 0:
+            raise ValueError('comment layout not proven')
+        stmt_end, stmt_start, stmt = assignments[position]
+        gap = source[stmt_end:start]
+        line_end = source.find('\n', end)
+        if line_end < 0:
+            line_end = len(source)
+        if (id(stmt) in attached or not re.fullmatch(r'[ \t]*', gap)
+                or '\n' in source[stmt_start:stmt_end]
+                or source[end:line_end].strip()):
+            raise ValueError('comment layout not proven')
+        attached[id(stmt)] = token.text
+    return attached
+
+
 def unflatten_acyclic_dispatchers(source, tree):
     """Inline finite dispatcher states with proven literal transitions.
 
-    Only top-level, comment-free dispatchers with a local integer state, a
-    dominating literal initialization, no inner locals/jumps/closures/loops,
-    and an acyclic state graph ending in returns are considered. Statements
+    Only top-level dispatchers with a local integer state, a dominating literal
+    initialization, no inner locals/jumps/closures/loops, an acyclic state graph
+    ending in returns, and at most unambiguous trailing assignment comments are
+    considered. Comments must all survive once. Statements
     remain in their original order; state writes are removed only when the
     binding cannot be observed. Unknown states, expression arity and
     irreducible or cyclic flow are never guessed.
@@ -554,11 +595,12 @@ def unflatten_acyclic_dispatchers(source, tree):
             try:
                 if ambiguous_locals:
                     raise ValueError('additional local bindings or loop variables')
-                if not bounds or index == 0 or '--' in source[bounds[0]:bounds[1]]:
-                    raise ValueError('comments or source ranges')
+                if not bounds or index == 0:
+                    raise ValueError('source ranges')
                 if any(isinstance(n, forbidden) or (n is not loop and isinstance(n, N.While))
                        for n in _walk(loop)):
                     raise ValueError('nested scope, closure, jump or loop')
+                attached_comments = _dispatcher_assignment_comments(source, loop, bounds)
                 initial = body[index - 1]
                 if (type(initial) is not N.Assign or len(initial.targets) != 1 or len(initial.values) != 1
                         or not isinstance(initial.targets[0], N.Name)
@@ -596,6 +638,7 @@ def unflatten_acyclic_dispatchers(source, tree):
                 # their initializers must be checked, not just later statements.
                 prefix_values = [value for stmt in body[:prefix] for value in (stmt.values or [])]
                 unused_state = (state_refs == len(state_writes) and state_writes
+                                and not any(id(write) in attached_comments for write in state_writes)
                                 and not any(isinstance(n, N.Name) and n.id == state
                                             for stmt in outside + prefix_values for n in _walk(stmt))
                                 and all(len(write.values) == 1 and (
@@ -603,13 +646,24 @@ def unflatten_acyclic_dispatchers(source, tree):
                                     (isinstance(write.values[0], N.Name) and write.values[0].id in locals_))
                                         for write in state_writes))
                 line_start = source.rfind('\n', 0, bounds[0]) + 1
-                indent = source[line_start:bounds[0]]
-                if not re.fullmatch(r'[ \t]*', indent):
+                original_indent = source[line_start:bounds[0]]
+                if not re.fullmatch(r'[ \t]*', original_indent):
                     raise ValueError('dispatcher layout')
+                # Some earlier lifted-state output starts the while in column
+                # zero even inside a function. Restore the adjacent initial
+                # assignment's indentation without changing string contents.
+                indent = original_indent
+                initial_span = _range(initial, source)
+                if not indent and initial_span:
+                    initial_start = source.rfind('\n', 0, initial_span[0]) + 1
+                    initial_indent = source[initial_start:initial_span[0]]
+                    if re.fullmatch(r'[ \t]+', initial_indent):
+                        indent = initial_indent
                 budget = [0]
                 omitted = [0]
                 joined = [0]
                 reachable = set()
+                comments_emitted = Counter()
 
                 def source_text(node):
                     span = _range(node, source)
@@ -626,7 +680,11 @@ def unflatten_acyclic_dispatchers(source, tree):
                         omitted[0] += 1
                         return None
                     pad = indent + '  ' * depth
-                    return pad + _indent_moved_function(_dispatcher_action_text(stmt, source), pad)
+                    text = _dispatcher_action_text(stmt, source)
+                    if id(stmt) in attached_comments:
+                        comments_emitted[id(stmt)] += 1
+                        text += ' ' + attached_comments[id(stmt)]
+                    return pad + _indent_moved_function(text, pad)
 
                 def actions(stmts, depth):
                     return [line for stmt in stmts if (line := action(stmt, depth)) is not None]
@@ -724,9 +782,11 @@ def unflatten_acyclic_dispatchers(source, tree):
                     return lines
 
                 rendered = '\n'.join(render_state(initial_value, set(), 0))
+                if set(comments_emitted) != set(attached_comments) or any(count != 1 for count in comments_emitted.values()):
+                    raise ValueError('comment would be dropped or duplicated')
                 if not rendered.startswith(indent) or len(rendered.encode('utf8')) > 128 * 1024:
                     raise ValueError('expanded dispatcher limit')
-                edits.append((bounds[0], bounds[1], rendered[len(indent):]))
+                edits.append((bounds[0], bounds[1], rendered[len(original_indent):]))
                 if unused_state:
                     initial_range = _range(initial, source)
                     if initial_range:
@@ -1011,6 +1071,117 @@ def fold_single_call_comparisons(source, tree):
             folded += 1
     return _apply(source, edits), {'call_conditions_reconstructed': folded,
                                   'call_condition_skipped_details': skipped}
+
+
+def fold_local_field_call_comparisons(source, tree):
+    """Inline a field lookup and one-result call when both temporaries die.
+
+    Only a simple field base and a local argument are accepted; no global
+    binding is assumed. Both branches must overwrite each temporary before reading it.
+    Functions with closures, jumps, loops or later local declarations are
+    excluded, while labels without any jumps are harmless. The lookup comment
+    is retained immediately before the comparison. Debug hooks are not modeled.
+    """
+    forbidden = (N.AnonymousFunction, N.Function, N.LocalFunction, N.Method, N.Goto,
+                 N.While, N.Repeat, N.Fornum, N.Forin)
+    edits, folded = [], 0
+    for function in (n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))):
+        nodes = list(_walk(function))
+        if any(n is not function and isinstance(n, forbidden) for n in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        declared = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        params = Counter(a.id for a in function.args if isinstance(a, N.Name))
+        locals_ = {name for name, count in declared.items() if count == 1 and not params[name]}
+        locals_ |= {name for name, count in params.items() if count == 1 and not declared[name]}
+
+        def overwritten_before_read(statements, name):
+            for stmt in statements:
+                if not any(isinstance(n, N.Name) and n.id == name for n in _walk(stmt)):
+                    continue
+                return (type(stmt) is N.Assign and len(stmt.targets) == 1
+                        and isinstance(stmt.targets[0], N.Name) and stmt.targets[0].id == name
+                        and not any(isinstance(n, N.Name) and n.id == name
+                                    for value in stmt.values for n in _walk(value)))
+            return False
+
+        occupied = set()
+        for index in range(prefix, len(body) - 3):
+            first, second, third, branch = body[index:index + 4]
+            if (any(i in occupied for i in range(index, index + 4))
+                    or type(first) is not N.Assign or len(first.targets) != 1 or len(first.values) != 1
+                    or not isinstance(first.targets[0], N.Name) or not isinstance(first.values[0], N.Index)):
+                continue
+            temp, field = first.targets[0].id, first.values[0]
+            if (not re.fullmatch(r'r\d+', temp) or field.notation != N.IndexNotation.DOT
+                    or not isinstance(field.value, N.Name) or not isinstance(field.idx, N.Name)
+                    or field.wrapped or field.value.wrapped):
+                continue
+            if (type(second) is not N.Assign or len(second.targets) != 1 or len(second.values) != 1
+                    or not isinstance(second.targets[0], N.Name) or not isinstance(second.values[0], N.Name)
+                    or type(third) is not N.Assign or len(third.targets) != 1 or len(third.values) != 1
+                    or not isinstance(third.targets[0], N.Name) or third.targets[0].id != temp
+                    or not isinstance(third.values[0], N.Call) or not isinstance(third.values[0].func, N.Name)
+                    or third.values[0].func.id != temp or len(third.values[0].args) != 1
+                    or not isinstance(third.values[0].args[0], N.Name)):
+                continue
+            argument_temp, argument, base = second.targets[0].id, second.values[0].id, field.value.id
+            call = third.values[0]
+            if (not re.fullmatch(r'r\d+', argument_temp) or call.args[0].id != argument_temp
+                    or second.values[0].wrapped or call.func.wrapped or call.args[0].wrapped
+                    or temp == argument_temp or argument in (temp, argument_temp) or base in (temp, argument_temp)
+                    or any(name not in locals_ for name in (temp, argument_temp, argument))
+                    or not isinstance(branch, N.If) or not isinstance(branch.orelse, N.Block)
+                    or not isinstance(branch.test, (N.EqToOp, N.NotEqToOp))
+                    or not isinstance(branch.test.left, N.Name) or branch.test.left.id != temp
+                    or not isinstance(branch.test.right, (N.String, N.Number, N.Nil, N.TrueExpr, N.FalseExpr))):
+                continue
+            if not all(overwritten_before_read(arm.body, name)
+                       for arm in (branch.body, branch.orelse) for name in (temp, argument_temp)):
+                continue
+            ranges = [_range(x, source) for x in (first, field, second, third, branch, branch.test)]
+            if not all(ranges):
+                continue
+            a, field_span, b, c, d, cond = ranges
+            field_text = source[field_span[0]:field_span[1]]
+            if (not re.fullmatch(re.escape(base) + r'\s*\.\s*' + re.escape(field.idx.id), field_text)
+                    or not re.fullmatch(re.escape(temp) + r'\s*=\s*' + re.escape(field_text), source[a[0]:a[1]])
+                    or not re.fullmatch(re.escape(argument_temp) + r'\s*=\s*' + re.escape(argument), source[b[0]:b[1]])
+                    or not re.fullmatch(re.escape(temp) + r'\s*=\s*' + re.escape(temp) + r'\s*\(\s*' + re.escape(argument_temp) + r'\s*\)', source[c[0]:c[1]])
+                    or not re.match(re.escape(temp) + r'\s*(?:==|~=)', source[cond[0]:cond[1]])
+                    or not re.fullmatch(r'if\s+', source[d[0]:cond[0]])
+                    or not re.fullmatch(r'\s*', source[b[1]:c[0]])
+                    or not re.fullmatch(r'\s*', source[c[1]:d[0]])):
+                continue
+            starts_ends = []
+            for span in (a, b, c):
+                start = source.rfind('\n', 0, span[0]) + 1
+                end = source.find('\n', span[1])
+                if end < 0 or source[start:span[0]].strip():
+                    starts_ends = []
+                    break
+                starts_ends.append((start, end))
+            if len(starts_ends) != 3:
+                continue
+            comment = source[a[1]:starts_ends[0][1]]
+            if (not re.fullmatch(r'[ \t]*(?:--[^\r\n]*)?', comment)
+                    or comment.lstrip().startswith('--[')
+                    or source[b[1]:starts_ends[1][1]].strip() or source[c[1]:starts_ends[2][1]].strip()
+                    or not re.fullmatch(r'[ \t\r\n]*', source[starts_ends[0][1] + 1:b[0]])):
+                continue
+            comment_line = (source[starts_ends[0][0]:a[0]] + comment.strip() + '\n') if comment.strip() else ''
+            edits.extend([(starts_ends[0][0], starts_ends[0][1] + 1, comment_line),
+                          (starts_ends[1][0], starts_ends[1][1] + 1, ''),
+                          (starts_ends[2][0], starts_ends[2][1] + 1, ''),
+                          (cond[0], cond[0] + len(temp), field_text + '(' + argument + ')')])
+            occupied.update(range(index, index + 4))
+            folded += 1
+    return _apply(source, edits), {'field_call_conditions_reconstructed': folded}
 
 
 def fold_parameter_copies(source, tree):
@@ -1853,7 +2024,7 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     cleaned = _remove_lifter_barrier(cleaned, tree)
     tree = _checked_parse(cleaned)
     stats = {'folded': 0, 'copies_folded': 0, 'parameter_copies_folded': 0, 'field_bases_folded': 0,
-             'call_conditions_reconstructed': 0, 'call_condition_skipped_details': [],
+             'call_conditions_reconstructed': 0, 'field_call_conditions_reconstructed': 0, 'call_condition_skipped_details': [],
              'field_multiplies_folded': 0, 'overwritten_literals_removed': 0, 'fold_skipped': 0, 'fold_skipped_details': [],
              'functions_named': 0, 'functions_named_details': [], 'functions_skipped': 0, 'functions_skipped_details': [], 'closures_inlined': 0,
              'loops2_rebuilt': 0, 'loops2_skipped_details': [], 'goto_relays_removed': 0, 'goto_edges_redirected': 0,
@@ -1896,6 +2067,9 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
     if not no_fold:
         cleaned, call_condition_stats = fold_single_call_comparisons(cleaned, tree)
         stats.update(call_condition_stats)
+        tree = _checked_parse(cleaned)
+        cleaned, field_call_stats = fold_local_field_call_comparisons(cleaned, tree)
+        stats.update(field_call_stats)
         tree = _checked_parse(cleaned)
         cleaned, parameter_stats = fold_parameter_copies(cleaned, tree)
         stats.update(parameter_stats)
@@ -2039,7 +2213,8 @@ def report_text(source, stats):
     }
     lines = [f"Structure: folded={stats['folded']}; copies_folded={stats['copies_folded']}; parameter_copies_folded={stats['parameter_copies_folded']}; "
              f"field_bases_folded={stats['field_bases_folded']}; field_multiplies_folded={stats['field_multiplies_folded']}; "
-             f"call_conditions_reconstructed={stats['call_conditions_reconstructed']}; call_condition_skipped={len(stats['call_condition_skipped_details'])}; "
+             f"call_conditions_reconstructed={stats['call_conditions_reconstructed']}; field_call_conditions_reconstructed={stats['field_call_conditions_reconstructed']}; "
+             f"call_condition_skipped={len(stats['call_condition_skipped_details'])}; "
              f"overwritten_literals_removed={stats['overwritten_literals_removed']}; fold_skipped={stats['fold_skipped']}; "
              f"functions_named={stats['functions_named']}; functions_skipped={stats['functions_skipped']}; closures_inlined={stats['closures_inlined']}; "
              f"goto_relays_removed={stats['goto_relays_removed']}; goto_edges_redirected={stats['goto_edges_redirected']}; "
