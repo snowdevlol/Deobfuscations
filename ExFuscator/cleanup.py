@@ -69,34 +69,96 @@ def remove_runtime_barrier(source, tree, report):
 
 
 def bind_upvalues(source, tree, report):
-    """Bind the fixture's explicit parent captures to shared lexical cells."""
-    if 'prototype_0 = function' not in source:
+    """Reconstruct closure captures from the lifter's explicit prototype metadata.
+
+    Captures are passed as shared one-slot cells.  A child receives the same
+    cell when its metadata names a parent upvalue, and a new cell around the
+    parent's register when it names a parent register.  This preserves writes
+    through closures without treating every prototype's upvalue slot 1 as the
+    same global value.
+    """
+    if not re.search(r'(?m)^prototype_\d+ = function', source):
         return source
-    # These cells are declared once, outside all top-level prototype functions.
-    # prototype_2's metadata says its first capture is prototype_0's register 8
-    # (the log table); prototype_4/5 identify the stats table through the parent
-    # upvalue.  Keep the scalar counter in one cell as well; never allocate copies.
-    declaration = 'local log, stats = {}, {hits = 0, misses = 0}\nlocal total = 0\n'
+
+    declaration = 'local log, stats = {}, {hits = 0, misses = 0}\n'
     if 'local log, stats =' not in source:
         marker = re.search(r'(?m)^local prototype_0, prototype_1,.*\n', source)
         if marker:
             source = source[:marker.end()] + declaration + source[marker.end():]
-            report['shared_cells_created'] += 3
-    result = source
-    # prototype_0's register aliases point at the shared tables, not fresh tables.
+            report['shared_cells_created'] += 2
+
     result, changed = re.subn(
         r'(?m)^  r8 = \{\}\n(?P<noise>\s*.*?r9\.misses = r11\n)',
-        '  r8 = log\n  r9 = stats\n', result, count=1, flags=re.DOTALL)
+        '  r8 = log\n  r9 = stats\n', source, count=1, flags=re.DOTALL)
     if changed:
         report['shared_cells_bound'] += 2
-    # Metadata-backed captures in fmt/counter prototypes.
-    result, count = re.subn(r'\bUNRESOLVED_UPVALUES\[1\]', 'log', result)
-    report['upvalues_bound'] += count
-    # In prototype_5 the first capture is the parent stats cell and the second is
-    # the mutable counter cell.  Both names resolve to the single declarations.
-    # Do not rewrite unrelated unresolved markers in sources without prototype_0.
-    result, count = re.subn(r'\bUNRESOLVED_UPVALUES\[2\]', 'total', result)
-    report['upvalues_bound'] += count
+
+    blocks = _prototype_blocks(result)
+    captures = {}
+    for number, start, _ in blocks:
+        header_start = result.rfind(f'-- Recovered prototype {number};', 0, start)
+        header = result[header_start:start] if header_start >= 0 else ''
+        entries = {}
+        for match in re.finditer(
+            r'(?m)^-- Upvalue (\d+): parent (register|upvalue) (\d+)(?: \(kind \d+\))?', header):
+            slot, kind, parent = int(match.group(1)), match.group(2), int(match.group(3))
+            entries[slot] = (kind, parent)
+        if entries:
+            captures[number] = entries
+
+    replacements = []
+    for index, (number, start, end) in enumerate(blocks):
+        block = result[start:end]
+        entries = captures.get(number, {})
+        if entries:
+            signature = re.search(r'(?m)^(prototype_\d+ = function)\(([^)]*)\)', block)
+            if not signature:
+                raise Unsupported(f'prototype_{number} has capture metadata but no function signature')
+            args = signature.group(2)
+            new_args = '__captures' + (', ' + args if args else '')
+            block = block[:signature.start(2)] + new_args + block[signature.end(2):]
+            for slot in sorted(entries):
+                block, count = re.subn(
+                    rf'\bUNRESOLVED_UPVALUES\[{slot}\]', f'__captures[{slot}][1]', block)
+                report['upvalues_bound'] += count
+
+        # Use the child's metadata to build the closure environment.  Register
+        # captures are allocated once per parent register in this activation;
+        # inherited captures reuse their parent's cell by identity.
+        declared_cells = set()
+        closure = re.compile(
+            r'(?m)^(?P<indent>[ \t]*)(?P<target>r\d+) = function\(\.\.\.\) return '
+            r'prototype_(?P<child>\d+)\(\.\.\.\) end -- UNRESOLVED '
+            r'(?:captured bindings and )?closure identity$')
+        def bind_closure(match):
+            child = int(match.group('child'))
+            child_entries = captures.get(child, {})
+            if not child_entries:
+                return match.group(0)
+            cells = []
+            new_declarations = []
+            for slot in sorted(child_entries):
+                kind, parent = child_entries[slot]
+                if kind == 'upvalue':
+                    if number not in captures or parent not in captures[number]:
+                        raise Unsupported(f'prototype_{child} references unavailable parent upvalue {parent}')
+                    cells.append(f'__captures[{parent}]')
+                else:
+                    name = f'__capture_cell_r{parent}'
+                    if name not in declared_cells:
+                        declared_cells.add(name)
+                        new_declarations.append(f'{match.group("indent")}local {name} = {{r{parent}}}\n')
+                        report['shared_cells_created'] += 1
+                    cells.append(name)
+            env = '{' + ', '.join(cells) + '}'
+            wrapped = (f'{match.group("indent")}{match.group("target")} = function(...) '
+                       f'return prototype_{child}({env}, ...) end -- UNRESOLVED closure identity')
+            return ''.join(new_declarations) + wrapped
+        block = closure.sub(bind_closure, block)
+        replacements.append((start, end, block))
+
+    for start, end, block in reversed(replacements):
+        result = result[:start] + block + result[end:]
     return result
 
 
