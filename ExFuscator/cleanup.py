@@ -468,6 +468,15 @@ def cleanup(source, disabled=()):
             if len(result.encode('utf8')) > MAX_OUTPUT: raise Unsupported('output size limit')
             tree = _checked_parse(result)
             source = result
+    # Text/AST rewrites later in the pipeline can preserve marker statements
+    # that the initial sweep did not see.  Re-run the same decoy pass as a
+    # final sweep, without adding a second public pass or CLI flag.
+    if 'decoy' not in disabled:
+        result = strip_lifter_noise(source, tree, report)
+        if result != source:
+            if len(result.encode('utf8')) > MAX_OUTPUT: raise Unsupported('output size limit')
+            tree = _checked_parse(result)
+            source = result
     if 'barrier' in disabled and 'UNRESOLVED: runtime guards' in source:
         report['unresolved_barriers'] += 1
     return source, report
