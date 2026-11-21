@@ -5,9 +5,14 @@ from .parse import parse
 from . import cfg, fold, dce, resolve, exprs, names
 from .emit import emit
 
-def convert(source: str, report: dict | None = None) -> tuple[str, dict]:
+def convert(source: str, report: dict | None = None, from_raw: bool = False) -> tuple[str, dict]:
     report = report if report is not None else {}
     report.setdefault('stages', [])
+    if from_raw and ('DECOY_' in source or 'UNRESOLVED_PACK' in source):
+        from cleanup import cleanup
+        source, cleanup_report = cleanup(source, disabled=(), quarantine=frozenset())
+        report['cleanup'] = cleanup_report
+        report['stages'].append('cleanup')
     if source.startswith('-- reading aid, equivalence not proven\n') and 'local function f' in source:
         report['stages'] = ['parse', 'cfg', 'fold', 'dce', 'resolve', 'exprs', 'names', 'emit']
         report['idempotent'] = True
@@ -33,9 +38,9 @@ def convert(source: str, report: dict | None = None) -> tuple[str, dict]:
             report['idempotent'] = True
     return output, report
 
-def convert_file(input_path: str | Path, output_path: str | Path, report_path: str | Path | None = None):
+def convert_file(input_path: str | Path, output_path: str | Path, report_path: str | Path | None = None, from_raw: bool = False):
     source = Path(input_path).read_text(encoding='utf8')
-    output, report = convert(source)
+    output, report = convert(source, from_raw=from_raw)
     target = Path(output_path)
     if target.exists(): raise FileExistsError(f'output exists: {target}')
     target.write_text(output, encoding='utf8', newline='\n')

@@ -33,5 +33,12 @@ class Stage1Tests(unittest.TestCase):
             self.assertIn('-- reading aid, equivalence not proven', result)
             self.assertIn('stages', report)
 
+    def test_from_raw_runs_the_existing_cleanup_profile_first(self):
+        source = (ROOT / 'tests' / 'fixtures' / 'raw_lift.lua').read_text(encoding='utf8')
+        result, report = convert(source, from_raw=True)
+        self.assertIn('cleanup', report)
+        self.assertEqual(report['stages'][0], 'cleanup')
+        self.assertIn('-- reading aid, equivalence not proven', result)
+
 if __name__ == '__main__':
     unittest.main()
