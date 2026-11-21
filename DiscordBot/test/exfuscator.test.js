@@ -47,6 +47,14 @@ test('ExFuscator cleanup failure keeps a clearly marked raw candidate', () => {
   assert.match(index, /status_exf_cleanup_failed/);
 });
 
+test('partial-lift cleanup preserves the runtime barrier required by bot validation', () => {
+  const decompile = fs.readFileSync(path.join(root, 'ExFuscator/decompile.py'), 'utf8');
+  const exfuscator = fs.readFileSync(path.join(root, 'DiscordBot/src/exfuscator.js'), 'utf8');
+  assert.match(decompile, /quarantine\.add\('barrier'\)/);
+  assert.match(exfuscator, /const STOP = 'error\("UNRESOLVED: runtime guards and environment have not been recovered"\)\\n'/);
+  assert.match(exfuscator, /text\.includes\(STOP\)/);
+});
+
 test('non-lifter candidates are rejected with the precise unsupported-format message', () => {
   assert.equal(hasLifterPrototype('-- candidate with no prototype declaration'), false);
   assert.equal(hasLifterPrototype('prototype_12 = function(...) end'), true);
