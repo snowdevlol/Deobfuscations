@@ -227,6 +227,49 @@ function f77FailureLog(error) {
   return `[77Fuscator] stage=${stage} reason=${reason} cause=${cause} exit=${exit}${location}`;
 }
 
+// Only fixed, allowlisted diagnostic labels are copied to logs. Exception
+// messages may embed submitted source, even after a tool-generated prefix.
+function exfuscatorFailureLog(error, elapsedMs, inputSize) {
+  if (error?.code !== 'EXF_FAILED') return null;
+  const cause = error.cause || {};
+  const causes = new Set(['ENGINE_EXIT', ...Object.keys(os.constants.errno)]);
+  const signals = new Set(Object.keys(os.constants.signals));
+  const reasons = new Set([
+    'source limit', 'AST node limit', 'no unique supported transport candidate',
+    'invalid or unsupported transport', 'output size limit', 'generated Lua syntax invalid',
+    'invalid input or output', 'only .lua output is supported',
+  ]);
+  const lines = [];
+  for (const line of String(cause.stderr || '').split(/\r?\n/)) {
+    if (line === 'EXF_INPUT=vm' || line === 'EXF_INPUT=partial') {
+      lines.push(line);
+    } else if (/^CLEANUP_STATUS=(?:applied|failed)(?:;.*)?$/.test(line)) {
+      lines.push(line.startsWith('CLEANUP_STATUS=applied') ? 'CLEANUP_STATUS=applied' : 'CLEANUP_STATUS=failed');
+    } else if (line.startsWith('Analysis failed:')) {
+      let reason = line.slice('Analysis failed:'.length).trim();
+      if (reason === 'only .lua output is supported; Luau does not support goto') reason = 'only .lua output is supported';
+      lines.push('Analysis failed: ' + (reasons.has(reason) ? reason : 'other'));
+    }
+  }
+  // Keep only whole trailing safe lines, with a maximum of 200 characters.
+  let stderrTail = '';
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const candidate = lines[i] + (stderrTail ? '\n' + stderrTail : '');
+    if (candidate.length > 200) break;
+    stderrTail = candidate;
+  }
+  const info = {
+    code: 'EXF_FAILED',
+    causeCode: cause.code == null ? null : causes.has(cause.code) ? cause.code : 'other',
+    exitCode: Number.isInteger(cause.exitCode) && cause.exitCode >= 0 && cause.exitCode <= 255 ? cause.exitCode : null,
+    signal: signals.has(cause.signal) ? cause.signal : cause.signal == null ? null : 'other',
+    elapsedMs: Number.isSafeInteger(elapsedMs) && elapsedMs >= 0 ? elapsedMs : null,
+    inputSize: Number.isSafeInteger(inputSize) && inputSize >= 0 ? inputSize : null,
+    stderrTail,
+  };
+  return '[ExFuscator] ' + JSON.stringify(info);
+}
+
 function ironveilFailureLog(error) {
   if (!['IRONVEIL_FAILED', 'IRONVEIL_UNAVAILABLE'].includes(error?.code)) return null;
   const cause = ['ENGINE_EXIT', 'ENOENT', 'EACCES', 'ETIMEDOUT'].includes(error.cause?.code)
@@ -627,6 +670,8 @@ async function handleMessage(message) {
 
   let status;
   let tempDir;
+  let engineStartedAt;
+  let inputSize;
   try {
     // Send Components V2 processing message.
     const displayEngine = parsed.command === '.deobf' ? 'Auto-detect' : parsed.tool.label;
@@ -642,6 +687,7 @@ async function handleMessage(message) {
     // A selection consumes the exact bytes that were detected, not a second
     // fetch of a potentially changed URL or attachment.
     const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes);
+    inputSize = input.buffer.length;
     if (!input.buffer.length || input.buffer.includes(0)) {
       throw new Error(t('err_empty_file', lang));
     }
@@ -716,6 +762,7 @@ async function handleMessage(message) {
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
 
     const startedAt = Date.now();
+    engineStartedAt = startedAt;
     if (parsed.exfFlags && toolKey !== 'exfuscator') {
       throw Object.assign(new Error('ExFuscator cleanup options require the ExFuscator engine.'), {code:'EXF_FAILED'});
     }
@@ -902,7 +949,8 @@ async function handleMessage(message) {
       i === 0 && (partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
-    const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error);
+    const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
+      || exfuscatorFailureLog(error, engineStartedAt === undefined ? null : Date.now() - engineStartedAt, inputSize);
     if (diagnostic) console.warn(diagnostic);
     const text = parsed.kind === 'get'
       ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
@@ -972,6 +1020,7 @@ module.exports = {
   clydeReviewNote,
   engineReviewNote,
   f77FailureLog,
+  exfuscatorFailureLog,
   handleMessage,
   handleObfuscatorSelection,
   outputExtensionFor,
