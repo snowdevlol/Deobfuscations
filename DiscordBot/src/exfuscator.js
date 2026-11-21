@@ -26,7 +26,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['bot_dispatch.py', 'decompile.py', 'decompiler.py', 'source_reconstruction.py', 'reading_ast.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
+  const files = ['bot_dispatch.py', 'decompile.py', 'decompiler.py', 'source_reconstruction.py', 'wrapper_evidence.py', 'guarded_handler.py', 'reading_ast.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
   const flags = options.exfFlags || [];
   if (!Array.isArray(flags) || flags.length > 20 || flags.some(flag => typeof flag !== 'string' || flag.length > 256)) {
     throw Object.assign(new Error('Invalid ExFuscator cleanup options.'), {code:'EXF_FAILED'});

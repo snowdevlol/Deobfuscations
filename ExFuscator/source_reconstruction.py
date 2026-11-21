@@ -56,6 +56,13 @@ class ReturnFunction:
 
 
 @dataclass(frozen=True)
+class LocalFunction:
+    name: str
+    parameters: tuple
+    body: tuple
+
+
+@dataclass(frozen=True)
 class Branch:
     condition: str
     yes: tuple
@@ -139,6 +146,10 @@ def _emit(statements, level=0):
             lines.append(indent + 'return function(' + ', '.join(stmt.parameters) + ')')
             lines.extend(_emit(stmt.body, level + 1))
             lines.append(indent + 'end')
+        elif isinstance(stmt, LocalFunction):
+            lines.append(indent + 'local ' + stmt.name + ' = function(' + ', '.join(stmt.parameters) + ')')
+            lines.extend(_emit(stmt.body, level + 1))
+            lines.append(indent + 'end')
         elif isinstance(stmt, Branch):
             lines.append(indent + 'if ' + stmt.condition + ' then')
             lines.extend(_emit(stmt.yes, level + 1))
@@ -159,7 +170,7 @@ def _join(condition, yes, no):
     # factoring altogether when either arm declares locals (including nested
     # branches); this is deliberately stricter than a free-variable analysis.
     def declares(items):
-        return any(isinstance(x, (Local, MultiLocal)) or (isinstance(x, Branch) and
+        return any(isinstance(x, (Local, MultiLocal, LocalFunction)) or (isinstance(x, Branch) and
                    (declares(x.yes) or declares(x.no))) for x in items)
     if declares(yes) or declares(no):
         return [Branch(condition, tuple(yes), tuple(no))]
@@ -259,15 +270,16 @@ def _reconstruct_frame(program, target, cfg, proto_index):
             if any(v.kind == 'lookup' for v in regs.values()):
                 raise CannotReconstruct('environment lookup cannot be safely moved across an effect or branch', pc)
 
-        def returned_closure(ins, regs, out):
-            # A deliberately narrow closed shape: one newly created closure,
-            # immediately returned, with zero or one parent-register cell. No earlier
-            # branches/effects, later parent writes, CLOSE or sibling closures.
+        def returned_closure(ins, regs, out, immediate=True):
+            # Captured cells are supported only in the immediate-return shape.
+            # Non-returned closures are limited to a capture-free straight-line
+            # child with fixed-arity return; these remain report-only hypotheses.
             pc = ins.pc
-            if (pc + 1 != len(code) or code[pc].canonical != 97 or code[pc].a != ins.a
+            if not 1 <= ins.k <= len(proto.children):
+                raise CannotReconstruct('invalid child prototype reference', pc)
+            if immediate and (pc + 1 != len(code) or code[pc].canonical != 97 or code[pc].a != ins.a
                     or code[pc].jump_target is not None
-                    or any(x.canonical not in (0, 1, 2, 3, 4, 5) or x.jump_target is not None for x in code[:pc - 1])
-                    or not 1 <= ins.k <= len(proto.children)):
+                    or any(x.canonical not in (0, 1, 2, 3, 4, 5) or x.jump_target is not None for x in code[:pc - 1])):
                 raise CannotReconstruct('closure outside supported immediate-return shape', pc)
             child_number = proto.children[ins.k - 1]
             if not isinstance(child_number, int) or isinstance(child_number, bool) or not 1 <= child_number <= len(program.prototypes):
@@ -275,6 +287,8 @@ def _reconstruct_frame(program, target, cfg, proto_index):
             child = program.prototypes[child_number - 1]
             if len(child.upvalues) > 1 or (child.upvalues and child.upvalues[0][0] != 0):
                 raise CannotReconstruct('closure requires at most one parent-register capture', pc)
+            if not immediate and (child.upvalues or not child.instructions):
+                raise CannotReconstruct('called closure requires a capture-free child with fixed return arity', pc)
             slot = child.upvalues[0][1] if child.upvalues else None
             if child.upvalues and slot is None:
                 raise CannotReconstruct('invalid closure capture', pc)
@@ -375,6 +389,15 @@ def _reconstruct_frame(program, target, cfg, proto_index):
             if not terminated:
                 raise CannotReconstruct('child return not established', pc)
             report['names'].extend(child_names)
+            if not immediate:
+                name = fresh('closure_value', pc)
+                report['names'].append({'name': name, 'instruction': pc, 'confidence': 'LOW',
+                                        'reason': 'inferred capture-free closure; original name unknown'})
+                count = len(child_body[-1].values)
+                report['decisions'].append('capture-free closure at instruction %d has a straight-line child with %d fixed results; model only' % (pc, count))
+                out.append(LocalFunction(name, tuple(parameters), tuple(child_body)))
+                put(regs, ins.a, Value('closure_fixed', name, count), pc)
+                return out
             report['decisions'].append('closure at instruction %d returned immediately; child %d has %s and straight-line body; model only' %
                                        (pc, child_number - 1, 'one parent-register cell' if captured else 'no captures'))
             return out + ([Local(captured, initial.source)] if captured else []) + [ReturnFunction(tuple(parameters), tuple(child_body))]
@@ -508,6 +531,52 @@ def _reconstruct_frame(program, target, cfg, proto_index):
                         'evidence': 'decoded GETGLOBAL string key',
                         'reason': 'free identifier preserves key spelling, but VM and target environment bindings are unverified'})
                     put(regs, a, Value('lookup', field), pc)
+                elif op == 93 and b == 0 and 0 <= a < 512:
+                    # An explicitly modeled capture-free child has a fixed
+                    # number of explicit return expressions, so its packed VM
+                    # results can be represented without assuming table.pack,
+                    # unpack, select, or the result count of an unknown call.
+                    func, arg = get(regs, a, pc), get(regs, a + 1, pc)
+                    if (func.kind != 'closure_fixed' or type(func.constant) is not int
+                            or not 0 <= func.constant <= 32 or arg.kind not in ('constant', 'local')):
+                        raise CannotReconstruct('packed call result arity is not established', pc)
+                    if ('packed_call', pc) in declarations:
+                        raise CannotReconstruct('repeated packed call in cyclic path', pc)
+                    declarations = declarations | {('packed_call', pc)}
+                    lookups = [(reg, value) for reg, value in regs.items() if value.kind == 'lookup']
+                    if len(lookups) > 1:
+                        raise CannotReconstruct('ambiguous lookup ordering', pc)
+                    for reg, value in lookups:
+                        name = fresh('environment_value', pc)
+                        out.append(Local(name, value.source))
+                        regs[reg] = Value('local', name)
+                        report['names'].append({'name': name, 'instruction': pc, 'confidence': 'LOW',
+                                                'reason': 'inferred snapshot of earlier environment lookup; binding unverified'})
+                    expression = func.source + '(' + arg.source + ')'
+                    if func.constant == 0:
+                        names = ()
+                        out.append(Call(expression))
+                    else:
+                        names = tuple(fresh('packed_value' if func.constant == 1 else 'packed_value_%d' % i, pc)
+                                      for i in range(1, func.constant + 1))
+                        if len(names) == 1:
+                            out.append(Local(names[0], expression))
+                        else:
+                            out.append(MultiLocal(names, expression))
+                        for name in names:
+                            report['names'].append({'name': name, 'instruction': pc, 'confidence': 'LOW',
+                                                    'reason': 'fixed packed call result temporary; original name unknown'})
+                    put(regs, a, Value('packed_fixed', '', names), pc)
+                elif op == 51 and 0 <= b <= 32 and ins.c == 1 and 0 <= a <= 511 - b:
+                    ensure_no_lookup(regs, pc)
+                    func, packed = get(regs, a, pc), get(regs, a + b + 1, pc)
+                    fixed = [get(regs, r, pc) for r in range(a + 1, a + b + 1)]
+                    if (func.kind not in ('local', 'closure_fixed') or packed.kind != 'packed_fixed'
+                            or not isinstance(packed.constant, tuple)
+                            or any(value.kind not in ('constant', 'local') for value in fixed)):
+                        raise CannotReconstruct('packed call target or argument arity is not established', pc)
+                    args = [value.source for value in fixed] + list(packed.constant)
+                    out.append(Call(func.source + '(' + ', '.join(args) + ')'))
                 elif op == 93 and 1 <= b <= 33 and 0 <= a <= 512 and a + max(1, b - 2) <= 512:
                     func = get(regs, a, pc)
                     arg = get(regs, a + 1, pc)
@@ -550,9 +619,16 @@ def _reconstruct_frame(program, target, cfg, proto_index):
                             put(regs, a, Value('local', name), pc)
                 elif op == 58:
                     ensure_no_lookup(regs, pc)
-                    result = returned_closure(ins, regs, out)
-                    visited.add(pc + 1)
-                    return result
+                    immediate = (pc + 1 == len(code) and code[pc].canonical == 97
+                                 and code[pc].a == ins.a)
+                    if immediate:
+                        result = returned_closure(ins, regs, out)
+                        visited.add(pc + 1)
+                        return result
+                    if ('closure', pc) in declarations:
+                        raise CannotReconstruct('repeated closure creation in cyclic path', pc)
+                    declarations = declarations | {('closure', pc)}
+                    out = returned_closure(ins, regs, out, immediate=False)
                 elif op in (33, 111):
                     ensure_no_lookup(regs, pc)
                     dest = ins.jump_target if op == 33 else states.get(ins.s)
@@ -686,6 +762,8 @@ def reconstruct_program(program, target='luau', *, cfg=None):
         raise Unsupported('invalid decoded vault entry')
     _, report = _reconstruct_frame(program, target, cfg, entry_index)
     report['decoded_entry_prototype'] = entry_index
+    report['wrapper_evidence'] = getattr(program, 'wrapper_evidence', None)
+    report['guarded_handler_evidence'] = getattr(program, 'guarded_handler_evidence', None)
     report['decoded_entry_evidence'] = ('vault entry field; actual wrapper invocation unverified' if vault is not None
                                         else 'prototype 0 assumed for synthetic program without vault metadata')
     regions = []

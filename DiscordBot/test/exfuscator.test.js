@@ -180,6 +180,8 @@ test('public VM sample source and report are produced statically in the bot sand
     assert.match(report.hypothetical_fragment, /if print\(text_value\) == "helo" then/);
     assert.doesNotMatch(report.hypothetical_fragment, /function\(environment\)/);
     assert.match(report.environment, /binding identity unverified/);
+    assert.deepEqual(report.wrapper_evidence.candidate_counts, {entry:1, environment:1, factory:1, resolver:1, print_pin:1});
+    assert.match(report.wrapper_evidence.status, /bindings and invocation unverified/);
     assert.match(fs.readFileSync(output, 'utf8'), /error\("UNRESOLVED: runtime guards/);
   });
 

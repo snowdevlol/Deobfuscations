@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -9,7 +10,7 @@ import unittest
 from luaparser import astnodes as N
 from cleanup import _checked_parse, validate_control_flow
 from decompiler import main, reconstruct
-from source_reconstruction import Branch, Call, Local, _join, reconstruct_program
+from source_reconstruction import Branch, Call, Local, LocalFunction, _join, reconstruct_program
 from vm_constants import PoolRef
 from vm_instructions import DecodedPrototype, Instruction, decode
 
@@ -93,6 +94,15 @@ print(text_value)
     def test_dont_hoist_across_branch_local_scope(self):
         yes = [Local('value', '1'), Call('consume(value)')]
         no = [Local('value', '2'), Call('consume(value)')]
+        joined = _join('condition', yes, no)
+        self.assertEqual(len(joined), 1)
+        self.assertIsInstance(joined[0], Branch)
+        self.assertEqual(len(joined[0].yes), 2)
+        self.assertEqual(len(joined[0].no), 2)
+
+    def test_dont_hoist_suffix_out_of_branch_declaring_function(self):
+        yes = [LocalFunction('f', (), ()), Call('f()')]
+        no = [LocalFunction('f', (), ()), Call('f()')]
         joined = _join('condition', yes, no)
         self.assertEqual(len(joined), 1)
         self.assertIsInstance(joined[0], Branch)
@@ -200,7 +210,7 @@ print(text_value)
                          constants=(PoolRef(1),), pool=(b'lookup',))
         output, report = reconstruct_program(packed)
         self.assertIsNone(output)
-        self.assertIn('unsupported reachable operation 93', report['failure']['reason'])
+        self.assertIn('packed call result arity is not established', report['failure']['reason'])
 
     def test_inferred_local_does_not_shadow_decoded_global(self):
         p = program([I(1, 5, a=1, k=1), I(2, 0, a=2, b=1), I(3, 6, a=3, k=2),
@@ -323,9 +333,60 @@ print(text_value)
             self.assertNotIn('hypothetical_fragment', report)
             self.assertEqual(report['failure']['instruction'], 2)
 
+    def test_capture_free_closure_and_single_packed_result_are_report_only(self):
+        parent = P([I(1, 58, a=4, k=1), I(2, 6, a=5, k=1), I(3, 0, a=6, b=4),
+                    I(4, 5, a=7, k=2), I(5, 93, a=6, b=0), I(6, 51, a=5, b=0, c=1), I(7, 96)],
+                   constants=(PoolRef(1), PoolRef(2)), children=(2,))
+        child = P([I(1, 5, a=6, k=1), I(2, 0, a=7, b=1), I(3, 104, a=5, b=6, c=7),
+                   I(4, 106, a=5, b=5, k=2), I(5, 97, a=5)],
+                  params=1, constants=(PoolRef(3), PoolRef(4)))
+        obj = SimpleNamespace(prototypes=(parent, child), pool=(b'print', b'Lua', b'Hello, ', b'!'), decoy_writes=())
+        output, report = reconstruct_program(obj)
+        self.assertIsNone(output)
+        self.assertEqual(report['status'], 'unavailable')
+        fragment = report['hypothetical_fragment']
+        self.assertLess(fragment.index('local environment_value = print'), fragment.index('closure_value("Lua")'))
+        self.assertIn('local packed_value = closure_value("Lua")', fragment)
+        self.assertIn('environment_value(packed_value)', fragment)
+        validate_control_flow(_checked_parse(fragment), 'lua51')
+        validate_control_flow(_checked_parse(fragment), 'luau')
+
+    def test_fixed_packed_arity_preserves_nil_and_zero_results(self):
+        # `print(42, closure("Lua"))`: the last expression expands every
+        # result; the callee's return count is proven only in this model.
+        parent = P([I(1, 58, a=4, k=1), I(2, 6, a=5, k=1), I(3, 4, a=6, s=42),
+                    I(4, 0, a=7, b=4), I(5, 5, a=8, k=2), I(6, 93, a=7, b=0),
+                    I(7, 51, a=5, b=1, c=1), I(8, 96)],
+                   constants=(PoolRef(1), PoolRef(2)), children=(2,))
+        for child, expected in (
+            (P([I(1, 96)], params=1), 'closure_value("Lua")\nenvironment_value(42)\n'),
+            (P([I(1, 1, a=2), I(2, 4, a=3, s=7), I(3, 53, a=2, b=3)], params=1),
+             'local packed_value_1, packed_value_2 = closure_value("Lua")\nenvironment_value(42, packed_value_1, packed_value_2)\n'),
+        ):
+            with self.subTest(child=child):
+                obj = SimpleNamespace(prototypes=(parent, child), pool=(b'print', b'Lua'), decoy_writes=())
+                output, report = reconstruct_program(obj)
+                self.assertIsNone(output)
+                self.assertEqual(report['status'], 'unavailable')
+                fragment = report['hypothetical_fragment']
+                self.assertIn(expected, fragment)
+                validate_control_flow(_checked_parse(fragment), 'lua51')
+                validate_control_flow(_checked_parse(fragment), 'luau')
+
+    def test_non_returned_closure_refuses_captures_and_unknown_return_arity(self):
+        parent = P([I(1, 58, a=4, k=1), I(2, 96)], children=(2,))
+        for child in (P([I(1, 97, a=1)], params=1, upvalues=((0, 1),)),
+                      P([I(1, 53, a=1, b=0)]), P([I(1, 171), I(2, 97, a=1)])):
+            with self.subTest(child=child):
+                obj = SimpleNamespace(prototypes=(parent, child), pool=(), decoy_writes=())
+                output, report = reconstruct_program(obj)
+                self.assertIsNone(output)
+                self.assertEqual(report['failure']['instruction'], 1)
+                self.assertNotIn('hypothetical_fragment', report)
+
     def test_independent_prototypes_and_unsupported_prefix(self):
         parent = P([I(1, 5, a=1, k=1), I(2, 0, a=2, b=1), I(3, 6, a=3, k=2),
-                    I(4, 0, a=4, b=2), I(5, 93, a=3, b=1), I(6, 58, a=4, k=1), I(7, 96)],
+                    I(4, 0, a=4, b=2), I(5, 93, a=3, b=1), I(6, 58, a=4, k=2), I(7, 96)],
                    constants=(PoolRef(1), PoolRef(2)), children=(2, 3))
         independent = P([I(1, 4, a=1, s=7), I(2, 97, a=1)])
         captured = P([I(1, 8, a=1, b=1), I(2, 97, a=1)], upvalues=((0, 2),))
@@ -341,7 +402,7 @@ print(text_value)
         self.assertEqual(prefix['stopped_at'], 6)
         self.assertIn('not a program', prefix['caveat'])
         self.assertIn('captured bindings', regions[2]['failure']['reason'])
-        self.assertEqual(report['decoded_cfg']['prototype_relationships'][0]['closure_sites'], [6])
+        self.assertEqual(report['decoded_cfg']['prototype_relationships'][1]['closure_sites'], [6])
 
     def test_partial_input_source_mode_never_pretends_lift_is_source(self):
         text = 'prototype_0 = function() return 1 end\n'
@@ -366,6 +427,61 @@ print(text_value)
             with self.assertRaises(SystemExit):
                 main([str(inp), '-o', str(legacy), '--mode', 'readable'])
             self.assertFalse(legacy.exists())
+
+    @unittest.skipUnless(os.environ.get('EXF_COMPILER'), 'independent ExFuscator compiler not supplied')
+    def test_fixed_packed_arity_against_upstream_compiler_ir_statically(self):
+        # The compiler reads only this fixed trusted fixture. Neither the
+        # generated VM nor the reconstructed fragment is executed.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            input_path, output_path = root / 'input.lua', root / 'protected.lua'
+            input_path.write_text('local function f(x) return nil,x end\nprint(42,f("Lua"))\n')
+            result = subprocess.run([os.environ['EXF_COMPILER'], str(input_path), '--seed', '87312',
+                '--preset', 'light', '--no-flatten', '--no-opaque', '--no-deadcode', '--no-proxies',
+                '--no-strings', '--no-numbers', '--no-dfm', '-o', str(output_path), '-q'],
+                cwd=root, env=dict(os.environ, EXF_DUMP_IR2='1'), capture_output=True,
+                text=True, timeout=30, check=True)
+            self.assertIn('CALL1 a=7 b=0', result.stderr)
+            self.assertIn('CALLM a=5 b=1 c=1', result.stderr)
+            self.assertIn('RET a=4 b=3', result.stderr)
+            _, _, report = reconstruct(output_path.read_text(), input_kind='vm')
+            self.assertEqual(report['status'], 'unavailable')
+            fragment = report['hypothetical_fragment']
+            self.assertIn('return nil, parameter_1', fragment)
+            self.assertIn('local packed_value_1, packed_value_2 = closure_value("Lua")', fragment)
+            self.assertIn('environment_value(42, packed_value_1, packed_value_2)', fragment)
+            validate_control_flow(_checked_parse(fragment), 'lua51')
+            validate_control_flow(_checked_parse(fragment), 'luau')
+
+    @unittest.skipUnless(os.environ.get('EXF_USER_SAMPLE'), 'optional user sample not supplied')
+    def test_user_sample_reaches_unknown_guard_without_emitting_source(self):
+        text = Path(os.environ['EXF_USER_SAMPLE']).read_text()
+        output, _, report = reconstruct(text, target='luau', input_kind='vm')
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertIn('unavailable', output)
+        self.assertEqual(report['failure']['instruction'], 15)
+        self.assertIn('unsupported reachable operation 151', report['failure']['reason'])
+        prefix = report['hypothetical_prefix']['source']
+        self.assertIn('local closure_value = function(parameter_1)', prefix)
+        self.assertIn('local environment_value = print', prefix)
+        self.assertIn('local packed_value = closure_value("Lua")', prefix)
+        self.assertLess(prefix.index('local environment_value = print'), prefix.index('closure_value("Lua")'))
+        self.assertIn(15, report['reached_instructions'])
+        route = report['wrapper_evidence']['lexical_entry_route']
+        self.assertEqual((route['loader'], route['factory'], route['runner']), ('cs', 'ct', 'cv'))
+        self.assertFalse(route['outer_call_returns_result'])
+        self.assertEqual(report['wrapper_evidence']['candidate_counts']['resolver'], 1)
+        self.assertEqual(report['wrapper_evidence']['resolver_candidates'][0]['pin_table'], 'ep')
+        self.assertEqual(report['wrapper_evidence']['print_pin_candidates'][0]['environment'], 'as')
+        self.assertEqual(report['wrapper_evidence']['print_pin_candidates'][0]['pin_table'], 'ep')
+        observations = report['guarded_handler_evidence']['observations']
+        guard = next(x for x in observations if x['prototype'] == 0 and x['instruction'] == 15)
+        self.assertEqual((guard['guard_left'], guard['guard_right']), (55762904, 37428343))
+        self.assertFalse(guard['guard_taken'])
+        self.assertEqual((guard['copy_destination'], guard['copy_source']), (14, 14))
+        self.assertIn('remains unresolved', guard['caveat'])
+        self.assertNotIn('hypothetical_fragment', report)
+        validate_control_flow(_checked_parse(prefix), 'luau')
 
     @unittest.skipUnless(os.environ.get('EXF_DECOMPILER_SAMPLE'), 'optional public sample not supplied')
     def test_actual_public_sample_statically(self):
