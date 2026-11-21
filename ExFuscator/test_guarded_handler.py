@@ -4,7 +4,8 @@ from types import SimpleNamespace
 
 from exfuscator import _parse
 from guarded_handler import guarded_copy_observations
-from vm_instructions import Instruction
+from source_reconstruction import reconstruct_program
+from vm_instructions import DecodedPrototype, Instruction
 
 
 class GuardedHandlerTests(unittest.TestCase):
@@ -40,6 +41,43 @@ class GuardedHandlerTests(unittest.TestCase):
         self.assertTrue(item['guard_taken'])
         self.assertEqual((item['copy_destination'], item['copy_source']), (4, 3))
         self.assertIn('remains unresolved', item['caveat'])
+
+    def test_observations_never_promote_reachable_unknowns_to_move(self):
+        # These are fail-closed regressions, NOT a binding/decoder verifier.
+        # In particular the syntactic observer may still find a candidate when
+        # the surrounding tables or dispatch have been changed.
+        body = 'if i[6] % 13 == 0 then return -1 end r[m[i[6]]] = r[m[i[5]]] return p'
+        template = 'local bz={[162]=function(fr,r,m,i,p) ' + body + ' end} '
+        cases = (
+            ('duplicate-key', template + 'local other={[162]=function() end}', 14, 0),
+            ('variant-reassignment', template + 'local ev={} ev[162]={function() end}', 14, 1),
+            ('handler-wrapping', template + 'bz[162]=function(...) return 1 end', 14, 1),
+            ('table-replacement', template + 'bz={}', 14, 1),
+            ('table-escape', template + 'external(bz)', 14, 1),
+            ('snapshot-replacement', template + 'local di={} di[162]=bz[162] di={}', 14, 1),
+            ('decoder-key-mismatch', template + 'local opcode=163 local dispatch=bz[opcode]', 14, 1),
+            ('impure-guard', 'local bz={[162]=function(fr,r,m,i,p) if effect(i[6]) == 0 then return -1 end r[m[i[6]]] = r[m[i[5]]] return p end}', 14, 0),
+            ('guard-true-other-modulus', template, 13, 1),
+            ('guard-false-other-modulus', template, 14, 1),
+        )
+        inventory = SimpleNamespace(entries=(SimpleNamespace(canonical=151, randomized_id=162,
+                                                            slots=(6, 4, 5, 2, 3)),))
+        for label, text, a, expected_count in cases:
+            with self.subTest(case=label):
+                ins = Instruction(1, 151, 162, a, 15, a, 0, 0, None)
+                end = Instruction(2, 96, 99, 0, 0, 0, 0, 0, None)
+                proto = DecodedPrototype((0, 1, 0, 0, 32, 0, 0, 2, 0), (), (), (), (ins, end), ())
+                evidence = guarded_copy_observations(_parse(text), inventory, (proto,))
+                self.assertEqual(evidence['count'], expected_count)
+                if label.startswith('guard-'):
+                    self.assertEqual(evidence['observations'][0]['guard_taken'], label.startswith('guard-true'))
+                program = SimpleNamespace(prototypes=(proto,), pool=(), decoy_writes=(),
+                                          guarded_handler_evidence=evidence)
+                source, report = reconstruct_program(program)
+                self.assertIsNone(source)
+                self.assertEqual(report['failure'], {'reason': 'unsupported reachable operation 151', 'instruction': 1})
+                unknown = report['decoded_cfg']['unresolved_instructions'][0]
+                self.assertTrue(unknown['unknown_successors'])
 
     def test_unsupported_guard_effects_and_ambiguity_not_approximated(self):
         for body in (
