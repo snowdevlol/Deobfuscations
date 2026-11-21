@@ -8,6 +8,9 @@ const MAX_INPUT = 1024 * 1024;
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const BANNER = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n';
 const STOP = 'error("UNRESOLVED: runtime guards and environment have not been recovered")\n';
+const READING_BANNER = '-- READING AID ONLY; EQUIVALENCE NOT PROVEN.\n'
+  + '-- Not original source; guards, captures and effects can be unresolved.\n'
+  + '-- No execution barrier: do not execute unknown input or output.\n';
 
 function hasLifterPrototype(text) {
   return /\bprototype_\d+\s*=\s*function\b/.test(text);
@@ -23,7 +26,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['bot_dispatch.py', 'decompile.py', 'cleanup.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
+  const files = ['bot_dispatch.py', 'decompile.py', 'cleanup.py', 'structure.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
   const flags = options.exfFlags || [];
   if (!Array.isArray(flags) || flags.length > 20 || flags.some(flag => typeof flag !== 'string' || flag.length > 256)) {
     throw Object.assign(new Error('Invalid ExFuscator cleanup options.'), {code:'EXF_FAILED'});
@@ -88,9 +91,31 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     const data = Buffer.from(candidate, 'utf8');
     if (data.length > maxOutput) throw Object.assign(new Error('Output exceeds limit.'), {code:'OUTPUT_LIMIT'});
     await fs.promises.writeFile(outputPath, data, {mode:0o600, flag:'wx'});
+    let readableCandidate;
+    // Run presentation in a second sandbox after the main result is safely
+    // written. A timeout, parse failure or invalid aid never loses that result.
+    try {
+      const presentation = await runProcess('/usr/bin/python3.11', [sandbox, work, '--reading-aid'], {
+        cwd:work, env:{PATH:'/usr/bin:/bin', LANG:'C.UTF-8', PYTHONNOUSERSITE:'1', PYTHONDONTWRITEBYTECODE:'1'},
+        timeoutMs:Math.min(options.timeoutMs || 90000, 15000), maxOutputBytes:65536,
+      });
+      if (!/EXF_SANDBOX_READY/.test(presentation.stderr)) throw new Error('Sandbox did not initialize.');
+      const readable = path.join(work, 'result.readable.lua');
+      const readableStat = await fs.promises.lstat(readable);
+      if (readableStat.isFile() && readableStat.size > 0 && readableStat.size <= maxOutput) {
+        const rawReadable = await fs.promises.readFile(readable);
+        const readableText = new TextDecoder('utf-8', {fatal:true}).decode(rawReadable);
+        if (readableText.startsWith(READING_BANNER)) {
+          const readablePath = `${outputPath}.readable.lua`;
+          await fs.promises.writeFile(readablePath, rawReadable, {mode:0o600, flag:'wx'});
+          readableCandidate = {outputPath:readablePath};
+        }
+      }
+    } catch { /* Optional presentation must not discard the safe candidate. */ }
     const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
             partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath,
+            ...(readableCandidate ? {exfReadableCandidate:readableCandidate} : {}),
             cleanupApplied: cleanupStatus?.[1] === 'applied',
             ...(cleanupStatus?.[1] === 'failed' ? {cleanupFailed:true, cleanupError: cleanupStatus[2] || 'unknown'} : {})};
   } catch (error) {

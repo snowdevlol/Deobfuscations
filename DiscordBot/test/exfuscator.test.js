@@ -117,6 +117,23 @@ test('partial lifts are cleaned statically inside the real bot sandbox', {skip:!
   assert.match(text, /error\("UNRESOLVED: runtime guards/);
   assert.match(text, /UNRESOLVED: DECOY_1/);
   assert.match(text, /Quarantined \(not run\): decoy/);
+  assert.ok(result.exfReadableCandidate?.outputPath);
+  const readable = fs.readFileSync(result.exfReadableCandidate.outputPath, 'utf8');
+  assert.match(readable, /^-- READING AID ONLY; EQUIVALENCE NOT PROVEN\./);
+  assert.doesNotMatch(readable, /error\("UNRESOLVED: runtime guards and environment have not been recovered"\)/);
+  assert.match(readable, /UNRESOLVED: DECOY_1/);
+});
+
+test('a pre-existing readable path cannot replace or discard the safe result', {skip:!available, timeout:30000}, async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-readable-existing-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const input = path.join(dir, 'input.lua'), output = path.join(dir, 'out.lua');
+  fs.writeFileSync(input, 'local prototype_0\nprototype_0 = function() return 1 end\n');
+  fs.writeFileSync(`${output}.readable.lua`, 'keep');
+  const result = await runTool('exfuscator', input, output, {timeoutMs:20000});
+  assert.equal(result.exfReadableCandidate, undefined);
+  assert.equal(fs.readFileSync(`${output}.readable.lua`, 'utf8'), 'keep');
+  assert.match(fs.readFileSync(output, 'utf8'), /error\("UNRESOLVED: runtime guards/);
 });
 
 test('checked-in lift reaches cleanup through the real sandbox without executing it', {skip:!available, timeout:45000}, async t => {
@@ -131,6 +148,10 @@ test('checked-in lift reaches cleanup through the real sandbox without executing
   assert.match(text, /prototype_0 = function/);
   assert.match(text, /-- Cleanup report \(verification not run\)/);
   assert.match(text, /upvalues bound=0/);
+  assert.ok(result.exfReadableCandidate?.outputPath);
+  const readable = fs.readFileSync(result.exfReadableCandidate.outputPath, 'utf8');
+  assert.match(readable, /^-- READING AID ONLY;/);
+  assert.match(readable, /UNRESOLVED_UPVALUES\[/);
 });
 
 test('non-lift VM wrappers receive unsupported format', {skip:!available, timeout:30000}, async t => {
