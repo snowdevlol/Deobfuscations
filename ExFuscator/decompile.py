@@ -622,7 +622,7 @@ def main(argv=None):
             result, unresolved = lift(program, detailed=args.detailed)
             cleanup_failed = None
             try:
-                result, cleanup_report = cleanup(result, disabled_options(args))
+                result, cleanup_report = cleanup(result, disabled_options(args), quarantine=args.quarantine)
             except Exception as exc:
                 # The lifted candidate is already syntactically checked. Cleanup
                 # is a readability pass only, so retain that candidate rather

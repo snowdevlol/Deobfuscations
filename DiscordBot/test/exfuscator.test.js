@@ -8,7 +8,8 @@ const {parseCommand} = require('../src/commands');
 const {runTool} = require('../src/tools');
 const {runProcess} = require('../src/process-runner');
 const {analyze} = require('../src/detect');
-const {outputExtensionFor} = require('../src/index');
+const {outputExtensionFor, userError} = require('../src/index');
+const {hasLifterPrototype} = require('../src/exfuscator');
 const root = path.resolve(__dirname, '../..');
 const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator/.bot-deps');
 const available = process.platform === 'linux' && process.getuid?.() !== 0 && fs.existsSync('/usr/bin/python3.11')
@@ -38,7 +39,18 @@ test('ExFuscator cleanup failure keeps a clearly marked raw candidate', () => {
   assert.match(decompile, /raw partial candidate retained/);
   assert.match(decompile, /CLEANUP_STATUS=failed/);
   assert.match(decompile, /CLEANUP_STATUS=applied/);
-  assert.match(fs.readFileSync(path.join(root, 'DiscordBot/src/exfuscator.js'), 'utf8'), /cleanupFailed/);
+  const exfuscator = fs.readFileSync(path.join(root, 'DiscordBot/src/exfuscator.js'), 'utf8');
+  assert.match(exfuscator, /cleanupFailed/);
+  assert.match(exfuscator, /cleanupApplied/);
+  const index = fs.readFileSync(path.join(root, 'DiscordBot/src/index.js'), 'utf8');
+  assert.match(index, /status_exf_cleanup_applied/);
+  assert.match(index, /status_exf_cleanup_failed/);
+});
+
+test('non-lifter candidates are rejected with the precise unsupported-format message', () => {
+  assert.equal(hasLifterPrototype('-- candidate with no prototype declaration'), false);
+  assert.equal(hasLifterPrototype('prototype_12 = function(...) end'), true);
+  assert.equal(userError({code:'EXF_UNSUPPORTED'}, 'en'), 'unsupported format: not a lifter partial lift');
 });
 
 test('sandbox blocks filesystem, sockets and credentials', {skip:!available, timeout:15000}, async t => {
