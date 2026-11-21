@@ -929,27 +929,99 @@ def rebuild_loops(source, tree, report):
 
 
 def rebuild_numeric_loops(source, tree, report):
-    """Recognize numeric counter/backedge pairs; refuse non-linear CFGs."""
-    candidates = []
-    setup_re = re.compile(r'(?m)^\s*(r\d+)\s*=\s*\1\s*-\s*1;\s*goto\s+(pc_\d+)\s*$')
+    """Rewrite only a completely closed, contiguous numeric-loop region."""
+    setup_re = re.compile(r'^\s*(?P<counter>r\d+)\s*=\s*(?P<start>[^;\n]+);?\s*$')
+    decrement_re = re.compile(
+        r'^\s*(?P<counter>r\d+)\s*=\s*(?P=counter)\s*-\s*1;\s*goto\s+(?P<label>pc_\d+)\s*$')
+    label_re = re.compile(r'^\s*::(?P<label>pc_\d+)::\s*$')
     step_re = re.compile(
-        r'(?m)^\s*(r\d+)\s*=\s*\1\s*\+\s*1;\s*if\s+\1\s*<=\s*(r\d+)\s+'
-        r'then\s+(r\d+)\s*=\s*\1;\s*goto\s+(pc_\d+)\s+end\s*$')
+        r'^\s*(?P<counter>r\d+)\s*=\s*(?P=counter)\s*\+\s*1;\s*'
+        r'if\s+(?P=counter)\s*<=\s*(?P<limit>r\d+)\s+then\s+'
+        r'(?P<value>r\d+)\s*=\s*(?P=counter);\s*goto\s+(?P<body>pc_\d+)\s+end\s*$')
+    candidates, blockers, edits = [], [], []
+
+    def significant_index(lines, index):
+        while index < len(lines) and (not lines[index].strip() or
+                                      lines[index].lstrip().startswith('--')):
+            index += 1
+        return index
+
     for _, start, end in _prototype_blocks(source):
         block = source[start:end]
-        setups = list(setup_re.finditer(block))
-        steps = list(step_re.finditer(block))
-        for setup in setups:
-            match = next((step for step in steps
-                          if step.group(1) == setup.group(1)), None)
-            if match:
-                candidates.append((setup.group(0).strip(), match.group(0).strip()))
+        lines = block.splitlines(keepends=True)
+        labels = {m.group('label'): i for i, line in enumerate(lines)
+                  if (m := label_re.fullmatch(line.rstrip('\n')))}
+        for decrement_index, decrement_line in enumerate(lines):
+            decrement = decrement_re.fullmatch(decrement_line.rstrip('\n'))
+            if not decrement:
+                continue
+            setup_index = decrement_index - 1
+            while setup_index >= 0 and (not lines[setup_index].strip() or
+                                        lines[setup_index].lstrip().startswith('--')):
+                setup_index -= 1
+            setup = (setup_re.fullmatch(lines[setup_index].rstrip('\n'))
+                     if setup_index >= 0 else None)
+            label = decrement.group('label')
+            step_index = significant_index(lines, labels.get(label, len(lines)) + 1)
+            step = (step_re.fullmatch(lines[step_index].rstrip('\n'))
+                    if step_index < len(lines) else None)
+            if not step or step.group('counter') != decrement.group('counter'):
+                continue
+            candidate = (decrement.group(0).strip(), step.group(0).strip())
+            candidates.append(candidate)
+            reason = None
+            if not setup or setup.group('counter') != decrement.group('counter'):
+                reason = 'missing direct start assignment before decrement'
+            body_label = step.group('body')
+            body_label_index = labels.get(body_label)
+            if reason is None and (body_label_index is None or
+                                   body_label_index != significant_index(lines, step_index + 1)):
+                reason = 'body not contiguous after the step'
+            if reason is None:
+                backedge = None
+                for i in range(body_label_index + 1, len(lines)):
+                    if label_re.fullmatch(lines[i].rstrip('\n')):
+                        reason = 'body contains an internal label (split CFG)'
+                        break
+                    if re.fullmatch(r'\s*goto\s+' + re.escape(label) + r'\s*', lines[i].rstrip('\n')):
+                        backedge = i
+                        break
+                    if re.search(r'\bgoto\s+pc_\d+\b', lines[i]):
+                        reason = 'body has a goto leaving the proven region'
+                        break
+                if reason is None and backedge is None:
+                    reason = 'body has no unique backedge'
+            if reason is None:
+                body = ''.join(lines[body_label_index + 1:backedge])
+                counter, limit, value = (decrement.group('counter'),
+                                         step.group('limit'), step.group('value'))
+                if not body.strip():
+                    reason = 'body is empty'
+                elif re.search(r'\b(?:' + re.escape(counter) + '|' + re.escape(limit) + r')\s*=', body):
+                    reason = 'counter or limit register is reassigned in body'
+                elif len(re.findall(r'\bgoto\s+' + re.escape(body_label) + r'\b', block)) != 1:
+                    reason = 'body has an additional incoming edge'
+                else:
+                    suffix = ''.join(lines[backedge + 1:])
+                    if re.search(r'\b' + re.escape(value) + r'\b', suffix):
+                        reason = 'loop variable is read after the loop'
+                    elif re.search(r'\b(?:' + re.escape(counter) + '|' + re.escape(limit) + r')\s*=', suffix):
+                        reason = 'counter or limit register is reassigned after loop'
+                    else:
+                        indent = re.match(r'^[ \t]*', lines[setup_index]).group(0)
+                        replacement = (f'{indent}for {value} = {setup.group("start")}, {limit} do\n'
+                                       f'{body}{indent}end\n')
+                        edit_start = sum(map(len, lines[:setup_index]))
+                        edit_end = sum(map(len, lines[:backedge + 1]))
+                        edits.append((start + edit_start, start + edit_end, replacement))
+                        report['numeric_loops_rebuilt'] += 1
+            if reason is not None:
+                blockers.append((candidate, reason))
+
     report['numeric_loop_candidates'] += len(candidates)
-    # These counter pairs currently land in dispatcher CFGs where body,
-    # condition, and backedge are split across distinct labels. Without a
-    # complete region proof, rewriting them as a contiguous for-loop is unsafe.
-    report['numeric_loop_blockers'].extend(candidates)
-    return source
+    report['numeric_loop_blockers'].extend(candidate for candidate, _ in blockers)
+    report['numeric_loop_blocker_reasons'].extend(reason for _, reason in blockers)
+    return _apply(source, edits) if edits else source
 
 
 def remove_linear_gotos(source, tree, report):
@@ -1264,7 +1336,8 @@ def cleanup(source, disabled=()):
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
                   upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
                   numeric_loops_rebuilt=0, generic_loops_rebuilt=0,
-                  numeric_loop_candidates=0, numeric_loop_blockers=[],
+                      numeric_loop_candidates=0, numeric_loop_blockers=[],
+                      numeric_loop_blocker_reasons=[],
                   linear_gotos_removed=0,
                   registers_renamed=0, locals_added=0,
                   comments_removed=0, format_changes=0,
@@ -1363,8 +1436,10 @@ def report_text(report):
     metric_lines = [f"Readability ({item['pass']}): before={item['before']} after={item['after']}"
                     for item in report.get('pass_readability', [])]
     metric_lines.append(f"Golden reference line count={report.get('golden_reference_lines', 'unavailable')}")
-    for setup, step in report.get('numeric_loop_blockers', []):
-        metric_lines.append(f"Numeric loop not rebuilt (split CFG): {setup} ... {step}")
+    for index, (setup, step) in enumerate(report.get('numeric_loop_blockers', [])):
+        reasons = report.get('numeric_loop_blocker_reasons', [])
+        reason = reasons[index] if index < len(reasons) else 'proof prerequisite failed'
+        metric_lines.append(f"Numeric loop not rebuilt ({reason}): {setup} ... {step}")
     return summary + '\n' + '\n'.join(metric_lines)
 
 

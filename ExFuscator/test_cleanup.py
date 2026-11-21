@@ -130,6 +130,26 @@ return x,table.concat(events,",")
             current = transformed
         self.assertEqual(expected, (42, 'ok'))
 
+    def test_numeric_loop_rebuild_requires_closed_contiguous_body(self):
+        source = '''prototype_1 = function()
+local r1, r2, r3, r4
+r2 = 3
+r1 = 1
+r1 = r1 - 1; goto pc_1
+::pc_1::
+r1 = r1 + 1; if r1 <= r2 then r3 = r1; goto pc_2 end
+::pc_2::
+r4 = r3
+goto pc_1
+end
+'''
+        disabled = {name for name, _ in PASSES if name != 'numeric-loops'}
+        result, report = cleanup(source, disabled=disabled)
+        self.assertEqual(report['numeric_loops_rebuilt'], 1)
+        self.assertIn('for r3 = 1, r2 do', result)
+        self.assertNotIn('goto pc_1', result)
+        _parse(result)
+
     def test_cli_report_and_does_not_overwrite(self):
         cli = Path(__file__).with_name('cleanup.py')
         with tempfile.TemporaryDirectory() as d:
