@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Experimental static ExVM-to-Lua lifter; unresolved operations fail closed."""
 import argparse
+from collections import Counter
 import math
 from pathlib import Path
 from exfuscator import _cli_budget, _parse, MAX_INPUT, Unsupported
 from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
-from cleanup import add_options, cleanup, disabled_options, report_text
+from cleanup import add_options, cleanup, disabled_options, report_text, validate_control_flow
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
 -- EXF LIFTER REVISION: 12
@@ -55,6 +56,9 @@ def _statement(ins, proto, pool, reg, closure=None):
         return f'error("UNRESOLVED: {name} at instruction {ins.pc}") -- decoded {fields}', True
     def jump():
         return f'goto pc_{ins.jump_target}' if ins.jump_target is not None else None
+    if op in _JUMPS and (not isinstance(ins.jump_target, int) or isinstance(ins.jump_target, bool)
+                         or not 1 <= ins.jump_target <= len(proto.instructions) + 1):
+        return f'error("UNRESOLVED: unverified control-flow edge at instruction {ins.pc}")', True
     if op == 0: return f'{R(a)} = {R(b)}', False
     if op in (1, 2, 3): return f'{R(a)} = ' + ('nil', 'true', 'false')[op - 1], False
     if op == 4: return f'{R(a)} = {ins.s}', False
@@ -253,6 +257,7 @@ def _statement(ins, proto, pool, reg, closure=None):
         targets = [target for state, target in proto.flat if state == ins.s]
         if len(targets) == 1 and 1 <= targets[0] <= len(proto.instructions) + 1:
             return f'goto pc_{targets[0]}', False
+        return f'error("UNRESOLVED: unverified control-flow edge at instruction {ins.pc}")', True
     return fail()
 
 
@@ -382,8 +387,10 @@ def _reading_order(proto, rendered):
     """
     code = proto.instructions
     n = len(code)
-    if not n or len(rendered) != n or any(not text for text, _ in rendered): return None
-    if any(ins.pc != i + 1 or ins.canonical in (63, 111)
+    if (not n or len(rendered) != n
+            or any(not text or text.startswith('error("UNRESOLVED:') for text, _ in rendered)):
+        return None
+    if any(ins.pc != i + 1 or not 0 <= ins.canonical < 114 or ins.canonical in (63, 111)
            or (ins.canonical in _JUMPS and (ins.jump_target is None or not 1 <= ins.jump_target <= n + 1))
            or (ins.canonical not in _JUMPS and ins.jump_target is not None)
            for i, ins in enumerate(code)): return None
@@ -476,12 +483,30 @@ def _clean_literal_calls(proto, pool):
     return body if body else None
 
 
+def _uncertainty_category(ins, text):
+    """Categorize a rendered unknown operation, not a proof of VM behavior."""
+    if 'unverified control-flow edge' in text or ins.canonical in (63, 111):
+        return 'control_flow_edge'
+    if text.startswith('error("UNRESOLVED:'):
+        return 'unsupported_opcode_or_operands'
+    if ins.canonical == 58:
+        return 'closure_reconstruction'
+    if ins.canonical in (8, 9):
+        return 'upvalue_binding'
+    if ins.canonical in (6, 7, 64):
+        return 'environment_lookup_or_write'
+    if 'UNRESOLVED_PACK' in text or 'UNRESOLVED_UNPACK' in text:
+        return 'call_or_return_arity'
+    return 'other_operation'
+
+
 def lift(program, detailed=False):
     lines = [BANNER]
     if not detailed:
         lines.append('-- Compact view: opcode operands and possible decoy writes omitted; use --detailed for those details.\n')
     decoy_writes = {opid: (kind, dst, src) for opid, kind, dst, src in getattr(program, 'decoy_writes', ())}
     unresolved = 0
+    categories = Counter()
     if sum(len(p.instructions) for p in program.prototypes) > 65536:
         raise Unsupported('instruction count limit')
     total_statement_bytes = 0
@@ -490,6 +515,8 @@ def lift(program, detailed=False):
     if program.prototypes:
         lines.append('local ' + ', '.join(f'prototype_{i}' for i in range(len(program.prototypes))) + '\n')
     for index, proto in enumerate(program.prototypes):
+        if any(ins.pc != i + 1 for i, ins in enumerate(proto.instructions)):
+            raise Unsupported('invalid instruction positions')
         nparams, vararg, regbase, _, nregs, *_ = proto.header
         if nparams > 150 or regbase + nparams > 255:
             raise Unsupported('UNRESOLVED: prototype argument limit')
@@ -505,6 +532,7 @@ def lift(program, detailed=False):
             for statement in clean_body:
                 lines.append(f'  {statement}\n')
             unresolved += len(clean_body)
+            categories['environment_lookup_or_write'] += len(clean_body)
             total_statement_bytes += sum(len(statement) for statement in clean_body)
             if total_statement_bytes > 8 * 1024 * 1024:
                 raise Unsupported('output size limit')
@@ -547,6 +575,9 @@ def lift(program, detailed=False):
         rendered = [_statement(ins, proto, program.pool, reg, closure) for ins in proto.instructions]
         rendered = _reconstruct(proto, rendered, reg, program.pool)
         unresolved += sum(int(unknown) for _, unknown in rendered)
+        for ins, (code, unknown) in zip(proto.instructions, rendered):
+            if unknown:
+                categories[_uncertainty_category(ins, code)] += 1
         total_statement_bytes += sum(len(code) for code, _ in rendered)
         if total_statement_bytes > 8 * 1024 * 1024:
             raise Unsupported('output size limit')
@@ -595,13 +626,18 @@ def lift(program, detailed=False):
             lines.append(f'  ::pc_{len(proto.instructions) + 1}::\n')
         lines.append('end\n')
     lines.append(f'\n-- UNRESOLVED entry, call bindings, guard behavior and {unresolved} lifted operations.\n')
+    lines.append('-- UNRESOLVED categories (rendered operations; runtime guard is separate): ' +
+                 ', '.join(f'{key}={categories[key]}' for key in (
+                     'environment_lookup_or_write', 'unsupported_opcode_or_operands', 'upvalue_binding',
+                     'control_flow_edge', 'closure_reconstruction', 'call_or_return_arity', 'other_operation')) + '\n')
     output = ''.join(lines)
     if len(output) > 8 * 1024 * 1024:
         raise Unsupported('output size limit')
     try:
-        _parse(output)
+        tree = _parse(output)
     except Exception as exc:
         raise Unsupported('generated Lua syntax invalid') from exc
+    validate_control_flow(tree)
     return output, unresolved
 
 
@@ -610,11 +646,15 @@ def main(argv=None):
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
     parser.add_argument('--detailed', action='store_true', help='include decoded opcode operands and tentative decoy writes')
+    parser.add_argument('--target', choices=('lua51', 'lua52', 'lua53', 'lua54', 'luau'), default='lua52',
+                        help='compatibility subset; lua51/luau require fully structured control flow')
     add_options(parser)
     args = parser.parse_args(argv)
     try:
-        if args.output.suffix.lower() != '.lua':
-            raise Unsupported('only .lua output is supported; Luau does not support goto')
+        expected_extension = '.luau' if args.target == 'luau' else '.lua'
+        if args.output.suffix.lower() != expected_extension:
+            raise Unsupported('only .lua output is supported; Luau does not support goto' if args.target != 'luau'
+                              else 'Luau output must have a .luau extension')
         if args.input.resolve() == args.output.resolve() or args.input.stat().st_size > MAX_INPUT:
             raise Unsupported('invalid input or output')
         with _cli_budget():
@@ -627,7 +667,10 @@ def main(argv=None):
                 # other quarantined passes; the Discord bot validates this
                 # exact notice before attaching the candidate.
                 quarantine = set(args.quarantine)
-                quarantine.add('barrier')
+                # These legacy passes can erase unknown handlers, assume host
+                # globals, or invent capture bindings. Preserve uncertainty by
+                # default; unknown regions must not become apparent facts.
+                quarantine.update(('barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'))
                 result, cleanup_report = cleanup(result, disabled_options(args), quarantine=quarantine)
             except Exception as exc:
                 # The lifted candidate is already syntactically checked. Cleanup
@@ -635,6 +678,11 @@ def main(argv=None):
                 # than turning an optional cleanup failure into total failure.
                 cleanup_failed = str(exc).replace('\n', ' ')[:240] or exc.__class__.__name__
                 cleanup_report = None
+            if args.target in ('lua51', 'luau'):
+                from structure import structure_cleaned
+                result, _ = structure_cleaned(result, target=args.target, no_strip_comments=True)
+            else:
+                validate_control_flow(_parse(result), args.target)
             with args.output.open('x', encoding='utf8', newline='\n') as output:
                 output.write(result)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:

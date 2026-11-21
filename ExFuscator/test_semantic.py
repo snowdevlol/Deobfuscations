@@ -255,10 +255,12 @@ end'''
                 self.assertEqual(run.returncode, 0, run.stderr.decode(errors='replace'))
                 if flags:
                     report = json.loads(run.stderr)
-                    self.assertTrue(any(x['callback'] == 'prototype_9' and x['confidence'] == 'LOW'
-                                        for x in report['callbacks']))
-                    self.assertTrue(any(x['original'] == 'prototype_0' and x['proposed'] == 'f1'
-                                        and x['applied'] for x in report['proposals']))
+                    # The preserved unresolved global resolver must not be
+                    # silently promoted to a definite table.sort callback.
+                    self.assertFalse(any(x['callback'] == 'prototype_9' for x in report['callbacks']))
+                    # No entry call is invented when the lift lacks one.
+                    self.assertFalse(any(x['original'] == 'prototype_0' and x['applied']
+                                         for x in report['proposals']))
                     self.assertTrue(any('UNRESOLVED' in warning for warning in report['warnings']))
             self.assertEqual(normal.read_bytes(), reported.read_bytes())
             self.assertTrue(text)

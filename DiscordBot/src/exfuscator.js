@@ -10,7 +10,7 @@ const BANNER = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQ
 const STOP = 'error("UNRESOLVED: runtime guards and environment have not been recovered")\n';
 const READING_BANNER = '-- READING AID ONLY; EQUIVALENCE NOT PROVEN.\n'
   + '-- Not original source; guards, captures and effects can be unresolved.\n'
-  + '-- No execution barrier: do not execute unknown input or output.\n';
+  + '-- Safety barrier follows; do not execute unknown input or output.\n';
 
 function hasLifterPrototype(text) {
   return /\bprototype_\d+\s*=\s*function\b/.test(text);
@@ -83,7 +83,8 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     const body = text.startsWith(BANNER) ? text.slice(BANNER.length) : text;
     // Partial-lift cleanup can remove the old barrier. Always add our own;
     // retain a VM lifter's already validated barrier without duplicating it.
-    let candidate = mode === 'vm' ? text : BANNER + '-- Cleanup may change behavior. Do not execute this candidate.\n' + STOP + body;
+    let candidate = mode === 'vm' ? text : BANNER + '-- Cleanup may change behavior. Do not execute this candidate.\n'
+      + (text.includes(STOP) ? '' : STOP) + body;
     if (flags.includes('--report')) {
       const report = result.stderr.split('\n').filter(line => line && line !== 'EXF_SANDBOX_READY');
       candidate += '\n-- Cleanup report (verification not run):\n' + report.map(line => '-- ' + line).join('\n') + '\n';
@@ -105,7 +106,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
       if (readableStat.isFile() && readableStat.size > 0 && readableStat.size <= maxOutput) {
         const rawReadable = await fs.promises.readFile(readable);
         const readableText = new TextDecoder('utf-8', {fatal:true}).decode(rawReadable);
-        if (readableText.startsWith(READING_BANNER)) {
+        if (readableText.startsWith(READING_BANNER + STOP)) {
           const readablePath = `${outputPath}.readable.lua`;
           await fs.promises.writeFile(readablePath, rawReadable, {mode:0o600, flag:'wx'});
           readableCandidate = {outputPath:readablePath};

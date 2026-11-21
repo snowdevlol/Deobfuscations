@@ -200,7 +200,7 @@ class ReconstructionTests(unittest.TestCase):
                 I(4, 4, a=1, s=1), I(5, 33, target=3)]
         source, unknown = lift(program(proto(code)), detailed=True)
         self.assertEqual(unknown, 1)
-        self.assertIn('Block order follows decoded edges only', source)
+        self.assertNotIn('Block order follows decoded edges only', source)
         self.assertIn('UNRESOLVED: DECOY_114 at instruction 2', source)
         self.assertEqual(source.count('UNRESOLVED: DECOY_114 at instruction 2'), 1)
         self.assertIn('decoded opid=115 a=2 b=3', source)

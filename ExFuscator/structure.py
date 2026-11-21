@@ -15,13 +15,14 @@ import sys
 from antlr4 import InputStream
 from luaparser import astnodes as N
 from luaparser.parser.LuaLexer import LuaLexer
-from cleanup import MAX_OUTPUT, _apply, _checked_parse, _walk_current_function, cleanup, validate_partial_lift
+from cleanup import MAX_OUTPUT, _apply, _checked_parse, _walk_current_function, cleanup, validate_partial_lift, validate_control_flow
 from exfuscator import Unsupported, _cli_budget, _range, _walk
 from strip_comments import strip_comments
 
 HEADER = ('-- READING AID ONLY; EQUIVALENCE NOT PROVEN.\n'
           '-- Not original source; guards, captures and effects can be unresolved.\n'
-          '-- No execution barrier: do not execute unknown input or output.\n')
+          '-- Safety barrier follows; do not execute unknown input or output.\n')
+SAFETY_BARRIER = 'error("UNRESOLVED: runtime guards and environment have not been recovered")\n'
 LIFTER_HEADER = ('-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n'
                  '-- EXF LIFTER REVISION: ')
 
@@ -1814,7 +1815,7 @@ def _reading_header(source):
                 and lines[2].startswith('-- UNRESOLVED: wrapper guards, environment,')
                 and lines[3].startswith('-- This is a reading candidate only.')):
             source = ''.join(lines[4:])
-    return HEADER + source
+    return HEADER + SAFETY_BARRIER + source
 
 
 def _remove_lifter_barrier(source, tree):
@@ -1845,9 +1846,10 @@ def _remove_lifter_barrier(source, tree):
 
 
 def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False, no_names=False,
-                      no_strip_comments=False):
+                      no_strip_comments=True, target='lua52'):
     """Structure an already-cleaned candidate without rerunning cleanup."""
     tree = _checked_parse(cleaned)
+    validate_control_flow(tree, 'lua54')
     cleaned = _remove_lifter_barrier(cleaned, tree)
     tree = _checked_parse(cleaned)
     stats = {'folded': 0, 'copies_folded': 0, 'parameter_copies_folded': 0, 'field_bases_folded': 0,
@@ -1946,17 +1948,18 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
         _checked_parse(result)
     if len(result.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('output size limit')
+    validate_control_flow(_checked_parse(result), target)
     return result, stats
 
 
 def structure(source, *, no_fold=False, no_funcs=False, no_loops2=False, no_names=False,
-              no_strip_comments=False):
+              no_strip_comments=True, target='lua52'):
     """Run cleanup and conservative structure passes, without executing input."""
     validate_partial_lift(source)
-    cleaned, cleanup_report = cleanup(source)
+    cleaned, cleanup_report = cleanup(source, quarantine={'barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'})
     result, stats = structure_cleaned(cleaned, no_fold=no_fold, no_funcs=no_funcs,
                                       no_loops2=no_loops2, no_names=no_names,
-                                      no_strip_comments=no_strip_comments)
+                                      no_strip_comments=no_strip_comments, target=target)
     return result, stats, cleanup_report
 
 
@@ -2023,8 +2026,14 @@ def report_text(source, stats):
         'goto': (re.compile(r'\bgoto\s+[A-Za-z_][A-Za-z_0-9]*'), 'control-flow shape or edges not proven'),
         'label': (re.compile(r'::[A-Za-z_][A-Za-z_0-9]*::'), 'control-flow shape or edges not proven'),
         'pc': (re.compile(r'\bpc_\d+\b'), 'control-flow shape or edges not proven'),
-        'pack': (re.compile(r'\btable\.(?:pack|unpack)\b'), 'call arity is not proven'),
+        'pack': (re.compile(r'\b(?:table\.(?:pack|unpack)|UNRESOLVED_(?:PACK|UNPACK))\b'), 'call arity is not proven'),
         'captures': (re.compile(r'\b(?:__captures|__capture_cell_r\d+|UNRESOLVED_CLOSURE|UNRESOLVED_UPVALUES)\b'), 'capture identity and lifetime are not proven'),
+        'environment': (re.compile(r'UNRESOLVED_(?:ENV|GETGLOBAL)\b|UNRESOLVED (?:environment lookup|global resolver|global-write policy)'), 'environment lookup or write not verified'),
+        'runtime guards': (re.compile(r'UNRESOLVED: runtime guards and environment have not been recovered'), 'safety barrier; not recovered program logic'),
+        'unsupported operations': (re.compile(r'UNRESOLVED: (?:DECOY_\d+|[A-Z][A-Z0-9_]+) at instruction'), 'opcode or operands not recovered'),
+        'upvalues': (re.compile(r'UNRESOLVED_UPVALUES\b|UNRESOLVED captured binding'), 'upvalue identity or lifetime not proven'),
+        'control-flow edges': (re.compile(r'UNRESOLVED: unverified control-flow edge|\bgoto\s+[A-Za-z_][A-Za-z_0-9]*'), 'decoded or dynamic edge not verified against the VM'),
+        'closures': (re.compile(r'UNRESOLVED_CLOSURE\b|UNRESOLVED (?:captured bindings and closure identity|closure identity)'), 'closure identity and captures not proven'),
         'unresolved': (re.compile(r'\bUNRESOLVED(?:_[A-Za-z_0-9]+|:)'), 'original environment, effects or bindings not proven'),
         'prototype': (re.compile(r'\bprototype_\d+\b'), 'function identity, ordering or capture safety is not proven'),
     }
@@ -2079,26 +2088,33 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Create a separate, unverified source-like reading aid; never runs Lua.')
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, help='new .readable.lua output (default: input basename + .readable.lua)')
+    parser.add_argument('--target', choices=('lua51', 'lua52', 'lua53', 'lua54', 'luau'), default='lua52',
+                        help='compatibility subset; targets without goto fail closed if structure remains unresolved')
     parser.add_argument('--no-fold', action='store_true', help='disable conservative temporary folding')
     parser.add_argument('--no-funcs', action='store_true', help='disable conservative function naming')
     parser.add_argument('--no-loops2', action='store_true', help='disable conservative loop recovery')
     parser.add_argument('--no-names', action='store_true', help='disable conservative return simplification, cleanup and inferred local names')
-    parser.add_argument('--no-strip-comments', action='store_true', help='retain all comments in the reading aid')
+    comments = parser.add_mutually_exclusive_group()
+    comments.add_argument('--no-strip-comments', dest='no_strip_comments', action='store_true', default=True,
+                          help='retain available comments (default)')
+    comments.add_argument('--strip-comments', dest='no_strip_comments', action='store_false',
+                          help='remove non-UNRESOLVED comments after analysis')
     parser.add_argument('--already-cleaned', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--report', action='store_true', help='report transformations and remaining structures')
     parser.add_argument('--env-report', action='store_true', help='report unverified environment lookup candidates without executing Lua')
     parser.add_argument('--semantic-report', action='store_true', help='emit bounded static semantic candidates as JSON on stderr')
     args = parser.parse_args(argv)
-    output = args.output or args.input.with_suffix('.readable.lua')
+    extension = '.readable.luau' if args.target == 'luau' else '.readable.lua'
+    output = args.output or args.input.with_suffix(extension)
     try:
-        if not output.name.endswith('.readable.lua') or output.resolve() == args.input.resolve():
-            raise Unsupported('output must be a different .readable.lua file')
+        if not output.name.endswith(extension) or output.resolve() == args.input.resolve():
+            raise Unsupported(f'output must be a different {extension} file')
         if args.input.stat().st_size > MAX_OUTPUT:
             raise Unsupported('input size limit')
         with _cli_budget():
             source = args.input.read_text(encoding='utf8')
             options = dict(no_fold=args.no_fold, no_funcs=args.no_funcs, no_loops2=args.no_loops2,
-                           no_names=args.no_names, no_strip_comments=args.no_strip_comments)
+                           no_names=args.no_names, no_strip_comments=args.no_strip_comments, target=args.target)
             if args.already_cleaned:
                 result, stats = structure_cleaned(source, **options)
             else:

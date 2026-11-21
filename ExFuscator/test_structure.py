@@ -8,8 +8,8 @@ import sys
 import tempfile
 import unittest
 
-from cleanup import _checked_parse
-from structure import (HEADER, fold, fold_final_copies, fold_parameter_copies, fold_adjacent_field_bases,
+from cleanup import _checked_parse, cleanup
+from structure import (HEADER, SAFETY_BARRIER, fold, fold_final_copies, fold_parameter_copies, fold_adjacent_field_bases,
                        fold_single_call_comparisons,
                        fold_adjacent_field_multiply, remove_overwritten_literals, funcs, inline_captured_functions, simplify_goto_relays,
                        unflatten_acyclic_dispatchers, reconstruct_cyclic_dispatchers, loops2, names, simplify_boolean_returns, fold_return_comparison_copies,
@@ -952,7 +952,8 @@ class ControlFlowFixtureTests(unittest.TestCase):
         reference = (FIXTURES / 'control_flow_branch.reference.lua').read_text(encoding='utf8')
         output, stats = structure_cleaned(text)
         tokens = lambda value: [(t.type, t.text) for t in LuaLexer(InputStream(value)).getAllTokens() if t.channel == 0]
-        self.assertEqual(tokens(output), tokens(reference))
+        self.assertTrue(output.startswith(HEADER + SAFETY_BARRIER))
+        self.assertEqual(tokens(output[len(HEADER + SAFETY_BARRIER):]), tokens(reference))
         self.assertEqual(stats['dispatchers_unflattened'], 1)
         self.assertEqual(stats['dispatcher_diamond_joins_recovered'], 1)
         self.assertEqual(stats['call_conditions_reconstructed'], 1)
@@ -985,7 +986,8 @@ class PipelineTests(unittest.TestCase):
         output, stats, _ = structure(fixture, no_fold=True, no_funcs=True, no_loops2=True, no_names=True)
         self.assertTrue(output.startswith(HEADER))
         self.assertEqual(len(HEADER.splitlines()), 3)
-        self.assertNotIn('error("UNRESOLVED: runtime guards and environment have not been recovered")', output)
+        self.assertTrue(output.startswith(HEADER + SAFETY_BARRIER))
+        self.assertEqual(output.count(SAFETY_BARRIER), 1)
         self.assertIn('prototype_0 = function', output)
         self.assertEqual(stats['folded'], 0)
         self.assertEqual(stats['copies_folded'], 0)
@@ -1008,26 +1010,28 @@ class PipelineTests(unittest.TestCase):
         output, stats, _ = structure(fixture)
         report = report_text(output, stats)
         for name, pattern in [('register', r'\br\d+\b'), ('goto', r'\bgoto\s+\w+'),
-                              ('pc', r'\bpc_\d+\b'), ('pack', r'\btable\.(?:pack|unpack)\b'),
+                              ('pc', r'\bpc_\d+\b'), ('pack', r'\b(?:table\.(?:pack|unpack)|UNRESOLVED_(?:PACK|UNPACK))\b'),
                               ('captures', r'\b(?:__captures|__capture_cell_r\d+|UNRESOLVED_CLOSURE|UNRESOLVED_UPVALUES)\b')]:
             locations = [str(i) for i, line in enumerate(output.splitlines(), 1) if re.search(pattern, line)]
             self.assertTrue(locations, f'{name} absent: update this interim regression')
             self.assertIn(f"Remaining {name}: lines={','.join(locations)}; reason=", report)
 
-    def test_only_exact_top_level_lifter_guard_is_removed(self):
+    def test_reading_barrier_is_separate_and_original_text_is_preserved(self):
         banner = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n'
         marker = 'error("UNRESOLVED: runtime guards and environment have not been recovered")'
         candidate = banner + marker + '\n' + source('  do return a end')
         result, _ = structure_cleaned(candidate)
-        self.assertNotIn(marker, result)
+        self.assertTrue(result.startswith(HEADER + SAFETY_BARRIER))
+        self.assertEqual(result.count(marker), 1)
         hidden = banner + 'local text = [[' + marker + ']]\n' + source('  do return a end')
         result, _ = structure_cleaned(hidden)
-        self.assertIn(marker, result)
+        self.assertTrue(result.startswith(HEADER + SAFETY_BARRIER))
+        self.assertEqual(result.count(marker), 2)
 
     def test_comments_removed_after_analysis_unresolved_warnings_remain(self):
         fixture = (FIXTURES / 'raw_lift_rev12.lua').read_text(encoding='utf8')
-        cleaned, stats, _ = structure(fixture)
-        kept, _, _ = structure(fixture, no_strip_comments=True)
+        cleaned, stats, _ = structure(fixture, no_strip_comments=False)
+        kept, _, _ = structure(fixture)
         self.assertGreater(stats['comments_removed'], 0)
         self.assertNotIn('-- Compact view:', cleaned)
         self.assertIn('-- Compact view:', kept)
@@ -1062,11 +1066,24 @@ class PipelineTests(unittest.TestCase):
                           ['--no-names', '--no-strip-comments'], ['--no-strip-comments'], []):
                 with self.subTest(fixture=filename, flags=flags), tempfile.TemporaryDirectory() as tmp:
                     output = Path(tmp) / 'result.readable.lua'
-                    command = [sys.executable, str(ROOT / 'structure.py'), str(FIXTURES / filename),
-                               '-o', str(output), '--report', *flags]
+                    # The historical golden comparison uses legacy cleanup
+                    # assumptions to resolve placeholders. New default output
+                    # intentionally retains those unresolved operations.
+                    legacy_source = Path(tmp) / 'trusted-cleaned.lua'
+                    legacy, _ = cleanup((FIXTURES / filename).read_text(encoding='utf8'))
+                    legacy_source.write_text(legacy, encoding='utf8')
+                    command = [sys.executable, str(ROOT / 'structure.py'), str(legacy_source),
+                               '-o', str(output), '--already-cleaned', '--report', *flags]
                     result = subprocess.run(command, capture_output=True, timeout=90)
                     self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
-                    run = subprocess.run([shutil.which('lua5.4'), '-E', str(output)], cwd=tmp,
+                    # Only these two authorized golden fixtures may be run.
+                    # Keep the actual reading-aid barrier intact; remove it only
+                    # from a temporary trusted-fixture test copy.
+                    candidate = output.read_text(encoding='utf8')
+                    self.assertTrue(candidate.startswith(HEADER + SAFETY_BARRIER))
+                    runtime_copy = Path(tmp) / 'golden-runtime.lua'
+                    runtime_copy.write_text(candidate.replace(SAFETY_BARRIER, '', 1), encoding='utf8')
+                    run = subprocess.run([shutil.which('lua5.4'), '-E', str(runtime_copy)], cwd=tmp,
                                          env={'PATH':'/usr/bin:/bin', 'HOME':tmp}, capture_output=True,
                                          timeout=7, preexec_fn=limit_lua)
                     self.assertEqual(run.returncode, 0, run.stderr.decode(errors='replace'))
