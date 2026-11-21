@@ -5,6 +5,7 @@ This is not original source or verified equivalent; never execute unknown input
 or output. The existing partial-lift and bot output are not modified.
 """
 import argparse
+from bisect import bisect_left
 from collections import Counter
 from pathlib import Path
 import re
@@ -790,6 +791,78 @@ def names(source, tree):
                                   'names_dead_returns_removed': dead_returns, 'names_skipped_details': skipped}
 
 
+def infer_local_names(source, tree):
+    """Give narrowly scoped, single-write registers descriptive *inferred* names.
+
+    This is lexical renaming only, not original-name recovery. Reject nested
+    functions, later local declarations, jumps, tables and loop bindings rather
+    than guessing shadowing, labels, field keys or closure capture. Only an
+    uninitialized prefix local assigned once at top level from a parameter or
+    dot field is eligible. No code, table key, comment or string is evaluated.
+    """
+    edits, renamed = [], 0
+    functions = [n for n in _walk(tree) if isinstance(n, (N.AnonymousFunction, N.Function, N.LocalFunction))]
+    tokens = [t for t in LuaLexer(InputStream(source)).getAllTokens() if t.channel == 0]
+    token_starts = [t.start for t in tokens]
+    for function in functions:
+        bounds = _range(function, source)
+        if not bounds:
+            continue
+        nodes = list(_walk(function))
+        forbidden = (N.AnonymousFunction, N.Function, N.LocalFunction, N.Goto, N.Label,
+                     N.Fornum, N.Forin, N.Table)
+        if any(n is not function and isinstance(n, forbidden) for n in nodes):
+            continue
+        body = function.body.body
+        prefix = 0
+        while prefix < len(body) and type(body[prefix]) is N.LocalAssign:
+            prefix += 1
+        if any(isinstance(n, N.LocalAssign) for stmt in body[prefix:] for n in _walk(stmt)):
+            continue
+        declarations = Counter(t.id for stmt in body[:prefix] for t in stmt.targets if isinstance(t, N.Name))
+        uninitialized = {t.id for stmt in body[:prefix] if not stmt.values
+                         for t in stmt.targets if isinstance(t, N.Name)}
+        params = {p.id for p in function.args if isinstance(p, N.Name)}
+        function_tokens = tokens[bisect_left(token_starts, bounds[0]):bisect_left(token_starts, bounds[1])]
+        reserved = {t.text for t in function_tokens if t.type == LuaLexer.NAME}
+        assignments = {}
+        for n in nodes:
+            if type(n) is N.Assign:
+                for target in n.targets:
+                    if isinstance(target, N.Name):
+                        assignments.setdefault(target.id, []).append(n)
+        for name in sorted(uninitialized):
+            if (not re.fullmatch(r'r\d+', name) or declarations[name] != 1 or name in params
+                    or len(assignments.get(name, [])) != 1):
+                continue
+            assignment = assignments[name][0]
+            if (assignment not in body or len(assignment.targets) != 1 or len(assignment.values) != 1):
+                continue
+            value = assignment.values[0]
+            if isinstance(value, N.Name) and value.id in params:
+                hint = value.id + '_value'
+            elif (isinstance(value, N.Index) and value.notation == N.IndexNotation.DOT
+                  and isinstance(value.idx, N.Name) and re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,30}', value.idx.id)):
+                hint = value.idx.id + '_value'
+            else:
+                continue
+            if hint in reserved or hint.startswith('UNRESOLVED'):
+                continue
+            positions = [i for i, t in enumerate(function_tokens) if t.type == LuaLexer.NAME and t.text == name]
+            if (not positions or any(i and function_tokens[i - 1].text in ('.', ':', '::') for i in positions)):
+                continue
+            # Count every syntactic name, including declaration and assignment.
+            # A mismatch indicates a token with a role we did not understand.
+            if len(positions) != sum(isinstance(n, N.Name) and n.id == name for n in nodes):
+                continue
+            for i in positions:
+                token = function_tokens[i]
+                edits.append((token.start, token.stop + 1, hint))
+            reserved.add(hint)
+            renamed += 1
+    return _apply(source, edits), {'inferred_locals': renamed}
+
+
 def remove_unused_scaffolding(source, tree):
     """Drop only unreferenced, nil-only lifter placeholders and unused empty stats.
 
@@ -883,7 +956,7 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
              'loops2_rebuilt': 0, 'loops2_skipped_details': [], 'goto_relays_removed': 0, 'goto_edges_redirected': 0,
              'dispatchers_unflattened': 0, 'dispatcher_state_writes_removed': 0, 'dispatcher_skipped_details': [],
              'names_returns_unwrapped': 0, 'names_dead_returns_removed': 0, 'names_skipped_details': [],
-             'unused_scaffolding_removed': 0, 'comments_removed': 0}
+             'unused_scaffolding_removed': 0, 'inferred_locals': 0, 'comments_removed': 0}
     if not no_fold:
         cleaned, fold_stats = fold(cleaned, tree)
         stats.update(fold_stats)
@@ -915,6 +988,9 @@ def structure_cleaned(cleaned, *, no_fold=False, no_funcs=False, no_loops2=False
         tree = _checked_parse(cleaned)
         cleaned, scaffolding_stats = remove_unused_scaffolding(cleaned, tree)
         stats.update(scaffolding_stats)
+        tree = _checked_parse(cleaned)
+        cleaned, inferred_stats = infer_local_names(cleaned, tree)
+        stats.update(inferred_stats)
         _checked_parse(cleaned)
     result = _reading_header(cleaned)
     if not no_strip_comments:
@@ -943,10 +1019,66 @@ def structure(source, *, no_fold=False, no_funcs=False, no_loops2=False, no_name
     return result, stats, cleanup_report
 
 
+def environment_hints(source, tree):
+    """List syntactic external lookup candidates; never resolve or execute them.
+
+    Local names anywhere in the tree are excluded as an over-approximation of
+    shadowing. The resulting paths are hints, not proof of a global binding,
+    reachability, call target or runtime value. Only line numbers are reported.
+    """
+    nodes = list(_walk(tree))
+    bound = set()
+    for node in nodes:
+        if isinstance(node, N.LocalAssign):
+            bound.update(t.id for t in node.targets if isinstance(t, N.Name))
+        elif isinstance(node, (N.AnonymousFunction, N.Function, N.LocalFunction)):
+            bound.update(a.id for a in node.args if isinstance(a, N.Name))
+            if isinstance(node, N.LocalFunction) and isinstance(node.name, N.Name):
+                bound.add(node.name.id)
+        elif isinstance(node, N.Fornum) and isinstance(node.target, N.Name):
+            bound.add(node.target.id)
+        elif isinstance(node, N.Forin):
+            bound.update(t.id for t in node.targets if isinstance(t, N.Name))
+
+    def path(value):
+        parts = []
+        while isinstance(value, N.Index) and value.notation == N.IndexNotation.DOT and isinstance(value.idx, N.Name):
+            parts.append(value.idx.id)
+            value = value.value
+        if not isinstance(value, N.Name) or value.id in bound:
+            return None
+        parts.append(value.id)
+        parts.reverse()
+        if (len(parts) > 4 or any(not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,48}', part) for part in parts)
+                or re.fullmatch(r'(?:r\d+|arg\d+|prototype_\d+|UNRESOLVED.*)', parts[0])):
+            return None
+        return '.'.join(parts)
+
+    found = {}
+    newline_positions = [match.start() for match in re.finditer('\n', source)]
+    for node in nodes:
+        values = node.values if type(node) is N.Assign else [node.func] if isinstance(node, N.Call) else []
+        for value in values:
+            candidate = path(value)
+            bounds = _range(node, source)
+            if candidate and bounds:
+                found.setdefault(candidate, set()).add(bisect_left(newline_positions, bounds[0]) + 1)
+    lines = ['Environment hints (static syntax only; not resolved or executed; values unknown):']
+    for candidate in sorted(found)[:100]:
+        positions = sorted(found[candidate])
+        lines.append(f"  {candidate}: lines={','.join(map(str, positions[:20]))}"
+                     + (' (more omitted)' if len(positions) > 20 else ''))
+    if len(found) > 100:
+        lines.append('  Additional candidate paths omitted.')
+    if not found:
+        lines.append('  none')
+    return '\n'.join(lines)
+
+
 def report_text(source, stats):
     """Report remaining syntax by exact output line, without copying source."""
     categories = {
-        'register': (re.compile(r'\br\d+\b'), 'register naming is not implemented'),
+        'register': (re.compile(r'\br\d+\b'), 'local binding or descriptive name not proven'),
         'goto': (re.compile(r'\bgoto\s+[A-Za-z_][A-Za-z_0-9]*'), 'control-flow shape or edges not proven'),
         'label': (re.compile(r'::[A-Za-z_][A-Za-z_0-9]*::'), 'control-flow shape or edges not proven'),
         'pc': (re.compile(r'\bpc_\d+\b'), 'control-flow shape or edges not proven'),
@@ -962,7 +1094,7 @@ def report_text(source, stats):
              f"dispatcher_skipped={len(stats['dispatcher_skipped_details'])}; "
              f"loops2_rebuilt={stats['loops2_rebuilt']}; loops2_skipped={len(stats['loops2_skipped_details'])}; "
              f"names_returns_unwrapped={stats['names_returns_unwrapped']}; names_dead_returns_removed={stats['names_dead_returns_removed']}; "
-             f"unused_scaffolding_removed={stats['unused_scaffolding_removed']}; names_skipped={len(stats['names_skipped_details'])}; "
+             f"unused_scaffolding_removed={stats['unused_scaffolding_removed']}; inferred_locals={stats['inferred_locals']}; names_skipped={len(stats['names_skipped_details'])}; "
              f"comments_removed={stats['comments_removed']}; verification=not run"]
     lines.append('Remaining lines are conservative textual matches; comments and strings may be included.')
     for detail in stats['fold_skipped_details']:
@@ -988,10 +1120,11 @@ def main(argv=None):
     parser.add_argument('--no-fold', action='store_true', help='disable conservative temporary folding')
     parser.add_argument('--no-funcs', action='store_true', help='disable conservative function naming')
     parser.add_argument('--no-loops2', action='store_true', help='disable conservative loop recovery')
-    parser.add_argument('--no-names', action='store_true', help='disable conservative return cleanup')
+    parser.add_argument('--no-names', action='store_true', help='disable conservative return cleanup and inferred local names')
     parser.add_argument('--no-strip-comments', action='store_true', help='retain all comments in the reading aid')
     parser.add_argument('--already-cleaned', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--report', action='store_true', help='report transformations and remaining structures')
+    parser.add_argument('--env-report', action='store_true', help='report unverified environment lookup candidates without executing Lua')
     args = parser.parse_args(argv)
     output = args.output or args.input.with_suffix('.readable.lua')
     try:
@@ -1007,12 +1140,15 @@ def main(argv=None):
                 result, stats = structure_cleaned(source, **options)
             else:
                 result, stats, _ = structure(source, **options)
+            env_report = environment_hints(result, _checked_parse(result)) if args.env_report else None
             with output.open('x', encoding='utf8', newline='\n') as stream:
                 stream.write(result)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:
         parser.exit(1, f'Structure failed: {exc}\n')
     if args.report:
         print(report_text(result, stats), file=sys.stderr)
+    if env_report is not None:
+        print(env_report, file=sys.stderr)
     print(f'Reading aid written: {output.name}; equivalence not proven.')
 
 

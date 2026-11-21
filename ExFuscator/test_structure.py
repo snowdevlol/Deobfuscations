@@ -10,8 +10,8 @@ import unittest
 
 from cleanup import _checked_parse
 from structure import (HEADER, fold, fold_final_copies, funcs, inline_captured_functions, simplify_goto_relays,
-                       unflatten_acyclic_dispatchers, loops2, names, remove_unused_scaffolding,
-                       report_text, structure, structure_cleaned)
+                       unflatten_acyclic_dispatchers, loops2, names, infer_local_names, remove_unused_scaffolding,
+                       environment_hints, report_text, structure, structure_cleaned)
 
 ROOT = Path(__file__).resolve().parent
 FIXTURES = ROOT / 'tests' / 'fixtures'
@@ -317,6 +317,81 @@ class LoopTests(unittest.TestCase):
             self.assertEqual(output, text)
             self.assertEqual(stats['loops2_rebuilt'], 0)
             self.assertTrue(stats['loops2_skipped_details'])
+
+
+class EnvironmentHintsTests(unittest.TestCase):
+    def test_static_candidates_do_not_interpret_strings_comments_or_values(self):
+        text = source('  local r1\n  r1 = string.format\n  print("os.execute")\n'
+                      '  -- io.open\n  return r1')
+        report = environment_hints(text, _checked_parse(text))
+        self.assertIn('static syntax only', report)
+        self.assertIn('string.format: lines=', report)
+        self.assertIn('print: lines=', report)
+        self.assertNotIn('os.execute', report)
+        self.assertNotIn('io.open', report)
+
+    def test_shadowed_names_and_loop_bindings_are_not_reported(self):
+        text = source('  local print, string, r1\n  r1 = string.format\n'
+                      '  print(a)\n  for pairs = 1, 3 do pairs() end\n  return r1')
+        report = environment_hints(text, _checked_parse(text))
+        self.assertNotIn('string.format:', report)
+        self.assertNotIn('print:', report)
+        self.assertNotIn('pairs:', report)
+        self.assertIn('  none', report)
+
+
+    def test_cli_env_report_does_not_change_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            input_path = directory / 'input.lua'
+            input_path.write_text(source('  local r1\n  r1 = a\n  print(r1)'), encoding='utf8')
+            plain, reported = directory / 'plain.readable.lua', directory / 'reported.readable.lua'
+            for output, flags in ((plain, []), (reported, ['--env-report'])):
+                command = [sys.executable, str(ROOT / 'structure.py'), str(input_path), '-o', str(output), *flags]
+                result = subprocess.run(command, capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
+                if flags:
+                    self.assertIn(b'Environment hints (static syntax only', result.stderr)
+            self.assertEqual(plain.read_bytes(), reported.read_bytes())
+
+
+class InferredLocalNameTests(unittest.TestCase):
+    def test_single_write_parameter_and_field_are_named_without_touching_strings(self):
+        text = source('  local r1, r2\n  r1 = a\n  r2 = r1.id\n  -- r1 stays in comments\n  return r2, "r1"')
+        output, stats = infer_local_names(text, _checked_parse(text))
+        self.assertEqual(stats['inferred_locals'], 2)
+        self.assertIn('local a_value, id_value', output)
+        self.assertIn('id_value = a_value.id', output)
+        self.assertIn('-- r1 stays in comments', output)
+        self.assertIn('"r1"', output)
+        _checked_parse(output)
+
+    def test_reuse_shadow_capture_fields_and_names_collisions_are_not_guessed(self):
+        bodies = [
+            '  local r1\n  r1 = a\n  r1 = 3\n  return r1',
+            '  local r1\n  r1 = a\n  do local r1 = 3 end\n  return r1',
+            '  local r1\n  r1 = a\n  local f = function() return r1 end\n  return f',
+            '  local r1\n  r1 = a\n  return a.r1',
+            '  local r1, a_value\n  r1 = a\n  return r1',
+            '  local r1\n  r1 = a\n  return {r1 = r1}',
+            '  local r1\n  r1 = a\n  ::pc_1::\n  return r1',
+            '  local r1\n  r1 = a\n  for r1 = 1, 3 do print(r1) end\n  return r1',
+        ]
+        for body in bodies:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = infer_local_names(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['inferred_locals'], 0)
+
+    def test_nested_functions_are_processed_independently(self):
+        text = source('  local r1\n  r1 = a\n  local f = function(b)\n'
+                      '    local r2\n    r2 = b\n    return r2\n  end\n  return r1, f')
+        output, stats = infer_local_names(text, _checked_parse(text))
+        self.assertEqual(stats['inferred_locals'], 1)
+        self.assertIn('r1 = a', output)
+        self.assertIn('b_value = b', output)
+        _checked_parse(output)
 
 
 class NamesTests(unittest.TestCase):
