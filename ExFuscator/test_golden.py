@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from cleanup import PASSES, cleanup
+from cleanup import PASSES, cleanup, report_text
 
 ROOT = Path(__file__).parent
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -39,6 +39,18 @@ class GoldenRuntimeTests(unittest.TestCase):
         self.assertEqual(disabled_report["state_machines_unflattened"], 0)
         self.assertNotEqual(transformed, unchanged)
         self.assertIn("while true do", transformed)
+
+    def test_loop_pass_has_an_independent_flag_and_rebuild_counters(self):
+        raw_lift = (FIXTURES / "raw_lift.lua").read_text(encoding="utf-8")
+        transformed, report = cleanup(raw_lift)
+        without_loops, disabled_report = cleanup(raw_lift, disabled={"loops"})
+        self.assertEqual(report["generic_loops_rebuilt"], 1)
+        self.assertEqual(report["numeric_loops_rebuilt"], 0)
+        self.assertIn("generic loops rebuilt=1", report_text(report))
+        self.assertIn("numeric loops rebuilt=0", report_text(report))
+        self.assertEqual(disabled_report["generic_loops_rebuilt"], 0)
+        self.assertEqual(disabled_report["numeric_loops_rebuilt"], 0)
+        self.assertNotEqual(transformed, without_loops)
 
     def test_clean_reference_matches_expected_output_exactly(self):
         actual = subprocess.run(

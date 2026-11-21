@@ -759,7 +759,7 @@ def unflatten_state_dispatchers(source, tree, report):
 
 
 def rebuild_loops(source, tree, report):
-    """Count complete loop headers without guessing their body semantics."""
+    """Rebuild iterator loops only when their loop body and jump edges are closed."""
     numeric = re.compile(
         r'(?m)^\s*(r\d+)\s*=\s*\1\s*\+\s*1;\s*if\s+\1\s*<=\s*(r\d+)\s+then\s+(r\d+)\s*=\s*\1;\s*goto\s+(pc_\d+)\s+end$'
     )
@@ -768,6 +768,163 @@ def rebuild_loops(source, tree, report):
     )
     report['numeric_loop_headers'] += len(numeric.findall(source))
     report['generic_loop_headers'] += len(generic.findall(source))
+
+    iterator_header = re.compile(
+        r'^(?P<indent>[ \t]*)(?P<results>r\d+(?:\s*,\s*r\d+)*)\s*=\s*'
+        r'(?P<iterator>r\d+)\((?P<state>r\d+)\s*,\s*(?P<control>r\d+)\);\s*'
+        r'if\s+(?P<test>r\d+)\s*~=\s*nil\s+then\s+(?P<update>r\d+)\s*=\s*'
+        r'(?P<set>r\d+)\s+else\s+goto\s+(?P<exit>pc_\d+)\s+end[ \t]*$')
+    prototype_edits = []
+    rebuilt_count = 0
+    for _, start, end in _prototype_blocks(source):
+        block = source[start:end]
+        lines = block.splitlines(keepends=True)
+        labels = []
+        for line_index, line in enumerate(lines):
+            match = re.match(r'^[ \t]*::(pc_\d+)::[ \t]*(?:\n)?$', line)
+            if match:
+                labels.append((match.group(1), line_index))
+        if len(labels) < 3:
+            continue
+        label_names = [item[0] for item in labels]
+        label_pos = {label: pos for pos, label in enumerate(label_names)}
+        nodes = {}
+        for pos, (label, line_index) in enumerate(labels):
+            stop = labels[pos + 1][1] if pos + 1 < len(labels) else len(lines)
+            nodes[label] = lines[line_index + 1:stop]
+
+        candidate_found = False
+        for pos, (header, header_line) in enumerate(labels):
+            header_stop = labels[pos + 1][1] if pos + 1 < len(labels) else len(lines)
+            body_lines = nodes[header]
+            effective = [i for i, line in enumerate(body_lines)
+                        if line.strip() and not line.lstrip().startswith('--')]
+            if len(effective) != 1:
+                continue
+            statement_index = effective[0]
+            parsed = iterator_header.fullmatch(body_lines[statement_index].rstrip('\n'))
+            if not parsed:
+                continue
+            outputs = [name.strip() for name in parsed.group('results').split(',')]
+            if (outputs[0] != parsed.group('test') or
+                    parsed.group('update') != parsed.group('control') or
+                    parsed.group('set') != parsed.group('test')):
+                continue
+            exit_label = parsed.group('exit')
+            if exit_label not in label_pos or label_pos[exit_label] <= pos + 1:
+                continue
+            body_labels = set(label_names[pos + 1:label_pos[exit_label]])
+            if not body_labels:
+                continue
+            body_text_lines = []
+            for body_label in label_names[pos + 1:label_pos[exit_label]]:
+                body_text_lines.extend([f':::{body_label}::\n'] + nodes[body_label])
+            body_text = ''.join(body_text_lines)
+            backedges = re.findall(r'\bgoto\s+' + re.escape(header) + r'\b', body_text)
+            if not backedges or re.search(r'(?m)^\s*(?:for|while|repeat)\b', body_text):
+                continue
+            allowed_targets = body_labels | {header}
+            invalid_edge = False
+            for target in re.findall(r'\bgoto\s+(pc_\d+)\b', body_text):
+                if target not in allowed_targets:
+                    invalid_edge = True
+                    break
+            if invalid_edge:
+                continue
+
+            # Non-loop blocks may not jump into the loop. Isolated one-goto
+            # dead relays are removable only when their preceding block exits.
+            relays = set()
+            changed = True
+            while changed:
+                changed = False
+                for relay, relay_body in nodes.items():
+                    if relay in body_labels or relay == header or relay == exit_label or relay in relays:
+                        continue
+                    relay_items = [line.strip() for line in relay_body
+                                   if line.strip() and not line.lstrip().startswith('--')]
+                    if len(relay_items) != 1:
+                        continue
+                    jump = re.fullmatch(r'goto\s+(pc_\d+)', relay_items[0])
+                    if not jump or jump.group(1) not in body_labels | relays:
+                        continue
+                    incoming = [other for other, other_body in nodes.items() if other != relay and
+                                any(re.search(r'\bgoto\s+' + re.escape(relay) + r'\b', line)
+                                    for line in other_body)]
+                    prev_pos = label_pos[relay] - 1
+                    prev_items = ([line.strip() for line in nodes[label_names[prev_pos]]
+                                   if line.strip() and not line.lstrip().startswith('--')]
+                                  if prev_pos >= 0 else [])
+                    previous_exits = bool(prev_items and
+                                          (re.fullmatch(r'goto\s+pc_\d+', prev_items[-1]) or
+                                           re.search(r'\breturn\b', prev_items[-1])))
+                    if not incoming and previous_exits:
+                        relays.add(relay)
+                        changed = True
+            outside_incoming = False
+            for other, other_body in nodes.items():
+                if other in body_labels or other == header or other in relays:
+                    continue
+                if any(re.search(r'\bgoto\s+' + re.escape(target) + r'\b', line)
+                       for line in other_body for target in body_labels):
+                    outside_incoming = True
+                    break
+            if outside_incoming:
+                continue
+            outside_header = any(
+                other not in body_labels and other != header and
+                any(re.search(r'\bgoto\s+' + re.escape(header) + r'\b', line)
+                    for line in other_body)
+                for other, other_body in nodes.items())
+            if outside_header:
+                continue
+            if any(re.search(r'\bgoto\s+' + re.escape(exit_label) + r'\b', line)
+                   for body_label in body_labels for line in nodes[body_label]):
+                continue
+
+            exit_line = labels[label_pos[exit_label]][1]
+            start_offset = sum(map(len, lines[:header_line]))
+            end_offset = sum(map(len, lines[:exit_line]))
+            body_offset = sum(map(len, lines[:labels[pos + 1][1]]))
+            loop_body = block[body_offset:end_offset]
+            loop_body = re.sub(r'\bgoto\s+' + re.escape(header) + r'\b', 'break', loop_body)
+
+            suffix = block[end_offset:]
+            observed_after = any(re.search(r'\b' + re.escape(name) + r'\b', suffix)
+                                 for name in outputs + [parsed.group('control')])
+            if observed_after:
+                continue
+            loop_vars = ', '.join(outputs)
+            loop_exprs = ', '.join((parsed.group('iterator'), parsed.group('state'),
+                                    parsed.group('control')))
+            indent = parsed.group('indent')
+            replacement = (f'{indent}for {loop_vars} in {loop_exprs} do\n'
+                           f'{indent}  repeat\n{loop_body}'
+                           f'{indent}  until true\n{indent}end\n')
+            edits = [(start_offset, end_offset, replacement)]
+            for relay in relays:
+                relay_pos = label_pos[relay]
+                relay_start_line = labels[relay_pos][1]
+                relay_end_line = (labels[relay_pos + 1][1]
+                                  if relay_pos + 1 < len(labels) else len(lines))
+                relay_start = sum(map(len, lines[:relay_start_line]))
+                relay_end = sum(map(len, lines[:relay_end_line]))
+                edits.append((relay_start, relay_end, ''))
+            try:
+                rewritten = _apply(block, edits)
+            except Unsupported:
+                continue
+            if rewritten != block:
+                prototype_edits.append((start, end, rewritten))
+                rebuilt_count += 1
+                candidate_found = True
+                break
+        if candidate_found:
+            continue
+
+    for start, end, replacement in reversed(prototype_edits):
+        source = source[:start] + replacement + source[end:]
+    report['generic_loops_rebuilt'] += rebuilt_count
     return source
 
 
@@ -823,6 +980,7 @@ def cleanup(source, disabled=()):
     report = dict(decoys_removed=0, opaque_predicates_removed=0,
                   flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
                   upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
+                  numeric_loops_rebuilt=0, generic_loops_rebuilt=0,
                   barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
                   dispatcher_components=0, state_machines_unflattened=0,
                   unresolved_barriers=0,
@@ -873,7 +1031,8 @@ def report_text(report):
             'flattened blocks removed={flattened_blocks_removed}, redundant gotos removed={fallthrough_gotos_removed}, '
             'dot fields={dot_fields}, placeholders resolved={placeholders_resolved}, '
             'upvalues bound={upvalues_bound}, numeric loop headers={numeric_loop_headers}, '
-            'generic loop headers={generic_loop_headers}, barrier removed={barrier_removed}, '
+            'generic loop headers={generic_loop_headers}, numeric loops rebuilt={numeric_loops_rebuilt}, '
+            'generic loops rebuilt={generic_loops_rebuilt}, barrier removed={barrier_removed}, '
             'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
             'dispatcher components={dispatcher_components}, state machines unflattened={state_machines_unflattened}, '
             'unresolved barriers={unresolved_barriers}. '
