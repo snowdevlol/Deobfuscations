@@ -233,7 +233,14 @@ end
         self.assertEqual(len(report['prototypes']), 2)
         self.assertEqual(report['prototypes'][0]['children'], [2, 3])
         unresolved = report['decoded_cfg']['unresolved_instructions']
-        self.assertTrue(any(x['instruction'] == 15 and x['canonical'] == 151 and x['opid'] == 162 for x in unresolved))
+        entry = next(x for x in unresolved if x['prototype'] == 0 and x['instruction'] == 15)
+        self.assertEqual((entry['canonical'], entry['opid']), (151, 162))
+        observation = entry['guarded_handler_observation']
+        self.assertEqual((observation['guard_left'], observation['guard_right']), (55762904, 37428343))
+        self.assertFalse(observation['guard_taken'])
+        self.assertEqual((observation['copy_destination'], observation['copy_source']), (14, 14))
+        self.assertIn('remains unresolved', observation['caveat'])
+        self.assertTrue(entry['unknown_successors'])
         self.assertEqual(report['failure'], {'reason': 'unsupported reachable operation 151', 'instruction': 15})
         self.assertIn(6, report['reached_instructions'])
         self.assertIn(15, report['reached_instructions'])

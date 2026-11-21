@@ -212,6 +212,8 @@ def analyze(program):
     reports, operations, environments = [], [], []
     render_budget = 8 * 1024 * 1024
     handler_candidates = {opid: (kind, dst, src) for opid, kind, dst, src in getattr(program, 'decoy_writes', ())}
+    guard_evidence = getattr(program, 'guarded_handler_evidence', None) or {'observations': [], 'count': 0, 'truncated': False}
+    guard_candidates = {(item['prototype'], item['instruction']): item for item in guard_evidence['observations']}
     for proto_index, proto in enumerate(program.prototypes):
         code, n = proto.instructions, len(proto.instructions)
         if any(ins.pc != i + 1 for i, ins in enumerate(code)):
@@ -322,6 +324,7 @@ def analyze(program):
                     'incoming_edges_truncated': len(block['incoming']) > 32,
                     'outgoing_edges': block['edges'], 'unknown_successors': block['unknown_successors'],
                     'indicators': indicators, 'confidence': 'LOW',
+                    'guarded_handler_observation': guard_candidates.get((proto_index, ins.pc)),
                     'reason': ('unsupported instruction or operands; handler, effects and control flow unverified' if ins.pc in opaque_ops
                                else 'environment, arity, error policy, capture or other lift binding is unresolved'),
                     'candidate_handler_write': ({'kind': handler[0], 'destination_operand': handler[1],
@@ -353,4 +356,6 @@ def analyze(program):
                             'no decoy identity is confirmed; unreachable does not mean decoy',
                             'register observations and bounded dataflow are conditional on the model; no original names or general liveness'],
             'prototypes': reports, 'unresolved_instructions': operations, 'environment_operations': environments,
+            'guarded_handler_observations_count': guard_evidence['count'],
+            'guarded_handler_observations_truncated': guard_evidence['truncated'],
             'classification_counts': dict(Counter(op['classification'] for op in operations))}
