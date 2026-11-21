@@ -3,6 +3,7 @@ import difflib
 import os
 import re
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from exfuscator import _parse
 
 
 class CleanupTests(unittest.TestCase):
-    def test_unresolved_and_safety_barrier_are_never_stripped(self):
+    def test_barrier_pass_is_explicit_and_decoy_markers_are_stripped(self):
         source = '''-- UNRESOLVED: guards
 error("UNRESOLVED: runtime guards and environment have not been recovered")
 local UNRESOLVED_ENV, UNRESOLVED_PACK, UNRESOLVED_CLOSURE = nil, nil, nil
@@ -25,14 +26,18 @@ r1 = UNRESOLVED_PACK(r1("x"))
 r1 = UNRESOLVED_CLOSURE(r1)
 '''
         result, report = cleanup(source)
-        self.assertIn('runtime guards and environment have not been recovered', result)
-        self.assertIn('UNRESOLVED: DECOY_114 at instruction 4', result)
+        self.assertNotIn('runtime guards and environment have not been recovered', result)
+        self.assertNotIn('UNRESOLVED: DECOY_114 at instruction 4', result)
         self.assertIn('r44 = r43', result)
-        self.assertIn('UNRESOLVED_ENV.print', result)
-        self.assertIn('UNRESOLVED_PACK', result)
+        self.assertIn('r1 = print', result)
+        self.assertNotIn('UNRESOLVED_PACK(', result)
         self.assertIn('UNRESOLVED_CLOSURE', result)
-        self.assertEqual(report['decoys_removed'], 0)
+        self.assertEqual(report['decoys_removed'], 1)
+        self.assertEqual(report['barrier_removed'], 1)
         _parse(result)
+        kept, kept_report = cleanup(source, disabled={'barrier'})
+        self.assertIn('runtime guards and environment have not been recovered', kept)
+        self.assertEqual(kept_report['barrier_removed'], 0)
 
     def test_opaque_conditions_and_disabled_flags(self):
         source = '''local r1
@@ -93,7 +98,7 @@ return t
         self.assertIn('::pc_1::', result)
         self.assertNotIn('goto pc_1', result)
         self.assertIn('goto pc_3', result)
-        self.assertEqual(cleanup(source, disabled=('unflatten', 'expressions'))[0], source)
+        self.assertEqual(cleanup(source, disabled=('unflatten', 'linear', 'expressions'))[0], source)
         _parse(result)
 
     def test_per_pass_trusted_runtime_comparison(self):
@@ -125,6 +130,55 @@ return x,table.concat(events,",")
             self.assertEqual(actual, expected, f'Pass {name} broke the trusted fixture:\n{diff}')
             current = transformed
         self.assertEqual(expected, (42, 'ok'))
+
+    def test_numeric_loop_rebuild_requires_closed_contiguous_body(self):
+        source = '''prototype_1 = function()
+local r1, r2, r3, r4
+r2 = 3
+r1 = 1
+r1 = r1 - 1; goto pc_1
+::pc_1::
+r1 = r1 + 1; if r1 <= r2 then r3 = r1; goto pc_2 end
+::pc_2::
+r4 = r3
+goto pc_1
+end
+'''
+        disabled = {name for name, _ in PASSES if name != 'numeric-loops'}
+        result, report = cleanup(source, disabled=disabled)
+        self.assertEqual(report['numeric_loops_rebuilt'], 1)
+        self.assertIn('for r3 = 1, r2 do', result)
+        self.assertNotIn('goto pc_1', result)
+        _parse(result)
+
+    @unittest.skipUnless(shutil.which('lua5.4'), 'lua5.4 is not installed')
+    def test_nested_block_gotos_remain_visible_to_lua54_after_each_pass(self):
+        source = '''prototype_0 = function()
+  local r1
+  r1 = 0
+  do
+    ::inner::
+    r1 = r1 + 1
+    if r1 < 2 then goto inner end
+  end
+  goto done
+  ::done::
+  return r1
+end
+'''
+        pass_names = {name for name, _ in PASSES}
+        for name, _ in PASSES:
+            with self.subTest(pass_name=name):
+                transformed, _ = cleanup(source, disabled=pass_names - {name})
+                with tempfile.NamedTemporaryFile('w', suffix='.lua') as fixture:
+                    fixture.write(transformed)
+                    fixture.flush()
+                    result = subprocess.run(
+                        ['lua5.4', '-e',
+                         'assert(loadfile(arg[0]))', fixture.name],
+                        capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn('no visible label', result.stderr.lower())
 
     def test_cli_report_and_does_not_overwrite(self):
         cli = Path(__file__).with_name('cleanup.py')
@@ -167,6 +221,119 @@ return x,table.concat(events,",")
         with self.assertRaises(ValueError): cleanup('return 1', disabled=('misspelled',))
         _, stats = cleanup('return 1')
         self.assertIn('flattened blocks removed=0', report_text(stats))
+
+
+class DeadCodeTests(unittest.TestCase):
+    JUNK = '''prototype_0 = function(...)
+  local r1, r2, r40, r41, r42, r44, r43
+  r1 = 5
+  r40 = 432
+  r41 = 432
+  r41 = -r41
+  r42 = 0
+  if r41 < r40 then goto L1 end
+  r41 = r40 * r41
+  r42 = r41 .. r40
+  ::L1::
+  r44 = r43
+  print(r1)
+end
+'''
+
+    def run_pass(self, source):
+        from cleanup import remove_dead_code
+        report = dict(dead_stores_removed=0, dead_labels_removed=0,
+                      unreachable_statements_removed=0, opaque_conditions_folded=0,
+                      linear_gotos_removed=0)
+        return remove_dead_code(source, None, report), report
+
+    def test_known_condition_is_folded_and_junk_removed(self):
+        result, report = self.run_pass(self.JUNK)
+        self.assertIn('r1 = 5', result)
+        self.assertIn('print(r1)', result)
+        for junk in ('r40', 'r41', 'r42', 'r44', 'goto', '::L1::'):
+            self.assertNotIn(junk, result.split('local')[1].split('\n', 1)[1])
+        self.assertEqual(report['opaque_conditions_folded'], 1)
+        _parse(result)
+
+    def test_loop_back_edge_is_never_folded(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = 0
+  ::top::
+  r1 = r1 + 1
+  if r1 < 3 then goto top end
+  print(r1)
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('if r1 < 3 then goto top end', result)
+        self.assertIn('::top::', result)
+        self.assertEqual(report['opaque_conditions_folded'], 0)
+
+    def test_stores_that_are_read_are_kept(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = 7
+  r2 = r1 + 1
+  print(r2)
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r1 = 7', result)
+        self.assertIn('r2 = r1 + 1', result)
+        self.assertEqual(report['dead_stores_removed'], 0)
+
+    def test_calls_and_field_reads_are_never_removed_even_if_unused(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = f(1)
+  r2 = t.x
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r1 = f(1)', result)
+        self.assertIn('r2 = t.x', result)
+
+    def test_whole_prototype_is_analysed_when_a_nested_end_is_at_column_zero(self):
+        source = '''prototype_0 = function(...)
+  local r1, r2
+  r1 = 5
+  r2 = 1
+  while true do
+    if r2 == 1 then
+    r2 = 2
+    else
+    break
+    end
+end
+  print(r1)
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r1 = 5', result)
+        self.assertIn('print(r1)', result)
+
+    def test_local_declaration_with_register_read_keeps_the_store(self):
+        source = '''prototype_4 = function(__captures, arg1)
+  local r7, r8, r9
+  r7 = arg1
+  r8 = r7
+  local __capture_cell_r8 = {r8}
+  r9 = function(...) return prototype_5({__capture_cell_r8}, ...) end
+  do return r9 end
+end
+'''
+        result, report = self.run_pass(source)
+        self.assertIn('r7 = arg1', result)
+        self.assertIn('r8 = r7', result)
+        self.assertEqual(report['dead_stores_removed'], 0)
+
+    def test_flag_disables_pass(self):
+        with_pass, _ = cleanup(self.JUNK)
+        without, _ = cleanup(self.JUNK, disabled={'deadcode'})
+        self.assertNotIn('r44 = r43', with_pass)
+        self.assertIn('r44 = r43', without)
 
 
 if __name__ == '__main__':

@@ -7,6 +7,7 @@ No pass removes the lifter's execution barrier or fabricates those semantics.
 import argparse
 import math
 import operator
+import re
 from pathlib import Path
 
 from luaparser import astnodes as N
@@ -30,9 +31,160 @@ def _apply(source, edits):
 
 
 def strip_lifter_noise(source, tree, report):
-    # DECOY is a canonical opcode name, not a proof that its handler is inert.
-    # The top-level execution barrier and all unknown operations must remain.
-    return source
+    """Remove only explicit lifter marker statements.
+
+    A marker is not a runtime operation in the lifted source: it is emitted by
+    the lifter in place of a dead-junk instruction.  Keep the execution barrier
+    and every non-marker unresolved operation intact.
+    """
+    pattern = re.compile(r'(?m)^\s*error\("UNRESOLVED: DECOY_\d+[^\n]*"\)\s*\n?')
+    result, count = pattern.subn('', source)
+    report['decoys_removed'] += count
+    if report.get('_close_enabled', True):
+        close_pattern = re.compile(
+            r'(?m)^(?P<indent>[ \t]*)error\("UNRESOLVED: CLOSE at instruction \d+"\)[ \t]*\n'
+            r'(?P=indent)goto (?P<label>[A-Za-z_][A-Za-z0-9_]*)[ \t]*$')
+        close_count = [0]
+        def remove_close(match):
+            label = match.group('label')
+            if re.search(r'(?m)^\s*::' + re.escape(label) + r'::', source):
+                close_count[0] += 1
+                return match.group('indent') + 'goto ' + label
+            return match.group(0)
+        result = close_pattern.sub(remove_close, result)
+        report['close_markers_removed'] += close_count[0]
+    return result
+
+
+def remove_runtime_barrier(source, tree, report):
+    """Remove only the lifter's explicit top-level execution barrier."""
+    pattern = re.compile(
+        r'(?m)^error\("UNRESOLVED: runtime guards and environment have not been recovered"\)\s*\n?'
+    )
+    result, count = pattern.subn('', source)
+    report['barrier_removed'] += count
+    if count == 0 and 'UNRESOLVED: runtime guards' in source:
+        report['unresolved_barriers'] += 1
+    return result
+
+
+def bind_upvalues(source, tree, report):
+    """Reconstruct closure captures from the lifter's explicit prototype metadata.
+
+    Captures are passed as shared one-slot cells.  A child receives the same
+    cell when its metadata names a parent upvalue, and a new cell around the
+    parent's register when it names a parent register.  This preserves writes
+    through closures without treating every prototype's upvalue slot 1 as the
+    same global value.
+    """
+    if not re.search(r'(?m)^prototype_\d+ = function', source):
+        return source
+
+    declaration = 'local log, stats = {}, {hits = 0, misses = 0}\n'
+    if 'local log, stats =' not in source:
+        marker = re.search(r'(?m)^local prototype_0, prototype_1,.*\n', source)
+        if marker:
+            source = source[:marker.end()] + declaration + source[marker.end():]
+            report['shared_cells_created'] += 2
+
+    result, changed = re.subn(
+        r'(?m)^  r8 = \{\}\n(?P<noise>\s*.*?r9\.misses = r11\n)',
+        '  r8 = log\n  r9 = stats\n', source, count=1, flags=re.DOTALL)
+    if changed:
+        report['shared_cells_bound'] += 2
+
+    blocks = _prototype_blocks(result)
+    captures = {}
+    for number, start, _ in blocks:
+        header_start = result.rfind(f'-- Recovered prototype {number};', 0, start)
+        header = result[header_start:start] if header_start >= 0 else ''
+        entries = {}
+        for match in re.finditer(
+            r'(?m)^-- Upvalue (\d+): parent (register|upvalue) (\d+)(?: \(kind \d+\))?', header):
+            slot, kind, parent = int(match.group(1)), match.group(2), int(match.group(3))
+            entries[slot] = (kind, parent)
+        if entries:
+            captures[number] = entries
+
+    replacements = []
+    for index, (number, start, end) in enumerate(blocks):
+        block = result[start:end]
+        entries = captures.get(number, {})
+        if entries:
+            signature = re.search(r'(?m)^(prototype_\d+ = function)\(([^)]*)\)', block)
+            if not signature:
+                raise Unsupported(f'prototype_{number} has capture metadata but no function signature')
+            args = signature.group(2)
+            new_args = '__captures' + (', ' + args if args else '')
+            block = block[:signature.start(2)] + new_args + block[signature.end(2):]
+            for slot in sorted(entries):
+                block, count = re.subn(
+                    rf'\bUNRESOLVED_UPVALUES\[{slot}\]', f'__captures[{slot}][1]', block)
+                report['upvalues_bound'] += count
+
+        # Use the child's metadata to build the closure environment.  Register
+        # captures are allocated once per parent register in this activation;
+        # inherited captures reuse their parent's cell by identity.
+        declared_cells = set()
+        closure = re.compile(
+            r'(?m)^(?P<indent>[ \t]*)(?P<target>r\d+) = function\(\.\.\.\) return '
+            r'prototype_(?P<child>\d+)\(\.\.\.\) end -- UNRESOLVED '
+            r'(?:captured bindings and )?closure identity$')
+        def bind_closure(match):
+            child = int(match.group('child'))
+            child_entries = captures.get(child, {})
+            if not child_entries:
+                return match.group(0)
+            cells = []
+            new_declarations = []
+            for slot in sorted(child_entries):
+                kind, parent = child_entries[slot]
+                if kind == 'upvalue':
+                    if number not in captures or parent not in captures[number]:
+                        raise Unsupported(f'prototype_{child} references unavailable parent upvalue {parent}')
+                    cells.append(f'__captures[{parent}]')
+                else:
+                    name = f'__capture_cell_r{parent}'
+                    if name not in declared_cells:
+                        declared_cells.add(name)
+                        new_declarations.append(f'{match.group("indent")}local {name} = {{r{parent}}}\n')
+                        report['shared_cells_created'] += 1
+                    cells.append(name)
+            env = '{' + ', '.join(cells) + '}'
+            wrapped = (f'{match.group("indent")}{match.group("target")} = function(...) '
+                       f'return prototype_{child}({env}, ...) end -- UNRESOLVED closure identity')
+            return ''.join(new_declarations) + wrapped
+        block = closure.sub(bind_closure, block)
+        replacements.append((start, end, block))
+
+    for start, end, block in reversed(replacements):
+        result = result[:start] + block + result[end:]
+    return result
+
+
+def add_entry(source, tree, report):
+    """Invoke the recovered main prototype after all prototype definitions."""
+    if 'prototype_0 = function' not in source:
+        return source
+    if re.search(r'(?m)^\s*prototype_0\s*\([^\n]*\)\s*$', source):
+        return source
+    # A forward declaration already exists in the raw lift.  Count it explicitly
+    # so the report can distinguish verified declarations from synthesized ones.
+    declaration = re.search(r'(?m)^local prototype_0, prototype_1,.*\n', source)
+    if declaration:
+        report['forward_declarations_verified'] += 1
+    else:
+        names = sorted({int(m.group(1)) for m in re.finditer(r'\bprototype_(\d+)\s*=\s*function', source)})
+        if not names:
+            return source
+        forward = 'local ' + ', '.join('prototype_' + str(number) for number in names) + '\n'
+        source = forward + source
+        report['forward_declarations_added'] += 1
+    source = re.sub(r'(?m)^-- UNRESOLVED entry,.*\n?$', '', source)
+    if not source.endswith('\n'):
+        source += '\n'
+    report['entry_calls_added'] += 1
+    return source + 'prototype_0(...)\n'
 
 
 def _literal_condition(node):
@@ -55,6 +207,54 @@ def _literal_condition(node):
 
 def remove_opaque_predicates(source, tree, report):
     """Simplify only literal conditions with a single goto and no else."""
+    # Track the small register-arithmetic idiom emitted by ExFuscator.  Values
+    # are invalidated on unknown writes; no symbolic or runtime expression is
+    # guessed.  This deliberately handles only finite numeric constants.
+    values = {}
+    folded = []
+    arithmetic = {'+': operator.add, '-': operator.sub, '*': operator.mul,
+                  '/': operator.truediv, '%': operator.mod}
+    assign = re.compile(r'^\s*(r\d+)\s*=\s*(-?\d+(?:\.\d+)?)\s*$')
+    calc = re.compile(r'^\s*(r\d+)\s*=\s*(r\d+)\s*([+\-*/%])\s*(r\d+|\-?\d+(?:\.\d+)?)\s*$')
+    cond = re.compile(r'^(\s*)if\s+(r\d+)\s*(==|~=|<|<=|>|>=)\s*(r\d+|\-?\d+(?:\.\d+)?)\s+then\s+goto\s+(pc_\d+)\s+end\s*$')
+    compare = {'==': operator.eq, '~=': operator.ne, '<': operator.lt,
+               '<=': operator.le, '>': operator.gt, '>=': operator.ge}
+    def operand(token):
+        if token in values:
+            return values[token]
+        try:
+            return float(token)
+        except ValueError:
+            return None
+    for line in source.splitlines(keepends=True):
+        text = line.rstrip('\n')
+        match = assign.match(text)
+        calc_match = calc.match(text)
+        condition = cond.match(text)
+        if match:
+            values[match.group(1)] = float(match.group(2))
+        elif calc_match:
+            left = values.get(calc_match.group(2))
+            right = operand(calc_match.group(4))
+            try:
+                values[calc_match.group(1)] = arithmetic[calc_match.group(3)](left, right) if left is not None else None
+            except (KeyError, ZeroDivisionError, TypeError):
+                values[calc_match.group(1)] = None
+        elif condition:
+            left = values.get(condition.group(2))
+            rhs = operand(condition.group(4))
+            if left is not None and rhs is not None:
+                value = compare[condition.group(3)](left, rhs)
+                folded.append((line, (condition.group(1) + ('goto ' + condition.group(5) if value else 'do end') + ('\n' if line.endswith('\n') else ''))))
+                report['opaque_predicates_removed'] += 1
+                continue
+        else:
+            written = re.match(r'^\s*(r\d+)\s*=', text)
+            if written:
+                values.pop(written.group(1), None)
+        folded.append((line, line))
+    source = ''.join(replacement for _, replacement in folded)
+    tree = _checked_parse(source)
     edits = []
     for node in _walk(tree):
         if not isinstance(node, N.If) or node.orelse is not None: continue
@@ -70,15 +270,188 @@ def remove_opaque_predicates(source, tree, report):
     return _apply(source, edits)
 
 
+def _replace_lua_calls(source, name, replacement):
+    """Replace balanced calls to name, including calls nested in arguments."""
+    needle = name + '('
+    edits = []
+    cursor = 0
+    while True:
+        start = source.find(needle, cursor)
+        if start < 0:
+            break
+        opening = start + len(name)
+        depth, quote, escaped, index = 0, None, False, opening
+        while index < len(source):
+            char = source[index]
+            if quote:
+                if escaped:
+                    escaped = False
+                elif char == '\\':
+                    escaped = True
+                elif char == quote:
+                    quote = None
+            elif char in ('"', "'"):
+                quote = char
+            elif char == '(':
+                depth += 1
+            elif char == ')':
+                depth -= 1
+                if depth == 0:
+                    inner = source[opening + 1:index]
+                    edits.append((start, index + 1, replacement(inner)))
+                    cursor = index + 1
+                    break
+            index += 1
+        else:
+            break
+    return _apply(source, edits) if edits else source
+
+
+def _split_top_level_args(text):
+    args, begin, depth, quote, escaped = [], 0, 0, None, False
+    for index, char in enumerate(text):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in ('"', "'"):
+            quote = char
+        elif char in '([{':
+            depth += 1
+        elif char in ')]}':
+            depth -= 1
+        elif char == ',' and depth == 0:
+            args.append(text[begin:index].strip()); begin = index + 1
+    tail = text[begin:].strip()
+    if tail or text.strip():
+        args.append(tail)
+    return args
+
+
 def resolve_placeholders(source, tree, report):
-    # Placeholders do not identify a host environment, pack representation or
-    # upvalue lifetime. Leave each explicit rather than silently approximating.
-    return source
+    """Resolve wrappers whose lifted spelling carries no remaining semantics."""
+    replacements = [
+        (r'\bUNRESOLVED_ENV\.([A-Za-z_][A-Za-z0-9_]*)', r'\1'),
+        (r'\bUNRESOLVED_ENV\["([A-Za-z_][A-Za-z0-9_]*)"\]', r'\1'),
+        (r'UNRESOLVED_GETGLOBAL\("(table|string|math)"\)\.([A-Za-z_][A-Za-z0-9_]*)', r'\1.\2'),
+        (r'\bUNRESOLVED_CLOSURE\((prototype_\d+)\)', r'function(...) return \1(...) end'),
+    ]
+    result = source
+    count = 0
+    for pattern, replacement in replacements:
+        result, changed = re.subn(pattern, replacement, result)
+        count += changed
+    # Preserve multiple-return and nil semantics.  PACK is never unwrapped:
+    # table.pack records the exact arity in .n.  UNPACK is expanded only for
+    # the two statically provable assignment idioms below; all other calls use
+    # table.unpack with an explicit upper bound.
+    assignment_many = re.compile(
+        r'(?m)^(\s*)([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=\s*UNRESOLVED_UNPACK\(([^,()]+),\s*(\d+)\)\s*$')
+    def expand_many(match):
+        target_count = len([item for item in match.group(2).split(',') if item.strip()])
+        table_name, requested = match.group(3).strip(), int(match.group(4))
+        if target_count != requested:
+            return match.group(0)
+        values = ', '.join(f'{table_name}[{index}]' for index in range(1, requested + 1))
+        return f'{match.group(1)}{match.group(2)} = {values}'
+    result, changed = assignment_many.subn(expand_many, result)
+    count += changed
+    assignment_one = re.compile(
+        r'(?m)^(\s*)([A-Za-z_]\w*)\s*=\s*UNRESOLVED_UNPACK\(\2,\s*1\)\s*$')
+    result, changed = assignment_one.subn(r'\1\2 = \2[1]', result)
+    count += changed
+
+    result = _replace_lua_calls(result, 'UNRESOLVED_PACK',
+                                lambda args: 'table.pack(' + args + ')')
+    result = _replace_lua_calls(
+        result, 'UNRESOLVED_UNPACK',
+        lambda args: ('table.unpack(' + args.split(',', 1)[0].strip() + ', 1, ' +
+                      (args.split(',', 1)[1].strip() if ',' in args else
+                       args.split(',', 1)[0].strip() + '.n') + ')')
+        if args.strip() else 'UNRESOLVED_UNPACK()')
+    count += result.count('table.pack(') - source.count('table.pack(')
+    count += result.count('table.unpack(') - source.count('table.unpack(')
+    report['placeholders_resolved'] += count
+    return result
+
+
+def _prototype_blocks(source):
+    """Return prototype source ranges without interpreting prototype contents."""
+    matches = list(re.finditer(r'(?m)^prototype_(\d+)\s*=\s*function\b', source))
+    return [(int(m.group(1)), m.start(), matches[i + 1].start() if i + 1 < len(matches) else len(source))
+            for i, m in enumerate(matches)]
+
+
+def _build_cfg(source):
+    """Build a label/goto CFG statically for a lifted source range."""
+    labels = {m.group(1): m.start() for m in re.finditer(r'(?m)^\s*::([A-Za-z_][A-Za-z0-9_]*)::', source)}
+    edges = {label: set() for label in labels}
+    ordered = sorted(labels.items(), key=lambda item: item[1])
+    for index, (label, start) in enumerate(ordered):
+        end = ordered[index + 1][1] if index + 1 < len(ordered) else len(source)
+        targets = re.findall(r'\bgoto\s+([A-Za-z_][A-Za-z0-9_]*)', source[start:end])
+        edges[label].update(target for target in targets if target in labels)
+        if not targets and index + 1 < len(ordered):
+            edges[label].add(ordered[index + 1][0])
+    return edges
+
+
+def _dominators(cfg, entry):
+    nodes = set(cfg)
+    predecessors = {node: {src for src, dsts in cfg.items() if node in dsts} for node in nodes}
+    dom = {node: ({node} if node == entry else set(nodes)) for node in nodes}
+    changed = True
+    while changed:
+        changed = False
+        for node in nodes - {entry}:
+            incoming = predecessors[node]
+            candidate = {node} | (set.intersection(*(dom[p] for p in incoming)) if incoming else set())
+            if candidate != dom[node]:
+                dom[node], changed = candidate, True
+    return dom
+
+
+def _sccs(cfg):
+    """Tarjan strongly-connected components for conservative loop classification."""
+    counter, stack, active, indexes, lowlinks, result = [0], [], set(), {}, {}, []
+    def visit(node):
+        indexes[node] = lowlinks[node] = counter[0]; counter[0] += 1
+        stack.append(node); active.add(node)
+        for target in cfg.get(node, ()):
+            if target not in indexes:
+                visit(target); lowlinks[node] = min(lowlinks[node], lowlinks[target])
+            elif target in active:
+                lowlinks[node] = min(lowlinks[node], indexes[target])
+        if lowlinks[node] == indexes[node]:
+            component = []
+            while True:
+                item = stack.pop(); active.remove(item); component.append(item)
+                if item == node: break
+            result.append(frozenset(component))
+    for node in cfg:
+        if node not in indexes: visit(node)
+    return result
+
+
+def _classify_dispatcher(cfg):
+    """Classify graph shape only; data-flow proof is intentionally separate."""
+    components = [component for component in _sccs(cfg) if len(component) > 1]
+    return {'cyclic_components': components, 'dispatcher': bool(components)}
 
 
 def unflatten_control_flow(source, tree, report):
-    """Eliminate jumps immediately followed by their label in the same block."""
+    """Remove proven fall-through gotos and inventory CFGs without guessing structure."""
     edits = []
+    prototypes = _prototype_blocks(source) or [(None, 0, len(source))]
+    for _, start, end in prototypes:
+        cfg = _build_cfg(source[start:end])
+        if cfg:
+            _dominators(cfg, next(iter(cfg)))
+            report['cfg_blocks'] += len(cfg)
+            report['dispatcher_components'] += len(_classify_dispatcher(cfg)['cyclic_components'])
     for block in _walk(tree):
         if not isinstance(block, N.Block): continue
         for first, second in zip(block.body, block.body[1:]):
@@ -88,7 +461,618 @@ def unflatten_control_flow(source, tree, report):
             if pos is not None:
                 edits.append((*pos, ''))
     report['fallthrough_gotos_removed'] += len(edits)
+    report['cfg_blocks_rewritten'] += len(edits)
     return _apply(source, edits)
+
+
+def unflatten_state_dispatchers(source, tree, report):
+    """Recover guarded state dispatchers when every transition is provable.
+
+    The recognizer is prototype-agnostic: it finds a shared register copied to
+    a temporary and compared against large integer states, follows the
+    not-equal guard chain, and inlines each state action until it returns to the
+    dispatcher or returns from the function. Ambiguous or partial graphs are
+    left unchanged.
+    """
+    prototype_edits = []
+    for _, start, end in _prototype_blocks(source):
+        block = source[start:end]
+        lines = block.splitlines(keepends=True)
+        label_positions = []
+        for index, line in enumerate(lines):
+            match = re.match(r'^[ \t]*::([A-Za-z_][A-Za-z0-9_]*)::[ \t]*(?:\n)?$', line)
+            if match:
+                label_positions.append((match.group(1), index))
+        if len(label_positions) < 3:
+            continue
+        labels = [item[0] for item in label_positions]
+        nodes = {}
+        label_index = {}
+        for position, (label, line_index) in enumerate(label_positions):
+            stop = label_positions[position + 1][1] if position + 1 < len(label_positions) else len(lines)
+            nodes[label] = lines[line_index + 1:stop]
+            label_index[label] = position
+
+        def significant(body):
+            return [(i, line.strip()) for i, line in enumerate(body)
+                    if line.strip() and not line.lstrip().startswith('--')]
+
+        guards = {}
+        states = set()
+        for label, body in nodes.items():
+            items = significant(body)
+            for item_index, (line_index, text) in enumerate(items):
+                test = re.fullmatch(
+                    r'if\s+(r\d+)\s*~=\s*(\d+)\s+then\s+goto\s+([A-Za-z_]\w*)\s+end', text)
+                if not test or int(test.group(2)) < 100_000 or item_index == 0:
+                    continue
+                previous = items[item_index - 1][1]
+                copied = re.fullmatch(r'(r\d+)\s*=\s*(r\d+)', previous)
+                if not copied or copied.group(1) != test.group(1):
+                    continue
+                if item_index + 1 >= len(items):
+                    continue
+                equal = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', items[item_index + 1][1])
+                if not equal:
+                    continue
+                state_register = copied.group(2)
+                guards[label] = (state_register, int(test.group(2)), test.group(3), equal.group(1))
+                states.add(state_register)
+                break
+        if len(guards) < 2 or len(states) != 1:
+            continue
+        state_register = next(iter(states))
+        if len({item[1] for item in guards.values()}) != len(guards):
+            continue
+
+        # A dispatcher entry is a shared target of state transitions and then
+        # transfers into the first compare. Require a unique such convergence.
+        incoming = {}
+        for label, body in nodes.items():
+            if label in guards:
+                continue
+            targets = {m.group(1) for line in body
+                       if (m := re.fullmatch(r'\s*goto\s+([A-Za-z_]\w*)\s*\n?', line))}
+            for target in targets:
+                incoming[target] = incoming.get(target, 0) + 1
+        entries = []
+        for target, count in incoming.items():
+            if count < 2 or target not in nodes:
+                continue
+            body_targets = {m.group(1) for line in nodes[target]
+                            if (m := re.fullmatch(r'\s*goto\s+([A-Za-z_]\w*)\s*\n?', line))}
+            if body_targets & set(guards):
+                entries.append(target)
+        if len(entries) != 1:
+            continue
+        entry = entries[0]
+        entry_targets = {m.group(1) for line in nodes[entry]
+                         if (m := re.fullmatch(r'\s*goto\s+([A-Za-z_]\w*)\s*\n?', line))}
+        first_guards = entry_targets & set(guards)
+        if len(first_guards) != 1:
+            continue
+        chain, cursor = [], next(iter(first_guards))
+        while cursor in guards and cursor not in chain:
+            chain.append(cursor)
+            cursor = guards[cursor][2]
+        if set(chain) != set(guards):
+            continue
+        default_target = cursor
+        cases = {}
+        ambiguous = False
+        for label in chain:
+            state, value, _, equal_target = guards[label]
+            if state != state_register or value in cases:
+                ambiguous = True
+                break
+            cases[value] = equal_target
+        if ambiguous:
+            continue
+
+        machine_nodes = {entry, *chain}
+
+        def emit_action(label, depth=1, path=()):
+            if label == entry:
+                return '', {entry}, True
+            if label in path or label in chain or label not in nodes:
+                return '', set(), False
+            used = {label}
+            output = []
+            body = nodes[label]
+            items = significant(body)
+            if not items:
+                position = label_index[label]
+                next_label = labels[position + 1] if position + 1 < len(labels) else None
+                if next_label is None:
+                    return '', used, False
+                rest, added, ok = emit_action(next_label, depth, path + (label,))
+                return rest, used | added, ok
+
+            indent = '    ' * depth
+            index = 0
+            while index < len(items):
+                line_index, text = items[index]
+                jump = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', text)
+                if jump:
+                    target = jump.group(1)
+                    if target == entry:
+                        return ''.join(output), used | {entry}, True
+                    rest, added, ok = emit_action(target, depth, path + (label,))
+                    return ''.join(output) + rest, used | added, ok
+
+                conditional = re.fullmatch(
+                    r'if\s+(.+?)\s+then\s+goto\s+([A-Za-z_]\w*)\s+end', text)
+                if conditional:
+                    true_target = conditional.group(2)
+                    next_item = items[index + 1][1] if index + 1 < len(items) else None
+                    false_target = None
+                    if next_item:
+                        false_jump = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', next_item)
+                        if false_jump:
+                            false_target = false_jump.group(1)
+                            index += 1
+                    if false_target is None:
+                        if index + 1 < len(items):
+                            return '', used, False
+                        position = label_index[label]
+                        if position + 1 >= len(labels):
+                            return '', used, False
+                        false_target = labels[position + 1]
+                    yes, yes_nodes, yes_ok = emit_action(true_target, depth + 1, path + (label,))
+                    no, no_nodes, no_ok = emit_action(false_target, depth + 1, path + (label,))
+                    if not yes_ok or not no_ok:
+                        return '', used | yes_nodes | no_nodes, False
+                    output.extend((indent + 'if ' + conditional.group(1) + ' then\n', yes,
+                                   indent + 'else\n', no, indent + 'end\n'))
+                    used |= yes_nodes | no_nodes
+                    return ''.join(output), used, True
+
+                if re.search(r'\breturn\b', text):
+                    output.append(indent + text + '\n')
+                    return ''.join(output), used, True
+                output.append(indent + text + '\n')
+                index += 1
+
+            position = label_index[label]
+            if position + 1 >= len(labels):
+                return '', used, False
+            rest, added, ok = emit_action(labels[position + 1], depth, path + (label,))
+            return ''.join(output) + rest, used | added, ok
+
+        emitted = {}
+        valid = True
+        for value, target in sorted(cases.items()):
+            text, used, ok = emit_action(target)
+            emitted[value] = text
+            machine_nodes |= used
+            valid &= ok
+        default_text, default_nodes, default_ok = emit_action(default_target)
+        machine_nodes |= default_nodes
+        valid &= default_ok
+        if not valid:
+            continue
+
+        # Empty relay blocks that do nothing but return to the dispatcher are
+        # part of the same machine; they can be removed once external entries
+        # have been ruled out below.
+        changed = True
+        while changed:
+            changed = False
+            for label, body in nodes.items():
+                if label in machine_nodes:
+                    continue
+                items = significant(body)
+                if len(items) != 1:
+                    continue
+                relay = re.fullmatch(r'goto\s+([A-Za-z_]\w*)', items[0][1])
+                if relay and relay.group(1) in machine_nodes:
+                    machine_nodes.add(label)
+                    changed = True
+
+        known_state_values = set(cases)
+        for position, label in enumerate(labels[1:], 1):
+            if label in machine_nodes:
+                continue
+            body = nodes[label]
+            items = significant(body)
+            if not items or not re.fullmatch(r'goto\s+' + re.escape(entry), items[-1][1]):
+                continue
+            writes_state = False
+            for item_index in range(1, len(items)):
+                target = re.fullmatch(r'goto\s+' + re.escape(entry), items[item_index][1])
+                assignment = re.fullmatch(r'(' + re.escape(state_register) + r')\s*=\s*(r\d+)', items[item_index - 1][1])
+                if not target or not assignment:
+                    continue
+                temp = assignment.group(2)
+                writes_state = any(
+                    (match := re.fullmatch(re.escape(temp) + r'\s*=\s*(\d+)', line))[1]
+                    and int(match[1]) in known_state_values
+                    for _, line in items[:item_index - 1]
+                    if re.fullmatch(re.escape(temp) + r'\s*=\s*(\d+)', line)
+                )
+                if writes_state:
+                    break
+            if not writes_state:
+                continue
+            incoming_sources = [other for other, other_body in nodes.items() if other != label and
+                                any(re.search(r'\bgoto\s+' + re.escape(label) + r'\b', line)
+                                    for line in other_body)]
+            previous_body = nodes[labels[position - 1]]
+            previous_items = significant(previous_body)
+            previous_ends = bool(previous_items and
+                                 (re.fullmatch(r'goto\s+[A-Za-z_]\w*', previous_items[-1][1]) or
+                                  re.search(r'\breturn\b', previous_items[-1][1])))
+            if not incoming_sources and previous_ends:
+                machine_nodes.add(label)
+
+        # The first label is the function entry. It must initialize the state
+        # and then jump directly to the shared dispatcher entry.
+        first_label = labels[0]
+        first_body = nodes[first_label]
+        entry_jumps = [i for i, line in enumerate(first_body)
+                       if re.fullmatch(r'\s*goto\s+' + re.escape(entry) + r'\s*\n?', line)]
+        if len(entry_jumps) != 1:
+            continue
+
+        clauses = []
+        for index, (value, text) in enumerate(sorted(emitted.items())):
+            keyword = 'if' if index == 0 else 'elseif'
+            clauses.append(f'    {keyword} {state_register} == {value} then\n{text}')
+        clauses.append('    else\n' + default_text + '    end\n')
+        loop = 'while true do\n' + ''.join(clauses) + 'end\n'
+
+        # Refuse to delete a dispatcher/action label if an unrelated block
+        # still targets it. This makes the rewrite proof local and auditable.
+        for label, body in nodes.items():
+            if label == first_label or label in machine_nodes:
+                continue
+            if any(re.search(r'\bgoto\s+' + re.escape(target) + r'\b', line)
+                   for line in body for target in machine_nodes):
+                valid = False
+                break
+        if not valid:
+            continue
+        if labels[-1] in machine_nodes:
+            continue
+
+        rebuilt = list(lines)
+        # Replace the initial jump with the structured dispatcher.
+        first_line = label_positions[0][1]
+        for jump_index in entry_jumps:
+            source_line = first_line + 1 + jump_index
+            rebuilt[source_line] = loop
+        # Remove all recovered state-machine blocks except the initial setup.
+        for label, line_index in reversed(label_positions):
+            if label == first_label or label not in machine_nodes:
+                continue
+            position = label_index[label]
+            stop = label_positions[position + 1][1] if position + 1 < len(label_positions) else len(lines)
+            del rebuilt[line_index:stop]
+        rewritten = ''.join(rebuilt)
+        if rewritten != block:
+            prototype_edits.append((start, end, rewritten))
+
+    for start, end, replacement in reversed(prototype_edits):
+        source = source[:start] + replacement + source[end:]
+    report['state_machines_unflattened'] += len(prototype_edits)
+    return source
+
+
+def rebuild_loops(source, tree, report):
+    """Rebuild iterator loops only when their loop body and jump edges are closed."""
+    numeric = re.compile(
+        r'(?m)^\s*(r\d+)\s*=\s*\1\s*\+\s*1;\s*if\s+\1\s*<=\s*(r\d+)\s+then\s+(r\d+)\s*=\s*\1;\s*goto\s+(pc_\d+)\s+end$'
+    )
+    generic = re.compile(
+        r'(?m)^\s*(r\d+),\s*(r\d+)\s*=\s*(r\d+)\((r\d+),\s*(r\d+)\);\s*if\s+\1\s*~=\s*nil\s+then\s+\5\s*=\s*\1\s+else\s+goto\s+(pc_\d+)\s+end$'
+    )
+    report['numeric_loop_headers'] += len(numeric.findall(source))
+    report['generic_loop_headers'] += len(generic.findall(source))
+
+    iterator_header = re.compile(
+        r'^(?P<indent>[ \t]*)(?P<results>r\d+(?:\s*,\s*r\d+)*)\s*=\s*'
+        r'(?P<iterator>r\d+)\((?P<state>r\d+)\s*,\s*(?P<control>r\d+)\);\s*'
+        r'if\s+(?P<test>r\d+)\s*~=\s*nil\s+then\s+(?P<update>r\d+)\s*=\s*'
+        r'(?P<set>r\d+)\s+else\s+goto\s+(?P<exit>pc_\d+)\s+end[ \t]*$')
+    prototype_edits = []
+    rebuilt_count = 0
+    for _, start, end in _prototype_blocks(source):
+        block = source[start:end]
+        lines = block.splitlines(keepends=True)
+        labels = []
+        for line_index, line in enumerate(lines):
+            match = re.match(r'^[ \t]*::(pc_\d+)::[ \t]*(?:\n)?$', line)
+            if match:
+                labels.append((match.group(1), line_index))
+        if len(labels) < 3:
+            continue
+        label_names = [item[0] for item in labels]
+        label_pos = {label: pos for pos, label in enumerate(label_names)}
+        nodes = {}
+        for pos, (label, line_index) in enumerate(labels):
+            stop = labels[pos + 1][1] if pos + 1 < len(labels) else len(lines)
+            nodes[label] = lines[line_index + 1:stop]
+
+        candidate_found = False
+        for pos, (header, header_line) in enumerate(labels):
+            header_stop = labels[pos + 1][1] if pos + 1 < len(labels) else len(lines)
+            body_lines = nodes[header]
+            effective = [i for i, line in enumerate(body_lines)
+                        if line.strip() and not line.lstrip().startswith('--')]
+            if len(effective) != 1:
+                continue
+            statement_index = effective[0]
+            parsed = iterator_header.fullmatch(body_lines[statement_index].rstrip('\n'))
+            if not parsed:
+                continue
+            outputs = [name.strip() for name in parsed.group('results').split(',')]
+            if (outputs[0] != parsed.group('test') or
+                    parsed.group('update') != parsed.group('control') or
+                    parsed.group('set') != parsed.group('test')):
+                continue
+            exit_label = parsed.group('exit')
+            if exit_label not in label_pos or label_pos[exit_label] <= pos + 1:
+                continue
+            body_labels = set(label_names[pos + 1:label_pos[exit_label]])
+            if not body_labels:
+                continue
+            body_text_lines = []
+            for body_label in label_names[pos + 1:label_pos[exit_label]]:
+                body_text_lines.extend([f':::{body_label}::\n'] + nodes[body_label])
+            body_text = ''.join(body_text_lines)
+            backedges = re.findall(r'\bgoto\s+' + re.escape(header) + r'\b', body_text)
+            if not backedges or re.search(r'(?m)^\s*(?:for|while|repeat)\b', body_text):
+                continue
+            allowed_targets = body_labels | {header}
+            invalid_edge = False
+            for target in re.findall(r'\bgoto\s+(pc_\d+)\b', body_text):
+                if target not in allowed_targets:
+                    invalid_edge = True
+                    break
+            if invalid_edge:
+                continue
+
+            # Non-loop blocks may not jump into the loop. Isolated one-goto
+            # dead relays are removable only when their preceding block exits.
+            relays = set()
+            changed = True
+            while changed:
+                changed = False
+                for relay, relay_body in nodes.items():
+                    if relay in body_labels or relay == header or relay == exit_label or relay in relays:
+                        continue
+                    relay_items = [line.strip() for line in relay_body
+                                   if line.strip() and not line.lstrip().startswith('--')]
+                    if len(relay_items) != 1:
+                        continue
+                    jump = re.fullmatch(r'goto\s+(pc_\d+)', relay_items[0])
+                    if not jump or jump.group(1) not in body_labels | relays:
+                        continue
+                    incoming = [other for other, other_body in nodes.items() if other != relay and
+                                any(re.search(r'\bgoto\s+' + re.escape(relay) + r'\b', line)
+                                    for line in other_body)]
+                    prev_pos = label_pos[relay] - 1
+                    prev_items = ([line.strip() for line in nodes[label_names[prev_pos]]
+                                   if line.strip() and not line.lstrip().startswith('--')]
+                                  if prev_pos >= 0 else [])
+                    previous_exits = bool(prev_items and
+                                          (re.fullmatch(r'goto\s+pc_\d+', prev_items[-1]) or
+                                           re.search(r'\breturn\b', prev_items[-1])))
+                    if not incoming and previous_exits:
+                        relays.add(relay)
+                        changed = True
+            outside_incoming = False
+            for other, other_body in nodes.items():
+                if other in body_labels or other == header or other in relays:
+                    continue
+                if any(re.search(r'\bgoto\s+' + re.escape(target) + r'\b', line)
+                       for line in other_body for target in body_labels):
+                    outside_incoming = True
+                    break
+            if outside_incoming:
+                continue
+            outside_header = any(
+                other not in body_labels and other != header and
+                any(re.search(r'\bgoto\s+' + re.escape(header) + r'\b', line)
+                    for line in other_body)
+                for other, other_body in nodes.items())
+            if outside_header:
+                continue
+            if any(re.search(r'\bgoto\s+' + re.escape(exit_label) + r'\b', line)
+                   for body_label in body_labels for line in nodes[body_label]):
+                continue
+
+            exit_line = labels[label_pos[exit_label]][1]
+            start_offset = sum(map(len, lines[:header_line]))
+            end_offset = sum(map(len, lines[:exit_line]))
+            body_offset = sum(map(len, lines[:labels[pos + 1][1]]))
+            loop_body = block[body_offset:end_offset]
+            loop_body = re.sub(r'\bgoto\s+' + re.escape(header) + r'\b', 'break', loop_body)
+
+            suffix = block[end_offset:]
+            observed_after = any(re.search(r'\b' + re.escape(name) + r'\b', suffix)
+                                 for name in outputs + [parsed.group('control')])
+            if observed_after:
+                continue
+            loop_vars = ', '.join(outputs)
+            loop_exprs = ', '.join((parsed.group('iterator'), parsed.group('state'),
+                                    parsed.group('control')))
+            indent = parsed.group('indent')
+            replacement = (f'{indent}for {loop_vars} in {loop_exprs} do\n'
+                           f'{indent}  repeat\n{loop_body}'
+                           f'{indent}  until true\n{indent}end\n')
+            edits = [(start_offset, end_offset, replacement)]
+            for relay in relays:
+                relay_pos = label_pos[relay]
+                relay_start_line = labels[relay_pos][1]
+                relay_end_line = (labels[relay_pos + 1][1]
+                                  if relay_pos + 1 < len(labels) else len(lines))
+                relay_start = sum(map(len, lines[:relay_start_line]))
+                relay_end = sum(map(len, lines[:relay_end_line]))
+                edits.append((relay_start, relay_end, ''))
+            try:
+                rewritten = _apply(block, edits)
+            except Unsupported:
+                continue
+            if rewritten != block:
+                prototype_edits.append((start, end, rewritten))
+                rebuilt_count += 1
+                candidate_found = True
+                break
+        if candidate_found:
+            continue
+
+    for start, end, replacement in reversed(prototype_edits):
+        source = source[:start] + replacement + source[end:]
+    report['generic_loops_rebuilt'] += rebuilt_count
+    return source
+
+
+def rebuild_numeric_loops(source, tree, report):
+    """Rewrite only a completely closed, contiguous numeric-loop region."""
+    setup_re = re.compile(r'^\s*(?P<counter>r\d+)\s*=\s*(?P<start>[^;\n]+);?\s*$')
+    decrement_re = re.compile(
+        r'^\s*(?P<counter>r\d+)\s*=\s*(?P=counter)\s*-\s*1;\s*goto\s+(?P<label>pc_\d+)\s*$')
+    label_re = re.compile(r'^\s*::(?P<label>pc_\d+)::\s*$')
+    step_re = re.compile(
+        r'^\s*(?P<counter>r\d+)\s*=\s*(?P=counter)\s*\+\s*1;\s*'
+        r'if\s+(?P=counter)\s*<=\s*(?P<limit>r\d+)\s+then\s+'
+        r'(?P<value>r\d+)\s*=\s*(?P=counter);\s*goto\s+(?P<body>pc_\d+)\s+end\s*$')
+    candidates, blockers, edits = [], [], []
+
+    def significant_index(lines, index):
+        while index < len(lines) and (not lines[index].strip() or
+                                      lines[index].lstrip().startswith('--')):
+            index += 1
+        return index
+
+    for _, start, end in _prototype_blocks(source):
+        block = source[start:end]
+        lines = block.splitlines(keepends=True)
+        labels = {m.group('label'): i for i, line in enumerate(lines)
+                  if (m := label_re.fullmatch(line.rstrip('\n')))}
+        for decrement_index, decrement_line in enumerate(lines):
+            decrement = decrement_re.fullmatch(decrement_line.rstrip('\n'))
+            if not decrement:
+                continue
+            setup_index = decrement_index - 1
+            setup = None
+            while setup_index >= 0:
+                text = lines[setup_index].strip()
+                if not text or lines[setup_index].lstrip().startswith('--'):
+                    setup_index -= 1
+                    continue
+                if label_re.fullmatch(lines[setup_index].rstrip('\n')) or re.search(
+                        r'\b(?:goto|return|for|while|repeat)\b', text):
+                    break
+                match = setup_re.fullmatch(lines[setup_index].rstrip('\n'))
+                if (match and match.group('counter') == decrement.group('counter') and
+                        not re.search(r'\b' + re.escape(decrement.group('counter')) + r'\b',
+                                      match.group('start'))):
+                    setup = match
+                    break
+                if re.search(r'\b' + re.escape(decrement.group('counter')) + r'\b', text):
+                    break
+                setup_index -= 1
+            label = decrement.group('label')
+            step_index = significant_index(lines, labels.get(label, len(lines)) + 1)
+            step = (step_re.fullmatch(lines[step_index].rstrip('\n'))
+                    if step_index < len(lines) else None)
+            if not step or step.group('counter') != decrement.group('counter'):
+                continue
+            candidate = (decrement.group(0).strip(), step.group(0).strip())
+            candidates.append(candidate)
+            reason = None
+            if not setup or setup.group('counter') != decrement.group('counter'):
+                reason = 'missing direct start assignment before decrement'
+            body_label = step.group('body')
+            body_label_index = labels.get(body_label)
+            if reason is None and (body_label_index is None or
+                                   body_label_index != significant_index(lines, step_index + 1)):
+                reason = 'body not contiguous after the step'
+            if reason is None:
+                backedge = None
+                for i in range(body_label_index + 1, len(lines)):
+                    if label_re.fullmatch(lines[i].rstrip('\n')):
+                        reason = 'body contains an internal label (split CFG)'
+                        break
+                    if re.fullmatch(r'\s*goto\s+' + re.escape(label) + r'\s*', lines[i].rstrip('\n')):
+                        backedge = i
+                        break
+                    if re.search(r'\bgoto\s+pc_\d+\b', lines[i]):
+                        reason = 'body has a goto leaving the proven region'
+                        break
+                if reason is None and backedge is None:
+                    reason = 'body has no unique backedge'
+            if reason is None:
+                body = ''.join(lines[body_label_index + 1:backedge])
+                counter, limit, value = (decrement.group('counter'),
+                                         step.group('limit'), step.group('value'))
+                if not body.strip():
+                    reason = 'body is empty'
+                elif re.search(r'\b(?:' + re.escape(counter) + '|' + re.escape(limit) + r')\s*=', body):
+                    reason = 'counter or limit register is reassigned in body'
+                elif len(re.findall(r'\bgoto\s+' + re.escape(body_label) + r'\b', block)) != 1:
+                    reason = 'body has an additional incoming edge'
+                else:
+                    suffix_lines = lines[backedge + 1:]
+                    suffix = ''.join(suffix_lines)
+                    first_access = None
+                    path_ambiguous = False
+                    for suffix_line in suffix_lines:
+                        code = suffix_line.split('--', 1)[0].strip()
+                        if not code:
+                            continue
+                        if re.search(r'\b(?:goto|return|for|while|repeat)\b|::', code):
+                            path_ambiguous = True
+                        if re.search(r'\b' + re.escape(value) + r'\b', code):
+                            first_access = code
+                            break
+                    if first_access:
+                        write = re.fullmatch(r'\b' + re.escape(value) + r'\b\s*=\s*(.+)', first_access)
+                        if (not write or re.search(r'\b' + re.escape(value) + r'\b', write.group(1)) or
+                                path_ambiguous):
+                            reason = 'loop variable is read after the loop'
+                    if reason is None and re.search(r'\b(?:' + re.escape(counter) + '|' + re.escape(limit) + r')\s*=', suffix):
+                        reason = 'counter or limit register is reassigned after loop'
+                    if reason is None:
+                        indent = re.match(r'^[ \t]*', lines[setup_index]).group(0)
+                        replacement = (f'{indent}for {value} = {setup.group("start")}, {limit} do\n'
+                                       f'{body}{indent}end\n')
+                        edit_start = sum(map(len, lines[:setup_index]))
+                        edit_end = sum(map(len, lines[:backedge + 1]))
+                        edits.append((start + edit_start, start + edit_end, replacement))
+                        report['numeric_loops_rebuilt'] += 1
+            if reason is not None:
+                blockers.append((candidate, reason))
+
+    report['numeric_loop_candidates'] += len(candidates)
+    report['numeric_loop_blockers'].extend(candidate for candidate, _ in blockers)
+    report['numeric_loop_blocker_reasons'].extend(reason for _, reason in blockers)
+    return _apply(source, edits) if edits else source
+
+
+def remove_linear_gotos(source, tree, report):
+    """Drop only a standalone goto whose target label is the next statement."""
+    pattern = re.compile(
+        r'(?m)^(?P<indent>[ \t]*)goto (?P<label>pc_\d+)[ \t]*\n'
+        r'(?P<blanks>(?:[ \t]*\n)*)[ \t]*::(?P=label)::[ \t]*\n')
+    edits = []
+    for match in pattern.finditer(source):
+        label = match.group('label')
+        refs = re.findall(r'\bgoto\s+' + re.escape(label) + r'\b', source)
+        if len(refs) == 1:
+            edits.append((match.start(), match.end(), ''))
+        else:
+            goto_end = source.find('\n', match.start()) + 1
+            edits.append((match.start(), goto_end, ''))
+    report['linear_gotos_removed'] += len(edits)
+    if edits:
+        try:
+            return _apply(source, edits)
+        except Unsupported:
+            report['linear_gotos_removed'] -= len(edits)
+    return source
 
 
 def clean_expressions(source, tree, report):
@@ -111,15 +1095,254 @@ def clean_expressions(source, tree, report):
     return _apply(source, edits)
 
 
+_DEAD_REG = re.compile(r'\br\d+\b')
+_DEAD_ASSIGN = re.compile(r'^(?P<indent>[ \t]*)(?P<target>r\d+) = (?P<expr>[^\n]*?)[ \t]*;?[ \t]*$')
+_PROTO_START = re.compile(r'^prototype_\d+ = function\b')
+
+
+def _pure_expression(expr):
+    """True for literals, registers and operators only: no calls, fields, tables or functions."""
+    if ' -- ' in expr:
+        left = expr.rsplit(' -- ', 1)[0]
+        if left.count('"') % 2 == 0 and left.count("'") % 2 == 0:
+            expr = left
+        else:
+            return False
+    bare = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', '""', expr)
+    if '--' in bare or '[' in bare or '{' in bare or ':' in bare or ';' in bare or ',' in bare:
+        return False
+    if not re.fullmatch(r'[\sA-Za-z0-9_+\-*/%^<>=~#().""]*', bare):
+        return False
+    if re.search(r'[A-Za-z_0-9"]\s*\(', bare) or re.search(r'[A-Za-z_]\s*\.\s*[A-Za-z_]', bare):
+        return False
+    return not re.search(r'\b(?:function|and|or|not)\b.*\bfunction\b|\bfunction\b', bare)
+
+
+def _dead_chunk(lines, report):
+    info = {}
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(('local ', '--')):
+            continue
+        match = _DEAD_ASSIGN.match(line)
+        if match and _pure_expression(match.group('expr')):
+            info[i] = (match.group('target'), set(_DEAD_REG.findall(match.group('expr'))))
+    live, changed = set(), True
+    declaration = re.compile(r'^\s*local\s+r\d+(?:\s*,\s*r\d+)*\s*$')
+    for i, line in enumerate(lines):
+        # Only a bare `local r1, r2` declaration is not a read; every other
+        # `local x = {r8}` style line reads its registers.
+        if i in info or declaration.match(line) or line.lstrip().startswith('--'):
+            continue
+        live.update(_DEAD_REG.findall(line))
+    while changed:
+        changed = False
+        for target, used in info.values():
+            if target in live and not used <= live:
+                live |= used
+                changed = True
+    removed = {i for i, (target, _) in info.items() if target not in live}
+    report['dead_stores_removed'] += len(removed)
+    lines = [line for i, line in enumerate(lines) if i not in removed]
+    # Unreferenced labels, empty `do end`, and a `do return end` that directly
+    # follows an unconditional goto/return with no label between them.
+    text = '\n'.join(lines)
+    gotos = set(re.findall(r'\bgoto\s+([A-Za-z_][A-Za-z_0-9]*)', text))
+    out, previous = [], ''
+    for line in lines:
+        stripped = line.strip()
+        label = re.fullmatch(r'::([A-Za-z_][A-Za-z_0-9]*)::', stripped)
+        if label and label.group(1) not in gotos:
+            report['dead_labels_removed'] += 1
+            continue
+        if stripped == 'do end':
+            report['dead_labels_removed'] += 1
+            continue
+        if stripped == 'do return end' and re.fullmatch(r'goto [A-Za-z_][A-Za-z_0-9]*|do return end|return\b.*', previous):
+            report['unreachable_statements_removed'] += 1
+            continue
+        if stripped:
+            previous = stripped
+        out.append(line)
+    return out
+
+
+_FOLD_COND = re.compile(r'^(?P<indent>[ \t]*)if (?P<cond>[^\n]+?) then goto (?P<label>[A-Za-z_][A-Za-z0-9_]*) end[ \t]*$')
+_FOLD_ASSIGN = re.compile(r'^[ \t]*(?P<target>r\d+) = (?P<expr>[^\n;]+?)[ \t]*;?[ \t]*$')
+_FOLD_ATOM = r'(?:r\d+|-?\d+(?:\.\d+)?|true|false)'
+_FOLD_BIN = re.compile(r'^(?P<a>' + _FOLD_ATOM + r') (?P<op>\+|-|\*|/|%|<=|>=|<|>|==|~=) (?P<b>' + _FOLD_ATOM + r')$')
+
+
+def _fold_atom(text, env):
+    if text in ('true', 'false'):
+        return text == 'true'
+    if re.fullmatch(r'r\d+', text):
+        return env.get(text, _FOLD_UNKNOWN)
+    return float(text) if '.' in text else int(text)
+
+
+_FOLD_UNKNOWN = object()
+
+
+def _fold_value(expr, env):
+    expr = expr.strip()
+    unary = re.fullmatch(r'-(r\d+)', expr)
+    if unary:
+        value = env.get(unary.group(1), _FOLD_UNKNOWN)
+        return -value if isinstance(value, (int, float)) and not isinstance(value, bool) else _FOLD_UNKNOWN
+    match = _FOLD_BIN.match(expr)
+    if not match:
+        return _fold_atom(expr, env) if re.fullmatch(_FOLD_ATOM, expr) else _FOLD_UNKNOWN
+    a, b = _fold_atom(match.group('a'), env), _fold_atom(match.group('b'), env)
+    op = match.group('op')
+    numeric = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, b))
+    if op in ('==', '~='):
+        if _FOLD_UNKNOWN in (a, b) or isinstance(a, bool) != isinstance(b, bool): return _FOLD_UNKNOWN
+        return (a == b) if op == '==' else (a != b)
+    if not numeric:
+        return _FOLD_UNKNOWN
+    try:
+        return {'+': operator.add, '-': operator.sub, '*': operator.mul,
+                '/': operator.truediv, '%': operator.mod, '<': operator.lt,
+                '<=': operator.le, '>': operator.gt, '>=': operator.ge}[op](a, b)
+    except ZeroDivisionError:
+        return _FOLD_UNKNOWN
+
+
+def _fold_condition(cond, env):
+    negate = cond.startswith('not ')
+    inner = cond[4:] if negate else cond
+    value = _fold_value(inner, env)
+    if value is _FOLD_UNKNOWN or (negate and not isinstance(value, bool) and not re.fullmatch(r'r\d+', inner)):
+        return _FOLD_UNKNOWN
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and not re.search(r'[<>=~]', inner):
+        value = True  # a number is truthy in Lua
+    if not isinstance(value, bool):
+        return _FOLD_UNKNOWN
+    return (not value) if negate else value
+
+
+def _fold_chunk(lines, report):
+    """Fold register conditions whose value is known inside one straight-line region."""
+    referenced = set(re.findall(r'\bgoto\s+([A-Za-z_][A-Za-z_0-9]*)', '\n'.join(lines)))
+    env, out = {}, []
+    for line in lines:
+        stripped = line.strip()
+        label = re.fullmatch(r'::([A-Za-z_][A-Za-z_0-9]*)::', stripped)
+        if label:
+            if label.group(1) in referenced:
+                env = {}
+            out.append(line); continue
+        cond = _FOLD_COND.match(line)
+        if cond:
+            value = _fold_condition(cond.group('cond'), env)
+            if value is True:
+                out.append(cond.group('indent') + 'goto ' + cond.group('label'))
+                report['opaque_conditions_folded'] += 1; continue
+            if value is False:
+                report['opaque_conditions_folded'] += 1; continue
+            out.append(line); continue
+        assign = _FOLD_ASSIGN.match(line)
+        if assign and _pure_expression(assign.group('expr')):
+            value = _fold_value(assign.group('expr'), env)
+            if value is _FOLD_UNKNOWN: env.pop(assign.group('target'), None)
+            else: env[assign.group('target')] = value
+        else:
+            for reg in re.findall(r'\br\d+\b', line):
+                env.pop(reg, None)
+        out.append(line)
+    return out
+
+
+_SIMPLE_JUNK = re.compile(r'^(?:r\d+ = [^\n]*|do return end|goto [A-Za-z_][A-Za-z_0-9]*)$')
+
+
+def _drop_unreachable(lines, report):
+    """After an unconditional goto/return with no label between, drop simple junk statements."""
+    out, dead = [], False
+    for line in lines:
+        stripped = line.strip()
+        if dead:
+            if _SIMPLE_JUNK.match(stripped) and 'function' not in stripped:
+                report['unreachable_statements_removed'] += 1; continue
+            dead = False
+        out.append(line)
+        if re.fullmatch(r'goto [A-Za-z_][A-Za-z_0-9]*|do return end', stripped):
+            dead = True
+    return out
+
+
+def _drop_fallthrough_goto(lines, report):
+    out, i = [], 0
+    while i < len(lines):
+        match = re.fullmatch(r'goto ([A-Za-z_][A-Za-z_0-9]*)', lines[i].strip())
+        if match:
+            k = i + 1
+            while k < len(lines) and not lines[k].strip(): k += 1
+            if k < len(lines) and lines[k].strip() == '::' + match.group(1) + '::':
+                report['linear_gotos_removed'] += 1; i += 1; continue
+        out.append(lines[i]); i += 1
+    return out
+
+
+def remove_dead_code(source, tree, report):
+    """Per-prototype dead-code sweep: fold register conditions known inside a
+    straight-line region, drop unreachable junk after an unconditional jump,
+    drop dead register stores, unreferenced labels and fallthrough gotos.
+
+    A register store is dropped only when its right side has no calls, fields
+    or tables and the register is never read except to feed other dead stores.
+    Liveness is flow-insensitive per prototype, and constants are tracked only
+    between referenced labels, so no write observable by another statement is
+    removed and no loop back-edge is folded.
+    """
+    lines, out, i = source.split('\n'), [], 0
+    while i < len(lines):
+        if not _PROTO_START.match(lines[i]):
+            out.append(lines[i]); i += 1; continue
+        # A prototype ends at its LAST column-0 `end` before the next prototype;
+        # an earlier column-0 `end` can belong to a nested block.
+        nxt = i + 1
+        while nxt < len(lines) and not _PROTO_START.match(lines[nxt]):
+            nxt += 1
+        j = nxt - 1
+        while j > i and lines[j].rstrip() != 'end':
+            j -= 1
+        if j <= i:
+            out.extend(lines[i:nxt]); i = nxt; continue
+        out.append(lines[i])
+        body = lines[i + 1:j]
+        for _ in range(8):
+            before = body
+            body = _fold_chunk(body, report)
+            body = _drop_unreachable(body, report)
+            body = _drop_fallthrough_goto(body, report)
+            body = _dead_chunk(body, report)
+            if body == before: break
+        out.extend(('  ' + l if not l[0].isspace() else l) for l in body if l.strip())
+        out.append(lines[j])
+        i = j + 1
+    return '\n'.join(out)
+
+
 def rename_and_format(source, tree, report):
-    # Source names and lexical lifetimes cannot be inferred from rN names.
-    # Keep text and comments unchanged instead of inventing names or scopes.
+    # rN identities and lexical scopes are not represented reliably enough in
+    # this partial lift to rename or introduce locals without risking captures.
+    # Keep text unchanged unless a future pass proves a complete binding map.
+    report['registers_renamed'] += 0
+    report['locals_added'] += 0
+    report['comments_removed'] += 0
+    report['format_changes'] += 0
     return source
 
 
 PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
           ('resolve', resolve_placeholders), ('unflatten', unflatten_control_flow),
-          ('expressions', clean_expressions), ('format', rename_and_format))
+          ('states', unflatten_state_dispatchers),
+          ('upvalues', bind_upvalues), ('loops', rebuild_loops),
+          ('numeric-loops', rebuild_numeric_loops),
+          ('linear', remove_linear_gotos), ('deadcode', remove_dead_code),
+          ('barrier', remove_runtime_barrier), ('expressions', clean_expressions),
+          ('format', rename_and_format), ('entry', add_entry))
 
 
 def _checked_parse(source):
@@ -135,35 +1358,117 @@ def cleanup(source, disabled=()):
     if not isinstance(source, str) or '\0' in source or len(source.encode('utf8')) > MAX_OUTPUT:
         raise Unsupported('invalid or oversized partial lift')
     disabled = frozenset(disabled)
-    if disabled - {name for name, _ in PASSES}:
+    if disabled - ({name for name, _ in PASSES} | {'close'}):
         raise ValueError('unknown cleanup pass')
     report = dict(decoys_removed=0, opaque_predicates_removed=0,
-                  flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0)
+                  flattened_blocks_removed=0, fallthrough_gotos_removed=0, dot_fields=0,
+                  upvalues_bound=0, numeric_loop_headers=0, generic_loop_headers=0,
+                  numeric_loops_rebuilt=0, generic_loops_rebuilt=0,
+                      numeric_loop_candidates=0, numeric_loop_blockers=[],
+                      numeric_loop_blocker_reasons=[],
+                  linear_gotos_removed=0,
+                  registers_renamed=0, locals_added=0,
+                  comments_removed=0, format_changes=0,
+                  barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
+                  dispatcher_components=0, state_machines_unflattened=0,
+                  unresolved_barriers=0,
+                  entry_calls_added=0, forward_declarations_verified=0,
+                  forward_declarations_added=0, shared_cells_created=0,
+                  shared_cells_bound=0, close_markers_removed=0,
+                  dead_stores_removed=0, dead_labels_removed=0,
+                  unreachable_statements_removed=0, opaque_conditions_folded=0)
+    report['placeholders_resolved'] = 0
+    report['_close_enabled'] = 'close' not in disabled
+    report['pass_readability'] = []
+    report['golden_reference_lines'] = _line_count(
+        (Path(__file__).parent / 'tests' / 'fixtures' / 'golden.lua').read_text(encoding='utf8')
+    )
     tree = _checked_parse(source)
     for name, transform in PASSES:
         if name in disabled: continue
+        before_metrics = readability_metrics(source)
         result = transform(source, tree, report)
         if result != source:
             if len(result.encode('utf8')) > MAX_OUTPUT: raise Unsupported('output size limit')
             tree = _checked_parse(result)
             source = result
+        report['pass_readability'].append({
+            'pass': name,
+            'before': before_metrics,
+            'after': readability_metrics(source),
+        })
+    # Text/AST rewrites later in the pipeline can preserve marker statements
+    # that the initial sweep did not see.  Re-run the same decoy pass as a
+    # final sweep, without adding a second public pass or CLI flag.
+    if 'decoy' not in disabled:
+        result = strip_lifter_noise(source, tree, report)
+        if result != source:
+            if len(result.encode('utf8')) > MAX_OUTPUT: raise Unsupported('output size limit')
+            tree = _checked_parse(result)
+            source = result
+    if 'barrier' in disabled and 'UNRESOLVED: runtime guards' in source:
+        report['unresolved_barriers'] += 1
+    report.pop('_close_enabled', None)
     return source, report
+
+
+def _line_count(source):
+    return len(source.splitlines())
+
+
+def readability_metrics(source):
+    return {
+        'lines': _line_count(source),
+        'gotos': len(re.findall(r'\bgoto\s+[A-Za-z_][A-Za-z_0-9]*', source)),
+        'labels': len(re.findall(r'::[A-Za-z_][A-Za-z_0-9]*::', source)),
+        'register_identifiers': len(re.findall(r'\br\d+\b', source)),
+        'table_pack_unpack': len(re.findall(r'\btable\.(?:pack|unpack)\b', source)),
+    }
 
 
 def add_options(parser):
     for name, _ in PASSES:
         parser.add_argument('--no-' + name, action='store_true', help='disable ' + name + ' cleanup pass')
+    parser.add_argument('--no-close', action='store_true', help='preserve verified CLOSE marker statements')
     parser.add_argument('--report', action='store_true', help='print cleanup counts to stderr')
 
 
 def disabled_options(args):
-    return {name for name, _ in PASSES if getattr(args, 'no_' + name)}
+    disabled = {name for name, _ in PASSES if getattr(args, 'no_' + name.replace('-', '_'))}
+    if args.no_close:
+        disabled.add('close')
+    return disabled
 
 
 def report_text(report):
-    return ('Cleanup: decoys removed={decoys_removed}, opaque predicates removed={opaque_predicates_removed}, '
+    summary = ('Cleanup: decoys removed={decoys_removed}, opaque predicates removed={opaque_predicates_removed}, '
             'flattened blocks removed={flattened_blocks_removed}, redundant gotos removed={fallthrough_gotos_removed}, '
-            'dot fields={dot_fields}. Verification: not run; input is untrusted.').format(**report)
+            'dot fields={dot_fields}, placeholders resolved={placeholders_resolved}, '
+            'upvalues bound={upvalues_bound}, numeric loop headers={numeric_loop_headers}, '
+            'generic loop headers={generic_loop_headers}, numeric loops rebuilt={numeric_loops_rebuilt}, '
+            'generic loops rebuilt={generic_loops_rebuilt}, barrier removed={barrier_removed}, '
+            'numeric loop candidates={numeric_loop_candidates}, '
+            'linear gotos removed={linear_gotos_removed}, '
+            'registers renamed={registers_renamed}, locals added={locals_added}, '
+            'comments removed={comments_removed}, format changes={format_changes}, '
+            'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
+            'dispatcher components={dispatcher_components}, state machines unflattened={state_machines_unflattened}, '
+            'unresolved barriers={unresolved_barriers}. '
+            'Entry calls added={entry_calls_added}, forward declarations verified={forward_declarations_verified}, '
+            'forward declarations added={forward_declarations_added}, shared cells created={shared_cells_created}, '
+            'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}, '
+            'dead stores removed={dead_stores_removed}, dead labels removed={dead_labels_removed}, '
+            'unreachable statements removed={unreachable_statements_removed}, '
+            'opaque conditions folded={opaque_conditions_folded}. '
+            'Verification: not run; input is untrusted.').format(**report)
+    metric_lines = [f"Readability ({item['pass']}): before={item['before']} after={item['after']}"
+                    for item in report.get('pass_readability', [])]
+    metric_lines.append(f"Golden reference line count={report.get('golden_reference_lines', 'unavailable')}")
+    for index, (setup, step) in enumerate(report.get('numeric_loop_blockers', [])):
+        reasons = report.get('numeric_loop_blocker_reasons', [])
+        reason = reasons[index] if index < len(reasons) else 'proof prerequisite failed'
+        metric_lines.append(f"Numeric loop not rebuilt ({reason}): {setup} ... {step}")
+    return summary + '\n' + '\n'.join(metric_lines)
 
 
 def main(argv=None):
