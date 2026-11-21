@@ -3,6 +3,7 @@ import difflib
 import os
 import re
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -149,6 +150,35 @@ end
         self.assertIn('for r3 = 1, r2 do', result)
         self.assertNotIn('goto pc_1', result)
         _parse(result)
+
+    @unittest.skipUnless(shutil.which('lua5.4'), 'lua5.4 is not installed')
+    def test_nested_block_gotos_remain_visible_to_lua54_after_each_pass(self):
+        source = '''prototype_0 = function()
+  local r1
+  r1 = 0
+  do
+    ::inner::
+    r1 = r1 + 1
+    if r1 < 2 then goto inner end
+  end
+  goto done
+  ::done::
+  return r1
+end
+'''
+        pass_names = {name for name, _ in PASSES}
+        for name, _ in PASSES:
+            with self.subTest(pass_name=name):
+                transformed, _ = cleanup(source, disabled=pass_names - {name})
+                with tempfile.NamedTemporaryFile('w', suffix='.lua') as fixture:
+                    fixture.write(transformed)
+                    fixture.flush()
+                    result = subprocess.run(
+                        ['lua5.4', '-e',
+                         'assert(loadfile(arg[0]))', fixture.name],
+                        capture_output=True, text=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn('no visible label', result.stderr.lower())
 
     def test_cli_report_and_does_not_overwrite(self):
         cli = Path(__file__).with_name('cleanup.py')
