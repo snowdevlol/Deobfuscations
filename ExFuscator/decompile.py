@@ -6,9 +6,10 @@ from pathlib import Path
 from exfuscator import _cli_budget, _parse, MAX_INPUT, Unsupported
 from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
+from cleanup import add_options, cleanup, disabled_options, report_text
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
--- EXF LIFTER REVISION: 10
+-- EXF LIFTER REVISION: 11
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.
 -- This is a reading candidate only. It intentionally stops before executing the lift.
 error("UNRESOLVED: runtime guards and environment have not been recovered")
@@ -609,6 +610,7 @@ def main(argv=None):
     parser.add_argument('input', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
     parser.add_argument('--detailed', action='store_true', help='include decoded opcode operands and tentative decoy writes')
+    add_options(parser)
     args = parser.parse_args(argv)
     try:
         if args.output.suffix.lower() != '.lua':
@@ -618,12 +620,16 @@ def main(argv=None):
         with _cli_budget():
             program = decode(args.input.read_bytes().decode('utf8'))
             result, unresolved = lift(program, detailed=args.detailed)
+            result, cleanup_report = cleanup(result, disabled_options(args))
             with args.output.open('x', encoding='utf8', newline='\n') as output:
                 output.write(result)
     except (OSError, UnicodeError, Unsupported, TimeoutError, MemoryError, RecursionError) as exc:
         parser.exit(1, f'Analysis failed: {exc}\n')
     print(f'Partial Lua written: {len(program.prototypes)} prototypes, {unresolved} unresolved operations.')
     print('UNRESOLVED: guards, environment, reachability and equivalence; output stops before execution.')
+    if args.report:
+        import sys
+        print(report_text(cleanup_report), file=sys.stderr)
 
 
 if __name__ == '__main__':

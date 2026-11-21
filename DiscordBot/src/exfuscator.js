@@ -15,7 +15,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['decompile.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
+  const files = ['decompile.py', 'cleanup.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py'];
   if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/python3.11') || !fs.existsSync(sandbox)
       || !fs.existsSync(path.join(__dirname, 'goofy-sandbox.py'))
       || files.some(name => !fs.existsSync(path.join(engine, name)))

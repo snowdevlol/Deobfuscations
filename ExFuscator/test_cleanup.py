@@ -1,0 +1,173 @@
+"""Cleanup tests: only fixed synthetic Lua fixtures are ever executed."""
+import difflib
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from cleanup import PASSES, cleanup, report_text
+from exfuscator import _parse
+
+
+class CleanupTests(unittest.TestCase):
+    def test_unresolved_and_safety_barrier_are_never_stripped(self):
+        source = '''-- UNRESOLVED: guards
+error("UNRESOLVED: runtime guards and environment have not been recovered")
+local UNRESOLVED_ENV, UNRESOLVED_PACK, UNRESOLVED_CLOSURE = nil, nil, nil
+local r43, r44, r1
+r44 = r43
+error("UNRESOLVED: DECOY_114 at instruction 4")
+r1 = UNRESOLVED_ENV["print"]
+r1 = UNRESOLVED_PACK(r1("x"))
+r1 = UNRESOLVED_CLOSURE(r1)
+'''
+        result, report = cleanup(source)
+        self.assertIn('runtime guards and environment have not been recovered', result)
+        self.assertIn('UNRESOLVED: DECOY_114 at instruction 4', result)
+        self.assertIn('r44 = r43', result)
+        self.assertIn('UNRESOLVED_ENV.print', result)
+        self.assertIn('UNRESOLVED_PACK', result)
+        self.assertIn('UNRESOLVED_CLOSURE', result)
+        self.assertEqual(report['decoys_removed'], 0)
+        _parse(result)
+
+    def test_opaque_conditions_and_disabled_flags(self):
+        source = '''local r1
+if 4 < 5 then goto pc_1 end
+if false then goto pc_2 end
+if r1 == 5 then goto pc_2 end
+if 9007199254740993 == 9007199254740992 then goto pc_2 end
+if true then -- UNRESOLVED may be relevant
+  goto pc_2
+end
+::pc_1::
+::pc_2::
+'''
+        result, report = cleanup(source, disabled=('unflatten',))
+        self.assertEqual(report['opaque_predicates_removed'], 2)
+        self.assertIn('goto pc_1', result)
+        self.assertIn('do end', result)
+        self.assertIn('if r1 == 5', result)
+        self.assertIn('if 9007199254740993', result)
+        self.assertIn('-- UNRESOLVED may be relevant', result)
+        untouched, stats = cleanup(source, disabled=('opaque', 'unflatten', 'expressions'))
+        self.assertEqual(untouched, source)
+        self.assertEqual(stats['opaque_predicates_removed'], 0)
+        _parse(result)
+
+    def test_dot_keys_are_lexical_not_regex(self):
+        source = '''local t = {}
+t["valid"] = 1
+t['also_valid'] = 2
+t["end"] = 3
+t["bad-key"] = 4
+local s = 'do not change t["valid"]'
+-- t["valid"] is a comment
+'''
+        result, report = cleanup(source)
+        self.assertIn('t.valid = 1', result)
+        self.assertIn('t.also_valid = 2', result)
+        self.assertIn('t["end"]', result)
+        self.assertIn('t["bad-key"]', result)
+        self.assertIn("'do not change t[\"valid\"]'", result)
+        self.assertIn('-- t["valid"] is a comment', result)
+        self.assertEqual(report['dot_fields'], 2)
+        self.assertEqual(cleanup(source, disabled=('expressions',))[0], source)
+        _parse(result)
+
+    def test_only_immediate_same_block_goto_is_eliminated(self):
+        source = '''local t={}
+goto pc_1
+::pc_1::
+t["x"] = 1
+goto pc_3
+t["x"] = 2
+::pc_3::
+return t
+'''
+        result, report = cleanup(source, disabled=('expressions',))
+        self.assertEqual(report['fallthrough_gotos_removed'], 1)
+        self.assertIn('::pc_1::', result)
+        self.assertNotIn('goto pc_1', result)
+        self.assertIn('goto pc_3', result)
+        self.assertEqual(cleanup(source, disabled=('unflatten', 'expressions'))[0], source)
+        _parse(result)
+
+    def test_per_pass_trusted_runtime_comparison(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        # Fixed, intentionally benign fixture only. Never execute CLI input,
+        # user samples, or output lifted from external programs.
+        original = '''local events={}
+local t=setmetatable({}, {__index=function(_,k) events[#events+1]=k; return 42 end})
+local x=t["ok"]
+if 5 < 7 then goto pc_1 end
+events[#events+1]="bad"
+::pc_1::
+goto pc_2
+::pc_2::
+return x,table.concat(events,",")
+'''
+        runtime = LuaRuntime(unpack_returned_tuples=True)
+        expected = runtime.execute(original)
+        current = original
+        names = {name for name, _ in PASSES}
+        for name, _ in PASSES:
+            transformed, _ = cleanup(current, disabled=names - {name})
+            actual = runtime.execute(transformed)
+            diff = '\n'.join(difflib.unified_diff(current.splitlines(), transformed.splitlines(),
+                                                   fromfile='before', tofile=name, lineterm=''))
+            self.assertEqual(actual, expected, f'Pass {name} broke the trusted fixture:\n{diff}')
+            current = transformed
+        self.assertEqual(expected, (42, 'ok'))
+
+    def test_cli_report_and_does_not_overwrite(self):
+        cli = Path(__file__).with_name('cleanup.py')
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            inp, out = folder / 'input.lua', folder / 'output.lua'
+            inp.write_text('local t = {}\nt["x"] = 1\n')
+            result = subprocess.run([sys.executable, str(cli), str(inp), '-o', str(out), '--report'],
+                                    capture_output=True, text=True, env=os.environ.copy(), timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('decoys removed=0', result.stderr)
+            self.assertIn('dot fields=1', result.stderr)
+            self.assertIn('not run', result.stderr)
+            self.assertIn('t.x = 1', out.read_text())
+            result = subprocess.run([sys.executable, str(cli), str(inp), '-o', str(out)],
+                                    capture_output=True, text=True, env=os.environ.copy(), timeout=20)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('t.x = 1', out.read_text())
+            result = subprocess.run([sys.executable, str(cli), str(inp), '-o', str(inp)],
+                                    capture_output=True, text=True, env=os.environ.copy(), timeout=20)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('t["x"]', inp.read_text())
+
+    @unittest.skipUnless(os.getenv('EXF_SAMPLE_DIR'), 'external samples not supplied')
+    def test_reference_partial_lift_static_only(self):
+        from decompile import lift
+        from vm_instructions import decode
+        for file in ('out.lua', 'examples/user_sample_v52_obfuscated.lua'):
+            with self.subTest(file=file):
+                path = Path(os.environ['EXF_SAMPLE_DIR']) / file
+                raw, _ = lift(decode(path.read_text(encoding='utf8')))
+                cleaned, report = cleanup(raw)
+                unknown = r'error\("UNRESOLVED: [^"\n]+"\)'
+                self.assertCountEqual(re.findall(unknown, raw), re.findall(unknown, cleaned))
+                self.assertEqual(report['decoys_removed'], 0)
+                self.assertIn('error("UNRESOLVED: runtime guards', cleaned)
+                _parse(cleaned)
+
+    def test_unknown_flag_and_report(self):
+        with self.assertRaises(ValueError): cleanup('return 1', disabled=('misspelled',))
+        _, stats = cleanup('return 1')
+        self.assertIn('flattened blocks removed=0', report_text(stats))
+
+
+if __name__ == '__main__':
+    unittest.main()
