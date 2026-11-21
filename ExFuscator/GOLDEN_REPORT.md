@@ -33,3 +33,7 @@ RAW lift metrics: lines `1504 -> 695`; gotos `180 -> 70`; labels `241 -> 56`; `r
 - Numeric loops are not rebuilt: 5 blockers, loop body not contiguous after the step; this needs CFG block reordering.
 - `rN` register names are kept; 36 `table.pack/unpack` wrappers are kept.
 - A `blocks` pass was tried and reverted: Lua `goto` cannot jump to a label inside a nested block (`no visible label`).
+- `bind_upvalues` is pattern-specific; current log/stats evidence covers bindings for `r8` and `r9`, not general capture or lifetime proofs.
+- Decoy removal is by marker name; it is not a general dead-code proof.
+- `resolve` may wrap supported closures without a full capture proof, so closure identity and capture semantics can remain unresolved.
+- Barrier removal removes only the lifter's own explicit `error()` line; other error calls are preserved.

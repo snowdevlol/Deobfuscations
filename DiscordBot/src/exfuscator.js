@@ -9,6 +9,10 @@ const MAX_OUTPUT = 8 * 1024 * 1024;
 const BANNER = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n';
 const STOP = 'error("UNRESOLVED: runtime guards and environment have not been recovered")\n';
 
+function hasLifterPrototype(text) {
+  return /\bprototype_\d+\s*=\s*function\b/.test(text);
+}
+
 async function runExfuscator(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'EXF_FAILED'});
   const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
@@ -61,6 +65,9 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     if (!text.startsWith(BANNER) || !text.includes(STOP) || !text.includes('-- UNRESOLVED entry,')) {
       throw Object.assign(new Error('Missing partial-output safety notices.'), {code:'EXF_FAILED'});
     }
+    if (!hasLifterPrototype(text)) {
+      throw Object.assign(new Error('unsupported format: not a lifter partial lift'), {code:'EXF_UNSUPPORTED'});
+    }
     await fs.promises.writeFile(outputPath, data, {mode:0o600, flag:'wx'});
     const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
     return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
@@ -77,4 +84,4 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = {runExfuscator};
+module.exports = {runExfuscator, hasLifterPrototype};
