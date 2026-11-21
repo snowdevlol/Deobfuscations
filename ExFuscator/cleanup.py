@@ -5,6 +5,7 @@ Some transforms use pattern-specific assumptions and can remove unresolved
 markers or the execution barrier. Their output is not verified equivalent.
 """
 import argparse
+from collections import Counter
 import math
 import operator
 import re
@@ -174,13 +175,26 @@ def add_entry(source, tree, report):
         return source
     if re.search(r'(?m)^\s*prototype_0\s*\([^\n]*\)\s*$', source):
         return source
-    # A forward declaration already exists in the raw lift.  Count it explicitly
-    # so the report can distinguish verified declarations from synthesized ones.
-    declaration = re.search(r'(?m)^local prototype_0, prototype_1,.*\n', source)
-    if declaration:
+    # Respect existing top-level forward declarations, including a single
+    # prototype. Inserting a second local would shadow the original binding.
+    defined = {int(m.group(1)) for m in re.finditer(r'\bprototype_(\d+)\s*=\s*function', source)}
+    declared = set()
+    for statement in tree.body.body:
+        if (isinstance(statement, N.Assign) and not isinstance(statement, N.LocalAssign) and any(
+                isinstance(target, N.Name) and re.fullmatch(r'prototype_\d+', target.id)
+                for target in statement.targets)):
+            break
+        if isinstance(statement, N.LocalAssign):
+            declared.update(int(target.id[10:]) for target in statement.targets
+                            if isinstance(target, N.Name) and re.fullmatch(r'prototype_\d+', target.id))
+    if defined and defined <= declared:
         report['forward_declarations_verified'] += 1
+    elif declared:
+        # Partial declarations would be shadowed by a synthesized declaration.
+        report['entry_blocked'] += 1
+        return source
     else:
-        names = sorted({int(m.group(1)) for m in re.finditer(r'\bprototype_(\d+)\s*=\s*function', source)})
+        names = sorted(defined)
         if not names:
             return source
         forward = 'local ' + ', '.join('prototype_' + str(number) for number in names) + '\n'
@@ -1351,14 +1365,82 @@ def remove_dead_code(source, tree, report):
 
 
 def rename_and_format(source, tree, report):
-    # rN identities and lexical scopes are not represented reliably enough in
-    # this partial lift to rename or introduce locals without risking captures.
-    # Keep text unchanged unless a future pass proves a complete binding map.
-    report['registers_renamed'] += 0
-    report['locals_added'] += 0
-    report['comments_removed'] += 0
-    report['format_changes'] += 0
-    return source
+    """Inline a narrow, single-use literal call without inventing source names.
+
+    Only straight-line prototype bodies with one declaration, assignment and
+    use per temporary qualify. Adjacent literal assignments have no calls or
+    metamethods, and the callee lookup retains its order relative to the call.
+    No comments, labels, nested scopes, or dynamic expressions are crossed.
+    As usual this does not establish equivalence to the original VM.
+    """
+    edits = []
+    literals = (N.String, N.Number, N.TrueExpr, N.FalseExpr, N.Nil)
+    for prototype in tree.body.body:
+        if (not isinstance(prototype, N.Assign) or len(prototype.targets) != 1
+                or len(prototype.values) != 1 or not isinstance(prototype.targets[0], N.Name)
+                or not re.fullmatch(r'prototype_\d+', prototype.targets[0].id)
+                or not isinstance(prototype.values[0], N.AnonymousFunction)):
+            continue
+        function = prototype.values[0]
+        names = Counter(n.id for n in _walk(function) if isinstance(n, N.Name))
+        body = function.body.body
+        declarations = Counter(target.id for node in body if isinstance(node, N.LocalAssign)
+                               and not node.values for target in node.targets
+                               if isinstance(target, N.Name) and re.fullmatch(r'r\d+', target.id))
+        declaration_positions = {target.id: index for index, node in enumerate(body)
+                                 if isinstance(node, N.LocalAssign) and not node.values
+                                 for target in node.targets if isinstance(target, N.Name)}
+        for index, node in enumerate(body):
+            if (type(node) is not N.Assign or len(node.targets) != 1 or len(node.values) != 1
+                    or not isinstance(node.targets[0], N.Name) or not isinstance(node.values[0], N.Name)):
+                continue
+            temporary, callee = node.targets[0].id, node.values[0].id
+            if (not re.fullmatch(r'r\d+', temporary) or temporary == callee
+                    or declarations[temporary] != 1 or declaration_positions[temporary] >= index
+                    or names[temporary] != 3):
+                continue
+            assignments, arguments, used = [], [], {temporary}
+            cursor = index + 1
+            while cursor < len(body) and len(assignments) < 8:
+                candidate = body[cursor]
+                if (type(candidate) is not N.Assign or len(candidate.targets) != 1
+                        or len(candidate.values) != 1 or not isinstance(candidate.targets[0], N.Name)
+                        or not isinstance(candidate.values[0], literals)):
+                    break
+                name = candidate.targets[0].id
+                if (not re.fullmatch(r'r\d+', name) or name in used or name == callee
+                        or declarations[name] != 1 or declaration_positions[name] >= index
+                        or names[name] != 3):
+                    break
+                pos = _range(candidate.values[0], source)
+                if pos is None: break
+                used.add(name)
+                assignments.append((name, candidate))
+                arguments.append(source[pos[0]:pos[1]])
+                cursor += 1
+            if cursor >= len(body): continue
+            call = body[cursor]
+            if (not isinstance(call, N.Call) or not isinstance(call.func, N.Name)
+                    or call.func.id != temporary or len(call.args) != len(assignments)
+                    or any(not isinstance(arg, N.Name) or arg.id != name
+                           for arg, (name, _) in zip(call.args, assignments))):
+                continue
+            sequence = [node] + [assignment for _, assignment in assignments]
+            ranges = [_range(part, source) for part in sequence]
+            call_range = _range(call, source)
+            if not all(ranges) or call_range is None: continue
+            # luaparser's Call range starts at its opening parenthesis rather
+            # than at the callee. Verify the exact preceding register spelling.
+            callee_start = call_range[0] - len(temporary)
+            if callee_start < 0 or source[callee_start:call_range[0]] != temporary: continue
+            if any(source[a[1]:b[0]].strip() for a, b in zip(ranges, ranges[1:])): continue
+            if source[ranges[-1][1]:callee_start].strip(): continue
+            call_text = source[call_range[0]:call_range[1]]
+            if not call_text.startswith('(') or '--' in call_text: continue
+            edits.append((ranges[0][0], call_range[1], callee + '(' + ', '.join(arguments) + ')'))
+    report['calls_inlined'] += len(edits)
+    report['format_changes'] += len(edits)
+    return _apply(source, edits)
 
 
 PASSES = (('decoy', strip_lifter_noise), ('opaque', remove_opaque_predicates),
@@ -1400,12 +1482,12 @@ def cleanup(source, disabled=(), quarantine=()):
                       numeric_loop_candidates=0, numeric_loop_blockers=[],
                       numeric_loop_blocker_reasons=[],
                   linear_gotos_removed=0,
-                  registers_renamed=0, locals_added=0,
+                  registers_renamed=0, locals_added=0, calls_inlined=0,
                   comments_removed=0, format_changes=0,
                   barrier_removed=0, cfg_blocks=0, cfg_blocks_rewritten=0,
                   dispatcher_components=0, state_machines_unflattened=0,
                   unresolved_barriers=0,
-                  entry_calls_added=0, forward_declarations_verified=0,
+                  entry_calls_added=0, entry_blocked=0, forward_declarations_verified=0,
                   forward_declarations_added=0, shared_cells_created=0,
                   shared_cells_bound=0, close_markers_removed=0,
                   dead_stores_removed=0, dead_labels_removed=0,
@@ -1489,12 +1571,12 @@ def report_text(report):
             'generic loops rebuilt={generic_loops_rebuilt}, barrier removed={barrier_removed}, '
             'numeric loop candidates={numeric_loop_candidates}, '
             'linear gotos removed={linear_gotos_removed}, '
-            'registers renamed={registers_renamed}, locals added={locals_added}, '
+            'registers renamed={registers_renamed}, locals added={locals_added}, calls inlined={calls_inlined}, '
             'comments removed={comments_removed}, format changes={format_changes}, '
             'CFG blocks={cfg_blocks}, CFG blocks rewritten={cfg_blocks_rewritten}, '
             'dispatcher components={dispatcher_components}, state machines unflattened={state_machines_unflattened}, '
             'unresolved barriers={unresolved_barriers}. '
-            'Entry calls added={entry_calls_added}, forward declarations verified={forward_declarations_verified}, '
+            'Entry calls added={entry_calls_added}, entry blocked={entry_blocked}, forward declarations verified={forward_declarations_verified}, '
             'forward declarations added={forward_declarations_added}, shared cells created={shared_cells_created}, '
             'shared cells bound={shared_cells_bound}, CLOSE markers removed={close_markers_removed}, '
             'dead stores removed={dead_stores_removed}, dead labels removed={dead_labels_removed}, '

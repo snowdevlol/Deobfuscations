@@ -22,7 +22,7 @@ On the current RAW lift it reconstructed two state machines. The `state machines
 | `deadcode` | done | Conservative dead-store and unreachable-junk cleanup. |
 | `barrier` | done | Only the explicit lifter barrier is removed. |
 | `expressions` | done | Safe literal identifier-style keys only. |
-| `format` | partial | Mechanical formatting, not semantic inference. |
+| `format` | partial | Inlines narrowly proven single-use literal calls; otherwise leaves registers intact. |
 | `entry` | partial | Entry wiring only where structure proves it safe. |
 
 RAW lift metrics: lines `1504 -> 695`; gotos `180 -> 70`; labels `241 -> 56`; `rN identifiers` `1786 -> 1102`; `table.pack/unpack` wrappers kept: `36`.
@@ -37,5 +37,6 @@ The current default pipeline passed the checked-in `raw_lift.lua` fixture under 
 - The default `barrier` and `entry` passes may remove the execution stop and add an entry call. Do not execute the result of unknown or untrusted inputs. The bot adds a separate reading-candidate stop after cleanup.
 - State dispatchers still use `while true` with large state constants.
 - Numeric loops are not rebuilt: 5 blockers, loop body not contiguous after the step; this needs CFG block reordering.
-- `rN` register names are kept; 36 `table.pack/unpack` wrappers are kept.
+- The `format` pass can turn a straight-line single-use callee and literal arguments into a direct call (for example, `r1 = print; r2 = "hello"; r1(r2)` becomes `print("hello")`). It requires one local declaration, one write, and one use per temporary; it does not cross comments, labels, calls or other effectful expressions. It does not model debug-hook or local-variable introspection. `--no-format` disables it and the report counts `calls inlined`.
+- The checked-in RAW lift currently has **zero** such eligible calls after other passes. It retains `rN` names and 36 `table.pack/unpack` wrappers. Original local names cannot be inferred from missing metadata.
 - A `blocks` pass was tried and reverted: Lua `goto` cannot jump to a label inside a nested block (`no visible label`).
