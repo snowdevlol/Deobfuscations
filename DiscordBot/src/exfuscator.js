@@ -13,6 +13,10 @@ function hasLifterPrototype(text) {
   return /\bprototype_\d+\s*=\s*function\b/.test(text);
 }
 
+function hasRequiredPartialLiftNotices(text) {
+  return typeof text === 'string' && text.startsWith(BANNER) && text.includes(STOP);
+}
+
 async function runExfuscator(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath)) throw Object.assign(new Error('Input and output must differ.'), {code:'EXF_FAILED'});
   const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
@@ -62,7 +66,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     if (!stat.isFile() || !stat.size || stat.size > maxOutput) throw Object.assign(new Error('Invalid output.'), {code:'EXF_FAILED'});
     const data = await fs.promises.readFile(produced);
     const text = data.toString('utf8');
-    if (!text.startsWith(BANNER) || !text.includes(STOP) || !text.includes('-- UNRESOLVED entry,')) {
+    if (!hasRequiredPartialLiftNotices(text)) {
       throw Object.assign(new Error('Missing partial-output safety notices.'), {code:'EXF_FAILED'});
     }
     if (!hasLifterPrototype(text)) {
@@ -84,4 +88,4 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = {runExfuscator, hasLifterPrototype};
+module.exports = {runExfuscator, hasLifterPrototype, hasRequiredPartialLiftNotices};

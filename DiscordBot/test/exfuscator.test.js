@@ -9,7 +9,7 @@ const {runTool} = require('../src/tools');
 const {runProcess} = require('../src/process-runner');
 const {analyze} = require('../src/detect');
 const {outputExtensionFor, userError} = require('../src/index');
-const {hasLifterPrototype} = require('../src/exfuscator');
+const {hasLifterPrototype, hasRequiredPartialLiftNotices} = require('../src/exfuscator');
 const root = path.resolve(__dirname, '../..');
 const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator/.bot-deps');
 const available = process.platform === 'linux' && process.getuid?.() !== 0 && fs.existsSync('/usr/bin/python3.11')
@@ -59,6 +59,17 @@ test('non-lifter candidates are rejected with the precise unsupported-format mes
   assert.equal(hasLifterPrototype('-- candidate with no prototype declaration'), false);
   assert.equal(hasLifterPrototype('prototype_12 = function(...) end'), true);
   assert.equal(userError({code:'EXF_UNSUPPORTED'}, 'en'), 'unsupported format: not a lifter partial lift');
+});
+
+test('accepts a cleaned partial lift when cleanup removes only the descriptive entry comment', () => {
+  const candidate = '-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n'
+    + 'error("UNRESOLVED: runtime guards and environment have not been recovered")\n'
+    + 'prototype_0 = function(...) end\nprototype_0(...)\n';
+  assert.equal(candidate.includes('-- UNRESOLVED entry,'), false);
+  assert.equal(hasRequiredPartialLiftNotices(candidate), true);
+  assert.equal(hasLifterPrototype(candidate), true);
+  assert.equal(hasRequiredPartialLiftNotices(candidate.replace(
+    'error("UNRESOLVED: runtime guards and environment have not been recovered")\n', '')), false);
 });
 
 test('sandbox blocks filesystem, sockets and credentials', {skip:!available, timeout:15000}, async t => {
