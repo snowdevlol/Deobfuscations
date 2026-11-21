@@ -7,7 +7,7 @@ from pathlib import Path
 from exfuscator import _cli_budget, _parse, MAX_INPUT, Unsupported
 from vm_constants import PoolRef
 from vm_instructions import decode, OP_NAMES, _JUMPS
-from cleanup import add_options, cleanup, disabled_options, report_text, validate_control_flow
+from cleanup import add_options, cleanup, conditional_safety_quarantine, disabled_options, report_text, validate_control_flow
 
 BANNER = '''-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
 -- EXF LIFTER REVISION: 12
@@ -702,15 +702,9 @@ def main(argv=None):
             result, unresolved = lift(program, detailed=args.detailed)
             cleanup_failed = None
             try:
-                # A partial lift is intentionally non-executable. Preserve its
-                # top-level stop barrier even though cleanup is opt-in for all
-                # other quarantined passes; the Discord bot validates this
-                # exact notice before attaching the candidate.
-                quarantine = set(args.quarantine)
-                # These legacy passes can erase unknown handlers, assume host
-                # globals, or invent capture bindings. Preserve uncertainty by
-                # default; unknown regions must not become apparent facts.
-                quarantine.update(('barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'))
+                # The barrier is always protected. Other passes default on,
+                # but unresolved placeholders cause a conservative fallback.
+                quarantine = conditional_safety_quarantine(result, args.quarantine)
                 result, cleanup_report = cleanup(result, disabled_options(args), quarantine=quarantine)
             except Exception as exc:
                 # The lifted candidate is already syntactically checked. Cleanup

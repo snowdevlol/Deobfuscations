@@ -43,6 +43,20 @@ test('.exf does not send a reading aid instead of source', async () => {
   assert.match(JSON.stringify(edits), /source reconstruction is unavailable/i);
 });
 
+test('.exf can return an explicitly identified partial input for inspection', async () => {
+  run = async (_key, _input, out) => {
+    fs.writeFileSync(out, source);
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out,
+      exfInputKind:'partial', syntax:'lua52'};
+  };
+  const {sent} = await send('.exf', 'exf-partial-input');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].files.length, 1);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  assert.equal(sent[0].contents, source);
+  assert.match(JSON.stringify(sent[0].components), /PARTIAL_INPUT: Handler binding and source reconstruction are unavailable/);
+});
+
 test('.exf sends only the reconstructed source on responsible success', async () => {
   const reconstructed = 'return function(environment)\n    environment.print("hi")\nend\n';
   run = async (key, _input, out) => {

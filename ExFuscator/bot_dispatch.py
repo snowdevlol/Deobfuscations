@@ -25,9 +25,9 @@ def main(argv=None):
     else:
         print('EXF_INPUT=partial', flush=True)
         from cleanup import main as cleanup_main
-        # The standalone cleanup command keeps legacy opt-in transformations;
-        # bot partial lifts must retain unknown handlers, globals and captures.
-        cleanup_main(args + ['--no-decoy', '--no-resolve', '--no-upvalues', '--no-barrier', '--no-entry', '--no-deadcode'])
+        # The cleanup CLI applies the same conditional safety gate for bot
+        # requests; users may still disable individual optional passes.
+        cleanup_main(args)
         print('CLEANUP_STATUS=applied', flush=True)
 
 

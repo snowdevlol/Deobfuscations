@@ -90,6 +90,35 @@ end
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('quarantine must be', result.stderr)
 
+    def test_cli_only_forces_barrier_when_no_unresolved_code_is_present(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'input.lua'
+            output = Path(directory) / 'output.lua'
+            source.write_text('local prototype_0\nprototype_0 = function()\n  do return end\nend\n', encoding='utf8')
+            result = subprocess.run([sys.executable, str(ROOT / 'cleanup.py'), str(source),
+                                     '-o', str(output), '--quarantine=', '--report'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('Quarantined (not run): barrier\n', result.stderr)
+            self.assertIn('UNRESOLVED: runtime guards and environment have not been recovered', output.read_text(encoding='utf8'))
+            self.assertIn('prototype_0(...)', output.read_text(encoding='utf8'))
+            disabled = Path(directory) / 'disabled.lua'
+            result = subprocess.run([sys.executable, str(ROOT / 'cleanup.py'), str(source),
+                                     '-o', str(disabled), '--no-entry'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('prototype_0(...)', disabled.read_text(encoding='utf8'))
+
+    def test_conditional_policy_rejects_marker_free_nontrivial_shape(self):
+        from cleanup import conditional_safety_quarantine
+        for source in ('prototype_0 = function() print("unproved") end\n',
+                       'prototype_0 = function() local r1 = 1 end\n',
+                       'local prototype_0, prototype_1\nprototype_0 = function() do return end end\n'
+                       'prototype_1 = function() external() end\n'):
+            with self.subTest(source=source):
+                self.assertEqual(conditional_safety_quarantine(source),
+                                 {'barrier', 'decoy', 'resolve', 'upvalues', 'entry', 'deadcode'})
+
     def test_cli_forces_safety_even_with_empty_quarantine(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / 'input.lua'

@@ -19,7 +19,7 @@ try:
     if readable_only or source_only:
         flags = []
     allowed = {'decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues',
-               'loops', 'numeric-loops', 'linear', 'deadcode', 'barrier', 'expressions',
+               'loops', 'numeric-loops', 'linear', 'block-constants', 'deadcode', 'barrier', 'expressions',
                'format', 'entry', 'close'}
     for flag in flags:
         if flag == '--report' or (flag.startswith('--no-') and flag[5:] in allowed):

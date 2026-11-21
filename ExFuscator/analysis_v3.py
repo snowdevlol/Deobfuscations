@@ -359,4 +359,7 @@ def analyze(program):
             'guarded_handler_observations_count': guard_evidence['count'],
             'guarded_handler_observations_truncated': guard_evidence['truncated'],
             'guarded_handler_dispatch_chain': guard_evidence.get('dispatch_chain'),
+            'guarded_nop_checks': guard_evidence.get('nop_checks', []),
+            'guarded_nop_checks_count': guard_evidence.get('nop_checks_count', 0),
+            'guarded_nop_checks_truncated': guard_evidence.get('nop_checks_truncated', False),
             'classification_counts': dict(Counter(op['classification'] for op in operations))}

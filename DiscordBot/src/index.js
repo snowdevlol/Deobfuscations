@@ -797,7 +797,9 @@ async function handleMessage(message) {
       && Number.isSafeInteger(exfFallback.prototype) && exfFallback.prototype >= 0
       && Number.isSafeInteger(exfFallback.instruction) && exfFallback.instruction > 0
       && typeof toolResult.outputPath === 'string';
-    if (toolKey === 'exfuscator' && !validExfFallback &&
+    const validExfPartialInput = exfPartial && toolResult?.exfInputKind === 'partial'
+      && typeof toolResult.outputPath === 'string';
+    if (toolKey === 'exfuscator' && !validExfFallback && !validExfPartialInput &&
         (toolResult?.exfSourceCandidate?.status !== 'partial_model_reconstructed' ||
          !toolResult.exfSourceCandidate.outputPath)) {
       throw Object.assign(new Error('Source reconstruction unavailable.'), {code:'EXF_RECONSTRUCTION_UNAVAILABLE'});
@@ -886,6 +888,8 @@ async function handleMessage(message) {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
       result.note = validExfFallback
         ? `RECONSTRUCTION: Reconstruction unavailable at prototype ${exfFallback.prototype}, instruction ${exfFallback.instruction}; partial lift attached for inspection only. Never execute it.`
+        : validExfPartialInput
+        ? 'PARTIAL_INPUT: Handler binding and source reconstruction are unavailable; partial lift attached for inspection only. Never execute it.'
         : [t(exfNote, lang),
           toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
