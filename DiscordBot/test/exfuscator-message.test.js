@@ -57,6 +57,35 @@ test('.exf can return an explicitly identified partial input for inspection', as
   assert.match(JSON.stringify(sent[0].components), /PARTIAL_INPUT: Handler binding and source reconstruction are unavailable/);
 });
 
+test('.exf attaches lift2src readable output after the raw partial lift', async () => {
+  const readable = '-- reading aid, equivalence not proven\n\nlocal function f1(a)\n  return "Hello, " .. a .. "!"\nend\n';
+  run = async (_key, _input, out) => {
+    fs.writeFileSync(out, source);
+    const readablePath = `${out}.lift2src.lua`;
+    fs.writeFileSync(readablePath, readable);
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out,
+      exfInputKind:'partial', syntax:'lua52', exfLift2srcCandidate:{outputPath:readablePath, size:Buffer.byteLength(readable)}};
+  };
+  const {sent} = await send('.exf', 'exf-partial-with-lift2src');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].files.length, 2);
+  assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
+  assert.match(sent[0].files[1].name, /\.exfuscator\.readable\.lua$/);
+  assert.equal(sent[0].contents, source);
+});
+
+test('.exf keeps the raw partial lift when lift2src fails', async () => {
+  run = async (_key, _input, out) => {
+    fs.writeFileSync(out, source);
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out,
+      exfInputKind:'partial', syntax:'lua52', exfLift2srcFailure:true};
+  };
+  const {sent} = await send('.exf', 'exf-partial-lift2src-failure');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].files.length, 1);
+  assert.equal(sent[0].contents, source);
+});
+
 test('.exf sends only the reconstructed source on responsible success', async () => {
   const reconstructed = 'return function(environment)\n    environment.print("hi")\nend\n';
   run = async (key, _input, out) => {
