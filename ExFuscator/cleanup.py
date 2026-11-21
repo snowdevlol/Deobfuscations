@@ -1364,16 +1364,91 @@ def remove_dead_code(source, tree, report):
     return '\n'.join(out)
 
 
-def rename_and_format(source, tree, report):
-    """Inline a narrow, single-use literal call without inventing source names.
+def _walk_current_function(root):
+    """Walk a statement without following any nested function body."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, N.Node):
+            if isinstance(node, (N.AnonymousFunction, N.Function, N.LocalFunction)):
+                continue
+            yield node
+            stack.extend(value for key, value in vars(node).items()
+                         if not key.startswith('_') and key != 'comments')
+        elif isinstance(node, (tuple, list)):
+            stack.extend(node)
 
-    Only straight-line prototype bodies with one declaration, assignment and
-    use per temporary qualify. Adjacent literal assignments have no calls or
-    metamethods, and the callee lookup retains its order relative to the call.
-    No comments, labels, nested scopes, or dynamic expressions are crossed.
-    As usual this does not establish equivalence to the original VM.
+
+def _format_liveness(function):
+    """Over-approximate top-level Lua goto flow; refuse ambiguous shapes."""
+    body = function.body.body
+    if len(body) > 4000:
+        return None
+    labels = {}
+    for i, statement in enumerate(body):
+        nodes = list(_walk_current_function(statement))
+        if any(isinstance(node, (N.While, N.Repeat, N.Fornum, N.Forin, N.Break)) for node in nodes):
+            return None
+        nested_labels = [node for node in nodes if isinstance(node, N.Label)]
+        if nested_labels and (len(nested_labels) != 1 or nested_labels[0] is not statement):
+            return None
+        if isinstance(statement, N.Label):
+            if statement.id.id in labels:
+                return None
+            labels[statement.id.id] = i
+    successors, reads, writes = [], [], []
+    for i, statement in enumerate(body):
+        nodes = list(_walk_current_function(statement))
+        targets = [node.label.id for node in nodes if isinstance(node, N.Goto)]
+        if any(target not in labels for target in targets):
+            return None
+        following = set(labels[target] for target in targets)
+        if not isinstance(statement, (N.Goto, N.Return)) and i + 1 < len(body):
+            following.add(i + 1)
+        successors.append(following)
+        if (type(statement) is N.Assign and len(statement.targets) == 1
+                and len(statement.values) == 1 and isinstance(statement.targets[0], N.Name)):
+            writes.append({statement.targets[0].id})
+            reads.append({node.id for node in _walk_current_function(statement.values[0])
+                          if isinstance(node, N.Name)})
+        else:
+            writes.append(set())
+            reads.append({node.id for node in nodes if isinstance(node, N.Name)})
+    captured = set()
+    for node in _walk(function):
+        if node is not function and isinstance(node, (N.AnonymousFunction, N.Function, N.LocalFunction)):
+            captured.update(child.id for child in _walk(node) if isinstance(child, N.Name))
+    return successors, reads, writes, captured
+
+
+def _format_dead_after(name, index, cfg, budget):
+    """All paths after a call must overwrite a local before reading it."""
+    if cfg is None or name in cfg[3]:
+        return False
+    successors, reads, writes, _ = cfg
+    pending, seen = list(successors[index]), set()
+    while pending:
+        budget[0] -= 1
+        if budget[0] < 0:
+            return False
+        i = pending.pop()
+        if i in seen: continue
+        seen.add(i)
+        if name in reads[i]: return False
+        if name not in writes[i]: pending.extend(successors[i])
+    return True
+
+
+def rename_and_format(source, tree, report):
+    """Inline literal calls when temporary local writes are provably dead.
+
+    Candidates are adjacent statements; global lookup and literal evaluation
+    keep their order relative to the call. Reused registers require a bounded,
+    conservative goto-flow check and must not be captured. Comments are kept.
+    This does not establish equivalence to the original VM or debug hooks.
     """
     edits = []
+    calls_inlined = 0
     literals = (N.String, N.Number, N.TrueExpr, N.FalseExpr, N.Nil)
     for prototype in tree.body.body:
         if (not isinstance(prototype, N.Assign) or len(prototype.targets) != 1
@@ -1384,6 +1459,8 @@ def rename_and_format(source, tree, report):
         function = prototype.values[0]
         names = Counter(n.id for n in _walk(function) if isinstance(n, N.Name))
         body = function.body.body
+        cfg = _format_liveness(function)
+        budget = [200000]
         declarations = Counter(target.id for node in body if isinstance(node, N.LocalAssign)
                                and not node.values for target in node.targets
                                if isinstance(target, N.Name) and re.fullmatch(r'r\d+', target.id))
@@ -1396,8 +1473,7 @@ def rename_and_format(source, tree, report):
                 continue
             temporary, callee = node.targets[0].id, node.values[0].id
             if (not re.fullmatch(r'r\d+', temporary) or temporary == callee
-                    or declarations[temporary] != 1 or declaration_positions[temporary] >= index
-                    or names[temporary] != 3):
+                    or declarations[temporary] != 1 or declaration_positions[temporary] >= index):
                 continue
             assignments, arguments, used = [], [], {temporary}
             cursor = index + 1
@@ -1409,8 +1485,7 @@ def rename_and_format(source, tree, report):
                     break
                 name = candidate.targets[0].id
                 if (not re.fullmatch(r'r\d+', name) or name in used or name == callee
-                        or declarations[name] != 1 or declaration_positions[name] >= index
-                        or names[name] != 3):
+                        or declarations[name] != 1 or declaration_positions[name] >= index):
                     break
                 pos = _range(candidate.values[0], source)
                 if pos is None: break
@@ -1425,6 +1500,9 @@ def rename_and_format(source, tree, report):
                     or any(not isinstance(arg, N.Name) or arg.id != name
                            for arg, (name, _) in zip(call.args, assignments))):
                 continue
+            if any(names[name] != 3 and not _format_dead_after(name, cursor, cfg, budget)
+                   for name in sorted(used)):
+                continue
             sequence = [node] + [assignment for _, assignment in assignments]
             ranges = [_range(part, source) for part in sequence]
             call_range = _range(call, source)
@@ -1433,13 +1511,17 @@ def rename_and_format(source, tree, report):
             # than at the callee. Verify the exact preceding register spelling.
             callee_start = call_range[0] - len(temporary)
             if callee_start < 0 or source[callee_start:call_range[0]] != temporary: continue
-            if any(source[a[1]:b[0]].strip() for a, b in zip(ranges, ranges[1:])): continue
-            if source[ranges[-1][1]:callee_start].strip(): continue
+            gaps = [source[a[1]:b[0]] for a, b in zip(ranges, ranges[1:])]
+            gaps.append(source[ranges[-1][1]:callee_start])
+            if any(not re.fullmatch(r'(?:[ \t\r\n]|--[^\r\n]*(?:\r?\n|$))*', gap) for gap in gaps):
+                continue
             call_text = source[call_range[0]:call_range[1]]
             if not call_text.startswith('(') or '--' in call_text: continue
-            edits.append((ranges[0][0], call_range[1], callee + '(' + ', '.join(arguments) + ')'))
-    report['calls_inlined'] += len(edits)
-    report['format_changes'] += len(edits)
+            edits.extend((start, end, '') for start, end in ranges)
+            edits.append((callee_start, call_range[1], callee + '(' + ', '.join(arguments) + ')'))
+            calls_inlined += 1
+    report['calls_inlined'] += calls_inlined
+    report['format_changes'] += calls_inlined
     return _apply(source, edits)
 
 

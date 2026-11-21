@@ -4,7 +4,7 @@
 
 A separate `states` pass (`--no-states` disables it) recognizes a state register copied into a comparison temporary, a chained set of large-integer state comparisons, and a common dispatcher re-entry. It only rewrites the dispatcher when its cases and return-to-entry transitions can be followed without ambiguous external jumps; otherwise it leaves the source unchanged. It does not key behavior on prototype numbers or particular state constants.
 
-On the current RAW lift it reconstructed two state machines. The `state machines unflattened=2` report count is the number of prototype dispatchers rewritten, not the number of cases. `test_raw_lift_pipeline_matches_expected_output_byte_for_byte` and the state-pass independence/counter test pass after the rewrite.
+On the current RAW lift it reconstructed two state machines. The `state machines unflattened=2` report count is the number of prototype dispatchers rewritten, not the number of cases. `test_authorized_golden_fixture_stdout_byte_for_byte` checks the full pipeline against the authorized reference fixture.
 
 ## Pass status and RAW metrics
 
@@ -22,10 +22,10 @@ On the current RAW lift it reconstructed two state machines. The `state machines
 | `deadcode` | done | Conservative dead-store and unreachable-junk cleanup. |
 | `barrier` | done | Only the explicit lifter barrier is removed. |
 | `expressions` | done | Safe literal identifier-style keys only. |
-| `format` | partial | Inlines narrowly proven single-use literal calls; otherwise leaves registers intact. |
+| `format` | partial | Inlines literal calls when single-use or bounded goto-flow proves the local values dead. |
 | `entry` | partial | Entry wiring only where structure proves it safe. |
 
-RAW lift metrics: lines `1504 -> 695`; gotos `180 -> 70`; labels `241 -> 56`; `rN identifiers` `1786 -> 1102`; `table.pack/unpack` wrappers kept: `36`.
+Current RAW lift metrics: lines `1504 -> 693`; gotos `180 -> 69`; labels `241 -> 55`; `rN` identifiers `1786 -> 1094`; `table.pack/unpack` wrappers kept: `36`. The `format` pass alone changes `rN` identifiers `1102 -> 1094` and inlines two calls; it preserves warning comments.
 
 ## Known limits
 
@@ -37,6 +37,6 @@ The current default pipeline passed the checked-in `raw_lift.lua` fixture under 
 - The default `barrier` and `entry` passes may remove the execution stop and add an entry call. Do not execute the result of unknown or untrusted inputs. The bot adds a separate reading-candidate stop after cleanup.
 - State dispatchers still use `while true` with large state constants.
 - Numeric loops are not rebuilt: 5 blockers, loop body not contiguous after the step; this needs CFG block reordering.
-- The `format` pass can turn a straight-line single-use callee and literal arguments into a direct call (for example, `r1 = print; r2 = "hello"; r1(r2)` becomes `print("hello")`). It requires one local declaration, one write, and one use per temporary; it does not cross comments, labels, calls or other effectful expressions. It does not model debug-hook or local-variable introspection. `--no-format` disables it and the report counts `calls inlined`.
-- The checked-in RAW lift currently has **zero** such eligible calls after other passes. It retains `rN` names and 36 `table.pack/unpack` wrappers. Original local names cannot be inferred from missing metadata.
+- The `format` pass can turn adjacent callee/literal assignments and a call into a direct call (for example, `r1 = print; r2 = "hello"; r1(r2)` becomes `print("hello")`). Reused locals require a bounded over-approximation of goto successors showing every path overwrites them before a read, and captured locals are rejected. Ambiguous nested labels, structured loops, and exhausted budgets block this extension; comments are retained. It does not model debug-hook or local-variable introspection. `--no-format` disables it and the report counts `calls inlined`.
+- The checked-in RAW lift has two eligible calls after other passes. It still retains many `rN` names and 36 `table.pack/unpack` wrappers. Original local names cannot be inferred from missing metadata.
 - A `blocks` pass was tried and reverted: Lua `goto` cannot jump to a label inside a nested block (`no visible label`).

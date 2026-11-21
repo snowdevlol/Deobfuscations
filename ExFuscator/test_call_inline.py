@@ -1,5 +1,6 @@
 """Tests for conservative call inlining; execute only fixed synthetic Lua."""
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import unittest
@@ -62,14 +63,6 @@ end
             '''local prototype_0
 prototype_0 = function()
  local r1, r2
- r1 = print -- UNRESOLVED environment lookup
- r2 = "hello"
- r1(r2)
-end
-''',
-            '''local prototype_0
-prototype_0 = function()
- local r1, r2
  r1 = print
  ::label::
  r2 = "hello"
@@ -113,6 +106,126 @@ end
                 output, report = self.transform(source)
                 self.assertEqual(output, source)
                 self.assertEqual(report['calls_inlined'], 0)
+
+    def test_preserves_unresolved_comment_during_inlining(self):
+        source = '''local prototype_0
+prototype_0 = function()
+ local r1, r2
+ r1 = print -- UNRESOLVED environment lookup
+ r2 = "hello"
+ r1(r2)
+end
+'''
+        output, report = self.transform(source)
+        self.assertIn('-- UNRESOLVED environment lookup', output)
+        self.assertIn('print("hello")', output)
+        self.assertEqual(report['calls_inlined'], 1)
+
+    def test_goto_liveness_rewrites_reused_registers(self):
+        source = '''local prototype_0
+prototype_0 = function()
+ local r1, r2
+ local n = 0
+ ::again::
+ r1 = print -- UNRESOLVED environment lookup
+ r2 = "hello"
+ r1(r2)
+ r1 = nil
+ r2 = nil
+ n = n + 1
+ if n < 2 then goto again end
+end
+prototype_0()
+'''
+        output, report = self.transform(source)
+        self.assertIn('print("hello")', output)
+        self.assertIn('-- UNRESOLVED environment lookup', output)
+        self.assertIn('goto again', output)
+        self.assertEqual(report['calls_inlined'], 1)
+        if shutil.which('lua5.4'):
+            def run(code):
+                return subprocess.run([shutil.which('lua5.4'), '-E', '-'], input=code.encode(),
+                                      capture_output=True, timeout=5, env={'PATH': os.defpath})
+            before, after = run(source), run(output)
+            self.assertEqual(before.returncode, 0, before.stderr.decode(errors='replace'))
+            self.assertEqual(after.returncode, 0, after.stderr.decode(errors='replace'))
+            self.assertEqual(before.stdout, b'hello\nhello\n')
+            self.assertEqual(after.stdout, before.stdout)
+
+    def test_cfg_reads_on_any_successor_block_inlining(self):
+        sources = [
+            '''local prototype_0
+prototype_0 = function()
+ local r1, r2
+ r1 = print
+ r2 = "hello"
+ r1(r2)
+ goto later
+ ::later::
+ inspect(r1, r2)
+end
+''',
+            '''local prototype_0
+prototype_0 = function()
+ local r1, r2
+ ::again::
+ inspect(r1)
+ r1 = print
+ r2 = "hello"
+ r1(r2)
+ goto again
+end
+''',
+            '''local prototype_0
+prototype_0 = function()
+ local r1, r2
+ r1 = print
+ r2 = "hello"
+ r1(r2)
+ if condition then goto read end
+ r1 = nil
+ r2 = nil
+ goto done
+ ::read::
+ inspect(r1, r2)
+ ::done::
+ return
+end
+''',
+            '''local prototype_0
+prototype_0 = function()
+ local r1, r2
+ local function capture() return r2 end
+ r1 = print
+ r2 = "hello"
+ r1(r2)
+ r1 = nil
+ r2 = nil
+end
+''',
+            '''local prototype_0
+prototype_0 = function()
+ local r1, r2
+ r1 = print
+ r2 = "hello"
+ r1(r2)
+ while condition do r1 = nil end
+end
+''',
+        ]
+        for source in sources:
+            with self.subTest(source=source):
+                output, report = self.transform(source)
+                self.assertEqual(output, source)
+                self.assertEqual(report['calls_inlined'], 0)
+
+    def test_checked_in_lift_has_readable_calls_without_executing_it(self):
+        fixture = Path(__file__).parent / 'tests' / 'fixtures' / 'raw_lift.lua'
+        output, report = cleanup(fixture.read_text(encoding='utf8'))
+        self.assertIn('print("branch found?? no way")', output)
+        self.assertIn('print("still no branch for u :)")', output)
+        self.assertIn('-- UNRESOLVED environment lookup', output)
+        self.assertEqual(report['calls_inlined'], 2)
 
     def test_entry_does_not_shadow_existing_forward_declaration(self):
         source = '''local prototype_0
