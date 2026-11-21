@@ -11,7 +11,9 @@ import unittest
 from cleanup import _checked_parse
 from structure import (HEADER, fold, fold_final_copies, fold_parameter_copies, fold_adjacent_field_bases,
                        fold_adjacent_field_multiply, remove_overwritten_literals, funcs, inline_captured_functions, simplify_goto_relays,
-                       unflatten_acyclic_dispatchers, loops2, names, infer_local_names, remove_unused_scaffolding,
+                       unflatten_acyclic_dispatchers, loops2, names, simplify_boolean_returns, fold_return_comparison_copies,
+                       fold_if_comparison_copies,
+                       infer_local_names, remove_unused_register_locals, remove_unused_scaffolding,
                        environment_hints, report_text, structure, structure_cleaned)
 
 ROOT = Path(__file__).resolve().parent
@@ -164,6 +166,22 @@ class OverwrittenLiteralTests(unittest.TestCase):
         self.assertNotIn('r2 = 999', output)
         self.assertIn('r1 = r2', output)
         _checked_parse(output)
+
+    def test_literal_dead_before_return_only_when_not_observed(self):
+        text = source('  local r1, r2\n  r1 = 123\n  r2 = a\n  do return r2 < 4 end')
+        kept, first = remove_overwritten_literals(text, _checked_parse(text))
+        self.assertEqual(kept, text)
+        self.assertEqual(first['overwritten_literals_removed'], 0)
+        output, stats = remove_overwritten_literals(text, _checked_parse(text), allow_terminal=True)
+        self.assertEqual(stats['overwritten_literals_removed'], 1)
+        self.assertNotIn('r1 = 123', output)
+        _checked_parse(output)
+        for ending in ('  do return r1 end', '  print(r1)\n  return a',
+                       '  if a then return r1 end\n  return a'):
+            candidate = source('  local r1\n  r1 = 123\n' + ending)
+            result, details = remove_overwritten_literals(candidate, _checked_parse(candidate), allow_terminal=True)
+            self.assertEqual(result, candidate)
+            self.assertEqual(details['overwritten_literals_removed'], 0)
 
     def test_observable_or_conditional_stores_not_removed(self):
         cases = [
@@ -515,6 +533,131 @@ class InferredLocalNameTests(unittest.TestCase):
         _checked_parse(output)
 
 
+class BooleanReturnTests(unittest.TestCase):
+    def test_comparison_returns_direct_boolean(self):
+        for then_value, else_value, expected in (('true', 'false', 'return a < b'),
+                                                  ('false', 'true', 'return not (a < b)')):
+            text = source('  local r1\n  if a < b then\n    r1 = ' + then_value +
+                          '\n    do return r1 end\n  else\n    r1 = ' + else_value +
+                          '\n    do return r1 end\n  end\n  return', args='a, b')
+            output, stats = simplify_boolean_returns(text, _checked_parse(text))
+            self.assertEqual(stats['boolean_returns_simplified'], 1)
+            self.assertIn('do ' + expected + ' end', output)
+            self.assertNotIn('r1 = true', output)
+            self.assertNotIn('r1 = false', output)
+            _checked_parse(output)
+
+    def test_truthy_values_closures_globals_comments_and_extra_effects_are_refused(self):
+        cases = [
+            '  local r1\n  if a then r1 = true; return r1 else r1 = false; return r1 end',
+            '  if a < 1 then r1 = true; return r1 else r1 = false; return r1 end',
+            '  local r1\n  local f = function() return r1 end\n  if a < 1 then r1 = true; return r1 else r1 = false; return r1 end',
+            '  local r1\n  if a < 1 then -- keep\n    r1 = true; return r1 else r1 = false; return r1 end',
+            '  local r1\n  if a < 1 then print(a); r1 = true; return r1 else r1 = false; return r1 end',
+            '  local r1\n  if a < 1 then r1 = true; return r1 else r1 = true; return r1 end',
+            '  local r1\n  if a < 1 then local r1 = true; return r1 else r1 = false; return r1 end',
+            '  local r1, r2\n  if a < 1 then r1 = true; return r1 else r2 = false; return r2 end',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body.replace(';', '\n'))
+                output, stats = simplify_boolean_returns(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['boolean_returns_simplified'], 0)
+
+    def test_nested_function_is_an_independent_scope(self):
+        text = source('  local r1\n  local f = function(b)\n    local r2\n'
+                      '    if b < 1 then r2 = true\n return r2 else r2 = false\n return r2 end\n'
+                      '  end\n  return f')
+        output, stats = simplify_boolean_returns(text, _checked_parse(text))
+        self.assertEqual(stats['boolean_returns_simplified'], 1)
+        self.assertIn('do return b < 1 end', output)
+        _checked_parse(output)
+
+
+class ReturnComparisonCopyTests(unittest.TestCase):
+    def test_comparison_uses_locals_directly_inside_branch(self):
+        text = source('  local r1, r2, r3, r4\n  if a then\n'
+                      '    r1 = r3\n    r2 = r4\n    do return r1 < r2 end\n'
+                      '  else\n    return false\n  end')
+        output, stats = fold_return_comparison_copies(text, _checked_parse(text))
+        self.assertEqual(stats['return_comparison_copies_folded'], 1)
+        self.assertIn('do return r3 < r4 end', output)
+        self.assertNotIn('r1 = r3', output)
+        _checked_parse(output)
+
+    def test_dependencies_comments_capture_and_nonlocals_are_refused(self):
+        cases = [
+            '  local r1, r2, r3\n  r1 = r3\n  r2 = r1\n  return r1 < r2',
+            '  local r1, r2, r3\n  r1 = r2\n  r2 = r3\n  return r1 < r2',
+            '  local r1, r2, r3\n  r1 = r3\n  r2 = a\n  -- keep\n  return r1 < r2',
+            '  local r1, r2, r3\n  r1 = r3\n  r2 = a\n  do -- keep\n return r1 < r2 end',
+            '  local r1, r2, r3\n  r1 = global\n  r2 = r3\n  return r1 < r2',
+            '  local r1, r2, r3\n  local f = function() return r1 end\n  r1 = a\n  r2 = r3\n  return r1 < r2',
+            '  local r1, r2, r3\n  r1 = a\n  r2 = r3\n  return r2 < r1',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = fold_return_comparison_copies(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['return_comparison_copies_folded'], 0)
+
+
+class IfComparisonCopyTests(unittest.TestCase):
+    def test_dead_copies_folded_when_both_branches_return(self):
+        text = source('  local r1, r2, r3, r4\n  r1 = r3\n  r2 = r4\n'
+                      '  if r1 ~= r2 then\n    do return r3 < r4 end\n  else\n'
+                      '    r2 = a\n    do return r2 end\n  end')
+        output, stats = fold_if_comparison_copies(text, _checked_parse(text))
+        self.assertEqual(stats['if_comparison_copies_folded'], 1)
+        self.assertIn('if r3 ~= r4 then', output)
+        self.assertNotIn('r1 = r3', output)
+        self.assertIn('r2 = a', output)
+        _checked_parse(output)
+
+    def test_read_before_write_fallthrough_cross_dependency_and_comments_refused(self):
+        cases = [
+            '  local r1, r2, r3, r4\n  r1 = r3\n  r2 = r4\n  if r1 < r2 then return r1 else return r4 end',
+            '  local r1, r2, r3, r4\n  r1 = r3\n  r2 = r4\n  if r1 < r2 then r1 = r1 + 1\n return r4 else return r4 end',
+            '  local r1, r2, r3, r4\n  r1 = r3\n  r2 = r4\n  if r1 < r2 then r1 = 1 else return r4 end\n  return r1',
+            '  local r1, r2, r3\n  r1 = r2\n  r2 = r3\n  if r1 < r2 then return true else return false end',
+            '  local r1, r2, r3, r4\n  r1 = r3\n  -- preserve\n  r2 = r4\n  if r1 < r2 then return true else return false end',
+            '  local r1, r2, r3, r4\n  local f = function() return r1 end\n  r1 = r3\n  r2 = r4\n  if r1 < r2 then return true else return false end',
+        ]
+        for body in cases:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = fold_if_comparison_copies(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['if_comparison_copies_folded'], 0)
+
+
+class UnusedRegisterLocalsTests(unittest.TestCase):
+    def test_remove_only_uninitialized_unreferenced_registers(self):
+        text = source('  local r1, r2, label\n  local r3\n  r1 = a\n  return r1, "r2" -- r3')
+        output, stats = remove_unused_register_locals(text, _checked_parse(text))
+        self.assertEqual(stats['unused_register_locals_removed'], 2)
+        self.assertIn('local r1, label', output)
+        self.assertNotIn('local r3', output)
+        self.assertIn('"r2" -- r3', output)
+        _checked_parse(output)
+
+    def test_keep_initializers_closures_fields_and_metadata_comments(self):
+        bodies = [
+            '  local r1 = call()\n  return a',
+            '  local r1\n  local f = function() return r1 end\n  return f',
+            '  local r1\n  return a.r1',
+            '  local r1 -- preserve comment\n  return a',
+        ]
+        for body in bodies:
+            with self.subTest(body=body):
+                text = source(body)
+                output, stats = remove_unused_register_locals(text, _checked_parse(text))
+                self.assertEqual(output, text)
+                self.assertEqual(stats['unused_register_locals_removed'], 0)
+
+
 class NamesTests(unittest.TestCase):
     def test_terminal_do_return_is_unwrapped(self):
         text = source('  do return a, a end')
@@ -599,6 +742,11 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(stats['functions_named'], 0)
         self.assertEqual(stats['loops2_rebuilt'], 0)
         self.assertEqual(stats['names_returns_unwrapped'], 0)
+        self.assertEqual(stats['boolean_returns_simplified'], 0)
+        self.assertEqual(stats['return_comparison_copies_folded'], 0)
+        self.assertEqual(stats['if_comparison_copies_folded'], 0)
+        self.assertEqual(stats['post_return_literal_stores_removed'], 0)
+        self.assertEqual(stats['unused_register_locals_removed'], 0)
         _checked_parse(output)
 
     def test_remaining_structures_are_reported_by_exact_output_line(self):
