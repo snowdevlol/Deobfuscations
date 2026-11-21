@@ -224,7 +224,8 @@ end
             with patch('decompile.decode', return_value=p), redirect_stdout(io.StringIO()):
                 main([str(src), '-o', str(out)])
             result = out.read_text(encoding='utf8')
-            self.assertIn('UNRESOLVED: DECOY_114 at instruction 1', result)
+            self.assertIn('UNRESOLVED: OPCODE_114 at instruction 1', result)
+            self.assertIn('UNRESOLVED_INSTRUCTION(114, 1)', result)
             self.assertIn('r1 = 0', result)
             self.assertIn('unsupported_opcode_or_operands=1', result)
             self.assertIn(SAFETY_BARRIER, result)

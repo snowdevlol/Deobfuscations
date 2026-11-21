@@ -64,7 +64,8 @@ class StaticLifterTests(unittest.TestCase):
         output, unresolved = lift(program, detailed=True)
         self.assertEqual(unresolved, 1)
         self.assertIn('possible handler write (partial syntax): r1 = r2; guards and binding UNRESOLVED', output)
-        self.assertIn('error("UNRESOLVED: DECOY_115 at instruction 1")', output)
+        self.assertIn('UNRESOLVED_INSTRUCTION(115, 1)', output)
+        self.assertNotIn('error("UNRESOLVED: DECOY_115', output)
         _parse(output)
 
     def test_trusted_synthetic_lift_runtime(self):
