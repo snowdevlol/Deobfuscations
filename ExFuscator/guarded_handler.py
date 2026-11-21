@@ -51,6 +51,97 @@ def _reg_slot(node, regs, mapping, instruction):
     return node.idx.n if isinstance(node.idx, N.Number) and type(node.idx.n) is int else None
 
 
+def _key(node):
+    """Comparable bounded index/name syntax, never semantic equivalence."""
+    if isinstance(node, N.Name):
+        return ('name', node.id)
+    if isinstance(node, N.Number) and type(node.n) is int:
+        return ('number', node.n)
+    if isinstance(node, N.Index):
+        base, index = _key(node.value), _key(node.idx)
+        return ('index', base, index) if base is not None and index is not None else None
+    return None
+
+
+def _statements(block):
+    return [x for x in block.body if not isinstance(x, N.SemiColon)] if isinstance(block, N.Block) else []
+
+
+def dispatch_chain_check(tree):
+    """Audit structural pieces of condition 3; never assert complete binding.
+
+    Matches a loop selecting variant[loop-key] or base[loop-key], plus a
+    decoder record carrying opcode/handler and a call through its slot 8. This
+    does not prove aliases, permutation inverses, reaching definitions, refresh,
+    or that the called record is the decoded one; any such gap fails closed.
+    No sample-specific identifier or opcode is used.
+    """
+    loops, records, slot_calls, recognized_targets = [], [], set(), set()
+    for node in _walk(tree):
+        if isinstance(node, N.Fornum) and isinstance(node.target, N.Name):
+            items = _statements(node.body)
+            if len(items) != 2 or not isinstance(items[0], N.LocalAssign) or not isinstance(items[1], N.If):
+                continue
+            init, branch = items
+            if (len(init.targets) != 1 or len(init.values) != 1 or not isinstance(init.targets[0], N.Name)
+                    or not isinstance(branch.test, N.Name) or branch.test.id != init.targets[0].id):
+                continue
+            variant = init.values[0]
+            yes, no = _statements(branch.body), _statements(branch.orelse)
+            if (not isinstance(variant, N.Index) or _key(variant.idx) != _key(node.target)
+                    or not isinstance(variant.value, N.Name) or len(yes) != 1 or len(no) != 1
+                    or not isinstance(yes[0], N.Assign) or not isinstance(no[0], N.Assign)):
+                continue
+            a, b = yes[0], no[0]
+            if any(len(x.targets) != 1 or len(x.values) != 1 for x in (a, b)):
+                continue
+            target = a.targets[0]
+            if (not isinstance(target, N.Index) or not isinstance(target.value, N.Name)
+                    or _key(target) is None or _key(target) != _key(b.targets[0])
+                    or not isinstance(a.values[0], N.Index) or not isinstance(a.values[0].value, N.Name)
+                    or a.values[0].value.id != init.targets[0].id
+                    or not isinstance(b.values[0], N.Index) or not isinstance(b.values[0].value, N.Name)
+                    or _key(b.values[0].idx) != _key(node.target)):
+                continue
+            # Require the destination key to depend syntactically on this very
+            # loop key; a fixed/different opcode is not a same-key fill.
+            if not any(isinstance(x, N.Name) and x.id == node.target.id for x in _walk(target.idx)):
+                continue
+            loops.append((target.value.id, variant.value.id, b.values[0].value.id))
+            recognized_targets.update((id(a.targets[0]), id(b.targets[0])))
+        elif isinstance(node, N.Return) and len(node.values) == 1 and isinstance(node.values[0], N.Table):
+            fields = {f.key.n: f.value for f in node.values[0].fields
+                      if isinstance(f, N.Field) and isinstance(f.key, N.Number) and type(f.key.n) is int}
+            opcode, handler = fields.get(7), fields.get(8)
+            if isinstance(opcode, N.Name) and isinstance(handler, N.Index) and isinstance(handler.value, N.Name):
+                records.append(handler.value.id)
+        elif isinstance(node, N.Call) and isinstance(node.func, N.Index):
+            func = node.func
+            if (isinstance(func.value, N.Name) and isinstance(func.idx, N.Number) and func.idx.n == 8
+                    and len(node.args) == 5 and isinstance(node.args[3], N.Name)
+                    and node.args[3].id == func.value.id):
+                slot_calls.add(func.value.id)
+    linked_tables = {dst for dst, _variant, _base in loops if dst in records}
+    other_writes = 0
+    for node in _walk(tree):
+        if not isinstance(node, (N.Assign, N.LocalAssign)):
+            continue
+        for target in node.targets:
+            if id(target) in recognized_targets:
+                continue
+            if isinstance(target, N.Index):
+                base = target
+                while isinstance(base, N.Index):
+                    base = base.value
+                if isinstance(base, N.Name) and base.id in linked_tables:
+                    other_writes += 1
+    return {'status': 'UNRESOLVED', 'precondition': 3,
+            'same_key_fill_loop_count': len(loops), 'decoder_slot8_from_fill_table': bool(linked_tables),
+            'other_indexed_writes_to_decoder_table': other_writes,
+            'slot8_called_with_instruction': bool(slot_calls),
+            'reason': 'condition 3: complete decoder/dispatch binding, aliases, refresh and opcode permutation not proved'}
+
+
 def guarded_copy_observations(tree, opcodes, prototypes):
     """Match ``if integer_guard then return -1 end; r[m[...]]=...; return pc``."""
     inventory = {e.randomized_id: e for e in opcodes.entries if e.canonical >= 114}
@@ -104,5 +195,6 @@ def guarded_copy_observations(tree, opcodes, prototypes):
                 found.append({'prototype': proto_index, 'instruction': ins.pc, 'opid': ins.opid,
                     'canonical': ins.canonical, 'guard_left': left, 'guard_right': right,
                     'guard_taken': left == right, 'copy_destination': operands[dst], 'copy_source': operands[src],
-                    'caveat': 'unique matching table-field syntax only; dispatch binding, decoder and wrapper behavior unverified; instruction remains unresolved'})
-    return {'observations': found, 'count': count, 'truncated': count > MAX_RECORDS}
+                    'caveat': 'unique matching table-field syntax only; dispatch binding, decoder and wrapper behavior unverified; instruction remains unresolved; condition 3 not proved; standard pairs/next/type/rawequal environment functions are an analysis assumption, not established'})
+    return {'observations': found, 'count': count, 'truncated': count > MAX_RECORDS,
+            'dispatch_chain': dispatch_chain_check(tree)}

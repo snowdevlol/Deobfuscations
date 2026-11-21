@@ -29,12 +29,16 @@ Current RAW lift metrics: lines `1504 -> 693`; gotos `180 -> 69`; labels `241 ->
 
 ## Known limits
 
-The current default pipeline passed the checked-in `raw_lift.lua` fixture under Lua 5.4.8 with stdout matching `expected_output.txt` byte-for-byte. This is one observed fixture, not a proof of equivalence or safety for other inputs. Cleanup is static and does not verify user input by running it. Passes run by default; use `--no-NAME` or `--quarantine=NAME,...` to skip particular passes.
+The two trusted golden fixtures (`raw_lift.lua` and `raw_lift_rev12.lua`) pass under Lua 5.4 using the explicitly requested legacy API `cleanup(source, disabled=(), quarantine=frozenset())`. This does not prove equivalence or safety for other inputs. The standalone CLI instead forces quarantine of `barrier`, `decoy`, `resolve`, `upvalues`, `entry`, and `deadcode` and adds a safety stop; flags cannot remove those protections. Cleanup never verifies user input by running it.
+
+### Guarded instruction and dispatch assumption
+
+For further static investigation only, assume `pairs`, `next`, `type`, and `rawequal` are the standard environment functions. This assumption is not established for an arbitrary submitted VM or its host, and does not prove absence of aliasing, a handler binding, or equivalence. The report's `guarded_handler_dispatch_chain` is a bounded AST observation: it recognizes same-loop-key variant/base fills, a slot-8 decoder field, and a slot-8 call, but does not prove that all fills and aliases are safe, that the permutations and refresh preserve the same opcode, or that the decoder record reaches the call. It explicitly reports precondition 3 as UNRESOLVED. Candidate guard arithmetic is not an authorization to classify or erase an instruction. PC15/opid162 remains UNRESOLVED; all five required proof obligations must hold before MOVE/NOP classification.
 
 - `bind_upvalues` is pattern-specific: it contains `log`/`stats` and `r8`/`r9` handling, and its inferred cells do not prove capture identity, lifetime, sharing, or CLOSE semantics. Some unsupported closure forms remain unresolved.
 - Decoy removal is by marker name; the marker alone does not prove that the original VM handler has no effects.
 - `resolve` wraps annotated closures without a complete proof of their captures; other placeholder and environment substitutions are not a proof of the runtime environment.
-- The default `barrier` and `entry` passes may remove the execution stop and add an entry call. Do not execute the result of unknown or untrusted inputs. The bot adds a separate reading-candidate stop after cleanup.
+- In the legacy API the `barrier` and `entry` passes may remove the execution stop and add an entry call. The CLI and bot retain a separate stop. Do not execute the result of unknown or untrusted inputs.
 - State dispatchers still use `while true` with large state constants.
 - Numeric loops are not rebuilt: 5 blockers, loop body not contiguous after the step; this needs CFG block reordering.
 - The `format` pass can turn adjacent callee/literal assignments and a call into a direct call (for example, `r1 = print; r2 = "hello"; r1(r2)` becomes `print("hello")`). Reused locals require a bounded over-approximation of goto successors showing every path overwrites them before a read, and captured locals are rejected. Ambiguous nested labels, structured loops, and exhausted budgets block this extension; comments are retained. It does not model debug-hook or local-variable introspection. `--no-format` disables it and the report counts `calls inlined`.

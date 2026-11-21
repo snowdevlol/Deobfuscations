@@ -358,4 +358,5 @@ def analyze(program):
             'prototypes': reports, 'unresolved_instructions': operations, 'environment_operations': environments,
             'guarded_handler_observations_count': guard_evidence['count'],
             'guarded_handler_observations_truncated': guard_evidence['truncated'],
+            'guarded_handler_dispatch_chain': guard_evidence.get('dispatch_chain'),
             'classification_counts': dict(Counter(op['classification'] for op in operations))}

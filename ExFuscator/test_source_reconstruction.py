@@ -219,6 +219,13 @@ end
             self.assertIsNone(result)
             self.assertIn('division', details['failure']['reason'])
 
+    def test_child_failure_reports_child_pc_and_prototype(self):
+        parent = P([I(1, 58, a=1, k=1), I(2, 96)], children=(2,))
+        child = P([I(1, 151), I(2, 96)])
+        source, report = reconstruct_program(multi_program((parent, child)))
+        self.assertIsNone(source)
+        self.assertEqual(report['reconstruction_failure'], {'stage': 'RECONSTRUCTION', 'prototype': 1, 'instruction': 1})
+
     def test_closure_with_capture_is_rejected_without_guessing_cells(self):
         parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
         child = P([I(1, 97, a=1)], upvalues=((0, 1),))
@@ -242,6 +249,11 @@ end
         self.assertIn('remains unresolved', observation['caveat'])
         self.assertTrue(entry['unknown_successors'])
         self.assertEqual(report['failure'], {'reason': 'unsupported reachable operation 151', 'instruction': 15})
+        self.assertEqual(report['reconstruction_failure'], {'stage': 'RECONSTRUCTION', 'prototype': 0, 'instruction': 15})
+        chain = report['decoded_cfg']['guarded_handler_dispatch_chain']
+        self.assertEqual((chain['status'], chain['precondition'], chain['same_key_fill_loop_count']), ('UNRESOLVED', 3, 2))
+        self.assertTrue(chain['decoder_slot8_from_fill_table'])
+        self.assertTrue(chain['slot8_called_with_instruction'])
         self.assertIn(6, report['reached_instructions'])
         self.assertIn(15, report['reached_instructions'])
         self.assertIn('CALL1 packed arity derived', ' '.join(report['decisions']))

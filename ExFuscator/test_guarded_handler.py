@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 
 from exfuscator import _parse
-from guarded_handler import guarded_copy_observations
+from guarded_handler import dispatch_chain_check, guarded_copy_observations
 from source_reconstruction import reconstruct_program
 from vm_instructions import DecodedPrototype, Instruction
 
@@ -41,6 +41,39 @@ class GuardedHandlerTests(unittest.TestCase):
         self.assertTrue(item['guard_taken'])
         self.assertEqual((item['copy_destination'], item['copy_source']), (4, 3))
         self.assertIn('remains unresolved', item['caveat'])
+
+    def test_dispatch_chain_ast_observations_are_fail_closed(self):
+        source = '''
+          for key=1,214 do
+            local variants=ev[key]
+            if variants then on[permutation[order[key]]]=variants[1]
+            else on[permutation[order[key]]]=bz[key] end
+          end
+          local function decoder() return {[7]=op,[8]=on[age[encoded]]} end
+          local function loop(sw,frame,regs,map,pc) sw[8](frame,regs,map,sw,pc) end
+        '''
+        result = dispatch_chain_check(_parse(source))
+        self.assertEqual(result['same_key_fill_loop_count'], 1)
+        self.assertTrue(result['decoder_slot8_from_fill_table'])
+        self.assertTrue(result['slot8_called_with_instruction'])
+        self.assertEqual(result['other_indexed_writes_to_decoder_table'], 0)
+        mutated = dispatch_chain_check(_parse(source + '\non[123]=evil on[1][2]=other'))
+        self.assertEqual(mutated['other_indexed_writes_to_decoder_table'], 2)
+        self.assertEqual(mutated['status'], 'UNRESOLVED')
+        self.assertEqual(result['status'], 'UNRESOLVED')
+        self.assertEqual(result['precondition'], 3)
+        for changed, field in (
+            (source.replace('bz[key]', 'bz[other]'), 'decoder_slot8_from_fill_table'),
+            (source.replace('ev[key]', 'ev[other]'), 'decoder_slot8_from_fill_table'),
+            (source.replace('on[permutation[order[key]]]=bz', 'on[other]=bz'), 'decoder_slot8_from_fill_table'),
+            (source.replace('[8]=on[age[encoded]]', '[8]=other[age[encoded]]'), 'decoder_slot8_from_fill_table'),
+            (source.replace('sw[8](frame,regs,map,sw,pc)', 'sw[9](frame,regs,map,sw,pc)'), 'slot8_called_with_instruction'),
+            (source.replace('map,sw,pc)', 'map,other,pc)'), 'slot8_called_with_instruction'),
+        ):
+            with self.subTest(field=field, source=changed):
+                checked = dispatch_chain_check(_parse(changed))
+                self.assertFalse(checked[field])
+                self.assertEqual(checked['status'], 'UNRESOLVED')
 
     def test_observations_never_promote_reachable_unknowns_to_move(self):
         # These are fail-closed regressions, NOT a binding/decoder verifier.
