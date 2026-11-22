@@ -129,7 +129,7 @@ function userError(error, lang) {
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
-  if (['PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER','PSU_STAGE_PAYLOAD','PSU_STAGE_CHUNK','PSU_STAGE_INSTRUCTIONS','PSU_STAGE_LIFT','PSU_UNLUAC_FAILED','PSU_SOURCE_FAILED'].includes(code)) return t('err_psu_stage', resolvedLang, {stage:code});
+  if (['PSU_STAGE_ENGINE','PSU_STAGE_RAW_OUTPUT','PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER','PSU_STAGE_PAYLOAD','PSU_STAGE_CHUNK','PSU_STAGE_INSTRUCTIONS','PSU_STAGE_LIFT','PSU_UNLUAC_FAILED','PSU_SOURCE_FAILED'].includes(code)) return t('err_psu_stage', resolvedLang, {stage:code});
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
@@ -890,7 +890,7 @@ async function handleMessage(message) {
     if (toolKey === 'psu') {
       const analysis=toolResult?.arenaCleaner;
       const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.renamed)&&analysis.renamed>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
-      result.note = [t('status_psu_note', lang), valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
+      result.note = [t('status_psu_note', lang), toolResult?.cleanupFallback ? t('status_psu_cleanup_fallback',lang) : null, valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);

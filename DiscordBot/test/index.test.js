@@ -83,3 +83,12 @@ test('detects a structurally valid Chaotic Evil marker and does not claim incomp
   const incomplete = `local payload="LOL!"\nlocal x=math.ldexp(1,2)\nlocal b=bit32`;
   assert.equal(detectEngine(Buffer.from(incomplete)), 'clyde');
 });
+
+test('PSU stage failures expose only fixed codes, not internal diagnostics',()=>{
+  for (const code of ['PSU_STAGE_ENGINE','PSU_STAGE_RAW_OUTPUT','PSU_STAGE_WRAPPER']) {
+    for (const lang of ['en','ar','rs']) {
+      const text=userError(Object.assign(new Error('private source'),{code}),lang);
+      assert.ok(text.includes(code)); assert.doesNotMatch(text,/private source/);
+    }
+  }
+});

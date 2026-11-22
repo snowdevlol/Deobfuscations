@@ -45,23 +45,36 @@ async function runPsu(input, output, options, locations) {
       if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
       if (err.code === 'ENOENT') throw fail('PSU_UNAVAILABLE');
       const stage=err.code==='ENGINE_EXIT' ? String(err.stderr ?? '').trim() : '';
-      throw fail(engineCodes.has(stage) ? stage : 'PSU_FAILED');
+      throw fail(engineCodes.has(stage) ? stage : 'PSU_STAGE_ENGINE');
     }
     let data;
     try {
       const st = await fs.lstat(rawOutput);
-      if (!st.isFile() || !st.size) throw fail('PSU_FAILED');
+      if (!st.isFile() || !st.size) throw fail('PSU_STAGE_RAW_OUTPUT');
       if (st.size > max - Buffer.byteLength(marker)) throw fail('OUTPUT_LIMIT');
       data = await fs.readFile(rawOutput);
-      if (data.includes(0)) throw fail('PSU_FAILED');
-      new TextDecoder('utf-8', {fatal:true}).decode(data);
-    } catch (err) { if (err.code === 'OUTPUT_LIMIT') throw err; throw fail('PSU_FAILED'); }
+      if (data.includes(0)) throw fail('PSU_STAGE_RAW_OUTPUT');
+      const text = new TextDecoder('utf-8', {fatal:true}).decode(data);
+      if (!luaparse.parse(text, {luaVersion:'5.1'}).body.length) throw fail('PSU_STAGE_RAW_OUTPUT');
+    } catch (err) { if (err.code === 'OUTPUT_LIMIT') throw err; throw fail('PSU_STAGE_RAW_OUTPUT'); }
     const marked = path.join(work,'marked.lua');
     await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});
     // Retain the unmodified unluac result internally for comparison.
     try {
-      const result = await (options.decompile || decompile)(marked, output, {...options, timeoutMs:remaining(), maxOutputBytes:max});
-      if (result.family.toLowerCase() !== 'psu' || result.mode !== 'candidate' || result.syntax !== 'lua51') throw fail('PSU_FAILED');
+      try {
+        const result = await (options.decompile || decompile)(marked, output, {...options, timeoutMs:remaining(), maxOutputBytes:max});
+        if (result?.family?.toLowerCase() !== 'psu' || result.mode !== 'candidate' || result.syntax !== 'lua51') throw fail('PSU_STAGE_CLEANUP');
+      } catch (err) {
+        if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
+        // Optional reading aid failed. Preserve the exact previously validated
+        // unluac source, not a partial or stale plugin output. Syntax alone is
+        // not proof of behavior or a successful recovery of the original.
+        await fs.rm(output, {force:true});
+        await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
+        await fs.copyFile(marked, rawPath);
+        return {syntax:'lua51', size:data.length, cleanupFallback:true,
+          arenaCleaner:{status:'unavailable'}, psuRawCandidate:{outputPath:rawPath}};
+      }
       let formattingWarning = false;
       try {
         const text = await fs.readFile(output, 'utf8');

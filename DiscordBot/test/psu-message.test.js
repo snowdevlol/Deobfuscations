@@ -5,11 +5,13 @@ const fs = require('node:fs');
 const download = require('../src/download');
 const tools = require('../src/tools');
 download.downloadFromUrl = async () => ({buffer:Buffer.from('synthetic'), name:'sample.luau'});
+let cleanupFallback = false;
 tools.runTool = async (key, input, output) => {
   assert.equal(key,'psu');
   fs.writeFileSync(output,'return 1\n');
   const raw = output + '.raw.lua';
   fs.writeFileSync(raw,'-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 1\n');
+  if (cleanupFallback) return {syntax:'lua51',cleanupFallback:true,arenaCleaner:{status:'unavailable'},psuRawCandidate:{outputPath:raw}};
   return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,renamed:2,unresolved:3,confidence:'PARTIAL',emptyTableEliminated:true,nilLoopBounds:1},psuRawCandidate:{outputPath:raw}};
 };
 const {handleMessage} = require('../src/index');
@@ -53,4 +55,18 @@ test('Discord .psu reports a fixed code if both attachment uploads fail', async 
   const diagnostic=sends.at(-1);
   assert.match(diagnostic.content,/ATTACHMENT_UPLOAD_FAILED/);
   assert.doesNotMatch(JSON.stringify(diagnostic),/SECRET_SOURCE_CONTENT/);
+});
+
+test('Discord .psu labels raw fallback and still sends just one source file', async () => {
+  const sends=[]; cleanupFallback=true;
+  try {
+    const channel={send:async payload=>{
+      sends.push({...payload,contents:payload.files.map(f=>fs.readFileSync(f.attachment,'utf8'))});
+      return {attachments:{size:1},delete:async()=>assert.fail('successful result must not be deleted')};
+    }};
+    await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-fallback-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
+    assert.equal(sends.length,1); assert.equal(sends[0].files.length,1);
+    assert.equal(sends[0].contents[0],'return 1\n');
+    assert.match(JSON.stringify(sends[0].components),/unchanged, syntax-checked unluac reconstruction/);
+  } finally { cleanupFallback=false; }
 });
