@@ -8,6 +8,7 @@ const luaparse = require('luaparse');
 const {cleanPsuSource} = require('./arena-cleaner');
 const {classifyPsuRaw} = require('./psu-raw');
 const {improvePsuLua52} = require('./psu-lua52-cleanup');
+const {enrichPsu}=require('./psu-runtime');
 const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
 const fail = code => Object.assign(new Error(code), {code});
 const engineCodes = new Set(['PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER',
@@ -38,6 +39,7 @@ async function runPsu(input, output, options, locations) {
     const size = (await fs.stat(input)).size;
     if (!size || size > (options.maxInputBytes || 4 * 1024 * 1024)) throw fail('INPUT_LIMIT');
     await fs.copyFile(input, rawInput);
+    const finish=result=>enrichPsu(rawInput,output,result,locations.toolsRoot,remaining,max,options);
     const env = {PATH:'/usr/local/bin:/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8', JAVA_TOOL_OPTIONS:'-Xmx256m'};
     try {
       await (options.runProcess || runProcess)(process.env.PYTHON_BIN || 'python3',
@@ -74,8 +76,8 @@ async function runPsu(input, output, options, locations) {
         await fs.writeFile(output,chosen,{mode:0o600,flag:'wx'});
         if(improved) await fs.writeFile(rawPath,rawData,{mode:0o600,flag:'wx'});
       } catch { await fs.rm(output,{force:true}).catch(()=>{});await fs.rm(rawPath,{force:true}).catch(()=>{});throw fail('PSU_FAILED'); }
-      return {syntax:'lua52',size:chosen.length,lua52Fallback:!improved,
-        ...(improved?{lua52LiteralChanges:improved.changes,psuRawCandidate:{outputPath:rawPath}}:{}),arenaCleaner:{status:'unavailable'}};
+      return await finish({syntax:'lua52',size:chosen.length,lua52Fallback:!improved,
+        ...(improved?{lua52LiteralChanges:improved.changes,psuRawCandidate:{outputPath:rawPath}}:{}),arenaCleaner:{status:'unavailable'}});
     }
     const marked = path.join(work,'marked.lua');
     await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});
@@ -92,8 +94,8 @@ async function runPsu(input, output, options, locations) {
         await fs.rm(output, {force:true});
         await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
         await fs.copyFile(marked, rawPath);
-        return {syntax:'lua51', size:data.length, cleanupFallback:true,
-          arenaCleaner:{status:'unavailable'}, psuRawCandidate:{outputPath:rawPath}};
+        return await finish({syntax:'lua51', size:data.length, cleanupFallback:true,
+          arenaCleaner:{status:'unavailable'}, psuRawCandidate:{outputPath:rawPath}});
       }
       let formattingWarning = false;
       try {
@@ -129,7 +131,7 @@ async function runPsu(input, output, options, locations) {
         }
       } catch (err) { if(err.code==='ETIMEDOUT') throw err; /* retain prior validated candidate */ }
       await fs.copyFile(marked, rawPath);
-      return {syntax:'lua51', size:(await fs.stat(output)).size, formattingWarning, arenaCleaner, psuRawCandidate:{outputPath:rawPath}};
+      return await finish({syntax:'lua51', size:(await fs.stat(output)).size, formattingWarning, arenaCleaner, psuRawCandidate:{outputPath:rawPath}});
     } catch (err) {
       await fs.rm(output, {force:true}).catch(() => {});
       await fs.rm(rawPath, {force:true}).catch(() => {});

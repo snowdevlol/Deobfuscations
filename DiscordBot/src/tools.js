@@ -752,7 +752,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     }
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
   }
-  if (toolKey === 'psulog') return require('./psu-logger').runPsuLogger(inputPath, outputPath, options, locations);
   if (toolKey === 'psu') return require('./psu').runPsu(inputPath, outputPath, options, locations);
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);

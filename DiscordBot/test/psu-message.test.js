@@ -5,15 +5,15 @@ const fs = require('node:fs');
 const download = require('../src/download');
 const tools = require('../src/tools');
 download.downloadFromUrl = async () => ({buffer:Buffer.from('synthetic'), name:'sample.luau'});
-let cleanupFallback = false, lua52Fallback = false;
+let cleanupFallback = false, lua52Fallback = false, runtime = null;
 tools.runTool = async (key, input, output) => {
   assert.equal(key,'psu');
   fs.writeFileSync(output,'return 1\n');
   const raw = output + '.raw.lua';
   fs.writeFileSync(raw,'-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 1\n');
-  if (lua52Fallback) {fs.writeFileSync(output,'goto done\n::done::\nreturn 1\n');return {syntax:'lua52',lua52Fallback:true,arenaCleaner:{status:'unavailable'}};}
-  if (cleanupFallback) return {syntax:'lua51',cleanupFallback:true,arenaCleaner:{status:'unavailable'},psuRawCandidate:{outputPath:raw}};
-  return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,renamed:2,unresolved:3,confidence:'PARTIAL',emptyTableEliminated:true,nilLoopBounds:1},psuRawCandidate:{outputPath:raw}};
+  if (lua52Fallback) {fs.writeFileSync(output,'goto done\n::done::\nreturn 1\n');return {syntax:'lua52',lua52Fallback:true,arenaCleaner:{status:'unavailable'},psuRuntime:runtime};}
+  if (cleanupFallback) return {syntax:'lua51',cleanupFallback:true,arenaCleaner:{status:'unavailable'},psuRawCandidate:{outputPath:raw},psuRuntime:runtime};
+  return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,renamed:2,unresolved:3,confidence:'PARTIAL',emptyTableEliminated:true,nilLoopBounds:1},psuRawCandidate:{outputPath:raw},psuRuntime:runtime};
 };
 const {handleMessage} = require('../src/index');
 test('Discord .psu sends exactly one source file with a result component', async () => {
@@ -81,4 +81,16 @@ test('Discord warns when the unchanged PSU source is Lua 5.2 and not Luau',async
   assert.equal(sends[0].contents[0],'goto done\n::done::\nreturn 1\n');
   assert.match(JSON.stringify(sends[0].components),/Lua 5.2 goto\/labels, not Luau/);
  } finally {lua52Fallback=false;}
+});
+
+test('Discord reports partial simulated runtime observations without claiming unchanged fallback',async()=>{
+ const sends=[];cleanupFallback=true;runtime={status:'partial',complete:false,changed:true,observations:7,annotated:10,renamed:0};
+ try {
+  const channel={send:async payload=>{sends.push(payload);return {attachments:{size:1}};}};
+  await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-runtime-message-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
+  assert.equal(sends.length,1);assert.equal(sends[0].files.length,1);
+  const text=JSON.stringify(sends[0].components);
+  assert.match(text,/7 distinct API calls/);assert.match(text,/10 matching register patterns/);assert.match(text,/not an OS security sandbox/);assert.match(text,/ended early/);
+  assert.doesNotMatch(text,/unchanged, syntax-checked unluac reconstruction/);
+ } finally {cleanupFallback=false;runtime=null;}
 });

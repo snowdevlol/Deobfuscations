@@ -50,7 +50,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.psu', '.psulog', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -94,7 +94,6 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
-  if (tool?.key === 'psulog') return '.json';
   if (tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
@@ -786,7 +785,7 @@ async function handleMessage(message) {
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
-      exploreEvents: ['dump','psulog'].includes(toolKey) && parsed.exploreEvents === true,
+      exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
@@ -893,7 +892,12 @@ async function handleMessage(message) {
     if (toolKey === 'psu') {
       const analysis=toolResult?.arenaCleaner;
       const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.renamed)&&analysis.renamed>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
-      result.note = [t('status_psu_note', lang), toolResult?.lua52LiteralChanges ? t('status_psu_lua52_readable',lang) : toolResult?.lua52Fallback ? t('status_psu_lua52_fallback',lang) : toolResult?.cleanupFallback ? t('status_psu_cleanup_fallback',lang) : null, toolResult?.lua52LiteralChanges ? null : valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
+      const runtime=toolResult?.psuRuntime;
+      const runtimeValid=runtime && ['completed','partial'].includes(runtime.status) && ['observations','renamed','annotated'].every(k=>Number.isSafeInteger(runtime[k])&&runtime[k]>=0);
+      const fallback=toolResult?.lua52LiteralChanges ? t('status_psu_lua52_readable',lang) : toolResult?.lua52Fallback ? t(runtime?.changed?'status_psu_runtime_lua52':'status_psu_lua52_fallback',lang) : toolResult?.cleanupFallback ? t(runtime?.changed?'status_psu_runtime_fallback':'status_psu_cleanup_fallback',lang) : null;
+      result.note = [t('status_psu_note', lang), fallback, toolResult?.lua52LiteralChanges ? null : valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null,
+        runtimeValid ? t('status_psu_runtime',lang,runtime) : runtime?.status==='disabled' ? t('status_psu_runtime_disabled',lang) : runtime ? t('status_psu_runtime_unavailable',lang) : null,
+        runtimeValid && (runtime.status==='partial'||runtime.complete!==true) ? t('status_psu_runtime_partial',lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
@@ -918,13 +922,6 @@ async function handleMessage(message) {
       result.note = [toolResult?.formattingWarning ? t('status_format_warning', lang) : null,
         engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
-    }
-    if (toolKey === 'psulog') {
-      result.note = t('status_psu_logger', lang);
-      if (toolResult?.stats?.diagnostics?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
-      if (parsed.exploreEvents) result.note += '\n' + t('status_psu_logger_explore', lang);
-      if (toolResult?.summaryLimit || ['outputLimit','snapshotLimit','callbackLimit','schedulerLimit','instanceLimit','explorationLimit'].some(key=>toolResult?.stats?.diagnostics?.[key]===true)) result.note += '\n' + t('status_dump_limits', lang);
-      result.reviewWarning = true;
     }
     if (toolKey === 'dump') {
       result.engine = 'dump';

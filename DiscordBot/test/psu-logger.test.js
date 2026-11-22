@@ -15,8 +15,8 @@ async function files(t,source) {
   await fs.writeFile(input,source);return {input,output};
 }
 function report(){return JSON.stringify({kind:'psu-environment-observation',partial:true,trace:{kind:'arena-env-trace',trace:{events:[]},stats:{}}});}
-test('separate psulog command and mandatory sandbox arguments',async t=>{
- const parsed=parseCommand('.psulog');assert.equal(parsed.tool.key,'psulog');
+test('retired logger harness retains mandatory sandbox arguments',async t=>{
+ assert.equal(parseCommand('.psulog'),null);
  const {input,output}=await files(t,'print("trusted")');
  const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/bin/true';
  try {
@@ -104,14 +104,11 @@ test('sandbox reports partial runtime errors and never returns stale output on s
   await assert.rejects(fs.stat(output),{code:'ENOENT'});
  }finally{if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
 });
-test('runTool routes psulog into the sandbox and produces JSON', {skip:!sandbox},async t=>{
- const old=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP=sandbox;
- try {
-  const {input,output}=await files(t,'game:GetService("Players")');
-  const {runTool}=require('../src/tools');
-  const result=await runTool('psulog',input,output,{timeoutMs:15000,paths:{toolsRoot:root}});
-  assert.equal(result.logger,'psu');assert.equal(JSON.parse(await fs.readFile(output)).kind,'psu-environment-observation');
- }finally{if(old===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=old;}
+test('retired psulog is not routed as a tool',async t=>{
+ const {input,output}=await files(t,'return 1');
+ const {runTool}=require('../src/tools');
+ await assert.rejects(runTool('psulog',input,output,{timeoutMs:15000,paths:{toolsRoot:root}}),/Unknown deobfuscation engine/);
+ await assert.rejects(fs.stat(output),{code:'ENOENT'});
 });
 test('summary groups only actual events and bounds distinct names without prototype collisions',()=>{
  const {summarize}=require('../../PSU/psu-log-summary.cjs');
