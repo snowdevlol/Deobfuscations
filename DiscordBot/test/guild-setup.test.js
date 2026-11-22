@@ -45,9 +45,9 @@ test('confirmation builds protected rooms before deleting old channels and manag
  assert.ok(x.logs.some(([room,text])=>room==='staff-log'&&text.includes('اكتمل')));assert.ok(x.actions.some(a=>a[0]==='announce'));
  await x.setup.interaction(click);assert.equal(x.actions.filter(a=>a[0]==='deleteRole').length,1);
 });
-test('preflight stops on protected community, role hierarchy, or missing admin',async()=>{
- for(const variant of ['community','role','permission']){
-  const x=fixture();if(variant==='community')x.guild.features.push('COMMUNITY');if(variant==='role')x.roles.get('old-role').position=20;
+test('preflight stops on protected community or missing admin',async()=>{
+ for(const variant of ['community','permission']){
+  const x=fixture();if(variant==='community')x.guild.features.push('COMMUNITY');
   if(variant==='permission')x.guild.members.fetchMe=async()=>({permissions:{has:()=>false},roles:{highest:{position:20}}});
   await x.setup.prompt(x.message);assert.match(x.replies[0].content,/تعذر تجهيز/);assert.equal(x.created.length,0);assert.equal(x.actions.length,0);
  }
@@ -79,4 +79,49 @@ test('confirmation refuses to start if another processing request becomes active
  let idle=true;const x=fixture();const manager=createGuildSetup({guildId:GUILD,ownerId:OWNER,canStart:()=>idle});
  await manager.prompt(x.message);const click=x.press();idle=false;await manager.interaction(click);
  assert.equal(x.created.length,0);assert.match(x.replies.at(-1).content,/معالجة أو اختيارات/);
+});
+
+test('skips managed, equal or higher, and uneditable roles while deleting manageable roles',async()=>{
+ const x=fixture();
+ for(const [id,position,editable] of [['same',20,true],['higher',25,true],['uneditable',2,false]]) {
+  x.roles.set(id,{id,name:id,position,editable,managed:false,permissions:{bitfield:8n},delete:async()=>assert.fail(`must preserve ${id}`)});
+ }
+ await x.setup.prompt(x.message);assert.match(x.replies[0].content,/سيحذف 2 قناة و1 رتبة/);
+ assert.match(x.replies[0].content,/1 رتبة مُدارة، و3 رتبة/);assert.match(x.replies[0].content,/Administrator/);
+ await x.setup.interaction(x.press());
+ assert.deepEqual(x.actions.filter(a=>a[0]==='deleteRole').map(a=>a[1]),['old-role']);
+ assert.ok(x.logs.some(([room,text])=>room==='staff-log'&&/1 رتبة مُدارة و3 رتبة/.test(text)));
+});
+test('continues setup when no old role is deletable',async()=>{
+ const x=fixture();x.roles.get('old-role').position=21;
+ await x.setup.prompt(x.message);assert.match(x.replies[0].content,/0 رتبة قابلة للإدارة/);
+ await x.setup.interaction(x.press());assert.equal(x.actions.filter(a=>a[0]==='deleteRole').length,0);
+ assert.ok(x.logs.some(([room,text])=>room==='staff-log'&&/اكتمل/.test(text)));
+});
+test('rechecks hierarchy changes between preview and confirmation before making changes',async()=>{
+ const x=fixture();await x.setup.prompt(x.message);const click=x.press();x.roles.get('old-role').editable=false;
+ await x.setup.interaction(click);assert.equal(x.created.length,0);assert.equal(x.actions.filter(a=>a[0].startsWith('delete')).length,0);
+ assert.match(x.actions.at(-1)[1],/تغيرت القنوات/);
+});
+test('drops newly unmanageable roles during provisioning but never expands the deletion set',async()=>{
+ const x=fixture();const old=x.roles.get('old-role');
+ const blocked={id:'blocked',name:'blocked',position:25,editable:false,managed:false,permissions:{bitfield:0n},delete:async()=>assert.fail('not confirmed for deletion')};x.roles.set(blocked.id,blocked);
+ const create=x.guild.channels.create;x.guild.channels.create=async options=>{const result=await create(options);if(options.name==='staff-chat'){old.editable=false;blocked.position=1;blocked.editable=true;}return result;};
+ await x.setup.prompt(x.message);await x.setup.interaction(x.press());
+ assert.equal(x.actions.filter(a=>a[0]==='deleteRole').length,0);
+ assert.ok(x.logs.some(([room,text])=>room==='staff-log'&&/1 رتبة مُدارة و2 رتبة/.test(text)));
+});
+test('losing Administrator before deletion rolls back newly created resources',async()=>{
+ const x=fixture();let calls=0;const original=x.guild.members.fetchMe;
+ x.guild.members.fetchMe=async()=>++calls<3?original():{id:'bot',permissions:{has:()=>false},roles:{highest:{position:20}}};
+ await x.setup.prompt(x.message);await x.setup.interaction(x.press());
+ assert.equal(x.actions.filter(a=>a[0]==='deleteChannel'||a[0]==='deleteRole'||a[0]==='everyone').length,0);
+ assert.equal(x.actions.filter(a=>a[0]==='rollbackRole').length,3);assert.match(x.actions.at(-1)[1],/التراجع/);
+});
+
+test('unexpected role deletion errors stop setup and are reported as partial',async()=>{
+ const x=fixture();x.roles.get('old-role').delete=async()=>{throw Object.assign(Error('denied'),{code:50013});};
+ await x.setup.prompt(x.message);await x.setup.interaction(x.press());
+ assert.equal(x.actions.filter(a=>a[0]==='everyone').length,0);
+ assert.ok(x.logs.some(([room,text])=>room==='staff-log'&&text.includes('جزئية')));
 });
