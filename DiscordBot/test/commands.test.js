@@ -20,8 +20,6 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
   const cases = [
     ['.decomplier', 'decomplier'],
     ['.DECOMPLIER', 'decomplier'],
-    ['.psulog', 'psulog'],
-    ['.PSULOG', 'psulog'],
     ['.hec', 'hercules'],
     ['.hec Hercules', 'hercules'],
     ['.irv', 'ironveil'],
@@ -64,7 +62,6 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.clyd/);
   assert.match(HELP, /\.rbx/);
   assert.match(HELP, /\.dump/);
-  assert.match(HELP, /\.psulog/);
   assert.match(HELP, /\.lob/);
   assert.match(HELP, /\.wrd/);
   assert.match(HELP, /\.irv/);
@@ -118,10 +115,7 @@ test('requires a reply URL to be one direct HTTPS URL with no prose', () => {
   const insecure = { attachments: { values: () => [] }, content: 'http://example.org/script.lua' };
   assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), insecure), /رابط HTTPS مباشر/);
 });
-test('PSU logger exploration is opt-in and accepts only its supported flag',()=>{
- const r=parseCommand('.psulog --explore https://example.org/wrapper.luau');
- assert.equal(r.tool.key,'psulog');assert.equal(r.exploreEvents,true);assert.equal(r.remainder,'https://example.org/wrapper.luau');
- assert.equal(parseCommand('.psulog').exploreEvents,undefined);
- assert.equal(parseCommand('.psulog --explore --luau').kind,'invalid');
- assert.equal(parseCommand('.psulog --explore=true').kind,'invalid');
+test('PSU runtime tracing is integrated into .psu, not a separate command',()=>{
+ assert.equal(parseCommand('.psulog'),null);assert.equal(parseCommand('.psulog --explore'),null);
+ assert.equal(parseCommand('.psu').tool.key,'psu');assert.doesNotMatch(HELP,/\.psulog/);
 });

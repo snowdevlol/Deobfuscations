@@ -282,6 +282,15 @@ makeProxy = function(path, class, parent, key)
             if k == "ClassName" and info.class then return info.class end
             if k == "Name" and info.class then return info.name or info.class end
             if canonical(object) == game and k == "Workspace" then return workspace end
+            if __arena_psu_trace == true and canonical(object) == game and k == "Players" then
+                -- Use the same synthetic service for both game.Players and
+                -- GetService("Players"); never claim this is a live player.
+                if not serviceCache.Players then
+                    serviceCache.Players = makeProxy("game.Players", "Players", game, "Players")
+                    proxyInfo[serviceCache.Players].name = "Players"
+                end
+                return serviceCache.Players
+            end
             local rootInfo = proxyInfo[canonical(object)]
             if rootInfo and rootInfo.treeTracked and type(k) == "string" and not instanceMethods[k] then
                 local child = findChild(object, function(_, value) return nameOf(value) == k end, false)
@@ -377,6 +386,14 @@ makeProxy = function(path, class, parent, key)
             local resultClass = nil
             local owner = method and canonical(info.parent) or nil
             local ownerInfo = owner and proxyInfo[owner]
+            -- PSU mode models the known synthetic LocalPlayer.PlayerGui as an
+            -- Instance when a wrapper asks for it by name. This does not assert
+            -- that a real player or child exists; no real WaitForChild occurs.
+            if __arena_psu_trace == true and ownerInfo and ownerInfo.class == "Player" and
+                (info.key == "WaitForChild" or info.key == "FindFirstChild") and args[start] == "PlayerGui" then
+                emit("-- PSU logger: simulated PlayerGui lookup; not a real Roblox child")
+                return info.parent.PlayerGui
+            end
             if ownerInfo and ownerInfo.isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
                 -- Preserve the pre-existing synthetic player character case,
                 -- including after a constructed child is parented to it.
@@ -621,6 +638,39 @@ env.game, env.workspace, env.script = game, workspace, script
 env.Game, env.Workspace, env.shared = game, workspace, {}
 env.Instance, env.Vector3, env.Color3 = instance, vector, color
 env.Vector2, env.UDim, env.UDim2 = vector2, udim, udim2
+if __arena_psu_trace == true then
+    -- Narrow UI value mocks for PSU tracing only. They are not Roblox values;
+    -- reject unsupported forms rather than manufacture plausible data.
+    env.ColorSequenceKeypoint = {new=function(time, value)
+        local colorInfo = proxyInfo[value]
+        if type(time) ~= "number" or time ~= time or time < 0 or time > 1 or not colorInfo or colorInfo.class ~= "Color3" then
+            error("Arena Env: unsupported simulated ColorSequenceKeypoint", 2)
+        end
+        local expression = "ColorSequenceKeypoint.new(" .. arguments(time, value) .. ")"
+        record({kind="invoke",name="ColorSequenceKeypoint.new",args=arguments(time,value),note="simulated value"})
+        return valueProxy(expression, "ColorSequenceKeypoint", {Time=time, Value=value})
+    end}
+    env.ColorSequence = {new=function(points)
+        if type(points) ~= "table" or proxyInfo[points] or #points < 2 or #points > 32 then
+            error("Arena Env: unsupported simulated ColorSequence", 2)
+        end
+        local copy, previous = {}, -1
+        for i=1,#points do
+            local item=points[i]
+            local info=proxyInfo[item]
+            if not info or info.class ~= "ColorSequenceKeypoint" or info.properties.Time <= previous then
+                error("Arena Env: unsupported simulated ColorSequence keypoints", 2)
+            end
+            previous=info.properties.Time; copy[i]=item
+        end
+        if proxyInfo[copy[1]].properties.Time ~= 0 or previous ~= 1 then
+            error("Arena Env: unsupported simulated ColorSequence endpoints", 2)
+        end
+        local expression = "ColorSequence.new(" .. arguments(points) .. ")"
+        record({kind="invoke",name="ColorSequence.new",args=arguments(points),note="simulated value"})
+        return valueProxy(expression, "ColorSequence", {Keypoints=copy})
+    end}
+end
 env.Enum = makeProxy("Enum", nil)
 env.tick = function() return clockEpoch + virtualTime end
 env.time = env.tick
@@ -761,7 +811,8 @@ env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)
 env.typeof = function(value)
     local info = proxyInfo[value]
     if info then
-        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" then return info.class end
+        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or
+           (__arena_psu_trace == true and (info.class == "ColorSequence" or info.class == "ColorSequenceKeypoint")) then return info.class end
         if info.class == "RBXScriptConnection" then return info.class end
         if info.class then return "Instance" end
         return "ArenaEnvProxy"

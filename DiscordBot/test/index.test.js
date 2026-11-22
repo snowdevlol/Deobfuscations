@@ -19,7 +19,7 @@ test('Hercules output remains .lua even when the obfuscated input has a .luau su
 
 test('keeps supported commands in the Discord message handler allowlist', () => {
   assert.equal(isToolCommand('.deobf'), true);
-  assert.equal(isToolCommand('.psulog'), true);
+  assert.equal(isToolCommand('.psulog'), false);
   assert.equal(isToolCommand('.hec'), true);
   assert.equal(isToolCommand('.irv'), true);
   assert.equal(isToolCommand('.unknown'), false);
@@ -37,12 +37,6 @@ test('auto-detects Hercules BytecodeEncoder payloads before generic engine heuri
   const path = require('node:path');
   const sample = fs.readFileSync(path.join(__dirname, '..', '..', 'Hercules', 'Samples', 'sample_BE.lua'));
   assert.equal(detectEngine(sample), 'hercules');
-});
-
-test('.psulog always emits JSON even when the input is Luau', () => {
-  const { tool } = parseCommand('.psulog');
-  assert.equal(outputExtensionFor(tool, 'input.luau'), '.json');
-  assert.equal(outputExtensionFor(tool, 'input.lua'), '.json');
 });
 
 test('.dump always emits .luau because it generates Luau, not a copy of the input', () => {

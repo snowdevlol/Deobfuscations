@@ -1,9 +1,12 @@
 # PSU Environment Logger
 
-`.psulog` accepts a **Luau source file**, intended for a PSU-protected wrapper,
-executes it, and returns one JSON observation report. This is a separate,
-explicitly dynamic command: it does not run `.psu`, unluac, the PSU AST evaluator,
-or the decompiler, and does not modify their output. It never promises to recover
+The retired `.psulog` Discord command is no longer exposed. Its internal
+`runPsuLogger` test harness accepts a **Luau source file**, intended for a
+PSU-protected wrapper, executes it inside bubblewrap, and returns one JSON
+observation report. It does not run `.psu`, unluac, the PSU AST evaluator,
+or the decompiler, and does not modify their output. The integrated `.psu`
+runtime step instead follows [the PSU integration documentation](ORIGIN.md)
+and does not use this bubblewrap harness. It never promises to recover
 source, the original names of local variables, or every code path.
 
 PSU mode uses the Arena Env Luau recorder with additional observation points for
@@ -31,7 +34,7 @@ full trace remains available separately. An empty/incomplete trace is not eviden
 of successful deobfuscation. JSON strings can contain untrusted input and must
 be treated as data.
 
-With `.psulog --explore`, the recorder re-runs the input in fresh workers
+With the internal harness option `exploreEvents`, the recorder re-runs the input in fresh workers
 inside the same sandbox for up to four registered callbacks using synthetic
 arguments. Exploration results and errors appear under `trace.scenarios`,
 marked as synthetic; they are not observed real events. `observations` and the
@@ -40,7 +43,7 @@ callback is invoked simply because it was registered.
 
 ## Isolation and deployment
 
-The command **requires Linux bubblewrap and working unprivileged user, PID,
+The internal harness **requires Linux bubblewrap and working unprivileged user, PID,
 network, IPC, mount, and UTS namespaces**. It fails closed when they are absent
 or disabled; there is no unisolated fallback. The Docker image installs
 bubblewrap, but some hosted container providers prohibit nested user namespaces.
@@ -56,10 +59,10 @@ no retained capabilities, disabled nested user namespaces, a private `/tmp`,
 a deadline, Lua/WASM and Node heap caps, and CPU/file/descriptor limits. These
 are defense in depth, not protection against kernel or runtime vulnerabilities,
 nor a total memory/cgroup limit. A hardened VM/container with additional
-resource limits is recommended for hostile input. The existing `.dump` and
+resource limits is recommended for hostile input. The `.dump` and
 `.psu` commands have their own, different isolation properties.
 
 Lua 5.2 decompiler output containing `goto` is not Luau and is intentionally
-not accepted by this command; do not silently convert its control flow. Use the
+not accepted by this harness; do not silently convert its control flow. Use the
 original PSU Luau wrapper as input. Not all PSU variants or executor APIs work;
-no real PSU sample is claimed to have been successfully logged.
+one external PSU 4.5A sample completed its initial path in a simulated run; this does not establish general compatibility or coverage of callbacks.

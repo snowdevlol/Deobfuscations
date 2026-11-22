@@ -21,7 +21,7 @@ The bot caps input at 4 MiB and the raw/candidate source at 512 KiB; larger
 results are rejected. Java and a compatible `UNLUAC_JAR` are required. The
 Docker image uses the separately built unluac under `/app/vendor`. Formatting
 uses StyLua's verification; if it fails the syntax-validated candidate is
-retained. On success `.psu` sends one Lua file without an added banner, together with a
+retained. On success `.psu` sends one Lua file, optionally with simulated-observation comments, together with a
 Discord result message; no raw comparison attachment is sent. When unluac output has comments, it is
 kept unchanged and formatting is skipped to preserve them. The file is still an unverified reading
 candidate and can have missing values or changed behavior. `.psu` processes
@@ -31,7 +31,7 @@ Arena Cleaner runs after the existing candidate stage when available. The result
 card reports this last stage's renamed-name and change counts, explicit unresolved
 marker occurrences (a lower bound), and unverified confidence. It does not count
 previous transformations or provide a semantic-equivalence proof.
-Its failure keeps the existing validated candidate. Lua input is not executed.
+Its failure keeps the existing validated candidate. The cleaner itself does not execute Lua; the optional runtime observation described below does.
 
 For raw Luau PSU input, Arena Cleaner's experimental CST path can only separate
 statement boundaries and compare the parsed CST and tokens; it does not decode
@@ -82,6 +82,32 @@ syntax are rejected. Parsing does not establish behavioral equivalence.
 The cause of any previously reported raw-output failure is unknown without
 its generated output or a more specific diagnostic.
 
-A separate opt-in `.psulog` command records partial runtime observations from
-PSU Luau inputs in a simulated environment; it requires an OS sandbox and
-never falls back to unisolated execution. See [LOGGER.md](LOGGER.md).
+The former separate `.psulog` Discord command is retired; its isolated
+internal test harness remains documented in [LOGGER.md](LOGGER.md).
+
+`.psu` now optionally observes the original Luau wrapper in the same disposable
+Luau/WASM simulated environment used by `.dump`, without requiring bubblewrap.
+This is runtime execution, not static analysis and not an OS security sandbox;
+operators must use a hardened isolated deployment for untrusted inputs. Set
+`PSU_RUNTIME_TRACE=0` to disable the new runtime step. No synthetic callbacks
+are replayed simply because they were registered. Execution is bounded and failure/timeout leaves the validated
+candidate unchanged.
+
+Only exact observed `Instance.new` and `game:GetService` calls with a single
+simple literal argument are used: these are listed as inert comments and can
+annotate exact register patterns or provide role labels for single-write local
+bindings whose own explicit call matches. These labels are not recovered
+original names, and matching events cannot prove a correspondence to the
+unluac candidate. No observed call is inserted as executable code. Simulated
+values, unexecuted paths, unsupported APIs and runtime errors can all limit or
+change observations. The command still returns one unverified Lua file.
+
+A bounded baseline check of external sample `1e56b5fe5feb9a94` (SHA-256
+`1e56b5fe5feb9a94c754a4d44a447aebb1ab9c12528b30d4680d8cf254948708`)
+was performed in an additional OS-isolated test environment. It recorded 98
+simulated events on its initial path; the supplied Lua 5.2 candidate had 11
+matching register-pattern comments, 8 distinct supported observed calls and no
+safe single-write local role labels. This test supplied the reconstruction to
+the pipeline rather than testing a complete unluac run. Registered callbacks
+and other unexecuted paths were not explored; neither the counts nor the
+matching comments establish original source or behavior.

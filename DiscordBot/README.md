@@ -9,6 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast/Goofy files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
+| `.psu` | PSU reconstruction with optional simulated runtime observations; input executes in WASM, not an OS sandbox |
 | `.gof` | Reconstructs supported Goofy v11 formats |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
@@ -17,6 +18,8 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
+
+`.psu` attempts a bounded execution of the original input in the same simulated Luau/WASM environment used by `.dump`, then incorporates a restricted set of observations as comments or local role labels in the single Lua reconstruction. It does not require bubblewrap, and a runtime failure leaves the earlier candidate intact. The WASM child is **not an OS filesystem/network sandbox**; use an appropriately isolated deployment for untrusted files. Operators can set `PSU_RUNTIME_TRACE=0` to disable this step. Observations are partial and simulated, names are not recovered originals, matching calls are not proof of correspondence, and the result is unverified. See [PSU integration](../PSU/ORIGIN.md).
 
 `.get https://example.org/script` requests one HTTPS URL, not an attachment or reply, using `User-Agent: Roblox/WinInet` and `Accept-Encoding: identity`. It reports an error without an attachment if the response is declared HTML or an unencoded body begins with an HTML document marker. Other final HTTP response bodies, including non-2xx and binary data, are attached byte-for-byte as `response.txt`; it reports the status and warns for content encoding. Encoded bodies are not decoded or sniffed, so undeclared HTML can be missed. It neither executes, analyzes, decrypts, decompresses, nor follows URLs found in the body. This User-Agent is not a Roblox client session or an executor identity: services may require authentication, other headers, or a particular IP and return different content. Avoid posting private URLs or sensitive responses in public channels. Only public HTTPS destinations on port 443 are allowed, with DNS pinning and revalidation on up to three redirects; the whole request has a 30-second deadline and a size limit of the smaller of `MAX_INPUT_BYTES` and `MAX_OUTPUT_BYTES`. Discord upload limits also apply.
 
