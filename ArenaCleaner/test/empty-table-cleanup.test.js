@@ -89,6 +89,6 @@ test('cleans a generated table binding in the same request as initial nil compac
 test('removes a standalone local declaration only for the eliminated table',()=>{
  for(const source of ['local values\nvalues={}\nreturn #values','local values; values={}; return #values']) {
   const r=clean(source);assert.equal(r.ok,true);assert.doesNotMatch(r.code,/values/);assert.match(r.code,/return 0/);
-  assert.equal(r.report.removedStatements.filter(s=>s.kind==='empty-table-declaration').length,1);
+  assert.equal(r.report.removedStatements.filter(s=>s.kind==='unused-local-declaration').length,1);
  }
 });

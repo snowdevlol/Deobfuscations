@@ -21,11 +21,11 @@ $('clean').addEventListener('click',async()=>{
     result=data; output.value=data.code; $('output-size').textContent=`${data.code.length.toLocaleString()} characters`; $('output-status').textContent='CANDIDATE READY';
     const r=data.report;
     const show=(id,data)=>{const text=JSON.stringify(data,null,2);$(id).textContent=text.length>1000000?text.slice(0,1000000)+'\n… viewer truncated; download the complete report.':text;};
-    show('ast-view',r.ast);show('mapping-view',{renamed:r.renamedVariables,scopeAnalysis:r.scopeAnalysis});show('table-view',{tables:r.original.tableDetails,truncated:r.original.tablesTruncated});show('unresolved-view',r.unresolvedAnalysis);show('history-view',r.transformations);show('flow-view',{controlFlow:r.controlFlow,deadCode:r.deadCode,psuPatterns:r.psuPatterns,tables:r.original.tableDetails,constants:r.constantAnalysis,dataFlow:r.dataFlow,registerOrigins:r.registerOrigins});show('report-view',r);
+    show('ast-view',r.ast);show('mapping-view',{renamed:r.renamedVariables,scopeAnalysis:r.scopeAnalysis});show('table-view',{tables:r.original.tableDetails,truncated:r.original.tablesTruncated});show('unresolved-view',r.unresolvedAnalysis);show('history-view',r.transformations);show('flow-view',{controlFlow:r.controlFlow,deadCode:r.deadCode,psuPatterns:r.psuPatterns,tables:r.original.tableDetails,constants:r.constantAnalysis,dataFlow:r.dataFlow,registerOrigins:r.registerOrigins,registerDiagnostics:r.registerDiagnostics});show('report-view',r);
     $('renamed').textContent=r.renamedVariables.length; $('removed').textContent=r.removedStatements.length; $('functions').textContent=r.original.functions; $('tables').textContent=r.original.tables; $('unresolved').textContent=r.original.unresolvedCount; $('confidence').textContent=r.confidence;
     for(const id of ['copy','download','compare','report']) $(id).disabled=false;
     if(compared) {compared.remove();compared=null;}
-    message('Analysis complete · review before use');
+    message(r.registerDiagnostics?.issues?.length?'Analysis complete · loop bound is nil in this reconstruction · review before use':'Analysis complete · review before use');
   } catch {$('output-status').textContent='SERVICE UNAVAILABLE';message('Could not reach the analysis service.');} finally {$('analysis-progress').hidden=true;$('clean').disabled=false;}
 });
 $('copy').addEventListener('click',async()=>{if(!result)return;try{await navigator.clipboard.writeText(result.code);message('Output copied.');}catch{output.select();message('Clipboard unavailable; output selected for copying.');}});

@@ -10,7 +10,7 @@ tools.runTool = async (key, input, output) => {
   fs.writeFileSync(output,'return 1\n');
   const raw = output + '.raw.lua';
   fs.writeFileSync(raw,'-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 1\n');
-  return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,renamed:2,unresolved:3,confidence:'PARTIAL',emptyTableEliminated:true},psuRawCandidate:{outputPath:raw}};
+  return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,renamed:2,unresolved:3,confidence:'PARTIAL',emptyTableEliminated:true,nilLoopBounds:1},psuRawCandidate:{outputPath:raw}};
 };
 const {handleMessage} = require('../src/index');
 test('Discord .psu sends exactly one source file with a result component', async () => {
@@ -27,7 +27,7 @@ test('Discord .psu sends exactly one source file with a result component', async
   assert.equal(sends[0].content,undefined);
   assert.ok(sends[0].components.length > 0);
   assert.equal(resultDeleted,false);
-  const card=JSON.stringify(sends[0].components); assert.match(card,/Arena Cleaner/); assert.match(card,/PARTIAL/); assert.match(card,/2/); assert.match(card,/3/); assert.match(card,/original table values were not recovered/);
+  const card=JSON.stringify(sends[0].components); assert.match(card,/Arena Cleaner/); assert.match(card,/PARTIAL/); assert.match(card,/2/); assert.match(card,/3/); assert.match(card,/original table values were not recovered/); assert.match(card,/loop bound is nil/);
 });
 test('Discord .psu retries an unreported upload with one source attachment', async () => {
   const sends=[], deleted=[];

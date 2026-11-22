@@ -15,8 +15,6 @@ test('preserves declarations with comments, initializers, captures, writes, unkn
   'function f() local L0_2,L1_2 local function g() return L1_2 end return L0_2,g end',
   'function f() local L0_2,L1_2 L1_2=sideEffect() return L0_2 end',
   'function f() local L0_2,unresolved_1 print(L0_2) end',
-  'function f() local L0_2,L1_2 return end',
-  'local L0_2,L1_2 print(L0_2)',
  ];
  for(const source of cases){const r=clean(source);assert.equal(r.ok,true);assert.deepEqual(r.report.removedVariables,[],source);assert.equal(r.code,source);}
 });
@@ -26,4 +24,12 @@ test('tracks shadowed local bindings independently',()=>{
 });
 test('strict rejects pruning and invalid edits are never applied',()=>{
  const source='function f() local L0_2,L1_2 print(L0_2) end';assert.equal(clean(source,{strict:true}).code,'UNVERIFIED_TRANSFORMATION');
+});
+
+test('removes unused generated declarations in the chunk while retaining referenced locals',()=>{
+ const r=clean('local v1,v2,v3 print(v1) return v3');assert.equal(r.ok,true);assert.equal(r.code,'local v1, v3 print(v1) return v3');assert.deepEqual(r.report.removedVariables,['v2']);
+});
+
+test('removes a whole uninitialized multi-register declaration when every binding is unused',()=>{
+ const r=clean('function f() local L0_2,L1_2 return end');assert.equal(r.ok,true);assert.equal(r.code,'function f()  return end');assert.equal(r.report.removedStatements[0].kind,'unused-local-declaration');
 });
