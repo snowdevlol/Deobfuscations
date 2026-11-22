@@ -21,8 +21,21 @@ The bot caps input at 4 MiB and the raw/candidate source at 512 KiB; larger
 results are rejected. Java and a compatible `UNLUAC_JAR` are required. The
 Docker image uses the separately built unluac under `/app/vendor`. Formatting
 uses StyLua's verification; if it fails the syntax-validated candidate is
-retained. On success `.psu` sends one Lua file with no added banner or report;
-no raw comparison attachment is sent. When unluac output has comments, it is
+retained. On success `.psu` sends one Lua file without an added banner, together with a
+Discord result message; no raw comparison attachment is sent. When unluac output has comments, it is
 kept unchanged and formatting is skipped to preserve them. The file is still an unverified reading
 candidate and can have missing values or changed behavior. `.psu` processes
 Latin-1 source bytes as required by the upstream implementation.
+
+Arena Cleaner runs after the existing candidate stage when available. The result
+card reports this last stage's renamed-name and change counts, explicit unresolved
+marker occurrences (a lower bound), and unverified confidence. It does not count
+previous transformations or provide a semantic-equivalence proof.
+Its failure keeps the existing validated candidate. Lua input is not executed.
+
+For raw Luau PSU input, Arena Cleaner's experimental CST path can only separate
+statement boundaries and compare the parsed CST and tokens; it does not decode
+or devirtualize the payload. Static-only analysis of a sample is separate from
+the upstream PSU adapter, whose partial evaluator is described above. No
+untrusted sample should be executed, and syntax validation is not proof of
+safety or equivalence.

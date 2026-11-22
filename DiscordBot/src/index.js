@@ -445,28 +445,6 @@ async function sendProcessing(message, engine, filename, lang) {
  */
 async function sendResult(channelOrMessage, result, lang, attachment) {
   const channel = channelOrMessage.channel || channelOrMessage;
-  // PSU success is delivered as one plain Lua attachment, without an embed,
-  // extra files, or surrounding text. Errors still get a fixed diagnostic.
-  if (result.engine === 'psu' && attachment && channel?.send) {
-    const payload = { files: [{attachment: attachment.path, name: attachment.name}], allowedMentions: {parse: []} };
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const sent = await channel.send(payload);
-        const attachments = sent?.attachments;
-        if (attachments !== undefined && !(attachments.size >= 1 || (Array.isArray(attachments) && attachments.length >= 1))) {
-          if (typeof sent?.delete === 'function') await sent.delete().catch(() => {});
-          continue;
-        }
-        if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
-        return sent;
-      } catch { /* retry once without exposing source-derived errors */ }
-    }
-    try {
-      const sent = await channel.send({content:'ATTACHMENT_UPLOAD_FAILED', allowedMentions:{parse:[]}});
-      if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
-      return sent;
-    } catch { throw Object.assign(new Error('ATTACHMENT_UPLOAD_FAILED'), {code:'ATTACHMENT_UPLOAD_FAILED'}); }
-  }
   const containers = buildResultContainer(result, lang, t);
   const resultPayload = withComponentsV2Flag({
     components: containers.map((c) => c.toJSON()),
@@ -488,6 +466,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
       const attachmentWasReported = reportedAttachments !== undefined
         && (reportedAttachments.size >= files.length || (Array.isArray(reportedAttachments) && reportedAttachments.length >= files.length));
       if (reportedAttachments !== undefined && !attachmentWasReported) {
+        if (typeof resultMessage?.delete === 'function') await resultMessage.delete().catch(() => {});
         try {
           const fileMessage = await channel.send({
             content: fallbackText,
@@ -904,6 +883,12 @@ async function handleMessage(message) {
         constants: 'status_decomplier_constants', 'source-unprocessed': 'status_decomplier_source_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
       result.note = decomplierGoofyPartial ? t('status_goofy_final_partial_note', lang) : toolResult.family?.toLowerCase() === 'goofy' && toolResult.mode === 'candidate'
         ? t('status_goofy_candidate', lang) : t(note, lang);
+      result.reviewWarning = true;
+    }
+    if (toolKey === 'psu') {
+      const analysis=toolResult?.arenaCleaner;
+      const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.renamed)&&analysis.renamed>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
+      result.note = [t('status_psu_note', lang), valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
