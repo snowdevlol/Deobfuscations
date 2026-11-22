@@ -50,7 +50,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -66,12 +66,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -94,7 +94,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
-  if (tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
+  if (tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
@@ -128,6 +128,7 @@ function userError(error, lang) {
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
+  if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
@@ -759,7 +760,7 @@ async function handleMessage(message) {
       ? Object.values(TOOLS).find(tool => tool.key === toolKey) || TOOLS[parsed.command]
       : TOOLS[parsed.command];
     const outputExtension = parsed.trace ? '.json' : outputExtensionFor(outputTool || { outputExtension: '.lua' }, input.name);
-    const familySuffix = ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
+    const familySuffix = toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
     const outputName = safeOutputName(input.name, outputExtension, familySuffix);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -883,6 +884,7 @@ async function handleMessage(message) {
         ? t('status_goofy_candidate', lang) : t(note, lang);
       result.reviewWarning = true;
     }
+    if (toolKey === 'psu') { result.note = [t('status_psu_note', lang), toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n'); result.reviewWarning = true; }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
@@ -938,6 +940,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolKey === 'psu' && toolResult?.psuRawCandidate?.outputPath) extraFiles.push({ path: toolResult.psuRawCandidate.outputPath, name: safeOutputName(input.name, '.lua', '.psu.unluac') });
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });

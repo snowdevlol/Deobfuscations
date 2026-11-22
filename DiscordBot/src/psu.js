@@ -1,0 +1,81 @@
+'use strict';
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { runProcess } = require('./process-runner');
+const { decompile } = require('./decomplier');
+const { formatSource } = require('./lua-formatter');
+const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
+const fail = code => Object.assign(new Error(code), {code});
+
+async function runPsu(input, output, options, locations) {
+  const start = Date.now(), limit = options.timeoutMs || 90000;
+  const remaining = () => { const n = limit - (Date.now() - start); if (n <= 0) throw fail('ETIMEDOUT'); return n; };
+  const max = Math.min(options.maxOutputBytes || 8 * 1024 * 1024, 512 * 1024);
+  const rawPath = output + '.raw.lua';
+  if ([output, rawPath].some(p => path.resolve(input) === path.resolve(p))) throw fail('PSU_FAILED');
+  await fs.rm(output, {force:true});
+  await fs.rm(rawPath, {force:true});
+  const engine = path.join(locations.toolsRoot, 'PSU');
+  const jar = locations.unluacJar;
+  try { await fs.access(path.join(engine, 'bot-adapter.js')); await fs.access(jar); }
+  catch { throw fail('PSU_UNAVAILABLE'); }
+  const work = await fs.mkdtemp(path.join(options.tmpDir || path.dirname(output), 'psu-'));
+  try {
+    await fs.chmod(work, 0o700);
+    const engineCopy = path.join(work, 'engine');
+    await fs.cp(engine, engineCopy, {recursive:true, filter: source => !source.split(path.sep).includes('node_modules')});
+    const dep = path.dirname(require.resolve('luaparse/package.json'));
+    await fs.mkdir(path.join(work, 'node_modules'), {recursive:true});
+    await fs.cp(dep, path.join(work, 'node_modules', 'luaparse'), {recursive:true});
+    const rawInput = path.join(work, 'input.lua'), rawOutput = path.join(work, 'raw.lua');
+    const size = (await fs.stat(input)).size;
+    if (!size || size > (options.maxInputBytes || 4 * 1024 * 1024)) throw fail('INPUT_LIMIT');
+    await fs.copyFile(input, rawInput);
+    const env = {PATH:'/usr/local/bin:/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8', JAVA_TOOL_OPTIONS:'-Xmx256m'};
+    try {
+      await (options.runProcess || runProcess)(process.env.PYTHON_BIN || 'python3',
+        [path.join(__dirname,'psu-limits.py'), process.execPath, '--max-old-space-size=384', path.join(engineCopy,'bot-adapter.js'), rawInput, rawOutput, jar],
+        {cwd:work, env, timeoutMs:remaining(), maxOutputBytes:65536});
+    } catch (err) {
+      if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
+      if (err.code === 'ENOENT') throw fail('PSU_UNAVAILABLE');
+      throw fail('PSU_FAILED');
+    }
+    let data;
+    try {
+      const st = await fs.lstat(rawOutput);
+      if (!st.isFile() || !st.size) throw fail('PSU_FAILED');
+      if (st.size > max - Buffer.byteLength(marker)) throw fail('OUTPUT_LIMIT');
+      data = await fs.readFile(rawOutput);
+      if (data.includes(0)) throw fail('PSU_FAILED');
+      new TextDecoder('utf-8', {fatal:true}).decode(data);
+    } catch (err) { if (err.code === 'OUTPUT_LIMIT') throw err; throw fail('PSU_FAILED'); }
+    const marked = path.join(work,'marked.lua');
+    await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});
+    // Preserve a separately attached unmodified unluac result for comparison.
+    try {
+      const result = await (options.decompile || decompile)(marked, output, {...options, timeoutMs:remaining(), maxOutputBytes:max});
+      if (result.family.toLowerCase() !== 'psu' || result.mode !== 'candidate' || result.syntax !== 'lua51') throw fail('PSU_FAILED');
+      let formattingWarning = false;
+      try {
+        const text = await fs.readFile(output, 'utf8');
+        const formatted = await (options.formatSource || formatSource)(text, {...options, timeoutMs:remaining(), maxInputBytes:max, maxOutputBytes:max});
+        if (formatted.syntax !== 'lua51' || Buffer.byteLength(formatted.source) > max) throw fail('PSU_FAILED');
+        const formattedPath = path.join(work, 'formatted.lua');
+        await fs.writeFile(formattedPath, formatted.source, {encoding:'utf8', mode:0o600});
+        await fs.rename(formattedPath, output);
+      } catch (err) {
+        if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
+        formattingWarning = true; // Keep the validated candidate, never replace it with an unchecked formatter result.
+      }
+      await fs.copyFile(marked, rawPath);
+      return {syntax:'lua51', size:(await fs.stat(output)).size, formattingWarning, psuRawCandidate:{outputPath:rawPath}};
+    } catch (err) {
+      await fs.rm(output, {force:true}).catch(() => {});
+      await fs.rm(rawPath, {force:true}).catch(() => {});
+      if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
+      throw fail('PSU_FAILED');
+    }
+  } finally { await fs.rm(work, {recursive:true, force:true}).catch(() => {}); }
+}
+module.exports = {runPsu, marker};

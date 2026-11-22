@@ -100,7 +100,7 @@ async function decompile(inputPath, outputPath, options = {}) {
   await fs.rm(outputPath, { force: true });
   const command = plugin.runtime === 'node' ? process.execPath : plugin.runtime === 'python3' ? 'python3' : plugin.executable;
   const args = plugin.runtime === 'executable' ? [inputPath, outputPath]
-    : plugin.runtime === 'node' && plugin.family.toLowerCase() === 'goofy'
+    : plugin.runtime === 'node' && ['goofy', 'psu'].includes(plugin.family.toLowerCase())
       ? ['--max-old-space-size=256', plugin.executable, inputPath, outputPath]
       : [plugin.executable, inputPath, outputPath];
   const tmpDir = options.tmpDir || path.dirname(outputPath);
