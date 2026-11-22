@@ -79,7 +79,9 @@ claiming a count that has not been established.
 Options currently implemented: `target: 'lua51' | 'lua52' | 'luau'`,
 `names: 'off' | 'safe' | 'aggressive'` (safe and aggressive are currently
 identical), and boolean `structure`, `normalize`, `unresolved`, `calls`, `exprs`,
-`namesPass`, `values` and `dispatcher` flags. The `structure` counter counts transformed regions and constant loops;
+`namesPass`, `values`, `dispatcher`, and `header` flags. Setting `header: false`
+emits Lua without the three tool-generated header lines; the report remains
+available through the API. The default keeps the header. The `structure` counter counts transformed regions and constant loops;
 `unstructured` counts remaining goto/label nodes, not distinct regions.
 Input is bounded at 1 MiB, AST at 100,000 nodes and 30,000 statements, output
 at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is
@@ -106,8 +108,13 @@ fixed error status; it does not access files or the network.
 
 The PSU plugin uses the adapter on the already-decompiled Lua and otherwise
 uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
-unsupported PSU instructions that prevent the production of Lua. The raw
-unluac reconstruction is retained by the existing bot integration.
+unsupported PSU instructions that prevent the production of Lua. The PSU bot
+returns one headerless source attachment on success. A marked raw unluac result
+is retained internally for the duration of the job, but is not attached in the
+Discord response. The source remains an unverified candidate; removing the
+header does not recover missing values or prove equivalence. When the unluac
+source contains comments, the PSU plugin keeps that source unchanged (apart
+from removing its internal marker) and skips formatting to preserve the comments.
 
 Remaining work: extend lost-value dataflow to more control-flow and captured
 scopes, expression/call/table and semantic naming passes, CFG structuring and safe target

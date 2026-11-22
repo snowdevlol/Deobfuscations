@@ -7,23 +7,46 @@ const tools = require('../src/tools');
 download.downloadFromUrl = async () => ({buffer:Buffer.from('synthetic'), name:'sample.luau'});
 tools.runTool = async (key, input, output) => {
   assert.equal(key,'psu');
-  fs.writeFileSync(output,'-- PSU READING CANDIDATE\nreturn 1\n');
+  fs.writeFileSync(output,'return 1\n');
   const raw = output + '.raw.lua';
   fs.writeFileSync(raw,'-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 1\n');
   return {syntax:'lua51',psuRawCandidate:{outputPath:raw}};
 };
 const {handleMessage} = require('../src/index');
-test('Discord .psu sends candidate and raw output with a warning and Lua extension', async () => {
+test('Discord .psu sends exactly one source file without accompanying text', async () => {
   const sends = [], channel = {send:async payload=>{
     sends.push({...payload, contents:payload.files.map(f=>fs.readFileSync(f.attachment,'utf8'))});
     return {};
   }};
   await handleMessage({content:'.psu https://example.org/sample.luau', attachments:{values:()=>[]}, author:{id:'psu-message-test',bot:false}, guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   assert.equal(sends.length,1);
-  assert.equal(sends[0].files.length,2);
+  assert.equal(sends[0].files.length,1);
   assert.match(sends[0].files[0].name,/\.lua$/);
-  assert.match(sends[0].files[1].name,/\.psu\.unluac\.lua$/);
-  assert.match(sends[0].contents[0],/PSU READING CANDIDATE/);
-  assert.match(sends[0].contents[1],/PSU devirtualized/);
-  assert.match(JSON.stringify(sends[0].components),/Unverified PSU reading candidate/);
+  assert.equal(sends[0].contents[0],'return 1\n');
+  assert.equal(sends[0].content,undefined);
+  assert.equal(sends[0].components,undefined);
+});
+test('Discord .psu retries when an upload is not reported, without adding text or files', async () => {
+  const sends=[], deleted=[];
+  const channel={send:async payload=>{
+    assert.equal(payload.content,undefined); assert.equal(payload.components,undefined);
+    assert.equal(payload.files.length,1); assert.deepEqual(payload.allowedMentions,{parse:[]});
+    sends.push(fs.readFileSync(payload.files[0].attachment,'utf8'));
+    return sends.length===1 ? {attachments:{size:0},delete:async()=>deleted.push('empty')} : {attachments:{size:1}};
+  }};
+  await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-retry-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>deleted.push('status')})});
+  assert.deepEqual(sends,['return 1\n','return 1\n']);
+  assert.deepEqual(deleted,['empty','status']);
+});
+test('Discord .psu reports a fixed code if both attachment uploads fail', async () => {
+  const sends=[];
+  const channel={send:async payload=>{
+    sends.push(payload);
+    if(payload.files) throw new Error('SECRET_SOURCE_CONTENT');
+    return {};
+  }};
+  await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-upload-failure-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
+  assert.equal(sends.length,3);
+  assert.equal(sends[2].content,'ATTACHMENT_UPLOAD_FAILED');
+  assert.doesNotMatch(JSON.stringify(sends[2]),/SECRET_SOURCE_CONTENT/);
 });

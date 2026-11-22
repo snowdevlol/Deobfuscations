@@ -14,17 +14,21 @@ async function main() {
   if (!bytes.length || bytes.length > 512 * 1024 || bytes.includes(0)) throw new Error('input limit');
   const source = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
   if (!source.startsWith(marker)) throw new Error('missing marker');
-  luaparse.parse(source, {luaVersion:'5.1'});
+  const original = source.slice(marker.length);
+  const parsed = luaparse.parse(original, {luaVersion:'5.1', comments:true});
   // The standalone tool is an optional static reading aid. If unsupported,
   // retain the existing PSU cleaner instead of changing PSU engine behavior.
   let result;
-  try {
-    const modulePath=path.resolve(__dirname,'../../lua-readable/src/bot-adapter.js');
-    const {forDiscord}=await import(pathToFileURL(modulePath).href);
-    result=await forDiscord(source,{target:'lua51'});
-  } catch { /* fixed fallback; do not expose source or exception */ }
-  const cleaned = result?.ok ? result.file.data.toString('utf8') : formatLua(improveLuaReadability(source));
-  const text = '-- PSU READING CANDIDATE: heuristic rewrites; names and behavior are not verified.\n' + cleaned;
+  // The AST printer discards comments, so leave commented source untouched.
+  if (!parsed.comments.length) {
+    try {
+      const modulePath=path.resolve(__dirname,'../../lua-readable/src/bot-adapter.js');
+      const {forDiscord}=await import(pathToFileURL(modulePath).href);
+      result=await forDiscord(source,{target:'lua51',header:false});
+    } catch { /* fixed fallback; do not expose source or exception */ }
+  }
+  // Remove only our marker, and preserve the original commented source.
+  const text = parsed.comments.length ? original : result?.ok ? result.file.data.toString('utf8') : formatLua(improveLuaReadability(original));
   if (Buffer.byteLength(text) > 1024 * 1024) throw new Error('output limit');
   fs.writeFileSync(output, text, {encoding: 'utf8', mode: 0o600});
   process.stdout.write('DECOMPLIER_V1:MODE=candidate\n');

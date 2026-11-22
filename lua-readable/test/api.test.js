@@ -139,3 +139,11 @@ test('literal extraction makes proven callback arguments visible without droppin
   assert.equal(disabled.ok,true); assert.equal(disabled.report.passes.values,0);
   assert.match(disabled.code,/GetService\(L0_2\)/);
 });
+test('headerless mode emits only Lua while retaining report metadata', async () => {
+  const r=await decompile('local x=1\nreturn x',{target:'lua51',header:false});
+  assert.equal(r.ok,true); assert.doesNotMatch(r.code,/^-- reading aid|^-- assumptions|^-- unresolved/m);
+  assert.match(r.code,/^local x = 1\nreturn x\n$/);
+  assert.ok(r.report && r.report.passes && Number.isInteger(r.report.passes.parse));
+  assert.equal((await decompile(r.code,{target:'lua51',header:false})).code,r.code);
+  const standard=await decompile('return 1'); assert.match(standard.code,/^-- reading aid/);
+});

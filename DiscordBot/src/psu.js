@@ -4,6 +4,7 @@ const path = require('node:path');
 const { runProcess } = require('./process-runner');
 const { decompile } = require('./decomplier');
 const { formatSource } = require('./lua-formatter');
+const luaparse = require('luaparse');
 const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
 const fail = code => Object.assign(new Error(code), {code});
 
@@ -52,18 +53,23 @@ async function runPsu(input, output, options, locations) {
     } catch (err) { if (err.code === 'OUTPUT_LIMIT') throw err; throw fail('PSU_FAILED'); }
     const marked = path.join(work,'marked.lua');
     await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});
-    // Preserve a separately attached unmodified unluac result for comparison.
+    // Retain the unmodified unluac result internally for comparison.
     try {
       const result = await (options.decompile || decompile)(marked, output, {...options, timeoutMs:remaining(), maxOutputBytes:max});
       if (result.family.toLowerCase() !== 'psu' || result.mode !== 'candidate' || result.syntax !== 'lua51') throw fail('PSU_FAILED');
       let formattingWarning = false;
       try {
         const text = await fs.readFile(output, 'utf8');
-        const formatted = await (options.formatSource || formatSource)(text, {...options, timeoutMs:remaining(), maxInputBytes:max, maxOutputBytes:max});
-        if (formatted.syntax !== 'lua51' || Buffer.byteLength(formatted.source) > max) throw fail('PSU_FAILED');
-        const formattedPath = path.join(work, 'formatted.lua');
-        await fs.writeFile(formattedPath, formatted.source, {encoding:'utf8', mode:0o600});
-        await fs.rename(formattedPath, output);
+        // Keep comments byte-for-byte: neither the AST printer nor an external
+        // formatter is guaranteed to preserve all source comments.
+        const hasComments = luaparse.parse(text, {luaVersion:'5.1', comments:true}).comments.length > 0;
+        if (!hasComments) {
+          const formatted = await (options.formatSource || formatSource)(text, {...options, timeoutMs:remaining(), maxInputBytes:max, maxOutputBytes:max});
+          if (formatted.syntax !== 'lua51' || Buffer.byteLength(formatted.source) > max) throw fail('PSU_FAILED');
+          const formattedPath = path.join(work, 'formatted.lua');
+          await fs.writeFile(formattedPath, formatted.source, {encoding:'utf8', mode:0o600});
+          await fs.rename(formattedPath, output);
+        }
       } catch (err) {
         if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
         formattingWarning = true; // Keep the validated candidate, never replace it with an unchecked formatter result.

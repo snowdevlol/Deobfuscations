@@ -38,7 +38,7 @@ test('synthetic decoded output goes through actual plugin and retains raw output
   const result = await runPsu(input, output, {tmpDir:dir, runProcess:stub(raw), decompile:plugin}, locations);
   assert.equal(result.syntax, 'lua51');
   assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'), marker + raw);
-  assert.match(await fs.readFile(output,'utf8'), /PSU READING CANDIDATE/);
+  assert.doesNotMatch(await fs.readFile(output,'utf8'), /PSU READING CANDIDATE/);
 });
 test('invalid, empty and oversized outputs are rejected; no stale result', async t => {
   const {dir,input,output} = await setup(t);
@@ -69,7 +69,7 @@ test('marked raw output is accepted by the Decomplier pipeline', async t => {
   const result = await runDecomplier(input, output, {tmpDir:dir});
   assert.equal(result.family, 'PSU');
   assert.equal(result.mode, 'candidate');
-  assert.match(await fs.readFile(output,'utf8'), /PSU READING CANDIDATE/);
+  assert.doesNotMatch(await fs.readFile(output,'utf8'), /PSU READING CANDIDATE/);
 });
 test('formatter failure keeps validated output and marks warning', async t => {
   const {dir,input,output} = await setup(t);
@@ -89,7 +89,7 @@ test('PSU plugin uses the standalone reading aid when it accepts a synthetic rec
   await fs.writeFile(input, marker + 'local L0_1, L1_1\nL0_1=game\nL1_1=L0_1\nL0_1=L0_1.GetService\nL0_1=L0_1(L1_1,"Players")\nreturn L0_1\n');
   const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
   assert.equal(result.family,'PSU');
-  assert.match(await fs.readFile(output,'utf8'),/-- reading aid, equivalence not proven/);
+  assert.doesNotMatch(await fs.readFile(output,'utf8'),/-- reading aid, equivalence not proven/);
   assert.match(await fs.readFile(output,'utf8'),/game:GetService\("Players"\)/);
 });
 
@@ -99,7 +99,7 @@ test('PSU plugin falls back to the existing cleaner for unsupported new-tool syn
   const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
   assert.equal(result.family,'PSU');
   const text=await fs.readFile(output,'utf8');
-  assert.match(text,/PSU READING CANDIDATE/);
+  assert.doesNotMatch(text,/PSU READING CANDIDATE/);
   assert.doesNotMatch(text,/-- reading aid, equivalence not proven/);
 });
 test('PSU plugin reconstructs proven callback method calls without inventing missing arguments', async t => {
@@ -109,7 +109,7 @@ test('PSU plugin reconstructs proven callback method calls without inventing mis
   const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
   assert.equal(result.family,'PSU');
   const text=await fs.readFile(output,'utf8');
-  assert.match(text,/-- reading aid, equivalence not proven/);
+  assert.doesNotMatch(text,/-- reading aid, equivalence not proven/);
   assert.match(text,/:WaitForChild\(unresolved_1\)/);
   assert.match(text,/function one\(walkSpeed\)/);
   assert.doesNotMatch(text,/Humanoid/);
@@ -121,7 +121,7 @@ test('PSU plugin simplifies an adjacent v12 global call while retaining an unkno
   const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
   assert.equal(result.family,'PSU');
   const text=await fs.readFile(output,'utf8');
-  assert.match(text,/-- reading aid, equivalence not proven/);
+  assert.doesNotMatch(text,/-- reading aid, equivalence not proven/);
   assert.match(text,/v12 = hookmetamethod\(v13, unresolved_1, v15\)/);
   assert.doesNotMatch(text,/__index/);
 });
@@ -132,7 +132,7 @@ test('PSU plugin marks definitely nil callback registers without fabricating cal
   const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
   assert.equal(result.family,'PSU');
   const text=await fs.readFile(output,'utf8');
-  assert.match(text,/-- unresolved: unknown values/);
+  assert.doesNotMatch(text,/-- unresolved:/);
   assert.match(text,/return unresolved_1/);
   assert.match(text,/tonumber/);
   assert.doesNotMatch(text,/tonumber\(gravity\)/);
@@ -144,7 +144,7 @@ test('PSU plugin handles invariant nil in while loops without guessing mixed-ite
   const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
   assert.equal(result.family,'PSU');
   const text=await fs.readFile(output,'utf8');
-  assert.match(text,/-- unresolved: unknown values/);
+  assert.doesNotMatch(text,/-- unresolved:/);
   assert.match(text,/:GetService\((?:L2_2|v\d+)\)/);
   assert.match(text,/print\(unresolved_1, (?:L2_2|v\d+)\)/);
   assert.doesNotMatch(text,/GetService\("/);
@@ -159,4 +159,30 @@ test('PSU plugin exposes an explicit constant argument without guessing unknowns
   assert.match(text,/GetService\("Players"\)/);
   assert.match(text,/print\(unresolved_1\)/);
   assert.doesNotMatch(text,/Humanoid/);
+});
+test('PSU candidate contains source only, without tool-generated banners', async t => {
+  const {dir,input,output}=await setup(t);
+  await fs.writeFile(input,marker+'local L0_1=game:GetService("Players")\nreturn L0_1\n');
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.doesNotMatch(text,/PSU READING CANDIDATE|reading aid, equivalence not proven|-- assumptions:|-- unresolved:/);
+  assert.match(text,/GetService\("Players"\)/);
+});
+test('PSU fallback removes its marker but preserves source comments and literal text', async t => {
+  const {dir,input,output}=await setup(t);
+  await fs.writeFile(input,marker+'-- original comment\nlocal s="PSU READING CANDIDATE"\nreturn (f())\n');
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.doesNotMatch(text,/^-- PSU /m);
+  assert.match(text,/-- original comment/); assert.match(text,/"PSU READING CANDIDATE"/);
+});
+test('PSU preserves original comments even when the reader supports the code', async t => {
+  const {dir,input,output}=await setup(t);
+  const raw='-- original header\nlocal x = 1 -- inline comment\nreturn x\n-- original end\n';
+  let formatterCalled=false;
+  await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),decompile:plugin,formatSource:async()=>{formatterCalled=true; throw new Error('must not format');}},locations);
+  assert.equal(await fs.readFile(output,'utf8'),raw);
+  assert.equal(formatterCalled,false);
 });
