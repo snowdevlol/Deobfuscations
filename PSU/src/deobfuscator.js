@@ -39,9 +39,9 @@ export function liftPsu(source) {
   const unknownInstructions = countUnknownInstructions(expanded);
 
   if (unknownInstructions !== 0) {
-    throw new Error(
+    throw Object.assign(new Error(
       `PSU devirtualization left ${unknownInstructions} unsupported instruction${unknownInstructions === 1 ? "" : "s"}`
-    );
+    ), { code: "PSU_UNSUPPORTED_INSTRUCTION" });
   }
 
   const bytecode = writeLua51Chunk(lowerToLua51(expanded));

@@ -23,3 +23,24 @@ Docker image uses the separately built unluac under `/app/vendor`. Formatting
 uses StyLua's verification; if it fails the validated candidate is retained
 and the response reports that formatting was not verified. `.psu` processes
 Latin-1 source bytes as required by the upstream implementation.
+
+Local modifications: ambiguous unknown handlers are no longer guessed from
+instruction type or treated as NOPs. Three unresolved register-writing shapes
+now fail instead of being silently dropped; an exact instruction-table alias
+with mapped keys is recognized as MOVE. Incomplete superinstructions are
+rejected, and tail calls are classified before plain returns. These changes may reject variants that previously yielded output.
+The field map and other upstream pattern heuristics are not proven correct;
+no real PSU sample has been validated for these modifications.
+
+Additional local safeguards bound bytecode fields instead of masking overflow,
+validate closure capture metadata, and reject SETLIST forms needing an extra
+word that this emitter cannot generate. Call argument classification now uses
+the call expression rather than TOP or I.B found elsewhere in the handler;
+unrecognized argument shapes fail instead of guessing. An unconditional
+register copy/jump is lowered as MOVE plus JMP rather than conditional TESTSET.
+These checks do not validate every upstream heuristic or establish equivalence.
+
+Within the decoder's current flag model, raw numeric immediates are inserted
+into Lua's constant pool for RK/LOADK use, while constant-encoded register
+indices are resolved only when they contain valid numeric registers. This is
+covered by synthetic IR tests, not by a real PSU compatibility corpus.
