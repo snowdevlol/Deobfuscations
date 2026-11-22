@@ -81,16 +81,23 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   captures, unknown/side-effecting indices, comments and goto prevent removal.
   This describes the supplied reconstruction only: it does not mean that an
   incomplete decompiler recovered the original table values.
+- An adjacent unluac-style receiver/alias/method/result-call sequence can be
+  reconstructed as a colon method call if both temporaries are uncaptured and
+  the alias has no other uses. Argument text and multi-return parentheses are
+  preserved. A second scope-checked naming pass can then derive a name from an
+  explicit call such as `game:GetService("Players")`; this name is inferred,
+  not recovered from the original source. Incomplete or reused receiver aliases
+  and extra arguments are retained.
 - Adjacent generated-register setup and field lookup or callable invocation
   can be combined only within one block when the register is not captured,
   comments are preserved, and the call does not use that register as an
   argument or elsewhere in the rewritten expression. Up to four validated
   rounds can combine a longer chain, including explicit method calls such as
   `:WaitForChild(unresolved_7)`. Lookups, calls and argument lists are retained.
-  Uninitialized generated locals in a multi-name declaration inside a function
-  can also be removed when they have no lexical reads, writes or captures.
-  A local declaration belonging only to an eliminated empty table can be removed
-  in full; comments, initialized declarations and unknown markers are preserved. Debug
+  Uninitialized generated locals in a multi-name declaration can also be removed
+  when they have no lexical reads, writes or captures. A declaration can be
+  removed in full only if every binding is unused and eligible; comments,
+  initialized declarations and unknown markers are preserved. Debug
   hooks or local-variable introspection can observe removed assignments/locals,
   and allocation-sensitive behavior can observe table compaction.
   There is no general-purpose indentation formatter, dead-code remover,
@@ -117,6 +124,9 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   register-origin view lists bounded syntactic definitions, reads and explicit
   dependencies for registers such as `v12`, with binding and function IDs;
   it does not calculate reaching definitions or recover the original values.
+  A separate conservative inert-prefix diagnostic flags a numeric-for bound
+  that is nil in the supplied candidate if the loop is reached. It records
+  the source of the nil but does not infer or repair the missing original value.
 - A bounded intraprocedural structured CFG represents branches, loops, breaks
   and returns. Only literal truth is used to prune edges. Goto/labels cause
   reachability to be reported as unknown; exceptional exits and interprocedural
@@ -128,8 +138,8 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   removed register-setup statements, preserved statement count, unresolved
   marker locations, per-edit evidence, limitations and warnings. Register-fold
   locations use the relevant intermediate source (`after-first-pass` or
-  `after-fold-N`), and are labeled accordingly; table and rename locations refer
-  to the original input. Removed local register names are reported separately. Reparse and structural
+  `after-fold-N`), and are labeled accordingly; late renames and subsequent
+  table edits have their own indicated intermediate coordinate spaces. Removed local register names are reported separately. Reparse and structural
   comparisons confirm the intended edits, not runtime equivalence. `PARTIAL` means explicit unresolved markers were detected;
   otherwise confidence is `UNVERIFIED`. Neither is proof of equivalence.
   `VERIFIED` and `HIGH` are intentionally not emitted.

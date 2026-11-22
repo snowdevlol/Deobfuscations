@@ -888,7 +888,7 @@ async function handleMessage(message) {
     if (toolKey === 'psu') {
       const analysis=toolResult?.arenaCleaner;
       const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.renamed)&&analysis.renamed>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
-      result.note = [t('status_psu_note', lang), valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
+      result.note = [t('status_psu_note', lang), valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);

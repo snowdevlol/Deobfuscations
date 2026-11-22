@@ -38,3 +38,13 @@ test('workspace controls use actual HTTP analysis, show reports, compare, copy a
   doc.getElementById('clean').click();await rejected;assert.match(doc.getElementById('status').textContent,/UNVERIFIED_TRANSFORMATION/);
   input.value='changed';input.dispatchEvent(new window.Event('input'));assert.equal(doc.getElementById('download').disabled,true);
 });
+test('workspace warns when a numeric loop bound is nil in the supplied reconstruction',async t=>{
+  const server=createServer({logger:()=>{}});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');const script=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const dom=new JSDOM(html,{url:`http://127.0.0.1:${server.address().port}`,runScripts:'outside-only'});t.after(()=>dom.window.close());
+  const {window}=dom,doc=window.document;window.fetch=(url,opts)=>fetch(new URL(url,window.location.href),opts);window.eval(script);
+  const input=doc.getElementById('input');input.value='local v1,v2\nfor i=v1,v2 do print(i) end';input.dispatchEvent(new window.Event('input'));
+  const done=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{observer.disconnect();reject(new Error('UI timed out'));},5000);const observer=new window.MutationObserver(()=>{if(doc.getElementById('output-status').textContent==='CANDIDATE READY'){clearTimeout(timer);observer.disconnect();resolve();}});observer.observe(doc.getElementById('output-status'),{childList:true,subtree:true,characterData:true});});
+  doc.getElementById('clean').click();await done;
+  assert.match(doc.getElementById('status').textContent,/loop bound is nil/);assert.match(doc.getElementById('flow-view').textContent,/nil-numeric-for-bound/);
+});

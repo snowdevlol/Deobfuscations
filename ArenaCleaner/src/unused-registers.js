@@ -1,9 +1,9 @@
 import {walk} from './ast.js';
 const generated=/^(?:v\d+|[LAB]\d+_\d+|var_\d+)$/;
 // Remove unreferenced generated locals from uninitialized multi-name
-// declarations inside functions, or explicitly eliminated table bindings.
-// An entire declaration is removable only when it belongs solely to an
-// eliminated table. Never erase unknown markers, initializers, comments,
+// declarations, or explicitly eliminated table bindings.
+// An entire declaration is removable only if every binding is unused and
+// eligible. Never erase unknown markers, initializers, comments,
 // parameters, loop variables, writes or captures. Debug tools can observe it.
 export function pruneUnusedRegisters(ast,bindings,source,extraLocalStarts=new Set()) {
   const changes=[];
@@ -12,11 +12,11 @@ export function pruneUnusedRegisters(ast,bindings,source,extraLocalStarts=new Se
     const removable=node.variables.filter(variable=>{
       const binding=bindings.nodeSymbol.get(variable);
       return variable.isLocal===true&&binding?.kind==='local'&&!binding.captured&&binding.references.length===0&&
-        ((node.variables.length>1&&binding.ownerFunction>0&&generated.test(variable.name))||extraLocalStarts.has(variable.range[0]));
+        ((node.variables.length>1&&generated.test(variable.name))||extraLocalStarts.has(variable.range[0]));
     });
     if(!removable.length)return;
     const removeStatement=removable.length===node.variables.length;
-    if(removeStatement&&(!node.variables.every(variable=>extraLocalStarts.has(variable.range[0]))||!Array.isArray(parent?.[key])))return;
+    if(removeStatement&&!Array.isArray(parent?.[key]))return;
     const [start,end]=node.range;
     if((ast.comments??[]).some(comment=>comment.range[0]<end&&comment.range[1]>start))return;
     const removed=new Set(removable);

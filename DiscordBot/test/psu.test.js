@@ -200,7 +200,7 @@ test('Arena Cleaner analyzes a synthetic PSU candidate, writes its source and re
   const {dir,input,output}=await setup(t);
   const source='local v1=game.Players\nlocal unresolved_1\nreturn v1.LocalPlayer, unresolved_1\n';
   const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile:async (_input,out)=>{await fs.writeFile(out,source);return {family:'PSU',mode:'candidate',syntax:'lua51'};},formatSource:async source=>({source,syntax:'lua51'})},locations);
-  assert.deepEqual(result.arenaCleaner,{status:'applied',changes:1,renamed:1,unresolved:2,confidence:'PARTIAL',emptyTableEliminated:false});
+  assert.deepEqual(result.arenaCleaner,{status:'applied',changes:1,renamed:1,unresolved:2,confidence:'PARTIAL',emptyTableEliminated:false,nilLoopBounds:0});
   assert.match(await fs.readFile(output,'utf8'),/local players=game\.Players/);
 });
 test('PSU retains the previously validated candidate if Arena Cleaner fails or returns invalid output', async t => {
@@ -275,4 +275,19 @@ return v12`;
  assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.confidence,'PARTIAL');assert.ok(result.arenaCleaner.changes>=202);assert.equal(result.arenaCleaner.emptyTableEliminated,true);
  assert.doesNotMatch(text,/values/);assert.match(text,/v12=math\.random/);assert.match(text,/v12=v12\(v13,v14\)/);assert.match(text,/v12=nil/);
  assert.match(text,/unresolved_1/);assert.doesNotMatch(text,/\[201\]=/);
+});
+test('real Arena worker reports nil numeric loop bounds in a synthetic partial PSU candidate',async t=>{
+ const {dir,input,output}=await setup(t);
+ const source='local v2,v4,v5,windowRegister,v7\nv4={}\nwindowRegister=v2\nfor L7_1=v5,windowRegister,v7 do print(L7_1) end';
+ const decompile=async(_i,out)=>{await fs.writeFile(out,source);return {family:'PSU',mode:'candidate',syntax:'lua51'};};
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile,formatSource:async source=>({source,syntax:'lua51'})},locations);
+ assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.nilLoopBounds,3);
+});
+test('real Arena worker recovers a proven method receiver and improves the result register name',async t=>{
+ const {dir,input,output}=await setup(t);
+ const source='local v12,v13\nv12=game\nv13=v12\nv12=v12.GetService\nv12=v12(v13,"Players")\nreturn v12';
+ const decompile=async(_i,out)=>{await fs.writeFile(out,source);return {family:'PSU',mode:'candidate',syntax:'lua51'};};
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile,formatSource:async source=>({source,syntax:'lua51'})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.confidence,'UNVERIFIED');
+ assert.match(text,/players=game:GetService\("Players"\)/);assert.match(text,/return players/);assert.doesNotMatch(text,/v12|v13/);
 });
