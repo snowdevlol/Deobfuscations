@@ -274,3 +274,35 @@ test('fallback preserves Lua 5.2/5.3 and Luau source without claiming Lua 5.1',a
   assert.equal(result.syntax,syntax);assert.equal(await fs.readFile(p.output,'utf8'),source);
  }
 });
+
+test('named Lua 5.2 PSU candidate is statically improved, without invoking evaluator or plugin',async t=>{
+ const source='local t,r\nt={}\nr="hello"\nt[1]=r\ngoto done\n::done::\nreturn t\n';const p=await setup(t,source);
+ const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua.txt',
+  loadPlugins:async()=>[],detectStatic:async()=>assert.fail('detection'),runTool:async()=>assert.fail('engine')});
+ assert.equal(result.family,'PSU');assert.equal(result.syntax,'lua52');assert.equal(result.mode,'psu-lua52-readable');
+ assert.equal(result.lua52LiteralChanges,1);assert.match(await fs.readFile(p.output,'utf8'),/t\[1\]="hello"/);
+});
+test('PSU Lua 5.2 candidate cleanup failure keeps the submitted bytes',async t=>{
+ const source='goto done\n::done::\nreturn 1\n';const p=await setup(t,source);
+ const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua',cleanPsuLua52:async()=>{throw Error('private');}});
+ assert.equal(result.mode,'input-unprocessed');assert.equal(result.syntax,'lua52');assert.equal(await fs.readFile(p.output,'utf8'),source);
+});
+test('a forged PSU filename does not bypass raw PSU isolation or invalid input detection',async t=>{
+ const p=await setup(t,'return "PSU|raw wrapper"');
+ await assert.rejects(runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua',detectStatic:detect('PSU')}),{code:'DECOMPLIER_PSU_ISOLATION'});
+});
+
+test('a PSU candidate hint does not mask conflicting plugin markers',async t=>{
+ const p=await setup(t,'goto done\n::done::\nreturn 1\n');
+ const manifest=(family)=>({family,markers:['goto done'],entry:'not-used'});
+ await assert.rejects(runDecomplier(p.input,p.output,{...p.options,sourceFilename:'a.psu.readable-candidate.lua',loadPlugins:async()=>[manifest('PSU'),manifest('Luast')]}),{code:'DECOMPLIER_AMBIGUOUS'});
+});
+test('marked PSU Lua 5.2 is processed statically and oversize candidates fail closed',async t=>{
+ const source='-- PSU devirtualized Lua 5.1; unverified reconstruction.\nlocal t,r\nt={}\nr="x"\nt[1]=r\ngoto done\n::done::\nreturn t\n';
+ const p=await setup(t,source);
+ const result=await runDecomplier(p.input,p.output,{...p.options,loadPlugins:async()=>[],decompile:async()=>assert.fail('plugin')});
+ assert.equal(result.mode,'psu-lua52-readable');assert.equal(result.syntax,'lua52');
+ const large=await setup(t,source+'--'+ 'x'.repeat(1024*1024));
+ await assert.rejects(runDecomplier(large.input,large.output,{...large.options,loadPlugins:async()=>[]}),{code:'INPUT_LIMIT'});
+ await assert.rejects(fs.stat(large.output),{code:'ENOENT'});
+});

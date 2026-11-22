@@ -7,6 +7,7 @@ const { formatSource } = require('./lua-formatter');
 const luaparse = require('luaparse');
 const {cleanPsuSource} = require('./arena-cleaner');
 const {classifyPsuRaw} = require('./psu-raw');
+const {improvePsuLua52} = require('./psu-lua52-cleanup');
 const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
 const fail = code => Object.assign(new Error(code), {code});
 const engineCodes = new Set(['PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER',
@@ -62,11 +63,16 @@ async function runPsu(input, output, options, locations) {
       throw fail('PSU_RAW_MISSING');
     }
     if (rawSyntax === 'lua52') {
-      // PSU's reading aid and cleaner are Lua 5.1-only. Do not rewrite or
-      // claim compatibility with Luau. Preserve the exact parsed reconstruction.
-      try { await fs.writeFile(output,data,{mode:0o600,flag:'wx'}); }
-      catch { await fs.rm(output,{force:true}).catch(()=>{}); throw fail('PSU_FAILED'); }
-      return {syntax:'lua52',size:data.length,lua52Fallback:true,arenaCleaner:{status:'unavailable'}};
+      // Only the dedicated straight-line literal pass understands this path;
+      // never send goto source through the Lua 5.1 plugin or generic passes.
+      const improved=await improvePsuLua52(data,locations.toolsRoot,remaining(),max,options.cleanPsuLua52);
+      const chosen=improved?.data || data;
+      try {
+        await fs.writeFile(output,chosen,{mode:0o600,flag:'wx'});
+        if(improved) await fs.writeFile(rawPath,data,{mode:0o600,flag:'wx'});
+      } catch { await fs.rm(output,{force:true}).catch(()=>{});await fs.rm(rawPath,{force:true}).catch(()=>{});throw fail('PSU_FAILED'); }
+      return {syntax:'lua52',size:chosen.length,lua52Fallback:!improved,
+        ...(improved?{lua52LiteralChanges:improved.changes,psuRawCandidate:{outputPath:rawPath}}:{}),arenaCleaner:{status:'unavailable'}};
     }
     const marked = path.join(work,'marked.lua');
     await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});

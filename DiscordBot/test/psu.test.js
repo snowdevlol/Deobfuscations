@@ -369,3 +369,21 @@ test('missing raw file is reported without exposing process data',async t=>{
   error=>error.code==='PSU_RAW_MISSING'&&!error.message.includes('secret'));
  await assert.rejects(fs.stat(output),{code:'ENOENT'});
 });
+
+test('Lua 5.2 literal reading pass preserves raw and falls back on worker failure',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw='local t,r\nt={}\nr="hello"\nt[1]=r\n::done::\nreturn t\n';
+ const r=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw)},locations);
+ assert.equal(r.syntax,'lua52');assert.equal(r.lua52LiteralChanges,1);
+ assert.match(await fs.readFile(output,'utf8'),/t\[1\]="hello"/);
+ assert.equal(await fs.readFile(r.psuRawCandidate.outputPath,'utf8'),raw);
+ const fallback=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),cleanPsuLua52:async()=>{throw Error('private');}},locations);
+ assert.equal(fallback.lua52Fallback,true);assert.equal(await fs.readFile(output,'utf8'),raw);
+});
+test('Lua 5.2 cleanup rejects invalid or oversized candidate',async t=>{
+ const {dir,input,output}=await setup(t);const raw='goto x\n::x::\nreturn 1\n';
+ for(const code of ['goto x\nlocal a\n::x::\nreturn a','x'.repeat(600000)]){
+  const r=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),cleanPsuLua52:async()=>({ok:true,code,summary:{changes:1}})},locations);
+  assert.equal(r.lua52Fallback,true);assert.equal(await fs.readFile(output,'utf8'),raw);
+ }
+});

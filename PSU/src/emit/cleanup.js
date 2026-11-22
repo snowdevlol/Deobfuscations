@@ -28,8 +28,97 @@ function parse(source) {
   return luaparse.parse(source, {
     luaVersion: "5.2",
     ranges: true,
+    comments: true,
     encodingMode: "x-user-defined"
   });
+}
+
+function replaceIdentifiers(source, replacements) {
+  if (replacements.size === 0) return source;
+  let ast;
+  try {
+    ast = parse(source);
+  } catch {
+    return source;
+  }
+  const edits = [];
+  visit(ast, (node, parent) => {
+    if (node.type !== "Identifier" || isPropertyIdentifier(node, parent)) return;
+    const value = replacements.get(node.name);
+    if (value) edits.push({ start: node.range[0], end: node.range[1], value });
+  });
+  let output = source;
+  for (const edit of edits.sort((left, right) => right.start - left.start)) {
+    output = output.slice(0, edit.start) + edit.value + output.slice(edit.end);
+  }
+  return output;
+}
+
+function inferReadableNames(source) {
+  const candidates = new Map();
+  const used = new Set(source.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? []);
+  const patterns = [
+    [/^\s*(?:local\s+)?(v\d+)\s*=\s*game\s*:\s*GetService\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\)/, value => `${value}Service`],
+    [/^\s*(?:local\s+)?(v\d+)\s*=\s*Instance\s*\.\s*new\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\)/, value => `${value.toLowerCase()}Instance`],
+    [/^\s*(?:local\s+)?(v\d+)\s*=\s*function\b/, () => "callback"],
+    [/^\s*(?:local\s+)?(v\d+)\s*=\s*\{\s*\}/, () => "tableValue"],
+    [/^\s*(?:local\s+)?(v\d+)\s*=\s*require\s*\(/, () => "module"],
+  ];
+  for (const line of source.split("\n")) {
+    for (const [pattern, makeName] of patterns) {
+      const match = pattern.exec(line);
+      if (!match || candidates.has(match[1])) continue;
+      const base = makeName(match[2]);
+      let name = base;
+      let suffix = 2;
+      while (used.has(name) || [...candidates.values()].includes(name)) {
+        name = `${base}${suffix}`;
+        suffix += 1;
+      }
+      candidates.set(match[1], name);
+      used.add(name);
+      break;
+    }
+  }
+  return replaceIdentifiers(source, candidates);
+}
+
+function stripComments(source) {
+  let ast;
+  try {
+    ast = parse(source);
+  } catch {
+    return source;
+  }
+  let output = source;
+  for (const comment of [...(ast.comments ?? [])].sort((left, right) => right.range[0] - left.range[0])) {
+    const text = source.slice(comment.range[0], comment.range[1]);
+    const blank = text.replace(/[^\r\n]/g, " ");
+    output = output.slice(0, comment.range[0]) + blank + output.slice(comment.range[1]);
+  }
+  return output;
+}
+
+function removeRedundantGotos(source) {
+  const lines = source.split("\n");
+  const gotoCounts = new Map();
+  for (const line of lines) {
+    const match = /^\s*goto\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(line);
+    if (match) gotoCounts.set(match[1], (gotoCounts.get(match[1]) ?? 0) + 1);
+  }
+  const output = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const jump = /^\s*goto\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(lines[index]);
+    const nextLabel = /^\s*::([A-Za-z_][A-Za-z0-9_]*)::\s*$/.exec(lines[index + 1] ?? "");
+    if (jump && nextLabel && jump[1] === nextLabel[1] && gotoCounts.get(jump[1]) === 1) {
+      index += 1;
+      continue;
+    }
+    const label = /^\s*::([A-Za-z_][A-Za-z0-9_]*)::\s*$/.exec(lines[index]);
+    if (label && !gotoCounts.has(label[1])) continue;
+    output.push(lines[index]);
+  }
+  return output.join("\n");
 }
 
 function renameDecompilerTemporaries(source) {
@@ -296,11 +385,14 @@ function normalizeWhitespace(source) {
 export function cleanDecompiledSource(source, options = {}) {
   const {
     renameVariables = true,
-    foldChains = true
+    foldChains = true,
+    stripComments: removeComments = true,
+    cleanControlFlow = true
   } = options;
 
   let output = source;
   if (renameVariables) output = renameDecompilerTemporaries(output);
+  output = inferReadableNames(output);
   if (foldChains) {
     output = foldAccessChains(output);
     output = foldMethodCalls(output);
@@ -310,5 +402,7 @@ export function cleanDecompiledSource(source, options = {}) {
     output = foldAccessChains(output);
     output = pruneUnusedTempDeclarations(output);
   }
+  if (cleanControlFlow) output = removeRedundantGotos(output);
+  if (removeComments) output = stripComments(output);
   return `${normalizeWhitespace(output)}\n`;
 }

@@ -183,6 +183,16 @@ v3
 
 instead of preserving noisy decompiler-generated identifiers.
 
+The readable source stage also applies only high-confidence naming hints:
+direct `game:GetService("Name")`, `Instance.new("Class")`, `require(...)`,
+function, and empty-table assignments receive descriptive local names when
+this cannot change scope or property names. Unknown cases retain the `vN`
+fallback. Comments are removed through the Lua parser, and only orphan labels
+or an immediately-following redundant `goto`/label pair are removed. Shared
+or non-local control-flow targets are retained. These are readability
+transformations, not a claim of semantic equivalence; use `--raw` when the
+unluac output must be preserved byte-for-byte.
+
 </details>
 
 ---

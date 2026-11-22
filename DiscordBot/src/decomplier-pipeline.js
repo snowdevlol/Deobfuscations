@@ -9,6 +9,8 @@ const { runTool } = require('./tools');
 const { loadPlugins, matchingFamilies, decompile } = require('./decomplier');
 const { validateSource } = require('./lua-formatter');
 const luaparse = require('luaparse');
+const {classifyPsuRaw}=require('./psu-raw');
+const {improvePsuLua52}=require('./psu-lua52-cleanup');
 const error = code => Object.assign(new Error(code), { code });
 
 // Snapshot an actual engine artifact before passing a path to optional tools.
@@ -67,6 +69,25 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   // missing. These are only claims, not evidence that the input was decoded.
   if(!candidates.length) candidates=Object.entries(directSourceMarkers).filter(([,markers])=>markers.some(m=>source.trimStart().startsWith(m))).map(([family])=>family);
   if (candidates.length > 1) throw error('DECOMPLIER_AMBIGUOUS');
+  // A PSU candidate filename or source marker is a forgeable routing hint,
+  // not proof of origin. This path never invokes the PSU evaluator.
+  const psuHint=/\.psu\.readable-candidate\.lua(?:\.txt)?$/i.test(path.basename(String(options.sourceFilename||''))) ||
+    source.trimStart().startsWith(directSourceMarkers.PSU[0]);
+  if(psuHint && (!candidates.length || candidates[0].toLowerCase()==='psu')) {
+    if(contents.length>1024*1024)throw error('INPUT_LIMIT');
+    let syntax;
+    try {syntax=classifyPsuRaw(contents).syntax;} catch { /* normal detection handles non-candidates */ }
+    if(syntax==='lua52') {
+      const max=options.maxOutputBytes||8*1024*1024;
+      if(contents.length>max)throw error('OUTPUT_LIMIT');
+      const root=path.resolve(process.env.TOOLS_ROOT||path.join(__dirname,'../..'));
+      const improved=await improvePsuLua52(contents,root,remaining(),max,options.cleanPsuLua52);
+      const data=improved?.data||contents;
+      await fs.writeFile(outputPath,data,{mode:0o600,flag:'wx'});
+      return {family:'PSU',mode:improved?'psu-lua52-readable':'input-unprocessed',syntax:'lua52',size:data.length,
+        ...(improved?{lua52LiteralChanges:improved.changes}:{})};
+    }
+  }
   const runDecompile = options.decompile || decompile;
   if (candidates.length === 1) {
     try { return await runDecompile(inputPath, outputPath, { ...options, timeoutMs: remaining() }); }

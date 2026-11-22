@@ -883,7 +883,7 @@ async function handleMessage(message) {
         formatted: 'status_decomplier_formatted', 'formatted-source': 'status_decomplier_formatted_source',
         'formatted-fallback': 'status_decomplier_formatted_fallback',
         decompiled: 'status_decomplier_decompiled', 'decompiled-source': 'status_decomplier_decompiled',
-        constants: 'status_decomplier_constants', 'source-unprocessed': 'status_decomplier_source_unprocessed', 'input-unprocessed': 'status_decomplier_input_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
+        constants: 'status_decomplier_constants', 'psu-lua52-readable': 'status_psu_lua52_readable', 'source-unprocessed': 'status_decomplier_source_unprocessed', 'input-unprocessed': 'status_decomplier_input_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
       result.note = decomplierGoofyPartial ? t('status_goofy_final_partial_note', lang) : toolResult.family?.toLowerCase() === 'goofy' && toolResult.mode === 'candidate'
         ? t('status_goofy_candidate', lang) : t(note, lang);
       result.reviewWarning = true;
@@ -891,7 +891,7 @@ async function handleMessage(message) {
     if (toolKey === 'psu') {
       const analysis=toolResult?.arenaCleaner;
       const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.renamed)&&analysis.renamed>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
-      result.note = [t('status_psu_note', lang), toolResult?.lua52Fallback ? t('status_psu_lua52_fallback',lang) : toolResult?.cleanupFallback ? t('status_psu_cleanup_fallback',lang) : null, valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
+      result.note = [t('status_psu_note', lang), toolResult?.lua52LiteralChanges ? t('status_psu_lua52_readable',lang) : toolResult?.lua52Fallback ? t('status_psu_lua52_fallback',lang) : toolResult?.cleanupFallback ? t('status_psu_cleanup_fallback',lang) : null, toolResult?.lua52LiteralChanges ? null : valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
