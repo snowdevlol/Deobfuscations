@@ -49,7 +49,7 @@ async function runPsu(input, output, options, locations) {
       const stage=err.code==='ENGINE_EXIT' ? String(err.stderr ?? '').trim() : '';
       throw fail(engineCodes.has(stage) ? stage : 'PSU_STAGE_ENGINE');
     }
-    let data, rawSyntax;
+    let data, rawData, rawSyntax;
     try {
       const st = await fs.lstat(rawOutput);
       if (!st.isFile()) throw fail('PSU_RAW_MISSING');
@@ -57,7 +57,10 @@ async function runPsu(input, output, options, locations) {
       if (st.size > max - Buffer.byteLength(marker)) throw fail('OUTPUT_LIMIT');
       data = await fs.readFile(rawOutput);
       if (data.length > max - Buffer.byteLength(marker)) throw fail('OUTPUT_LIMIT');
-      rawSyntax = classifyPsuRaw(data).syntax;
+      rawData = data;
+      const classified = classifyPsuRaw(data);
+      rawSyntax = classified.syntax;
+      if (classified.data && !classified.data.equals(data)) data = classified.data;
     } catch (err) {
       if (['OUTPUT_LIMIT','PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE'].includes(err.code)) throw err;
       throw fail('PSU_RAW_MISSING');
@@ -69,7 +72,7 @@ async function runPsu(input, output, options, locations) {
       const chosen=improved?.data || data;
       try {
         await fs.writeFile(output,chosen,{mode:0o600,flag:'wx'});
-        if(improved) await fs.writeFile(rawPath,data,{mode:0o600,flag:'wx'});
+        if(improved) await fs.writeFile(rawPath,rawData,{mode:0o600,flag:'wx'});
       } catch { await fs.rm(output,{force:true}).catch(()=>{});await fs.rm(rawPath,{force:true}).catch(()=>{});throw fail('PSU_FAILED'); }
       return {syntax:'lua52',size:chosen.length,lua52Fallback:!improved,
         ...(improved?{lua52LiteralChanges:improved.changes,psuRawCandidate:{outputPath:rawPath}}:{}),arenaCleaner:{status:'unavailable'}};

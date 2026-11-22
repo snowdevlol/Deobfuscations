@@ -2,6 +2,67 @@ import luaparse from "luaparse";
 
 const DECOMPILER_TEMP = /^(?:L|A)\d+_\d+$/;
 const SIMPLE_TEMP = /^v(\d+)$/;
+const TEMP_REGISTER = /^(?:L|A)\d+_\d+$/;
+const LUA_LITERAL = /^(?:nil|true|false|-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/;
+
+function collapseLiteralTables(source) {
+  const lines = source.split("\n");
+  const edits = [];
+  for (let start = 0; start < lines.length; start += 1) {
+    const header = /^\s*((?:L|A)\d+_\d+)\s*=\s*\{\s*\}\s*$/.exec(lines[start]);
+    if (!header) continue;
+    const table = header[1];
+    const values = new Map();
+    const removable = [];
+    let end = start + 1;
+    for (; end < lines.length; end += 1) {
+      const store = new RegExp(`^\\s*${escapeRegExp(table)}\\[(\\d+)\\]\\s*=\\s*(.+?)\\s*$`).exec(lines[end]);
+      if (store && LUA_LITERAL.test(store[2])) {
+        values.set(Number(store[1]), store[2]);
+        continue;
+      }
+      const assignment = /^\s*((?:L|A)\d+_\d+)\s*=\s*(.+?)\s*$/.exec(lines[end]);
+      if (assignment && TEMP_REGISTER.test(assignment[1]) && LUA_LITERAL.test(assignment[2])) {
+        removable.push({ index: end, name: assignment[1] });
+        continue;
+      }
+      break;
+    }
+    if (values.size < 8) continue;
+    const indexes = [...values.keys()].sort((left, right) => left - right);
+    if (indexes[0] !== 1 || indexes.some((value, index) => value !== index + 1)) continue;
+    const safeRemovals = new Set();
+    for (const item of removable) {
+      let safe = true;
+      for (let index = item.index + 1; index < end; index += 1) {
+        if (new RegExp(`\\b${escapeRegExp(item.name)}\\s*=`).test(lines[index])) break;
+        if (new RegExp(`\\b${escapeRegExp(item.name)}\\b`).test(lines[index])) {
+          safe = false;
+          break;
+        }
+      }
+      if (safe) safeRemovals.add(item.index);
+    }
+    edits.push({ start, end, literal: indexes.map(index => values.get(index)).join(", "), safeRemovals });
+    start = end - 1;
+  }
+  if (edits.length === 0) return source;
+  const byStart = new Map(edits.map(edit => [edit.start, edit]));
+  const removed = new Set(edits.flatMap(edit => [...edit.safeRemovals]));
+  const output = [];
+  for (let index = 0; index < lines.length;) {
+    if (removed.has(index)) { index += 1; continue; }
+    const edit = byStart.get(index);
+    if (!edit) { output.push(lines[index]); index += 1; continue; }
+    output.push(`${lines[index].replace(/\{\s*\}\s*$/, `{ ${edit.literal} }`)}`);
+    index = edit.end;
+  }
+  return output.join("\n");
+}
+
+function removeSelfAssignments(source) {
+  return source.split("\n").filter(line => !/^\s*((?:L|A)\d+_\d+)\s*=\s*\1\s*$/.test(line)).join("\n");
+}
 
 function visit(node, callback, parent = null) {
   if (!node || typeof node !== "object") return;
@@ -63,6 +124,8 @@ function inferReadableNames(source) {
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*function\b/, () => "callback"],
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*\{\s*\}/, () => "tableValue"],
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*require\s*\(/, () => "module"],
+    [/^\s*function\s+(v\d+)\s*\(/, () => "callback"],
+    [/^\s*(?:local\s+)?(v\d+)\s*=\s*game\.Players\.LocalPlayer\b/, () => "localPlayer"],
   ];
   for (const line of source.split("\n")) {
     for (const [pattern, makeName] of patterns) {
@@ -102,9 +165,15 @@ function stripComments(source) {
 function removeRedundantGotos(source) {
   const lines = source.split("\n");
   const gotoCounts = new Map();
-  for (const line of lines) {
-    const match = /^\s*goto\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(line);
-    if (match) gotoCounts.set(match[1], (gotoCounts.get(match[1]) ?? 0) + 1);
+  try {
+    const ast = parse(source);
+    visit(ast, node => {
+      if (node.type !== "GotoStatement") return;
+      const label = typeof node.label === "string" ? node.label : node.label?.name;
+      if (label) gotoCounts.set(label, (gotoCounts.get(label) ?? 0) + 1);
+    });
+  } catch {
+    return source;
   }
   const output = [];
   for (let index = 0; index < lines.length; index += 1) {
@@ -391,6 +460,8 @@ export function cleanDecompiledSource(source, options = {}) {
   } = options;
 
   let output = source;
+  output = collapseLiteralTables(output);
+  output = removeSelfAssignments(output);
   if (renameVariables) output = renameDecompilerTemporaries(output);
   output = inferReadableNames(output);
   if (foldChains) {

@@ -1,5 +1,6 @@
 'use strict';
 const luaparse = require('luaparse');
+const {repairLabelScopeJumps} = require('./f77-return-jumps');
 const fail = code => Object.assign(new Error(code), {code});
 
 // Classify the unluac result as inert data. Lua 5.1 bytecode can require
@@ -29,9 +30,27 @@ function classifyPsuRaw(data) {
       if(node.type==='GotoStatement'||node.type==='LabelStatement') {hasGoto=true;break;}
       for(const [key,value] of Object.entries(node))if(key!=='globals' && value && typeof value==='object')stack.push(value);
     }
-    if(ast.body.length && hasGoto) return {syntax:'lua52'};
+    if(ast.body.length && hasGoto) return {syntax:'lua52', data};
   } catch (error) {
-    if (/no visible label .* for <goto>|<goto .* jumps into the scope of local/.test(String(error?.message || ''))) throw fail('PSU_RAW_GOTO_SCOPE');
+    if (/no visible label .* for <goto>|<goto .* jumps into the scope of local/.test(String(error?.message || ''))) {
+      const repaired = repairLabelScopeJumps(text);
+      if (repaired.changed) {
+        const normalized = Buffer.from(repaired.source, 'utf8');
+        try {
+          const ast = luaparse.parse(repaired.source, {luaVersion:'5.2', scope:true});
+          const stack=[ast]; let hasGoto=false;
+          while(stack.length) {
+            const node=stack.pop();
+            if(!node || typeof node !== 'object')continue;
+            if(Array.isArray(node)) {for(const item of node)stack.push(item);continue;}
+            if(node.type==='GotoStatement'||node.type==='LabelStatement') {hasGoto=true;break;}
+            for(const [key,value] of Object.entries(node))if(key!=='globals' && value && typeof value==='object')stack.push(value);
+          }
+          if (ast.body.length) return {syntax:'lua52', data:normalized, repaired:true};
+        } catch { /* keep the original fail-closed */ }
+      }
+      throw fail('PSU_RAW_GOTO_SCOPE');
+    }
   }
   throw fail('PSU_RAW_SYNTAX');
 }
