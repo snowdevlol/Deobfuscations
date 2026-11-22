@@ -2,11 +2,22 @@
 
 This is an experimental reading aid, not completion of S1–S3. All output below was generated and inspected statically, never executed. The output is not proven equivalent to the input and does not reconstruct missing VM information.
 
-Latest tests: standalone 92/92; targeted Discord/PSU 72/72; targeted MoonSec/shared-cleaner 14/14. These do not prove behavior on a real PSU payload or end-to-end deployment. Docker is unavailable here; the added image-build smoke check has not been run in an image.
+Latest tests: standalone 102/102; targeted Discord/PSU 73/73; targeted MoonSec/shared-cleaner 14/14. These do not prove behavior on a real PSU payload or end-to-end deployment. Docker is unavailable here; the added image-build smoke check has not been run in an image.
 
 The formatter now avoids adjacent minus signs being parsed as a comment, separates parenthesized call statements, and preserves parenthesized non-prefix bases. Output is reparsed and structurally compared with the transformed AST including identifier binding flags; this is a formatting guard, not an equivalence proof. Parenthesized string/table call sugar is conservatively rejected where multivalue arity may change. Dispatcher conversion also conservatively bounds locals across each scope.
 
 Remaining: general scope-aware dataflow and unresolved analysis, full expression/call/table handling, semantic naming, CFG structuring and devirtualization, full Luau syntax, strict OS memory isolation, and comprehensive property/fixture coverage. The hello fixture still retains unresolved guard and instruction placeholders, not the requested original program. The worker heap limit is not a total-memory limit; CLI output writes are not atomic. PSU engine failures before Lua output are not repaired by this cleaner.
+
+## PSU callback follow-up
+
+An additional scoped SELF pattern can rewrite a local receiver method invocation
+inside a callback when the alias is private and no nested closure can observe the
+receiver. Repeated generated callback parameters can be renamed per function,
+with hints inferred from a sole property assignment. These remain guessed names,
+not original identifiers. Uninitialized arguments and reused register values
+are not fabricated; instructions whose dataflow is not proven are retained.
+The PSU integration test uses synthetic Lua as data only. No real PSU payload,
+user sample, or generated Lua has been executed.
 
 ## tests/fixtures/hello_lift.lua
 

@@ -1,3 +1,4 @@
+import {functionOwners} from './function-owners.js';
 import {walk} from './walk.js';
 const localId = n => n?.type==='Identifier' && n.isLocal===true;
 // Conservative by name: even a shadowed occurrence can disable a rewrite.
@@ -10,7 +11,14 @@ function appearsInFunction(ast,name) {
   });
   return found;
 }
+const isDeclaration=(parent,key)=>
+  (parent?.type==='LocalStatement'&&key==='variables') ||
+  (parent?.type==='FunctionDeclaration'&&key==='parameters') ||
+  (parent?.type==='FunctionDeclaration'&&key==='identifier'&&parent.isLocal) ||
+  (parent?.type==='ForNumericStatement'&&key==='variable') ||
+  (parent?.type==='ForGenericStatement'&&key==='variables');
 export function calls(ir) {
+  const owners=functionOwners(ir.ast);
   let count=0;
   walk(ir.ast,block=>{
     if (!Array.isArray(block.body)) return;
@@ -74,6 +82,41 @@ export function calls(ir) {
       call.base={...member,base:receiver,indexer:':'};
       call.arguments=call.arguments.slice(1);
       block.body.splice(i,3); i--; count++;
+    }
+    // SELF with a local receiver: tmp = r; r = r.method; r = r(tmp, ...).
+    // The temporary must be private to these statements, and the receiver
+    // must not be observable through a closure during the method lookup/call.
+    for(let i=0;i+2<block.body.length;i++) {
+      const [alias,method,invoke]=block.body.slice(i,i+3);
+      const one=s=>s?.type==='AssignmentStatement'&&s.variables.length===1&&s.init.length===1;
+      if(![alias,method,invoke].every(one)) continue;
+      const tmp=alias.variables[0], reg=alias.init[0], member=method.init[0], call=invoke.init[0];
+      if(!localId(tmp)||!localId(reg)||tmp.name===reg.name||
+        !localId(method.variables[0])||method.variables[0].name!==reg.name||
+        member?.type!=='MemberExpression'||member.indexer!=='.'||!localId(member.base)||member.base.name!==reg.name||
+        !localId(invoke.variables[0])||invoke.variables[0].name!==reg.name||call?.type!=='CallExpression'||
+        !localId(call.base)||call.base.name!==reg.name||!localId(call.arguments[0])||call.arguments[0].name!==tmp.name) continue;
+      const scope=owners.get(block);
+      if(!scope) continue;
+      let tmpDecl=0,regDecl=0,unsafe=false;
+      walk(scope,(node,parent,key)=>{
+        if(node.type!=='Identifier'||node.isLocal!==true) return;
+        if(node.name===tmp.name) {
+          if(isDeclaration(parent,key)) {tmpDecl++;if(owners.get(node)!==scope) unsafe=true;}
+          else if(node!==tmp&&node!==call.arguments[0]) unsafe=true;
+        }
+        if(node.name===reg.name) {
+          if(isDeclaration(parent,key)) {regDecl++;if(owners.get(node)!==scope) unsafe=true;}
+          else if(owners.get(node)!==scope) unsafe=true;
+        }
+      });
+      for(const arg of call.arguments.slice(1)) walk(arg,node=>{
+        if(localId(node)&&(node.name===tmp.name||node.name===reg.name)) unsafe=true;
+      });
+      if(unsafe||tmpDecl!==1||regDecl!==1) continue;
+      call.base={...member,base:reg,indexer:':'};
+      call.arguments=call.arguments.slice(1);
+      block.body.splice(i,2); i--; count++;
     }
     // Inline only an adjacent global-callable alias whose local binding has no
     // other reads, writes or shadowing. The global is still read once, before

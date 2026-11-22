@@ -100,3 +100,23 @@ test('protect multiple-return parentheses on Lua string and table call sugar', a
     assert.equal(result.ok,true);
   }
 });
+test('PSU-style callback SELF calls keep unresolved arguments and remain stable', async () => {
+  const source='local function one(A0_2)\nlocal L1_2,L2_2,L3_2\nL1_2=game.Players.LocalPlayer.Character\nL2_2=L1_2\nL1_2=L1_2.WaitForChild\nL1_2=L1_2(L2_2,L3_2)\nL1_2.WalkSpeed=A0_2\nend\nlocal function two(A0_2) return A0_2 end\nreturn one,two';
+  const result=await decompile(source,{target:'lua51'});
+  assert.equal(result.ok,true);
+  assert.equal(result.report.passes.calls,1);
+  assert.match(result.code,/:WaitForChild\((?:L3_2|v\d+)\)/);
+  assert.match(result.code,/function one\(walkSpeed\)/);
+  assert.match(result.code,/\.WalkSpeed = walkSpeed/);
+  assert.equal(result.report.unresolvedValues,null);
+  const again=await decompile(result.code,{target:'lua51'});
+  assert.equal(again.ok,true); assert.equal(again.code,result.code);
+});
+test('register-like v12 remains the result and an unknown call argument is preserved', async () => {
+  const source='local v12,v13,v14\nv12=window\nv13=v12\nv12=v12.CreateWindow\nv12=v12(v13,v14)\nreturn v12';
+  const result=await decompile(source,{target:'lua51'});
+  assert.equal(result.ok,true);
+  assert.match(result.code,/v12 = window:CreateWindow\(v14\)/);
+  assert.match(result.code,/return v12/);
+  assert.doesNotMatch(result.code,/CreateWindow\("/);
+});

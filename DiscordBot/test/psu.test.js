@@ -102,3 +102,15 @@ test('PSU plugin falls back to the existing cleaner for unsupported new-tool syn
   assert.match(text,/PSU READING CANDIDATE/);
   assert.doesNotMatch(text,/-- reading aid, equivalence not proven/);
 });
+test('PSU plugin reconstructs proven callback method calls without inventing missing arguments', async t => {
+  const {dir,input,output} = await setup(t);
+  const source='local function one(A0_2)\nlocal L1_2,L2_2,L3_2\nL1_2=game.Players.LocalPlayer.Character\nL2_2=L1_2\nL1_2=L1_2.WaitForChild\nL1_2=L1_2(L2_2,L3_2)\nL1_2.WalkSpeed=A0_2\nend\nlocal function two(A0_2) return A0_2 end\nreturn one,two\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- reading aid, equivalence not proven/);
+  assert.match(text,/:WaitForChild\((?:L3_2|v\d+)\)/);
+  assert.match(text,/function one\(walkSpeed\)/);
+  assert.doesNotMatch(text,/Humanoid/);
+});

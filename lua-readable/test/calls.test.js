@@ -57,3 +57,27 @@ test('method rewrite rejects captured receiver that lookup could change', () => 
   const ir=parse('local recv, fn\nlocal function modify() recv=other end\nfn=recv.Method\nfn(recv)\nreturn modify');
   assert.equal(calls(ir),0);
 });
+test('rewrite an adjacent SELF assignment inside a callback without guessing its argument', () => {
+  const ir=parse('local function cb(value)\nlocal recv, tmp, missing\nrecv=game.Players.LocalPlayer.Character\ntmp=recv\nrecv=recv.WaitForChild\nrecv=recv(tmp, missing)\nrecv.WalkSpeed=value\nend');
+  assert.equal(calls(ir),1);
+  const result=ir.ast.body[0].body[2].init[0];
+  assert.equal(result.base.indexer,':');
+  assert.equal(result.base.identifier.name,'WaitForChild');
+  assert.equal(result.arguments[0].name,'missing');
+});
+test('SELF must not rewrite when lookup can observe the receiver through a closure', () => {
+  const ir=parse('local function cb()\nlocal recv,tmp\nlocal function observe() return recv end\ntmp=recv\nrecv=recv.Method\nrecv=recv(tmp)\nreturn observe\nend');
+  assert.equal(calls(ir),0);
+});
+test('SELF must retain a receiver alias read in another statement or shadowed', () => {
+  for(const source of [
+    'local function cb() local recv,tmp tmp=recv recv=recv.Method recv=recv(tmp) return tmp end',
+    'local function cb() local recv,tmp do local recv tmp=recv recv=recv.Method recv=recv(tmp) end end',
+    'local recv,tmp\nlocal function cb() tmp=recv recv=recv.Method recv=recv(tmp) end',
+    'local function cb() local recv,tmp tmp=recv recv=recv.Method recv=recv(tmp,recv) end',
+  ]) {const ir=parse(source); assert.equal(ir.ok,true); assert.equal(calls(ir),0);}
+});
+test('sibling functions with identical register names do not block safe SELF rewriting', () => {
+  const ir=parse('local function a() local r,t t=r r=r.M r=r(t) return r end\nlocal function b() local r,t return r,t end');
+  assert.equal(calls(ir),1);
+});

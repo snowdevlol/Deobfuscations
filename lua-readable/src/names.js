@@ -1,4 +1,5 @@
 import {walk} from './walk.js';
+import {functionOwners} from './function-owners.js';
 const generated=/^(?:L\d+_\d+|A\d+_\d+)$/;
 const reserved=new Set(['and','break','do','else','elseif','end','false','for','function','if','in','local','nil','not','or','repeat','return','then','true','until','while']);
 const simpleString=node=>{
@@ -55,5 +56,50 @@ export function names(ir) {
     if ((p?.type==='MemberExpression'&&k==='identifier')||(p?.type==='TableKeyString'&&k==='key')||(p?.type==='LabelStatement')||(p?.type==='GotoStatement')) return;
     if(n.isLocal===true) n.name=replacements.get(n.name);
   });
-  return replacements.size;
+  // Distinct callback scopes often reuse A0_2. Such parameters are bound for
+  // the whole function, but shadowing and nested captures are deliberately
+  // excluded rather than guessed. Names are positional or derived from a
+  // sole property assignment; they are not evidence of the original names.
+  let scoped=0;
+  const owners=functionOwners(ir.ast);
+  walk(ir.ast,fn=>{
+    if(fn.type!=='FunctionDeclaration') return;
+    for(let index=0;index<fn.parameters.length;index++) {
+      const param=fn.parameters[index], original=param.name;
+      if(param.type!=='Identifier'||!/^A\d+_\d+$/.test(original)||declarations.get(original)===1) continue;
+      let unsafe=false;
+      const identifiers=[], uses=[];
+      walk(fn,(node,parent,key)=>{
+        if(node.type!=='Identifier'||node.isLocal!==true||node.name!==original) return;
+        if(owners.get(node)!==fn) {unsafe=true;return;}
+        const declaration=(parent?.type==='LocalStatement'&&key==='variables') ||
+          (parent?.type==='FunctionDeclaration'&&key==='parameters') ||
+          (parent?.type==='FunctionDeclaration'&&key==='identifier'&&parent.isLocal) ||
+          (parent?.type==='ForNumericStatement'&&key==='variable') ||
+          (parent?.type==='ForGenericStatement'&&key==='variables');
+        if(declaration&&node!==param) unsafe=true;
+        if((parent?.type==='MemberExpression'&&key==='identifier') || (parent?.type==='TableKeyString'&&key==='key')) return;
+        identifiers.push(node);
+        if(node!==param) uses.push({parent,key});
+      });
+      if(unsafe) continue;
+      let hint=null;
+      if(uses.length===1) {
+        const {parent,key}=uses[0], target=parent?.variables?.[0];
+        if(parent?.type==='AssignmentStatement'&&key==='init'&&parent.variables.length===1&&parent.init.length===1&&
+           target?.type==='MemberExpression'&&target.indexer==='.') {
+          const field=target.identifier.name;
+          if(/^[A-Za-z][A-Za-z0-9_]*$/.test(field)) hint=lowerFirst(field);
+          if(reserved.has(hint)) hint=null;
+        }
+      }
+      let suffix=index+1, fresh=hint||`arg${suffix}`;
+      if(hint) {let n=2; while(used.has(fresh)) fresh=`${hint}${n++}`;}
+      else while(used.has(fresh)) fresh=`arg${++suffix}`;
+      used.add(fresh);
+      for(const node of identifiers) node.name=fresh;
+      scoped++;
+    }
+  });
+  return replacements.size+scoped;
 }
