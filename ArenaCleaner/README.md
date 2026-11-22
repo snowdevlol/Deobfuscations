@@ -62,8 +62,14 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   upvalues, including `repeat` condition scope, for-loop iterators, initializers,
   closures and implicit method `self`. Renaming requires a supported explicit
   hint and a binding cross-check. Distinct shadowed bindings can be renamed
-  independently, with globally collision-free labels; reused registers lacking
-  a single hint are retained. Inferred labels are not original names. Lua
+  independently, with globally collision-free labels. It also recognizes a
+  consecutive `game` property-lookup register chain and a reused register whose
+  final explicit result is `CreateWindow`: labels describe the final role but
+  the register retains its intermediate values. An unknown `WaitForChild`
+  argument is never guessed. Tables and explicit window calls can get generic
+  `values`, `options`, or `window` labels; repeatedly assigned function or
+  option-table registers can be labeled `callbackRegister` or `optionsRegister`. Reused registers without supported
+  evidence remain unchanged. Inferred labels are not original names. Lua
   debug/introspection may observe renaming.
 - AST renaming uses source-range edits and preserves original formatting and
   comments. There is no general-purpose indentation formatter, dead-code

@@ -210,3 +210,48 @@ test('PSU retains the previously validated candidate if Arena Cleaner fails or r
     assert.equal(result.arenaCleaner.status,'unavailable');assert.equal(await fs.readFile(output,'utf8'),source);
   }
 });
+test('real Arena worker names reused window and lookup registers in a reconstructed PSU-style candidate',async t=>{
+  const {dir,input,output}=await setup(t);
+  const source=`local v2, v3, v4, v5, v6, v7, L7_1, v12, v14, v15
+v3 = { [1] = v4, [2] = v5, [3] = v6 }
+v6 = v2
+for L7_1 = v5, v6, v7 do print(L7_1) end
+v6 = v5.CreateWindow(v7, L7_1)
+v14 = { text = "WalkSpeed", min = 1, max = 1000 }
+function v15(walkSpeed)
+  local unresolved_7
+  local L1_2, L2_2, L3_2
+  L1_2 = game
+  L1_2 = L1_2.Players
+  L1_2 = L1_2.LocalPlayer
+  L1_2 = L1_2.Character
+  L1_2 = L1_2:WaitForChild(unresolved_7)
+  L1_2.WalkSpeed = walkSpeed
+end
+v14.callback = v15
+v12 = v6.AddSlider
+v12(v6, v14)
+v14 = { text = "JumpPower", min = 1, max = 1000 }
+function v15(jumpPower)
+  local unresolved_8
+  local L1_2, L2_2, L3_2
+  L1_2 = game
+  L1_2 = L1_2.Players
+  L1_2 = L1_2.LocalPlayer
+  L1_2 = L1_2.Character
+  L1_2 = L1_2:WaitForChild(unresolved_8)
+  L1_2.JumpPower = jumpPower
+end
+v14.callback = v15
+v12(v6, v14)
+return`;
+  const decompile=async(_input,target)=>{await fs.writeFile(target,source);return {family:'PSU',mode:'candidate',syntax:'lua51'};};
+  const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile,formatSource:async text=>({source:text,syntax:'lua51'})},locations);
+  const text=await fs.readFile(output,'utf8');
+  assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.confidence,'PARTIAL');assert.ok(result.arenaCleaner.renamed>=4);
+  assert.match(text,/windowRegister = v5\.CreateWindow\(v7, L7_1\)/);
+  assert.match(text,/walkSpeedTarget = walkSpeedTarget:WaitForChild\(unresolved_7\)/);
+  assert.match(text,/walkSpeedTarget.WalkSpeed = walkSpeed/);assert.match(text,/jumpPowerTarget.JumpPower = jumpPower/);
+  assert.match(text,/optionsRegister.callback = callbackRegister/);assert.match(text,/function callbackRegister\(walkSpeed\)/);assert.doesNotMatch(text,/"Humanoid"|GetService/);
+  assert.doesNotMatch(text,/^--/m);
+});

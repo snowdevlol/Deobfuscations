@@ -55,3 +55,51 @@ test('does not infer table repetition for expressions with side effects or nonse
   const r=clean('local a={f(),f(),f(),f()}\nlocal b={[1]=x,[3]=x}\nreturn a,b');
   assert.equal(r.ok,true); assert.equal(r.report.original.tableDetails[0].period,null);assert.equal(r.report.original.tableDetails[1].sequential,false);
 });
+test('labels adjacent decompiler register lookup chains while preserving unresolved child and every operation',()=>{
+ const source=`local function f(walkSpeed)
+  local unresolved_7
+  local L1_2, L2_2, L3_2
+  L1_2 = game
+  L1_2 = L1_2.Players
+  L1_2 = L1_2.LocalPlayer
+  L1_2 = L1_2.Character
+  L1_2 = L1_2:WaitForChild(unresolved_7)
+  L1_2.WalkSpeed = walkSpeed
+  return
+end`;
+ const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/local walkSpeedTarget, L2_2, L3_2/);
+ assert.match(r.code,/walkSpeedTarget = walkSpeedTarget:WaitForChild\(unresolved_7\)/);
+ assert.match(r.code,/walkSpeedTarget.WalkSpeed = walkSpeed/);assert.doesNotMatch(r.code,/"Humanoid"|GetService/);
+ assert.equal(r.report.renamedVariables.length,1);assert.equal(r.report.confidence,'PARTIAL');
+});
+test('does not label a register lookup chain when it has unrelated writes',()=>{
+ const source='local v1\nv1=game\nv1=v1.Players\nv1=other\nreturn v1';
+ const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);
+});
+test('renames separate shadowed lookup chains with collision-free labels',()=>{
+ const source='local players=1\ndo local v1\nv1=game\nv1=v1.Players\nprint(v1) end\ndo local v1\nv1=game\nv1=v1.Players\nprint(v1) end';
+ const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/local players2/);assert.match(r.code,/local players3/);assert.equal(r.report.renamedVariables.length,2);
+});
+test('labels a table and a CreateWindow result from explicit syntax without changing entries or calls',()=>{
+ const source='local v3={ [1]=x, [2]=x, [3]=x }\nlocal v6=library.CreateWindow(library, options)\nreturn v3,v6';
+ const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/local values=\{ \[1\]=x, \[2\]=x, \[3\]=x \}/);assert.match(r.code,/local window=library.CreateWindow\(library, options\)/);
+});
+test('labels a reused window register without removing its earlier uses or changing arguments',()=>{
+ const source='local v6,v7\nv6=v2\nfor v7=1,v6 do print(v7) end\nv6=v5.CreateWindow(v7, unresolved_1)\nv6.AddSlider(v6, {})';
+ const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/windowRegister=v2/);assert.match(r.code,/for v7=1,windowRegister/);assert.match(r.code,/windowRegister=v5.CreateWindow\(v7, unresolved_1\)/);assert.match(r.code,/windowRegister.AddSlider\(windowRegister, \{\}\)/);assert.equal(r.report.confidence,'PARTIAL');
+});
+test('does not label a reused window register if another value is written later or a closure captures it',()=>{
+ for(const source of ['local v6\nv6=other\nv6=lib.CreateWindow(x)\nv6=other\nreturn v6','local v6\nv6=other\nv6=lib.CreateWindow(x)\nlocal function f() return v6 end\nreturn f']) {
+  const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);
+ }
+});
+test('labels reused option and callback registers without merging or deleting definitions',()=>{
+ const source='local v14,v15\nv14={text="WalkSpeed",min=1,max=1000}\nfunction v15(x) object.WalkSpeed=x end\nv14.callback=v15\nadd(v14)\nv14={text="JumpPower",min=1,max=1000}\nfunction v15(x) object.JumpPower=x end\nv14.callback=v15\nadd(v14)';
+ const r=clean(source);assert.equal(r.ok,true);
+ assert.match(r.code,/optionsRegister=\{text="WalkSpeed"/);assert.match(r.code,/optionsRegister=\{text="JumpPower"/);
+ assert.equal((r.code.match(/function callbackRegister\(/g)??[]).length,2);assert.equal((r.code.match(/add\(optionsRegister\)/g)??[]).length,2);
+});
+test('does not call mixed-purpose function and table registers callbacks or options',()=>{
+ const source='local v14,v15\nv14={text="WalkSpeed"}\nv14=other\nfunction v15() return end\nv15=other\nreturn v14,v15';
+ const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);
+});

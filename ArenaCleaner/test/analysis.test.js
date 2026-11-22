@@ -28,7 +28,7 @@ test('PSU indicators, AST nodes and per-edit evidence are included in the report
  assert.equal(r.report.transformations[0].confidence,'UNVERIFIED');assert.ok(r.report.transformations[0].potentialRisks.length>0);
 });
 test('table analysis tracks literal values, lexical use and syntax repeats without removing entries',()=>{
- const s='local v1={"a","b","a","b"}\nprint(v1[1])\nreturn v1';const r=clean(s);assert.equal(r.ok,true);assert.equal(r.code,s);
+ const s='local v1={"a","b","a","b"}\nprint(v1[1])\nreturn v1';const r=clean(s);assert.equal(r.ok,true);assert.equal(r.code,'local values={"a","b","a","b"}\nprint(values[1])\nreturn values');
  const t=r.report.original.tableDetails[0];assert.equal(t.period,2);assert.equal(t.stringValues,4);assert.equal(t.repeatedSyntaxGroups,2);assert.equal(t.binding.readCount,2);
 });
 test('records definitely unreachable structured branches but never removes them',()=>{
