@@ -8,33 +8,56 @@ const LUA_LITERAL = /^(?:nil|true|false|-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+
 function collapseLiteralTables(source) {
   const lines = source.split("\n");
   const edits = [];
+  const localNames = new Set();
+  const identifierCounts = new Map();
+  try {
+    visit(parse(source), node => {
+      if (node.type === "Identifier") identifierCounts.set(node.name, (identifierCounts.get(node.name) ?? 0) + 1);
+      if (node.type === "LocalStatement") for (const id of node.variables) localNames.add(id.name);
+      if (node.type === "FunctionDeclaration") for (const id of node.parameters) if (id.type === "Identifier") localNames.add(id.name);
+      if (node.type === "ForNumericStatement") localNames.add(node.variable.name);
+      if (node.type === "ForGenericStatement") for (const id of node.variables) localNames.add(id.name);
+    });
+  } catch {
+    return source;
+  }
   for (let start = 0; start < lines.length; start += 1) {
-    const header = /^\s*((?:L|A)\d+_\d+)\s*=\s*\{\s*\}\s*$/.exec(lines[start]);
-    if (!header) continue;
+    const header = /^\s*((?:(?:L|A)\d+_\d+|v\d+|tableValue\d*))\s*=\s*\{\s*\}\s*$/.exec(lines[start]);
+    if (!header || !localNames.has(header[1])) continue;
     const table = header[1];
     const values = new Map();
     const removable = [];
+    let duplicateIndex = false;
     let end = start + 1;
     for (; end < lines.length; end += 1) {
       const store = new RegExp(`^\\s*${escapeRegExp(table)}\\[(\\d+)\\]\\s*=\\s*(.+?)\\s*$`).exec(lines[end]);
-      if (store && LUA_LITERAL.test(store[2])) {
-        values.set(Number(store[1]), store[2]);
+      const valueIsSafe = store && (LUA_LITERAL.test(store[2]) || (localNames.has(store[2]) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(store[2])));
+      if (valueIsSafe) {
+        const index = Number(store[1]);
+        if (values.has(index)) { duplicateIndex = true; break; }
+        values.set(index, store[2]);
         continue;
       }
       const assignment = /^\s*((?:L|A)\d+_\d+)\s*=\s*(.+?)\s*$/.exec(lines[end]);
       if (assignment && TEMP_REGISTER.test(assignment[1]) && LUA_LITERAL.test(assignment[2])) {
-        removable.push({ index: end, name: assignment[1] });
+        removable.push({ index: end, name: assignment[1], value: assignment[2] });
         continue;
       }
       break;
     }
-    if (values.size < 8) continue;
+    if (duplicateIndex || values.size < 2) continue;
     const indexes = [...values.keys()].sort((left, right) => left - right);
     if (indexes[0] !== 1 || indexes.some((value, index) => value !== index + 1)) continue;
     const safeRemovals = new Set();
     for (const item of removable) {
-      let safe = true;
-      for (let index = item.index + 1; index < end; index += 1) {
+      const tableReads = [...values.values()].filter(value => value === item.name).length;
+      if (tableReads > 0 && identifierCounts.get(item.name) === tableReads + 2) {
+        for (const [index, value] of values) if (value === item.name) values.set(index, item.value);
+        safeRemovals.add(item.index);
+        continue;
+      }
+      let safe = ![...values.values()].some(value => value === item.name);
+      for (let index = item.index + 1; safe && index < lines.length; index += 1) {
         if (new RegExp(`\\b${escapeRegExp(item.name)}\\s*=`).test(lines[index])) break;
         if (new RegExp(`\\b${escapeRegExp(item.name)}\\b`).test(lines[index])) {
           safe = false;
@@ -122,7 +145,7 @@ function inferReadableNames(source) {
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*game\s*:\s*GetService\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\)/, value => `${value}Service`],
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*Instance\s*\.\s*new\s*\(\s*["']([A-Za-z_][A-Za-z0-9_]*)["']\s*\)/, value => `${value.toLowerCase()}Instance`],
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*function\b/, () => "callback"],
-    [/^\s*(?:local\s+)?(v\d+)\s*=\s*\{\s*\}/, () => "tableValue"],
+    [/^\s*(?:local\s+)?(v\d+)\s*=\s*\{[^}]*\}/, () => "tableValue"],
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*require\s*\(/, () => "module"],
     [/^\s*function\s+(v\d+)\s*\(/, () => "callback"],
     [/^\s*(?:local\s+)?(v\d+)\s*=\s*game\.Players\.LocalPlayer\b/, () => "localPlayer"],
@@ -430,13 +453,13 @@ function pruneUnusedTempDeclarations(source) {
 
   return lines
     .map((line) => {
-      const match = /^(\s*)local\s+(v\d+(?:\s*,\s*v\d+)*)\s*$/.exec(line);
+      const match = /^(\s*)local\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*$/.exec(line);
       if (!match) return line;
 
       const variables = match[2]
         .split(",")
         .map((name) => name.trim())
-        .filter((name) => (counts.get(name) ?? 0) > 1);
+        .filter((name) => !/^v\d+$/.test(name) || (counts.get(name) ?? 0) > 1);
 
       return variables.length > 0 ? `${match[1]}local ${variables.join(", ")}` : "";
     })
@@ -534,8 +557,8 @@ export function cleanDecompiledSource(source, options = {}) {
   } = options;
 
   let output = source;
-  output = collapseLiteralTables(output);
   output = removeSelfAssignments(output);
+  output = collapseLiteralTables(output);
   output = removeUnusedEmptyTables(output);
   if (renameVariables) output = renameDecompilerTemporaries(output);
   output = inferReadableNames(output);
