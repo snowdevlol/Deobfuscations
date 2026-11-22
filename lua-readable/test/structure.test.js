@@ -33,16 +33,17 @@ test('proven goto regions can be emitted for Lua 5.1 and are idempotent', async 
   assert.match(result.code,/while not stop do/);
   assert.equal((await decompile(result.code,{target:'lua51',names:'off'})).code,result.code);
 });
-test('unproven goto stays in lua52 and is rejected for lua51', async () => {
+test('unproven goto stays in lua52 and uses a dispatcher for lua51', async () => {
   const source='if a then goto done end\nif b then goto done end\n::done::\nreturn 1';
   const preserved=await decompile(source,{target:'lua52',names:'off'});
   assert.equal(preserved.ok,true); assert.equal(preserved.report.unstructured,3);
   assert.match(preserved.code,/goto done/);
   const rejected=await decompile(source,{target:'lua51'});
-  assert.equal(rejected.ok,false); assert.equal(rejected.code,'UNSUPPORTED_TARGET');
+  assert.equal(rejected.ok,true); assert.equal(rejected.report.passes.dispatcher,1);
+  assert.doesNotMatch(rejected.code,/\bgoto\b|::/);
 });
 test('structure can be disabled', async () => {
-  const result=await decompile('if stop then goto done end\nstep()\n::done::',{target:'lua51',structure:false});
+  const result=await decompile('if stop then goto done end\nstep()\n::done::',{target:'lua51',structure:false,dispatcher:false});
   assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_TARGET');
 });
 test('a closed goto diamond becomes if/else without reversing the branches', () => {

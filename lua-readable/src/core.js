@@ -8,6 +8,7 @@ import {names} from './names.js';
 import {format} from './format.js';
 import {walk} from './walk.js';
 import {structure, countUnstructured} from './structure.js';
+import {dispatcher} from './dispatcher.js';
 const fail=(code,diagnostics={})=>({ok:false,code,report:null,diagnostics});
 export function decompileCore(source,options={}) {
   if (!options || typeof options!=='object'||Array.isArray(options)) return fail('INVALID_OPTIONS');
@@ -50,8 +51,9 @@ export function decompileCore(source,options={}) {
   });
   if(ambiguous) return fail('UNSUPPORTED_SYNTAX');
   const old=/^-- reading aid, equivalence not proven\r?\n-- assumptions: none\r?\n-- unresolved: (unknown|\d+) values, (\d+) names guessed\r?\n/.exec(source);
-  const counters={parse:ir.nodes,structure:0,normalize:0,unresolved:0,exprs:0,calls:0,names:0,format:0};
+  const counters={parse:ir.nodes,structure:0,dispatcher:0,normalize:0,unresolved:0,exprs:0,calls:0,names:0,format:0};
   if(options.structure!==false) counters.structure=structure(ir);
+  if(target!=='lua52' && options.dispatcher!==false && countUnstructured(ir)) counters.dispatcher=dispatcher(ir);
   const unstructured=countUnstructured(ir);
   if(unstructured&&target!=='lua52') return fail('UNSUPPORTED_TARGET',{unstructured});
   if(options.normalize!==false) counters.normalize=normalize(ir);

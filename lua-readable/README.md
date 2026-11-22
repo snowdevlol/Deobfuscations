@@ -18,9 +18,13 @@ parsing. A limited structuring pass handles uniquely targeted forward skips,
 closed if/else diamonds, and conditional backward loops in the same block when
 there are no extra control transfers, local declarations or nested functions in
 the affected region. Literal string/number while conditions become `true`.
-Unmatched goto is retained for Lua 5.2 but rejected for lua51/luau; dispatcher
-conversion is not implemented. `UNSUPPORTED_SYNTAX` can include conservative false
-positives for parentheses affecting multiple-return arity.
+Unmatched goto is retained for Lua 5.2. For lua51/luau, a fallback can convert
+flat same-function labels, direct gotos and single-branch conditional gotos to
+a dispatcher loop, if local declarations are safely confined to the function
+prelude and no unsupported control transfer occurs. It preserves statements,
+including unresolved guards and placeholders; this is not devirtualization or
+proof of equivalence. Other goto shapes are rejected. `UNSUPPORTED_SYNTAX` can
+include conservative false positives for parentheses affecting multi-return arity.
 
 Implemented: local self-copy removal; narrowly guarded method and global-call
 rewrites; adjacent single-use literal propagation for generated locals in a
@@ -43,7 +47,7 @@ claiming a count that has not been established.
 Options currently implemented: `target: 'lua51' | 'lua52' | 'luau'`,
 `names: 'off' | 'safe' | 'aggressive'` (safe and aggressive are currently
 identical), and boolean `structure`, `normalize`, `unresolved`, `calls`, `exprs`,
-`namesPass` flags. The `structure` counter counts transformed regions and constant loops;
+`namesPass` and `dispatcher` flags. The `structure` counter counts transformed regions and constant loops;
 `unstructured` counts remaining goto/label nodes, not distinct regions.
 Input is bounded at 1 MiB, AST at 100,000 nodes and 30,000 statements, output
 at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is

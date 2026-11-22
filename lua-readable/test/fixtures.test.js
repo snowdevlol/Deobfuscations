@@ -19,7 +19,15 @@ for (const relative of [
     // Do not echo input or output if equality fails.
     assert.equal(first.code===second.code,true);
     const limited=await decompile(source,{target:'lua51'});
-    assert.equal(limited.ok,false);
-    assert.equal(limited.code,'UNSUPPORTED_TARGET');
+    if(relative.includes('/tests/fixtures/hello_lift.lua')) {
+      assert.equal(limited.ok,true);
+      assert.equal(limited.report.unstructured,0);
+      assert.ok(limited.report.passes.dispatcher>0);
+      assert.match(limited.code,/UNRESOLVED_INSTRUCTION/);
+      assert.match(limited.code,/UNRESOLVED: runtime guards/);
+    } else {
+      assert.equal(limited.ok,false);
+      assert.equal(limited.code,'UNSUPPORTED_TARGET');
+    }
   });
 }

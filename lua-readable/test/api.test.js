@@ -13,7 +13,7 @@ test('reject syntax without revealing input text', async () => {
 });
 test('no goto output for targets without goto', async () => {
   const result=await decompile('goto done\n::done::\nreturn 1',{target:'lua51'});
-  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_TARGET');
+  assert.equal(result.ok,true); assert.doesNotMatch(result.code,/\bgoto\b|::/);
 });
 test('reject expressions with ambiguous multiple-return parentheses without changing arity', async () => {
   const result=await decompile('return (f())');
