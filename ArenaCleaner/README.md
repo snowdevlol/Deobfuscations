@@ -75,8 +75,12 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   narrowly bounded initial-chunk pass compacts a table with positive integer
   literal keys whose values are all proven nil in the **supplied source**,
   with no preceding calls or effects; comments and unresolved markers prevent
-  compaction. It keeps the table and its later uses. This does not mean that
-  an incomplete decompiler recovered the original table values.
+  compaction. A further pass can eliminate a fresh non-escaping empty table
+  when all reads are its length or a side-effect-free local/literal index:
+  `#values` becomes `0` and `values[index]` becomes `nil`. Mutation, escaping,
+  captures, unknown/side-effecting indices, comments and goto prevent removal.
+  This describes the supplied reconstruction only: it does not mean that an
+  incomplete decompiler recovered the original table values.
 - Adjacent generated-register setup and field lookup or callable invocation
   can be combined only within one block when the register is not captured,
   comments are preserved, and the call does not use that register as an
@@ -84,8 +88,9 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   rounds can combine a longer chain, including explicit method calls such as
   `:WaitForChild(unresolved_7)`. Lookups, calls and argument lists are retained.
   Uninitialized generated locals in a multi-name declaration inside a function
-  can also be removed when they have no lexical reads, writes or captures;
-  comments, initialized declarations and unknown markers are preserved. Debug
+  can also be removed when they have no lexical reads, writes or captures.
+  A local declaration belonging only to an eliminated empty table can be removed
+  in full; comments, initialized declarations and unknown markers are preserved. Debug
   hooks or local-variable introspection can observe removed assignments/locals,
   and allocation-sensitive behavior can observe table compaction.
   There is no general-purpose indentation formatter, dead-code remover,
