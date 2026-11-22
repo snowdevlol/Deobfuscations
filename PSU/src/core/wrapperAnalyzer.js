@@ -1,4 +1,4 @@
-import luaparse from "luaparse";
+import { parseWrapperSyntax } from "./wrapperSyntax.js";
 import {
   evaluateStatic,
   extendStaticEnvironment,
@@ -634,23 +634,11 @@ function canonicalizeSegments(runtime, body) {
 }
 
 export function analyzeWrapper(source) {
-  const parseSource = source
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(
-    /\b([A-Za-z_][A-Za-z0-9_]*)\s*(\.\.|\+|-|\*|\/|%|\^)=/g,
-    (_, name, operator) => `${name}=${name}${operator}`
-    );
   let ast;
-  try {
-    ast = luaparse.parse(parseSource, {
-      luaVersion: "5.2",
-      ranges: true,
-      encodingMode: "x-user-defined"
-    });
-  } catch {
-    throw new Error("Input does not contain a valid PSU payload");
+  try { ({ast}=parseWrapperSyntax(source)); }
+  catch (error) {
+    const code=error?.message==='PSU_UNSUPPORTED_COMPOUND_TARGET'?'PSU_UNSUPPORTED_SYNTAX':'PSU_PARSE_FAILED';
+    throw Object.assign(new Error(code),{code});
   }
 
   const { wrapper, environment } = seedTopEnvironment(ast);

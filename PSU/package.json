@@ -9,7 +9,7 @@
   },
   "scripts": {
     "deobf": "node src/cli.js",
-    "test": "node test/semanticRecovery.test.js && node test/sourceCleanup.test.js",
+    "test": "node --test test/*.test.js",
     "test:samples": "node src/testSamples.js"
   },
   "engines": {

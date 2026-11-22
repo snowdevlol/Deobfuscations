@@ -8,6 +8,9 @@ const luaparse = require('luaparse');
 const {cleanPsuSource} = require('./arena-cleaner');
 const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
 const fail = code => Object.assign(new Error(code), {code});
+const engineCodes = new Set(['PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER',
+  'PSU_STAGE_PAYLOAD','PSU_STAGE_CHUNK','PSU_STAGE_INSTRUCTIONS',
+  'PSU_STAGE_LIFT','PSU_UNLUAC_FAILED','PSU_SOURCE_FAILED']);
 
 async function runPsu(input, output, options, locations) {
   const start = Date.now(), limit = options.timeoutMs || 90000;
@@ -41,7 +44,8 @@ async function runPsu(input, output, options, locations) {
     } catch (err) {
       if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
       if (err.code === 'ENOENT') throw fail('PSU_UNAVAILABLE');
-      throw fail('PSU_FAILED');
+      const stage=err.code==='ENGINE_EXIT' ? String(err.stderr ?? '').trim() : '';
+      throw fail(engineCodes.has(stage) ? stage : 'PSU_FAILED');
     }
     let data;
     try {
