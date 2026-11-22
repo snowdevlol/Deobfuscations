@@ -60,7 +60,7 @@ test('real engine rejects a non-PSU input without running Lua', async t => {
   const {dir,input,output} = await setup(t);
   await assert.rejects(runPsu(input, output, {tmpDir:dir,timeoutMs:15000}, locations), {code:'PSU_FAILED'});
   await fs.writeFile(input, 'local a = "PSU|not-a-payload"\n');
-  await assert.rejects(runPsu(input, output, {tmpDir:dir,timeoutMs:15000}, locations), {code:'PSU_FAILED'});
+  await assert.rejects(runPsu(input, output, {tmpDir:dir,timeoutMs:15000}, locations), {code:'PSU_STAGE_WRAPPER'});
 });
 test('marked raw output is accepted by the Decomplier pipeline', async t => {
   const {dir,input,output} = await setup(t);
@@ -290,4 +290,14 @@ test('real Arena worker recovers a proven method receiver and improves the resul
  const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile,formatSource:async source=>({source,syntax:'lua51'})},locations);
  const text=await fs.readFile(output,'utf8');assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.confidence,'UNVERIFIED');
  assert.match(text,/players=game:GetService\("Players"\)/);assert.match(text,/return players/);assert.doesNotMatch(text,/v12|v13/);
+});
+
+test('PSU stage errors allow only fixed engine codes and never leak stderr', async t => {
+  const {dir,input,output}=await setup(t);
+  for (const [stderr,expected] of [['PSU_STAGE_WRAPPER\n','PSU_STAGE_WRAPPER'],['PSU_STAGE_CHUNK\n','PSU_STAGE_CHUNK'],['PSU_STAGE_WRAPPER\nsecret source','PSU_FAILED'],['secret source','PSU_FAILED']]) {
+    await fs.writeFile(output,'stale');
+    const runProcess=async()=>{throw Object.assign(new Error('private'),{code:'ENGINE_EXIT',stderr});};
+    await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess},locations),err=>err.code===expected && !err.message.includes('secret'));
+    await assert.rejects(fs.stat(output),{code:'ENOENT'});
+  }
 });

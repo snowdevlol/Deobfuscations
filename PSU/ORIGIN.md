@@ -39,3 +39,16 @@ or devirtualize the payload. Static-only analysis of a sample is separate from
 the upstream PSU adapter, whose partial evaluator is described above. No
 untrusted sample should be executed, and syntax validation is not proof of
 safety or equivalence.
+
+Raw PSU is not routed from `.decomplier`: detection does not make the upstream
+AST interpreter safe, and the interpreter is not sandboxed. The pipeline now
+reports this limitation explicitly instead of the misleading unknown-type error.
+The existing `.psu` command is unchanged in this respect and must only be used
+in an appropriately isolated environment for untrusted input. Fixed error stage
+codes do not expose source or prove why a specific variant failed.
+
+The wrapper parser has limited support for simple-identifier Luau compound
+assignments. Complex targets and other unsupported syntax fail closed. The
+optional static-only test fixtures are external: set PSU_SAMPLE_28 and
+PSU_SAMPLE_1E to the original files to run their parsing/decompression checks;
+these checks neither interpret the input AST nor establish devirtualization.

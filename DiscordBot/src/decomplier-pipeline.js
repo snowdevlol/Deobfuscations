@@ -54,6 +54,9 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   if (detection.status === 'conflict') throw error('DECOMPLIER_AMBIGUOUS');
   if (detection.status !== 'identified' || detection.candidates.length !== 1) throw error('DECOMPLIER_UNKNOWN');
   const family = detection.candidates[0].family;
+  // Raw PSU requires an AST interpreter that is not sandboxed. Never route
+  // an untrusted input to it from this pipeline as if it were static-only.
+  if (family === 'PSU') throw error('DECOMPLIER_PSU_ISOLATION');
   const key = { Hercules: 'hercules', Luast: 'luast', Goofy: 'goofy' }[family];
   if (!key) throw error('DECOMPLIER_UNKNOWN');
 

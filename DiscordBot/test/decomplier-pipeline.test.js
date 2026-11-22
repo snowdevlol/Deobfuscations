@@ -197,3 +197,19 @@ test('Goofy static partial remains partial and never reaches the adapter',async 
     await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
   }
 });
+
+test('raw PSU detection is explicit and does not run the unsandboxed engine', async t => {
+  const p=await setup(t);
+  await assert.rejects(runDecomplier(p.input,p.output,{...p.options,detectStatic:detect('PSU'),
+    runTool:async()=>assert.fail('raw PSU evaluator must not run')}),{code:'DECOMPLIER_PSU_ISOLATION'});
+  await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+});
+
+for (const env of ['PSU_SAMPLE_28','PSU_SAMPLE_1E']) {
+  test(`${env} is detected by the real pipeline without interpreting it`, {skip:!process.env[env]}, async t => {
+    const p=await setup(t,await fs.readFile(process.env[env],'utf8'));
+    await assert.rejects(runDecomplier(p.input,p.output,{...p.options,
+      runTool:async()=>assert.fail('must not run engine')}),{code:'DECOMPLIER_PSU_ISOLATION'});
+    await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+  });
+}
