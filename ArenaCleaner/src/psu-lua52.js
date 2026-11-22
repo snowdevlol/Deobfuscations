@@ -3,6 +3,7 @@ import {analyzeBindings} from './binding-analyzer.js';
 import {walk} from './ast.js';
 import {applyEdits} from './variable-renamer.js';
 import {verifyRenames} from './roundtrip.js';
+import {cleanDecompiledSource} from '../../PSU/src/emit/cleanup.js';
 
 // Substitute string register reads only while constructing a provably fresh,
 // unescaped table in one straight-line block. Keep *all* register writes and
@@ -44,6 +45,9 @@ export function cleanPsuLua52(source) {
     });
     const code=applyEdits(source,edits), check=parse(code,'lua52');
     if(!check.ok||!verifyRenames(parsed.ast,check.ast,[]))return {ok:false,code:'OUTPUT_VALIDATION_FAILED'};
-    return {ok:true,code,summary:{changes:edits.length}};
+    const readable=cleanDecompiledSource(code);
+    const finalCheck=parse(readable,'lua52');
+    if(!finalCheck.ok)return {ok:false,code:'OUTPUT_VALIDATION_FAILED'};
+    return {ok:true,code:readable,summary:{changes:edits.length+(readable===code?0:1)}};
   } catch {return {ok:false,code:'PROCESSING_FAILED'};}
 }
