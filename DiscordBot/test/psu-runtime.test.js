@@ -15,8 +15,7 @@ test('PSU deobfuscation uses runtime observations in the single Lua candidate, w
  const result=await runPsu(p.input,p.output,{tmpDir:p.dir,runProcess:stub(raw),decompile:async()=>{throw Error('synthetic failure');}},locations);
  const text=await fs.readFile(p.output,'utf8');assert.equal(result.cleanupFallback,true);assert.equal(result.psuRuntime.status,'completed');
  assert.equal(result.psuRuntime.annotated,1);assert.equal(result.psuRuntime.observations,1);
- assert.match(text,/Runtime observations in a simulated environment/);assert.match(text,/L0_1=L0_1\(L1_1\) --\[\[ matching simulated observation/);
- assert.match(text,/correspondence unverified/);assert.match(text,/L0_1=Instance/);
+ assert.equal(text,raw);assert.doesNotMatch(text,/Runtime observations|simulated observation/);
 });
 test('runtime failure, timeout, invalid output or oversized result preserve original candidate',async t=>{
  const p=await setup(t,'return 1');await fs.writeFile(p.output,raw);
@@ -35,7 +34,7 @@ test('runtime errors preserve observed evidence but identify the result as parti
  const out=await enrichPsu(p.input,p.output,{syntax:'lua51',size:raw.length},root,()=>30000,512*1024);
  assert.equal(out.psuRuntime.status,'partial');assert.equal(out.psuRuntime.complete,false);assert.equal(out.psuRuntime.annotated,1);
 });
-test('runtime-assisted labels and comments do not change trusted synthetic calls or returns',async()=>{
+test('runtime-assisted labels do not change trusted synthetic calls or returns',async()=>{
  const {applyPsuRuntimeEvidence}=await import('../../ArenaCleaner/src/psu-runtime-evidence.js');
  const {LuaFactory}=require('wasmoon');
  const source=`local L0_1,L1_1
@@ -61,7 +60,7 @@ test('Lua 5.2 goto output stays Lua 5.2 when runtime observations are added',asy
  try {
   const result=await runPsu(p.input,p.output,{tmpDir:p.dir,runProcess:stub(lua52),cleanPsuLua52:async()=>({ok:false})},locations);
   assert.equal(result.syntax,'lua52');assert.equal(result.psuRuntime.status,'completed');assert.equal(result.psuRuntime.annotated,1);
-  const code=await fs.readFile(p.output,'utf8');assert.match(code,/goto done/);assert.match(code,/matching simulated observation/);
+  const code=await fs.readFile(p.output,'utf8');assert.equal(code,lua52);assert.doesNotMatch(code,/Runtime observations|simulated observation/);
   require('luaparse').parse(code,{luaVersion:'5.2',scope:true});
  }finally{if(previous===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=previous;}
 });
@@ -86,4 +85,37 @@ assert(not pcall(function() ColorSequenceKeypoint.new(3,Color3.new()) end))`,roo
  assert.ok(result.events.some(e=>e.type==='call'&&e.path==='game.Players.LocalPlayer:WaitForChild'));
  assert.ok(result.events.some(e=>e.type==='invoke'&&e.name==='ColorSequence.new'));
  assert.ok(result.events.some(e=>e.type==='set'&&e.path.endsWith('.Color')));
+});
+test('Lua 5.2 cleanup preserves the receiver and the original call result',async()=>{
+ const {cleanPsuLua52}=await import('../../ArenaCleaner/src/psu-lua52.js');
+ const {LuaFactory}=require('wasmoon');
+ const body=`local tableValue,r,v55,v56,v57
+ tableValue={}
+ r="x"
+ tableValue[1]=r
+ v55=game
+ v56=v55
+ v55=v55.GetService
+ v57="UserInputService"
+ v55=v55(v56,v57)
+ goto done
+ ::done::
+ return v55..":"..tableValue[1]`;
+ const result=cleanPsuLua52(body);assert.equal(result.ok,true);assert.equal(result.summary.changes,1);
+ assert.match(result.code,/v55=game\s+v56=v55\s+v55=v55.GetService/);
+ const engine=await new LuaFactory().createEngine();
+ try {
+  const prefix='local calls=0\nlocal game={GetService=function(self,name) calls=calls+1 return name end}\nlocal value=(function()\n';
+  const suffix='\nend)()\nreturn value..":"..calls';
+  assert.equal(await engine.doString(prefix+body+suffix),'UserInputService:x:1');
+  assert.equal(await engine.doString(prefix+result.code+suffix),'UserInputService:x:1');
+ } finally {engine.global.close();}
+});
+test('PSU output can label a single assigned register without including runtime logs',async t=>{
+ const p=await setup(t,'Instance.new("ScreenGui")');
+ const lua52='local v1\nv1=Instance.new("ScreenGui")\ngoto done\n::done::\nreturn v1\n';
+ const result=await runPsu(p.input,p.output,{tmpDir:p.dir,runProcess:stub(lua52)},locations);
+ assert.equal(result.syntax,'lua52');assert.equal(result.psuRuntime.renamed,1);
+ const code=await fs.readFile(p.output,'utf8');assert.match(code,/local screenGuiInstance/);assert.match(code,/return screenGuiInstance/);
+ assert.doesNotMatch(code,/Runtime observations|simulated observation/);
 });

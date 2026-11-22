@@ -890,15 +890,10 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'psu') {
-      const analysis=toolResult?.arenaCleaner;
-      const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.renamed)&&analysis.renamed>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
-      const runtime=toolResult?.psuRuntime;
-      const runtimeValid=runtime && ['completed','partial'].includes(runtime.status) && ['observations','renamed','annotated'].every(k=>Number.isSafeInteger(runtime[k])&&runtime[k]>=0);
-      const fallback=toolResult?.lua52LiteralChanges ? t('status_psu_lua52_readable',lang) : toolResult?.lua52Fallback ? t(runtime?.changed?'status_psu_runtime_lua52':'status_psu_lua52_fallback',lang) : toolResult?.cleanupFallback ? t(runtime?.changed?'status_psu_runtime_fallback':'status_psu_cleanup_fallback',lang) : null;
-      result.note = [t('status_psu_note', lang), fallback, toolResult?.lua52LiteralChanges ? null : valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), valid && analysis.emptyTableEliminated===true ? t('status_psu_empty_table',lang) : null, valid && Number.isSafeInteger(analysis.nilLoopBounds) && analysis.nilLoopBounds>0 ? t('status_psu_nil_loop',lang) : null, toolResult?.formattingWarning ? t('status_format_preserved', lang) : null,
-        runtimeValid ? t('status_psu_runtime',lang,runtime) : runtime?.status==='disabled' ? t('status_psu_runtime_disabled',lang) : runtime ? t('status_psu_runtime_unavailable',lang) : null,
-        runtimeValid && (runtime.status==='partial'||runtime.complete!==true) ? t('status_psu_runtime_partial',lang) : null].filter(Boolean).join('\n\n');
-      result.reviewWarning = true;
+      // Show a compact result, not the internal diagnostics or runtime logs.
+      // A valid file is still only an unverified candidate.
+      result.formattingWarning = false;
+      result.note = t('status_psu_brief', lang);
     }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {

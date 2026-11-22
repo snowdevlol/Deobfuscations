@@ -21,17 +21,16 @@ The bot caps input at 4 MiB and the raw/candidate source at 512 KiB; larger
 results are rejected. Java and a compatible `UNLUAC_JAR` are required. The
 Docker image uses the separately built unluac under `/app/vendor`. Formatting
 uses StyLua's verification; if it fails the syntax-validated candidate is
-retained. On success `.psu` sends one Lua file, optionally with simulated-observation comments, together with a
-Discord result message; no raw comparison attachment is sent. When unluac output has comments, it is
-kept unchanged and formatting is skipped to preserve them. The file is still an unverified reading
-candidate and can have missing values or changed behavior. `.psu` processes
+retained. On success `.psu` sends one Lua file and a concise Discord result
+message; no raw comparison attachment is sent. The Lua 5.1 formatter skips
+commented source to preserve comments. The Lua 5.2 literal pass retains
+comments. The file is still an unverified reading candidate and can have missing values or changed behavior. `.psu` processes
 Latin-1 source bytes as required by the upstream implementation.
 
-Arena Cleaner runs after the existing candidate stage when available. The result
-card reports this last stage's renamed-name and change counts, explicit unresolved
-marker occurrences (a lower bound), and unverified confidence. It does not count
-previous transformations or provide a semantic-equivalence proof.
-Its failure keeps the existing validated candidate. The cleaner itself does not execute Lua; the optional runtime observation described below does.
+Arena Cleaner runs after the existing Lua 5.1 candidate stage when available.
+Its diagnostics are retained internally, not displayed as result logs. Its
+failure keeps the existing validated candidate. The cleaner itself does not
+execute Lua; the optional runtime observation described below does.
 
 For raw Luau PSU input, Arena Cleaner's experimental CST path can only separate
 statement boundaries and compare the parsed CST and tokens; it does not decode
@@ -55,7 +54,7 @@ these checks neither interpret the input AST nor establish devirtualization.
 
 If unluac produces nonempty, valid Lua 5.1 but the optional reading-aid plugin
 fails, `.psu` retains that unmodified reconstruction as its single output and
-labels the fallback in the result message. This does not fix failures before
+returns a concise unverified-candidate message. This does not fix failures before
 unluac or establish that the reconstruction matches the original program.
 Unrecognized engine failures and invalid raw Lua now receive distinct fixed
 stage codes without exposing input or internal diagnostics.
@@ -66,9 +65,11 @@ static pass shows literal strings directly in numeric stores to a fresh,
 unescaped local table, within one straight-line sequence. It retains register
 writes, table stores, comments and control flow, stopping at every call, label,
 jump, alias, dynamic key or other unrecognized statement. Its facts do not
-cross blocks; it does not apply the generic Lua 5.1 cleaner. Debug hooks that
-inspect or modify locals may observe differences. The output is an unverified
-reconstruction, not proof of the original source or equivalent behavior.
+cross blocks; it does not apply the generic Lua 5.1 cleaner. The prior
+heuristic text cleanup is not applied to Lua 5.2: it could discard register
+writes and break calls, especially across goto or captured scopes. Debug hooks
+that inspect or modify locals may observe differences. The output is an
+unverified reconstruction, not proof of the original source or equivalent behavior.
 
 `.psu` keeps the scope-validated raw reconstruction internally and returns it
 unchanged if this optional pass fails, produces no changes, exceeds limits, or
@@ -90,14 +91,14 @@ Luau/WASM simulated environment used by `.dump`, without requiring bubblewrap.
 This is runtime execution, not static analysis and not an OS security sandbox;
 operators must use a hardened isolated deployment for untrusted inputs. Set
 `PSU_RUNTIME_TRACE=0` to disable the new runtime step. No synthetic callbacks
-are replayed simply because they were registered. Execution is bounded and failure/timeout leaves the validated
-candidate unchanged.
+are replayed simply because they were registered. Execution is bounded and
+failure/timeout leaves the validated candidate unchanged.
 
 Only exact observed `Instance.new` and `game:GetService` calls with a single
-simple literal argument are used: these are listed as inert comments and can
-annotate exact register patterns or provide role labels for single-write local
-bindings whose own explicit call matches. These labels are not recovered
-original names, and matching events cannot prove a correspondence to the
+simple literal argument are used to provide role labels for single-write local
+bindings whose own explicit call matches. Exact register-pattern matches are
+counted internally and no observation log is inserted in the Lua file. These
+labels are not recovered original names, and matching events cannot prove a correspondence to the
 unluac candidate. No observed call is inserted as executable code. Simulated
 values, unexecuted paths, unsupported APIs and runtime errors can all limit or
 change observations. The command still returns one unverified Lua file.
@@ -106,8 +107,8 @@ A bounded baseline check of external sample `1e56b5fe5feb9a94` (SHA-256
 `1e56b5fe5feb9a94c754a4d44a447aebb1ab9c12528b30d4680d8cf254948708`)
 was performed in an additional OS-isolated test environment. It recorded 98
 simulated events on its initial path; the supplied Lua 5.2 candidate had 11
-matching register-pattern comments, 8 distinct supported observed calls and no
+matching register patterns, 8 distinct supported observed calls and no
 safe single-write local role labels. This test supplied the reconstruction to
 the pipeline rather than testing a complete unluac run. Registered callbacks
 and other unexecuted paths were not explored; neither the counts nor the
-matching comments establish original source or behavior.
+matching patterns establish original source or behavior.
