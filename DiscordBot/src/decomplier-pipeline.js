@@ -85,7 +85,7 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
       const data=improved?.data||contents;
       await fs.writeFile(outputPath,data,{mode:0o600,flag:'wx'});
       return {family:'PSU',mode:improved?'psu-lua52-readable':'input-unprocessed',syntax:'lua52',size:data.length,
-        ...(improved?{lua52LiteralChanges:improved.changes}:{})};
+        ...(improved?{lua52Changes:improved.changes}:{})};
     }
   }
   const runDecompile = options.decompile || decompile;

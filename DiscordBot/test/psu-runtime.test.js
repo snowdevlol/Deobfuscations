@@ -101,7 +101,7 @@ test('Lua 5.2 cleanup preserves the receiver and the original call result',async
  goto done
  ::done::
  return v55..":"..tableValue[1]`;
- const result=cleanPsuLua52(body);assert.equal(result.ok,true);assert.equal(result.summary.changes,1);
+ const result=cleanPsuLua52(body);assert.equal(result.ok,true);assert.ok(result.summary.changes>=1);
  assert.match(result.code,/v55=game\s+v56=v55\s+v55=v55.GetService/);
  const engine=await new LuaFactory().createEngine();
  try {
@@ -118,4 +118,27 @@ test('PSU output can label a single assigned register without including runtime 
  assert.equal(result.syntax,'lua52');assert.equal(result.psuRuntime.renamed,1);
  const code=await fs.readFile(p.output,'utf8');assert.match(code,/local screenGuiInstance/);assert.match(code,/return screenGuiInstance/);
  assert.doesNotMatch(code,/Runtime observations|simulated observation/);
+});
+test('Lua 5.2 inline-use transformation preserves synthetic values, calls and error behavior',async()=>{
+ const {cleanPsuLua52}=await import('../../ArenaCleaner/src/psu-lua52.js');
+ const {LuaFactory}=require('wasmoon');
+ const engine=await new LuaFactory().createEngine();
+ const cases=[
+ `local t,r,x\nt={}\nr="Name"\nt[1]=r\nx=t[1]\nreturn x`,
+ `local r,x\nr="Players"\nx=game[r]\nr="Lighting"\nreturn x,r`,
+ `local t,i\nt={}\nt[1]="a"\nt[2]="b"\ni=math.random(1,2)\nreturn t[i]`,
+ `local t,a,x\nt={}\nt[1]="a"\na=t\na[1]="b"\nx=t[1]\nreturn x`,
+ `local r,f\nlocal function get() return r end\nr="before"\nf=function(x) r="after" return x end\nlocal result=f(r)\nreturn result,get()`,
+ `local r,x\nr="Name"\ngoto target\nr="other"\n::target::\nx=game[r]\nreturn x`,
+ `local r,x\nr="Name"\nx=game[r]\nr=r.."x"\nreturn r,x`,
+ `local a,f\nf=error\na="breadcrumb"\nf()\nreturn a`,
+ ];
+ try {
+  for(const body of cases){
+   const out=cleanPsuLua52(body);assert.equal(out.ok,true,out.code);
+   const prefix='math.randomseed(101)\nlocal calls={}\nlocal game=setmetatable({}, {__index=function(_,key) calls[#calls+1]=key; return key end})\nlocal ok,a,b=pcall(function()\n';
+   const suffix='\nend)\nreturn tostring(ok).."|"..tostring(a).."|"..tostring(b).."|"..table.concat(calls,",")';
+   assert.equal(await engine.doString(prefix+out.code+suffix),await engine.doString(prefix+body+suffix),body);
+  }
+ }finally{engine.global.close();}
 });
