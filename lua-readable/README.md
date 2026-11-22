@@ -115,7 +115,7 @@ fixed error status; it does not access files or the network.
 The PSU plugin uses the adapter on the already-decompiled Lua and otherwise
 uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
 unsupported PSU instructions that prevent the production of Lua. The PSU bot
-returns one headerless source attachment on success. A marked raw unluac result
+returns one headerless source attachment with a Discord result message on success. A marked raw unluac result
 is retained internally for the duration of the job, but is not attached in the
 Discord response. The source remains an unverified candidate; removing the
 header does not recover missing values or prove equivalence. When the unluac

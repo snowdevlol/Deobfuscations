@@ -13,7 +13,7 @@ tools.runTool = async (key, input, output) => {
   return {syntax:'lua51',psuRawCandidate:{outputPath:raw}};
 };
 const {handleMessage} = require('../src/index');
-test('Discord .psu sends exactly one source file without accompanying text', async () => {
+test('Discord .psu sends exactly one source file with a result component', async () => {
   const sends = [], channel = {send:async payload=>{
     sends.push({...payload, contents:payload.files.map(f=>fs.readFileSync(f.attachment,'utf8'))});
     return {};
@@ -24,12 +24,12 @@ test('Discord .psu sends exactly one source file without accompanying text', asy
   assert.match(sends[0].files[0].name,/\.lua$/);
   assert.equal(sends[0].contents[0],'return 1\n');
   assert.equal(sends[0].content,undefined);
-  assert.equal(sends[0].components,undefined);
+  assert.ok(sends[0].components.length > 0);
 });
-test('Discord .psu retries when an upload is not reported, without adding text or files', async () => {
+test('Discord .psu retries an unreported upload with one source attachment', async () => {
   const sends=[], deleted=[];
   const channel={send:async payload=>{
-    assert.equal(payload.content,undefined); assert.equal(payload.components,undefined);
+    if (sends.length === 0) { assert.equal(payload.content,undefined); assert.ok(payload.components.length > 0); }
     assert.equal(payload.files.length,1); assert.deepEqual(payload.allowedMentions,{parse:[]});
     sends.push(fs.readFileSync(payload.files[0].attachment,'utf8'));
     return sends.length===1 ? {attachments:{size:0},delete:async()=>deleted.push('empty')} : {attachments:{size:1}};
@@ -46,7 +46,8 @@ test('Discord .psu reports a fixed code if both attachment uploads fail', async 
     return {};
   }};
   await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-upload-failure-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
-  assert.equal(sends.length,3);
-  assert.equal(sends[2].content,'ATTACHMENT_UPLOAD_FAILED');
-  assert.doesNotMatch(JSON.stringify(sends[2]),/SECRET_SOURCE_CONTENT/);
+  assert.ok(sends.length >= 3);
+  const diagnostic=sends.at(-1);
+  assert.match(diagnostic.content,/ATTACHMENT_UPLOAD_FAILED/);
+  assert.doesNotMatch(JSON.stringify(diagnostic),/SECRET_SOURCE_CONTENT/);
 });

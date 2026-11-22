@@ -1,0 +1,10 @@
+{
+  "name": "arena-cleaner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Static Lua output analysis and conservative cleanup",
+  "engines": {"node": ">=20"},
+  "scripts": {"start": "node src/server.js", "test": "node --test"},
+  "dependencies": {"luaparse": "0.3.1"}
+}
