@@ -81,6 +81,7 @@ async function runPsu(input, output, options, locations) {
         const cleaned=await (options.cleanPsuSource || cleanPsuSource)(source, locations.toolsRoot, remaining());
         if(cleaned?.ok && typeof cleaned.code==='string' && cleaned.code.trim().length>0 && Buffer.byteLength(cleaned.code)<=max &&
            Number.isSafeInteger(cleaned.summary?.changes) && cleaned.summary.changes>=0 &&
+           Number.isSafeInteger(cleaned.summary?.renamed) && cleaned.summary.renamed>=0 &&
            Number.isSafeInteger(cleaned.summary?.unresolved) && cleaned.summary.unresolved>=0 &&
            ['PARTIAL','UNVERIFIED'].includes(cleaned.summary?.confidence)) {
           luaparse.parse(cleaned.code,{luaVersion:'5.1'});

@@ -28,6 +28,14 @@ candidate and can have missing values or changed behavior. `.psu` processes
 Latin-1 source bytes as required by the upstream implementation.
 
 Arena Cleaner runs after the existing candidate stage when available. The result
-card reports only this last stage's rename count and explicit unresolved marker
-occurrences, not total previous transformations or a semantic-equivalence proof.
+card reports this last stage's renamed-name and change counts, explicit unresolved
+marker occurrences (a lower bound), and unverified confidence. It does not count
+previous transformations or provide a semantic-equivalence proof.
 Its failure keeps the existing validated candidate. Lua input is not executed.
+
+For raw Luau PSU input, Arena Cleaner's experimental CST path can only separate
+statement boundaries and compare the parsed CST and tokens; it does not decode
+or devirtualize the payload. Static-only analysis of a sample is separate from
+the upstream PSU adapter, whose partial evaluator is described above. No
+untrusted sample should be executed, and syntax validation is not proof of
+safety or equivalence.

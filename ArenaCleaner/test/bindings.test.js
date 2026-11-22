@@ -24,3 +24,10 @@ test('method implicit self does not resolve to an outer local',()=>{
   const explicit=r.symbols.find(s=>s.name==='self'&&s.kind==='local');const implicit=r.symbols.find(s=>s.kind==='implicit-parameter');
   assert.equal(explicit.references.length,1);assert.equal(implicit.references.length,1);assert.equal(explicit.captured,false);
 });
+test('cleaner renames shadowed bindings separately and preserves captured references',async()=>{
+  const {clean}=await import('../src/cleaner.js');
+  const source='local v1=game.Players\nlocal function outer() return v1 end\ndo local v1=game:GetService("Teams") local function inner() return v1 end print(inner) end\nreturn outer';
+  const r=clean(source);assert.equal(r.ok,true);assert.equal(r.report.renamedVariables.length,2);
+  assert.match(r.code,/local players=game\.Players/);assert.match(r.code,/return players end/);
+  assert.match(r.code,/local teams=game:GetService\("Teams"\)/);assert.match(r.code,/return teams end/);
+});

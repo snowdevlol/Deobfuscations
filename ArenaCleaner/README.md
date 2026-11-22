@@ -30,30 +30,46 @@ const result = clean('local v1 = game:GetService("Players")\nreturn v1', {dialec
 // result.ok, result.code, result.report
 ```
 
+Use `{strict: true}` (or the UI Strict checkbox) to reject any candidate that
+requires a transformation not formally verified. This returns
+`UNVERIFIED_TRANSFORMATION` without output. An unchanged input can pass, but
+its result remains `UNVERIFIED` or `PARTIAL`; strict mode does not prove the
+original source is safe. The default remains the earlier, explicitly
+unverified reading-candidate behavior. Discord currently uses this default.
+
 `clean` is synchronous and meant for trusted embedding. The UI uses a worker
 with a 15-second deadline, 1 MiB input limit, AST limits, and a V8 old-heap
 limit (not a hard total-memory limit). The worker is not a security sandbox.
 
 ## Current behavior
 
-- A real luaparse AST and scope flags support Lua 5.1, 5.2 and 5.3 syntax as
-  implemented by luaparse. Luau mode parses a Lua 5.2-compatible subset, rejects
-  goto/labels, and **does not validate complete Luau syntax**. Type annotations,
-  compound assignment, Lua 5.4 attributes and other unsupported forms fail
-  closed. Lua 5.4 is not supported. Successful subset parsing is not a full
-  dialect conformance check.
+- Lua 5.1/5.2/5.3 use luaparse for parsing and AST-based scoped analysis.
+  This is not a complete compiler or full conformance guarantee. Inputs and
+  output are reparsed and checked when transformations are applied.
+- Luau has an experimental tree-sitter CST parser. Lua-compatible input can
+  use the scoped AST passes; Luau-specific syntax uses CST analysis and a
+  formatting-only path. Lua 5.4 has an experimental subset path: StyLua's
+  Lua 5.4 syntax checker and the Luau CST must both accept the input, so valid
+  constructs such as `goto` can be rejected. Scope/data-flow/CFG analyses for
+  the CST paths are unavailable, not silently represented as successful. This
+  is **not full Lua 5.4 or Luau support**.
+- The CST path inserts linebreaks at statement boundaries without changing
+  tokens, compares both CSTs including all token text and field names, and
+  fails closed when they differ. This is syntax/format validation, not proof of
+  behavior. Unsupported syntax is rejected. The original strings, comments,
+  operators, table entries, calls and statements remain in the output.
 - Lexical scope analysis records declarations, reads, writes, captures and
   upvalues, including `repeat` condition scope, for-loop iterators, initializers,
-  closures and implicit method `self`. Renaming is still deliberately more
-  conservative: only a globally unique generated spelling with a single explicit
-  hint is renamed, and bindings are cross-checked. Ambiguous shadowed names and
-  reused registers are retained; the engine does not yet rename distinct
-  shadowed bindings independently. Inferred labels are not original names. Lua
+  closures and implicit method `self`. Renaming requires a supported explicit
+  hint and a binding cross-check. Distinct shadowed bindings can be renamed
+  independently, with globally collision-free labels; reused registers lacking
+  a single hint are retained. Inferred labels are not original names. Lua
   debug/introspection may observe renaming.
-- Source-range edits preserve existing formatting and comments. There is no
-  formatter, dead-code remover, control-flow rewriting, VM devirtualizer,
-  inference of absent constants, or rewrites to/from `GetService` currently.
-  Guards, calls, multiple returns, varargs and table entries are untouched.
+- AST renaming uses source-range edits and preserves original formatting and
+  comments. There is no general-purpose indentation formatter, dead-code
+  remover, control-flow rewriting, VM devirtualizer, inference of absent
+  constants, or rewrite to/from `GetService`. Guards, calls, multiple returns,
+  varargs and table entries are untouched.
 - Reports include bounded lexical scopes, captures, AST node types and original
   spans, syntactic PSU-style indicators, table literal types, simple numeric
   sequence/period analysis and lexical table references. Repeated expressions
@@ -61,10 +77,16 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   prove which object a later reference observes.
 - Explicit unresolved markers are bound to their lexical definitions where
   possible. The graph records syntactic possible assignment dependencies and
-  call/return impacts. It does **not** model reaching definitions, runtime taint,
+  call/return/control-flow impacts and associated function IDs. It does **not**
+  model general reaching definitions, runtime taint,
   parameters, heap mutation or interprocedural flow; missing edges are not proof
   of safety. Candidates are empty rather than invented. Marker counts are lower
   bounds and are occurrence counts, not distinct unknown values.
+- A separate data-flow pass reports conditional same-block literal and copy
+  facts from explicitly present tokens only, excluding captured locals and
+  stopping at calls and control-flow barriers. It makes no substitutions and
+  is not general interprocedural or heap analysis. Literal inventories are
+  bounded and do not decode string tables or evaluate expressions.
 - A bounded intraprocedural structured CFG represents branches, loops, breaks
   and returns. Only literal truth is used to prune edges. Goto/labels cause
   reachability to be reported as unknown; exceptional exits and interprocedural
@@ -90,7 +112,7 @@ VM decoder omitted information.
 The PSU bot now runs this cleaner on the candidate *after* the existing PSU
 cleanup/formatter. It sends one source file and a Discord result component with
 only Arena Cleaner rename counts, unresolved marker occurrences and confidence.
-The count does not cover the older cleanup. If this stage fails or is missing,
+The reported name and change counts cover only Arena Cleaner, not the older cleanup. If this stage fails or is missing,
 the validated previous candidate is retained and the component says the analysis
 was unavailable. It does not execute the input. Packaging was updated but a
 Docker image build and real PSU end-to-end run have not been verified here.
@@ -101,10 +123,16 @@ Docker image build and real PSU end-to-end run have not been verified here.
 npm test
 ```
 
-Tests cover AST parsing, closures, shadowing, collision avoidance, comments,
-varargs, large repeated tables, dependency graph, conservative CFG, unsupported
-Luau syntax, and the real HTTP/PSU worker paths, using synthetic input as data.
-There is no streaming/incremental parser or cache yet. Inputs remain capped at
-1 MiB (512 KiB in PSU), the AST at 100,000 nodes/30,000 statements, and analysis
-has explicit report caps; limits are not an OS sandbox. The original and output
-are parsed separately to verify edits, so parsing is not incremental.
+Tests cover AST/CST parsing by dialect, closures, shadowing, comments, varargs,
+large repeated tables, explicit literals, dependency graph, conservative CFG,
+invalid syntax, strict-mode refusal, the real HTTP/PSU worker paths, and DOM UI integration. Tests
+use synthetic input as inert data. A user-provided external PSU sample can be
+checked statically by setting `ARENA_REAL_SAMPLE=/path/to/sample.lua` before
+`npm test`; the external repository declares no license and the sample is not
+vendored. The raw obfuscated sample is not devirtualized by this tool.
+There is no streaming/incremental parser or result cache yet (avoiding a shared
+cache of potentially sensitive source). Identical input/output avoids the
+second parse. Inputs remain capped at
+1 MiB (512 KiB in PSU), the AST/CST at 100,000 nodes/30,000 statements, and analysis
+has explicit report caps; limits are not an OS sandbox. Changed output is parsed separately to verify edits, so parsing is not incremental.
+The server logs only fixed outcome codes and duration, not source text.

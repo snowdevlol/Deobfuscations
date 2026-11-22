@@ -1,3 +1,4 @@
+import {walk} from './ast.js';
 const generated=/^(?:v\d+|[LAB]\d+_\d+|var_\d+)$/;
 const reserved=new Set(['and','break','do','else','elseif','end','false','for','function','if','in','local','nil','not','or','repeat','return','then','true','until','while','goto']);
 const lower=s=>s[0].toLowerCase()+s.slice(1);
@@ -11,7 +12,7 @@ function infer(node) {
   if(base?.type==='Identifier'&&base.name==='require'&&base.isLocal===false) return 'module';
   return null;
 }
-export function rename(scopes,bindings) {
+export function rename(scopes,bindings,ast) {
   const edits=[],renamed=[],nextSuffix=new Map();
   for(const [name,symbol] of scopes.symbols) {
     if(!generated.test(name)||symbol.declarations.length!==1) continue;
@@ -30,6 +31,33 @@ export function rename(scopes,bindings) {
     const locations=[];
     for(const node of symbol.occurrences) { const [start,end]=node.range; edits.push({start,end,text:fresh}); locations.push({start,end,line:node.loc.start.line,column:node.loc.start.column}); }
     renamed.push({from:name,to:fresh,reason:'inferred from explicit source usage; not original-name recovery',locations});
+  }
+  // Recover individually bound, shadowed locals when each has exactly one
+  // explicit initializer/write. Never conflate same-spelling bindings. Fresh
+  // names are globally collision-free, and every reference is checked against
+  // both the lexical binder and luaparse's local flag before making edits.
+  const facts=new Map();
+  const addWrite=(node,value)=>{const sym=bindings.nodeSymbol.get(node);if(!sym)return; if(!facts.has(sym.id))facts.set(sym.id,[]);facts.get(sym.id).push(value);};
+  walk(ast,node=>{
+    if(node.type==='LocalStatement'||node.type==='AssignmentStatement') {
+      node.variables.forEach((v,i)=>{
+        if(v.type!=='Identifier'||(node.type==='LocalStatement'&&!node.init.length))return;
+        addWrite(v,node.variables.length===node.init.length ? node.init[i] : null);
+      });
+    }
+    if(node.type==='FunctionDeclaration'&&node.identifier?.type==='Identifier') addWrite(node.identifier,null);
+  });
+  for(const binding of bindings.symbols) {
+    const name=binding.name, aggregate=scopes.symbols.get(name), values=facts.get(binding.id)??[];
+    if(!generated.test(name)||!aggregate||aggregate.declarations.length<2||values.length!==1) continue;
+    const hint=infer(values[0]);if(!hint||reserved.has(hint)||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(hint))continue;
+    const nodes=[binding.node,...binding.references.map(r=>r.node)];
+    if(nodes.some(n=>n?.type!=='Identifier'||n.isLocal!==true||bindings.nodeSymbol.get(n)!==binding))continue;
+    let fresh=hint,n=nextSuffix.get(hint)??2;while(scopes.used.has(fresh))fresh=hint+n++;
+    nextSuffix.set(hint,n);scopes.used.add(fresh);
+    const locations=[];
+    for(const node of nodes){const [start,end]=node.range;edits.push({start,end,text:fresh});locations.push({start,end,line:node.loc.start.line,column:node.loc.start.column});}
+    renamed.push({from:name,to:fresh,symbolId:binding.id,reason:'inferred from explicit source usage in this lexical binding; not original-name recovery',locations});
   }
   return {edits,renamed};
 }

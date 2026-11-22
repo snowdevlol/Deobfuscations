@@ -12,9 +12,9 @@ test('renames explicit service and captured references with complete edit locati
   for(const location of r.report.renamedVariables[0].locations) assert.equal(source.slice(location.start,location.end),'v1');
   assert.equal(r.report.confidence,'UNVERIFIED');
 });
-test('ambiguous shadowing and reused variables are not renamed',()=>{
+test('separate proven shadowed bindings while retaining reused variables',()=>{
   const source='local v1=game:GetService("Players")\ndo local v1=game:GetService("Teams") print(v1) end\nreturn v1';
-  const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);assert.equal(r.report.renamedVariables.length,0);
+  const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/local players=game/);assert.match(r.code,/local teams=game/);assert.match(r.code,/return players/);assert.equal(r.report.renamedVariables.length,2);
   const r2=clean('local v1=game:GetService("Players")\nv1=game:GetService("Teams")\nreturn v1');assert.equal(r2.report.renamedVariables.length,0);
 });
 test('name collisions, globals, table keys, strings, comments and unresolved placeholders stay intact',()=>{
@@ -36,9 +36,9 @@ test('no change from direct property lookup to GetService and no invented missin
   const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/game\.Players/);assert.doesNotMatch(r.code,/GetService|"Humanoid"/);assert.match(r.code,/WaitForChild\(unresolved_9\)/);
 });
 test('unsupported syntax, unknown dialect, size and parse errors fail closed',()=>{
-  assert.equal(clean('local x: number = 1',{dialect:'luau'}).code,'PARSE_FAILED');
-  assert.equal(clean('::x:: goto x',{dialect:'luau'}).code,'UNSUPPORTED_SYNTAX');
-  assert.equal(clean('local x <const> = 1',{dialect:'lua54'}).code,'UNSUPPORTED_DIALECT');
+  assert.equal(clean('local x: number = 1',{dialect:'luau'}).ok,true);
+  assert.equal(clean('::x:: goto x',{dialect:'luau'}).ok,false);
+  assert.equal(clean('local x <const> = 1',{dialect:'lua54'}).ok,true);
   assert.equal(clean('if )').code,'PARSE_FAILED');
   assert.equal(clean('x'.repeat(1048577)).code,'INPUT_LIMIT');
   assert.equal(clean('return 1',{dialect:'lua53'}).ok,true);

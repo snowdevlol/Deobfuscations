@@ -4,7 +4,20 @@
   "private": true,
   "type": "module",
   "description": "Static Lua output analysis and conservative cleanup",
-  "engines": {"node": ">=20"},
-  "scripts": {"start": "node src/server.js", "test": "node --test"},
-  "dependencies": {"luaparse": "0.3.1"}
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@johnnymorganz/stylua-bin": "2.6.0",
+    "luaparse": "0.3.1",
+    "tree-sitter": "0.22.4",
+    "tree-sitter-luau": "1.2.0"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
 }

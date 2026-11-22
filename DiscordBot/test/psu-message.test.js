@@ -10,7 +10,7 @@ tools.runTool = async (key, input, output) => {
   fs.writeFileSync(output,'return 1\n');
   const raw = output + '.raw.lua';
   fs.writeFileSync(raw,'-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 1\n');
-  return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,unresolved:3,confidence:'PARTIAL'},psuRawCandidate:{outputPath:raw}};
+  return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,renamed:2,unresolved:3,confidence:'PARTIAL'},psuRawCandidate:{outputPath:raw}};
 };
 const {handleMessage} = require('../src/index');
 test('Discord .psu sends exactly one source file with a result component', async () => {

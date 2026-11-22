@@ -8,7 +8,7 @@ export function analyzeUnresolved(ast,bindings) {
   function id(node) {const sym=bindings.nodeSymbol.get(node);return sym?`s${sym.id}`:`g:${node.name}`;}
   for(const sym of bindings.symbols) if(marker.test(sym.name)) sources.set(`s${sym.id}`,{id:`s${sym.id}`,name:sym.name,declaration:sym.declaration});
   for(const ref of bindings.references) if(ref.symbol===null&&marker.test(ref.name)) sources.set(`g:${ref.name}`,{id:`g:${ref.name}`,name:ref.name,declaration:null});
-  if(!sources.size) return {sources:[],dependencies:[],impacts:[],truncated:false,scope:'Syntactic possible dependencies; not reaching-definitions, runtime taint, or interprocedural analysis.'};
+  if(!sources.size) return {sources:[],dependencies:[],impacts:[],truncated:false,scope:'Syntactic possible dependencies; not reaching-definitions, runtime taint, or interprocedural analysis; control-flow impacts are syntactic only.'};
   function identifiers(root,cb) {
     const stack=[[root,null,null]];
     while(stack.length){
@@ -30,19 +30,22 @@ export function analyzeUnresolved(ast,bindings) {
       const targets=n.variables.filter(v=>v.type==='Identifier').map(id);
       if(targets.length) identifiers(n.init,node=>{for(const target of targets){addEdge(id(node),target,n.loc.start);if(truncated)break;}});
     }
-    if(n.type==='ReturnStatement'||['CallExpression','TableCallExpression','StringCallExpression'].includes(n.type)) {
-      const kind=n.type==='ReturnStatement'?'return':'call';
-      identifiers(kind==='return'?n.arguments:n,node=>{
-        if(consumers.length>=LIMIT){truncated=true;return;}
-        consumers.push({id:id(node),kind,line:n.loc.start.line,column:n.loc.start.column});
-      });
-    }
+    const condition = ['IfClause','ElseifClause','WhileStatement','RepeatStatement'].includes(n.type) ? n.condition :
+      n.type==='ForNumericStatement' ? [n.start,n.end,n.step] : n.type==='ForGenericStatement' ? n.iterators : null;
+    let expressions,kind;
+    if(n.type==='ReturnStatement') {kind='return';expressions=n.arguments;}
+    else if(['CallExpression','TableCallExpression','StringCallExpression'].includes(n.type)) {kind='call';expressions=n;}
+    else if(condition) {kind='control-flow';expressions=condition;}
+    if(kind) identifiers(expressions,node=>{
+      if(consumers.length>=LIMIT){truncated=true;return;}
+      consumers.push({id:id(node),kind,line:n.loc.start.line,column:n.loc.start.column,functionId:bindings.nodeReference.get(node)?.functionId??null});
+    });
   });
-  const refsById=new Map();for(const r of bindings.references){const key=r.symbol===null?`g:${r.name}`:`s${r.symbol}`;if(!refsById.has(key))refsById.set(key,[]);if(refsById.get(key).length<1000)refsById.get(key).push({role:r.role,location:r.location});else truncated=true;}
+  const refsById=new Map();for(const r of bindings.references){const key=r.symbol===null?`g:${r.name}`:`s${r.symbol}`;if(!refsById.has(key))refsById.set(key,[]);if(refsById.get(key).length<1000)refsById.get(key).push({role:r.role,location:r.location,functionId:r.functionId});else truncated=true;}
   const reachable=new Set(sources.keys()),queue=[...reachable],adj=new Map();
   for(const edge of edges){if(!adj.has(edge.from))adj.set(edge.from,[]);adj.get(edge.from).push(edge.to);}
   for(let i=0;i<queue.length;i++)for(const target of adj.get(queue[i])??[])if(!reachable.has(target)){reachable.add(target);queue.push(target);}
   return {sources:[...sources.values()].slice(0,1000).map(s=>({...s,uses:refsById.get(s.id)??[],reason:'No value can be inferred from this marker alone.',candidates:[]})),
     dependencies:edges.filter(e=>reachable.has(e.from)), impacts:consumers.filter(c=>reachable.has(c.id)),truncated:truncated||sources.size>1000,
-    scope:'Syntactic possible dependencies; not reaching-definitions, runtime taint, or interprocedural analysis.'};
+    scope:'Syntactic possible dependencies; not reaching-definitions, runtime taint, or interprocedural analysis; control-flow impacts are syntactic only.'};
 }

@@ -1,0 +1,39 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {once} from 'node:events';
+import {JSDOM} from 'jsdom';
+import {createServer} from '../src/server.js';
+
+test('workspace controls use actual HTTP analysis, show reports, compare, copy and download',async t=>{
+  const server=createServer({logger:()=>{}});server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+  const script=await readFile(new URL('../public/app.js',import.meta.url),'utf8');
+  const dom=new JSDOM(html,{url:`http://127.0.0.1:${server.address().port}`,runScripts:'outside-only'});t.after(()=>dom.window.close());
+  const {window}=dom,doc=window.document,downloads=[];let copied='';
+  window.fetch=(url,opts)=>fetch(new URL(url,window.location.href),opts);
+  Object.defineProperty(window.navigator,'clipboard',{value:{writeText:async s=>{copied=s;}}});
+  window.URL.createObjectURL=()=> 'blob:test';window.URL.revokeObjectURL=()=>{};
+  window.HTMLAnchorElement.prototype.click=function(){downloads.push(this.download);};
+  window.eval(script);
+  const input=doc.getElementById('input');input.value='local v1=game.Players\nreturn v1';input.dispatchEvent(new window.Event('input'));
+  const done=new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{observer.disconnect();reject(new Error('UI analysis timed out'));},5000);
+    const observer=new window.MutationObserver(()=>{if(doc.getElementById('output-status').textContent==='CANDIDATE READY'){clearTimeout(timer);observer.disconnect();resolve();}});
+    observer.observe(doc.getElementById('output-status'),{childList:true,subtree:true,characterData:true});
+  });
+  doc.getElementById('clean').click();await done;
+  assert.match(doc.getElementById('output').value,/local players=game\.Players/);
+  assert.match(doc.getElementById('ast-view').textContent,/CallExpression|MemberExpression/);
+  assert.match(doc.getElementById('mapping-view').textContent,/players/);
+  assert.match(doc.getElementById('table-view').textContent,/tables/);
+  assert.match(doc.getElementById('report-view').textContent,/UNVERIFIED/);
+  doc.getElementById('compare').click();assert.match(doc.querySelector('.compare-box').textContent,/Line comparison/);
+  doc.getElementById('copy').click();await new Promise(resolve=>setImmediate(resolve));assert.equal(copied,doc.getElementById('output').value);
+  doc.getElementById('download').click();doc.getElementById('report').click();assert.deepEqual(downloads,['arena-cleaned.lua','arena-cleaner-report.json']);
+  const strict=doc.getElementById('strict');strict.checked=true;strict.dispatchEvent(new window.Event('change'));
+  assert.equal(doc.getElementById('download').disabled,true);assert.equal(doc.getElementById('output').value,'');
+  const rejected=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{observer.disconnect();reject(new Error('strict mode timed out'));},5000);const observer=new window.MutationObserver(()=>{if(doc.getElementById('output-status').textContent==='ANALYSIS FAILED'){clearTimeout(timer);observer.disconnect();resolve();}});observer.observe(doc.getElementById('output-status'),{childList:true,subtree:true,characterData:true});});
+  doc.getElementById('clean').click();await rejected;assert.match(doc.getElementById('status').textContent,/UNVERIFIED_TRANSFORMATION/);
+  input.value='changed';input.dispatchEvent(new window.Event('input'));assert.equal(doc.getElementById('download').disabled,true);
+});

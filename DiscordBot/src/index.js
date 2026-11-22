@@ -887,7 +887,7 @@ async function handleMessage(message) {
     }
     if (toolKey === 'psu') {
       const analysis=toolResult?.arenaCleaner;
-      const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
+      const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.renamed)&&analysis.renamed>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
       result.note = [t('status_psu_note', lang), valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }

@@ -6,6 +6,8 @@ on:
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
+      - 'ArenaCleaner/**'
+      - 'lua-readable/**'
       - 'Tests/Luast/**'
       - 'Luast/**'
       - 'Decompliers/Luast/**'
@@ -16,6 +18,8 @@ on:
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
+      - 'ArenaCleaner/**'
+      - 'lua-readable/**'
       - 'Tests/Luast/**'
       - 'Luast/**'
       - 'Decompliers/Luast/**'
@@ -90,6 +94,16 @@ jobs:
       - name: Install bot dependencies
         working-directory: DiscordBot
         run: npm ci
+      - name: Install and test Arena Cleaner
+        working-directory: ArenaCleaner
+        run: |
+          npm ci
+          npm test
+      - name: Install and test Lua readable adapter
+        working-directory: lua-readable
+        run: |
+          npm ci
+          npm test
       - name: Check 0.4.7 inspection and unsupported lift behavior
         working-directory: DiscordBot
         env:

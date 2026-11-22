@@ -3,19 +3,19 @@
 // local functions are visible in their own body, and repeat locals remain in
 // scope through the until condition. Unknown node types fail closed.
 export function analyzeBindings(ast) {
-  const scopes=[], symbols=[], references=[], nodeSymbol=new WeakMap();
+  const scopes=[], symbols=[], references=[], nodeSymbol=new WeakMap(),nodeReference=new WeakMap();
   let nextFunction=0;
   const loc=n=>n?.loc?.start ? {line:n.loc.start.line,column:n.loc.start.column,start:n.range[0],end:n.range[1]} : null;
   function scope(parent,kind,fn) {const s={id:scopes.length,parent,kind,fn,bindings:new Map()};scopes.push(s);return s;}
   function declare(s,node,kind) {
-    const sym={id:symbols.length,name:node.name,kind,scope:s.id,ownerFunction:s.fn,declaration:loc(node),references:[],captured:false};
+    const sym={id:symbols.length,name:node.name,node,kind,scope:s.id,ownerFunction:s.fn,declaration:loc(node),references:[],captured:false};
     symbols.push(sym);s.bindings.set(node.name,sym);nodeSymbol.set(node,sym);return sym;
   }
   function reference(s,node,role) {
     let cur=s,sym;while(cur&&!sym){sym=cur.bindings.get(node.name);cur=cur.parent;}
-    const ref={name:node.name,role,location:loc(node),symbol:sym?.id??null,functionId:s.fn};
+    const ref={node,name:node.name,role,location:loc(node),symbol:sym?.id??null,functionId:s.fn};
     if(sym) {nodeSymbol.set(node,sym);sym.references.push(ref);if(sym.ownerFunction!==s.fn) sym.captured=true;}
-    references.push(ref);
+    references.push(ref);nodeReference.set(node,ref);
   }
   function expr(s,n) {
     if(!n)return;
@@ -68,5 +68,5 @@ export function analyzeBindings(ast) {
     }
   }
   const root=scope(null,'chunk',0);body(root,ast.body);
-  return {symbols,references,nodeSymbol,scopes:scopes.map(s=>({id:s.id,parent:s.parent?.id??null,kind:s.kind,functionId:s.fn}))};
+  return {symbols,references,nodeSymbol,nodeReference,scopes:scopes.map(s=>({id:s.id,parent:s.parent?.id??null,kind:s.kind,functionId:s.fn}))};
 }

@@ -1,0 +1,2 @@
+# Deterministic syntax-validation config for Arena Cleaner; input is never run.
+column_width = 120

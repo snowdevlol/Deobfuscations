@@ -18,26 +18,30 @@ function work(source,options) {
     } catch {finish({ok:false,code:'PROCESSING_FAILED'});}
   });
 }
-export function createServer() {
+export function createServer({logger=event=>console.info(JSON.stringify(event))}={}) {
   let active=0;
   return http.createServer(async(req,res)=>{
-    const pathname=new URL(req.url,'http://localhost').pathname;
+    let pathname;
+    try {pathname=new URL(req.url,'http://localhost').pathname;} catch {json(res,400,{ok:false,code:'INVALID_URL'});return;}
     if(req.method==='GET'&&staticFiles[pathname]) {
       try {const [name,type]=staticFiles[pathname]; const data=await readFile(path.join(publicDir,name));res.writeHead(200,{...headers,'content-type':type});res.end(data);} catch {json(res,500,{ok:false,code:'SERVER_ERROR'});} return;
     }
     if(req.method!=='POST'||pathname!=='/api/clean') {json(res,404,{ok:false,code:'NOT_FOUND'});return;}
     if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')) {json(res,415,{ok:false,code:'INVALID_CONTENT_TYPE'});return;}
     if(active>=2) {json(res,503,{ok:false,code:'BUSY'});return;}
-    active++;
+    active++;const started=Date.now();
+    // Absolute deadline also covers a client continuously streaming a body.
+    const requestDeadline=setTimeout(()=>req.destroy(),30000);requestDeadline.unref();
     try {
       const chunks=[];let size=0,tooLarge=false;
       for await(const chunk of req) {size+=chunk.length;if(size>2*1024*1024) tooLarge=true; else chunks.push(chunk);}
       if(tooLarge) {json(res,413,{ok:false,code:'INPUT_LIMIT'});return;}
       let input; try {input=JSON.parse(Buffer.concat(chunks).toString('utf8'));} catch {json(res,400,{ok:false,code:'INVALID_JSON'});return;}
       if(!input||typeof input!=='object'||Array.isArray(input)) {json(res,400,{ok:false,code:'INVALID_INPUT'});return;}
-      const result=await work(input.source,{dialect:input.dialect});
+      const result=await work(input.source,{dialect:input.dialect,strict:input.strict});
+      try {logger({event:'analysis',status:result.ok?'ok':'error',code:result.ok?'OK':result.code,durationMs:Date.now()-started});} catch { /* logging is optional */ }
       json(res,result.ok?200:400,result);
-    } catch {if(!res.headersSent) json(res,500,{ok:false,code:'SERVER_ERROR'});} finally {active--;}
+    } catch {if(!res.headersSent) json(res,500,{ok:false,code:'SERVER_ERROR'});} finally {clearTimeout(requestDeadline);active--;}
   });
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

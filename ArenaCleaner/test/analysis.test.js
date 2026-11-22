@@ -48,3 +48,23 @@ test('bounded analysis handles thousands of explicitly named locals without losi
  const source=Array.from({length:500},(_,i)=>`local v${i}=game.Players\n`).join('')+'return v0,v499';
  const r=clean(source);assert.equal(r.ok,true);assert.equal(r.report.renamedVariables.length,500);assert.match(r.code,/return players,players500/);
 });
+test('unresolved dependency impact includes branch conditions and function identities',()=>{
+ const r=clean('local unresolved_1\nlocal a=unresolved_1\nlocal function f() if a then return 1 end end\nreturn f');
+ assert.equal(r.ok,true);const impact=r.report.unresolvedAnalysis.impacts.find(x=>x.kind==='control-flow');
+ assert.ok(impact);assert.equal(typeof impact.functionId,'number');assert.ok(impact.functionId>0);
+ assert.equal(r.report.unresolvedAnalysis.sources[0].candidates.length,0);
+});
+test('constant inventory reports explicit literals without evaluating expressions',()=>{
+ const r=clean('local x="abc"\nlocal y=42+unknown\nreturn x,y');assert.equal(r.ok,true);
+ assert.equal(r.report.constantAnalysis.counts.strings,1);assert.equal(r.report.constantAnalysis.counts.numbers,1);
+ assert.ok(r.report.constantAnalysis.literals.some(x=>x.raw==='"abc"'));assert.match(r.code,/42\+unknown/);
+});
+test('data flow records same-block explicit literal copies without rewriting source',()=>{
+ const s='local v1=42\nlocal v2=v1\nreturn v2';const r=clean(s);assert.equal(r.ok,true);assert.equal(r.code,s);
+ const observations=r.report.dataFlow.observations;assert.equal(observations.length,2);assert.ok(observations.every(x=>x.raw==='42'&&x.confidence==='CONDITIONAL'));
+});
+test('data flow does not cross calls, branches or captured locals',()=>{
+ for(const s of ['local v1=42\nside()\nreturn v1','local v1=42\nif cond then print(v1) end\nreturn v1','local v1=42\nlocal function get() return v1 end\nreturn v1']) {
+  const r=clean(s);assert.equal(r.ok,true);assert.equal(r.report.dataFlow.observations.length,0);
+ }
+});
