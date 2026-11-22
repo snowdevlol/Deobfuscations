@@ -472,13 +472,22 @@ function removeUnusedEmptyTables(source) {
   const candidates = [];
   for (const {node, kind} of statements) {
     if (kind === "assignment" && node.variables.length === 1 && node.init.length === 1 &&
-        node.variables[0].type === "Identifier" && node.init[0].type === "TableConstructorExpression" &&
-        node.init[0].fields.length === 0) {
+        node.variables[0].type === "Identifier") {
       const name = node.variables[0].name;
       // Keep globals and any local whose value is read, reassigned, or captured.
       // Exactly two occurrences means one local declaration plus this one write.
-      if (declaredLocals.get(name) === 1 && occurrences.get(name) === 2) {
-        candidates.push({ start: node.range[0], end: node.range[1] });
+      const value = node.init[0];
+      const emptyTable = value.type === "TableConstructorExpression" && value.fields.length === 0;
+      const pureValue = ["StringLiteral", "NumericLiteral", "BooleanLiteral", "NilLiteral"].includes(value.type);
+      const discardedCall = ["CallExpression", "TableCallExpression", "StringCallExpression"].includes(value.type);
+      const isDecompilerTemp = /^(?:v\d+|(?:L|A)\d+_\d+)$/.test(name);
+      if (declaredLocals.get(name) === 1 && occurrences.get(name) === 2 &&
+          (emptyTable || (isDecompilerTemp && (pureValue || discardedCall)))) {
+        candidates.push({
+          start: node.range[0],
+          end: node.range[1],
+          replacement: discardedCall ? source.slice(value.range[0], value.range[1]) : ""
+        });
       }
     } else if (kind === "local" && node.variables.length === 1 && node.init.length === 1 &&
                node.variables[0].type === "Identifier" && node.init[0].type === "TableConstructorExpression" &&
@@ -498,10 +507,13 @@ function removeUnusedEmptyTables(source) {
     const lineEndIndex = output.indexOf("\n", end);
     const lineEnd = lineEndIndex < 0 ? output.length : lineEndIndex + 1;
     if (/^[\t ]*$/.test(output.slice(lineStart, start)) && /^[\t ]*(?:\r?\n|$)$/.test(output.slice(end, lineEnd))) {
+      const indent = output.slice(lineStart, start);
+      const newline = lineEndIndex < 0 ? "" : "\n";
       start = lineStart;
       end = lineEnd;
+      if (candidate.replacement) candidate.replacement = `${indent}${candidate.replacement}${newline}`;
     }
-    output = output.slice(0, start) + output.slice(end);
+    output = output.slice(0, start) + (candidate.replacement ?? "") + output.slice(end);
   }
   return output;
 }
