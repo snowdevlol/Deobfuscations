@@ -61,3 +61,9 @@ test('CLI rejects FIFO inputs and outputs without blocking', {skip:process.platf
     assert.match(result.stderr,/^(?:INPUT_FAILED|OUTPUT_FAILED)\n$/);
   }
 });
+test('CLI supports disabling literal value propagation', async t=>{
+  const {input,output}=await workspace(t),err=capture();
+  await writeFile(input,'function cb() local L0_2 L0_2="Players" print(L0_2) end');
+  assert.equal(await runCli([input,'-o',output,'--names','off','--no-values'],err),0);
+  assert.match(await readFile(output,'utf8'),/print\(L0_2\)/);
+});

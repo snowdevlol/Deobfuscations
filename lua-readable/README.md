@@ -30,7 +30,7 @@ include conservative false positives for parentheses affecting multi-return arit
 Implemented: local self-copy removal; narrowly guarded method and global-call
 rewrites; adjacent fresh-table field assembly with literal/local values; adjacent
 single-use literal propagation for generated locals in a straight-line chunk;
-collision-avoiding generic and limited semantic names; and a limited AST printer.
+separate literal propagation inside eligible straight-line blocks; collision-avoiding generic and limited semantic names; and a limited AST printer.
 For an adjacent `tmp = receiver; receiver = receiver.method; receiver =
 receiver(tmp, ...)` sequence inside a function, the call pass can emit
 `receiver:method(...)` only when the local declarations and uses are
@@ -40,7 +40,11 @@ infer a missing `WaitForChild` argument. Repeated generated callback parameters
 can receive distinct collision-safe positional labels or an inferred label from
 a sole property assignment (for example, `walkSpeed`). Such labels describe
 usage, not recovered original names; shadowing and captures are conservatively
-excluded. An adjacent local register assignment of a global function followed
+excluded. The `values` pass propagates only literals already explicitly present
+in the input, keeps their assignments, and invalidates facts at control-flow
+boundaries or writes. It excludes captured, shadowed, non-dominating and upvalue
+bindings; it cannot reconstruct a constant absent from the input. An adjacent
+local register assignment of a global function followed
 by a call back into the same register can also be combined when the register
 is not captured or read by the arguments; no statements are reordered.
 Fresh-table assembly reports `table_iteration_order`: it assumes consumers do
@@ -75,7 +79,7 @@ claiming a count that has not been established.
 Options currently implemented: `target: 'lua51' | 'lua52' | 'luau'`,
 `names: 'off' | 'safe' | 'aggressive'` (safe and aggressive are currently
 identical), and boolean `structure`, `normalize`, `unresolved`, `calls`, `exprs`,
-`namesPass` and `dispatcher` flags. The `structure` counter counts transformed regions and constant loops;
+`namesPass`, `values` and `dispatcher` flags. The `structure` counter counts transformed regions and constant loops;
 `unstructured` counts remaining goto/label nodes, not distinct regions.
 Input is bounded at 1 MiB, AST at 100,000 nodes and 30,000 statements, output
 at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is
@@ -90,8 +94,8 @@ node bin/lua-readable.js input.lua -o output.lua --target lua51 --names safe --r
 ```
 
 Implemented switches include `--no-structure`, `--no-dispatcher`,
-`--no-normalize`, `--no-unresolved`, `--no-exprs`, `--no-calls`, and
-`--no-names`. Other switches/passes are rejected rather than silently ignored.
+`--no-normalize`, `--no-unresolved`, `--no-exprs`, `--no-values`,
+`--no-calls`, and `--no-names`. Other switches/passes are rejected rather than silently ignored.
 The CLI rejects identical paths, symlink outputs and output hardlinks to input.
 It checks an open output file before truncation, but output writes are not atomic:
 a write error can leave a partial output. It is not a sandbox against hostile

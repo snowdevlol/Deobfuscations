@@ -149,3 +149,14 @@ test('PSU plugin handles invariant nil in while loops without guessing mixed-ite
   assert.match(text,/print\(unresolved_1, (?:L2_2|v\d+)\)/);
   assert.doesNotMatch(text,/GetService\("/);
 });
+test('PSU plugin exposes an explicit constant argument without guessing unknowns', async t => {
+  const {dir,input,output}=await setup(t);
+  const source='function cb() local L0_2,L1_2,L2_2 L0_2="Players" L1_2=game L1_2=game:GetService(L0_2) print(L2_2) return L1_2 end\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/GetService\("Players"\)/);
+  assert.match(text,/print\(unresolved_1\)/);
+  assert.doesNotMatch(text,/Humanoid/);
+});

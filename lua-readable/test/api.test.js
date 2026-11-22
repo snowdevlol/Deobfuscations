@@ -129,3 +129,13 @@ test('PSU-style while loops mark invariant nil registers but retain mixed-iterat
   assert.doesNotMatch(r.code,/GetService\("/);
   assert.equal((await decompile(r.code,{names:'off'})).code,r.code);
 });
+test('literal extraction makes proven callback arguments visible without dropping assignments', async () => {
+  const source='function cb() local L0_2,L1_2 L0_2="Players" L1_2=game L1_2=game:GetService(L0_2) return L1_2 end';
+  const result=await decompile(source,{target:'lua51',names:'off'});
+  assert.equal(result.ok,true); assert.equal(result.report.passes.values,1);
+  assert.match(result.code,/L0_2 = "Players"/); assert.match(result.code,/GetService\("Players"\)/);
+  assert.equal((await decompile(result.code,{target:'lua51',names:'off'})).code,result.code);
+  const disabled=await decompile(source,{target:'lua51',names:'off',values:false});
+  assert.equal(disabled.ok,true); assert.equal(disabled.report.passes.values,0);
+  assert.match(disabled.code,/GetService\(L0_2\)/);
+});

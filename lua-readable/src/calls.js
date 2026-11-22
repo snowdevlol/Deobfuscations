@@ -1,4 +1,4 @@
-import {functionOwners} from './function-owners.js';
+import {functionOwners,hasDominatingLocal} from './function-owners.js';
 import {walk} from './walk.js';
 const localId = n => n?.type==='Identifier' && n.isLocal===true;
 // Conservative by name: even a shadowed occurrence can disable a rewrite.
@@ -97,7 +97,7 @@ export function calls(ir) {
         !localId(invoke.variables[0])||invoke.variables[0].name!==reg.name||call?.type!=='CallExpression'||
         !localId(call.base)||call.base.name!==reg.name||!localId(call.arguments[0])||call.arguments[0].name!==tmp.name) continue;
       const scope=owners.get(block);
-      if(!scope) continue;
+      if(!scope||!hasDominatingLocal(scope,tmp.name)||!hasDominatingLocal(scope,reg.name)) continue;
       let tmpDecl=0,regDecl=0,unsafe=false;
       walk(scope,(node,parent,key)=>{
         if(node.type!=='Identifier'||node.isLocal!==true) return;
@@ -131,7 +131,7 @@ export function calls(ir) {
          !localId(invoke.variables[0])||invoke.variables[0].name!==reg.name||
          call?.type!=='CallExpression'||!localId(call.base)||call.base.name!==reg.name) continue;
       const scope=owners.get(block);
-      if(!scope) continue;
+      if(!scope||!hasDominatingLocal(scope,reg.name)) continue;
       let declarations=0,unsafe=false;
       walk(scope,(node,parent,key)=>{
         if(node.type!=='Identifier'||node.isLocal!==true||node.name!==reg.name) return;

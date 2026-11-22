@@ -7,7 +7,7 @@ import {decompile} from '../src/index.js';
 
 const MAX_INPUT=1024*1024;
 const passOptions={structure:'structure',dispatcher:'dispatcher',normalize:'normalize',
-  unresolved:'unresolved',exprs:'exprs',calls:'calls',names:'namesPass'};
+  unresolved:'unresolved',exprs:'exprs',values:'values',calls:'calls',names:'namesPass'};
 const error=(code,diagnostics={})=>({ok:false,code,diagnostics});
 function argumentsFor(argv) {
   if(!Array.isArray(argv)) return null;

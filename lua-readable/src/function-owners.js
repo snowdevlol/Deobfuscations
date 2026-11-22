@@ -15,3 +15,15 @@ export function functionOwners(ast) {
   }
   return owners;
 }
+
+// Parameters and leading local declarations dominate every executable block
+// in their function. A same-named declaration in a later/nested block does not
+// prove that an earlier occurrence refers to it rather than to an upvalue.
+export function hasDominatingLocal(scope,name) {
+  if((scope.parameters||[]).some(parameter=>parameter.type==='Identifier'&&parameter.name===name)) return true;
+  for(const statement of scope.body||[]) {
+    if(statement.type!=='LocalStatement') break;
+    if(statement.variables.some(variable=>variable.type==='Identifier'&&variable.name===name)) return true;
+  }
+  return false;
+}

@@ -2,7 +2,7 @@
 
 This is an experimental reading aid, not completion of S1–S3. All output below was generated and inspected statically, never executed. The output is not proven equivalent to the input and does not reconstruct missing VM information.
 
-Latest tests: standalone 127/127; targeted Discord/PSU 76/76; targeted MoonSec/shared-cleaner 14/14. These do not prove behavior on a real PSU payload or end-to-end deployment. Docker is unavailable here; the added image-build smoke check has not been run in an image.
+Latest tests: standalone 140/140; targeted Discord/PSU 77/77; targeted MoonSec/shared-cleaner 14/14. These do not prove behavior on a real PSU payload or end-to-end deployment. Docker is unavailable here; the added image-build smoke check has not been run in an image.
 
 The formatter now avoids adjacent minus signs being parsed as a comment, separates parenthesized call statements, and preserves parenthesized non-prefix bases. Output is reparsed and structurally compared with the transformed AST including identifier binding flags; this is a formatting guard, not an equivalence proof. Parenthesized string/table call sugar is conservatively rejected where multivalue arity may change. Dispatcher conversion also conservatively bounds locals across each scope.
 
@@ -30,9 +30,25 @@ original values.
 The PSU integration test uses synthetic Lua as data only. No real PSU payload,
 user sample, or generated Lua has been executed.
 
+## Value extraction follow-up
+
+The `values` pass exposes only literal values already present in the input. It
+keeps the original assignments and limits propagation to straight-line blocks
+with unambiguous function-local bindings; no missing constant is reconstructed.
+Literal values are not propagated across control-flow boundaries, writes,
+captured locals, upvalues or ambiguous shadowing. The pass can be disabled.
+
+The upstream PSU classifier contains cases where handlers with unresolved
+operand fields are classified as `nop`, and the chunk decoder has a fallback
+that represents unrecognized constant tags as null. These are code observations,
+not proof that either caused the provided output; the tag fallback may reflect
+an actual wrapper's nil case. The raw unluac file and original PSU input are
+needed to trace any particular missing value. No upstream engine behavior was
+changed in this follow-up.
+
 ## tests/fixtures/hello_lift.lua
 
-Target: lua51. Counters and report: `{"family":"exfuscator","assumptions":[],"passes":{"parse":224,"structure":0,"dispatcher":1,"normalize":0,"unresolved":0,"exprs":0,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
+Target: lua51. Counters and report: `{"family":"exfuscator","assumptions":[],"passes":{"parse":224,"structure":0,"dispatcher":1,"normalize":0,"unresolved":0,"exprs":0,"values":4,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
 
 First up to 60 lines (static candidate):
 
@@ -59,10 +75,10 @@ prototype_0 = function(...)
             r5 = UNRESOLVED_ENV.print
             r6 = r4
             r7 = "Lua"
-            r6 = UNRESOLVED_PACK(r6(r7))
+            r6 = UNRESOLVED_PACK(r6("Lua"))
             r9 = 200
             r10 = 200
-            r10 = r10 / r9
+            r10 = 200 / 200
             r11 = 0
             if r10 > r9 then
                 __lr_pc = 2
@@ -101,7 +117,7 @@ prototype_0 = function(...)
 
 ## ExFuscator/tests/fixtures/golden.lua
 
-Target: lua51. Counters and report: `{"family":"lua","assumptions":[],"passes":{"parse":610,"structure":0,"dispatcher":0,"normalize":0,"unresolved":0,"exprs":0,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
+Target: lua51. Counters and report: `{"family":"lua","assumptions":[],"passes":{"parse":610,"structure":0,"dispatcher":0,"normalize":0,"unresolved":0,"exprs":0,"values":0,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
 
 First up to 60 lines (static candidate):
 
@@ -170,7 +186,7 @@ local function matToString(m)
 
 ## ExFuscator/tests/fixtures/raw_lift.lua
 
-Target: lua51. Counters and report: `{"family":"exfuscator","assumptions":[],"passes":{"parse":5195,"structure":0,"dispatcher":10,"normalize":2,"unresolved":1,"exprs":0,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
+Target: lua51. Counters and report: `{"family":"exfuscator","assumptions":[],"passes":{"parse":5195,"structure":0,"dispatcher":10,"normalize":2,"unresolved":1,"exprs":0,"values":85,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
 
 First up to 60 lines (static candidate):
 
@@ -199,7 +215,7 @@ prototype_0 = function(...)
             r44 = r43
             r40 = 398
             r41 = 398
-            r41 = r41 / r40
+            r41 = 398 / 398
             r42 = 0
             if r41 > r40 then
                 __lr_pc = 4
@@ -219,9 +235,9 @@ prototype_0 = function(...)
         elseif __lr_pc == 4 then
             r9 = {}
             r10 = 0
-            r9.hits = r10
+            r9.hits = 0
             r11 = 0
-            r9.misses = r11
+            r9.misses = 0
             r10 = function(...)
                 return prototype_1(...)
             end
@@ -239,7 +255,7 @@ prototype_0 = function(...)
 
 ## ExFuscator/tests/fixtures/raw_lift_rev12.lua
 
-Target: lua51. Counters and report: `{"family":"exfuscator","assumptions":[],"passes":{"parse":5195,"structure":0,"dispatcher":10,"normalize":2,"unresolved":1,"exprs":0,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
+Target: lua51. Counters and report: `{"family":"exfuscator","assumptions":[],"passes":{"parse":5195,"structure":0,"dispatcher":10,"normalize":2,"unresolved":1,"exprs":0,"values":85,"calls":0,"names":0,"format":1},"unresolvedValues":null,"namesGuessed":0,"unstructured":0}`.
 
 First up to 60 lines (static candidate):
 
@@ -268,7 +284,7 @@ prototype_0 = function(...)
             r44 = r43
             r40 = 398
             r41 = 398
-            r41 = r41 / r40
+            r41 = 398 / 398
             r42 = 0
             if r41 > r40 then
                 __lr_pc = 4
@@ -288,9 +304,9 @@ prototype_0 = function(...)
         elseif __lr_pc == 4 then
             r9 = {}
             r10 = 0
-            r9.hits = r10
+            r9.hits = 0
             r11 = 0
-            r9.misses = r11
+            r9.misses = 0
             r10 = function(...)
                 return prototype_1(...)
             end

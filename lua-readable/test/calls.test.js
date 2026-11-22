@@ -103,3 +103,11 @@ test('do not inline a callable when its result register is read by arguments or 
     'local v12 v12=hookmetamethod side_effect() v12=v12()',
   ]) {const ir=parse(source); assert.equal(ir.ok,true); assert.equal(calls(ir),0);}
 });
+test('a later shadow declaration never proves that a result register is function-local', () => {
+  const ir=parse('local v12\nlocal function observe() return v12 end\nfunction cb() v12=hookmetamethod v12=v12() do local v12 end end');
+  assert.equal(ir.ok,true); assert.equal(calls(ir),0);
+});
+test('SELF never treats captured upvalues as local based on later nested declarations', () => {
+  const ir=parse('local recv,tmp\nlocal function observe() return recv end\nfunction cb() tmp=recv recv=recv.Method recv=recv(tmp) do local recv,tmp end end');
+  assert.equal(ir.ok,true); assert.equal(calls(ir),0);
+});
