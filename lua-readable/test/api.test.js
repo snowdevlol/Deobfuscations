@@ -1,0 +1,102 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {decompile} from '../src/index.js';
+test('output parses and is idempotent', async () => {
+  const first=await decompile('local x\nx=x\nx=1\nreturn x');
+  assert.equal(first.ok,true); assert.equal(first.report.passes.normalize,1);
+  const second=await decompile(first.code); assert.equal(second.ok,true); assert.equal(second.code,first.code);
+});
+test('reject syntax without revealing input text', async () => {
+  const result=await decompile('local sensitiveSecret = (');
+  assert.equal(result.ok,false); assert.equal(result.code,'PARSE_FAILED');
+  assert.doesNotMatch(JSON.stringify(result),/sensitiveSecret/);
+});
+test('no goto output for targets without goto', async () => {
+  const result=await decompile('goto done\n::done::\nreturn 1',{target:'lua51'});
+  assert.equal(result.ok,true); assert.doesNotMatch(result.code,/\bgoto\b|::/);
+});
+test('reject expressions with ambiguous multiple-return parentheses without changing arity', async () => {
+  const result=await decompile('return (f())');
+  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_SYNTAX');
+});
+test('register-style method calls produce stable readable Lua', async () => {
+  const result=await decompile('local L8_1, L9_1\nL8_1=game\nL9_1=L8_1\nL8_1=L8_1.GetService\nL8_1=L8_1(L9_1,"Players")\nreturn L8_1');
+  assert.equal(result.ok,true); assert.match(result.code,/game:GetService\("Players"\)/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('parentheses around multi-return calls remain protected even with comments', async () => {
+  const result=await decompile('return (--[[hidden]] f() --[[hidden]] )');
+  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_SYNTAX');
+});
+test('Lua 5.2-only literals are not emitted for target Lua 5.1', async () => {
+  const result=await decompile('return "a\\z b"',{target:'lua51'});
+  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_TARGET');
+});
+test('do not claim an unresolved-value count before dataflow is implemented', async () => {
+  const result=await decompile('local L1_1\nif flag then L1_1=1 end\nreturn L1_1');
+  assert.equal(result.ok,true);
+  assert.equal(result.report.unresolvedValues,null);
+  assert.match(result.code,/-- unresolved: unknown values/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('ordinary nested calls retain multiple-return arity', async () => {
+  const result=await decompile('return f(g())');
+  assert.equal(result.ok,true);
+  assert.match(result.code,/return f\(g\(\)\)/);
+  assert.equal((await decompile(result.code)).code,result.code);
+  assert.equal((await decompile('return f((g()))')).code,'UNSUPPORTED_SYNTAX');
+});
+test('vararg function parameter is not mistaken for a parenthesized expression', async () => {
+  const result=await decompile('local function f(...) return ... end\nreturn f');
+  assert.equal(result.ok,true);
+  assert.match(result.code,/function f\(\.\.\.\)/);
+});
+test('literal and global call cleanup stays stable', async () => {
+  const source='local L0_1\nL0_1=print\nL0_1("hello")\nlocal L1_1="done"\nreturn L1_1';
+  const result=await decompile(source);
+  assert.equal(result.ok,true);
+  assert.equal(result.report.passes.exprs,1);
+  assert.equal(result.report.passes.calls,1);
+  assert.match(result.code,/print\("hello"\)/);
+  assert.match(result.code,/return "done"/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('semantic service names are inferred without changing fields and stay stable', async () => {
+  const result=await decompile('local L0_1=game:GetService("Players")\nreturn L0_1.LocalPlayer');
+  assert.equal(result.ok,true); assert.match(result.code,/local players = game:GetService\("Players"\)/);
+  assert.match(result.code,/return players\.LocalPlayer/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('table assembly reports iteration-order assumption and preserves it on rerun', async () => {
+  const source='local L0_1={}\nL0_1.text="Option"\nL0_1[1]=2\nreturn L0_1';
+  const result=await decompile(source);
+  assert.equal(result.ok,true);
+  assert.match(result.code,/-- assumptions: table_iteration_order/);
+  assert.deepEqual(result.report.assumptions,['table_iteration_order']);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('double negation retains both unary nodes through formatting and reparsing', async () => {
+  const result=await decompile('return - -x');
+  assert.equal(result.ok,true);
+  assert.doesNotMatch(result.code,/return --/);
+  assert.match(result.code,/return - -x/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('parenthesized call statements stay separate under lua52', async () => {
+  const source='f();(function() end)()';
+  const result=await decompile(source,{target:'lua52'});
+  assert.equal(result.ok,true);
+  assert.match(result.code,/f\(\);\n\(function/);
+  assert.equal((await decompile(result.code,{target:'lua52'})).code,result.code);
+});
+test('protect multiple-return parentheses on Lua string and table call sugar', async () => {
+  for(const source of ['return (f "x")','return (f {})','return g((f "x"))','local x,y = (f {})']) {
+    const result=await decompile(source,{target:'lua52'});
+    assert.equal(result.ok,false);
+    assert.equal(result.code,'UNSUPPORTED_SYNTAX');
+  }
+  for(const source of ['return f "x"','return f {}','return g(f "x")']) {
+    const result=await decompile(source,{target:'lua52'});
+    assert.equal(result.ok,true);
+  }
+});
