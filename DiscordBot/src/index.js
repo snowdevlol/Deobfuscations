@@ -445,6 +445,28 @@ async function sendProcessing(message, engine, filename, lang) {
  */
 async function sendResult(channelOrMessage, result, lang, attachment) {
   const channel = channelOrMessage.channel || channelOrMessage;
+  // PSU success is delivered as one plain Lua attachment, without an embed,
+  // extra files, or surrounding text. Errors still get a fixed diagnostic.
+  if (result.engine === 'psu' && attachment && channel?.send) {
+    const payload = { files: [{attachment: attachment.path, name: attachment.name}], allowedMentions: {parse: []} };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const sent = await channel.send(payload);
+        const attachments = sent?.attachments;
+        if (attachments !== undefined && !(attachments.size >= 1 || (Array.isArray(attachments) && attachments.length >= 1))) {
+          if (typeof sent?.delete === 'function') await sent.delete().catch(() => {});
+          continue;
+        }
+        if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+        return sent;
+      } catch { /* retry once without exposing source-derived errors */ }
+    }
+    try {
+      const sent = await channel.send({content:'ATTACHMENT_UPLOAD_FAILED', allowedMentions:{parse:[]}});
+      if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+      return sent;
+    } catch { throw Object.assign(new Error('ATTACHMENT_UPLOAD_FAILED'), {code:'ATTACHMENT_UPLOAD_FAILED'}); }
+  }
   const containers = buildResultContainer(result, lang, t);
   const resultPayload = withComponentsV2Flag({
     components: containers.map((c) => c.toJSON()),
@@ -884,7 +906,6 @@ async function handleMessage(message) {
         ? t('status_goofy_candidate', lang) : t(note, lang);
       result.reviewWarning = true;
     }
-    if (toolKey === 'psu') { result.note = [t('status_psu_note', lang), toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n'); result.reviewWarning = true; }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
@@ -940,7 +961,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolKey === 'psu' && toolResult?.psuRawCandidate?.outputPath) extraFiles.push({ path: toolResult.psuRawCandidate.outputPath, name: safeOutputName(input.name, '.lua', '.psu.unluac') });
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });

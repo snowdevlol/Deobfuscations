@@ -20,6 +20,9 @@ package test scripts reference tests that were not present in the checkout.
 The bot caps input at 4 MiB and the raw/candidate source at 512 KiB; larger
 results are rejected. Java and a compatible `UNLUAC_JAR` are required. The
 Docker image uses the separately built unluac under `/app/vendor`. Formatting
-uses StyLua's verification; if it fails the validated candidate is retained
-and the response reports that formatting was not verified. `.psu` processes
+uses StyLua's verification; if it fails the syntax-validated candidate is
+retained. On success `.psu` sends one Lua file with no added banner or report;
+no raw comparison attachment is sent. When unluac output has comments, it is
+kept unchanged and formatting is skipped to preserve them. The file is still an unverified reading
+candidate and can have missing values or changed behavior. `.psu` processes
 Latin-1 source bytes as required by the upstream implementation.

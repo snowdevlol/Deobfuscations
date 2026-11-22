@@ -73,7 +73,8 @@ export function decompileCore(source,options={}) {
   const guessed=(old?Number(old[3]):0)+counters.names;
   const unresolved=unresolvedResult.complete && (!old || old[2]!=='unknown') ? (old ? Number(old[2]) : 0)+unresolvedResult.count : null;
   if(!Number.isSafeInteger(guessed) || (unresolved!==null && !Number.isSafeInteger(unresolved))) return fail('INVALID_INPUT');
-  const code=`-- reading aid, equivalence not proven\n-- assumptions: ${assumptionIds.join(',')||'none'}\n-- unresolved: ${unresolved===null?'unknown':unresolved} values, ${guessed} names guessed\n${body}`;
+  const header=`-- reading aid, equivalence not proven\n-- assumptions: ${assumptionIds.join(',')||'none'}\n-- unresolved: ${unresolved===null?'unknown':unresolved} values, ${guessed} names guessed\n`;
+  const code=options.header===false ? body : header+body;
   if(Buffer.byteLength(code)>8*1024*1024) return fail('OUTPUT_LIMIT');
   const verify=parse(code);
   if(!verify.ok || !sameFormatTree(ir.ast,verify.ast)) return fail('UNSUPPORTED_SYNTAX');

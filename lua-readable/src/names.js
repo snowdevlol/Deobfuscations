@@ -9,17 +9,18 @@ const simpleString=node=>{
 const globalId=(node,name)=>node?.type==='Identifier'&&node.name===name&&node.isLocal===false;
 const lowerFirst=value=>value[0].toLowerCase()+value.slice(1);
 function inferredName(expression) {
-  if(expression?.type==='MemberExpression'&&expression.identifier?.name==='LocalPlayer') return 'localPlayer';
+  if(expression?.type==='MemberExpression'&&expression.indexer==='.'&&['LocalPlayer','Character','Humanoid','HumanoidRootPart'].includes(expression.identifier?.name)) return lowerFirst(expression.identifier.name);
   if(expression?.type!=='CallExpression') return null;
   const base=expression.base, arg=simpleString(expression.arguments[0]);
   if(base?.type==='MemberExpression'&&base.indexer===':'&&globalId(base.base,'game')&&base.identifier.name==='GetService'&&arg) return lowerFirst(arg);
   if(base?.type==='MemberExpression'&&base.indexer==='.'&&globalId(base.base,'Instance')&&base.identifier.name==='new'&&arg) return lowerFirst(arg);
+  if(base?.type==='MemberExpression'&&base.indexer===':'&&['WaitForChild','FindFirstChild','FindFirstChildOfClass'].includes(base.identifier.name)&&arg) return lowerFirst(arg);
   if(globalId(base,'require')) return 'module';
   if((base?.type==='Identifier'&&base.name==='CreateWindow') || (base?.type==='MemberExpression'&&base.identifier.name==='CreateWindow')) return 'window';
   return null;
 }
 export function names(ir) {
-  const used=new Set(), declarations=new Map(), writes=new Map();
+  const used=new Set(), declarations=new Map(), writes=new Map(), parameters=new Set(), parameterUses=new Map();
   walk(ir.ast,(n,p,k)=>{
     if((n.type==='LocalStatement'||n.type==='AssignmentStatement')&&n.variables.length===1&&n.init.length===1) {
       const variable=n.variables[0];
@@ -35,11 +36,32 @@ export function names(ir) {
     used.add(n.name);
     const decl=(p?.type==='LocalStatement'&&k==='variables') || (p?.type==='FunctionDeclaration'&&k==='parameters') || (p?.type==='FunctionDeclaration'&&k==='identifier'&&p.isLocal) || (p?.type==='ForNumericStatement'&&k==='variable') || (p?.type==='ForGenericStatement'&&k==='variables');
     if(decl&&generated.test(n.name)) declarations.set(n.name,(declarations.get(n.name)||0)+1);
+    if(n.isLocal===true&&/^A\d+_\d+$/.test(n.name)) {
+      if(p?.type==='FunctionDeclaration'&&k==='parameters') parameters.add(n.name);
+      else if(!decl) {
+        const uses=parameterUses.get(n.name)||[];
+        if(uses.length<2) uses.push({parent:p,key:k});
+        parameterUses.set(n.name,uses);
+      }
+    }
   });
+  // A unique generated parameter used solely as a property value can take a
+  // descriptive label. This is a usage hint, not the original parameter name.
+  const parameterHints=new Map();
+  for(const name of parameters) {
+    if(declarations.get(name)!==1) continue;
+    const uses=parameterUses.get(name)??[];
+    if(uses.length!==1) continue;
+    const {parent,key}=uses[0],target=parent?.variables?.[0];
+    if(parent?.type==='AssignmentStatement'&&key==='init'&&parent.variables.length===1&&parent.init.length===1&&target?.type==='MemberExpression'&&target.indexer==='.') {
+      const field=target.identifier.name;
+      if(/^[A-Za-z][A-Za-z0-9_]*$/.test(field)) parameterHints.set(name,lowerFirst(field));
+    }
+  }
   const replacements=new Map(); let num=1;
   for(const [name,count] of declarations) if(count===1) {
     const values=writes.get(name)??[];
-    let candidate=values.length===1?inferredName(values[0]):null;
+    let candidate=values.length===1?inferredName(values[0]):parameterHints.get(name)??null;
     if(candidate && (reserved.has(candidate)||!/^[A-Za-z_][A-Za-z0-9_]*$/.test(candidate))) candidate=null;
     let fresh;
     if(candidate) {

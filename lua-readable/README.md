@@ -38,7 +38,10 @@ unambiguous, the temporary has no other uses, and the receiver is not captured
 by a nested function. Other arguments are left unchanged; the tool does not
 infer a missing `WaitForChild` argument. Repeated generated callback parameters
 can receive distinct collision-safe positional labels or an inferred label from
-a sole property assignment (for example, `walkSpeed`). Such labels describe
+a sole property assignment (for example, `walkSpeed`), including when that
+parameter name is unique. Readable names can also be inferred from explicit
+`Character`/`Humanoid` member accesses and literal `WaitForChild`,
+`FindFirstChild`, or `FindFirstChildOfClass` arguments. Such labels describe
 usage, not recovered original names; shadowing and captures are conservatively
 excluded. The `values` pass propagates only literals already explicitly present
 in the input, keeps their assignments, and invalidates facts at control-flow
@@ -46,7 +49,10 @@ boundaries or writes. It excludes captured, shadowed, non-dominating and upvalue
 bindings; it cannot reconstruct a constant absent from the input. An adjacent
 local register assignment of a global function followed
 by a call back into the same register can also be combined when the register
-is not captured or read by the arguments; no statements are reordered.
+is not captured or read by the arguments; no statements are reordered. The same
+rule supports an adjacent field or indexed callable assigned back to the same
+register, provided the lookup does not read that register. Lookup remains
+before argument evaluation, and shadowed or captured registers are excluded.
 Fresh-table assembly reports `table_iteration_order`: it assumes consumers do
 not depend on a particular iteration order, which Lua does not guarantee.
 The unresolved pass marks a read of an explicitly uninitialized generated-style
@@ -79,7 +85,9 @@ claiming a count that has not been established.
 Options currently implemented: `target: 'lua51' | 'lua52' | 'luau'`,
 `names: 'off' | 'safe' | 'aggressive'` (safe and aggressive are currently
 identical), and boolean `structure`, `normalize`, `unresolved`, `calls`, `exprs`,
-`namesPass`, `values` and `dispatcher` flags. The `structure` counter counts transformed regions and constant loops;
+`namesPass`, `values`, `dispatcher`, and `header` flags. Setting `header: false`
+emits Lua without the three tool-generated header lines; the report remains
+available through the API. The default keeps the header. The `structure` counter counts transformed regions and constant loops;
 `unstructured` counts remaining goto/label nodes, not distinct regions.
 Input is bounded at 1 MiB, AST at 100,000 nodes and 30,000 statements, output
 at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is
@@ -106,8 +114,13 @@ fixed error status; it does not access files or the network.
 
 The PSU plugin uses the adapter on the already-decompiled Lua and otherwise
 uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
-unsupported PSU instructions that prevent the production of Lua. The raw
-unluac reconstruction is retained by the existing bot integration.
+unsupported PSU instructions that prevent the production of Lua. The PSU bot
+returns one headerless source attachment on success. A marked raw unluac result
+is retained internally for the duration of the job, but is not attached in the
+Discord response. The source remains an unverified candidate; removing the
+header does not recover missing values or prove equivalence. When the unluac
+source contains comments, the PSU plugin keeps that source unchanged (apart
+from removing its internal marker) and skips formatting to preserve the comments.
 
 Remaining work: extend lost-value dataflow to more control-flow and captured
 scopes, expression/call/table and semantic naming passes, CFG structuring and safe target
