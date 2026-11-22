@@ -83,3 +83,22 @@ test('missing jar and too-large input are refused', async t => {
   await fs.writeFile(input, 'more than one byte');
   await assert.rejects(runPsu(input, output, {tmpDir:dir,maxInputBytes:1}, locations), {code:'INPUT_LIMIT'});
 });
+
+test('PSU plugin uses the standalone reading aid when it accepts a synthetic reconstruction', async t => {
+  const {dir,input,output} = await setup(t);
+  await fs.writeFile(input, marker + 'local L0_1, L1_1\nL0_1=game\nL1_1=L0_1\nL0_1=L0_1.GetService\nL0_1=L0_1(L1_1,"Players")\nreturn L0_1\n');
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  assert.match(await fs.readFile(output,'utf8'),/-- reading aid, equivalence not proven/);
+  assert.match(await fs.readFile(output,'utf8'),/game:GetService\("Players"\)/);
+});
+
+test('PSU plugin falls back to the existing cleaner for unsupported new-tool syntax', async t => {
+  const {dir,input,output} = await setup(t);
+  await fs.writeFile(input, marker + 'return (f())\n');
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/PSU READING CANDIDATE/);
+  assert.doesNotMatch(text,/-- reading aid, equivalence not proven/);
+});

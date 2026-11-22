@@ -1,0 +1,41 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {decompile} from '../src/index.js';
+test('output parses and is idempotent', async () => {
+  const first=await decompile('local x\nx=x\nx=1\nreturn x');
+  assert.equal(first.ok,true); assert.equal(first.report.passes.normalize,1);
+  const second=await decompile(first.code); assert.equal(second.ok,true); assert.equal(second.code,first.code);
+});
+test('reject syntax without revealing input text', async () => {
+  const result=await decompile('local sensitiveSecret = (');
+  assert.equal(result.ok,false); assert.equal(result.code,'PARSE_FAILED');
+  assert.doesNotMatch(JSON.stringify(result),/sensitiveSecret/);
+});
+test('no goto output for targets without goto', async () => {
+  const result=await decompile('goto done\n::done::\nreturn 1',{target:'lua51'});
+  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_TARGET');
+});
+test('reject expressions with ambiguous multiple-return parentheses without changing arity', async () => {
+  const result=await decompile('return (f())');
+  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_SYNTAX');
+});
+test('register-style method calls produce stable readable Lua', async () => {
+  const result=await decompile('local L8_1, L9_1\nL8_1=game\nL9_1=L8_1\nL8_1=L8_1.GetService\nL8_1=L8_1(L9_1,"Players")\nreturn L8_1');
+  assert.equal(result.ok,true); assert.match(result.code,/game:GetService\("Players"\)/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('parentheses around multi-return calls remain protected even with comments', async () => {
+  const result=await decompile('return (--[[hidden]] f() --[[hidden]] )');
+  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_SYNTAX');
+});
+test('Lua 5.2-only literals are not emitted for target Lua 5.1', async () => {
+  const result=await decompile('return "a\\z b"',{target:'lua51'});
+  assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_TARGET');
+});
+test('do not claim an unresolved-value count before dataflow is implemented', async () => {
+  const result=await decompile('local L0_1,L1_1\nL0_1=L0_1\nreturn L1_1');
+  assert.equal(result.ok,true);
+  assert.equal(result.report.unresolvedValues,null);
+  assert.match(result.code,/-- unresolved: unknown values/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});

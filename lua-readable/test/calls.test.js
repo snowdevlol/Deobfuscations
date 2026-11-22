@@ -1,0 +1,25 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {parse} from '../src/parse.js';
+import {calls} from '../src/calls.js';
+test('identical local receiver alias and method reference become method call', () => {
+  const ir=parse('local receiver, fn\nreceiver=game\nfn=receiver.GetService\nfn(receiver,"Players")');
+  assert.equal(calls(ir),1);
+  const stmt=ir.ast.body.at(-1);
+  assert.equal(stmt.expression.base.indexer,':');
+  assert.equal(stmt.expression.arguments.length,1);
+});
+test('do not rewrite when receiver or function is read later', () => {
+  const ir=parse('local receiver, fn\nreceiver=game\nfn=receiver.GetService\nfn(receiver,"Players")\nreturn fn');
+  assert.equal(calls(ir),0);
+});
+test('reconstruct register-style SELF only when alias is no longer read', () => {
+  const ir=parse('local L8_1, L9_1\nL8_1=game\nL9_1=L8_1\nL8_1=L8_1.GetService\nL8_1=L8_1(L9_1,"Players")');
+  assert.equal(calls(ir),1);
+  const result=ir.ast.body.at(-1).init[0];
+  assert.equal(result.base.indexer,':'); assert.equal(result.base.base.name,'game');
+});
+test('preserve alias when used later', () => {
+  const ir=parse('local L8_1,L9_1\nL8_1=game\nL9_1=L8_1\nL8_1=L8_1.GetService\nL8_1=L8_1(L9_1,"Players")\nreturn L9_1');
+  assert.equal(calls(ir),0);
+});

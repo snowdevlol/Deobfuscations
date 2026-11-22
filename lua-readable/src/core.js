@@ -1,0 +1,61 @@
+import luaparse from 'luaparse';
+import {parse} from './parse.js';
+import {normalize} from './normalize.js';
+import {calls} from './calls.js';
+import {exprs} from './exprs.js';
+import {names} from './names.js';
+import {format} from './format.js';
+import {walk} from './walk.js';
+const fail=(code,diagnostics={})=>({ok:false,code,report:null,diagnostics});
+export function decompileCore(source,options={}) {
+  if (!options || typeof options!=='object'||Array.isArray(options)) return fail('INVALID_OPTIONS');
+  const target=options.target??'lua51', naming=options.names??'safe';
+  if(!['lua51','lua52','luau'].includes(target)||!['off','safe','aggressive'].includes(naming)) return fail('INVALID_OPTIONS');
+  const ir=parse(source); if(!ir.ok) return {...ir,report:null};
+  if(ir.gotoCount&&target!=='lua52') return fail('UNSUPPORTED_TARGET',{unstructured:ir.gotoCount});
+  if(target==='lua51') {
+    let newer=false;
+    walk(ir.ast,node=>{
+      if(node.type==='NumericLiteral' && /^0x.*p/i.test(node.raw)) newer=true;
+      if(node.type!=='StringLiteral'||!/^['"]/.test(node.raw)) return;
+      for(let i=1;i<node.raw.length-1;i++) if(node.raw[i]==='\\') {
+        const escaped=node.raw[++i];
+        if(escaped==='z'||escaped==='x') newer=true;
+      }
+    });
+    if(newer) return fail('UNSUPPORTED_TARGET');
+  }
+  // luaparse does not preserve parens controlling Lua multiple return values.
+  // Refuse ambiguous call/vararg cases instead of silently changing arity.
+  let ambiguous=false;
+  const masked=source.split('');
+  for(const comment of ir.ast.comments ?? []) {
+    for(let i=comment.range[0];i<comment.range[1];i++) if(masked[i]!=='\n'&&masked[i]!=='\r') masked[i]=' ';
+  }
+  const triviaFree=masked.join('');
+  walk(ir.ast,node=>{
+    if(!['CallExpression','VarargLiteral'].includes(node.type)||!node.range) return;
+    const before=triviaFree.slice(0,node.range[0]).trimEnd().at(-1);
+    const after=triviaFree.slice(node.range[1]).trimStart()[0];
+    if(before==='('&&after===')') ambiguous=true;
+  });
+  if(ambiguous) return fail('UNSUPPORTED_SYNTAX');
+  const old=/^-- reading aid, equivalence not proven\r?\n-- assumptions: none\r?\n-- unresolved: (unknown|\d+) values, (\d+) names guessed\r?\n/.exec(source);
+  const counters={parse:ir.nodes,normalize:0,exprs:0,calls:0,names:0,format:0};
+  if(options.normalize!==false) counters.normalize=normalize(ir);
+  if(options.exprs!==false) counters.exprs=exprs(ir);
+  if(options.calls!==false) counters.calls=calls(ir);
+  if(naming!=='off'&&options.namesPass!==false) counters.names=names(ir);
+  let body; try {body=format(ir.ast);} catch {return fail('UNSUPPORTED_SYNTAX');}
+  counters.format=1;
+  const guessed=(old?Number(old[2]):0)+counters.names, unresolved=null;
+  if(!Number.isSafeInteger(guessed)) return fail('INVALID_INPUT');
+  const code=`-- reading aid, equivalence not proven\n-- assumptions: none\n-- unresolved: unknown values, ${guessed} names guessed\n${body}`;
+  if(Buffer.byteLength(code)>8*1024*1024) return fail('OUTPUT_LIMIT');
+  const verify=parse(code); if(!verify.ok) return fail('UNSUPPORTED_SYNTAX');
+  if(target==='lua51') {
+    try { luaparse.parse(code,{luaVersion:'5.1'}); }
+    catch { return fail('UNSUPPORTED_TARGET'); }
+  }
+  return {ok:true,code,report:{family:ir.family,passes:counters,unresolvedValues:unresolved,namesGuessed:guessed,unstructured:ir.gotoCount},diagnostics:[]};
+}
