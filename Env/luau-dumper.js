@@ -55,7 +55,7 @@ async function dumpLuau(source, options = {}) {
   const scheduler = options.scheduler || selected.scheduler;
   if (!['immediate', 'deterministic'].includes(scheduler)) throw Object.assign(new Error('Unknown Arena Env scheduler.'), {code: 'DUMPER_OPTION_INVALID'});
   const profile = {...selected, scheduler};
-  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true});
+  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true});
   let output = baseline.output;
   let diagnostics;
   try { diagnostics = JSON.parse(baseline.diagnostics); }
@@ -70,7 +70,7 @@ async function dumpLuau(source, options = {}) {
       let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true,
+          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true, psuTrace: options.psuTrace === true,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';

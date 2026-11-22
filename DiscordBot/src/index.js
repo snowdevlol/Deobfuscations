@@ -50,7 +50,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.psu', '.psulog', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -94,6 +94,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
+  if (tool?.key === 'psulog') return '.json';
   if (tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
@@ -131,6 +132,7 @@ function userError(error, lang) {
 
   if (['PSU_STAGE_ENGINE','PSU_STAGE_RAW_OUTPUT','PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER','PSU_STAGE_PAYLOAD','PSU_STAGE_CHUNK','PSU_STAGE_INSTRUCTIONS','PSU_STAGE_LIFT','PSU_UNLUAC_FAILED','PSU_SOURCE_FAILED'].includes(code)) return t('err_psu_stage', resolvedLang, {stage:code});
   if (['PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
+  if (['PSU_LOGGER_UNAVAILABLE','PSU_LOGGER_FAILED','PSU_LOGGER_SYNTAX'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
@@ -784,7 +786,7 @@ async function handleMessage(message) {
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
-      exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
+      exploreEvents: ['dump','psulog'].includes(toolKey) && parsed.exploreEvents === true,
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
@@ -916,6 +918,13 @@ async function handleMessage(message) {
       result.note = [toolResult?.formattingWarning ? t('status_format_warning', lang) : null,
         engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
+    }
+    if (toolKey === 'psulog') {
+      result.note = t('status_psu_logger', lang);
+      if (toolResult?.stats?.diagnostics?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
+      if (parsed.exploreEvents) result.note += '\n' + t('status_psu_logger_explore', lang);
+      if (toolResult?.summaryLimit || ['outputLimit','snapshotLimit','callbackLimit','schedulerLimit','instanceLimit','explorationLimit'].some(key=>toolResult?.stats?.diagnostics?.[key]===true)) result.note += '\n' + t('status_dump_limits', lang);
+      result.reviewWarning = true;
     }
     if (toolKey === 'dump') {
       result.engine = 'dump';

@@ -268,6 +268,15 @@ makeProxy = function(path, class, parent, key)
     proxyInfo[object] = info
     setmetatable(object, {
         __index = function(_, k)
+            if __arena_psu_trace == true then
+                if type(k) == "string" and #k <= 512 and validUtf8(k) then
+                    record({kind="property_read", path=path, name=k,
+                        note="simulated proxy; may include mock-internal reads",
+                        text="-- PSU logger: simulated proxy read " .. path .. "[" .. quote(k) .. "]"})
+                else
+                    record({kind="note", text="-- PSU logger: non-string, binary or oversized proxy key omitted"})
+                end
+            end
             if info.present[k] then return info.properties[k] end
             if info.class == "Players" and k == "LocalPlayer" and syntheticPlayerCount == 0 then return nil end
             if k == "ClassName" and info.class then return info.class end
@@ -590,12 +599,22 @@ env._VERSION = "Luau"
 env._G = env
 local rawGetfenv = getfenv
 env.getfenv = function(value)
-    if value == 0 then return env end
-    local targetValue = value
-    if targetValue == nil then targetValue = 2
-    elseif type(targetValue) == "number" then targetValue += 1 end
-    local result = rawGetfenv(targetValue)
-    if result == base then return env end
+    local result
+    if value == 0 then result = env
+    else
+        local targetValue = value
+        if targetValue == nil then targetValue = 2
+        elseif type(targetValue) == "number" then targetValue += 1 end
+        result = rawGetfenv(targetValue)
+        if result == base then result = env end
+    end
+    if __arena_psu_trace == true then
+        -- Do not stringify attacker-controlled objects or infer hidden names.
+        local arg = value == nil and "nil" or (type(value) == "number" and number(value) or "<other>")
+        record({kind="environment_call", name="getfenv", args=arg,
+            note=rawequal(result, env) and "simulated environment" or "other environment",
+            text="-- PSU logger: getfenv(" .. arg .. ") observed"})
+    end
     return result
 end
 env.game, env.workspace, env.script = game, workspace, script
@@ -616,7 +635,12 @@ simulatedOs.date = function(format, timestamp)
     return base.os.date(format, timestamp or math.floor(clockEpoch + virtualTime))
 end
 env.os = simulatedOs
-env.getgenv = function() return env end
+env.getgenv = function()
+    if __arena_psu_trace == true then
+        record({kind="environment_call", name="getgenv", args="", note="simulated environment", text="-- PSU logger: getgenv() observed"})
+    end
+    return env
+end
 env.cloneref = function(value)
     local info = proxyInfo[value]
     if not info then return value end
@@ -743,6 +767,37 @@ env.typeof = function(value)
         return "ArenaEnvProxy"
     end
     return typeof(value)
+end
+-- PSU mode records only missing string globals. Ordinary lookups, rawget,
+-- local variables and unexecuted branches are not observed. The metatable can
+-- itself affect environment introspection; it does not fabricate executor APIs.
+if __arena_psu_trace == true then
+    -- Wrap only the exposed rawget, preserving its result/error and never
+    -- inspecting arbitrary tables. This observes keys on this environment even
+    -- when rawget bypasses its __index. It does change rawget function identity.
+    env.rawget = function(...)
+        local tableValue, key = ...
+        local value = rawget(...)
+        if rawequal(tableValue, env) then
+            if type(key) == "string" and #key <= 512 and validUtf8(key) then
+                local state = value == nil and "nil" or "non-nil"
+                record({kind="global_raw_read", name=key, value=state,
+                    note="rawget on simulated environment; value is not captured",
+                    text="-- PSU logger: rawget simulated global " .. quote(key) .. " (" .. state .. ")"})
+            else
+                record({kind="note", text="-- PSU logger: rawget key omitted (non-string, binary or oversized)"})
+            end
+        end
+        return value
+    end
+    setmetatable(env, {__index = function(_, key)
+        if type(key) == "string" and #key <= 512 and validUtf8(key) then
+            record({kind="global_missing", name=key, text="-- PSU logger: missing simulated global " .. quote(key)})
+        else
+            record({kind="note", text="-- PSU logger: missing non-string, binary or oversized global key omitted"})
+        end
+        return nil
+    end})
 end
 setfenv(target, env)
 local results = table.pack(pcall(target))

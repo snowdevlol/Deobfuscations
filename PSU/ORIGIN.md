@@ -81,3 +81,7 @@ out-of-scope labels, empty/binary/non-UTF-8 raw engine outputs, and unsupported
 syntax are rejected. Parsing does not establish behavioral equivalence.
 The cause of any previously reported raw-output failure is unknown without
 its generated output or a more specific diagnostic.
+
+A separate opt-in `.psulog` command records partial runtime observations from
+PSU Luau inputs in a simulated environment; it requires an OS sandbox and
+never falls back to unisolated execution. See [LOGGER.md](LOGGER.md).
