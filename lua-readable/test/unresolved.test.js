@@ -59,3 +59,10 @@ test('explicit VM unresolved placeholders never produce a false zero count', asy
   assert.match(result.code,/-- unresolved: unknown values/);
   assert.match(result.code,/UNRESOLVED_EDGE/);
 });
+test('register-style v locals read before initialization are marked without inventing values', async () => {
+  const result=await decompile('local v12,v13,v14\nv12=hookmetamethod\nv12=v12(v13,v14)\nreturn v12');
+  assert.equal(result.ok,true);
+  assert.equal(result.report.unresolvedValues,2);
+  assert.match(result.code,/hookmetamethod\(unresolved_1, unresolved_2\)/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});

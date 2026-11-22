@@ -81,3 +81,25 @@ test('sibling functions with identical register names do not block safe SELF rew
   const ir=parse('local function a() local r,t t=r r=r.M r=r(t) return r end\nlocal function b() local r,t return r,t end');
   assert.equal(calls(ir),1);
 });
+test('inline a global callable into a reused result register without dropping arguments', () => {
+  const ir=parse('local v12, v13, v14, v15\nv12=hookmetamethod\nv12=v12(v13,v14,v15)\nreturn v12');
+  assert.equal(calls(ir),1);
+  const assignment=ir.ast.body[1];
+  assert.equal(assignment.variables[0].name,'v12');
+  assert.equal(assignment.init[0].base.name,'hookmetamethod');
+  assert.deepEqual(assignment.init[0].arguments.map(a=>a.name),['v13','v14','v15']);
+});
+test('reused result register inline handles a local callback scope', () => {
+  const ir=parse('local function f() local L0_2,L1_2 L0_2=tonumber L0_2=L0_2(L1_2) return L0_2 end');
+  assert.equal(calls(ir),1);
+  assert.equal(ir.ast.body[0].body[1].init[0].base.name,'tonumber');
+});
+test('do not inline a callable when its result register is read by arguments or captured', () => {
+  for(const source of [
+    'local v12 v12=hookmetamethod v12=v12(v12)',
+    'local v12 local function observe() return v12 end v12=hookmetamethod v12=v12(observe)',
+    'local v12 do local v12 v12=hookmetamethod v12=v12() end',
+    'local v12 local function f() v12=hookmetamethod v12=v12() end',
+    'local v12 v12=hookmetamethod side_effect() v12=v12()',
+  ]) {const ir=parse(source); assert.equal(ir.ok,true); assert.equal(calls(ir),0);}
+});

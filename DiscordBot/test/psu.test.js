@@ -114,3 +114,14 @@ test('PSU plugin reconstructs proven callback method calls without inventing mis
   assert.match(text,/function one\(walkSpeed\)/);
   assert.doesNotMatch(text,/Humanoid/);
 });
+test('PSU plugin simplifies an adjacent v12 global call while retaining an unknown argument', async t => {
+  const {dir,input,output} = await setup(t);
+  const source='local v12,v13,v14,v15\nv13=game\nv15=callback\nv12=hookmetamethod\nv12=v12(v13,v14,v15)\nreturn v12\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- reading aid, equivalence not proven/);
+  assert.match(text,/v12 = hookmetamethod\(v13, unresolved_1, v15\)/);
+  assert.doesNotMatch(text,/__index/);
+});

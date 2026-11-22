@@ -116,7 +116,8 @@ test('register-like v12 remains the result and an unknown call argument is prese
   const source='local v12,v13,v14\nv12=window\nv13=v12\nv12=v12.CreateWindow\nv12=v12(v13,v14)\nreturn v12';
   const result=await decompile(source,{target:'lua51'});
   assert.equal(result.ok,true);
-  assert.match(result.code,/v12 = window:CreateWindow\(v14\)/);
+  assert.match(result.code,/v12 = window:CreateWindow\(unresolved_1\)/);
   assert.match(result.code,/return v12/);
+  assert.equal(result.report.unresolvedValues,1);
   assert.doesNotMatch(result.code,/CreateWindow\("/);
 });

@@ -1,6 +1,6 @@
 import {walk} from './walk.js';
 
-const generated=/^(?:L\d+_\d+|A\d+_\d+|r\d+)$/;
+const generated=/^(?:L\d+_\d+|A\d+_\d+|r\d+|v\d+)$/;
 const localId=n=>n?.type==='Identifier' && n.isLocal===true;
 const blocked=new Set(['IfStatement','WhileStatement','RepeatStatement','DoStatement',
   'ForNumericStatement','ForGenericStatement','FunctionDeclaration','GotoStatement',

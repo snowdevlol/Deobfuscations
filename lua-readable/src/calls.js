@@ -118,6 +118,33 @@ export function calls(ir) {
       call.arguments=call.arguments.slice(1);
       block.body.splice(i,2); i--; count++;
     }
+    // Result register reused after an adjacent global-callable alias:
+    // r = global; r = r(args) -> r = global(args). Keep all arguments and
+    // never cross another statement. A nested closure observing r would see
+    // a different intermediate value, so reject captures and shadowing.
+    for(let i=0;i+1<block.body.length;i++) {
+      const set=block.body[i], invoke=block.body[i+1];
+      if(set.type!=='AssignmentStatement'||set.variables.length!==1||set.init.length!==1||
+         invoke.type!=='AssignmentStatement'||invoke.variables.length!==1||invoke.init.length!==1) continue;
+      const reg=set.variables[0], global=set.init[0], call=invoke.init[0];
+      if(!localId(reg)||global?.type!=='Identifier'||global.isLocal!==false||
+         !localId(invoke.variables[0])||invoke.variables[0].name!==reg.name||
+         call?.type!=='CallExpression'||!localId(call.base)||call.base.name!==reg.name) continue;
+      const scope=owners.get(block);
+      if(!scope) continue;
+      let declarations=0,unsafe=false;
+      walk(scope,(node,parent,key)=>{
+        if(node.type!=='Identifier'||node.isLocal!==true||node.name!==reg.name) return;
+        if(owners.get(node)!==scope) unsafe=true;
+        if(isDeclaration(parent,key)) declarations++;
+      });
+      for(const arg of call.arguments) walk(arg,node=>{
+        if(localId(node)&&node.name===reg.name) unsafe=true;
+      });
+      if(unsafe||declarations!==1) continue;
+      call.base=global;
+      block.body.splice(i,1); i--; count++;
+    }
     // Inline only an adjacent global-callable alias whose local binding has no
     // other reads, writes or shadowing. The global is still read once, before
     // evaluating the same argument list.

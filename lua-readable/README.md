@@ -40,10 +40,12 @@ infer a missing `WaitForChild` argument. Repeated generated callback parameters
 can receive distinct collision-safe positional labels or an inferred label from
 a sole property assignment (for example, `walkSpeed`). Such labels describe
 usage, not recovered original names; shadowing and captures are conservatively
-excluded.
+excluded. An adjacent local register assignment of a global function followed
+by a call back into the same register can also be combined when the register
+is not captured or read by the arguments; no statements are reordered.
 Fresh-table assembly reports `table_iteration_order`: it assumes consumers do
 not depend on a particular iteration order, which Lua does not guarantee.
-The unresolved pass marks a read of an explicitly uninitialized generated local
+The unresolved pass marks a read of an explicitly uninitialized generated-style local (including `v` followed by digits)
 in a straight-line chunk with a fresh `unresolved_N` local. The placeholder is
 nil like the original Lua local: it does not restore the original value, and its
 count identifies potential missing values rather than proving they were lost.
