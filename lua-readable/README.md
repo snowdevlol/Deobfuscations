@@ -45,12 +45,17 @@ by a call back into the same register can also be combined when the register
 is not captured or read by the arguments; no statements are reordered.
 Fresh-table assembly reports `table_iteration_order`: it assumes consumers do
 not depend on a particular iteration order, which Lua does not guarantee.
-The unresolved pass marks a read of an explicitly uninitialized generated-style local (including `v` followed by digits)
-in a straight-line chunk with a fresh `unresolved_N` local. The placeholder is
-nil like the original Lua local: it does not restore the original value, and its
-count identifies potential missing values rather than proving they were lost.
-Branches, loops, functions, goto, and duplicate generated declarations are not
-analyzed by this pass and keep the unresolved count `unknown`. Existing comments
+The unresolved pass marks a read of an explicitly uninitialized generated-style
+local (including `v` followed by digits) with a fresh `unresolved_N` local in a
+straight-line chunk or function. It also handles simple if/do blocks when no
+nested local declarations or unsupported control transfers occur; after a
+branch, a value is marked only if it is uninitialized on every analyzed path.
+The placeholder is nil like the original Lua local: it does not restore the
+original value, and its count identifies potential missing values rather than
+proving they were lost. Loops, goto, nested captures, and ambiguous shadowing
+are not analyzed. The overall unresolved count remains `unknown` if full-chunk
+analysis is incomplete, even when the pass found some placeholders in a
+function; the pass counter records those partial findings. Existing comments
 are stripped. The formatted AST is reparsed and structurally compared with the
 transformed AST, including identifier binding flags, with equivalent call-sugar
 and generated negative-literal normalization. This detects many printing errors
@@ -97,8 +102,8 @@ uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
 unsupported PSU instructions that prevent the production of Lua. The raw
 unluac reconstruction is retained by the existing bot integration.
 
-Remaining work: extend lost-value dataflow beyond straight-line chunks,
-expression/call/table and semantic naming passes, CFG structuring and safe target
+Remaining work: extend lost-value dataflow to more control-flow and captured
+scopes, expression/call/table and semantic naming passes, CFG structuring and safe target
 lowering. The CLI and adapter exist but the requested full limits and
 comprehensive fixture/property tests are not complete. Luau-specific syntax is
 not supported by luaparse, and the memory guard is not an OS sandbox. No user output or sample has been executed.

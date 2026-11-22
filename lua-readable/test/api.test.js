@@ -105,7 +105,7 @@ test('PSU-style callback SELF calls keep unresolved arguments and remain stable'
   const result=await decompile(source,{target:'lua51'});
   assert.equal(result.ok,true);
   assert.equal(result.report.passes.calls,1);
-  assert.match(result.code,/:WaitForChild\((?:L3_2|v\d+)\)/);
+  assert.match(result.code,/:WaitForChild\(unresolved_1\)/);
   assert.match(result.code,/function one\(walkSpeed\)/);
   assert.match(result.code,/\.WalkSpeed = walkSpeed/);
   assert.equal(result.report.unresolvedValues,null);

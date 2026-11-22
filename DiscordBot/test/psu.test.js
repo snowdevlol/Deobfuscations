@@ -110,7 +110,7 @@ test('PSU plugin reconstructs proven callback method calls without inventing mis
   assert.equal(result.family,'PSU');
   const text=await fs.readFile(output,'utf8');
   assert.match(text,/-- reading aid, equivalence not proven/);
-  assert.match(text,/:WaitForChild\((?:L3_2|v\d+)\)/);
+  assert.match(text,/:WaitForChild\(unresolved_1\)/);
   assert.match(text,/function one\(walkSpeed\)/);
   assert.doesNotMatch(text,/Humanoid/);
 });
@@ -124,4 +124,16 @@ test('PSU plugin simplifies an adjacent v12 global call while retaining an unkno
   assert.match(text,/-- reading aid, equivalence not proven/);
   assert.match(text,/v12 = hookmetamethod\(v13, unresolved_1, v15\)/);
   assert.doesNotMatch(text,/__index/);
+});
+test('PSU plugin marks definitely nil callback registers without fabricating calls', async t => {
+  const {dir,input,output} = await setup(t);
+  const source='function callback(key)\nlocal L3_2,L4_2\nif key=="WalkSpeed" then return L3_2 end\nL3_2=tonumber\nL4_2=gravity\ndo return L3_2,L4_2 end\nreturn L3_2,L4_2\nend\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- unresolved: unknown values/);
+  assert.match(text,/return unresolved_1/);
+  assert.match(text,/tonumber/);
+  assert.doesNotMatch(text,/tonumber\(gravity\)/);
 });

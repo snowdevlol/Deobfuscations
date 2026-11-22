@@ -2,7 +2,7 @@
 
 This is an experimental reading aid, not completion of S1–S3. All output below was generated and inspected statically, never executed. The output is not proven equivalent to the input and does not reconstruct missing VM information.
 
-Latest tests: standalone 106/106; targeted Discord/PSU 74/74; targeted MoonSec/shared-cleaner 14/14. These do not prove behavior on a real PSU payload or end-to-end deployment. Docker is unavailable here; the added image-build smoke check has not been run in an image.
+Latest tests: standalone 119/119; targeted Discord/PSU 75/75; targeted MoonSec/shared-cleaner 14/14. These do not prove behavior on a real PSU payload or end-to-end deployment. Docker is unavailable here; the added image-build smoke check has not been run in an image.
 
 The formatter now avoids adjacent minus signs being parsed as a comment, separates parenthesized call statements, and preserves parenthesized non-prefix bases. Output is reparsed and structurally compared with the transformed AST including identifier binding flags; this is a formatting guard, not an equivalence proof. Parenthesized string/table call sugar is conservatively rejected where multivalue arity may change. Dispatcher conversion also conservatively bounds locals across each scope.
 
@@ -18,8 +18,13 @@ not original identifiers. Uninitialized arguments and reused register values
 are not fabricated; instructions whose dataflow is not proven are retained.
 An adjacent `v12 = global; v12 = v12(...)` pattern can be simplified without
 reordering statements when the register is not captured or read by arguments.
-Straight-line uninitialized detection now also recognizes generated-style `vN`
-registers; this identifies possible missing values, not their original values.
+Uninitialized detection recognizes generated-style `vN` registers and can
+analyze straight-line functions and simple if/do blocks. A post-branch read is
+marked only if the value is definitely uninitialized on every analyzed path;
+loops, nested declarations and captures remain unsupported. The overall count
+stays unknown when chunk analysis is incomplete, while the pass counter can
+record partial findings. This identifies possible missing values, not their
+original values.
 The PSU integration test uses synthetic Lua as data only. No real PSU payload,
 user sample, or generated Lua has been executed.
 
