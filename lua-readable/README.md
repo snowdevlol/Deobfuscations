@@ -21,7 +21,8 @@ the affected region. Literal string/number while conditions become `true`.
 Unmatched goto is retained for Lua 5.2. For lua51/luau, a fallback can convert
 flat same-function labels, direct gotos and conditional branches with
 terminal gotos to a dispatcher loop, if local declarations are safely confined to the function
-prelude and no unsupported control transfer occurs. It preserves statements,
+prelude, the conservative local-count bound allows a state variable, and no
+unsupported control transfer occurs. It preserves statements,
 including unresolved guards and placeholders; this is not devirtualization or
 proof of equivalence. Other goto shapes are rejected. `UNSUPPORTED_SYNTAX` can
 include conservative false positives for parentheses affecting multi-return arity.
@@ -38,7 +39,10 @@ nil like the original Lua local: it does not restore the original value, and its
 count identifies potential missing values rather than proving they were lost.
 Branches, loops, functions, goto, and duplicate generated declarations are not
 analyzed by this pass and keep the unresolved count `unknown`. Existing comments
-are stripped. Parser round-trip is checked but is not an equivalence proof.
+are stripped. The formatted AST is reparsed and structurally compared with the
+transformed AST, including identifier binding flags, with equivalent call-sugar
+and generated negative-literal normalization. This detects many printing errors
+but is not proof that the transformations preserve behavior.
 Call rewrite and local removal assume ordinary Lua semantics (debug hooks and
 stack inspection may observe differences). The program does not recover lost original values, reconstruct general VM CFGs,
 or produce the requested exact `hello_lift.lua` result. Its dispatcher can

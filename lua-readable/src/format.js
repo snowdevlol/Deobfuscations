@@ -1,17 +1,24 @@
 const indent = depth => '    '.repeat(depth);
 const binaryPrecedence = {or:1,and:2,'<':3,'>':3,'<=':3,'>=':3,'~=':3,'==':3,'..':4,'+':5,'-':5,'*':6,'/':6,'%':6,'^':8};
 const list = (items,depth) => items.map(x=>expression(x,depth)).join(', ');
+// Lua only permits a prefix expression (name, parenthesized expression,
+// indexing or call) before '.', ':', '[' or a call argument list.
+const prefix = (node,depth) => {
+  const text=expression(node,depth,9);
+  return ['Identifier','MemberExpression','IndexExpression','CallExpression',
+    'TableCallExpression','StringCallExpression'].includes(node.type) ? text : '('+expression(node,depth)+')';
+};
 function expression(node,depth=0,parentPrec=0,side='') {
   if(!node) throw new Error('UNSUPPORTED_SYNTAX');
   let text,prec=10;
   switch(node.type) {
     case 'Identifier': return node.name;
     case 'StringLiteral': case 'NumericLiteral': case 'BooleanLiteral': case 'NilLiteral': case 'VarargLiteral': return node.raw;
-    case 'MemberExpression': return expression(node.base,depth,9)+node.indexer+node.identifier.name;
-    case 'IndexExpression': return expression(node.base,depth,9)+'['+expression(node.index,depth)+']';
-    case 'CallExpression': return expression(node.base,depth,9)+'('+list(node.arguments,depth)+')';
-    case 'TableCallExpression': return expression(node.base,depth,9)+'('+expression(node.arguments,depth)+')';
-    case 'StringCallExpression': return expression(node.base,depth,9)+'('+expression(node.argument,depth)+')';
+    case 'MemberExpression': return prefix(node.base,depth)+node.indexer+node.identifier.name;
+    case 'IndexExpression': return prefix(node.base,depth)+'['+expression(node.index,depth)+']';
+    case 'CallExpression': return prefix(node.base,depth)+'('+list(node.arguments,depth)+')';
+    case 'TableCallExpression': return prefix(node.base,depth)+'('+expression(node.arguments,depth)+')';
+    case 'StringCallExpression': return prefix(node.base,depth)+'('+expression(node.argument,depth)+')';
     case 'TableConstructorExpression': return '{'+node.fields.map(field=>{
       if(field.type==='TableValue') return expression(field.value,depth);
       if(field.type==='TableKeyString') return field.key.name+' = '+expression(field.value,depth);
@@ -21,7 +28,8 @@ function expression(node,depth=0,parentPrec=0,side='') {
     case 'FunctionDeclaration': return 'function('+list(node.parameters,depth)+')\n'+block(node.body,depth+1)+indent(depth)+'end';
     case 'UnaryExpression': {
       prec=7; const op=node.operator==='not'?'not ':node.operator;
-      text=op+expression(node.argument,depth,prec,'right'); break;
+      const separator=node.operator==='-' && node.argument?.type==='UnaryExpression' && node.argument.operator==='-' ? ' ' : '';
+      text=op+separator+expression(node.argument,depth,prec,'right'); break;
     }
     case 'BinaryExpression': case 'LogicalExpression': {
       prec=binaryPrecedence[node.operator]; if(!prec) throw new Error('UNSUPPORTED_SYNTAX');
@@ -33,7 +41,15 @@ function expression(node,depth=0,parentPrec=0,side='') {
   }
   return prec<parentPrec || (prec===parentPrec && side==='child') ? '('+text+')' : text;
 }
-function block(body,depth) {return body.map(s=>statement(s,depth)).join('');}
+function block(body,depth) {
+  const parts=body.map(s=>statement(s,depth));
+  // Newlines do not terminate Lua expressions. A statement beginning with '('
+  // can otherwise be parsed as a call continuing the preceding expression.
+  for(let i=1;i<parts.length;i++) {
+    if(parts[i].trimStart().startsWith('(')) parts[i-1]=parts[i-1].slice(0,-1)+';\n';
+  }
+  return parts.join('');
+}
 function statement(s,depth) {
   const p=indent(depth), n=depth+1;
   switch(s.type) {

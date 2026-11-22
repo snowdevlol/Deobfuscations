@@ -45,6 +45,31 @@ function branchInfo(statement,indices) {
   return any?{targets}:null;
 }
 
+// Overestimate active locals across all blocks in this function; this can
+// reject safe regions, but avoids pushing Lua 5.1 over its 200-local limit.
+// Count the hidden control locals a for loop may allocate as well.
+function scopeLocalUpperBound(scope) {
+  let count=(scope.parameters||[]).length;
+  const stack=[scope.body];
+  while(stack.length) {
+    const node=stack.pop();
+    if(!node||typeof node!=='object') continue;
+    if(Array.isArray(node)) {for(const child of node) stack.push(child);continue;}
+    if(node.type==='FunctionDeclaration') {
+      if(node.isLocal&&node.identifier) count++;
+      continue;
+    }
+    if(node.type==='LocalStatement') count+=node.variables.length;
+    if(node.type==='ForNumericStatement') count+=4;
+    if(node.type==='ForGenericStatement') count+=3+node.variables.length;
+    for(const [key,value] of Object.entries(node)) {
+      if(['loc','range','comments','globals','tokens'].includes(key)) continue;
+      if(value&&typeof value==='object') stack.push(value);
+    }
+  }
+  return count;
+}
+
 function convertScope(scope,used) {
   if(!Array.isArray(scope.body)) return false;
   const input=scope.body;
@@ -54,9 +79,7 @@ function convertScope(scope,used) {
   while(input[prefixLength]?.type==='LocalStatement') prefixLength++;
   const prefix=input.slice(0,prefixLength), code=input.slice(prefixLength);
   if(!code.some(s=>s.type==='GotoStatement'||s.type==='LabelStatement'||containsUnsafeTransfer(s))) return false;
-  const params=(scope.parameters||[]).filter(p=>p.type==='Identifier').length;
-  const localCount=params+prefix.reduce((sum,s)=>sum+s.variables.length,0);
-  if(localCount>=200) return false;
+  if(scopeLocalUpperBound(scope)>=200) return false;
   const states=[{code:[],next:-1}], indices=new Map();
   let labels=0;
   for(const s of code) {

@@ -29,6 +29,7 @@ export function exprs(ir) {
     if(declarations!==1||writes!==(definition.type==='AssignmentStatement'?1:0)||uses.length!==1||unsafe) continue;
     let inNext=false; walk(next,node=>{if(node===uses[0]) inNext=true;});
     if(!inNext) continue;
+    delete uses[0].name; delete uses[0].isLocal;
     Object.assign(uses[0],value); body.splice(i,1); i--; changed++;
   }
   return changed;

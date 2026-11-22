@@ -9,6 +9,7 @@ import {format} from './format.js';
 import {walk} from './walk.js';
 import {structure, countUnstructured} from './structure.js';
 import {dispatcher} from './dispatcher.js';
+import {sameFormatTree} from './roundtrip.js';
 const fail=(code,diagnostics={})=>({ok:false,code,report:null,diagnostics});
 export function decompileCore(source,options={}) {
   if (!options || typeof options!=='object'||Array.isArray(options)) return fail('INVALID_OPTIONS');
@@ -36,7 +37,7 @@ export function decompileCore(source,options={}) {
   }
   const triviaFree=masked.join('');
   walk(ir.ast,(node,parent,key)=>{
-    if(!['CallExpression','VarargLiteral'].includes(node.type)||!node.range) return;
+    if(!['CallExpression','TableCallExpression','StringCallExpression','VarargLiteral'].includes(node.type)||!node.range) return;
     if(node.type==='VarargLiteral'&&parent?.type==='FunctionDeclaration'&&key==='parameters') return;
     const before=triviaFree.slice(0,node.range[0]).trimEnd().at(-1);
     const after=triviaFree.slice(node.range[1]).trimStart()[0];
@@ -72,7 +73,8 @@ export function decompileCore(source,options={}) {
   if(!Number.isSafeInteger(guessed) || (unresolved!==null && !Number.isSafeInteger(unresolved))) return fail('INVALID_INPUT');
   const code=`-- reading aid, equivalence not proven\n-- assumptions: ${assumptionIds.join(',')||'none'}\n-- unresolved: ${unresolved===null?'unknown':unresolved} values, ${guessed} names guessed\n${body}`;
   if(Buffer.byteLength(code)>8*1024*1024) return fail('OUTPUT_LIMIT');
-  const verify=parse(code); if(!verify.ok) return fail('UNSUPPORTED_SYNTAX');
+  const verify=parse(code);
+  if(!verify.ok || !sameFormatTree(ir.ast,verify.ast)) return fail('UNSUPPORTED_SYNTAX');
   if(target==='lua51') {
     try { luaparse.parse(code,{luaVersion:'5.1'}); }
     catch { return fail('UNSUPPORTED_TARGET'); }

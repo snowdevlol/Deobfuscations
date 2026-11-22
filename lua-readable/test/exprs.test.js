@@ -25,3 +25,11 @@ test('do not inline into a callee or index base where syntax may change', () => 
   const ir=parse('local L0_1 = 1\nreturn L0_1()');
   assert.equal(exprs(ir),0);
 });
+test('inlined literal does not keep identifier-only fields', () => {
+  const ir=parse('local L0_1 = "hello"\nprint(L0_1)');
+  assert.equal(exprs(ir),1);
+  const literal=ir.ast.body[0].expression.arguments[0];
+  assert.equal(literal.type,'StringLiteral');
+  assert.equal(Object.hasOwn(literal,'name'),false);
+  assert.equal(Object.hasOwn(literal,'isLocal'),false);
+});

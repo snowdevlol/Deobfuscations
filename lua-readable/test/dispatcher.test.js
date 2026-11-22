@@ -91,3 +91,17 @@ test('dispatcher maps branch targets and fallthrough to distinct state numbers',
   assert.equal(exit.body[0].type,'ReturnStatement');
   assert.equal(continuation.body.at(-1).init[0].value,2);
 });
+test('dispatcher rejects scopes where added state may exceed Lua local limit', () => {
+  const locals=Array.from({length:198},(_,i)=>`v${i}`).join(',');
+  const source=`local ${locals}\ndo local a,b=1,2 end\n::a::\ngoto a`;
+  const ir=parse(source); assert.equal(ir.ok,true);
+  const before=format(ir.ast);
+  assert.equal(dispatcher(ir),0);
+  assert.equal(format(ir.ast),before);
+});
+test('locals in nested function bodies do not count against the enclosing scope', () => {
+  const locals=Array.from({length:200},(_,i)=>`v${i}`).join(',');
+  const source=`function inner() local ${locals} end\n::a::\ngoto a`;
+  const ir=parse(source); assert.equal(ir.ok,true);
+  assert.equal(dispatcher(ir),1);
+});

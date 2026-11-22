@@ -75,3 +75,28 @@ test('table assembly reports iteration-order assumption and preserves it on reru
   assert.deepEqual(result.report.assumptions,['table_iteration_order']);
   assert.equal((await decompile(result.code)).code,result.code);
 });
+test('double negation retains both unary nodes through formatting and reparsing', async () => {
+  const result=await decompile('return - -x');
+  assert.equal(result.ok,true);
+  assert.doesNotMatch(result.code,/return --/);
+  assert.match(result.code,/return - -x/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('parenthesized call statements stay separate under lua52', async () => {
+  const source='f();(function() end)()';
+  const result=await decompile(source,{target:'lua52'});
+  assert.equal(result.ok,true);
+  assert.match(result.code,/f\(\);\n\(function/);
+  assert.equal((await decompile(result.code,{target:'lua52'})).code,result.code);
+});
+test('protect multiple-return parentheses on Lua string and table call sugar', async () => {
+  for(const source of ['return (f "x")','return (f {})','return g((f "x"))','local x,y = (f {})']) {
+    const result=await decompile(source,{target:'lua52'});
+    assert.equal(result.ok,false);
+    assert.equal(result.code,'UNSUPPORTED_SYNTAX');
+  }
+  for(const source of ['return f "x"','return f {}','return g(f "x")']) {
+    const result=await decompile(source,{target:'lua52'});
+    assert.equal(result.ok,true);
+  }
+});
