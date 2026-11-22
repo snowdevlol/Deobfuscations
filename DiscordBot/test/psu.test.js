@@ -137,3 +137,15 @@ test('PSU plugin marks definitely nil callback registers without fabricating cal
   assert.match(text,/tonumber/);
   assert.doesNotMatch(text,/tonumber\(gravity\)/);
 });
+test('PSU plugin handles invariant nil in while loops without guessing mixed-iteration arguments', async t => {
+  const {dir,input,output}=await setup(t);
+  const source='function cb() local L0_2,L1_2,L2_2,L3_2,L4_2,L5_2 while flag do L0_2=game L1_2=L0_2 L0_2=L0_2.GetService L0_2=L0_2(L1_2,L2_2) print(L5_2,L2_2) L2_2=1 for L3_2 in iter() do L4_2=2 end end end\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- unresolved: unknown values/);
+  assert.match(text,/:GetService\((?:L2_2|v\d+)\)/);
+  assert.match(text,/print\(unresolved_1, (?:L2_2|v\d+)\)/);
+  assert.doesNotMatch(text,/GetService\("/);
+});

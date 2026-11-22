@@ -121,3 +121,11 @@ test('register-like v12 remains the result and an unknown call argument is prese
   assert.equal(result.report.unresolvedValues,1);
   assert.doesNotMatch(result.code,/CreateWindow\("/);
 });
+test('PSU-style while loops mark invariant nil registers but retain mixed-iteration arguments', async () => {
+  const source='function cb() local L0_2,L1_2,L2_2,L3_2,L4_2,L5_2 while flag do L0_2=game L1_2=L0_2 L0_2=L0_2.GetService L0_2=L0_2(L1_2,L2_2) print(L5_2,L2_2) L2_2=1 for L3_2 in iter() do L4_2=2 end end end';
+  const r=await decompile(source,{names:'off'});
+  assert.equal(r.ok,true); assert.equal(r.report.unresolvedValues,null); assert.equal(r.report.passes.unresolved,1);
+  assert.match(r.code,/:GetService\(L2_2\)/); assert.match(r.code,/print\(unresolved_1, L2_2\)/);
+  assert.doesNotMatch(r.code,/GetService\("/);
+  assert.equal((await decompile(r.code,{names:'off'})).code,r.code);
+});

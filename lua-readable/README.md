@@ -50,10 +50,13 @@ local (including `v` followed by digits) with a fresh `unresolved_N` local in a
 straight-line chunk or function. It also handles simple if/do blocks when no
 nested local declarations or unsupported control transfers occur; after a
 branch, a value is marked only if it is uninitialized on every analyzed path.
+For while/repeat loops it marks only locals with no possible writes in any
+iteration. Numeric/generic for loops are opaque: their possible writes are
+tracked conservatively but their bodies and iterators are not rewritten.
 The placeholder is nil like the original Lua local: it does not restore the
 original value, and its count identifies potential missing values rather than
-proving they were lost. Loops, goto, nested captures, and ambiguous shadowing
-are not analyzed. The overall unresolved count remains `unknown` if full-chunk
+proving they were lost. Goto, nested captures, nested local declarations, and
+ambiguous shadowing are not analyzed. The overall unresolved count remains `unknown` if full-chunk
 analysis is incomplete, even when the pass found some placeholders in a
 function; the pass counter records those partial findings. Existing comments
 are stripped. The formatted AST is reparsed and structurally compared with the

@@ -2,15 +2,16 @@ import {walk} from './walk.js';
 
 const generated=/^(?:L\d+_\d+|A\d+_\d+|r\d+|v\d+)$/;
 const localId=n=>n?.type==='Identifier' && n.isLocal===true;
-const blocked=new Set(['WhileStatement','RepeatStatement',
-  'ForNumericStatement','ForGenericStatement','FunctionDeclaration','GotoStatement',
-  'LabelStatement','BreakStatement']);
-const supportedStatements=new Set(['LocalStatement','AssignmentStatement','CallStatement','ReturnStatement','IfStatement','DoStatement']);
+const blocked=new Set(['FunctionDeclaration','GotoStatement','LabelStatement']);
+const supportedStatements=new Set(['LocalStatement','AssignmentStatement','CallStatement','ReturnStatement',
+  'IfStatement','DoStatement','WhileStatement','RepeatStatement','ForNumericStatement','ForGenericStatement','BreakStatement']);
 
 // Analyze one function or chunk, allowing only branches/do blocks without
 // nested local declarations. A placeholder is nil like the original Lua
 // local; it is not a recovered original value. Joins conservatively retain
-// "definitely uninitialized" only when it holds on every path.
+// "definitely uninitialized" only when it holds on every path. While/repeat
+// loop entries conservatively invalidate all locals written in any iteration;
+// for-loop bodies remain opaque and invalidate potentially written locals.
 function analyzeScope(scope,allocate) {
   const declarations=new Set();
   let safe=scope.body.every(s=>supportedStatements.has(s.type)), hasControl=false;
@@ -27,7 +28,11 @@ function analyzeScope(scope,allocate) {
   walk(scope.body,(node,parent,key)=>{
     if(blocked.has(node.type)) safe=false;
     if(node.type.endsWith('Statement') && !supportedStatements.has(node.type)) safe=false;
-    if(node.type==='IfStatement'||node.type==='DoStatement') hasControl=true;
+    if(['IfStatement','DoStatement','WhileStatement','RepeatStatement','ForNumericStatement','ForGenericStatement','BreakStatement'].includes(node.type)) hasControl=true;
+    // Hidden for-loop control slots are counted conservatively, even when
+    // multiple loops cannot be active at the same time.
+    if(node.type==='ForNumericStatement') localCount+=4;
+    if(node.type==='ForGenericStatement') localCount+=3+node.variables.length;
     if(node.type==='LocalStatement'&&!topLevel.has(node)) safe=false;
     if(node.type!=='Identifier') return;
     if(/^UNRESOLVED_/.test(node.name)) safe=false;
@@ -51,8 +56,39 @@ function analyzeScope(scope,allocate) {
       edits.push([read,read.name]);
     }
   }
+  function possiblyWritten(node) {
+    const written=new Set();
+    walk(node,item=>{
+      if(item.type==='AssignmentStatement') for(const target of item.variables) if(localId(target)) written.add(target.name);
+      if(item.type==='ForNumericStatement' && localId(item.variable)) written.add(item.variable.name);
+      if(item.type==='ForGenericStatement') for(const variable of item.variables) if(localId(variable)) written.add(variable.name);
+    });
+    return written;
+  }
+  function invalidate(state,written) {
+    for(const name of written) if(state.has(name)) state.set(name,true);
+  }
   function analyzeBody(body,state) {
     for(const statement of body) {
+      if(statement.type==='WhileStatement'||statement.type==='RepeatStatement') {
+        const written=possiblyWritten(statement.body);
+        const loopState=new Map(state);
+        invalidate(loopState,written);
+        if(statement.type==='WhileStatement') collectReads(statement.condition,loopState);
+        analyzeBody(statement.body,loopState);
+        if(statement.type==='RepeatStatement') collectReads(statement.condition,loopState);
+        // A while can execute zero times; including every possible write is
+        // conservative for both while and repeat and for break/return paths.
+        invalidate(state,written);
+        continue;
+      }
+      if(statement.type==='ForNumericStatement'||statement.type==='ForGenericStatement') {
+        // Do not rewrite loop bodies/iterators: their lexical loop variables
+        // can shadow function registers. Over-approximate their writes instead.
+        invalidate(state,possiblyWritten(statement));
+        continue;
+      }
+      if(statement.type==='BreakStatement') continue;
       if(statement.type==='IfStatement') {
         const branches=[];
         for(const clause of statement.clauses) {

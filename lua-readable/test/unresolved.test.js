@@ -139,7 +139,7 @@ test('a read before a conditional write is marked but the later mixed state is r
 test('local declarations, loops and captured locals inside conditional blocks block partial analysis', () => {
   for(const src of [
     'function a(cond) local L0_2 if cond then local L1_2 print(L1_2) end return L0_2 end',
-    'function a(cond) local L0_2 while cond do print(L0_2) end return L0_2 end',
+    'function a(cond) local L0_2 while cond do local L1_2 print(L1_2) end return L0_2 end',
     'function a(cond) local L0_2 if cond then local function f() return L0_2 end end return L0_2 end',
   ]) {const ir=parse(src); assert.deepEqual(resolveUninitialized(ir),{complete:false,count:0});}
 });
@@ -153,6 +153,47 @@ test('nested branches and do blocks join state without guessing later reads', ()
 });
 test('if all branches initialize a local do not mark the later read', () => {
   const ir=parse('function cb(a) local L0_2 if a then L0_2=1 else L0_2=2 end return L0_2 end');
+  assert.deepEqual(resolveUninitialized(ir),{complete:false,count:0});
+  assert.doesNotMatch(format(ir.ast),/unresolved_/);
+});
+test('while loop marks only locals that remain uninitialized on every iteration', async () => {
+  const src='function cb() local L0_2,L1_2 while flag do print(L0_2) L1_2=L0_2 end end';
+  const r=await decompile(src,{target:'lua51',names:'off'});
+  assert.equal(r.ok,true); assert.equal(r.report.passes.unresolved,1); assert.equal(r.report.unresolvedValues,null);
+  assert.match(r.code,/print\(unresolved_1\)/); assert.match(r.code,/L1_2 = unresolved_1/);
+  assert.equal((await decompile(r.code,{target:'lua51',names:'off'})).code,r.code);
+});
+test('do not mark a loop read if a previous iteration could initialize it', () => {
+  for(const source of [
+    'function cb() local L0_2 while flag do print(L0_2) L0_2=1 end end',
+    'function cb() local L0_2 repeat print(L0_2) L0_2=1 until flag end',
+  ]) {const ir=parse(source); assert.deepEqual(resolveUninitialized(ir),{complete:false,count:0});}
+});
+test('loop breaks and nested if paths never make mixed loop state appear uninitialized', () => {
+  const ir=parse('function cb() local L0_2,L1_2 while flag do if stop then break end print(L0_2) if cond then L1_2=1 end end print(L0_2,L1_2) end');
+  assert.deepEqual(resolveUninitialized(ir),{complete:false,count:1});
+  const text=format(ir.ast); assert.match(text,/print\(unresolved_1\)/); assert.match(text,/print\(unresolved_1, L1_2\)/);
+});
+test('opaque for loops invalidate written registers but do not invent loop-variable values', () => {
+  const ir=parse('function cb() local L0_2,L1_2,L2_2 while flag do print(L0_2,L2_2) for L1_2 in iter() do L2_2=1 print(L1_2,L0_2) end end end');
+  assert.deepEqual(resolveUninitialized(ir),{complete:false,count:1});
+  const text=format(ir.ast); assert.match(text,/print\(unresolved_1, L2_2\)/);
+  assert.match(text,/print\(L1_2, L0_2\)/);
+});
+test('repeat conditions and while tests retain invariant nil values', () => {
+  for(const source of [
+    'function cb() local L0_2 while L0_2 do side() end end',
+    'function cb() local L0_2 repeat side() until L0_2 end',
+  ]) {const ir=parse(source); assert.deepEqual(resolveUninitialized(ir),{complete:false,count:1}); assert.match(format(ir.ast),/unresolved_1/);}
+});
+test('opaque numeric for shadowing cannot turn a later read into a guessed placeholder', () => {
+  const ir=parse('function cb() local L0_2 for L0_2=1,2 do print(L0_2) end return L0_2 end');
+  assert.deepEqual(resolveUninitialized(ir),{complete:false,count:0});
+  assert.doesNotMatch(format(ir.ast),/unresolved_/);
+});
+test('placeholder budget includes hidden loop control locals', () => {
+  const locals=Array.from({length:196},(_,i)=>`L${i}_2`).join(',');
+  const ir=parse(`function cb() local ${locals} print(L0_2) for i=1,2 do side() end end`);
   assert.deepEqual(resolveUninitialized(ir),{complete:false,count:0});
   assert.doesNotMatch(format(ir.ast),/unresolved_/);
 });
