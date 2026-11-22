@@ -80,9 +80,14 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
 - Adjacent generated-register setup and field lookup or callable invocation
   can be combined only within one block when the register is not captured,
   comments are preserved, and the call does not use that register as an
-  argument. Lookups, calls and argument lists are retained. Debug hooks or
-  local-variable introspection can observe the intermediate assignment's
-  removal, and allocation-sensitive behavior can observe table compaction.
+  argument or elsewhere in the rewritten expression. Up to four validated
+  rounds can combine a longer chain, including explicit method calls such as
+  `:WaitForChild(unresolved_7)`. Lookups, calls and argument lists are retained.
+  Uninitialized generated locals in a multi-name declaration inside a function
+  can also be removed when they have no lexical reads, writes or captures;
+  comments, initialized declarations and unknown markers are preserved. Debug
+  hooks or local-variable introspection can observe removed assignments/locals,
+  and allocation-sensitive behavior can observe table compaction.
   There is no general-purpose indentation formatter, dead-code remover,
   control-flow rewriting, VM devirtualizer, inference of absent constants,
   or rewrite to/from `GetService`. Guards, calls, multiple returns and varargs
@@ -103,7 +108,10 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   facts from explicitly present tokens only, excluding captured locals and
   stopping at calls and control-flow barriers. It makes no substitutions and
   is not general interprocedural or heap analysis. Literal inventories are
-  bounded and do not decode string tables or evaluate expressions.
+  bounded and do not decode string tables or evaluate expressions. A separate
+  register-origin view lists bounded syntactic definitions, reads and explicit
+  dependencies for registers such as `v12`, with binding and function IDs;
+  it does not calculate reaching definitions or recover the original values.
 - A bounded intraprocedural structured CFG represents branches, loops, breaks
   and returns. Only literal truth is used to prune edges. Goto/labels cause
   reachability to be reported as unknown; exceptional exits and interprocedural
@@ -114,8 +122,9 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   code-unit offsets, end exclusive) and line/column, all applied transformations,
   removed register-setup statements, preserved statement count, unresolved
   marker locations, per-edit evidence, limitations and warnings. Register-fold
-  locations use the intermediate first-pass source, and are labeled accordingly;
-  table and rename locations refer to the original input. Reparse and structural
+  locations use the relevant intermediate source (`after-first-pass` or
+  `after-fold-N`), and are labeled accordingly; table and rename locations refer
+  to the original input. Removed local register names are reported separately. Reparse and structural
   comparisons confirm the intended edits, not runtime equivalence. `PARTIAL` means explicit unresolved markers were detected;
   otherwise confidence is `UNVERIFIED`. Neither is proof of equivalence.
   `VERIFIED` and `HIGH` are intentionally not emitted.

@@ -250,7 +250,7 @@ return`;
   const text=await fs.readFile(output,'utf8');
   assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.confidence,'PARTIAL');assert.ok(result.arenaCleaner.renamed>=4);
   assert.match(text,/windowRegister = v5\.CreateWindow\(v7, L7_1\)/);
-  assert.match(text,/walkSpeedTarget = walkSpeedTarget:WaitForChild\(unresolved_7\)/);
+  assert.match(text,/walkSpeedTarget = game\.Players\.LocalPlayer\.Character:WaitForChild\(unresolved_7\)/);
   assert.match(text,/walkSpeedTarget.WalkSpeed = walkSpeed/);assert.match(text,/jumpPowerTarget.JumpPower = jumpPower/);
   assert.match(text,/optionsRegister.callback = callbackRegister/);assert.match(text,/function callbackRegister\(walkSpeed\)/);assert.doesNotMatch(text,/"Humanoid"|GetService/);
   assert.doesNotMatch(text,/^--/m);

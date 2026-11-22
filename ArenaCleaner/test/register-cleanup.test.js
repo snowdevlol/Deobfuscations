@@ -36,3 +36,35 @@ test('keeps callable aliases when the register is captured or read in an argumen
   const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);
  }
 });
+test('folds a multi-step callable lookup to a fixed point in one cleaning request',()=>{
+ const source='local v12,v13,v14\nv12=math\nv12=v12.random\nv12=v12(v13,v14)\nreturn v12';
+ const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,'local v12,v13,v14\nv12=math.random(v13,v14)\nreturn v12');
+ assert.equal(r.report.foldRounds,2);assert.equal(r.report.removedStatements.length,2);
+ assert.deepEqual(r.report.removedStatements.map(x=>x.coordinateSpace),['after-first-pass','after-fold-1']);
+ const second=clean(r.code);assert.equal(second.ok,true);assert.equal(second.code,r.code);
+});
+test('a call argument depending on the register blocks the second fold',()=>{
+ const source='local v12\nv12=math\nv12=v12.random\nv12=v12(v12)\nreturn v12';
+ const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,'local v12\nv12=math.random\nv12=v12(v12)\nreturn v12');assert.equal(r.report.foldRounds,1);
+});
+test('folds generated lookup and method chains while retaining unresolved arguments',()=>{
+ const source=`function callback(walkSpeed)
+  local unresolved_7
+  local walkSpeedTarget,L2_2,L3_2
+  walkSpeedTarget=game
+  walkSpeedTarget=walkSpeedTarget.Players
+  walkSpeedTarget=walkSpeedTarget.LocalPlayer
+  walkSpeedTarget=walkSpeedTarget.Character
+  walkSpeedTarget=walkSpeedTarget:WaitForChild(unresolved_7)
+  walkSpeedTarget.WalkSpeed=walkSpeed
+end`;
+ const r=clean(source);assert.equal(r.ok,true);
+ assert.match(r.code,/walkSpeedTarget=game\.Players\.LocalPlayer\.Character:WaitForChild\(unresolved_7\)/);
+ assert.match(r.code,/walkSpeedTarget.WalkSpeed=walkSpeed/);assert.doesNotMatch(r.code,/L2_2|L3_2|"Humanoid"/);
+ assert.equal(r.report.removedStatements.length,4);assert.deepEqual(r.report.removedVariables,['L2_2','L3_2']);
+});
+test('does not fold a chain if an index or method argument reads the updated register',()=>{
+ for(const source of ['local v12\nv12=other\nv12=v12[v12].field\nreturn v12','local v12\nv12=other\nv12=v12:run(v12)\nreturn v12']) {
+   const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);
+ }
+});

@@ -107,6 +107,7 @@ export function cleanLuau(source,dialect='luau',strict=false) {
     deadCode:{available:false,statements:[],removed:0,truncated:false,scope:`${label}-specific dead code analysis is not implemented.`},
     psuPatterns:{available:false,interpretation:`PSU-specific semantic analysis unavailable for ${label} CST fallback.`},
     dataFlow:{available:false,observations:[],truncated:false,scope:'CST fallback does not perform data-flow analysis.'},
+    registerOrigins:{available:false,registers:[],truncated:false,scope:'CST fallback does not perform register binding or provenance analysis.'},
     constantAnalysis:before.constantAnalysis,ast:{nodes:before.ast,total:before.nodes,truncated:before.nodes>before.ast.length},
     warnings:[`${label} CST formatting only; no deobfuscation, scope, data-flow or equivalence analysis was performed.`,
       'Inserted linebreaks preserve the parsed CST and token text; this does not prove runtime equivalence.',
