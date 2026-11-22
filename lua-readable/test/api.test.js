@@ -33,7 +33,7 @@ test('Lua 5.2-only literals are not emitted for target Lua 5.1', async () => {
   assert.equal(result.ok,false); assert.equal(result.code,'UNSUPPORTED_TARGET');
 });
 test('do not claim an unresolved-value count before dataflow is implemented', async () => {
-  const result=await decompile('local L0_1,L1_1\nL0_1=L0_1\nreturn L1_1');
+  const result=await decompile('local L1_1\nif flag then L1_1=1 end\nreturn L1_1');
   assert.equal(result.ok,true);
   assert.equal(result.report.unresolvedValues,null);
   assert.match(result.code,/-- unresolved: unknown values/);
@@ -50,4 +50,14 @@ test('vararg function parameter is not mistaken for a parenthesized expression',
   const result=await decompile('local function f(...) return ... end\nreturn f');
   assert.equal(result.ok,true);
   assert.match(result.code,/function f\(\.\.\.\)/);
+});
+test('literal and global call cleanup stays stable', async () => {
+  const source='local L0_1\nL0_1=print\nL0_1("hello")\nlocal L1_1="done"\nreturn L1_1';
+  const result=await decompile(source);
+  assert.equal(result.ok,true);
+  assert.equal(result.report.passes.exprs,1);
+  assert.equal(result.report.passes.calls,1);
+  assert.match(result.code,/print\("hello"\)/);
+  assert.match(result.code,/return "done"/);
+  assert.equal((await decompile(result.code)).code,result.code);
 });

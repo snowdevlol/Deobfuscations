@@ -23,3 +23,15 @@ test('preserve alias when used later', () => {
   const ir=parse('local L8_1,L9_1\nL8_1=game\nL9_1=L8_1\nL8_1=L8_1.GetService\nL8_1=L8_1(L9_1,"Players")\nreturn L9_1');
   assert.equal(calls(ir),0);
 });
+test('inline an adjacent local alias of a global callable only when unused elsewhere', () => {
+  const ir=parse('local L0_1\nL0_1=print\nL0_1("hello")');
+  assert.equal(calls(ir),1);
+  assert.equal(ir.ast.body.at(-1).expression.base.name,'print');
+  assert.equal(ir.ast.body.at(-1).expression.base.isLocal,false);
+});
+test('retain the callable alias if observed later or as an argument', () => {
+  for (const source of ['local L0_1\nL0_1=print\nL0_1("hello")\nreturn L0_1',
+    'local L0_1\nL0_1=print\nL0_1(L0_1)']) {
+    const ir=parse(source); assert.equal(calls(ir),0);
+  }
+});

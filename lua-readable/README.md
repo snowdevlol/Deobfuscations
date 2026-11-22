@@ -22,22 +22,28 @@ Unmatched goto is retained for Lua 5.2 but rejected for lua51/luau; dispatcher
 conversion is not implemented. `UNSUPPORTED_SYNTAX` can include conservative false
 positives for parentheses affecting multiple-return arity.
 
-Implemented: local self-copy removal, two narrowly guarded method-call shapes,
-collision-avoiding generic names for unambiguous unluac locals, and a limited
-AST printer. Existing comments are stripped. Parser round-trip is checked but
-is not a semantic-equivalence proof. The `exprs` pass is currently a no-op.
+Implemented: local self-copy removal; narrowly guarded method and global-call
+rewrites; adjacent single-use literal propagation for generated locals in a
+straight-line chunk; collision-avoiding generic names; and a limited AST printer.
+The unresolved pass marks a read of an explicitly uninitialized generated local
+in a straight-line chunk with a fresh `unresolved_N` local. The placeholder is
+nil like the original Lua local: it does not restore the original value, and its
+count identifies potential missing values rather than proving they were lost.
+Branches, loops, functions, goto, and duplicate generated declarations are not
+analyzed by this pass and keep the unresolved count `unknown`. Existing comments
+are stripped. Parser round-trip is checked but is not an equivalence proof.
 Call rewrite and local removal assume ordinary Lua semantics (debug hooks and
 stack inspection may observe differences). The program does not recover lost
-values, infer meaningful names, reconstruct general VM CFGs, or handle the
-requested hello fixture yet. The header reports `unknown` for unresolved values because dataflow analysis
-is not implemented; this intentionally differs from the requested numeric
-header until a trustworthy count is available.
+the original values, infer meaningful names, reconstruct general VM CFGs, or
+handle the requested hello fixture yet. In unanalysed cases the header reports
+`unknown`, intentionally differing from the requested numeric header instead of
+claiming a count that has not been established.
 
 `decompile` is asynchronous because analysis is performed in a worker thread.
 Options currently implemented: `target: 'lua51' | 'lua52' | 'luau'`,
 `names: 'off' | 'safe' | 'aggressive'` (safe and aggressive are currently
-identical), and boolean `structure`, `normalize`, `calls`, `exprs`, `namesPass`
-flags. The `structure` counter counts transformed regions and constant loops;
+identical), and boolean `structure`, `normalize`, `unresolved`, `calls`, `exprs`,
+`namesPass` flags. The `structure` counter counts transformed regions and constant loops;
 `unstructured` counts remaining goto/label nodes, not distinct regions.
 Input is bounded at 1 MiB, AST at 100,000 nodes and 30,000 statements, output
 at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is
@@ -49,7 +55,8 @@ uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
 unsupported PSU instructions that prevent the production of Lua. The raw
 unluac reconstruction is retained by the existing bot integration.
 
-Remaining stages: finish S1's lost-value dataflow, expression/call/table and
+Remaining stages: extend S1's lost-value dataflow beyond straight-line chunks,
+expression/call/table and
 semantic naming passes; implement S2's proven CFG structuring and safe target
 lowering; then S3's CLI, dedicated bot adapter, full limits and comprehensive
 fixture/property tests. No user output or sample has been executed.

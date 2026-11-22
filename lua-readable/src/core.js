@@ -1,6 +1,7 @@
 import luaparse from 'luaparse';
 import {parse} from './parse.js';
 import {normalize} from './normalize.js';
+import {resolveUninitialized} from './unresolved.js';
 import {calls} from './calls.js';
 import {exprs} from './exprs.js';
 import {names} from './names.js';
@@ -49,19 +50,22 @@ export function decompileCore(source,options={}) {
   });
   if(ambiguous) return fail('UNSUPPORTED_SYNTAX');
   const old=/^-- reading aid, equivalence not proven\r?\n-- assumptions: none\r?\n-- unresolved: (unknown|\d+) values, (\d+) names guessed\r?\n/.exec(source);
-  const counters={parse:ir.nodes,structure:0,normalize:0,exprs:0,calls:0,names:0,format:0};
+  const counters={parse:ir.nodes,structure:0,normalize:0,unresolved:0,exprs:0,calls:0,names:0,format:0};
   if(options.structure!==false) counters.structure=structure(ir);
   const unstructured=countUnstructured(ir);
   if(unstructured&&target!=='lua52') return fail('UNSUPPORTED_TARGET',{unstructured});
   if(options.normalize!==false) counters.normalize=normalize(ir);
+  const unresolvedResult=options.unresolved===false ? {complete:false,count:0} : resolveUninitialized(ir);
+  counters.unresolved=unresolvedResult.count;
   if(options.exprs!==false) counters.exprs=exprs(ir);
   if(options.calls!==false) counters.calls=calls(ir);
   if(naming!=='off'&&options.namesPass!==false) counters.names=names(ir);
   let body; try {body=format(ir.ast);} catch {return fail('UNSUPPORTED_SYNTAX');}
   counters.format=1;
-  const guessed=(old?Number(old[2]):0)+counters.names, unresolved=null;
-  if(!Number.isSafeInteger(guessed)) return fail('INVALID_INPUT');
-  const code=`-- reading aid, equivalence not proven\n-- assumptions: none\n-- unresolved: unknown values, ${guessed} names guessed\n${body}`;
+  const guessed=(old?Number(old[2]):0)+counters.names;
+  const unresolved=unresolvedResult.complete && (!old || old[1]!=='unknown') ? (old ? Number(old[1]) : 0)+unresolvedResult.count : null;
+  if(!Number.isSafeInteger(guessed) || (unresolved!==null && !Number.isSafeInteger(unresolved))) return fail('INVALID_INPUT');
+  const code=`-- reading aid, equivalence not proven\n-- assumptions: none\n-- unresolved: ${unresolved===null?'unknown':unresolved} values, ${guessed} names guessed\n${body}`;
   if(Buffer.byteLength(code)>8*1024*1024) return fail('OUTPUT_LIMIT');
   const verify=parse(code); if(!verify.ok) return fail('UNSUPPORTED_SYNTAX');
   if(target==='lua51') {

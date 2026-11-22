@@ -31,6 +31,23 @@ export function calls(ir) {
       call.arguments=call.arguments.slice(1);
       block.body.splice(i,3); i--; count++;
     }
+    // Inline only an adjacent global-callable alias whose local binding has no
+    // other reads, writes or shadowing. The global is still read once, before
+    // evaluating the same argument list.
+    for(let i=0;i+1<block.body.length;i++) {
+      const s=block.body[i], next=block.body[i+1];
+      if(s.type!=='AssignmentStatement'||s.variables.length!==1||s.init.length!==1||!localId(s.variables[0])) continue;
+      const fn=s.variables[0], global=s.init[0], call=next.type==='CallStatement'?next.expression:null;
+      if(global?.type!=='Identifier'||global.isLocal!==false||call?.type!=='CallExpression'||!localId(call.base)||call.base.name!==fn.name) continue;
+      let unsafe=false, declarations=0;
+      walk(ir.ast,(node,parent,key)=>{
+        if(node.type!=='Identifier'||node.name!==fn.name||node.isLocal!==true) return;
+        if(parent?.type==='LocalStatement'&&key==='variables') declarations++;
+        else if(node!==fn&&node!==call.base) unsafe=true;
+      });
+      if(unsafe||declarations!==1) continue;
+      call.base=global; block.body.splice(i,1); i--; count++;
+    }
     for(let i=0;i+1<block.body.length;i++) {
       const s=block.body[i], next=block.body[i+1];
       if(s.type!=='AssignmentStatement'||s.variables.length!==1||s.init.length!==1||!localId(s.variables[0])) continue;
