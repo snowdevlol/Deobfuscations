@@ -147,3 +147,13 @@ test('headerless mode emits only Lua while retaining report metadata', async () 
   assert.equal((await decompile(r.code,{target:'lua51',header:false})).code,r.code);
   const standard=await decompile('return 1'); assert.match(standard.code,/^-- reading aid/);
 });
+test('restore an explicit field call and a callback label in a headerless PSU candidate', async () => {
+  const source='local function cb(A0_2)\nlocal L0_2,L1_2\nL0_2=math.floor\nL0_2=L0_2(L1_2)\nobject.WalkSpeed=A0_2\nreturn L0_2\nend\nreturn cb';
+  const r=await decompile(source,{target:'lua51',header:false});
+  assert.equal(r.ok,true);
+  assert.match(r.code,/function cb\(walkSpeed\)/);
+  assert.match(r.code,/math\.floor\(unresolved_1\)/);
+  assert.match(r.code,/object\.WalkSpeed = walkSpeed/);
+  assert.doesNotMatch(r.code,/^--/m);
+  assert.equal((await decompile(r.code,{target:'lua51',header:false})).code,r.code);
+});

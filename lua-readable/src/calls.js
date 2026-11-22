@@ -145,6 +145,32 @@ export function calls(ir) {
       call.base=global;
       block.body.splice(i,1); i--; count++;
     }
+    // Inline an adjacent field/index callable when its result overwrites the
+    // same register. Lookup stays before argument evaluation. Reject any
+    // observation of the intermediate register value, including captures.
+    for(let i=0;i+1<block.body.length;i++) {
+      const set=block.body[i], invoke=block.body[i+1];
+      if(set.type!=='AssignmentStatement'||set.variables.length!==1||set.init.length!==1||
+         invoke.type!=='AssignmentStatement'||invoke.variables.length!==1||invoke.init.length!==1) continue;
+      const reg=set.variables[0], callable=set.init[0], call=invoke.init[0];
+      if(!localId(reg)||!['MemberExpression','IndexExpression'].includes(callable?.type)||
+         (callable.type==='MemberExpression'&&callable.indexer!=='.')||
+         !localId(invoke.variables[0])||invoke.variables[0].name!==reg.name||
+         call?.type!=='CallExpression'||!localId(call.base)||call.base.name!==reg.name) continue;
+      const scope=owners.get(block);
+      if(!scope||!hasDominatingLocal(scope,reg.name)) continue;
+      let declarations=0,unsafe=false;
+      walk(scope,(node,parent,key)=>{
+        if(!localId(node)||node.name!==reg.name) return;
+        if(owners.get(node)!==scope) unsafe=true;
+        if(isDeclaration(parent,key)) declarations++;
+      });
+      walk(callable,node=>{if(localId(node)&&node.name===reg.name) unsafe=true;});
+      for(const arg of call.arguments) walk(arg,node=>{if(localId(node)&&node.name===reg.name) unsafe=true;});
+      if(unsafe||declarations!==1) continue;
+      call.base=callable;
+      block.body.splice(i,1); i--; count++;
+    }
     // Inline only an adjacent global-callable alias whose local binding has no
     // other reads, writes or shadowing. The global is still read once, before
     // evaluating the same argument list.

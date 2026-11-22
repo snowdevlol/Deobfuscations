@@ -8,6 +8,18 @@ The formatter now avoids adjacent minus signs being parsed as a comment, separat
 
 Remaining: general scope-aware dataflow and unresolved analysis, full expression/call/table handling, semantic naming, CFG structuring and devirtualization, full Luau syntax, strict OS memory isolation, and comprehensive property/fixture coverage. The hello fixture still retains unresolved guard and instruction placeholders, not the requested original program. The worker heap limit is not a total-memory limit; CLI output writes are not atomic. PSU engine failures before Lua output are not repaired by this cleaner.
 
+## PSU field-call and naming follow-up
+
+The reader additionally combines adjacent `r = object.field; r = r(args)` and
+indexed equivalents when `r` is a dominating unambiguous local, is not captured,
+and is absent from the lookup and arguments. The lookup stays before argument
+evaluation. Unique generated callback parameters can receive a property-based
+label, and child names can be derived from explicitly present fields and literal
+arguments. These names are hints, not recovered original identifiers. Commented
+unluac output is deliberately not rewritten, to preserve its comments. Tests use
+synthetic Lua; a real PSU payload is still needed to investigate its VM decoder
+and verify whether these patterns occur in actual output.
+
 ## PSU callback follow-up
 
 An additional scoped SELF pattern can rewrite a local receiver method invocation

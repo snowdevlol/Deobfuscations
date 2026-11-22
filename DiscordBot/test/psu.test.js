@@ -186,3 +186,13 @@ test('PSU preserves original comments even when the reader supports the code', a
   assert.equal(await fs.readFile(output,'utf8'),raw);
   assert.equal(formatterCalled,false);
 });
+test('PSU reader restores explicit field calls and names a unique callback parameter', async t => {
+  const {dir,input,output}=await setup(t);
+  const raw='local function cb(A0_2)\nlocal L0_2,L1_2\nL0_2=math.floor\nL0_2=L0_2(L1_2)\nobject.WalkSpeed=A0_2\nreturn L0_2\nend\nreturn cb\n';
+  await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),decompile:plugin,formatSource:async source=>({source,syntax:'lua51'})},locations);
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/function cb\(walkSpeed\)/);
+  assert.match(text,/math\.floor\(unresolved_1\)/);
+  assert.match(text,/object\.WalkSpeed = walkSpeed/);
+  assert.doesNotMatch(text,/^--/m);
+});

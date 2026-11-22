@@ -49,3 +49,14 @@ test('do not infer a property name when parameter has other reads', () => {
   assert.equal(names(ir),2);
   assert.equal(ir.ast.body[0].parameters[0].name,'arg1');
 });
+test('name a unique generated callback parameter from its property assignment', () => {
+  const ir=parse('local function cb(A0_2) object.WalkSpeed=A0_2 end');
+  assert.equal(names(ir),1);
+  assert.equal(ir.ast.body[0].parameters[0].name,'walkSpeed');
+  assert.equal(ir.ast.body[0].body[0].init[0].name,'walkSpeed');
+});
+test('derive readable child names only from explicit string and property names', () => {
+  const ir=parse('local L0_1=player.Character\nlocal L1_1=L0_1:WaitForChild("Humanoid")\nlocal L2_1=L0_1:FindFirstChild(name)\nreturn L0_1,L1_1,L2_1');
+  assert.equal(names(ir),3);
+  assert.deepEqual(ir.ast.body.slice(0,3).map(s=>s.variables[0].name),['character','humanoid','v1']);
+});

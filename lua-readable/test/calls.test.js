@@ -111,3 +111,23 @@ test('SELF never treats captured upvalues as local based on later nested declara
   const ir=parse('local recv,tmp\nlocal function observe() return recv end\nfunction cb() tmp=recv recv=recv.Method recv=recv(tmp) do local recv,tmp end end');
   assert.equal(ir.ok,true); assert.equal(calls(ir),0);
 });
+test('restore field and index calls assigned back to the same register', () => {
+  for (const source of [
+    'local r, x r=math.floor r=r(x) return r',
+    'local r, obj, key, x r=obj[key] r=r(x) return r',
+  ]) {
+    const ir=parse(source); assert.equal(calls(ir),1);
+    assert.equal(ir.ast.body[1].init[0].type,'CallExpression');
+    assert.ok(['MemberExpression','IndexExpression'].includes(ir.ast.body[1].init[0].base.type));
+  }
+});
+test('keep field call alias if the intermediate value may be observed', () => {
+  for (const source of [
+    'local r, obj r=obj.f r=r(r)',
+    'local r, obj r=obj[r] r=r()',
+    'local r, obj local function observe() return r end r=obj.f r=r(observe)',
+    'local r, obj do local r r=obj.f r=r() end',
+    'local r, obj r=obj.f side() r=r()',
+    'local r, obj function f() r=obj.f r=r() end',
+  ]) { const ir=parse(source); assert.equal(ir.ok,true); assert.equal(calls(ir),0); }
+});
