@@ -19,7 +19,7 @@ test('Luraph v15 and IronBrew 1 detection do not route to removed engines', asyn
     const edits = [];
     const channel = { send: async () => { throw new Error('unexpected output'); } };
     await handleMessage({ content: '.deobf https://example.org/input.lua', attachments: { values: () => [] },
-      author: { id: `removed-engine-${i}`, bot: false }, guildId: null, channelId: 'c', channel,
+      author: { id: `removed-engine-${i}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
       reply: async () => ({ channel, editable: true, edit: async payload => edits.push(payload) }) });
     assert.equal(calls, 0);
     assert.equal(edits.length, 1);

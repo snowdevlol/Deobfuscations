@@ -15,12 +15,16 @@ function csvSet(value) {
 
 module.exports = {
   token: process.env.DISCORD_TOKEN || '',
+  guildId: '1562196937506295928',
+  ownerId: '1568317536465068124',
   allowedGuildIds: csvSet(process.env.ALLOWED_GUILD_IDS),
   allowedUserIds: csvSet(process.env.ALLOWED_USER_IDS),
   maxInputBytes: positiveInteger(process.env.MAX_INPUT_BYTES, 4 * 1024 * 1024, 8 * 1024 * 1024),
   maxOutputBytes: positiveInteger(process.env.MAX_OUTPUT_BYTES, 8 * 1024 * 1024, 16 * 1024 * 1024),
   processTimeoutMs: positiveInteger(process.env.PROCESS_TIMEOUT_MS, 150000, 180000),
-  userCooldownMs: positiveInteger(process.env.USER_COOLDOWN_MS, 15000, 300000),
+  userCooldownMs: Math.max(120000, positiveInteger(process.env.USER_COOLDOWN_MS, 120000, 300000)),
+  maxQueuedJobs: positiveInteger(process.env.MAX_QUEUED_JOBS, 20, 100),
+  queueTimeoutMs: positiveInteger(process.env.QUEUE_TIMEOUT_MS, 300000, 900000),
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
   geminiEndpoint: process.env.GEMINI_ENDPOINT || 'https://generativelanguage.googleapis.com/v1beta/models',

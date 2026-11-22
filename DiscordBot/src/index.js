@@ -22,6 +22,9 @@ const { runDecomplier } = require('./decomplier-pipeline');
 const { startHealthServer } = require('./health');
 const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
 const { deploymentInfo } = require('./deployment-info');
+const { createJobQueue } = require('./job-queue');
+const { createGuildSetup } = require('./guild-setup');
+const { startDeploymentAnnouncements } = require('./updates');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -38,12 +41,21 @@ const {
 } = require('./components');
 
 const activeUsers = new Set();
+const resolvingUsers = new Set();
 const lastStarted = new Map();
 const pendingSelections = new Map();
 const SELECTION_INPUT = Symbol('selectionInput');
 const MAX_PENDING_SELECTIONS = 8;
 const MAX_PENDING_BYTES = 16 * 1024 * 1024;
-let activeJobs = 0;
+const jobQueue = createJobQueue({ maxWaiting: config.maxQueuedJobs, timeoutMs: config.queueTimeoutMs });
+let stopUpdateRetry = () => {};
+function requestDeploymentAnnouncement(client) {
+  stopUpdateRetry();
+  stopUpdateRetry = startDeploymentAnnouncements(client, config.guildId, { onError: error => console.error('Deployment announcement failed:', discordErrorCode(error, 'DISCORD_REQUEST_FAILED')) });
+}
+const setup = createGuildSetup({ guildId: config.guildId, ownerId: config.ownerId,
+  canStart: () => activeUsers.size === 0 && resolvingUsers.size === 0 && pendingSelections.size === 0,
+  onCompleted: async client => requestDeploymentAnnouncement(client) });
 
 // Language command: .leg <en|ar/rs>
 const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
@@ -81,9 +93,17 @@ function isToolCommand(command) {
 }
 
 function allowed(message) {
-  if (config.allowedUserIds.size && !config.allowedUserIds.has(message.author.id)) return false;
+  if (message.guildId !== config.guildId) return false;
+  if (config.allowedUserIds.size && message.author.id !== config.ownerId && !config.allowedUserIds.has(message.author.id)) return false;
   if (config.allowedGuildIds.size && (!message.guildId || !config.allowedGuildIds.has(message.guildId))) return false;
   return true;
+}
+
+function remainingCooldown(message) {
+  if (message.author.id === config.ownerId) return 0;
+  const last = lastStarted.get(message.author.id);
+  if (last === undefined || message[SELECTION_INPUT]?.detectionStartedAt === last) return 0;
+  return Math.max(0, config.userCooldownMs - (Date.now() - last));
 }
 
 function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
@@ -128,6 +148,7 @@ function userError(error, lang) {
   if (code === 'DECOMPLIER_PSU_ISOLATION') return t('err_decomplier_psu_isolation', resolvedLang);
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
+  if (code === 'SELECTION_DELIVERY_FAILED') return t('selection_delivery_failed', resolvedLang);
 
   if (['PSU_STAGE_ENGINE','PSU_STAGE_RAW_OUTPUT','PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER','PSU_STAGE_PAYLOAD','PSU_STAGE_CHUNK','PSU_STAGE_INSTRUCTIONS','PSU_STAGE_LIFT','PSU_UNLUAC_FAILED','PSU_SOURCE_FAILED'].includes(code)) return t('err_psu_stage', resolvedLang, {stage:code});
   if (['PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
@@ -364,6 +385,20 @@ function textFallback(payload, fallback) {
   };
 }
 
+function discordErrorCode(error, fallback = 'ATTACHMENT_UPLOAD_FAILED') {
+  const code = String(error?.code || '');
+  return /^[A-Z0-9_]{1,50}$/i.test(code) ? code : fallback;
+}
+
+async function requireReportedAttachments(message, count) {
+  const attachments = message?.attachments;
+  if (attachments !== undefined && !((Number.isInteger(attachments.size) && attachments.size >= count) || (Array.isArray(attachments) && attachments.length >= count))) {
+    if (typeof message?.delete === 'function') await message.delete().catch(() => {});
+    throw Object.assign(new Error('attachment missing'), { code: 'ATTACHMENT_UPLOAD_FAILED' });
+  }
+  return message;
+}
+
 function withComponentsV2Flag(payload) {
   return payload?.components
     ? { ...payload, flags: MessageFlags.IsComponentsV2 }
@@ -411,23 +446,23 @@ async function safeEdit(target, payload, fallbackText) {
   }
 }
 
-async function safeReplyTarget(target, payload) {
+async function safeReplyTarget(target, payload, fallbackText) {
   try {
     return await target.reply(withComponentsV2Flag(payload));
   } catch {
-    const textPayload = textFallback(payload, 'تعذر إرسال النتيجة.');
+    const textPayload = textFallback(payload, fallbackText || 'تعذر إرسال النتيجة.');
     return await target.reply(textPayload);
   }
 }
 
-async function safeChannelSend(channel, payload) {
+async function safeChannelSend(channel, payload, fallbackText) {
   try {
     return await channel.send(withComponentsV2Flag(payload));
   } catch (error) {
     // Keep the attachment when Components V2 is rejected.  The previous
     // fallback dropped `files`, which made successful decompilations appear
     // without their output file.
-    const fallback = { ...textFallback(payload, 'تمت المعالجة.'), files: payload.files };
+    const fallback = { ...textFallback(payload, fallbackText || 'تمت المعالجة.'), files: payload.files };
     try {
       return await channel.send(fallback);
     } catch {
@@ -436,12 +471,12 @@ async function safeChannelSend(channel, payload) {
   }
 }
 
-async function sendProcessing(message, engine, filename, lang) {
-  const containers = buildProcessingContainer(engine, filename, lang, t);
+async function sendProcessing(message, engine, filename, lang, queued = false) {
+  const containers = buildProcessingContainer(engine, filename, lang, t, queued);
   return await safeReply(message, {
     components: containers.map((c) => c.toJSON()),
     allowedMentions: { parse: [] },
-  });
+  }, queued ? t('job_queued', lang) : t('status_processing', lang, { engine }));
 }
 
 /**
@@ -449,23 +484,23 @@ async function sendProcessing(message, engine, filename, lang) {
  */
 async function sendResult(channelOrMessage, result, lang, attachment) {
   const channel = channelOrMessage.channel || channelOrMessage;
-  const containers = buildResultContainer(result, lang, t);
+  const attachments = attachment ? [attachment, ...(attachment.additional || [])] : [];
+  const containers = buildResultContainer(result, lang, t, attachments.map(item => item.name));
   const resultPayload = withComponentsV2Flag({
     components: containers.map((c) => c.toJSON()),
     allowedMentions: { parse: [] },
   });
 
   if (attachment && channel?.send) {
-    const attachments = [attachment, ...(attachment.additional || [])];
     const files = attachments.map(item => ({ attachment: item.path, name: item.name }));
     const attachmentNames = attachments.map(item => item.name).join(', ');
-    const fallbackText = `📎 ${attachmentNames}` + (result.note ? `\n\n${result.note.slice(0, 1500)}` : '');
+    const fallbackText = (`📎 ${attachmentNames}` + (result.note ? `\n\n${result.note.slice(0, 1500)}` : '')).slice(0, 1900);
     // Try the compact Components-V2 message first. If Discord accepts the
     // message but does not report an uploaded attachment, retry with a plain
     // file message. This avoids a false success where only the embed arrives.
     try {
       const combined = { ...resultPayload, files };
-      const resultMessage = await safeChannelSend(channel, combined);
+      const resultMessage = await safeChannelSend(channel, combined, fallbackText);
       const reportedAttachments = resultMessage?.attachments;
       const attachmentWasReported = reportedAttachments !== undefined
         && (reportedAttachments.size >= files.length || (Array.isArray(reportedAttachments) && reportedAttachments.length >= files.length));
@@ -477,11 +512,12 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
             files,
             allowedMentions: { parse: [] },
           });
+          await requireReportedAttachments(fileMessage, files.length);
           if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
           return fileMessage;
         } catch (error) {
           // Fall through to a visible, actionable diagnostic below.
-          const diagnostic = { name: attachmentNames, code: error?.code || 'ATTACHMENT_UPLOAD_FAILED' };
+          const diagnostic = { name: attachmentNames, code: discordErrorCode(error) };
           try {
             const message = await channel.send({
               content: `⚠️ تعذر إرفاق **${diagnostic.name}** (\`${diagnostic.code}\`). تحقق من صلاحية الرفع.`,
@@ -489,7 +525,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
             });
             if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
             return message;
-          } catch { /* preserve the original send result if diagnostics also fail */ }
+          } catch { throw error; }
         }
       }
       if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -501,12 +537,13 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
           files,
           allowedMentions: { parse: [] },
         });
+        await requireReportedAttachments(fileMessage, files.length);
         if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
         return fileMessage;
       } catch (uploadError) {
         try {
           const message = await channel.send({
-            content: `⚠️ تعذر إرفاق **${attachmentNames}** (\`${uploadError?.code || error?.code || 'ATTACHMENT_UPLOAD_FAILED'}\`). تحقق من الصلاحية والحجم.`,
+            content: `⚠️ تعذر إرفاق **${attachmentNames}** (\`${discordErrorCode(uploadError?.code ? uploadError : error)}\`). تحقق من الصلاحية والحجم.`,
             allowedMentions: { parse: [] },
           });
           if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -532,9 +569,9 @@ async function sendError(target, messageText, lang) {
     allowedMentions: { parse: [] },
   };
   if (target.edit) {
-    return await safeEdit(target, payload);
+    return await safeEdit(target, payload, messageText);
   }
-  return await safeReplyTarget(target, payload);
+  return await safeReplyTarget(target, payload, messageText);
 }
 
 function selectionMessage(sourceMessage, choice, command, interactionMessage, input, detectionStartedAt) {
@@ -553,6 +590,10 @@ function selectionMessage(sourceMessage, choice, command, interactionMessage, in
 
 async function handleObfuscatorSelection(interaction) {
   if (!interaction?.isButton?.() || !String(interaction.customId).startsWith('deobf-select:')) return false;
+  if (interaction.guildId !== config.guildId) {
+    await interaction.reply({ content: 'This server is not authorized.', ephemeral: true });
+    return true;
+  }
   const parts = String(interaction.customId).split(':');
   const [, token, requested] = parts;
   const pending = parts.length === 3 ? pendingSelections.get(token) : null;
@@ -587,14 +628,17 @@ async function handleObfuscatorSelection(interaction) {
 }
 
 async function handleMessage(message) {
-  if (message.author.bot) return;
+  if (message.author.bot || !allowed(message)) return;
 
-  // Resolve the user's language preference (default: English).
+  if (/^\.set-up\s*$/i.test(String(message.content || '').trim())) { await setup.prompt(message); return; }
+
+  // Avoid synchronous preference reads for ordinary chat messages.
+  const legMatch = String(message.content || '').trim().match(LEG_COMMAND);
+  const parsed = legMatch ? null : parseCommand(message.content);
+  if (!legMatch && !parsed) return;
   const lang = getUserLanguage(message.author.id);
 
-  // ---- .leg <en|ar/rs> - language preference (checked before parse so it
-  // always works even when the content is not a recognized tool command) ----
-  const legMatch = String(message.content || '').trim().match(LEG_COMMAND);
+  // ---- .leg <en|ar/rs> - language preference ----
   if (legMatch) {
     const code = (legMatch[1] || '').toLowerCase();
     if (!code || !isSupportedLanguage(code)) {
@@ -615,9 +659,6 @@ async function handleMessage(message) {
     return;
   }
 
-  const parsed = parseCommand(message.content);
-  if (!parsed) return;
-  if (!allowed(message)) return;
   if (parsed.kind === 'invalid') {
     await sendError(message, parsed.message, lang);
     return;
@@ -636,6 +677,14 @@ async function handleMessage(message) {
   // ---- Deobfuscation commands ----
   if (parsed.kind !== 'get' && !isToolCommand(parsed.command)) return;
 
+  if (setup.isRunning()) { await sendError(message, t('setup_busy', lang), lang); return; }
+  if (activeUsers.has(message.author.id) || resolvingUsers.has(message.author.id)) {
+    await sendError(message, t('job_active', lang), lang); return;
+  }
+  const remaining = remainingCooldown(message);
+  if (remaining > 0) { await sendError(message, t('cooldown', lang, { seconds: Math.ceil(remaining / 1000) }), lang); return; }
+  if (resolvingUsers.size >= config.maxQueuedJobs + 1) { await sendError(message, t('queue_full', lang), lang); return; }
+  resolvingUsers.add(message.author.id);
   let choice;
   let repliedMessage = null;
   try {
@@ -649,28 +698,31 @@ async function handleMessage(message) {
   } catch (error) {
     await sendError(message, parsed.kind === 'get' ? t('get_usage', lang) : error.message, lang);
     return;
-  }
+  } finally { resolvingUsers.delete(message.author.id); }
 
-  // Concurrency / cooldown guards (existing behavior preserved).
-  if (activeJobs >= 1 || activeUsers.has(message.author.id)) {
-    await sendError(message, t('cooldown', lang, { ms: config.userCooldownMs }), lang);
+  // Setup deletes the original channels; do not start a job while it runs.
+  // Recheck after asynchronous reply-source lookup to close the race.
+  if (setup.isRunning()) { await sendError(message, t('setup_busy', lang), lang); return; }
+
+  // Concurrency / cooldown guards.
+  if (activeUsers.has(message.author.id)) {
+    await sendError(message, t('job_active', lang), lang);
     return;
   }
   if (lastStarted.size > 1000) {
     const cutoff = Date.now() - Math.max(config.userCooldownMs * 4, 60000);
     for (const [userId, startedAt] of lastStarted) if (startedAt < cutoff) lastStarted.delete(userId);
-    while (lastStarted.size > 10000) lastStarted.delete(lastStarted.keys().next().value);
+    // Never evict an unexpired cooldown merely to meet a size cap.
   }
-  const last = lastStarted.get(message.author.id) || 0;
-  // Only bypass the cooldown belonging to this very detection; another job
-  // started since then must retain its own cooldown.
-  const isOwnDetection = message[SELECTION_INPUT]?.detectionStartedAt === last;
-  if (!isOwnDetection && Date.now() - last < config.userCooldownMs) {
-    await sendError(message, t('cooldown', lang, { ms: config.userCooldownMs }), lang);
+  // Recheck after async source resolution; another job can have started.
+  const remainingAfterLookup = remainingCooldown(message);
+  if (remainingAfterLookup > 0) {
+    await sendError(message, t('cooldown', lang, { seconds: Math.ceil(remainingAfterLookup / 1000) }), lang);
     return;
   }
 
-  activeJobs += 1;
+  const ticket = jobQueue.reserve();
+  if (!ticket) { await sendError(message, t('queue_full', lang), lang); return; }
   activeUsers.add(message.author.id);
   lastStarted.set(message.author.id, Date.now());
 
@@ -681,10 +733,20 @@ async function handleMessage(message) {
   let tempDir;
   let engineStartedAt;
   let inputSize;
+  let hasSlot = !ticket.queued;
   try {
     // Send Components V2 processing message.
     const displayEngine = parsed.command === '.deobf' ? 'Auto-detect' : parsed.tool.label;
-    status = await sendProcessing(message, displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang);
+    status = await sendProcessing(message, displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang, ticket.queued);
+    if (ticket.queued) {
+      hasSlot = await ticket.ready;
+      if (!hasSlot) { await sendError(status, t('queue_expired', lang), lang); return; }
+      if (typeof status.edit === 'function') {
+        const processing = buildProcessingContainer(displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang, t);
+        status = await safeEdit(status, { components: processing.map(c => c.toJSON()), allowedMentions: { parse: [] } }, t('status_processing', lang, { engine: displayEngine }));
+      }
+    }
+    lastStarted.set(message.author.id, Date.now());
 
     if (parsed.kind === 'get') {
       const response = await fetchRobloxUrl(choice.url, Math.min(config.maxInputBytes, config.maxOutputBytes));
@@ -748,12 +810,22 @@ async function handleMessage(message) {
       pendingSelections.set(token, { userId: message.author.id, message, choice, input, lang, timer, recommendedTool,
         exfFlags: parsed.exfFlags, statusId: status.id, detectionStartedAt: lastStarted.get(message.author.id), expiresAt: Date.now() + 10 * 60 * 1000 });
       try {
-        // Selection needs working components: a plain-text fallback has no buttons.
-        await status.edit(withComponentsV2Flag({ components: containers.map(c => c.toJSON()), allowedMentions: { parse: [] } }));
-      } catch (error) {
+        // A non-V2 fallback status cannot always be converted by editing it.
+        // If editing fails, create a new button message and bind the token to
+        // its ID; never pretend that a text-only fallback contains buttons.
+        const payload = withComponentsV2Flag({ components: containers.map(c => c.toJSON()), allowedMentions: { parse: [] } });
+        try { await status.edit(payload); }
+        catch {
+          if (!status.channel?.send) throw new Error('no channel');
+          const replacement = await status.channel.send(payload);
+          if (!replacement?.id) throw new Error('no message id');
+          pendingSelections.get(token).statusId = replacement.id;
+          if (typeof status.delete === 'function') await status.delete().catch(() => {});
+        }
+      } catch {
         clearTimeout(timer);
         pendingSelections.delete(token);
-        throw error;
+        throw Object.assign(new Error('selection delivery failed'), { code: 'SELECTION_DELIVERY_FAILED' });
       }
       return;
     }
@@ -1004,7 +1076,10 @@ async function handleMessage(message) {
   } finally {
     if (tempDir) await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     activeUsers.delete(message.author.id);
-    activeJobs = Math.max(0, activeJobs - 1);
+    // Even if sending the status failed, a queued ticket must be consumed or
+    // released so it cannot strand the single worker.
+    if (!hasSlot && ticket.queued) { ticket.cancel(); hasSlot = await ticket.ready; }
+    if (hasSlot) jobQueue.release();
   }
 }
 
@@ -1015,12 +1090,16 @@ async function start() {
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
     partials: [Partials.Channel],
   });
-  client.once('ready', (readyClient) => console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`));
+  client.once('ready', (readyClient) => {
+    console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`);
+    requestDeploymentAnnouncement(readyClient);
+  });
   client.on('messageCreate', (message) => { handleMessage(message).catch((error) => console.error('Message handler failed:', error.message)); });
   client.on('error', (error) => console.error('Discord client error:', error.message));
   const isReady = trackDiscordReadiness(client);
   client.on('interactionCreate', (interaction) => {
-    handleObfuscatorSelection(interaction).catch(error => console.error('Obfuscator selection failed:', error.message));
+    (async () => { if (!await setup.interaction(interaction)) await handleObfuscatorSelection(interaction); })()
+      .catch(error => console.error('Interaction handler failed:', error?.code || 'UNAVAILABLE'));
   });
   const stopWatchdog = startReadinessWatchdog({
     isReady,
@@ -1038,12 +1117,14 @@ async function start() {
     await client.login(config.token);
   } catch (error) {
     stopWatchdog();
+    stopUpdateRetry();
     if (healthServer) await new Promise(resolve => healthServer.close(resolve));
     client.destroy();
     throw error;
   }
   const shutdown = () => {
     stopWatchdog();
+    stopUpdateRetry();
     client.destroy();
     if (healthServer) healthServer.close();
     process.exit(0);

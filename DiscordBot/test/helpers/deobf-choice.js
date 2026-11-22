@@ -21,7 +21,7 @@ async function runWithDeobfChoice(handleMessage, handleSelection, message, engin
   if (!selection) return;
   const button = selection.find(item => item.custom_id.endsWith(':' + engine));
   if (!button || button.disabled) throw new Error('Expected enabled deobfuscator choice');
-  await handleSelection({ isButton: () => true, customId: button.custom_id, user: message.author,
+  await handleSelection({ isButton: () => true, customId: button.custom_id, guildId: message.guildId, user: message.author,
     message: status, deferUpdate: async () => {}, reply: async () => { throw new Error('Unexpected selection rejection'); } });
 }
 module.exports = {runWithDeobfChoice};

@@ -8,7 +8,7 @@ const { handleMessage } = require('../src/index');
 test('HTML becomes a clear error without uploading the page or exposing URL', async () => {
   const sends = [], edits = [];
   const channel = { send: async payload => sends.push(payload) };
-  await handleMessage({ content: '.get https://example.org/?secret=private', attachments: { values: () => [] }, author: { id: 'get-html-user', bot: false }, guildId: null, channelId: 'c', channel,
+  await handleMessage({ content: '.get https://example.org/?secret=private', attachments: { values: () => [] }, author: { id: 'get-html-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
     reply: async () => ({ channel, editable: true, edit: async payload => edits.push(payload) }) });
   assert.equal(sends.length, 0);
   assert.equal(edits.length, 1);

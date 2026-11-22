@@ -8,6 +8,7 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  FileBuilder,
   escapeMarkdown,
 } = require('discord.js');
 
@@ -16,10 +17,10 @@ const IS_COMPONENTS_V2 = true;
 // ---------- Centralized Components V2 builders ----------
 // All user-facing UI goes through these builders. No traditional embeds, no embed colors.
 
-function buildProcessingContainer(engine, filename, lang, t) {
+function buildProcessingContainer(engine, filename, lang, t, queued = false) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ⏳ ${t('status_received', lang)}\n\n__${t('status_processing', lang, { engine })}__`)
+      new TextDisplayBuilder().setContent(`# ⏳ ${t('status_received', lang)}\n\n__${queued ? t('job_queued', lang) : t('status_processing', lang, { engine })}__`)
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
     .addTextDisplayComponents(
@@ -29,7 +30,7 @@ function buildProcessingContainer(engine, filename, lang, t) {
   return [container];
 }
 
-function buildResultContainer(result, lang, t) {
+function buildResultContainer(result, lang, t, attachmentNames = []) {
   const statusText = result.partialAnalysis ? t(result.partialKind === 'exfuscator-candidate' ? 'status_exf_partial' : result.partialKind === 'goofy-final-candidate' ? 'status_goofy_final_partial' : result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
   const statusEmoji = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
 
@@ -54,10 +55,13 @@ function buildResultContainer(result, lang, t) {
     lines.push('', result.note);
   }
 
+  const resultText = lines.join('\n');
+  const boundedText = resultText.length > 3900 ? resultText.slice(0, 3899) + '…' : resultText;
   const container = new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(boundedText))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
 
+  for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
   return [container];
 }
 
@@ -162,6 +166,8 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_reconstruct', lang),
     '',
     t('help_file_input', lang),
+    t('help_limits', lang),
+    t('help_setup', lang),
     '',
     t('help_supported_languages', lang),
     t('help_default_language', lang),

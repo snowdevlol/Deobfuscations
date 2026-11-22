@@ -18,7 +18,7 @@ test('Discord .decomplier routes an attachment and supplies a warning with the o
   const sends = [], edits = [];
   const message = {
     content: '.decomplier', attachments: { values: () => [{ name: 'input.txt', size: 50, url: 'https://example.org/input.txt' }] },
-    author: { id: 'decomplier-test', bot: false }, guildId: null, channelId: 'channel',
+    author: { id: 'decomplier-test', bot: false }, guildId: '1562196937506295928', channelId: 'channel',
     reply: async () => ({ editable: true, edit: async x => edits.push(x), delete: async () => {}, channel: { send: async x => { sends.push(x); return { attachments: { size: 1 } }; } } }),
   };
   await handleMessage(message);
@@ -33,7 +33,7 @@ test('Discord reports the detected family when its plugin is not installed', asy
   const edits = [];
   const message = {
     content: '.decomplier https://example.org/input.txt', attachments: { values: () => [] },
-    author: { id: 'decomplier-missing-test', bot: false }, guildId: null, channelId: 'channel',
+    author: { id: 'decomplier-missing-test', bot: false }, guildId: '1562196937506295928', channelId: 'channel',
     reply: async () => ({ editable: true, edit: async x => edits.push(x) }),
   };
   await handleMessage(message);

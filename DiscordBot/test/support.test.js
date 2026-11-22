@@ -31,7 +31,7 @@ test('.help lists all tool commands and .support separates detection from deobfu
 test('real message handler responds to .support and .help without input or engines', async () => {
   for (const command of ['.support', '.help']) {
     const replies = [];
-    await handleMessage({ content: command, author: { id: `support-${command}`, bot: false }, guildId: null,
+    await handleMessage({ content: command, author: { id: `support-${command}`, bot: false }, guildId: '1562196937506295928',
       reply: async value => { replies.push(value); return {}; } });
     assert.equal(replies.length, 1);
     assert.ok(replies[0].components);
@@ -42,7 +42,7 @@ test('real message handler responds to .support and .help without input or engin
 
 test('informational command falls back to meaningful text if components are unavailable', async () => {
   let count = 0, fallback;
-  await handleMessage({ content: '.support', author: { id: 'support-fallback', bot: false }, guildId: null,
+  await handleMessage({ content: '.support', author: { id: 'support-fallback', bot: false }, guildId: '1562196937506295928',
     reply: async value => { if (++count === 1) throw new Error('components unsupported'); fallback = value; } });
   assert.match(fallback.content, /Hercules/);
   assert.deepEqual(fallback.allowedMentions, { parse: [] });

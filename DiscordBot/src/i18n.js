@@ -229,6 +229,8 @@ const translations = {
     help_file_input: 'File input: attach a `.lua`, `.luau`, or `.txt` file (or reply to one).',
     help_supported_languages: 'Supported languages: English (en), Arabic (ar), Serbian (rs). Default: English.',
     help_default_language: 'Default language: English.',
+    help_setup: '`.set-up` — owner only: preview and confirm destructive server rebuild.',
+    help_limits: 'Processing requests have a two-minute per-user cooldown; the owner is exempt. A bounded queue protects the bot.',
 
     // --- Processing status ---
     status_received: 'Received your request.',
@@ -286,7 +288,13 @@ const translations = {
     err_internal_error: 'An internal error occurred. Please try again later.',
 
     // --- Misc ---
-    cooldown: 'You are on cooldown. Please wait {ms}ms before trying again.',
+    selection_delivery_failed: 'Could not display engine selection buttons. Check the bot’s channel permissions and try again.',
+    setup_busy: 'Server setup is in progress. Please try again after it finishes.',
+    job_active: 'You already have a request running or queued.',
+    job_queued: 'Your request is queued; processing will start when a worker is free.',
+    queue_full: 'The processing queue is full. Please try again later.',
+    queue_expired: 'Your request waited too long in the queue. Please try again.',
+    cooldown: 'You are on cooldown. Please wait {seconds} seconds before trying again.',
     not_allowed_guild: 'This bot is not allowed in this guild.',
     not_allowed_user: 'You are not allowed to use this bot.',
   },
@@ -514,6 +522,8 @@ const translations = {
     help_file_input: 'إدخال الملف: أرفق ملف `.lua`، `.luau`، أو `.txt` (أو رد على ملف).',
     help_supported_languages: 'اللغات المدعومة: الإنجليزية (en)، العربية (ar)، الصربية (rs). الافتراضي: الإنجليزية.',
     help_default_language: 'اللغة الافتراضية: الإنجليزية.',
+    help_setup: '`.set-up` — للمالك فقط: معاينة وتأكيد إعادة بناء السيرفر مع الحذف.',
+    help_limits: 'فترة انتظار دقيقتين بين طلبات المعالجة لكل شخص، باستثناء المالك. توجد قائمة انتظار محدودة.',
 
     // --- Processing status ---
     status_received: 'تم استلام طلبك.',
@@ -571,7 +581,13 @@ const translations = {
     err_internal_error: 'حدث خطأ داخلي. يرجى المحاولة مرة أخرى لاحقًا.',
 
     // --- Misc ---
-    cooldown: 'أنت في فترة انتظار. يرجى الانتظار {ms}ms قبل المحاولة مرة أخرى.',
+    selection_delivery_failed: 'تعذر عرض أزرار اختيار الأداة. تحقق من صلاحيات البوت في القناة ثم حاول مجددًا.',
+    setup_busy: 'إعداد السيرفر جارٍ. حاول مجددًا بعد انتهائه.',
+    job_active: 'لديك طلب قيد المعالجة أو في قائمة الانتظار بالفعل.',
+    job_queued: 'طلبك في قائمة الانتظار وسيبدأ عند توفر المعالج.',
+    queue_full: 'قائمة الانتظار ممتلئة. حاول مجددًا لاحقًا.',
+    queue_expired: 'انتهت مهلة الانتظار في القائمة. حاول مجددًا.',
+    cooldown: 'أنت في فترة انتظار. يرجى الانتظار {seconds} ثانية قبل المحاولة مرة أخرى.',
     not_allowed_guild: 'هذا البوت غير مسموح به في هذا الخادم.',
     not_allowed_user: 'أنت غير مصرح لك باستخدام هذا البوت.',
   },
@@ -796,6 +812,8 @@ const translations = {
     help_file_input: 'Unos datoteke: priložite `.lua`, `.luau`, ili `.txt` datoteku (ili odgovorite na jednu).',
     help_supported_languages: 'Podržani jezici: engleski (en), arapski (ar), srpski (rs). Podrazumevano: engleski.',
     help_default_language: 'Podrazumevano: engleski.',
+    help_setup: '`.set-up` — samo vlasnik: pregled i potvrda destruktivne obnove servera.',
+    help_limits: 'Zahtevi imaju pauzu od dva minuta po korisniku, osim vlasnika. Red za obradu je ograničen.',
 
     // --- Processing status ---
     status_received: 'Vaš zahtev je primljen.',
@@ -853,7 +871,13 @@ const translations = {
     err_internal_error: 'Došlo je do interne greške. Molimo pokušajte ponovo kasnije.',
 
     // --- Misc ---
-    cooldown: 'Ste na ochladi. Molimo sačekajte {ms}ms pre nego što pokušate ponovo.',
+    selection_delivery_failed: 'Nije moguće prikazati dugmad za izbor. Proverite dozvole bota i pokušajte ponovo.',
+    setup_busy: 'Podešavanje servera je u toku. Pokušajte nakon završetka.',
+    job_active: 'Već imate zahtev u obradi ili na čekanju.',
+    job_queued: 'Vaš zahtev je u redu i počeće kada se obrada oslobodi.',
+    queue_full: 'Red za obradu je pun. Pokušajte kasnije.',
+    queue_expired: 'Isteklo je vreme čekanja u redu. Pokušajte ponovo.',
+    cooldown: 'Ste na ochladi. Molimo sačekajte {seconds} sekundi pre nego što pokušate ponovo.',
     not_allowed_guild: 'Ovaj bot nije dozvoljen na ovom serveru.',
     not_allowed_user: 'Niste dozvoljeni da koristite ovaj bot.',
   },

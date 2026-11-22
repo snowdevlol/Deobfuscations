@@ -15,7 +15,7 @@ const {handleMessage}=require('../src/index');
 test('failed optional Decomplier sends only the unchanged engine result and a result card',async()=>{
  const sends=[];let deleted=false;
  const channel={send:async payload=>{sends.push({...payload,contents:payload.files.map(f=>fs.readFileSync(f.attachment,'utf8'))});return {attachments:{size:1},delete:async()=>{deleted=true;}};}};
- await handleMessage({content:'.decomplier https://example.org/input.lua',attachments:{values:()=>[]},author:{id:'fallback-message',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
+ await handleMessage({content:'.decomplier https://example.org/input.lua',attachments:{values:()=>[]},author:{id:'fallback-message',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
  assert.equal(sends.length,1);assert.equal(sends[0].files.length,1);assert.equal(sends[0].contents[0],source);
  assert.match(JSON.stringify(sends[0].components),/Decompiler failed; original Luast output is attached/);
  assert.equal(deleted,false);

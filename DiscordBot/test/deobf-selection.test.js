@@ -24,7 +24,7 @@ function makeMessage(id) {
   const status = {id: 'status-' + id, channel, editable: true, delete: async () => {},
     edit: async payload => {edits.push(payload); return status;}};
   return {edits, sent, status, message: {content: '.deobf https://example.org/input.lua',
-    attachments: {values: () => []}, author: {id, bot: false}, guildId: null, channelId: 'c', channel,
+    attachments: {values: () => []}, author: {id, bot: false}, guildId: '1562196937506295928', channelId: 'c', channel,
     reply: async () => status}};
 }
 function buttons(payload) {
@@ -32,7 +32,7 @@ function buttons(payload) {
 }
 function interaction(id, message, button) {
   const replies = [];
-  return {replies, isButton: () => true, customId: button.custom_id, user: {id}, message,
+  return {replies, isButton: () => true, customId: button.custom_id, guildId: '1562196937506295928', user: {id}, message,
     deferUpdate: async () => {}, reply: async payload => replies.push(payload)};
 }
 
@@ -218,4 +218,12 @@ test('selection does not bypass the cooldown of a newer command', async () => {
     assert.equal(executed.length, before);
     assert.match(JSON.stringify(edits.at(-1)), /wait|cooldown/i);
   } finally { Date.now = now; }
+});
+test('selection buttons get a new status message if editing the old message fails',async()=>{
+ const sent=[],edits=[],user='selection-replacement';let replacement;
+ const channel={send:async payload=>{sent.push(payload);if(payload.components&&!payload.files){replacement={id:'replacement',channel,editable:true,edit:async p=>{edits.push(p);return replacement;},delete:async()=>{}};return replacement;}return {attachments:{size:payload.files?.length||0}};}};
+ const status={id:'old',channel,editable:true,edit:async()=>{throw Error('no edit');},delete:async()=>{}};
+ const message={content:'.deobf https://example.org/input.lua',attachments:{values:()=>[]},author:{id:user,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>status};
+ await handleMessage(message);const button=buttons(sent[0]).find(x=>x.custom_id.endsWith(':hercules'));assert.ok(button);
+ const before=executed.length;await handleObfuscatorSelection(interaction(user,replacement,button));assert.equal(executed.length,before+1);
 });

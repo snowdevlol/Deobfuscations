@@ -18,7 +18,7 @@ test('77 reports ambiguous handler without exposing raw logs', async () => {
   const sends = [];
   const channel = { send: async payload => { sends.push(payload); return {}; } };
   await handleMessage({ content: '.77 77Fuscator https://example.org/input.lua', attachments: { values: () => [] },
-    author: { id: 'f77-review', bot: false }, guildId: null, channelId: 'c', channel,
+    author: { id: 'f77-review', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
     reply: async () => ({ channel, delete: async () => {} }) });
   assert.equal(sends.length, 1);
   const result = JSON.stringify(sends[0]);
@@ -41,7 +41,7 @@ test('77 failure is logged with fixed codes and no raw diagnostics', async () =>
   console.warn = value => warnings.push(value);
   try {
     await handleMessage({ content: '.77 https://example.org/input.lua', attachments: { values: () => [] },
-      author: { id: 'f77-error-test', bot: false }, guildId: null, channelId: 'c', channel,
+      author: { id: 'f77-error-test', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
       reply: async () => ({ channel, delete: async () => {}, edit: async payload => { sends.push(payload); return {}; } }) });
   } finally { console.warn = originalWarn; toolFailure = null; }
   assert.deepEqual(warnings, ['[77Fuscator] stage=source reason=label-scope cause=ENGINE_EXIT exit=2 line=12 column=3']);
