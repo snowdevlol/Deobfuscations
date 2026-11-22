@@ -30,7 +30,7 @@ test('Discord .psu sends exactly one source file with a result component', async
   assert.equal(sends[0].content,undefined);
   assert.ok(sends[0].components.length > 0);
   assert.equal(resultDeleted,false);
-  const card=JSON.stringify(sends[0].components); assert.match(card,/Arena Cleaner/); assert.match(card,/PARTIAL/); assert.match(card,/2/); assert.match(card,/3/); assert.match(card,/original table values were not recovered/); assert.match(card,/loop bound is nil/);
+  const card=JSON.stringify(sends[0].components); assert.match(card,/Deobfuscation complete/);assert.match(card,/Unverified candidate/);assert.doesNotMatch(card,/Arena Cleaner|PARTIAL|runtime observations/i);
 });
 test('Discord .psu retries an unreported upload with one source attachment', async () => {
   const sends=[], deleted=[];
@@ -68,7 +68,7 @@ test('Discord .psu labels raw fallback and still sends just one source file', as
     await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-fallback-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
     assert.equal(sends.length,1); assert.equal(sends[0].files.length,1);
     assert.equal(sends[0].contents[0],'return 1\n');
-    assert.match(JSON.stringify(sends[0].components),/unchanged, syntax-checked unluac reconstruction/);
+    assert.match(JSON.stringify(sends[0].components),/Deobfuscation complete/);assert.doesNotMatch(JSON.stringify(sends[0].components),/cleanup|runtime observations/i);
   } finally { cleanupFallback=false; }
 });
 
@@ -79,18 +79,18 @@ test('Discord warns when the unchanged PSU source is Lua 5.2 and not Luau',async
   await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-lua52-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   assert.equal(sends.length,1);assert.equal(sends[0].files.length,1);assert.match(sends[0].files[0].name,/\.lua$/);
   assert.equal(sends[0].contents[0],'goto done\n::done::\nreturn 1\n');
-  assert.match(JSON.stringify(sends[0].components),/Lua 5.2 goto\/labels, not Luau/);
+  assert.match(JSON.stringify(sends[0].components),/Lua 5.2 \(not Luau\)/);
  } finally {lua52Fallback=false;}
 });
 
-test('Discord reports partial simulated runtime observations without claiming unchanged fallback',async()=>{
+test('Discord keeps partial runtime diagnostics out of the result card',async()=>{
  const sends=[];cleanupFallback=true;runtime={status:'partial',complete:false,changed:true,observations:7,annotated:10,renamed:0};
  try {
   const channel={send:async payload=>{sends.push(payload);return {attachments:{size:1}};}};
   await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-runtime-message-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   assert.equal(sends.length,1);assert.equal(sends[0].files.length,1);
   const text=JSON.stringify(sends[0].components);
-  assert.match(text,/7 distinct API calls/);assert.match(text,/10 matching register patterns/);assert.match(text,/not an OS security sandbox/);assert.match(text,/ended early/);
+  assert.match(text,/Deobfuscation complete/);assert.match(text,/Unverified candidate/);assert.doesNotMatch(text,/distinct API calls|register patterns|runtime|sandbox|ended early/i);
   assert.doesNotMatch(text,/unchanged, syntax-checked unluac reconstruction/);
  } finally {cleanupFallback=false;runtime=null;}
 });

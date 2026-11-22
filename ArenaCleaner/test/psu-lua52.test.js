@@ -16,8 +16,8 @@ if false then goto again end
 return L0_1, capture
 `;
  const r=clean(source);assert.ok(r.summary.changes>=2);
- assert.match(r.code,/tableValue\[1\] = "one"/);assert.match(r.code,/tableValue\[2\] = 'two'/);
- assert.match(r.code,/v2 = "one"/);assert.match(r.code,/::again::/);
+ assert.match(r.code,/L0_1\[1\] = "one"/);assert.match(r.code,/L0_1\[2\] = 'two'/);
+ assert.match(r.code,/L1_1 = "one"/);assert.match(r.code,/::again::/);
 });
 test('labels, jumps, calls, dynamic keys, aliases, shadowing and assignments invalidate facts',()=>{
  const cases=[
@@ -48,4 +48,28 @@ test('never propagates facts between nested scopes or across loop iterations',()
 });
 test('rejects bad goto scope and malformed input',()=>{
  for(const s of ['goto missing','goto x\nlocal y=1\n::x::\nreturn y','local x ='])assert.equal(cleanPsuLua52(s).ok,false);
+});
+
+test('never discards a register read on the right side of a subsequent write',()=>{
+ const source=`local v55,v56,v57
+v55=game
+v56=v55
+v55=v55.GetService
+v57="UserInputService"
+v55=v55(v56,v57)
+::done::
+return v55`;
+ const result=clean(source);assert.equal(result.code,source);assert.equal(result.summary.changes,0);
+});
+test('only proven literal table substitutions change the source, not calls or function names',()=>{
+ const source=`local t,r,v1,v2
+v1=print
+v2="Hello world!"
+v1()
+t={}
+r="safe"
+t[1]=r
+::done::
+return t`;
+ assert.equal(clean(source).code,source.replace('t[1]=r','t[1]="safe"'));
 });
