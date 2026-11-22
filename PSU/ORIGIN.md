@@ -60,12 +60,24 @@ unluac or establish that the reconstruction matches the original program.
 Unrecognized engine failures and invalid raw Lua now receive distinct fixed
 stage codes without exposing input or internal diagnostics.
 
-Some Lua 5.1 bytecode decompilations can render control flow with Lua 5.2
-`goto`/labels. When the unmodified unluac output passes scope-aware Lua 5.2
-parsing and contains these constructs, `.psu` returns the single raw `.lua`
-reconstruction unchanged and labels it as Lua 5.2, not Luau. The Lua 5.1
-reading aid and Arena Cleaner are skipped. Invalid or out-of-scope labels,
-empty/binary/non-UTF-8 outputs, and unsupported syntax are still rejected with
-fixed diagnostic codes. Parsing does not establish behavioral equivalence.
+Some Lua 5.1 bytecode decompilations render control flow with Lua 5.2
+`goto`/labels. Such output is labeled Lua 5.2, not Luau. A dedicated optional
+static pass shows literal strings directly in numeric stores to a fresh,
+unescaped local table, within one straight-line sequence. It retains register
+writes, table stores, comments and control flow, stopping at every call, label,
+jump, alias, dynamic key or other unrecognized statement. Its facts do not
+cross blocks; it does not apply the generic Lua 5.1 cleaner. Debug hooks that
+inspect or modify locals may observe differences. The output is an unverified
+reconstruction, not proof of the original source or equivalent behavior.
+
+`.psu` keeps the scope-validated raw reconstruction internally and returns it
+unchanged if this optional pass fails, produces no changes, exceeds limits, or
+fails validation. It still sends one output file. `.decomplier` can apply the
+same static pass to a scope-valid Lua 5.2 candidate bearing the PSU source
+marker or `.psu.readable-candidate.lua` filename (optionally followed by
+`.txt`). These are forgeable routing hints, not proof of PSU origin. No PSU
+interpreter runs on that path. Failure retains the submitted bytes. Invalid or
+out-of-scope labels, empty/binary/non-UTF-8 raw engine outputs, and unsupported
+syntax are rejected. Parsing does not establish behavioral equivalence.
 The cause of any previously reported raw-output failure is unknown without
 its generated output or a more specific diagnostic.
