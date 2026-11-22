@@ -61,15 +61,44 @@ stage codes without exposing input or internal diagnostics.
 
 Some Lua 5.1 bytecode decompilations render control flow with Lua 5.2
 `goto`/labels. Such output is labeled Lua 5.2, not Luau. A dedicated optional
-static pass shows literal strings directly in numeric stores to a fresh,
-unescaped local table, within one straight-line sequence. It retains register
-writes, table stores, comments and control flow, stopping at every call, label,
-jump, alias, dynamic key or other unrecognized statement. Its facts do not
-cross blocks; it does not apply the generic Lua 5.1 cleaner. The prior
-heuristic text cleanup is not applied to Lua 5.2: it could discard register
-writes and break calls, especially across goto or captured scopes. Debug hooks
-that inspect or modify locals may observe differences. The output is an
-unverified reconstruction, not proof of the original source or equivalent behavior.
+pass propagates explicitly known string literals into supported calls, indices,
+assignments and returns within a straight-line block. It can remove a fresh
+private constant pool when every reference is a recognized store or a proven
+constant-index read that was replaced. It removes a literal write only when its
+uses were replaced and its value is provably dead, and retains captured writes.
+It does not push strings into table stores. Calls and control-flow boundaries
+invalidate ordinary facts; a captured literal can be substituted only into an
+immediately following simple local call, while retaining the write. Dynamic
+indices, escapes, aliases, writes, unknown values and incomplete facts prevent
+pool removal. In particular the sample's random selection uses a variable index:
+the 201 entries cannot be replaced by one constant or removed while preserving
+that behavior. The pass never guesses an omitted argument. It reparses and
+structurally checks the output but debug hooks or allocation-sensitive behavior
+may observe differences. The prior heuristic text cleaner remains disabled on
+Lua 5.2 because it could discard register writes and break calls. A separate conservative register pass folds adjacent field lookups, recovers
+supported SELF method calls, and can inline a call result into an immediately
+following field store when local bindings are not captured and the result is
+provably overwritten before its next use or a control-flow boundary. It does
+not change execution order across calls or labels; comments block a rewrite.
+It can also split the final lifetime of a reused register into a new local
+named for an explicit `Instance.new` class, service/child call, or known
+property such as `LocalPlayer` or `Character`, when the write dominates its later
+references, no earlier closure can observe it, and the containing function has
+no goto/labels. Calls can receive explicitly assigned numeric, boolean or nil
+arguments directly; overwritten pure writes can be removed. Captured field
+receivers are only treated as stable if no nested function writes the binding.
+Adjacent local argument aliases and numeric-for bounds can also be inlined
+when snapshots remain valid, while receiver-style method calls are restored
+only from explicit alias patterns. Field values may be placed directly into
+stores when their source temporary is dead and the receiver is stable. These
+passes keep calls and their original arguments; they do not fix missing data.
+Other bindings with a clear source-derived role get a descriptive name, and
+remaining local registers get neutral `valueN` or `parameterN` names. Neutral names are
+still temporary registers, not recovered variables, and globals with generated
+names are left intact. More complex register lifetimes, branches and captured
+bindings remain, so this does not remove every temporary or reconstruct the
+original program. Debug/local introspection can observe removed assignments.
+The candidate is not proven original or behaviorally equivalent.
 
 `.psu` keeps the scope-validated raw reconstruction internally and returns it
 unchanged if this optional pass fails, produces no changes, exceeds limits, or

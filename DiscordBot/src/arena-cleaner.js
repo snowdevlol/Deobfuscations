@@ -20,4 +20,5 @@ function cleanPsuSource(source, toolsRoot, timeoutMs, mode) {
   });
 }
 function cleanPsuLua52(source, toolsRoot, timeoutMs) { return cleanPsuSource(source,toolsRoot,timeoutMs,'psu-lua52'); }
-module.exports={cleanPsuSource,cleanPsuLua52};
+function readablePsuLua52(source, toolsRoot, timeoutMs) { return cleanPsuSource(source,toolsRoot,timeoutMs,'psu-readable52'); }
+module.exports={cleanPsuSource,cleanPsuLua52,readablePsuLua52};

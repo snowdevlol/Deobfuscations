@@ -276,11 +276,11 @@ test('fallback preserves Lua 5.2/5.3 and Luau source without claiming Lua 5.1',a
 });
 
 test('named Lua 5.2 PSU candidate is statically improved, without invoking evaluator or plugin',async t=>{
- const source='local t,r\nt={}\nr="hello"\nt[1]=r\ngoto done\n::done::\nreturn t\n';const p=await setup(t,source);
+ const source='local t,r,x\nt={}\nr="hello"\nt[1]=r\nx=t[1]\ngoto done\n::done::\nreturn x\n';const p=await setup(t,source);
  const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua.txt',
   loadPlugins:async()=>[],detectStatic:async()=>assert.fail('detection'),runTool:async()=>assert.fail('engine')});
  assert.equal(result.family,'PSU');assert.equal(result.syntax,'lua52');assert.equal(result.mode,'psu-lua52-readable');
- assert.equal(result.lua52LiteralChanges,1);assert.match(await fs.readFile(p.output,'utf8'),/t\[1\]="hello"/);
+ assert.ok(result.lua52Changes>=1);const text=await fs.readFile(p.output,'utf8');assert.match(text,/x="hello"/);assert.doesNotMatch(text,/t\[1\]|r="hello"/);
 });
 test('PSU Lua 5.2 candidate cleanup failure keeps the submitted bytes',async t=>{
  const source='goto done\n::done::\nreturn 1\n';const p=await setup(t,source);
@@ -298,7 +298,7 @@ test('a PSU candidate hint does not mask conflicting plugin markers',async t=>{
  await assert.rejects(runDecomplier(p.input,p.output,{...p.options,sourceFilename:'a.psu.readable-candidate.lua',loadPlugins:async()=>[manifest('PSU'),manifest('Luast')]}),{code:'DECOMPLIER_AMBIGUOUS'});
 });
 test('marked PSU Lua 5.2 is processed statically and oversize candidates fail closed',async t=>{
- const source='-- PSU devirtualized Lua 5.1; unverified reconstruction.\nlocal t,r\nt={}\nr="x"\nt[1]=r\ngoto done\n::done::\nreturn t\n';
+ const source='-- PSU devirtualized Lua 5.1; unverified reconstruction.\nlocal t,r,x\nt={}\nr="x"\nt[1]=r\nx=t[1]\ngoto done\n::done::\nreturn x\n';
  const p=await setup(t,source);
  const result=await runDecomplier(p.input,p.output,{...p.options,loadPlugins:async()=>[],decompile:async()=>assert.fail('plugin')});
  assert.equal(result.mode,'psu-lua52-readable');assert.equal(result.syntax,'lua52');

@@ -3,73 +3,66 @@ import assert from 'node:assert/strict';
 import {cleanPsuLua52} from '../src/psu-lua52.js';
 
 function clean(source) {const r=cleanPsuLua52(source);assert.equal(r.ok,true,r.code);return r;}
-test('fresh table reads show strings while retaining all writes, comments, captures and labels',()=>{
- const source=`local L0_1,L1_1,L2_1
-L0_1 = {}
-L1_1 = "one" -- keep
-L2_1 = 'two'
-L0_1[1] = L1_1
-L0_1[2] = L2_1
-local function capture() return L1_1 end
-::again::
-if false then goto again end
-return L0_1, capture
-`;
- const r=clean(source);assert.ok(r.summary.changes>=2);
- assert.match(r.code,/L0_1\[1\] = "one"/);assert.match(r.code,/L0_1\[2\] = 'two'/);
- assert.match(r.code,/L1_1 = "one"/);assert.match(r.code,/::again::/);
+test('puts the string into the actual field use and removes its single-use write',()=>{
+ const source='local L0_1,L1_1\nL0_1="Name"\nL1_1=game[L0_1]\n::done::\nreturn L1_1\n';
+ const r=clean(source);assert.match(r.code,/game\["Name"\]/);assert.doesNotMatch(r.code,/L0_1="Name"/);
+ assert.match(r.code,/::done::/);
 });
-test('labels, jumps, calls, dynamic keys, aliases, shadowing and assignments invalidate facts',()=>{
- const cases=[
-  '::target::', 'goto target\n::target::', 'do_something()', 'other = L0_1', 'L0_1[f()] = L1_1',
-  'L1_1 = f()', 'L1_1, L2_1 = "x", "y"', 'local L1_1 = "shadow"',
-  'setmetatable(L0_1, {})', 'L0_1[3] = another', 'if flag then L1_1="changed" end'
- ];
- for(const separator of cases){
-  const source=`local L0_1,L1_1,L2_1\nL0_1={}\nL1_1="original"\n${separator}\nL0_1[1]=L1_1\n`;
-  const output=clean(source).code;
-  assert.doesNotMatch(output,/tablrgeValuet/);
-  }
+test('inlines a private constant pool into its actual use and removes the pool and dead locals',()=>{
+ const source='local t,r,x\nt={}\nr="Name"\nt[1]=r\nx=t[1]\nreturn x\n';
+ const r=clean(source);assert.equal(r.code,'return "Name"\n');assert.equal(r.summary.changes,6);
 });
-test('only single local string values and positive constant numeric stores are used',()=>{
+test('does not move the value to a table store or remove a dynamically indexed table',()=>{
+ const source='local t,r,i,x\nt={}\nr="Name"\nt[1]=r\ni=math.random(1,1)\nx=t[i]\nreturn x\n';
+ const r=clean(source);assert.equal(r.code,source);
+});
+test('never follows an escaped, aliased, reassigned or captured pool',()=>{
  for(const source of [
-  'local t,r\nt={}\nr=f()\nt[1]=r\n',
-  'local t,r\nt={}\nr=...\nt[1]=r\n',
-  'local t,r\nt={}\nr=42\nt[1]=r\n',
-  'local t,r\nt={}\nr="x"\nt[0]=r\n',
-  'local t,r\nt={}\nr="x"\nt[1],t[2]=r,r\n',
-  't={}\nr="x"\nt[1]=r\n',
-  'local t,r\nt={}\nr="x"\nr={}\nr[1]=r\n',
- ])assert.equal(clean(source).code,source);
+  'local t,x,y\nt={}\nt[1]="a"\nx=t\nx[1]="b"\ny=t[1]\nreturn y\n',
+  'local t,x\nt={}\nt[1]="a"\nexpose(t)\nx=t[1]\nreturn x\n',
+  'local t,x\nt={}\nt[1]="a"\nt={}\nx=t[1]\nreturn x\n',
+  'local t,x\nt={}\nt[1]="a"\nlocal function mutate() t[1]="b" end\nx=t[1]\nreturn x\n',
+  'local t,x\nt={}\nt[1]="a"\nt[f()]="b"\nx=t[1]\nreturn x\n',
+ ]){const out=clean(source).code;assert.match(out,/t\[1\]/);assert.doesNotMatch(out,/return "a"/);}
 });
-test('never propagates facts between nested scopes or across loop iterations',()=>{
- const source='local t,r\nt={}\nr="x"\ndo t[1]=r end\nwhile flag do t[2]=r end\n';
+test('does not carry facts across labels, gotos, branches, or loops',()=>{
+ for(const separator of ['::label::','goto label\n::label::','if flag then r="other" end','while flag do r="other" end','do r="other" end']){
+  const source=`local r,x\nr="old"\n${separator}\nx=game[r]\nreturn x\n`;
+  const out=clean(source).code;assert.match(out,/game\[r\]/,separator);assert.match(out,/r="old"/,separator);
+ }
+});
+test('preserves a read of a previous register value in the next assignment',()=>{
+ const source='local r,x\nr="old"\nx=game[r]\nr=r.."new"\nreturn r,x\n';
+ const result=clean(source);assert.match(result.code,/r="old"/);assert.match(result.code,/r=r\.\."new"/);
+});
+test('does not fabricate missing arguments or remove unread literal breadcrumbs',()=>{
+ const source='local f,r\nf=print\nr="Hello world!"\nf()\n::done::\nreturn\n';
  assert.equal(clean(source).code,source);
 });
-test('rejects bad goto scope and malformed input',()=>{
+test('does not substitute captured values across a call or remove captured writes',()=>{
+ const source='local r,call\nlocal function change() r="new" end\nr="old"\ncall=change\ncall()\nprint(r)\nreturn r\n';
+ assert.equal(clean(source).code,source);
+});
+test('a captured literal may be used in the next simple local call but its write stays',()=>{
+ const s='local r,call\nlocal function capture() return r end\nr="Name"\ncall(r)\nreturn capture\n';
+ const out=clean(s).code;assert.match(out,/r="Name"/);assert.match(out,/call\("Name"\)/);
+ const global=s.replace('call(r)','globalCall(r)');assert.match(clean(global).code,/globalCall\(r\)/);
+});
+test('reused locals are removed only after proven replacement before an unconditional overwrite',()=>{
+ const source='local r,x\nr="old"\nx=game[r]\nr="new"\nprint(r)\nreturn x\n';
+ const out=clean(source).code;assert.doesNotMatch(out,/r="old"/);assert.match(out,/game\["old"\]/);
+ assert.match(out,/print\("new"\)/);
+});
+test('preserves trailing comments, strings with escapes and semicolon-separated code',()=>{
+ const source='local r,x\nr="a\\010b" -- keep\nx=game[r]\nreturn x\n';
+ const out=clean(source).code;assert.match(out,/-- keep/);assert.match(out,/game\["a\\010b"\]/);
+ const s='local t,r; t={}; t[1]="x"; r=t[1]; return r';
+ const p=clean(s);assert.match(p.code,/t=\{\}/);assert.match(p.code,/t\[1\]/);
+});
+test('never discards a receiver register before its read on the right side',()=>{
+ const source='local v55,v56,v57\nv55=game\nv56=v55\nv55=v55.GetService\nv57="UserInputService"\nv55=v55(v56,v57)\n::done::\nreturn v55';
+ const result=clean(source);assert.match(result.code,/v55=game\s+v56=v55\s+v55=v55.GetService/);assert.match(result.code,/"UserInputService"/);
+});
+test('rejects malformed input and invalid goto scope',()=>{
  for(const s of ['goto missing','goto x\nlocal y=1\n::x::\nreturn y','local x ='])assert.equal(cleanPsuLua52(s).ok,false);
-});
-
-test('never discards a register read on the right side of a subsequent write',()=>{
- const source=`local v55,v56,v57
-v55=game
-v56=v55
-v55=v55.GetService
-v57="UserInputService"
-v55=v55(v56,v57)
-::done::
-return v55`;
- const result=clean(source);assert.equal(result.code,source);assert.equal(result.summary.changes,0);
-});
-test('only proven literal table substitutions change the source, not calls or function names',()=>{
- const source=`local t,r,v1,v2
-v1=print
-v2="Hello world!"
-v1()
-t={}
-r="safe"
-t[1]=r
-::done::
-return t`;
- assert.equal(clean(source).code,source.replace('t[1]=r','t[1]="safe"'));
 });

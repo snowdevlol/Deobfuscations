@@ -372,10 +372,10 @@ test('missing raw file is reported without exposing process data',async t=>{
 
 test('Lua 5.2 literal reading pass preserves raw and falls back on worker failure',async t=>{
  const {dir,input,output}=await setup(t);
- const raw='local t,r\nt={}\nr="hello"\nt[1]=r\n::done::\nreturn t\n';
+ const raw='local t,r,x\nt={}\nr="hello"\nt[1]=r\nx=t[1]\n::done::\nreturn x\n';
  const r=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw)},locations);
- assert.equal(r.syntax,'lua52');assert.equal(r.lua52LiteralChanges,1);
- assert.match(await fs.readFile(output,'utf8'),/t\[1\]="hello"/);
+ assert.equal(r.syntax,'lua52');assert.ok(r.lua52Changes>=1);
+ const improved=await fs.readFile(output,'utf8');assert.match(improved,/x="hello"/);assert.doesNotMatch(improved,/t\[1\]|r="hello"/);
  assert.equal(await fs.readFile(r.psuRawCandidate.outputPath,'utf8'),raw);
  const fallback=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),cleanPsuLua52:async()=>{throw Error('private');}},locations);
  assert.equal(fallback.lua52Fallback,true);assert.equal(await fs.readFile(output,'utf8'),raw);
@@ -386,4 +386,62 @@ test('Lua 5.2 cleanup rejects invalid or oversized candidate',async t=>{
   const r=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),cleanPsuLua52:async()=>({ok:true,code,summary:{changes:1}})},locations);
   assert.equal(r.lua52Fallback,true);assert.equal(await fs.readFile(output,'utf8'),raw);
  }
+});
+test('Lua 5.2 PSU pipeline reconstructs a reused method register into the property assignment',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw=`local L0_1,L1_1,L2_1,L3_1
+ L0_1={}
+ L1_1=game
+ L1_1=L1_1.Players
+ L1_1=L1_1.LocalPlayer
+ L2_1=L1_1
+ L1_1=L1_1.WaitForChild
+ L3_1="PlayerGui"
+ L1_1=L1_1(L2_1,L3_1)
+ L0_1.Parent=L1_1
+ L1_1=0
+ L2_1=0
+ ::done:: return L0_1,L1_1,L2_1`;
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');
+ assert.equal(result.syntax,'lua52');assert.match(text,/\.Parent=game\.Players\.LocalPlayer:WaitForChild\(\s*"PlayerGui"\)/);
+ assert.doesNotMatch(text,/\bL\d+_\d+\b/);assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'),raw);
+});
+test('Lua 5.2 PSU pipeline splits reused Instance registers and inlines numeric call arguments',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw=`local L0_1,L1_1,L2_1
+ L0_1="old"
+ print(L0_1)
+ L0_1=Instance
+ L0_1=L0_1.new
+ L1_1="Frame"
+ L0_1=L0_1(L1_1)
+ L1_1=Color3.fromRGB
+ L2_1=225
+ L1_1=L1_1(L2_1)
+ L0_1.Color=L1_1
+ L1_1=0
+ L2_1=0
+ local function read() ::done:: return L0_1 end
+ return read()`;
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.syntax,'lua52');
+ assert.match(text,/local frame\s*=\s*Instance\.new\("Frame"\)/);
+ assert.match(text,/frame\.Color\s*=\s*Color3\.fromRGB\(225\)/);
+ assert.match(text,/return frame/);assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'),raw);
+});
+test('Lua 5.2 PSU pipeline recovers a local player role and direct property',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw=`local L0_1,L1_1
+ local function untouched() ::done:: return 1 end
+ L0_1=5
+ print(L0_1)
+ L0_1=game:GetService("Players")
+ L0_1=L0_1.LocalPlayer
+ L1_1=L0_1.Character
+ return L1_1,untouched()`;
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.syntax,'lua52');
+ assert.match(text,/local localPlayer=game:GetService\("Players"\)\.LocalPlayer/);
+ assert.match(text,/local character=localPlayer\.Character/);assert.match(text,/::done::/);
 });

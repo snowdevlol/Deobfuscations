@@ -5,7 +5,7 @@ const { runProcess } = require('./process-runner');
 const { decompile } = require('./decomplier');
 const { formatSource } = require('./lua-formatter');
 const luaparse = require('luaparse');
-const {cleanPsuSource} = require('./arena-cleaner');
+const {cleanPsuSource,cleanPsuLua52,readablePsuLua52} = require('./arena-cleaner');
 const {classifyPsuRaw} = require('./psu-raw');
 const {improvePsuLua52} = require('./psu-lua52-cleanup');
 const {enrichPsu}=require('./psu-runtime');
@@ -68,16 +68,31 @@ async function runPsu(input, output, options, locations) {
       throw fail('PSU_RAW_MISSING');
     }
     if (rawSyntax === 'lua52') {
-      // Only the dedicated straight-line literal pass understands this path;
+      // Only the dedicated Lua 5.2 reading passes understand this path;
       // never send goto source through the Lua 5.1 plugin or generic passes.
-      const improved=await improvePsuLua52(data,locations.toolsRoot,remaining(),max,options.cleanPsuLua52);
+      const improved=await improvePsuLua52(data,locations.toolsRoot,remaining(),max,options.cleanPsuLua52 || cleanPsuLua52);
       const chosen=improved?.data || data;
       try {
         await fs.writeFile(output,chosen,{mode:0o600,flag:'wx'});
         if(improved) await fs.writeFile(rawPath,rawData,{mode:0o600,flag:'wx'});
       } catch { await fs.rm(output,{force:true}).catch(()=>{});await fs.rm(rawPath,{force:true}).catch(()=>{});throw fail('PSU_FAILED'); }
-      return await finish({syntax:'lua52',size:chosen.length,lua52Fallback:!improved,
-        ...(improved?{lua52LiteralChanges:improved.changes,psuRawCandidate:{outputPath:rawPath}}:{}),arenaCleaner:{status:'unavailable'}});
+      const result=await finish({syntax:'lua52',size:chosen.length,lua52Fallback:!improved,
+        ...(improved?{lua52Changes:improved.changes,psuRawCandidate:{outputPath:rawPath}}:{}),arenaCleaner:{status:'unavailable'}});
+      // Match runtime evidence against the original register patterns first;
+      // only afterwards fold and label the remaining local registers.
+      if(!options.cleanPsuLua52) try {
+        const current=await fs.readFile(output);
+        const readable=await improvePsuLua52(current,locations.toolsRoot,remaining(),max,readablePsuLua52);
+        if(readable) {
+          if(!improved)await fs.writeFile(rawPath,rawData,{mode:0o600,flag:'wx'});
+          const temp=path.join(work,'psu-readable.lua');
+          await fs.writeFile(temp,readable.data,{mode:0o600,flag:'wx'});await fs.rename(temp,output);
+          result.size=readable.data.length;result.lua52Fallback=false;
+          result.lua52Changes=(result.lua52Changes||0)+readable.changes;
+          result.psuRawCandidate={outputPath:rawPath};
+        }
+      } catch { /* Optional reading aid: retain the validated candidate. */ }
+      return result;
     }
     const marked = path.join(work,'marked.lua');
     await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});
