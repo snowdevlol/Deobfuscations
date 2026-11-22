@@ -60,6 +60,15 @@ function replaceFields(text, fields) {
   for (const [name, key] of Object.entries(fields)) {
     result = result.split(`I[${key}]`).join(`I.${name.toUpperCase()}`);
   }
+  // Only rewrite an instruction-table alias for an exact, single MOVE
+  // pattern. A free-standing t0 reference is not proof that it still denotes I.
+  // Unknown keys are deliberately left untouched for fail-closed handling.
+  const aliasMove = /^(local (t\d+)=I;local (t\d+)=R\[\2\[([^\]]+)\]\];local (t\d+)=\2\[([^\]]+)\];R\[\5\]=\3)$/.exec(result);
+  if (aliasMove) {
+    for (const [name, key] of Object.entries(fields)) {
+      result = result.split(`${aliasMove[2]}[${key}]`).join(`${aliasMove[2]}[${name.toUpperCase()}]`);
+    }
+  }
   return result;
 }
 
@@ -109,19 +118,46 @@ function classifyBranch(text) {
   return null;
 }
 
+// Extract only the call's own argument list. TOP or I.B elsewhere in the
+// handler may describe results or unrelated state, not call arguments.
+function callArguments(text) {
+  const marker = "R[t0](";
+  const start = text.indexOf(marker);
+  if (start < 0 || text.indexOf(marker, start + marker.length) >= 0) return null;
+  let depth = 1, quote = null, escaped = false;
+  for (let index = start + marker.length; index < text.length; index += 1) {
+    const ch = text[index];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "(") depth += 1;
+    else if (ch === ")" && --depth === 0) return text.slice(start + marker.length, index);
+  }
+  return null;
+}
+
+function classifyArguments(text) {
+  const args = callArguments(text);
+  if (args === null) return null;
+  if (args === "") return "none";
+  if (args === "R[(t0+1)]") return "one";
+  const unpack = /^v_[A-Za-z0-9_]+\(R,\(t0\+1\),(TOP|I\.B)\)$/.exec(args);
+  if (unpack) return unpack[1] === "TOP" ? "top" : "b";
+  return null;
+}
+
 function classifyCall(text) {
-  if (!text.includes("R[t0]") || !text.includes("R[t0](")) return null;
-
-  let args = "none";
-  if (text.includes("TOP")) args = "top";
-  else if (text.includes("I.B")) args = "b";
-  else if (text.includes("R[(t0+1)]")) args = "one";
-
+  if (!text.includes("R[t0](")) return null;
+  const args = classifyArguments(text);
+  if (!args) return { kind: "unknown", unresolved: true };
   let results = "none";
   if (text.includes("TOP=") && text.includes("v_h(")) results = "multi";
   else if (text.includes("local t1={R[t0](")) results = "fixed";
   else if (text.includes("R[t0]=R[t0](")) results = "one";
-
   return { kind: "call", args, results };
 }
 
@@ -274,6 +310,11 @@ function classifySegment(text) {
   if (/^local t0=R\[I\.C\];R\[I\.A\]=t0;IP=I\.B$/.test(text)) {
     return { kind: "testset", truthy: null };
   }
+  // Tail calls must be identified before the broader return-range check.
+  if (text.includes("return R[t0](")) {
+    const args = classifyArguments(text);
+    return args ? { kind: "tailcall", args } : { kind: "unknown", unresolved: true };
+  }
   if (
     text.includes("return") &&
     (
@@ -288,10 +329,6 @@ function classifySegment(text) {
     if (text.includes("R[I.A]()")) return { kind: "tailcall", args: "none" };
     return { kind: "return", mode: "one" };
   }
-  if (text.includes("return R[t0](")) {
-    return { kind: "tailcall", args: text.includes("TOP") ? "top" : text.includes("I.B") ? "b" : "none" };
-  }
-
   const call = classifyCall(text);
   if (call) return call;
 
@@ -304,17 +341,17 @@ function classifySegment(text) {
   if (text.includes("for") && text.includes("=nil")) return { kind: "loadnil" };
   if (/^local t0=(?:I\.[ABC]|R\[I\.[ABC]\])$/.test(text)) return { kind: "nop" };
   if (/^local t0=I\.B;local t1=I\[[^\]]+\];R\[t1\]=t0$/.test(text)) {
-    return { kind: "nop" };
+    return { kind: "unknown", unresolved: true };
   }
   if (
     /^local t0=ENV;local t1=t0\[I\.B\];local t2=I\[[^\]]+\];R\[t2\]=t1$/.test(text)
   ) {
-    return { kind: "nop" };
+    return { kind: "unknown", unresolved: true };
   }
   if (
     /^local t0=I;local t1=R\[t0\[[^\]]+\]\];local t2=t0\[[^\]]+\];R\[t2\]=t1$/.test(text)
   ) {
-    return { kind: "nop" };
+    return { kind: "unknown", unresolved: true };
   }
   if (text === "") return { kind: "nop" };
   return { kind: "unknown", handler: text };
@@ -366,6 +403,7 @@ function expandChunk(chunk, handlers, path = "main") {
       { kind: "unknown", normalized: "", constantFields: [] }
     ];
     let consumed = 0;
+    const firstOutput = instructions.length;
     for (let offset = 0; offset < microOps.length && index + offset < chunk.instructions.length; offset += 1) {
       const encoded = chunk.instructions[index + offset];
       if (
@@ -387,6 +425,13 @@ function expandChunk(chunk, handlers, path = "main") {
         expanded[`constant${upper}`] = true;
         expanded[`value${upper}`] = chunk.constants[expanded[field]];
       }
+    }
+    if (consumed === 0) {
+      // An empty/unavailable handler cannot establish what this instruction did.
+      instructions.push({ ...instruction, kind: "unknown", unresolved: true });
+    } else if (consumed < microOps.length) {
+      // Do not present a prefix of an unexpanded superinstruction as complete.
+      instructions[firstOutput] = { ...instructions[firstOutput], kind: "unknown", unresolved: true };
     }
     index += Math.max(1, consumed);
   }
@@ -535,12 +580,13 @@ function canApplyMicroOperation(instruction, operation, chunk) {
   }
 
   const registerLimit = Math.max(chunk.stackSize, chunk.parameterCount, 1);
+  const isConstant = (field) =>
+    Boolean(instruction[`constant${field.toUpperCase()}`]) || (operation.constantFields?.includes(field) ?? false);
   const validRegister = (field) => {
-    const value = instruction[field];
+    const operand = instruction[field];
+    const value = isConstant(field) ? chunk.constants[operand] : operand;
     return Number.isInteger(value) && value >= 0 && value < registerLimit;
   };
-  const isConstant = (field) =>
-    operation.constantFields?.includes(field) ?? false;
 
   switch (operation.kind) {
     case "loadk":

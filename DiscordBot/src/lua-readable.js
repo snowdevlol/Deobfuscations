@@ -41,6 +41,9 @@ function visitReads(node, name, found) {
       if (target.type === 'MemberExpression') {
         visitReads(target.base, name, found);
         if (target.indexer === '[') visitReads(target.identifier, name, found);
+      } else if (target.type === 'IndexExpression') {
+        visitReads(target.base, name, found);
+        visitReads(target.index, name, found);
       }
     }
     visitReads(node.init, name, found);
@@ -254,7 +257,7 @@ function removableLineRange(source, node) {
   const lineStart = source.lastIndexOf('\n', start - 1) + 1;
   if (/^[\t ]*$/.test(source.slice(lineStart, start))) start = lineStart;
   const lineEnd = source.indexOf('\n', end);
-  if (lineEnd >= 0 && /^[\t ]*(?:\r?\n)?/.test(source.slice(end, lineEnd + 1))) end = lineEnd + 1;
+  if (lineEnd >= 0 && /^[\t ]*(?:\r?\n)?$/.test(source.slice(end, lineEnd + 1))) end = lineEnd + 1;
   return { start, end, replacement: '' };
 }
 
@@ -301,7 +304,33 @@ function constantBranchPass(source) {
   catch { return { source, changed: false }; }
 }
 
-function methodCallPass(source) {
+// Conservative liveness guards used by the PSU reading candidate.
+function readsBeforeOverwrite(statements, start, name) {
+  for (let i = start; i < statements.length; i++) {
+    const reads = [];
+    visitReads(statements[i], name, reads);
+    if (reads.length) return true;
+    if (writesName(statements[i], name)) return false;
+  }
+  return false;
+}
+function hasNestedReads(nodes, name) {
+  let found = false;
+  function walk(node) {
+    if (!node || typeof node !== 'object' || found) return;
+    if (Array.isArray(node)) { for (const item of node) walk(item); return; }
+    if (node.type === 'FunctionDeclaration' || node.type === 'LocalFunctionStatement') {
+      const access = collectAccesses(node.body);
+      if (access.reads.has(name) || access.writes.has(name)) found = true;
+      return;
+    }
+    for (const [key, value] of Object.entries(node)) if (!['range', 'loc', 'comments', 'tokens'].includes(key)) walk(value);
+  }
+  walk(nodes);
+  return found;
+}
+
+function methodCallPass(source, options = {}) {
   let ast;
   try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
   catch { return { source, changed: false }; }
@@ -351,7 +380,9 @@ function methodCallPass(source) {
             && statements.slice(i + 1, j).every((prior) => !writesName(prior, receiver.name));
           const baseStableBeforeRead = receiverIsBase || (receiverCopy >= 0
             && statements.slice(receiverCopy + 1, i).every((prior) => !writesName(prior, value.base.name)));
-          if (receiver?.type === 'Identifier' && call.arguments.length >= 1 && receiverStable && baseStableBeforeRead) {
+          const valueMayEscape = options.strictCalls && (hasNestedReads(statements, target.name) ||
+            (!writesName(later, target.name) && readsBeforeOverwrite(statements, j + 1, target.name)));
+          if (!valueMayEscape && receiver?.type === 'Identifier' && call.arguments.length >= 1 && receiverStable && baseStableBeforeRead) {
             const args = call.arguments.slice(1).map((argument) => sourceOf(source, argument)).join(', ');
             edits.push({ start: call.range[0], end: call.range[1], replacement: `${sourceOf(source, receiver)}:${value.identifier.name}(${args})` });
             edits.push(removableLineRange(source, statement));
@@ -383,7 +414,7 @@ function methodCallPass(source) {
   catch { return { source, changed: false }; }
 }
 
-function collapseCallsPass(source) {
+function collapseCallsPass(source, options = {}) {
   let ast;
   try { ast = luaparse.parse(source, { luaVersion: '5.1', ranges: true }); }
   catch { return { source, changed: false }; }
@@ -403,7 +434,7 @@ function collapseCallsPass(source) {
         const inner = sourceOf(source, first.init[0]);
         const targetReads = [];
         visitReads(second.expression.arguments, first.variables[0].name, targetReads);
-        if (targetReads.length) continue;
+        if (targetReads.length || (options.strictCalls && (hasNestedReads(statements, first.variables[0].name) || readsBeforeOverwrite(statements, i + 2, first.variables[0].name)))) continue;
         const args = second.expression.arguments.map((argument) => sourceOf(source, argument)).join(', ');
         const replacement = `(${inner})(${args})\n`;
         edits.push({ ...removableLineRange(source, first), replacement });
@@ -672,20 +703,21 @@ function colonCallPass(source) {
   catch { return source; }
 }
 
-function improveLuaReadability(source) {
+function improveLuaReadability(source, options = {}) {
   let current = source;
-  for (let pass = 0; pass < 24; pass++) {
+  const maxPasses = Number.isInteger(options.maxPasses) ? Math.min(64, Math.max(1, options.maxPasses)) : 24;
+  for (let pass = 0; pass < maxPasses; pass++) {
     const branches = constantBranchPass(current);
     if (branches.changed) {
       current = branches.source;
       continue;
     }
-    const methodCall = methodCallPass(current);
+    const methodCall = methodCallPass(current, options);
     if (methodCall.changed) {
       current = methodCall.source;
       continue;
     }
-    const collapsed = collapseCallsPass(current);
+    const collapsed = collapseCallsPass(current, options);
     if (collapsed.changed) {
       current = collapsed.source;
       continue;
@@ -712,7 +744,7 @@ function improveLuaReadability(source) {
     }
     break;
   }
-  current = renameRegistersSemantically(current);
+  current = renameRegistersSemantically(current, options.renameOptions);
   current = colonCallPass(current);
   return current;
 }

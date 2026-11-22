@@ -5,7 +5,7 @@ const path = require('node:path');
 const deployedBotDir = path.resolve(__dirname, '../../../src');
 const botDir = fs.existsSync(path.join(deployedBotDir, 'lua-readable.js')) ? deployedBotDir : path.resolve(__dirname, '../../DiscordBot/src');
 const luaparse = require(require.resolve('luaparse', { paths: [botDir] }));
-const { improveLuaReadability, formatLua } = require(path.join(botDir, 'lua-readable'));
+const { improvePsuReadability } = require(path.join(botDir, 'psu-readable'));
 const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
 try {
   const [input, output] = process.argv.slice(2);
@@ -14,7 +14,7 @@ try {
   const source = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
   if (!source.startsWith(marker)) throw new Error('missing marker');
   luaparse.parse(source, {luaVersion:'5.1'});
-  const text = '-- PSU READING CANDIDATE: heuristic rewrites; names and behavior are not verified.\n' + formatLua(improveLuaReadability(source));
+  const text = '-- PSU READING CANDIDATE: heuristic rewrites; names and behavior are not verified.\n' + improvePsuReadability(source);
   if (Buffer.byteLength(text) > 1024 * 1024) throw new Error('output limit');
   fs.writeFileSync(output, text, {encoding: 'utf8', mode: 0o600});
   process.stdout.write('DECOMPLIER_V1:MODE=candidate\n');

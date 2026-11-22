@@ -39,6 +39,7 @@ async function runPsu(input, output, options, locations) {
     } catch (err) {
       if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
       if (err.code === 'ENOENT') throw fail('PSU_UNAVAILABLE');
+      if (err.code === 'ENGINE_EXIT' && /(?:^|\n)PSU_UNSUPPORTED_INSTRUCTION\r?\n?$/.test(String(err.stderr || ''))) throw fail('PSU_UNSUPPORTED_INSTRUCTION');
       throw fail('PSU_FAILED');
     }
     let data;
