@@ -61,3 +61,17 @@ test('literal and global call cleanup stays stable', async () => {
   assert.match(result.code,/return "done"/);
   assert.equal((await decompile(result.code)).code,result.code);
 });
+test('semantic service names are inferred without changing fields and stay stable', async () => {
+  const result=await decompile('local L0_1=game:GetService("Players")\nreturn L0_1.LocalPlayer');
+  assert.equal(result.ok,true); assert.match(result.code,/local players = game:GetService\("Players"\)/);
+  assert.match(result.code,/return players\.LocalPlayer/);
+  assert.equal((await decompile(result.code)).code,result.code);
+});
+test('table assembly reports iteration-order assumption and preserves it on rerun', async () => {
+  const source='local L0_1={}\nL0_1.text="Option"\nL0_1[1]=2\nreturn L0_1';
+  const result=await decompile(source);
+  assert.equal(result.ok,true);
+  assert.match(result.code,/-- assumptions: table_iteration_order/);
+  assert.deepEqual(result.report.assumptions,['table_iteration_order']);
+  assert.equal((await decompile(result.code)).code,result.code);
+});

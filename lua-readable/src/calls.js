@@ -4,6 +4,40 @@ export function calls(ir) {
   let count=0;
   walk(ir.ast,block=>{
     if (!Array.isArray(block.body)) return;
+    // Merge only adjacent writes of literal or local values to a fresh table.
+    // Distinct keys and no reads/calls prevent evaluating effects in a new
+    // order; table iteration order is explicitly reported as an assumption.
+    for(let i=0;i+1<block.body.length;i++) {
+      const create=block.body[i];
+      if(!['LocalStatement','AssignmentStatement'].includes(create.type)||create.variables.length!==1||create.init.length!==1) continue;
+      const variable=create.variables[0], table=create.init[0];
+      if(!localId(variable)||table?.type!=='TableConstructorExpression'||table.fields.length) continue;
+      const seen=new Set(), fields=[];
+      for(let j=i+1;j<block.body.length;j++) {
+        const write=block.body[j];
+        if(write.type!=='AssignmentStatement'||write.variables.length!==1||write.init.length!==1) break;
+        const target=write.variables[0], value=write.init[0];
+        if(!localId(target?.base)||target.base.name!==variable.name) break;
+        if(!(['StringLiteral','NumericLiteral','BooleanLiteral','NilLiteral'].includes(value.type)||localId(value))) break;
+        if(localId(value)&&value.name===variable.name) break;
+        let field,key;
+        if(target.type==='MemberExpression'&&target.indexer==='.') {
+          key=`s:${target.identifier.name}`;
+          field={type:'TableKeyString',key:target.identifier,value};
+        } else if(target.type==='IndexExpression'&&target.index?.type==='NumericLiteral'&&Number.isSafeInteger(target.index.value)&&target.index.value>0) {
+          key=`n:${target.index.value}`;
+          field={type:'TableKey',key:target.index,value};
+        } else break;
+        if(seen.has(key)) break;
+        seen.add(key); fields.push(field);
+      }
+      if(fields.length) {
+        table.fields.push(...fields);
+        block.body.splice(i+1,fields.length);
+        (ir.assumptions??=new Set()).add('table_iteration_order');
+        count++;
+      }
+    }
     // Recognize the straight-line unluac SELF sequence only. Keep the result
     // assignment; the receiver and function-register alias must be local, and
     // the alias must not be observable elsewhere.

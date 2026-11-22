@@ -50,7 +50,7 @@ export function decompileCore(source,options={}) {
     ambiguous=true;
   });
   if(ambiguous) return fail('UNSUPPORTED_SYNTAX');
-  const old=/^-- reading aid, equivalence not proven\r?\n-- assumptions: none\r?\n-- unresolved: (unknown|\d+) values, (\d+) names guessed\r?\n/.exec(source);
+  const old=/^-- reading aid, equivalence not proven\r?\n-- assumptions: (none|table_iteration_order)\r?\n-- unresolved: (unknown|\d+) values, (\d+) names guessed\r?\n/.exec(source);
   const counters={parse:ir.nodes,structure:0,dispatcher:0,normalize:0,unresolved:0,exprs:0,calls:0,names:0,format:0};
   if(options.structure!==false) counters.structure=structure(ir);
   if(target!=='lua52' && options.dispatcher!==false && countUnstructured(ir)) counters.dispatcher=dispatcher(ir);
@@ -64,15 +64,18 @@ export function decompileCore(source,options={}) {
   if(naming!=='off'&&options.namesPass!==false) counters.names=names(ir);
   let body; try {body=format(ir.ast);} catch {return fail('UNSUPPORTED_SYNTAX');}
   counters.format=1;
-  const guessed=(old?Number(old[2]):0)+counters.names;
-  const unresolved=unresolvedResult.complete && (!old || old[1]!=='unknown') ? (old ? Number(old[1]) : 0)+unresolvedResult.count : null;
+  const assumptions=new Set(ir.assumptions??[]);
+  if(old?.[1]==='table_iteration_order') assumptions.add(old[1]);
+  const assumptionIds=[...assumptions].sort();
+  const guessed=(old?Number(old[3]):0)+counters.names;
+  const unresolved=unresolvedResult.complete && (!old || old[2]!=='unknown') ? (old ? Number(old[2]) : 0)+unresolvedResult.count : null;
   if(!Number.isSafeInteger(guessed) || (unresolved!==null && !Number.isSafeInteger(unresolved))) return fail('INVALID_INPUT');
-  const code=`-- reading aid, equivalence not proven\n-- assumptions: none\n-- unresolved: ${unresolved===null?'unknown':unresolved} values, ${guessed} names guessed\n${body}`;
+  const code=`-- reading aid, equivalence not proven\n-- assumptions: ${assumptionIds.join(',')||'none'}\n-- unresolved: ${unresolved===null?'unknown':unresolved} values, ${guessed} names guessed\n${body}`;
   if(Buffer.byteLength(code)>8*1024*1024) return fail('OUTPUT_LIMIT');
   const verify=parse(code); if(!verify.ok) return fail('UNSUPPORTED_SYNTAX');
   if(target==='lua51') {
     try { luaparse.parse(code,{luaVersion:'5.1'}); }
     catch { return fail('UNSUPPORTED_TARGET'); }
   }
-  return {ok:true,code,report:{family:ir.family,passes:counters,unresolvedValues:unresolved,namesGuessed:guessed,unstructured},diagnostics:[]};
+  return {ok:true,code,report:{family:ir.family,assumptions:assumptionIds,passes:counters,unresolvedValues:unresolved,namesGuessed:guessed,unstructured},diagnostics:[]};
 }

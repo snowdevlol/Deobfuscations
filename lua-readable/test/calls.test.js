@@ -35,3 +35,17 @@ test('retain the callable alias if observed later or as an argument', () => {
     const ir=parse(source); assert.equal(calls(ir),0);
   }
 });
+test('combine adjacent fresh-table fields with pure values', () => {
+  const ir=parse('local L0_1 = {}\nL0_1.text="Option"\nL0_1[1]=42\nreturn L0_1');
+  assert.equal(calls(ir),1);
+  const fields=ir.ast.body[0].init[0].fields;
+  assert.equal(fields.length,2); assert.equal(fields[0].type,'TableKeyString');
+  assert.equal(fields[1].type,'TableKey');
+});
+test('do not combine table fields across calls or table self-reads', () => {
+  for(const source of [
+    'local L0_1={}\nuse(L0_1)\nL0_1.text="Option"',
+    'local L0_1={}\nL0_1.text=L0_1\nreturn L0_1',
+    'local L0_1={}\nL0_1.text=f()\nreturn L0_1',
+  ]) {const ir=parse(source); assert.equal(calls(ir),0);}
+});

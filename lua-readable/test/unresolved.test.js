@@ -53,3 +53,9 @@ test('assignment reads on the right are analyzed before writes on the left', () 
   assert.deepEqual(resolveUninitialized(ir),{complete:true,count:2});
   assert.match(format(ir.ast),/L0_1, L1_1 = unresolved_1, unresolved_2/);
 });
+test('explicit VM unresolved placeholders never produce a false zero count', async () => {
+  const result=await decompile('return UNRESOLVED_EDGE(1)');
+  assert.equal(result.ok,true); assert.equal(result.report.unresolvedValues,null);
+  assert.match(result.code,/-- unresolved: unknown values/);
+  assert.match(result.code,/UNRESOLVED_EDGE/);
+});

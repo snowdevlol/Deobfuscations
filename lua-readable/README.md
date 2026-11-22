@@ -27,8 +27,11 @@ proof of equivalence. Other goto shapes are rejected. `UNSUPPORTED_SYNTAX` can
 include conservative false positives for parentheses affecting multi-return arity.
 
 Implemented: local self-copy removal; narrowly guarded method and global-call
-rewrites; adjacent single-use literal propagation for generated locals in a
-straight-line chunk; collision-avoiding generic names; and a limited AST printer.
+rewrites; adjacent fresh-table field assembly with literal/local values; adjacent
+single-use literal propagation for generated locals in a straight-line chunk;
+collision-avoiding generic and limited semantic names; and a limited AST printer.
+Fresh-table assembly reports `table_iteration_order`: it assumes consumers do
+not depend on a particular iteration order, which Lua does not guarantee.
 The unresolved pass marks a read of an explicitly uninitialized generated local
 in a straight-line chunk with a fresh `unresolved_N` local. The placeholder is
 nil like the original Lua local: it does not restore the original value, and its
@@ -37,9 +40,10 @@ Branches, loops, functions, goto, and duplicate generated declarations are not
 analyzed by this pass and keep the unresolved count `unknown`. Existing comments
 are stripped. Parser round-trip is checked but is not an equivalence proof.
 Call rewrite and local removal assume ordinary Lua semantics (debug hooks and
-stack inspection may observe differences). The program does not recover lost
-the original values, infer meaningful names, reconstruct general VM CFGs, or
-handle the requested hello fixture yet. In unanalysed cases the header reports
+stack inspection may observe differences). The program does not recover lost original values, reconstruct general VM CFGs,
+or produce the requested exact `hello_lift.lua` result. Its dispatcher can
+render the fixture without goto, but preserves its unresolved guard, calls and
+other placeholders. In unanalysed cases the header reports
 `unknown`, intentionally differing from the requested numeric header instead of
 claiming a count that has not been established.
 
@@ -54,13 +58,28 @@ at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is
 limited to 512 MiB, **not** a hard limit on total process memory. Errors contain
 fixed codes and at most numeric locations/counts, never input text.
 
+CLI (the report is JSON on stderr; errors use fixed codes and optional numeric
+line/column only):
+
+```sh
+node bin/lua-readable.js input.lua -o output.lua --target lua51 --names safe --report
+```
+
+Implemented switches include `--no-structure`, `--no-dispatcher`,
+`--no-normalize`, `--no-unresolved`, `--no-exprs`, `--no-calls`, and
+`--no-names`. Other switches/passes are rejected rather than silently ignored.
+The CLI rejects identical paths, symlink outputs and output hardlinks to input.
+The exported async `forDiscord(source, options)` in `src/bot-adapter.js`
+returns either a fixed filename and buffer with a fixed numeric status, or a
+fixed error status; it does not access files or the network.
+
 The PSU plugin tries this tool on the already-decompiled Lua and otherwise
 uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
 unsupported PSU instructions that prevent the production of Lua. The raw
 unluac reconstruction is retained by the existing bot integration.
 
-Remaining stages: extend S1's lost-value dataflow beyond straight-line chunks,
-expression/call/table and
-semantic naming passes; implement S2's proven CFG structuring and safe target
-lowering; then S3's CLI, dedicated bot adapter, full limits and comprehensive
-fixture/property tests. No user output or sample has been executed.
+Remaining work: extend lost-value dataflow beyond straight-line chunks,
+expression/call/table and semantic naming passes, CFG structuring and safe target
+lowering. The CLI and adapter exist but the requested full limits and
+comprehensive fixture/property tests are not complete. Luau-specific syntax is
+not supported by luaparse, and the memory guard is not an OS sandbox. No user output or sample has been executed.

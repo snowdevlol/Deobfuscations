@@ -16,6 +16,7 @@ export function resolveUninitialized(ir) {
   walk(ir.ast,(node,parent,key)=>{
     if(blocked.has(node.type)) safe=false;
     if(node.type!=='Identifier') return;
+    if(/^UNRESOLVED_/.test(node.name)) safe=false;
     used.add(node.name);
     if(parent?.type==='LocalStatement' && key==='variables') {
       localCount++;
