@@ -27,6 +27,7 @@ test('workspace controls use actual HTTP analysis, show reports, compare, copy a
   assert.match(doc.getElementById('ast-view').textContent,/CallExpression|MemberExpression/);
   assert.match(doc.getElementById('mapping-view').textContent,/players/);
   assert.match(doc.getElementById('table-view').textContent,/tables/);
+  assert.match(doc.getElementById('flow-view').textContent,/registerOrigins/);
   assert.match(doc.getElementById('report-view').textContent,/UNVERIFIED/);
   doc.getElementById('compare').click();assert.match(doc.querySelector('.compare-box').textContent,/Line comparison/);
   doc.getElementById('copy').click();await new Promise(resolve=>setImmediate(resolve));assert.equal(copied,doc.getElementById('output').value);

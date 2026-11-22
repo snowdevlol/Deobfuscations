@@ -71,15 +71,31 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   option-table registers can be labeled `callbackRegister` or `optionsRegister`. Reused registers without supported
   evidence remain unchanged. Inferred labels are not original names. Lua
   debug/introspection may observe renaming.
-- AST renaming uses source-range edits and preserves original formatting and
-  comments. There is no general-purpose indentation formatter, dead-code
-  remover, control-flow rewriting, VM devirtualizer, inference of absent
-  constants, or rewrite to/from `GetService`. Guards, calls, multiple returns,
-  varargs and table entries are untouched.
+- AST edits preserve source comments and formatting outside edited spans. A
+  narrowly bounded initial-chunk pass compacts a table with positive integer
+  literal keys whose values are all proven nil in the **supplied source**,
+  with no preceding calls or effects; comments and unresolved markers prevent
+  compaction. It keeps the table and its later uses. This does not mean that
+  an incomplete decompiler recovered the original table values.
+- Adjacent generated-register setup and field lookup or callable invocation
+  can be combined only within one block when the register is not captured,
+  comments are preserved, and the call does not use that register as an
+  argument or elsewhere in the rewritten expression. Up to four validated
+  rounds can combine a longer chain, including explicit method calls such as
+  `:WaitForChild(unresolved_7)`. Lookups, calls and argument lists are retained.
+  Uninitialized generated locals in a multi-name declaration inside a function
+  can also be removed when they have no lexical reads, writes or captures;
+  comments, initialized declarations and unknown markers are preserved. Debug
+  hooks or local-variable introspection can observe removed assignments/locals,
+  and allocation-sensitive behavior can observe table compaction.
+  There is no general-purpose indentation formatter, dead-code remover,
+  control-flow rewriting, VM devirtualizer, inference of absent constants,
+  or rewrite to/from `GetService`. Guards, calls, multiple returns and varargs
+  are untouched. Strict mode refuses these unverified edits.
 - Reports include bounded lexical scopes, captures, AST node types and original
   spans, syntactic PSU-style indicators, table literal types, simple numeric
-  sequence/period analysis and lexical table references. Repeated expressions
-  are not assumed equal at runtime or removed. Syntactic table bindings do not
+  sequence/period analysis and lexical table references. Arbitrary repeated
+  expressions are not assumed equal or removed. Syntactic table bindings do not
   prove which object a later reference observes.
 - Explicit unresolved markers are bound to their lexical definitions where
   possible. The graph records syntactic possible assignment dependencies and
@@ -92,7 +108,10 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   facts from explicitly present tokens only, excluding captured locals and
   stopping at calls and control-flow barriers. It makes no substitutions and
   is not general interprocedural or heap analysis. Literal inventories are
-  bounded and do not decode string tables or evaluate expressions.
+  bounded and do not decode string tables or evaluate expressions. A separate
+  register-origin view lists bounded syntactic definitions, reads and explicit
+  dependencies for registers such as `v12`, with binding and function IDs;
+  it does not calculate reaching definitions or recover the original values.
 - A bounded intraprocedural structured CFG represents branches, loops, breaks
   and returns. Only literal truth is used to prune edges. Goto/labels cause
   reachability to be reported as unknown; exceptional exits and interprocedural
@@ -101,10 +120,12 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   anything. CFG, AST, table, scope and unresolved details have explicit caps.
 - Reports include input/output SHA-256, stats, per-rename source spans (UTF-16
   code-unit offsets, end exclusive) and line/column, all applied transformations,
-  removed statement list (currently empty), preserved statement count, unresolved
-  marker locations, per-edit evidence, limitations and warnings. A reparse and
-  structural comparison confirms only intended identifier edits, not runtime
-  equivalence. `PARTIAL` means explicit unresolved markers were detected;
+  removed register-setup statements, preserved statement count, unresolved
+  marker locations, per-edit evidence, limitations and warnings. Register-fold
+  locations use the relevant intermediate source (`after-first-pass` or
+  `after-fold-N`), and are labeled accordingly; table and rename locations refer
+  to the original input. Removed local register names are reported separately. Reparse and structural
+  comparisons confirm the intended edits, not runtime equivalence. `PARTIAL` means explicit unresolved markers were detected;
   otherwise confidence is `UNVERIFIED`. Neither is proof of equivalence.
   `VERIFIED` and `HIGH` are intentionally not emitted.
 
@@ -117,7 +138,7 @@ VM decoder omitted information.
 
 The PSU bot now runs this cleaner on the candidate *after* the existing PSU
 cleanup/formatter. It sends one source file and a Discord result component with
-only Arena Cleaner rename counts, unresolved marker occurrences and confidence.
+Arena Cleaner change and rename counts, unresolved marker occurrences and confidence.
 The reported name and change counts cover only Arena Cleaner, not the older cleanup. If this stage fails or is missing,
 the validated previous candidate is retained and the component says the analysis
 was unavailable. It does not execute the input. Packaging was updated but a

@@ -250,8 +250,29 @@ return`;
   const text=await fs.readFile(output,'utf8');
   assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.confidence,'PARTIAL');assert.ok(result.arenaCleaner.renamed>=4);
   assert.match(text,/windowRegister = v5\.CreateWindow\(v7, L7_1\)/);
-  assert.match(text,/walkSpeedTarget = walkSpeedTarget:WaitForChild\(unresolved_7\)/);
+  assert.match(text,/walkSpeedTarget = game\.Players\.LocalPlayer\.Character:WaitForChild\(unresolved_7\)/);
   assert.match(text,/walkSpeedTarget.WalkSpeed = walkSpeed/);assert.match(text,/jumpPowerTarget.JumpPower = jumpPower/);
   assert.match(text,/optionsRegister.callback = callbackRegister/);assert.match(text,/function callbackRegister\(walkSpeed\)/);assert.doesNotMatch(text,/"Humanoid"|GetService/);
   assert.doesNotMatch(text,/^--/m);
+});
+test('real Arena worker compacts only nil-in-source table entries and reconstructs adjacent v12 lookup',async t=>{
+ const {dir,input,output}=await setup(t);
+ const entries=Array.from({length:201},(_,i)=>`[${i+1}]=v${4+i%3}`).join(',');
+ const source=`local v1,v4,v5,v6,v12,v13,v14,values
+function v1() local unresolved_1 return unresolved_1 end
+values={${entries}}
+for v4=1,2 do
+  v12=math
+  v12=v12.random
+  v14=#values
+  v12=v12(v13,v14)
+  v12=values[v12]
+end
+return values`;
+ const decompile=async(_input,target)=>{await fs.writeFile(target,source);return {family:'PSU',mode:'candidate',syntax:'lua51'};};
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile,formatSource:async text=>({source:text,syntax:'lua51'})},locations);
+ const text=await fs.readFile(output,'utf8');
+ assert.equal(result.arenaCleaner.status,'applied');assert.equal(result.arenaCleaner.confidence,'PARTIAL');assert.ok(result.arenaCleaner.changes>=202);
+ assert.match(text,/values=\{\}/);assert.match(text,/v12=math\.random/);assert.match(text,/v12=v12\(v13,v14\)/);assert.match(text,/v12=values\[v12\]/);
+ assert.match(text,/unresolved_1/);assert.doesNotMatch(text,/\[201\]=/);
 });

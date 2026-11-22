@@ -67,14 +67,14 @@ test('labels adjacent decompiler register lookup chains while preserving unresol
   L1_2.WalkSpeed = walkSpeed
   return
 end`;
- const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/local walkSpeedTarget, L2_2, L3_2/);
- assert.match(r.code,/walkSpeedTarget = walkSpeedTarget:WaitForChild\(unresolved_7\)/);
+ const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/local walkSpeedTarget\n/);assert.doesNotMatch(r.code,/L2_2|L3_2/);
+ assert.match(r.code,/walkSpeedTarget = game\.Players\.LocalPlayer\.Character:WaitForChild\(unresolved_7\)/);
  assert.match(r.code,/walkSpeedTarget.WalkSpeed = walkSpeed/);assert.doesNotMatch(r.code,/"Humanoid"|GetService/);
  assert.equal(r.report.renamedVariables.length,1);assert.equal(r.report.confidence,'PARTIAL');
 });
 test('does not label a register lookup chain when it has unrelated writes',()=>{
  const source='local v1\nv1=game\nv1=v1.Players\nv1=other\nreturn v1';
- const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);
+ const r=clean(source);assert.equal(r.ok,true);assert.equal(r.report.renamedVariables.length,0);assert.equal(r.code,'local v1\nv1=game.Players\nv1=other\nreturn v1');
 });
 test('renames separate shadowed lookup chains with collision-free labels',()=>{
  const source='local players=1\ndo local v1\nv1=game\nv1=v1.Players\nprint(v1) end\ndo local v1\nv1=game\nv1=v1.Players\nprint(v1) end';
