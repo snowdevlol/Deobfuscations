@@ -444,6 +444,68 @@ function pruneUnusedTempDeclarations(source) {
     .join("\n");
 }
 
+function removeUnusedEmptyTables(source) {
+  let ast;
+  try {
+    ast = parse(source);
+  } catch {
+    return source;
+  }
+
+  const occurrences = new Map();
+  const declaredLocals = new Map();
+  const statements = [];
+  visit(ast, (node, parent) => {
+    if (node.type === "Identifier") {
+      occurrences.set(node.name, (occurrences.get(node.name) ?? 0) + 1);
+    }
+    if (node.type === "LocalStatement") {
+      for (const variable of node.variables) {
+        declaredLocals.set(variable.name, (declaredLocals.get(variable.name) ?? 0) + 1);
+      }
+      statements.push({ node, parent, kind: "local" });
+    } else if (node.type === "AssignmentStatement") {
+      statements.push({ node, parent, kind: "assignment" });
+    }
+  });
+
+  const candidates = [];
+  for (const {node, kind} of statements) {
+    if (kind === "assignment" && node.variables.length === 1 && node.init.length === 1 &&
+        node.variables[0].type === "Identifier" && node.init[0].type === "TableConstructorExpression" &&
+        node.init[0].fields.length === 0) {
+      const name = node.variables[0].name;
+      // Keep globals and any local whose value is read, reassigned, or captured.
+      // Exactly two occurrences means one local declaration plus this one write.
+      if (declaredLocals.get(name) === 1 && occurrences.get(name) === 2) {
+        candidates.push({ start: node.range[0], end: node.range[1] });
+      }
+    } else if (kind === "local" && node.variables.length === 1 && node.init.length === 1 &&
+               node.variables[0].type === "Identifier" && node.init[0].type === "TableConstructorExpression" &&
+               node.init[0].fields.length === 0) {
+      const name = node.variables[0].name;
+      // A local empty table with no reads has only its declaration identifier.
+      if (occurrences.get(name) === 1) candidates.push({ start: node.range[0], end: node.range[1] });
+    }
+  }
+  if (!candidates.length) return source;
+
+  let output = source;
+  for (const candidate of candidates.sort((a, b) => b.start - a.start)) {
+    let start = candidate.start;
+    let end = candidate.end;
+    const lineStart = output.lastIndexOf("\n", start - 1) + 1;
+    const lineEndIndex = output.indexOf("\n", end);
+    const lineEnd = lineEndIndex < 0 ? output.length : lineEndIndex + 1;
+    if (/^[\t ]*$/.test(output.slice(lineStart, start)) && /^[\t ]*(?:\r?\n|$)$/.test(output.slice(end, lineEnd))) {
+      start = lineStart;
+      end = lineEnd;
+    }
+    output = output.slice(0, start) + output.slice(end);
+  }
+  return output;
+}
+
 function normalizeWhitespace(source) {
   return source
     .replace(/[ \t]+$/gm, "")
@@ -462,6 +524,7 @@ export function cleanDecompiledSource(source, options = {}) {
   let output = source;
   output = collapseLiteralTables(output);
   output = removeSelfAssignments(output);
+  output = removeUnusedEmptyTables(output);
   if (renameVariables) output = renameDecompilerTemporaries(output);
   output = inferReadableNames(output);
   if (foldChains) {
