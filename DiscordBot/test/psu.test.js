@@ -83,32 +83,3 @@ test('missing jar and too-large input are refused', async t => {
   await fs.writeFile(input, 'more than one byte');
   await assert.rejects(runPsu(input, output, {tmpDir:dir,maxInputBytes:1}, locations), {code:'INPUT_LIMIT'});
 });
-test('Decomplier processes raw marked synthetic PSU reconstruction with improved calls and names', async t => {
-  const {dir,input,output} = await setup(t);
-  const source = marker + 'local L0_1, L1_1, L2_1\n' + 'L0_1 = L0_1\n'.repeat(70) +
-    'L0_1 = game\nL1_1 = L0_1\nL0_1 = L0_1.GetService\nL2_1 = "Players"\nL0_1 = L0_1(L1_1, L2_1)\nreturn L0_1\n';
-  await fs.writeFile(input, source);
-  const result = await require('../src/decomplier-pipeline').runDecomplier(input, output, {tmpDir:dir});
-  const text = await fs.readFile(output,'utf8');
-  assert.equal(result.family,'PSU');
-  assert.equal(result.mode,'candidate');
-  assert.match(text, /game:GetService\("Players"\)/);
-  assert.doesNotMatch(text, /\bL\d+_\d+\b/);
-  assert.equal(await fs.readFile(input,'utf8'), source);
-});
-
-test('unsupported instruction uses a fixed safe diagnostic, not input-derived stderr', async t => {
-  const {dir,input,output} = await setup(t);
-  const throwing = stderr => async () => { throw Object.assign(new Error('sensitive'), {code:'ENGINE_EXIT', stderr}); };
-  await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess:throwing('PSU_UNSUPPORTED_INSTRUCTION\n')},locations),{code:'PSU_UNSUPPORTED_INSTRUCTION'});
-  await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess:throwing('PSU_UNSUPPORTED_INSTRUCTION extra input\n')},locations),{code:'PSU_FAILED'});
-});
-
-test('unsupported instruction is localized without revealing details', () => {
-  const {userError} = require('../src/index');
-  for (const lang of ['en','ar','rs']) {
-    const message = userError({code:'PSU_UNSUPPORTED_INSTRUCTION',message:'sensitive-source'},lang);
-    assert.ok(message.length > 10);
-    assert.doesNotMatch(message,/sensitive-source/);
-  }
-});

@@ -122,13 +122,11 @@ function collectAllIdentifierNames(ast) {
 function renameRegistersSemantically(source, options = {}) {
   const includeDecompilerNames = options.includeDecompilerNames === true;
   const f77 = options.f77 === true;
-  const psu = options.psu === true;
   const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?|(?:Variable|Register)\d+)$/.test(name);
   const isGeneratedLocal = (name) => TEMP_NAME.test(name) || f77Local(name)
     || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(name));
   const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name)
-    || ((f77 || psu) && /^A\d+_\d+$/.test(name))
-    || (f77 && (/^Argument\d*$/.test(name) || f77Local(name)))
+    || (f77 && (/^(?:A\d+_\d+|Argument\d*)$/.test(name) || f77Local(name)))
     || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(name));
   let ast;
   const luaVersion = f77 ? '5.2' : '5.1';
@@ -290,18 +288,18 @@ function renameRegistersSemantically(source, options = {}) {
         case 'ForNumericStatement': {
           visitExpression([statement.start, statement.end, statement.step], scope);
           const loopScope = makeScope(scope);
-          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', (psu ? TEMP_NAME : REGISTER_TEMP_NAME).test(statement.variable.name)
+          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', REGISTER_TEMP_NAME.test(statement.variable.name)
             || f77Local(statement.variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(statement.variable.name)),
-          (f77 || psu) ? { semanticName: 'Index' } : {});
+          f77 ? { semanticName: 'Index' } : {});
           analyzeBlock(statement.body, loopScope);
           break;
         }
         case 'ForGenericStatement': {
           visitExpression(statement.iterators, scope);
           const loopScope = makeScope(scope);
-          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', (psu ? TEMP_NAME : REGISTER_TEMP_NAME).test(variable.name)
+          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', REGISTER_TEMP_NAME.test(variable.name)
             || f77Local(variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(variable.name)),
-          (f77 || psu) ? { semanticName: 'Item' } : {});
+          f77 ? { semanticName: 'Item' } : {});
           analyzeBlock(statement.body, loopScope);
           break;
         }
@@ -316,24 +314,6 @@ function renameRegistersSemantically(source, options = {}) {
   }
 
   analyzeBlock(ast.body, rootScope);
-
-  if (psu) {
-    // Parameter labels are derived only from an explicit direct property write.
-    // Conflicting uses get the neutral argument name, not an invented value.
-    const propertyRoles = new Map();
-    walkAst(ast, node => {
-      if (node.type !== 'AssignmentStatement' || node.variables.length !== 1 || node.init.length !== 1) return;
-      const target = node.variables[0], value = node.init[0];
-      if (target.type !== 'MemberExpression' || target.indexer !== '.' || value.type !== 'Identifier') return;
-      const property = memberName(target), binding = referenceBindings.get(value);
-      if (!binding || binding.kind !== 'parameter' || !binding.renameable || !SEMANTIC_MEMBERS.has(property)) return;
-      if (!propertyRoles.has(binding)) propertyRoles.set(binding, new Set());
-      propertyRoles.get(binding).add(property);
-    });
-    for (const [binding, roles] of propertyRoles) {
-      if (roles.size === 1) binding.semanticName = `${[...roles][0]}Value`;
-    }
-  }
 
   if (f77) {
     // Describe observed roles, not claimed original names. Work with resolved
