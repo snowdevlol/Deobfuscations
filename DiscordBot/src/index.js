@@ -882,7 +882,7 @@ async function handleMessage(message) {
         formatted: 'status_decomplier_formatted', 'formatted-source': 'status_decomplier_formatted_source',
         'formatted-fallback': 'status_decomplier_formatted_fallback',
         decompiled: 'status_decomplier_decompiled', 'decompiled-source': 'status_decomplier_decompiled',
-        constants: 'status_decomplier_constants', 'source-unprocessed': 'status_decomplier_source_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
+        constants: 'status_decomplier_constants', 'source-unprocessed': 'status_decomplier_source_unprocessed', 'input-unprocessed': 'status_decomplier_input_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
       result.note = decomplierGoofyPartial ? t('status_goofy_final_partial_note', lang) : toolResult.family?.toLowerCase() === 'goofy' && toolResult.mode === 'candidate'
         ? t('status_goofy_candidate', lang) : t(note, lang);
       result.reviewWarning = true;
@@ -972,7 +972,7 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey !== 'goofy' && toolResult?.stringsCandidate) {
+    if (toolKey !== 'goofy' && toolKey !== 'decomplier' && toolResult?.stringsCandidate) {
       const candidate = toolResult.stringsCandidate;
       const candidateName = safeOutputName(input.name, '.txt', '.strings-candidate');
       extraFiles.push({ path: candidate.outputPath, name: candidateName });
@@ -987,7 +987,7 @@ async function handleMessage(message) {
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
-      i === 0 && (partialAnalysis || toolResult?.inspectionOnly === true) ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+      i === 0 && (partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)

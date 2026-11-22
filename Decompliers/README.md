@@ -39,3 +39,10 @@
 عند إعادة إرسال ناتج البوت ذي الترويسة الموحدة، يحتفظ اسم ملف Lua الناتج من Luast أو Hercules أو Goofy باسم العائلة ليساعد `.decomplier` على اختيار الأداة؛ الاسم والترويسة قابلان للتزوير، وإذا غُيّر الاسم قد لا يتعرف عليه. الترويسات القديمة ما زالت مدعومة. التقارير الجزئية وملفات الثوابت تبقى موسومة كما هي، وليست مصدرًا مستعادًا.
 
 - **PSU:** `.psu` uses the upstream static devirtualizer and unluac, then the PSU plugin to produce an unverified reading candidate. Rewrites and inferred names can change behavior; the raw unluac output is not attached separately. A marked raw PSU output can be passed to `.decomplier`; raw PSU input is recognized where the static detector can identify it, but is not passed to the unsandboxed evaluator. The marker is forgeable. Syntax checks do not prove equivalence or original names. The upstream AST evaluator interprets a subset of input-derived functions/loops, within resource limits but not a security sandbox.
+
+عند فشل خطوة Decomplier الاختيارية بعد إنتاج الأداة لسورس، يحتفظ المسار
+بنسخة من ناتج الأداة قبل تشغيل الإضافة ويعيدها دون تعديل، بعد فحص الحجم
+والترميز والصياغة. إذا أُرسل ناتج موسوم معروف وفشلت الإضافة، يمكن إعادة
+الملف المرسل كما هو مع تنبيه؛ العلامة قابلة للتزوير ولا تثبت أن الملف مفكوك.
+لا يُحوّل تقرير الثوابت أو ملفًا مجهولًا إلى سورس، ولا يخفي أخطاء المهلة أو
+التعارض أو حدود الحجم. إذا لم تُنتج الأداة سورسًا أصلًا فلا يوجد ناتج يمكن إرجاعه.

@@ -76,7 +76,7 @@ limit (not a hard total-memory limit). The worker is not a security sandbox.
   literal keys whose values are all proven nil in the **supplied source**,
   with no preceding calls or effects; comments and unresolved markers prevent
   compaction. A further pass can eliminate a fresh non-escaping empty table
-  when all reads are its length or a side-effect-free local/literal index:
+  when all reads are its length or a side-effect-free local/literal index. It can process up to 16 independent top-level empty tables per request, including simple `local values = {}` declarations:
   `#values` becomes `0` and `values[index]` becomes `nil`. Mutation, escaping,
   captures, unknown/side-effecting indices, comments and goto prevent removal.
   This describes the supplied reconstruction only: it does not mean that an

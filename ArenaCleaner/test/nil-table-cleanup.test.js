@@ -4,8 +4,8 @@ import {clean} from '../src/cleaner.js';
 
 test('compacts the 201-entry table when every entry is nil in the supplied initial chunk',()=>{
  const source='local v1,v2,v3,v4,values\nfunction v1() return end\nvalues={'+Array.from({length:201},(_,i)=>`[${i+1}]=v${2+i%3}`).join(',')+'}\nv4={}\nprint(#values,values[1])';
- const r=clean(source);assert.equal(r.ok,true);assert.doesNotMatch(r.code,/values/);assert.match(r.code,/v4=\{\}\nprint\(0,nil\)/);
- const t=r.report.transformations.find(x=>x.kind==='compact-initial-nil-table');assert.equal(t.count,201);assert.deepEqual(new Set(t.dependencies),new Set(['v2','v3','v4']));assert.match(t.potentialRisks[0],/incomplete/i);assert.equal(r.report.removedStatements.length,1);
+ const r=clean(source);assert.equal(r.ok,true);assert.doesNotMatch(r.code,/values/);assert.doesNotMatch(r.code,/v4=\{\}/);assert.match(r.code,/print\(0,nil\)/);
+ const t=r.report.transformations.find(x=>x.kind==='compact-initial-nil-table');assert.equal(t.count,201);assert.deepEqual(new Set(t.dependencies),new Set(['v2','v3','v4']));assert.match(t.potentialRisks[0],/incomplete/i);assert.ok(r.report.removedStatements.filter(x=>x.kind==='empty-table-initialization').length===2);
 });
 test('does not compact tables with unknowns, comments, nonliteral keys, globals or effects',()=>{
  const examples=[

@@ -331,3 +331,12 @@ test('cleanup timeout or output limit is not masked by fallback', async t => {
     await assert.rejects(fs.stat(output),{code:'ENOENT'});
   }
 });
+
+test('PSU cleaner removes multiple proven empty tables while retaining live tables and calls',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw='local first={}\nlocal second={}\nlocal data={23}\nprint(#first,second[1],data[1])\nreturn data\n';
+ const decompile=async(_input,out)=>{await fs.writeFile(out,raw);return {family:'PSU',mode:'candidate',syntax:'lua51'};};
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),decompile,formatSource:async source=>({source,syntax:'lua51'})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.arenaCleaner.status,'applied');
+ assert.doesNotMatch(text,/first|second/);assert.match(text,/data=\{23\}/);assert.match(text,/print\(0,nil,data\[1\]\)/);assert.match(text,/return data/);
+});
