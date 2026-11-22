@@ -57,7 +57,7 @@ function cleanInternal(source,options={}) {
   const warnings=[
     'Static reading aid only; source was not executed. Exact original names and missing values cannot be recovered by renaming.',
     'No dead code, guards, table entries, return values, calls or unresolved identifiers are removed.',
-    'Bindings without a unique explicit hint are not renamed; debug/introspection can observe renamed locals.',
+    'Bindings without supported explicit role hints are not renamed; a reused register may contain intermediate values and debug/introspection can observe renamed locals.',
     'Report lists applied identifier edits only; no control-flow equivalence proof was performed.'
   ];
   if(dialect==='luau') warnings.push('Scope-aware transforms only support a Lua-compatible subset; other Luau syntax uses format-only CST analysis.');
