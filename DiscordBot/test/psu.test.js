@@ -44,7 +44,7 @@ test('invalid, empty and oversized outputs are rejected; no stale result', async
   const {dir,input,output} = await setup(t);
   for (const content of ['', 'if )', 'x'.repeat(600000), Buffer.from([0])]) {
     await fs.writeFile(output,'stale');
-    await assert.rejects(runPsu(input, output, {tmpDir:dir, runProcess:stub(content), decompile:plugin}, locations), err => ['PSU_STAGE_RAW_OUTPUT','OUTPUT_LIMIT'].includes(err.code));
+    await assert.rejects(runPsu(input, output, {tmpDir:dir, runProcess:stub(content), decompile:plugin}, locations), err => ['PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_SYNTAX','OUTPUT_LIMIT'].includes(err.code));
     await assert.rejects(fs.stat(output), {code:'ENOENT'});
   }
 });
@@ -316,10 +316,10 @@ test('PSU retains syntax-validated raw source when the optional plugin fails', a
 });
 test('invalid raw Lua never becomes a fallback candidate', async t => {
   const {dir,input,output}=await setup(t);
-  for (const raw of ['if )', '-- comments only', Buffer.from([0xff])]) {
+  for (const [raw,code] of [['if )','PSU_RAW_SYNTAX'], ['-- comments only','PSU_RAW_EMPTY'], [Buffer.from([0xff]),'PSU_RAW_ENCODING']]) {
     await fs.writeFile(output,'stale');
     await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),
-      decompile:async()=>assert.fail('invalid raw Lua must not reach plugin')},locations),{code:'PSU_STAGE_RAW_OUTPUT'});
+      decompile:async()=>assert.fail('invalid raw Lua must not reach plugin')},locations),{code});
     await assert.rejects(fs.stat(output),{code:'ENOENT'});
   }
 });
@@ -339,4 +339,33 @@ test('PSU cleaner removes multiple proven empty tables while retaining live tabl
  const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),decompile,formatSource:async source=>({source,syntax:'lua51'})},locations);
  const text=await fs.readFile(output,'utf8');assert.equal(result.arenaCleaner.status,'applied');
  assert.doesNotMatch(text,/first|second/);assert.match(text,/data=\{23\}/);assert.match(text,/print\(0,nil,data\[1\]\)/);assert.match(text,/return data/);
+});
+
+
+test('Lua 5.2 goto reconstruction is returned unchanged instead of rejected or mislabeled', async t => {
+  const {dir,input,output}=await setup(t);
+  const raw='-- original source comment\nlocal v=0\n::again::\nv=v+1\nif v<3 then goto again end\nreturn v\n';
+  const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),
+    decompile:async()=>assert.fail('Lua 5.1 plugin must not handle goto'),
+    formatSource:async()=>assert.fail('must preserve raw source'),
+    cleanPsuSource:async()=>assert.fail('Lua 5.1 cleaner must not handle goto')},locations);
+  assert.equal(result.syntax,'lua52');assert.equal(result.lua52Fallback,true);assert.equal(result.arenaCleaner.status,'unavailable');
+  assert.equal(await fs.readFile(output,'utf8'),raw);assert.equal(result.psuRawCandidate,undefined);
+  await assert.rejects(fs.stat(output+'.raw.lua'),{code:'ENOENT'});
+});
+test('unsafe goto, malformed source and binary data remain errors with no output',async t=>{
+ const {dir,input,output}=await setup(t);
+ const cases=[['goto missing\nreturn 1\n','PSU_RAW_GOTO_SCOPE'],['goto target\nlocal x=1\n::target::\nreturn x\n','PSU_RAW_GOTO_SCOPE'],
+   ['goto x\n::x::\nthis is not lua','PSU_RAW_SYNTAX'],[Buffer.from([0]),'PSU_RAW_BINARY'],[Buffer.from([0xff]),'PSU_RAW_ENCODING']];
+ for(const [raw,code] of cases){
+  await fs.writeFile(output,'stale');
+  await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),decompile:async()=>assert.fail('invalid source must not reach plugin')},locations),{code});
+  await assert.rejects(fs.stat(output),{code:'ENOENT'});
+ }
+});
+test('missing raw file is reported without exposing process data',async t=>{
+ const {dir,input,output}=await setup(t);
+ await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess:async()=>({stdout:'secret input',stderr:''})},locations),
+  error=>error.code==='PSU_RAW_MISSING'&&!error.message.includes('secret'));
+ await assert.rejects(fs.stat(output),{code:'ENOENT'});
 });

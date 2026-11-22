@@ -92,3 +92,12 @@ test('PSU stage failures expose only fixed codes, not internal diagnostics',()=>
     }
   }
 });
+
+test('PSU raw output diagnostics are localized without leaking input',()=>{
+ for(const code of ['PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE']) {
+  for(const lang of ['en','ar','rs']) {
+   const text=userError(Object.assign(new Error('PRIVATE_SOURCE'),{code}),lang);
+   assert.ok(text.includes(code));assert.doesNotMatch(text,/PRIVATE_SOURCE/);
+  }
+ }
+});

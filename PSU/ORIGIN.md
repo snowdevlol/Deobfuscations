@@ -59,3 +59,13 @@ labels the fallback in the result message. This does not fix failures before
 unluac or establish that the reconstruction matches the original program.
 Unrecognized engine failures and invalid raw Lua now receive distinct fixed
 stage codes without exposing input or internal diagnostics.
+
+Some Lua 5.1 bytecode decompilations can render control flow with Lua 5.2
+`goto`/labels. When the unmodified unluac output passes scope-aware Lua 5.2
+parsing and contains these constructs, `.psu` returns the single raw `.lua`
+reconstruction unchanged and labels it as Lua 5.2, not Luau. The Lua 5.1
+reading aid and Arena Cleaner are skipped. Invalid or out-of-scope labels,
+empty/binary/non-UTF-8 outputs, and unsupported syntax are still rejected with
+fixed diagnostic codes. Parsing does not establish behavioral equivalence.
+The cause of any previously reported raw-output failure is unknown without
+its generated output or a more specific diagnostic.

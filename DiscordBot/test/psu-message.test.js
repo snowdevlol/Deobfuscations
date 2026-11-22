@@ -5,12 +5,13 @@ const fs = require('node:fs');
 const download = require('../src/download');
 const tools = require('../src/tools');
 download.downloadFromUrl = async () => ({buffer:Buffer.from('synthetic'), name:'sample.luau'});
-let cleanupFallback = false;
+let cleanupFallback = false, lua52Fallback = false;
 tools.runTool = async (key, input, output) => {
   assert.equal(key,'psu');
   fs.writeFileSync(output,'return 1\n');
   const raw = output + '.raw.lua';
   fs.writeFileSync(raw,'-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 1\n');
+  if (lua52Fallback) {fs.writeFileSync(output,'goto done\n::done::\nreturn 1\n');return {syntax:'lua52',lua52Fallback:true,arenaCleaner:{status:'unavailable'}};}
   if (cleanupFallback) return {syntax:'lua51',cleanupFallback:true,arenaCleaner:{status:'unavailable'},psuRawCandidate:{outputPath:raw}};
   return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,renamed:2,unresolved:3,confidence:'PARTIAL',emptyTableEliminated:true,nilLoopBounds:1},psuRawCandidate:{outputPath:raw}};
 };
@@ -69,4 +70,15 @@ test('Discord .psu labels raw fallback and still sends just one source file', as
     assert.equal(sends[0].contents[0],'return 1\n');
     assert.match(JSON.stringify(sends[0].components),/unchanged, syntax-checked unluac reconstruction/);
   } finally { cleanupFallback=false; }
+});
+
+test('Discord warns when the unchanged PSU source is Lua 5.2 and not Luau',async()=>{
+ const sends=[];lua52Fallback=true;
+ try {
+  const channel={send:async payload=>{sends.push({...payload,contents:payload.files.map(f=>fs.readFileSync(f.attachment,'utf8'))});return {attachments:{size:1},delete:async()=>assert.fail('must not delete result')};}};
+  await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-lua52-test',bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
+  assert.equal(sends.length,1);assert.equal(sends[0].files.length,1);assert.match(sends[0].files[0].name,/\.lua$/);
+  assert.equal(sends[0].contents[0],'goto done\n::done::\nreturn 1\n');
+  assert.match(JSON.stringify(sends[0].components),/Lua 5.2 goto\/labels, not Luau/);
+ } finally {lua52Fallback=false;}
 });

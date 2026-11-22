@@ -6,6 +6,7 @@ const { decompile } = require('./decomplier');
 const { formatSource } = require('./lua-formatter');
 const luaparse = require('luaparse');
 const {cleanPsuSource} = require('./arena-cleaner');
+const {classifyPsuRaw} = require('./psu-raw');
 const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
 const fail = code => Object.assign(new Error(code), {code});
 const engineCodes = new Set(['PSU_PARSE_FAILED','PSU_UNSUPPORTED_SYNTAX','PSU_STAGE_WRAPPER',
@@ -47,16 +48,26 @@ async function runPsu(input, output, options, locations) {
       const stage=err.code==='ENGINE_EXIT' ? String(err.stderr ?? '').trim() : '';
       throw fail(engineCodes.has(stage) ? stage : 'PSU_STAGE_ENGINE');
     }
-    let data;
+    let data, rawSyntax;
     try {
       const st = await fs.lstat(rawOutput);
-      if (!st.isFile() || !st.size) throw fail('PSU_STAGE_RAW_OUTPUT');
+      if (!st.isFile()) throw fail('PSU_RAW_MISSING');
+      if (!st.size) throw fail('PSU_RAW_EMPTY');
       if (st.size > max - Buffer.byteLength(marker)) throw fail('OUTPUT_LIMIT');
       data = await fs.readFile(rawOutput);
-      if (data.includes(0)) throw fail('PSU_STAGE_RAW_OUTPUT');
-      const text = new TextDecoder('utf-8', {fatal:true}).decode(data);
-      if (!luaparse.parse(text, {luaVersion:'5.1'}).body.length) throw fail('PSU_STAGE_RAW_OUTPUT');
-    } catch (err) { if (err.code === 'OUTPUT_LIMIT') throw err; throw fail('PSU_STAGE_RAW_OUTPUT'); }
+      if (data.length > max - Buffer.byteLength(marker)) throw fail('OUTPUT_LIMIT');
+      rawSyntax = classifyPsuRaw(data).syntax;
+    } catch (err) {
+      if (['OUTPUT_LIMIT','PSU_RAW_MISSING','PSU_RAW_EMPTY','PSU_RAW_BINARY','PSU_RAW_ENCODING','PSU_RAW_SYNTAX','PSU_RAW_GOTO_SCOPE'].includes(err.code)) throw err;
+      throw fail('PSU_RAW_MISSING');
+    }
+    if (rawSyntax === 'lua52') {
+      // PSU's reading aid and cleaner are Lua 5.1-only. Do not rewrite or
+      // claim compatibility with Luau. Preserve the exact parsed reconstruction.
+      try { await fs.writeFile(output,data,{mode:0o600,flag:'wx'}); }
+      catch { await fs.rm(output,{force:true}).catch(()=>{}); throw fail('PSU_FAILED'); }
+      return {syntax:'lua52',size:data.length,lua52Fallback:true,arenaCleaner:{status:'unavailable'}};
+    }
     const marked = path.join(work,'marked.lua');
     await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});
     // Retain the unmodified unluac result internally for comparison.
