@@ -6,13 +6,13 @@ import {exprs} from './exprs.js';
 import {names} from './names.js';
 import {format} from './format.js';
 import {walk} from './walk.js';
+import {structure, countUnstructured} from './structure.js';
 const fail=(code,diagnostics={})=>({ok:false,code,report:null,diagnostics});
 export function decompileCore(source,options={}) {
   if (!options || typeof options!=='object'||Array.isArray(options)) return fail('INVALID_OPTIONS');
   const target=options.target??'lua51', naming=options.names??'safe';
   if(!['lua51','lua52','luau'].includes(target)||!['off','safe','aggressive'].includes(naming)) return fail('INVALID_OPTIONS');
   const ir=parse(source); if(!ir.ok) return {...ir,report:null};
-  if(ir.gotoCount&&target!=='lua52') return fail('UNSUPPORTED_TARGET',{unstructured:ir.gotoCount});
   if(target==='lua51') {
     let newer=false;
     walk(ir.ast,node=>{
@@ -33,15 +33,26 @@ export function decompileCore(source,options={}) {
     for(let i=comment.range[0];i<comment.range[1];i++) if(masked[i]!=='\n'&&masked[i]!=='\r') masked[i]=' ';
   }
   const triviaFree=masked.join('');
-  walk(ir.ast,node=>{
+  walk(ir.ast,(node,parent,key)=>{
     if(!['CallExpression','VarargLiteral'].includes(node.type)||!node.range) return;
+    if(node.type==='VarargLiteral'&&parent?.type==='FunctionDeclaration'&&key==='parameters') return;
     const before=triviaFree.slice(0,node.range[0]).trimEnd().at(-1);
     const after=triviaFree.slice(node.range[1]).trimStart()[0];
-    if(before==='('&&after===')') ambiguous=true;
+    if(before!=='('||after!==')') return;
+    // The outer function's argument delimiters are not extra parentheses:
+    // f(g()) must retain g's multivalue results, unlike f((g())).
+    if(parent?.type==='CallExpression'&&key==='arguments'&&parent.arguments[0]===node&&parent.base?.range) {
+      const between=triviaFree.slice(parent.base.range[1],node.range[0]).trim();
+      if(between==='(') return;
+    }
+    ambiguous=true;
   });
   if(ambiguous) return fail('UNSUPPORTED_SYNTAX');
   const old=/^-- reading aid, equivalence not proven\r?\n-- assumptions: none\r?\n-- unresolved: (unknown|\d+) values, (\d+) names guessed\r?\n/.exec(source);
-  const counters={parse:ir.nodes,normalize:0,exprs:0,calls:0,names:0,format:0};
+  const counters={parse:ir.nodes,structure:0,normalize:0,exprs:0,calls:0,names:0,format:0};
+  if(options.structure!==false) counters.structure=structure(ir);
+  const unstructured=countUnstructured(ir);
+  if(unstructured&&target!=='lua52') return fail('UNSUPPORTED_TARGET',{unstructured});
   if(options.normalize!==false) counters.normalize=normalize(ir);
   if(options.exprs!==false) counters.exprs=exprs(ir);
   if(options.calls!==false) counters.calls=calls(ir);
@@ -57,5 +68,5 @@ export function decompileCore(source,options={}) {
     try { luaparse.parse(code,{luaVersion:'5.1'}); }
     catch { return fail('UNSUPPORTED_TARGET'); }
   }
-  return {ok:true,code,report:{family:ir.family,passes:counters,unresolvedValues:unresolved,namesGuessed:guessed,unstructured:ir.gotoCount},diagnostics:[]};
+  return {ok:true,code,report:{family:ir.family,passes:counters,unresolvedValues:unresolved,namesGuessed:guessed,unstructured},diagnostics:[]};
 }

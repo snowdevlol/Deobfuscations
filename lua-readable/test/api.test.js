@@ -39,3 +39,15 @@ test('do not claim an unresolved-value count before dataflow is implemented', as
   assert.match(result.code,/-- unresolved: unknown values/);
   assert.equal((await decompile(result.code)).code,result.code);
 });
+test('ordinary nested calls retain multiple-return arity', async () => {
+  const result=await decompile('return f(g())');
+  assert.equal(result.ok,true);
+  assert.match(result.code,/return f\(g\(\)\)/);
+  assert.equal((await decompile(result.code)).code,result.code);
+  assert.equal((await decompile('return f((g()))')).code,'UNSUPPORTED_SYNTAX');
+});
+test('vararg function parameter is not mistaken for a parenthesized expression', async () => {
+  const result=await decompile('local function f(...) return ... end\nreturn f');
+  assert.equal(result.ok,true);
+  assert.match(result.code,/function f\(\.\.\.\)/);
+});

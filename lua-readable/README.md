@@ -14,8 +14,12 @@ This is **not yet the full S1/S2/S3 specification**. The current foundation
 uses luaparse's Lua 5.2 AST and detects unluac-style locals, ExFuscator-style
 identifiers, and other parseable Lua. It rejects unsupported syntax rather than
 print a guessed program. Plain Luau features not understood by luaparse fail
-parsing. For lua51/luau, input containing goto is rejected; it is not yet
-converted to a dispatcher. `UNSUPPORTED_SYNTAX` can include conservative false
+parsing. A limited structuring pass handles uniquely targeted forward skips,
+closed if/else diamonds, and conditional backward loops in the same block when
+there are no extra control transfers, local declarations or nested functions in
+the affected region. Literal string/number while conditions become `true`.
+Unmatched goto is retained for Lua 5.2 but rejected for lua51/luau; dispatcher
+conversion is not implemented. `UNSUPPORTED_SYNTAX` can include conservative false
 positives for parentheses affecting multiple-return arity.
 
 Implemented: local self-copy removal, two narrowly guarded method-call shapes,
@@ -24,15 +28,17 @@ AST printer. Existing comments are stripped. Parser round-trip is checked but
 is not a semantic-equivalence proof. The `exprs` pass is currently a no-op.
 Call rewrite and local removal assume ordinary Lua semantics (debug hooks and
 stack inspection may observe differences). The program does not recover lost
-values, infer meaningful names, reconstruct CFGs, or handle the requested hello
-fixture yet. The header reports `unknown` for unresolved values because dataflow analysis
+values, infer meaningful names, reconstruct general VM CFGs, or handle the
+requested hello fixture yet. The header reports `unknown` for unresolved values because dataflow analysis
 is not implemented; this intentionally differs from the requested numeric
 header until a trustworthy count is available.
 
 `decompile` is asynchronous because analysis is performed in a worker thread.
 Options currently implemented: `target: 'lua51' | 'lua52' | 'luau'`,
 `names: 'off' | 'safe' | 'aggressive'` (safe and aggressive are currently
-identical), and boolean `normalize`, `calls`, `exprs`, `namesPass` flags.
+identical), and boolean `structure`, `normalize`, `calls`, `exprs`, `namesPass`
+flags. The `structure` counter counts transformed regions and constant loops;
+`unstructured` counts remaining goto/label nodes, not distinct regions.
 Input is bounded at 1 MiB, AST at 100,000 nodes and 30,000 statements, output
 at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is
 limited to 512 MiB, **not** a hard limit on total process memory. Errors contain
