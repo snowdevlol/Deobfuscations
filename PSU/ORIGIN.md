@@ -84,7 +84,10 @@ It can also split the final lifetime of a reused register into a new local
 named for an explicit `Instance.new` class, service/child call, or known
 property such as `LocalPlayer` or `Character`, when the write dominates its later
 references, no earlier closure can observe it, and the containing function has
-no goto/labels. Calls can receive explicitly assigned numeric, boolean or nil
+no goto/labels. Constructor role detection also handles explicitly supplied
+additional arguments without altering them. Lifetime splitting is rejected when
+a closure created before or inside the initializer can observe the original
+binding. Calls can receive explicitly assigned numeric, boolean or nil
 arguments directly; overwritten pure writes can be removed. Captured field
 receivers are only treated as stable if no nested function writes the binding.
 Adjacent local argument aliases and numeric-for bounds can also be inlined
@@ -92,7 +95,32 @@ when snapshots remain valid, while receiver-style method calls are restored
 only from explicit alias patterns. Field values may be placed directly into
 stores when their source temporary is dead and the receiver is stable. These
 passes keep calls and their original arguments; they do not fix missing data.
-Other bindings with a clear source-derived role get a descriptive name, and
+For an explicit `Connect` register/receiver/callback sequence, the callback can
+be moved into the call only when all intermediate bindings are uncaptured and
+dead before any subsequent read. Method lookup and callback creation retain
+their order, including when callbacks are nested. Redundant assignments from a
+local to itself and unused uninitialized generated locals can be removed.
+A primitive with a single dominating local write can be substituted in supported
+uses only when there are no jumps or captured writes and every read is dominated.
+At block boundaries, an uncaptured generated local can be removed only when all
+its references are confined to that block, its first access is an unconditional
+write, and its containing function has no goto or labels. This permits some
+branch-local constructor arguments, call results, and field receivers to be
+inlined while remaining conservative about loop re-entry. Generic-for iterator
+triples can also be inlined when the snapshots are dead and evaluation order is
+preserved. Callback liveness examines supported branches and while loops, with
+zero iterations and possible reads accounted for. An explicit one-character
+comparison in a KeyDown callback can suggest a `key` parameter name; a table
+with a directly stored field can similarly receive a field-derived role label.
+These labels are not original names. Prior `valueN` candidate locals are also
+eligible for these passes, subject to the same safety checks. Explicit string
+register snapshots can be substituted into numeric table stores across other
+stores when the source local is uncaptured; the table and its dynamic lookups
+are kept. An adjacent call-result index can be folded when the table base is a
+stable local. Barriers, captured writes, comments, and evaluation order restrict
+these rewrites.
+These passes cannot repair a missing argument or safely eliminate a dynamic
+pool. Other bindings with a clear source-derived role get a descriptive name, and
 remaining local registers get neutral `valueN` or `parameterN` names. Neutral names are
 still temporary registers, not recovered variables, and globals with generated
 names are left intact. More complex register lifetimes, branches and captured

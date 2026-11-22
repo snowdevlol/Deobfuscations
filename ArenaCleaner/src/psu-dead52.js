@@ -1,5 +1,6 @@
 import {walk} from './ast.js';
-const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/;
+const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/;
+const literal=n=>['StringLiteral','NumericLiteral','BooleanLiteral','NilLiteral'].includes(n?.type)||(n?.type==='UnaryExpression'&&n.operator==='-'&&n.argument?.type==='NumericLiteral');
 const one=s=>s?.type==='AssignmentStatement'&&s.variables.length===1&&s.init.length===1;
 // Pure, uncaptured writes overwritten in the same straight-line block are
 // dead even if every former read has already been inlined by another pass.
@@ -10,7 +11,7 @@ export function removeOverwrittenLiterals(ast,bindings,source) {
     for(let i=0;i<block.body.length;i++) {
       const st=block.body[i];if(!one(st))continue;
       const target=st.variables[0],s=sym(target),value=st.init[0];
-      if(!s||s.captured||!generated.test(target.name)||!['StringLiteral','NumericLiteral','BooleanLiteral','NilLiteral'].includes(value.type))continue;
+      if(!s||s.captured||!generated.test(target.name)||!literal(value))continue;
       let dead=false;
       for(let j=i+1;j<block.body.length;j++) {
         const next=block.body[j];if(!['AssignmentStatement','LocalStatement','CallStatement'].includes(next.type))break;

@@ -1,5 +1,5 @@
 import {walk} from './ast.js';
-const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/;
+const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/;
 const one=s=>s?.type==='AssignmentStatement'&&s.variables.length===1&&s.init.length===1;
 // Replace a snapshot of one local used as an immediately following call
 // argument. Evaluation before the argument must be side-effect free; an

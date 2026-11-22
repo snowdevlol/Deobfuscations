@@ -1,16 +1,18 @@
 import {walk} from './ast.js';
-const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/;
+import {blockLiveness} from './psu-liveness52.js';
+const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/;
+const literal=n=>['NumericLiteral','BooleanLiteral','NilLiteral'].includes(n?.type)||(n?.type==='UnaryExpression'&&n.operator==='-'&&n.argument?.type==='NumericLiteral');
 const one=s=>s?.type==='AssignmentStatement'&&s.variables.length===1&&s.init.length===1;
 // Inline explicit numeric/boolean/nil arguments following a consecutive run
 // of literal writes. No facts are carried across calls or control flow.
 export function inlineLiteralArguments(ast,bindings,source) {
-  const edits=[],removals=[],sym=n=>n?.type==='Identifier'?bindings.nodeSymbol.get(n):null;
+  const edits=[],removals=[],sym=n=>n?.type==='Identifier'?bindings.nodeSymbol.get(n):null,blockDead=blockLiveness(ast,bindings);
   walk(ast,block=>{
     if(!Array.isArray(block.body))return;
     for(let i=0;i<block.body.length;i++) {
       let j=i;const defs=new Map();
       for(;j<block.body.length;j++) {
-        const st=block.body[j];if(!one(st)||!['NumericLiteral','BooleanLiteral','NilLiteral'].includes(st.init[0].type))break;
+        const st=block.body[j];if(!one(st)||!literal(st.init[0]))break;
         const s=sym(st.variables[0]);
         if(!s||s.captured||!generated.test(st.variables[0].name)||defs.has(s))break;
         defs.set(s,{stmt:st,value:st.init[0],index:j,reads:new Set()});
@@ -34,7 +36,7 @@ export function inlineLiteralArguments(ast,bindings,source) {
           if(rs.some(r=>r.role==='read'))break;
           if(rs.some(r=>r.role==='write')){killed=one(next)&&sym(next.variables[0])===s;break;}
         }
-        if(!killed)continue;
+        if(!killed&&!blockDead(block,j,s))continue;
         const stmt=def.stmt,line=source.lastIndexOf('\n',stmt.range[0]-1)+1,end=source.indexOf('\n',stmt.range[1]);
         if(!/^[\t ]*$/.test(source.slice(line,stmt.range[0]))||!/^\s*$/.test(source.slice(stmt.range[1],end<0?source.length:end)))continue;
         removals.push({block,index:def.index,edit:{start:line,end:end<0?source.length:end+1,text:''}});

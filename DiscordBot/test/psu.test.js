@@ -445,3 +445,96 @@ test('Lua 5.2 PSU pipeline recovers a local player role and direct property',asy
  assert.match(text,/local localPlayer=game:GetService\("Players"\)\.LocalPlayer/);
  assert.match(text,/local character=localPlayer\.Character/);assert.match(text,/::done::/);
 });
+test('Lua 5.2 PSU pipeline inlines event callback registers without losing the callback',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw=`local L0_1,L1_1,L2_1
+ local event={}
+ local function untouched() ::done:: return 1 end
+ L0_1=event
+ L1_1=L0_1
+ L0_1=L0_1.Connect
+ function L2_1(key) print(key) end
+ L0_1(L1_1,L2_1)
+ L0_1=0
+ L1_1=0
+ L2_1=0
+ return untouched()`;
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.syntax,'lua52');assert.match(text,/event:Connect\(function\(key\) print\(key\) end\)/);
+ assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'),raw);
+});
+test('Lua 5.2 PSU pipeline removes branch-local vector and receiver temporaries',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw=`local L0_1,L1_1,L2_1,L3_1,L4_1
+ local mouse={KeyDown={}}
+ local function marker() ::done:: return 1 end
+ L4_1={}
+ L4_1.Ex1=part
+ mouse.KeyDown:Connect(function(A0_2)
+  if A0_2=='q' then
+   L0_1=L4_1.Ex1
+   L1_1=Vector3.new
+   L2_1=0
+   L3_1=-1.5
+   L1_1=L1_1(L2_1,L3_1,1)
+   L0_1.Position=L1_1
+  end
+ end)
+ return marker()`;
+ // Captured registers remain when an outer local can be observed by callbacks.
+ // A second local-only callback case must simplify completely.
+ const localRaw=raw.replace('function(A0_2)\n  if','function(A0_2)\n  local L0_1,L1_1,L2_1,L3_1\n  if');
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(localRaw),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.syntax,'lua52');
+ assert.match(text,/local ex1Entries=\{\}/);assert.match(text,/function\(key\)/);
+ assert.match(text,/ex1Entries\.Ex1\.Position=Vector3\.new\(0,-1\.5,1\)/);
+});
+test('PSU cleanup keeps dynamic pool stores but inserts known strings and folds a safe index call',async t=>{
+ const {dir,input,output}=await setup(t);
+ const inputCode=`local L0_1,L1_1,L2_1,L3_1
+ local function marker() ::done:: return 1 end
+ L0_1={}
+ L1_1='alpha'
+ L2_1='beta'
+ L0_1[1]=L1_1
+ L0_1[2]=L2_1
+ L1_1='after'
+ L2_1='last'
+ L3_1=choose()
+ L3_1=L0_1[L3_1]
+ return L3_1,L1_1,L2_1,marker()`;
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(inputCode),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.syntax,'lua52');
+ assert.match(text,/\[1\]='alpha'/);assert.match(text,/\[2\]='beta'/);assert.match(text,/\[choose\(\)\]/);
+ assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'),inputCode);
+});
+test('PSU cleanup recovers constructor roles after folding string arguments',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw=`local function marker() ::done:: return 1 end
+ local function create(parent)
+  local L0_1,L1_1
+  L0_1=Instance
+  L0_1=L0_1.new
+  L1_1='Attachment'
+  L0_1=L0_1(L1_1,parent)
+  L0_1.Position=Vector3.new(0,0,0)
+  return L0_1
+ end
+ return create,marker()`;
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.syntax,'lua52');
+ assert.match(text,/local attachment=Instance\.new\('Attachment',parent\)/);assert.match(text,/attachment\.Position=Vector3\.new\(0,0,0\)/);
+ assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'),raw);
+});
+test('PSU cleanup keeps the old binding for an initializer closure',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw=`local L0_1
+ local saved
+ local function factory(cb) saved=cb;return {WaitForChild=function() return 'new' end} end
+ local function marker() ::done:: return 1 end
+ L0_1=factory(function() return L0_1 end):WaitForChild("Child")
+ return saved(),L0_1,marker()`;
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),tracePsuRuntime:async()=>({events:[],status:'completed',complete:true})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.syntax,'lua52');
+ assert.doesNotMatch(text,/local child\s*=/);assert.match(text,/function\(\) return (?:value\d+|child) end/);
+});

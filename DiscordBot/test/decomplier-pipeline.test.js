@@ -306,3 +306,70 @@ test('marked PSU Lua 5.2 is processed statically and oversize candidates fail cl
  await assert.rejects(runDecomplier(large.input,large.output,{...large.options,loadPlugins:async()=>[]}),{code:'INPUT_LIMIT'});
  await assert.rejects(fs.stat(large.output),{code:'ENOENT'});
 });
+test('named PSU candidate with value registers can simplify an event callback without executing it',async t=>{
+ const source=`local value1,value2,value3
+ local event={}
+ goto done
+ ::done::
+ value1=event
+ value2=value1
+ value1=value1.Connect
+ function value3(key) print(key) end
+ value1(value2,value3)
+ value1=0
+ value2=0
+ value3=0
+ return event`;
+ const p=await setup(t,source);const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua.txt',
+  loadPlugins:async()=>[],detectStatic:async()=>assert.fail('detection'),runTool:async()=>assert.fail('engine')});
+ assert.equal(result.mode,'psu-lua52-readable');assert.match(await fs.readFile(p.output,'utf8'),/event:Connect\(function\(key\) print\(key\) end\)/);
+});
+test('a prior PSU candidate using callbackRegister can inline the callback',async t=>{
+ const source=`local value1,value2,callbackRegister
+ local event={}
+ goto done
+ ::done::
+ value1=event
+ value2=value1
+ value1=value1.Connect
+ function callbackRegister(key) print(key) end
+ value1(value2,callbackRegister)
+ value1=0
+ value2=0
+ callbackRegister=0
+ return event`;
+ const p=await setup(t,source);const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua.txt',loadPlugins:async()=>[]});
+ assert.equal(result.mode,'psu-lua52-readable');assert.match(await fs.readFile(p.output,'utf8'),/event:Connect\(function\(key\) print\(key\) end\)/);
+});
+test('previous value-register PSU candidate can remove branch-local temporaries',async t=>{
+ const source=`local value1,value2,value3,value4
+ local part={}
+ local function marker() ::done:: return 1 end
+ if enabled then
+  value1=Vector3.new
+  value2=0
+  value3=-1.5
+  value4=1
+  value1=value1(value2,value3,value4)
+  part.Position=value1
+ end
+ return part,marker()`;
+ const p=await setup(t,source);const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua.txt',loadPlugins:async()=>[]});
+ assert.equal(result.mode,'psu-lua52-readable');const out=await fs.readFile(p.output,'utf8');
+ assert.match(out,/part\.Position=Vector3\.new\(0,-1\.5,1\)/);assert.doesNotMatch(out,/\bvalue[1-4]\b/);
+});
+test('previous PSU candidate simplifies string snapshots while retaining dynamic lookup',async t=>{
+ const source=`local value1,value2,value3
+ local function marker() ::done:: return 1 end
+ value1={}
+ value2='alpha'
+ value3='beta'
+ value1[1]=value2
+ value1[2]=value3
+ value2='after'
+ value3='last'
+ return value1[choose()],value2,value3,marker()`;
+ const p=await setup(t,source);const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'sample.psu.readable-candidate.lua.txt',loadPlugins:async()=>[]});
+ assert.equal(result.mode,'psu-lua52-readable');const out=await fs.readFile(p.output,'utf8');
+ assert.match(out,/\[1\]='alpha'/);assert.match(out,/\[2\]='beta'/);assert.match(out,/\[choose\(\)\]/);
+});
