@@ -34,7 +34,7 @@ function argumentsFor(argv) {
   return {input,output,report,options};
 }
 async function readInput(filename) {
-  const handle=await open(filename,'r');
+  const handle=await open(filename,constants.O_RDONLY|(constants.O_NONBLOCK||0));
   try {
     const stat=await handle.stat();
     if(!stat.isFile()) return error('INPUT_FAILED');
@@ -58,7 +58,7 @@ async function writeOutput(filename,data,inputStat) {
   // A symlink or a hardlink to the input must never clobber the input.
   try {if((await lstat(filename)).isSymbolicLink()) return false;}
   catch(err) {if(err.code!=='ENOENT') return false;}
-  const flags=constants.O_WRONLY|constants.O_CREAT|(constants.O_NOFOLLOW||0);
+  const flags=constants.O_WRONLY|constants.O_CREAT|(constants.O_NOFOLLOW||0)|(constants.O_NONBLOCK||0);
   const handle=await open(filename,flags,0o600);
   try {
     const stat=await handle.stat();

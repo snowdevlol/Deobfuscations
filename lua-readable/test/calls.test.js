@@ -49,3 +49,11 @@ test('do not combine table fields across calls or table self-reads', () => {
     'local L0_1={}\nL0_1.text=f()\nreturn L0_1',
   ]) {const ir=parse(source); assert.equal(calls(ir),0);}
 });
+test('SELF rewrite rejects captured register observed during method lookup', () => {
+  const ir=parse('local L0_1,L1_1\nlocal function observe() return L0_1 end\nL0_1=game\nL1_1=L0_1\nL0_1=L0_1.GetService\nL0_1=L0_1(L1_1,"Players")\nreturn observe');
+  assert.equal(calls(ir),0);
+});
+test('method rewrite rejects captured receiver that lookup could change', () => {
+  const ir=parse('local recv, fn\nlocal function modify() recv=other end\nfn=recv.Method\nfn(recv)\nreturn modify');
+  assert.equal(calls(ir),0);
+});

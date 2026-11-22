@@ -1,5 +1,15 @@
 import {walk} from './walk.js';
 const localId = n => n?.type==='Identifier' && n.isLocal===true;
+// Conservative by name: even a shadowed occurrence can disable a rewrite.
+// A metamethod can invoke a closure while the original temporaries are live.
+function appearsInFunction(ast,name) {
+  let found=false;
+  walk(ast,node=>{
+    if(node.type!=='FunctionDeclaration') return;
+    walk(node,inner=>{if(inner.type==='Identifier'&&inner.isLocal===true&&inner.name===name) found=true;});
+  });
+  return found;
+}
 export function calls(ir) {
   let count=0;
   walk(ir.ast,block=>{
@@ -60,7 +70,7 @@ export function calls(ir) {
       for(const argument of call.arguments.slice(1)) walk(argument,node=>{
         if(node.type==='Identifier'&&node.isLocal&&(node.name===reg.name||node.name===tmp.name)) unsafe=true;
       });
-      if(unsafe) continue;
+      if(unsafe||appearsInFunction(ir.ast,reg.name)) continue;
       call.base={...member,base:receiver,indexer:':'};
       call.arguments=call.arguments.slice(1);
       block.body.splice(i,3); i--; count++;
@@ -95,7 +105,7 @@ export function calls(ir) {
           if (!(parent?.type==='LocalStatement'&&key==='variables')) outside=true;
         }
       });
-      if(outside) continue;
+      if(outside||appearsInFunction(ir.ast,member.base.name)) continue;
       call.base={...member,indexer:':'}; call.arguments=call.arguments.slice(1); block.body.splice(i,1); i--; count++;
     }
   });

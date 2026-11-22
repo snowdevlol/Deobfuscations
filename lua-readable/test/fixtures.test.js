@@ -26,8 +26,12 @@ for (const relative of [
       assert.match(limited.code,/UNRESOLVED_INSTRUCTION/);
       assert.match(limited.code,/UNRESOLVED: runtime guards/);
     } else {
-      assert.equal(limited.ok,false);
-      assert.equal(limited.code,'UNSUPPORTED_TARGET');
+      assert.equal(limited.ok,true);
+      assert.equal(limited.report.unstructured,0);
+      assert.ok(limited.report.passes.dispatcher>0);
+      const again=await decompile(limited.code,{target:'lua51'});
+      assert.equal(again.ok,true);
+      assert.equal(again.code===limited.code,true);
     }
   });
 }

@@ -48,3 +48,16 @@ test('CLI rejects input size before reading or writing output', async t=>{
   assert.equal(await runCli([input,'-o',output],err),1);
   assert.match(err.text,/INPUT_LIMIT/);
 });
+test('CLI rejects FIFO inputs and outputs without blocking', {skip:process.platform==='win32'}, async t=>{
+  const {input,output,dir}=await workspace(t);
+  const {execFileSync,spawnSync}=await import('node:child_process');
+  const fifo=path.join(dir,'fifo'); execFileSync('mkfifo',[fifo]);
+  const cli=new URL('../bin/lua-readable.js',import.meta.url).pathname;
+  await writeFile(input,'return 1');
+  for(const args of [[fifo,'-o',output],[input,'-o',fifo]]) {
+    const result=spawnSync(process.execPath,[cli,...args],{encoding:'utf8',timeout:1500});
+    assert.equal(result.error,undefined);
+    assert.equal(result.status,1);
+    assert.match(result.stderr,/^(?:INPUT_FAILED|OUTPUT_FAILED)\n$/);
+  }
+});

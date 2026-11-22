@@ -19,8 +19,8 @@ closed if/else diamonds, and conditional backward loops in the same block when
 there are no extra control transfers, local declarations or nested functions in
 the affected region. Literal string/number while conditions become `true`.
 Unmatched goto is retained for Lua 5.2. For lua51/luau, a fallback can convert
-flat same-function labels, direct gotos and single-branch conditional gotos to
-a dispatcher loop, if local declarations are safely confined to the function
+flat same-function labels, direct gotos and conditional branches with
+terminal gotos to a dispatcher loop, if local declarations are safely confined to the function
 prelude and no unsupported control transfer occurs. It preserves statements,
 including unresolved guards and placeholders; this is not devirtualization or
 proof of equivalence. Other goto shapes are rejected. `UNSUPPORTED_SYNTAX` can
@@ -69,11 +69,14 @@ Implemented switches include `--no-structure`, `--no-dispatcher`,
 `--no-normalize`, `--no-unresolved`, `--no-exprs`, `--no-calls`, and
 `--no-names`. Other switches/passes are rejected rather than silently ignored.
 The CLI rejects identical paths, symlink outputs and output hardlinks to input.
+It checks an open output file before truncation, but output writes are not atomic:
+a write error can leave a partial output. It is not a sandbox against hostile
+concurrent changes to directories or the filesystem.
 The exported async `forDiscord(source, options)` in `src/bot-adapter.js`
 returns either a fixed filename and buffer with a fixed numeric status, or a
 fixed error status; it does not access files or the network.
 
-The PSU plugin tries this tool on the already-decompiled Lua and otherwise
+The PSU plugin uses the adapter on the already-decompiled Lua and otherwise
 uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
 unsupported PSU instructions that prevent the production of Lua. The raw
 unluac reconstruction is retained by the existing bot integration.

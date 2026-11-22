@@ -32,9 +32,8 @@ test('dispatcher avoids existing identifier names', () => {
 });
 test('reject uncertain nested jumps and local lifetimes without changing the region', () => {
   for(const source of [
-    '::pc_a::\nif flag then print(1) goto pc_a end',
+    '::pc_a::\nif flag then if other then goto pc_a end end',
     '::pc_a::\nlocal x = 1\nif x then goto pc_a end',
-    '::pc_a::\ngoto pc_a\nprint(1)',
   ]) {
     const ir=parse(source), before=format(ir.ast);
     assert.equal(dispatcher(ir),0);
@@ -50,7 +49,7 @@ test('Lua 5.1 fallback uses a dispatcher and is stable on a second pass', async 
   assert.equal(again.ok,true); assert.equal(again.code,r.code);
 });
 test('unsupported nested jumps stay rejected for Lua 5.1', async () => {
-  const r=await decompile('::pc_a::\nif flag then print(1) goto pc_a end',{target:'lua51'});
+  const r=await decompile('::pc_a::\nif flag then if other then goto pc_a end end',{target:'lua51'});
   assert.equal(r.ok,false); assert.equal(r.code,'UNSUPPORTED_TARGET');
 });
 test('do not move local function declarations out of their lifetime', () => {
@@ -58,4 +57,37 @@ test('do not move local function declarations out of their lifetime', () => {
   const before=format(ir.ast);
   assert.equal(dispatcher(ir),0);
   assert.equal(format(ir.ast),before);
+});
+test('dispatcher handles multi-statement and elseif branches with known targets', () => {
+  const source='local r0=0\n::a::\nif flag then r0=1 goto b elseif other then r0=2 goto a else r0=3 end\nr0=r0+1\n::b::\nreturn r0';
+  const ir=parse(source); assert.equal(ir.ok,true);
+  assert.equal(dispatcher(ir),1);
+  const text=format(ir.ast);
+  assert.doesNotMatch(text,/\bgoto\b|::/);
+  assert.match(text,/elseif other then/);
+  assert.match(text,/r0 = 1/); assert.match(text,/r0 = 2/); assert.match(text,/r0 = 3/);
+  assert.match(text,/r0 = r0 \+ 1/); assert.equal(parse(text).ok,true);
+});
+test('dispatcher rejects nested control transfers whose continuation is not resolved', () => {
+  const source='::a::\nif flag then if other then goto a end end';
+  const ir=parse(source); const before=format(ir.ast);
+  assert.equal(dispatcher(ir),0); assert.equal(format(ir.ast),before);
+});
+test('unconditional goto skips unreachable statements before the next label', () => {
+  const source='local x=0\n::a::\ngoto b\nx=x+1\n::b::\nreturn x';
+  const ir=parse(source); assert.equal(ir.ok,true);
+  assert.equal(dispatcher(ir),1);
+  const text=format(ir.ast);
+  assert.doesNotMatch(text,/\bgoto\b|::/);
+  assert.match(text,/x = x \+ 1/);
+  assert.equal(parse(text).ok,true);
+});
+test('dispatcher maps branch targets and fallthrough to distinct state numbers', () => {
+  const ir=parse('local r0=0\n::a::\nif flag then r0=1 goto b elseif other then r0=2 goto a else r0=3 end\nr0=r0+1\n::b::\nreturn r0');
+  assert.equal(dispatcher(ir),1);
+  const [initial,branch,exit,continuation]=ir.ast.body.at(-1).body[0].clauses;
+  assert.equal(initial.body[0].init[0].value,1);
+  assert.deepEqual(branch.body[0].clauses.map(c=>c.body.at(-1).init[0].value),[2,1,3]);
+  assert.equal(exit.body[0].type,'ReturnStatement');
+  assert.equal(continuation.body.at(-1).init[0].value,2);
 });

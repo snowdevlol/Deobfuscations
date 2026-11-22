@@ -19,11 +19,11 @@ async function main() {
   // retain the existing PSU cleaner instead of changing PSU engine behavior.
   let result;
   try {
-    const modulePath=path.resolve(__dirname,'../../lua-readable/src/index.js');
-    const {decompile}=await import(pathToFileURL(modulePath).href);
-    result=await decompile(source,{target:'lua51'});
+    const modulePath=path.resolve(__dirname,'../../lua-readable/src/bot-adapter.js');
+    const {forDiscord}=await import(pathToFileURL(modulePath).href);
+    result=await forDiscord(source,{target:'lua51'});
   } catch { /* fixed fallback; do not expose source or exception */ }
-  const cleaned = result?.ok ? result.code : formatLua(improveLuaReadability(source));
+  const cleaned = result?.ok ? result.file.data.toString('utf8') : formatLua(improveLuaReadability(source));
   const text = '-- PSU READING CANDIDATE: heuristic rewrites; names and behavior are not verified.\n' + cleaned;
   if (Buffer.byteLength(text) > 1024 * 1024) throw new Error('output limit');
   fs.writeFileSync(output, text, {encoding: 'utf8', mode: 0o600});
