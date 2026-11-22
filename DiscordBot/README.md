@@ -84,9 +84,9 @@ also apply. Gemini renaming is disabled in bot routing; never send sensitive
 source to an external service.
 
 **`.set-up` is destructive.** In the fixed guild, only the configured owner can
-request and confirm it. The bot needs Administrator and a role above every
-non-managed role; Community must first be disabled because Discord protects
-its required channels. The preview lists affected counts and requires a
+request and confirm it. The bot needs Administrator; roles it cannot manage
+are preserved rather than preventing setup. Community must first be disabled
+because Discord protects its required channels. The preview lists affected counts and requires a
 single-use confirmation within two minutes. Setup is refused while processing or
 selection requests are pending, and new processing is blocked during setup.
 On confirmation, the bot checks
@@ -94,8 +94,12 @@ for changes, creates the new roles and rooms first, checks again, deletes the ol
 and deletable roles, and only then resets `@everyone` permissions. This avoids
 widening default access while old private channels still exist.
 This permanently destroys messages and channel data; back them up separately.
-Discord's `@everyone` and managed integration/bot roles cannot be deleted and
-may retain privileges. New roles are not assigned automatically. Rules, updates,
+Discord's `@everyone`, managed integration/bot roles, and roles at or above the
+bot (or otherwise not editable) are preserved and may retain privileges,
+including Administrator. The confirmation and staff log report their counts;
+review their permissions manually. If a previously deletable role becomes
+unmanageable during provisioning, it is preserved as well. New roles are not
+assigned automatically. Rules, updates,
 announcements, general chat, support, voice, tool channels, and a private
 staff section have explicit overwrites; the owner and moderators can view staff
 rooms. Tool channels are public to server members, so do not submit secrets.

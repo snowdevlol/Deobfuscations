@@ -13,6 +13,11 @@ const moderatorPermissions = [...publicPermissions, PermissionFlagsBits.ManageMe
 const botAllow = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory,
   PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks];
 
+function canDeleteRole(role, guildId, me) {
+  return !!role && role.id !== guildId && !role.managed && role.editable !== false &&
+    Number.isFinite(role.position) && role.position < me.roles.highest.position;
+}
+
 function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canStart = () => true }) {
   const pending = new Map();
   let running = false, planning = false;
@@ -21,21 +26,24 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
     if (guild.features?.includes('COMMUNITY')) throw new Error('عطّل Community أولًا؛ قنوات القوانين والتحديثات محمية من الحذف.');
     const me = await guild.members.fetchMe();
     if (!me.permissions.has(PermissionFlagsBits.Administrator)) {
-      throw new Error('يحتاج البوت إلى Administrator ورتبة أعلى من جميع الرتب القابلة للإدارة.');
+      throw new Error('يحتاج البوت إلى Administrator.');
     }
     const [roles, channels] = await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
-    const oldRoles = [...roles.values()].filter(r => r && r.id !== guild.id && !r.managed);
-    if (oldRoles.some(r => r.position >= me.roles.highest.position || r.editable === false)) {
-      throw new Error('توجد رتبة غير قابلة للحذف بسبب تسلسل الرتب. ارفع رتبة البوت فوق جميع الرتب القابلة للإدارة.');
-    }
+    const allRoles = [...roles.values()].filter(Boolean);
+    const oldRoles = allRoles.filter(r => canDeleteRole(r, guild.id, me));
+    // Preserve Discord-managed roles, @everyone, and roles which are at or
+    // above the bot (or are otherwise not editable). Never attempt to delete
+    // them, but warn that they can still grant powerful permissions.
+    const preserved = allRoles.filter(r => !canDeleteRole(r, guild.id, me));
+    const managedCount = preserved.filter(r => r.id !== guild.id && r.managed).length;
+    const blockedCount = preserved.filter(r => r.id !== guild.id && !r.managed).length;
     const oldChannels = [...channels.values()].filter(Boolean);
     if (oldChannels.some(c => c.deletable === false)) throw new Error('توجد قناة غير قابلة للحذف. تحقق من صلاحيات البوت.');
-    const preserved = [...roles.values()].filter(r => r && (r.id === guild.id || r.managed));
     const digest = createHash('sha256').update(JSON.stringify({
-      roles: [...roles.values()].filter(Boolean).map(r => [r.id, r.position, r.managed, String(r.permissions?.bitfield ?? '')]).sort(),
+      roles: [...roles.values()].filter(Boolean).map(r => [r.id, r.position, r.managed, r.editable === false, String(r.permissions?.bitfield ?? '')]).sort(),
       channels: oldChannels.map(c => [c.id, c.type]).sort(), highest: me.roles.highest.position,
     })).digest('hex');
-    return { me, oldRoles, oldChannels, preserved, digest };
+    return { me, oldRoles, oldChannels, preserved, managedCount, blockedCount, digest };
   }
   async function prompt(message) {
     if (message.guildId !== guildId || message.author?.id !== ownerId) return;
@@ -48,12 +56,12 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`setup:${token}:confirm`).setLabel('تأكيد الحذف والبناء').setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId(`setup:${token}:cancel`).setLabel('إلغاء').setStyle(ButtonStyle.Secondary));
-      const reply = await message.reply({ content: `⚠️ **إجراء مدمر وغير قابل للتراجع**\nسيحذف ${plan.oldChannels.length} قناة و${plan.oldRoles.length} رتبة قابلة للإدارة، بما فيها هذه القناة، ثم ينشئ قنوات ورتب جديدة ويعدل صلاحيات @everyone. الرسائل والمحتوى المحذوف لن يعود.\nستبقى @everyone و${plan.preserved.length - 1} رتبة مُدارة بواسطة Discord/التكاملات؛ لا يمكن للبوت حذفها وقد تحتفظ بصلاحياتها. أنشئ نسخة احتياطية خارجية أولًا. التأكيد للمالك فقط خلال دقيقتين.`, components: [row], allowedMentions: noMentions });
+      const reply = await message.reply({ content: `⚠️ **إجراء مدمر وغير قابل للتراجع**\nسيحذف ${plan.oldChannels.length} قناة و${plan.oldRoles.length} رتبة قابلة للإدارة، بما فيها هذه القناة، ثم ينشئ قنوات ورتب جديدة ويعدل صلاحيات @everyone. الرسائل والمحتوى المحذوف لن يعود.\nستبقى @everyone، و${plan.managedCount} رتبة مُدارة، و${plan.blockedCount} رتبة لا يستطيع البوت حذفها بسبب تسلسل الرتب أو الصلاحيات. قد تحتفظ الرتب المتبقية بصلاحياتها، بما فيها Administrator؛ راجعها يدويًا. أنشئ نسخة احتياطية خارجية أولًا. التأكيد للمالك فقط خلال دقيقتين.`, components: [row], allowedMentions: noMentions });
       const timer = setTimeout(() => pending.delete(token), EXPIRY_MS); timer.unref?.();
       pending.set(token, { digest: plan.digest, messageId: reply.id, channelId: message.channelId, expiresAt: Date.now() + EXPIRY_MS, timer });
     } catch (error) {
       console.error('Server setup preflight failed:', error?.code || 'PREFLIGHT_FAILED');
-      const details = /^(السيرفر غير مسموح|عطّل Community|يحتاج البوت إلى Administrator|توجد رتبة غير قابلة|توجد قناة غير قابلة)/.test(error.message || '') ? error.message : 'تحقق من صلاحيات البوت واتصاله بـDiscord.';
+      const details = /^(السيرفر غير مسموح|عطّل Community|يحتاج البوت إلى Administrator|توجد قناة غير قابلة)/.test(error.message || '') ? error.message : 'تحقق من صلاحيات البوت واتصاله بـDiscord.';
       await message.reply({ content: `تعذر تجهيز خطة الإعداد: ${details}`, allowedMentions: noMentions });
     } finally { planning = false; }
   }
@@ -118,15 +126,22 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
       };
       if (!sameIds(currentRoles, [...plan.oldRoles, ...plan.preserved, ...createdRoles]) ||
           !sameIds(currentChannels, [...plan.oldChannels, ...createdChannels])) throw new Error('تغيرت القنوات أو الرتب منذ المعاينة؛ أعد تشغيل .set-up.');
+      // Hierarchy may change while resources are being provisioned. Never
+      // expand the confirmed deletion set; only drop roles that became unsafe.
+      const currentMe = await guild.members.fetchMe();
+      if (!currentMe.permissions.has(PermissionFlagsBits.Administrator)) throw new Error('فقد البوت صلاحية Administrator.');
+      const rolesToDelete = plan.oldRoles.map(role => currentRoles.get(role.id)).filter(role => canDeleteRole(role, guild.id, currentMe));
+      const blockedAfterPreview = plan.oldRoles.length - rolesToDelete.length;
+      const remainingBlocked = plan.blockedCount + blockedAfterPreview;
       // From this point the operation is destructive; if any action fails,
       // stop and report the partial state rather than claiming success.
       changed = true;
       for (const channel of plan.oldChannels.sort((a, b) => (a.type === ChannelType.GuildCategory) - (b.type === ChannelType.GuildCategory))) await channel.delete(reason);
-      for (const role of plan.oldRoles) await role.delete(reason);
+      for (const role of rolesToDelete) await role.delete(reason);
       // Do not widen @everyone's global permissions while old channels still
       // exist: private old channels may have relied on the previous defaults.
       await guild.roles.everyone.edit({ permissions: publicPermissions, reason });
-      await logChannel.send({ content: `✅ اكتمل الإعداد. الرتب الجديدة: ${admin.name}, ${mod.name}, ${member.name}. عيّن الرتب يدويًا للأشخاص المناسبين.`, allowedMentions: noMentions });
+      await logChannel.send({ content: `✅ اكتمل الإعداد. الرتب الجديدة: ${admin.name}, ${mod.name}, ${member.name}. عيّن الرتب يدويًا. بقيت @everyone و${plan.managedCount} رتبة مُدارة و${remainingBlocked} رتبة أخرى لم تُحذف؛ راجع صلاحياتها يدويًا.`, allowedMentions: noMentions });
       await onCompleted(interaction.client).catch(() => {});
       await interaction.editReply('اكتمل الإعداد. راجع staff-log وعيّن الرتب يدويًا.').catch(() => {});
     } catch (error) {
