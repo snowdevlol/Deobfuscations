@@ -18,7 +18,7 @@ for (const [name, flag] of [['inspection-only report',{inspectionOnly:true}],['p
     const channel={send:async payload=>{sent.push(payload);return {};}};
     const status={channel,edit:async payload=>{edits.push(payload);return {};},delete:async()=>{}};
     await handleMessage({content:'.gof https://example.org/input.lua',attachments:{values:()=>[]},
-      author:{id:'goofy-reject-'+name,bot:false},guildId:null,channelId:'c',channel,reply:async()=>status});
+      author:{id:'goofy-reject-'+name,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>status});
     assert.equal(sent.length,0,'no attachment should be sent');
     assert.ok(edits.length>0,'a failure must be shown');
     const body=JSON.stringify(edits);

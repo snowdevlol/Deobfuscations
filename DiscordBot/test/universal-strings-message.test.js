@@ -15,7 +15,7 @@ tools.runTool = async (_engine, _input, output) => {
 const { handleMessage } = require('../src/index');
 async function run(id, send) {
   const channel = { send }, message = { content: '.ms2 https://example.org/input.lua', attachments: { values: () => [] },
-    author: { id, bot: false }, guildId: null, channelId: 'strings-channel', channel,
+    author: { id, bot: false }, guildId: '1562196937506295928', channelId: 'strings-channel', channel,
     reply: async () => ({ channel, delete: async () => {} }) };
   await handleMessage(message);
 }

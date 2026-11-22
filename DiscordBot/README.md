@@ -57,7 +57,75 @@ npm test
 npm start
 ```
 
-`ALLOWED_GUILD_IDS` and `ALLOWED_USER_IDS` optionally restrict access. Other configuration includes `MAX_INPUT_BYTES` (default 4 MiB), `MAX_OUTPUT_BYTES` (8 MiB), `PROCESS_TIMEOUT_MS` (150 seconds), and `USER_COOLDOWN_MS`. Gemini renaming is currently disabled in the bot routing; setting `GEMINI_API_KEY` alone does not enable it. Never send sensitive source to an external service.
+### Fixed guild, load limits, and server setup
+
+The bot handles commands and component interactions only in guild
+`1562196937506295928`; DMs and other guilds are ignored. An optional
+`ALLOWED_GUILD_IDS` can restrict it further; if set it must contain that guild.
+`ALLOWED_USER_IDS` is an optional additional allowlist; the configured owner
+`1568317536465068124` is exempt from that user filter. The owner is exempt from
+the per-user cooldown, not from input limits, queue capacity, or the rule that
+one user may have at most one queued/running job. Processing commands (including
+`.get` and `.detect`) have a **120-second minimum interval** between starts per
+user; `USER_COOLDOWN_MS` can increase but not lower it. A `.deobf` button
+continues the same detection without an extra cooldown unless a newer request
+has since started. Cooldowns and queued jobs are in memory and reset on restart.
+Use exactly one bot instance: multiple replicas would each have independent
+cooldowns/queues and may post duplicate update messages.
+
+One engine job runs at a time to protect the host; up to 20 additional requests
+wait FIFO for at most 5 minutes. A full/expired queue is reported instead of
+silently dropping work. `MAX_QUEUED_JOBS` (max 100) and `QUEUE_TIMEOUT_MS`
+(max 900000 ms) tune these limits. Large demand can still exceed capacity;
+this is not a distributed queue or a throughput guarantee. Other configuration
+includes `MAX_INPUT_BYTES` (default 4 MiB), `MAX_OUTPUT_BYTES` (8 MiB), and
+`PROCESS_TIMEOUT_MS` (150 seconds). Discord's own upload limit and permissions
+also apply. Gemini renaming is disabled in bot routing; never send sensitive
+source to an external service.
+
+**`.set-up` is destructive.** In the fixed guild, only the configured owner can
+request and confirm it. The bot needs Administrator and a role above every
+non-managed role; Community must first be disabled because Discord protects
+its required channels. The preview lists affected counts and requires a
+single-use confirmation within two minutes. Setup is refused while processing or
+selection requests are pending, and new processing is blocked during setup.
+On confirmation, the bot checks
+for changes, creates the new roles and rooms first, checks again, deletes the old channels
+and deletable roles, and only then resets `@everyone` permissions. This avoids
+widening default access while old private channels still exist.
+This permanently destroys messages and channel data; back them up separately.
+Discord's `@everyone` and managed integration/bot roles cannot be deleted and
+may retain privileges. New roles are not assigned automatically. Rules, updates,
+announcements, general chat, support, voice, tool channels, and a private
+staff section have explicit overwrites; the owner and moderators can view staff
+rooms. Tool channels are public to server members, so do not submit secrets.
+If creation fails before deletion, the bot attempts rollback; deletion failures
+stop the operation and are reported as **partial**, not rolled back. Review
+`staff-log`, bot logs and all permissions before retrying. Server role/channel
+limits can prevent pre-creation. Never run this command without an external
+backup and reviewing the confirmation.
+
+### Automatic update announcements
+
+After a deployment becomes ready, the bot posts a deployment identifier in the
+unique channel with topic `deobf-bot:deployment-updates:v1`, created by
+`.set-up`. Set `BOT_RELEASE_ID` to a unique version (letters, numbers, `.`,
+`_`, `-`, max 64 characters), or supply the hosting platform's 40-digit
+`RAILWAY_GIT_COMMIT_SHA` / `RENDER_GIT_COMMIT`. Without one, nothing is posted.
+The bot checks the last 100 messages for its own matching marker to avoid a
+repeat after restart; it does not post if history cannot be read or the channel
+is missing/ambiguous. Transient Discord errors retry up to four times; a successful
+setup also attempts the announcement. This
+is an announcement of a deployed identifier, not automatic code deployment or
+release notes, and requires View Channel, Send Messages and Read Message
+History. It is best-effort, not an exactly-once distributed notification.
+
+The process executes untrusted input on some paths (including `.dump`, `.psu`
+runtime tracing and rbx.lol). WASM and child-process time limits are **not** an
+OS security boundary. Before a public deployment, use separately hardened,
+resource-limited filesystem/network isolation appropriate for untrusted code;
+set `PSU_RUNTIME_TRACE=0` if that optional execution is not wanted. The tests
+here do not establish that the hosting environment provides that isolation.
 
 ## Docker and deployment
 

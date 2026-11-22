@@ -19,7 +19,7 @@ for (const [command, headerless] of [['.lus', false], ['.lus', true], ['.deobf',
       sends.push(payload); return { attachments: { size: payload.files?.length || 0 } };
     } };
     await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
-      author: { id: `luast-message-${command}-${headerless}`, bot: false }, guildId: null, channelId:'c', channel,
+      author: { id: `luast-message-${command}-${headerless}`, bot: false }, guildId: '1562196937506295928', channelId:'c', channel,
       reply: async () => ({ channel, delete: async () => {}, edit: async payload => { sends.push(payload); return {}; } }) });
     assert.equal(sends.length, 1);
     assert.equal(sends[0].files.length, 1);

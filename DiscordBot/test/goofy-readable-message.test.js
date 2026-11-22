@@ -16,7 +16,7 @@ tools.runTool=async (_key,_input,out,options)=>{
 const {handleMessage}=require('../src/index');
 async function send(content,id){
   const sent=[],channel={send:async payload=>{sent.push({...payload,contents:fs.readFileSync(payload.files[0].attachment,'utf8')});return {};}};
-  await handleMessage({content,attachments:{values:()=>[]},author:{id,bot:false},guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
+  await handleMessage({content,attachments:{values:()=>[]},author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   return sent;
 }
 test('.gof returns one clearly labelled candidate Lua file when available',async()=>{

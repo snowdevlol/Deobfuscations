@@ -44,7 +44,7 @@ for (const command of ['.lus', '.deobf']) test(`${command} attaches separate par
     return { attachments:{ size:payload.files.length } };
   } };
   await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content:`${command} https://example.org/input.lua`, attachments:{ values: () => [] },
-    author:{id:`luast-readable-${command}`,bot:false}, guildId:null, channelId:'c', channel,
+    author:{id:`luast-readable-${command}`,bot:false}, guildId:'1562196937506295928', channelId:'c', channel,
     reply: async () => ({channel, delete:async()=>{}}) });
   assert.equal(sends.length,1); assert.equal(sends[0].files.length,2);
   assert.match(sends[0].files[1].name, /\.partial-candidate\.luau$/);

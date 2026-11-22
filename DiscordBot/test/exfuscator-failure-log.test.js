@@ -32,7 +32,7 @@ async function handleFailure(id, error) {
   const channel = {send:async payload => { sends.push(payload); return {}; }};
   try {
     await handleMessage({content:'.exf https://example.org/sample.lua', attachments:{values:()=>[]},
-      author:{id, bot:false}, guildId:null, channelId:'c', channel,
+      author:{id, bot:false}, guildId:'1562196937506295928', channelId:'c', channel,
       reply:async () => ({channel, edit:async payload => { edits.push(payload); return {}; }, delete:async()=>{}})});
   } finally {
     console.warn = oldWarn;

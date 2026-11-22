@@ -49,7 +49,7 @@ for (const command of ['.wrd', '.deobf']) {
       return { attachments: { size: payload.files.length } };
     } };
     const message = { content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
-      author: { id: `strings-e2e-${command}`, bot: false }, guildId: null, channelId:'c', channel,
+      author: { id: `strings-e2e-${command}`, bot: false }, guildId: '1562196937506295928', channelId:'c', channel,
       reply: async () => ({ channel, delete: async () => {} }) };
     await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, message);
     assert.equal(sends.length, 1);

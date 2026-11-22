@@ -19,7 +19,7 @@ test('message handler shows each engine warning, preserves format warning and at
     const channel = { send: async payload => { sends.push(payload); return {}; } };
     const message = {
       content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
-      author: { id: `review-test-${command}`, bot: false }, guildId: null, channelId: 'c', channel,
+      author: { id: `review-test-${command}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
       reply: async () => ({ channel, delete: async () => {} }),
     };
     await handleMessage(message);

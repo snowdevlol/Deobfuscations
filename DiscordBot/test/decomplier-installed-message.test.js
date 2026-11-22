@@ -14,7 +14,7 @@ async function submit(id) {
     channel: { send: async p => { sends.push({ ...p, contents: fs.readFileSync(p.files[0].attachment, 'utf8') }); return { attachments: { size: 1 } }; } },
   };
   await handleMessage({ content: '.decomplier https://example.org/a.txt', attachments: { values: () => [] },
-    author: { id, bot: false }, guildId: null, channelId: 'channel', reply: async () => status });
+    author: { id, bot: false }, guildId: '1562196937506295928', channelId: 'channel', reply: async () => status });
   assert.equal(edits.length, 0); assert.equal(sends.length, 1);
   return sends[0];
 }

@@ -200,3 +200,9 @@ test('detection retains all evidence and conflict candidates in bounded text dis
   assert.equal((text.match(/• /g) || []).length, 36);
   assert.ok(json.components.every(c => c.content.length <= 4000));
 });
+test('result cards bound long notes and reference their attachments',()=>{
+  const {buildResultContainer}=require('../src/components');const {t}=require('../src/i18n');
+  const card=buildResultContainer({success:true,engine:'format',originalFilename:'x.lua',durationMs:1,note:'x'.repeat(5000)},'en',t,['result.lua'])[0].toJSON();
+  assert.ok(card.components[0].content.length<=3900);assert.ok(card.components[0].content.endsWith('…'));
+  assert.ok(card.components.some(c=>c.type===13&&c.file.url==='attachment://result.lua'));
+});

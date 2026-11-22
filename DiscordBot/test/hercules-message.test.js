@@ -20,7 +20,7 @@ test('Hercules commands retain constants and attach isolated unverified candidat
       return {};
     } };
     await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
-      author: { id: `hercules-partial-${command}`, bot: false }, guildId: null, channelId: 'c', channel,
+      author: { id: `hercules-partial-${command}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
       reply: async () => ({ channel, delete: async () => {} }) });
     assert.equal(sends.length, 1);
     assert.ok(JSON.stringify(sends[0]).includes(t('status_hercules_partial', 'en')));
@@ -48,7 +48,7 @@ test('uploaded static reports are rejected by both commands with no attachment',
         const sends = [];
         const channel = { send: async payload => { sends.push(payload); return {}; } };
         await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: `${command} https://example.org/input.txt`, attachments: { values: () => [] },
-          author: { id: `hercules-report-${command}-${header.slice(0, 12)}`, bot: false }, guildId: null, channelId: 'c', channel,
+          author: { id: `hercules-report-${command}-${header.slice(0, 12)}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
           reply: async () => ({ channel, delete: async () => {}, edit: async payload => { sends.push(payload); return {}; } }) });
         assert.equal(sends.length, 1);
         assert.ok(JSON.stringify(sends[0]).includes(t('err_hercules_analysis_report', 'en')));
@@ -67,7 +67,7 @@ test('uploaded file returns constants, not Lua', async () => {
   } };
   const attachment = { name: 'original.lua', size: sample.length, url: 'https://example.org/original.lua' };
   await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: '.hec', attachments: { values: () => [attachment].values() },
-    author: { id: 'hercules-upload-fixture', bot: false }, guildId: null, channelId: 'c', channel,
+    author: { id: 'hercules-upload-fixture', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
     reply: async () => ({ channel, delete: async () => {} }) });
   assert.equal(sends.length, 1);
   assert.ok(JSON.stringify(sends[0]).includes('PARTIAL_SUCCESS'));
@@ -86,7 +86,7 @@ test('pinned 2142 bot sends clearly labeled candidate text without executing it'
         sends.push(payload); return {};
       } };
       await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content: `${command} https://example.org/input.lua`, attachments: { values: () => [] },
-        author: { id: `hercules-candidate-${command}`, bot: false }, guildId: null, channelId: 'c', channel,
+        author: { id: `hercules-candidate-${command}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', channel,
         reply: async () => ({ channel, delete: async () => {} }) });
       assert.equal(sends.length, 1);
       assert.ok(JSON.stringify(sends[0]).includes(t('status_hercules_candidate', 'en')));
@@ -114,7 +114,7 @@ test('pinned 0122 sends unchanged constants and separate isolated functions in b
         sends.push({ ...payload, contents }); return { attachments: { size: payload.files.length } };
       } };
       await runWithDeobfChoice(handleMessage, handleObfuscatorSelection, { content:`${command} https://example.org/input.lua`, attachments:{values:()=>[]},
-        author:{id:`herc-0122-${command}`,bot:false}, guildId:null, channelId:'c',channel,
+        author:{id:`herc-0122-${command}`,bot:false}, guildId:'1562196937506295928', channelId:'c',channel,
         reply:async()=>({channel,delete:async()=>{}}) });
       assert.equal(sends.length,1); assert.equal(sends[0].files.length,2);
       const [constants, isolated] = sends[0].contents;

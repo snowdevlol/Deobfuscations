@@ -12,14 +12,14 @@ test('Discord .detect handles attachment, URL, and replied attachment/URL withou
   const forms = [
     { content: '.detect', attachments: { values: () => [attachment] } },
     { content: '.detect https://example.org/input.lua', attachments: empty },
-    { content: '.detect', attachments: empty, reference: { channelId: 'c' }, source: { channelId: 'c', guildId: null, attachments: { values: () => [attachment] }, content: '' } },
-    { content: '.detect', attachments: empty, reference: { channelId: 'c' }, source: { channelId: 'c', guildId: null, attachments: empty, content: 'https://example.org/input.lua' } },
+    { content: '.detect', attachments: empty, reference: { channelId: 'c' }, source: { channelId: 'c', guildId: '1562196937506295928', attachments: { values: () => [attachment] }, content: '' } },
+    { content: '.detect', attachments: empty, reference: { channelId: 'c' }, source: { channelId: 'c', guildId: '1562196937506295928', attachments: empty, content: 'https://example.org/input.lua' } },
   ];
   let id = 0;
   for (const form of forms) {
     const edits = [], sends = [];
     const message = {
-      ...form, author: { id: `detect-test-${id++}`, bot: false }, guildId: null, channelId: 'c',
+      ...form, author: { id: `detect-test-${id++}`, bot: false }, guildId: '1562196937506295928', channelId: 'c',
       channel: { send: async payload => sends.push(payload) },
       fetchReference: async () => form.source,
       reply: async () => ({ editable: true, edit: async payload => edits.push(payload) }),
@@ -39,7 +39,7 @@ test('detection result retains meaningful text when Components V2 edit is reject
   let fallback;
   const message = {
     content: '.detect https://example.org/input.lua', attachments: { values: () => [] },
-    author: { id: 'detect-fallback-test', bot: false }, guildId: null, channelId: 'c',
+    author: { id: 'detect-fallback-test', bot: false }, guildId: '1562196937506295928', channelId: 'c',
     reply: async () => ({ editable: true, edit: async () => { throw new Error('components disabled'); }, channel: { send: async payload => { fallback = payload; } } }),
   };
   await handleMessage(message);

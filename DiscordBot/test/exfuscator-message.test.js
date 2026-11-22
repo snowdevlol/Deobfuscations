@@ -15,7 +15,7 @@ async function send(command, id) {
   const sent = [], edits = [];
   const channel = {send:async payload => {sent.push({...payload, contents:fs.readFileSync(payload.files[0].attachment,'utf8')}); return {};}};
   await handleMessage({content:command+' https://example.org/sample.luau', attachments:{values:()=>[]},
-    author:{id,bot:false},guildId:null,channelId:'c',channel,
+    author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,
     reply:async()=>({channel,edit:async p=>{edits.push(p);return {};},delete:async()=>{}})});
   return {sent, edits};
 }
