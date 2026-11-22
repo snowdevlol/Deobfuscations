@@ -17,25 +17,18 @@ function fieldName(instruction, property, fallback) {
   return instruction[property] ?? fallback;
 }
 
-function registerField(instruction, property, fallback, pool) {
-  const field = fieldName(instruction, property, fallback);
-  return instruction[`constant${field.toUpperCase()}`]
-    ? pool.registerIndex(instruction[field])
-    : instruction[field];
+function registerField(instruction, property, fallback) {
+  return instruction[fieldName(instruction, property, fallback)];
 }
 
 function constantIndex(instruction, field, pool) {
   return pool.remap(instruction[field]);
 }
 
-function rk(instruction, field, pool, operandKind) {
-  const constant = Boolean(instruction[`constant${field.toUpperCase()}`]);
-  // Raw immediates use the RK pool. If the field is a register index encoded
-  // through the PSU constant pool, use the constant's validated numeric value,
-  // not the constant index itself or a Lua RK constant operand.
-  if (operandKind === "register" && constant) return pool.registerIndex(instruction[field]);
-  if (operandKind === "immediate" && !constant) return pool.immediate(instruction[field]);
-  return constant ? pool.rk(instruction[field]) : instruction[field];
+function rk(instruction, field, pool) {
+  return instruction[`constant${field.toUpperCase()}`]
+    ? pool.rk(instruction[field])
+    : instruction[field];
 }
 
 function callB(instruction) {
@@ -85,8 +78,8 @@ function lowerOperation(instruction, chunk, pool) {
       return [
         abx(
           OP.LOADK,
-          registerField(instruction, "destinationField", "a", pool),
-          instruction[`constant${source.toUpperCase()}`] ? constantIndex(instruction, source, pool) : pool.literal(instruction[source])
+          registerField(instruction, "destinationField", "a"),
+          constantIndex(instruction, source, pool)
         )
       ];
     }
@@ -94,8 +87,8 @@ function lowerOperation(instruction, chunk, pool) {
       return [
         abc(
           OP.MOVE,
-          registerField(instruction, "destinationField", "a", pool),
-          registerField(instruction, "sourceField", "b", pool)
+          registerField(instruction, "destinationField", "a"),
+          registerField(instruction, "sourceField", "b")
         )
       ];
     case "loadbool":
@@ -107,7 +100,7 @@ function lowerOperation(instruction, chunk, pool) {
       return [
         abx(
           OP.GETGLOBAL,
-          registerField(instruction, "destinationField", "a", pool),
+          registerField(instruction, "destinationField", "a"),
           constantIndex(instruction, key, pool)
         )
       ];
@@ -119,15 +112,15 @@ function lowerOperation(instruction, chunk, pool) {
     case "setupvalue":
       return [abc(OP.SETUPVAL, a, b, 0)];
     case "gettable":
-      return [abc(OP.GETTABLE, a, b, rk(instruction, "c", pool, instruction.key))];
+      return [abc(OP.GETTABLE, a, b, rk(instruction, "c", pool))];
     case "settable":
-      return [abc(OP.SETTABLE, a, rk(instruction, "b", pool, instruction.key), rk(instruction, "c", pool, instruction.value))];
+      return [abc(OP.SETTABLE, a, rk(instruction, "b", pool), rk(instruction, "c", pool))];
     case "self":
-      return [abc(OP.SELF, a, b, rk(instruction, "c", pool, instruction.key))];
+      return [abc(OP.SELF, a, b, rk(instruction, "c", pool))];
     case "newtable":
       return [abc(OP.NEWTABLE, a, b, c)];
     case "binary":
-      return [abc(BINARY_OPCODE[instruction.operator], a, rk(instruction, "b", pool, instruction.left), rk(instruction, "c", pool, instruction.right))];
+      return [abc(BINARY_OPCODE[instruction.operator], a, rk(instruction, "b", pool), rk(instruction, "c", pool))];
     case "unm":
       return [abc(OP.UNM, a, b, 0)];
     case "not":
@@ -141,7 +134,7 @@ function lowerOperation(instruction, chunk, pool) {
     case "branch": {
       const branch = branchOpcode(instruction.operator);
       return [
-        abc(branch.opcode, branch.a, rk(instruction, instruction.left.field, pool, instruction.left.type), rk(instruction, instruction.right.field, pool, instruction.right.type)),
+        abc(branch.opcode, branch.a, rk(instruction, instruction.left.field, pool), rk(instruction, instruction.right.field, pool)),
         jump(OP.JMP, b)
       ];
     }
@@ -151,9 +144,6 @@ function lowerOperation(instruction, chunk, pool) {
         jump(OP.JMP, b)
       ];
     case "testset":
-      // The unconditional handler writes the value and jumps, unlike TESTSET
-      // which conditionally writes and conditionally skips its next instruction.
-      if (instruction.truthy === null) return [abc(OP.MOVE, a, c, 0), jump(OP.JMP, b)];
       return [
         abc(OP.TESTSET, a, c, instruction.truthy ? 1 : 0),
         jump(OP.JMP, b)
@@ -179,9 +169,6 @@ function lowerOperation(instruction, chunk, pool) {
       return output;
     }
     case "setlist":
-      // Lua 5.1 SETLIST C=0 consumes a following raw data word, which this
-      // emitter does not produce. Never emit the next opcode as that word.
-      if (!Number.isInteger(c) || c <= 0 || c > 511) throw new Error("Unsupported PSU SETLIST block");
       return [
         abc(
           OP.SETLIST,
@@ -208,31 +195,19 @@ function lowerOperation(instruction, chunk, pool) {
 
 function isTerminal(instruction) {
   return instruction.kind === "jump" ||
-    (instruction.kind === "testset" && instruction.truthy === null) ||
     instruction.kind === "return" ||
     instruction.kind === "tailcall";
 }
 
 function inferUpvalueCounts(chunk, inherited = 0) {
   chunk.upvalueCount = inherited;
-  const childCounts = new Map();
   for (const instruction of chunk.instructions) {
     if (instruction.kind !== "closure") continue;
-    if (!Number.isInteger(instruction.b) || instruction.b < 0 || instruction.b >= chunk.protos.length ||
-        !Array.isArray(instruction.captures)) throw new Error("Invalid PSU closure metadata");
-    for (const capture of instruction.captures) {
-      if (!capture || ![0, 1].includes(capture.source) || !Number.isInteger(capture.index) || capture.index < 0 ||
-          (capture.source === 0 && capture.index >= 255) ||
-          (capture.source === 1 && capture.index >= inherited)) throw new Error("Invalid PSU closure capture");
-    }
-    const count = instruction.captures.length;
-    if (count > 255 || (childCounts.has(instruction.b) && childCounts.get(instruction.b) !== count)) {
-      throw new Error("Inconsistent PSU closure upvalue count");
-    }
-    childCounts.set(instruction.b, count);
+    const child = chunk.protos[instruction.b];
+    if (child) inferUpvalueCounts(child, instruction.captures?.length ?? 0);
   }
-  for (let index = 0; index < chunk.protos.length; index += 1) {
-    inferUpvalueCounts(chunk.protos[index], childCounts.get(index) ?? 0);
+  for (const child of chunk.protos) {
+    if (child.upvalueCount === undefined) inferUpvalueCounts(child, 0);
   }
 }
 

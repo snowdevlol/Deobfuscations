@@ -128,7 +128,6 @@ function userError(error, lang) {
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
 
-  if (code === 'PSU_UNSUPPORTED_INSTRUCTION') return t('err_psu_unsupported_instruction', resolvedLang);
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
