@@ -7,7 +7,7 @@ export function recoverReusedMethods(ast, bindings, source) {
   const changes=[];
   const one=s=>s?.type==='AssignmentStatement'&&s.variables.length===1&&s.init.length===1;
   const sym=n=>n?.type==='Identifier'?bindings.nodeSymbol.get(n):null;
-  const reg=/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/;
+  const reg=/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/;
   walk(ast,block=>{
     if(!Array.isArray(block.body))return;
     for(let i=0;i+2<block.body.length;i++) {
@@ -58,7 +58,7 @@ export function recoverDirectReceiverMethods(ast,bindings,source) {
     for(let i=0;i+1<block.body.length;i++) {
       const a=block.body[i],b=block.body[i+1];if(!one(a))continue;
       const alias=a.variables[0],receiver=a.init[0],as=sym(alias),rs=sym(receiver);
-      if(!as||as.captured||!rs||as===rs||!/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/.test(alias.name))continue;
+      if(!as||as.captured||!rs||as===rs||!/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/.test(alias.name))continue;
       let call=null;
       if(b.type==='CallStatement')call=b.expression;
       else if(one(b)) {

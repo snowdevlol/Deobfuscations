@@ -1,6 +1,6 @@
 import {walk} from './ast.js';
 const reserved=new Set(['and','break','do','else','elseif','end','false','for','function','if','in','local','nil','not','or','repeat','return','then','true','until','while','goto']);
-const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/;
+const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/;
 const one=s=>s?.type==='AssignmentStatement'&&s.variables.length===1&&s.init.length===1;
 const primitive=n=>['StringLiteral','NumericLiteral','BooleanLiteral','NilLiteral'].includes(n?.type);
 const className=n=>n?.type==='StringLiteral'?/^['"]([A-Za-z][A-Za-z0-9_]*)['"]$/.exec(n.raw)?.[1]:null;
@@ -39,12 +39,19 @@ export function splitRoleLifetimes(ast,bindings,source) {
       const target=st.variables[0],s=sym(target),value=st.init[0];
       if(!s||!generated.test(target.name)||!declarations.has(s.node)||s.ownerFunction!==owner)continue;
       let cls=null;
-      if(value.type==='MemberExpression'&&value.indexer==='.'&&
+      const next=fn.body[i+1];
+      // Name a final empty-table lifetime only from an explicit immediately
+      // following field key; no table construction or store is added or moved.
+      if(value.type==='TableConstructorExpression'&&value.fields.length===0&&one(next)&&
+        next.variables[0].type==='MemberExpression'&&next.variables[0].indexer==='.'&&
+        sym(next.variables[0].base)===s) {
+        cls=next.variables[0].identifier.name+'Entries';
+      } else if(value.type==='MemberExpression'&&value.indexer==='.'&&
          ['LocalPlayer','Character','Humanoid','HumanoidRootPart','Players'].includes(value.identifier.name)) {
         cls=value.identifier.name;
-      } else if(value.type==='CallExpression'&&value.arguments.length===1) {
+      } else if(value.type==='CallExpression'&&value.arguments.length>=1) {
         const literal=className(value.arguments[0]);if(!literal)continue;
-        if(value.base?.type==='MemberExpression'&&value.base.indexer===':'&&
+        if(value.arguments.length===1&&value.base?.type==='MemberExpression'&&value.base.indexer===':'&&
           ['GetService','WaitForChild','FindFirstChild','FindFirstChildOfClass'].includes(value.base.identifier.name)) {
           cls=literal;
         } else if(instanceNew(value.base)) {
@@ -70,7 +77,9 @@ export function splitRoleLifetimes(ast,bindings,source) {
       }
       if(!cls)continue;
       if(localCount>=180||s.references.some(r=>r.role==='write'&&r.node!==target&&r.location.start>=st.range[0])||
-         s.references.some(r=>r.functionId!==owner&&r.location.start<st.range[0]))continue;
+         // A closure inside the initializer can observe the old binding *after*
+         // assignment, so it is as unsafe as a closure created earlier.
+         s.references.some(r=>r.functionId!==owner&&r.location.start<st.range[1]))continue;
       const later=s.references.filter(r=>r.location.start>=st.range[1]);
       if(!later.length||later.some(r=>r.node.isLocal!==true))continue;
       // Do not touch comments inside the statement, or comments that might

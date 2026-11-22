@@ -1,11 +1,12 @@
 import {walk} from './ast.js';
-const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/;
+import {blockLiveness} from './psu-liveness52.js';
+const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/;
 const one=s=>s?.type==='AssignmentStatement'&&s.variables.length===1&&s.init.length===1;
 // Inline an explicit value into the immediately following field store only
 // when the receiver cannot be changed during evaluation and the register is killed
 // before any further use or control-flow boundary.
 export function inlineResultStores(ast, bindings, source) {
-  const changes=[];const sym=n=>n?.type==='Identifier'?bindings.nodeSymbol.get(n):null;
+  const changes=[];const sym=n=>n?.type==='Identifier'?bindings.nodeSymbol.get(n):null,blockDead=blockLiveness(ast,bindings);
   walk(ast,block=>{
     if(!Array.isArray(block.body))return;
     for(let i=0;i+1<block.body.length;i++) {
@@ -20,7 +21,7 @@ export function inlineResultStores(ast, bindings, source) {
         if(refs.some(x=>x.role==='read'))break;
         if(refs.some(x=>x.role==='write')){killed=one(st)&&sym(st.variables[0])===s;break;}
       }
-      if(!killed)continue;
+      if(!killed&&!blockDead(block,i+1,s))continue;
       const start=a.range[0],end=b.range[1];
       if((ast.comments??[]).some(c=>c.range[0]<end&&c.range[1]>start))continue;
       const text=source.slice(b.range[0],ref.range[0])+source.slice(...result.range)+source.slice(ref.range[1],b.range[1]);
@@ -35,7 +36,7 @@ export function inlineResultStores(ast, bindings, source) {
 // The field receiver must be stable across lookup/call and the temporary must
 // be dead after the store. This keeps argument and lookup evaluation order.
 export function inlineCallableStores(ast,bindings,source) {
-  const changes=[],sym=n=>n?.type==='Identifier'?bindings.nodeSymbol.get(n):null;
+  const changes=[],sym=n=>n?.type==='Identifier'?bindings.nodeSymbol.get(n):null,blockDead=blockLiveness(ast,bindings);
   walk(ast,block=>{
     if(!Array.isArray(block.body))return;
     for(let i=0;i+1<block.body.length;i++) {
@@ -54,7 +55,7 @@ export function inlineCallableStores(ast,bindings,source) {
         if(refs.some(r=>r.role==='read'))break;
         if(refs.some(r=>r.role==='write')){killed=one(st)&&sym(st.variables[0])===s;break;}
       }
-      if(!killed||(ast.comments??[]).some(c=>c.range[0]<b.range[1]&&c.range[1]>a.range[0]))continue;
+      if((!killed&&!blockDead(block,i+1,s))||(ast.comments??[]).some(c=>c.range[0]<b.range[1]&&c.range[1]>a.range[0]))continue;
       const text=source.slice(b.range[0],call.base.range[0])+source.slice(...value.range)+source.slice(call.base.range[1],b.range[1]);
       changes.push({block,index:i,call,value,edit:{start:a.range[0],end:b.range[1],text}});i++;
     }

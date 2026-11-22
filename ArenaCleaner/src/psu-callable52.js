@@ -1,5 +1,5 @@
 import {walk} from './ast.js';
-const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+)$/;
+const generated=/^(?:[LAB]\d+_\d+|v\d+|var_\d+|value\d+)$/;
 // A callable held by a dead register can be used directly in the following
 // local initializer or call statement. Restrict to outer function bodies with no goto/labels:
 // earlier reads cannot be revisited from after the removed write.
