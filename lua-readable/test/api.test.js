@@ -100,3 +100,42 @@ test('protect multiple-return parentheses on Lua string and table call sugar', a
     assert.equal(result.ok,true);
   }
 });
+test('PSU-style callback SELF calls keep unresolved arguments and remain stable', async () => {
+  const source='local function one(A0_2)\nlocal L1_2,L2_2,L3_2\nL1_2=game.Players.LocalPlayer.Character\nL2_2=L1_2\nL1_2=L1_2.WaitForChild\nL1_2=L1_2(L2_2,L3_2)\nL1_2.WalkSpeed=A0_2\nend\nlocal function two(A0_2) return A0_2 end\nreturn one,two';
+  const result=await decompile(source,{target:'lua51'});
+  assert.equal(result.ok,true);
+  assert.equal(result.report.passes.calls,1);
+  assert.match(result.code,/:WaitForChild\(unresolved_1\)/);
+  assert.match(result.code,/function one\(walkSpeed\)/);
+  assert.match(result.code,/\.WalkSpeed = walkSpeed/);
+  assert.equal(result.report.unresolvedValues,null);
+  const again=await decompile(result.code,{target:'lua51'});
+  assert.equal(again.ok,true); assert.equal(again.code,result.code);
+});
+test('register-like v12 remains the result and an unknown call argument is preserved', async () => {
+  const source='local v12,v13,v14\nv12=window\nv13=v12\nv12=v12.CreateWindow\nv12=v12(v13,v14)\nreturn v12';
+  const result=await decompile(source,{target:'lua51'});
+  assert.equal(result.ok,true);
+  assert.match(result.code,/v12 = window:CreateWindow\(unresolved_1\)/);
+  assert.match(result.code,/return v12/);
+  assert.equal(result.report.unresolvedValues,1);
+  assert.doesNotMatch(result.code,/CreateWindow\("/);
+});
+test('PSU-style while loops mark invariant nil registers but retain mixed-iteration arguments', async () => {
+  const source='function cb() local L0_2,L1_2,L2_2,L3_2,L4_2,L5_2 while flag do L0_2=game L1_2=L0_2 L0_2=L0_2.GetService L0_2=L0_2(L1_2,L2_2) print(L5_2,L2_2) L2_2=1 for L3_2 in iter() do L4_2=2 end end end';
+  const r=await decompile(source,{names:'off'});
+  assert.equal(r.ok,true); assert.equal(r.report.unresolvedValues,null); assert.equal(r.report.passes.unresolved,1);
+  assert.match(r.code,/:GetService\(L2_2\)/); assert.match(r.code,/print\(unresolved_1, L2_2\)/);
+  assert.doesNotMatch(r.code,/GetService\("/);
+  assert.equal((await decompile(r.code,{names:'off'})).code,r.code);
+});
+test('literal extraction makes proven callback arguments visible without dropping assignments', async () => {
+  const source='function cb() local L0_2,L1_2 L0_2="Players" L1_2=game L1_2=game:GetService(L0_2) return L1_2 end';
+  const result=await decompile(source,{target:'lua51',names:'off'});
+  assert.equal(result.ok,true); assert.equal(result.report.passes.values,1);
+  assert.match(result.code,/L0_2 = "Players"/); assert.match(result.code,/GetService\("Players"\)/);
+  assert.equal((await decompile(result.code,{target:'lua51',names:'off'})).code,result.code);
+  const disabled=await decompile(source,{target:'lua51',names:'off',values:false});
+  assert.equal(disabled.ok,true); assert.equal(disabled.report.passes.values,0);
+  assert.match(disabled.code,/GetService\(L0_2\)/);
+});

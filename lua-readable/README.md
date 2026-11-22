@@ -30,15 +30,39 @@ include conservative false positives for parentheses affecting multi-return arit
 Implemented: local self-copy removal; narrowly guarded method and global-call
 rewrites; adjacent fresh-table field assembly with literal/local values; adjacent
 single-use literal propagation for generated locals in a straight-line chunk;
-collision-avoiding generic and limited semantic names; and a limited AST printer.
+separate literal propagation inside eligible straight-line blocks; collision-avoiding generic and limited semantic names; and a limited AST printer.
+For an adjacent `tmp = receiver; receiver = receiver.method; receiver =
+receiver(tmp, ...)` sequence inside a function, the call pass can emit
+`receiver:method(...)` only when the local declarations and uses are
+unambiguous, the temporary has no other uses, and the receiver is not captured
+by a nested function. Other arguments are left unchanged; the tool does not
+infer a missing `WaitForChild` argument. Repeated generated callback parameters
+can receive distinct collision-safe positional labels or an inferred label from
+a sole property assignment (for example, `walkSpeed`). Such labels describe
+usage, not recovered original names; shadowing and captures are conservatively
+excluded. The `values` pass propagates only literals already explicitly present
+in the input, keeps their assignments, and invalidates facts at control-flow
+boundaries or writes. It excludes captured, shadowed, non-dominating and upvalue
+bindings; it cannot reconstruct a constant absent from the input. An adjacent
+local register assignment of a global function followed
+by a call back into the same register can also be combined when the register
+is not captured or read by the arguments; no statements are reordered.
 Fresh-table assembly reports `table_iteration_order`: it assumes consumers do
 not depend on a particular iteration order, which Lua does not guarantee.
-The unresolved pass marks a read of an explicitly uninitialized generated local
-in a straight-line chunk with a fresh `unresolved_N` local. The placeholder is
-nil like the original Lua local: it does not restore the original value, and its
-count identifies potential missing values rather than proving they were lost.
-Branches, loops, functions, goto, and duplicate generated declarations are not
-analyzed by this pass and keep the unresolved count `unknown`. Existing comments
+The unresolved pass marks a read of an explicitly uninitialized generated-style
+local (including `v` followed by digits) with a fresh `unresolved_N` local in a
+straight-line chunk or function. It also handles simple if/do blocks when no
+nested local declarations or unsupported control transfers occur; after a
+branch, a value is marked only if it is uninitialized on every analyzed path.
+For while/repeat loops it marks only locals with no possible writes in any
+iteration. Numeric/generic for loops are opaque: their possible writes are
+tracked conservatively but their bodies and iterators are not rewritten.
+The placeholder is nil like the original Lua local: it does not restore the
+original value, and its count identifies potential missing values rather than
+proving they were lost. Goto, nested captures, nested local declarations, and
+ambiguous shadowing are not analyzed. The overall unresolved count remains `unknown` if full-chunk
+analysis is incomplete, even when the pass found some placeholders in a
+function; the pass counter records those partial findings. Existing comments
 are stripped. The formatted AST is reparsed and structurally compared with the
 transformed AST, including identifier binding flags, with equivalent call-sugar
 and generated negative-literal normalization. This detects many printing errors
@@ -55,7 +79,7 @@ claiming a count that has not been established.
 Options currently implemented: `target: 'lua51' | 'lua52' | 'luau'`,
 `names: 'off' | 'safe' | 'aggressive'` (safe and aggressive are currently
 identical), and boolean `structure`, `normalize`, `unresolved`, `calls`, `exprs`,
-`namesPass` and `dispatcher` flags. The `structure` counter counts transformed regions and constant loops;
+`namesPass`, `values` and `dispatcher` flags. The `structure` counter counts transformed regions and constant loops;
 `unstructured` counts remaining goto/label nodes, not distinct regions.
 Input is bounded at 1 MiB, AST at 100,000 nodes and 30,000 statements, output
 at 8 MiB, and worker time at 20 seconds. V8 old-generation worker heap is
@@ -70,8 +94,8 @@ node bin/lua-readable.js input.lua -o output.lua --target lua51 --names safe --r
 ```
 
 Implemented switches include `--no-structure`, `--no-dispatcher`,
-`--no-normalize`, `--no-unresolved`, `--no-exprs`, `--no-calls`, and
-`--no-names`. Other switches/passes are rejected rather than silently ignored.
+`--no-normalize`, `--no-unresolved`, `--no-exprs`, `--no-values`,
+`--no-calls`, and `--no-names`. Other switches/passes are rejected rather than silently ignored.
 The CLI rejects identical paths, symlink outputs and output hardlinks to input.
 It checks an open output file before truncation, but output writes are not atomic:
 a write error can leave a partial output. It is not a sandbox against hostile
@@ -85,8 +109,8 @@ uses the previous PSU cleaner. It does not change the PSU engine and cannot fix
 unsupported PSU instructions that prevent the production of Lua. The raw
 unluac reconstruction is retained by the existing bot integration.
 
-Remaining work: extend lost-value dataflow beyond straight-line chunks,
-expression/call/table and semantic naming passes, CFG structuring and safe target
+Remaining work: extend lost-value dataflow to more control-flow and captured
+scopes, expression/call/table and semantic naming passes, CFG structuring and safe target
 lowering. The CLI and adapter exist but the requested full limits and
 comprehensive fixture/property tests are not complete. Luau-specific syntax is
 not supported by luaparse, and the memory guard is not an OS sandbox. No user output or sample has been executed.

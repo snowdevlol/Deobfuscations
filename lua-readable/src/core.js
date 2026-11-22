@@ -4,6 +4,7 @@ import {normalize} from './normalize.js';
 import {resolveUninitialized} from './unresolved.js';
 import {calls} from './calls.js';
 import {exprs} from './exprs.js';
+import {propagateValues} from './values.js';
 import {names} from './names.js';
 import {format} from './format.js';
 import {walk} from './walk.js';
@@ -52,7 +53,7 @@ export function decompileCore(source,options={}) {
   });
   if(ambiguous) return fail('UNSUPPORTED_SYNTAX');
   const old=/^-- reading aid, equivalence not proven\r?\n-- assumptions: (none|table_iteration_order)\r?\n-- unresolved: (unknown|\d+) values, (\d+) names guessed\r?\n/.exec(source);
-  const counters={parse:ir.nodes,structure:0,dispatcher:0,normalize:0,unresolved:0,exprs:0,calls:0,names:0,format:0};
+  const counters={parse:ir.nodes,structure:0,dispatcher:0,normalize:0,unresolved:0,exprs:0,values:0,calls:0,names:0,format:0};
   if(options.structure!==false) counters.structure=structure(ir);
   if(target!=='lua52' && options.dispatcher!==false && countUnstructured(ir)) counters.dispatcher=dispatcher(ir);
   const unstructured=countUnstructured(ir);
@@ -61,6 +62,7 @@ export function decompileCore(source,options={}) {
   const unresolvedResult=options.unresolved===false ? {complete:false,count:0} : resolveUninitialized(ir);
   counters.unresolved=unresolvedResult.count;
   if(options.exprs!==false) counters.exprs=exprs(ir);
+  if(options.values!==false) counters.values=propagateValues(ir);
   if(options.calls!==false) counters.calls=calls(ir);
   if(naming!=='off'&&options.namesPass!==false) counters.names=names(ir);
   let body; try {body=format(ir.ast);} catch {return fail('UNSUPPORTED_SYNTAX');}

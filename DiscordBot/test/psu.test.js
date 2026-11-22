@@ -102,3 +102,61 @@ test('PSU plugin falls back to the existing cleaner for unsupported new-tool syn
   assert.match(text,/PSU READING CANDIDATE/);
   assert.doesNotMatch(text,/-- reading aid, equivalence not proven/);
 });
+test('PSU plugin reconstructs proven callback method calls without inventing missing arguments', async t => {
+  const {dir,input,output} = await setup(t);
+  const source='local function one(A0_2)\nlocal L1_2,L2_2,L3_2\nL1_2=game.Players.LocalPlayer.Character\nL2_2=L1_2\nL1_2=L1_2.WaitForChild\nL1_2=L1_2(L2_2,L3_2)\nL1_2.WalkSpeed=A0_2\nend\nlocal function two(A0_2) return A0_2 end\nreturn one,two\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- reading aid, equivalence not proven/);
+  assert.match(text,/:WaitForChild\(unresolved_1\)/);
+  assert.match(text,/function one\(walkSpeed\)/);
+  assert.doesNotMatch(text,/Humanoid/);
+});
+test('PSU plugin simplifies an adjacent v12 global call while retaining an unknown argument', async t => {
+  const {dir,input,output} = await setup(t);
+  const source='local v12,v13,v14,v15\nv13=game\nv15=callback\nv12=hookmetamethod\nv12=v12(v13,v14,v15)\nreturn v12\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- reading aid, equivalence not proven/);
+  assert.match(text,/v12 = hookmetamethod\(v13, unresolved_1, v15\)/);
+  assert.doesNotMatch(text,/__index/);
+});
+test('PSU plugin marks definitely nil callback registers without fabricating calls', async t => {
+  const {dir,input,output} = await setup(t);
+  const source='function callback(key)\nlocal L3_2,L4_2\nif key=="WalkSpeed" then return L3_2 end\nL3_2=tonumber\nL4_2=gravity\ndo return L3_2,L4_2 end\nreturn L3_2,L4_2\nend\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- unresolved: unknown values/);
+  assert.match(text,/return unresolved_1/);
+  assert.match(text,/tonumber/);
+  assert.doesNotMatch(text,/tonumber\(gravity\)/);
+});
+test('PSU plugin handles invariant nil in while loops without guessing mixed-iteration arguments', async t => {
+  const {dir,input,output}=await setup(t);
+  const source='function cb() local L0_2,L1_2,L2_2,L3_2,L4_2,L5_2 while flag do L0_2=game L1_2=L0_2 L0_2=L0_2.GetService L0_2=L0_2(L1_2,L2_2) print(L5_2,L2_2) L2_2=1 for L3_2 in iter() do L4_2=2 end end end\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/-- unresolved: unknown values/);
+  assert.match(text,/:GetService\((?:L2_2|v\d+)\)/);
+  assert.match(text,/print\(unresolved_1, (?:L2_2|v\d+)\)/);
+  assert.doesNotMatch(text,/GetService\("/);
+});
+test('PSU plugin exposes an explicit constant argument without guessing unknowns', async t => {
+  const {dir,input,output}=await setup(t);
+  const source='function cb() local L0_2,L1_2,L2_2 L0_2="Players" L1_2=game L1_2=game:GetService(L0_2) print(L2_2) return L1_2 end\n';
+  await fs.writeFile(input,marker+source);
+  const result=await require('../src/decomplier-pipeline').runDecomplier(input,output,{tmpDir:dir});
+  assert.equal(result.family,'PSU');
+  const text=await fs.readFile(output,'utf8');
+  assert.match(text,/GetService\("Players"\)/);
+  assert.match(text,/print\(unresolved_1\)/);
+  assert.doesNotMatch(text,/Humanoid/);
+});

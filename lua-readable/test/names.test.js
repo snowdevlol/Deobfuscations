@@ -26,3 +26,26 @@ test('never derive names from dynamic, nonliteral or shadowed service calls', ()
   const ir=parse('local game = obj\nlocal L0_1 = game:GetService("Players")\nreturn L0_1');
   assert.equal(names(ir),1); assert.equal(ir.ast.body[1].variables[0].name,'v1');
 });
+test('repeated generated parameters in sibling callbacks get collision-safe positional names', () => {
+  const ir=parse('local arg1 = 1\nlocal function a(A0_2) return A0_2 end\nlocal function b(A0_2) return A0_2 end');
+  assert.equal(names(ir),2);
+  const [a,b]=ir.ast.body.slice(1);
+  assert.equal(a.parameters[0].name,'arg2'); assert.equal(a.body[0].arguments[0].name,'arg2');
+  assert.equal(b.parameters[0].name,'arg3'); assert.equal(b.body[0].arguments[0].name,'arg3');
+});
+test('do not rename duplicated parameters when a nested closure or shadowing makes binding ambiguous', () => {
+  const ir=parse('local function a(A0_2) local function inner() return A0_2 end return inner end\nlocal function b(A0_2) do local A0_2=1 print(A0_2) end return A0_2 end');
+  assert.equal(names(ir),0);
+});
+test('infer a callback parameter label from its sole property assignment', () => {
+  const ir=parse('local function a(A0_2) object.WalkSpeed=A0_2 end\nlocal function b(A0_2) object.JumpPower=A0_2 end');
+  assert.equal(names(ir),2);
+  assert.equal(ir.ast.body[0].parameters[0].name,'walkSpeed');
+  assert.equal(ir.ast.body[0].body[0].init[0].name,'walkSpeed');
+  assert.equal(ir.ast.body[1].parameters[0].name,'jumpPower');
+});
+test('do not infer a property name when parameter has other reads', () => {
+  const ir=parse('local function a(A0_2) object.WalkSpeed=A0_2 print(A0_2) end\nlocal function b(A0_2) return A0_2 end');
+  assert.equal(names(ir),2);
+  assert.equal(ir.ast.body[0].parameters[0].name,'arg1');
+});
