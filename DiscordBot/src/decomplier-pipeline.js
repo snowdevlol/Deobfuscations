@@ -7,7 +7,46 @@ const path = require('node:path');
 const { detectStatic } = require('./detect');
 const { runTool } = require('./tools');
 const { loadPlugins, matchingFamilies, decompile } = require('./decomplier');
+const { validateSource } = require('./lua-formatter');
+const luaparse = require('luaparse');
 const error = code => Object.assign(new Error(code), { code });
+
+// Snapshot an actual engine artifact before passing a path to optional tools.
+// Never turn empty, binary, oversized or symlinked output into a source result.
+async function snapshot(file, max) {
+  let stat, data;
+  try { stat=await fs.lstat(file); if(!stat.isFile()||!stat.size) throw error('DECOMPLIER_INVALID_OUTPUT');
+    if(stat.size>max) throw error('OUTPUT_LIMIT'); data=await fs.readFile(file);
+    if(data.length>max) throw error('OUTPUT_LIMIT');
+    if(!data.length||data.includes(0)) throw error('DECOMPLIER_INVALID_OUTPUT');
+    new TextDecoder('utf-8',{fatal:true}).decode(data);
+  } catch(e) { if(e.code==='OUTPUT_LIMIT') throw e; throw error('DECOMPLIER_INVALID_OUTPUT'); }
+  return data;
+}
+async function validateFallback(data, options) {
+  const source=new TextDecoder('utf-8',{fatal:true}).decode(data);
+  for(const [version,syntax] of [['5.1','lua51'],['5.2','lua52'],['5.3','lua53']]) {
+    try {
+      const ast=luaparse.parse(source,{luaVersion:version});
+      if(!ast.body.length) throw error('DECOMPLIER_INVALID_OUTPUT');
+      return syntax;
+    } catch(e) { if(e.code==='DECOMPLIER_INVALID_OUTPUT')throw e; }
+  }
+  // Tree-sitter is used only to reject empty/comment-only documents; the
+  // existing Luau validator makes the final syntax decision without running it.
+  try {
+    const Parser=require('tree-sitter'),parser=new Parser();parser.setLanguage(require('tree-sitter-luau'));
+    const root=parser.parse(source).rootNode;
+    if(root.hasError||!root.namedChildren.some(n=>n.type!=='comment')) throw error('DECOMPLIER_INVALID_OUTPUT');
+    await validateSource(source,options,'luau'); return 'luau';
+  } catch(e) {if(['ETIMEDOUT','OUTPUT_LIMIT','INPUT_LIMIT'].includes(e.code))throw e;throw error('DECOMPLIER_INVALID_OUTPUT');}
+}
+const directSourceMarkers = {
+  PSU:['-- PSU devirtualized Lua 5.1; unverified reconstruction.'],
+  Hercules:['-- PARTIAL, UNVERIFIED CODE CANDIDATE','-- deobfuscated by Arena Deobfuscations (Hercules)','-- UNVERIFIED HERCULES CANDIDATE; NOT THE ORIGINAL PROGRAM.'],
+  Luast:['-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)','-- Luast source-level decompilation; control flow is partially reconstructed, behavior is unverified.'],
+  Goofy:['-- Arena Goofy v11 reconstructed source; behavior not verified.'],
+};
 
 async function runDecomplier(inputPath, outputPath, options = {}) {
   const started = Date.now(), limit = options.timeoutMs || 90000;
@@ -16,16 +55,36 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
     if (ms <= 0) throw error('ETIMEDOUT');
     return ms;
   }
+  if(path.resolve(inputPath)===path.resolve(outputPath))throw error('DECOMPLIER_CONFIG');
+  await fs.rm(outputPath,{force:true});
   const contents = await fs.readFile(inputPath);
   let source;
   try { source = new TextDecoder('utf-8', { fatal: true }).decode(contents); }
   catch { throw error('INVALID_UTF8'); }
   const plugins = await (options.loadPlugins || loadPlugins)(options.root);
-  const candidates = matchingFamilies(source, plugins);
+  let candidates = matchingFamilies(source, plugins);
+  // Known source markers remain recognizable even when the optional plugin is
+  // missing. These are only claims, not evidence that the input was decoded.
+  if(!candidates.length) candidates=Object.entries(directSourceMarkers).filter(([,markers])=>markers.some(m=>source.trimStart().startsWith(m))).map(([family])=>family);
   if (candidates.length > 1) throw error('DECOMPLIER_AMBIGUOUS');
   const runDecompile = options.decompile || decompile;
   if (candidates.length === 1) {
-    return runDecompile(inputPath, outputPath, { ...options, timeoutMs: remaining() });
+    try { return await runDecompile(inputPath, outputPath, { ...options, timeoutMs: remaining() }); }
+    catch(err) {
+      await fs.rm(outputPath,{force:true}).catch(()=>{});
+      if (['ETIMEDOUT','OUTPUT_LIMIT','INPUT_LIMIT','DECOMPLIER_AMBIGUOUS','DECOMPLIER_CONFIG'].includes(err.code)) throw err;
+      const family=candidates[0];
+      // Only recognized source/candidate markers, never constants reports or
+      // unknown files. Markers are forgeable: this is the supplied input,
+      // not proof that an engine decoded it.
+      if(!(directSourceMarkers[family]||[]).some(m=>source.trimStart().startsWith(m)))throw err;
+      const data=contents;
+      if(data.length>(options.maxOutputBytes||8*1024*1024))throw error('OUTPUT_LIMIT');
+      if(!data.length||data.includes(0))throw error('DECOMPLIER_INVALID_OUTPUT');
+      const syntax=await validateFallback(data,{...options,timeoutMs:remaining()});
+      await fs.rm(outputPath,{force:true});await fs.writeFile(outputPath,data,{mode:0o600,flag:'wx'});
+      return {family,mode:'input-unprocessed',size:data.length,syntax};
+    }
   }
   // Uniform Arena headers intentionally do not encode a family. Bot output
   // filenames carry the family for these three plugins; this is a forgeable
@@ -44,9 +103,19 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
     if ([inputPath, outputPath].some(p => path.resolve(p) === path.resolve(marked))) throw error('DECOMPLIER_CONFIG');
     try {
       await fs.writeFile(marked, `${markers[family]}\n${source}`, {encoding:'utf8', mode:0o600});
-      const result = await runDecompile(marked, outputPath, {...options, timeoutMs:remaining()});
-      if (result.family.toLowerCase() !== family) throw error('DECOMPLIER_AMBIGUOUS');
-      return result;
+      try {
+        const result = await runDecompile(marked, outputPath, {...options, timeoutMs:remaining()});
+        if (result.family.toLowerCase() !== family) throw error('DECOMPLIER_AMBIGUOUS');
+        return result;
+      } catch(err) {
+        await fs.rm(outputPath,{force:true}).catch(()=>{});
+        if (['ETIMEDOUT','OUTPUT_LIMIT','INPUT_LIMIT','DECOMPLIER_AMBIGUOUS','DECOMPLIER_CONFIG'].includes(err.code)) throw err;
+        if(contents.length>(options.maxOutputBytes||8*1024*1024))throw error('OUTPUT_LIMIT');
+        if(!contents.length||contents.includes(0))throw error('DECOMPLIER_INVALID_OUTPUT');
+        const syntax=await validateFallback(contents,{...options,timeoutMs:remaining()});
+        await fs.writeFile(outputPath,contents,{mode:0o600,flag:'wx'});
+        return {family:named[1],mode:'input-unprocessed',size:contents.length,syntax};
+      }
     } finally { await fs.rm(marked, {force:true}).catch(() => {}); }
   }
 
@@ -76,8 +145,9 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
     }
     const marked = intermediate + '.goofy-marked';
     if ([inputPath, outputPath, intermediate].some(p => path.resolve(p) === path.resolve(marked))) throw error('DECOMPLIER_CONFIG');
-    const data = await fs.readFile(intermediate);
-    if (!data.length) throw error('GOOFY_FAILED');
+    let data;
+    try { data=await snapshot(intermediate, options.maxOutputBytes || 8 * 1024 * 1024); }
+    catch(err) {if(err.code==='OUTPUT_LIMIT')throw err;throw error('GOOFY_FAILED');}
     try {
       if (data.length > 512 * 1024) throw error('DECOMPLIER_FAILED');
       await fs.writeFile(marked, Buffer.concat([Buffer.from('-- Arena Goofy v11 reconstructed source; behavior not verified.\n'), data]), {mode:0o600});
@@ -85,9 +155,11 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
       if (result.family.toLowerCase() !== 'goofy') throw error('DECOMPLIER_AMBIGUOUS');
       return result;
     } catch (err) {
-      if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'DECOMPLIER_AMBIGUOUS'].includes(err.code)) throw err;
-      await fs.copyFile(intermediate, outputPath);
-      return { family: 'Goofy', mode: 'source-unprocessed', size: (await fs.stat(outputPath)).size };
+      await fs.rm(outputPath,{force:true}).catch(()=>{});
+      if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'INPUT_LIMIT', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_CONFIG'].includes(err.code)) throw err;
+      const syntax=await validateFallback(data,{...options,timeoutMs:remaining()});
+      await fs.rm(outputPath,{force:true});await fs.writeFile(outputPath,data,{mode:0o600,flag:'wx'});
+      return { family: 'Goofy', mode: 'source-unprocessed', size:data.length, syntax };
     } finally { await fs.rm(marked, {force:true}).catch(() => {}); }
   }
   const decoded = await run(key, inputPath, intermediate, { ...options, timeoutMs: remaining(), skipHerculesDecompiler: true, skipLuastDecompiler: true });
@@ -100,6 +172,7 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
     await fs.copyFile(stage, outputPath);
     return { family, mode: 'constants', size: (await fs.stat(outputPath)).size };
   }
+  const data=await snapshot(stage,options.maxOutputBytes||8*1024*1024);
   try {
     const result = await runDecompile(stage, outputPath, { ...options, timeoutMs: remaining() });
     if (result.family.toLowerCase() !== family.toLowerCase()) throw error('DECOMPLIER_AMBIGUOUS');
@@ -110,10 +183,12 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   } catch (err) {
     // Keep the upstream artifact if the optional plugin cannot process it.
     // Never hide timeouts, input limits, or ambiguous family detection.
-    if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'DECOMPLIER_AMBIGUOUS'].includes(err.code)) throw err;
-    await fs.copyFile(stage, outputPath);
+    await fs.rm(outputPath,{force:true}).catch(()=>{});
+    if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'INPUT_LIMIT', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_CONFIG'].includes(err.code)) throw err;
+    const syntax=decoded.partialAnalysis ? decoded.syntax : await validateFallback(data,{...options,timeoutMs:remaining()});
+    await fs.rm(outputPath,{force:true});await fs.writeFile(outputPath,data,{mode:0o600,flag:'wx'});
     return { family, mode: key === 'hercules' ? (decoded.partialAnalysis ? 'candidate-fallback' : 'source-unprocessed') : 'formatted-fallback',
-      size: (await fs.stat(outputPath)).size, syntax: decoded.syntax,
+      size: data.length, syntax,
       ...(decoded.stringsCandidate ? { stringsCandidate: decoded.stringsCandidate } : {}),
       ...(decoded.stringsCandidateUnavailable ? { stringsCandidateUnavailable: true } : {}) };
   }

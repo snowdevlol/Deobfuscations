@@ -103,16 +103,29 @@ function cleanInternal(source,options={}) {
   }
   // Remove a fresh empty table only if all its reads are proven inert and
   // replaceable without discarding index side effects or changing escape.
-  const emptyTables=eliminateEmptyTable(check.ast,analyzeBindings(check.ast),code);
-  if(emptyTables.length) {
+  const emptyTables=[], eliminatedDeclarations=[];
+  // Rebind after every edit. This permits independent safe tables without
+  // making claims about aliases, shadowed locals, or mutations in later code.
+  for(let round=0;round<16;round++) {
+    const current=eliminateEmptyTable(check.ast,analyzeBindings(check.ast),code);
+    if(!current.length)break;
     if(options.strict===true)return {ok:false,code:'UNVERIFIED_TRANSFORMATION'};
-    const candidate=applyEdits(code,emptyTables.flatMap(item=>item.edits));
+    const item=current[0],edits=item.edits;
+    item.coordinateSpace=round?`after-empty-table-${round}`:lateNames.edits.length?'after-late-renames':`after-fold-${foldRounds}`;
+    if(!item.declarationRemoved)eliminatedDeclarations.push(item.declarationStart);
+    // Subsequent removals can shift earlier declaration offsets. Retain their
+    // positions in the reparsed source; never identify bindings by name alone.
+    for(let i=0;i<eliminatedDeclarations.length;i++) {
+      const pos=eliminatedDeclarations[i];
+      eliminatedDeclarations[i]=pos+edits.filter(e=>e.end<=pos).reduce((delta,e)=>delta+e.text.length-(e.end-e.start),0);
+    }
+    const candidate=applyEdits(code,edits);
     const next=parse(candidate,dialect);
     if(!next.ok||(dialect==='luau'&&!validateLuau(candidate))||!verifyRenames(check.ast,next.ast,[]))return {ok:false,code:'OUTPUT_VALIDATION_FAILED'};
-    code=candidate;check=next;
+    emptyTables.push(item);code=candidate;check=next;
   }
   // Remove unreferenced local names, including the eliminated table binding.
-  const pruned=pruneUnusedRegisters(check.ast,analyzeBindings(check.ast),code,new Set(emptyTables.map(item=>item.declarationStart)));
+  const pruned=pruneUnusedRegisters(check.ast,analyzeBindings(check.ast),code,new Set(eliminatedDeclarations));
   if(pruned.length) {
     if(options.strict===true)return {ok:false,code:'UNVERIFIED_TRANSFORMATION'};
     const candidate=applyEdits(code,pruned.map(item=>item.edit));
@@ -152,14 +165,14 @@ function cleanInternal(source,options={}) {
     potentialRisks:['Debug hooks or local-name introspection may observe the missing intermediate assignment.']});
   transformations.push(...assess(renamed.filter(item=>item.phase==='after-folds'),before.unresolvedCount).transformations);
   for(const item of emptyTables) transformations.push({kind:'eliminate-empty-table',count:1+item.reads,
-    locations:[{...item.location,coordinateSpace:lateNames.edits.length?'after-late-renames':`after-fold-${foldRounds}`}],originalNode:{type:'TableConstructorExpression',name:item.name},transformedNode:{type:'EliminatedEmptyTable'},
+    locations:[{...item.location,coordinateSpace:item.coordinateSpace}],originalNode:{type:'TableConstructorExpression',name:item.name},transformedNode:{type:'EliminatedEmptyTable'},
     reason:'Remove an empty non-escaping table and replace its proven inert length and index reads.',
-    evidence:'A single unconditional initialization; no capture, mutation, escaping, goto or side-effecting index.',confidence:'UNVERIFIED',
+    evidence:'A single unconditional top-level initialization or declaration; no capture, mutation, escaping, goto or side-effecting index.',confidence:'UNVERIFIED',
     potentialRisks:['The supplied reconstruction may have omitted the original table values.','Allocation limits and debug hooks can observe the change.']});
   for(const item of pruned) transformations.push({kind:'remove-unused-local-registers',count:item.names.length,
     locations:[{...item.location,coordinateSpace:emptyTables.length?'after-empty-table':lateNames.edits.length?'after-late-renames':`after-fold-${foldRounds}`}],originalNode:{type:'LocalStatement',names:item.names},transformedNode:{type:item.removeStatement?'RemovedStatement':'LocalStatement'},
     reason:'Remove uninitialized generated local names, or eliminated table bindings, with no lexical reads, writes, or captures.',
     evidence:'Each binding has no references and is a generated local or an eliminated empty table; declaration comments are preserved.',confidence:'UNVERIFIED',
     potentialRisks:['Debug hooks or local-name introspection can observe the removed locals.']});
-  return {ok:true,code,report:{version:1,dialect,confidence,original:{sha256:sha(source),bytes:Buffer.byteLength(source),...before},cleaned:{sha256:sha(code),bytes:Buffer.byteLength(code),...after},renamedVariables:renamed,removedStatements:[...methods.flatMap(item=>['receiver-setup','receiver-alias','method-lookup'].map(kind=>({kind,...item.location,coordinateSpace:'after-first-pass'}))),...folds.map(item=>({kind:'adjacent-register-setup',name:item.name,...item.location,coordinateSpace:item.coordinateSpace})),...emptyTables.map(item=>({kind:'empty-table-initialization',name:item.name,...item.location,coordinateSpace:lateNames.edits.length?'after-late-renames':`after-fold-${foldRounds}`})),...pruned.filter(item=>item.removeStatement).map(item=>({kind:'unused-local-declaration',name:item.names[0],...item.location,coordinateSpace:emptyTables.length?'after-empty-table':lateNames.edits.length?'after-late-renames':`after-fold-${foldRounds}`}))],removedVariables:pruned.flatMap(item=>item.names),foldRounds,preservedStatements:before.statements-3*methods.length-folds.length-emptyTables.length-pruned.filter(item=>item.removeStatement).length,transformations,scopeAnalysis,unresolvedAnalysis:unresolved,controlFlow,deadCode,psuPatterns,constantAnalysis,dataFlow,registerOrigins,registerDiagnostics,ast,warnings}};
+  return {ok:true,code,report:{version:1,dialect,confidence,original:{sha256:sha(source),bytes:Buffer.byteLength(source),...before},cleaned:{sha256:sha(code),bytes:Buffer.byteLength(code),...after},renamedVariables:renamed,removedStatements:[...methods.flatMap(item=>['receiver-setup','receiver-alias','method-lookup'].map(kind=>({kind,...item.location,coordinateSpace:'after-first-pass'}))),...folds.map(item=>({kind:'adjacent-register-setup',name:item.name,...item.location,coordinateSpace:item.coordinateSpace})),...emptyTables.map(item=>({kind:'empty-table-initialization',name:item.name,...item.location,coordinateSpace:item.coordinateSpace})),...pruned.filter(item=>item.removeStatement).map(item=>({kind:'unused-local-declaration',name:item.names[0],...item.location,coordinateSpace:emptyTables.length?'after-empty-table':lateNames.edits.length?'after-late-renames':`after-fold-${foldRounds}`}))],removedVariables:pruned.flatMap(item=>item.names),foldRounds,preservedStatements:before.statements-3*methods.length-folds.length-emptyTables.length-pruned.filter(item=>item.removeStatement).length,transformations,scopeAnalysis,unresolvedAnalysis:unresolved,controlFlow,deadCode,psuPatterns,constantAnalysis,dataFlow,registerOrigins,registerDiagnostics,ast,warnings}};
 }

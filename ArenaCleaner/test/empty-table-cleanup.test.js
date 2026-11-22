@@ -92,3 +92,34 @@ test('removes a standalone local declaration only for the eliminated table',()=>
   assert.equal(r.report.removedStatements.filter(s=>s.kind==='unused-local-declaration').length,1);
  }
 });
+
+test('removes multiple independent empty tables including simple local declarations',()=>{
+ const source='local first={}\nlocal a,second\nsecond={}\nlocal third={}\nreturn #first,second[a],#third';
+ const r=clean(source);assert.equal(r.ok,true);assert.doesNotMatch(r.code,/first|second|third/);
+ assert.match(r.code,/return 0,nil,0/);
+ assert.equal(r.report.transformations.filter(x=>x.kind==='eliminate-empty-table').length,3);
+});
+test('nested scope, multi-declarations, captures, globals and writes prevent deletion',()=>{
+ const cases=[
+  'local a,b={},1\nreturn #a,b',
+  'local a={}\nlocal function f() return #a end\nreturn f',
+  'local a={}\nlocal b=a\nreturn #a,b',
+  'do local a={} print(#a) end',
+  'local a={}\na[1]=7\nreturn #a',
+  'local a={}\nreturn a[x()]',
+  'local a={}\nreturn a[globalIndex]',
+  'local a={}\nreturn a[-- keep\n1]',
+ ];
+ for(const source of cases){const r=clean(source);assert.equal(r.ok,true,source);assert.ok(!r.report.transformations.some(t=>t.kind==='eliminate-empty-table'),source);}
+});
+test('multiple removals respect shadowed locals and preserve live nonempty tables',()=>{
+ const source='local a={}\nprint(#a)\nlocal a={3}\nprint(a[1])\nlocal b={}\nreturn #b,a[1]';
+ const r=clean(source);assert.equal(r.ok,true);assert.match(r.code,/local a=\{3\}/);assert.match(r.code,/print\(a\[1\]\)/);
+ assert.match(r.code,/return 0,a\[1\]/);assert.equal(r.report.transformations.filter(x=>x.kind==='eliminate-empty-table').length,2);
+});
+
+test('bounds repeated elimination and preserves excess tables',()=>{
+ const source=Array.from({length:18},(_,i)=>`local a${i}={}`).join('\n')+'\nreturn 10';
+ const r=clean(source);assert.equal(r.ok,true);assert.equal(r.report.transformations.filter(x=>x.kind==='eliminate-empty-table').length,16);
+ assert.match(r.code,/local a16=\{\}/);assert.match(r.code,/local a17=\{\}/);
+});

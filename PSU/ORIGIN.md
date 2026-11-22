@@ -52,3 +52,10 @@ assignments. Complex targets and other unsupported syntax fail closed. The
 optional static-only test fixtures are external: set PSU_SAMPLE_28 and
 PSU_SAMPLE_1E to the original files to run their parsing/decompression checks;
 these checks neither interpret the input AST nor establish devirtualization.
+
+If unluac produces nonempty, valid Lua 5.1 but the optional reading-aid plugin
+fails, `.psu` retains that unmodified reconstruction as its single output and
+labels the fallback in the result message. This does not fix failures before
+unluac or establish that the reconstruction matches the original program.
+Unrecognized engine failures and invalid raw Lua now receive distinct fixed
+stage codes without exposing input or internal diagnostics.

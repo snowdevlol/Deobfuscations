@@ -1,8 +1,8 @@
 import {walk} from './ast.js';
 const unknown=/^(?:unresolved_\d+|UNKNOWN_(?:VALUE|CALL|ENV)(?:_\w+)?)$/i;
 // A narrowly bounded rewrite for a fresh, non-escaping empty table. Only
-// unconditional top-level initialization is eligible, and the only allowed
-// reads are length or indexing by an inert local/literal. This describes the
+// unconditional top-level initialization or simple declaration is eligible,
+// and the only allowed reads are length or indexing by an inert local/literal. This describes the
 // supplied source, not data that a prior decompiler may have failed to recover.
 export function eliminateEmptyTable(ast,bindings,source) {
   let gotoSeen=false;
@@ -10,11 +10,13 @@ export function eliminateEmptyTable(ast,bindings,source) {
   walk(ast,(node,parent,key)=>{parents.set(node,{parent,key});if(node.type==='GotoStatement'||node.type==='LabelStatement')gotoSeen=true;});
   if(gotoSeen)return [];
   for(const stmt of ast.body) {
-    if(stmt.type!=='AssignmentStatement'||stmt.variables.length!==1||stmt.init.length!==1)continue;
+    if(!['AssignmentStatement','LocalStatement'].includes(stmt.type)||stmt.variables.length!==1||stmt.init.length!==1)continue;
     const target=stmt.variables[0],table=stmt.init[0];
     if(target.type!=='Identifier'||target.isLocal!==true||table.type!=='TableConstructorExpression'||table.fields.length)continue;
     const sym=bindings.nodeSymbol.get(target);
-    if(!sym||sym.kind!=='local'||sym.captured||unknown.test(sym.name)||sym.references.filter(r=>r.role==='write').length!==1)continue;
+    const declarationRemoved=stmt.type==='LocalStatement';
+    const expectedWrites=declarationRemoved?0:1;
+    if(!sym||sym.kind!=='local'||sym.captured||unknown.test(sym.name)||sym.references.filter(r=>r.role==='write').length!==expectedWrites)continue;
     const reads=sym.references.filter(r=>r.role==='read');
     if(reads.some(ref=>ref.node.range[0]<stmt.range[1]))continue;
     const replacements=[];let unsafe=false;
@@ -56,7 +58,7 @@ export function eliminateEmptyTable(ast,bindings,source) {
       else parent[key]=literal;
     }
     ast.body.splice(index,1);
-    return [{name:sym.name,declarationStart:sym.declaration.start,reads:replacements.length,edits:[edit,...replacements.map(r=>r.edit)],
+    return [{name:sym.name,declarationStart:sym.declaration.start,declarationRemoved,reads:replacements.length,edits:[edit,...replacements.map(r=>r.edit)],
       location:{start:stmt.range[0],end:stmt.range[1],line:stmt.loc.start.line,column:stmt.loc.start.column}}];
   }
   return [];

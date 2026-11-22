@@ -44,7 +44,7 @@ test('invalid, empty and oversized outputs are rejected; no stale result', async
   const {dir,input,output} = await setup(t);
   for (const content of ['', 'if )', 'x'.repeat(600000), Buffer.from([0])]) {
     await fs.writeFile(output,'stale');
-    await assert.rejects(runPsu(input, output, {tmpDir:dir, runProcess:stub(content), decompile:plugin}, locations), err => ['PSU_FAILED','OUTPUT_LIMIT'].includes(err.code));
+    await assert.rejects(runPsu(input, output, {tmpDir:dir, runProcess:stub(content), decompile:plugin}, locations), err => ['PSU_STAGE_RAW_OUTPUT','OUTPUT_LIMIT'].includes(err.code));
     await assert.rejects(fs.stat(output), {code:'ENOENT'});
   }
 });
@@ -52,13 +52,13 @@ test('errors and timeouts are propagated without attaching stale outputs', async
   const {dir,input,output} = await setup(t);
   for (const code of ['ETIMEDOUT','OUTPUT_LIMIT','ENGINE_EXIT']) {
     await fs.writeFile(output,'stale');
-    await assert.rejects(runPsu(input, output, {tmpDir:dir, runProcess:async()=>{throw Object.assign(new Error('x'),{code});}}, locations), {code:code === 'ENGINE_EXIT' ? 'PSU_FAILED' : code});
+    await assert.rejects(runPsu(input, output, {tmpDir:dir, runProcess:async()=>{throw Object.assign(new Error('x'),{code});}}, locations), {code:code === 'ENGINE_EXIT' ? 'PSU_STAGE_ENGINE' : code});
     await assert.rejects(fs.stat(output), {code:'ENOENT'});
   }
 });
 test('real engine rejects a non-PSU input without running Lua', async t => {
   const {dir,input,output} = await setup(t);
-  await assert.rejects(runPsu(input, output, {tmpDir:dir,timeoutMs:15000}, locations), {code:'PSU_FAILED'});
+  await assert.rejects(runPsu(input, output, {tmpDir:dir,timeoutMs:15000}, locations), {code:'PSU_STAGE_ENGINE'});
   await fs.writeFile(input, 'local a = "PSU|not-a-payload"\n');
   await assert.rejects(runPsu(input, output, {tmpDir:dir,timeoutMs:15000}, locations), {code:'PSU_STAGE_WRAPPER'});
 });
@@ -294,10 +294,49 @@ test('real Arena worker recovers a proven method receiver and improves the resul
 
 test('PSU stage errors allow only fixed engine codes and never leak stderr', async t => {
   const {dir,input,output}=await setup(t);
-  for (const [stderr,expected] of [['PSU_STAGE_WRAPPER\n','PSU_STAGE_WRAPPER'],['PSU_STAGE_CHUNK\n','PSU_STAGE_CHUNK'],['PSU_STAGE_WRAPPER\nsecret source','PSU_FAILED'],['secret source','PSU_FAILED']]) {
+  for (const [stderr,expected] of [['PSU_STAGE_WRAPPER\n','PSU_STAGE_WRAPPER'],['PSU_STAGE_CHUNK\n','PSU_STAGE_CHUNK'],['PSU_STAGE_WRAPPER\nsecret source','PSU_STAGE_ENGINE'],['secret source','PSU_STAGE_ENGINE']]) {
     await fs.writeFile(output,'stale');
     const runProcess=async()=>{throw Object.assign(new Error('private'),{code:'ENGINE_EXIT',stderr});};
     await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess},locations),err=>err.code===expected && !err.message.includes('secret'));
     await assert.rejects(fs.stat(output),{code:'ENOENT'});
   }
+});
+
+
+test('PSU retains syntax-validated raw source when the optional plugin fails', async t => {
+  const {dir,input,output} = await setup(t);
+  const raw='-- source comment\nlocal x = print\nx("hello")\nreturn (f())\n';
+  const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),
+    decompile:async (_i,out)=>{await fs.writeFile(out,'partial stale output');throw new Error('private source');},
+    formatSource:async()=>assert.fail('fallback must preserve raw source'),
+    cleanPsuSource:async()=>assert.fail('fallback must preserve raw source')},locations);
+  assert.equal(result.cleanupFallback,true);
+  assert.equal(await fs.readFile(output,'utf8'),raw);
+  assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'),marker+raw);
+});
+test('invalid raw Lua never becomes a fallback candidate', async t => {
+  const {dir,input,output}=await setup(t);
+  for (const raw of ['if )', '-- comments only', Buffer.from([0xff])]) {
+    await fs.writeFile(output,'stale');
+    await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),
+      decompile:async()=>assert.fail('invalid raw Lua must not reach plugin')},locations),{code:'PSU_STAGE_RAW_OUTPUT'});
+    await assert.rejects(fs.stat(output),{code:'ENOENT'});
+  }
+});
+test('cleanup timeout or output limit is not masked by fallback', async t => {
+  const {dir,input,output}=await setup(t);
+  for(const code of ['ETIMEDOUT','OUTPUT_LIMIT']) {
+    await assert.rejects(runPsu(input,output,{tmpDir:dir,runProcess:stub('return 1\n'),
+      decompile:async()=>{throw Object.assign(new Error('private'),{code});}},locations),{code});
+    await assert.rejects(fs.stat(output),{code:'ENOENT'});
+  }
+});
+
+test('PSU cleaner removes multiple proven empty tables while retaining live tables and calls',async t=>{
+ const {dir,input,output}=await setup(t);
+ const raw='local first={}\nlocal second={}\nlocal data={23}\nprint(#first,second[1],data[1])\nreturn data\n';
+ const decompile=async(_input,out)=>{await fs.writeFile(out,raw);return {family:'PSU',mode:'candidate',syntax:'lua51'};};
+ const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(raw),decompile,formatSource:async source=>({source,syntax:'lua51'})},locations);
+ const text=await fs.readFile(output,'utf8');assert.equal(result.arenaCleaner.status,'applied');
+ assert.doesNotMatch(text,/first|second/);assert.match(text,/data=\{23\}/);assert.match(text,/print\(0,nil,data\[1\]\)/);assert.match(text,/return data/);
 });

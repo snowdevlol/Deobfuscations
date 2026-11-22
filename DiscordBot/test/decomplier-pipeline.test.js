@@ -213,3 +213,64 @@ for (const env of ['PSU_SAMPLE_28','PSU_SAMPLE_1E']) {
     await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
   });
 }
+
+test('recognized source input is returned unchanged when its optional plugin fails', async t => {
+ const source='-- PSU devirtualized Lua 5.1; unverified reconstruction.\n-- original\nlocal t={1}\nreturn t[1]\n';
+ const p=await setup(t,source);
+ const result=await runDecomplier(p.input,p.output,{...p.options,
+   decompile:async(input,out)=>{await fs.writeFile(input,'mutated');await fs.writeFile(out,'partial');throw Object.assign(new Error('private'),{code:'DECOMPLIER_FAILED'});}});
+ assert.equal(result.mode,'input-unprocessed');assert.equal(result.family,'PSU');assert.equal(result.syntax,'lua51');
+ assert.equal(await fs.readFile(p.output,'utf8'),source);
+});
+test('branded recognized source falls back to the unchanged submitted file',async t=>{
+ const source='-- This File Deobfuscation By Arena Devs,\n\nreturn 42\n',p=await setup(t,source);
+ const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'a.luast.deobfuscated.lua',
+   decompile:async(_i,out)=>{await fs.writeFile(out,'partial');throw Object.assign(new Error('failed'),{code:'DECOMPLIER_FAILED'});}});
+ assert.equal(result.mode,'input-unprocessed');assert.equal(await fs.readFile(p.output,'utf8'),source);
+});
+test('fallback uses original engine snapshot even when plugin overwrites its input',async t=>{
+ for(const family of ['Luast','Hercules','Goofy']) {
+  const p=await setup(t);
+  const source='-- retained source\nreturn 23\n';
+  const result=await runDecomplier(p.input,p.output,{...p.options,detectStatic:detect(family),
+   runTool:async(_k,_i,out)=>{await fs.writeFile(out,source);return {};},
+   decompile:async(input,out)=>{await fs.writeFile(input,'modified');await fs.writeFile(out,'broken');throw Object.assign(new Error('failed'),{code:'DECOMPLIER_FAILED'});}});
+  assert.ok(['formatted-fallback','source-unprocessed'].includes(result.mode));assert.equal(await fs.readFile(p.output,'utf8'),source);
+ }
+});
+test('never present a bad engine artifact or a diagnostic report as fallback source',async t=>{
+ for(const bad of ['', 'if )', '-- only comments\n',Buffer.from([0xff])]) {
+  const p=await setup(t); await fs.writeFile(p.output,'stale');
+  await assert.rejects(runDecomplier(p.input,p.output,{...p.options,detectStatic:detect('Luast'),
+    runTool:async(_k,_i,out)=>{await fs.writeFile(out,bad);return {};},
+    decompile:async(_i,out)=>{await fs.writeFile(out,'partial');throw Object.assign(new Error('fail'),{code:'DECOMPLIER_FAILED'});}}));
+  await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+ }
+ const p=await setup(t,'-- Static Luast data dump; this is NOT reconstructed source.\nreturn {source_recovered=false}');
+ await assert.rejects(runDecomplier(p.input,p.output,{...p.options,decompile:async()=>{throw Object.assign(new Error('fail'),{code:'DECOMPLIER_FAILED'});}}),{code:'DECOMPLIER_FAILED'});
+ await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+});
+test('fallback does not mask ambiguity, timeout, input or output limits',async t=>{
+ for (const code of ['ETIMEDOUT','INPUT_LIMIT','OUTPUT_LIMIT','DECOMPLIER_AMBIGUOUS']) {
+  const p=await setup(t);
+  await assert.rejects(runDecomplier(p.input,p.output,{...p.options,detectStatic:detect('Luast'),
+   runTool:async(_k,_i,out)=>{await fs.writeFile(out,'return 1\n');return {};},
+   decompile:async(_i,out)=>{await fs.writeFile(out,'partial');throw Object.assign(new Error('fail'),{code});}}),{code});
+  await assert.rejects(fs.stat(p.output),{code:'ENOENT'});
+ }
+});
+
+test('known marked source can fall back when its plugin is missing, without guessing unknown input',async t=>{
+ const source='-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 7\n';const p=await setup(t,source);
+ const result=await runDecomplier(p.input,p.output,{...p.options,loadPlugins:async()=>[],
+  decompile:async()=>{throw Object.assign(new Error('missing'),{code:'DECOMPLIER_MISSING'});}});
+ assert.equal(result.mode,'input-unprocessed');assert.equal(await fs.readFile(p.output,'utf8'),source);
+});
+test('fallback preserves Lua 5.2/5.3 and Luau source without claiming Lua 5.1',async t=>{
+ for(const [source,syntax] of [['goto label\n::label::\nreturn 4\n','lua52'],['return 5 & 3\n','lua53'],['local value: number = 1\nreturn value\n','luau']]){
+  const p=await setup(t);const result=await runDecomplier(p.input,p.output,{...p.options,detectStatic:detect('Luast'),
+   runTool:async(_k,_i,out)=>{await fs.writeFile(out,source);return {};},
+   decompile:async()=>{throw Object.assign(new Error('fail'),{code:'DECOMPLIER_FAILED'});}});
+  assert.equal(result.syntax,syntax);assert.equal(await fs.readFile(p.output,'utf8'),source);
+ }
+});
