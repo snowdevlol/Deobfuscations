@@ -108,6 +108,7 @@ COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node PSU/ /app/tools/PSU/
 COPY --chown=node:node lua-readable/ /app/tools/lua-readable/
+COPY --chown=node:node ArenaCleaner/ /app/tools/ArenaCleaner/
 COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
 COPY --chown=node:node Luast/ /app/tools/Luast/
@@ -138,6 +139,7 @@ RUN set -eu; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
     node --input-type=module -e "const {forDiscord}=await import('file:///app/tools/lua-readable/src/bot-adapter.js'); const result=await forDiscord('return 1'); if(!result.ok || result.file.name!=='readable.lua') process.exit(1)"; \
+    node --input-type=module -e "const {clean}=await import('file:///app/tools/ArenaCleaner/src/cleaner.js'); if(!clean('return 1').ok) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
     test -s /app/tools/ExFuscator/decompile.py; \
     test -s /app/src/exfuscator-sandbox.py; \

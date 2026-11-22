@@ -10,7 +10,7 @@ export function analyze(ast) {
     if(n.type==='FunctionDeclaration') functions++;
     if(n.type==='TableConstructorExpression') {
       tables++;largestTable=Math.max(largestTable,n.fields.length);
-      if(tableDetails.length<128) tableDetails.push({line:n.loc.start.line,column:n.loc.start.column,...tableInfo(n)}); else tablesTruncated=true;
+      if(tableDetails.length<128) tableDetails.push({line:n.loc.start.line,column:n.loc.start.column,start:n.range[0],...tableInfo(n)}); else tablesTruncated=true;
     }
     if(['ForNumericStatement','ForGenericStatement','WhileStatement','RepeatStatement'].includes(n.type)) loops++;
     if(n.type==='IfStatement') branches++;

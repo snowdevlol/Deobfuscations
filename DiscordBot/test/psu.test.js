@@ -196,3 +196,17 @@ test('PSU reader restores explicit field calls and names a unique callback param
   assert.match(text,/object\.WalkSpeed = walkSpeed/);
   assert.doesNotMatch(text,/^--/m);
 });
+test('Arena Cleaner analyzes a synthetic PSU candidate, writes its source and returns only summary', async t => {
+  const {dir,input,output}=await setup(t);
+  const source='local v1=game.Players\nlocal unresolved_1\nreturn v1.LocalPlayer, unresolved_1\n';
+  const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile:async (_input,out)=>{await fs.writeFile(out,source);return {family:'PSU',mode:'candidate',syntax:'lua51'};},formatSource:async source=>({source,syntax:'lua51'})},locations);
+  assert.deepEqual(result.arenaCleaner,{status:'applied',changes:1,unresolved:2,confidence:'PARTIAL'});
+  assert.match(await fs.readFile(output,'utf8'),/local players=game\.Players/);
+});
+test('PSU retains the previously validated candidate if Arena Cleaner fails or returns invalid output', async t => {
+  const {dir,input,output}=await setup(t), source='local v1=game.Players\nreturn v1\n';
+  for(const cleanPsuSource of [async()=>{throw new Error('private input');},async()=>({ok:true,code:'not valid (',summary:{changes:2,unresolved:0,confidence:'UNVERIFIED'}})]) {
+    const result=await runPsu(input,output,{tmpDir:dir,runProcess:stub(source),decompile:async (_i,out)=>{await fs.writeFile(out,source);return {family:'PSU',mode:'candidate',syntax:'lua51'};},formatSource:async source=>({source,syntax:'lua51'}),cleanPsuSource},locations);
+    assert.equal(result.arenaCleaner.status,'unavailable');assert.equal(await fs.readFile(output,'utf8'),source);
+  }
+});

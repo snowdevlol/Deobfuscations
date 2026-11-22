@@ -885,7 +885,12 @@ async function handleMessage(message) {
         ? t('status_goofy_candidate', lang) : t(note, lang);
       result.reviewWarning = true;
     }
-    if (toolKey === 'psu') { result.note = [t('status_psu_note', lang), toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n'); result.reviewWarning = true; }
+    if (toolKey === 'psu') {
+      const analysis=toolResult?.arenaCleaner;
+      const valid=analysis?.status==='applied'&&Number.isSafeInteger(analysis.changes)&&analysis.changes>=0&&Number.isSafeInteger(analysis.unresolved)&&analysis.unresolved>=0&&['PARTIAL','UNVERIFIED'].includes(analysis.confidence);
+      result.note = [t('status_psu_note', lang), valid ? t('status_psu_cleaner',lang,analysis) : t('status_psu_cleaner_unavailable',lang), toolResult?.formattingWarning ? t('status_format_preserved', lang) : null].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';

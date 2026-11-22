@@ -26,3 +26,8 @@ Discord result message; no raw comparison attachment is sent. When unluac output
 kept unchanged and formatting is skipped to preserve them. The file is still an unverified reading
 candidate and can have missing values or changed behavior. `.psu` processes
 Latin-1 source bytes as required by the upstream implementation.
+
+Arena Cleaner runs after the existing candidate stage when available. The result
+card reports only this last stage's rename count and explicit unresolved marker
+occurrences, not total previous transformations or a semantic-equivalence proof.
+Its failure keeps the existing validated candidate. Lua input is not executed.

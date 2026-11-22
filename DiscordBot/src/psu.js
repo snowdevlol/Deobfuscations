@@ -5,6 +5,7 @@ const { runProcess } = require('./process-runner');
 const { decompile } = require('./decomplier');
 const { formatSource } = require('./lua-formatter');
 const luaparse = require('luaparse');
+const {cleanPsuSource} = require('./arena-cleaner');
 const marker = '-- PSU devirtualized Lua 5.1; unverified reconstruction.\n';
 const fail = code => Object.assign(new Error(code), {code});
 
@@ -74,8 +75,23 @@ async function runPsu(input, output, options, locations) {
         if (['ETIMEDOUT','OUTPUT_LIMIT'].includes(err.code)) throw err;
         formattingWarning = true; // Keep the validated candidate, never replace it with an unchecked formatter result.
       }
+      let arenaCleaner={status:'unavailable'};
+      try {
+        const source=await fs.readFile(output,'utf8');
+        const cleaned=await (options.cleanPsuSource || cleanPsuSource)(source, locations.toolsRoot, remaining());
+        if(cleaned?.ok && typeof cleaned.code==='string' && cleaned.code.trim().length>0 && Buffer.byteLength(cleaned.code)<=max &&
+           Number.isSafeInteger(cleaned.summary?.changes) && cleaned.summary.changes>=0 &&
+           Number.isSafeInteger(cleaned.summary?.unresolved) && cleaned.summary.unresolved>=0 &&
+           ['PARTIAL','UNVERIFIED'].includes(cleaned.summary?.confidence)) {
+          luaparse.parse(cleaned.code,{luaVersion:'5.1'});
+          const cleanPath=path.join(work,'arena-cleaned.lua');
+          await fs.writeFile(cleanPath,cleaned.code,{encoding:'utf8',mode:0o600});
+          await fs.rename(cleanPath,output);
+          arenaCleaner={status:'applied',...cleaned.summary};
+        }
+      } catch (err) { if(err.code==='ETIMEDOUT') throw err; /* retain prior validated candidate */ }
       await fs.copyFile(marked, rawPath);
-      return {syntax:'lua51', size:(await fs.stat(output)).size, formattingWarning, psuRawCandidate:{outputPath:rawPath}};
+      return {syntax:'lua51', size:(await fs.stat(output)).size, formattingWarning, arenaCleaner, psuRawCandidate:{outputPath:rawPath}};
     } catch (err) {
       await fs.rm(output, {force:true}).catch(() => {});
       await fs.rm(rawPath, {force:true}).catch(() => {});

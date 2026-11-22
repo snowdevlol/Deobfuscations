@@ -10,13 +10,14 @@ tools.runTool = async (key, input, output) => {
   fs.writeFileSync(output,'return 1\n');
   const raw = output + '.raw.lua';
   fs.writeFileSync(raw,'-- PSU devirtualized Lua 5.1; unverified reconstruction.\nreturn 1\n');
-  return {syntax:'lua51',psuRawCandidate:{outputPath:raw}};
+  return {syntax:'lua51',arenaCleaner:{status:'applied',changes:2,unresolved:3,confidence:'PARTIAL'},psuRawCandidate:{outputPath:raw}};
 };
 const {handleMessage} = require('../src/index');
 test('Discord .psu sends exactly one source file with a result component', async () => {
-  const sends = [], channel = {send:async payload=>{
+  const sends = []; let resultDeleted=false;
+  const channel = {send:async payload=>{
     sends.push({...payload, contents:payload.files.map(f=>fs.readFileSync(f.attachment,'utf8'))});
-    return {};
+    return {attachments:{size:1},delete:async()=>{resultDeleted=true;}};
   }};
   await handleMessage({content:'.psu https://example.org/sample.luau', attachments:{values:()=>[]}, author:{id:'psu-message-test',bot:false}, guildId:null,channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   assert.equal(sends.length,1);
@@ -25,6 +26,8 @@ test('Discord .psu sends exactly one source file with a result component', async
   assert.equal(sends[0].contents[0],'return 1\n');
   assert.equal(sends[0].content,undefined);
   assert.ok(sends[0].components.length > 0);
+  assert.equal(resultDeleted,false);
+  const card=JSON.stringify(sends[0].components); assert.match(card,/Arena Cleaner/); assert.match(card,/PARTIAL/); assert.match(card,/2/); assert.match(card,/3/);
 });
 test('Discord .psu retries an unreported upload with one source attachment', async () => {
   const sends=[], deleted=[];
