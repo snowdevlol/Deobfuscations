@@ -74,7 +74,7 @@ end`;
 });
 test('does not label a register lookup chain when it has unrelated writes',()=>{
  const source='local v1\nv1=game\nv1=v1.Players\nv1=other\nreturn v1';
- const r=clean(source);assert.equal(r.ok,true);assert.equal(r.code,source);
+ const r=clean(source);assert.equal(r.ok,true);assert.equal(r.report.renamedVariables.length,0);assert.equal(r.code,'local v1\nv1=game.Players\nv1=other\nreturn v1');
 });
 test('renames separate shadowed lookup chains with collision-free labels',()=>{
  const source='local players=1\ndo local v1\nv1=game\nv1=v1.Players\nprint(v1) end\ndo local v1\nv1=game\nv1=v1.Players\nprint(v1) end';
