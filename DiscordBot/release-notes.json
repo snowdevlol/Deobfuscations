@@ -1,13 +1,13 @@
 {
-  "id": "english-and-release-notes-1",
+  "id": "components-v2-luaobfuscator-v2-1",
   "title": "Bot update",
   "new": [
-    "Update announcements now include release notes."
+    "Selected BASIC GOOD and OBFUSCATE V1 results now have a readable candidate; V1 also reports bounded Base64 and hex hints. Decoder side effects and errors may be omitted."
   ],
   "fixed": [
-    "Fixed an out-of-scope goto pattern affecting a reported 77Fuscator 0.6.1 sample. Output remains unverified Lua 5.2."
+    "All bot messages and upload retries now use Components V2."
   ],
   "removed": [
-    "Arabic and Serbian bot interface options; the bot now uses English only."
+    "Plain-text and embed message fallbacks; delivery fails if Components V2 is unavailable."
   ]
 }

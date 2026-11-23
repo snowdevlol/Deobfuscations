@@ -39,5 +39,5 @@ test('partial upload falls back with both files and the candidate warning', asyn
   });
   assert.equal(sends.length, 2);
   assert.equal(sends[1].files.length, 2);
-  assert.ok(sends[1].content.includes(t('status_strings_candidate', 'en', { count: 10, refs: 2 })));
+  assert.ok(JSON.stringify(sends[1].components).includes(t('status_strings_candidate', 'en', { count: 10, refs: 2 })));
 });

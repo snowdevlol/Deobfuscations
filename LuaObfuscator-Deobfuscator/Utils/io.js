@@ -2349,6 +2349,13 @@ function valFam(src, family, bits) {
 
 function det(source) {
   const src = String(source);
+  // Wrapper recognition does not imply support for every payload instruction.
+  const knownWrapper = require('../basic-good').identify(src);
+  if (knownWrapper) return {
+    matched: true, family: `luaobfuscator-${knownWrapper.family}`, candidate: `luaobfuscator-${knownWrapper.family}`,
+    valid: true, reason: null, version: knownWrapper.family === 'basic-good' ? '0.10.9' : null, score: 1,
+    signals: ['known_vm_wrapper'], lol: { fn: null }, opcodes: null, format: null,
+  };
   const signals = [];
 
   const lol = findLol(src);

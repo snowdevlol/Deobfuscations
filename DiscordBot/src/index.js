@@ -26,6 +26,7 @@ const { createJobQueue } = require('./job-queue');
 const { createGuildSetup } = require('./guild-setup');
 const { startDeploymentAnnouncements } = require('./updates');
 const { getUserLanguage, setUserLanguage } = require('./database');
+const { textMessage } = require('./v2');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
   IS_COMPONENTS_V2,
@@ -371,12 +372,6 @@ function nonEmptyContent(value, fallback = 'Could not process the request.') {
   return text || fallback;
 }
 
-function textFallback(payload, fallback) {
-  return {
-    content: nonEmptyContent(payload?.content, fallback),
-    allowedMentions: { parse: [] },
-  };
-}
 
 function discordErrorCode(error, fallback = 'ATTACHMENT_UPLOAD_FAILED') {
   const code = String(error?.code || '');
@@ -393,9 +388,11 @@ async function requireReportedAttachments(message, count) {
 }
 
 function withComponentsV2Flag(payload) {
-  return payload?.components
-    ? { ...payload, flags: MessageFlags.IsComponentsV2 }
-    : payload;
+  if (!Array.isArray(payload?.components) || !payload.components.length ||
+      ['content', 'embeds', 'poll', 'stickers'].some(key => payload[key] != null)) {
+    throw new Error('Components V2 payload required.');
+  }
+  return { ...payload, flags: (payload.flags || 0) | MessageFlags.IsComponentsV2 };
 }
 
 async function obtainInput(choice, maxBytes) {
@@ -410,58 +407,29 @@ async function obtainInput(choice, maxBytes) {
 /**
  * Send a processing status message using Components V2.
  */
-async function safeReply(message, payload, fallbackText) {
-  // Try Components V2 first; fall back to plain text if it fails.
-  try {
-    return await message.reply(withComponentsV2Flag(payload));
-  } catch {
-    const textPayload = textFallback(payload, fallbackText || 'Could not send the processing message.');
-    return await message.reply(textPayload);
-  }
+async function safeReply(message, payload) {
+  return message.reply(withComponentsV2Flag(payload));
 }
 
-async function safeEdit(target, payload, fallbackText) {
-  const fallback = textFallback(payload, fallbackText || 'Could not update the result.');
-  if (target?.editable === false) {
-    if (target.channel?.send) return target.channel.send(fallback);
-    if (target.reply) return target.reply(fallback);
-    throw new Error('Target message is not editable and has no reply channel.');
-  }
-  try {
-    return await target.edit(withComponentsV2Flag(payload));
-  } catch (error) {
-    // A status message can be partial or belong to another author.  Do not
-    // retry edit() with an empty Components-V2 payload; send a new text
-    // message through the channel instead.
-    if (target.channel?.send) return target.channel.send(fallback);
-    if (target.reply) return target.reply(fallback);
-    throw error;
-  }
-}
-
-async function safeReplyTarget(target, payload, fallbackText) {
-  try {
-    return await target.reply(withComponentsV2Flag(payload));
-  } catch {
-    const textPayload = textFallback(payload, fallbackText || 'Could not send the result.');
-    return await target.reply(textPayload);
-  }
-}
-
-async function safeChannelSend(channel, payload, fallbackText) {
-  try {
-    return await channel.send(withComponentsV2Flag(payload));
-  } catch (error) {
-    // Keep the attachment when Components V2 is rejected.  The previous
-    // fallback dropped `files`, which made successful decompilations appear
-    // without their output file.
-    const fallback = { ...textFallback(payload, fallbackText || 'Processing complete.'), files: payload.files };
-    try {
-      return await channel.send(fallback);
-    } catch {
-      throw error;
+async function safeEdit(target, payload) {
+  const v2 = withComponentsV2Flag(payload);
+  if (target?.editable !== false) {
+    try { return await target.edit(v2); }
+    catch (error) {
+      if (!target.channel?.send && !target.reply) throw error;
     }
   }
+  if (target.channel?.send) return target.channel.send(v2);
+  if (target.reply) return target.reply(v2);
+  throw new Error('Target message is not editable and has no reply channel.');
+}
+
+async function safeReplyTarget(target, payload) {
+  return target.reply(withComponentsV2Flag(payload));
+}
+
+async function safeChannelSend(channel, payload) {
+  return channel.send(withComponentsV2Flag(payload));
 }
 
 async function sendProcessing(message, engine, filename, lang, queued = false) {
@@ -487,64 +455,25 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
   if (attachment && channel?.send) {
     const files = attachments.map(item => ({ attachment: item.path, name: item.name }));
     const attachmentNames = attachments.map(item => item.name).join(', ');
-    const fallbackText = (`📎 ${attachmentNames}` + (result.note ? `\n\n${result.note.slice(0, 1500)}` : '')).slice(0, 1900);
-    // Try the compact Components-V2 message first. If Discord accepts the
-    // message but does not report an uploaded attachment, retry with a plain
-    // file message. This avoids a false success where only the embed arrives.
+    // A retry, if needed, keeps the same V2 file components and attachments.
+    // Never send a content-only or embed message when Discord rejects V2.
+    const combined = { ...resultPayload, files };
     try {
-      const combined = { ...resultPayload, files };
-      const resultMessage = await safeChannelSend(channel, combined, fallbackText);
-      const reportedAttachments = resultMessage?.attachments;
-      const attachmentWasReported = reportedAttachments !== undefined
-        && (reportedAttachments.size >= files.length || (Array.isArray(reportedAttachments) && reportedAttachments.length >= files.length));
-      if (reportedAttachments !== undefined && !attachmentWasReported) {
-        if (typeof resultMessage?.delete === 'function') await resultMessage.delete().catch(() => {});
-        try {
-          const fileMessage = await channel.send({
-            content: fallbackText,
-            files,
-            allowedMentions: { parse: [] },
-          });
-          await requireReportedAttachments(fileMessage, files.length);
-          if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
-          return fileMessage;
-        } catch (error) {
-          // Fall through to a visible, actionable diagnostic below.
-          const diagnostic = { name: attachmentNames, code: discordErrorCode(error) };
-          try {
-            const message = await channel.send({
-              content: `⚠️ Could not attach **${diagnostic.name}** (\`${diagnostic.code}\`). Check upload permissions.`,
-              allowedMentions: { parse: [] },
-            });
-            if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
-            return message;
-          } catch { throw error; }
-        }
+      let resultMessage;
+      try {
+        resultMessage = await safeChannelSend(channel, combined);
+        await requireReportedAttachments(resultMessage, files.length);
+      } catch {
+        resultMessage = await safeChannelSend(channel, combined);
+        await requireReportedAttachments(resultMessage, files.length);
       }
       if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
       return resultMessage;
     } catch (error) {
-      try {
-        const fileMessage = await channel.send({
-          content: fallbackText,
-          files,
-          allowedMentions: { parse: [] },
-        });
-        await requireReportedAttachments(fileMessage, files.length);
-        if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
-        return fileMessage;
-      } catch (uploadError) {
-        try {
-          const message = await channel.send({
-            content: `⚠️ Could not attach **${attachmentNames}** (\`${discordErrorCode(uploadError?.code ? uploadError : error)}\`). Check permissions and file size.`,
-            allowedMentions: { parse: [] },
-          });
-          if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
-          return message;
-        } catch {
-          throw error;
-        }
-      }
+      const diagnostic = `⚠️ Could not attach **${attachmentNames}** (\`${discordErrorCode(error)}\`). Check permissions and file size.`;
+      const message = await channel.send(textMessage(diagnostic));
+      if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
+      return message;
     }
   }
 
@@ -584,7 +513,7 @@ function selectionMessage(sourceMessage, choice, command, interactionMessage, in
 async function handleObfuscatorSelection(interaction) {
   if (!interaction?.isButton?.() || !String(interaction.customId).startsWith('deobf-select:')) return false;
   if (interaction.guildId !== config.guildId) {
-    await interaction.reply({ content: 'This server is not authorized.', ephemeral: true });
+    await interaction.reply(textMessage('This server is not authorized.', {ephemeral: true}));
     return true;
   }
   const parts = String(interaction.customId).split(':');
@@ -595,16 +524,16 @@ async function handleObfuscatorSelection(interaction) {
     pendingSelections.delete(token);
   }
   if (!pending || Date.now() >= pending.expiresAt || (pending.statusId && interaction.message?.id !== pending.statusId)) {
-    await interaction.reply({ content: t('detect_select_expired', getUserLanguage(interaction.user?.id)), ephemeral: true });
+    await interaction.reply(textMessage(t('detect_select_expired', getUserLanguage(interaction.user?.id)), {ephemeral: true}));
     return true;
   }
   if (interaction.user?.id !== pending.userId) {
-    await interaction.reply({ content: t('detect_select_owner', pending.lang), ephemeral: true });
+    await interaction.reply(textMessage(t('detect_select_owner', pending.lang), {ephemeral: true}));
     return true;
   }
   const toolKey = requested === 'auto' ? pending.recommendedTool : requested;
   if (!TOOL_COMMAND_FOR_KEY.has(toolKey)) {
-    await interaction.reply({ content: t('detect_select_expired', pending.lang), ephemeral: true });
+    await interaction.reply(textMessage(t('detect_select_expired', pending.lang), {ephemeral: true}));
     return true;
   }
   pendingSelections.delete(token);
@@ -763,8 +692,7 @@ async function handleMessage(message) {
       const report = await detectStatic(source, { timeoutMs: Math.min(config.processTimeoutMs, 15000) });
       const containers = buildDetectionContainer(report, lang, t);
       const json = containers[0].toJSON();
-      const fallback = json.components.map(component => component.content || '').filter(Boolean).join('\n');
-      await safeEdit(status, { components: [json], allowedMentions: { parse: [] } }, fallback);
+      await safeEdit(status, { components: [json], allowedMentions: { parse: [] } });
       return;
     }
 
@@ -803,9 +731,7 @@ async function handleMessage(message) {
       pendingSelections.set(token, { userId: message.author.id, message, choice, input, lang, timer, recommendedTool,
         exfFlags: parsed.exfFlags, statusId: status.id, detectionStartedAt: lastStarted.get(message.author.id), expiresAt: Date.now() + 10 * 60 * 1000 });
       try {
-        // A non-V2 fallback status cannot always be converted by editing it.
-        // If editing fails, create a new button message and bind the token to
-        // its ID; never pretend that a text-only fallback contains buttons.
+        // If editing fails, create a new V2 button message and bind its ID.
         const payload = withComponentsV2Flag({ components: containers.map(c => c.toJSON()), allowedMentions: { parse: [] } });
         try { await status.edit(payload); }
         catch {
@@ -972,6 +898,7 @@ async function handleMessage(message) {
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
+    if (toolKey === 'luaobfuscator') { result.note = 'Unverified LuaObfuscator candidate; simplification may omit decoder side effects or errors and assume standard libraries. Syntax checks do not prove equivalent behavior. Do not execute untrusted output.'; result.reviewWarning = true; }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {

@@ -3,9 +3,9 @@
 const { randomBytes, createHash } = require('node:crypto');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, OverwriteType, PermissionFlagsBits } = require('discord.js');
 const { UPDATE_TOPIC } = require('./updates');
+const { textMessage } = require('./v2');
 
 const EXPIRY_MS = 120000;
-const noMentions = { parse: [] };
 const publicPermissions = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory,
   PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.EmbedLinks,
   PermissionFlagsBits.AddReactions, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak];
@@ -47,8 +47,8 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
   }
   async function prompt(message) {
     if (message.guildId !== guildId || message.author?.id !== ownerId) return;
-    if (running || planning || pending.size) return message.reply({ content: 'A setup is already pending or running.', allowedMentions: noMentions });
-    if (!canStart()) return message.reply({ content: 'Wait for processing and pending selections to finish, then retry.', allowedMentions: noMentions });
+    if (running || planning || pending.size) return message.reply(textMessage('A setup is already pending or running.'));
+    if (!canStart()) return message.reply(textMessage('Wait for processing and pending selections to finish, then retry.'));
     planning = true;
     try {
       const plan = await inspect(message.guild);
@@ -56,13 +56,13 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`setup:${token}:confirm`).setLabel('Confirm delete and rebuild').setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId(`setup:${token}:cancel`).setLabel('Cancel').setStyle(ButtonStyle.Secondary));
-      const reply = await message.reply({ content: `⚠️ **Destructive and irreversible action**\nThis deletes ${plan.oldChannels.length} channels including this one and ${plan.oldRoles.length} manageable roles, then creates new channels and roles and changes @everyone permissions. Deleted messages and content cannot be restored.\n@everyone, ${plan.managedCount} managed roles and ${plan.blockedCount} roles the bot cannot delete due to hierarchy or permissions will remain. Remaining roles may retain permissions, including Administrator; review them manually. Make an external backup first. Only the owner can confirm within two minutes.`, components: [row], allowedMentions: noMentions });
+      const reply = await message.reply(textMessage(`⚠️ **Destructive and irreversible action**\nThis deletes ${plan.oldChannels.length} channels including this one and ${plan.oldRoles.length} manageable roles, then creates new channels and roles and changes @everyone permissions. Deleted messages and content cannot be restored.\n@everyone, ${plan.managedCount} managed roles and ${plan.blockedCount} roles the bot cannot delete due to hierarchy or permissions will remain. Remaining roles may retain permissions, including Administrator; review them manually. Make an external backup first. Only the owner can confirm within two minutes.`, {rows: [row]}));
       const timer = setTimeout(() => pending.delete(token), EXPIRY_MS); timer.unref?.();
       pending.set(token, { digest: plan.digest, messageId: reply.id, channelId: message.channelId, expiresAt: Date.now() + EXPIRY_MS, timer });
     } catch (error) {
       console.error('Server setup preflight failed:', error?.code || 'PREFLIGHT_FAILED');
       const details = /^(This server is not allowed|Disable Community first|The bot needs Administrator|A channel cannot be deleted)/.test(error.message || '') ? error.message : 'Check the bot permissions and Discord connection.';
-      await message.reply({ content: `Could not prepare the setup plan: ${details}`, allowedMentions: noMentions });
+      await message.reply(textMessage(`Could not prepare the setup plan: ${details}`));
     } finally { planning = false; }
   }
   async function interaction(interaction) {
@@ -70,11 +70,11 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
     const parts = String(interaction.customId).split(':'), item = parts.length === 3 ? pending.get(parts[1]) : null;
     if (!item || Date.now() >= item.expiresAt || interaction.guildId !== guildId || interaction.user?.id !== ownerId ||
         interaction.message?.id !== item.messageId || interaction.channelId !== item.channelId || !['confirm', 'cancel'].includes(parts[2])) {
-      await interaction.reply({ content: 'This confirmation is invalid, expired, or unauthorized.', ephemeral: true, allowedMentions: noMentions }); return true;
+      await interaction.reply(textMessage('This confirmation is invalid, expired, or unauthorized.', {ephemeral:true})); return true;
     }
     pending.delete(parts[1]); clearTimeout(item.timer);
-    if (parts[2] === 'cancel') { await interaction.update({ content: 'Setup cancelled; nothing was deleted.', components: [], allowedMentions: noMentions }); return true; }
-    if (running || !canStart()) { await interaction.reply({ content: 'Processing or selections are pending; wait and request .set-up again.', ephemeral: true, allowedMentions: noMentions }); return true; }
+    if (parts[2] === 'cancel') { await interaction.update(textMessage('Setup cancelled; nothing was deleted.')); return true; }
+    if (running || !canStart()) { await interaction.reply(textMessage('Processing or selections are pending; wait and request .set-up again.', {ephemeral:true})); return true; }
     running = true;
     let logChannel, changed = false;
     const createdRoles = [], createdChannels = [];
@@ -113,9 +113,9 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
       const staffCategory = await create('🔒 staff', ChannelType.GuildCategory, null, staff);
       logChannel = await create('staff-log', ChannelType.GuildText, staffCategory, staff);
       await create('staff-chat', ChannelType.GuildText, staffCategory, staff);
-      await rules.send({ content: 'Welcome! Use the tool channels for deobfuscation. Do not share secrets or files you have no right to use. Results are not guaranteed.', allowedMentions: noMentions });
-      await updates.send({ content: 'Bot release notes will be posted here automatically when configured.', allowedMentions: noMentions });
-      await logChannel.send({ content: 'Started the server setup confirmed by the owner.', allowedMentions: noMentions });
+      await rules.send(textMessage('Welcome! Use the tool channels for deobfuscation. Do not share secrets or files you have no right to use. Results are not guaranteed.'));
+      await updates.send(textMessage('Bot release notes will be posted here automatically when configured.'));
+      await logChannel.send(textMessage('Started the server setup confirmed by the owner.'));
       // Abort before touching the old layout if another administrator changed
       // the set of resources during provisioning. New resources are excluded.
       const [currentRoles, currentChannels] = await Promise.all([guild.roles.fetch(), guild.channels.fetch()]);
@@ -141,9 +141,9 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
       // Do not widen @everyone's global permissions while old channels still
       // exist: private old channels may have relied on the previous defaults.
       await guild.roles.everyone.edit({ permissions: publicPermissions, reason });
-      await logChannel.send({ content: `✅ Setup complete. New roles: ${admin.name}, ${mod.name}, ${member.name}. Assign them manually. @everyone, ${plan.managedCount} managed roles and ${remainingBlocked} other roles were not deleted; review their permissions manually.`, allowedMentions: noMentions });
+      await logChannel.send(textMessage(`✅ Setup complete. New roles: ${admin.name}, ${mod.name}, ${member.name}. Assign them manually. @everyone, ${plan.managedCount} managed roles and ${remainingBlocked} other roles were not deleted; review their permissions manually.`));
       await onCompleted(interaction.client).catch(() => {});
-      await interaction.editReply('Setup complete. Review staff-log and assign roles manually.').catch(() => {});
+      await interaction.editReply(textMessage('Setup complete. Review staff-log and assign roles manually.')).catch(() => {});
     } catch (error) {
       let rollbackFailed = false;
       if (!changed) {
@@ -154,8 +154,8 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
         ? '⚠️ Old channel deletion did not start, but some new resources could not be rolled back; inspect the server.'
         : '⚠️ Old channel deletion did not start; new resources were rolled back.';
       console.error('Server setup failed:', error?.code || 'SETUP_FAILED');
-      if (changed && logChannel) await logChannel.send({ content: message, allowedMentions: noMentions }).catch(() => {});
-      await interaction.editReply(`${message}\n${error.message && /Channels or roles changed/.test(error.message) ? error.message : 'Check permissions and role hierarchy.'}`).catch(() => {});
+      if (changed && logChannel) await logChannel.send(textMessage(message)).catch(() => {});
+      await interaction.editReply(textMessage(`${message}\n${error.message && /Channels or roles changed/.test(error.message) ? error.message : 'Check permissions and role hierarchy.'}`)).catch(() => {});
     } finally { running = false; }
     return true;
   }

@@ -40,10 +40,9 @@ test('real message handler responds to .support and .help without input or engin
   }
 });
 
-test('informational command falls back to meaningful text if components are unavailable', async () => {
-  let count = 0, fallback;
-  await handleMessage({ content: '.support', author: { id: 'support-fallback', bot: false }, guildId: '1562196937506295928',
-    reply: async value => { if (++count === 1) throw new Error('components unsupported'); fallback = value; } });
-  assert.match(fallback.content, /Hercules/);
-  assert.deepEqual(fallback.allowedMentions, { parse: [] });
+test('informational command does not downgrade if components are unavailable', async () => {
+  let count = 0;
+  await assert.rejects(handleMessage({ content: '.support', author: { id: 'support-fallback', bot: false }, guildId: '1562196937506295928',
+    reply: async value => { count++; assert.ok(value.flags & (1 << 15)); assert.equal(value.content, undefined); throw new Error('components unsupported'); } }), /components unsupported/);
+  assert.equal(count,1);
 });

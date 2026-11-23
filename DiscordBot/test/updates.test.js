@@ -7,13 +7,24 @@ test('release notes must be bounded, explicit and nonempty',()=>{
  assert.equal(validNotes(notes),true);assert.equal(validNotes({}),false);assert.equal(validNotes({...notes,id:'@everyone'}),false);
  assert.equal(validNotes({...notes,new:[],fixed:[],removed:[]}),false);assert.equal(validNotes({...notes,new:['a'.repeat(1024)]}),false);
 });
-test('posts an embed once per authored release, including after a restart',async()=>{
+test('posts a Components V2 announcement once per authored release, including after a restart',async()=>{
  const messages=[],channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async payload=>messages.push({author:{id:'bot'},...payload})};
  const client=clientFor(channel);
  assert.equal((await announceDeployment(client,'guild',notes)).status,'posted');assert.equal((await announceDeployment(client,'guild',notes)).status,'already-posted');
  assert.equal((await announceDeployment(client,'guild',{...notes,id:'v2'})).status,'posted');assert.equal(messages.length,2);
- assert.deepEqual(messages[0].allowedMentions,{parse:[]});assert.deepEqual(messages[0].embeds[0].fields.map(f=>f.name),['New','Fixed','Removed']);
- assert.match(messages[0].embeds[0].fields[0].value,/New tool/); assert.equal(messages[0].content,undefined);
+ assert.deepEqual(messages[0].allowedMentions,{parse:[]}); assert.ok(messages[0].flags & (1 << 15)); assert.equal(messages[0].embeds,undefined);
+ const text=messages[0].components[0].components[0].content; for(const term of ['New','Fixed','Removed','New tool']) assert.match(text,new RegExp(term)); assert.equal(messages[0].content,undefined);
+});
+test('maximum release notes retain the marker and deduplicate V2 and legacy announcements',async()=>{
+ const longNotes={id:'x'.repeat(64),title:'T'.repeat(252),new:['n'.repeat(1022)],fixed:['f'.repeat(1022)],removed:['r'.repeat(1022)]};
+ assert.equal(validNotes(longNotes),true);
+ const messages=[],channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async payload=>messages.push({author:{id:'bot'},...payload})};
+ const client=clientFor(channel),marker=`[deobf-deployment:${longNotes.id}]`;
+ assert.equal((await announceDeployment(client,'guild',longNotes)).status,'posted');
+ assert.ok(messages[0].components[0].components[0].content.includes(marker));
+ assert.equal((await announceDeployment(client,'guild',longNotes)).status,'already-posted');
+ messages.splice(0,1,{author:{id:'bot'},embeds:[{footer:{text:marker}}]});
+ assert.equal((await announceDeployment(client,'guild',longNotes)).status,'already-posted');
 });
 test('invalid notes and unavailable history fail closed; ambiguous channels are not selected',async()=>{
  let sent=0;const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>{throw Error('private');}},send:async()=>sent++};const client=clientFor(channel);

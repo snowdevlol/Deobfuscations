@@ -43,7 +43,8 @@ test('detection result retains meaningful text when Components V2 edit is reject
     reply: async () => ({ editable: true, edit: async () => { throw new Error('components disabled'); }, channel: { send: async payload => { fallback = payload; } } }),
   };
   await handleMessage(message);
-  assert.match(fallback.content, /Luraph/);
-  assert.match(fallback.content, /confidence: low/);
+  assert.match(JSON.stringify(fallback.components), /Luraph/);
+  assert.match(JSON.stringify(fallback.components), /confidence: low/);
+  assert.ok(fallback.flags & (1 << 15)); assert.equal(fallback.content, undefined);
   assert.deepEqual(fallback.allowedMentions, { parse: [] });
 });

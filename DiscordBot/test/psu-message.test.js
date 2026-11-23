@@ -55,7 +55,7 @@ test('Discord .psu reports a fixed code if both attachment uploads fail', async 
   await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-upload-failure-test',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})});
   assert.ok(sends.length >= 3);
   const diagnostic=sends.at(-1);
-  assert.match(diagnostic.content,/ATTACHMENT_UPLOAD_FAILED/);
+  assert.match(JSON.stringify(diagnostic.components),/ATTACHMENT_UPLOAD_FAILED/); assert.ok(diagnostic.flags & (1 << 15)); assert.equal(diagnostic.content,undefined);
   assert.doesNotMatch(JSON.stringify(diagnostic),/SECRET_SOURCE_CONTENT/);
 });
 
@@ -99,5 +99,5 @@ test('Discord reports missing attachments even when both uploads return empty re
  const sends=[];const deleted=[];
  const channel={send:async payload=>{sends.push(payload);return payload.files?{attachments:{size:0},delete:async()=>deleted.push('empty')}:{attachments:{size:0}};}};
  await handleMessage({content:'.psu https://example.org/sample.luau',attachments:{values:()=>[]},author:{id:'psu-empty-both',bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>deleted.push('status')})});
- assert.match(sends.at(-1).content,/ATTACHMENT_UPLOAD_FAILED/);assert.equal(deleted.filter(x=>x==='empty').length,2);
+ assert.match(JSON.stringify(sends.at(-1).components),/ATTACHMENT_UPLOAD_FAILED/); assert.ok(sends.at(-1).flags & (1 << 15));assert.equal(deleted.filter(x=>x==='empty').length,2);
 });
