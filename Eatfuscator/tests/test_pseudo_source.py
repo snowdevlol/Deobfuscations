@@ -165,6 +165,57 @@ class PseudoSourceTests(unittest.TestCase):
             result = subprocess.run(cmd + ['--pseudo', '--seed', '2363405184', '--layout', '1,2,3,0'], capture_output=True, check=True)
             self.assertEqual(result.stdout, (ROOT / 'samples/analysis/sample_escapes.pseudo.txt').read_bytes())
 
+    def test_clean_hides_only_unused_labels_and_jumps(self):
+        sample = ROOT / 'samples/analysis/sample_escapes.analysis.json'
+        report = json.loads(sample.read_text())
+        verbose = pseudo_source.render(report['structure']['prototypes'])
+        clean = pseudo_source.render(report['structure']['prototypes'], clean=True)
+        root = clean.split('-- prototype 1:')[0]
+        self.assertNotIn('::L', root)
+        self.assertNotIn('goto ', root)
+        self.assertIn('r[1] = "abcd"', root)
+        self.assertIn('r[2](r[3], r[4])', root)
+        self.assertIn('UNLIFTED(UNKNOWN', clean)
+        self.assertIn('not proven unreachable', clean)
+        self.assertIn('opcode=', verbose)
+        self.assertNotIn('-- candidate jump', clean)
+        self.assertNotIn('word=', clean)
+        # A conditional and a cycle still require labels; no unresolved marker
+        # or explicit out-of-range target is silently dropped.
+        code = [ins(1, 'EQ', a=1, b=2, c=3), ins(2, 'JMP', d=-2),
+                ins(3, 'JMP', d=99)]
+        cleaned = pseudo_source.render([proto(code)], clean=True)
+        self.assertIn('::L1::', cleaned)
+        for target in re.findall(r'\bgoto L(\d+)\b', cleaned):
+            self.assertIn('::L'+target+'::', cleaned)
+        self.assertIn('goto OUT_OF_RANGE(103)', cleaned)
+
+    def test_clean_preserves_all_non_metadata_lines_across_samples(self):
+        manifest = json.loads((ROOT / 'samples/manifest.json').read_text())
+        for row in manifest['samples']:
+            report = json.loads((ROOT / 'samples' / row['analysis_report']).read_text())
+            verbose = pseudo_source.render(report['structure']['prototypes'])
+            clean = pseudo_source.render(report['structure']['prototypes'], clean=True)
+            # Assert presentation cleanup never erases or rewrites operations,
+            # branches, unresolved markers, or warnings.
+            def statements(text):
+                return [line for line in text.splitlines()
+                        if not re.match(r'^  ::L\d+::', line)
+                        and not re.match(r'^  -- candidate jump to L\d+$', line)]
+            with self.subTest(sample=row['file']):
+                self.assertEqual(statements(verbose), statements(clean))
+                for section in clean.split('-- prototype ')[1:]:
+                    labels = set(re.findall(r'::L(\d+)::', section))
+                    self.assertLessEqual(set(re.findall(r'\bgoto L(\d+)\b', section)), labels)
+
+    def test_clean_cli_and_guard(self):
+        cmd = [sys.executable, str(ROOT / 'inner_image.py'), str(ROOT / 'samples/sample_escapes.lua')]
+        bad = subprocess.run(cmd + ['--clean'], capture_output=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn(b'--clean requires --pseudo', bad.stderr)
+        result = subprocess.run(cmd + ['--pseudo', '--clean', '--seed', '2363405184', '--layout', '1,2,3,0'], capture_output=True, check=True)
+        self.assertEqual(result.stdout, (ROOT / 'samples/analysis/sample_escapes.clean.pseudo.txt').read_bytes())
+
     def test_instruction_limit(self):
         with self.assertRaises(inner_image.InvalidImage):
             pseudo_source.render([proto([ins(1, 'MOVE')] * 40001)])

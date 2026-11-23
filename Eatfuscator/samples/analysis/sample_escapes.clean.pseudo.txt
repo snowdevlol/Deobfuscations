@@ -1,0 +1,99 @@
+-- UNVERIFIED CANDIDATE PSEUDOCODE, NOT ORIGINAL OR EXECUTABLE LUA.
+-- Seed/layout/VM semantics assumed; code may be shuffled, modified, or decoy.
+-- Unvisited instructions are omitted, not proven unreachable; unknown opcodes stop traversal.
+-- r[] are VM registers, env is a symbolic environment, CELL/box and helpers are symbolic.
+-- pack preserves nils/count; assign_results/assign_varargs copy and pad nils.
+-- clear_registers endpoints are inclusive; iterator_or_next selects table-next or iterator call.
+-- Guards, errors, calls and host behavior are not fully modeled. Do not execute.
+
+-- prototype 0: parameters=0, vararg=true, children=[1, 2, 3]
+-- upvalue descriptors [kind, index]: []
+-- displayed 63/81 candidate instructions; unknown frontier: []
+function prototype_0(...)  -- symbolic only
+  local r, nargs = capture_arguments(...)  -- one-based registers, including nil values
+  local top = 0  -- VM dynamic-result boundary
+  local vargs, nvargs = capture_varargs(0, ...)  -- symbolic
+  r[1] = "abcd"
+  r[2] = env["print"]
+  r[4] = r[1]
+  r[3] = #r[4]
+  r[4] = r[1]
+  -- possible source-like call (unverified): env["print"](#"abcd", "abcd")
+  r[2](r[3], r[4])
+  r[2] = "aAbBcCd"
+  r[3] = env["print"]
+  r[5] = r[2]
+  r[4] = #r[5]
+  r[5] = r[2]
+  -- possible source-like call (unverified): env["print"](#"aAbBcCd", "aAbBcCd")
+  r[3](r[4], r[5])
+  r[3] = "q\009t\011 uA"
+  r[4] = env["print"]
+  r[6] = r[3]
+  r[5] = #r[6]
+  r[8] = r[3]
+  r[9] = "byte"
+  local obj_34, key_34 = r[8], r[9]; r[7] = obj_34; r[6] = obj_34[key_34]
+  r[8] = 1
+  r[10] = r[3]
+  r[9] = #r[10]
+  local results_60 = pack(r[6](r[7], r[8], r[9])); top = 6 + results_60.count; assign_results(r, 6, results_60, results_60.count); clear_registers(6 + results_60.count, 9)
+  local nargs_61 = top - 4 - 1; r[4](unpack(r, 5, 4 + nargs_61))
+  r[4] = env["print"]
+  r[6] = "a"
+  r[7] = "b"
+  r[5] = r[6] .. r[7]
+  r[6] = "xy"
+  r[4](r[5], r[6])
+  r[4] = "keep \\z raw"
+  r[5] = env["print"]
+  r[7] = r[4]
+  r[6] = #r[7]
+  r[7] = r[4]
+  -- possible source-like call (unverified): env["print"](#"keep \\z raw", "keep \\z raw")
+  r[5](r[6], r[7])
+  r[8] = "inner"
+  r[9] = "upper"
+  local obj_52, key_52 = r[8], r[9]; r[7] = obj_52; r[6] = obj_52[key_52]
+  r[6] = r[6](r[7])
+  r[7] = "tail"
+  r[5] = r[6] .. r[7]
+  r[6] = env["print"]
+  r[7] = r[5]
+  r[6](r[7])
+  return
+end
+
+-- prototype 1: parameters=0, vararg=false, children=[]
+-- upvalue descriptors [kind, index]: []
+-- displayed 1/8 candidate instructions; unknown frontier: [1]
+function prototype_1(...)  -- symbolic only
+  local r, nargs = capture_arguments(...)  -- one-based registers, including nil values
+  local top = 0  -- VM dynamic-result boundary
+  local vargs, nvargs = nil, 0
+  UNLIFTED(UNKNOWN, a=11, b=10, c=15, d=-28918, opcode=2)
+  -- unknown frontier: continuation not inferred
+end
+
+-- prototype 2: parameters=1, vararg=false, children=[]
+-- upvalue descriptors [kind, index]: []
+-- displayed 2/18 candidate instructions; unknown frontier: [2]
+function prototype_2(...)  -- symbolic only
+  local r, nargs = capture_arguments(...)  -- one-based registers, including nil values
+  local top = 0  -- VM dynamic-result boundary
+  local vargs, nvargs = nil, 0
+  r[4] = env[K[-15339] <out-of-range>]
+  UNLIFTED(UNKNOWN, a=22, b=23, c=218, d=23063, opcode=0)
+  -- unknown frontier: continuation not inferred
+end
+
+-- prototype 3: parameters=1, vararg=false, children=[]
+-- upvalue descriptors [kind, index]: []
+-- displayed 1/21 candidate instructions; unknown frontier: [1]
+function prototype_3(...)  -- symbolic only
+  local r, nargs = capture_arguments(...)  -- one-based registers, including nil values
+  local top = 0  -- VM dynamic-result boundary
+  local vargs, nvargs = nil, 0
+  UNLIFTED(UNKNOWN, a=13, b=14, c=23, d=-26866, opcode=3)
+  -- unknown frontier: continuation not inferred
+end
