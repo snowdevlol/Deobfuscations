@@ -1,7 +1,8 @@
 {
-  "id": "luraph-static-constants-1",
-  "title": "Experimental Luraph constant analysis",
+  "id": "phs1xo-static-decoder-1",
+  "title": "Static PHS1XO payload extraction",
   "new": [
+    "`.phs`, `.detect`, and `.deobf` can statically extract payload bytes from the tested PHS1XO literal-loader wrapper; unknown layouts are rejected.",
     "`.lur` and the detection button now return static constant-pool JSON for selected v1–v5.1 wrapper profiles; other variants are rejected.",
     "The `.detect` result now offers an owner-only Deobfuscation button for a single supported detected family; unsupported or conflicting detections remain disabled.",
     "Conservative readability cleanup for compatible `.luac` and `.psu` output removes selected redundant register copies and jumps.",

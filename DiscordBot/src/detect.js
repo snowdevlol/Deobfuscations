@@ -144,6 +144,14 @@ function analyze(source) {
     }
   } catch { /* invalid syntax or unavailable parser: inconclusive */ }
 
+  // Require the complete supported template, not just a forgeable comment.
+  try {
+    if (source.includes('IlIlIlIlIlIlIlIlII') && source.includes('IllIIIllIIIIllI')) {
+      require('./phs1xo-decoder').decode(Buffer.from(source,'utf8'));
+      add('PHS1XO','phs1xoShape','medium');
+    }
+  } catch { /* unsupported, malformed or oversized: no guess */ }
+
   // The initial alias sequence occurs in IronBrew2 samples but also in forks.
   // Parse it as AST and report a tentative family, not a proven version.
   try {

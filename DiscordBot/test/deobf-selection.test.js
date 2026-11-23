@@ -194,7 +194,7 @@ test('pending selection count is bounded and cleared on consumption', async () =
   }
   for (const entry of entries.slice(0, 8)) {
     const options = buttons(entry.edits.at(-1));
-    assert.equal(options.length, 15); // fourteen engines plus the auto-selection button
+    assert.equal(options.length, 16); // fifteen engines plus the auto-selection button
     assert.ok(options.some(button => button.custom_id.endsWith(':auto')));
   }
   assert.equal(buttons(entries[8].edits.at(-1)).length, 0);
