@@ -62,10 +62,14 @@ function wrapperDigest(ast, dispatch) { return createHash('sha256').update(canon
 // Any change to the serializer or initialization must be independently audited.
 const PLAIN_SERIALIZER = 'be095162bea7206160b18acdd726c448f46a23322a51c7e5d87bcff4198f55ec';
 const TEMPLATES = {
-  load:'R[I[2]]=I[3]', global:'R[I[2]]=E[I[3]]', setglobal:'E[I[3]]=R[I[2]]',
+  load:'R[I[2]]=I[3]', loadBool:'R[I[2]]=I[3]~=0', global:'R[I[2]]=E[I[3]]', setglobal:'E[I[3]]=R[I[2]]',
   table:'R[I[2]]={}', move:'R[I[2]]=R[I[3]]', gettable:'R[I[2]]=R[I[3]][I[4]]',
-  settable:'R[I[2]][I[3]]=R[I[4]]', callZeroNone:'R[I[2]]()',
+  settable:'R[I[2]][I[3]]=R[I[4]]',
+  settableKK:'R[I[2]][I[3]]=I[4]', settableRR:'R[I[2]][R[I[3]]]=R[I[4]]',
+  settableRK:'R[I[2]][R[I[3]]]=I[4]',
+  callZeroNone:'R[I[2]]()', callZeroOne:'local a=I[2]; R[a]=R[a]()',
   callOneNone:'local a=I[2]; R[a](R[a+1])',
+  callOneOne:'local a=I[2]; R[a]=R[a](R[a+1])',
   callFixedNone:'local a=I[2]; R[a](U(R,a+1,I[3]))',
   callFixedOne:'local a=I[2]; R[a]=R[a](U(R,a+1,I[3]))',
   callTopOne:'local a=I[2]; R[a]=R[a](U(R,a+1,T))',
@@ -82,7 +86,10 @@ const TEMPLATES = {
   len:'R[I[2]]=#R[I[3]]',
   jump:'PC=I[3]',
   test:'if not R[I[2]] then PC=PC+1 else PC=I[3] end',
+  testTrue:'if R[I[2]] then PC=PC+1 else PC=I[3] end',
+  testSet:'local v=R[I[4]];if not v then PC=PC+1 else R[I[2]]=v;PC=I[3] end',
   eq:'if R[I[2]]==I[4] then PC=PC+1 else PC=I[3] end',
+  eqKR:'if I[2]==R[I[4]] then PC=PC+1 else PC=I[3] end',
   concat:'local b=I[3];local v=R[b];for j=b+1,I[4] do v=v..R[j] end;R[I[2]]=v',
   concatPlusZero:'local b=I[3];local v=R[b];for j=b+1+0,I[4] do v=v..R[j] end;R[I[2]]=v',
   callFixedAllPlusZero:'local a=I[2];local x,n=P(R[a](U(R,a+1,I[3])));T=(n+a)-1;local j=0;for k=a,T do j=j+1+0;R[k]=x[j] end',
@@ -105,12 +112,30 @@ const TEMPLATES = {
       if capt[1]==999999 then refs[j-1]={R,capt[3]} else refs[j-1]={UP,capt[3]} end;
       OPEN[#OPEN+1+0]=refs end;R[I[2]]=VM(child,proxy,E)`,
 };
+// A local declaration initialized at once is equivalent to the separated
+// declaration/assignment in these accessors (the initializer does not refer
+// to the newly declared variable). Keep the exact capture semantics checked.
+for (const original of ['closure','closurePlusZero']) {
+  for (const [suffix, first, second] of [['First',true,false],['Second',false,true],['Both',true,true]]) {
+    let code=TEMPLATES[original];
+    if (first) code=code.replace('local ref;ref=refs[k]', 'local ref=refs[k]');
+    if (second) code=code.replace('local ref2;ref2=refs[k2]', 'local ref2=refs[k2]');
+    TEMPLATES[original+suffix]=code;
+  }
+}
 const templateRoles = {R:'$R',I:'$I',E:'$E',U:'$U',P:'$P',T:'$T',UP:'$UP',PC:'$PC',CODE:'$CODE',CHILD:'$CHILD',META:'$META',OPEN:'$OPEN',VM:'$VM'};
-function signature(body,roles,hoisted=[]) { return canonical(normalizeLocals(simplifyNumericTemps(fold(body),roles),hoisted),{roles}); }
+function signature(body,roles,hoisted=[], numericOperandFields=[2]) { return canonical(normalizeLocals(simplifyNumericTemps(fold(body),roles,numericOperandFields),hoisted),{roles}); }
 const templateMap = new Map(Object.entries(TEMPLATES).map(([name, code]) => [signature(parse(code,{luaVersion:'5.2'}).body,templateRoles),name]));
+const CONCAT_SIGNATURE=signature(parse(TEMPLATES.concat,{luaVersion:'5.2'}).body,templateRoles);
 function classify(body, roles, hoisted=[]) {
   const kind=templateMap.get(signature(body,roles,hoisted));
-  return ({concatPlusZero:'concat',callFixedAllPlusZero:'callFixedAll',closurePlusZero:'closure'})[kind] || kind || null;
+  if (kind?.startsWith('closure')) return 'closure';
+  if (kind) return ({concatPlusZero:'concat',callFixedAllPlusZero:'callFixedAll'})[kind] || kind;
+  // Only the exact concat handler may additionally treat operand B as a
+  // register index. The lift validates B as an unflagged bounded integer;
+  // making this assumption for other handlers could remove Lua errors.
+  if (signature(body,roles,hoisted,[2,3]) === CONCAT_SIGNATURE) return 'concat';
+  return null;
 }
 function isFetch(pair, roles) {
   const [advance,fetch]=pair;
@@ -140,8 +165,9 @@ function classifyHandler(body, roles) {
     }
   }
   // Dead nil initializations of hoisted temporaries before any handler action.
-  while (body[0]?.type==='AssignmentStatement' && body[0].variables.length===1 && body[0].init.length===1 &&
-         body[0].variables[0]?.type==='Identifier' && hoisted.includes(body[0].variables[0].name) && body[0].init[0].type==='NilLiteral') body.shift();
+  while (body[0]?.type==='AssignmentStatement' && body[0].variables.length>0 && body[0].init.length>0 &&
+         body[0].variables.every(v=>v.type==='Identifier' && hoisted.includes(v.name)) &&
+         body[0].init.every(v=>v.type==='NilLiteral')) body.shift();
   const parts=[]; let start=0;
   for (let i=0; i+1<body.length; i++) {
     if (isFetch(body.slice(i,i+2),roles)) {

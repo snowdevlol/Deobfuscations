@@ -77,14 +77,22 @@ function deobf(source, options = {}) {
     return { detection: { matched: true, family: `luaobfuscator-${knownWrapper.family}`, valid: true },
       lifted: candidate, disasm: '', reconstructed: candidate, lua: candidate };
   }
-  const structural = analyzeStructuralVm(src);
+  let structural, structuralError;
+  try { structural = analyzeStructuralVm(src); }
+  catch (error) {
+    // A recognized strict wrapper may still contain closures, branches or
+    // handlers outside the strict profile. Try the separately labeled
+    // experimental path rather than rejecting these solely due to that limit.
+    if (!/^unsupported VM (?:prototype|control flow|handler \d+)$/.test(String(error?.message || ''))) throw error;
+    structuralError = error;
+  }
   if (structural) {
     const candidate = withHdr(reconstruct(structural.payload, structural.kind, { opcodeMap: structural.opcodeMap }));
     return { detection: { matched: true, family: `luaobfuscator-${structural.kind}`, valid: true },
       lifted: candidate, disasm: '', reconstructed: candidate, lua: candidate };
   }
   const detection = det(src);
-  if (!detection.matched && detection.reason === 'incomplete_evil:missing_xor_bootstrap') {
+  if (structuralError || (!detection.matched && detection.reason === 'incomplete_evil:missing_xor_bootstrap')) {
     const experimental = analyzeExperimentalVm(src);
     if (experimental) {
       const candidate = withHdr(reconstruct(experimental.payload,experimental.kind,experimental));
@@ -93,6 +101,7 @@ function deobf(source, options = {}) {
         lifted:candidate, disasm:'', reconstructed:candidate, lua:candidate };
     }
   }
+  if (structuralError) throw structuralError;
   if (!detection.matched && !options.force) {
     log('det', false, detection.reason || 'reject');
     const err = new Error(`det:${detection.reason || 'reject'}`);

@@ -214,6 +214,80 @@ function linearizeBlocks(blocks) {
   }
   return null;
 }
+// Render an entirely linear, single-prototype lift as ordinary locals when all
+// operations belong to a small side-effect-preserving subset. No expressions
+// are evaluated and calls, lookups, arithmetic and concatenation stay ordered.
+function readableLinearRegisters(lines) {
+  const expanded=[];
+  for (const line of lines) {
+    let m=line.match(/^for i = (\d+), (\d+) do r\[i\] = nil end$/);
+    if (m) {
+      const first=+m[1], last=+m[2];
+      if (first>255 || last>255) return null;
+      for (let i=first;i<=last;i++) expanded.push(`r[${i}] = nil`);
+      continue;
+    }
+    m=line.match(/^do local value = r\[(\d+)\]; for i = (\d+), (\d+) do value = value \.\. r\[i\] end; r\[(\d+)\] = value end$/);
+    if (m) {
+      const [b,start,end,a]=m.slice(1).map(Number);
+      if (start!==b+1 || end!==start) return null;
+      expanded.push(`r[${a}] = r[${b}] .. r[${end}]`);
+      continue;
+    }
+    expanded.push(line);
+  }
+  const string='"(?:[^"\\\\]|\\\\[0-9]{3})*"';
+  const number='-?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?';
+  const reg='r\\[[0-9]+\\]';
+  const literal=new RegExp(`^(?:nil|true|false|${number}|${string})$`);
+  const rhsOk=new RegExp(`^(?:nil|true|false|${number}|${string}|env\\[${string}\\]|${reg}(?: (?:\\+|\\.\\.) ${reg})?)$`);
+  const callOk=new RegExp(`^${reg}\\(${reg}\\)$`);
+  // Replace only actual register expressions outside quoted literal bytes.
+  function registers(text, replace=false) {
+    let output='', quoted=false; const used=[];
+    for (let i=0;i<text.length;) {
+      const c=text[i];
+      if (quoted) {
+        output+=c;i++;
+        if (c==='\\\\' && i<text.length) output+=text[i++];
+        else if (c==='"') quoted=false;
+      } else if (c==='"') { quoted=true;output+=c;i++; }
+      else {
+        const match=text.slice(i).match(/^r\[(\d+)\]/);
+        if (match) {const n=Number(match[1]);used.push(n);output+=replace?`__lob_r${n}`:match[0];i+=match[0].length;}
+        else {output+=c;i++;}
+      }
+    }
+    return {output,used};
+  }
+  const parsed=[];
+  for (const line of expanded) {
+    if (line==='return') {parsed.push({line});continue;}
+    const assignment=line.match(/^r\[(\d+)\] = (.*)$/);
+    if (assignment && rhsOk.test(assignment[2])) parsed.push({line,dest:+assignment[1],rhs:assignment[2],pure:literal.test(assignment[2]) || /^r\[\d+\]$/.test(assignment[2])});
+    else if (callOk.test(line)) parsed.push({line});
+    else return null;
+  }
+  const live=new Set(), retained=[];
+  for (let i=parsed.length-1;i>=0;i--) {
+    const item=parsed[i];
+    if (item.dest!==undefined) {
+      if (!live.has(item.dest) && item.pure) continue;
+      live.delete(item.dest);
+      registers(item.rhs).used.forEach(n=>live.add(n));
+    } else registers(item.line).used.forEach(n=>live.add(n));
+    retained.push(item.line);
+  }
+  retained.reverse();
+  const all=new Set();for(const line of retained) registers(line).used.forEach(n=>all.add(n));
+  if (all.size>180 || [...all].some(n=>n>255)) return null;
+  const decl=[...all].sort((a,b)=>a-b).map(n=>`__lob_r${n}`);
+  return ['-- Unverified static candidate; do not execute untrusted output.',
+    '-- Bytecode serialization and bootstrap are assumed, not proven. Library behavior, bootstrap effects and errors may differ.',
+    'local env = (getfenv or function() return _ENV end)()',
+    ...(decl.length ? [`local ${decl.join(', ')}`] : []),
+    ...retained.map(line=>registers(line,true).output), ''].join('\n');
+}
 function reconstruct(payload, family = 'basic-good', options = {}) {
   const root = parsePayload(payload,{sentinel:options.sentinel}), map = family === 'basic-good' ? SMALL : family === 'obfuscate-v1' ? LARGE : ['structural-plain-vm','structural-assumed-vm'].includes(family) ? options.opcodeMap : null;
   if (!map) throw Error('unsupported wrapper');
@@ -233,14 +307,15 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
         // The handler reads the operands of following instructions without
         // dispatching their opcodes. Only the entry instruction is dispatched.
         if (!inst) throw Error('truncated superinstruction');
-        const a = index(inst.a), k = inst.kFlags;
+        const a = ops[j] === 'eqKR' ? null : index(inst.a), k = inst.kFlags;
         const reg = v => `r[${index(v)}]`;
         const operand = v => val(v);
         const raw = (v, bit) => { if (k & bit) throw Error('register expected'); return index(v); };
         const target = v => { if ((k & 2) || !Number.isInteger(v) || v < 0 || v >= ins.length) throw Error('invalid jump'); return v + 1; };
-        const A = reg(a); let text = '', branch = null;
+        const A = a === null ? null : reg(a); let text = '', branch = null;
         switch (ops[j]) {
           case 'load': text = `${A} = ${operand(inst.b, 2)}`; break;
+          case 'loadBool': text = `${A} = ${operand(inst.b, 2)} ~= 0`; break;
           case 'global': text = `${A} = env[${operand(inst.b, 2)}]`; break;
           case 'setglobal': text = `env[${operand(inst.b, 2)}] = ${A}`; break;
           case 'table': text = `${A} = {}`; break;
@@ -248,6 +323,9 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
           case 'up': text = `${A} = upget(up, ${raw(inst.b, 2)})`; break;
           case 'gettable': text = `${A} = ${reg(raw(inst.b, 2))}[${operand(inst.c, 4)}]`; break;
           case 'settable': text = `${A}[${operand(inst.b, 2)}] = ${reg(raw(inst.c, 4))}`; break;
+          case 'settableKK': text = `${A}[${operand(inst.b, 2)}] = ${operand(inst.c, 4)}`; break;
+          case 'settableRR': text = `${A}[${reg(raw(inst.b, 2))}] = ${reg(raw(inst.c, 4))}`; break;
+          case 'settableRK': text = `${A}[${reg(raw(inst.b, 2))}] = ${operand(inst.c, 4)}`; break;
           case 'self': text = `do local object = ${reg(raw(inst.b, 2))}; r[${a+1}] = object; ${A} = object[${operand(inst.c, 4)}] end`; break;
           case 'setlist': text = `do local object, count = ${A}, ${operand(inst.b, 2)}; for i = 1, count do object[i] = r[${a} + i] end end`; break;
           case 'clear': text = `for i = ${a}, ${raw(inst.b, 2)} do r[i] = nil end`; break;
@@ -259,6 +337,7 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
           case 'modRR': text = `${A} = ${reg(raw(inst.b, 2))} % ${reg(raw(inst.c, 4))}`; break;
           case 'modRK': text = `${A} = ${reg(raw(inst.b, 2))} % ${operand(inst.c, 4)}`; break;
           case 'callZeroNone': text = `${A}()`; break;
+          case 'callZeroOne': text = `${A} = ${A}()`; break;
           case 'callFixedNone': text = `${A}(unpackValues(r, ${a+1}, ${raw(inst.b, 2)}))`; break;
           case 'callFixedOne': text = `${A} = ${A}(unpackValues(r, ${a+1}, ${raw(inst.b, 2)}))`; break;
           case 'callFixedAll': text = `top = store(r, ${a}, pack(${A}(unpackValues(r, ${a+1}, ${raw(inst.b, 2)}))))`; break;
@@ -266,13 +345,17 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
           case 'callTopAll': text = `top = store(r, ${a}, pack(${A}(unpackValues(r, ${a+1}, top))))`; break;
           case 'callOneAll': text = `top = store(r, ${a}, pack(${A}(r[${a+1}])))`; break;
           case 'callOneNone': text = `${A}(r[${a+1}])`; break;
+          case 'callOneOne': text = `${A} = ${A}(r[${a+1}])`; break;
           case 'callTopNone': text = `${A}(unpackValues(r, ${a+1}, top))`; break;
           case 'tailFixed': text = `return ${A}(unpackValues(r, ${a+1}, ${raw(inst.b, 2)}))`; break;
           case 'returnTop': text = `return unpackValues(r, ${a}, top)`; break;
           case 'returnNone': text = 'return'; break;
           case 'jump': branch = `pc = ${target(inst.b)}`; break;
           case 'test': branch = `if not ${A} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
+          case 'testTrue': branch = `if ${A} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
+          case 'testSet': branch = `do local value = ${reg(raw(inst.c, 4))}; if not value then pc = ${pc+2} else ${A} = value; pc = ${target(inst.b)} end end`; break;
           case 'eq': branch = `if ${A} == ${operand(inst.c, 4)} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
+          case 'eqKR': branch = `if ${operand(inst.a, 1)} == ${reg(raw(inst.c, 4))} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
           case 'forPrep': branch = `if (r[${a+2}] > 0 and ${A} > r[${a+1}]) or (not (r[${a+2}] > 0) and ${A} < r[${a+1}]) then pc = ${target(inst.b)} else r[${a+3}] = ${A}; pc = ${pc+1} end`; break;
           case 'forLoop': branch = `${A} = ${A} + r[${a+2}]; if (r[${a+2}] > 0 and ${A} <= r[${a+1}]) or (not (r[${a+2}] > 0) and ${A} >= r[${a+1}]) then r[${a+3}] = ${A}; pc = ${target(inst.b)} else pc = ${pc+1} end`; break;
           case 'closure': {
@@ -292,7 +375,7 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
           }
           default: throw Error('unsupported operation');
         }
-        if (k & 1) throw Error('constant destination');
+        if ((k & 1) && ops[j] !== 'eqKR') throw Error('constant destination');
         if (branch && j !== ops.length - 1) throw Error('invalid branch');
         if (text.startsWith('return') && j !== ops.length - 1) throw Error('return inside superinstruction');
         actions.push({text, branch, kind:ops[j], inst, a});
@@ -323,6 +406,13 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
     return ['-- Unverified readable candidate; do not execute untrusted output.',
       '-- Assumes standard string, table and bit libraries; decoder effects and errors are omitted.',
       ...candidateNotes, `print(${quote(hint)})`, ''].join('\n');
+  }
+  if (family === 'structural-assumed-vm' && options.readable !== false && prototypes.length === 1 && root.params === 0) {
+    const linear=linearizeBlocks(blocksByProto[0]);
+    if (linear) {
+      const readable=readableLinearRegisters(linear);
+      if (readable) return candidateNotes.length ? readable.replace('\nlocal env =', `\n${candidateNotes.join('\n')}\nlocal env =`) : readable;
+    }
   }
   if (family === 'structural-plain-vm' && options.readable !== false && prototypes.length === 1 && root.params === 0) {
     const actions = blocksByProto[0].flatMap(block => block.actions);

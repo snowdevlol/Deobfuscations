@@ -163,7 +163,10 @@ source. The `.lob` result explicitly warns about this assumption. The repeating
 run marker is inferred from the payload alphabet, not verified against the
 bootstrap. A bounded literal-only control-flow simplifier removes dispatcher
 scaffolding only where it can prove a path, and invalidates facts at effectful
-operations; otherwise it keeps the loop. Unsupported or ambiguous handlers and
+operations; otherwise it keeps the loop. For a restricted linear subset with
+one zero-parameter prototype, the lift uses register locals, removes dead
+literal/copy assignments, and retains lookup, call, arithmetic and concat order.
+More complex shapes fall back to the lower-level lift. Unsupported or ambiguous handlers and
 invalid targets fail instead of being guessed. This does not establish support
 for all LuaObfuscator generators. Six independent public VM files from the pinned
 corpus were parsed and emitted as syntax-valid unverified candidates without
@@ -171,7 +174,14 @@ executing inputs or outputs; four require the experimental assumptions. This is
 not a semantic validation or an estimate of general support. To run the optional
 six-file regression, set `LOB_PUBLIC_VM_CORPUS_DIR` to the local VM directory.
 The checked-in VM test wrapper has a synthetic payload and is only parsed; its
-reconstructed test programs use separately assembled benign bytecode.
+reconstructed test programs use separately assembled benign bytecode. An optional
+`LOB_EXTENDED_VM_SAMPLE` test checks that a strict-profile prototype rejection
+can fall back to the explicitly unverified experimental path. An exploratory
+static check on 32 size-selected public VM inputs yielded eight
+syntax-valid candidates (six experimental and two legacy), not verified
+reconstructions; the others failed or were rejected. This small, selected set is
+not a general accuracy estimate, and many handlers and serializers remain
+unsupported.
 
 For unsupported samples, the standalone engine offers
 `node LuaObfuscator-Deobfuscator/index.js input.lua --inspect`. It reports raw
