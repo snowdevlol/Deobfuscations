@@ -16,10 +16,12 @@ from luastdeob.printer import Printer
 from luastdeob.lexer import KEYWORDS
 from source_candidate import MAX_OUTPUT, lua_string, _match
 from register_flow import analyze as analyze_liveness
+from candidate_validation import validate_source_structure
 
 MAX_INLINE_ARITY = 16
 MAX_INLINE_ATTEMPTS = 1000
 MAX_INLINE_FLOW_REFRESHES = 128
+MAX_PROVEN_WRAPPERS = 32
 MAX_LOOP_CANDIDATES = 512
 MAX_LOOP_REWRITES = 128
 
@@ -138,6 +140,25 @@ def eliminate_adjacent_overwrites(tree, regs):
     return removed
 
 
+def eliminate_dead_literal_assignments(tree, regs):
+    """Remove dead register writes only when their entire RHS is a literal."""
+    flow = analyze_liveness(tree, regs, include_statements=True)
+    if flow['status'] != 'conservative-structured-may-liveness':
+        return 0
+    removed = 0
+    for block in (node for node in A.walk(tree) if isinstance(node, A.Block)):
+        keep = []
+        for stmt in block.stmts:
+            live = flow['_live_after'].get(id(stmt))
+            if (_simple_literal_assignment(stmt, regs) and live is not None
+                    and stmt.targets[0].name not in live):
+                removed += 1
+            else:
+                keep.append(stmt)
+        block.stmts = keep
+    return removed
+
+
 def _overwritten_before_read(stmts, reg):
     """Require an unconditional straight-line overwrite, not merely block exit."""
     for stmt in stmts:
@@ -223,6 +244,71 @@ def inline_global_call_setups(tree, regs, iterator_names=()):
             # stale use/def graph, including loop backedges.
             flow = analyze_liveness(tree, regs, include_statements=True)
             if flow['status'] != 'conservative-structured-may-liveness':
+                return converted
+    return converted
+
+
+def inline_proven_unpack_wrappers(tree):
+    """Inline literal-table calls to a locally proven, fixed-index extractor.
+
+    No assumptions are made about the built-in unpack, table.unpack, globals,
+    custom functions, table metatables or multiple returns. Only a local
+    function whose *entire* body is a return of constant numeric indexes of
+    its first parameter is eligible. Table fields and range arguments must be
+    plain literals. This restricted proof preserves result count and nils.
+    """
+    candidates = {}
+    for stmt in tree.stmts:
+        if (not isinstance(stmt, A.LocalAssign) or len(stmt.names) != 1
+                or len(stmt.values) != 1 or not isinstance(stmt.values[0], A.Function)):
+            continue
+        name, fn = stmt.names[0], stmt.values[0]
+        if (not fn.params or len(set(fn.params)) != len(fn.params) or fn.is_vararg
+                or len(fn.body.stmts) != 1 or not isinstance(fn.body.stmts[0], A.Return)):
+            continue
+        indices = []
+        for value in fn.body.stmts[0].values:
+            if not (isinstance(value, A.Index) and isinstance(value.obj, A.Name)
+                    and value.obj.name == fn.params[0] and isinstance(value.key, A.Number)
+                    and type(value.key.value) in (int, float) and math.isfinite(value.key.value)
+                    and value.key.value == int(value.key.value)
+                    and 1 <= value.key.value <= MAX_INLINE_ARITY):
+                break
+            indices.append(int(value.key.value))
+        else:
+            if len(indices) <= MAX_INLINE_ARITY:
+                candidates[name] = (stmt, indices)
+                if len(candidates) >= MAX_PROVEN_WRAPPERS:
+                    break
+    converted = 0
+    for name, (declaration, indices) in candidates.items():
+        # Reject all lexical shadowing and mutation, including nested closures.
+        unsafe = any((isinstance(n, A.Assign) and any(isinstance(t, A.Name) and t.name == name for t in n.targets))
+                     or (isinstance(n, A.LocalAssign) and n is not declaration and name in n.names)
+                     or (isinstance(n, A.Function) and name in n.params)
+                     or (isinstance(n, A.FunctionStat) and isinstance(n.target, A.Name) and n.target.name == name)
+                     or (isinstance(n, A.NumericFor) and n.var == name)
+                     or (isinstance(n, A.GenericFor) and name in n.names)
+                     for n in A.walk(tree))
+        if unsafe:
+            continue
+        position = tree.stmts.index(declaration)
+        for node in A.walk(tree.stmts[position+1:]):
+            if not isinstance(node, (A.Call, A.MethodCall)) or not node.args:
+                continue
+            call = node.args[-1]
+            if not (isinstance(call, A.Call) and isinstance(call.func, A.Name) and call.func.name == name
+                    and len(call.args) == 3 and isinstance(call.args[0], A.Table)):
+                continue
+            table = call.args[0]
+            literal = (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String)
+            if (table.hash_items or not all(isinstance(v, literal) for v in table.array_items)
+                    or not all(isinstance(v, A.Number) for v in call.args[1:])):
+                continue
+            node.args[-1:] = [copy.deepcopy(table.array_items[i-1]) if i <= len(table.array_items)
+                              else A.Nil() for i in indices]
+            converted += 1
+            if converted >= MAX_INLINE_FLOW_REFRESHES:
                 return converted
     return converted
 
@@ -416,7 +502,15 @@ def rewrite_fixed_numeric_loops(tree, regs, optimize=False):
                 continue
             if _mentions_temp_outside_nested_loops(body):
                 continue
-            iterator = 'ib_for_' + str(len(recovered))
+            if optimize:
+                # These are inferred loop roles, not recovered source names. A
+                # name absent from the whole AST cannot capture existing uses.
+                candidates = ('i', 'j', 'k', 'n', 'index')
+                iterator = next((name for name in candidates if name not in all_names), None)
+                if iterator is None:
+                    iterator = 'ib_for_' + str(len(recovered))
+            else:
+                iterator = 'ib_for_' + str(len(recovered))
             if iterator in all_names:
                 continue
             all_names.add(iterator)
@@ -440,6 +534,8 @@ def rewrite_fixed_numeric_loops(tree, regs, optimize=False):
             assignment = [] if eliminate_index else [A.Assign([A.Name(index)], [A.Name(iterator)])]
             if collapse_control:
                 start, stop, stride = [copy.deepcopy(s.values[0]) for s in init]
+                if values[2] == 1:
+                    stride = None  # Lua 5.1 numeric for has the same default step.
                 remove.update(id(s) for s in init)
                 remove.add(id(block.stmts[i-1]))
             else:
@@ -525,7 +621,9 @@ def render(raw, level):
     removed = eliminate_adjacent_overwrites(tree, regs) if level == 'optimized' and flow_complete else 0
     inlined = inline_global_call_setups(tree, regs, {item['iterator'] for item in loops}) if level == 'optimized' and flow_complete else 0
     env_tests = inline_environment_tests(tree, regs) if level == 'optimized' and flow_complete else 0
+    proven_unpack = inline_proven_unpack_wrappers(tree) if level == 'optimized' and flow_complete else 0
     flat = flatten_terminal_else(tree) if level == 'optimized' and flow_complete else 0
+    dead_literals = eliminate_dead_literal_assignments(tree, regs) if level == 'optimized' and flow_complete else 0
     removed_regs = remove_unreferenced_register_declarations(tree, regs) if level == 'optimized' and flow_complete else set()
     for item in inferred:
         if item['register'] in removed_regs:
@@ -552,8 +650,10 @@ def render(raw, level):
                 item['emitted_name'] = item['register']
     if len(result.encode('utf-8')) > MAX_OUTPUT:
         raise InvalidImage('source candidate exceeds output limit')
+    validation = validate_source_structure(result)
     report = {
         'level': level,
+        'structural_validation': validation,
         'feature_counts_scope': 'syntactic AST counts; includes generated runtime scaffolding',
         'successfully_recovered_features': {
             'conditionals': sum(isinstance(n, A.If) for n in A.walk(tree)),
@@ -570,9 +670,11 @@ def render(raw, level):
         'semantic_equivalence_status': 'not verified',
         'unresolved_instructions': 'none on accepted paths; unvisited words not classified',
         'optimizations': {'adjacent_overwritten_literal_writes_removed': removed,
+                          'dead_literal_register_writes_removed': dead_literals,
                           'fixed_numeric_for_loops_reconstructed': len(loops),
                           'global_call_setups_inlined': inlined,
                           'environment_tests_inlined': env_tests,
+                          'proven_unpack_wrappers_inlined': proven_unpack,
                           'terminal_else_blocks_flattened': flat,
                           'environment_keys_dot_syntax': env_keys,
                           'lua51_integral_decimals_normalized': normalized,
@@ -582,10 +684,11 @@ def render(raw, level):
             {'stage': 'register-and-data-flow', 'status': liveness['status']},
             {'stage': 'numeric-loop-reconstruction', 'status': 'applied' if level != 'raw' and flow_complete else 'skipped'},
             {'stage': 'temporary-elimination', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
-            {'stage': 'unpack-reconstruction', 'status': 'retained-runtime-binding'},
+            {'stage': 'unpack-reconstruction', 'status': 'proven-local-wrappers-only' if level == 'optimized' and flow_complete else 'retained-runtime-binding'},
             {'stage': 'environment-syntax', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'lua51-numeric-normalization', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'expression-and-dead-code', 'status': 'limited-local-patterns-only' if level == 'optimized' and flow_complete else 'skipped'},
+            {'stage': 'ast-validation', 'status': validation['status']},
             {'stage': 'lua-generation', 'status': 'applied' if level != 'raw' and flow_complete else 'raw-passthrough'},
         ],
         'loop_evidence': loops,

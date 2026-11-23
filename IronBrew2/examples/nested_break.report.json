@@ -1,5 +1,13 @@
 {
   "level": "reconstructed",
+  "structural_validation": {
+    "status": "partially-verified-structure",
+    "lua_subset_parse": "passed",
+    "break_targets": "lexically nested loops only",
+    "loops": 2,
+    "breaks": 1,
+    "limitations": "not VM equivalence, operand validation, termination or side-effect proof"
+  },
   "feature_counts_scope": "syntactic AST counts; includes generated runtime scaffolding",
   "successfully_recovered_features": {
     "conditionals": 1,
@@ -244,9 +252,11 @@
   "unresolved_instructions": "none on accepted paths; unvisited words not classified",
   "optimizations": {
     "adjacent_overwritten_literal_writes_removed": 0,
+    "dead_literal_register_writes_removed": 0,
     "fixed_numeric_for_loops_reconstructed": 2,
     "global_call_setups_inlined": 0,
     "environment_tests_inlined": 0,
+    "proven_unpack_wrappers_inlined": 0,
     "terminal_else_blocks_flattened": 0,
     "environment_keys_dot_syntax": 0,
     "lua51_integral_decimals_normalized": 0,
@@ -284,6 +294,10 @@
     {
       "stage": "expression-and-dead-code",
       "status": "skipped"
+    },
+    {
+      "stage": "ast-validation",
+      "status": "partially-verified-structure"
     },
     {
       "stage": "lua-generation",

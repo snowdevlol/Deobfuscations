@@ -61,7 +61,7 @@ test('worker preserves explicit refusals for independent synthetic corpus cases'
 test('worker runs in the deployed sibling IronBrew2/Luast layout', async () => temporary(async dir => {
   const ib=path.join(dir,'IronBrew2'); const luast=path.join(dir,'Luast','deobfuscator');
   fs.mkdirSync(luast,{recursive:true});fs.mkdirSync(ib,{recursive:true});
-  for (const name of ['bot_adapter.py','image.py','profile_inference.py','source_candidate.py','dispatch.py','readable_candidate.py','register_flow.py'])
+  for (const name of ['bot_adapter.py','image.py','profile_inference.py','source_candidate.py','dispatch.py','readable_candidate.py','register_flow.py','candidate_validation.py'])
     fs.copyFileSync(path.join(root,'IronBrew2',name),path.join(ib,name));
   fs.cpSync(path.join(root,'IronBrew2','reference'),path.join(ib,'reference'),{recursive:true});
   fs.cpSync(path.join(root,'Luast','deobfuscator','luastdeob'),path.join(luast,'luastdeob'),{recursive:true});

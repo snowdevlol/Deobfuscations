@@ -125,3 +125,30 @@ bytes; reconstructed is 42 / 1369; optimized was 30 / 945 before this phase
 and is now 17 / 506; the original is 9 / 172 and the independently generated
 unluac candidate is 34 / 860. All candidates remain unverified; the selected
 Lua 5.1 traces match the VM for the test scenarios, not all possible inputs.
+
+
+## Follow-up: bounded reconstruction refinements
+
+- Optimized numeric-loop iterators use globally collision-free inferred `i`,
+  `j`, `k`, `n`, or `index` names; these are not recovered original names.
+  A collapsed constant step of one is omitted using the Lua 5.1 default.
+  Reconstructed output and raw register output remain available.
+- Dead literal assignments to VM-register locals are removed only when the
+  structured may-liveness result makes the target dead after the assignment;
+  calls, lookups, arithmetic and other potentially effectful RHSs are retained.
+- Fixed-index local table-reader functions can be inlined in a narrow literal
+  table/final-argument pattern. Their exact local body, binding, shadowing and
+  reassignment are checked. This does **not** authorize replacing unknown
+  `unpack`, `table.unpack`, or the VM's captured `_unpack`; custom unpack may
+  change effects, nils, and arity. Dynamic environment/global equivalence is
+  likewise not established, so `_env` and its lookups are kept in the example.
+- Reparse and lexical break-target checks are bounded and reported as partial
+  *structural* validation. Overall VM equivalence remains **not verified**.
+  No claim of complete SSA, closure recovery, generic-loop reconstruction,
+  general environment proof, or Luau compatibility is made.
+- The trusted Lua 5.1 suite passed **160 tests, 0 failed** including the
+  separate 60-sample corpus (57 accepted and 3 explicit refusals); the tests
+  include selected VM traces and custom unpack as well as synthetic literal
+  wrapper/side-effect tests. These do not prove correctness for all inputs.
+- Example raw remains 66 lines / 1367 bytes, reconstructed 42 / 1369, and
+  optimized changes from 17 / 506 to 17 / 458; the original is 9 / 172.
