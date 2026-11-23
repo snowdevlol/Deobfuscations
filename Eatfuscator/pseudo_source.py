@@ -211,7 +211,31 @@ def _hint(ins, constants, state):
     return None
 
 
-def render(prototypes):
+def _clean(text):
+    """Hide only presentation noise and unreferenced labels, per prototype.
+
+    This cannot prove reachability or recover source. It never removes a
+    statement, an unresolved marker, or a label referenced by an emitted goto.
+    """
+    sections = re.split(r'(?=^-- prototype \d+:)', text, flags=re.MULTILINE)
+    cleaned = [sections[0]]
+    for section in sections[1:]:
+        targets = set(re.findall(r'\bgoto L(\d+)\b', section))
+        out = []
+        for line in section.splitlines(keepends=True):
+            if re.match(r'^  -- candidate jump to L\d+\s*$', line):
+                continue
+            m = re.match(r'^  ::L(\d+)::  -- .*$', line)
+            if m:
+                if m.group(1) in targets:
+                    out.append(f'  ::L{m.group(1)}::\n')
+                continue
+            out.append(line)
+        cleaned.append(''.join(out))
+    return ''.join(cleaned)
+
+
+def render(prototypes, clean=False):
     if sum(len(p['instruction_candidates']) for p in prototypes) > 40000:
         raise InvalidImage('pseudo-source exceeds instruction limit')
     lines, size = [], 0
@@ -304,4 +328,5 @@ def render(prototypes):
             elif node['status'] == 'unknown-opcode':
                 emit('  -- unknown frontier: continuation not inferred')
         emit('end')
-    return '\n'.join(lines) + '\n'
+    text = '\n'.join(lines) + '\n'
+    return _clean(text) if clean else text

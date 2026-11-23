@@ -219,6 +219,68 @@ limit applies, and text output is limited to 8 MiB. `-o` still writes the sealed
 image, not pseudocode; use shell redirection for the text, ensuring the output
 path differs from the input.
 
+### Less clutter, without dropping control flow
+
+Add `--clean` to `--pseudo` to omit opcode/word annotations, jump-to-next
+comments and labels that are not referenced by an emitted `goto`:
+
+```sh
+python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
+  --seed 2363405184 --layout 1,2,3,0 --pseudo --clean > candidate.clean.txt
+```
+
+[This example](samples/analysis/sample_escapes.clean.pseudo.txt) has no jumps
+in its displayed root prototype; that does not prove other prototypes or other
+inputs are straight-line. Required jumps and their labels are retained, as are
+unknown instructions, out-of-range targets and warnings. Unvisited does not
+mean dead code. This mode only changes presentation; it does not remove VM
+semantics, guarantee that code is a decoy, or make the result original source.
+
+## Standard Lua bytecode (`.luac`) and syntax checking
+
+`luac_inspect.py` accepts **standard Lua 5.1 binary chunks** with four-byte
+integers and instructions, four- or eight-byte `size_t`, and IEEE double
+numbers, in either endianness. It statically parses prototype structure,
+constants and instruction fields, including `SETLIST` extra words and closure
+capture words; it does not execute or pass binary chunks to Lua or luac:
+
+```sh
+python3 Eatfuscator/luac_inspect.py input.luac -o bytecode-report.json
+# Optional Lua-like candidate view (not original or executable Lua):
+python3 Eatfuscator/luac_inspect.py input.luac --pseudo --clean -o bytecode.pseudo.txt
+```
+
+The optional pseudocode uses stock **Lua 5.1** semantics, which differ from the
+Eatfuscator VM. It retains required jumps, shows closure capture and SETLIST
+extra words, and marks unsupported or malformed relationships `UNLIFTED` or
+`AUX_WORD`. Calls, concatenation, loops and other operations may use symbolic
+helpers, including explicit VM top changes and possible intermediate-register
+side effects. All physical words are shown; their presence does not prove
+reachability. No local names, original structure or runtime equivalence is
+recovered or verified. `--clean` hides unreferenced labels and opcode metadata,
+not statements, unrecognized operations, or required jumps.
+
+This is an independent stock Lua bytecode reader, **not** an Eatfuscator VM
+translator or source decompiler. Luau, customized Lua and versions 5.0 and
+5.2–5.4 are explicitly unsupported. The report may contain arbitrary data and
+sensitive strings, and malformed opcode relationships are not guaranteed to be
+validated. It cannot authenticate the chunk or prove its behavior. Input is
+limited to 4 MiB, with bounded prototypes, instructions, strings and debug data.
+
+A separately installed **trusted** `luac` can optionally check the syntax of a
+Lua **source** file using `-p`; the input script is never run. Supply the
+compiler version matching your source (e.g. Lua 5.1 versus 5.4):
+
+```sh
+python3 Eatfuscator/luac_inspect.py source.lua --check-source --luac /path/to/trusted/luac
+```
+
+This check rejects binary chunks rather than sending them to luac, has a timeout
+and resource limits where supported, and is not a sandbox. It reports syntax
+only; it neither checks semantics nor validates recovered source. In particular,
+the current Eatfuscator pseudocode contains symbolic placeholders and is not
+promised to be syntactically valid Lua. The optional compiler is not bundled.
+
 ## Candidate normal-continuation graph
 
 With both hints present, `--cfg` adds a per-prototype graph based on the pinned

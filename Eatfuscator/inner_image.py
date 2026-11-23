@@ -299,9 +299,12 @@ def main(argv=None):
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
+    parser.add_argument('--clean', action='store_true', help='with --pseudo, hide metadata and labels not referenced by a jump (does not prove source or behavior)')
     args = parser.parse_args(argv)
     try:
         seed = None
+        if args.clean and not args.pseudo:
+            raise InvalidImage('--clean requires --pseudo')
         if args.cfg and args.seed is None:
             raise InvalidImage('--cfg requires --seed and --layout')
         if args.pseudo and args.seed is None:
@@ -367,7 +370,7 @@ def main(argv=None):
                                 row['candidate_control_flow'] = analyze(row['instruction_candidates'])
         if args.pseudo:
             from pseudo_source import render
-            result = render(info['structure']['prototypes'])
+            result = render(info['structure']['prototypes'], clean=args.clean)
         else:
             result = json.dumps(info, indent=2) + '\n'
         if args.output:
