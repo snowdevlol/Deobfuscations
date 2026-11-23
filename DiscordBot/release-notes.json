@@ -1,13 +1,13 @@
 {
-  "id": "eatfuscator-static-research-1",
-  "title": "Eatfuscator static analysis and randomized test results",
+  "id": "eatfuscator-ast-optimization-1",
+  "title": "Eatfuscator semantic reconstruction",
   "new": [
-    "Standalone Eatfuscator inspection now includes a restricted source-like view and published randomized test candidates in tests/eatfucator/v1.",
-    "Lua 5.1 bytecode inspection and source syntax checking are available as standalone tools; no Eatfuscator bot command was added."
+    "The standalone Eatfuscator source-like mode has an optional AST optimization pass for conservative literal folding, temporary cleanup and method reconstruction.",
+    "Randomized upstream tests and targeted Lua 5.1, Lua 5.4 and Luau regression fixtures cover the supported subset."
   ],
   "fixed": [
-    "Source-like reconstruction handles unconditional relocation jumps between supported dynamic-result calls while rejecting unsafe control flow.",
-    "Candidates remain unverified and require the known build seed and layout; unsupported inputs are rejected rather than guessed."
+    "Method conversion preserves lookup order and does not assume every function call can use colon syntax; multiple-return adjustment is retained.",
+    "Unsupported AST forms are left unchanged, and source candidates remain unverified and require a known build seed and layout."
   ],
   "removed": []
 }
