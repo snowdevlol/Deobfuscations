@@ -2,6 +2,7 @@
 import contextlib
 import io
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -24,12 +25,19 @@ def wrap_be(raw, offset=3):
     return f'local e,o,d="{data}",{offset},{{}}; tonumber(e:sub(i, i + 1),16)'
 
 
-def lua54_blob():
+def lua54_blob(source=b'(function() return 42 end)()'):
     # Synthetic, structurally valid Lua 5.4 chunk with embedded source; only
     # parsed as bytes, never executed. Zero-length vectors use varint 0x80.
-    source = b'(function() return 42 end)()'
+    size = len(source) + 1
+    digits = [size & 0x7f]
+    size >>= 7
+    while size:
+        digits.append(size & 0x7f)
+        size >>= 7
+    digits.reverse()
+    digits[-1] |= 0x80
     header = b'\x1bLua\x54\0\x19\x93\r\n\x1a\n\x04\x08\x08' + struct.pack('<qd', 0x5678, 370.5)
-    return (header + b'\0' + bytes([0x80 | (len(source) + 1)]) + source +
+    return (header + b'\0' + bytes(digits) + source +
             b'\x80\x80\0\x01\x02\x81' + struct.pack('<I', 71) + b'\x80' * 7)
 
 
@@ -37,10 +45,65 @@ class PayloadPipelineTests(unittest.TestCase):
     def test_supported_synthetic_vm_and_bytecode_encoder(self):
         blob = chunk_bytes([abc('LOADBOOL', b=0), abc('RETURN', b=2)], stack=1)
         vm = deobfuscate(wrap_vm(blob))
-        self.assertEqual((vm.status, vm.mode, vm.stats['payload_kind']), ('SUCCESS', 'decompiled', 'VM'))
+        self.assertEqual((vm.status, vm.mode, vm.stats['payload_kind']), ('PARTIAL_SUCCESS', 'partial', 'VM'))
+        self.assertFalse(vm.success)
+        self.assertEqual(vm.stats['vm_dispatch_profile'], 'unverified')
         be = deobfuscate(wrap_be(lua54_blob()))
         self.assertEqual((be.status, be.mode, be.stats['payload_kind']), ('SUCCESS', 'source', 'BytecodeEncoder'))
         self.assertTrue(be.output.endswith('(function() return 42 end)()'))
+
+    def test_same_wire_under_different_or_fake_vms_never_becomes_verified_source(self):
+        blob = chunk_bytes([abc('LOADBOOL', a=0, b=0), abc('RETURN', a=0, b=2)], stack=1)
+        # These wrappers are deliberately different and lack a verified VM.
+        # Never execute them: each contains the same recognizable wire payload.
+        bodies = [
+            'local function deser() return {} end; local function wrap() return function() return true end end; ',
+            'local function deser() return {} end; local function wrap() return function() return false end end; ',
+            '-- forged marker without any verified dispatcher\n',
+        ]
+        for prefix in bodies:
+            with self.subTest(prefix=prefix):
+                result = deobfuscate(prefix + wrap_vm(blob))
+                self.assertFalse(result.success)
+                self.assertEqual(result.status, 'PARTIAL_SUCCESS')
+                self.assertEqual(result.mode, 'partial')
+                self.assertEqual(result.stats['vm_dispatch_profile'], 'unverified')
+                self.assertIn('opcode binding is not verified', result.output)
+        disassembly = deobfuscate(wrap_vm(blob), prefer='disassembly')
+        self.assertIn('OPCODE NAMES ARE UNVERIFIED', disassembly.output)
+        self.assertEqual(disassembly.stats['vm_dispatch_profile'], 'unverified')
+        self.assertEqual(deobfuscate(disassembly.output).status, 'ANALYSIS_REPORT')
+
+    def test_nested_vm_is_also_partial(self):
+        blob = chunk_bytes([abc('LOADBOOL', b=0), abc('RETURN', b=2)], stack=1)
+        nested = deobfuscate(wrap_be(lua54_blob(('local function wrapper() end; ' + wrap_vm(blob)).encode('ascii'))))
+        self.assertEqual((nested.status, nested.mode, nested.stats['payload_kind']),
+                         ('PARTIAL_SUCCESS', 'partial', 'VM-in-BytecodeEncoder'))
+        self.assertFalse(nested.success)
+        self.assertEqual(nested.stats['vm_dispatch_profile'], 'unverified')
+        self.assertIn('opcode binding is not verified', nested.output)
+
+    def test_cli_and_adapter_do_not_publish_source_for_unverified_vm(self):
+        root = Path(__file__).resolve().parents[1] / 'deobfuscator'
+        blob = chunk_bytes([abc('LOADBOOL', b=0), abc('RETURN', b=2)], stack=1)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'input.lua'
+            source.write_text('local function deser() return {} end; local function wrap() return function() return true end end; ' + wrap_vm(blob))
+            report = Path(tmp) / 'report.txt'
+            output = Path(tmp) / 'output.lua'
+            cli = subprocess.run([sys.executable, str(root / 'deobfhercules.py'), str(source), str(report)],
+                                 capture_output=True, text=True, timeout=10)
+            self.assertEqual(cli.returncode, 2, cli.stdout + cli.stderr)
+            self.assertIn('PARTIAL_SUCCESS', cli.stdout)
+            lines = report.read_text().splitlines()
+            self.assertTrue(lines and all(not line or line.startswith('--') for line in lines))
+            self.assertIn('opcode binding is not verified', report.read_text())
+            adapter = subprocess.run([sys.executable, str(root / 'bot_adapter.py'), str(source), str(output),
+                                      '--partial-report', str(report)], capture_output=True, text=True, timeout=10)
+            self.assertEqual(adapter.returncode, 2, adapter.stderr)
+            self.assertIn('HERCULES_V1:ERROR=PARTIAL', adapter.stderr)
+            self.assertFalse(output.exists())
+            self.assertTrue(report.read_text().startswith('STATIC ANALYSIS ONLY'))
 
     def test_report_input_never_runs_detection_even_if_wrapper_quoted(self):
         source = wrap_vm(chunk_bytes([abc('RETURN', b=1)]))

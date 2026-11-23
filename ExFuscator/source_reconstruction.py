@@ -192,9 +192,9 @@ def _simple_closure(program, parent, slot, pool):
             name = 'concat_%d' % ins.pc
             statements.append('local ' + name + ' = ' + expression)
             put(ins.a, name, ins)
-        elif ins.canonical in (18, 19, 20):
+        elif ins.canonical in (18, 19, 20, 21):
             left, right = get(ins.b, ins), get(ins.c, ins)
-            op = {18: '+', 19: '-', 20: '*'}[ins.canonical]
+            op = {18: '+', 19: '-', 20: '*', 21: '/'}[ins.canonical]
             name = 'arithmetic_%d' % ins.pc
             # Unknown parameters can invoke metamethods: always evaluate in
             # decoded order even if the destination is overwritten later.
@@ -226,7 +226,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     Supported subset: an entry frame without parameters/captures plus bounded,
     straight-line leaf closures without captures; literal, copy and concat
     operations, fixed-arity calls, limited known-arity packed calls, ordered
-    addition/subtraction/multiplication, exact integer division, jumps, and
+    addition/subtraction/multiplication/division, jumps, and
     limited literal branches. Straight-line paths
     specialize known VM state; symbolic branches retain both arms. Reject loops,
     unknown operations, ambiguous lookup timing and unmodelled effects.
@@ -487,19 +487,24 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 elif op == 21:
                     ensure_no_lookup(regs, pc)
                     left, right = get(regs, b, pc), get(regs, ins.c, pc)
-                    # Only exactly representable integer division is specialized;
-                    # retain the actual operation at its original position.
-                    if (left.kind != 'constant' or right.kind != 'constant' or
-                        type(left.constant) is not int or type(right.constant) is not int or
-                        abs(left.constant) > 2**53 or abs(right.constant) > 2**53 or
-                        right.constant == 0 or left.constant % right.constant != 0):
-                        raise CannotReconstruct('division operands are not exact known integers', pc)
+                    # Always emit the operation at its decoded position, including
+                    # dead destinations, because it may throw or invoke __div.
+                    # Specialize later branches only for exact bounded integers.
+                    if left.kind in ('lookup', 'packed') or right.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('division operand is not scalar', pc)
                     if ('division', pc) in declarations:
                         raise CannotReconstruct('repeated division declaration in cyclic path', pc)
                     declarations = declarations | {('division', pc)}
                     name = 'division_%d' % pc
                     out.append(Local(name, left.source + ' / ' + right.source))
-                    put(regs, a, Value('constant', name, left.constant // right.constant), pc)
+                    known = None
+                    if (left.kind == right.kind == 'constant' and
+                        type(left.constant) is int and type(right.constant) is int and
+                        abs(left.constant) <= 2**53 and abs(right.constant) <= 2**53 and
+                        right.constant != 0 and left.constant % right.constant == 0):
+                        known = left.constant // right.constant
+                    put(regs, a, Value('constant', name, known) if known is not None else Value('local', name), pc)
+                    report['decisions'].append('emitted division in decoded order at PC %d' % pc)
                 elif op == 38:
                     ensure_no_lookup(regs, pc)
                     left, right = get(regs, a, pc), get(regs, b, pc)

@@ -60,6 +60,8 @@ test('v1 corpus fixture matches independent static reference', {skip:!process.en
   assert.deepEqual(dump(Buffer.concat([source,Buffer.from('\n')])),out);
   const formatted=Buffer.from(source.toString('latin1').replace(/^--[^\n]*/, '-- changed comment').replace('local ','local\n'),'latin1');
   assert.deepEqual(legacy.dump(formatted),out);
+  assert.deepEqual(dump(formatted),out); // direct v1 API accepts the same normalized AST
+  assert.deepEqual(require('../../Luraph/ConstantDumper/v1').extractPayload(formatted), legacy.extract(formatted).payload);
   const semantic=Buffer.from(source.toString('latin1').replace(' = 0;', ' = 1;'),'latin1');
   assert.throws(()=>legacy.dump(semantic),{code:'LURAPH_UNSUPPORTED'});
   const changed=Buffer.from(source);changed[0]^=1;

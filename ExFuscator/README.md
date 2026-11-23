@@ -148,3 +148,13 @@ PYTHONPATH=ExFuscator python -m unittest discover -s ExFuscator -v
 يعيد مسار source أيضًا إصدار ADD وSUB وMUL بترتيبها حتى عند الكتابة فوق الناتج، لتجنب حذف خطأ أو metamethod. لا يستخدم نتيجة العملية لتخصص فرع إلا لأعداد صحيحة معلومة وناتج دقيق ضمن ±2^53؛ عدا ذلك تبقى قيمة رمزية. ما زال handler 151 في العينة غير محسوم ولا يُتجاوز.
 
 عند رجوع قيمة سجل مؤقت مباشرة، يمكن دمج آخر عملية حسابية أو concat أو استدعاء في `return` دون عبور تعليمة أخرى. تبقى الأقواس حول الاستدعاء لضمان إرجاع قيمة واحدة حتى إن أرجع عدة قيم أو لم يرجع شيئًا. لا يُحذف concat أو حساب سابق أُعيدت الكتابة فوق نتيجته، لاحتمال الخطأ أو metamethod. يشمل ذلك دوال leaf بلا captures، وتُفحص النتيجة واختبارات السلوك الاصطناعية؛ لا يستعيد ذلك الأسماء أو السورس الأصلي.
+
+### Ordered division in source candidates
+
+The decoded-model source path now emits `DIV` in instruction order, including
+when its destination is overwritten, and supports it in capture-free leaf
+closures. It does not evaluate division during analysis. Branch specialization
+continues only for exactly divisible, non-zero bounded integer operands; other
+results remain symbolic. Division may raise an error or call `__div`, so it is
+never discarded as a dead operation. This is a conditional model improvement,
+not verification of the input's VM dispatch or runtime equivalence.

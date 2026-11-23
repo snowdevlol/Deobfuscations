@@ -515,6 +515,35 @@ print(table_[1](), table_[2](), table_[3]())
 """ % r.source
         self.assertEqual(run_lua(script).strip().split(), ['1', '2', '3'])
 
+    def test_self_capturing_closure_candidate_and_other_unknown_capture(self):
+        child = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        root = Chunk(MaxStack=1, Protos=[child], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=0), ins('RETURN', A=0, B=2)])
+        for compact in (False, True):
+            candidate = reconstruct(analyse_proto(root, 'main'), connect_closures=True, compact_dispatch=compact)
+            self.assertTrue(candidate.source, candidate.reason)
+            self.assertFalse(_emit(root, b'fixture', 'decompiled', 'VM').success)
+            # Execute only a hand-built synthetic model, never a submitted input.
+            if LUA:
+                script = 'local factory = ' + candidate.source + "\nlocal f = factory()\nassert(f() == f)\nprint('self capture matches')\n"
+                self.assertEqual(run_lua(script).strip(), 'self capture matches')
+        bad = Chunk(MaxStack=2, Protos=[child], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=1), ins('RETURN', A=0, B=2)])
+        self.assertIn('unresolved register R1', reconstruct(analyse_proto(bad, 'main'), connect_closures=True).reason)
+
+    def test_self_captures_share_updates_until_close(self):
+        child = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        root = Chunk(MaxStack=2, Protos=[child], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=0), ins('MOVE', A=1, B=0),
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=0), ins('CLOSE', A=0),
+            ins('RETURN', A=0, B=3)])
+        for compact in (False, True):
+            candidate = reconstruct(analyse_proto(root, 'main'), connect_closures=True, compact_dispatch=compact)
+            self.assertTrue(candidate.source, candidate.reason)
+            if LUA:
+                script = 'local factory = ' + candidate.source + "\nlocal newest, oldest = factory()\nassert(newest() == newest and oldest() == newest)\nprint('self cells share')\n"
+                self.assertEqual(run_lua(script).strip(), 'self cells share')
+
     def test_closure_rejects_uninitialized_or_invalid_captures(self):
         child = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
         root = Chunk(MaxStack=2, Protos=[child], Instructions=[
@@ -705,14 +734,19 @@ print(tail(count, produce))
 
 
 class IntegrationTests(unittest.TestCase):
-    def test_small_proven_vm_can_still_produce_source(self):
+    def test_small_vm_remains_partial_without_verified_dispatch(self):
         blob = chunk_bytes([abc('LOADBOOL', a=0, b=0), abc('RETURN', a=0, b=2)], stack=1)
         c = deserialize(blob)
         r = _emit(c, blob, 'decompiled', 'VM')
-        self.assertTrue(r.success, r.error)
-        self.assertEqual(r.status, 'SUCCESS')
+        self.assertFalse(r.success)
+        self.assertEqual(r.status, 'PARTIAL_SUCCESS')
         self.assertEqual(r.stats['translated_instructions'], 2)
-        self.assertEqual(run_lua('local f=function(...)\n' + r.output + '\nend\nprint(f())\n').strip(), 'false')
+        self.assertEqual(r.stats['vm_dispatch_profile'], 'unverified')
+        self.assertIn('opcode binding is not verified', r.output)
+        # Synthetic reconstructed candidate is tested only as a model, not as
+        # a claim about an unknown input wrapper.
+        candidate = reconstruct(analyse_proto(c, 'main'))
+        self.assertEqual(run_lua('local f=' + candidate.source + '\nprint(f())\n').strip(), 'false')
 
     def test_source_only_sample_rejected_and_be_kept(self):
         base = Path(__file__).resolve().parents[1] / 'Samples'
