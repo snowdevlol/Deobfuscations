@@ -11,7 +11,9 @@ function loadNotes() {
   catch { return null; }
 }
 function validNotes(notes) {
-  if (!notes || typeof notes.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(notes.id || '') ||
+  const validId = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id);
+  if (!notes || !validId(notes.id) ||
+      (notes.replaces !== undefined && (!validId(notes.replaces) || notes.replaces === notes.id)) ||
       typeof notes.title !== 'string' || !notes.title.trim() || notes.title.length > 252) return false;
   return ['new', 'fixed', 'removed'].every(key => Array.isArray(notes[key]) &&
     notes[key].every(item => typeof item === 'string' && item.trim() && !/[\r\n]/.test(item)) &&
@@ -29,17 +31,29 @@ async function announceDeployment(client, guildId, notes = loadNotes()) {
   const history = await channel.messages.fetch({ limit: 100 });
   // Search both V2 components and the legacy embed/content marker so upgrades
   // do not announce an old release twice after restart.
-  const hasMarker = node => {
+  const hasMarker = (node, wanted) => {
     if (!node || typeof node !== 'object') return false;
     const value = typeof node.toJSON === 'function' ? node.toJSON() : node;
-    if (typeof value.content === 'string' && value.content.includes(marker)) return true;
-    return Array.isArray(value.components) && value.components.some(hasMarker);
+    if (typeof value.content === 'string' && value.content.includes(wanted)) return true;
+    return Array.isArray(value.components) && value.components.some(child => hasMarker(child, wanted));
   };
-  if ([...history.values()].some(m => m.author?.id === client.user.id &&
-      (m.content?.includes(marker) || m.embeds?.some(embed => embed.footer?.text === marker) || m.components?.some(hasMarker)))) return { status: 'already-posted' };
+  const ownMessages = [...history.values()].filter(m => m.author?.id === client.user.id);
+  if (ownMessages.some(m => m.content?.includes(marker) || m.embeds?.some(embed => embed.footer?.text === marker)
+      || m.components?.some(component => hasMarker(component, marker)))) return { status: 'already-posted' };
   const sections = [['new', 'New'], ['fixed', 'Fixed'], ['removed', 'Removed']].map(([key, name]) =>
     `## ${name}\n${notes[key].length ? notes[key].map(item => `• ${item}`).join('\n') : 'None in this release.'}`);
-  await channel.send(textMessage(`# 📢 ${notes.title}\n\n${sections.join('\n\n')}\n\n-# ${marker}`));
+  const payload = textMessage(`# 📢 ${notes.title}\n\n${sections.join('\n\n')}\n\n-# ${marker}`);
+  if (notes.replaces) {
+    const oldMarker = `[deobf-deployment:${notes.replaces}]`;
+    // Only replace a unique, bot-authored V2 announcement in this channel.
+    const previous = ownMessages.filter(m => m.components?.some(component => hasMarker(component, oldMarker)));
+    if (previous.length > 1) return { status: 'ambiguous-replacement' };
+    if (previous.length === 1) {
+      await previous[0].edit(payload);
+      return { status: 'updated' };
+    }
+  }
+  await channel.send(payload);
   return { status: 'posted' };
 }
 // Transient Discord failures should not require a full bot restart. Retries

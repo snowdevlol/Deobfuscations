@@ -28,7 +28,10 @@ async function runLuraph15(input, output, options = {}, locations) {
     const lifts = String(result.stdout || '').match(/^LPH_V1:LIFT=\d+,\d+,\d+,\d+$/gm) || [];
     const reasons = String(result.stdout || '').match(/^LPH_V1:REASON=(lift_timeout|lift_unavailable|lift_failed|lift_unlifted)$/gm) || [];
     const http = String(result.stdout || '').match(/^LPH_V1:HTTP=observed$/gm) || [];
-    const stat = await fs.lstat(output);
+    const stat = await fs.lstat(output).catch(error => {
+      if (error.code === 'ENOENT') throw Object.assign(new Error('Luraph produced no output.'), { code: 'LPH_FAILED', cause: error });
+      throw error;
+    });
     if (modes.length !== 1 || syntaxes.length !== 1 || runtimes.length !== 1 || lifts.length > 1 || reasons.length > 1 || http.length > 1 || (modes[0].endsWith('=lift') && (lifts.length !== 1 || reasons.length)) || !stat.isFile() || stat.size === 0 || stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) {
       throw Object.assign(new Error('Invalid or oversized Luraph output.'), { code: 'LPH_FAILED' });
     }
@@ -39,8 +42,13 @@ async function runLuraph15(input, output, options = {}, locations) {
       luraphLiftIssues: counts.length ? { functions: counts[0], unlifted: counts[1], jumps: counts[2], unresolved: counts[3] } : null };
   } catch (error) {
     await fs.rm(output, { force: true }).catch(() => {});
-    if (['ENOENT', 'EACCES'].includes(error.code) || /LPH_ERROR=(DEPENDENCY|ISOLATION_UNAVAILABLE)/.test(error.stderr || '') || /unshare failed|mount.*(permitted|denied)/i.test(error.stderr || '')) {
+    if (['ENOENT', 'EACCES'].includes(error.code) || /^LPH_ERROR=(?:DEPENDENCY|ISOLATION_UNAVAILABLE|SETUP_FAILED)$/m.test(error.stderr || '') || /unshare failed|mount.*(permitted|denied)/i.test(error.stderr || '')) {
       throw Object.assign(new Error('Luraph engine or required isolation unavailable.'), { code: 'LPH_UNAVAILABLE', cause: error });
+    }
+    if (error.code === 'ENGINE_EXIT') {
+      // The launcher also wraps failures from the engine: do not claim that a
+      // file is unsupported when setup or the engine may have failed instead.
+      throw Object.assign(new Error('Luraph processing failed.'), { code: 'LPH_FAILED', cause: error });
     }
     throw error;
   }

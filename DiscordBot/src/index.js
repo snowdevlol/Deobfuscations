@@ -145,9 +145,9 @@ function userError(error, lang) {
   // explainable outcome (unsupported variant), not an internal fault.
   if (code === 'DECOMPLIER_PSU_ISOLATION') return t('err_decomplier_psu_isolation', resolvedLang);
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
-  if (code === 'LPH_UNAVAILABLE') return 'Luraph v15 or its required Linux isolation is unavailable; no code was executed without isolation.';
+  if (code === 'LPH_UNAVAILABLE') return 'Luraph v15 BETA or its required Linux isolation is unavailable on this host. No code was executed without isolation.';
   if (code === 'LPH_INPUT_LIMIT') return 'Luraph v15 input exceeds the 550 KiB limit.';
-  if (code === 'LPH_FAILED') return 'Luraph v15 could not produce a usable result.';
+  if (code === 'LPH_FAILED') return 'Luraph v15 BETA could not produce a usable result. The engine or its environment may have failed, or the input may be unsupported; the exact cause is unknown.';
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
   if (code === 'SELECTION_DELIVERY_FAILED') return t('selection_delivery_failed', resolvedLang);
 
@@ -294,6 +294,15 @@ function exfuscatorFailureLog(error, elapsedMs, inputSize) {
     stderrTail,
   };
   return '[ExFuscator] ' + JSON.stringify(info);
+}
+
+function luraphFailureLog(error) {
+  if (!['LPH_FAILED', 'LPH_UNAVAILABLE', 'ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error?.code)) return null;
+  const stderr = String(error.cause?.stderr || '');
+  const stage = /^LPH_ERROR=SETUP_FAILED$/m.test(stderr) ? 'sandbox-setup'
+    : /^LPH_ERROR=ENGINE_FAILED$/m.test(stderr) ? 'engine-or-runtime' : 'unknown';
+  const cause = ['ENGINE_EXIT', 'ENOENT', 'EACCES'].includes(error.cause?.code) ? error.cause.code : 'unknown';
+  return `[Luraph v15] code=${error.code} stage=${stage} cause=${cause}`;
 }
 
 function ironveilFailureLog(error) {
@@ -1044,7 +1053,8 @@ async function handleMessage(message) {
       i === 0 && (partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
-    const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
+    const diagnostic = (toolKey === 'luraph15' && engineStartedAt !== undefined ? luraphFailureLog(error) : null)
+      || f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
       || exfuscatorFailureLog(error, engineStartedAt === undefined ? null : Date.now() - engineStartedAt, inputSize);
     if (diagnostic) console.warn(diagnostic);
     const text = parsed.kind === 'get'
@@ -1124,6 +1134,7 @@ module.exports = {
   clydeReviewNote,
   engineReviewNote,
   f77FailureLog,
+  luraphFailureLog,
   exfuscatorFailureLog,
   handleMessage,
   handleObfuscatorSelection,
