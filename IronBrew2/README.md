@@ -7,7 +7,7 @@ or support other versions/forks. It never executes the supplied Lua or loader.
 The original project's MIT license is retained in `UPSTREAM-LICENSE.txt`.
 
 **This is not a complete deobfuscator.** A source candidate is accepted only
-for a deliberately narrow, linear-path subset; unsupported input is rejected
+for a deliberately narrow subset; unsupported input is rejected
 without writing a partial source file. The result is **unverified**, may differ
 from the original or the VM in untested environments, and does not recover
 original names, comments or formatting. Forks and arbitrary adversarial
@@ -49,12 +49,16 @@ The supported path currently includes moves, constants, global and table
 loads/stores, empty tables, boolean/nil loads, arithmetic and unary operators,
 fixed-arity calls with either no results or fixed results, fixed returns,
 unconditional jumps whose concrete path does not repeat an instruction,
-and straight-line combinations of these in certain superoperators. Operands
+conditional comparisons and truth tests with finite acyclic paths, and a
+restricted numeric-for pattern with a verified FORPREP/FORLOOP backedge
+and immediate exits from its body.
+Some straight-line combinations of these occur in superoperators. Operands
 are emitted in order with synthetic register locals; table operations retain
 indexing syntax, never a guessed colon call. Calls and metamethod-capable
-operations are not dropped or folded. It rejects branches, loops, child
-functions/closures, dynamic argument/result counts and other unknown handlers, line-info wrappers, uncompressed images, and string-encryption
-variants. Some forms of supported operation are still rejected. It does not
+operations are not dropped or folded. General loops, exits beyond the immediate
+enclosing loop, child functions/closures, dynamic argument/result counts, unknown handlers,
+line-info wrappers, uncompressed images, and string-encryption variants are
+rejected. Some forms of supported operation are still rejected. It does not
 support Luau-specific semantics or promise behavior on Lua versions other than
 5.1.
 
@@ -67,6 +71,9 @@ the VM itself differ from the original program. Literal numbers must be
 finite; strings are emitted as fixed-width byte escapes. A supplied profile
 is checked against a separate AST inference before source generation. Both
 checks remain heuristic. A failure does not modify existing output files.
+
+For a side-by-side inspection of one original, its obfuscated output and the
+recovered candidate, see [the synthetic example](examples/README.md).
 
 ## Interim fixtures and testing
 
@@ -92,13 +99,17 @@ bytes or generation. These temporary build changes are not shipped here.
 Tests compare image bytes and inferred profiles with these oracles, compare all
 handlers in the unminified fixture against the generator, exercise every
 serializer step permutation, check refusals and unrecognized side effects,
-and compare seven synthetic originals, obfuscated programs and candidates in
-Lua 5.1. The latter includes binary strings, fixed multi-results including
-nil, custom `unpack` compared against the VM, arithmetic metamethods and
-`__index`/`__newindex` and a terminating jump. A separate infinite-loop
-fixture is analyzed but never executed. These checks do not prove general equivalence or
-support for untested opcodes and forks.
+and compare synthetic originals, obfuscated programs and candidates in
+Lua 5.1. Scenarios include both branch outcomes, nested branches, numeric
+loops in both directions, empty and nested loops with immediate breaks, binary strings, fixed
+multi-results including nil, custom `unpack`, arithmetic and comparison
+metamethods, table access and terminating jumps. For metamethod and replaced
+`unpack` scenarios, the candidate is compared with the VM: the upstream VM
+can itself differ from the original. A general infinite-loop fixture is
+analyzed but never executed; a trusted zero-step numeric loop is run with a
+short timeout. These checks do not prove general equivalence or support for
+untested opcodes and forks.
 
-Further work includes safe control-flow reconstruction, loops, closures,
+Further work includes broader control-flow reconstruction, loops, closures,
 remaining handlers and settings, hardening recognition, and only then a
 larger independent final corpus and differential testing.
