@@ -144,6 +144,10 @@ function analyze(source) {
     }
   } catch { /* invalid syntax or unavailable parser: inconclusive */ }
 
+  // Exact wrapper profile with payload/checksum fields excluded. This is
+  // advisory, not authentication or proof that the payload is valid.
+  if (require('./azt-profile').matchesAztProfile(source)) add('AZT', 'aztProfile', 'medium');
+
   // Require the complete supported template, not just a forgeable comment.
   try {
     if (source.includes('IlIlIlIlIlIlIlIlII') && source.includes('IllIIIllIIIIllI')) {

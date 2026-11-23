@@ -76,7 +76,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.hec', '.irv', '.gof', '.exf', '.phs', '.lur', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.lur', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -92,12 +92,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['phs1xo', '.phs'], ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['azt', '.azt'], ['phs1xo', '.phs'], ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -169,6 +169,9 @@ function userError(error, lang) {
   if (['PSU_LOGGER_UNAVAILABLE','PSU_LOGGER_FAILED','PSU_LOGGER_SYNTAX'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
+  if (code === 'AZT_UNAVAILABLE') return t('err_azt_unavailable', resolvedLang);
+  if (code === 'AZT_UNSUPPORTED') return t('err_azt_unsupported', resolvedLang);
+  if (code === 'AZT_FAILED') return t('err_azt_failed', resolvedLang);
   if (code === 'PHS1XO_UNAVAILABLE') return t('err_phs_unavailable', resolvedLang);
   if (code === 'PHS1XO_UNSUPPORTED') return t('err_phs_unsupported', resolvedLang);
   if (code === 'PHS1XO_FAILED') return t('err_phs_failed', resolvedLang);
@@ -935,11 +938,13 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const lobAnalysis = toolKey === 'luaobfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'luaobfuscator-analysis';
+    const aztCandidate = toolKey === 'azt' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'azt-candidate';
+    if (toolKey === 'azt' && !aztCandidate) throw Object.assign(new Error('Invalid AZT result'), {code:'AZT_FAILED'});
     const phsPayload = toolKey === 'phs1xo' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'phs1xo-payload';
     if (toolKey === 'phs1xo' && !phsPayload) throw Object.assign(new Error('Invalid PHS1XO result'), {code:'PHS1XO_FAILED'});
     const luraphConstants = toolKey === 'luraph' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'luraph-constants';
     if (toolKey === 'luraph' && !luraphConstants) throw Object.assign(new Error('Invalid Luraph result'), {code:'LURAPH_FAILED'});
-    const partialAnalysis = phsPayload || luraphConstants || (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
+    const partialAnalysis = aztCandidate || phsPayload || luraphConstants || (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
     const exfSource = exfPartial && toolResult?.exfSourceCandidate?.status === 'partial_model_reconstructed'
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
@@ -960,6 +965,8 @@ async function handleMessage(message) {
       ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : outputExtension, `.${toolResult.family.toLowerCase()}.deobfuscated`)
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
+      : aztCandidate
+      ? safeOutputName(input.name, '.txt', '.azt.candidate')
       : phsPayload
       ? safeOutputName(input.name, toolResult?.binary === true ? '.bin' : '.lua', '.phs1xo.extracted')
       : luraphConstants
@@ -981,7 +988,7 @@ async function handleMessage(message) {
     // Only a real Lua chunk is eligible. Never compile textual results to
     // "clean" them. On any failure retain the exact original binary.
     let autoLuac = null;
-    if (toolKey !== 'luac' && !phsPayload) {
+    if (toolKey !== 'luac' && !phsPayload && !aztCandidate) {
       const { isLuaBytecode, decompileBytecode } = require('./luac');
       const handle = await fs.promises.open(resultPath, 'r');
       let signature;
@@ -1054,6 +1061,7 @@ async function handleMessage(message) {
       result.formattingWarning = false;
       result.note = t('status_psu_brief', lang);
     }
+    if (toolKey === 'azt') result.note = t('status_azt_note', lang);
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);
     if (toolKey === 'luraph') result.note = t('status_luraph_note', lang);
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
