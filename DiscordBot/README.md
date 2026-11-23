@@ -7,7 +7,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.get <HTTPS URL>` | Retrieve raw response bytes with a Roblox-style User-Agent, without executing or decrypting |
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
-| `.lur` | Experimental static Luraph candidate; tested samples currently fail closed |
+| `.lur` | Experimental static Luraph constant-pool dump; selected wrappers only |
 | `.detect` | Static family identification with evidence and an optional deobfuscation button |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast/Goofy files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
 | `.lbc` | Experimentally decompile supported Luau bytecode without executing it |
@@ -442,4 +442,6 @@ Result reports compare input bytes with the final primary attachment bytes (incl
 
 ### Experimental Luraph (`.lur`)
 
-`.lur` uses the supplied C# static reader; it does not execute input Lua. A leading Luraph banner can also enable `.detect`'s experimental button; the marker is forgeable, not proof of compatibility. All 49 tested samples (one per labeled version, v1–v15.2) failed to yield a guarded source candidate, so **no version is confirmed supported**. Failure sends no source. If a future input produces a candidate it is attached as inspection-only `.txt`, with an execution barrier and no equivalence claim. The adapter uses a private working directory, bounded logs, a 30-second maximum, file-size and CPU limits, and a .NET GC heap limit; these are not an OS sandbox or a full process-memory guarantee. Do not execute untrusted input or output. See `Luraph/README.md` for provenance, test matrix and licensing caveat. The separately supplied dynamic Luraph Dumper is not integrated: it executes portions of the input, has no proven OS isolation, and includes a Windows binary.
+`.lur` and the owner-only `.detect` button use the static constant dumper; input Lua is **never executed**. Successful output is a JSON constant-pool report, not recovered source. It currently recognizes just one tested wrapper shape each for v1, v2, v3, v4 and v5.1 (including changes to comments and formatting); it does not support these versions generally, and v5.0 is not tested. Unsupported wrappers produce no attachment. Banners are forgeable and detection is not proof of compatibility.
+
+The bot runs a separate worker with input/output bounds, a 30-second deadline, CPU and file-size limits and a V8 heap cap. These are **not an OS sandbox or a complete process-memory limit**; use additional container/VM isolation for a public deployment. The older C# decompiler is no longer the bot path. See `Luraph/ConstantDumper/README.md` for evidence and limitations. Live Discord and Docker deployments were not tested.

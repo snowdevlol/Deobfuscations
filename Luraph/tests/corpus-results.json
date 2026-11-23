@@ -396,5 +396,6 @@
       "status": "no-marker",
       "exit": 1
     }
-  ]
+  ],
+  "run_note": "Historical baseline before the entry-consistency gate; see corpus-regression.json for the current six-sample retest."
 }
