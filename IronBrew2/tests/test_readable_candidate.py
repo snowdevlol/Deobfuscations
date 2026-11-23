@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -32,12 +33,73 @@ class ReadableTests(unittest.TestCase):
         self.assertIn('ib_loop_index_3', rendered)
         self.assertIn('ib_loop_index_7', rendered)
         self.assertIn('for ib_for_0 =', rendered)
-        self.assertEqual(report['optimizations']['fixed_numeric_for_loops_reconstructed'], 1)
+        self.assertEqual(report['optimizations']['fixed_numeric_for_loops_reconstructed'], 2)
         self.assertIn('_env["print"]', rendered)
         self.assertIn('_unpack(', rendered)
         self.assertEqual(report['semantic_equivalence_status'], 'not verified')
-        self.assertEqual(report['register_analysis'], 'conservative per-block def-use links; no CFG liveness or lifetime splitting')
+        self.assertEqual(report['register_analysis'], 'conservative structured may-liveness and per-block def-use; no SSA or lifetime splitting')
         image.parse_source(rendered.encode())
+
+    def test_negative_step_and_nested_loop_reconstruction(self):
+        for sample, expected, steps in (('loop_negative', 1, [-2]), ('loop_nested_break', 2, [1, 1])):
+            with self.subTest(sample=sample):
+                text, report = readable_candidate.render(recover(sample), 'optimized')
+                self.assertEqual(report['optimizations']['fixed_numeric_for_loops_reconstructed'], expected)
+                self.assertEqual([loop['step'] for loop in report['loop_evidence']], steps)
+                self.assertEqual(sum(isinstance(node, A.NumericFor) for node in A.walk(image.parse_source(text.encode()))), expected)
+
+    def test_nested_control_register_requires_definite_overwrite(self):
+        raw = recover('loop_nested_break')
+        variants = {
+            'read before overwrite': raw.replace('end\n    r4 = _env["print"]', 'end\n    print(r4)\n    r4 = _env["print"]', 1),
+            'branch before overwrite': raw.replace('end\n    r4 = _env["print"]', 'end\n    if flag then break end\n    r4 = _env["print"]', 1),
+        }
+        for label, source in variants.items():
+            with self.subTest(label=label):
+                self.assertNotEqual(raw, source)
+                _, report = readable_candidate.render(source, 'optimized')
+                self.assertFalse(any(item['counter_register'] == 'r4' for item in report['loop_evidence']))
+
+    def test_control_and_index_registers_remain_when_live(self):
+        raw = recover('loop_nested_break')
+        source = raw.replace('end\nr0 = _env["print"]', 'end\nr0 = r1\nr0 = _env["print"]', 1)
+        self.assertNotEqual(source, raw)
+        _, report = readable_candidate.render(source, 'optimized')
+        outer = next(item for item in report['loop_evidence'] if item['counter_register'] == 'r0')
+        self.assertFalse(outer['control_setup_eliminated'])
+        source = raw.replace('end\nr0 = _env["print"]', 'end\nprint(r3)\nr0 = _env["print"]', 1)
+        self.assertNotEqual(source, raw)
+        _, report = readable_candidate.render(source, 'optimized')
+        outer = next(item for item in report['loop_evidence'] if item['counter_register'] == 'r0')
+        self.assertFalse(outer['index_alias_eliminated'])
+
+    def test_loop_rewrite_budgets_fail_conservatively(self):
+        raw = recover('loop_nested_break')
+        with patch.object(readable_candidate, 'MAX_LOOP_REWRITES', 1):
+            _, report = readable_candidate.render(raw, 'reconstructed')
+            self.assertEqual(report['optimizations']['fixed_numeric_for_loops_reconstructed'], 1)
+        with patch.object(readable_candidate, 'MAX_LOOP_CANDIDATES', 0):
+            _, report = readable_candidate.render(raw, 'reconstructed')
+            self.assertEqual(report['optimizations']['fixed_numeric_for_loops_reconstructed'], 0)
+        self.assertEqual(len(report['structured_liveness']['loop_headers']), 2)
+
+    def test_lua_local_budget_keeps_loops_explicit(self):
+        raw = recover('loop_nested_break')
+        original = next(line for line in raw.splitlines() if line.startswith('local r0,'))
+        source = raw.replace(original, 'local ' + ', '.join('r' + str(i) for i in range(190)), 1)
+        _, report = readable_candidate.render(source, 'reconstructed')
+        self.assertEqual(report['optimizations']['fixed_numeric_for_loops_reconstructed'], 0)
+
+    def test_environment_dot_syntax_never_changes_keys_or_environment(self):
+        raw = ('local r0, r1, r2, r3\nr0 = _env["print"]\nr1 = _env["end"]\n'
+               'r2 = _env["a-b"]\nr3 = _env["\\255"]\nreturn\n')
+        text, report = readable_candidate.render(raw, 'optimized')
+        self.assertIn('_env.print', text)
+        self.assertIn('_env["end"]', text)
+        self.assertIn('_env["a-b"]', text)
+        self.assertIn('_env["\\255"]', text)
+        self.assertEqual(report['optimizations']['environment_keys_dot_syntax'], 1)
+        image.parse_source(text.encode())
 
     def test_published_readable_examples_match_current_output(self):
         raw = recover('loop_nested_break')
@@ -50,7 +112,6 @@ class ReadableTests(unittest.TestCase):
         raw = recover('loop_nested_break')
         variants = {
             'zero step': raw.replace('r2 = 1.0', 'r2 = 0.0', 1),
-            'negative step': raw.replace('r2 = 1.0', 'r2 = -1.0', 1),
             'large bound': raw.replace('r1 = 3.0', 'r1 = 10001.0', 1),
             'dynamic step': raw.replace('r2 = 1.0', 'r2 = getstep()', 1),
             'control read after loop': raw.replace('end\nr0 = _env["print"]', 'end\nr0 = r0 + 1\nr0 = _env["print"]', 1),
@@ -62,8 +123,9 @@ class ReadableTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertNotEqual(raw, source)
                 out, report = readable_candidate.render(source, 'reconstructed')
-                self.assertEqual(report['optimizations']['fixed_numeric_for_loops_reconstructed'], 0)
-                self.assertNotIn('for ib_for_0 =', out)
+                self.assertFalse(any(item['counter_register'] == 'r0' for item in report['loop_evidence']))
+                tree = image.parse_source(out.encode())
+                self.assertFalse(any(isinstance(node, A.NumericFor) for node in tree.stmts))
 
     def test_literal_overwrite_only_with_no_intervening_operation(self):
         text = 'local r0, r1\nr0 = 1\nr0 = 2\nr1 = r0\nr1 = f()\nr1 = 3\nreturn r1\n'
@@ -110,7 +172,7 @@ class ReadableTests(unittest.TestCase):
             p = subprocess.run(command, capture_output=True, check=False, timeout=15)
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual(json.loads(report.read_text())['status'], 'candidate')
-            self.assertIn('ib_loop_index', out.read_text())
+            self.assertIn('for ib_for_', out.read_text())
             out.write_text('preserve')
             command[2] = str(FIXTURES / 'partial.obfuscated.lua')
             p = subprocess.run(command, capture_output=True, check=False, timeout=15)
@@ -138,7 +200,8 @@ class ReadableTests(unittest.TestCase):
         harness = ROOT / 'tests' / 'loop_harness.lua'
         with tempfile.TemporaryDirectory() as tmp:
             for sample, case in (('loop_empty', 'positive'), ('loop_negative', 'negative'),
-                                 ('loop_nested_break', 'break_later'), ('loop_dynamic', 'badstep')):
+                                 ('loop_nested_break', 'break_later'), ('loop_break_suffix', 'break'),
+                                 ('loop_break_suffix', 'positive'), ('loop_dynamic', 'badstep')):
                 raw = recover(sample)
                 expected = subprocess.run([lua, str(harness), str(FIXTURES / (sample + '.obfuscated.lua')), case],
                                           capture_output=True, check=True, timeout=5).stdout
@@ -149,6 +212,53 @@ class ReadableTests(unittest.TestCase):
                         actual = subprocess.run([lua, str(harness), str(path), case],
                                                 capture_output=True, check=True, timeout=5).stdout
                         self.assertEqual(actual, expected)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic samples')
+    def test_nested_negative_and_live_register_cases_against_raw_candidate(self):
+        # These are trusted modifications of our generated fixture, not an
+        # additional VM oracle; compare raw and optimized directly.
+        raw = recover('loop_nested_break')
+        variants = {
+            'negative inner': raw.replace('r4 = 1.0\n    r5 = 3.0\n    r6 = 1.0', 'r4 = 3.0\n    r5 = 1.0\n    r6 = -1.0', 1),
+            'negative empty inner': raw.replace('r4 = 1.0\n    r5 = 3.0\n    r6 = 1.0', 'r4 = 1.0\n    r5 = 3.0\n    r6 = -1.0', 1),
+            'live outer index': raw.replace('end\nr0 = _env["print"]', 'end\nprint(r3)\nr0 = _env["print"]', 1),
+            'live outer limit': raw.replace('end\nr0 = _env["print"]', 'end\nprint(r1)\nr0 = _env["print"]', 1),
+            'live inner counter': raw.replace('end\n    r4 = _env["print"]', 'end\n    print(r4)\n    r4 = _env["print"]', 1),
+        }
+        lua = os.environ['LUA51']
+        harness = ROOT / 'tests' / 'loop_harness.lua'
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, text in variants.items():
+                self.assertNotEqual(text, raw, label)
+                optimized, report = readable_candidate.render(text, 'optimized')
+                if label in ('negative inner', 'negative empty inner'):
+                    self.assertTrue(any(loop['step'] == -1 and loop['block_depth'] > 0 for loop in report['loop_evidence']))
+                paths = [Path(tmp) / 'raw.lua', Path(tmp) / 'optimized.lua']
+                paths[0].write_text(text)
+                paths[1].write_text(optimized)
+                for case in ('positive', 'break', 'break_later'):
+                    for mode in ('custom-unpack', 'custom-unpack-nil'):
+                        with self.subTest(label=label, case=case, mode=mode):
+                            traces = [subprocess.run([lua, str(harness), str(p), case, mode], capture_output=True,
+                                                     check=True, timeout=5).stdout for p in paths]
+                            self.assertEqual(*traces)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic samples')
+    def test_conditional_iteration_preserved_in_all_levels(self):
+        lua = os.environ['LUA51']
+        harness = ROOT / 'tests' / 'harness.lua'
+        vm = FIXTURES / 'control.obfuscated.lua'
+        raw = recover('control')
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode in ('normal', 'custom-unpack'):
+                command = [lua, str(harness), str(vm)] + ([] if mode == 'normal' else [mode])
+                expected = subprocess.run(command, capture_output=True, check=True, timeout=5).stdout
+                for level in ('raw', 'reconstructed', 'optimized'):
+                    with self.subTest(level=level, mode=mode):
+                        out = Path(tmp) / (level + '.lua')
+                        out.write_text(readable_candidate.render(raw, level)[0])
+                        command = [lua, str(harness), str(out)] + ([] if mode == 'normal' else [mode])
+                        self.assertEqual(subprocess.run(command, capture_output=True, check=True, timeout=5).stdout, expected)
 
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted synthetic samples')
     def test_zero_step_still_does_not_terminate_in_any_level(self):

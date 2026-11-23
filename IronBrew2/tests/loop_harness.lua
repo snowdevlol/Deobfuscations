@@ -40,6 +40,12 @@ if case == 'meta' then
     v.start = setmetatable({}, {__sub = function(a, b) event('sub', a, b); return 0 end})
     v.limit, v.step = 2, 1
 end
+if arg[3] == 'custom-unpack-nil' then
+    v.unpack = function(t, first, last)
+        event('unpack-special', first, last)
+        return nil, 'altered', nil
+    end
+end
 if arg[3] == 'custom-unpack' then
     v.unpack = function(t, first, last)
         event('unpack', first, last)

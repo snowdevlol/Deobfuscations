@@ -20,7 +20,7 @@ class CleanupTests(unittest.TestCase):
                 'r0 = 1\nr1 = 2\nr2 = 3\nreturn\n')
         output, report = readable_candidate.render(text, 'optimized')
         self.assertEqual(report['optimizations']['global_call_setups_inlined'], 1)
-        self.assertIn('_env["print"](_unpack({ "hello", ib_slot_3 }, 1, 2))', output)
+        self.assertIn('_env.print(_unpack({ "hello", ib_slot_3 }, 1, 2))', output)
         self.assertNotIn('ib_slot_1 = "hello"', output)
         image.parse_source(output.encode())
 
@@ -63,15 +63,18 @@ class CleanupTests(unittest.TestCase):
         optimized = ROOT / 'examples' / 'nested_break.optimized.lua'
         unluac = ROOT / 'examples' / 'nested_break.unluac.lua'
         for case in ('positive', 'break', 'break_later'):
-            for custom in (False, True):
-                with self.subTest(case=case, custom=custom):
+            for mode in (None, 'custom-unpack', 'custom-unpack-nil'):
+                with self.subTest(case=case, mode=mode):
                     def trace(path):
                         command = [lua, str(harness), str(path), case]
-                        if custom:
-                            command.append('custom-unpack')
+                        if mode:
+                            command.append(mode)
                         return subprocess.run(command, capture_output=True, check=True, timeout=5).stdout
                     self.assertEqual(trace(vm), trace(optimized))
                     self.assertEqual(trace(vm), trace(unluac))
+            default_trace = subprocess.run([lua, str(harness), str(vm), case], capture_output=True, check=True, timeout=5).stdout
+            changed_trace = subprocess.run([lua, str(harness), str(vm), case, 'custom-unpack-nil'], capture_output=True, check=True, timeout=5).stdout
+            self.assertNotEqual(default_trace, changed_trace)
 
 
 if __name__ == '__main__':

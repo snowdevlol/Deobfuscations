@@ -55,18 +55,19 @@ def corpus_test(entry):
                 paths[level].write_text(result)
             for case in ('positive', 'break', 'break_later'):
                 with self.subTest(case=case):
-                    def trace(path, altered=False):
+                    def trace(path, mode=None):
                         command = [lua, str(harness), str(path), case]
-                        if altered:
-                            command.append('custom-unpack')
+                        if mode:
+                            command.append(mode)
                         return subprocess.run(command, capture_output=True, check=True, timeout=5).stdout
                     vm = trace(CORPUS / (name + '.obfuscated.lua'))
                     self.assertEqual(trace(CORPUS / (name + '.lua')), vm)
                     for path in paths.values():
                         self.assertEqual(trace(path), vm)
-                    altered_vm = trace(CORPUS / (name + '.obfuscated.lua'), True)
-                    for path in paths.values():
-                        self.assertEqual(trace(path, True), altered_vm)
+                    for mode in ('custom-unpack', 'custom-unpack-nil'):
+                        altered_vm = trace(CORPUS / (name + '.obfuscated.lua'), mode)
+                        for path in paths.values():
+                            self.assertEqual(trace(path, mode), altered_vm)
     return test
 
 

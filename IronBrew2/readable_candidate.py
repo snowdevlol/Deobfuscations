@@ -7,15 +7,21 @@ source_candidate.recover and preserves the VM's environment and unpack calls.
 from __future__ import annotations
 
 from collections import Counter
+import copy
 import dataclasses
+import math
 
 from image import A, InvalidImage, parse_source
 from luastdeob.printer import Printer
+from luastdeob.lexer import KEYWORDS
 from source_candidate import MAX_OUTPUT, lua_string, _match
+from register_flow import analyze as analyze_liveness
 
 MAX_INLINE_ARITY = 16
 MAX_INLINE_LOOKAHEAD = 64
 MAX_INLINE_ATTEMPTS = 1000
+MAX_LOOP_CANDIDATES = 512
+MAX_LOOP_REWRITES = 128
 
 
 class SafePrinter(Printer):
@@ -145,7 +151,7 @@ def _overwritten_before_read(stmts, reg):
     return False
 
 
-def inline_global_call_setups(tree, regs):
+def inline_global_call_setups(tree, regs, iterator_names=()):
     """Inline an exact, adjacent VM call setup without removing lookup or unpack.
 
     The only moved effectful operation is the same environment lookup, moved
@@ -196,7 +202,7 @@ def inline_global_call_setups(tree, regs):
                 i += 1; continue
             vals = [s.values[0] for s in setup[1:]]
             pure = (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String)
-            if not all(isinstance(v, pure) or (isinstance(v, A.Name) and v.name in regs and v.name not in targets)
+            if not all(isinstance(v, pure) or (isinstance(v, A.Name) and v.name in (regs | set(iterator_names)) and v.name not in targets)
                        for v in vals):
                 i += 1; continue
             remaining = len(block.stmts) - i - 1
@@ -246,54 +252,171 @@ def _dead_until_overwritten(stmts, reg):
     return True
 
 
-def rewrite_fixed_numeric_loops(tree, regs):
-    """Rewrite only top-level, positive-step, small integer loop patterns.
+def _numeric_integer_literal(node):
+    sign = 1
+    if isinstance(node, A.UnOp) and node.op == '-':
+        sign, node = -1, node.operand
+    if not isinstance(node, A.Number) or type(node.value) not in (int, float):
+        return None
+    val = sign * node.value
+    if not math.isfinite(val) or not -10000 <= val <= 10000 or int(val) != val:
+        return None
+    return int(val)
 
-    Matched VM setup must have three literal bounds, an exact generated loop
-    header, no control-register access in the body, and an index register dead
-    until overwritten after the loop. Dynamic bounds/steps, escaped control
-    registers, ambiguous scopes, and other patterns remain unchanged.
+
+def _max_loop_nesting(value, depth=0):
+    if isinstance(value, A.Function):
+        return depth  # the accepted candidate has no reconstructed child functions
+    if isinstance(value, (A.While, A.Repeat, A.NumericFor, A.GenericFor)):
+        depth += 1
+    if isinstance(value, A.Node):
+        return max([depth] + [_max_loop_nesting(getattr(value, f.name), depth)
+                              for f in dataclasses.fields(value) if f.name != 'line'])
+    if isinstance(value, (list, tuple)):
+        return max([depth] + [_max_loop_nesting(v, depth) for v in value])
+    return depth
+
+
+def _direct_child_blocks(value):
+    """Yield immediate nested blocks; never follow a nested function scope."""
+    stack = list(value.stmts)
+    while stack:
+        item = stack.pop()
+        if isinstance(item, A.Function):
+            continue
+        if isinstance(item, A.Block):
+            yield item
+        elif isinstance(item, A.Node):
+            stack.extend(getattr(item, f.name) for f in dataclasses.fields(item) if f.name != 'line')
+        elif isinstance(item, (tuple, list)):
+            stack.extend(item)
+
+
+def rewrite_fixed_numeric_loops(tree, regs, optimize=False):
+    """Rebuild bounded integer numeric loops only after matching the VM header.
+
+    Nested loops additionally require an unconditional overwrite of their
+    hidden VM counter in the same block after exit. The conservative local
+    budget assumes four Lua locals for *every* enclosing loop.
     """
-    if len(regs) > 100:  # reserve Lua 5.1 locals for hidden for-loop registers
-        return 0
+    if len(regs) + 4 * _max_loop_nesting(tree) + 4 > 200:
+        return []
     all_names = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
     all_names.update(n for node in A.walk(tree) if isinstance(node, A.LocalAssign) for n in node.names)
+    all_names.update(node.var for node in A.walk(tree) if isinstance(node, A.NumericFor))
+    all_names.update(n for node in A.walk(tree) if isinstance(node, A.GenericFor) for n in node.names)
+    all_names.update(n for node in A.walk(tree) if isinstance(node, A.Function) for n in node.params)
+    recovered = []
+    attempted = 0
+    queue = [(tree, 0)]
+    cursor = 0
+    while cursor < len(queue):
+        block, depth = queue[cursor]
+        cursor += 1
+        remove = set()
+        for i, loop in enumerate(block.stmts):
+            if not isinstance(loop, A.While) or not isinstance(loop.cond, A.TrueLit) or i < 4:
+                continue
+            attempted += 1
+            if attempted > MAX_LOOP_CANDIDATES or len(recovered) >= MAX_LOOP_REWRITES:
+                break
+            init = block.stmts[i-4:i-1]
+            if not all(isinstance(s, A.Assign) and len(s.targets) == len(s.values) == 1
+                       and isinstance(s.targets[0], A.Name) and is_register(s.targets[0].name)
+                       for s in init):
+                continue
+            values = [_numeric_integer_literal(s.values[0]) for s in init]
+            if any(v is None for v in values) or values[2] == 0:
+                continue
+            a, limit, step = [s.targets[0].name for s in init]
+            if not (is_register(a) and limit == 'r' + str(int(a[1:]) + 1) and step == 'r' + str(int(a[1:]) + 2)):
+                continue
+            index = 'r' + str(int(a[1:]) + 3)
+            dead = _dead_until_overwritten if block is tree else _overwritten_before_read
+            if index not in regs or not dead(block.stmts[i+1:], a):
+                continue
+            prep = parse_source(f'{a} = {a} - {step}'.encode()).stmts[0]
+            bindings = {n: n for n in (a, limit, step, index)}
+            if not _match(prep, block.stmts[i-1], bindings, set()):
+                continue
+            header = parse_source((f'while true do local _step = {step}; local _index = {a} + _step; '
+                f'{a} = _index; if _step > 0 then if not (_index <= {limit}) then break end '
+                f'else if not (_index >= {limit}) then break end end; {index} = _index end').encode()).stmts[0]
+            if len(loop.body.stmts) < 5 or not _match(A.Block(header.body.stmts), A.Block(loop.body.stmts[:5]), bindings, set()):
+                continue
+            body = loop.body.stmts[5:]
+            if any(isinstance(n, A.Name) and n.name in (a, limit, step) for n in A.walk(body)):
+                continue
+            if _mentions_temp_outside_nested_loops(body):
+                continue
+            iterator = 'ib_for_' + str(len(recovered))
+            if iterator in all_names:
+                continue
+            all_names.add(iterator)
+            suffix = block.stmts[i+1:]
+            collapse_control = optimize and all(dead(suffix, reg) for reg in (a, limit, step))
+            # Remove the visible index register only when it has no uses outside
+            # this loop anywhere in the candidate and the body never writes it.
+            eliminate_index = False
+            if optimize:
+                loop_nodes = {id(n) for n in A.walk(loop)}
+                index_outside = any(isinstance(n, A.Name) and n.name == index and id(n) not in loop_nodes
+                                    for n in A.walk(tree))
+                index_written = any((isinstance(n, A.Assign) and any(isinstance(t, A.Name) and t.name == index for t in n.targets))
+                                    or (isinstance(n, A.LocalAssign) and index in n.names)
+                                    for n in A.walk(body))
+                eliminate_index = not index_outside and not index_written
+            if eliminate_index:
+                for n in A.walk(body):
+                    if isinstance(n, A.Name) and n.name == index:
+                        n.name = iterator
+            assignment = [] if eliminate_index else [A.Assign([A.Name(index)], [A.Name(iterator)])]
+            if collapse_control:
+                start, stop, stride = [copy.deepcopy(s.values[0]) for s in init]
+                remove.update(id(s) for s in init)
+                remove.add(id(block.stmts[i-1]))
+            else:
+                start, stop, stride = init[0].values[0], A.Name(limit), A.Name(step)
+            block.stmts[i] = A.NumericFor(iterator, start, stop, stride, A.Block(assignment + body))
+            recovered.append({'counter_register': a, 'visible_index_register': index,
+                              'start': values[0], 'limit': values[1], 'step': values[2],
+                              'block_depth': depth, 'iterator': iterator,
+                              'control_setup_eliminated': collapse_control,
+                              'index_alias_eliminated': eliminate_index,
+                              'exit_liveness': 'dead-after-loop' if block is tree else 'overwritten-before-read'})
+        if remove:
+            block.stmts = [stmt for stmt in block.stmts if id(stmt) not in remove]
+        queue.extend((child, depth + 1) for child in _direct_child_blocks(block))
+    return recovered
+
+
+def remove_unreferenced_register_declarations(tree, regs):
+    referenced = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
+    removed = regs - referenced
+    for stmt in list(tree.stmts):
+        if isinstance(stmt, A.LocalAssign) and not stmt.values and stmt.names and all(n in regs for n in stmt.names):
+            stmt.names = [n for n in stmt.names if n not in removed]
+            if not stmt.names:
+                tree.stmts.remove(stmt)
+    return removed
+
+
+def simplify_environment_keys(tree):
+    """Use dot syntax only for ASCII identifiers; retain the same table lookup."""
     count = 0
-    for i, loop in enumerate(tree.stmts):
-        if not isinstance(loop, A.While) or not isinstance(loop.cond, A.TrueLit) or i < 4:
+    for node in A.walk(tree):
+        if (not isinstance(node, A.Index) or node.dot or not isinstance(node.obj, A.Name)
+                or node.obj.name != '_env' or not isinstance(node.key, A.String)):
             continue
-        init = tree.stmts[i-4:i-1]
-        if not all(_simple_literal_assignment(s) and isinstance(s.values[0], A.Number) for s in init):
+        try:
+            key = node.key.value.decode('ascii')
+        except UnicodeDecodeError:
             continue
-        values = [s.values[0].value for s in init]
-        if any(not isinstance(v, (int, float)) or not -10000 <= v <= 10000 or int(v) != v for v in values) or values[2] <= 0:
+        if not key or key in KEYWORDS or not (key[0].isalpha() or key[0] == '_'):
             continue
-        a, limit, step = [s.targets[0].name for s in init]
-        if not (is_register(a) and limit == 'r' + str(int(a[1:]) + 1) and step == 'r' + str(int(a[1:]) + 2)):
+        if not all(c.isalnum() or c == '_' for c in key):
             continue
-        index = 'r' + str(int(a[1:]) + 3)
-        if index not in regs or not _dead_until_overwritten(tree.stmts[i+1:], a):
-            continue
-        prep = parse_source(f'{a} = {a} - {step}'.encode()).stmts[0]
-        bindings = {n: n for n in (a, limit, step, index)}
-        if not _match(prep, tree.stmts[i-1], bindings, set()):
-            continue
-        header = parse_source((f'while true do local _step = {step}; local _index = {a} + _step; '
-            f'{a} = _index; if _step > 0 then if not (_index <= {limit}) then break end '
-            f'else if not (_index >= {limit}) then break end end; {index} = _index end').encode()).stmts[0]
-        if len(loop.body.stmts) < 5 or not _match(A.Block(header.body.stmts), A.Block(loop.body.stmts[:5]), bindings, set()):
-            continue
-        body = loop.body.stmts[5:]
-        if any(isinstance(n, A.Name) and n.name in (a, limit, step) for n in A.walk(body)):
-            continue
-        if _mentions_temp_outside_nested_loops(body):
-            continue
-        iterator = 'ib_for_' + str(count)
-        if iterator in all_names:
-            continue
-        all_names.add(iterator)
-        assignment = A.Assign([A.Name(index)], [A.Name(iterator)])
-        tree.stmts[i] = A.NumericFor(iterator, init[0].values[0], A.Name(limit), A.Name(step), A.Block([assignment] + body))
+        node.dot = True
         count += 1
     return count
 
@@ -305,9 +428,17 @@ def render(raw, level):
     inferred = inspect_registers(tree)
     for item in inferred:
         item['emitted_name'] = item['register'] if level == 'raw' else item['name']
-    loops = rewrite_fixed_numeric_loops(tree, {item['register'] for item in inferred}) if level != 'raw' else 0
+    regs = {item['register'] for item in inferred}
+    liveness = analyze_liveness(tree, regs)
+    loops = rewrite_fixed_numeric_loops(tree, regs, optimize=(level == 'optimized')) if level != 'raw' else []
     removed = eliminate_adjacent_overwrites(tree) if level == 'optimized' else 0
-    inlined = inline_global_call_setups(tree, {item['register'] for item in inferred}) if level == 'optimized' else 0
+    inlined = inline_global_call_setups(tree, regs, {item['iterator'] for item in loops}) if level == 'optimized' else 0
+    removed_regs = remove_unreferenced_register_declarations(tree, regs) if level == 'optimized' else set()
+    for item in inferred:
+        if item['register'] in removed_regs:
+            item['emitted_name'] = None
+            item['eliminated_as_unreferenced'] = True
+    env_keys = simplify_environment_keys(tree) if level == 'optimized' else 0
     if level != 'raw':
         mapping = {item['register']: item['name'] for item in inferred}
         existing = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
@@ -335,13 +466,17 @@ def render(raw, level):
             'returns': sum(isinstance(n, A.Return) for n in A.walk(tree)),
         },
         'inferred_variables': inferred,
-        'register_analysis': 'conservative per-block def-use links; no CFG liveness or lifetime splitting',
+        'register_analysis': 'conservative structured may-liveness and per-block def-use; no SSA or lifetime splitting',
+        'structured_liveness': liveness,
         'control_flow_confidence': 'heuristic; bounded patterns only',
         'semantic_equivalence_status': 'not verified',
         'unresolved_instructions': 'none on accepted paths; unvisited words not classified',
         'optimizations': {'adjacent_overwritten_literal_writes_removed': removed,
-                          'fixed_numeric_for_loops_reconstructed': loops,
-                          'global_call_setups_inlined': inlined},
+                          'fixed_numeric_for_loops_reconstructed': len(loops),
+                          'global_call_setups_inlined': inlined,
+                          'environment_keys_dot_syntax': env_keys,
+                          'unreferenced_register_locals_removed': len(removed_regs)},
+        'loop_evidence': loops,
         'effectful_operations_preserved': ['environment lookups', 'unpack', 'calls', 'metamethod-capable operations'],
     }
     return result, report

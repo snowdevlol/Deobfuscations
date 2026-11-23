@@ -8,7 +8,7 @@ candidate has passed the existing reconstruction checks. No input supplied to
 the deobfuscator is executed. The optional test suite executes only the trusted
 synthetic fixtures shipped with the repository.
 
-Implemented in this stage:
+Implemented in the earlier stage (historical baseline):
 
 - A conservative per-block def/use summary, lexical reads/writes and inferred
   VM-slot names; numeric-loop index roles are named only for the matched shape.
@@ -27,7 +27,7 @@ Implemented in this stage:
   classification fails; `--handlers` separately exposes unmodified candidate
   handler ASTs for inspection.
 
-## Local results
+## Earlier local results
 
 - `LUA51=/tmp/luadist-5.1/src/lua PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s IronBrew2/tests -q`: **109 tests passed**, no final failures or skips.
 - `LUA51=/tmp/luadist-5.1/src/lua PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s Eatfuscator/tests -q`: **114 tests**, passed with 12 skipped.
@@ -48,8 +48,8 @@ Implemented in this stage:
 There is no independently implemented VM-instruction interpreter proving
 semantic equivalence, no broad generic-for/while/repeat/closure recovery,
 no comprehensive optimization or CFG/SSA lifetime analysis, and no support
-for many VM variants/settings. The inner loop in the featured example remains
-an explicit `while`. No optimization assumes that a global, `unpack`, or
+for many VM variants/settings. For the currently supported restricted pattern, the featured nested loop is
+now reconstructed; general nested loops remain unsupported. No optimization assumes that a global, `unpack`, or
 metamethod has its standard behavior. Some original and VM traces already
 show metamethod differences; the candidate targets the matched VM. All
 outputs remain **unverified candidates**, and the synthetic corpus is not a
@@ -71,3 +71,30 @@ unsupported fixtures remain refusals. For the featured
 example, original/reconstructed/optimized/unluac are 9/54/49/51 lines and
 172/1656/1534/1347 bytes respectively. The unluac form is not guaranteed to
 be shorter or equivalent in general.
+
+## Follow-up: nested loops and conservative register flow
+
+- The existing AST recovery now recognizes nested fixed-integer numeric loops
+  with positive or negative nonzero steps, only after validating the VM header,
+  control-register isolation and conservative loop-exit liveness. Optimized
+  output can remove loop setup and the visible-index alias when no later use
+  is possible. Dynamic/metamethod-capable bounds or uncertain liveness stay
+  explicit. Lua 5.1 local and processing budgets are enforced.
+- A bounded backwards may-liveness analysis over the structured raw candidate
+  reports loop headers and branch joins. Unknown statements are pessimistic;
+  budget exhaustion is reported. This is not complete SSA, lifetime splitting,
+  exception/debug-flow analysis or an independent VM semantics proof.
+- Environment table access is preserved; valid identifier keys may be printed
+  using dot syntax. `_unpack` remains explicit: an additional custom unpack
+  test changes both nil values and argument count, and the VM and candidates
+  retain the same observed behavior.
+- With Lua 5.1, luac 5.1 and Java 17, **135 tests passed**. The 60-sample
+  synthetic corpus has 57 accepted candidates and three explicit refusals;
+  accepted candidates and their optional unluac round trips match selected VM
+  traces under three branch scenarios and both custom-unpack behaviors.
+  In addition, trusted synthetic raw-candidate mutations cover nested negative
+  steps and live control/index values; these mutations are not new independent
+  IronBrew-generated VM fixtures.
+- The featured original/reconstructed/optimized/unluac outputs are now
+  9/42/30/34 lines and 172/1369/945/860 bytes. The raw candidate is unchanged.
+  Trace comparisons do not establish equivalence for arbitrary inputs or forks.

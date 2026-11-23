@@ -2,10 +2,10 @@
   "level": "reconstructed",
   "feature_counts_scope": "syntactic AST counts; includes generated runtime scaffolding",
   "successfully_recovered_features": {
-    "conditionals": 4,
-    "while_loops": 1,
-    "numeric_for_loops": 1,
-    "breaks": 3,
+    "conditionals": 1,
+    "while_loops": 0,
+    "numeric_for_loops": 2,
+    "breaks": 1,
     "returns": 2
   },
   "inferred_variables": [
@@ -190,14 +190,88 @@
       "emitted_name": "ib_slot_11"
     }
   ],
-  "register_analysis": "conservative per-block def-use links; no CFG liveness or lifetime splitting",
+  "register_analysis": "conservative structured may-liveness and per-block def-use; no SSA or lifetime splitting",
+  "structured_liveness": {
+    "status": "conservative-structured-may-liveness",
+    "entry_may_live": [],
+    "registers_may_be_live": [
+      "r0",
+      "r1",
+      "r2",
+      "r3",
+      "r4",
+      "r5",
+      "r6",
+      "r7",
+      "r8",
+      "r9",
+      "r10",
+      "r11"
+    ],
+    "peak_may_live_registers": 11,
+    "loop_headers": [
+      {
+        "index": 0,
+        "may_live": [
+          "r0",
+          "r1",
+          "r2"
+        ]
+      },
+      {
+        "index": 1,
+        "may_live": [
+          "r0",
+          "r1",
+          "r2",
+          "r3",
+          "r4",
+          "r5",
+          "r6"
+        ]
+      }
+    ],
+    "transfers": 248,
+    "transfer_limit": 120000,
+    "limitations": "generated AST only; no SSA, debugger effects, exception-flow or semantic proof",
+    "semantic_equivalence_status": "not verified"
+  },
   "control_flow_confidence": "heuristic; bounded patterns only",
   "semantic_equivalence_status": "not verified",
   "unresolved_instructions": "none on accepted paths; unvisited words not classified",
   "optimizations": {
     "adjacent_overwritten_literal_writes_removed": 0,
-    "fixed_numeric_for_loops_reconstructed": 1
+    "fixed_numeric_for_loops_reconstructed": 2,
+    "global_call_setups_inlined": 0,
+    "environment_keys_dot_syntax": 0,
+    "unreferenced_register_locals_removed": 0
   },
+  "loop_evidence": [
+    {
+      "counter_register": "r0",
+      "visible_index_register": "r3",
+      "start": 1,
+      "limit": 3,
+      "step": 1,
+      "block_depth": 0,
+      "iterator": "ib_for_0",
+      "control_setup_eliminated": false,
+      "index_alias_eliminated": false,
+      "exit_liveness": "dead-after-loop"
+    },
+    {
+      "counter_register": "r4",
+      "visible_index_register": "r7",
+      "start": 1,
+      "limit": 3,
+      "step": 1,
+      "block_depth": 1,
+      "iterator": "ib_for_1",
+      "control_setup_eliminated": false,
+      "index_alias_eliminated": false,
+      "exit_liveness": "overwritten-before-read"
+    }
+  ],
   "effectful_operations_preserved": [
     "environment lookups",
     "unpack",

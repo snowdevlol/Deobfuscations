@@ -14,20 +14,8 @@ for ib_for_0 = 1.0, ib_slot_1, ib_slot_2 do
     ib_slot_5 = 2.0
     ib_slot_6 = 1.0
     ib_slot_4 = ib_slot_4 - ib_slot_6
-    while true do
-        local _step = ib_slot_6
-        local _index = ib_slot_4 + _step
-        ib_slot_4 = _index
-        if _step > 0 then
-            if not (_index <= ib_slot_5) then
-                break
-            end
-        else
-            if not (_index >= ib_slot_5) then
-                break
-            end
-        end
-        ib_loop_index_7 = _index
+    for ib_for_1 = 1.0, ib_slot_5, ib_slot_6 do
+        ib_loop_index_7 = ib_for_1
         ib_slot_8 = _env["flag"]
         if ib_slot_8 then
             break

@@ -158,13 +158,13 @@ class BytecodeToolTests(unittest.TestCase):
                                   '--java', os.environ['JAVA'], '--unluac-out', str(output)])
                     self.assertEqual(status, 0)
                     for case in ('positive', 'break', 'break_later'):
-                        for custom in (False, True):
+                        for mode in (None, 'custom-unpack', 'custom-unpack-nil'):
                             def trace(path):
                                 command = [os.environ['LUA51'], str(harness), str(path), case]
-                                if custom:
-                                    command.append('custom-unpack')
+                                if mode:
+                                    command.append(mode)
                                 return subprocess.run(command, capture_output=True, check=True, timeout=5).stdout
-                            self.assertEqual(trace(vm), trace(output), (item['sample'], case, custom))
+                            self.assertEqual(trace(vm), trace(output), (item['sample'], case, mode))
 
 
 
