@@ -1,6 +1,7 @@
 'use strict';
 
 const TOOLS = Object.freeze({
+  '.lph': { key: 'luraph15', label: 'Luraph v15.0 BETA — under maintenance', outputExtension: '.luau', outputNote: 'Experimental v15.0 only; runs input in an isolated Luau environment; output is an unverified lift or partial trace' },
   '.psu': { key: 'psu', label: 'PSU Deobfuscation', outputExtension: '.lua', outputNote: 'PSU candidate plus simulated Luau runtime observations; WASM is not an OS sandbox; names and behavior unverified' },
   '.hec': { key: 'hercules', label: 'Hercules', outputExtension: '.lua', outputNote: 'Static Hercules VM/BytecodeEncoder deobfuscation; never executes Lua' },
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
@@ -29,6 +30,7 @@ const { translations } = require('./i18n');
 const HELP = Object.entries(translations.en).filter(([key]) => key.startsWith('help_cmd_')).map(([, value]) => value).join('\n');
 
 const LABELS = {
+  '.lph': /^Luraph\s*v?15(?:\.\d+)?\b\s*/i,
   '.hec': /^Hercules\s*/i,
   '.msc': /^MoonSec\s*v?3\b\s*/i,
   '.ms3': /^MoonSec\s*v?3\b\s*/i,
@@ -46,7 +48,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.psu|\.77deobf|\.hec|\.irv|\.gof|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.lph|\.psu|\.77deobf|\.hec|\.irv|\.gof|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

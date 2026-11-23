@@ -59,6 +59,22 @@ RUN set -eux; \
     unzip -q /tmp/luau.zip -d /out; \
     chmod 755 /out/luau-compile /out/luau-ast
 
+# Build the pinned, patched Luau used by Luraph v15 (separate from the
+# stock syntax tools above). No prebuilt executable is taken from the archive.
+FROM debian:bookworm-slim AS luraph-luau-build
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl cmake g++ make python3 \
+    && rm -rf /var/lib/apt/lists/*
+COPY ["Luraph v15/deobf/build_luau.py", "/tmp/build_luau.py"]
+RUN set -eux; \
+    curl -fsSL https://codeload.github.com/luau-lang/luau/tar.gz/refs/tags/0.739 -o /tmp/luau.tar.gz; \
+    echo '7eca9d2e4362588e9ce95f2fa976e46252231564b29a88fe77f0806a4eae9b40  /tmp/luau.tar.gz' | sha256sum -c -; \
+    mkdir /tmp/luau; tar -xzf /tmp/luau.tar.gz -C /tmp/luau --strip-components=1; \
+    python3 -c "import sys; sys.path.insert(0, '/tmp'); import build_luau; build_luau.patch('/tmp/luau')"; \
+    cmake -S /tmp/luau -B /tmp/build -DCMAKE_BUILD_TYPE=Release -DLUAU_BUILD_TESTS=OFF; \
+    cmake --build /tmp/build --parallel 2 --target Luau.Repl.CLI Luau.Ast.CLI Luau.Compile.CLI; \
+    mkdir /out; cp /tmp/build/luau /tmp/build/luau-ast /tmp/build/luau-compile /out/; \
+    cp /tmp/luau/LICENSE.txt /out/Luau-LICENSE.txt
+
 # Isolated Goofy Python dependencies; versions match the tested runtime.
 FROM python:3.11-slim-bookworm AS goofy-deps
 RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
@@ -121,6 +137,9 @@ COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryption
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
 COPY --chown=node:node rbx.lol/ /app/tools/rbx.lol/
 COPY --chown=node:node LuaObfuscator-Deobfuscator/ /app/tools/LuaObfuscator-Deobfuscator/
+COPY --chown=node:node ["Luraph v15/", "/app/tools/Luraph v15/"]
+COPY --from=luraph-luau-build --chown=node:node ["/out/luau", "/out/luau-ast", "/out/luau-compile", "/app/tools/Luraph v15/deobf/bin/"]
+COPY --from=luraph-luau-build /out/Luau-LICENSE.txt /app/licenses/Luau-LICENSE.txt
 COPY --chown=node:node WeAreDevs-Deobfuscator/ /app/tools/WeAreDevs-Deobfuscator/
 COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
 COPY --chown=node:node Clyde/ /app/tools/Clyde/

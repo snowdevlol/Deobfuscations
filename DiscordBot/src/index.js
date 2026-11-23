@@ -63,7 +63,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.lph', '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -79,12 +79,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['Luraph v15', 'luraph15'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['luraph15', '.lph'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -145,6 +145,9 @@ function userError(error, lang) {
   // explainable outcome (unsupported variant), not an internal fault.
   if (code === 'DECOMPLIER_PSU_ISOLATION') return t('err_decomplier_psu_isolation', resolvedLang);
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
+  if (code === 'LPH_UNAVAILABLE') return 'Luraph v15 or its required Linux isolation is unavailable; no code was executed without isolation.';
+  if (code === 'LPH_INPUT_LIMIT') return 'Luraph v15 input exceeds the 550 KiB limit.';
+  if (code === 'LPH_FAILED') return 'Luraph v15 could not produce a usable result.';
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
   if (code === 'SELECTION_DELIVERY_FAILED') return t('selection_delivery_failed', resolvedLang);
 
@@ -910,6 +913,24 @@ async function handleMessage(message) {
         constants: 'status_decomplier_constants', 'psu-lua52-readable': 'status_psu_lua52_readable', 'source-unprocessed': 'status_decomplier_source_unprocessed', 'input-unprocessed': 'status_decomplier_input_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
       result.note = decomplierGoofyPartial ? t('status_goofy_final_partial_note', lang) : toolResult.family?.toLowerCase() === 'goofy' && toolResult.mode === 'candidate'
         ? t('status_goofy_candidate', lang) : t(note, lang);
+      result.reviewWarning = true;
+    }
+    if (toolKey === 'luraph15') {
+      result.note = toolResult.luraphMode === 'trace'
+        ? 'BETA — under maintenance. Behavior trace only: devirtualization failed or was unavailable. Unobserved branches are absent; this is not recovered original source.'
+        : 'BETA — under maintenance. Experimental VM lift: constants, control flow and behavior may be incomplete or incorrect; syntax validation does not prove equivalence.';
+      if (toolResult.luraphFallbackReason === 'lift_timeout') result.note += ' The lift exceeded its time budget; the partial trace was retained instead.';
+      else if (toolResult.luraphFallbackReason === 'lift_unlifted') result.note += ' The lift contained only an unlifted error stub; the partial trace was retained instead.';
+      else if (toolResult.luraphFallbackReason) result.note += ' The lift worker failed or was unavailable; the partial trace was retained instead.';
+      if (toolResult.luraphMode === 'trace') result.note += ' The trace can include obfuscator checks and environment probes, not just the payload.';
+      if (toolResult.luraphRuntimeIncomplete) result.note += ' The simulated run did not finish normally; the result may be missing code.';
+      if (toolResult.luraphHttpObserved) result.note += ' The simulation observed HTTP requests but did not fetch external code; a remote dependency may be missing.';
+      if (toolResult.luraphLiftIssues && (toolResult.luraphLiftIssues.unlifted || toolResult.luraphLiftIssues.jumps || toolResult.luraphLiftIssues.unresolved)) {
+        const { unlifted, jumps, unresolved } = toolResult.luraphLiftIssues;
+        result.note += ` Partial lift diagnostics: ${unlifted} unlifted blocks, ${jumps} unstructured jumps, ${unresolved} constant requests reported. Unlifted code may be replaced by error stubs.`;
+      }
+      if (!toolResult.luraphSyntaxValid) result.note += ' Output syntax could not be validated.';
+      result.note += ' Do not execute untrusted output.';
       result.reviewWarning = true;
     }
     if (toolKey === 'psu') {

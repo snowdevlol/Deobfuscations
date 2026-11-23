@@ -35,8 +35,13 @@ function analyze(source) {
   }
   if (/LuaObfuscator\.com|Much Love,\s*Ferib/i.test(comments)) add('LuaObfuscator', 'banner');
   if (/\bprotected by\s+goofyscator\s+v11\b/i.test(comments)) add('Goofy', 'banner');
-  if (/\bLuraph Obfuscator\s+v15(?:\.\d+)?\b/i.test(comments)) add('Luraph v15', 'banner');
-  else if (/\bLuraph Obfuscator\b/i.test(comments)) add('Luraph', 'banner');
+  // Only an explicit v15.0 banner suggests the beta. Unqualified, malformed,
+  // later and conflicting version banners must not silently imply support.
+  for (const match of comments.matchAll(/\bLuraph Obfuscator\b(?:\s+v(\d{1,3})(?:\.(\d{1,3}))?(?![\w.]))?/gi)) {
+    if (match[1] === '15' && match[2] === '0') add('Luraph v15', 'banner');
+    else if (match[1] === '15' && match[2]) add(`Luraph v15.${match[2]}`, 'banner');
+    else add('Luraph', 'banner');
+  }
   // An explicit version in a leading banner is only a forgeable claim.
   const ironLuau = /--\s*this file was generated using ironbrew1\b/i.test(comments)
     && /^return\s*\(\s*function\s*\((?:[a-z]{1,2}\s*,\s*){20,}\.\.\.\s*\)/.test(rest.slice(0, 600));
