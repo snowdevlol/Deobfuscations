@@ -16,9 +16,13 @@ Each of the ten fixtures has three corresponding files:
 `analysis/sample_escapes.pseudo.txt` additionally illustrates the experimental
 Lua-like pseudocode generated from candidate instructions. It is **not**
 original or executable Lua, and contains symbolic registers and unlifted code.
-`analysis/sample_escapes.clean.pseudo.txt` is the same candidate with unused
-labels and presentation clutter suppressed; meaningful control-flow jumps and
-unknown markers are not discarded.
+`analysis/sample_escapes.clean.pseudo.txt` is the same candidate with comments,
+unused labels and presentation clutter suppressed; meaningful control-flow
+jumps and unknown markers are not discarded. It remains non-executable and is
+not recovered source; the command prints this warning to stderr.
+`analysis/sample_escapes.source-candidate.txt` is the more source-like, strict
+linear-path candidate from `--source`. It omits other prototypes under
+unverified assumptions and is not the original or proven equivalent.
 
 For a separate stock Lua 5.1 example, `luac51/` contains a tiny synthetic
 `synthetic.source.lua`, its `synthetic.luac` compiled with Lua 5.1.5 `luac -s`,

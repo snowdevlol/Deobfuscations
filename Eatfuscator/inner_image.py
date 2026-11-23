@@ -299,10 +299,15 @@ def main(argv=None):
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
-    parser.add_argument('--clean', action='store_true', help='with --pseudo, hide metadata and labels not referenced by a jump (does not prove source or behavior)')
+    parser.add_argument('--source', action='store_true', help='strict source-like candidate for a small straight-line subset; requires --seed and --layout')
+    parser.add_argument('--clean', action='store_true', help='with --pseudo, remove comments and unreferenced labels; warnings go to stderr')
     args = parser.parse_args(argv)
     try:
         seed = None
+        if args.source and (args.pseudo or args.clean or args.cfg or args.dispatch_evidence):
+            raise InvalidImage('--source cannot be combined with --pseudo, --clean, --cfg or --dispatch-evidence')
+        if args.source and args.seed is None:
+            raise InvalidImage('--source requires --seed and --layout')
         if args.clean and not args.pseudo:
             raise InvalidImage('--clean requires --pseudo')
         if args.cfg and args.seed is None:
@@ -329,7 +334,7 @@ def main(argv=None):
         if args.structure or args.constants or args.words or args.layout is not None:
             from image_structure import inspect_structure
             vals = constants(loader) if args.constants or args.words or args.layout is not None else None
-            keys = (vals[12], vals[25], vals[27]) if args.constants or args.pseudo else None
+            keys = (vals[12], vals[25], vals[27]) if args.constants or args.pseudo or args.source else None
             if seed is not None:
                 from seed_profile import check_seed
                 check_seed(seed, vals)
@@ -368,9 +373,15 @@ def main(argv=None):
                             if args.cfg:
                                 from candidate_flow import analyze
                                 row['candidate_control_flow'] = analyze(row['instruction_candidates'])
-        if args.pseudo:
+        if args.source:
+            from source_recovery import render
+            result = render(info['structure']['prototypes'])
+            print('Warning: unverified source-like candidate, not the original or proven equivalent. Assumes seed, layout, nominal VM globals and normal flow; other prototypes are omitted.', file=sys.stderr)
+        elif args.pseudo:
             from pseudo_source import render
             result = render(info['structure']['prototypes'], clean=args.clean)
+            if args.clean:
+                print('Warning: unverified, non-executable pseudocode; not original source. Unknown code and control flow may be omitted or unresolved.', file=sys.stderr)
         else:
             result = json.dumps(info, indent=2) + '\n'
         if args.output:

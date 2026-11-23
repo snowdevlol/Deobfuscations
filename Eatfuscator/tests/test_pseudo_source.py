@@ -170,13 +170,14 @@ class PseudoSourceTests(unittest.TestCase):
         report = json.loads(sample.read_text())
         verbose = pseudo_source.render(report['structure']['prototypes'])
         clean = pseudo_source.render(report['structure']['prototypes'], clean=True)
-        root = clean.split('-- prototype 1:')[0]
+        root = clean.split('function prototype_1(')[0]
         self.assertNotIn('::L', root)
         self.assertNotIn('goto ', root)
         self.assertIn('r[1] = "abcd"', root)
         self.assertIn('r[2](r[3], r[4])', root)
         self.assertIn('UNLIFTED(UNKNOWN', clean)
-        self.assertIn('not proven unreachable', clean)
+        self.assertIn('UNRESOLVED_CONTINUATION()', clean)
+        self.assertNotIn('--', clean)
         self.assertIn('opcode=', verbose)
         self.assertNotIn('-- candidate jump', clean)
         self.assertNotIn('word=', clean)
@@ -196,15 +197,19 @@ class PseudoSourceTests(unittest.TestCase):
             report = json.loads((ROOT / 'samples' / row['analysis_report']).read_text())
             verbose = pseudo_source.render(report['structure']['prototypes'])
             clean = pseudo_source.render(report['structure']['prototypes'], clean=True)
-            # Assert presentation cleanup never erases or rewrites operations,
-            # branches, unresolved markers, or warnings.
+            # Non-comment instructions and branches remain, byte-for-byte.
             def statements(text):
-                return [line for line in text.splitlines()
-                        if not re.match(r'^  ::L\d+::', line)
-                        and not re.match(r'^  -- candidate jump to L\d+$', line)]
+                result = []
+                for line in text.splitlines():
+                    if re.match(r'^  ::L\d+::', line) or line.strip().startswith('--'):
+                        continue
+                    plain = pseudo_source._without_comment(line)
+                    if plain.strip() and plain.strip() != 'UNRESOLVED_CONTINUATION()' and not plain.strip().startswith('UNRESOLVED_SUCCESSORS('):
+                        result.append(plain)
+                return result
             with self.subTest(sample=row['file']):
                 self.assertEqual(statements(verbose), statements(clean))
-                for section in clean.split('-- prototype ')[1:]:
+                for section in re.split(r'(?=^function prototype_\d+\()', clean, flags=re.MULTILINE)[1:]:
                     labels = set(re.findall(r'::L(\d+)::', section))
                     self.assertLessEqual(set(re.findall(r'\bgoto L(\d+)\b', section)), labels)
 
@@ -215,6 +220,15 @@ class PseudoSourceTests(unittest.TestCase):
         self.assertIn(b'--clean requires --pseudo', bad.stderr)
         result = subprocess.run(cmd + ['--pseudo', '--clean', '--seed', '2363405184', '--layout', '1,2,3,0'], capture_output=True, check=True)
         self.assertEqual(result.stdout, (ROOT / 'samples/analysis/sample_escapes.clean.pseudo.txt').read_bytes())
+        self.assertIn(b'not original source', result.stderr)
+
+    def test_clean_keeps_dashes_and_escapes_inside_string_literals(self):
+        code = [ins(1, 'LOADK', a=1, d=0), ins(2, 'RETURN', b=1)]
+        text = pseudo_source.render([proto(code, [const(b'a--b"\\\\--c')])], clean=True)
+        self.assertIn('r[1] = "a--b', text)
+        self.assertIn('--c"', text)
+        self.assertEqual(pseudo_source._without_comment('r[1] = "a--b"  -- comment'), 'r[1] = "a--b"')
+        self.assertFalse(any(line.lstrip().startswith('--') for line in text.splitlines()))
 
     def test_instruction_limit(self):
         with self.assertRaises(inner_image.InvalidImage):

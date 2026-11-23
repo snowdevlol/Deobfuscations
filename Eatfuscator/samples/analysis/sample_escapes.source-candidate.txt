@@ -1,0 +1,17 @@
+local value_1 = "abcd"
+print(#value_1, value_1)
+local value_2 = "aAbBcCd"
+print(#value_2, value_2)
+local value_3 = "q\009t\011 uA"
+local global_4 = print
+local method_5 = (value_3)["byte"]
+local value_6 = 1
+global_4(#value_3, method_5(value_3, value_6, #value_3))
+print(("a" .. "b"), "xy")
+local value_7 = "keep \\z raw"
+print(#value_7, value_7)
+local method_8 = ("inner")["upper"]
+local result_9 = method_8("inner")
+local value_10 = result_9 .. "tail"
+print(value_10)
+return

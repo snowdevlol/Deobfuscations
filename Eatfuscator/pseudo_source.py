@@ -211,28 +211,56 @@ def _hint(ins, constants, state):
     return None
 
 
-def _clean(text):
-    """Hide only presentation noise and unreferenced labels, per prototype.
+def _without_comment(line):
+    """Strip generated line comments only; preserve dashes in quoted data."""
+    quote, escaped = None, False
+    for i, char in enumerate(line):
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in ('"', "'"):
+            quote = char
+        elif char == '-' and line[i:i+2] == '--':
+            return line[:i].rstrip()
+    return line.rstrip('\r\n')
 
-    This cannot prove reachability or recover source. It never removes a
-    statement, an unresolved marker, or a label referenced by an emitted goto.
+
+def _clean(text):
+    """Remove comments and unreferenced labels, preserving unresolved markers.
+
+    Input is our own generated, line-oriented pseudocode, not arbitrary Lua.
+    CLI callers emit the non-executable/uncertainty warning separately on stderr.
     """
     sections = re.split(r'(?=^-- prototype \d+:)', text, flags=re.MULTILINE)
-    cleaned = [sections[0]]
+    cleaned = []
     for section in sections[1:]:
         targets = set(re.findall(r'\bgoto L(\d+)\b', section))
-        out = []
-        for line in section.splitlines(keepends=True):
-            if re.match(r'^  -- candidate jump to L\d+\s*$', line):
-                continue
+        for line in section.splitlines():
             m = re.match(r'^  ::L(\d+)::  -- .*$', line)
             if m:
                 if m.group(1) in targets:
-                    out.append(f'  ::L{m.group(1)}::\n')
+                    cleaned.append(f'  ::L{m.group(1)}::')
                 continue
-            out.append(line)
-        cleaned.append(''.join(out))
-    return ''.join(cleaned)
+            m = re.fullmatch(r'  -- AUX_WORD\((\d+)\): ([a-z-]+) ([0-9a-f]{8}) \(not assumed executable\)', line)
+            if m:
+                cleaned.append(f'  AUX_WORD({m.group(1)}, "{m.group(2)}", "{m.group(3)}")')
+                continue
+            if line == '  -- unknown frontier: continuation not inferred':
+                cleaned.append('  UNRESOLVED_CONTINUATION()')
+                continue
+            prefix = '  -- UNRESOLVED successors: '
+            if line.startswith(prefix):
+                targets_text = line[len(prefix):]
+                cleaned.append('  UNRESOLVED_SUCCESSORS(' + _quote(targets_text.encode('ascii')) + ')')
+                continue
+            plain = _without_comment(line)
+            if plain.strip():
+                cleaned.append(plain)
+    return '\n'.join(cleaned) + '\n'
 
 
 def render(prototypes, clean=False):

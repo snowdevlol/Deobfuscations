@@ -59,9 +59,9 @@ class LuaCPseudoTests(unittest.TestCase):
         text = lp.render(report(code), clean=True)
         self.assertIn('UNLIFTED_CONDITION(TEST', text)
         self.assertIn('goto AUX_WORD(4)', text)
-        self.assertIn('AUX_WORD(4): setlist-extra-word', text)
+        self.assertIn('AUX_WORD(4, "setlist-extra-word", "ffffffff")', text)
         self.assertIn('UNLIFTED(UNKNOWN', text)
-        self.assertIn('continuation not proven', text)
+        self.assertFalse(any(line.lstrip().startswith('--') for line in text.splitlines()))
 
     def test_dynamic_top_concat_and_list_side_effects_are_retained(self):
         code = [ins(1, 'CALL', a=2, b=3, c=2), ins(2, 'CALL', a=1, b=0, c=0),
@@ -71,7 +71,7 @@ class LuaCPseudoTests(unittest.TestCase):
         self.assertIn('top = 5; r[2] = r[2](r[3], r[4]); top = FRAME_TOP', text)
         self.assertIn('local nargs_2 = top - 1 - 1; local results_2 = pack(', text)
         self.assertIn('top = 1 + results_2.count', text)
-        self.assertIn('r[2] = concat_registers(r, 3, 5)  -- may modify intermediate registers', text)
+        self.assertIn('r[2] = concat_registers(r, 3, 5)', text)
         self.assertIn('local count_4 = top - 2 - 1; top = FRAME_TOP; set_list(r, 2, count_4, 1)', text)
         self.assertIn('UNLIFTED_LOADNIL(4, 2)', text)
 
@@ -79,7 +79,7 @@ class LuaCPseudoTests(unittest.TestCase):
         parsed = li.inspect(fixture())
         text = lp.render(parsed, clean=True)
         self.assertIn('closure(prototype_1, {capture_register(2), capture_upvalue(1)})', text)
-        self.assertIn('AUX_WORD(2): closure-capture-word', text)
+        self.assertIn('AUX_WORD(2, "closure-capture-word", "01000000")', text)
         self.assertIn('UNLIFTED_SETLIST(0, 1, 0)', text)
         code = [ins(1, 'CLOSURE', a=1, bx=1)]
         self.assertIn('UNKNOWN_CLOSURE(1)', lp.render(report(code)))
@@ -98,7 +98,8 @@ class LuaCPseudoTests(unittest.TestCase):
             base = [sys.executable, str(ROOT/'luac_inspect.py'), str(inp)]
             result = subprocess.run(base + ['--pseudo', '--clean', '-o', str(out)], capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('NOT ORIGINAL OR EXECUTABLE', out.read_text())
+            self.assertIn(b'not original source', result.stderr)
+            self.assertFalse(any(line.lstrip().startswith('--') for line in out.read_text().splitlines()))
             self.assertNotIn('opcode=', out.read_text())
             prior = out.read_bytes()
             for args in (['--clean'], ['--pseudo', '--check-source']):

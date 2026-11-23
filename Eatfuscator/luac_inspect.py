@@ -241,7 +241,7 @@ def main(argv=None):
     parser.add_argument('input')
     parser.add_argument('-o', '--output', help='write report or pseudocode atomically')
     parser.add_argument('--pseudo', action='store_true', help='render unverified non-executable Lua-like pseudocode instead of JSON')
-    parser.add_argument('--clean', action='store_true', help='with --pseudo, hide unreferenced labels and opcode metadata')
+    parser.add_argument('--clean', action='store_true', help='with --pseudo, remove comments and unreferenced labels; warnings go to stderr')
     parser.add_argument('--check-source', action='store_true', help='check Lua source syntax with a trusted luac -p, never execute it')
     parser.add_argument('--luac', default='luac', help='trusted luac executable for --check-source (default: luac)')
     args = parser.parse_args(argv)
@@ -259,6 +259,8 @@ def main(argv=None):
         if args.pseudo:
             from luac_pseudo import render
             payload = render(result, clean=args.clean).encode('utf-8')
+            if args.clean:
+                print('Warning: unverified, non-executable pseudocode; not original source. Bytecode and control flow are not verified.', file=sys.stderr)
         else:
             payload = (json.dumps(result, indent=2, ensure_ascii=True) + '\n').encode('utf-8')
         if args.check_source and not result['syntax_valid']:
