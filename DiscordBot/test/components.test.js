@@ -206,3 +206,12 @@ test('result cards bound long notes and reference their attachments',()=>{
   assert.ok(card.components[0].content.length<=3900);assert.ok(card.components[0].content.endsWith('…'));
   assert.ok(card.components.some(c=>c.type===13&&c.file.url==='attachment://result.lua'));
 });
+
+test('LuaObfuscator partial analysis uses a Components V2 warning, not a source success',()=>{
+  const json=buildResultContainer({success:false,partialAnalysis:true,partialKind:'luaobfuscator-analysis',engine:'luaobfuscator',originalFilename:'x.lua',durationMs:1,note:'No program recovered.'},'en',t,['x.analysis.txt'])[0].toJSON();
+  assert.equal(json.type,17);
+  const content=json.components.map(c=>c.content||'').join('\n');
+  assert.match(content,/Static analysis only — no decompiled program/);
+  assert.match(content,/No program recovered/);
+  assert.ok(json.components.some(c=>c.type===13));
+});

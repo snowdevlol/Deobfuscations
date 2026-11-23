@@ -50,6 +50,7 @@ Node.js 22+, Python 3, Java 17+, and .NET 9 are needed for the complete local to
 Create a Discord application and bot, enable **Message Content Intent**, and grant channel view, send messages, read history and attach files permissions. Set `DISCORD_TOKEN` as a secret environment variable; **do not commit tokens**. The checked-in `.env` is not a safe place for secrets.
 
 ```sh
+npm ci --prefix LuaObfuscator-Deobfuscator
 cd DiscordBot
 npm ci
 # Set DISCORD_TOKEN securely in your environment before starting.
@@ -133,6 +134,53 @@ errors and attachment retries, use Components V2. If Discord rejects V2, the
 bot does not downgrade to plain text or an embed; delivery can fail. Previously
 posted messages are not converted.
 
+`.lob` additionally analyzes one plain VM serializer/initialization profile with
+an AST-based dispatch tree and handler matcher. Opcode numbers and local names
+can vary; only listed handler shapes and a single zero-parameter root prototype
+ending in an empty return are supported. Some branches are supported, with
+validated targets. Superinstructions are supported only when every primitive
+and intermediate instruction fetch matches an accepted shape. Different
+serializer or setup profiles, closures, and other handlers are not supported by
+this strict-profile path. The normalized wrapper profile is still an exact structural
+fingerprint, not universal VM recognition; changed wrappers are not inferred.
+Two public VM examples with different opcode assignments from the pinned
+[corpus](https://github.com/terrorlua/obfuscator-samples/tree/6fe426e556401fe204e704f3d424f0cdc90232dc/LuaObfuscator/VM)
+(files `04107f1ba136086b` and `04a34e408bfb42e9`) were inspected statically,
+not executed. They are not bundled. To reproduce the optional static and benign
+synthetic integration tests, provide their local paths as `LOB_PUBLIC_VM_SAMPLE_1`
+and `LOB_PUBLIC_VM_SAMPLE_2` when running `node --test test/luaobfuscator-basic-good.test.js`.
+Synthetic cases test handler classification, renaming, unsupported instructions
+and selected call/table behavior; neither those tests nor Lua syntax checks
+prove equivalence. The candidate assumes standard library behavior and may omit
+bootstrap effects or errors.
+
+A separate experimental path recognizes VM frame/handler AST shapes, including
+some flattened handlers, combined operations, jumps, loops and local/parent
+captures. It does not use an opcode table or whole-wrapper hash, but it assumes
+that its payload deserializer and wrapper/bootstrap interpretation are correct;
+it does not prove either. Output is a low-level VM lift rather than recovered
+source. The `.lob` result explicitly warns about this assumption. The repeating
+run marker is inferred from the payload alphabet, not verified against the
+bootstrap. A bounded literal-only control-flow simplifier removes dispatcher
+scaffolding only where it can prove a path, and invalidates facts at effectful
+operations; otherwise it keeps the loop. Unsupported or ambiguous handlers and
+invalid targets fail instead of being guessed. This does not establish support
+for all LuaObfuscator generators. Six independent public VM files from the pinned
+corpus were parsed and emitted as syntax-valid unverified candidates without
+executing inputs or outputs; four require the experimental assumptions. This is
+not a semantic validation or an estimate of general support. To run the optional
+six-file regression, set `LOB_PUBLIC_VM_CORPUS_DIR` to the local VM directory.
+The checked-in VM test wrapper has a synthetic payload and is only parsed; its
+reconstructed test programs use separately assembled benign bytecode.
+
+For unsupported samples, the standalone engine offers
+`node LuaObfuscator-Deobfuscator/index.js input.lua --inspect`. It reports raw
+bytecode counts and heuristic string candidates as JSON, without producing a
+Lua program or asserting that opcode numbers are dispatched instructions; this
+mode does not run the submitted code. When reconstruction is unsupported but
+the bounded parser can inspect the payload, `.lob` attaches the same diagnostic
+as a clearly labeled partial `.txt` report, not as decompiled Lua.
+
 `.lob` also recognizes two exact observed VM wrapper signatures, one described as
 BASIC GOOD and one as OBFUSCATE V1. It statically reads bounded bytecode and
 lifts the known dispatch handlers, including the V1 wrapper's superinstructions,
@@ -145,12 +193,15 @@ by a readable print call using a statically XOR-decoded literal. This assumes
 standard string, table and bit functions, and can omit decoder errors and side
 effects; the result is not proven equivalent. All output is unverified, not
 recovered original source; do not execute untrusted input or output.
-A bounded scan of V1 constants and the matched XOR result also reports possible
-canonical Base64, Base64URL, hex and two-layer decodings in comments. These are
-heuristic suggestions, possibly unrelated data or unreachable constants, not
-proof the program decodes or uses them. Non-printable, oversized and unsupported
-encodings may be omitted. Unknown wrappers, instructions, capture forms and
-malformed bytecode are rejected; the samples do not establish support for every
+A bounded scan of V1 and supported structural-VM constants and the matched XOR
+result also reports possible canonical Base64, Base64URL, hex and two-layer
+decodings in comments. Adjacent constants may also yield candidate repeating-XOR
+decodings with offsets 0 or 1. These are heuristic suggestions, possibly
+unrelated data, false positives or unreachable constants, not proof the program
+decodes or uses them. Non-printable, oversized and unsupported
+encodings may be omitted. Unsupported wrappers, instructions, capture forms and
+malformed bytecode are not reconstructed; a diagnostic may still be offered.
+The samples do not establish support for every
 BASIC GOOD or OBFUSCATE V1 variant. Wrapper signatures can be forged and minor
 generator changes will not match.
 

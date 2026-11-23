@@ -44,10 +44,23 @@ function candidates(root, xorHint) {
       const result = fn(bytes); if (result) add(source, prefix + type, result, depth);
     }
   }
-  let count = 0;
+  let count = 0, pairs = 0;
   function walk(p, name) {
     if (++count > 64 || out.length >= 12) return;
     p.constants.forEach((value, i) => { if (Buffer.isBuffer(value)) decode(`${name} constant ${i}`, '', value, 1); });
+    // Adjacent binary constants sometimes contain a ciphertext and its key.
+    // This is deliberately only a heuristic; neither pairing nor offset proves
+    // that the VM uses them. Bound both work and reported output.
+    for (let i=1; i+1<p.constants.length && pairs<256 && out.length<12; i++) {
+      const cipher=p.constants[i], key=p.constants[i+1];
+      if (!Buffer.isBuffer(cipher) || !Buffer.isBuffer(key) || cipher.length<4 || cipher.length>512 || !key.length || key.length>128 || (readable(cipher) && readable(key))) continue;
+      pairs++;
+      for (const offset of [0,1]) {
+        if (offset >= key.length) continue;
+        const value=Buffer.from(cipher.map((byte,j)=>byte ^ key[(j+offset)%key.length]));
+        if (readable(value)) add(`${name} constants ${i},${i+1}`,`xor offset ${offset}`,value,1);
+      }
+    }
     p.prototypes.forEach((child, i) => walk(child, `${name}.${i}`));
   }
   walk(root, 'prototype 0');

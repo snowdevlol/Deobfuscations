@@ -91,6 +91,9 @@ jobs:
       - name: Install Clyde dependencies for detection regression
         working-directory: Clyde
         run: npm ci
+      - name: Install LuaObfuscator dependencies
+        working-directory: LuaObfuscator-Deobfuscator
+        run: npm ci
       - name: Install bot dependencies
         working-directory: DiscordBot
         run: npm ci

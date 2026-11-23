@@ -808,7 +808,8 @@ async function handleMessage(message) {
     }
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
-    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial;
+    const lobAnalysis = toolKey === 'luaobfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'luaobfuscator-analysis';
+    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
     const exfSource = exfPartial && toolResult?.exfSourceCandidate?.status === 'partial_model_reconstructed'
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
@@ -831,6 +832,8 @@ async function handleMessage(message) {
       ? safeOutputName(input.name, '.luau')
       : luastStaticData
       ? safeOutputName(input.name, '.luau', '.constants')
+      : lobAnalysis
+      ? safeOutputName(input.name, '.txt', '.luaobfuscator.analysis')
       : partialAnalysis
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
@@ -898,7 +901,14 @@ async function handleMessage(message) {
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey === 'luaobfuscator') { result.note = 'Unverified LuaObfuscator candidate; simplification may omit decoder side effects or errors and assume standard libraries. Syntax checks do not prove equivalent behavior. Do not execute untrusted output.'; result.reviewWarning = true; }
+    if (toolKey === 'luaobfuscator') {
+      result.note = lobAnalysis
+        ? 'Partial static analysis only: no Lua program was recovered. Opcode matches and string candidates are unverified and can be false positives.'
+        : toolResult?.assumedSerializer
+        ? 'Experimental VM lift: bytecode serialization and bootstrap are assumed, not verified. Output retains low-level control flow and may be incorrect or omit side effects or errors. Do not execute untrusted output.'
+        : 'Unverified LuaObfuscator candidate; simplification may omit decoder side effects or errors and assume standard libraries. Syntax checks do not prove equivalent behavior. Do not execute untrusted output.';
+      result.reviewWarning = true;
+    }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
     if (toolKey === 'clyde') {

@@ -4,7 +4,7 @@ const path = require('path');
 const { deobf } = require('./deobf');
 
 function usage() {
-  process.stderr.write('node index.js <file.lua> [--out out.lua] [--disasm] [--json] [--stdout]\n');
+  process.stderr.write('node index.js <file.lua> [--out out.lua] [--disasm] [--json] [--stdout] [--inspect]\n');
 }
 
 function lineCount(text) {
@@ -31,6 +31,13 @@ function main(argv) {
 
   const absIn = path.resolve(file);
   const source = fs.readFileSync(absIn, 'utf8');
+  if (args.includes('--inspect')) {
+    const report = require('./inspect').inspect(source);
+    const text = JSON.stringify(report, null, 2) + '\n';
+    if (outPath) fs.writeFileSync(path.resolve(outPath), text, {mode:0o600});
+    else process.stdout.write(text);
+    return;
+  }
   const result = deobf(source, { log: !wantJson });
   const isGood = result.detection.family === 'luaobfuscator-chaotic-good';
 

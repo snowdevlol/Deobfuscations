@@ -1,4 +1,6 @@
 const { identify, reconstruct } = require('./basic-good');
+const { analyze: analyzeStructuralVm } = require('./structural-vm');
+const { analyze: analyzeExperimentalVm } = require('./experimental-vm');
 const { det, xtrBc, decAllStr, invProt, unflatCff, deobfGd } = require('./Utils/io');
 const { anVm, guessOp, refOpMap } = require('./Utils/vm');
 const { liftProg, disasmPr, reconProg, sumCfg } = require('./Utils/out');
@@ -75,7 +77,22 @@ function deobf(source, options = {}) {
     return { detection: { matched: true, family: `luaobfuscator-${knownWrapper.family}`, valid: true },
       lifted: candidate, disasm: '', reconstructed: candidate, lua: candidate };
   }
+  const structural = analyzeStructuralVm(src);
+  if (structural) {
+    const candidate = withHdr(reconstruct(structural.payload, structural.kind, { opcodeMap: structural.opcodeMap }));
+    return { detection: { matched: true, family: `luaobfuscator-${structural.kind}`, valid: true },
+      lifted: candidate, disasm: '', reconstructed: candidate, lua: candidate };
+  }
   const detection = det(src);
+  if (!detection.matched && detection.reason === 'incomplete_evil:missing_xor_bootstrap') {
+    const experimental = analyzeExperimentalVm(src);
+    if (experimental) {
+      const candidate = withHdr(reconstruct(experimental.payload,experimental.kind,experimental));
+      return { detection: { matched:true, family:`luaobfuscator-${experimental.kind}`, valid:false,
+        warning:'Serializer and bootstrap are assumed, not validated.' },
+        lifted:candidate, disasm:'', reconstructed:candidate, lua:candidate };
+    }
+  }
   if (!detection.matched && !options.force) {
     log('det', false, detection.reason || 'reject');
     const err = new Error(`det:${detection.reason || 'reject'}`);
