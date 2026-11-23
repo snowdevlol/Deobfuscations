@@ -13,6 +13,10 @@ from image import A, InvalidImage, parse_source
 from luastdeob.printer import Printer
 from source_candidate import MAX_OUTPUT, lua_string, _match
 
+MAX_INLINE_ARITY = 16
+MAX_INLINE_LOOKAHEAD = 64
+MAX_INLINE_ATTEMPTS = 1000
+
 
 class SafePrinter(Printer):
     def expr(self, expr, limit=0):
@@ -128,6 +132,89 @@ def eliminate_adjacent_overwrites(tree):
     return removed
 
 
+def _overwritten_before_read(stmts, reg):
+    """Require an unconditional straight-line overwrite, not merely block exit."""
+    for stmt in stmts:
+        if isinstance(stmt, (A.If, A.While, A.Repeat, A.NumericFor, A.GenericFor, A.Do, A.Break, A.Return)):
+            return False
+        if (isinstance(stmt, A.Assign) and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], A.Name) and stmt.targets[0].name == reg):
+            return not any(isinstance(n, A.Name) and n.name == reg for n in A.walk(stmt.values))
+        if any(isinstance(n, A.Name) and n.name == reg for n in A.walk(stmt)):
+            return False
+    return False
+
+
+def inline_global_call_setups(tree, regs):
+    """Inline an exact, adjacent VM call setup without removing lookup or unpack.
+
+    The only moved effectful operation is the same environment lookup, moved
+    across pure local/literal assignments; Lua evaluates the callable before
+    its arguments. All removed register definitions must be overwritten before
+    another read, or be dead at top-level function exit. We never assume an
+    environment value, unpack implementation, or function behavior.
+    """
+    converted = 0
+    attempts = 0
+    blocks = [node for node in A.walk(tree) if isinstance(node, A.Block)]
+    for block in blocks:
+        i = 0
+        while i < len(block.stmts):
+            stmt = block.stmts[i]
+            if not isinstance(stmt, A.CallStat) or not isinstance(stmt.call, A.Call):
+                i += 1; continue
+            attempts += 1
+            if attempts > MAX_INLINE_ATTEMPTS:
+                return converted
+            call = stmt.call
+            if not isinstance(call.func, A.Name) or call.func.name not in regs or len(call.args) != 1:
+                i += 1; continue
+            unpack = call.args[0]
+            if (not isinstance(unpack, A.Call) or not isinstance(unpack.func, A.Name)
+                    or unpack.func.name != '_unpack' or len(unpack.args) != 3
+                    or not isinstance(unpack.args[0], A.Table)
+                    or not isinstance(unpack.args[1], A.Number) or unpack.args[1].value != 1
+                    or not isinstance(unpack.args[2], A.Number)):
+                i += 1; continue
+            table = unpack.args[0]
+            args = table.array_items
+            if (table.hash_items or unpack.args[2].value != len(args) or not args or len(args) > MAX_INLINE_ARITY
+                    or not all(isinstance(arg, A.Name) and arg.name in regs for arg in args)
+                    or i < len(args) + 1):
+                i += 1; continue
+            targets = [call.func.name] + [arg.name for arg in args]
+            if len(set(targets)) != len(targets):
+                i += 1; continue
+            setup = block.stmts[i-len(targets):i]
+            if not all(isinstance(s, A.Assign) and len(s.targets) == len(s.values) == 1
+                       and isinstance(s.targets[0], A.Name) and s.targets[0].name == name
+                       for s, name in zip(setup, targets)):
+                i += 1; continue
+            lookup = setup[0].values[0]
+            if not (isinstance(lookup, A.Index) and isinstance(lookup.obj, A.Name) and lookup.obj.name == '_env'
+                    and isinstance(lookup.key, A.String)):
+                i += 1; continue
+            vals = [s.values[0] for s in setup[1:]]
+            pure = (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String)
+            if not all(isinstance(v, pure) or (isinstance(v, A.Name) and v.name in regs and v.name not in targets)
+                       for v in vals):
+                i += 1; continue
+            remaining = len(block.stmts) - i - 1
+            suffix = block.stmts[i+1:i+1+MAX_INLINE_LOOKAHEAD]
+            # A truncated suffix cannot establish that a top-level local is dead.
+            dead = (_dead_until_overwritten if block is tree and remaining <= MAX_INLINE_LOOKAHEAD
+                    else _overwritten_before_read)
+            if not all(dead(suffix, reg) for reg in targets):
+                i += 1; continue
+            call.func = lookup
+            table.array_items = vals
+            del block.stmts[i-len(targets):i]
+            i -= len(targets)
+            converted += 1
+            i += 1
+    return converted
+
+
 def _mentions_temp_outside_nested_loops(value):
     """Nested reconstructed loops shadow both temporaries after their initializer."""
     if isinstance(value, A.Name):
@@ -220,6 +307,7 @@ def render(raw, level):
         item['emitted_name'] = item['register'] if level == 'raw' else item['name']
     loops = rewrite_fixed_numeric_loops(tree, {item['register'] for item in inferred}) if level != 'raw' else 0
     removed = eliminate_adjacent_overwrites(tree) if level == 'optimized' else 0
+    inlined = inline_global_call_setups(tree, {item['register'] for item in inferred}) if level == 'optimized' else 0
     if level != 'raw':
         mapping = {item['register']: item['name'] for item in inferred}
         existing = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
@@ -252,7 +340,8 @@ def render(raw, level):
         'semantic_equivalence_status': 'not verified',
         'unresolved_instructions': 'none on accepted paths; unvisited words not classified',
         'optimizations': {'adjacent_overwritten_literal_writes_removed': removed,
-                          'fixed_numeric_for_loops_reconstructed': loops},
+                          'fixed_numeric_for_loops_reconstructed': loops,
+                          'global_call_setups_inlined': inlined},
         'effectful_operations_preserved': ['environment lookups', 'unpack', 'calls', 'metamethod-capable operations'],
     }
     return result, report

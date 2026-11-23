@@ -20,8 +20,9 @@ Implemented in this stage:
   access to the control registers, and no subsequent live control index can
   be rendered as a Lua numeric `for`.
 - Adjacent overwritten literal-register writes can be removed in `optimized`.
-  No environment lookup, custom unpack call, function call, potentially
-  effectful arithmetic/table access or metamethod is removed or reordered.
+  Selected immediate global-call setups can be inlined only when their local
+  temporary registers are dead or definitely overwritten. The original
+  environment lookup, unpack and call remain in order relative to other effects.
 - Instruction position and virtual opcode are included when handler
   classification fails; `--handlers` separately exposes unmodified candidate
   handler ASTs for inspection.
@@ -53,3 +54,20 @@ metamethod has its standard behavior. Some original and VM traces already
 show metamethod differences; the candidate targets the matched VM. All
 outputs remain **unverified candidates**, and the synthetic corpus is not a
 proof for unrelated, hostile, or unseen IronBrew variants.
+
+## Follow-up: optional Lua bytecode round trip and cleanup
+
+The optional `bytecode_tools.py` invokes a trusted Lua 5.1 compiler and the
+existing unluac JAR without running the Lua chunk; the unluac output is a
+separate unverified candidate, not IronBrew bytecode decoding or proof of
+semantic equivalence. The parsers are not sandboxed.
+
+With Lua 5.1, luac 5.1 and Java 17 configured, the IronBrew suite ran **123
+tests successfully**, including trusted-fixture trace checks of the unluac
+round trip with custom unpack, loop metamethods and errors. All 57 accepted
+fixtures in the 60-sample corpus also matched their VM traces after the
+round trip across three scenarios, with and without custom unpack; the three
+unsupported fixtures remain refusals. For the featured
+example, original/reconstructed/optimized/unluac are 9/54/49/51 lines and
+172/1656/1534/1347 bytes respectively. The unluac form is not guaranteed to
+be shorter or equivalent in general.

@@ -10,10 +10,7 @@ ib_slot_2 = 1.0
 ib_slot_0 = ib_slot_0 - ib_slot_2
 for ib_for_0 = 1.0, ib_slot_1, ib_slot_2 do
     ib_loop_index_3 = ib_for_0
-    ib_slot_4 = _env["print"]
-    ib_slot_5 = "outer"
-    ib_slot_6 = ib_loop_index_3
-    ib_slot_4(_unpack({ ib_slot_5, ib_slot_6 }, 1, 2))
+    _env["print"](_unpack({ "outer", ib_loop_index_3 }, 1, 2))
     ib_slot_4 = 1.0
     ib_slot_5 = 3.0
     ib_slot_6 = 1.0
@@ -48,7 +45,5 @@ for ib_for_0 = 1.0, ib_slot_1, ib_slot_2 do
     ib_slot_6 = ib_loop_index_3
     ib_slot_4(_unpack({ ib_slot_5, ib_slot_6 }, 1, 2))
 end
-ib_slot_0 = _env["print"]
-ib_slot_1 = "done"
-ib_slot_0(_unpack({ ib_slot_1 }, 1, 1))
+_env["print"](_unpack({ "done" }, 1, 1))
 return
