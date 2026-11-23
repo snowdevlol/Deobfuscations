@@ -754,6 +754,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     }
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
   }
+  if (toolKey === 'luraph15') return require('./luraph15').runLuraph15(inputPath, outputPath, options, locations);
   if (toolKey === 'psu') return require('./psu').runPsu(inputPath, outputPath, options, locations);
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);

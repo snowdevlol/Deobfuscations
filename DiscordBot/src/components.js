@@ -105,7 +105,7 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
     ? candidates.map(candidate => `${candidate.family} (${t(`detect_${candidate.confidence}`, lang)})`).join(', ')
     : t('detect_unknown', lang);
   const engines = [
-    ['rbxlol', 'Rbx.lol', ButtonStyle.Primary], ['hercules', 'Hercules', ButtonStyle.Danger],
+    ['luraph15', 'Luraph v15.0 BETA', ButtonStyle.Secondary], ['rbxlol', 'Rbx.lol', ButtonStyle.Primary], ['hercules', 'Hercules', ButtonStyle.Danger],
     ['luast', 'Luast', ButtonStyle.Success], ['clyde', 'Clyde', ButtonStyle.Secondary],
     ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
     ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
@@ -146,6 +146,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_detect', lang),
     t('help_cmd_decomplier', lang),
     t('help_cmd_support', lang),
+    t('help_cmd_lph', lang),
     t('help_cmd_lob', lang),
     t('help_cmd_hec', lang),
     t('help_cmd_irv', lang),

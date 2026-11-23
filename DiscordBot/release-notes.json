@@ -1,13 +1,14 @@
 {
-  "id": "components-v2-luaobfuscator-v2-1",
-  "title": "Bot update",
+  "id": "luraph-v15-0-beta-maintenance-1",
+  "title": "Luraph v15.0 BETA — Under Maintenance | قيد الصيانة",
   "new": [
-    "Selected BASIC GOOD and OBFUSCATE V1 results now have a readable candidate; V1 also reports bounded Base64 and hex hints. Decoder side effects and errors may be omitted."
+    "`.lph` is now available as an experimental beta for selected Luraph v15.0 variants; `.detect` can recognize version banners. | الأمر `.lph` متاح تجريبيًا لبعض عينات Luraph v15.0، ويمكن لـ `.detect` التعرف على شعارات الإصدارات.",
+    "Under active maintenance: some inputs fail or produce only a partial behavior trace. Results are unverified and may be incomplete. | قيد الصيانة: قد تفشل بعض الملفات أو تنتج أثرًا جزئيًا فقط، والنتائج غير مضمونة.",
+    "Luraph v15.1 and v15.2 may be considered in a future update; they are not currently supported and there is no promised release date. | قد نضيف دعم v15.1 وv15.2 مستقبلًا، لكنهما غير مدعومين حاليًا ولا يوجد موعد مؤكد."
   ],
   "fixed": [
-    "All bot messages and upload retries now use Components V2."
+    "Improved trace syntax and timeout handling; a partial trace may be returned instead of an empty or failed lift. | تحسين صياغة الأثر والتعامل مع المهلة، مع إمكانية إرجاع أثر جزئي بدل رفع فارغ.",
+    "The engine executes input in required Linux isolation; hosts that block isolation cannot run `.lph`. External code is not fetched. | يشغّل المحرك الملفات داخل عزل Linux مطلوب؛ قد لا يعمل الأمر على بعض الاستضافات، ولا تُجلب الملفات الخارجية."
   ],
-  "removed": [
-    "Plain-text and embed message fallbacks; delivery fails if Components V2 is unavailable."
-  ]
+  "removed": []
 }

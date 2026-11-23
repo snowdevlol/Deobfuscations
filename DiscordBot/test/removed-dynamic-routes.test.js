@@ -6,13 +6,15 @@ const tools = require('../src/tools');
 let sample;
 download.downloadFromUrl = async () => ({ buffer: Buffer.from(sample), name: 'input.lua' });
 let calls = 0;
-tools.runTool = async () => { calls++; throw new Error('removed engines must not run'); };
+tools.runTool = async () => { calls++; throw new Error('selection must not execute an engine'); };
 const { handleMessage } = require('../src/index');
 
-test('Luraph v15 and IronBrew 1 detection do not route to removed engines', async () => {
+test('only Luraph v15.0 is suggested; later versions and IronBrew 1 remain unsupported', async () => {
   const samples = [
     '-- This file was protected using Luraph Obfuscator v15.0\nreturn 1',
     '-- this file was generated using ironbrew1\nreturn 1',
+    '-- This file was protected using Luraph Obfuscator v15.1\nreturn 1',
+    '-- This file was protected using Luraph Obfuscator v15.2\nreturn 1',
   ];
   for (const [i, source] of samples.entries()) {
     sample = source;
@@ -24,7 +26,10 @@ test('Luraph v15 and IronBrew 1 detection do not route to removed engines', asyn
     assert.equal(calls, 0);
     assert.equal(edits.length, 1);
     const content = JSON.stringify(edits[0]);
-    assert.match(content, /deobf-select:/);
-    assert.doesNotMatch(content, /deobf-select:[^" ]+:(luraph15|ironbrew1)/);
+    assert.match(content, /deobf-select:[^" ]+:luraph15/);
+    assert.doesNotMatch(content, /deobf-select:[^" ]+:ironbrew1/);
+    const auto = content.match(/\{[^{}]*"custom_id":"deobf-select:[^" ]+:auto"[^{}]*\}/)?.[0];
+    assert.ok(auto);
+    assert.equal(/"disabled":true/.test(auto), i !== 0);
   }
 });

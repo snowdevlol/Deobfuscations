@@ -14,10 +14,13 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
+| `.lph` | Luraph v15.0 **BETA**, under maintenance; experimental lift or partial behavior trace, executing input in Linux isolation |
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
+
+`.lph` is a **BETA under maintenance** for selected Luraph v15.0 inputs. Support for v15.1 and v15.2 may be considered later, but is not available or promised. It executes input in required Linux namespaces and returns an unverified VM lift or a partial behavior trace; inputs are limited to 550 KiB. Detection is only a forgeable leading-banner hint. Hosts that block the required namespace/mount isolation fail closed, so ordinary Docker/hosted setups may not support the command. Namespaces are not a substitute for a separately hardened, disposable VM with resource quotas. Runtime errors, unlifted blocks, trace fallback and syntax uncertainty are reported; if lifting exceeds its stage budget or returns only an unlifted stub, a raw behavior trace is returned when possible instead of a misleading source result. The trace can contain obfuscator/environment probes; observed HTTP requests are not fetched. Never execute unknown output. See [Luraph integration and corpus results](../Luraph%20v15/ARENA-INTEGRATION.md).
 
 `.psu` attempts a bounded execution of the original input in the same simulated Luau/WASM environment used by `.dump`, then uses a restricted set of observations for conservative local role labels in the single Lua reconstruction, without adding observation logs to the file or result card. It does not require bubblewrap, and a runtime failure leaves the earlier candidate intact. The WASM child is **not an OS filesystem/network sandbox**; use an appropriately isolated deployment for untrusted files. Operators can set `PSU_RUNTIME_TRACE=0` to disable this step. Observations are partial and simulated, names are not recovered originals, matching calls are not proof of correspondence, and the result is unverified. See [PSU integration](../PSU/ORIGIN.md).
 
@@ -219,7 +222,7 @@ The samples do not establish support for every
 BASIC GOOD or OBFUSCATE V1 variant. Wrapper signatures can be forged and minor
 generator changes will not match.
 
-The process executes untrusted input on some paths (including `.dump`, `.psu`
+The process executes untrusted input on some paths (including `.lph`, `.dump`, `.psu`
 runtime tracing and rbx.lol). WASM and child-process time limits are **not** an
 OS security boundary. Before a public deployment, use separately hardened,
 resource-limited filesystem/network isolation appropriate for untrusted code;
