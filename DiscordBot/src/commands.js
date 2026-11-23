@@ -6,6 +6,7 @@ const TOOLS = Object.freeze({
   '.psu': { key: 'psu', label: 'PSU Deobfuscation', outputExtension: '.lua', outputNote: 'PSU candidate plus simulated Luau runtime observations; WASM is not an OS sandbox; names and behavior unverified' },
   '.hec': { key: 'hercules', label: 'Hercules', outputExtension: '.lua', outputNote: 'Static Hercules VM/BytecodeEncoder deobfuscation; never executes Lua' },
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
+  '.lur': { key: 'luraph', label: 'Luraph (experimental)', outputExtension: '.txt', outputNote: 'Static inspection-only candidate; no tested Luraph version is confirmed supported' },
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
@@ -48,7 +49,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.77deobf|\.hec|\.irv|\.gof|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.77deobf|\.hec|\.irv|\.gof|\.lur|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

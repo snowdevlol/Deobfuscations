@@ -1,7 +1,9 @@
 {
-  "id": "exf-psu-luac-readability-1",
-  "title": "ExFuscator, PSU and Lua bytecode improvements",
+  "id": "luraph-experimental-detect-1",
+  "title": "Experimental Luraph and detection button",
   "new": [
+    "Experimental `.lur` static Luraph analysis rejects unresolved instructions; no tested version is confirmed supported.",
+    "The `.detect` result now offers an owner-only Deobfuscation button for a single supported detected family; unsupported or conflicting detections remain disabled.",
     "Conservative readability cleanup for compatible `.luac` and `.psu` output removes selected redundant register copies and jumps.",
     "ExFuscator can show a guarded, explicitly incomplete entry prefix before the original partial lift when reconstruction stops at a known location."
   ],

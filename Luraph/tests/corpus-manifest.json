@@ -1,0 +1,301 @@
+{
+  "repository": "https://github.com/terrorlua/obfuscator-samples",
+  "commit": "6fe426e556401fe204e704f3d424f0cdc90232dc",
+  "selection": "smallest eligible direct Lua/text file per Luraph version directory, 3000 to 3000000 bytes",
+  "samples": [
+    {
+      "version": "v1",
+      "name": "c1e879aabdcf4bad.lua",
+      "size": 40148,
+      "git_blob": "1ceb1be7632bcdffa8ff8ab692eee0180bf35f52"
+    },
+    {
+      "version": "v10.2",
+      "name": "58294190970e2b5d.lua",
+      "size": 33701,
+      "git_blob": "80abfa2dc6b45fc05fd8770b03527da7440fcf37"
+    },
+    {
+      "version": "v11.1",
+      "name": "052b750655144591.lua",
+      "size": 54316,
+      "git_blob": "fede4b4d9c9f929ea8afe51ba2c7f972dbbc5d5a"
+    },
+    {
+      "version": "v11.3",
+      "name": "98dba6bd3a32cf79.lua",
+      "size": 120468,
+      "git_blob": "1133b23614aea321617f7af4a4da99a629912149"
+    },
+    {
+      "version": "v11.5",
+      "name": "71d392c4d9bd98d5.lua",
+      "size": 68864,
+      "git_blob": "45b9ef555b759876ee4657c01d0c81026a7df66b"
+    },
+    {
+      "version": "v11.6",
+      "name": "39fde0f6f5a6ef2f.lua",
+      "size": 67150,
+      "git_blob": "4619499944853ef50e0f2b5171d15bd012078a02"
+    },
+    {
+      "version": "v11.8.1",
+      "name": "22a4ee37acbd3e2c.lua",
+      "size": 39060,
+      "git_blob": "9dd5ea72693138249e6ac729dc743c306225d291"
+    },
+    {
+      "version": "v12.2",
+      "name": "f0c07df29dbacfa3.lua",
+      "size": 71546,
+      "git_blob": "0051878b113b86db46cde0e5a25b62ee5e5e199a"
+    },
+    {
+      "version": "v13.2.1",
+      "name": "6cdb6be3d9357dd5.lua",
+      "size": 57856,
+      "git_blob": "ca3ea31b5676e1bfc5815c6f43f016bdf76251aa"
+    },
+    {
+      "version": "v13.4.3",
+      "name": "c30eac00bf23ca1a.lua",
+      "size": 264648,
+      "git_blob": "557bc16383249af2955c3cb88b5e30a68b2f2453"
+    },
+    {
+      "version": "v13.4.5",
+      "name": "fb051ca4f393a1b4.lua",
+      "size": 222748,
+      "git_blob": "587f77700008d3edb8bfca3dbfbddb8166c96a9f"
+    },
+    {
+      "version": "v13.5.3",
+      "name": "475dea623704be33.lua",
+      "size": 465445,
+      "git_blob": "8a91e3f15e7c798e06b6d70a8044cf5f75acc4fd"
+    },
+    {
+      "version": "v13.5.4",
+      "name": "d9a15cecd98da1c4.lua",
+      "size": 97502,
+      "git_blob": "43a049f3b748271cd4d389ebb54a12f75c650b02"
+    },
+    {
+      "version": "v13.5.6",
+      "name": "95a875b71178d9da.lua",
+      "size": 38449,
+      "git_blob": "69e5dcd31899d0a3a3d7720c84b3e3efa65c06fe"
+    },
+    {
+      "version": "v13.5.8",
+      "name": "128545130be9d6a5.lua",
+      "size": 444162,
+      "git_blob": "7da713cd9f79fcaa514b8a2307ff396a9930d638"
+    },
+    {
+      "version": "v13.5.9",
+      "name": "5a265b7e3d27be64.lua",
+      "size": 42131,
+      "git_blob": "6594e31e7e4aac8549726833ef85eba2e17f7460"
+    },
+    {
+      "version": "v13.6.6",
+      "name": "b663950374a6bd88.lua",
+      "size": 127401,
+      "git_blob": "4cfd2c59ac6bc1fe329ac3ad642928143a1fe71d"
+    },
+    {
+      "version": "v13.6.7",
+      "name": "de7bfd646a43b013.lua",
+      "size": 132185,
+      "git_blob": "c0c89c89accf7f78907c25a51ca9da473ecfe408"
+    },
+    {
+      "version": "v13.7",
+      "name": "72f4f5cb9256d8ef.lua",
+      "size": 36554,
+      "git_blob": "1c2405983ea7d020d58724b3321bda00c97d511e"
+    },
+    {
+      "version": "v13.8.1",
+      "name": "116d612ac5c7f3f9.lua",
+      "size": 107267,
+      "git_blob": "f6a537de06f1d7c47adc58a32bb49e034b1c93d0"
+    },
+    {
+      "version": "v13.8",
+      "name": "a6b573a234690e2d.lua",
+      "size": 104135,
+      "git_blob": "f4290ebc7de58ea9d2479c14fc1db8e77bc75dc9"
+    },
+    {
+      "version": "v14.0.2",
+      "name": "ac32944701213c0b.lua",
+      "size": 96654,
+      "git_blob": "768a373e4d2ca277898f0d28eecc83271352f8b0"
+    },
+    {
+      "version": "v14.0.3",
+      "name": "e079018d6584dddb.lua",
+      "size": 44124,
+      "git_blob": "7c5ab2a9179e56b43f17159d1acffdc942126195"
+    },
+    {
+      "version": "v14.1",
+      "name": "875b3d9be0954038.lua",
+      "size": 53211,
+      "git_blob": "e0534b8a3420a14ee0b2111e71468c9a35cdf8c8"
+    },
+    {
+      "version": "v14.2",
+      "name": "553d89f095320115.lua",
+      "size": 33652,
+      "git_blob": "6b2feac4e0fdd6a35688005f32b7478677224550"
+    },
+    {
+      "version": "v14.3",
+      "name": "429f963bbc65f695.lua",
+      "size": 10517,
+      "git_blob": "55b34286e28366a71bc3a9197e3e5f4b8ec292fe"
+    },
+    {
+      "version": "v14.4.1",
+      "name": "b046706b811dc2fd.lua",
+      "size": 40112,
+      "git_blob": "4ef2e0ca3cb668abcf995fc14a4dce53076bd4ae"
+    },
+    {
+      "version": "v14.4.2",
+      "name": "7d4dba1daf43d44a.lua",
+      "size": 4000,
+      "git_blob": "509d58747b684ff58024b4487acbbe9346eb2b3b"
+    },
+    {
+      "version": "v14.4",
+      "name": "2609c0ab1f245fbc.lua",
+      "size": 39540,
+      "git_blob": "0565541ac5b6924deb08ca27fc1fd1f7a40e6f30"
+    },
+    {
+      "version": "v14.5.1",
+      "name": "7f29143776c0faba.lua",
+      "size": 65143,
+      "git_blob": "8df1063a3485b2867a24ed172bb8b4b22854a03f"
+    },
+    {
+      "version": "v14.5.2",
+      "name": "cbd275fe5ef6206b.lua",
+      "size": 53089,
+      "git_blob": "029b64d031e949fc3c4877a160b3a72dc580fdd9"
+    },
+    {
+      "version": "v14.5",
+      "name": "b5ae2738b1f7d672.lua",
+      "size": 73225,
+      "git_blob": "cafdba36d5225a0f5f74b57c454d63ac363983a1"
+    },
+    {
+      "version": "v14.6.0",
+      "name": "38efd642c16bd672.lua",
+      "size": 946722,
+      "git_blob": "9835e141ad3b4cdce8ba9582f15a0c37f3d69980"
+    },
+    {
+      "version": "v14.6.2",
+      "name": "e45f80fbe0bad64c.lua",
+      "size": 95484,
+      "git_blob": "7363c6e8159a700db207ad013f8ed9458f263b8c"
+    },
+    {
+      "version": "v14.6",
+      "name": "fcca7d1a374f4019.lua",
+      "size": 12710,
+      "git_blob": "34413e838b3da780cb05ba87bc06661535b8416f"
+    },
+    {
+      "version": "v14.7",
+      "name": "0e656c334afb45a2.lua",
+      "size": 47332,
+      "git_blob": "a16020911df179fd566cd8d1d2fd136e0e38bc67"
+    },
+    {
+      "version": "v14.8",
+      "name": "cd666dfb20c03439.lua",
+      "size": 113290,
+      "git_blob": "d45584a31b99417a33329621579d16f92578c6bc"
+    },
+    {
+      "version": "v14.9",
+      "name": "e462eaaccbac09b0.lua",
+      "size": 212717,
+      "git_blob": "79df2d5c09ceef60b977a490c5cdb9995c726849"
+    },
+    {
+      "version": "v15.0",
+      "name": "5ae248d6527b5c01.lua",
+      "size": 170950,
+      "git_blob": "3b2dfe1f8df4d1c5fdcf7164dc34b5367ac66215"
+    },
+    {
+      "version": "v15.1",
+      "name": "2153b779fa7a87f2.lua",
+      "size": 280360,
+      "git_blob": "b252ab033c8be62e2f539f326c312ab6ec274899"
+    },
+    {
+      "version": "v15.2",
+      "name": "776fcb7df2cee0f9.lua",
+      "size": 185739,
+      "git_blob": "c12dea46d4fca83c6f57eb5358481bf6e004566e"
+    },
+    {
+      "version": "v2",
+      "name": "9cfd0d1d7470941b.lua",
+      "size": 18113,
+      "git_blob": "e850c803987a55951b9bd10cf94ef4961cdbbf29"
+    },
+    {
+      "version": "v3",
+      "name": "bfcaa93be9944caf.lua",
+      "size": 113283,
+      "git_blob": "75d978b4ae659692c9763a538e8b94262cf9c3b6"
+    },
+    {
+      "version": "v4",
+      "name": "30f39a8526ed0055.lua",
+      "size": 43035,
+      "git_blob": "df315c5cf7cde5cc332580e411d43d8c876d4eec"
+    },
+    {
+      "version": "v5.1",
+      "name": "a762796184edf35f.lua",
+      "size": 55358,
+      "git_blob": "48224c01979ae38f74652435c103e404ceb03bfe"
+    },
+    {
+      "version": "v6.3",
+      "name": "c09d41999b549259.lua",
+      "size": 67827,
+      "git_blob": "8cd4945f094e83d5f990e29932c42e2b56baf0f6"
+    },
+    {
+      "version": "v7.2.3",
+      "name": "8bc21fbe6507a6d6.lua",
+      "size": 273122,
+      "git_blob": "593df6989de298401608aff42b74e6115250a523"
+    },
+    {
+      "version": "v8.0",
+      "name": "53b1008f1917559d.lua",
+      "size": 93219,
+      "git_blob": "e2219dd7bffef8af838d474d1dd946f899faf765"
+    },
+    {
+      "version": "v9.2",
+      "name": "3f56c9b7ef31aad0.lua",
+      "size": 90615,
+      "git_blob": "cc37214643270ac40a68f1ebbab2cd7e4a043231"
+    }
+  ]
+}

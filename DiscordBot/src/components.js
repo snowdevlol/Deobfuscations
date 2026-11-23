@@ -31,7 +31,7 @@ function buildProcessingContainer(engine, filename, lang, t, queued = false) {
 }
 
 function buildResultContainer(result, lang, t, attachmentNames = []) {
-  const statusText = result.partialAnalysis ? t(result.partialKind === 'luaobfuscator-analysis' ? 'status_lob_partial' : result.partialKind === 'exfuscator-candidate' ? 'status_exf_partial' : result.partialKind === 'goofy-final-candidate' ? 'status_goofy_final_partial' : result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
+  const statusText = result.partialAnalysis ? t(result.partialKind === 'luraph-candidate' ? 'status_luraph_partial' : result.partialKind === 'luaobfuscator-analysis' ? 'status_lob_partial' : result.partialKind === 'exfuscator-candidate' ? 'status_exf_partial' : result.partialKind === 'goofy-final-candidate' ? 'status_goofy_final_partial' : result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
   const statusEmoji = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
 
   const lines = [
@@ -81,7 +81,7 @@ function buildErrorContainer(message, lang, t) {
   return [container];
 }
 
-function buildDetectionContainer(report, lang, t) {
+function buildDetectionContainer(report, lang, t, action = null) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   const status = ['identified', 'unknown', 'conflict'].includes(report?.status) ? report.status : 'unknown';
   const lines = [`# 🔎 ${t('detect_title', lang)}`];
@@ -91,6 +91,8 @@ function buildDetectionContainer(report, lang, t) {
     for (const item of candidate.evidence || []) lines.push(`• ${t(`detect_${item}`, lang)}`);
   }
   lines.push('', `-# ${t('detect_disclaimer', lang)}`);
+  if (candidates.some(candidate => candidate.family === 'Luraph')) lines.push(`-# ${t('detect_luraph_experimental', lang)}`);
+  if (action?.reason) lines.push(`-# ${t(action.reason, lang)}`);
   // Text displays have a size limit. Split at line boundaries rather than
   // silently hiding evidence or conflicting candidates.
   const chunks = [];
@@ -98,7 +100,14 @@ function buildDetectionContainer(report, lang, t) {
     if (!chunks.length || chunks[chunks.length - 1].length + line.length + 1 > 3800) chunks.push(line);
     else chunks[chunks.length - 1] += `\n${line}`;
   }
-  return [new ContainerBuilder().addTextDisplayComponents(...chunks.map(chunk => new TextDisplayBuilder().setContent(chunk)))];
+  const container = new ContainerBuilder().addTextDisplayComponents(...chunks.map(chunk => new TextDisplayBuilder().setContent(chunk)));
+  if (action) {
+    container.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`detect-deobf:${action.token || 'unavailable'}:auto`)
+        .setLabel('Deobfuscation').setStyle(ButtonStyle.Primary).setDisabled(!action.token)
+    ));
+  }
+  return [container];
 }
 
 function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTool = null) {
@@ -112,7 +121,7 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
     ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
     ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
     ['ironveil', 'IronVeil', ButtonStyle.Secondary], ['f77', '77Fuscator', ButtonStyle.Secondary],
-    ['psu', 'PSU', ButtonStyle.Secondary], ['goofy', 'Goofy v11', ButtonStyle.Secondary], ['exfuscator', 'ExFuscator', ButtonStyle.Secondary],
+    ['psu', 'PSU', ButtonStyle.Secondary], ['luraph', 'Luraph (experimental)', ButtonStyle.Secondary], ['goofy', 'Goofy v11', ButtonStyle.Secondary], ['exfuscator', 'ExFuscator', ButtonStyle.Secondary],
   ];
   const conflict = report?.status === 'conflict' ? `\n${t('detect_conflict', lang)}` : '';
   const container = new ContainerBuilder()
@@ -157,6 +166,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_gof', lang),
     t('help_cmd_psu', lang),
     t('help_cmd_exf', lang),
+    t('help_cmd_lur', lang),
     t('help_cmd_wrd', lang),
     t('help_cmd_77', lang),
     t('help_cmd_clyd', lang),

@@ -76,7 +76,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.hec', '.irv', '.gof', '.exf', '.lur', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -92,12 +92,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -169,6 +169,10 @@ function userError(error, lang) {
   if (['PSU_LOGGER_UNAVAILABLE','PSU_LOGGER_FAILED','PSU_LOGGER_SYNTAX'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
+  if (code === 'LURAPH_UNAVAILABLE') return t('err_luraph_unavailable', resolvedLang);
+  if (code === 'LURAPH_FAILED') return t('err_luraph_failed', resolvedLang);
+  if (code === 'LURAPH_UNRESOLVED' && Number.isSafeInteger(error.instruction) && error.instruction > 0 && error.instruction <= 9999999 && Number.isSafeInteger(error.opcode) && Math.abs(error.opcode) <= 9999999)
+    return t('err_luraph_unresolved', resolvedLang, {instruction:error.instruction, opcode:error.opcode});
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
     return t('err_exf_reconstruction_unavailable', resolvedLang, {reason:'reconstruction did not produce a supported result'});
@@ -556,7 +560,7 @@ function selectionMessage(sourceMessage, choice, command, interactionMessage, in
 }
 
 async function handleObfuscatorSelection(interaction) {
-  if (!interaction?.isButton?.() || !String(interaction.customId).startsWith('deobf-select:')) return false;
+  if (!interaction?.isButton?.() || !/^(?:deobf-select|detect-deobf):/.test(String(interaction.customId))) return false;
   if (interaction.guildId !== config.guildId) {
     await interaction.reply(textMessage('This server is not authorized.', {ephemeral: true}));
     return true;
@@ -568,12 +572,17 @@ async function handleObfuscatorSelection(interaction) {
     clearTimeout(pending.timer);
     pendingSelections.delete(token);
   }
-  if (!pending || Date.now() >= pending.expiresAt || (pending.statusId && interaction.message?.id !== pending.statusId)) {
+  if (!pending || Date.now() >= pending.expiresAt || (pending.statusId && interaction.message?.id !== pending.statusId) ||
+      (parts[0] === 'detect-deobf' ? pending.kind !== 'detect' || requested !== 'auto' : pending.kind === 'detect')) {
     await interaction.reply(textMessage(t('detect_select_expired', getUserLanguage(interaction.user?.id)), {ephemeral: true}));
     return true;
   }
   if (interaction.user?.id !== pending.userId) {
     await interaction.reply(textMessage(t('detect_select_owner', pending.lang), {ephemeral: true}));
+    return true;
+  }
+  if (pending.kind === 'detect' && !pending.ready) {
+    await interaction.reply(textMessage(t('detect_select_busy', pending.lang), {ephemeral: true}));
     return true;
   }
   const toolKey = requested === 'auto' ? pending.recommendedTool : requested;
@@ -757,9 +766,57 @@ async function handleMessage(message) {
       try { source = new TextDecoder('utf-8', { fatal: true }).decode(input.buffer); }
       catch { throw Object.assign(new Error('invalid UTF-8'), { code: 'INVALID_UTF8' }); }
       const report = await detectStatic(source, { timeoutMs: Math.min(config.processTimeoutMs, 15000) });
-      const containers = buildDetectionContainer(report, lang, t);
-      const json = containers[0].toJSON();
-      await safeEdit(status, { components: [json], allowedMentions: { parse: [] } });
+      // Detection is advisory. Offer the automatic action only for exactly
+      // one supported family; never guess for unknown/conflicting evidence.
+      const candidate = report.status === 'identified' && report.candidates?.length === 1 ? report.candidates[0] : null;
+      const recommendedTool = candidate ? FAMILY_TO_TOOL.get(candidate.family) || null : null;
+      let token = null;
+      let reason = recommendedTool ? null : 'detect_action_unavailable';
+      if (recommendedTool) {
+        for (const [oldToken, old] of pendingSelections) {
+          if (old.userId === message.author.id) { clearTimeout(old.timer); pendingSelections.delete(oldToken); }
+        }
+        const pendingBytes = [...pendingSelections.values()].reduce((sum, entry) => sum + entry.input.buffer.length, 0);
+        if (pendingSelections.size >= MAX_PENDING_SELECTIONS || pendingBytes + input.buffer.length > MAX_PENDING_BYTES) {
+          reason = 'detect_select_busy';
+        } else {
+          token = randomBytes(12).toString('hex');
+          const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000);
+          timer.unref?.();
+          pendingSelections.set(token, { kind: 'detect', ready: false, userId: message.author.id, message, choice, input, lang, timer,
+            recommendedTool, detection: report, statusId: status.id, detectionStartedAt: lastStarted.get(message.author.id),
+            expiresAt: Date.now() + 10 * 60 * 1000 });
+        }
+      }
+      try {
+        const payload = withComponentsV2Flag({ components: buildDetectionContainer(report, lang, t, { token, reason }).map(c => c.toJSON()),
+          allowedMentions: { parse: [] } });
+        let displayed;
+        let replaced = false;
+        try { displayed = await status.edit(payload); }
+        catch {
+          replaced = true;
+          if (!status.channel?.send) throw new Error('no channel');
+          displayed = await status.channel.send(payload);
+          if (typeof status.delete === 'function') await status.delete().catch(() => {});
+        }
+        if (token) {
+          const pending = pendingSelections.get(token);
+          const displayId = displayed?.id || (!replaced && status.id);
+          if (!displayId || !pending) throw new Error('selection message unavailable');
+          pending.statusId = displayId;
+          pending.ready = true;
+        }
+      } catch {
+        if (token) {
+          const pending = pendingSelections.get(token);
+          if (pending) clearTimeout(pending.timer);
+          pendingSelections.delete(token);
+        }
+        // Preserve the detection report even when interactive delivery fails.
+        const disabled = buildDetectionContainer(report, lang, t, { token: null, reason: 'detect_action_delivery_failed' });
+        await safeEdit(status, { components: disabled.map(c => c.toJSON()), allowedMentions: { parse: [] } });
+      }
       return;
     }
 
@@ -782,7 +839,7 @@ async function handleMessage(message) {
       try { source = new TextDecoder('utf-8', { fatal: true }).decode(input.buffer); }
       catch { throw Object.assign(new Error('invalid UTF-8'), { code: 'INVALID_UTF8' }); }
       const detected = await detectStatic(source, { timeoutMs: Math.min(config.processTimeoutMs, 15000) });
-      const candidate = detected.status === 'identified' ? detected.candidates[0] : null;
+      const candidate = detected.status === 'identified' && detected.candidates?.length === 1 ? detected.candidates[0] : null;
       const recommendedTool = candidate ? FAMILY_TO_TOOL.get(candidate.family) || null : null;
       for (const [oldToken, old] of pendingSelections) {
         if (old.userId === message.author.id) { clearTimeout(old.timer); pendingSelections.delete(oldToken); }
@@ -876,7 +933,9 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const lobAnalysis = toolKey === 'luaobfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'luaobfuscator-analysis';
-    const partialAnalysis = (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
+    const luraphCandidate = toolKey === 'luraph' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'luraph-candidate';
+    if (toolKey === 'luraph' && !luraphCandidate) throw Object.assign(new Error('Invalid Luraph result'), {code:'LURAPH_FAILED'});
+    const partialAnalysis = luraphCandidate || (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
     const exfSource = exfPartial && toolResult?.exfSourceCandidate?.status === 'partial_model_reconstructed'
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
@@ -897,6 +956,8 @@ async function handleMessage(message) {
       ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : outputExtension, `.${toolResult.family.toLowerCase()}.deobfuscated`)
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
+      : luraphCandidate
+      ? safeOutputName(input.name, '.txt', '.luraph.unverified-candidate')
       : luastStaticData
       ? safeOutputName(input.name, '.luau', '.constants')
       : lobAnalysis
@@ -987,6 +1048,7 @@ async function handleMessage(message) {
       result.formattingWarning = false;
       result.note = t('status_psu_brief', lang);
     }
+    if (toolKey === 'luraph') result.note = t('status_luraph_note', lang);
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
