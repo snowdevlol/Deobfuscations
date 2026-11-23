@@ -27,7 +27,7 @@ LUA51=/path/to/lua5.1 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s 
 
 For accepted cases, the second command compares original, VM and all three
 candidate levels under three flag scenarios; it also compares VM and candidates
-with a replaced `unpack`. Static tests compare image bytes and profile-decoded
+with two replaced `unpack` implementations, one returning altered nil values and arity. Static tests compare image bytes and profile-decoded
 chunks with the instrumented serializer and verify refusals. Trace agreement
 under these inputs is not a proof of general semantic equivalence, a dedicated
 VM instruction interpreter, or validation of untested library behaviors.

@@ -71,27 +71,29 @@ support Luau-specific semantics or promise behavior on Lua versions other than
 5.1.
 
 `--source-level` changes presentation only after the existing matcher accepts
-the source. `raw` preserves the existing register-based output;
-`reconstructed` renames generated registers to inferred VM-slot names and
-identifies visible numeric-loop-index slots only when all their writes have
-that form. It converts only a top-level numeric loop with small integer literal
-bounds, a positive literal step, a matched VM header, no body accesses to its
-control registers, and a dead control index after the loop; other loops remain
-explicit. `optimized` removes adjacent overwritten literal writes and inlines
-a bounded, narrowly matched adjacent global-call setup when its temporary registers
-are provably overwritten before reuse (or dead at top-level exit). The same
-`_env` lookup, `_unpack`, call and argument order remain; the lookup moves only
-past pure local/literal assignments. It does not assume standard global,
-unpack or metamethod behavior. Names are not original
-names. A report records syntactic feature counts, conservative per-block def-use
-links, lexical uses, unresolved lifetime information and optimization counts.
-It explicitly marks semantic equivalence **not verified**. On refusal the report
-records the reason, including the instruction and virtual opcode when known;
-no partial candidate is written. Raw selected handler ASTs can be inspected
-separately with `--handlers` without executing them. The analysis is not a
-whole-function CFG, SSA, or lifetime analysis; no value is propagated across
-branches or calls, and the current result is not guaranteed closer to the
-original formatting.
+the source. `raw` preserves the register-based output. `reconstructed` names
+VM slots and converts matched numeric loops, including nested loops and
+negative steps, **only** for small fixed integer bounds and a nonzero fixed
+step. It checks the full loop header, rejects body use of control registers,
+and requires the hidden counter to be dead or unconditionally overwritten
+before a read on loop exit. Other loops remain explicit. `optimized` may remove
+numeric setup/visible-index temporaries only when its conservative checks show
+they are not needed, and may inline narrowly matched call setups. It retains
+all environment lookups, `_unpack`, calls and observable effect order. Valid
+ASCII environment keys can use equivalent `_env.name` syntax; keywords and
+other strings keep bracket syntax. These are inferred VM roles, not original
+names.
+
+The report includes bounded structured may-liveness for the generated AST,
+per-block def/use links, loop-header live sets, exact checks used for converted
+loops, syntactic feature counts and unverified semantic status. Unsupported
+liveness statements are treated pessimistically and analysis may stop at its
+budget. This is not full SSA, lifetime splitting, exception/debug-flow analysis,
+or a proof of equivalence. Unsupported handler ASTs remain inspectable with
+`--handlers`; source generation refuses unsupported reachable instructions.
+In particular, the candidate keeps `_unpack`: an environment can replace it
+with a function that changes argument count, nil values or side effects, so
+replacing it by direct arguments is not generally safe.
 
 The [initial architecture analysis](ANALYSIS.md) lists current limitations.
 

@@ -8,20 +8,8 @@ ib_slot_0 = 4.0
 ib_slot_1 = 1.0
 ib_slot_2 = -1.0
 ib_slot_0 = ib_slot_0 - ib_slot_2
-while true do
-    local _step = ib_slot_2
-    local _index = ib_slot_0 + _step
-    ib_slot_0 = _index
-    if _step > 0 then
-        if not (_index <= ib_slot_1) then
-            break
-        end
-    else
-        if not (_index >= ib_slot_1) then
-            break
-        end
-    end
-    ib_loop_index_3 = _index
+for ib_for_0 = 4.0, ib_slot_1, ib_slot_2 do
+    ib_loop_index_3 = ib_for_0
     ib_slot_4 = _env["print"]
     ib_slot_5 = "reverse"
     ib_slot_6 = 23.0

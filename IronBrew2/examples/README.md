@@ -23,10 +23,10 @@ not the original variable names or formatting. The local tests compare trusted
 synthetic original, VM and candidate traces for several `flag` scenarios. This
 does not prove general equivalence or support for arbitrary programs.
 
-For this example, conservative call-setup cleanup reduces the reconstructed
-output from 54 to 49 lines (including the comment). The unluac round trip has
-51 lines but fewer bytes; it is not guaranteed to be smaller or equivalent.
-The outer loop meets the narrow fixed-integer rule and is rendered as a numeric
-`for`; the inner loop remains explicit. Environment lookups and unpack calls
-also remain explicit. Converting arbitrary VM loops or direct calls is not yet
-proven safe for all inputs and Lua environments.
+For this example both loops meet the restricted numeric-loop proof checks and
+are rendered as Lua numeric `for` loops. The optimized candidate removes dead
+control and index aliases, but keeps `_env` and `_unpack` to preserve the VM's
+observable environment and call behavior. The reconstructed/optimized/unluac
+files have 42/30/34 lines and 1369/945/860 bytes respectively, compared with
+9 lines and 172 bytes for the original. None is guaranteed to match arbitrary
+VM behavior; the unluac round trip is separately unverified.
