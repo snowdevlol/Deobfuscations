@@ -11,7 +11,7 @@ Hercules is processed with a static Python deobfuscator. The bot never executes 
 
 ## Supported formats
 
-The bundled decoder recognizes certain Hercules **1.6.x, 2.0.0, and 2.0.1** VirtualMachine and Lua 5.4 BytecodeEncoder payloads. Recognition or extraction is not proof of correct reconstruction. The VM source generator currently publishes `SUCCESS` only for a very small, verified control-flow subset; complex programs return a static partial report instead of publishing incomplete Lua. For partial results the bot attaches an unverified `.candidate.txt` when an entry candidate can be reconstructed; otherwise it attaches `.constants.txt`. When the bundled decompiler can process an entry candidate, `.hec` and `.deobf` additionally attach a `.readable-candidate.txt` without replacing the raw candidate. On failure only the raw candidate remains; constants are never converted into source. Neither is a verified original program. This deliberately changes the previous behavior, which could publish syntactically valid but incorrect source. BytecodeEncoder embedded-source extraction remains available; structural reconstruction of Lua 5.4 bytecode without embedded source is not yet verified.
+The bundled decoder recognizes certain Hercules **1.6.x, 2.0.0, and 2.0.1** VirtualMachine and Lua 5.4 BytecodeEncoder payloads. Recognition or extraction is not proof of correct reconstruction. The VM path never publishes `SUCCESS` or verified source: even simple bytecode cannot establish the wrapper’s opcode dispatch. It returns a static partial report or an unsupported/reconstruction error instead. For partial results the bot attaches an unverified `.candidate.txt` when an entry candidate can be reconstructed; otherwise it attaches `.constants.txt`. When the bundled decompiler can process an entry candidate, `.hec` and `.deobf` additionally attach a `.readable-candidate.txt` without replacing the raw candidate. On failure only the raw candidate remains; constants are never converted into source. Neither is a verified original program. This deliberately changes the previous behavior, which could publish syntactically valid but incorrect source. BytecodeEncoder embedded-source extraction remains available, but the source field and wrapper execution are not independently verified for arbitrary inputs; structural reconstruction of Lua 5.4 bytecode without embedded source is not yet verified.
 
 ## Static VM reconstruction and diagnostics
 
@@ -19,7 +19,7 @@ The VM analyzer retains every decoded instruction and prototype, constructs per-
 
 The report includes instruction and opcode coverage, reconstructed candidate counts, branches and back edges, unresolved constants, AST/codegen status, and wire-format inferences. Structured opcode statistics distinguish all wire records, reachable executable records, non-executable data records, and records translated in isolated candidates; `candidate_handler` does not mean every operand pattern or VM variant is supported. Unknown register values are not replaced by `nil` or `false`. The parser rejects truncated children, unknown record layouts, excessive counts and trailing bytes; the historical off-by-one constant-count recovery is explicitly flagged as an inference. Report text is capped and explicitly marks any truncation; `--mode disassembly` remains available for inspecting decoded records.
 
-`SUCCESS` for VM remains restricted to single-prototype **acyclic** programs using only `MOVE`, `LOADK` (boolean or non-empty ASCII string), `LOADBOOL`, `LOADNIL`, `RETURN`, `JMP`, `TEST`, and `TESTSET`, without inferred wire boundaries or unresolved references. Arithmetic, tables, calls, comparisons, `CONCAT`, numeric/generic loops, `CLOSURE`, `CLOSE` and upvalue cells can be represented in isolated **candidates**, but these are not certified for arbitrary VM/runtime variants. The `CONCAT` candidate follows the observed Hercules VM profile: left-to-right conversion using the wrapper's captured `type`, `tostring` and `string.format` bindings, rather than Lua's native right-associative concatenation. Loop candidates similarly require the VM wrapper's conversion and absolute-value bindings. These external bindings are identified in the report.
+VM opcode names, control flow, and translated counts in reports are model assumptions, not verified dispatch mappings. Watermarks and payload shape do not prove a VM identity; a randomized or altered dispatch can interpret the same records differently. Disassembly explicitly labels opcode names unverified. Arithmetic, tables, calls, comparisons, `CONCAT`, numeric/generic loops, `CLOSURE`, `CLOSE` and upvalue cells can be represented in isolated **candidates**, but these are not certified for arbitrary VM/runtime variants. The `CONCAT` candidate follows the observed Hercules VM profile: left-to-right conversion using the wrapper's captured `type`, `tostring` and `string.format` bindings, rather than Lua's native right-associative concatenation. Loop candidates similarly require the VM wrapper's conversion and absolute-value bindings. These external bindings are identified in the report.
 
 Candidate-only support includes fixed-count `VARARG` and adjacent single-entry chains that begin with open `VARARG` or a fixed-argument `CALL` with open results, followed by open-argument calls and ending in a fixed-result call, tail call or return. The candidate `VARARG` profile copies B values when B > 0, following the published Hercules v2 VM; it is not the Lua 5.1 bytecode B-minus-one convention, and is not proven for every Hercules version or wrapper. `Chunk` does not preserve an is-vararg flag. The generated function therefore accepts extra arguments even for a prototype originally declared non-vararg. Both the profile and call-stack/debug/environment differences prevent these candidates from being certified source. Other open-count forms, open `SETLIST`, unresolved wire references, empty-string constants with wrapper-dependent semantics, and some closure/register cases remain unsupported. Lua 5.4 bytecode semantics and runtime-dependent debug/environment behavior are not generally reconstructed. Candidate source cannot be treated as a complete executable program even when its opcode counts are high.
 
@@ -43,7 +43,7 @@ A bounded dispatcher fallback prevents exponential expansion of acyclic control-
 
 ## Input pipeline and failure categories
 
-An attachment or HTTPS URL is downloaded into a private temporary file. `.deobf` detects the family before calling the same Hercules adapter used by `.hec`. The adapter searches for a VM wrapper first and BytecodeEncoder second, decodes and parses without executing Lua, then writes either validated source or a separately named, header-checked `.candidate.txt` or `.constants.txt`. The bot labels the attachment as partial, never original source, including on `.deobf`. A failed decode sends a message without an attachment. Fixed adapter error codes distinguish report input, unrecognized format, watermark without a supported payload, malformed VM, malformed BytecodeEncoder, truncation, and internal failures without exposing raw source. A watermark without a known payload can indicate a source-only preset such as `--light` **or** an unsupported wrapper; the watermark alone cannot establish which.
+An attachment or HTTPS URL is downloaded into a private temporary file. `.deobf` detects the family before calling the same Hercules adapter used by `.hec`. The adapter searches for a VM wrapper first and BytecodeEncoder second, decodes and parses without executing Lua, then writes either extracted embedded source or a separately named, header-checked `.candidate.txt` or `.constants.txt`. The bot labels the attachment as partial, never original source, including on `.deobf`. A failed decode sends a message without an attachment. Fixed adapter error codes distinguish report input, unrecognized format, watermark without a supported payload, malformed VM, malformed BytecodeEncoder, truncation, and internal failures without exposing raw source. A watermark without a known payload can indicate a source-only preset such as `--light` **or** an unsupported wrapper; the watermark alone cannot establish which.
 
 The parser retains both the declared constant count and the entries actually decoded. Its compatibility mode can infer one missing final constant only when the ordinary parse fails; the warning is not proof of the wire layout. Out-of-range references are recorded with their PC and are never clamped or filled with a fabricated value, and they prevent certified VM success. `deserialize(data, strict=True)` disables the historical inference and rejects unresolved indexes outright. These policies preserve partial diagnostics rather than claiming that the missing entry is nil. A truncated or malformed stream may be intrinsically ambiguous with an inferred historical boundary; any such inference remains unverified.
 
@@ -123,3 +123,39 @@ shape). The generated cell accessors defer the read until after the assignment;
 other uninitialized captures are still rejected. Fixed synthetic tests exercise
 self-identity and existing shared/closed upvalue behavior. This affects isolated
 candidates only and does not promote VM output to verified source.
+
+## Experimental V1.7 sanitized-wrapper wire inspector
+
+`python3 Hercules/tools/inspect_v17.py input.lua` prints a JSON **wire candidate
+for inspection**, not decompiled Lua. This independent tool recognizes only the
+byte-exact sanitized wrapper from
+[`HanzieUWU/Lua-obfuscator-sanitized-outputs` at commit `53162295ef3377f287bdeb55a8bcab6ba4f7c22b`](https://github.com/HanzieUWU/Lua-obfuscator-sanitized-outputs/tree/53162295ef3377f287bdeb55a8bcab6ba4f7c22b)
+(file `Hercules V1.7`, blob `f70d6dc9acaa4cc9c9b3c7c6b0243f3d53fb7c7a`,
+SHA-256 `26b7e32ebf3c0c506dc6544ff33ac9f30d829389356f9790e1ead39ddbdf128a`).
+The public file is renamed/edited, not verified to work by its author, and is
+not bundled here. Payload and alphabet string bytes may change, but all other
+wrapper bytes must match a fixed SHA-256; whitespace, renamed variables,
+dispatch changes and other VMs are rejected. Wrapper and payload are not
+executed. This does not support all V1.7 variants or arbitrary randomized VMs.
+
+For that exact sample the static decoder yields 246 wire bytes, one prototype,
+six interpreted constants and 12 numerical opcode records. It follows the
+observed newline-separated, per-file alphabet and uses the existing strict wire
+reader. The output intentionally contains raw opcode numbers rather than names:
+a randomized dispatch can assign different meanings to the same number. Neither
+those numbers nor a parsed candidate establish runtime behavior, authenticity,
+reachability or original source. The strict reader applies the existing wire
+layout and operand-reference assumptions; this interpretation may reject valid
+variants or differ from the edited runtime. `MAX_INPUT` is 512 KiB, encoded
+payload 256 KiB and JSON output 4 MiB; these are not an OS sandbox. Unsupported
+inputs produce no JSON. This inspector is not connected to the bot.
+
+Reproduce the hash-pinned external regression after obtaining the file:
+
+```sh
+HERCULES_V17_SAMPLE=/path/to/Hercules-V1.7.lua python3 -m unittest discover -s Hercules/tests -p test_v17_inspect.py -v
+```
+
+Synthetic tests randomize the encoding alphabet and supply unknown numeric
+opcodes; changing the VM dispatch is rejected rather than guessed. These tests
+do not validate a random opcode mapping or decompile protected scripts.

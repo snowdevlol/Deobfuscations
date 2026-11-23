@@ -734,14 +734,19 @@ print(tail(count, produce))
 
 
 class IntegrationTests(unittest.TestCase):
-    def test_small_proven_vm_can_still_produce_source(self):
+    def test_small_vm_remains_partial_without_verified_dispatch(self):
         blob = chunk_bytes([abc('LOADBOOL', a=0, b=0), abc('RETURN', a=0, b=2)], stack=1)
         c = deserialize(blob)
         r = _emit(c, blob, 'decompiled', 'VM')
-        self.assertTrue(r.success, r.error)
-        self.assertEqual(r.status, 'SUCCESS')
+        self.assertFalse(r.success)
+        self.assertEqual(r.status, 'PARTIAL_SUCCESS')
         self.assertEqual(r.stats['translated_instructions'], 2)
-        self.assertEqual(run_lua('local f=function(...)\n' + r.output + '\nend\nprint(f())\n').strip(), 'false')
+        self.assertEqual(r.stats['vm_dispatch_profile'], 'unverified')
+        self.assertIn('opcode binding is not verified', r.output)
+        # Synthetic reconstructed candidate is tested only as a model, not as
+        # a claim about an unknown input wrapper.
+        candidate = reconstruct(analyse_proto(c, 'main'))
+        self.assertEqual(run_lua('local f=' + candidate.source + '\nprint(f())\n').strip(), 'false')
 
     def test_source_only_sample_rejected_and_be_kept(self):
         base = Path(__file__).resolve().parents[1] / 'Samples'

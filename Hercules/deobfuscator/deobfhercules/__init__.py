@@ -40,12 +40,11 @@ class DeobfResult:
 
 
 def _extract_embedded_source(chunk: Chunk) -> Optional[str]:
-    """Pull the original Lua source string from a Lua 5.4 Proto's `source` field.
+    """Extract source-like text from a Lua 5.4 Proto's `source` field.
 
-    When Hercules's `bytecode_encoder.lua` calls `string.dump(load(code))`,
-    Lua 5.4 preserves the source string passed to `load()` in the resulting
-    Proto's `source` field. For the main proto this is the FULL pre-bytecode-
-    obfuscation source — exactly what we want to recover.
+    Some Hercules BytecodeEncoder outputs preserve the text passed to load()
+    here. Arbitrary chunks can contain a forged source name or unrelated text;
+    extraction does not establish correspondence to bytecode or wrapper behavior.
 
     Source strings in Lua can have a few prefixes:
       `@filename`  — loaded from a file (we strip the `@`)
@@ -87,6 +86,7 @@ def deobfuscate(src: str, prefer: str = "decompiled") -> DeobfResult:
     # our own static analysis back into either payload detector.
     head = src.lstrip("\ufeff\r\n \t")
     if head.startswith(("STATIC ANALYSIS ONLY — NOT A DECOMPILED PROGRAM",
+                        "STATIC VM DISASSEMBLY — OPCODE NAMES ARE UNVERIFIED MODEL ASSUMPTIONS",
                         "-- STATIC PARTIAL ANALYSIS ONLY — not a reconstructed executable program",
                         "HERCULES CONSTANTS ONLY — NOT A DECOMPILED PROGRAM",
                         "-- HERCULES ISOLATED CANDIDATES — NOT THE RECOVERED PROGRAM",
@@ -212,12 +212,11 @@ def _emit(chunk: Chunk, raw_bytes: bytes, prefer: str, payload_kind: str) -> Deo
                     # Emit the VM chunk via the VM path.
                     vm_result = _emit(vm_chunk, vm_raw, prefer, payload_kind="VM")
                     # Prepend a header explaining the nesting, plus the
-                    # BE-extracted source as a comment block (for
-                    # completeness). The actual decompiled output is the
-                    # VM decompilation, which contains the user code.
+                    # a summary. The VM result remains an unverified model,
+                    # not proof of recovered user code.
                     header = (
                         "-- Nested VM-in-BytecodeEncoder static analysis\n"
-                        "-- Recovery method: BE-extract source → detect VM payload → decode VM bytecode → decompile\n"
+                        "-- Recovery method: BE-extract source → detect VM payload → decode VM bytecode → static analysis\n"
                         f"-- Outer BytecodeEncoder raw: {len(raw_bytes)} bytes\n"
                         f"-- Embedded VM-runtime source: {len(embedded)} bytes\n"
                         f"-- Inner VM bytecode raw: {len(vm_raw)} bytes\n"
@@ -291,7 +290,8 @@ def _emit(chunk: Chunk, raw_bytes: bytes, prefer: str, payload_kind: str) -> Deo
     # and v2 generators remain available as explicitly invoked APIs, but are
     # not used as an implicit fallback because they silently drop instructions.
     if prefer == "disassembly":
-        out = disassemble(chunk)
+        stats["vm_dispatch_profile"] = "unverified"
+        out = ("STATIC VM DISASSEMBLY — OPCODE NAMES ARE UNVERIFIED MODEL ASSUMPTIONS\n" + disassemble(chunk))
         return DeobfResult(success=True, mode="disassembly", output=out, chunk=chunk, stats=stats)
     return _emit_vm_checked(chunk, raw_bytes, stats)
 
@@ -321,18 +321,12 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
                 unsupported[ins.opname] = unsupported.get(ins.opname, 0) + 1
             unresolved_constants += len(ins.unresolved)
     wire_warnings = getattr(chunk, "wire_warnings", ())
-    # Complete output is confined to operations whose behavior does not depend
-    # on numeric, global-environment, closure, or metamethod profiles. Richer
-    # programs remain partial until their particular VM semantics are proven.
-    safe_ops = {"MOVE", "LOADBOOL", "LOADNIL", "LOADK", "RETURN", "JMP", "TEST", "TESTSET"}
-    safe_constants = all(isinstance(v, bool) or (isinstance(v, str) and v and v.isascii())
-                         for v in chunk.Constants)
-    complete = (len(analyses) == 1 and bool(attempts[0].source)
-                and not wire_warnings and not unresolved_constants and not unsupported
-                and not chunk.Upvals and safe_constants and not analyses[0].back_edges
-                and all(ins.opname in safe_ops for ins in chunk.Instructions))
+    # Payload shape and numeric opcode alone do not establish the runtime
+    # dispatch. Even a tiny sequence of seemingly safe opcodes can be wrapped
+    # in a different or randomized VM. Until a wrapper-to-handler binding is
+    # independently verified, never publish a complete executable program.
     recovered = sum(bool(r.source) for r in attempts)
-    status = "SUCCESS" if complete else ("PARTIAL_SUCCESS" if recovered else ("UNSUPPORTED_OPCODE" if unsupported else "RECONSTRUCTION_ERROR"))
+    status = "PARTIAL_SUCCESS" if recovered else ("UNSUPPORTED_OPCODE" if unsupported else "RECONSTRUCTION_ERROR")
     from .hercules_opcode import OPNAMES
     coverage = {name: 0 for name in OPNAMES}
     translated_opcodes, reachable_opcodes, data_opcodes = {}, {}, {}
@@ -370,6 +364,7 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
                                for a, r in zip(analyses, attempts) if not r.source],
         "wire_warnings": list(wire_warnings), "ast_status": "partial" if recovered else "unsupported",
         "codegen_status": "partial" if recovered else "unsupported",
+        "vm_dispatch_profile": "unverified",
     })
     stats["quality"] = {
         "prototypes": len(analyses), "decoded_records": instructions,
@@ -380,14 +375,6 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
         "luau_syntax": "not evaluated", "cleaning": "not performed",
         "semantic_confidence": "not established",
     }
-    if complete:
-        stats.update({"ast_status": "complete", "codegen_status": "complete", "unresolved_registers": 0})
-        header = ("-- Hercules VM: conservative control-flow reconstruction\n"
-                  f"-- Status: SUCCESS; {instructions} decoded records, {translated} translated records\n")
-        source = header + "return (" + attempts[0].source + ")(...)\n"
-        return DeobfResult(success=True, mode="decompiled", status="SUCCESS", output=source,
-                           chunk=chunk, stats=stats)
-
     class BoundedLines(list):
         def __init__(self):
             super().__init__()
@@ -412,6 +399,7 @@ def _emit_vm_checked(chunk: Chunk, raw_bytes: bytes, stats: dict) -> DeobfResult
         f"-- Prototypes: {len(analyses)}; isolated function candidates: {recovered}",
         f"-- Branches: detected {stats['detected_branches']}, reconstructed {stats['recovered_branches']}; back edges {stats['detected_back_edges']}, candidate reconstructed back edges {stats['recovered_loops']}",
         f"-- Unresolved constant references: {unresolved_constants}; unresolved registers: not fully analysed",
+        "-- VM dispatch/opcode binding is not verified; names and control flow are model assumptions.",
         "-- Opcode coverage (candidate handler, not full verification): " + ', '.join(
             f"{k}={v}{'*' if k not in supported else ''}" for k, v in sorted(coverage.items())),
         "-- Unsupported opcode inventory (*): " + (", ".join(f"{k}={v}" for k, v in sorted(unsupported.items())) or "none"),
