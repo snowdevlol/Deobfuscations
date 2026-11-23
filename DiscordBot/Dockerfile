@@ -115,6 +115,7 @@ COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
 COPY --chown=node:node AZT/inspect_azt.py AZT/candidate.py /app/tools/AZT/
 COPY --chown=node:node Luast/ /app/tools/Luast/
+COPY --chown=node:node IronBrew2/ /app/tools/IronBrew2/
 COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
 COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
 COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
@@ -159,6 +160,9 @@ RUN set -eu; \
     python3 -B -s -E /app/tools/AZT/candidate.py --help >/dev/null; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
+    python3 -B -s -E /app/tools/IronBrew2/bot_adapter.py /app/tools/IronBrew2/tests/fixtures/loop_nested_break.obfuscated.lua > /tmp/ib2-smoke.lua; \
+    grep -F '_unpack' /tmp/ib2-smoke.lua; \
+    rm -f /tmp/ib2-smoke.lua; \
     test -s /app/tools/Luast/deobfuscator/bot_adapter.py; \
     python3 /app/tools/Luast/deobfuscator/bot_adapter.py /app/tools/Luast/deobfuscator/samples/hello.obf.lua /tmp/luast-smoke.lua | grep -F 'LUAST_V1:MODE=source'; \
     grep -F 'Hello from luast' /tmp/luast-smoke.lua; \

@@ -10,6 +10,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.lur` | Experimental static Luraph constant-pool dump; selected wrappers only |
 | `.phs` | Static literal-payload extraction for the tested PHS1XO wrapper |
 | `.azt` | Experimental static AZT AST candidate for one pinned wrapper profile |
+| `.ib2` | Experimental static IronBrew 2.7 reconstruction for selected variants; Lua 5.1 candidates |
 | `.detect` | Static family identification with evidence and an optional deobfuscation button |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast/Goofy files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
 | `.lbc` | Experimentally decompile supported Luau bytecode without executing it |
@@ -24,6 +25,18 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
+
+`.ib2` and the **IronBrew 2** button in `.deobf` statically analyze the
+submitted file without executing it. On accepted input they attach an
+a single optimized Lua 5.1 candidate. It is unverified; synthetic names are not original
+names, and syntax validation is not semantic verification. Unknown instructions,
+unsupported variants and malformed input are rejected without a source file.
+Only an explicitly identified IronBrew 2 banner enables the detection
+suggestion; generic IronBrew-like shapes can be tried manually and do not
+prove version or support. The worker is limited in time, memory, and output,
+but `prlimit` is **not** a filesystem/network sandbox. Numeric normalization
+is specific to Lua 5.1; do not assume Lua 5.3+ or Luau compatibility. See
+[IronBrew2](../IronBrew2/README.md) for supported patterns and limitations.
 
 `.psu` attempts a bounded execution of the original input in the same simulated Luau/WASM environment used by `.dump`, then uses a restricted set of observations for conservative local role labels in the single Lua reconstruction, without adding observation logs to the file or result card. It does not require bubblewrap, and a runtime failure leaves the earlier candidate intact. The WASM child is **not an OS filesystem/network sandbox**; use an appropriately isolated deployment for untrusted files. Operators can set `PSU_RUNTIME_TRACE=0` to disable this step. Observations are partial and simulated, names are not recovered originals, matching calls are not proof of correspondence, and the result is unverified. See [PSU integration](../PSU/ORIGIN.md).
 

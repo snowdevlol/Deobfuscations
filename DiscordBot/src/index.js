@@ -76,7 +76,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.lur', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.lur', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -92,12 +92,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['IronBrew 2', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['azt', '.azt'], ['phs1xo', '.phs'], ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -129,7 +129,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 
 function outputExtensionFor(tool, inputName) {
   if (tool?.key === 'luau-bytecode') return '.luau';
-  if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
+  if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'ironbrew2' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
@@ -197,6 +197,7 @@ function userError(error, lang) {
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'IRONVEIL_FAILED') return t('err_ironveil_failed', resolvedLang);
   if (code === 'IRONVEIL_UNAVAILABLE') return t('err_ironveil_unavailable', resolvedLang);
+  if (['IRONBREW2_UNSUPPORTED', 'IRONBREW2_UNAVAILABLE', 'IRONBREW2_FAILED'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'LUAST_FAILED') return t('err_luast_failed', resolvedLang);
   if (code === 'LUAST_PARTIAL') {
     const reasons = {
@@ -1064,6 +1065,7 @@ async function handleMessage(message) {
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);
     if (toolKey === 'luraph') result.note = t('status_luraph_note', lang);
+    if (toolKey === 'ironbrew2') result.note = t('status_ironbrew2_note', lang);
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
@@ -1178,6 +1180,7 @@ async function handleMessage(message) {
     // Reuse .deobf's exact detection. Direct commands get a separate bounded,
     // best-effort static detector; it cannot change or invalidate the result.
     let detection = message[SELECTION_INPUT]?.detection;
+    if (!detection && toolKey === 'ironbrew2') detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luac') detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luau-bytecode') detection = {status:'luau-bytecode'};
     if (!detection) {
@@ -1190,7 +1193,7 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+    if (toolKey !== 'ironbrew2') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});

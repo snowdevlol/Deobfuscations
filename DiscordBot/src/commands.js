@@ -4,6 +4,7 @@ const TOOLS = Object.freeze({
   '.lbc': { key: 'luau-bytecode', label: 'Luau bytecode decompiler', outputExtension: '.luau', outputNote: 'Experimental static Luau bytecode decompilation; output is unverified' },
   '.luac': { key: 'luac', label: 'Lua bytecode decompiler', outputExtension: '.lua', outputNote: 'unluac output is unverified; supports compatible Lua bytecode, not Luau bytecode' },
   '.psu': { key: 'psu', label: 'PSU Deobfuscation', outputExtension: '.lua', outputNote: 'PSU candidate plus simulated Luau runtime observations; WASM is not an OS sandbox; names and behavior unverified' },
+  '.ib2': { key: 'ironbrew2', label: 'IronBrew 2 (experimental)', outputExtension: '.lua', outputNote: 'Static narrow IronBrew 2.7 candidate, Lua 5.1; behavior unverified' },
   '.hec': { key: 'hercules', label: 'Hercules', outputExtension: '.lua', outputNote: 'Static Hercules VM/BytecodeEncoder deobfuscation; never executes Lua' },
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
   '.azt': { key: 'azt', label: 'AZT (experimental)', outputExtension: '.txt', outputNote: 'Unverified static AST candidate; not original source' },
@@ -51,7 +52,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.lur|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.lur|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

@@ -1,13 +1,12 @@
 {
-  "id": "eatfuscator-readable-candidates-2",
-  "title": "Eatfuscator readable candidates and broader linear coverage",
+  "id": "ironbrew2-static-bot-1",
+  "title": "Experimental IronBrew 2 static candidates",
   "new": [
-    "The standalone Eatfuscator source mode offers --readable to preserve local expressions and use short synthetic names without claiming original variable names.",
-    "New randomized results are available in tests/eatfucator/v2: 112 candidates and 18 explicitly unsupported cases."
+    "Use .ib2 or select IronBrew 2 in .deobf for supported IronBrew 2.7 Lua 5.1 wrappers.",
+    "Accepted inputs receive one unverified optimized Lua candidate; unsupported variants are rejected."
   ],
   "fixed": [
-    "Supported straight-line boolean, nil, unary, basic numeric and table operations are no longer rejected in the tested cases.",
-    "Global lookups used as both the callable and an argument are materialized once rather than repeated; effectful operations retain their order."
+    "The help display is split into bounded sections as the list of tools grows."
   ],
   "removed": []
 }
