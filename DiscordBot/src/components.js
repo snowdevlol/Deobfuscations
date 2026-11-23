@@ -51,14 +51,16 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
   const syntaxKey = { lua51: 'status_syntax_lua51', luau: 'status_syntax_luau', lua52: 'status_syntax_lua52' }[result.syntax];
   if (syntaxKey) lines.push(t(syntaxKey, lang));
 
-  if (result.note) {
-    lines.push('', result.note);
-  }
+  if (result.report) lines.push('', result.report);
 
-  const resultText = lines.join('\n');
-  const boundedText = resultText.length > 3900 ? resultText.slice(0, 3899) + '…' : resultText;
+  const header = lines.join('\n');
+  const resultText = result.note ? `${header}\n\n${result.note}` : header;
+  const bound = text => text.length > 3900 ? text.slice(0, 3899) + '…' : text;
+  // Keep the compact report visible without displacing detailed engine warnings.
+  const textParts = result.report && result.note && resultText.length > 3900
+    ? [bound(header), bound(String(result.note))] : [bound(resultText)];
   const container = new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(boundedText))
+    .addTextDisplayComponents(...textParts.map(text => new TextDisplayBuilder().setContent(text)))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
 
   for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));

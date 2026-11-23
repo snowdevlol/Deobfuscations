@@ -65,3 +65,35 @@ test('stopping announcement scheduler cancels scheduled retries',async()=>{
  let calls=0;const stop=startDeploymentAnnouncements({},'guild',{retryDelayMs:20,announce:async()=>{calls++;throw Error('transient');}});
  await new Promise(resolve=>setImmediate(resolve));stop();await new Promise(resolve=>setTimeout(resolve,35));assert.equal(calls,1);
 });
+
+test('resolves explicit id, then unique topic, then unique updates name; ambiguity fails closed',async()=>{
+ let sent=[];
+ const channel=(id,name,topic,type=0)=>({id,name,topic,type,isTextBased:()=>true,messages:{fetch:async()=>new Map()},send:async()=>sent.push(id)});
+ const named=channel('1561111111111111111','updates',''), marked=channel('1562222222222222222','elsewhere',UPDATE_TOPIC);
+ const group=[named,marked];
+ const client={user:{id:'bot'},guilds:{fetch:async()=>({channels:{fetch:async()=>new Map(group.map(x=>[x.id,x]))}})}};
+ assert.equal((await announceDeployment(client,'guild',notes)).status,'posted');assert.deepEqual(sent,[marked.id]);
+ assert.equal((await announceDeployment(client,'guild',notes,{channelId:named.id})).status,'posted');assert.deepEqual(sent,[marked.id,named.id]);
+ assert.equal((await announceDeployment(client,'guild',notes,{channelId:'invalid'})).status,'invalid-channel-id');
+ assert.equal((await announceDeployment(client,'guild',notes,{channelId:'1563333333333333333'})).status,'no-unique-channel');
+ group.splice(1,1);
+ assert.equal((await announceDeployment(client,'guild',notes)).status,'posted');assert.equal(sent.at(-1),named.id);
+ group.push(channel('1564444444444444444','updates',''));
+ assert.equal((await announceDeployment(client,'guild',notes)).status,'no-unique-channel');
+ group[0].topic=UPDATE_TOPIC;group[1].topic=UPDATE_TOPIC;
+ assert.equal((await announceDeployment(client,'guild',notes)).status,'no-unique-channel');
+ assert.equal(sent.length,3);
+});
+test('missing channel status is visible and retried; stop after posting',async()=>{
+ let calls=0;const statuses=[];
+ const stop=startDeploymentAnnouncements({},'guild',{retryDelayMs:5,maxAttempts:3,onStatus:s=>statuses.push(s),announce:async()=>({status:++calls===1?'no-unique-channel':'posted'})});
+ await new Promise(resolve=>setTimeout(resolve,40));stop();
+ assert.deepEqual(statuses,['no-unique-channel','posted']);assert.equal(calls,2);
+});
+test('current release is a new post rather than editing away the earlier update',async()=>{
+ const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
+ let sends=0,edits=0;
+ const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:lua-bytecode-unluac-1]'}],edit:async()=>edits++};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/\.luac/);}};
+ assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
+});

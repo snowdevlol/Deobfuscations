@@ -24,7 +24,8 @@ const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
 const { deploymentInfo } = require('./deployment-info');
 const { createJobQueue } = require('./job-queue');
 const { createGuildSetup } = require('./guild-setup');
-const { startDeploymentAnnouncements } = require('./updates');
+const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
+const { buildResultReport } = require('./result-report');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { textMessage } = require('./v2');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
@@ -50,9 +51,21 @@ const MAX_PENDING_SELECTIONS = 8;
 const MAX_PENDING_BYTES = 16 * 1024 * 1024;
 const jobQueue = createJobQueue({ maxWaiting: config.maxQueuedJobs, timeoutMs: config.queueTimeoutMs });
 let stopUpdateRetry = () => {};
+let announcementInFlight = null;
+function announceOnce(client, guildId) {
+  if (!announcementInFlight) {
+    announcementInFlight = announceDeployment(client, guildId, undefined, {channelId:config.updatesChannelId})
+      .finally(() => { announcementInFlight = null; });
+  }
+  return announcementInFlight;
+}
 function requestDeploymentAnnouncement(client) {
   stopUpdateRetry();
-  stopUpdateRetry = startDeploymentAnnouncements(client, config.guildId, { onError: error => console.error('Deployment announcement failed:', discordErrorCode(error, 'DISCORD_REQUEST_FAILED')) });
+  stopUpdateRetry = startDeploymentAnnouncements(client, config.guildId, {
+    announce: announceOnce,
+    onStatus: status => console.log(`Deployment announcement: ${status}`),
+    onError: error => console.error('Deployment announcement failed:', discordErrorCode(error, 'DISCORD_REQUEST_FAILED')),
+  });
 }
 const setup = createGuildSetup({ guildId: config.guildId, ownerId: config.ownerId,
   canStart: () => activeUsers.size === 0 && resolvingUsers.size === 0 && pendingSelections.size === 0,
@@ -526,13 +539,13 @@ async function sendError(target, messageText, lang) {
   return await safeReplyTarget(target, payload, messageText);
 }
 
-function selectionMessage(sourceMessage, choice, command, interactionMessage, input, detectionStartedAt) {
+function selectionMessage(sourceMessage, choice, command, interactionMessage, input, detectionStartedAt, detection) {
   const selected = Object.create(Object.getPrototypeOf(sourceMessage));
   Object.assign(selected, sourceMessage, {
     content: choice.kind === 'url' ? `${command} ${choice.url}` : command,
     reference: null,
     attachments: choice.kind === 'attachment' ? { values: () => [choice.attachment] } : { values: () => [] },
-    [SELECTION_INPUT]: { input, detectionStartedAt },
+    [SELECTION_INPUT]: { input, detectionStartedAt, detection },
     // Reuse the already-visible selection message instead of creating a second
     // processing message. The normal result path can still upload its file.
     reply: async payload => interactionMessage.edit(withComponentsV2Flag(payload)),
@@ -574,7 +587,7 @@ async function handleObfuscatorSelection(interaction) {
     return true;
   }
   const command = TOOL_COMMAND_FOR_KEY.get(toolKey) + (pending.exfFlags?.length ? ' ' + pending.exfFlags.join(' ') : '');
-  const selected = selectionMessage(pending.message, pending.choice, command, interaction.message, pending.input, pending.detectionStartedAt);
+  const selected = selectionMessage(pending.message, pending.choice, command, interaction.message, pending.input, pending.detectionStartedAt, pending.detection);
   await handleMessage(selected);
   return true;
 }
@@ -583,6 +596,28 @@ async function handleMessage(message) {
   if (message.author.bot || !allowed(message)) return;
 
   if (/^\.set-up\s*$/i.test(String(message.content || '').trim())) { await setup.prompt(message); return; }
+  if (/^\.update\s*$/i.test(String(message.content || '').trim())) {
+    if (message.author.id !== config.ownerId) return;
+    try {
+      const result = await announceOnce(message.client, config.guildId);
+      const messages = {
+        posted: 'The current update was posted in the updates channel.',
+        updated: 'The current update replaced the previous announcement.',
+        'already-posted': 'The current update is already present in the updates channel.',
+        'no-unique-channel': 'No unique updates channel was found. Set UPDATES_CHANNEL_ID or create one text channel named updates.',
+        'invalid-channel-id': 'UPDATES_CHANNEL_ID is invalid. Set it to the Discord channel ID.',
+        'ambiguous-replacement': 'Multiple previous announcements matched; no message was changed.',
+        'no-release-notes': 'Release notes are missing or invalid.',
+        'no-user': 'Discord is not ready yet. Try again shortly.',
+      };
+      await safeReply(message, textMessage(messages[result.status] || 'Announcement status is unavailable.'));
+    } catch (error) {
+      console.error('Deployment announcement failed:', discordErrorCode(error, 'DISCORD_REQUEST_FAILED'));
+      await safeReply(message, textMessage('Could not post the update. Check channel permissions and Railway logs.'));
+    }
+    return;
+  }
+
 
   // Avoid synchronous preference reads for ordinary chat messages.
   const legMatch = String(message.content || '').trim().match(LEG_COMMAND);
@@ -758,7 +793,7 @@ async function handleMessage(message) {
       const containers = buildObfuscatorSelectionContainer(detected, lang, t, token, recommendedTool);
       const timer = setTimeout(() => pendingSelections.delete(token), 10 * 60 * 1000);
       timer.unref?.();
-      pendingSelections.set(token, { userId: message.author.id, message, choice, input, lang, timer, recommendedTool,
+      pendingSelections.set(token, { userId: message.author.id, message, choice, input, lang, timer, recommendedTool, detection: detected,
         exfFlags: parsed.exfFlags, statusId: status.id, detectionStartedAt: lastStarted.get(message.author.id), expiresAt: Date.now() + 10 * 60 * 1000 });
       try {
         // If editing fails, create a new V2 button message and bind its ID.
@@ -1048,6 +1083,19 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_goofy_cleaner_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
+    // Reuse .deobf's exact detection. Direct commands get a separate bounded,
+    // best-effort static detector; it cannot change or invalidate the result.
+    let detection = message[SELECTION_INPUT]?.detection;
+    if (!detection && toolKey === 'luac') detection = {status:'not-applicable'};
+    if (!detection) {
+      try {
+        const source = new TextDecoder('utf-8', {fatal:true}).decode(input.buffer);
+        detection = await detectStatic(source, {timeoutMs: Math.min(config.processTimeoutMs, 3000)});
+      } catch { detection = {status:'unavailable'}; }
+    }
+    result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+      toolKey, result, toolResult, autoLuac});
+    result.durationMs = Date.now() - startedAt;
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
