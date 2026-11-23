@@ -13,7 +13,7 @@ function main(argv) {
   catch (error) {
     // Never present an analysis report as recovered Lua source. Only known
     // unsupported-format errors are eligible; unexpected failures remain errors.
-    if (!/^(?:det:|unsupported |invalid jump|branch into unsupported instruction|truncated superinstruction|missing next instruction)/.test(String(error?.message || ''))) throw error;
+    if (!/^(?:det:|unsupported |invalid jump|invalid reachable instruction pointer|branch into (?:unsupported instruction|superinstruction)|overlapping superinstruction|truncated superinstruction|missing next instruction)/.test(String(error?.message || ''))) throw error;
     let report;
     try { report = require('./inspect').inspect(source); } catch { throw error; }
     const partial=path.resolve(outputPath)+'.partial.txt';

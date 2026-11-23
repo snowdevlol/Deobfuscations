@@ -612,3 +612,105 @@ test('new attached VM is classified and emitted without running the input', {ski
   assert.match(fs.readFileSync(output,'utf8'),/Hellow Arena/);
   // The attached input and its generated candidate are never executed.
 });
+
+test('reachable VM analysis skips unreachable instructions without guessing reachable handlers',async()=>{
+  const {parsePayload}=require('../../LuaObfuscator-Deobfuscator/basic-good');
+  const {traceReachable}=require('../../LuaObfuscator-Deobfuscator/vm-reachability');
+  const ops={1:['global'],2:['load'],3:['callOneNone'],4:['jump'],5:['returnNone']};
+  const p={constants:['emit','safe'],code:[[18,1,0,1],[18,2,1,2],[0,3,0,0,0],[4,4,0,5],[0,999,0,0,0],[0,5,0,0,0]],
+    children:[{constants:[],code:[[0,999,0,0,0]]}]};
+  const input=hex(assemble(p)),root=parsePayload(input),calls=[];
+  const trace=traceReachable(root,op=>{calls.push(op);return {operations:ops[op]};});
+  assert.deepEqual([...trace.paths.keys()],['0']);assert.ok(!calls.includes(999));
+  assert.deepEqual([...trace.paths.get('0')].sort((a,b)=>a-b),[1,2,3,4,6]);
+  const result=reconstruct(input,'structural-assumed-vm',{opcodeMap:trace.opcodeMap,reachable:trace.paths});
+  luaparse.parse(result,{luaVersion:'5.1'});
+  assert.equal(await runSynthetic(result,'events={} function emit(v) events[#events+1]=v end'),'safe');
+  const actual={...p,code:p.code.map(x=>x.slice())};actual.code[3][3]=4;
+  assert.throws(()=>traceReachable(parsePayload(hex(assemble(actual))),op=>({operations:ops[op]})),/unsupported VM handler 999/);
+});
+
+test('reachable VM analysis checks both arms and rejects jumps into a superinstruction',()=>{
+  const {parsePayload}=require('../../LuaObfuscator-Deobfuscator/basic-good');
+  const {traceReachable}=require('../../LuaObfuscator-Deobfuscator/vm-reachability');
+  const ops={1:['load'],2:['eq'],3:['returnNone'],4:['load','load']};
+  const p={constants:[true],code:[[18,1,0,1],[32,2,0,2,1],[0,999,0,0,0],[0,3,0,0,0]]};
+  assert.throws(()=>traceReachable(parsePayload(hex(assemble(p))),op=>({operations:ops[op]})),/unsupported VM handler 999/);
+  const overlap={constants:[true],code:[[18,1,0,1],[32,2,0,2,1],[18,4,1,1],[18,1,2,1],[0,3,0,0,0]]};
+  assert.throws(()=>traceReachable(parsePayload(hex(assemble(overlap))),op=>({operations:ops[op]})),/overlapping superinstruction|branch into superinstruction/);
+  const badJump={constants:[],code:[[4,10,0,99]]};
+  assert.throws(()=>traceReachable(parsePayload(hex(assemble(badJump))),()=>({operations:['jump']})),/invalid jump/);
+});
+
+test('reachable VM analysis follows closures but not unused child prototypes',async()=>{
+  const {parsePayload}=require('../../LuaObfuscator-Deobfuscator/basic-good');
+  const {traceReachable}=require('../../LuaObfuscator-Deobfuscator/vm-reachability');
+  const p={constants:['emit',42],code:[[18,1,0,2],[6,8,1,0,1],[0,77,0,0,0],[18,2,2,1],[0,3,3,1,0],[0,4,2,0,0],[0,5,0,0,0]],
+    children:[{constants:[],code:[[0,6,0,0,0],[0,5,0,0,0]]},{constants:[],code:[[0,999,0,0,0]]}]};
+  const map={1:['load'],2:['global'],3:['move'],4:['callOneNone'],5:['returnNone'],6:['up'],8:['closure']};
+  const input=hex(assemble(p)),root=parsePayload(input),trace=traceReachable(root,op=>({operations:map[op],localCaptureOpcode:77}));
+  assert.deepEqual([...trace.paths.keys()].sort(),['0','0.0']);assert.equal(trace.captureLocalOp,77);
+  const out=reconstruct(input,'structural-assumed-vm',{opcodeMap:trace.opcodeMap,reachable:trace.paths,captureLocalOp:77});
+  luaparse.parse(out,{luaVersion:'5.1'});
+  assert.equal(await runSynthetic(out,'events={} function emit(f) events[#events+1]=type(f) end'),'function');
+  const broken=structuredClone(p);broken.children[0].code[0][1]=999;
+  assert.throws(()=>traceReachable(parsePayload(hex(assemble(broken))),op=>({operations:map[op],localCaptureOpcode:77})),/unsupported VM handler 999/);
+});
+
+test('wrapper lift is not blocked by many unreachable operand opcodes or truncated diagnostic reports',()=>{
+  const {deobf}=require('../../LuaObfuscator-Deobfuscator/deobf');
+  const {inspect}=require('../../LuaObfuscator-Deobfuscator/inspect');
+  const template=fs.readFileSync(path.join(__dirname,'fixtures/lob-synthetic-wrapper.lua.txt'),'utf8');
+  const p={constants:[],code:[[0,14,0,0,0],...Array.from({length:150},(_,i)=>[0,200+i,0,0,0])]};
+  const source=template.replace(/"LOL![0-9A-FQ]+"/,`"LOL!${hex(assemble(p))}"`);
+  assert.notEqual(source,template);
+  assert.equal(inspect(source).handlers.truncated,true);
+  const result=deobf(source);
+  assert.equal(result.detection.family,'luaobfuscator-structural-assumed-vm');assert.equal(result.detection.valid,false);
+  assert.match(result.reconstructed,/serialization and bootstrap are assumed/);
+  luaparse.parse(result.reconstructed,{luaVersion:'5.1'});
+});
+
+test('integer register offsets normalize without assuming arbitrary variables are numeric',()=>{
+  const {classifyHandler}=require('../../LuaObfuscator-Deobfuscator/structural-vm');
+  const roles={I:'$I',R:'$R',PC:'$PC'};
+  const source=`local a=I[2];local step=R[a+2];local current=R[a]+step;R[a]=current;
+    if step>0 then if current<=R[(a+1)+0] then PC=I[3];R[(a+2)+1]=current end
+    elseif current>=R[a+1] then PC=I[3];R[a+3]=current end`;
+  const parse=s=>luaparse.parse(s,{luaVersion:'5.2'}).body;
+  assert.deepEqual(classifyHandler(parse(source),roles),['forLoop']);
+  assert.deepEqual(classifyHandler(parse(source.replace('a+2)+1','a+2)+2')),roles),[null]);
+  assert.deepEqual(classifyHandler(parse(source.replace('local a=I[2]','local a=unknown')),roles),[null]);
+});
+
+test('numeric loop handlers snapshot operands and compare a dynamic step only once',async()=>{
+  const setup=`events={} step=setmetatable({}, {__lt=function(a,b) events[#events+1]='compare';return false end,
+    __add=function(a,b) events[#events+1]='add';return 2 end});`;
+  for (const [kind,expected] of [['forPrep','compare'],['forLoop','add,compare']]) {
+    const p={constants:[1,99,'step'],code:[[18,1,0,1],[18,1,1,2],[18,2,2,3],[4,3,0,5],[0,4,0,0,0],[0,4,0,0,0]]};
+    const input=hex(assemble(p)),out=reconstruct(input,'structural-assumed-vm',{opcodeMap:{1:['load'],2:['global'],3:[kind],4:['returnNone']},readable:false});
+    luaparse.parse(out,{luaVersion:'5.1'});assert.equal(await runSynthetic(out,setup),expected);
+  }
+});
+
+test('independent VM numeric-loop handler is lifted without executing the input', {skip:!process.env.LOB_LOOP_VM_SAMPLE},()=>{
+  const {deobf}=require('../../LuaObfuscator-Deobfuscator/deobf');
+  const source=fs.readFileSync(process.env.LOB_LOOP_VM_SAMPLE,'utf8'),result=deobf(source);
+  assert.equal(result.detection.family,'luaobfuscator-structural-assumed-vm');assert.equal(result.detection.valid,false);
+  assert.match(result.reconstructed,/Bytecode serialization and bootstrap are assumed/);
+  luaparse.parse(result.reconstructed,{luaVersion:'5.1'});
+});
+
+test('bot reports an overlapping VM control-flow graph as a partial analysis',async t=>{
+  const template=fs.readFileSync(path.join(__dirname,'fixtures/lob-synthetic-wrapper.lua.txt'),'utf8');
+  const p={constants:[true],code:[[18,27,0,1],[32,22,0,2,1],[18,19,1,1],[0,14,0,0,0],
+    [0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,0,0,0,0],[0,14,0,0,0]]};
+  const source=template.replace(/"LOL![0-9A-FQ]+"/,`"LOL!${hex(assemble(p))}"`);
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lob-overlap-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const input=path.join(dir,'input.lua'),output=path.join(dir,'output.lua');fs.writeFileSync(input,source);
+  const {deobf}=require('../../LuaObfuscator-Deobfuscator/deobf');
+  assert.throws(()=>deobf(source),/overlapping superinstruction|branch into superinstruction/);
+  const result=await runTool('luaobfuscator',input,output,{tmpDir:dir,timeoutMs:30000});
+  assert.equal(result.partialKind,'luaobfuscator-analysis');assert.equal(fs.existsSync(output),false);
+  assert.match(fs.readFileSync(result.outputPath,'utf8'),/^LUAOBF STATIC ANALYSIS ONLY/);
+});

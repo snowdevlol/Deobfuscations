@@ -83,12 +83,16 @@ function normalizeLocals(body, hoisted=[]) {
 // from operand A. Lifting validates A as a bounded nonnegative integer.
 function simplifyNumericTemps(node, roles, numericOperandFields = [2]) {
   const known=new Set(Object.keys(roles).filter(k=>roles[k]==='$PC' || roles[k]==='$NUMERIC'));
+  const boundedRegisters=new Set();
   function collect(n) {
     if (!n || typeof n!=='object') return;
     if (Array.isArray(n)) {n.forEach(collect);return;}
     if ((n.type==='AssignmentStatement' || n.type==='LocalStatement') && n.variables.length===1 && n.init.length===1 && n.variables[0].type==='Identifier') {
       const x=n.init[0], index=staticNumber(x?.index);
-      if (x?.type==='IndexExpression' && x.base?.type==='Identifier' && roles[x.base.name]==='$I' && numericOperandFields.includes(index)) known.add(n.variables[0].name);
+      if (x?.type==='IndexExpression' && x.base?.type==='Identifier' && roles[x.base.name]==='$I' && numericOperandFields.includes(index)) {
+        known.add(n.variables[0].name);
+        if (index===2) boundedRegisters.add(n.variables[0].name);
+      }
     }
     for (const v of Object.values(n)) collect(v);
   }
@@ -106,6 +110,14 @@ function simplifyNumericTemps(node, roles, numericOperandFields = [2]) {
     if (x.type==='BinaryExpression' && x.operator==='+') {
       if (staticNumber(x.right)===0 && safe(x.left)) return x.left;
       if (staticNumber(x.left)===0 && safe(x.right)) return x.right;
+      // Operand A is validated as a bounded integer register before lifting.
+      // Only reassociate its literal integer offsets, never arbitrary Lua values.
+      const left=x.left, first=staticNumber(left?.right), second=staticNumber(x.right);
+      if (left?.type==='BinaryExpression' && left.operator==='+' && left.left?.type==='Identifier' &&
+          boundedRegisters.has(left.left.name) && first!==null && second!==null &&
+          Math.abs(first)<=65536 && Math.abs(second)<=65536 && Math.abs(first+second)<=65536) {
+        return {type:'BinaryExpression',operator:'+',left:left.left,right:{type:'NumericLiteral',value:first+second,raw:String(first+second)}};
+      }
     }
     return x;
   }

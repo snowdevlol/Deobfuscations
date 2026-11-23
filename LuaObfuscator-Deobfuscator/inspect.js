@@ -8,9 +8,9 @@ const {fold,unflatten} = require('./handler-normalize');
 
 // Diagnostic hypotheses only. In particular, neither these guessed frame
 // roles nor the independent payload parser establish the serializer semantics.
-function inspectHandlers(source,root) {
+function createHandlerLookup(source, normalizedAst) {
   try {
-    const ast=unflatten(fold(parse(source,{luaVersion:'5.2',encodingMode:'x-user-defined'})),evalCondition), matches=findLoops(ast);
+    const ast=normalizedAst || unflatten(fold(parse(source,{luaVersion:'5.2',encodingMode:'x-user-defined'})),evalCondition), matches=findLoops(ast);
     if (matches.length!==1) return null;
     const {loop,ancestors}=matches[0], funcs=ancestors.filter(n=>n.type==='FunctionDeclaration');
     const vm=funcs.at(-2),inner=funcs.at(-1), setup=inner?.body;
@@ -26,22 +26,31 @@ function inspectHandlers(source,root) {
     const meta=alias(n=>n.type==='Identifier' && n.name==='setmetatable');
     if (!unpack || !meta || rolePairs.some(([name])=>!name) || new Set([...rolePairs.map(x=>x[0]),unpack,meta]).size!==rolePairs.length+2) return null;
     const roles=Object.fromEntries([...rolePairs,[unpack,'$U'],[meta,'$META']]);
-    const opcode=loop.body[1].variables[0].name, used=new Set();
-    function collect(p){ for(const i of p.instructions) if(i) used.add(i.op);p.prototypes.forEach(collect); }
-    collect(root); const all=[...used].sort((a,b)=>a-b), handlers=[];
-    for(const op of all.slice(0,96)) {
+    const opcode=loop.body[1].variables[0].name, cache=new Map();
+    return op=>{
+      if (cache.has(op)) return cache.get(op);
+      let result;
       try {
         const body=leaf(loop.body[2],op,opcode), kinds=classifyHandler(body,roles);
-        if (kinds.every(Boolean)) handlers.push({opcode:op,operations:kinds});
+        if (kinds.every(Boolean)) result={opcode:op,operations:kinds};
         else {
           const localCaptureOpcode=classifyClosure(body,roles);
-          if (localCaptureOpcode!==null) handlers.push({opcode:op,operations:['closure'],localCaptureOpcode});
-          else handlers.push({opcode:op,operations:null});
+          result=localCaptureOpcode!==null ? {opcode:op,operations:['closure'],localCaptureOpcode} : {opcode:op,operations:null};
         }
-      } catch {handlers.push({opcode:op,operations:null});}
-    }
-    return {warning:'Unverified AST matches, assuming the frame roles and bytecode format. Raw opcode values may be embedded operands rather than dispatched instructions.',handlers,truncated:all.length>96};
+      } catch {result={opcode:op,operations:null};}
+      cache.set(op,result);return result;
+    };
   } catch {return null;}
+}
+function inspectHandlers(source,root) {
+  const resolve=createHandlerLookup(source);
+  if (!resolve) return null;
+  const used=new Set();
+  function collect(p){ for(const i of p.instructions) if(i) used.add(i.op);p.prototypes.forEach(collect); }
+  collect(root);
+  const all=[...used].sort((a,b)=>a-b);
+  return {warning:'Unverified AST matches, assuming the frame roles and bytecode format. Raw opcode values may be embedded operands rather than dispatched instructions.',
+    handlers:all.slice(0,96).map(resolve),truncated:all.length>96};
 }
 
 function inferSentinel(payload) {
@@ -74,4 +83,4 @@ function inspect(source) {
     candidates:candidates(root).map(({source,type,value})=>({source,type,value:value.toString('utf8')})),
   };
 }
-module.exports = {inspect,inferSentinel};
+module.exports = {inspect,inferSentinel,createHandlerLookup};

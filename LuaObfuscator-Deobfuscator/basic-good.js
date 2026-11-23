@@ -292,13 +292,18 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
   const root = parsePayload(payload,{sentinel:options.sentinel}), map = family === 'basic-good' ? SMALL : family === 'obfuscate-v1' ? LARGE : ['structural-plain-vm','structural-assumed-vm'].includes(family) ? options.opcodeMap : null;
   if (!map) throw Error('unsupported wrapper');
   const hint = family === 'obfuscate-v1' ? xorHint(root) : null;
-  const prototypes = [];
-  function collect(pr) { pr.id = prototypes.length; prototypes.push(pr); pr.prototypes.forEach(collect); }
+  const prototypes = [], reachable = options.reachable instanceof Map ? options.reachable : null;
+  function collect(pr,path='0') {
+    if (reachable && !reachable.has(path)) return;
+    pr.id = prototypes.length; pr.path=path; prototypes.push(pr);
+    pr.prototypes.forEach((child,i)=>collect(child,`${path}.${i}`));
+  }
   collect(root);
   const blocksByProto = [];
   for (const pr of prototypes) {
-    const blocks = [], ins = pr.instructions;
+    const blocks = [], ins = pr.instructions, startsForProto=reachable?.get(pr.path);
     for (let pc = 1; pc < ins.length;) {
+      if (startsForProto && !startsForProto.has(pc)) {pc++;continue;}
       const first = ins[pc]; const ops = map[first.op];
       if (!ops) throw Error(`unsupported opcode ${first.op}`);
       const start = pc, actions = [];
@@ -356,8 +361,8 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
           case 'testSet': branch = `do local value = ${reg(raw(inst.c, 4))}; if not value then pc = ${pc+2} else ${A} = value; pc = ${target(inst.b)} end end`; break;
           case 'eq': branch = `if ${A} == ${operand(inst.c, 4)} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
           case 'eqKR': branch = `if ${operand(inst.a, 1)} == ${reg(raw(inst.c, 4))} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
-          case 'forPrep': branch = `if (r[${a+2}] > 0 and ${A} > r[${a+1}]) or (not (r[${a+2}] > 0) and ${A} < r[${a+1}]) then pc = ${target(inst.b)} else r[${a+3}] = ${A}; pc = ${pc+1} end`; break;
-          case 'forLoop': branch = `${A} = ${A} + r[${a+2}]; if (r[${a+2}] > 0 and ${A} <= r[${a+1}]) or (not (r[${a+2}] > 0) and ${A} >= r[${a+1}]) then r[${a+3}] = ${A}; pc = ${target(inst.b)} else pc = ${pc+1} end`; break;
+          case 'forPrep': branch = `do local current, step = ${A}, r[${a+2}]; if step > 0 then if current > r[${a+1}] then pc = ${target(inst.b)} else r[${a+3}] = current; pc = ${pc+1} end elseif current < r[${a+1}] then pc = ${target(inst.b)} else r[${a+3}] = current; pc = ${pc+1} end end`; break;
+          case 'forLoop': branch = `do local step = r[${a+2}]; local current = ${A} + step; ${A} = current; if step > 0 then if current <= r[${a+1}] then pc = ${target(inst.b)}; r[${a+3}] = current else pc = ${pc+1} end elseif current >= r[${a+1}] then pc = ${target(inst.b)}; r[${a+3}] = current else pc = ${pc+1} end end`; break;
           case 'closure': {
             const child = pr.prototypes[raw(inst.b, 2)], count = raw(inst.c, 4), bindings = [];
             if (!child || count > 64) throw Error('invalid closure');

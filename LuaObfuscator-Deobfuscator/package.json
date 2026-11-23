@@ -16,6 +16,7 @@
     "structural-vm.js",
     "handler-normalize.js",
     "experimental-vm.js",
+    "vm-reachability.js",
     "string-hints.js",
     "inspect.js",
     "bot-adapter.js",

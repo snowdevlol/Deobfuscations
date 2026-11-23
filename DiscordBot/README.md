@@ -168,7 +168,11 @@ one zero-parameter prototype, the lift uses register locals, removes dead
 literal/copy assignments, and retains lookup, call, arithmetic and concat order.
 More complex shapes fall back to the lower-level lift. Unsupported or ambiguous handlers and
 invalid targets fail instead of being guessed. This does not establish support
-for all LuaObfuscator generators. Six independent public VM files from the pinned
+for all LuaObfuscator generators. The experimental path traverses reachable
+instruction boundaries and referenced child prototypes rather than requiring
+unreachable data to match a handler; it checks both arms of each branch and
+rejects overlapping or invalid targets. Handler lookup is independent of the
+bounded diagnostic report's 96-opcode display limit. Six independent public VM files from the pinned
 corpus were parsed and emitted as syntax-valid unverified candidates without
 executing inputs or outputs; four require the experimental assumptions. This is
 not a semantic validation or an estimate of general support. To run the optional
@@ -177,8 +181,8 @@ The checked-in VM test wrapper has a synthetic payload and is only parsed; its
 reconstructed test programs use separately assembled benign bytecode. An optional
 `LOB_EXTENDED_VM_SAMPLE` test checks that a strict-profile prototype rejection
 can fall back to the explicitly unverified experimental path. An exploratory
-static check on 32 size-selected public VM inputs yielded eight
-syntax-valid candidates (six experimental and two legacy), not verified
+static check on 32 size-selected public VM inputs yielded nine
+syntax-valid candidates (seven experimental and two legacy), not verified
 reconstructions; the others failed or were rejected. This small, selected set is
 not a general accuracy estimate, and many handlers and serializers remain
 unsupported.

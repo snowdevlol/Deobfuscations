@@ -4,9 +4,10 @@
 // separate from the stricter wrapper-profile path and must be labeled as such.
 const {parse} = require('luaparse');
 const {parsePayload} = require('./basic-good');
-const {inspect,inferSentinel} = require('./inspect');
+const {createHandlerLookup,inferSentinel} = require('./inspect');
 const {canonical,findLoops,evalCondition} = require('./structural-vm');
 const {fold,unflatten,simplifyNumericTemps} = require('./handler-normalize');
+const {traceReachable} = require('./vm-reachability');
 const MAX_SOURCE=1024*1024;
 const frameTemplate=`local function vm(proto, up, env)
   local code=proto[1];local children=proto[2];local params=proto[3]
@@ -65,31 +66,11 @@ function analyze(source) {
   } catch {return null;}
   const payload=entry.arguments[0].value.slice(4);
   if(!/^[0-9A-Z]+$/.test(payload)) return null;
-  const sentinel=inferSentinel(payload),root=parsePayload(payload,{sentinel}), diagnostic=inspect(source);
-  if (!diagnostic.handlers || diagnostic.handlers.truncated) throw Error('unsupported VM handler analysis');
-  const handlers=new Map(diagnostic.handlers.handlers.map(h=>[h.opcode,h])),opcodeMap={};let captureLocalOp=null;
-  function collect(p) {
-    for(let pc=1;pc<p.instructions.length;) {
-      const inst=p.instructions[pc],h=handlers.get(inst.op);
-      if (!h?.operations?.length) throw Error(`unsupported VM handler ${inst.op}`);
-      opcodeMap[inst.op]=h.operations;
-      let extra=0;
-      for(let index=0;index<h.operations.length;index++) {
-        const kind=h.operations[index],slot=p.instructions[pc+index+extra];
-        if(!slot) throw Error('truncated superinstruction');
-        if (kind==='closure') {
-          if(index!==h.operations.length-1 || !Number.isInteger(h.localCaptureOpcode)) throw Error('unsupported closure handler');
-          if(captureLocalOp!==null && captureLocalOp!==h.localCaptureOpcode) throw Error('inconsistent capture handlers');
-          captureLocalOp=h.localCaptureOpcode;
-          if((slot.kFlags & 4) || !Number.isInteger(slot.c) || slot.c<0 || slot.c>64) throw Error('unsupported closure captures');
-          extra+=slot.c;
-        }
-      }
-      pc+=h.operations.length+extra;if(pc>p.instructions.length) throw Error('truncated handler');
-    }
-    p.prototypes.forEach(collect);
-  }
-  collect(root);
-  return {kind:'structural-assumed-vm',payload,sentinel,opcodeMap,captureLocalOp};
+  const sentinel=inferSentinel(payload),root=parsePayload(payload,{sentinel});
+  const resolve=createHandlerLookup(source,ast);
+  if (!resolve) throw Error('unsupported VM handler analysis');
+  const trace=traceReachable(root,resolve);
+  return {kind:'structural-assumed-vm',payload,sentinel,opcodeMap:trace.opcodeMap,
+    captureLocalOp:trace.captureLocalOp, reachable:trace.paths};
 }
 module.exports={analyze,frameSignature};
