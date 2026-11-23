@@ -98,3 +98,30 @@ be shorter or equivalent in general.
 - The featured original/reconstructed/optimized/unluac outputs are now
   9/42/30/34 lines and 172/1369/945/860 bytes. The raw candidate is unchanged.
   Trace comparisons do not establish equivalence for arbitrary inputs or forks.
+
+
+## Follow-up: AST cleanup with live-after sets (Lua 5.1)
+
+Structured backwards may-liveness now supplies per-statement live-after sets
+for narrow temporary removal. It is recomputed after each such rewrite and
+accounts for branches, breaks, and loop backedges; captures, register
+shadowing, unknown statements and flow-budget exhaustion cause a raw-output
+fallback. Adjacent environment tests and a restricted terminal else can be
+simplified; effects, dynamic lookup and `_unpack` remain. The report lists
+pipeline stages. Exact nonzero integral decimal literals are normalized only
+for the Lua 5.1 number model; this is not a Lua 5.3+ or Luau guarantee.
+
+With Lua 5.1.5, luac 5.1 and Java 17 configured, **146 tests passed, 0 failed**.
+These include the separate 60-fixture trusted synthetic corpus (57 accepted,
+3 explicitly refused), with selected VM/candidate comparisons under three
+branch scenarios and standard or two custom unpack behaviors. Additional
+trusted tests cover loop backedges, closure/shadowing fallback, budget
+exhaustion, negative zero and effect ordering with nil and custom multiple
+returns. These tests do not prove general equivalence or support for unrelated
+VM variants. No unknown user-provided sample is executed.
+
+For the nested-break example, the untouched raw candidate is 66 lines / 1367
+bytes; reconstructed is 42 / 1369; optimized was 30 / 945 before this phase
+and is now 17 / 506; the original is 9 / 172 and the independently generated
+unluac candidate is 34 / 860. All candidates remain unverified; the selected
+Lua 5.1 traces match the VM for the test scenarios, not all possible inputs.

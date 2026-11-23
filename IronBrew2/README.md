@@ -82,13 +82,22 @@ they are not needed, and may inline narrowly matched call setups. It retains
 all environment lookups, `_unpack`, calls and observable effect order. Valid
 ASCII environment keys can use equivalent `_env.name` syntax; keywords and
 other strings keep bracket syntax. These are inferred VM roles, not original
-names.
+names. Optimized output also normalizes a limited set of exact, nonzero
+integral decimal literals for **Lua 5.1 double-number semantics**; zero,
+negative zero, fractional and large/inexact literals are retained. On Lua
+5.3+ an integer literal can have a different type than a float literal, so
+optimized output is not portable to those versions or Luau on this basis.
 
 The report includes bounded structured may-liveness for the generated AST,
 per-block def/use links, loop-header live sets, exact checks used for converted
 loops, syntactic feature counts and unverified semantic status. Unsupported
 liveness statements are treated pessimistically and analysis may stop at its
-budget. This is not full SSA, lifetime splitting, exception/debug-flow analysis,
+budget. Per-statement live-after sets now gate narrow call-setup and adjacent
+condition-lookup inlining, including loop backedges and breaks. On detected
+register captures, shadowing, unsupported statements or flow-budget exhaustion,
+readable presentation falls back to the unchanged raw candidate. The report
+lists the limited pipeline stages and whether they ran. This is not full SSA,
+lifetime splitting, exception/debug-flow analysis,
 or a proof of equivalence. Unsupported handler ASTs remain inspectable with
 `--handlers`; source generation refuses unsupported reachable instructions.
 In particular, the candidate keeps `_unpack`: an environment can replace it
