@@ -138,7 +138,7 @@ RUN set -eu; \
     code=0; output="$("$F77_EXECUTABLE" 2>&1)" || code=$?; \
     test "$code" -eq 2; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
-    node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1)"; \
+    node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1); require('/app/tools/LuaObfuscator-Deobfuscator/deobf.js'); require('/app/tools/LuaObfuscator-Deobfuscator/inspect.js')"; \
     node --input-type=module -e "const {forDiscord}=await import('file:///app/tools/lua-readable/src/bot-adapter.js'); const result=await forDiscord('return 1'); if(!result.ok || result.file.name!=='readable.lua') process.exit(1)"; \
     node --input-type=module -e "const {clean}=await import('file:///app/tools/ArenaCleaner/src/cleaner.js'); if(!clean('return 1').ok || !clean('local x: number = 1;return x',{dialect:'luau'}).ok || !clean('local x <const> = 1;return x',{dialect:'lua54'}).ok) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \

@@ -790,7 +790,13 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   const invocation = baseInvocation;
   const processRunOptions = options;
   const herculesReportPath = `${outputPath}.partial.txt`;
+  const luaReportPath = `${outputPath}.partial.txt`;
   const herculesIsolatedPath = `${herculesReportPath}.isolated.txt`;
+  if (selectedToolKey === 'luaobfuscator') {
+    if ([luaReportPath,outputPath].some(p=>path.resolve(p) === path.resolve(inputPath))) throw Object.assign(new Error('LuaObfuscator output path conflicts with input.'), {code:'LUAOBF_FAILED'});
+    await fs.promises.rm(luaReportPath, {force:true});
+    await fs.promises.rm(outputPath, {force:true});
+  }
   if (selectedToolKey === 'hercules') {
     if ([herculesReportPath, herculesIsolatedPath].some(p => path.resolve(p) === path.resolve(inputPath))) {
       throw Object.assign(new Error('Hercules report path conflicts with input.'), { code: 'HERCULES_FAILED' });
@@ -869,6 +875,18 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       throw Object.assign(new Error(detail || 'Clyde V2 did not recognize this input.'), { code: 'CLYDE_FAILED', cause: error });
     }
     if (selectedToolKey === 'luaobfuscator' && error.code === 'ENGINE_EXIT') {
+      if (error.exitCode === 2 && /^LUAOBF_V1:ERROR=ANALYSIS_ONLY$/.test(String(error.stderr || '').trim())) {
+        try {
+          const stat=await fs.promises.lstat(luaReportPath);
+          if (!stat.isFile() || !stat.size || stat.size>(options.maxOutputBytes || 8*1024*1024)) throw Error('invalid report');
+          const text=new TextDecoder('utf-8',{fatal:true}).decode(await fs.promises.readFile(luaReportPath));
+          const header='LUAOBF STATIC ANALYSIS ONLY — NOT DECOMPILED SOURCE\n';
+          if (!text.startsWith(header)) throw Error('invalid report');
+          const report=JSON.parse(text.slice(header.length));
+          if (typeof report.warning!=='string' || !Array.isArray(report.prototypes) || !Array.isArray(report.candidates)) throw Error('invalid report');
+          return {partialAnalysis:true,partialKind:'luaobfuscator-analysis',outputPath:luaReportPath,size:stat.size};
+        } catch { await fs.promises.rm(luaReportPath,{force:true}).catch(()=>{}); }
+      }
       throw Object.assign(new Error('LuaObfuscator did not recognize a supported format.'), { code: 'LUAOBF_FAILED', cause: error });
     }
     throw error;
@@ -976,7 +994,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   if (selectedToolKey === 'luaobfuscator') {
     const processed = await applyLuaObfuscatorPostprocess(outputPath, options);
-    return { ...result, ...processed };
+    return { ...result, ...processed, assumedSerializer: /^LUAOBF_V1:MODE=ASSUMED_SERIALIZER$/m.test(String(result.stdout || '')) };
   }
   // Keep MoonSec isolated. Other source-producing engines may use the guarded
   // Gemini/local pass; rbx.lol is deliberately local-only above.

@@ -1162,3 +1162,28 @@ test('Clyde bot output is syntax checked and invalid output is removed', async (
   await assert.rejects(runTool('clyde', inputPath, outputPath, options), (error) => error.code === 'CLYDE_FAILED' && /could not be parsed or formatted|validation failed/.test(error.message));
   assert.equal(fs.existsSync(outputPath), false);
 });
+
+test('LuaObfuscator analysis fallback accepts only a fresh bounded regular UTF-8 report and exact exit marker', async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lob-report-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const input=path.join(dir,'input.lua'),output=path.join(dir,'output.lua'),report=output+'.partial.txt';
+  fs.writeFileSync(input,'input');
+  const header='LUAOBF STATIC ANALYSIS ONLY — NOT DECOMPILED SOURCE\n';
+  const valid=header+JSON.stringify({warning:'unverified',prototypes:[],candidates:[]});
+  const options={paths:{luaObfuscatorDir:dir},tmpDir:dir,maxOutputBytes:1024};
+  const attempt=(setup,stderr='LUAOBF_V1:ERROR=ANALYSIS_ONLY',exitCode=2,code='ENGINE_EXIT')=>runTool('luaobfuscator',input,output,{...options,runProcess:async()=>{
+    assert.equal(fs.existsSync(report),false);setup();throw Object.assign(new Error('mock failure'),{code,exitCode,stderr});
+  }});
+  fs.writeFileSync(report,valid);
+  const ok=await attempt(()=>fs.writeFileSync(report,valid));
+  assert.equal(ok.partialKind,'luaobfuscator-analysis');assert.equal(ok.outputPath,report);
+  const invalid=[()=>{},()=>fs.writeFileSync(report,header+'{'),()=>fs.writeFileSync(report,header+'{}'),
+    ()=>fs.writeFileSync(report,Buffer.concat([Buffer.from(header),Buffer.from([0xff])])),
+    ()=>fs.writeFileSync(report,valid+' '.repeat(1024)),()=>fs.symlinkSync(input,report)];
+  for(const setup of invalid) await assert.rejects(attempt(setup),{code:'LUAOBF_FAILED'});
+  await assert.rejects(attempt(()=>fs.writeFileSync(report,valid),'LUAOBF_V1:ERROR=ANALYSIS_ONLY\nextra'),{code:'LUAOBF_FAILED'});
+  await assert.rejects(attempt(()=>fs.writeFileSync(report,valid),'LUAOBF_V1:ERROR=ANALYSIS_ONLY',3),{code:'LUAOBF_FAILED'});
+  await assert.rejects(attempt(()=>fs.writeFileSync(report,valid),'LUAOBF_V1:ERROR=ANALYSIS_ONLY',2,'ENGINE_TIMEOUT'),{code:'ENGINE_TIMEOUT'});
+  await assert.rejects(runTool('luaobfuscator',input,input,options),{code:'LUAOBF_FAILED'});
+  await assert.rejects(runTool('luaobfuscator',report,output,options),{code:'LUAOBF_FAILED'});
+  assert.equal(fs.readFileSync(input,'utf8'),'input');
+});

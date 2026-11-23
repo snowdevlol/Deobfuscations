@@ -18,12 +18,12 @@ function identify(source) {
   return family ? {family, payload: match[0].slice(5, -1)} : null;
 }
 function payloadFor(source) { const found = identify(source); return found?.family === 'basic-good' ? found.payload : null; }
-function decodePayload(hex) {
-  if (hex.length > 524288 || hex.length % 2) throw Error('unsupported payload');
+function decodePayload(hex, sentinel = 'Q') {
+  if (!/^[G-Z]$/.test(sentinel) || hex.length > 524288 || hex.length % 2) throw Error('unsupported payload');
   const out = []; let count = null;
   for (let i = 0; i < hex.length; i += 2) {
     const pair = hex.slice(i, i + 2);
-    if (/^[0-9]Q$/.test(pair)) {
+    if (/^[0-9]$/.test(pair[0]) && pair[1] === sentinel) {
       if (count !== null) throw Error('invalid run');
       count = Number(pair[0]);
     } else {
@@ -36,8 +36,8 @@ function decodePayload(hex) {
   if (count !== null) throw Error('truncated run');
   return Buffer.from(out);
 }
-function parsePayload(payload) {
-  const b = decodePayload(payload); let p = 0, totalIns = 0, totalProto = 0;
+function parsePayload(payload, options = {}) {
+  const b = decodePayload(payload,options.sentinel || 'Q'); let p = 0, totalIns = 0, totalProto = 0;
   function read(n) { if (n < 0 || p + n > b.length) throw Error('truncated payload'); const start = p; p += n; return start; }
   function u8() { return b[read(1)]; }
   function u16() { return b.readUInt16LE(read(2)); }
@@ -155,8 +155,67 @@ function readableBasicLinear(root) {
   return ['local __lob_env = (getfenv or function() return _ENV end)()',
     ...(decl.length ? [`local ${decl.join(', ')}`] : []), ...lines].join('\n');
 }
+// Try to linearize a single prototype by propagating only literals through
+// registers. No user calls are performed: any potentially effectful operation
+// invalidates all facts. Unknown branches are retained only for a small proven
+// one-block diamond; otherwise the original VM-loop lift is kept.
+function linearizeBlocks(blocks) {
+  const byPc=new Map(blocks.map(b=>[b.start,b])), facts=new Map(), lines=[], seen=new Set();
+  const known=i=>facts.has(i), value=i=>facts.get(i);
+  const invalidate=()=>facts.clear();
+  const literalKey=v=>Buffer.isBuffer(v) ? `s:${v.toString('hex')}` : `${typeof v}:${String(v)}`;
+  function apply(action) {
+    const {kind,inst,a}=action;
+    if (kind==='load') facts.set(a,inst.b);
+    else if (kind==='move') { if (known(inst.b)) facts.set(a,value(inst.b)); else facts.delete(a); }
+    else if (kind==='clear') { for(let i=a;i<=inst.b;i++) facts.set(i,null); }
+    else if (kind==='table') facts.delete(a);
+    else if (!['jump','test','eq','returnNone'].includes(kind)) invalidate();
+  }
+  function truth(v) {return v!==false && v!==null;}
+  function equal(a,b) {
+    if (Buffer.isBuffer(a) || Buffer.isBuffer(b)) return Buffer.isBuffer(a) && Buffer.isBuffer(b) && a.equals(b);
+    return typeof a===typeof b && a===b;
+  }
+  function nexts(action) {
+    const nums=[...action.branch.matchAll(/pc = (\d+)/g)].map(x=>Number(x[1]));
+    return nums;
+  }
+  let pc=1;
+  for (let step=0;step<256;step++) {
+    const block=byPc.get(pc);if(!block)return null;
+    const state=pc+'|'+[...facts].sort((a,b)=>a[0]-b[0]).map(([k,v])=>`${k}=${literalKey(v)}`).join(';');
+    if(seen.has(state))return null;seen.add(state);
+    const end=block.actions.at(-1);
+    for(const action of block.actions) {
+      if(action.text)lines.push(action.text);
+      apply(action);
+      if(action.text?.startsWith('return')) return lines;
+    }
+    if(lines.length>1000)return null;
+    if(!end.branch){pc=block.next;continue;}
+    const nums=nexts(end);
+    if(end.kind==='jump' && nums.length===1){pc=nums[0];continue;}
+    if(!['test','eq'].includes(end.kind) || nums.length!==2)return null;
+    if(known(end.a)) {
+      const yes=end.kind==='test' ? !truth(value(end.a)) : equal(value(end.a),end.inst.c);
+      pc=nums[yes?0:1];continue;
+    }
+    const arm=(at,join)=>{
+      const b=byPc.get(at);
+      if(!b || b.next!==join || b.actions.some(a=>a.branch || a.text?.startsWith('return')))return null;
+      return b;
+    };
+    let b=arm(nums[0],nums[1]),condition=end.kind==='test' ? `not r[${end.a}]` : `r[${end.a}] == ${val(end.inst.c)}`, join=nums[1];
+    if(!b){b=arm(nums[1],nums[0]);condition=`not (${condition})`;join=nums[0];}
+    if(!b)return null;
+    lines.push(`if ${condition} then`,...b.actions.map(a=>'  '+a.text).filter(x=>x.trim()),'end');
+    invalidate();pc=join;
+  }
+  return null;
+}
 function reconstruct(payload, family = 'basic-good', options = {}) {
-  const root = parsePayload(payload), map = family === 'basic-good' ? SMALL : family === 'obfuscate-v1' ? LARGE : null;
+  const root = parsePayload(payload,{sentinel:options.sentinel}), map = family === 'basic-good' ? SMALL : family === 'obfuscate-v1' ? LARGE : ['structural-plain-vm','structural-assumed-vm'].includes(family) ? options.opcodeMap : null;
   if (!map) throw Error('unsupported wrapper');
   const hint = family === 'obfuscate-v1' ? xorHint(root) : null;
   const prototypes = [];
@@ -183,16 +242,24 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
         switch (ops[j]) {
           case 'load': text = `${A} = ${operand(inst.b, 2)}`; break;
           case 'global': text = `${A} = env[${operand(inst.b, 2)}]`; break;
+          case 'setglobal': text = `env[${operand(inst.b, 2)}] = ${A}`; break;
           case 'table': text = `${A} = {}`; break;
           case 'move': text = `${A} = ${reg(raw(inst.b, 2))}`; break;
           case 'up': text = `${A} = upget(up, ${raw(inst.b, 2)})`; break;
           case 'gettable': text = `${A} = ${reg(raw(inst.b, 2))}[${operand(inst.c, 4)}]`; break;
           case 'settable': text = `${A}[${operand(inst.b, 2)}] = ${reg(raw(inst.c, 4))}`; break;
+          case 'self': text = `do local object = ${reg(raw(inst.b, 2))}; r[${a+1}] = object; ${A} = object[${operand(inst.c, 4)}] end`; break;
+          case 'setlist': text = `do local object, count = ${A}, ${operand(inst.b, 2)}; for i = 1, count do object[i] = r[${a} + i] end end`; break;
+          case 'clear': text = `for i = ${a}, ${raw(inst.b, 2)} do r[i] = nil end`; break;
+          case 'concat': text = `do local value = ${reg(raw(inst.b, 2))}; for i = ${raw(inst.b, 2)+1}, ${raw(inst.c, 4)} do value = value .. r[i] end; ${A} = value end`; break;
           case 'len': text = `${A} = #${reg(raw(inst.b, 2))}`; break;
+          case 'addRR': text = `${A} = ${reg(raw(inst.b, 2))} + ${reg(raw(inst.c, 4))}`; break;
           case 'addRK': text = `${A} = ${reg(raw(inst.b, 2))} + ${operand(inst.c, 4)}`; break;
           case 'addKR': text = `${A} = ${operand(inst.b, 2)} + ${reg(raw(inst.c, 4))}`; break;
           case 'modRR': text = `${A} = ${reg(raw(inst.b, 2))} % ${reg(raw(inst.c, 4))}`; break;
           case 'modRK': text = `${A} = ${reg(raw(inst.b, 2))} % ${operand(inst.c, 4)}`; break;
+          case 'callZeroNone': text = `${A}()`; break;
+          case 'callFixedNone': text = `${A}(unpackValues(r, ${a+1}, ${raw(inst.b, 2)}))`; break;
           case 'callFixedOne': text = `${A} = ${A}(unpackValues(r, ${a+1}, ${raw(inst.b, 2)}))`; break;
           case 'callFixedAll': text = `top = store(r, ${a}, pack(${A}(unpackValues(r, ${a+1}, ${raw(inst.b, 2)}))))`; break;
           case 'callTopOne': text = `${A} = ${A}(unpackValues(r, ${a+1}, top))`; break;
@@ -205,12 +272,21 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
           case 'returnNone': text = 'return'; break;
           case 'jump': branch = `pc = ${target(inst.b)}`; break;
           case 'test': branch = `if not ${A} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
+          case 'eq': branch = `if ${A} == ${operand(inst.c, 4)} then pc = ${pc+2} else pc = ${target(inst.b)} end`; break;
           case 'forPrep': branch = `if (r[${a+2}] > 0 and ${A} > r[${a+1}]) or (not (r[${a+2}] > 0) and ${A} < r[${a+1}]) then pc = ${target(inst.b)} else r[${a+3}] = ${A}; pc = ${pc+1} end`; break;
           case 'forLoop': branch = `${A} = ${A} + r[${a+2}]; if (r[${a+2}] > 0 and ${A} <= r[${a+1}]) or (not (r[${a+2}] > 0) and ${A} >= r[${a+1}]) then r[${a+3}] = ${A}; pc = ${target(inst.b)} else pc = ${pc+1} end`; break;
           case 'closure': {
             const child = pr.prototypes[raw(inst.b, 2)], count = raw(inst.c, 4), bindings = [];
             if (!child || count > 64) throw Error('invalid closure');
-            for (let z = 0; z < count; z++) { const capture = ins[++pc]; if (!capture || capture.op !== 22 || capture.kFlags !== 0) throw Error('unsupported closure capture'); bindings.push(`{r, ${index(capture.b)}}`); }
+            for (let z = 0; z < count; z++) {
+              const capture = ins[++pc]; if (!capture || capture.kFlags !== 0) throw Error('unsupported closure capture');
+              if (family === 'structural-assumed-vm' && Number.isInteger(options.captureLocalOp)) {
+                bindings.push(capture.op === options.captureLocalOp ? `{r, ${index(capture.b)}}` : `up[${index(capture.b)}]`);
+              } else {
+                if (capture.op !== 22) throw Error('unsupported closure capture');
+                bindings.push(`{r, ${index(capture.b)}}`);
+              }
+            }
             text = `${A} = proto_${child.id}({${bindings.map((b,i)=>`[${i}]=${b}`).join(', ')}}, env)`;
             break;
           }
@@ -218,7 +294,8 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
         }
         if (k & 1) throw Error('constant destination');
         if (branch && j !== ops.length - 1) throw Error('invalid branch');
-        actions.push({text, branch});
+        if (text.startsWith('return') && j !== ops.length - 1) throw Error('return inside superinstruction');
+        actions.push({text, branch, kind:ops[j], inst, a});
       }
       blocks.push({start, next:pc, actions});
     }
@@ -237,7 +314,7 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
     const readable = readableBasic(root) || readableBasicLinear(root);
     if (readable) return `-- Unverified static candidate; do not execute untrusted output.\n${readable}\n`;
   }
-  const candidates = family === 'obfuscate-v1' ? stringCandidates(root, hint) : [];
+  const candidates = ['obfuscate-v1', 'structural-plain-vm', 'structural-assumed-vm'].includes(family) ? stringCandidates(root, hint) : [];
   const candidateNotes = candidates.map(c => `-- Heuristic ${c.type} candidate from ${c.source} (unverified, may be unrelated data): ${quote(c.value)}`);
   if (family === 'obfuscate-v1' && hint && options.readable !== false) {
     // The entire instruction/prototype/constant shape, including print's
@@ -247,7 +324,25 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
       '-- Assumes standard string, table and bit libraries; decoder effects and errors are omitted.',
       ...candidateNotes, `print(${quote(hint)})`, ''].join('\n');
   }
+  if (family === 'structural-plain-vm' && options.readable !== false && prototypes.length === 1 && root.params === 0) {
+    const actions = blocksByProto[0].flatMap(block => block.actions);
+    const validLinear = actions.length && actions.every((a,i) => !a.branch && a.text &&
+      !a.text.includes('upget(') && (i === actions.length - 1 || !a.text.startsWith('return'))) &&
+      actions.at(-1).text.startsWith('return');
+    if (validLinear) {
+      const code = actions.map(a => a.text).join('\n');
+      const needStore = code.includes('store('), needPack = needStore || code.includes('pack(');
+      return ['-- Unverified static candidate; do not execute untrusted output.',
+        '-- Assumes standard library functions; bootstrap effects or errors may be omitted.', ...candidateNotes,
+        'local env = (getfenv or function() return _ENV end)()',
+        ...(code.includes('unpackValues(') ? ['local unpackValues = unpack or table.unpack'] : []),
+        ...(needPack ? ['local function pack(...) return {n = select("#", ...), ...} end'] : []),
+        ...(needStore ? ['local function store(r, a, values) for i = 1, values.n do r[a+i-1] = values[i] end return a+values.n-1 end'] : []),
+        'local r, top = {}, -1', code, ''].join('\n');
+    }
+  }
   const out = ['-- Unverified static candidate; do not execute untrusted output.',
+    ...(family === 'structural-assumed-vm' ? ['-- Bytecode serialization and bootstrap are assumed, not proven. Library behavior, bootstrap effects and errors may differ.'] : []),
     ...(hint ? [`-- Static XOR-decoded literal (unverified; assumes standard library functions): ${quote(hint)}`] : []),
     ...candidateNotes,
     'local env = (getfenv or function() return _ENV end)()',
@@ -260,6 +355,12 @@ function reconstruct(payload, family = 'basic-good', options = {}) {
     out.push(`proto_${pr.id} = function(up, env)`, '  return function(...)', '    local r, args, top, pc = {}, pack(...), -1, 1',
       `    for i = 0, ${pr.params-1} do r[i] = args[i+1] end`, '    while true do');
     const blocks = blocksByProto[pr.id];
+    const linear = family === 'structural-assumed-vm' && options.readable !== false ? linearizeBlocks(blocks) : null;
+    if (linear) {
+      out.pop(); // Remove the interpreter loop opener only when the full path is proven.
+      out.push(...linear.map(line=>`    ${line}`), '  end', 'end');
+      continue;
+    }
     for (let i = 0; i < blocks.length; i++) {
       const block = blocks[i]; out.push(`      ${i ? 'elseif' : 'if'} pc == ${block.start} then`);
       for (const action of block.actions) if (action.text) out.push(`        ${action.text}`);
