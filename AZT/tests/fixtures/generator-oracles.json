@@ -1,0 +1,586 @@
+[
+  {
+    "seed": 42,
+    "source": "local x = \"AZT sample alpha\"\nprint(x, 12.5)\n",
+    "payload": "LPH&V?ZPHXn?v^&&&)4&&&&M&&&'9'@GIuLq)mUUGfR6rN2B+Cba0l(FyA^V_t0Cuhl:DRt-casz@K=U**qxv]EHRi.XUSi&Zorp_tw0PVa+HOq=O;/]p8c(Xo*\\Z\\xy6\\2jYjg3FZO8eusp=.K@^=v1(9_@+7+?SG)g]9yvuI-MKL1jcxm3-H2me8wus]KdG6LcTlV3Qw6*J-'tD?P/3e6eG)M0;PRuEZ^Ay.atk^rQsj3ic_XlQBZX5;_TV+*nb3G+F+ad93GE=/>Gb>'bH\\)1v5e'WfWD0TJd)C[vR*ji&<wv:c_0V,t2g:<bmTSK,c&ecRAs:D&Bq&+qC0+EC(@F'[+897IR;ZSPJqE7l2HBC.[.Pt8T*zh7nLrE;*6>-1b(,P3<(o3DjcS[:xtmKdjmOm[AeHeCJrRcT/3Vpf2&p*;\\,iH;S?d9I5Z1*A9+l(X-5z>+S^js[RP1J*\\1aXC4j'CB)2qMlB]M4X+Vh]HQlyv4sXI??4kl:@/hZ[^[YT/W<`u/63*4A3*4/ot19D(x3`vvW2o4",
+    "words": [
+      47052,
+      2521323569,
+      4110636586,
+      436922955,
+      2781204281,
+      118141949,
+      3587836277,
+      3488779279,
+      1074381865,
+      2909183877,
+      1929809234,
+      3406374212,
+      1960888253,
+      1057528996,
+      3859113427,
+      2191199684
+    ],
+    "ast_sha256": "a99977b6f649eac07916d08fddd2e013642915e19e82b6f67e55dd87214ce05d",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "78"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a542073616d706c6520616c706861"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000002940"
+      }
+    ]
+  },
+  {
+    "seed": 314159,
+    "source": "local function twice(n) return n * 2 end\nprint(twice(7))\n",
+    "payload": "LPH&)KDGSXmr`A&&&)8&&&&f&&&'=(v=YPlN^Z@1/owL`iyG.@]af'hECtgv.+A\\sfC*`(hWbv.H3N8;=\\kQYCh3y,>K3v3hoythP9nHAPICeq&gZ[F,'QY[OumJU8WAp/l`NB.TqA?N?la>&pzv2]7;hNeSoaq0MMHrqLl-Ko<ZequD(3?H,XsSIJhRhDrrz''YfD(\\brWh(jVL*M]iq\\(vOmd.1l&\\sW,6mpp8bumDLq,LGPtzSS.]z=N1++<0DfIX_AqA\\<p*TsO0ESgmS+imqjR[cQH&Yp(tB:Am:yDI/P5Mu0Av)F2`y[c*?h&@tw+6RUu\\QnG*H^+ZS?[0E;<e-LI+WE[fp`Q7N3k==j=Y@T7)(tCgO[;(`,q)qF6L[5k:W4Gp+*.Kg<JEWW&ko/2yy(<>5d]X]*csHecuqKPg)Y0d9Y]Jsr=mt+Zlqjx1W&y^UsYQ(SvI(>ftuecvw26R4nt>fz4?k,Sm83gBZu99KN2T;zTIzLVDMNBYncJDhS'Xc?RuN@p4,k&OMfzu'=M@8,wMN5z0jhtHUrBZtf,kUp^tH<Y^D6kJKl1UK@L'TM<<l-<;&&&(P",
+    "words": [
+      23656,
+      179567692,
+      1738994130,
+      1828548585,
+      1650659122,
+      3837077361,
+      2956375297,
+      1751558511,
+      3618582462,
+      4211920865,
+      3897926149,
+      2774366138,
+      3746415412,
+      4129662898,
+      940570818,
+      1646683911
+    ],
+    "ast_sha256": "86b9482e6529ac143133939aca1a49a42de596ed9a779430e0390b559d583cf9",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7477696365"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6e"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000040"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000001c40"
+      }
+    ]
+  },
+  {
+    "seed": 987654321,
+    "source": "local sum=0\nfor i=1,5 do sum += i end\nprint(\"total\", sum)\n",
+    "payload": "LPH&-pZy+[&4Mx&&&)Q&&&&m&&&'Qo;ordMl'(WpHXDw^]rGzSbHU];*.q@P'-(wVNHp<tTBQ9FPD&G`R8)1/jJo\\'RpS/AhJ=HB<cK*<s8[O_0d)_lRAP7G/=)n59nNPXeP.'`;-l_PZim,Y;>d4=OMap@B>FS?4NSSQ`?b_Kky*V&^HPU(:LMq>0+V@=+F=<U<=*G`4e/ofgJ/g))F'T.M=ok\\8WNAVEa7E;CQgSXKCWi:\\>e08X-SU68mPp[>+Pq7]^0Y']guWlQ]xpf[aP.pSx*@2,O'+=2H>m:-[\\\\V)fPtb1X>&nhN:8w5HfNl.rR(CXn9(OB],6sn3k@2G`ou5\\.gyZ<*7temk`::+jus9TE0w@h<-f(U??Bv89w=7JqR]W9@xDJbS>3sza,E;(CdEFj;G=8Tdd3wAf`\\V7i3ar9Q`TS?+H-K5p2seFK'^\\-*-82fb;\\@x(ISTuRR<e[HbEINX-99+?Q6FgRg9f:.]P?G8ZDBW=]0fh=i2IXh0vQyU--P5]ZP-q=iwa`'WY:n`G&.anQP7jDSNmT:q0E^uUjknwreVkp9h?zuV\\fEL4*7_zfE)Rmr^&3N7)?v?K4&vG-,ODqdUG@3SO@j+X:IJD-985co5BCv>:Yy'jr_F2D=saFm<&&&(q",
+    "words": [
+      28511,
+      411207646,
+      1383586166,
+      3327549080,
+      667921628,
+      1366012960,
+      2169856672,
+      1855428256,
+      3600979829,
+      3321659648,
+      473653155,
+      3776538985,
+      3548953813,
+      1180238907,
+      4089229285,
+      3341993314
+    ],
+    "ast_sha256": "90e195f6b805525f2a7a71777f6c1a9b8e218bad16ffb7f9967458edf00e908d",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "73756d"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000000"
+      },
+      {
+        "type": "string",
+        "raw_hex": "69"
+      },
+      {
+        "type": "number",
+        "raw_hex": "000000000000f03f"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000001440"
+      },
+      {
+        "type": "string",
+        "raw_hex": "746f74616c"
+      }
+    ]
+  },
+  {
+    "seed": 700,
+    "source": "local obj = {x = 1, [\"key\"] = 2, 3}\nobj.x = obj[\"key\"]\nobj.x += 1\nif obj.x > 2 then print(\"yes\") else print(\"no\") end\nreturn obj",
+    "payload": "LPH&TYg-pXn@&'&&&)b&&&'g&&&(4*c@Fg18)evt3>_[.Kei7)UXnMsiHuysCA+B&zlr^vdFv'DU'g:i1uQW3ZrbYC59BGIHWZbRcaY?_w1hSTjm;?:B9i`\\zf:;^:*lj2+DQrZr5>FjO7N)g74+-1`F@tOSaa.*8JL`O)grtomWmnEP=<t6CT@&4&t]nEvvkD5QBxH0+ls&.*oJrAeJ&1To*1`+OZf;IUQ[f&ye<v8OADyl1AUIL>:0l@UnbDK-&7u&<LQL8rI/_h?(bc+eQhuEvEkpUVENior5RuX_.Pd`UvZ-iSf2i9Eb-8et'9xE//y<3nG5q/<>*woD_*T0l5TCZ>\\3=[(6CG1F*rOou^y<PQyN[\\2@kr7G>286XK(:uF0Lf(ZT8f2[\\A3?ycH1ENh:M`66vmnWVO(]2mc'\\qk^*XDmV/KIW`do3T&Rmn,P\\:X&'jK8G0d>/:^b&k\\h^-K?Pfp^jAB9w/2_EgzlAmAZvl<5C0bL1:MX]=XxYLU\\u-.reSDtK'=kL*vMUl012+l3BHN<cU_ljo3)H:0oYgqb(k/CdfKG0V;Lr@9O?E*eLH`Sve`o5,]ONIit8c5)0:s]H[SWSq;;Cv<n&kc?eGX1z0gOmw\\G'_6Rl\\TQ^FpA-Mefr&EC=@3_zu_`L:e6:]0OCY&gRNcoWQ06(gAO'ooz)I[YdotVWGBN)rcQs/Gb3\\>='k5X[,92BGrm(F=qYLIFz:k;rw8EOasZURmHV]ou6k`PJBVVjDF'IuO-''?&=Oqf`uE-c7u'R/HVf7Xao;3qw;mQ&<E&He=4I)H.6MNqV*:T.xTEv6QZSxA[MSr:83.5:d>&&&(,",
+    "words": [
+      20651,
+      2433007280,
+      3866870645,
+      3651103926,
+      2304602507,
+      1832541248,
+      23829039,
+      358525181,
+      1826997570,
+      3101362944,
+      2637686641,
+      2632924661,
+      3933855868,
+      2342034535,
+      4181033963,
+      3543831514
+    ],
+    "ast_sha256": "366d741c0585879b863fc1dc95e4757383c6381b6a5c11edba6b9accb78bb572",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6f626a"
+      },
+      {
+        "type": "string",
+        "raw_hex": "78"
+      },
+      {
+        "type": "number",
+        "raw_hex": "000000000000f03f"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6b6579"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000040"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000840"
+      },
+      {
+        "type": "string",
+        "raw_hex": "796573"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6e6f"
+      }
+    ]
+  },
+  {
+    "seed": 701,
+    "source": "local function foo(x, ...) while x > 0 do x -= 1 if x == 2 then break end end return x, ... end\nfor k,v in pairs({1,2}) do print(k,v) end\nrepeat local x = 1 until true",
+    "payload": "LPH&nvfOPXn@&&&&&)a&&&'t&&&'aCuGqQhavVX2I:HB29-NTmGdVmkF8@kHgz(^.Vm>g^XKNY<slZ1B3x)u/_oJS5oK)RM;l._N;:p\\92+fn,b9LBuffCXc3\\J,/vQszd>CA*PI+WiYp]-zGhfck2E7H7DQb[=-;O8TJWYQ?QZSP8dAV:k=/ivpKn>0-fUoEVi@V(A6wP`YRoUvCPutJ'm^4m@k0:3LWrk92U4X0TMUlfplU@)Rw8`+85+Mr'0B)KF2vU8spL/s(_tG^x9MO@zZiw;LHy^hkBoQKkX;c(mNr@WrGM`uA*fP'bvA0-KTiqSzF1AV3>aFrI18)<wGxqx4[qcz@+IcK=]c1FCiTDL0/0lZ@N8@7LHYiOOnu/,-Ym]t(I3C^1h7m`V`pX3Ow&j1Q:I+]P9S/i&\\ZHS44,bz-JAjGl1(cacmG]Yp=MwUZ_^S17V@GoJFWCJfJn]d(IV=Nfm_&Qzlvpt(p^G6NBl*f_x'CWNJ*IYV]O[t2ejq<5dWkVZ43\\4Oh/:6kNr=1&tE`9-t7rr-bH+K:@BclBAOb-\\&w>4U-Uj_,>HkZXU:VKKk>q[&Q30dw'W1YYmF<XcP7iA6ZQ*hhJm.O=]3PgcR>&5p.ilylrI*@&pJdhNBSn:G5RYY&7dtLeH=&,;SbT@==c\\I&-t,gDYh2xcs,*zTj1Mr(*BF_?G/P3dV/V--P;8dtFCej>`JXx[X_q>7fx=^cRVXxb,kHjNqld,4oBlf`]E(S&wGA9Q>7pwvKV5v4U:w9:_Z(w<H>1tQ<fIZ^t4oN'hpW\\:;>9vd&&&(8",
+    "words": [
+      7509,
+      3808037514,
+      1498017153,
+      2222414805,
+      3479207840,
+      4242336623,
+      3781942093,
+      3410398217,
+      3635774765,
+      2743830796,
+      4159402421,
+      2428119939,
+      1314260779,
+      2580508277,
+      3864926884,
+      3970365447
+    ],
+    "ast_sha256": "4c31bcaa41b09e6b0309adfed529777ca4bdbcfcaafebbfb179c051be6cea6fa",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "666f6f"
+      },
+      {
+        "type": "string",
+        "raw_hex": "78"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000000"
+      },
+      {
+        "type": "number",
+        "raw_hex": "000000000000f03f"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000040"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6b"
+      },
+      {
+        "type": "string",
+        "raw_hex": "76"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7061697273"
+      }
+    ]
+  },
+  {
+    "seed": 702,
+    "source": "local value = if true then \"a\" else \"b\"\nlocal f = function(x) return -x end\ndo print(f(value)) end",
+    "payload": "LPH&U/O>HXn@&)&&&)2&&&&x&&&'E@x39?O@&Z';,'Mg-i*5gQ;F9\\s)3,j\\HXpaB^w/-;[MmqG]>wf@Q^yB\\0o3aTW[d2;0391i\\sh(T-CKmm7o`(^UN4`+Zsh`'ivmmld4eqr:z+KXTJQ,K&kG:'7)F+EI'HnPgkSp]yes^_J^ZC;_QDTG_MId&JhauKafD<uBaB,LMaJUAc].sbn8G'7W^xlQ9xQ]>4)3m:_R4vJNJL('72[1Yf3p4JbC':R`IM.AB*u(NpuV0m@j.Oi1Yrp4O]e.3Ep7B?qZ_WJ@n(ljN[*RLQ[eo@TP\\@>5j6d92T^d*SlSMP.h,R(CXGY,K0;oN:&I0/FHj5l=Q&z5BcD1Oc5c-JyBmhCS3.siqxEFud2IrKB8n=@8n,zg8R.a)VV4*3OT@n`zNzM6oUiM.sb4J\\@hyx49F^K^7?z5Pp[o)APm4ToalNpNYRAv3QZ8D6At^7v.miD(^yZH`hU0UQlTTW@fiLp<,c6awZQ-IumO;O6YTMX*rl2(D4o9oZhqs&nn]yYthQ]UiS37[0fFEy_7Ds(Wk;[nY+2*`6jNN_VzwO2fQyzeFrDk)ezB_JoZ46zs:-T^rhq;m&&&&r",
+    "words": [
+      4461,
+      2459259234,
+      3922510048,
+      2657795740,
+      1151461216,
+      4210812353,
+      2121510606,
+      3309078766,
+      1757785686,
+      1020108912,
+      4214684701,
+      1559958589,
+      434135671,
+      188115729,
+      1848368040,
+      3452128930
+    ],
+    "ast_sha256": "b2dab3f00e34bfec72a5c0be6795cc5f46aadc49de33e55c047b44fe211c8c72",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "76616c7565"
+      },
+      {
+        "type": "string",
+        "raw_hex": "61"
+      },
+      {
+        "type": "string",
+        "raw_hex": "62"
+      },
+      {
+        "type": "string",
+        "raw_hex": "66"
+      },
+      {
+        "type": "string",
+        "raw_hex": "78"
+      }
+    ]
+  },
+  {
+    "seed": 703,
+    "source": "function obj:method(x) return self.value + x end\nobj:method(3)\nreturn nil, false",
+    "payload": "LPH&M+1[zXn@&(&&&)K&&&&s&&&'Ecs2Zf`oyIPq&f:\\ily9wQnOCxgK*T;_ajaY,_zLR<Jw=Zi@\\uo063[6H^K]<vafe*WhEDy^Vk,2`mUlQ7:&oiw(XxohD>Y?4cT@L,v*XhY*>]0YzYP/bVIZlu2&78naIJD=Yg=Ps?nU-9KjXVQc>Ztc_B?Je.>PJOSU(TRtC4YayIRoe7.&A.Fi^*x.P\\:hY(A[edihh>0o7QC1T)TDAc0uT*_FmKOYL415hBld:65[dDxrL/l:Yn1,)CqI31)Zg9x0env`QD.Oim^*KH+MR-NndE[oUY&RhvhawJ9*N8JHGL/\\`):vR>OkoLACk4e?HjWCY>9LeD]6dA]O2mqJs)'Ogm*L0bill[,;0?S`,dvF/5pZ=^BXU2?'+YEwIb)sx[uI@0@^ngQT,7A'T]>YP/o5pZFRizH2[P3n-k)l)l7_OWPP]gY289v67Ri8BWMlzrKZ^iHnNI0&'Ue5@eDtID8?'w&0k4lP26sd-,7@u8EDy6(\\=A5xD53+\\dW0I9>08G4O1=I5rC^:3lskuXMJ]k=NqV^h3]E>)sbX?PS<L9)&([AL+M&[Iq/R8oP5;LnUm8Pe'6n)=:II`e0X1od3JfctjUiua0&&&&9",
+    "words": [
+      30480,
+      2038968040,
+      1983521041,
+      2079780354,
+      90798474,
+      965620997,
+      3278825325,
+      2711021974,
+      3277578442,
+      284157399,
+      2215205003,
+      2141506541,
+      2187128259,
+      4122266131,
+      990455948,
+      441420628
+    ],
+    "ast_sha256": "76575a5f5acd4e9ae2ef90746457881b2b5c56d2283c1e7f18af05ad480a4e50",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6f626a"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6d6574686f64"
+      },
+      {
+        "type": "string",
+        "raw_hex": "78"
+      },
+      {
+        "type": "string",
+        "raw_hex": "73656c66"
+      },
+      {
+        "type": "string",
+        "raw_hex": "76616c7565"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000840"
+      }
+    ]
+  },
+  {
+    "seed": 704,
+    "source": "local a = \"A\\0009\\255\"\nlocal function f() return 1, 2 end\nlocal t = {f()}\nreturn f()",
+    "payload": "LPH&(tbJ]Xn@'F&&&)G&&&&u&&&'I1>]px_]4]09@U\\?Bi2PX.KvB*F;VzXNqa\\,pO+tIEXa]cLuZ*xFKTV6Rqc9jrx+tSGw9K*-7Ut0Q0zvxSI8&Y>jJ(XBOMI8R9FR`9hazfE[yPn671si>Du;r:+;,t*wBz1NzSlot-Ry]HI_Y'V*]AE,g@BV(xO0U\\ni'6;iKYQ8dCQv/8HYLb>wT+^gFlB:RGy^S.DQ)wxZJ'Rs@]+9B[9'@+5O:^ixOg0.TCT31M<bLDky3,hE:UdT7xigIBI]c7(+;hzDOUB/n,D'_TSwfePxGYMX^=n/]]WB'8&`dtKq/uCpX08PFh;5MfAw6CND>D2DTuvcoxP:==oeI(/K-\\rwmmmS8D4rEeJJMIF4bq(TKy,D+oG)rYZ^DF1h25EK9a'9PuN+4Dt\\,/qm4693t[dVs_)OzlOD2]\\<UFrTzKsqeJNeeS(3pN'=0iJkKO\\z-qB]3W*sK4D>gv:Ov?HKK1B_5sjFx*y;*YwH[3.XrsCX6*H:<HtoSQUH-hJwhgI4QOVoqdN^KYJ&vKnerdXW'u]bJT[1@hY]?;,OD:Qt/gSkM^e^8aY4+.oAq;K\\z.DeRB'IvYH]*Kryssl:oWj;ES,W\\[hs0f&.=8j",
+    "words": [
+      36945,
+      152702798,
+      1616644399,
+      3916415249,
+      2713871042,
+      3308573841,
+      1488204062,
+      2137119717,
+      116063452,
+      2987113923,
+      3118161639,
+      3521706026,
+      346171101,
+      839029201,
+      1824247626,
+      2691166510
+    ],
+    "ast_sha256": "7c8e612c73b2cc27bcd0ecaaaf64cff36873e86b041ed3ff038e3bc90097e7a9",
+    "pool": [
+      {
+        "type": "string",
+        "raw_hex": "5243344b65794c617a796465636f6465"
+      },
+      {
+        "type": "string",
+        "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+      },
+      {
+        "type": "string",
+        "raw_hex": "415a545f4f424655534341544f52"
+      },
+      {
+        "type": "string",
+        "raw_hex": "7072696e74"
+      },
+      {
+        "type": "string",
+        "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+      },
+      {
+        "type": "string",
+        "raw_hex": "6c6f6164737472696e67"
+      },
+      {
+        "type": "string",
+        "raw_hex": "61"
+      },
+      {
+        "type": "string",
+        "raw_hex": "410039ff"
+      },
+      {
+        "type": "string",
+        "raw_hex": "66"
+      },
+      {
+        "type": "number",
+        "raw_hex": "000000000000f03f"
+      },
+      {
+        "type": "number",
+        "raw_hex": "0000000000000040"
+      },
+      {
+        "type": "string",
+        "raw_hex": "74"
+      }
+    ]
+  }
+]

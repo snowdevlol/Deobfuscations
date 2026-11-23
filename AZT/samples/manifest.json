@@ -1,0 +1,267 @@
+{
+  "generator_repository": "https://github.com/aztvn/AZT-Obfuscator-Soucre",
+  "generator_commit": "0e9deef928aee9db388ea72f3ce5e7b8661876e2",
+  "generator_template_fix": "copy root lph_vm_template.lua to assets/lph_vm_template.lua",
+  "seeds": "four bytes per sample from Node.js crypto.randomBytes",
+  "samples": [
+    {
+      "name": "sample-01.lua",
+      "seed": 3299636004,
+      "original_sha256": "6322a64c2b4b8ebb4f490addaa29168ac77abdce921afd0f4d2a7af37c18f86d",
+      "encrypted_sha256": "68fe3bd5d7fd65aba7143be1b39572d352a4e70d5b47bfc9562045feb20025eb",
+      "ast_sha256": "313bc83c6342675615e97c27621d2ebe0c0e3b95b1f32c8208851f49ae74457f",
+      "pool": [
+        {
+          "type": "string",
+          "raw_hex": "5243344b65794c617a796465636f6465"
+        },
+        {
+          "type": "string",
+          "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+        },
+        {
+          "type": "string",
+          "raw_hex": "415a545f4f424655534341544f52"
+        },
+        {
+          "type": "string",
+          "raw_hex": "7072696e74"
+        },
+        {
+          "type": "string",
+          "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+        },
+        {
+          "type": "string",
+          "raw_hex": "6c6f6164737472696e67"
+        },
+        {
+          "type": "string",
+          "raw_hex": "73756d6d6172697a65"
+        },
+        {
+          "type": "string",
+          "raw_hex": "76616c756573"
+        },
+        {
+          "type": "string",
+          "raw_hex": "746f74616c"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000000000"
+        },
+        {
+          "type": "string",
+          "raw_hex": "69"
+        },
+        {
+          "type": "number",
+          "raw_hex": "000000000000f03f"
+        },
+        {
+          "type": "string",
+          "raw_hex": "636f756e74"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000000840"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000001c40"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000002640"
+        },
+        {
+          "type": "string",
+          "raw_hex": "415a5420616c706861"
+        }
+      ]
+    },
+    {
+      "name": "sample-02.lua",
+      "seed": 2283738977,
+      "original_sha256": "a56f61a6250ef9c59a2422d782e2a40793775266e989f184ae518e788ba8a1f1",
+      "encrypted_sha256": "5f49f75704bdbbd680a955e8a221968596ee944d8320d1cdd966ca1508b16cca",
+      "ast_sha256": "271f07b3c50b3a0bdfc4ae70aeb2e889e773e62ccfd0221b63c37c3b521176ca",
+      "pool": [
+        {
+          "type": "string",
+          "raw_hex": "5243344b65794c617a796465636f6465"
+        },
+        {
+          "type": "string",
+          "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+        },
+        {
+          "type": "string",
+          "raw_hex": "415a545f4f424655534341544f52"
+        },
+        {
+          "type": "string",
+          "raw_hex": "7072696e74"
+        },
+        {
+          "type": "string",
+          "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+        },
+        {
+          "type": "string",
+          "raw_hex": "6c6f6164737472696e67"
+        },
+        {
+          "type": "string",
+          "raw_hex": "7265636f7264"
+        },
+        {
+          "type": "string",
+          "raw_hex": "6e616d65"
+        },
+        {
+          "type": "string",
+          "raw_hex": "5361707068697265"
+        },
+        {
+          "type": "string",
+          "raw_hex": "73636f7265"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000000000"
+        },
+        {
+          "type": "string",
+          "raw_hex": "616464"
+        },
+        {
+          "type": "string",
+          "raw_hex": "616d6f756e74"
+        },
+        {
+          "type": "string",
+          "raw_hex": "73656c66"
+        },
+        {
+          "type": "string",
+          "raw_hex": "5f"
+        },
+        {
+          "type": "string",
+          "raw_hex": "76616c7565"
+        },
+        {
+          "type": "string",
+          "raw_hex": "697061697273"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000000040"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000001040"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000001840"
+        },
+        {
+          "type": "string",
+          "raw_hex": "6c6576656c"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000002440"
+        },
+        {
+          "type": "string",
+          "raw_hex": "68696768"
+        },
+        {
+          "type": "string",
+          "raw_hex": "6c6f77"
+        }
+      ]
+    },
+    {
+      "name": "sample-03.lua",
+      "seed": 1658930735,
+      "original_sha256": "a5ad4b98b01be748c82a71c3e6a51536cd5891537549920e8555e579debb7a44",
+      "encrypted_sha256": "4a407bbe7e1a01dbfa7e068ebf6edc04bceaff6a0528fb4e1626e30abeb5aad8",
+      "ast_sha256": "ae0821a9ba80cd366ec6194e9ca29f4946b7e82ef2fff466524e253a627e38f6",
+      "pool": [
+        {
+          "type": "string",
+          "raw_hex": "5243344b65794c617a796465636f6465"
+        },
+        {
+          "type": "string",
+          "raw_hex": "2d2d20546869732046696c65204f626675736361746f7220627920415a54205b2068747470733a2f2f646973636f72642e67672f41444e53554146446378205d"
+        },
+        {
+          "type": "string",
+          "raw_hex": "415a545f4f424655534341544f52"
+        },
+        {
+          "type": "string",
+          "raw_hex": "7072696e74"
+        },
+        {
+          "type": "string",
+          "raw_hex": "546869732046696c652050726f7465637420627920415a54204f626675736361746f72205b68747470733a2f2f646973636f72642e67672f41444e535541464463785d20"
+        },
+        {
+          "type": "string",
+          "raw_hex": "6c6f6164737472696e67"
+        },
+        {
+          "type": "string",
+          "raw_hex": "636f6c6c656374"
+        },
+        {
+          "type": "string",
+          "raw_hex": "707265666978"
+        },
+        {
+          "type": "string",
+          "raw_hex": "726573756c74"
+        },
+        {
+          "type": "string",
+          "raw_hex": "696e646578"
+        },
+        {
+          "type": "number",
+          "raw_hex": "000000000000f03f"
+        },
+        {
+          "type": "number",
+          "raw_hex": "0000000000001040"
+        },
+        {
+          "type": "string",
+          "raw_hex": "76616c756573"
+        },
+        {
+          "type": "string",
+          "raw_hex": "415a542067616d6d61"
+        },
+        {
+          "type": "string",
+          "raw_hex": "6f6e65"
+        },
+        {
+          "type": "string",
+          "raw_hex": "74776f"
+        },
+        {
+          "type": "string",
+          "raw_hex": "7468726565"
+        }
+      ]
+    }
+  ]
+}
