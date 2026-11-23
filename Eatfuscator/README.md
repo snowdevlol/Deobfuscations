@@ -1,0 +1,271 @@
+# Eatfuscator: static inspection
+
+For ten paired original inputs, protected artifacts, and partially decoded
+analysis reports, see [`samples/README.md`](samples/README.md). The original
+inputs are upstream fixtures, **not** source recovered by this tool.
+
+These are **inspection tools**, not a deobfuscator for the VM. The first
+statically extracts a compressed loader from the outer-envelope format studied
+at [tienxida112-blip/Eatfuscator](https://github.com/tienxida112-blip/Eatfuscator),
+commit `06e542b4e01e40c21dbb49f2ac9e062359664f0b` (package 0.40.0).
+Other versions, options, and custom modifications may not work.
+
+The outer wrapper carries a per-build 91-symbol alphabet and a packed raw
+DEFLATE stream. The inspector reads those literals and the byte-transform
+parameters, reverses the packing, and expands the stream **without executing
+Lua/Luau or calling the upstream generator**. It then reports hashes and byte
+counts. With `-o`, it also saves the extracted bytes as-is:
+
+```sh
+python3 Eatfuscator/inspect_eat.py suspicious.lua
+python3 Eatfuscator/inspect_eat.py suspicious.lua -o loader.untrusted.txt
+```
+
+**The extracted loader is executable untrusted code. Do not run it.** It is
+NOT the original program, a recovered AST, a VM disassembly, or verified
+behavior. It still contains the randomized VM, anti-tamper/host checks, encoded
+program image, and intentionally generated bulk. There is no inferred opcode
+map or claim of semantic equivalence. A successful extraction merely means
+that bytes matching the selected envelope conventions could be decompressed:
+these literals can be forged, DEFLATE is not authenticated, and this tool is
+not a full Lua parser. In particular, matching bytes might appear inside a
+comment or dead code, and the actual bootstrap could have been modified to use
+something different. Do not treat the report as attribution, validation, or
+proof that this is what the input would execute.
+
+The CLI limits input to 4 MiB, expanded output to 8 MiB, and the number of
+long-string assignments to 10,000. It rejects ambiguous payload/alphabet
+candidates, malformed lengths and symbols, noncanonical padding, incomplete or
+trailing DEFLATE streams, and oversized expansion. It writes output atomically
+only after successful extraction, and refuses to overwrite the input path.
+These limits are resource controls, **not a sandbox**. Other wrapper formats
+are intentionally rejected rather than guessed.
+
+## Sealed VM image and prototype descriptors
+
+A second tool recovers the serialized **sealed** image from that loader, again
+without running it. It locates a restricted form of the constants and chunk
+banks, undoes the per-build storage alphabet and Feistel-based chunk layers,
+orders the non-decoy chunks, and performs bounded raw-DEFLATE decompression.
+The generator's checksum and selected digest words are checked for accidental
+corruption; they do **not** prove authenticity or execution behavior.
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua
+python3 Eatfuscator/inner_image.py suspicious.lua -o image.sealed.bin --structure
+python3 Eatfuscator/inner_image.py suspicious.lua --constants > constants.json
+```
+
+`--structure` additionally reports bounded prototype headers, child indexes,
+upvalue descriptors, sealed constant kinds and lengths, and forge token counts.
+The reported constant hashes are of the **stored bytes**, not decrypted values.
+`--constants` additionally applies the pinned string/number cipher and provides
+candidate bytes as Base64, preserving arbitrary binary strings. It assumes the
+normal encryption path; a modified loader or a build made with the upstream
+`NOSTR` option may produce meaningless candidates. Values can contain sensitive
+information and decoys, and no source, runtime meaning, or integrity is proven.
+The tool does not infer VM opcode meanings, recreate control flow, or recover
+source. The reader only
+accepts a tightly limited literal grammar and the tested image profile. The
+same warnings about forged or misleading matching literals apply here: the
+actual loader could ignore or alter them.
+
+Additional limits include 512 KiB compressed image, 4 MiB expanded image,
+4,096 bank entries, 512 prototypes and 500,000 forge tokens. On unsupported or
+ambiguous layouts, corruption, or bounds violations, the tool fails without
+writing an output. It is not a full Lua parser or sandbox.
+
+## Forge programs and candidate words
+
+`--words` recognizes the restricted generated forge-recipe grammar, infers its
+numeric forge tags only if the grammar has one solution, interprets these tiny
+arithmetic recipes, and opens the resulting words with the nominal build-time
+code key. It rejects ambiguous mappings, malformed recipes, and digest
+mismatches. The output includes sealed words and **position-masked** VM words:
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua --words > words.json
+```
+
+Forge tags are not VM opcode mappings. They are inferred from data, not proven
+against the actual runtime, and the digest is not authentication. The nominal
+key assumes normal upstream attestation/host conditions; analysis does not
+check or reproduce those conditions. Words and prototypes can contain decoys.
+
+If the caller independently knows the four byte positions of opcode, A, B, and C,
+`--layout` additionally un-masks candidate words (positions count from the least
+significant byte, zero through three). For example, `1,2,3,0` was the upstream
+generator layout in the tested builds:
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua --layout 1,2,3,0 > assumed.json
+```
+
+This is a **caller-supplied assumption**, not a detected or verified layout.
+A different valid layout can produce plausible wrong words and still pass the
+forge digest; other versions or modified generators can use different layouts.
+Without additional seed information, the resulting opcode numbers remain
+per-build randomized and are not named or validated as executable instructions.
+
+## Heuristic loader layout candidate
+
+`--infer-layout` statically matches the loader's byte extraction, field aliases,
+signed-operand and dispatch patterns, plus selected mask constants:
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua --infer-layout > profile.json
+```
+
+The result is `loader_layout_candidate.layout`, in `op,a,b,c` order from the
+least significant byte. This is **a heuristic syntax match**, not a Lua parser,
+semantic verification, or proof that the matching code executes. In particular,
+matching mask constants does not prove that the expressions have the expected
+meaning; modified or unreachable code and decoys can produce false positives.
+Strings and comments are ignored, and absent, unsupported or multiple matching
+patterns are rejected. An unknown version can fail even if its layout is valid.
+The report does not automatically select `--layout`, unmask words, or supply a
+seed. If you choose to use the candidate explicitly, all existing warnings for
+`--layout`, `--seed`, and `--cfg` still apply.
+
+## Static dispatch comparison evidence
+
+Use `--dispatch-evidence` to include the layout candidate and a bounded list of
+literal comparisons involving the suspected opcode variable:
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua --dispatch-evidence > dispatch.json
+```
+
+Each record reports the value, `==` or `~=`, and its byte offset in the
+**extracted loader**. When a bounded keyword scan finds an apparent equality
+arm, it includes its loader offsets, byte count, SHA-256 and source text.
+Source text is UTF-8 with replacement for invalid bytes; offsets and hashes refer
+to the original bytes. The report can contain sensitive or malicious source;
+handle it as untrusted data. Up to 128 comparisons are reported, each arm scan
+is limited to 16 KiB and 4,096 tokens, and unsupported arm boundaries are
+`null`. A `~=` guard followed by a handler outside the `if`, common in upstream,
+does not have an equality arm and is intentionally left `null`.
+
+The scan is **not a Lua parser** or control-flow analysis. Values include
+injected decoys and may occur in unreachable or nested code; apparent arm
+boundaries and opcode-variable identification can be wrong. No operation names
+are inferred, and the evidence does not prove that any value is an opcode or
+that the quoted text executes. It does not require a seed or implicitly unmask
+words. Strings and comments are masked for matching, not executed.
+
+## Candidate instruction listing with a known seed
+
+If the caller knows both the generator seed and field layout, `--seed` uses the
+pinned generator's seeded shuffle to label candidate opcode numbers. The seed
+must be a decimal unsigned 32-bit integer and requires an explicit `--layout`:
+
+```sh
+python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
+  --seed 2363405184 --layout 1,2,3,0 --constants > candidate.json
+```
+
+The tool checks whether the supplied seed reproduces the embedded payload,
+string and context keys, code and string salts, and storage alphabet seed. A
+mismatch is rejected, but a match **does not authenticate the artifact**, prove
+its actual runtime dispatch, or verify the supplied field layout. The seed is
+not recovered automatically and is not brute-forced. Unknown opcode values are
+left unnamed (`null`).
+
+Each prototype's `instruction_candidates` array provides a one-based position,
+raw candidate word, opcode byte, candidate name, A/B/C bytes, and a combined
+signed D value. D is computed mechanically for every word; it is **not** a
+claim that every opcode uses D. The listing may include decoys, noise, and
+unreachable or shuffled blocks. It is not reconstructed source, verified
+control flow, or a behavioral equivalence claim, and its `candidate_name`
+labels assume the pinned generator rather than proving loader semantics. The
+listing is limited to 40,000 words; larger requests fail without output.
+
+## Candidate normal-continuation graph
+
+With both hints present, `--cfg` adds a per-prototype graph based on the pinned
+VM's normal jump, conditional skip, loop and return rules:
+
+```sh
+python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
+  --seed 2363405184 --layout 1,2,3,0 --cfg > graph.json
+```
+
+Edges and `visited_from_entry` are graph-theoretic candidates under the same
+unverified opcode and layout assumptions. Conditional branches include both
+possible successors. Unknown opcodes terminate graph exploration as explicit
+frontiers, and out-of-range targets are marked. The graph does not evaluate
+branch conditions or account for exceptions, host guards, calls, or execution;
+**unvisited does not mean proven unreachable**. It does not restore the
+original order or reconstruct source. `--cfg` requires `--seed` and `--layout`
+and inherits the 40,000-word listing limit.
+
+## Tests and provenance
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s Eatfuscator/tests -v
+# Optional: run generator and cipher-oracle comparisons with a trusted checkout
+# of the exact upstream commit; this builds benign synthetic examples.
+EAT_UPSTREAM=/path/to/upstream PYTHONDONTWRITEBYTECODE=1 \
+  python3 -m unittest discover -s Eatfuscator/tests -v
+```
+
+The ten fixtures in `samples/` are copied from the pinned upstream repository.
+They cover ten input programs and distinct seeds. Their source paths, seeds,
+fixture hashes, and expected loader hashes are listed in `samples/manifest.json`;
+the loader oracles were obtained using the pinned upstream
+`tools/extract_stage.js`. The image hashes and prototype summaries were obtained
+from fresh builds of the upstream source fixtures with their recorded seeds,
+using its `EAT_DUMP_IMAGE` and `EAT_DUMP_PROTO` debug hooks. Constant-candidate
+oracles were produced by the upstream `decryptBytes` using the extracted keys.
+The forge map and word hashes come from the upstream seed-derived forge map and
+`EAT_DUMP_BC`, re-encrypted by upstream `cipherCode` using the extracted keys.
+Original word hashes and VM opcode maps are from the pre-cipher dump; their
+layout was recorded from the upstream generator, independently of the heuristic matcher.
+The regenerated outer artifacts were not byte-identical to the checked-in samples, but all ten
+regenerated image bytes matched the independently extracted images. The upstream
+samples and related material are licensed under AGPL-3.0-only; its license is
+included as `UPSTREAM-LICENSE.txt`. The inspection implementation and its tests,
+which use algorithms studied from that upstream project, are also provided under
+AGPL-3.0-only.
+Tests also exercise an independent randomized byte packer and malformed inputs.
+Neither the samples nor extracted loaders are executed by these tests. The
+optional tests execute the trusted upstream **generator** on fixed synthetic
+source, not the produced artifacts. The inner-image test compares its results
+byte-for-byte against 40 fresh upstream builds across eight seeds and five build
+options, including forge maps, all three word stages, opcode maps, candidate
+instruction fields, and normal-flow edges compared with a separate static
+reference based on the upstream dispatch. Further tests check the seeded map
+against 256 upstream seeds, 150 randomized constant-cipher inputs, and 240
+randomized word-mask cases across all 24 field layouts. The heuristic loader
+layout candidate is compared with those 40 generator layouts and the ten
+recorded fixtures; 24 synthetically permuted binding patterns exercise the
+matcher, but are not independent complete generator builds. Tests also show
+that modified mask expressions can still match, so this is not proof. On the
+ten fixtures and 40 fresh builds, the dispatch comparison values include all
+recorded generator opcodes; the fixtures also include extra decoy values. This
+coverage is a test observation, not a completeness or authenticity guarantee
+for other inputs.
+
+## Remaining work
+
+The next meaningful step is to verify the actual field layout and recover
+randomized VM opcode bindings from the loader without requiring a seed, then
+analyze control flow against independent oracles. The syntax matcher above is
+only an unverified layout candidate. The VM uses shuffled instructions and
+per-build opcode and encoding recipes, while host/anti-tamper state influences
+decoding. A mapping or reconstructed source must not be labeled complete until its inputs,
+control flow, and semantics have been independently verified. No bot command,
+detection button, release announcement, or deployment is included in this
+initial phase.
+
+At the pinned revision, `src/Vm/backend.js` compiles with a per-build opcode
+map and field layout, relocates control-flow blocks, injects noise and decoy
+prototypes, shuffles constants, encrypts constants and instruction words, then
+replaces sealed words with forge stack programs before serializing the image.
+`src/Envelope/wrap.js` additionally permutes serialized header/tag layouts and
+packages the image into the loader. The trusted upstream build has
+`EAT_DUMP_IMAGE`, `EAT_DUMP_PROTO`, and `EAT_DUMP_BC` debug hooks that can
+supply independent intermediate oracles for synthetic builds; using these
+requires care about which stage each dump represents and is not a way to decode
+an unknown artifact. The reader does not yet establish the actual runtime VM
+opcode mapping or prove a field layout.
