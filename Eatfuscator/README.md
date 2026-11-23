@@ -180,6 +180,45 @@ control flow, or a behavioral equivalence claim, and its `candidate_name`
 labels assume the pinned generator rather than proving loader semantics. The
 listing is limited to 40,000 words; larger requests fail without output.
 
+## Experimental Lua-like pseudocode
+
+For a more readable view than constants or JSON, `--pseudo` renders a subset of
+candidate instructions as Lua-like operations and follows the candidate graph
+from each prototype's entry. It requires an independently known seed and an
+explicit assumed layout, and prints text rather than JSON:
+
+```sh
+python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
+  --seed 2363405184 --layout 1,2,3,0 --pseudo > candidate.pseudo.txt
+```
+
+See [`samples/analysis/sample_escapes.pseudo.txt`](samples/analysis/sample_escapes.pseudo.txt)
+for an example. For the included samples the seed and layout are known from
+upstream generator data, not recovered from an unknown file. Text output is
+**non-executable pseudocode**, not original source or a verified decompilation.
+Registers, labels, symbolic helpers and unknown/unlifted operations remain
+visible; variable names, structure, types and comments are not reconstructed.
+The pinned VM's numeric/generic loop branches, closure capture descriptors,
+fixed and dynamic call/return counts, varargs, and list writes have explicit
+candidate renderings. `pack` preserves nils/count; `assign_results` and
+`assign_varargs` are symbolic copy-and-pad helpers, `clear_registers` uses
+inclusive bounds, and `iterator_or_next` stands for the VM's table-versus-
+iterator case. Invalid child references stay as `UNKNOWN_CHILD`; these helpers
+are not implementations and the output cannot be run. Candidate string bytes
+are escaped; large or invalid values remain placeholders.
+A tiny, reset-on-barrier symbolic pass can add `possible source-like call`
+comments for a few global calls with literal arguments. Those comments are
+hints for the assumed graph, not replacements for the instructions or proven
+source. Unvisited instructions are omitted but are **not** proven unreachable, unknown
+opcodes stop graph traversal, and both branches remain when a condition is
+unknown. Calls, loops, varargs, closures, dynamic stack state, exceptions and
+host/attestation checks are not fully modeled. Bytecode may contain decoys and
+names may be wrong if the loader, seed, or layout assumptions differ. Do not
+execute the output or treat it as proof of behavior. The same 40,000-instruction
+limit applies, and text output is limited to 8 MiB. `-o` still writes the sealed
+image, not pseudocode; use shell redirection for the text, ensuring the output
+path differs from the input.
+
 ## Candidate normal-continuation graph
 
 With both hints present, `--cfg` adds a per-prototype graph based on the pinned

@@ -298,11 +298,14 @@ def main(argv=None):
     parser.add_argument('--dispatch-evidence', action='store_true', help='report unverified opcode comparisons and apparent equality-arm text; implies --infer-layout')
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
+    parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
     args = parser.parse_args(argv)
     try:
         seed = None
         if args.cfg and args.seed is None:
             raise InvalidImage('--cfg requires --seed and --layout')
+        if args.pseudo and args.seed is None:
+            raise InvalidImage('--pseudo requires --seed and --layout')
         if args.seed is not None:
             if not re.fullmatch(r'(?:0|[1-9][0-9]{0,9})', args.seed) or int(args.seed) > 0xffffffff:
                 raise InvalidImage('seed must be a decimal unsigned 32-bit integer')
@@ -323,7 +326,7 @@ def main(argv=None):
         if args.structure or args.constants or args.words or args.layout is not None:
             from image_structure import inspect_structure
             vals = constants(loader) if args.constants or args.words or args.layout is not None else None
-            keys = (vals[12], vals[25], vals[27]) if args.constants else None
+            keys = (vals[12], vals[25], vals[27]) if args.constants or args.pseudo else None
             if seed is not None:
                 from seed_profile import check_seed
                 check_seed(seed, vals)
@@ -362,9 +365,14 @@ def main(argv=None):
                             if args.cfg:
                                 from candidate_flow import analyze
                                 row['candidate_control_flow'] = analyze(row['instruction_candidates'])
+        if args.pseudo:
+            from pseudo_source import render
+            result = render(info['structure']['prototypes'])
+        else:
+            result = json.dumps(info, indent=2) + '\n'
         if args.output:
             outer.atomic_write(args.output, image)
-        print(json.dumps(info, indent=2))
+        sys.stdout.write(result)
         return 0
     except (OSError, outer.InvalidEnvelope) as e:
         print(f'Eatfuscator image extraction failed: {e}', file=sys.stderr)
