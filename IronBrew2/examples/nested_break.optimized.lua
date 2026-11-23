@@ -14,4 +14,3 @@ for i = 1, 3 do
     _env.print(_unpack({ "after-inner", i }, 1, 2))
 end
 _env.print(_unpack({ "done" }, 1, 1))
-return

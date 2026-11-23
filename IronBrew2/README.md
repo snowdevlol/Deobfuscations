@@ -114,6 +114,16 @@ VM scaffold's dynamic `_unpack`; those calls are retained. `_env` is likewise
 not replaced with globals when environment equivalence cannot be established.
 The generated example therefore deliberately retains both bindings.
 
+The post-recovery `source_cleaner.py` also removes an `_env` table only when
+it is a nonescaping literal table of identically named, already-bound,
+unchanged local values, with no mutation, shadowing, dynamic keys or missing
+fields. This can yield direct calls to those **local bindings**, not proof that
+they are original globals. It also removes a final zero-value chunk return.
+For the normal `getfenv` scaffold, no such proof exists; it remains intact.
+A proven fixed-index unpack wrapper is deleted only when all uses disappear.
+These changes run in optimized presentation and in the existing bot path; raw
+and reconstructed CLI levels remain available. The bot still sends one file.
+
 Source is reparsed and checked for lexically valid break targets with a node
 budget. The report labels this `partially-verified-structure`; the overall
 semantic equivalence remains **not verified**. These checks are not an

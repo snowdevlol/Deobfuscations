@@ -152,3 +152,20 @@ Lua 5.1 traces match the VM for the test scenarios, not all possible inputs.
   wrapper/side-effect tests. These do not prove correctness for all inputs.
 - Example raw remains 66 lines / 1367 bytes, reconstructed 42 / 1369, and
   optimized changes from 17 / 506 to 17 / 458; the original is 9 / 172.
+
+
+## Follow-up: conservative post-recovery cleaner
+
+The optimized pipeline runs `source_cleaner.py`: it replaces a nonescaping
+literal `_env` table of stable same-named locals with those local bindings only
+after rejecting shadowing, mutation, aliases, dynamic keys and escapes. This
+is not global-environment restoration; the generated `getfenv` scaffold and
+custom/unverified `_unpack` calls remain. A proven local extractor's declaration
+is removed only after all its uses were inlined. A trailing empty top-level
+return is removed under Lua 5.1 chunk semantics. Raw output is unchanged.
+
+With Lua 5.1, luac 5.1 and Java 17 configured, **169 tests passed, 0 failed**, including
+trusted runtime checks for nil/argument arity and table/environment side effects,
+and the independent 60-fixture corpus with 57 candidates and 3 explicit refusals.
+These observations do not establish general equivalence. The sample optimized
+output is now 16 lines / 451 bytes, compared to 17 / 458 before this cleaner.

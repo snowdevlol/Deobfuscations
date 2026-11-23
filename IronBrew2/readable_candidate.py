@@ -17,6 +17,7 @@ from luastdeob.lexer import KEYWORDS
 from source_candidate import MAX_OUTPUT, lua_string, _match
 from register_flow import analyze as analyze_liveness
 from candidate_validation import validate_source_structure
+from source_cleaner import inline_literal_environment, remove_trailing_empty_return
 
 MAX_INLINE_ARITY = 16
 MAX_INLINE_ATTEMPTS = 1000
@@ -293,6 +294,7 @@ def inline_proven_unpack_wrappers(tree):
         if unsafe:
             continue
         position = tree.stmts.index(declaration)
+        before = converted
         for node in A.walk(tree.stmts[position+1:]):
             if not isinstance(node, (A.Call, A.MethodCall)) or not node.args:
                 continue
@@ -310,6 +312,11 @@ def inline_proven_unpack_wrappers(tree):
             converted += 1
             if converted >= MAX_INLINE_FLOW_REFRESHES:
                 return converted
+        # The proven local function has no initialization side effects. Remove
+        # its declaration only if every lexical use after it disappeared.
+        if converted > before and not any(isinstance(n, A.Name) and n.name == name
+                                           for n in A.walk(tree.stmts[position+1:])):
+            del tree.stmts[position]
     return converted
 
 
@@ -624,6 +631,8 @@ def render(raw, level):
     proven_unpack = inline_proven_unpack_wrappers(tree) if level == 'optimized' and flow_complete else 0
     flat = flatten_terminal_else(tree) if level == 'optimized' and flow_complete else 0
     dead_literals = eliminate_dead_literal_assignments(tree, regs) if level == 'optimized' and flow_complete else 0
+    cleaned_env = inline_literal_environment(tree) if level == 'optimized' and flow_complete else 0
+    trailing_return = remove_trailing_empty_return(tree) if level == 'optimized' and flow_complete else 0
     removed_regs = remove_unreferenced_register_declarations(tree, regs) if level == 'optimized' and flow_complete else set()
     for item in inferred:
         if item['register'] in removed_regs:
@@ -675,6 +684,8 @@ def render(raw, level):
                           'global_call_setups_inlined': inlined,
                           'environment_tests_inlined': env_tests,
                           'proven_unpack_wrappers_inlined': proven_unpack,
+                          'proven_local_environment_reads_inlined': cleaned_env,
+                          'trailing_empty_return_removed': trailing_return,
                           'terminal_else_blocks_flattened': flat,
                           'environment_keys_dot_syntax': env_keys,
                           'lua51_integral_decimals_normalized': normalized,
@@ -688,6 +699,7 @@ def render(raw, level):
             {'stage': 'environment-syntax', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'lua51-numeric-normalization', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'expression-and-dead-code', 'status': 'limited-local-patterns-only' if level == 'optimized' and flow_complete else 'skipped'},
+            {'stage': 'safe-source-cleaner', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'ast-validation', 'status': validation['status']},
             {'stage': 'lua-generation', 'status': 'applied' if level != 'raw' and flow_complete else 'raw-passthrough'},
         ],

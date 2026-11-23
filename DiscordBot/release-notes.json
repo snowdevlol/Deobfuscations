@@ -1,12 +1,12 @@
 {
-  "id": "ironbrew2-static-bot-1",
-  "title": "Experimental IronBrew 2 static candidates",
+  "id": "ironbrew2-conservative-cleaner-1",
+  "title": "IronBrew 2 safe source cleaner",
   "new": [
-    "Use .ib2 or select IronBrew 2 in .deobf for supported IronBrew 2.7 Lua 5.1 wrappers.",
-    "Accepted inputs receive one unverified optimized Lua candidate; unsupported variants are rejected."
+    "The .ib2 result now passes through an AST cleaner that removes only provably safe environment aliases and fixed local unpack wrappers.",
+    "The bot continues to send just one Lua file; uncertain bindings remain intact."
   ],
   "fixed": [
-    "The help display is split into bounded sections as the list of tools grows."
+    "Unneeded final zero-value return statements are removed from supported optimized Lua 5.1 candidates."
   ],
   "removed": []
 }
