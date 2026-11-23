@@ -1,0 +1,305 @@
+{
+  "classification": "synthetic-validation-corpus-not-general-proof",
+  "samples": [
+    {
+      "sample": "00",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "01",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "02",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "03",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "04",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "05",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "06",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "07",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "08",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "09",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "10",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "11",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "12",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "13",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "14",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "15",
+      "status": "refused",
+      "reason": "handler at instruction 14, virtual opcode 15: superoperator locals shadow a VM role"
+    },
+    {
+      "sample": "16",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "17",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "18",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "19",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "20",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "21",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "22",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "23",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "24",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "25",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "26",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "27",
+      "status": "refused",
+      "reason": "handler at instruction 14, virtual opcode 16: superoperator locals shadow a VM role"
+    },
+    {
+      "sample": "28",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "29",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "30",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "31",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "32",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "33",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "34",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "35",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "36",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "37",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "38",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "39",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "40",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "41",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "42",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "43",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "44",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "45",
+      "status": "refused",
+      "reason": "handler at instruction 14, virtual opcode 17: superoperator locals shadow a VM role"
+    },
+    {
+      "sample": "46",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "47",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "48",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "49",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "50",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "51",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "52",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "53",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "54",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "55",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "56",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "57",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "58",
+      "status": "candidate",
+      "reason": null
+    },
+    {
+      "sample": "59",
+      "status": "candidate",
+      "reason": null
+    }
+  ]
+}

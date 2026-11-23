@@ -1,0 +1,208 @@
+{
+  "level": "reconstructed",
+  "feature_counts_scope": "syntactic AST counts; includes generated runtime scaffolding",
+  "successfully_recovered_features": {
+    "conditionals": 4,
+    "while_loops": 1,
+    "numeric_for_loops": 1,
+    "breaks": 3,
+    "returns": 2
+  },
+  "inferred_variables": [
+    {
+      "register": "r0",
+      "name": "ib_slot_0",
+      "role": "vm-register-slot",
+      "lexical_reads": 3,
+      "lexical_writes": 4,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 2,
+        "unresolved_reads": 1,
+        "definitions": 4,
+        "longest_statement_span": 3
+      },
+      "emitted_name": "ib_slot_0"
+    },
+    {
+      "register": "r1",
+      "name": "ib_slot_1",
+      "role": "vm-register-slot",
+      "lexical_reads": 3,
+      "lexical_writes": 2,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 1,
+        "unresolved_reads": 0,
+        "definitions": 2,
+        "longest_statement_span": 1
+      },
+      "emitted_name": "ib_slot_1"
+    },
+    {
+      "register": "r2",
+      "name": "ib_slot_2",
+      "role": "vm-register-slot",
+      "lexical_reads": 2,
+      "lexical_writes": 1,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 1,
+        "unresolved_reads": 1,
+        "definitions": 1,
+        "longest_statement_span": 1
+      },
+      "emitted_name": "ib_slot_2"
+    },
+    {
+      "register": "r3",
+      "name": "ib_loop_index_3",
+      "role": "numeric-loop-visible-index",
+      "lexical_reads": 3,
+      "lexical_writes": 1,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 1,
+        "unresolved_reads": 2,
+        "definitions": 1,
+        "longest_statement_span": 3
+      },
+      "emitted_name": "ib_loop_index_3"
+    },
+    {
+      "register": "r4",
+      "name": "ib_slot_4",
+      "role": "vm-register-slot",
+      "lexical_reads": 4,
+      "lexical_writes": 5,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 3,
+        "unresolved_reads": 1,
+        "definitions": 5,
+        "longest_statement_span": 3
+      },
+      "emitted_name": "ib_slot_4"
+    },
+    {
+      "register": "r5",
+      "name": "ib_slot_5",
+      "role": "vm-register-slot",
+      "lexical_reads": 4,
+      "lexical_writes": 3,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 2,
+        "unresolved_reads": 0,
+        "definitions": 3,
+        "longest_statement_span": 2
+      },
+      "emitted_name": "ib_slot_5"
+    },
+    {
+      "register": "r6",
+      "name": "ib_slot_6",
+      "role": "vm-register-slot",
+      "lexical_reads": 4,
+      "lexical_writes": 3,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 3,
+        "unresolved_reads": 1,
+        "definitions": 3,
+        "longest_statement_span": 1
+      },
+      "emitted_name": "ib_slot_6"
+    },
+    {
+      "register": "r7",
+      "name": "ib_loop_index_7",
+      "role": "numeric-loop-visible-index",
+      "lexical_reads": 1,
+      "lexical_writes": 1,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 0,
+        "unresolved_reads": 1,
+        "definitions": 1,
+        "longest_statement_span": 0
+      },
+      "emitted_name": "ib_loop_index_7"
+    },
+    {
+      "register": "r8",
+      "name": "ib_slot_8",
+      "role": "vm-register-slot",
+      "lexical_reads": 2,
+      "lexical_writes": 2,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 1,
+        "unresolved_reads": 0,
+        "definitions": 2,
+        "longest_statement_span": 4
+      },
+      "emitted_name": "ib_slot_8"
+    },
+    {
+      "register": "r9",
+      "name": "ib_slot_9",
+      "role": "vm-register-slot",
+      "lexical_reads": 1,
+      "lexical_writes": 1,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 1,
+        "unresolved_reads": 0,
+        "definitions": 1,
+        "longest_statement_span": 3
+      },
+      "emitted_name": "ib_slot_9"
+    },
+    {
+      "register": "r10",
+      "name": "ib_slot_10",
+      "role": "vm-register-slot",
+      "lexical_reads": 1,
+      "lexical_writes": 1,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 1,
+        "unresolved_reads": 0,
+        "definitions": 1,
+        "longest_statement_span": 2
+      },
+      "emitted_name": "ib_slot_10"
+    },
+    {
+      "register": "r11",
+      "name": "ib_slot_11",
+      "role": "vm-register-slot",
+      "lexical_reads": 1,
+      "lexical_writes": 1,
+      "lifetime": "not-inferred-across-control-flow",
+      "straight_line_flow": {
+        "linked_reads": 1,
+        "unresolved_reads": 0,
+        "definitions": 1,
+        "longest_statement_span": 1
+      },
+      "emitted_name": "ib_slot_11"
+    }
+  ],
+  "register_analysis": "conservative per-block def-use links; no CFG liveness or lifetime splitting",
+  "control_flow_confidence": "heuristic; bounded patterns only",
+  "semantic_equivalence_status": "not verified",
+  "unresolved_instructions": "none on accepted paths; unvisited words not classified",
+  "optimizations": {
+    "adjacent_overwritten_literal_writes_removed": 0,
+    "fixed_numeric_for_loops_reconstructed": 1
+  },
+  "effectful_operations_preserved": [
+    "environment lookups",
+    "unpack",
+    "calls",
+    "metamethod-capable operations"
+  ],
+  "status": "candidate"
+}

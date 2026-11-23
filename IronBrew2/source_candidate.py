@@ -572,7 +572,10 @@ def recover(source, profile, chunk):
                 raise InvalidImage('loop body exits its supported region')
             op = instructions[pc]['virtual_opcode']
             if op not in cache:
-                cache[op] = split_superoperator(select_handler(root, enum, op), roles)
+                try:
+                    cache[op] = split_superoperator(select_handler(root, enum, op), roles)
+                except InvalidImage as exc:
+                    raise InvalidImage(f'handler at instruction {pc}, virtual opcode {op}: {exc}') from exc
             kinds = cache[op]
             if pc + len(kinds) > len(instructions):
                 raise InvalidImage('superoperator exceeds instruction stream')
@@ -598,7 +601,10 @@ def recover(source, profile, chunk):
                     loop_ins = instructions[loop_pc]
                     loop_op = loop_ins['virtual_opcode']
                     if loop_op not in cache:
-                        cache[loop_op] = split_superoperator(select_handler(root, enum, loop_op), roles)
+                        try:
+                            cache[loop_op] = split_superoperator(select_handler(root, enum, loop_op), roles)
+                        except InvalidImage as exc:
+                            raise InvalidImage(f'handler at instruction {loop_pc}, virtual opcode {loop_op}: {exc}') from exc
                     if cache[loop_op] != ['FORLOOP'] or loop_ins['a'] != a or loop_pc + 1 + loop_ins['b'] != pc:
                         raise InvalidImage('unsupported numeric for backedge')
                     if loop_pc in visited:

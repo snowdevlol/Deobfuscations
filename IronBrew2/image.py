@@ -238,8 +238,24 @@ def main():
     parser.add_argument('--image', type=Path, help='write extracted, still-XOR-masked candidate image')
     parser.add_argument('--handlers', action='store_true', help='include candidate handler ASTs (requires a profile)')
     parser.add_argument('--source', type=Path, help='write a narrow, unverified Lua source candidate (requires a profile)')
+    parser.add_argument('--source-level', choices=('raw', 'reconstructed', 'optimized'), default='raw',
+                        help='candidate presentation level (default: raw)')
+    parser.add_argument('--recovery-report', type=Path, help='write a JSON recovery report, including refusals')
     args = parser.parse_args()
+    safe_report = None
+    recovery_report = {'status': 'refused', 'semantic_equivalence_status': 'not verified',
+                       'unresolved_instructions': 'unknown', 'control_flow_confidence': 'unknown',
+                       'inferred_variables': [], 'successfully_recovered_features': {}}
     try:
+        inputs = [args.input] + ([args.profile] if args.profile else [])
+        outputs = [p for p in (args.image, args.source, args.recovery_report) if p is not None]
+        if len({p.resolve() for p in outputs}) != len(outputs) or any(out.resolve() == item.resolve() for out in outputs for item in inputs):
+            raise InvalidImage('outputs must not overwrite inputs or each other')
+        safe_report = args.recovery_report
+        if args.source_level != 'raw' and not args.source:
+            raise InvalidImage('--source-level requires --source')
+        if args.recovery_report and not args.source:
+            raise InvalidImage('--recovery-report requires --source')
         with args.input.open('rb') as file:
             source = file.read(MAX_SOURCE + 1)
         image = extract_candidate(source)
@@ -267,18 +283,29 @@ def main():
                 raise InvalidImage('--source requires --profile or --infer-profile')
             from source_candidate import recover
             source_candidate = recover(source, candidate_profile if args.infer_profile else profile, report['prototype'])
+            from readable_candidate import render
+            source_candidate, recovery_report = render(source_candidate, args.source_level)
+            recovery_report['status'] = 'candidate'
+            report['recovery_report'] = recovery_report
             report['source_candidate_written'] = True
             report['source_classification'] = 'unverified-narrow-lua-source-candidate'
-        inputs = [args.input] + ([args.profile] if args.profile else [])
-        outputs = [p for p in (args.image, args.source) if p is not None]
-        if len({p.resolve() for p in outputs}) != len(outputs) or any(out.resolve() == item.resolve() for out in outputs for item in inputs):
-            raise InvalidImage('outputs must not overwrite inputs or each other')
         if args.image:
             atomic_write(args.image, image)
         if args.source:
             atomic_write(args.source, source_candidate.encode('utf-8'))
+        if safe_report:
+            atomic_write(safe_report, (json.dumps(recovery_report, indent=2) + '\n').encode())
         print(json.dumps(report, indent=2))
     except (OSError, ValueError, RecursionError) as exc:
+        if safe_report:
+            recovery_report = {'status': 'refused', 'semantic_equivalence_status': 'not verified',
+                               'unresolved_instructions': 'unknown; inspect candidate handler ASTs with --handlers',
+                               'control_flow_confidence': 'unknown', 'inferred_variables': [],
+                               'successfully_recovered_features': {}, 'reason': str(exc)}
+            try:
+                atomic_write(safe_report, (json.dumps(recovery_report, indent=2) + '\n').encode())
+            except OSError as report_exc:
+                print(f'report error: {report_exc}', file=sys.stderr)
         print(f'error: {exc}', file=sys.stderr)
         return 1
     return 0

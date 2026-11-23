@@ -1,0 +1,1 @@
+{"primary_xor_key":32,"instruction_xor_key1":26,"instruction_xor_key2":2,"chunk_steps":["LineInfo","Instructions","ParameterCount","Constants","StringTable","Functions"],"constant_mapping":[3,2,1,0],"preserve_line_info":false}
