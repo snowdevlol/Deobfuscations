@@ -86,7 +86,8 @@
         "definitions": 5,
         "longest_statement_span": 3
       },
-      "emitted_name": "ib_slot_4"
+      "emitted_name": null,
+      "eliminated_as_unreferenced": true
     },
     {
       "register": "r5",
@@ -101,7 +102,8 @@
         "definitions": 3,
         "longest_statement_span": 2
       },
-      "emitted_name": "ib_slot_5"
+      "emitted_name": null,
+      "eliminated_as_unreferenced": true
     },
     {
       "register": "r6",
@@ -116,7 +118,8 @@
         "definitions": 3,
         "longest_statement_span": 1
       },
-      "emitted_name": "ib_slot_6"
+      "emitted_name": null,
+      "eliminated_as_unreferenced": true
     },
     {
       "register": "r7",
@@ -147,7 +150,8 @@
         "definitions": 2,
         "longest_statement_span": 4
       },
-      "emitted_name": "ib_slot_8"
+      "emitted_name": null,
+      "eliminated_as_unreferenced": true
     },
     {
       "register": "r9",
@@ -162,7 +166,8 @@
         "definitions": 1,
         "longest_statement_span": 3
       },
-      "emitted_name": "ib_slot_9"
+      "emitted_name": null,
+      "eliminated_as_unreferenced": true
     },
     {
       "register": "r10",
@@ -177,7 +182,8 @@
         "definitions": 1,
         "longest_statement_span": 2
       },
-      "emitted_name": "ib_slot_10"
+      "emitted_name": null,
+      "eliminated_as_unreferenced": true
     },
     {
       "register": "r11",
@@ -192,7 +198,8 @@
         "definitions": 1,
         "longest_statement_span": 1
       },
-      "emitted_name": "ib_slot_11"
+      "emitted_name": null,
+      "eliminated_as_unreferenced": true
     }
   ],
   "register_analysis": "conservative structured may-liveness and per-block def-use; no SSA or lifetime splitting",
@@ -239,18 +246,62 @@
     "transfers": 248,
     "transfer_limit": 120000,
     "limitations": "generated AST only; no SSA, debugger effects, exception-flow or semantic proof",
-    "semantic_equivalence_status": "not verified"
+    "semantic_equivalence_status": "not verified",
+    "captured_registers": [],
+    "shadowed_registers": []
   },
   "control_flow_confidence": "heuristic; bounded patterns only",
+  "presentation_fallback": null,
   "semantic_equivalence_status": "not verified",
   "unresolved_instructions": "none on accepted paths; unvisited words not classified",
   "optimizations": {
     "adjacent_overwritten_literal_writes_removed": 0,
     "fixed_numeric_for_loops_reconstructed": 2,
-    "global_call_setups_inlined": 1,
+    "global_call_setups_inlined": 4,
+    "environment_tests_inlined": 1,
+    "terminal_else_blocks_flattened": 1,
     "environment_keys_dot_syntax": 5,
-    "unreferenced_register_locals_removed": 5
+    "lua51_integral_decimals_normalized": 6,
+    "unreferenced_register_locals_removed": 12
   },
+  "pipeline": [
+    {
+      "stage": "ast-construction",
+      "status": "applied"
+    },
+    {
+      "stage": "register-and-data-flow",
+      "status": "conservative-structured-may-liveness"
+    },
+    {
+      "stage": "numeric-loop-reconstruction",
+      "status": "applied"
+    },
+    {
+      "stage": "temporary-elimination",
+      "status": "applied"
+    },
+    {
+      "stage": "unpack-reconstruction",
+      "status": "retained-runtime-binding"
+    },
+    {
+      "stage": "environment-syntax",
+      "status": "applied"
+    },
+    {
+      "stage": "lua51-numeric-normalization",
+      "status": "applied"
+    },
+    {
+      "stage": "expression-and-dead-code",
+      "status": "limited-local-patterns-only"
+    },
+    {
+      "stage": "lua-generation",
+      "status": "applied"
+    }
+  ],
   "loop_evidence": [
     {
       "counter_register": "r0",
@@ -282,6 +333,5 @@
     "unpack",
     "calls",
     "metamethod-capable operations"
-  ],
-  "status": "candidate"
+  ]
 }

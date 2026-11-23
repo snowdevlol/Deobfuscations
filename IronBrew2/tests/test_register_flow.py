@@ -31,6 +31,15 @@ class RegisterFlowTests(unittest.TestCase):
         self.assertEqual(report['status'], 'conservative-incomplete')
         self.assertEqual(report['entry_may_live'], ['r0', 'r1', 'r2'])
 
+    def test_captured_registers_disable_complete_flow_and_internal_points_are_private(self):
+        tree = image.parse_source(b'local r0; local f = function() return r0 end; return f()')
+        report = register_flow.analyze(tree, {'r0'}, include_statements=True)
+        self.assertEqual(report['status'], 'conservative-incomplete')
+        self.assertEqual(report['captured_registers'], ['r0'])
+        self.assertIn('_live_after', report)
+        public = register_flow.analyze(tree, {'r0'})
+        self.assertNotIn('_live_after', public)
+
     def test_budget_exhaustion_is_reported(self):
         with patch.object(register_flow, 'MAX_TRANSFERS', 1):
             report = self.analyze('r0 = r1\nreturn r0\n')

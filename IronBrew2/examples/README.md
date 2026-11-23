@@ -27,6 +27,6 @@ For this example both loops meet the restricted numeric-loop proof checks and
 are rendered as Lua numeric `for` loops. The optimized candidate removes dead
 control and index aliases, but keeps `_env` and `_unpack` to preserve the VM's
 observable environment and call behavior. The reconstructed/optimized/unluac
-files have 42/30/34 lines and 1369/945/860 bytes respectively, compared with
+files have 42/17/34 lines and 1369/506/860 bytes respectively, compared with
 9 lines and 172 bytes for the original. None is guaranteed to match arbitrary
 VM behavior; the unluac round trip is separately unverified.

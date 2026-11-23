@@ -234,18 +234,62 @@
     "transfers": 248,
     "transfer_limit": 120000,
     "limitations": "generated AST only; no SSA, debugger effects, exception-flow or semantic proof",
-    "semantic_equivalence_status": "not verified"
+    "semantic_equivalence_status": "not verified",
+    "captured_registers": [],
+    "shadowed_registers": []
   },
   "control_flow_confidence": "heuristic; bounded patterns only",
+  "presentation_fallback": null,
   "semantic_equivalence_status": "not verified",
   "unresolved_instructions": "none on accepted paths; unvisited words not classified",
   "optimizations": {
     "adjacent_overwritten_literal_writes_removed": 0,
     "fixed_numeric_for_loops_reconstructed": 2,
     "global_call_setups_inlined": 0,
+    "environment_tests_inlined": 0,
+    "terminal_else_blocks_flattened": 0,
     "environment_keys_dot_syntax": 0,
+    "lua51_integral_decimals_normalized": 0,
     "unreferenced_register_locals_removed": 0
   },
+  "pipeline": [
+    {
+      "stage": "ast-construction",
+      "status": "applied"
+    },
+    {
+      "stage": "register-and-data-flow",
+      "status": "conservative-structured-may-liveness"
+    },
+    {
+      "stage": "numeric-loop-reconstruction",
+      "status": "applied"
+    },
+    {
+      "stage": "temporary-elimination",
+      "status": "skipped"
+    },
+    {
+      "stage": "unpack-reconstruction",
+      "status": "retained-runtime-binding"
+    },
+    {
+      "stage": "environment-syntax",
+      "status": "skipped"
+    },
+    {
+      "stage": "lua51-numeric-normalization",
+      "status": "skipped"
+    },
+    {
+      "stage": "expression-and-dead-code",
+      "status": "skipped"
+    },
+    {
+      "stage": "lua-generation",
+      "status": "applied"
+    }
+  ],
   "loop_evidence": [
     {
       "counter_register": "r0",
@@ -277,6 +321,5 @@
     "unpack",
     "calls",
     "metamethod-capable operations"
-  ],
-  "status": "candidate"
+  ]
 }

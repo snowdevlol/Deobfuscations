@@ -18,8 +18,8 @@ from source_candidate import MAX_OUTPUT, lua_string, _match
 from register_flow import analyze as analyze_liveness
 
 MAX_INLINE_ARITY = 16
-MAX_INLINE_LOOKAHEAD = 64
 MAX_INLINE_ATTEMPTS = 1000
+MAX_INLINE_FLOW_REFRESHES = 128
 MAX_LOOP_CANDIDATES = 512
 MAX_LOOP_REWRITES = 128
 
@@ -111,13 +111,13 @@ def inspect_registers(tree):
     return result
 
 
-def _simple_literal_assignment(stmt):
+def _simple_literal_assignment(stmt, regs):
     return (isinstance(stmt, A.Assign) and len(stmt.targets) == len(stmt.values) == 1
-            and isinstance(stmt.targets[0], A.Name) and is_register(stmt.targets[0].name)
+            and isinstance(stmt.targets[0], A.Name) and stmt.targets[0].name in regs
             and isinstance(stmt.values[0], (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String)))
 
 
-def eliminate_adjacent_overwrites(tree):
+def eliminate_adjacent_overwrites(tree, regs):
     """Remove only a pure literal write immediately overwritten by a literal write.
 
     We never cross a statement, branch, loop or call, and only touch generated
@@ -129,7 +129,7 @@ def eliminate_adjacent_overwrites(tree):
     for block in (node for node in A.walk(tree) if isinstance(node, A.Block)):
         output = []
         for stmt in block.stmts:
-            if (output and _simple_literal_assignment(output[-1]) and _simple_literal_assignment(stmt)
+            if (output and _simple_literal_assignment(output[-1], regs) and _simple_literal_assignment(stmt, regs)
                     and output[-1].targets[0].name == stmt.targets[0].name):
                 output.pop()
                 removed += 1
@@ -156,12 +156,15 @@ def inline_global_call_setups(tree, regs, iterator_names=()):
 
     The only moved effectful operation is the same environment lookup, moved
     across pure local/literal assignments; Lua evaluates the callable before
-    its arguments. All removed register definitions must be overwritten before
-    another read, or be dead at top-level function exit. We never assume an
-    environment value, unpack implementation, or function behavior.
+    its arguments. Each removed register must be absent from the conservative
+    structured live-after set, including loop backedges and breaks. We never
+    assume an environment value, unpack implementation, or function behavior.
     """
     converted = 0
     attempts = 0
+    flow = analyze_liveness(tree, regs, include_statements=True)
+    if flow['status'] != 'conservative-structured-may-liveness':
+        return 0
     blocks = [node for node in A.walk(tree) if isinstance(node, A.Block)]
     for block in blocks:
         i = 0
@@ -205,12 +208,8 @@ def inline_global_call_setups(tree, regs, iterator_names=()):
             if not all(isinstance(v, pure) or (isinstance(v, A.Name) and v.name in (regs | set(iterator_names)) and v.name not in targets)
                        for v in vals):
                 i += 1; continue
-            remaining = len(block.stmts) - i - 1
-            suffix = block.stmts[i+1:i+1+MAX_INLINE_LOOKAHEAD]
-            # A truncated suffix cannot establish that a top-level local is dead.
-            dead = (_dead_until_overwritten if block is tree and remaining <= MAX_INLINE_LOOKAHEAD
-                    else _overwritten_before_read)
-            if not all(dead(suffix, reg) for reg in targets):
+            live_after = flow['_live_after'].get(id(stmt))
+            if live_after is None or not set(targets).isdisjoint(live_after):
                 i += 1; continue
             call.func = lookup
             table.array_items = vals
@@ -218,7 +217,75 @@ def inline_global_call_setups(tree, regs, iterator_names=()):
             i -= len(targets)
             converted += 1
             i += 1
+            if converted >= MAX_INLINE_FLOW_REFRESHES:
+                return converted
+            # Recompute after every rewrite so no later decision relies on a
+            # stale use/def graph, including loop backedges.
+            flow = analyze_liveness(tree, regs, include_statements=True)
+            if flow['status'] != 'conservative-structured-may-liveness':
+                return converted
     return converted
+
+
+def inline_environment_tests(tree, regs):
+    """Inline a single environment lookup feeding an immediate if condition.
+
+    Do not move a lookup across another statement; reject when the temporary
+    is referenced inside either branch or is live after the conditional.
+    """
+    converted = 0
+    flow = analyze_liveness(tree, regs, include_statements=True)
+    if flow['status'] != 'conservative-structured-may-liveness':
+        return 0
+    for block in [node for node in A.walk(tree) if isinstance(node, A.Block)]:
+        i = 0
+        while i + 1 < len(block.stmts):
+            assign, stmt = block.stmts[i:i+2]
+            if (not isinstance(assign, A.Assign) or len(assign.targets) != 1 or len(assign.values) != 1
+                    or not isinstance(assign.targets[0], A.Name) or assign.targets[0].name not in regs
+                    or not isinstance(stmt, A.If) or len(stmt.branches) != 1):
+                i += 1; continue
+            reg = assign.targets[0].name
+            value = assign.values[0]
+            cond, body = stmt.branches[0]
+            name = cond.operand if isinstance(cond, A.UnOp) and cond.op == 'not' else cond
+            if not (isinstance(value, A.Index) and isinstance(value.obj, A.Name) and value.obj.name == '_env'
+                    and isinstance(value.key, A.String) and isinstance(name, A.Name) and name.name == reg):
+                i += 1; continue
+            live = flow['_live_after'].get(id(stmt))
+            if (live is None or reg in live or any(isinstance(n, A.Name) and n.name == reg
+                    for n in A.walk([body, stmt.orelse]))):
+                i += 1; continue
+            stmt.branches[0] = (A.UnOp('not', value) if isinstance(cond, A.UnOp) else value, body)
+            del block.stmts[i]
+            converted += 1
+            if converted >= MAX_INLINE_FLOW_REFRESHES:
+                return converted
+            flow = analyze_liveness(tree, regs, include_statements=True)
+            if flow['status'] != 'conservative-structured-may-liveness':
+                return converted
+            i += 1
+    return converted
+
+
+def flatten_terminal_else(tree):
+    """Move call-only else blocks after a single conditional break/return."""
+    changed = 0
+    for block in [node for node in A.walk(tree) if isinstance(node, A.Block)]:
+        i = 0
+        while i < len(block.stmts):
+            stmt = block.stmts[i]
+            if (isinstance(stmt, A.If) and len(stmt.branches) == 1 and stmt.orelse
+                    and len(stmt.branches[0][1].stmts) == 1
+                    and isinstance(stmt.branches[0][1].stmts[0], (A.Break, A.Return))
+                    and stmt.orelse.stmts and all(isinstance(s, A.CallStat) for s in stmt.orelse.stmts)):
+                following = stmt.orelse.stmts
+                stmt.orelse = None
+                block.stmts[i+1:i+1] = following
+                changed += 1
+                i += len(following)
+            i += 1
+    return changed
 
 
 def _mentions_temp_outside_nested_loops(value):
@@ -401,6 +468,29 @@ def remove_unreferenced_register_declarations(tree, regs):
     return removed
 
 
+def normalize_decimal_literals(tree):
+    """Normalize exact nonzero integral decimal literals for Lua 5.1 only.
+
+    Lua 5.1 represents both `1` and `1.0` as the same double. Zero is
+    deliberately excluded to preserve negative-zero behavior, and large,
+    inexact, fractional, hexadecimal and exponent forms are untouched.
+    """
+    count = 0
+    for node in A.walk(tree):
+        if not isinstance(node, A.Number) or type(node.value) not in (int, float):
+            continue
+        whole, dot, frac = node.raw.partition('.')
+        if (dot != '.' or not whole or not whole.isascii() or not whole.isdigit()
+                or not frac or not frac.isascii() or set(frac) != {'0'}):
+            continue
+        value = node.value
+        if not 0 < value <= 2 ** 53 or int(value) != value or int(whole) != value:
+            continue
+        node.raw = str(int(value))
+        count += 1
+    return count
+
+
 def simplify_environment_keys(tree):
     """Use dot syntax only for ASCII identifiers; retain the same table lookup."""
     count = 0
@@ -430,16 +520,20 @@ def render(raw, level):
         item['emitted_name'] = item['register'] if level == 'raw' else item['name']
     regs = {item['register'] for item in inferred}
     liveness = analyze_liveness(tree, regs)
-    loops = rewrite_fixed_numeric_loops(tree, regs, optimize=(level == 'optimized')) if level != 'raw' else []
-    removed = eliminate_adjacent_overwrites(tree) if level == 'optimized' else 0
-    inlined = inline_global_call_setups(tree, regs, {item['iterator'] for item in loops}) if level == 'optimized' else 0
-    removed_regs = remove_unreferenced_register_declarations(tree, regs) if level == 'optimized' else set()
+    flow_complete = liveness['status'] == 'conservative-structured-may-liveness'
+    loops = rewrite_fixed_numeric_loops(tree, regs, optimize=(level == 'optimized')) if level != 'raw' and flow_complete else []
+    removed = eliminate_adjacent_overwrites(tree, regs) if level == 'optimized' and flow_complete else 0
+    inlined = inline_global_call_setups(tree, regs, {item['iterator'] for item in loops}) if level == 'optimized' and flow_complete else 0
+    env_tests = inline_environment_tests(tree, regs) if level == 'optimized' and flow_complete else 0
+    flat = flatten_terminal_else(tree) if level == 'optimized' and flow_complete else 0
+    removed_regs = remove_unreferenced_register_declarations(tree, regs) if level == 'optimized' and flow_complete else set()
     for item in inferred:
         if item['register'] in removed_regs:
             item['emitted_name'] = None
             item['eliminated_as_unreferenced'] = True
-    env_keys = simplify_environment_keys(tree) if level == 'optimized' else 0
-    if level != 'raw':
+    env_keys = simplify_environment_keys(tree) if level == 'optimized' and flow_complete else 0
+    normalized = normalize_decimal_literals(tree) if level == 'optimized' and flow_complete else 0
+    if level != 'raw' and flow_complete:
         mapping = {item['register']: item['name'] for item in inferred}
         existing = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
         existing.update(name for node in A.walk(tree) if isinstance(node, A.LocalAssign) for name in node.names)
@@ -453,6 +547,9 @@ def render(raw, level):
         result = '-- Unverified source candidate; inferred VM-slot names, not original names.\n' + SafePrinter().to_source(tree)
     else:
         result = raw
+        if not flow_complete:
+            for item in inferred:
+                item['emitted_name'] = item['register']
     if len(result.encode('utf-8')) > MAX_OUTPUT:
         raise InvalidImage('source candidate exceeds output limit')
     report = {
@@ -469,13 +566,28 @@ def render(raw, level):
         'register_analysis': 'conservative structured may-liveness and per-block def-use; no SSA or lifetime splitting',
         'structured_liveness': liveness,
         'control_flow_confidence': 'heuristic; bounded patterns only',
+        'presentation_fallback': 'raw: incomplete register flow' if level != 'raw' and not flow_complete else None,
         'semantic_equivalence_status': 'not verified',
         'unresolved_instructions': 'none on accepted paths; unvisited words not classified',
         'optimizations': {'adjacent_overwritten_literal_writes_removed': removed,
                           'fixed_numeric_for_loops_reconstructed': len(loops),
                           'global_call_setups_inlined': inlined,
+                          'environment_tests_inlined': env_tests,
+                          'terminal_else_blocks_flattened': flat,
                           'environment_keys_dot_syntax': env_keys,
+                          'lua51_integral_decimals_normalized': normalized,
                           'unreferenced_register_locals_removed': len(removed_regs)},
+        'pipeline': [
+            {'stage': 'ast-construction', 'status': 'applied'},
+            {'stage': 'register-and-data-flow', 'status': liveness['status']},
+            {'stage': 'numeric-loop-reconstruction', 'status': 'applied' if level != 'raw' and flow_complete else 'skipped'},
+            {'stage': 'temporary-elimination', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
+            {'stage': 'unpack-reconstruction', 'status': 'retained-runtime-binding'},
+            {'stage': 'environment-syntax', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
+            {'stage': 'lua51-numeric-normalization', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
+            {'stage': 'expression-and-dead-code', 'status': 'limited-local-patterns-only' if level == 'optimized' and flow_complete else 'skipped'},
+            {'stage': 'lua-generation', 'status': 'applied' if level != 'raw' and flow_complete else 'raw-passthrough'},
+        ],
         'loop_evidence': loops,
         'effectful_operations_preserved': ['environment lookups', 'unpack', 'calls', 'metamethod-capable operations'],
     }
