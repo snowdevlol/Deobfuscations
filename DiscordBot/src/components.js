@@ -121,7 +121,7 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
     ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
     ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
     ['ironveil', 'IronVeil', ButtonStyle.Secondary], ['f77', '77Fuscator', ButtonStyle.Secondary],
-    ['azt', 'AZT', ButtonStyle.Secondary], ['phs1xo', 'PHS1XO', ButtonStyle.Secondary], ['psu', 'PSU', ButtonStyle.Secondary], ['luraph', 'Luraph (experimental)', ButtonStyle.Secondary], ['goofy', 'Goofy v11', ButtonStyle.Secondary], ['exfuscator', 'ExFuscator', ButtonStyle.Secondary],
+    ['ironbrew2', 'IronBrew 2', ButtonStyle.Secondary], ['azt', 'AZT', ButtonStyle.Secondary], ['phs1xo', 'PHS1XO', ButtonStyle.Secondary], ['psu', 'PSU', ButtonStyle.Secondary], ['luraph', 'Luraph (experimental)', ButtonStyle.Secondary], ['goofy', 'Goofy v11', ButtonStyle.Secondary], ['exfuscator', 'ExFuscator', ButtonStyle.Secondary],
   ];
   const conflict = report?.status === 'conflict' ? `\n${t('detect_conflict', lang)}` : '';
   const container = new ContainerBuilder()
@@ -161,6 +161,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_lbc', lang),
     t('help_cmd_lob', lang),
     t('help_cmd_hec', lang),
+    t('help_cmd_ib2', lang),
     t('help_cmd_irv', lang),
     t('help_cmd_lus', lang),
     t('help_cmd_gof', lang),
@@ -189,8 +190,16 @@ function buildHelpContainer(lang, t) {
     t('help_default_language', lang),
   ];
 
+  // Discord limits each text display to 4000 characters.
+  const chunks = [''];
+  for (const line of lines) {
+    const i = chunks.length - 1;
+    const next = chunks[i] ? chunks[i] + '\n' + line : line;
+    if (next.length > 4000) chunks.push(line);
+    else chunks[i] = next;
+  }
   const container = new ContainerBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')));
+    .addTextDisplayComponents(...chunks.filter(Boolean).map(chunk => new TextDisplayBuilder().setContent(chunk)));
 
   return [container];
 }

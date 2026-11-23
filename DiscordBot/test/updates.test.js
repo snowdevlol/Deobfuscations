@@ -94,6 +94,6 @@ test('current release is a new post rather than editing away the earlier update'
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:azt-static-bot-1]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Eatfuscator/);}};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/IronBrew 2/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

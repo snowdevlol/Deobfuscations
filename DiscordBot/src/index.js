@@ -76,7 +76,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.lur', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.lur', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -92,12 +92,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['IronBrew 2', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['azt', '.azt'], ['phs1xo', '.phs'], ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -129,7 +129,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 
 function outputExtensionFor(tool, inputName) {
   if (tool?.key === 'luau-bytecode') return '.luau';
-  if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
+  if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'ironbrew2' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
@@ -197,6 +197,7 @@ function userError(error, lang) {
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'IRONVEIL_FAILED') return t('err_ironveil_failed', resolvedLang);
   if (code === 'IRONVEIL_UNAVAILABLE') return t('err_ironveil_unavailable', resolvedLang);
+  if (['IRONBREW2_UNSUPPORTED', 'IRONBREW2_UNAVAILABLE', 'IRONBREW2_FAILED'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'LUAST_FAILED') return t('err_luast_failed', resolvedLang);
   if (code === 'LUAST_PARTIAL') {
     const reasons = {
@@ -885,7 +886,7 @@ async function handleMessage(message) {
       ? Object.values(TOOLS).find(tool => tool.key === toolKey) || TOOLS[parsed.command]
       : TOOLS[parsed.command];
     const outputExtension = parsed.trace ? '.json' : outputExtensionFor(outputTool || { outputExtension: '.lua' }, input.name);
-    const familySuffix = toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
+    const familySuffix = toolKey === 'ironbrew2' ? '.ironbrew2.optimized-candidate' : toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
     const outputName = safeOutputName(input.name, outputExtension, familySuffix);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -1064,6 +1065,7 @@ async function handleMessage(message) {
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);
     if (toolKey === 'luraph') result.note = t('status_luraph_note', lang);
+    if (toolKey === 'ironbrew2') result.note = t('status_ironbrew2_note', lang);
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
@@ -1138,6 +1140,10 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolKey === 'ironbrew2' && toolResult?.ironbrewRaw && toolResult?.ironbrewReport) {
+      extraFiles.push({path: toolResult.ironbrewRaw.outputPath, name: safeOutputName(input.name, '.lua', '.ironbrew2.raw-candidate')});
+      extraFiles.push({path: toolResult.ironbrewReport.outputPath, name: safeOutputName(input.name, '.json', '.ironbrew2.recovery-report')});
+    }
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });
