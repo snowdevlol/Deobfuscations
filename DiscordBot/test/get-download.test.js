@@ -104,3 +104,18 @@ test('bytecode download is opt-in and retains SSRF, size and content-type protec
   await simulate([{status:200,headers:{'content-type':'text/html'},body:Buffer.from('<html>')}], async () =>
     assert.rejects(downloadFromUrl('https://example.org/a.luac',100,{allowBytecode:true})));
 });
+
+test('Luau bytecode binary extension is opt-in and keeps redirect and MIME restrictions', async () => {
+  const bytes = Buffer.from([14,3,0,1,0]);
+  await simulate([{status:200,headers:{'content-type':'application/octet-stream'},body:bytes}], async () => {
+    const result=await downloadFromUrl('https://example.org/a.luauc',100,{allowBytecode:true,allowLuauBytecode:true});
+    assert.deepEqual(result.buffer,bytes);assert.equal(result.name,'a.luauc');
+  });
+  await simulate([{status:200,headers:{'content-type':'application/octet-stream'},body:bytes}], async () =>
+    assert.rejects(downloadFromUrl('https://example.org/a.luauc',100,{allowBytecode:true})));
+  await simulate([{status:302,headers:{location:'https://private.example/a.bin'}}], async requests => {
+    await assert.rejects(downloadFromUrl('https://example.org/a.bin',100,{allowBytecode:true,allowLuauBytecode:true}));assert.equal(requests.length,1);
+  });
+  await simulate([{status:200,headers:{'content-type':'text/html'},body:Buffer.from('html')}], async () =>
+    assert.rejects(downloadFromUrl('https://example.org/a.bin',100,{allowBytecode:true,allowLuauBytecode:true})));
+});

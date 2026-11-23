@@ -149,6 +149,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_decomplier', lang),
     t('help_cmd_support', lang),
     t('help_cmd_luac', lang),
+    t('help_cmd_lbc', lang),
     t('help_cmd_lob', lang),
     t('help_cmd_hec', lang),
     t('help_cmd_irv', lang),

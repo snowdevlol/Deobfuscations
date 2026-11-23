@@ -36,3 +36,9 @@ test('long engine warnings do not hide the report or drop the warning',()=>{
  assert.equal(displays.length,2);assert.match(displays[0].content,/Result report/);assert.match(displays[1].content,/ENGINE WARNING/);
  assert.ok(displays.every(c=>c.content.length<=3900));assert.ok(displays[1].content.endsWith('…'));
 });
+test('size report describes exact bytes and does not present reduction as success',()=>{
+ const {buildResultReport}=require('../src/result-report');
+ const report=buildResultReport({detection:{status:'unknown'},toolKey:'format',result:{},inputBytes:100,outputBytes:25});
+ assert.match(report,/100 bytes input → 25 bytes primary attachment \(-75\.0% change\)/);assert.match(report,/Size does not indicate recovery success/);
+ const increased=buildResultReport({detection:{status:'unknown'},toolKey:'format',result:{},inputBytes:20,outputBytes:30});assert.match(increased,/50\.0% change/);
+});

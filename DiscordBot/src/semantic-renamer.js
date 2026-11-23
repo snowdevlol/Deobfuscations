@@ -122,16 +122,22 @@ function collectAllIdentifierNames(ast) {
 function renameRegistersSemantically(source, options = {}) {
   const includeDecompilerNames = options.includeDecompilerNames === true;
   const f77 = options.f77 === true;
+  const luauDecompilerName = name => options.luauDecompilerNames === true && /^local_\d+$/.test(name);
   const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?|(?:Variable|Register)\d+)$/.test(name);
-  const isGeneratedLocal = (name) => TEMP_NAME.test(name) || f77Local(name)
+  const isGeneratedLocal = (name) => TEMP_NAME.test(name) || luauDecompilerName(name) || f77Local(name)
     || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(name));
-  const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name)
+  const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name) || luauDecompilerName(name)
     || (f77 && (/^(?:A\d+_\d+|Argument\d*)$/.test(name) || f77Local(name)))
     || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(name));
   let ast;
-  const luaVersion = f77 ? '5.2' : '5.1';
+  let luaVersion = f77 ? '5.2' : '5.1';
   try { ast = luaparse.parse(source, { luaVersion, ranges: true }); }
-  catch { return f77 ? source : renameLuauRegisters(source, options); }
+  catch {
+    if (f77) return source;
+    ast = require('./lua52-goto').parseLua52Goto(source, {ranges:true});
+    if (!ast) return renameLuauRegisters(source, options);
+    luaVersion = '5.2';
+  }
 
   const rootScope = makeScope();
   const orderedBindings = [];
@@ -288,7 +294,7 @@ function renameRegistersSemantically(source, options = {}) {
         case 'ForNumericStatement': {
           visitExpression([statement.start, statement.end, statement.step], scope);
           const loopScope = makeScope(scope);
-          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', REGISTER_TEMP_NAME.test(statement.variable.name)
+          if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', (REGISTER_TEMP_NAME.test(statement.variable.name) || luauDecompilerName(statement.variable.name))
             || f77Local(statement.variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(statement.variable.name)),
           f77 ? { semanticName: 'Index' } : {});
           analyzeBlock(statement.body, loopScope);
@@ -297,7 +303,7 @@ function renameRegistersSemantically(source, options = {}) {
         case 'ForGenericStatement': {
           visitExpression(statement.iterators, scope);
           const loopScope = makeScope(scope);
-          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', REGISTER_TEMP_NAME.test(variable.name)
+          for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', (REGISTER_TEMP_NAME.test(variable.name) || luauDecompilerName(variable.name))
             || f77Local(variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(variable.name)),
           f77 ? { semanticName: 'Item' } : {});
           analyzeBlock(statement.body, loopScope);
@@ -736,7 +742,7 @@ function renameRegistersSemantically(source, options = {}) {
   if (!edits.length) return source;
   let result = source;
   for (const edit of edits.sort((a, b) => b.start - a.start)) result = `${result.slice(0, edit.start)}${edit.replacement}${result.slice(edit.end)}`;
-  try { luaparse.parse(result, { luaVersion }); return result; }
+  try { luaparse.parse(result, { luaVersion, scope: luaVersion === '5.2' }); return result; }
   catch { return source; }
 }
 

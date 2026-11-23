@@ -108,6 +108,7 @@ function inferName(initializer, includeDecompilerNames = false) {
 function renameLuauRegisters(source, options = {}) {
   if (typeof source !== 'string' || !source.trim()) return source;
   const includeDecompilerNames = options.includeDecompilerNames === true;
+  const luauDecompilerName = name => options.luauDecompilerNames === true && /^local_\d+$/.test(name);
   let tree;
   try { tree = parser.parse(source); } catch { return source; }
   const root = tree.rootNode;
@@ -144,7 +145,7 @@ function renameLuauRegisters(source, options = {}) {
     const binding = {
       name: identifier.text,
       declaration: identifier,
-      renameable: TEMP_NAME.test(identifier.text)
+      renameable: TEMP_NAME.test(identifier.text) || luauDecompilerName(identifier.text)
         || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(identifier.text)),
       kind,
       references: [identifier],
@@ -250,7 +251,7 @@ function renameLuauRegisters(source, options = {}) {
       for (const parameter of namedChildren(parameters).map((child) => child.node)) {
         if (parameter.type !== 'parameter') continue;
         const identifier = namedChildren(parameter).map((child) => child.node).find((child) => child.type === 'identifier');
-        if (identifier) declare(scope, identifier, null, 'parameter').renameable = PARAMETER_TEMP_NAME.test(identifier.text)
+        if (identifier) declare(scope, identifier, null, 'parameter').renameable = (PARAMETER_TEMP_NAME.test(identifier.text) || luauDecompilerName(identifier.text))
           || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(identifier.text));
       }
     }

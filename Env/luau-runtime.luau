@@ -22,6 +22,8 @@ local truncated = false
 local snapshotLimited = false
 local callbackLimited = false
 local schedulerLimited = false
+local taskErrors = 0
+local taskYielded = false
 local instanceLimited = false
 local trackedCount = 0
 local runStatus = "completed"
@@ -360,8 +362,8 @@ makeProxy = function(path, class, parent, key)
             -- Record registrations, never call them during the baseline run.
             local seen = {}
             local function collect(value, position, depth)
-                if #callbacks >= 32 then callbackLimited = true; return end
                 if type(value) == "function" then
+                    if #callbacks >= 32 then callbackLimited = true; return end
                     local ok, src, line = pcall(debugInfo, value, "sl")
                     local fingerprint = callpath .. "|" .. position .. "|" .. (ok and tostring(src) or "?") .. "|" .. (ok and tostring(line) or "?")
                     if #fingerprint <= 4096 then
@@ -757,7 +759,13 @@ local function runDueTasks()
         ran += 1
         local co = type(item.fn) == "thread" and item.fn or coroutine.create(item.fn)
         local result = table.pack(coroutine.resume(co, table.unpack(item.args, 1, item.args.n)))
-        if not result[1] then emit("-- Arena Env: deterministic task error: " .. tostring(result[2]):gsub("[\r\n]+", " ")) end
+        if not result[1] then
+            taskErrors += 1
+            emit("-- Arena Env: deterministic task error: " .. tostring(result[2]):gsub("[\r\n]+", " "))
+        elseif coroutine.status(co) ~= "dead" then
+            taskYielded = true
+            emit("-- Arena Env: yielded task was not resumed by the simulated scheduler")
+        end
     end
     if #scheduledTasks > 0 and ran >= 64 then schedulerLimited = true; emit("-- Arena Env: deterministic scheduler task limit reached") end
     runningTasks = false
@@ -783,10 +791,16 @@ local function syntheticTask(label, fn, ...)
     if type(fn) == "thread" then co = fn
     elseif type(fn) == "function" then co = coroutine.create(fn)
     else error("task." .. label .. " expects a function or thread", 2) end
-    local resumed = table.pack(coroutine.resume(co, ...))
+    local resumed
+    if label == "delay" then resumed = table.pack(coroutine.resume(co, select(2, ...)))
+    else resumed = table.pack(coroutine.resume(co, ...)) end
     if not resumed[1] then
+        taskErrors += 1
         local message = tostring(resumed[2]):gsub("[\r\n]+", " ")
         emit("-- Arena Env: simulated task error: " .. message)
+    elseif coroutine.status(co) ~= "dead" then
+        taskYielded = true
+        emit("-- Arena Env: yielded task was not resumed by the simulated scheduler")
     end
     return co
 end
@@ -868,6 +882,7 @@ else
     runError = string.sub(message, 1, 400)
     record({kind="error", text="-- Runtime error: " .. message})
 end
+local pendingTasks = #scheduledTasks
 local observedCount = #events
 local scenarioStart = #events
 local exploreIndex = __arena_explore_index
@@ -951,10 +966,11 @@ end
 local jsonEvents = {}
 for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
-    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or schedulerLimited or instanceLimited or runStatus ~= "completed") and "false" or "true")
+    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
     .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]}"
 local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. jsonQuote(runError)
     .. ",\"outputLimit\":" .. tostring(truncated) .. ",\"snapshotLimit\":" .. tostring(snapshotLimited)
     .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited)
-    .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. "}"
+    .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
+    .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks) .. "}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

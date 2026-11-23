@@ -9,6 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
 | `.detect` | Static, non-executing family identification with evidence and confidence |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast/Goofy files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
+| `.lbc` | Experimentally decompile supported Luau bytecode without executing it |
 | `.luac` | Decompile compatible Lua bytecode with unluac; Luau bytecode is not supported |
 | `.psu` | PSU reconstruction with optional simulated runtime observations; input executes in WASM, not an OS sandbox |
 | `.gof` | Reconstructs supported Goofy v11 formats |
@@ -427,3 +428,11 @@ For reusing a uniformly branded Luast, Hercules or Goofy source with `.decomplie
 `.luac` accepts compatible Lua bytecode attachments or HTTPS URLs (Lua 5.0–5.4, subject to unluac and syntax-validator support). It does not run the chunk. Output is unverified. When an engine returns Lua bytecode, the bot attempts unluac automatically and retains the original binary on failure; Lua/Luau source is not compiled for cleaning.
 
 Successful tool results include a compact report with the static, heuristic detection (or unknown/unavailable), the selected tool, and whether the returned output is partial, retained or of unknown completeness. Detection never changes the selected engine. Syntax checks and these labels do not prove behavior or completeness; the detailed engine warnings still apply. `.deobf` reuses its earlier detection rather than fetching or analyzing the input again. The `.get` raw download and errors are not deobfuscation results.
+
+### Luau bytecode (`.lbc`)
+
+`.lbc <attachment|HTTPS URL>` explicitly accepts Luau bytecode, including `.luauc` and `.bin` filenames. It uses the pinned MIT-licensed LuaUnVeil decompiler in a disposable, resource-limited Lua/WASM child and statically validates the output as Luau; submitted bytecode is never executed. This is experimental: bytecode format versions 3–14 are attempted, with only version 14 covered by the checked-in synthetic fixtures. Unsupported, modified, malformed or complex chunks may fail or decompile incorrectly; names, comments, completeness and behavior are not guaranteed. WASM and process limits are not an OS security sandbox. There is no reliable Luau magic header, so the bot does not guess that arbitrary engine output is Luau bytecode: use `.lbc` explicitly. Standard Lua bytecode remains a separate `.luac` command.
+
+`.rename` and `.format` also accept syntactically valid Lua 5.2 with actual goto/labels, preserving Lua syntax and outputting `.lua`. This is not a conversion to Luau: Luau does not support goto. Typed Luau remains on its separate Luau parsing path. All output requires review.
+
+Result reports compare input bytes with the final primary attachment bytes (including branding when applicable), excluding additional attachments. Percentage changes reflect size only and are not evidence of successful recovery.

@@ -76,7 +76,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -128,6 +128,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
+  if (tool?.key === 'luau-bytecode') return '.luau';
   if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
@@ -158,6 +159,7 @@ function userError(error, lang) {
   // explainable outcome (unsupported variant), not an internal fault.
   if (code === 'DECOMPLIER_PSU_ISOLATION') return t('err_decomplier_psu_isolation', resolvedLang);
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
+  if (code === 'LUAU_BYTECODE_FAILED') return 'Could not decompile this Luau bytecode. The version or format may be unsupported, malformed, or exceed the processing limits. No bytecode was executed.';
   if (code === 'LUAC_FAILED') return 'Could not decompile this file. Provide compatible Lua bytecode; Luau bytecode is not supported. The file may be malformed or the decompiler unavailable.';
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
   if (code === 'SELECTION_DELIVERY_FAILED') return t('selection_delivery_failed', resolvedLang);
@@ -744,9 +746,9 @@ async function handleMessage(message) {
 
     // A selection consumes the exact bytes that were detected, not a second
     // fetch of a potentially changed URL or attachment.
-    const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes, { allowBytecode: parsed.command === '.luac' });
+    const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes, { allowBytecode: ['.luac', '.lbc'].includes(parsed.command), allowLuauBytecode: parsed.command === '.lbc' });
     inputSize = input.buffer.length;
-    if (!input.buffer.length || (parsed.command !== '.luac' && input.buffer.includes(0))) {
+    if (!input.buffer.length || (!['.luac', '.lbc'].includes(parsed.command) && input.buffer.includes(0))) {
       throw new Error(t('err_empty_file', lang));
     }
 
@@ -903,6 +905,12 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
+    // Lua goto is not Luau; return it under a Lua extension regardless of
+    // the submitted filename.
+    if (['rename', 'format'].includes(toolKey) && toolResult?.syntax === 'lua52') {
+      resultName = safeOutputName(input.name, '.lua', familySuffix);
+    }
+
     // Only a real Lua chunk is eligible. Never compile textual results to
     // "clean" them. On any failure retain the exact original binary.
     let autoLuac = null;
@@ -1032,13 +1040,20 @@ async function handleMessage(message) {
       if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       const diagnostic = toolResult?.stats?.diagnostics;
       if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
-      if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'explorationLimit'].some(key => diagnostic[key] === true)) {
+      if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit'].some(key => diagnostic[key] === true)) {
         result.note += '\n' + t('status_dump_limits', lang);
+      }
+      if (diagnostic && (diagnostic.taskYielded === true || diagnostic.taskErrors > 0 || diagnostic.pendingTasks > 0)) {
+        result.note += '\n' + t('status_dump_tasks_incomplete', lang);
       }
       result.reviewWarning = true;
     }
     if (toolResult?.universalScan && toolResult.universalScan.status !== 'scanned') {
       result.note = [result.note, t('status_universal_unavailable', lang)].filter(Boolean).join('\n');
+      result.reviewWarning = true;
+    }
+    if (toolKey === 'luau-bytecode') {
+      result.note = 'Experimental static Luau bytecode decompilation; output may be incomplete or incorrect. Syntax validation does not prove equivalence. Do not execute untrusted output.' + (toolResult.hasWarnings ? ' The decompiler reported additional reconstruction limitations.' : '');
       result.reviewWarning = true;
     }
     if (toolKey === 'luac' || autoLuac) {
@@ -1087,18 +1102,20 @@ async function handleMessage(message) {
     // best-effort static detector; it cannot change or invalidate the result.
     let detection = message[SELECTION_INPUT]?.detection;
     if (!detection && toolKey === 'luac') detection = {status:'not-applicable'};
+    if (!detection && toolKey === 'luau-bytecode') detection = {status:'luau-bytecode'};
     if (!detection) {
       try {
         const source = new TextDecoder('utf-8', {fatal:true}).decode(input.buffer);
         detection = await detectStatic(source, {timeoutMs: Math.min(config.processTimeoutMs, 3000)});
       } catch { detection = {status:'unavailable'}; }
     }
-    result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
-      toolKey, result, toolResult, autoLuac});
-    result.durationMs = Date.now() - startedAt;
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+    const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
+    result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+      toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
+    result.durationMs = Date.now() - startedAt;
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)

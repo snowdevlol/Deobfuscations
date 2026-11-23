@@ -20,6 +20,7 @@ test('syntax detection uses Lua 5.1 for shared syntax and Luau for Luau syntax o
 test('formatter selects the detected syntax and validates in the same dialect', async () => {
   for (const [source, syntax, styluaSyntax, validator] of [
     ['local x=1\nreturn x', 'lua51', 'Lua51', 'luaparse-lua51'],
+    ['goto done\n::done::\nreturn 1', 'lua52', 'Lua52', 'luaparse-lua52'],
     ['--!strict\nlocal x: number=1\nreturn x', 'luau', 'Luau', 'luau-compile'],
   ]) {
     let formatterCalls = 0, compilerCalls = 0;
@@ -59,7 +60,10 @@ test('real format route detects output syntax and does not treat Lua 5.2 labels 
   assert.equal(result.syntax, 'luau');
   assert.ok(['luau-compile', 'stylua-parser'].includes(result.validator));
   fs.writeFileSync(input, 'goto done\n::done::\nreturn 1\n');
-  await assert.rejects(runTool('format', input, output));
+  result = await runTool('format', input, output);
+  assert.equal(result.syntax, 'lua52');
+  assert.equal(result.validator, 'luaparse-lua52');
+  assert.match(fs.readFileSync(output, 'utf8'), /goto done/);
 });
 
 test('result card describes the selected output syntax in each language', () => {
