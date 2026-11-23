@@ -12,7 +12,7 @@ const TOOLS = Object.freeze({
   '.decomplier': { key: 'decomplier', label: 'Decompiler plugins', outputExtension: '.lua', outputNote: 'Detects and deobfuscates supported inputs before matching a decompiler' },
   '.detect': { key: 'detect', label: 'Static detection', outputExtension: '.lua', outputNote: 'Static family identification, not deobfuscation' },
   '.deobf': { key: 'deobf', label: 'Deobfuscator selection', outputExtension: '.lua', outputNote: 'Choose a supported engine or the suggested detection' },
-  '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator Chaotic Good/Evil deobfuscation; VM-folder variants may be unsupported' },
+  '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator: selected Chaotic, BASIC GOOD and OBFUSCATE V1 wrappers; results unverified' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs Deobfuscator', outputExtension: '.lua', outputNote: 'Static WeAreDevs/Prometheus reconstruction; does not execute the script' },
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'Conservative renaming, formatting and syntax validation' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'Formatting only; names and logic are retained' },

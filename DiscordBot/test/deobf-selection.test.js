@@ -45,11 +45,11 @@ test('identified .deobf offers buttons, restricts owner, and uses the exact dete
   assert.equal(auto.disabled, false);
   const other = interaction('stranger', status, auto);
   await handleObfuscatorSelection(other);
-  assert.equal(other.replies[0].ephemeral, true);
+  assert.ok((other.replies[0].flags & (1 << 6)) && (other.replies[0].flags & (1 << 15)));
   assert.equal(executed.length, 0);
   const wrongMessage = interaction('choice-owner', {...status, id:'other'}, auto);
   await handleObfuscatorSelection(wrongMessage);
-  assert.equal(wrongMessage.replies[0].ephemeral, true);
+  assert.ok((wrongMessage.replies[0].flags & (1 << 6)) && (wrongMessage.replies[0].flags & (1 << 15)));
   const owner = interaction('choice-owner', status, auto);
   await handleObfuscatorSelection(owner);
   assert.deepEqual(executed, [{tool:'hercules', source:'return 1'}]);
@@ -57,7 +57,7 @@ test('identified .deobf offers buttons, restricts owner, and uses the exact dete
   assert.equal(sent.length, 1);
   const repeated = interaction('choice-owner', status, auto);
   await handleObfuscatorSelection(repeated);
-  assert.equal(repeated.replies[0].ephemeral, true);
+  assert.ok((repeated.replies[0].flags & (1 << 6)) && (repeated.replies[0].flags & (1 << 15)));
   assert.equal(executed.length, 1);
 });
 
@@ -82,7 +82,7 @@ test('unknown detection disables suggestion and manual engine remains selectable
   assert.equal(list.find(x => x.custom_id.endsWith(':auto')).disabled, true);
   const forged = interaction('choice-unknown', status, list.find(x => x.custom_id.endsWith(':auto')));
   await handleObfuscatorSelection(forged);
-  assert.equal(forged.replies[0].ephemeral, true);
+  assert.ok((forged.replies[0].flags & (1 << 6)) && (forged.replies[0].flags & (1 << 15)));
   const manual = interaction('choice-unknown', status, list.find(x => x.custom_id.endsWith(':goofy')));
   await handleObfuscatorSelection(manual);
   assert.equal(executed.at(-1).tool, 'goofy');
@@ -156,14 +156,14 @@ test('expired or malformed buttons cannot start a job', async () => {
   const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':clyde'));
   const malformed = interaction('choice-expiry', status, {custom_id: button.custom_id + ':extra'});
   await handleObfuscatorSelection(malformed);
-  assert.equal(malformed.replies[0].ephemeral, true);
+  assert.ok((malformed.replies[0].flags & (1 << 6)) && (malformed.replies[0].flags & (1 << 15)));
   const now = Date.now;
   const started = executed.length;
   try {
     Date.now = () => now() + 10 * 60 * 1000 + 1;
     const expired = interaction('choice-expiry', status, button);
     await handleObfuscatorSelection(expired);
-    assert.equal(expired.replies[0].ephemeral, true);
+    assert.ok((expired.replies[0].flags & (1 << 6)) && (expired.replies[0].flags & (1 << 15)));
   } finally { Date.now = now; }
   assert.equal(executed.length, started);
 });
@@ -182,7 +182,7 @@ test('failed button display removes pending selection and reports an error', asy
   assert.match(JSON.stringify(edits), /failed/i);
   const click = interaction('choice-display-failed', status, failedButton);
   await handleObfuscatorSelection(click);
-  assert.equal(click.replies[0].ephemeral, true);
+  assert.ok((click.replies[0].flags & (1 << 6)) && (click.replies[0].flags & (1 << 15)));
 });
 
 test('pending selection count is bounded and cleared on consumption', async () => {

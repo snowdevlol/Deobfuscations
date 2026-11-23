@@ -112,7 +112,7 @@ backup and reviewing the confirmation.
 ### Automatic update announcements
 
 After startup, the bot posts the explicitly authored `release-notes.json` as an
-embed in the unique channel with topic `deobf-bot:deployment-updates:v1`,
+Components V2 message in the unique channel with topic `deobf-bot:deployment-updates:v1`,
 created by `.set-up`. For each release, update the title and the `new`, `fixed`,
 and `removed` arrays and choose a new unique `id` (letters, numbers, `.`, `_`,
 `-`, max 64 characters). Empty categories display “None in this release.”
@@ -127,6 +127,32 @@ exactly-once across multiple instances or beyond the history window.
 The bot interface is English only. `.leg en` confirms English; previously saved
 Arabic or Serbian preferences fall back to English, and `.leg ar` / `.leg rs`
 are rejected.
+
+All bot-visible messages, including setup, updates, ephemeral interaction replies,
+errors and attachment retries, use Components V2. If Discord rejects V2, the
+bot does not downgrade to plain text or an embed; delivery can fail. Previously
+posted messages are not converted.
+
+`.lob` also recognizes two exact observed VM wrapper signatures, one described as
+BASIC GOOD and one as OBFUSCATE V1. It statically reads bounded bytecode and
+lifts the known dispatch handlers, including the V1 wrapper's superinstructions,
+branches and local-register closure captures. A BASIC GOOD prototype consisting
+only of one global lookup, a literal argument, one call and return is rendered as
+one readable call. Other supported straight-line BASIC GOOD prototypes can use
+register locals instead of a VM loop; unsupported shapes retain the lower-level
+lift. For one exact V1 program structure, the decoder and VM scaffold are replaced
+by a readable print call using a statically XOR-decoded literal. This assumes
+standard string, table and bit functions, and can omit decoder errors and side
+effects; the result is not proven equivalent. All output is unverified, not
+recovered original source; do not execute untrusted input or output.
+A bounded scan of V1 constants and the matched XOR result also reports possible
+canonical Base64, Base64URL, hex and two-layer decodings in comments. These are
+heuristic suggestions, possibly unrelated data or unreachable constants, not
+proof the program decodes or uses them. Non-printable, oversized and unsupported
+encodings may be omitted. Unknown wrappers, instructions, capture forms and
+malformed bytecode are rejected; the samples do not establish support for every
+BASIC GOOD or OBFUSCATE V1 variant. Wrapper signatures can be forged and minor
+generator changes will not match.
 
 The process executes untrusted input on some paths (including `.dump`, `.psu`
 runtime tracing and rbx.lol). WASM and child-process time limits are **not** an

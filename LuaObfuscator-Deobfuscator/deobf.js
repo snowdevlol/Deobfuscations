@@ -1,3 +1,4 @@
+const { identify, reconstruct } = require('./basic-good');
 const { det, xtrBc, decAllStr, invProt, unflatCff, deobfGd } = require('./Utils/io');
 const { anVm, guessOp, refOpMap } = require('./Utils/vm');
 const { liftProg, disasmPr, reconProg, sumCfg } = require('./Utils/out');
@@ -68,6 +69,12 @@ function guessFromIns(root, op) {
 function deobf(source, options = {}) {
   const log = mkLog(!!options.log);
   const src = String(source);
+  const knownWrapper = identify(src);
+  if (knownWrapper) {
+    const candidate = withHdr(reconstruct(knownWrapper.payload, knownWrapper.family));
+    return { detection: { matched: true, family: `luaobfuscator-${knownWrapper.family}`, valid: true },
+      lifted: candidate, disasm: '', reconstructed: candidate, lua: candidate };
+  }
   const detection = det(src);
   if (!detection.matched && !options.force) {
     log('det', false, detection.reason || 'reject');

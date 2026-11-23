@@ -12,6 +12,9 @@
   },
   "files": [
     "deobf.js",
+    "basic-good.js",
+    "string-hints.js",
+    "bot-adapter.js",
     "index.js",
     "Utils",
     "LICENSE"

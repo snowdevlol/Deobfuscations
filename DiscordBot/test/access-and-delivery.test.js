@@ -34,13 +34,13 @@ test('multiple users queue rather than being rejected, while same-user concurren
 test('failed status edit sends the real error instead of the generic update error',async()=>{
  execute=async()=>{throw Object.assign(new Error('private'),{code:'NO_OUTPUT'});};
  try{const x=make('edit-error');x.status.edit=async()=>{throw Error('cannot edit');};await handleMessage(x.message);
-  assert.equal(x.sent.length,1);assert.match(x.sent[0].content,/output|supported/i);assert.doesNotMatch(x.sent[0].content,/تعذر تحديث نتيجة المعالجة|private/);
+  assert.equal(x.sent.length,1);assert.match(JSON.stringify(x.sent[0].components),/output|supported/i);assert.doesNotMatch(JSON.stringify(x.sent[0].components),/تعذر تحديث نتيجة المعالجة|private/);
  }finally{execute=async (key,input,output)=>{fs.writeFileSync(output,'return 1');return {syntax:'lua51'};};}
 });
-test('plain attachment fallback preserves the output and explanatory note',async()=>{
+test('attachment retry stays V2 and preserves the output and note',async()=>{
  const x=make('file-fallback','.psu https://example.org/a.lua');let attempts=0;
  x.channel.send=async payload=>{attempts++;if(attempts===1)throw Error('components rejected');x.sent.push(payload);return {attachments:{size:payload.files?.length||0}};};
- await handleMessage(x.message);assert.equal(x.sent.length,1);assert.equal(x.sent[0].files.length,1);assert.match(x.sent[0].content,/Unverified candidate/i);
+ await handleMessage(x.message);assert.equal(x.sent.length,1);assert.equal(x.sent[0].files.length,1);assert.match(JSON.stringify(x.sent[0].components),/Unverified candidate/i);
 });
 test('cooldown reports the remaining seconds and permits processing at the two-minute boundary',async()=>{
  const now=Date.now;let clock=now();Date.now=()=>clock;
@@ -54,8 +54,8 @@ test('cooldown and per-user active guards run before fetching replied messages',
  await handleMessage({...x.message,content:'.hec',reference:{channelId:'channel'},fetchReference:async()=>{fetches++;return {};}});
  assert.equal(fetches,0);assert.match(JSON.stringify(x.replies.at(-1)),/cooldown|wait/i);
 });
-test('validation errors survive a components failure on the original reply',async()=>{
+test('validation errors do not fall back to plain content when V2 fails',async()=>{
  const x=make('invalid-reply','.get');let tries=0;
  x.message.reply=async payload=>{tries++;if(tries===1)throw Error('components unavailable');x.replies.push(payload);return {};};
- await handleMessage(x.message);assert.equal(tries,2);assert.match(x.replies.at(-1).content,/\.get/);assert.doesNotMatch(x.replies.at(-1).content,/تعذر إرسال النتيجة/);
+ await assert.rejects(handleMessage(x.message),/components unavailable/);assert.equal(tries,1);assert.equal(x.replies.length,0);
 });

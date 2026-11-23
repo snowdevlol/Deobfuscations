@@ -5,6 +5,7 @@ const UPDATE_TOPIC = 'deobf-bot:deployment-updates:v1';
 // Changing notes requires a new ID so restarts and redeploys do not repost it.
 const fs = require('node:fs');
 const path = require('node:path');
+const { textMessage } = require('./v2');
 function loadNotes() {
   try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../release-notes.json'), 'utf8')); }
   catch { return null; }
@@ -26,13 +27,19 @@ async function announceDeployment(client, guildId, notes = loadNotes()) {
   if (candidates.length !== 1) return { status: 'no-unique-channel' };
   const channel = candidates[0], marker = `[deobf-deployment:${notes.id}]`;
   const history = await channel.messages.fetch({ limit: 100 });
+  // Search both V2 components and the legacy embed/content marker so upgrades
+  // do not announce an old release twice after restart.
+  const hasMarker = node => {
+    if (!node || typeof node !== 'object') return false;
+    const value = typeof node.toJSON === 'function' ? node.toJSON() : node;
+    if (typeof value.content === 'string' && value.content.includes(marker)) return true;
+    return Array.isArray(value.components) && value.components.some(hasMarker);
+  };
   if ([...history.values()].some(m => m.author?.id === client.user.id &&
-      (m.content?.includes(marker) || m.embeds?.some(embed => embed.footer?.text === marker)))) return { status: 'already-posted' };
-  const fields = [['new', 'New'], ['fixed', 'Fixed'], ['removed', 'Removed']].map(([key, name]) => ({
-    name, value: notes[key].length ? notes[key].map(item => `• ${item}`).join('\n') : 'None in this release.',
-  }));
-  await channel.send({ embeds: [{ title: `📢 ${notes.title}`, color: 0x5865f2, fields, footer: { text: marker } }],
-    allowedMentions: { parse: [] } });
+      (m.content?.includes(marker) || m.embeds?.some(embed => embed.footer?.text === marker) || m.components?.some(hasMarker)))) return { status: 'already-posted' };
+  const sections = [['new', 'New'], ['fixed', 'Fixed'], ['removed', 'Removed']].map(([key, name]) =>
+    `## ${name}\n${notes[key].length ? notes[key].map(item => `• ${item}`).join('\n') : 'None in this release.'}`);
+  await channel.send(textMessage(`# 📢 ${notes.title}\n\n${sections.join('\n\n')}\n\n-# ${marker}`));
   return { status: 'posted' };
 }
 // Transient Discord failures should not require a full bot restart. Retries
