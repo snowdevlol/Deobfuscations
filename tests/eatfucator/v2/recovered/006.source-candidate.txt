@@ -1,0 +1,4 @@
+local v1 = print
+local v2 = ("a1bYX1c0XYY")["reverse"]
+local v3 = v2("a1bYX1c0XYY")
+v1(v3, "8799n9m")

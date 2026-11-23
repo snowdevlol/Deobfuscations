@@ -24,6 +24,10 @@ def string(value):
     return {'kind': 'string', 'candidate_base64': base64.b64encode(value).decode('ascii')}
 
 
+def number(value):
+    return {'kind': 'number', 'candidate_base64': base64.b64encode(str(value).encode()).decode('ascii')}
+
+
 def root(code, constants):
     return [{'index': 0, 'constants': constants, 'instruction_candidates': code}]
 
@@ -53,6 +57,13 @@ class SourceRecoveryTests(unittest.TestCase):
         self.assertIn('local global_3 = value_1', out)
         self.assertIn('print()', out)
         self.assertLess(out.index('= value_1'), out.index('print()'))
+
+    def test_global_lookup_used_as_function_and_argument_is_evaluated_once(self):
+        constants = [string(b'print')]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'MOVE', a=2, b=1),
+                ins(3, 'CALL', a=1, b=2, c=1), ins(4, 'RETURN', b=1)]
+        result = recover.render(root(code, constants))
+        self.assertEqual(result, 'local global_1 = print\nglobal_1(global_1)\nreturn\n')
 
     def test_global_lookup_is_not_lost_when_overwritten(self):
         constants = [string(b'print'), string(b'abc')]
@@ -106,6 +117,118 @@ class SourceRecoveryTests(unittest.TestCase):
         branching[3] = ins(4, 'TEST', a=0)
         with self.assertRaises(inner_image.InvalidImage):
             recover.render(root(branching, constants))
+
+    def test_boolean_nil_and_unary_realistic_root_path(self):
+        constants = [string(b'print'), number(19)]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'LOADK', a=2, d=1),
+                ins(3, 'UNM', a=2, b=2), ins(4, 'LOADBOOL', a=3, b=1, c=1),
+                ins(5, None), ins(6, 'LOADBOOL', a=4, b=0), ins(7, 'LOADNIL', a=5, d=1),
+                ins(8, 'CALL', a=1, b=6, c=1), ins(9, 'RETURN', b=1)]
+        self.assertEqual(recover.render(root(code, constants)), 'print(-(19), true, false, nil, nil)\nreturn\n')
+        code[6] = ins(7, 'LOADNIL', a=255, d=1)
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(root(code, constants))
+
+    def test_arithmetic_and_table_preserve_effectful_operations(self):
+        constants = [string(b'object'), number(2), string(b'print'), string(b'key')]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'ADDK', a=2, b=1, c=1),
+                ins(3, 'UNM', a=3, b=1), ins(4, 'NEWTABLE', a=4),
+                ins(5, 'SETTABLEC', a=4, b=2, c=3), ins(6, 'GETTABLEC', a=5, b=4, c=3),
+                ins(7, 'GETGLOBAL', a=6, d=2), ins(8, 'MOVE', a=7, b=5),
+                ins(9, 'CALL', a=6, b=2, c=1), ins(10, 'RETURN', b=1)]
+        out = recover.render(root(code, constants))
+        self.assertIn('local global_1 = object', out)
+        self.assertIn('local value_2 = (global_1 + 2)', out)
+        self.assertIn('local value_3 = -(global_1)', out)  # unused, may call __unm
+        self.assertIn('(table_4)["key"] = value_2', out)
+        self.assertIn('local value_5 = (table_4)["key"]', out)
+        self.assertLess(out.index(' = -(global_1)'), out.index(' = {}'))
+
+    def test_setlist_and_uninitialized_register_rejection(self):
+        constants = [string(b'a'), string(b'b')]
+        code = [ins(1, 'NEWTABLE', a=1), ins(2, 'LOADK', a=2, d=0),
+                ins(3, 'LOADK', a=3, d=1), ins(4, 'SETLIST', a=1, b=2, c=2),
+                ins(5, 'RETURN', b=1)]
+        out = recover.render(root(code, constants))
+        self.assertIn('(table_1)[3] = "a"', out)
+        self.assertIn('(table_1)[4] = "b"', out)
+        code[3] = ins(4, 'SETLIST', a=1, b=0, c=2)
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(root(code, constants))
+
+    @unittest.skipUnless(any(os.environ.get(k) for k in ('LUA51', 'LUA54', 'LUAU')),
+                         'set a trusted interpreter for controlled synthetic fixtures')
+    def test_synthetic_vm_lift_preserves_metamethod_effect_order(self):
+        # Fixed handwritten VM instructions and prelude only; never run an
+        # obfuscated input, extracted loader or user-supplied script.
+        from readable_source import readable
+        constants = [string(b'object'), number(2), string(b'print'), string(b'key')]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'ADDK', a=2, b=1, c=1),
+                ins(3, 'UNM', a=3, b=1), ins(4, 'NEWTABLE', a=4),
+                ins(5, 'SETTABLEC', a=4, b=2, c=3), ins(6, 'GETTABLEC', a=5, b=4, c=3),
+                ins(7, 'GETGLOBAL', a=6, d=2), ins(8, 'MOVE', a=7, b=5),
+                ins(9, 'CALL', a=6, b=2, c=1), ins(10, 'RETURN', b=1)]
+        candidate, reason = readable(recover.render(root(code, constants)))
+        self.assertIsNone(reason)
+        expected = 'local val = object + 2\nlocal unused = -object\nlocal tab = {}\ntab.key = val\nlocal got = tab.key\nprint(got)\n'
+        prefix = '''
+local finish = print
+local events = {}
+object = setmetatable({}, {
+  __add = function(x,y) events[#events+1] = 'add'; return 7 end,
+  __unm = function(x) events[#events+1] = 'unm'; return 9 end,
+})
+print = function(x) events[#events+1] = 'print:' .. tostring(x) end
+'''
+        suffix = '\nfinish(table.concat(events, "|"))\n'
+        for version in ('LUA51', 'LUA54', 'LUAU'):
+            if not os.environ.get(version):
+                continue
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                def run(body):
+                    path = Path(tmp)/'synthetic.lua'
+                    path.write_text(prefix + body + suffix)
+                    return subprocess.run([os.environ[version], str(path)], capture_output=True,
+                                          text=True, check=True, timeout=10).stdout
+                self.assertEqual(run(expected), run(candidate))
+
+    @unittest.skipUnless(any(os.environ.get(k) for k in ('LUA51', 'LUA54', 'LUAU')),
+                         'set a trusted interpreter for controlled synthetic fixtures')
+    def test_synthetic_table_metamethods_are_not_removed(self):
+        from readable_source import readable
+        constants = [string(b'holder'), string(b'item'), string(b'key'), string(b'print')]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'LOADK', a=2, d=1),
+                ins(3, 'SETTABLEC', a=1, b=2, c=2), ins(4, 'GETTABLEC', a=3, b=1, c=2),
+                ins(5, 'GETGLOBAL', a=4, d=3), ins(6, 'MOVE', a=5, b=3),
+                ins(7, 'CALL', a=4, b=2, c=1), ins(8, 'RETURN', b=1)]
+        from semantic_reconstruction import optimize
+        source = recover.render(root(code, constants))
+        candidate, reason = readable(source)
+        self.assertIsNone(reason)
+        optimized, reason = optimize(source)
+        self.assertIsNone(reason)
+        expected = 'local snapshot = holder\nsnapshot.key = "item"\nlocal got = snapshot.key\nprint(got)\n'
+        prefix = '''
+local finish = print
+local events = {}
+holder = setmetatable({}, {
+  __newindex = function(t,k,v) events[#events+1] = 'set:' .. k .. ':' .. v end,
+  __index = function(t,k) events[#events+1] = 'get:' .. k; return 'loaded' end,
+})
+print = function(x) events[#events+1] = 'print:' .. tostring(x) end
+'''
+        suffix = '\nfinish(table.concat(events, "|"))\n'
+        for version in ('LUA51', 'LUA54', 'LUAU'):
+            if not os.environ.get(version):
+                continue
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                def run(body):
+                    path = Path(tmp)/'synthetic.lua'
+                    path.write_text(prefix + body + suffix)
+                    return subprocess.run([os.environ[version], str(path)], capture_output=True,
+                                          text=True, check=True, timeout=10).stdout
+                self.assertEqual(run(expected), run(candidate))
+                self.assertEqual(run(expected), run(optimized))
 
     def test_bounded_lookahead_is_conservative(self):
         trace = [ins(i+1, 'JMP') for i in range(recover.MAX_LOOKAHEAD + 1)]

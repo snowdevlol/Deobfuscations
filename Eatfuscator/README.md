@@ -4,9 +4,10 @@ For ten paired original inputs, protected artifacts, and partially decoded
 analysis reports, see [`samples/README.md`](samples/README.md). The original
 inputs are upstream fixtures, **not** source recovered by this tool.
 
-For the randomized test report and 90 unverified source-like candidates, see
-[`tests/eatfucator/v1`](../tests/eatfucator/v1/README.md) and the
-[reproducible test harness](tests/randomized/README.md).
+For the current randomized report and 112 unverified source-like candidates,
+see [`tests/eatfucator/v2`](../tests/eatfucator/v2/README.md) and the
+[reproducible test harness](tests/randomized/README.md). The earlier 90-candidate
+run is retained in [`v1`](../tests/eatfucator/v1/README.md).
 
 These are **inspection tools**, not a deobfuscator for the VM. The first
 statically extracts a compressed loader from the outer-envelope format studied
@@ -244,9 +245,14 @@ globals, and host checks, exceptions, dynamic dispatch, decoys and altered
 loaders are not modeled. Only the candidate root is shown; other prototypes are
 omitted, not proven irrelevant. A warning is printed to stderr.
 
-This mode fails instead of outputting a partial result for branches, loops,
-unknown opcodes, unresolved registers, unsupported operations/closures, unsafe
-dynamic call flows, and non-identifier globals. Dynamic result calls are inlined
+This mode supports the tested straight-line forms of boolean/nil loads, unary
+operations, addition/subtraction/multiplication, and table construction,
+indexing and assignment, in addition to the previously supported operations.
+Potentially effectful operations are materialized in order; dynamic SETLIST
+and invalid register ranges are refused. It still fails instead of outputting a
+partial result for branches, loops, unknown opcodes, unresolved registers,
+unsupported operations/closures, unsafe dynamic call flows, and non-identifier
+globals. Dynamic result calls are inlined
 only when the implemented register-use checks succeed; these checks are not a
 proof against callbacks, modified VMs or other host behavior. It is limited to
 4,000 visited instructions, 512-instruction use-lookahead and 2 MiB of output.
@@ -255,6 +261,29 @@ combined with `--pseudo`, `--clean`, `--cfg` or `--dispatch-evidence`. `-o`
 still writes the sealed image, not source; use a distinct output path with shell
 redirection. Source-like output can be syntactically checked with a trusted
 `luac -p`, but passing that check does not establish equivalence or safety.
+
+### Source-like readability without constant folding
+
+Use `--source --readable` to keep locals and expressions closer to the lifted
+candidate, remove a trailing empty root return, and use short collision-free
+synthetic names. For example, a candidate can be printed as:
+
+```lua
+local v1 = "XYZ0X3Y3a21"
+print(#v1, v1, v1)
+```
+
+`v1` is a generated name, **not** a recovered original identifier. The VM image
+usually does not retain original variable names, formatting, or expressions
+that were already folded by the upstream compiler. If the AST pass cannot
+safely process the generated candidate, it keeps that candidate unchanged and
+warns. It does not turn unsupported control flow or closures into valid source.
+`--readable` and `--optimize` are alternatives, not combinable.
+
+```sh
+python3 Eatfuscator/inner_image.py input.lua --seed SEED --layout 1,2,3,0 \
+  --source --readable
+```
 
 ### Optional AST semantic reconstruction
 
@@ -282,8 +311,9 @@ The deliberately limited rules are:
   byte lengths, `not` of literals and decimal integer `+`, `-`, `*` only when
   operands and result fit the conservative exact range `[-(2^30-1), 2^30-1]`.
   Do not fold floating point, division, out-of-range numbers, unknown operands,
-  string-to-number coercions or method results. The current `--source` VM
-  lifter still rejects arithmetic opcodes before this optional post-pass.
+  string-to-number coercions or method results. The `--source` VM lifter
+  supports addition, subtraction and multiplication, but not every arithmetic
+  opcode or dynamic operand form.
 - Remove unused literal-only locals and a trailing empty root `return`. Calls,
   globals, table access, uncertain expressions and potential errors are kept.
 - Change `obj["name"]` to `obj.name` only for portable non-keyword identifiers.

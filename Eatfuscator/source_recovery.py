@@ -31,9 +31,16 @@ def _access(ins):
     """Conservative register accesses for the supported straight-line subset."""
     name, a, b, c = ins['candidate_name'], ins['a'], ins['b'], ins['c']
     if name in ('JMP', 'TFORPREP'): return set(), set()
-    if name in ('LOADK', 'GETGLOBAL'): return set(), {a}
-    if name in ('MOVE', 'LEN'): return {b}, {a}
-    if name == 'CONCAT': return {b, c}, {a}
+    if name in ('LOADK', 'LOADBOOL', 'GETGLOBAL', 'NEWTABLE'): return set(), {a}
+    if name == 'LOADNIL':
+        d = ins['combined_signed_d']
+        return (set(), set(range(a, a+d+1))) if 0 <= d <= 255-a else None
+    if name in ('MOVE', 'LEN', 'UNM', 'NOT', 'ADDK', 'SUBK', 'MULK', 'GETTABLEC'): return {b}, {a}
+    if name in ('CONCAT', 'ADD', 'SUB', 'MUL', 'GETTABLE'): return {b, c}, {a}
+    if name == 'SETTABLE': return {a, b, c}, set()
+    if name == 'SETTABLEC': return {a, b}, set()
+    if name == 'SETLIST':
+        return (set(range(a, a+b+1)), set()) if 1 <= b <= 255-a else None
     if name == 'SELF': return {b, c}, {a, a+1}
     if name == 'CALL' and 1 <= b <= 17:
         reads = set(range(a, a+b))
@@ -122,9 +129,12 @@ def render(prototypes):
 
     def emit(line):
         nonlocal output_size
-        output_size += len(line.encode('utf-8')) + 1
+        separator = bool(lines and line.startswith('('))
+        output_size += len(line.encode('utf-8')) + 1 + int(separator)
         if output_size > MAX_OUTPUT:
             raise InvalidImage('source-like output exceeds size limit')
+        if separator:
+            lines[-1] += ';'
         lines.append(line)
 
     def bind(expr, kind, prefix='value'):
@@ -185,6 +195,13 @@ def render(prototypes):
             if _uses(trace, index+1, a) > 1:
                 value = bind(value.text, value.kind)
             values[a] = value
+        elif name == 'LOADBOOL':
+            values[a] = Expr('true' if b != 0 else 'false', 'true' if b != 0 else 'false')
+        elif name == 'LOADNIL':
+            if not 0 <= d <= 255-a:
+                raise InvalidImage('source-like mode refuses an invalid LOADNIL range')
+            for reg in range(a, a+d+1):
+                values[reg] = Expr('nil', 'nil')
         elif name == 'MOVE':
             values[a] = val(b)
         elif name == 'GETGLOBAL':
@@ -199,6 +216,45 @@ def render(prototypes):
                 raise InvalidImage('source-like mode refuses a Lua keyword global')
             pending_global = Expr(symbol, 'pending-global')
             values[a] = pending_global
+        elif name in ('UNM', 'NOT'):
+            item = val(b)
+            if (name == 'UNM' and item.kind != 'number') or item.kind == 'pending-global':
+                flush_global()
+                item = val(b)
+            text = ('-(' if name == 'UNM' else 'not (') + item.text + ')'
+            if name == 'UNM' and item.kind != 'number':
+                values[a] = bind(text, 'unknown')
+            else:
+                values[a] = Expr(text, 'number' if name == 'UNM' else 'unknown')
+        elif name in ('ADD', 'SUB', 'MUL', 'ADDK', 'SUBK', 'MULK'):
+            left = val(b)
+            right = literal(c) if name.endswith('K') else val(c)
+            if left.kind != 'number' or right.kind != 'number':
+                flush_global()
+                left = val(b)
+                right = literal(c) if name.endswith('K') else val(c)
+            op = {'ADD': '+', 'SUB': '-', 'MUL': '*'}[name[:3]]
+            text = '(' + left.text + ' ' + op + ' ' + right.text + ')'
+            values[a] = Expr(text, 'number') if left.kind == right.kind == 'number' else bind(text, 'unknown')
+        elif name == 'NEWTABLE':
+            flush_global()
+            values[a] = bind('{}', 'table', 'table')
+        elif name in ('GETTABLE', 'GETTABLEC'):
+            flush_global()
+            obj = val(b)
+            key = literal(c) if name == 'GETTABLEC' else val(c)
+            values[a] = bind(f'({obj.text})[{key.text}]', 'unknown')
+        elif name in ('SETTABLE', 'SETTABLEC', 'SETLIST'):
+            flush_global()
+            if name == 'SETLIST':
+                if not 1 <= b <= 255-a:
+                    raise InvalidImage('source-like mode refuses a dynamic or invalid SETLIST range')
+                for j in range(1, b+1):
+                    emit(f'({val(a).text})[{c+j}] = {val(a+j).text}')
+            else:
+                key = literal(c) if name == 'SETTABLEC' else val(b)
+                value = val(b) if name == 'SETTABLEC' else val(c)
+                emit(f'({val(a).text})[{key.text}] = {value.text}')
         elif name == 'LEN':
             item = val(b)
             if item.kind != 'string':
@@ -242,7 +298,11 @@ def render(prototypes):
         elif name == 'CALL' and b != 0 and c in (1, 2):
             if pending_global is not None:
                 aliases = [r for r, expr in values.items() if expr is pending_global]
-                can_inline = values.get(a) is pending_global and all(_uses(trace, index+1, r) == 0 for r in aliases)
+                # The same lookup may also be an argument to this very call.
+                # Inlining it twice would repeat an observable global lookup.
+                can_inline = (values.get(a) is pending_global
+                              and all(not a < r < a+b for r in aliases)
+                              and all(_uses(trace, index+1, r) == 0 for r in aliases))
                 if can_inline:
                     pending_global = None
                 else:

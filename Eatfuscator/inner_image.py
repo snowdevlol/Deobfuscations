@@ -301,6 +301,7 @@ def main(argv=None):
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
     parser.add_argument('--source', action='store_true', help='strict source-like candidate for a small straight-line subset; requires --seed and --layout')
     parser.add_argument('--optimize', action='store_true', help='with --source, run a conservative AST optimization pass on the candidate')
+    parser.add_argument('--readable', action='store_true', help='with --source, preserve expressions and use short synthetic local names')
     parser.add_argument('--clean', action='store_true', help='with --pseudo, remove comments and unreferenced labels; warnings go to stderr')
     args = parser.parse_args(argv)
     try:
@@ -311,6 +312,10 @@ def main(argv=None):
             raise InvalidImage('--source requires --seed and --layout')
         if args.optimize and not args.source:
             raise InvalidImage('--optimize requires --source')
+        if args.readable and not args.source:
+            raise InvalidImage('--readable requires --source')
+        if args.readable and args.optimize:
+            raise InvalidImage('--readable cannot be combined with --optimize')
         if args.clean and not args.pseudo:
             raise InvalidImage('--clean requires --pseudo')
         if args.cfg and args.seed is None:
@@ -385,6 +390,14 @@ def main(argv=None):
                     result, reason = optimize(result)
                     if reason:
                         print(f'Warning: AST optimization skipped ({reason}); original candidate retained.', file=sys.stderr)
+                except ImportError:
+                    print('Warning: AST parser unavailable; original candidate retained.', file=sys.stderr)
+            if args.readable:
+                try:
+                    from readable_source import readable
+                    result, reason = readable(result)
+                    if reason:
+                        print(f'Warning: AST readability pass skipped ({reason}); original candidate retained.', file=sys.stderr)
                 except ImportError:
                     print('Warning: AST parser unavailable; original candidate retained.', file=sys.stderr)
             print('Warning: unverified source-like candidate, not the original or proven equivalent. Assumes seed, layout, nominal VM globals and normal flow; other prototypes are omitted.', file=sys.stderr)

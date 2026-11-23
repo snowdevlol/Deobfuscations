@@ -1,0 +1,3 @@
+local v1 = "X"
+local v2 = "798m8"
+print(((v1 .. v2)), #v1, #v2)

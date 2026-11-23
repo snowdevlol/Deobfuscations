@@ -1,0 +1,4 @@
+local v1 = "cYYaZ11YcXb3"
+local v2 = (v1)["sub"]
+local v3 = v2(v1, 1, 9)
+print(v3, #v1)

@@ -108,7 +108,7 @@ def unwrap(node):
     return node
 
 
-def validate(block):
+def validate(block, *, allow_tables=False):
     """Only linear, single-local statements with the expression grammar we emit.
 
     Unknown constructs, assignments, scopes, callbacks and comments are never
@@ -132,6 +132,8 @@ def validate(block):
         A.UnOp,
         A.BinOp,
     )
+    if allow_tables:
+        allowed += (A.Table, A.Assign)
     seen, names = set(), set()
     nodes = list(A.walk(block))
     if len(nodes) > MAX_NODES:
@@ -147,6 +149,14 @@ def validate(block):
             not node.raw or any(c not in "0123456789.eE+-" for c in node.raw)
         ):
             raise Unsupported("noncanonical number literal")
+        if isinstance(node, A.Table) and (node.array_items or node.hash_items):
+            raise Unsupported("unsupported table constructor")
+        if isinstance(node, A.Assign) and (
+            len(node.targets) != 1
+            or len(node.values) != 1
+            or not isinstance(node.targets[0], A.Index)
+        ):
+            raise Unsupported("unsupported assignment")
         if isinstance(node, A.LocalAssign):
             if (
                 len(node.names) != 1
@@ -171,7 +181,7 @@ def expr(node, constants):
     """Fold literal-only operations and propagate immutable literal locals."""
     if isinstance(node, A.Name):
         return constants.get(node.name, node)
-    if isinstance(node, LITERALS):
+    if isinstance(node, LITERALS) or isinstance(node, A.Table):
         return node
     if isinstance(node, A.Paren):
         child = expr(node.inner, constants)
@@ -331,7 +341,7 @@ def inline_result(statements):
 
 
 def optimize_ast(block):
-    reserved = validate(block)
+    reserved = validate(block, allow_tables=True)
     constants, statements = {}, []
     for st in block.stmts:
         if isinstance(st, A.LocalAssign):
@@ -341,6 +351,14 @@ def optimize_ast(block):
                 constants[st.names[0]] = value
         elif isinstance(st, A.CallStat):
             statements.append(replace(st, call=expr(st.call, constants)))
+        elif isinstance(st, A.Assign):
+            statements.append(
+                replace(
+                    st,
+                    targets=[expr(st.targets[0], constants)],
+                    values=[expr(st.values[0], constants)],
+                )
+            )
         elif isinstance(st, A.Return):
             statements.append(
                 replace(st, values=[expr(v, constants) for v in st.values])
@@ -369,15 +387,15 @@ def optimize_ast(block):
     return A.Block(rename(statements, reserved))
 
 
-def rename(statements, reserved):
+def rename(statements, reserved, *, prefix="tmp_"):
     """Rename only known generated temporaries, without claiming original names."""
     mapping, serial = {}, 0
-    prefixes = ("value_", "result_", "method_", "global_")
+    prefixes = ("value_", "result_", "method_", "global_", "table_")
 
     def apply(node):
         if isinstance(node, A.Name):
             return replace(node, name=mapping.get(node.name, node.name))
-        if isinstance(node, LITERALS):
+        if isinstance(node, LITERALS) or isinstance(node, A.Table):
             return node
         if isinstance(node, A.Paren):
             return replace(node, inner=apply(node.inner))
@@ -404,7 +422,7 @@ def rename(statements, reserved):
             if any(name.startswith(p) and name[len(p) :].isdigit() for p in prefixes):
                 while True:
                     serial += 1
-                    new = f"tmp_{serial}"
+                    new = f"{prefix}{serial}"
                     if new not in reserved:
                         break
                 reserved.add(new)
@@ -413,6 +431,12 @@ def rename(statements, reserved):
             result.append(replace(st, names=[name], values=[value]))
         elif isinstance(st, A.CallStat):
             result.append(replace(st, call=apply(st.call)))
+        elif isinstance(st, A.Assign):
+            result.append(
+                replace(
+                    st, targets=[apply(st.targets[0])], values=[apply(st.values[0])]
+                )
+            )
         elif isinstance(st, A.Return):
             result.append(replace(st, values=[apply(v) for v in st.values]))
     return result
@@ -431,10 +455,14 @@ def print_expr(node):
         return "true"
     if isinstance(node, A.FalseLit):
         return "false"
+    if isinstance(node, A.Table) and not node.array_items and not node.hash_items:
+        return "{}"
     if isinstance(node, A.Paren):
         return "(" + print_expr(node.inner) + ")"
     if isinstance(node, A.UnOp):
         operand = print_expr(node.operand)
+        if node.op == "#" and isinstance(node.operand, A.Name):
+            return "#" + operand
         # Avoid turning two minus signs into Lua's line-comment delimiter.
         if node.op == "-" and operand.startswith("-"):
             operand = "(" + operand + ")"
@@ -480,6 +508,8 @@ def print_block(block):
             lines.append("local " + st.names[0] + " = " + print_expr(st.values[0]))
         elif isinstance(st, A.CallStat):
             lines.append(print_expr(st.call))
+        elif isinstance(st, A.Assign):
+            lines.append(print_expr(st.targets[0]) + " = " + print_expr(st.values[0]))
         elif isinstance(st, A.Return):
             lines.append(
                 "return"

@@ -1,0 +1,8 @@
+local v1 = "bb213cca"
+local v2 = (v1)["upper"]
+local v3 = v2(v1)
+local v4 = (v3 .. "mP99Q7")
+local v5 = "lower"
+local v6 = print
+local v7 = (v1)[v5]
+v6(v4, v7(v1))
