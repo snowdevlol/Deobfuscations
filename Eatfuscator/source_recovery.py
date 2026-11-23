@@ -222,17 +222,23 @@ def render(prototypes):
             values[a], values[a+1] = fn, obj
         elif name == 'CALL' and c == 0 and b != 0:
             flush_global()
-            if index+1 >= len(trace):
+            # The generator may relocate a block and insert unconditional
+            # jumps between the inner and outer calls. Along an already
+            # validated linear trace these jumps do not change VM registers.
+            next_index = index + 1
+            while next_index < len(trace) and trace[next_index]['candidate_name'] in ('JMP', 'TFORPREP'):
+                next_index += 1
+            if next_index >= len(trace):
                 raise InvalidImage('source-like mode cannot resolve dynamic results')
-            outer = trace[index+1]
+            outer = trace[next_index]
             oa = outer['a']
-            if outer['candidate_name'] != 'CALL' or outer['b'] != 0 or outer['c'] != 1 or oa >= a or not _safe_after_dynamic(trace, index+2, a):
+            if outer['candidate_name'] != 'CALL' or outer['b'] != 0 or outer['c'] != 1 or oa >= a or not _safe_after_dynamic(trace, next_index+1, a):
                 raise InvalidImage('source-like mode cannot safely inline dynamic call results')
             fn, prefix = val(oa).text, [val(r).text for r in range(oa+1, a)]
             nested = method_call(ins)
             emit(fn + '(' + ', '.join(prefix + [nested]) + ')')
             values = {r: v for r, v in values.items() if r < a}
-            index += 1
+            index = next_index
         elif name == 'CALL' and b != 0 and c in (1, 2):
             if pending_global is not None:
                 aliases = [r for r, expr in values.items() if expr is pending_global]

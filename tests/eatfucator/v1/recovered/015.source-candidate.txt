@@ -1,0 +1,5 @@
+local value_1 = "YcZb"
+local method_2 = (value_1)["sub"]
+local result_3 = method_2(value_1, 1, 4)
+print(result_3, #value_1)
+return

@@ -1,0 +1,1 @@
+print(-25, true, false, nil, "10bb1")

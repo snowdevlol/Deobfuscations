@@ -1,0 +1,1 @@
+print(59, true, false, nil, "b2Z10aXYc2cYZ")

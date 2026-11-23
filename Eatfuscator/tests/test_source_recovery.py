@@ -92,6 +92,21 @@ class SourceRecoveryTests(unittest.TestCase):
         with self.assertRaises(inner_image.InvalidImage):
             recover.render(root(unknown_top, constants))
 
+    def test_dynamic_results_across_relocated_unconditional_jump(self):
+        constants = [string(b'print'), string(b'method')]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'GETGLOBAL', a=2, d=1),
+                ins(3, 'CALL', a=2, b=1, c=0), ins(4, 'JMP', d=1),
+                ins(5, None), ins(6, 'CALL', a=1, b=0, c=1), ins(7, 'RETURN', b=1)]
+        text = recover.render(root(code, constants))
+        self.assertIn('global_1(global_2())', text)
+        unsafe = code[:-1] + [ins(7, 'MOVE', a=0, b=2), ins(8, 'RETURN', b=1)]
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(root(unsafe, constants))
+        branching = code.copy()
+        branching[3] = ins(4, 'TEST', a=0)
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(root(branching, constants))
+
     def test_bounded_lookahead_is_conservative(self):
         trace = [ins(i+1, 'JMP') for i in range(recover.MAX_LOOKAHEAD + 1)]
         self.assertGreaterEqual(recover._uses(trace, 0, 7), 2)

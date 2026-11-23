@@ -4,6 +4,10 @@ For ten paired original inputs, protected artifacts, and partially decoded
 analysis reports, see [`samples/README.md`](samples/README.md). The original
 inputs are upstream fixtures, **not** source recovered by this tool.
 
+For the randomized test report and 90 unverified source-like candidates, see
+[`tests/eatfucator/v1`](../tests/eatfucator/v1/README.md) and the
+[reproducible test harness](tests/randomized/README.md).
+
 These are **inspection tools**, not a deobfuscator for the VM. The first
 statically extracts a compressed loader from the outer-envelope format studied
 at [tienxida112-blip/Eatfuscator](https://github.com/tienxida112-blip/Eatfuscator),
