@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Candidate VM semantics studied from Eatfuscator, commit 06e542b4e01e40c21dbb49f2ac9e062359664f0b.
+"""Strict linear-path source-like reconstruction, without executing input.
+
+This is a reading aid, not recovery of the original source. It accepts only a
+small explicit VM subset and refuses uncertain control flow or data flow.
+"""
+import re
+from dataclasses import dataclass
+from itertools import islice
+
+from candidate_flow import analyze
+from inner_image import InvalidImage
+from pseudo_source import _constant
+
+MAX_OUTPUT = 2 * 1024 * 1024
+MAX_STEPS = 4000
+MAX_LOOKAHEAD = 512
+KEYWORDS = frozenset(('and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for',
+                      'function', 'goto', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat',
+                      'return', 'then', 'true', 'until', 'while'))
+
+
+@dataclass(frozen=True)
+class Expr:
+    text: str
+    kind: str
+
+
+def _access(ins):
+    """Conservative register accesses for the supported straight-line subset."""
+    name, a, b, c = ins['candidate_name'], ins['a'], ins['b'], ins['c']
+    if name in ('JMP', 'TFORPREP'): return set(), set()
+    if name in ('LOADK', 'GETGLOBAL'): return set(), {a}
+    if name in ('MOVE', 'LEN'): return {b}, {a}
+    if name == 'CONCAT': return {b, c}, {a}
+    if name == 'SELF': return {b, c}, {a, a+1}
+    if name == 'CALL' and 1 <= b <= 17:
+        reads = set(range(a, a+b))
+        if c == 1: return reads, set()
+        if c == 2: return reads, {a}
+        # Dynamic results can clobber arbitrarily many registers.
+        return None
+    if name == 'RETURN' and b == 1: return set(), set()
+    return None
+
+
+def _uses(trace, start, reg):
+    count = 0
+    stop = min(len(trace), start + MAX_LOOKAHEAD)
+    for ins in islice(trace, start, stop):
+        access = _access(ins)
+        if access is None:
+            return max(count, 2)
+        reads, writes = access
+        if reg in reads:
+            count += 1
+            if count >= 2:
+                return count
+        if reg in writes:
+            return count
+    # Unknown later uses require a binding rather than unsafe inlining.
+    return max(count, 2) if stop < len(trace) else count
+
+
+def _safe_after_dynamic(trace, start, lowest):
+    # Unknown result count can clobber every register >= lowest. Require that
+    # every later observed read is preceded by a definite overwrite.
+    overwritten = set()
+    for ins in islice(trace, start, None):
+        access = _access(ins)
+        if access is None: return False
+        reads, writes = access
+        if any(r >= lowest and r not in overwritten for r in reads):
+            return False
+        overwritten.update(writes)
+    return True
+
+
+def _linear(instructions):
+    graph = analyze(instructions)
+    seen, trace, pc = set(), [], 1
+    if not instructions:
+        raise InvalidImage('source-like mode requires a nonempty root prototype')
+    while True:
+        if not 1 <= pc <= len(instructions) or pc in seen:
+            raise InvalidImage('source-like mode refuses loops and out-of-range jumps')
+        seen.add(pc)
+        ins, node = instructions[pc-1], graph['nodes'][pc-1]
+        trace.append(ins)
+        if len(trace) > MAX_STEPS:
+            raise InvalidImage('source-like mode exceeds instruction limit')
+        if node['status'] == 'terminal':
+            if ins['candidate_name'] != 'RETURN' or ins['b'] != 1:
+                raise InvalidImage('source-like mode requires a fixed empty return')
+            return trace
+        if node['status'] == 'unknown-opcode' or len(node['successors']) != 1:
+            raise InvalidImage('source-like mode refuses unknown instructions or branches')
+        edge = node['successors'][0]
+        if not edge['in_range']:
+            raise InvalidImage('source-like mode refuses out-of-range jumps')
+        pc = edge['target']
+
+
+def render(prototypes):
+    if not prototypes:
+        raise InvalidImage('missing root prototype')
+    root = prototypes[0]
+    trace = _linear(root['instruction_candidates'])
+    constants = root['constants']
+    values, lines, serial, output_size = {}, [], 0, 0
+    # Generated locals must never shadow any global referenced later.
+    reserved = set()
+    for ins in trace:
+        if ins['candidate_name'] == 'GETGLOBAL':
+            idx = ins['combined_signed_d']
+            if 0 <= idx < len(constants):
+                text = _constant(constants, idx)
+                if re.fullmatch(r'"[A-Za-z_][A-Za-z0-9_]*"', text):
+                    reserved.add(text[1:-1])
+    pending_global = None
+
+    def emit(line):
+        nonlocal output_size
+        output_size += len(line.encode('utf-8')) + 1
+        if output_size > MAX_OUTPUT:
+            raise InvalidImage('source-like output exceeds size limit')
+        lines.append(line)
+
+    def bind(expr, kind, prefix='value'):
+        nonlocal serial
+        while True:
+            serial += 1
+            name = f'{prefix}_{serial}'
+            if name not in reserved:
+                break
+        emit(f'local {name} = {expr}')
+        return Expr(name, kind)
+
+    def val(register):
+        if register not in values:
+            raise InvalidImage(f'source-like mode cannot establish register {register}')
+        return values[register]
+
+    def flush_global():
+        nonlocal pending_global
+        if pending_global is None:
+            return
+        # Lookup is observable: materialize it before a possible side effect.
+        saved = bind(pending_global.text, 'function', 'global')
+        for reg, expression in list(values.items()):
+            if expression is pending_global:
+                values[reg] = saved
+        pending_global = None
+
+    def literal(index):
+        if not 0 <= index < len(constants):
+            raise InvalidImage('source-like mode encountered an invalid constant index')
+        entry = constants[index]
+        text = _constant(constants, index)
+        if text.startswith('K[') or text.startswith('number_bytes('):
+            raise InvalidImage('source-like mode cannot safely render a constant')
+        kind = entry['kind']
+        if kind not in ('string', 'number', 'nil', 'false', 'true'):
+            raise InvalidImage('source-like mode encountered an unsupported constant')
+        return Expr(text, kind)
+
+    def args_for(ins):
+        a, b = ins['a'], ins['b']
+        if not 1 <= b <= 17:
+            raise InvalidImage('source-like mode refuses an unknown argument range')
+        return [val(a+j).text for j in range(1, b)]
+
+    def method_call(ins):
+        return val(ins['a']).text + '(' + ', '.join(args_for(ins)) + ')'
+
+    index = 0
+    while index < len(trace):
+        ins = trace[index]
+        name, a, b, c, d = (ins['candidate_name'], ins['a'], ins['b'], ins['c'], ins['combined_signed_d'])
+        if name in ('JMP', 'TFORPREP'):
+            pass
+        elif name == 'LOADK':
+            value = literal(d)
+            if _uses(trace, index+1, a) > 1:
+                value = bind(value.text, value.kind)
+            values[a] = value
+        elif name == 'MOVE':
+            values[a] = val(b)
+        elif name == 'GETGLOBAL':
+            flush_global()
+            key = literal(d)
+            # Only simple ASCII identifiers can be represented without an
+            # explicit VM-global helper. This assumes nominal global lookup.
+            if key.kind != 'string' or not re.fullmatch(r'"[A-Za-z_][A-Za-z0-9_]*"', key.text):
+                raise InvalidImage('source-like mode requires simple global names')
+            symbol = key.text[1:-1]
+            if symbol in KEYWORDS:
+                raise InvalidImage('source-like mode refuses a Lua keyword global')
+            pending_global = Expr(symbol, 'pending-global')
+            values[a] = pending_global
+        elif name == 'LEN':
+            item = val(b)
+            if item.kind != 'string':
+                flush_global()
+                item = val(b)
+            expression = '#' + item.text
+            values[a] = Expr(expression, 'number') if item.kind == 'string' else bind(expression, 'unknown')
+        elif name == 'CONCAT':
+            left, right = val(b), val(c)
+            if left.kind != 'string' or right.kind != 'string':
+                flush_global()
+                left, right = val(b), val(c)
+            expression = f'{left.text} .. {right.text}'
+            values[a] = Expr('(' + expression + ')', 'string') if left.kind == right.kind == 'string' else bind(expression, 'unknown')
+        elif name == 'SELF':
+            flush_global()
+            obj, key = val(b), val(c)
+            if obj.kind != 'string' or key.kind != 'string':
+                raise InvalidImage('source-like mode refuses an uncertain method lookup')
+            fn = bind(f'({obj.text})[{key.text}]', 'function', 'method')
+            values[a], values[a+1] = fn, obj
+        elif name == 'CALL' and c == 0 and b != 0:
+            flush_global()
+            if index+1 >= len(trace):
+                raise InvalidImage('source-like mode cannot resolve dynamic results')
+            outer = trace[index+1]
+            oa = outer['a']
+            if outer['candidate_name'] != 'CALL' or outer['b'] != 0 or outer['c'] != 1 or oa >= a or not _safe_after_dynamic(trace, index+2, a):
+                raise InvalidImage('source-like mode cannot safely inline dynamic call results')
+            fn, prefix = val(oa).text, [val(r).text for r in range(oa+1, a)]
+            nested = method_call(ins)
+            emit(fn + '(' + ', '.join(prefix + [nested]) + ')')
+            values = {r: v for r, v in values.items() if r < a}
+            index += 1
+        elif name == 'CALL' and b != 0 and c in (1, 2):
+            if pending_global is not None:
+                aliases = [r for r, expr in values.items() if expr is pending_global]
+                can_inline = values.get(a) is pending_global and all(_uses(trace, index+1, r) == 0 for r in aliases)
+                if can_inline:
+                    pending_global = None
+                else:
+                    flush_global()
+            call = method_call(ins)
+            if c == 1:
+                emit(call)
+            else:
+                values[a] = bind(call, 'unknown', 'result')
+        elif name == 'RETURN' and b == 1:
+            flush_global()
+            emit('return')
+        else:
+            raise InvalidImage(f'source-like mode does not support {name or "unknown"} on the root path')
+        index += 1
+    return '\n'.join(lines) + '\n'

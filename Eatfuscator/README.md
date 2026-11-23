@@ -219,6 +219,39 @@ limit applies, and text output is limited to 8 MiB. `-o` still writes the sealed
 image, not pseudocode; use shell redirection for the text, ensuring the output
 path differs from the input.
 
+### Strict source-like view for simple linear paths
+
+`--source` is a separate, deliberately restricted reading aid. For a root
+candidate with one acyclic normal-continuation path, it can inline safe literal
+and register expressions, order the path, and show ordinary-looking Lua without
+VM register tables or comments:
+
+```sh
+python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
+  --seed 2363405184 --layout 1,2,3,0 --source > candidate.source.txt
+```
+
+[See the escapes candidate](samples/analysis/sample_escapes.source-candidate.txt)
+and compare it with the upstream original. Variable names are invented, and
+string escapes or constant-folded expressions may differ from the input. This
+is **not original source or a proof of equivalent behavior**: the seed and
+layout are explicit assumptions, global lookup is rendered using nominal Lua
+globals, and host checks, exceptions, dynamic dispatch, decoys and altered
+loaders are not modeled. Only the candidate root is shown; other prototypes are
+omitted, not proven irrelevant. A warning is printed to stderr.
+
+This mode fails instead of outputting a partial result for branches, loops,
+unknown opcodes, unresolved registers, unsupported operations/closures, unsafe
+dynamic call flows, and non-identifier globals. Dynamic result calls are inlined
+only when the implemented register-use checks succeed; these checks are not a
+proof against callbacks, modified VMs or other host behavior. It is limited to
+4,000 visited instructions, 512-instruction use-lookahead and 2 MiB of output.
+`--source` requires a known `--seed` and explicit `--layout`, and cannot be
+combined with `--pseudo`, `--clean`, `--cfg` or `--dispatch-evidence`. `-o`
+still writes the sealed image, not source; use a distinct output path with shell
+redirection. Source-like output can be syntactically checked with a trusted
+`luac -p`, but passing that check does not establish equivalence or safety.
+
 ### Less clutter, without dropping control flow
 
 Add `--clean` to `--pseudo` to remove comments, opcode/word annotations and
