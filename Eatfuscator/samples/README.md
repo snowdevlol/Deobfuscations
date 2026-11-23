@@ -13,6 +13,10 @@ Each of the ten fixtures has three corresponding files:
   **It is not the original source, a verified disassembly, or a proof of runtime
   behavior.** It can contain decoys. See the parent README for limitations.
 
+`analysis/sample_escapes.pseudo.txt` additionally illustrates the experimental
+Lua-like pseudocode generated from candidate instructions. It is **not**
+original or executable Lua, and contains symbolic registers and unlifted code.
+
 The originals, artifacts and format are from
 [tienxida112-blip/Eatfuscator](https://github.com/tienxida112-blip/Eatfuscator)
 at commit `06e542b4e01e40c21dbb49f2ac9e062359664f0b`, AGPL-3.0-only; see
