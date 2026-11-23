@@ -21,9 +21,13 @@ python3 IronBrew2/image.py INPUT.lua --infer-profile --handlers
 # Write an unverified, narrow Lua 5.1 source candidate, or fail explicitly.
 python3 IronBrew2/image.py INPUT.lua --infer-profile --source candidate.lua
 # Presentation: raw (default), reconstructed (inferred VM-slot names),
-# or optimized (only conservative adjacent literal-overwrite elimination).
+# or optimized (conservative AST cleanup).
 python3 IronBrew2/image.py INPUT.lua --infer-profile --source candidate.lua \
-  --source-level reconstructed --recovery-report report.json
+  --source-level optimized --recovery-report report.json
+# Optional: compile the candidate with Lua 5.1 luac and decompile the resulting
+# standard Lua bytecode using the repository's unluac JAR; does not run it.
+python3 IronBrew2/bytecode_tools.py candidate.lua --luac /path/to/luac5.1 \
+  --java /path/to/java --bytecode-out candidate.luac --unluac-out unluac.lua
 # An instrumented external profile is also accepted for inspection.
 python3 IronBrew2/image.py INPUT.lua --profile PROFILE.json --image image.bin
 python3 -m unittest discover -s IronBrew2/tests -v
@@ -73,9 +77,12 @@ identifies visible numeric-loop-index slots only when all their writes have
 that form. It converts only a top-level numeric loop with small integer literal
 bounds, a positive literal step, a matched VM header, no body accesses to its
 control registers, and a dead control index after the loop; other loops remain
-explicit. `optimized` additionally removes only adjacent, overwritten literal
-writes to the same generated register. It deliberately does not rewrite `_env`,
-`_unpack`, calls, table access or arithmetic. Names are not original
+explicit. `optimized` removes adjacent overwritten literal writes and inlines
+a bounded, narrowly matched adjacent global-call setup when its temporary registers
+are provably overwritten before reuse (or dead at top-level exit). The same
+`_env` lookup, `_unpack`, call and argument order remain; the lookup moves only
+past pure local/literal assignments. It does not assume standard global,
+unpack or metamethod behavior. Names are not original
 names. A report records syntactic feature counts, conservative per-block def-use
 links, lexical uses, unresolved lifetime information and optimization counts.
 It explicitly marks semantic equivalence **not verified**. On refusal the report
@@ -87,6 +94,23 @@ branches or calls, and the current result is not guaranteed closer to the
 original formatting.
 
 The [initial architecture analysis](ANALYSIS.md) lists current limitations.
+
+### Optional luac and unluac
+
+`bytecode_tools.py` is a separate opt-in Lua 5.1 source → standard Lua bytecode
+(`luac`) → source (`unluac`) round trip. It reuses the repository's unluac JAR;
+install or supply a **trusted** Lua 5.1 `luac` and Java executable separately.
+The IronBrew image is not standard Lua bytecode, so the tool accepts a recovered
+Lua source candidate, not the VM image. Neither stage executes the Lua chunk.
+It enforces output/timeout limits and checks syntax and version, but external
+parsers are **not sandboxed**. The unluac result is a separate unverified output:
+it may change behavior, fail, or be longer; parsing success is not proof of
+semantic equivalence. It never silently replaces the original candidate.
+
+The candidate can be larger than the original because obfuscation/compilation
+has discarded original names and structure, and the reconstruction makes VM
+registers, control-flow mechanics, environment lookups and unpack behavior
+explicit. Shortening them without adequate evidence can change results.
 
 The reconstruction removes loader work. Equivalence is therefore **not**
 established when standard libraries/globals are missing, replaced or have

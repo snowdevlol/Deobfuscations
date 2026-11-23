@@ -31,3 +31,14 @@ with a replaced `unpack`. Static tests compare image bytes and profile-decoded
 chunks with the instrumented serializer and verify refusals. Trace agreement
 under these inputs is not a proof of general semantic equivalence, a dedicated
 VM instruction interpreter, or validation of untested library behaviors.
+
+Optional unluac round-trip checks of all 57 accepted fixtures require trusted
+Lua 5.1 `luac`, Lua 5.1 and Java executables; rejected fixtures are not run:
+
+```sh
+LUA51=/path/to/lua5.1 LUAC51=/path/to/luac5.1 JAVA=/path/to/java \
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s IronBrew2/tests -v
+```
+
+The round-trip check uses only these trusted synthetic samples. Even successful
+tests do not prove arbitrary unluac output equivalent to the VM.
