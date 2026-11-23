@@ -53,14 +53,14 @@ return L0_1.name..":"..v1`;
   assert.equal(await engine.doString(prefix+source+suffix),await engine.doString(prefix+result.code+suffix));
  }finally{engine.global.close();}
 });
-test('Lua 5.2 goto output stays Lua 5.2 when runtime observations are added',async t=>{
+test('a redundant goto can be removed after runtime observations',async t=>{
  const p=await setup(t,'Instance.new("ScreenGui")');
  const lua52='local L0_1,L1_1\nL0_1=Instance\nL0_1=L0_1.new\nL1_1="ScreenGui"\nL0_1=L0_1(L1_1)\ngoto done\n::done::\nreturn L0_1\n';
  const previous=process.env.PSU_LOGGER_BWRAP;process.env.PSU_LOGGER_BWRAP='/nonexistent/bwrap';
  try {
   const result=await runPsu(p.input,p.output,{tmpDir:p.dir,runProcess:stub(lua52),cleanPsuLua52:async()=>({ok:false})},locations);
-  assert.equal(result.syntax,'lua52');assert.equal(result.psuRuntime.status,'completed');assert.equal(result.psuRuntime.annotated,1);
-  const code=await fs.readFile(p.output,'utf8');assert.equal(code,lua52);assert.doesNotMatch(code,/Runtime observations|simulated observation/);
+  assert.equal(result.syntax,'lua51');assert.equal(result.psuRuntime.status,'completed');assert.equal(result.psuRuntime.annotated,1);
+  const code=await fs.readFile(p.output,'utf8');assert.doesNotMatch(code,/goto|::/);assert.equal(await fs.readFile(result.psuRawCandidate.outputPath,'utf8'),lua52);assert.doesNotMatch(code,/Runtime observations|simulated observation/);
   require('luaparse').parse(code,{luaVersion:'5.2',scope:true});
  }finally{if(previous===undefined)delete process.env.PSU_LOGGER_BWRAP;else process.env.PSU_LOGGER_BWRAP=previous;}
 });
@@ -115,7 +115,7 @@ test('PSU output can label a single assigned register without including runtime 
  const p=await setup(t,'Instance.new("ScreenGui")');
  const lua52='local v1\nv1=Instance.new("ScreenGui")\ngoto done\n::done::\nreturn v1\n';
  const result=await runPsu(p.input,p.output,{tmpDir:p.dir,runProcess:stub(lua52)},locations);
- assert.equal(result.syntax,'lua52');assert.equal(result.psuRuntime.renamed,1);
+ assert.equal(result.syntax,'lua51');assert.equal(result.psuRuntime.renamed,1);
  const code=await fs.readFile(p.output,'utf8');assert.match(code,/local screenGuiInstance/);assert.match(code,/return screenGuiInstance/);
  assert.doesNotMatch(code,/Runtime observations|simulated observation/);
 });

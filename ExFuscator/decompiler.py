@@ -76,7 +76,9 @@ def reconstruct(text, *, mode='source', target='lua52', input_kind='auto'):
         report['mode'] = 'source'
         report['safety'] = 'Do not execute input, source candidate, or diagnostic; the candidate has no barrier. The optional diagnostic contains a separate barrier.'
         if candidate is None:
-            candidate = '-- Source reconstruction unavailable; see the separate analysis report.\n'
+            candidate = report.get('partial_prefix', {}).get('source') or '-- Source reconstruction unavailable; see the separate analysis report.\n'
+            if report.get('partial_prefix'):
+                report['safety'] = 'Incomplete prefix only, guarded at top level and in the function. Do not execute it or the diagnostic; omitted behavior is not a no-op.'
         return candidate, diagnostic, report
     cleanup_report, cleanup_error = None, None
     # Do not feed an artificially added diagnostic barrier back into structure.

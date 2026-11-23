@@ -165,6 +165,10 @@ test('.exf sends the real multi-closure sample as an inspection-only lift',
       assert.equal(sent[0].files.length, 1);
       assert.match(sent[0].files[0].name, /\.exfuscator\.partial\.lua$/);
       assert.match(sent[0].contents, /error\("UNRESOLVED: runtime guards and environment have not been recovered"\)/);
+      assert.match(sent[0].contents, /local function __exf_reconstructed_prefix\(environment\)/);
+      assert.match(sent[0].contents, /local concat_3 = \(\"Hello, \" \.\. arg1\); return \(concat_3 \.\. \"!\"\)/);
+      assert.match(sent[0].contents, /UNRESOLVED_INSTRUCTION\(151, 15\)/);
+      assert.match(JSON.stringify(sent[0].components), /An incomplete conditional prefix is included/);
       assert.match(JSON.stringify(sent[0].components), /RECONSTRUCTION: Reconstruction unavailable at prototype 0, instruction 15/);
     } finally {
       downloadOverride = undefined;

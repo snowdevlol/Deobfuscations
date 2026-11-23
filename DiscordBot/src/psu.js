@@ -40,6 +40,22 @@ async function runPsu(input, output, options, locations) {
     if (!size || size > (options.maxInputBytes || 4 * 1024 * 1024)) throw fail('INPUT_LIMIT');
     await fs.copyFile(input, rawInput);
     const finish=result=>enrichPsu(rawInput,output,result,locations.toolsRoot,remaining,max,options);
+    const finalize=async result=>{
+      // Optional, bounded cleanup, after runtime matching and existing passes.
+      // Keep the original unluac result internally and never lose a candidate.
+      try {
+        const before=await fs.readFile(output,'utf8');
+        const cleaned=await require('./decoded-source').cleanDecodedSourceAsync(before,result.syntax,Math.max(0,remaining()-500));
+        if(!Number.isSafeInteger(cleaned?.changes) || cleaned.changes<1 || typeof cleaned.source!=='string' || !cleaned.source.trim() ||
+           !['lua51','lua52'].includes(cleaned.syntax) || Buffer.byteLength(cleaned.source)>max) return result;
+        const temporary=path.join(work,'final-readable.lua');
+        await fs.writeFile(temporary,cleaned.source,{encoding:'utf8',mode:0o600,flag:'wx'});
+        if(!result.psuRawCandidate) await fs.writeFile(rawPath,rawData,{mode:0o600,flag:'wx'});
+        await fs.rename(temporary,output);
+        return {...result,syntax:cleaned.syntax,size:Buffer.byteLength(cleaned.source),
+          decodedCleanupChanges:cleaned.changes,psuRawCandidate:{outputPath:rawPath}};
+      } catch { return result; }
+    };
     const env = {PATH:'/usr/local/bin:/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8', JAVA_TOOL_OPTIONS:'-Xmx256m'};
     try {
       await (options.runProcess || runProcess)(process.env.PYTHON_BIN || 'python3',
@@ -92,7 +108,7 @@ async function runPsu(input, output, options, locations) {
           result.psuRawCandidate={outputPath:rawPath};
         }
       } catch { /* Optional reading aid: retain the validated candidate. */ }
-      return result;
+      return await finalize(result);
     }
     const marked = path.join(work,'marked.lua');
     await fs.writeFile(marked, Buffer.concat([Buffer.from(marker), data]), {mode:0o600});
@@ -109,8 +125,8 @@ async function runPsu(input, output, options, locations) {
         await fs.rm(output, {force:true});
         await fs.writeFile(output, data, {mode:0o600, flag:'wx'});
         await fs.copyFile(marked, rawPath);
-        return await finish({syntax:'lua51', size:data.length, cleanupFallback:true,
-          arenaCleaner:{status:'unavailable'}, psuRawCandidate:{outputPath:rawPath}});
+        return await finalize(await finish({syntax:'lua51', size:data.length, cleanupFallback:true,
+          arenaCleaner:{status:'unavailable'}, psuRawCandidate:{outputPath:rawPath}}));
       }
       let formattingWarning = false;
       try {
@@ -146,7 +162,7 @@ async function runPsu(input, output, options, locations) {
         }
       } catch (err) { if(err.code==='ETIMEDOUT') throw err; /* retain prior validated candidate */ }
       await fs.copyFile(marked, rawPath);
-      return await finish({syntax:'lua51', size:(await fs.stat(output)).size, formattingWarning, arenaCleaner, psuRawCandidate:{outputPath:rawPath}});
+      return await finalize(await finish({syntax:'lua51', size:(await fs.stat(output)).size, formattingWarning, arenaCleaner, psuRawCandidate:{outputPath:rawPath}}));
     } catch (err) {
       await fs.rm(output, {force:true}).catch(() => {});
       await fs.rm(rawPath, {force:true}).catch(() => {});

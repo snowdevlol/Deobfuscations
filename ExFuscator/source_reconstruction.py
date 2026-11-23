@@ -73,6 +73,32 @@ def _emit(statements, level=0):
     return lines
 
 
+def _inline_return_temporaries(statements):
+    """Inline a generated scalar temporary used only by the adjacent return.
+
+    Keep parentheses even around calls: the decoded return has exactly one
+    value, while ``return f()`` would return every value. No operation is moved
+    across another statement, and all earlier effects are retained.
+    """
+    result = []
+    count = 0
+    for stmt in statements:
+        if isinstance(stmt, Branch):
+            yes, yc = _inline_return_temporaries(stmt.yes)
+            no, nc = _inline_return_temporaries(stmt.no)
+            stmt = Branch(stmt.condition, tuple(yes), tuple(no))
+            count += yc + nc
+        if (isinstance(stmt, Return) and result and isinstance(result[-1], Local)
+                and result[-1].name == stmt.expression
+                and (result[-1].name.startswith(('arithmetic_', 'concat_', 'division_'))
+                     or result[-1].name == 'call_result' or result[-1].name.startswith('call_result_'))):
+            local = result.pop()
+            stmt = Return('(' + local.expression + ')')
+            count += 1
+        result.append(stmt)
+    return result, count
+
+
 def _join(condition, yes, no):
     # Hoist only a *structurally identical* statement suffix. The condition
     # still executes first, including any previous call or environment lookup.
@@ -166,8 +192,26 @@ def _simple_closure(program, parent, slot, pool):
             name = 'concat_%d' % ins.pc
             statements.append('local ' + name + ' = ' + expression)
             put(ins.a, name, ins)
+        elif ins.canonical in (18, 19, 20):
+            left, right = get(ins.b, ins), get(ins.c, ins)
+            op = {18: '+', 19: '-', 20: '*'}[ins.canonical]
+            name = 'arithmetic_%d' % ins.pc
+            # Unknown parameters can invoke metamethods: always evaluate in
+            # decoded order even if the destination is overwritten later.
+            statements.append('local ' + name + ' = (' + left + ' ' + op + ' ' + right + ')')
+            put(ins.a, name, ins)
         elif ins.canonical == 97:
-            statements.append('return ' + get(ins.a, ins))
+            returned = get(ins.a, ins)
+            # The last emitted concat/arithmetic is already a single-value expression.
+            # Inline it only at the immediate return, after all other emitted
+            # effects and with no captures in this leaf. Keep every earlier or
+            # overwritten concat: it can call a metamethod or throw.
+            prefix = 'local ' + returned + ' = '
+            if returned.startswith(('concat_', 'arithmetic_')) and statements and statements[-1].startswith(prefix):
+                expression = statements.pop()[len(prefix):]
+                statements.append('return ' + expression)
+            else:
+                statements.append('return ' + returned)
             return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc, 1
         elif ins.canonical == 96:
             return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end', child_index, ins.pc, 0
@@ -181,8 +225,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
 
     Supported subset: an entry frame without parameters/captures plus bounded,
     straight-line leaf closures without captures; literal, copy and concat
-    operations, fixed-arity calls, limited known-arity packed calls, exact
-    integer division, jumps, and limited literal branches. Straight-line paths
+    operations, fixed-arity calls, limited known-arity packed calls, ordered
+    addition/subtraction/multiplication, exact integer division, jumps, and
+    limited literal branches. Straight-line paths
     specialize known VM state; symbolic branches retain both arms. Reject loops,
     unknown operations, ambiguous lookup timing and unmodelled effects.
     """
@@ -202,6 +247,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     visited = set()
     visited_children = set()
     budget = [0]
+    # Snapshot only the unconditional entry-path statements; a symbolic branch
+    # may fail in either arm, so never present one arm as an executed prefix.
+    prefix = {'body': (), 'pc': None}
     try:
         if not program.prototypes:
             raise CannotReconstruct('decoded program has no prototype entry')
@@ -266,6 +314,8 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 if key in active:
                     raise CannotReconstruct('cyclic control flow not yet structured', pc)
                 active = active | {key}
+                if depth == 0:
+                    prefix['body'], prefix['pc'] = tuple(out), pc
                 visited.add(pc)
                 ins = code[pc - 1]
                 op, a, b = ins.canonical, ins.a, ins.b
@@ -282,6 +332,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     val = get(regs, b, pc)
                     if val.kind == 'lookup':
                         raise CannotReconstruct('copy of environment lookup has ambiguous effects', pc)
+                    if a == b:
+                        pc += 1
+                        continue
                     if val.kind == 'constant' and isinstance(val.constant, bytes):
                         if ('copy', pc) in declarations:
                             raise CannotReconstruct('repeated local declaration in cyclic path', pc)
@@ -384,6 +437,53 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         name = 'call_result' + ('' if calls[pc] == 1 else '_' + str(calls[pc]))
                         out.append(Local(name, expression))
                         put(regs, a, Value('local', name), pc)
+                elif op in (17, 104, 106):
+                    # Concatenation can call metamethods or throw. Never fold,
+                    # defer, or delete it even when the destination is dead.
+                    ensure_no_lookup(regs, pc)
+                    if op == 17:
+                        if not 0 <= b <= ins.c <= 255 or ins.c - b > 32:
+                            raise CannotReconstruct('concatenation range is invalid', pc)
+                        operands = [get(regs, i, pc) for i in range(b, ins.c + 1)]
+                    elif op == 104:
+                        operands = [get(regs, b, pc), get(regs, ins.c, pc)]
+                    else:
+                        operands = [get(regs, b, pc), const(ins.k, pc)]
+                    if any(v.kind in ('lookup', 'packed') for v in operands):
+                        raise CannotReconstruct('concatenation operand is not scalar', pc)
+                    if ('concat', pc) in declarations:
+                        raise CannotReconstruct('repeated concatenation declaration in cyclic path', pc)
+                    declarations = declarations | {('concat', pc)}
+                    expression = operands[0].source
+                    for operand in operands[1:]:
+                        expression = '(' + expression + ' .. ' + operand.source + ')'
+                    name = 'concat_%d' % pc
+                    out.append(Local(name, expression))
+                    put(regs, a, Value('local', name), pc)
+                    report['decisions'].append('emitted concatenation in decoded order at PC %d' % pc)
+                elif op in (18, 19, 20):
+                    # Emit arithmetic in decoded order even when overwritten:
+                    # unknown operands may invoke metamethods or raise errors.
+                    ensure_no_lookup(regs, pc)
+                    left, right = get(regs, b, pc), get(regs, ins.c, pc)
+                    if left.kind in ('lookup', 'packed') or right.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('arithmetic operand is not scalar', pc)
+                    if ('arithmetic', pc) in declarations:
+                        raise CannotReconstruct('repeated arithmetic declaration in cyclic path', pc)
+                    declarations = declarations | {('arithmetic', pc)}
+                    operator = {18: '+', 19: '-', 20: '*'}[op]
+                    name = 'arithmetic_%d' % pc
+                    out.append(Local(name, left.source + ' ' + operator + ' ' + right.source))
+                    known = None
+                    if (left.kind == right.kind == 'constant' and type(left.constant) is int
+                            and type(right.constant) is int and abs(left.constant) <= 2**53
+                            and abs(right.constant) <= 2**53):
+                        candidate = ({18: lambda x,y: x+y, 19: lambda x,y: x-y,
+                                      20: lambda x,y: x*y}[op])(left.constant, right.constant)
+                        if abs(candidate) <= 2**53:
+                            known = candidate
+                    put(regs, a, Value('constant', name, known) if known is not None else Value('local', name), pc)
+                    report['decisions'].append('emitted arithmetic in decoded order at PC %d' % pc)
                 elif op == 21:
                     ensure_no_lookup(regs, pc)
                     left, right = get(regs, b, pc), get(regs, ins.c, pc)
@@ -460,6 +560,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 pc += 1
 
         body = run(1, {}, set(), set(), 0)
+        body, inlined_returns = _inline_return_temporaries(body)
+        if inlined_returns:
+            report['decisions'].append('inlined %d adjacent single-value return temporaries' % inlined_returns)
         if body and isinstance(body[-1], Return) and body[-1].expression is None:
             body.pop()
         lines = ['return function(environment)'] + _emit(body, 1) + ['end']
@@ -476,6 +579,25 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     except (CannotReconstruct, Unsupported) as exc:
         output = None
         report['failure'] = {'reason': str(exc), 'instruction': getattr(exc, 'pc', None)}
+        if isinstance(exc, CannotReconstruct) and prefix['body'] and isinstance(prefix['pc'], int):
+            # This is an explicitly incomplete reading aid, never a source
+            # reconstruction success. Its barrier is inside the function AND at
+            # the top level. The full diagnostic retains all omitted operations.
+            prefix_lines = ['-- Source reconstruction unavailable; this is an incomplete conditional prefix.',
+                            '-- Not original source; wrapper, environment, and effects are unverified.',
+                            'error("UNRESOLVED: runtime guards and environment have not been recovered")',
+                            'local function __exf_reconstructed_prefix(environment)',
+                            '    error("UNRESOLVED: incomplete source prefix; do not execute")']
+            prefix_lines.extend(_emit(prefix['body'], 1))
+            prefix_lines.extend(['    -- UNRESOLVED: stopped before entry instruction %d; remaining behavior omitted.' % prefix['pc'], 'end'])
+            preview = '\n'.join(prefix_lines) + '\n'
+            try:
+                if len(preview.encode('utf8')) <= MAX_OUTPUT // 2:
+                    validate_control_flow(_checked_parse(preview), target)
+                    report['partial_prefix'] = {'source': preview, 'stopped_before': prefix['pc'],
+                                                'prototype': 0, 'complete': False}
+            except (Unsupported, ValueError, RecursionError):
+                pass  # Prefix is optional: keep the normal unavailable result.
         if isinstance(exc, CannotReconstruct):
             # This structured, numeric-only location is the sole basis for the
             # bot's controlled fallback; reason text stays in the local report.

@@ -991,7 +991,7 @@ async function handleMessage(message) {
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';
       result.note = validExfFallback
-        ? `RECONSTRUCTION: Reconstruction unavailable at prototype ${exfFallback.prototype}, instruction ${exfFallback.instruction}; partial lift attached for inspection only. Never execute it.`
+        ? `RECONSTRUCTION: Reconstruction unavailable at prototype ${exfFallback.prototype}, instruction ${exfFallback.instruction}; partial lift attached for inspection only.${toolResult.exfSourceCandidate.hasPrefix === true ? ' An incomplete conditional prefix is included; omitted operations are not no-ops.' : ''} Never execute it.`
         : validExfPartialInput
         ? 'PARTIAL_INPUT: Handler binding and source reconstruction are unavailable; partial lift attached for inspection only. Never execute it.'
         : [t(exfNote, lang),
