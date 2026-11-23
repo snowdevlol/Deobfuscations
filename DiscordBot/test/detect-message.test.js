@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const download = require('../src/download');
 // Stub only network retrieval: the real handler, input routing and bounded
 // detector worker still run. No submitted Lua is ever executed.
-download.downloadFromUrl = async () => ({ buffer: Buffer.from('-- Luraph Obfuscator v1\nreturn 1'), name: 'input.lua' });
+download.downloadFromUrl = async () => ({ buffer: Buffer.from('-- generated using MoonVeil\nreturn 1'), name: 'input.lua' });
 const { handleMessage } = require('../src/index');
 
 test('Discord .detect handles attachment, URL, and replied attachment/URL without invoking an engine', async () => {
@@ -27,7 +27,7 @@ test('Discord .detect handles attachment, URL, and replied attachment/URL withou
     await handleMessage(message);
     assert.equal(edits.length, 1);
     const content = JSON.stringify(edits[0]);
-    assert.match(content, /Luraph/);
+    assert.match(content, /MoonVeil/);
     assert.match(content, /confidence: low/);
     assert.match(content, /does not mean/);
     assert.equal(sends.length, 0);
@@ -43,7 +43,7 @@ test('detection result retains meaningful text when Components V2 edit is reject
     reply: async () => ({ editable: true, edit: async () => { throw new Error('components disabled'); }, channel: { send: async payload => { fallback = payload; } } }),
   };
   await handleMessage(message);
-  assert.match(JSON.stringify(fallback.components), /Luraph/);
+  assert.match(JSON.stringify(fallback.components), /MoonVeil/);
   assert.match(JSON.stringify(fallback.components), /confidence: low/);
   assert.ok(fallback.flags & (1 << 15)); assert.equal(fallback.content, undefined);
   assert.deepEqual(fallback.allowedMentions, { parse: [] });

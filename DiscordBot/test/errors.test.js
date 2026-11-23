@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { userError, luraphFailureLog } = require('../src/index');
+const { userError } = require('../src/index');
 
 test('does not expose engine stack traces or temporary paths to Discord users', () => {
   const message = userError(Object.assign(new Error('Unhandled exception /tmp/deobfs-bot-secret'), {
@@ -11,15 +11,6 @@ test('does not expose engine stack traces or temporary paths to Discord users', 
   }));
   assert.match(message, /supported format/);
   assert.doesNotMatch(message, /NullReferenceException|deobfs-bot-secret|Unhandled exception/);
-});
-
-test('Luraph errors do not falsely claim input is unsupported or expose details', () => {
-  const message = userError(Object.assign(new Error('secret path'), {code:'LPH_FAILED', cause:{stderr:'private source'}}));
-  assert.match(message, /exact cause is unknown/);
-  assert.doesNotMatch(message, /secret|private source/);
-  assert.match(userError({code:'LPH_UNAVAILABLE'}), /isolation is unavailable/);
-  assert.equal(luraphFailureLog({code:'LPH_FAILED',cause:{code:'ENGINE_EXIT',stderr:'private source\nLPH_ERROR=ENGINE_FAILED\n'}}), '[Luraph v15] code=LPH_FAILED stage=engine-or-runtime cause=ENGINE_EXIT');
-  assert.equal(luraphFailureLog({code:'LPH_UNAVAILABLE',cause:{code:'ENGINE_EXIT',stderr:'LPH_ERROR=SETUP_FAILED\n'}}), '[Luraph v15] code=LPH_UNAVAILABLE stage=sandbox-setup cause=ENGINE_EXIT');
 });
 
 test('uses safe messages for timeouts and output size limits', () => {

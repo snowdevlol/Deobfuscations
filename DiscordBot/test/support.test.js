@@ -12,9 +12,9 @@ test('.help lists all tool commands and .support separates detection from deobfu
   assert.equal(parseCommand('.support').kind, 'support');
   assert.equal(parseCommand('.SUPPORT').kind, 'support');
   assert.equal(parseCommand('.supporting'), null);
-  assert.equal(parseCommand('.lph').tool.key, 'luraph15');
+  assert.equal(parseCommand('.lph'), null);
   assert.equal(parseCommand('.ib1'), null);
-  assert.equal(TOOLS['.lph'].key, 'luraph15');
+  assert.equal(TOOLS['.lph'], undefined);
   assert.equal(TOOLS['.ib1'], undefined);
   for (const lang of ['en', 'ar', 'rs']) {
     const help = content(buildHelpContainer(lang, t)[0]);
@@ -22,7 +22,7 @@ test('.help lists all tool commands and .support separates detection from deobfu
     for (const command of Object.keys(TOOLS)) assert.ok(help.includes(command), `${lang} ${command}`);
     assert.ok(help.includes('.support'));
     assert.ok(help.includes('.help'));
-    for (const family of ['Hercules', 'MoonVeil', 'Luraph', 'Clyde', 'MoonSec', 'PSU']) assert.ok(support.includes(family));
+    for (const family of ['Hercules', 'MoonVeil', 'Clyde', 'MoonSec', 'PSU']) assert.ok(support.includes(family));
     assert.ok(support.includes(t('support_detect_title', lang)));
     assert.ok(support.includes(t('support_note', lang)));
   }

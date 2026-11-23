@@ -1,6 +1,0 @@
-# Compiled Luau binaries are built locally or in Docker, not committed.
-/luau
-/luau-ast
-/luau-compile
-/luau.exe
-/luau-ast.exe

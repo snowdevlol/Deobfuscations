@@ -87,3 +87,20 @@ test('HTML is an error by MIME type or an unmistakable unencoded prefix, without
     assert.equal((await fetchRobloxUrl('https://example.org/a', 1000)).encoded, true);
   });
 });
+
+test('bytecode download is opt-in and retains SSRF, size and content-type protections', async () => {
+  const raw = Buffer.from([0x1b,0x4c,0x75,0x61,0x51,0]);
+  const response = () => ({status:200,headers:{'content-type':'application/octet-stream'},body:raw});
+  await simulate([response()], async () => {
+    const value = await downloadFromUrl('https://example.org/a.luac',100,{allowBytecode:true});
+    assert.equal(value.name,'a.luac'); assert.deepEqual(value.buffer,raw);
+  });
+  await simulate([response()], async () => assert.rejects(downloadFromUrl('https://example.org/a.luac',100)));
+  await simulate([{status:302,headers:{location:'https://private.example/a.luac'}}], async requests => {
+    await assert.rejects(downloadFromUrl('https://example.org/a.luac',100,{allowBytecode:true}));
+    assert.equal(requests.length,1);
+  });
+  await simulate([response()], async () => assert.rejects(downloadFromUrl('https://example.org/a.luac',3,{allowBytecode:true})));
+  await simulate([{status:200,headers:{'content-type':'text/html'},body:Buffer.from('<html>')}], async () =>
+    assert.rejects(downloadFromUrl('https://example.org/a.luac',100,{allowBytecode:true})));
+});

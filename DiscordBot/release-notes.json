@@ -1,15 +1,13 @@
 {
-  "id": "luraph-v15-0-beta-english-2",
-  "replaces": "luraph-v15-0-beta-maintenance-1",
-  "title": "Luraph v15.0 BETA — Under Maintenance",
+  "id": "lua-bytecode-unluac-1",
+  "replaces": "luraph-v15-0-beta-english-2",
+  "title": "Lua bytecode decompiler update",
   "new": [
-    "`.lph` is an experimental beta for selected Luraph v15.0 variants; `.detect` can recognize version banners.",
-    "Under maintenance: some inputs fail or produce only a partial behavior trace. Results are unverified and may be incomplete.",
-    "Luraph v15.1 and v15.2 may be considered in a future update; they are not currently supported and there is no promised release date."
+    "`.luac` decompiles compatible Lua bytecode with unluac; Luau bytecode is not supported.",
+    "When an engine returns Lua bytecode, unluac is attempted automatically. If it fails, the original bytecode is retained."
   ],
   "fixed": [
-    "Improved trace syntax and timeout handling; a partial trace may be returned instead of an empty or failed lift.",
-    "The engine executes input in required Linux isolation; hosts that block isolation cannot run `.lph`. External code is not fetched."
+    "Text results are not compiled into bytecode for cleaning; decompiled output is unverified and may be incomplete or incorrect."
   ],
-  "removed": []
+  "removed": ["The `.lph` command and Luraph integration have been removed."]
 }

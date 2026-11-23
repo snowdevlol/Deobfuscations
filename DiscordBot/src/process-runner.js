@@ -1,6 +1,7 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
+const { StringDecoder } = require('node:string_decoder');
 
 function runProcess(command, args, options = {}) {
   const timeoutMs = options.timeoutMs ?? 90000;
@@ -9,6 +10,8 @@ function runProcess(command, args, options = {}) {
     let child;
     let stdout = '';
     let stderr = '';
+    const stdoutDecoder = new StringDecoder('utf8');
+    const stderrDecoder = new StringDecoder('utf8');
     let capturedBytes = 0;
     let failure = null;
     let settled = false;
@@ -49,8 +52,8 @@ function runProcess(command, args, options = {}) {
         stop(Object.assign(new Error('process output exceeded limit'), { code: 'OUTPUT_LIMIT' }));
         return;
       }
-      if (target === 'stdout') stdout += chunk.toString('utf8');
-      else stderr += chunk.toString('utf8');
+      if (target === 'stdout') stdout += stdoutDecoder.write(chunk);
+      else stderr += stderrDecoder.write(chunk);
     };
     child.stdout.on('data', capture('stdout'));
     child.stderr.on('data', capture('stderr'));
@@ -62,6 +65,8 @@ function runProcess(command, args, options = {}) {
     }
     child.on('error', (error) => finish(error));
     child.on('close', (code, signal) => {
+      stdout += stdoutDecoder.end();
+      stderr += stderrDecoder.end();
       if (failure) {
         failure.stderr = stderr;
         return finish(failure);
