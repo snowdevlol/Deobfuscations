@@ -4895,7 +4895,6 @@ function proxyTable.dump_file(inputPath, outputPath)
     }
     local env = setmetatable({
         _VERSION = "Luau",
-        LuraphContinue = nil,
         __LC__ = function() end,
         script = script, game = game, workspace = workspace,
         io      = nil,
@@ -4952,7 +4951,7 @@ function proxyTable.dump_file(inputPath, outputPath)
         __index = function(_, k)
             if _SANDBOX_BLOCK[k] then return nil end
             -- block dumper internal globals from leaking into script env
-            if k == "LuraphContinue" or k == "__FLAMEDUMPER_REQUIRE_ONLY"
+            if k == "__FLAMEDUMPER_REQUIRE_ONLY"
             or k == "proxyTable" or k == "dumperState" or k == "_at" then
                 return nil
             end
@@ -5094,7 +5093,6 @@ do
     end
 end
 
-_G.LuraphContinue = nil
 if not rawget(_G, "__FLAMEDUMPER_REQUIRE_ONLY") then
     if arg and arg[1] then
         local success = proxyTable.dump_file(arg[1], arg[2])

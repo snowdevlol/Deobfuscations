@@ -63,7 +63,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.lph', '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.psu', '.hec', '.irv', '.gof', '.exf', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -79,12 +79,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['Luraph v15', 'luraph15'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['luraph15', '.lph'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -115,7 +115,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
-  if (tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
+  if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
 
@@ -145,9 +145,7 @@ function userError(error, lang) {
   // explainable outcome (unsupported variant), not an internal fault.
   if (code === 'DECOMPLIER_PSU_ISOLATION') return t('err_decomplier_psu_isolation', resolvedLang);
   if (['DECOMPLIER_UNKNOWN', 'DECOMPLIER_AMBIGUOUS', 'DECOMPLIER_MISSING', 'DECOMPLIER_FAILED', 'DECOMPLIER_INVALID_OUTPUT', 'DECOMPLIER_CONFIG'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang, { family: /^[A-Za-z0-9_-]{1,48}$/.test(error.family || '') ? error.family : 'unknown' });
-  if (code === 'LPH_UNAVAILABLE') return 'Luraph v15 BETA or its required Linux isolation is unavailable on this host. No code was executed without isolation.';
-  if (code === 'LPH_INPUT_LIMIT') return 'Luraph v15 input exceeds the 550 KiB limit.';
-  if (code === 'LPH_FAILED') return 'Luraph v15 BETA could not produce a usable result. The engine or its environment may have failed, or the input may be unsupported; the exact cause is unknown.';
+  if (code === 'LUAC_FAILED') return 'Could not decompile this file. Provide compatible Lua bytecode; Luau bytecode is not supported. The file may be malformed or the decompiler unavailable.';
   if (code === 'NO_OUTPUT') return t('err_no_output', resolvedLang);
   if (code === 'SELECTION_DELIVERY_FAILED') return t('selection_delivery_failed', resolvedLang);
 
@@ -296,15 +294,6 @@ function exfuscatorFailureLog(error, elapsedMs, inputSize) {
   return '[ExFuscator] ' + JSON.stringify(info);
 }
 
-function luraphFailureLog(error) {
-  if (!['LPH_FAILED', 'LPH_UNAVAILABLE', 'ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error?.code)) return null;
-  const stderr = String(error.cause?.stderr || '');
-  const stage = /^LPH_ERROR=SETUP_FAILED$/m.test(stderr) ? 'sandbox-setup'
-    : /^LPH_ERROR=ENGINE_FAILED$/m.test(stderr) ? 'engine-or-runtime' : 'unknown';
-  const cause = ['ENGINE_EXIT', 'ENOENT', 'EACCES'].includes(error.cause?.code) ? error.cause.code : 'unknown';
-  return `[Luraph v15] code=${error.code} stage=${stage} cause=${cause}`;
-}
-
 function ironveilFailureLog(error) {
   if (!['IRONVEIL_FAILED', 'IRONVEIL_UNAVAILABLE'].includes(error?.code)) return null;
   const cause = ['ENGINE_EXIT', 'ENOENT', 'EACCES', 'ETIMEDOUT'].includes(error.cause?.code)
@@ -436,12 +425,12 @@ function withComponentsV2Flag(payload) {
   return { ...payload, flags: (payload.flags || 0) | MessageFlags.IsComponentsV2 };
 }
 
-async function obtainInput(choice, maxBytes) {
-  if (choice.kind === 'url') return downloadFromUrl(choice.url, maxBytes);
+async function obtainInput(choice, maxBytes, options = {}) {
+  if (choice.kind === 'url') return downloadFromUrl(choice.url, maxBytes, options);
   const attachment = choice.attachment;
-  const name = validateFilename(attachment.name);
+  const name = validateFilename(attachment.name, options);
   if (Number(attachment.size) > maxBytes) throw new Error('The file exceeds the size limit.');
-  const downloaded = await downloadFromUrl(attachment.url, maxBytes);
+  const downloaded = await downloadFromUrl(attachment.url, maxBytes, options);
   return { buffer: downloaded.buffer, name };
 }
 
@@ -720,9 +709,9 @@ async function handleMessage(message) {
 
     // A selection consumes the exact bytes that were detected, not a second
     // fetch of a potentially changed URL or attachment.
-    const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes);
+    const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes, { allowBytecode: parsed.command === '.luac' });
     inputSize = input.buffer.length;
-    if (!input.buffer.length || input.buffer.includes(0)) {
+    if (!input.buffer.length || (parsed.command !== '.luac' && input.buffer.includes(0))) {
       throw new Error(t('err_empty_file', lang));
     }
 
@@ -854,8 +843,8 @@ async function handleMessage(message) {
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
     const exfSource = exfPartial && toolResult?.exfSourceCandidate?.status === 'partial_model_reconstructed'
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
-    const resultPath = exfSource || goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
-    const resultName = exfSource
+    let resultPath = exfSource || goofyCandidate || (partialAnalysis && !decomplierGoofyPartial ? (toolResult.outputPath || `${outputPath}.partial.txt`) : outputPath);
+    let resultName = exfSource
       ? safeOutputName(input.name, '.lua', '.exfuscator.source')
       : exfPartial
       ? safeOutputName(input.name, '.lua', '.exfuscator.partial')
@@ -879,6 +868,31 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
+    // Only a real Lua chunk is eligible. Never compile textual results to
+    // "clean" them. On any failure retain the exact original binary.
+    let autoLuac = null;
+    if (toolKey !== 'luac') {
+      const { isLuaBytecode, decompileBytecode } = require('./luac');
+      const handle = await fs.promises.open(resultPath, 'r');
+      let signature;
+      try { signature = Buffer.alloc(4); const read = await handle.read(signature, 0, 4, 0); signature = signature.subarray(0, read.bytesRead); }
+      finally { await handle.close(); }
+      if (isLuaBytecode(signature)) {
+        const candidate = path.join(tempDir, 'auto-unluac.lua');
+        try {
+          const remaining = config.processTimeoutMs - (Date.now() - startedAt);
+          if (remaining <= 0) throw new Error('no time remaining');
+          const decoded = await decompileBytecode(resultPath, candidate, {tmpDir:tempDir, timeoutMs:remaining, maxOutputBytes:config.maxOutputBytes});
+          toolResult = {...toolResult, syntax: decoded.syntax};
+          resultPath = candidate;
+          resultName = safeOutputName(input.name, '.lua', '.unluac');
+          autoLuac = 'decompiled';
+        } catch {
+          resultName = safeOutputName(input.name, '.luac', '.original');
+          autoLuac = 'retained';
+        }
+      }
+    }
     const stat = await fs.promises.stat(resultPath);
     const result = {
       success: !partialAnalysis && toolResult?.inspectionOnly !== true,
@@ -922,24 +936,6 @@ async function handleMessage(message) {
         constants: 'status_decomplier_constants', 'psu-lua52-readable': 'status_psu_lua52_readable', 'source-unprocessed': 'status_decomplier_source_unprocessed', 'input-unprocessed': 'status_decomplier_input_unprocessed' }[toolResult.mode] || 'status_decomplier_note';
       result.note = decomplierGoofyPartial ? t('status_goofy_final_partial_note', lang) : toolResult.family?.toLowerCase() === 'goofy' && toolResult.mode === 'candidate'
         ? t('status_goofy_candidate', lang) : t(note, lang);
-      result.reviewWarning = true;
-    }
-    if (toolKey === 'luraph15') {
-      result.note = toolResult.luraphMode === 'trace'
-        ? 'BETA — under maintenance. Behavior trace only: devirtualization failed or was unavailable. Unobserved branches are absent; this is not recovered original source.'
-        : 'BETA — under maintenance. Experimental VM lift: constants, control flow and behavior may be incomplete or incorrect; syntax validation does not prove equivalence.';
-      if (toolResult.luraphFallbackReason === 'lift_timeout') result.note += ' The lift exceeded its time budget; the partial trace was retained instead.';
-      else if (toolResult.luraphFallbackReason === 'lift_unlifted') result.note += ' The lift contained only an unlifted error stub; the partial trace was retained instead.';
-      else if (toolResult.luraphFallbackReason) result.note += ' The lift worker failed or was unavailable; the partial trace was retained instead.';
-      if (toolResult.luraphMode === 'trace') result.note += ' The trace can include obfuscator checks and environment probes, not just the payload.';
-      if (toolResult.luraphRuntimeIncomplete) result.note += ' The simulated run did not finish normally; the result may be missing code.';
-      if (toolResult.luraphHttpObserved) result.note += ' The simulation observed HTTP requests but did not fetch external code; a remote dependency may be missing.';
-      if (toolResult.luraphLiftIssues && (toolResult.luraphLiftIssues.unlifted || toolResult.luraphLiftIssues.jumps || toolResult.luraphLiftIssues.unresolved)) {
-        const { unlifted, jumps, unresolved } = toolResult.luraphLiftIssues;
-        result.note += ` Partial lift diagnostics: ${unlifted} unlifted blocks, ${jumps} unstructured jumps, ${unresolved} constant requests reported. Unlifted code may be replaced by error stubs.`;
-      }
-      if (!toolResult.luraphSyntaxValid) result.note += ' Output syntax could not be validated.';
-      result.note += ' Do not execute untrusted output.';
       result.reviewWarning = true;
     }
     if (toolKey === 'psu') {
@@ -1010,6 +1006,10 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_universal_unavailable', lang)].filter(Boolean).join('\n');
       result.reviewWarning = true;
     }
+    if (toolKey === 'luac' || autoLuac) {
+      result.note = [result.note, autoLuac === 'retained' ? 'Lua bytecode was retained unchanged because unluac could not safely process it.' : 'unluac output is unverified; syntax validation does not prove equivalent behavior. Do not execute untrusted output.'].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     const extraFiles = [];
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
@@ -1050,11 +1050,10 @@ async function handleMessage(message) {
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
-      i === 0 && (partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+      i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
-    const diagnostic = (toolKey === 'luraph15' && engineStartedAt !== undefined ? luraphFailureLog(error) : null)
-      || f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
+    const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
       || exfuscatorFailureLog(error, engineStartedAt === undefined ? null : Date.now() - engineStartedAt, inputSize);
     if (diagnostic) console.warn(diagnostic);
     const text = parsed.kind === 'get'
@@ -1134,7 +1133,6 @@ module.exports = {
   clydeReviewNote,
   engineReviewNote,
   f77FailureLog,
-  luraphFailureLog,
   exfuscatorFailureLog,
   handleMessage,
   handleObfuscatorSelection,

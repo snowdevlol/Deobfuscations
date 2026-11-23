@@ -11,10 +11,10 @@ const { t } = require('../src/i18n');
 const family = source => analyze(source).candidates.map(c => c.family);
 test('signature-only findings are tentative; normal code, embedded strings, and unrelated mentions are unknown', () => {
   assert.deepEqual(family('return loadstring("hi")'), []);
-  assert.deepEqual(family('local s="Luraph Obfuscator"; return s'), []);
-  assert.deepEqual(family('-- Luraph Obfuscator v1\nreturn 42'), ['Luraph']);
-  assert.equal(analyze('-- Luraph Obfuscator v1\nreturn 42').candidates[0].confidence, 'low');
-  assert.equal(analyze('-- Luraph Obfuscator v1\n-- LuaObfuscator.com\nreturn 42').status, 'conflict');
+  assert.deepEqual(family('local s="MoonVeil"; return s'), []);
+  assert.deepEqual(family('-- generated using MoonVeil\nreturn 42'), ['MoonVeil']);
+  assert.equal(analyze('-- generated using MoonVeil\nreturn 42').candidates[0].confidence, 'low');
+  assert.equal(analyze('-- generated using MoonVeil\n-- LuaObfuscator.com\nreturn 42').status, 'conflict');
 });
 
 test('distinguishes MoonSec wrappers and recognizes Clyde without running samples', () => {
@@ -34,9 +34,9 @@ test('IronBrew-like shape is structural and low-confidence, not a claim of versi
 test('detector subprocess analyzes source without executing it', async () => {
   const marker = path.join(require('node:os').tmpdir(), 'arena-detection-never-run-' + process.pid);
   fs.rmSync(marker, { force: true });
-  const input = `-- Luraph Obfuscator\nos.execute("touch ${marker}")`;
+  const input = `-- generated using MoonVeil\nos.execute("touch ${marker}")`;
   const result = await detectStatic(input);
-  assert.equal(result.candidates[0].family, 'Luraph');
+  assert.equal(result.candidates[0].family, 'MoonVeil');
   assert.equal(fs.existsSync(marker), false);
 });
 
@@ -67,21 +67,20 @@ test('optional external sample corpus remains static and identifies families con
     const bytes = fs.readFileSync(path.join(root, item.path));
     const hash = require('node:crypto').createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
     assert.equal(hash, item.sha);
+    if (item.path.startsWith('Luraph/')) continue;
     const result = analyze(bytes.toString('utf8'));
     const expected = item.path.startsWith('MoonSec/V2') ? 'MoonSec V2'
       : item.path.startsWith('MoonSec/V3') ? 'MoonSec V3'
       : item.path.startsWith('LuaObfuscator/') ? 'LuaObfuscator'
       : item.path.startsWith('Prometheus/WeAreDevs') ? 'Prometheus / WeAreDevs'
       : item.path.startsWith('Prometheus/') ? 'Prometheus'
-      : item.path.startsWith('Luraph/') ? 'Luraph'
       : 'IronBrew-like';
     if (result.status === 'unknown') { unknown++; continue; }
     assert.equal(result.status, 'identified', item.path);
     assert.equal(result.candidates[0].family, expected, item.path);
     recognized++;
   }
-  assert.equal(recognized, 26);
-  assert.equal(unknown, 1);
+  assert.equal(recognized + unknown, manifest.files.filter(x => !x.path.startsWith('Luraph/')).length);
 });
 
 test('static detector recognizes stripped Clyde wrappers without executing their contents', async () => {

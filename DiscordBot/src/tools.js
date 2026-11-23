@@ -754,7 +754,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     }
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
   }
-  if (toolKey === 'luraph15') return require('./luraph15').runLuraph15(inputPath, outputPath, options, locations);
+  if (toolKey === 'luac') return require('./luac').decompileBytecode(inputPath, outputPath, options);
   if (toolKey === 'psu') return require('./psu').runPsu(inputPath, outputPath, options, locations);
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
@@ -1029,6 +1029,16 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
+  if (toolKey === 'luac') return result;
+  // Binary engine results must bypass text-only final scans.
+  const candidatePath = result.outputPath || outputPath;
+  try {
+    const handle = await fs.promises.open(candidatePath, 'r');
+    let signature;
+    try { signature = Buffer.alloc(4); const read = await handle.read(signature, 0, 4, 0); signature = signature.subarray(0, read.bytesRead); }
+    finally { await handle.close(); }
+    if (require('./luac').isLuaBytecode(signature)) return result;
+  } catch {}
   // A partial Hercules candidate is not source. Keep it intact, and offer the
   // existing conservative decompiler's reading aid as a second attachment.
   // .decomplier runs its own plugin later and must not process it twice.

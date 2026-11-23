@@ -175,15 +175,15 @@ function filenameFromHeadersOrUrl(url, headers) {
   return name;
 }
 
-function validateFilename(name) {
+function validateFilename(name, options = {}) {
   const safe = path.basename(String(name || 'input.lua')).replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'input.lua';
-  if (!ALLOWED_EXTENSIONS.has(path.extname(safe).toLowerCase())) {
-    throw new Error('Supported extensions: .txt, .lua, and .luau.');
+  if (!ALLOWED_EXTENSIONS.has(path.extname(safe).toLowerCase()) && !(options.allowBytecode && path.extname(safe).toLowerCase() === '.luac')) {
+    throw new Error(options.allowBytecode ? 'Supported extensions: .txt, .lua, .luau, and .luac.' : 'Supported extensions: .txt, .lua, and .luau.');
   }
   return safe;
 }
 
-async function downloadFromUrl(value, maxBytes) {
+async function downloadFromUrl(value, maxBytes, options = {}) {
   let url = parseSafeUrl(value);
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
     const addresses = await resolvePublicAddresses(url);
@@ -194,8 +194,8 @@ async function downloadFromUrl(value, maxBytes) {
       continue;
     }
     if (!result.buffer.length) throw new Error('The downloaded file is empty.');
-    if (result.buffer.includes(0)) throw new Error('The URL does not appear to contain Lua text.');
-    const name = validateFilename(filenameFromHeadersOrUrl(url, result.headers));
+    if (!options.allowBytecode && result.buffer.includes(0)) throw new Error('The URL does not appear to contain Lua text.');
+    const name = validateFilename(filenameFromHeadersOrUrl(url, result.headers), options);
     return { buffer: result.buffer, name };
   }
   throw new Error('Failed to download URL.');
