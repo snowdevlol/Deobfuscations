@@ -107,6 +107,7 @@ COPY --chown=node:node DiscordBot/release-notes.json ./release-notes.json
 COPY --chown=node:node DiscordBot/src ./src
 COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
+COPY --chown=node:node DiscordBot/test/fixtures/luau-bytecode/basic.luauc /tmp/arena-luau-smoke.luauc
 COPY --chown=node:node PSU/ /app/tools/PSU/
 COPY --chown=node:node lua-readable/ /app/tools/lua-readable/
 COPY --chown=node:node ArenaCleaner/ /app/tools/ArenaCleaner/
@@ -160,5 +161,7 @@ RUN set -eu; \
     grep -F 'Hello from luast' /tmp/luast-smoke-candidate.lua; \
     rm -f /tmp/luast-smoke.lua /tmp/luast-smoke-candidate.lua /tmp/luast-smoke-report.txt; \
     /usr/bin/luac5.4 -v >/dev/null; \
-    java -version
+    java -version; \
+    node -e "require('/app/src/luau-bytecode').decompileLuauBytecode('/tmp/arena-luau-smoke.luauc','/tmp/arena-luau-smoke.luau',{tmpDir:'/tmp'}).then(()=>{if(!require('fs').readFileSync('/tmp/arena-luau-smoke.luau','utf8').includes('print'))process.exitCode=1}).catch(()=>process.exitCode=1)"; \
+    rm -f /tmp/arena-luau-smoke.luauc /tmp/arena-luau-smoke.luau
 CMD ["node", "src/index.js"]

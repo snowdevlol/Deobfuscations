@@ -177,8 +177,8 @@ function filenameFromHeadersOrUrl(url, headers) {
 
 function validateFilename(name, options = {}) {
   const safe = path.basename(String(name || 'input.lua')).replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'input.lua';
-  if (!ALLOWED_EXTENSIONS.has(path.extname(safe).toLowerCase()) && !(options.allowBytecode && path.extname(safe).toLowerCase() === '.luac')) {
-    throw new Error(options.allowBytecode ? 'Supported extensions: .txt, .lua, .luau, and .luac.' : 'Supported extensions: .txt, .lua, and .luau.');
+  if (!ALLOWED_EXTENSIONS.has(path.extname(safe).toLowerCase()) && !(options.allowBytecode && path.extname(safe).toLowerCase() === '.luac') && !(options.allowLuauBytecode && ['.bin', '.luauc'].includes(path.extname(safe).toLowerCase()))) {
+    throw new Error(options.allowLuauBytecode ? 'Supported extensions: .txt, .lua, .luau, .luac, .luauc, and .bin.' : options.allowBytecode ? 'Supported extensions: .txt, .lua, .luau, and .luac.' : 'Supported extensions: .txt, .lua, and .luau.');
   }
   return safe;
 }

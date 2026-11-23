@@ -1,14 +1,13 @@
 {
-  "id": "result-report-and-luac-1",
-  "title": "Result reports and Lua bytecode decompiler",
+  "id": "luau-bytecode-logger-rename-1",
+  "title": "Luau bytecode, logger and rename update",
   "new": [
-    "Result cards now show a compact detection report, selected tool, result status, and review warning.",
-    "`.luac` decompiles compatible Lua bytecode using unluac; Luau bytecode is not supported.",
-    "The bot attempts unluac on final Lua bytecode output from engines and retains the original bytecode if it fails."
+    "`.lbc` experimentally decompiles supported Luau bytecode without executing it; `.luac` remains for compatible Lua bytecode.",
+    "Result reports now compare input bytes with the final primary attachment. Size changes do not prove recovery."
   ],
   "fixed": [
-    "Update delivery now supports a configured updates channel or a unique channel named updates, and reports delivery status in logs.",
-    "Text results are not compiled into bytecode for cleaning; results remain unverified."
+    "`.rename` and `.format` now handle Lua 5.2 goto and labels separately from Luau; output remains unverified.",
+    "Arena Env fixes immediate task.delay arguments and reports failed, yielded, queued or omitted simulated work as incomplete."
   ],
-  "removed": ["The `.lph` command and Luraph integration have been removed."]
+  "removed": []
 }

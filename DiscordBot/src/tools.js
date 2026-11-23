@@ -262,7 +262,7 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
   if (typeof source !== 'string' || !source.trim()) {
     throw Object.assign(new Error('The deobfuscator did not produce Lua/Luau source.'), { code: 'INVALID_SOURCE' });
   }
-  const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol' });
+  const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol', luauDecompilerNames: engineKey === 'rename' });
   let formatted;
   try {
     formatted = await formatSource(renamed, options);
@@ -754,6 +754,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     }
     await fs.promises.rm(outputPath, { force: true }).catch(() => {});
   }
+  if (toolKey === 'luau-bytecode') return require('./luau-bytecode').decompileLuauBytecode(inputPath, outputPath, options);
   if (toolKey === 'luac') return require('./luac').decompileBytecode(inputPath, outputPath, options);
   if (toolKey === 'psu') return require('./psu').runPsu(inputPath, outputPath, options, locations);
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
@@ -1029,7 +1030,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
-  if (toolKey === 'luac') return result;
+  if (toolKey === 'luac' || toolKey === 'luau-bytecode') return result;
   // Binary engine results must bypass text-only final scans.
   const candidatePath = result.outputPath || outputPath;
   try {

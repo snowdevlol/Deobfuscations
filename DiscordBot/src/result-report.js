@@ -4,6 +4,7 @@
 const { escapeMarkdown } = require('discord.js');
 const safe = value => escapeMarkdown(String(value || '').replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 80));
 function detectionText(report) {
+  if (report?.status === 'luau-bytecode') return 'Not applicable (Luau bytecode input).';
   if (report?.status === 'not-applicable') return 'Not applicable (Lua bytecode input).';
   if (report?.status === 'unavailable') return 'Unavailable; no identification was made.';
   if (report?.status === 'unknown') return 'Unknown; insufficient evidence.';
@@ -24,13 +25,15 @@ function assessment({ toolKey, result, toolResult, autoLuac }) {
   if (toolKey === 'rename') return 'Renamed/formatted source; recovery is not established.';
   return 'Output produced; completeness is unknown.';
 }
-function buildResultReport({ detection, toolLabel, toolKey, result, toolResult, autoLuac }) {
+function buildResultReport({ detection, toolLabel, toolKey, result, toolResult, autoLuac, inputBytes, outputBytes }) {
   const engine = safe(toolLabel || toolKey || 'Unknown');
   return [
     '## Result report',
     `**Detection:** ${detectionText(detection)}`,
     `**Tool:** ${engine}${autoLuac === 'decompiled' ? ' → unluac' : ''}`,
     `**Result:** ${assessment({toolKey, result, toolResult, autoLuac})}`,
+    ...(Number.isSafeInteger(inputBytes) && inputBytes > 0 && Number.isSafeInteger(outputBytes) && outputBytes >= 0
+      ? [`**Size:** ${inputBytes} bytes input → ${outputBytes} bytes primary attachment (${((outputBytes - inputBytes) * 100 / inputBytes).toFixed(1)}% change). Size does not indicate recovery success.`] : []),
     '**Warning:** Output and behavior are unverified; syntax checks do not prove equivalence. Do not run untrusted output.',
   ].join('\n');
 }

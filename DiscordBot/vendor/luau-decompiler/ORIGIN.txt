@@ -1,0 +1,5 @@
+LuaUnVeil Luau bytecode decompiler 0.1.15
+https://github.com/Luaunveil/luau-decompiler
+Commit 45b85ad0480e859a896255e6461d3753dd74e47e (2026-11-13)
+MIT License; see LICENSE. decompiler.lua is unmodified upstream source.
+The bot uses the module API only, inside a bounded disposable Lua/WASM process.
