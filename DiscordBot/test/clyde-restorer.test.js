@@ -79,7 +79,7 @@ test('bot carries raw review findings through restoration to a warning result', 
   assert.match(result.stdout, /CLYDE_REVIEW_V1:undefined,uninitialized[\s\S]*Clyde restorer:/);
   assert.ok(fs.readFileSync(output, 'utf8').startsWith(WATERMARK));
   const { clydeReviewNote } = require('../src/index');
-  assert.match(clydeReviewNote(result.clydeReview, 'ar'), /غير معرّفة/);
+  assert.match(clydeReviewNote(result.clydeReview, 'ar'), /unresolved globals/);
 });
 
 test('bot retains VM arithmetic by default', async (t) => {

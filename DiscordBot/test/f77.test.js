@@ -28,8 +28,8 @@ test('77 commands and messages describe experimental limitations', () => {
     }
   }
   assert.match(t('status_77_note', 'en'), /behavior is unverified/i);
-  assert.match(t('status_77_note', 'ar'), /السلوك غير مضمون/);
-  assert.match(t('help_cmd_77', 'ar'), /قد تبقى الأسماء مموّهة/);
+  assert.match(t('status_77_note', 'ar'), /behavior is unverified/);
+  assert.match(t('help_cmd_77', 'ar'), /identifiers may remain obfuscated/);
 });
 
 test('77 reports engine launch errors and strict-mode refusal without leaking diagnostics', async context => {

@@ -57,7 +57,7 @@ const setup = createGuildSetup({ guildId: config.guildId, ownerId: config.ownerI
   canStart: () => activeUsers.size === 0 && resolvingUsers.size === 0 && pendingSelections.size === 0,
   onCompleted: async client => requestDeploymentAnnouncement(client) });
 
-// Language command: .leg <en|ar/rs>
+// Language command: .leg en
 const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
@@ -123,10 +123,7 @@ function outputExtensionFor(tool, inputName) {
  * All keys live in src/i18n.js.
  */
 function userError(error, lang) {
-  // When called without a language (direct unit-test usage), preserve the
-  // historical Arabic-only behavior. handleMessage always passes the user's
-  // resolved language.
-  const resolvedLang = lang || 'ar';
+  const resolvedLang = DEFAULT_LANGUAGE;
   const code = error.code;
 
   // CLYDE_FAILED: distinguish unrecognized input from a failed lift,
@@ -225,11 +222,7 @@ function userError(error, lang) {
 
   // Surface only safe, pre-approved messages; everything else is generic.
   const message = String(error.message || '').trim();
-  const safePrefixes = [
-    'أرفق', 'يُسمح', 'الرابط', 'الامتدادات', 'المضيف', 'عنوان', 'الملف', 'حجم',
-    'تعذر تنزيل', 'انتهت مهلة', 'لم يتعرف', 'محرك MoonSec', 'تعذر تحويل',
-    'محرك', 'ملف', 'حجم', 'ناتج', 'نحو',
-  ];
+  const safePrefixes = ['Attach ', 'The replied-to message', 'Only HTTPS', 'Only the standard HTTPS', 'URLs with credentials', 'Private or local', 'Local or internal', 'The URL ', 'Invalid URL.', 'Failed to download URL', 'The file exceeds', 'The download timed out.', 'Supported extensions:', 'The downloaded file'];
   const isSafe = safePrefixes.some((p) => message.startsWith(p));
   if (isSafe) return message;
 
@@ -373,7 +366,7 @@ function detectEngine(buffer) {
   return 'clyde';
 }
 
-function nonEmptyContent(value, fallback = 'تعذر معالجة الطلب.') {
+function nonEmptyContent(value, fallback = 'Could not process the request.') {
   const text = String(value ?? '').trim();
   return text || fallback;
 }
@@ -409,7 +402,7 @@ async function obtainInput(choice, maxBytes) {
   if (choice.kind === 'url') return downloadFromUrl(choice.url, maxBytes);
   const attachment = choice.attachment;
   const name = validateFilename(attachment.name);
-  if (Number(attachment.size) > maxBytes) throw new Error('حجم الملف يتجاوز الحد المسموح.');
+  if (Number(attachment.size) > maxBytes) throw new Error('The file exceeds the size limit.');
   const downloaded = await downloadFromUrl(attachment.url, maxBytes);
   return { buffer: downloaded.buffer, name };
 }
@@ -422,13 +415,13 @@ async function safeReply(message, payload, fallbackText) {
   try {
     return await message.reply(withComponentsV2Flag(payload));
   } catch {
-    const textPayload = textFallback(payload, fallbackText || 'تعذر إرسال رسالة المعالجة.');
+    const textPayload = textFallback(payload, fallbackText || 'Could not send the processing message.');
     return await message.reply(textPayload);
   }
 }
 
 async function safeEdit(target, payload, fallbackText) {
-  const fallback = textFallback(payload, fallbackText || 'تعذر تحديث نتيجة المعالجة.');
+  const fallback = textFallback(payload, fallbackText || 'Could not update the result.');
   if (target?.editable === false) {
     if (target.channel?.send) return target.channel.send(fallback);
     if (target.reply) return target.reply(fallback);
@@ -450,7 +443,7 @@ async function safeReplyTarget(target, payload, fallbackText) {
   try {
     return await target.reply(withComponentsV2Flag(payload));
   } catch {
-    const textPayload = textFallback(payload, fallbackText || 'تعذر إرسال النتيجة.');
+    const textPayload = textFallback(payload, fallbackText || 'Could not send the result.');
     return await target.reply(textPayload);
   }
 }
@@ -462,7 +455,7 @@ async function safeChannelSend(channel, payload, fallbackText) {
     // Keep the attachment when Components V2 is rejected.  The previous
     // fallback dropped `files`, which made successful decompilations appear
     // without their output file.
-    const fallback = { ...textFallback(payload, fallbackText || 'تمت المعالجة.'), files: payload.files };
+    const fallback = { ...textFallback(payload, fallbackText || 'Processing complete.'), files: payload.files };
     try {
       return await channel.send(fallback);
     } catch {
@@ -520,7 +513,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
           const diagnostic = { name: attachmentNames, code: discordErrorCode(error) };
           try {
             const message = await channel.send({
-              content: `⚠️ تعذر إرفاق **${diagnostic.name}** (\`${diagnostic.code}\`). تحقق من صلاحية الرفع.`,
+              content: `⚠️ Could not attach **${diagnostic.name}** (\`${diagnostic.code}\`). Check upload permissions.`,
               allowedMentions: { parse: [] },
             });
             if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -543,7 +536,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
       } catch (uploadError) {
         try {
           const message = await channel.send({
-            content: `⚠️ تعذر إرفاق **${attachmentNames}** (\`${discordErrorCode(uploadError?.code ? uploadError : error)}\`). تحقق من الصلاحية والحجم.`,
+            content: `⚠️ Could not attach **${attachmentNames}** (\`${discordErrorCode(uploadError?.code ? uploadError : error)}\`). Check permissions and file size.`,
             allowedMentions: { parse: [] },
           });
           if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
@@ -638,7 +631,7 @@ async function handleMessage(message) {
   if (!legMatch && !parsed) return;
   const lang = getUserLanguage(message.author.id);
 
-  // ---- .leg <en|ar/rs> - language preference ----
+  // ---- .leg en - language preference ----
   if (legMatch) {
     const code = (legMatch[1] || '').toLowerCase();
     if (!code || !isSupportedLanguage(code)) {

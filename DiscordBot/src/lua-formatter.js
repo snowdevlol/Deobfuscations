@@ -20,10 +20,10 @@ function styluaExecutable(options = {}) {
 
 function assertSource(source, maxInputBytes) {
   if (typeof source !== 'string' || !source.trim()) {
-    throw Object.assign(new Error('المصدر فارغ أو ليس نص Lua/Luau.'), { code: 'INVALID_SOURCE' });
+    throw Object.assign(new Error('The source is empty or is not Lua/Luau text.'), { code: 'INVALID_SOURCE' });
   }
   if (Buffer.byteLength(source, 'utf8') > maxInputBytes) {
-    throw Object.assign(new Error('حجم المصدر تجاوز حد المعالجة.'), { code: 'INPUT_LIMIT' });
+    throw Object.assign(new Error('The source exceeds the processing size limit.'), { code: 'INPUT_LIMIT' });
   }
 }
 
@@ -49,7 +49,7 @@ async function runStyLua(source, options = {}, verify = true, syntax = 'Luau') {
   });
   const formatted = String(result.stdout || '');
   if (!formatted.trim()) {
-    throw Object.assign(new Error('لم يُنتج Formatter مصدرًا صالحًا.'), { code: 'FORMAT_FAILED' });
+    throw Object.assign(new Error('The formatter did not produce valid source.'), { code: 'FORMAT_FAILED' });
   }
   return `${formatted.replace(/\r\n?/g, '\n').trimEnd()}\n`;
 }
@@ -91,7 +91,7 @@ async function validateLuau(source, options = {}) {
       .replaceAll(workDir, '<temporary-directory>')
       .replace(/[\r\n]+/g, ' ')
       .slice(0, 500);
-    throw Object.assign(new Error(`فشل التحقق النحوي لـLuau: ${detail}`), {
+    throw Object.assign(new Error(`Luau syntax validation failed: ${detail}`), {
       code: error?.code === 'ETIMEDOUT' ? 'ETIMEDOUT' : 'SYNTAX_INVALID',
       cause: error,
     });

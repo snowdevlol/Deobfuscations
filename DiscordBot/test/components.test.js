@@ -28,15 +28,15 @@ test('buildProcessingContainer returns Container type 17', () => {
   assert.ok(json.components.length > 0);
 });
 
-test('buildProcessingContainer uses Arabic for ar language', () => {
-  const containers = buildProcessingContainer('Clyde V2', 'سكربت.lua', 'ar', t);
+test('buildProcessingContainer falls back to English for legacy language', () => {
+  const containers = buildProcessingContainer('Clyde V2', 'script.lua', 'ar', t);
   const json = containers[0].toJSON();
   // Find text display content
   let content = '';
   for (const comp of json.components) {
     if (comp.type === 10) content += comp.content || ''; // TextDisplay
   }
-  assert.match(content, /[\u0600-\u06FF]/); // Arabic script
+  assert.doesNotMatch(content, /[\u0600-\u06FF]/);
 });
 
 test('selection includes supported engines and a disabled suggestion for unknown input', () => {
@@ -158,9 +158,9 @@ test('buildHelpContainer Arabic version', () => {
   for (const comp of json.components) {
     if (comp.type === 10) content += comp.content || '';
   }
-  assert.match(content, /[\u0600-\u06FF]/); // Arabic script
-  assert.match(content, /اللغة/); // "Language" in Arabic
-  assert.match(content, /إزالة التشويش/); // "Deobfuscation" in Arabic
+  assert.doesNotMatch(content, /[\u0600-\u06FF]/);
+  assert.match(content, /Language/);
+  assert.match(content, /Deobfuscation/);
 });
 
 test('buildLanguageConfirmationContainer confirms in selected language', () => {
@@ -176,8 +176,8 @@ test('buildLanguageConfirmationContainer confirms in selected language', () => {
   for (const comp of ar[0].toJSON().components) {
     if (comp.type === 10) content += comp.content || '';
   }
-  assert.match(content, /[\u0600-\u06FF]/);
-  assert.match(content, /العربية/);
+  assert.doesNotMatch(content, /[\u0600-\u06FF]/);
+  assert.match(content, /English/);
 });
 
 test('buildLanguageInvalidContainer shows invalid code message', () => {
@@ -188,7 +188,7 @@ test('buildLanguageInvalidContainer shows invalid code message', () => {
   for (const comp of json.components) {
     if (comp.type === 10) content += comp.content || '';
   }
-  assert.match(content, /Invalid language/);
+  assert.match(content, /only supported language/);
 });
 
 test('detection retains all evidence and conflict candidates in bounded text displays', () => {

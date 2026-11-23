@@ -14,42 +14,19 @@ const TOOLS = Object.freeze({
   '.deobf': { key: 'deobf', label: 'Deobfuscator selection', outputExtension: '.lua', outputNote: 'Choose a supported engine or the suggested detection' },
   '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator Chaotic Good/Evil deobfuscation; VM-folder variants may be unsupported' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs Deobfuscator', outputExtension: '.lua', outputNote: 'Static WeAreDevs/Prometheus reconstruction; does not execute the script' },
-  '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'إعادة تسمية محافظة ثم تنسيق والتحقق من الصياغة' },
-  '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'تنسيق فقط مع الحفاظ على الأسماء والمنطق' },
-  '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'إعادة بناء محلية تجريبية ثم تنسيق والتحقق النحوي' },
-  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau مفكوك ومنسق محليًا دون AI' },
-  '.ms3': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'مصدر Lua/Luau مفكوك ومنسق محليًا دون AI' },
-  '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'ناتج مفكك تجريبي؛ بعض صيغ MoonSec V2 غير مدعومة' },
-  '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'ناتج Clyde V2 الساكن؛ لا يتم تنفيذ السكربت' },
-  '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'يشغّل السكربت في Lua معزول ويسجّل بيئة Roblox الوهمية ثم يولّد Luau — ناتج سلوكي لا مصدر أصلي' },
-  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'تحليل وتسميات دلالية محلية، تنسيق Luau وفحص النحو دون AI؛ تُرفض عيوب تدفق البيانات الحرجة' },
+  '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'Conservative renaming, formatting and syntax validation' },
+  '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'Formatting only; names and logic are retained' },
+  '.reconstruct': { key: 'reconstruct', label: 'Lua Reconstruction', outputExtension: '.lua', outputNote: 'Experimental local reconstruction, formatting and syntax validation' },
+  '.msc': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'Locally deobfuscated and formatted Lua/Luau without AI' },
+  '.ms3': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'Locally deobfuscated and formatted Lua/Luau without AI' },
+  '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'Experimental output; some MoonSec V2 variants are unsupported' },
+  '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
+  '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
+  '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'Local analysis, semantic naming, formatting and syntax checks; critical data-flow defects are rejected' },
 });
 
-const HELP = [
-  '**بوت Deobfuscations — أوامر فك تمويه Lua/Luau**',
-  'أرفق ملفًا واحدًا (`.txt` أو `.lua` أو `.luau`) أو أرسل رابط HTTPS مباشرًا لمحتوى نصي؛ ويمكنك أيضًا الرد على رسالة فيها المرفق أو الرابط.',
-  '`.get <HTTPS URL>` — يجلب الاستجابة كما هي بترويسة Roblox دون تشغيل أو فك تشفير.',
-  '`.decomplier` — يكشف ويفك الملفات المدعومة ثم يشغّل أداة Decompliers المناسبة؛ لا يثبت النحو صحة السلوك.',
-  '`.psu` — فك تجريبي ورصد وقت التشغيل في Luau وهمي؛ WASM ليس عزل نظام تشغيل، والناتج غير مثبت.',
-  '`.irv` — IronVeil V1؛ فك ساكن محلي، ولا يشغّل السكربت المدخل.',
-  '`.exf` — رفع VM المدعوم أو تنظيف partial lift لـExFuscator؛ مثال: `.exf --no-decoy --quarantine=upvalues --report` مع مرفق. الخرج جزئي وغير مكافئ مثبت.',
-  '`.gof` — فك صيغ Goofy v11 المدعومة مع تنقيح اختياري للقراءة؛ `.gof --raw` للناتج دون تنقيح.',
-  '`.lus` — Luast v1.0.x وبعض صيغ Level 1 من v1.1.3؛ يرفض الحالات غير المستعادة.',
-  '`.hec` — Hercules 1.6.x و2.0.0 و2.0.1؛ يدعم حمولات VM وBytecodeEncoder فقط ويرفض المخرجات غير الصالحة نحويًا.',
-  '`.rename` — إعادة تسمية محلية محافظة لمتغيرات Lua/Luau، مع Gemini اختياريًا عندما يمكن التحقق من التغيير بأمان.',
-  '`.format` — تنسيق Lua/Luau فقط دون تغيير أسماء المعرفات أو المنطق.',
-  '`.reconstruct` — إعادة بناء محلية تجريبية لصياغة Lua 5.1؛ ملفات Luau الأخرى تمر بمحاولة إعادة تسمية محلية آمنة ثم تنسيق وتحقق دون تحويلات Lua-only.',
-  '`.ms3` — MoonSec V3. `.msc` اسم بديل قديم للأمر نفسه.',
-  '`.ms2` — MoonSec V2 عبر المفكك الساكن المنفصل؛ التوافق تجريبي وبعض الصيغ قد تفشل.',
-  '`.lob` — LuaObfuscator Chaotic Good وChaotic Evil عبر فك ساكن؛ ملفات فئة VM غير مضمونة الدعم.',
-  '`.wrd` — WeAreDevs؛ إعادة بناء ساكنة لعينات Prometheus دون تشغيل السكربت.',
-  '`.77` / `.77deobf` — 77Fuscator 0.6.1؛ فك تجريبي وتحويل bytecode إلى مصدر، مع رفض التعليمات غير المستعادة.',
-  '`.clyd` — Clyde Stack-VM V2؛ يفك الطبقات الساكنة دون تشغيل السكربت.',
-  '`.dump` — Arena Env: يشغّل السكربت داخل بيئة Roblox وهمية معزولة ويعيد ناتج سلوكي جزئي، وليس المصدر الأصلي. `--trace` يحفظ trace JSON منظمًا؛ `--profile default|empty|multiplayer|scheduled` يختار بيانات وهمية ثابتة؛ `--scheduler deterministic` يفعّل ساعة/مهام افتراضية حتمية؛ `--explore` يعيد تشغيل callbacks اصطناعيًا في عمليات منفصلة. هذه الخيارات تستخدم Luau WASM بلا Roblox أو شبكة فعلية.',
-  '`.rbx` — rbx.lol؛ المعالجة بعد فكّه محلية دون Gemini، وتستنتج أسماء من مفاتيح النتائج وخصائص Roblox وبعض أنماط الدوال، ثم تنسق Luau وتتحقق من الصياغة. المخرجات التي تكشف فقدان حالة iterator أو فهرسة قيمة بدائية تُرفض بدل إرسالها.',
-  'مثال: `.hec` أو `.irv` مع إرفاق الملف، أو `.ms3` مع إرفاق الملف، أو `.rbx https://example.org/script.lua`.',
-  'لا ينفذ البوت السكربتات الناتجة.',
-].join('\n');
+const { translations } = require('./i18n');
+const HELP = Object.entries(translations.en).filter(([key]) => key.startsWith('help_cmd_')).map(([, value]) => value).join('\n');
 
 const LABELS = {
   '.hec': /^Hercules\s*/i,
@@ -67,7 +44,7 @@ const LABELS = {
 
 function parseCommand(content) {
   const text = String(content || '').trim();
-  if (/^\.(?:help|مساعدة)(?:\s|$)/i.test(text)) return { kind: 'help' };
+  if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
   const match = /^(\.decomplier|\.psu|\.77deobf|\.hec|\.irv|\.gof|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
@@ -136,7 +113,7 @@ function replyUrl(replyMessage) {
   const urls = extractHttpsUrls(text);
   if (!urls.length && !/https?:\/\//i.test(text)) return null;
   if (urls.length !== 1 || text !== urls[0]) {
-    throw new Error('يجب أن تحتوي رسالة الرد على رابط HTTPS مباشر واحد فقط دون نص إضافي.');
+    throw new Error('The replied-to message must contain exactly one direct HTTPS URL and no extra text.');
   }
   return urls[0];
 }
@@ -146,10 +123,10 @@ function resolveInputChoice(message, parsed, repliedMessage = null) {
   const commandUrls = extractHttpsUrls(parsed.remainder);
   const repliedUrl = replyUrl(repliedMessage);
   const urls = repliedUrl ? [...commandUrls, repliedUrl] : commandUrls;
-  if (attachments.length > 1) throw new Error('أرفق ملفًا واحدًا فقط في كل طلب.');
-  if (attachments.length + urls.length > 1) throw new Error('أرفق ملفًا واحدًا أو أرسل رابط HTTPS مباشرًا واحدًا فقط.');
+  if (attachments.length > 1) throw new Error('Attach only one file per request.');
+  if (attachments.length + urls.length > 1) throw new Error('Attach one file or send one direct HTTPS URL, not both.');
   if (attachments.length + urls.length !== 1) {
-    throw new Error('أرفق ملفًا واحدًا أو أرسل رابط HTTPS مباشرًا واحدًا لمحتوى Lua.');
+    throw new Error('Attach one file or send one direct HTTPS URL to Lua source.');
   }
   if (attachments.length === 1) return { kind: 'attachment', attachment: attachments[0] };
   return { kind: 'url', url: urls[0] };

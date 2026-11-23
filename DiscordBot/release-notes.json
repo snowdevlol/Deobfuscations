@@ -1,0 +1,13 @@
+{
+  "id": "english-and-release-notes-1",
+  "title": "Bot update",
+  "new": [
+    "Update announcements now include release notes."
+  ],
+  "fixed": [
+    "Fixed an out-of-scope goto pattern affecting a reported 77Fuscator 0.6.1 sample. Output remains unverified Lua 5.2."
+  ],
+  "removed": [
+    "Arabic and Serbian bot interface options; the bot now uses English only."
+  ]
+}

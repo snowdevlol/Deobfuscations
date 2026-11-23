@@ -111,18 +111,22 @@ backup and reviewing the confirmation.
 
 ### Automatic update announcements
 
-After a deployment becomes ready, the bot posts a deployment identifier in the
-unique channel with topic `deobf-bot:deployment-updates:v1`, created by
-`.set-up`. Set `BOT_RELEASE_ID` to a unique version (letters, numbers, `.`,
-`_`, `-`, max 64 characters), or supply the hosting platform's 40-digit
-`RAILWAY_GIT_COMMIT_SHA` / `RENDER_GIT_COMMIT`. Without one, nothing is posted.
-The bot checks the last 100 messages for its own matching marker to avoid a
-repeat after restart; it does not post if history cannot be read or the channel
-is missing/ambiguous. Transient Discord errors retry up to four times; a successful
-setup also attempts the announcement. This
-is an announcement of a deployed identifier, not automatic code deployment or
-release notes, and requires View Channel, Send Messages and Read Message
-History. It is best-effort, not an exactly-once distributed notification.
+After startup, the bot posts the explicitly authored `release-notes.json` as an
+embed in the unique channel with topic `deobf-bot:deployment-updates:v1`,
+created by `.set-up`. For each release, update the title and the `new`, `fixed`,
+and `removed` arrays and choose a new unique `id` (letters, numbers, `.`, `_`,
+`-`, max 64 characters). Empty categories display “None in this release.”
+Missing, malformed, or entirely empty notes are not posted; deployment SHAs
+are not used as release notes. The bot checks its last 100 messages for its
+own release marker to avoid reposting after restart. Missing/ambiguous channels
+or unreadable history fail closed. Transient Discord errors retry up to four
+times; successful setup also attempts the announcement. Requires View Channel,
+Send Messages, Embed Links and Read Message History. This is best-effort, not
+exactly-once across multiple instances or beyond the history window.
+
+The bot interface is English only. `.leg en` confirms English; previously saved
+Arabic or Serbian preferences fall back to English, and `.leg ar` / `.leg rs`
+are rejected.
 
 The process executes untrusted input on some paths (including `.dump`, `.psu`
 runtime tracing and rbx.lol). WASM and child-process time limits are **not** an
@@ -251,8 +255,9 @@ Strict mode rejects reported unliftable instructions rather than returning
 NOP-substituted output; invalid RK operands are also rejected. Constant pools
 larger than 256 entries can be reordered when all RK-used constants fit the
 Lua 5.1 encoding window. Some inaccessible shared-return labels can be repaired
-when their values are provably in scope; other malformed control flow still
-fails closed. The bot may add commented, unverified candidate XOR strings next
+when their values are provably in scope. A restricted sibling-branch shared
+tail is also repaired by moving it after the conditional while preserving its
+local scope; other malformed control flow still fails closed. The bot may add commented, unverified candidate XOR strings next
 to matching source calls, including single calls to recognizable string
 transforms; it
 no longer appends a separate list at the end. These are clues only: guesses are

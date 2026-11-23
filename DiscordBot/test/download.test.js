@@ -27,5 +27,5 @@ test('accepts only Lua and text file extensions', () => {
   assert.equal(validateFilename('Script.LUA'), 'Script.LUA');
   assert.equal(validateFilename('payload.luau'), 'payload.luau');
   assert.equal(validateFilename('dump.txt'), 'dump.txt');
-  for (const name of ['script.exe', 'image.png', 'archive.zip']) assert.throws(() => validateFilename(name), /الامتدادات المدعومة/);
+  for (const name of ['script.exe', 'image.png', 'archive.zip']) assert.throws(() => validateFilename(name), /Supported extensions/);
 });
