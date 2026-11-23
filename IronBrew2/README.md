@@ -7,7 +7,7 @@ or support other versions/forks. It never executes the supplied Lua or loader.
 The original project's MIT license is retained in `UPSTREAM-LICENSE.txt`.
 
 **This is not a complete deobfuscator.** A source candidate is accepted only
-for a deliberately narrow, linear-path subset; unsupported input is rejected
+for a deliberately narrow subset; unsupported input is rejected
 without writing a partial source file. The result is **unverified**, may differ
 from the original or the VM in untested environments, and does not recover
 original names, comments or formatting. Forks and arbitrary adversarial
@@ -20,6 +20,10 @@ python3 IronBrew2/image.py INPUT.lua
 python3 IronBrew2/image.py INPUT.lua --infer-profile --handlers
 # Write an unverified, narrow Lua 5.1 source candidate, or fail explicitly.
 python3 IronBrew2/image.py INPUT.lua --infer-profile --source candidate.lua
+# Presentation: raw (default), reconstructed (inferred VM-slot names),
+# or optimized (only conservative adjacent literal-overwrite elimination).
+python3 IronBrew2/image.py INPUT.lua --infer-profile --source candidate.lua \
+  --source-level reconstructed --recovery-report report.json
 # An instrumented external profile is also accepted for inspection.
 python3 IronBrew2/image.py INPUT.lua --profile PROFILE.json --image image.bin
 python3 -m unittest discover -s IronBrew2/tests -v
@@ -49,14 +53,40 @@ The supported path currently includes moves, constants, global and table
 loads/stores, empty tables, boolean/nil loads, arithmetic and unary operators,
 fixed-arity calls with either no results or fixed results, fixed returns,
 unconditional jumps whose concrete path does not repeat an instruction,
-and straight-line combinations of these in certain superoperators. Operands
+conditional comparisons and truth tests with finite acyclic paths, and a
+restricted numeric-for pattern with a verified FORPREP/FORLOOP backedge
+and immediate exits from its body.
+Some straight-line combinations of these occur in superoperators. Operands
 are emitted in order with synthetic register locals; table operations retain
 indexing syntax, never a guessed colon call. Calls and metamethod-capable
-operations are not dropped or folded. It rejects branches, loops, child
-functions/closures, dynamic argument/result counts and other unknown handlers, line-info wrappers, uncompressed images, and string-encryption
-variants. Some forms of supported operation are still rejected. It does not
+operations are not dropped or folded. General loops, exits beyond the immediate
+enclosing loop, child functions/closures, dynamic argument/result counts, unknown handlers,
+line-info wrappers, uncompressed images, and string-encryption variants are
+rejected. Some forms of supported operation are still rejected. It does not
 support Luau-specific semantics or promise behavior on Lua versions other than
 5.1.
+
+`--source-level` changes presentation only after the existing matcher accepts
+the source. `raw` preserves the existing register-based output;
+`reconstructed` renames generated registers to inferred VM-slot names and
+identifies visible numeric-loop-index slots only when all their writes have
+that form. It converts only a top-level numeric loop with small integer literal
+bounds, a positive literal step, a matched VM header, no body accesses to its
+control registers, and a dead control index after the loop; other loops remain
+explicit. `optimized` additionally removes only adjacent, overwritten literal
+writes to the same generated register. It deliberately does not rewrite `_env`,
+`_unpack`, calls, table access or arithmetic. Names are not original
+names. A report records syntactic feature counts, conservative per-block def-use
+links, lexical uses, unresolved lifetime information and optimization counts.
+It explicitly marks semantic equivalence **not verified**. On refusal the report
+records the reason, including the instruction and virtual opcode when known;
+no partial candidate is written. Raw selected handler ASTs can be inspected
+separately with `--handlers` without executing them. The analysis is not a
+whole-function CFG, SSA, or lifetime analysis; no value is propagated across
+branches or calls, and the current result is not guaranteed closer to the
+original formatting.
+
+The [initial architecture analysis](ANALYSIS.md) lists current limitations.
 
 The reconstruction removes loader work. Equivalence is therefore **not**
 established when standard libraries/globals are missing, replaced or have
@@ -68,10 +98,14 @@ finite; strings are emitted as fixed-width byte escapes. A supplied profile
 is checked against a separate AST inference before source generation. Both
 checks remain heuristic. A failure does not modify existing output files.
 
+For a side-by-side inspection of one original, its obfuscated output and the
+recovered candidate, see [the synthetic example](examples/README.md).
+
 ## Interim fixtures and testing
 
-The small fixtures under `tests/fixtures` are **development samples**, not a
-final coverage corpus. Their inputs are synthetic. Outputs use the pinned
+The small fixtures under `tests/fixtures` are **development samples**. The
+separate [60-sample synthetic validation set](tests/corpus/README.md) also
+is not a general or final coverage corpus. Their inputs are synthetic. Outputs use the pinned
 original generator's default settings: control flow, compression, mutation
 and superoperators enabled, with source-string encryption and line info off.
 `lines` explicitly enables line info and `unminified` is the pre-minification
@@ -92,13 +126,17 @@ bytes or generation. These temporary build changes are not shipped here.
 Tests compare image bytes and inferred profiles with these oracles, compare all
 handlers in the unminified fixture against the generator, exercise every
 serializer step permutation, check refusals and unrecognized side effects,
-and compare seven synthetic originals, obfuscated programs and candidates in
-Lua 5.1. The latter includes binary strings, fixed multi-results including
-nil, custom `unpack` compared against the VM, arithmetic metamethods and
-`__index`/`__newindex` and a terminating jump. A separate infinite-loop
-fixture is analyzed but never executed. These checks do not prove general equivalence or
-support for untested opcodes and forks.
+and compare synthetic originals, obfuscated programs and candidates in
+Lua 5.1. Scenarios include both branch outcomes, nested branches, numeric
+loops in both directions, empty and nested loops with immediate breaks, binary strings, fixed
+multi-results including nil, custom `unpack`, arithmetic and comparison
+metamethods, table access and terminating jumps. For metamethod and replaced
+`unpack` scenarios, the candidate is compared with the VM: the upstream VM
+can itself differ from the original. A general infinite-loop fixture is
+analyzed but never executed; a trusted zero-step numeric loop is run with a
+short timeout. These checks do not prove general equivalence or support for
+untested opcodes and forks.
 
-Further work includes safe control-flow reconstruction, loops, closures,
+Further work includes broader control-flow reconstruction, loops, closures,
 remaining handlers and settings, hardening recognition, and only then a
 larger independent final corpus and differential testing.

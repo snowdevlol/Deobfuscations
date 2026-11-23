@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -27,7 +28,7 @@ def candidate(name):
 
 class SourceCandidateTests(unittest.TestCase):
     def test_small_samples_generate_parseable_candidates(self):
-        for name in ('simple', 'unminified', 'b', 'math', 'metatable', 'results', 'results_args', 'jump'):
+        for name in ('simple', 'unminified', 'b', 'math', 'metatable', 'results', 'results_args', 'jump', 'super_jump'):
             with self.subTest(name=name):
                 text = candidate(name)
                 block = image.parse_source(text.encode())
@@ -38,8 +39,21 @@ class SourceCandidateTests(unittest.TestCase):
         self.assertIn('local _left, _right', candidate('math'))
         self.assertIn('["value"]', candidate('metatable'))
 
+    def test_superoperator_binary_followed_by_jump_regression(self):
+        import dispatch
+        source = (FIXTURES / 'super_jump.obfuscated.lua').read_bytes()
+        profile = profile_inference.infer_profile(source)
+        chunk = image.decode_image(image.extract_candidate(source), profile)
+        tree = image.parse_source(source)
+        roles, root = source_candidate.roles_for(tree)
+        enum, _ = dispatch.find_dispatch(tree)
+        kinds = source_candidate.split_superoperator(
+            dispatch.select_handler(root, enum, chunk['instructions'][1]['virtual_opcode']), roles)
+        self.assertEqual(kinds, ['ADD_RK', 'GETGLOBAL', 'MOVE', 'CALL_NORESULT', 'JMP'])
+        self.assertIn('return', candidate('super_jump'))
+
     def test_unknown_control_flow_and_children_are_rejected(self):
-        for name in ('control', 'nested', 'lines', 'infinite'):
+        for name in ('nested', 'lines', 'infinite', 'partial'):
             with self.subTest(name=name), self.assertRaises(image.InvalidImage):
                 candidate(name)
 
@@ -80,18 +94,28 @@ class SourceCandidateTests(unittest.TestCase):
         chunk = image.decode_image(image.extract_candidate(source), profile)
         bad = copy.deepcopy(chunk)
         bad['instructions'][0]['b'] = 100000
-        with self.assertRaises(image.InvalidImage):
+        with patch.object(image, 'decode_image', return_value=bad), self.assertRaises(image.InvalidImage) as err:
             source_candidate.recover(source, profile, bad)
+        self.assertNotIn('prototype does not match', str(err.exception))
         bad = copy.deepcopy(chunk)
         bad['instructions'] = bad['instructions'][:1]
-        with self.assertRaises(image.InvalidImage):
+        with patch.object(image, 'decode_image', return_value=bad), self.assertRaises(image.InvalidImage) as err:
             source_candidate.recover(source, profile, bad)
+        self.assertNotIn('prototype does not match', str(err.exception))
+
+    def test_cannot_supply_a_forged_decoded_prototype(self):
+        source = (FIXTURES / 'simple.obfuscated.lua').read_bytes()
+        profile = profile_inference.infer_profile(source)
+        chunk = image.decode_image(image.extract_candidate(source), profile)
+        chunk['instructions'][0]['b'] = 100000
+        with self.assertRaisesRegex(image.InvalidImage, 'prototype does not match'):
+            source_candidate.recover(source, profile, chunk)
 
     def test_cli_refusal_keeps_existing_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'out.lua'
             out.write_bytes(b'keep me')
-            proc = subprocess.run([sys.executable, str(ROOT / 'image.py'), str(FIXTURES / 'control.obfuscated.lua'),
+            proc = subprocess.run([sys.executable, str(ROOT / 'image.py'), str(FIXTURES / 'partial.obfuscated.lua'),
                                    '--infer-profile', '--source', str(out)], capture_output=True, check=False)
             self.assertNotEqual(proc.returncode, 0)
             self.assertEqual(out.read_bytes(), b'keep me')
@@ -102,7 +126,7 @@ class SourceCandidateTests(unittest.TestCase):
         harness = ROOT / 'tests' / 'harness.lua'
         # These are trusted local synthetic fixtures only, never user scripts.
         with tempfile.TemporaryDirectory() as tmp:
-            for name in ('simple', 'b', 'math', 'metatable', 'results', 'results_args', 'jump'):
+            for name in ('simple', 'b', 'math', 'metatable', 'results', 'results_args', 'jump', 'control', 'super_jump'):
                 with self.subTest(name=name):
                     path = Path(tmp) / (name + '.lua')
                     path.write_text(candidate(name))
