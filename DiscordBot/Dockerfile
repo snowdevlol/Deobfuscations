@@ -103,6 +103,7 @@ COPY --from=deobfuscation-tools --chown=node:node /out/lua-decompiler /usr/local
 COPY --from=luau-tools --chown=node:node /out/luau-compile /usr/local/bin/luau-compile
 COPY --from=luau-tools --chown=node:node /out/luau-ast /usr/local/bin/luau-ast
 COPY --from=deobfuscation-tools --chown=node:node /out/licenses/ /app/licenses/
+COPY --chown=node:node DiscordBot/release-notes.json ./release-notes.json
 COPY --chown=node:node DiscordBot/src ./src
 COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor

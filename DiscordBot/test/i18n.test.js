@@ -4,12 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { t, isSupportedLanguage, DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } = require('../src/i18n');
 
-test('supports exactly en, ar, rs', () => {
-  assert.ok(SUPPORTED_LANGUAGES.has('en'));
-  assert.ok(SUPPORTED_LANGUAGES.has('ar'));
-  assert.ok(SUPPORTED_LANGUAGES.has('rs'));
-  assert.equal(SUPPORTED_LANGUAGES.size, 3);
-});
+test('supports English only', () => { assert.deepEqual([...SUPPORTED_LANGUAGES], ['en']); });
 
 test('default language is en', () => {
   assert.equal(DEFAULT_LANGUAGE, 'en');
@@ -17,8 +12,8 @@ test('default language is en', () => {
 
 test('isSupportedLanguage returns true for supported codes', () => {
   assert.equal(isSupportedLanguage('en'), true);
-  assert.equal(isSupportedLanguage('ar'), true);
-  assert.equal(isSupportedLanguage('rs'), true);
+  assert.equal(isSupportedLanguage('ar'), false);
+  assert.equal(isSupportedLanguage('rs'), false);
   assert.equal(isSupportedLanguage('xx'), false);
   assert.equal(isSupportedLanguage(''), false);
 });
@@ -27,12 +22,8 @@ test('t returns English by default', () => {
   assert.equal(t('lang_set'), 'Language set to English.');
 });
 
-test('t returns Arabic translation', () => {
-  assert.equal(t('lang_set', 'ar'), 'تم تعيين اللغة إلى الإنجليزية.');
-});
-
-test('t returns Serbian translation', () => {
-  assert.equal(t('lang_set', 'rs'), 'Jezik je postavljen na engleski.');
+test('legacy language codes fall back to English', () => {
+  for (const lang of ['ar', 'rs']) assert.equal(t('lang_set', lang), 'Language set to English.');
 });
 
 test('t falls back to English for unknown language', () => {
@@ -46,7 +37,7 @@ test('t replaces {param} placeholders', () => {
 
 test('all three languages have all required keys', () => {
   const requiredKeys = [
-    'lang_set', 'lang_set_ar', 'lang_set_rs', 'lang_invalid',
+    'lang_set', 'lang_invalid',
     'help_title', 'help_description', 'help_category_language', 'help_category_deobfuscation',
     'help_cmd_leg', 'help_cmd_deobf', 'help_cmd_clyd', 'help_cmd_ms2', 'help_cmd_msc',
     'help_cmd_ms3', 'help_cmd_rbx', 'help_cmd_dump', 'status_dump_note', 'status_dump_note_runtime',
@@ -88,9 +79,4 @@ test('command names and technical terms are preserved (not translated)', () => {
     const clydCmd = t('help_cmd_clyd', lang);
     assert.match(clydCmd, /\.clyd/);
   }
-});
-
-test('Arabic strings are RTL-friendly (contain Arabic script)', () => {
-  const title = t('help_title', 'ar');
-  assert.match(title, /[\u0600-\u06FF]/); // Arabic Unicode range
 });

@@ -1,28 +1,38 @@
 'use strict';
 
 const UPDATE_TOPIC = 'deobf-bot:deployment-updates:v1';
-function deploymentRevision(env = process.env) {
-  const release = env.BOT_RELEASE_ID;
-  if (release && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(release)) return release;
-  for (const sha of [env.RAILWAY_GIT_COMMIT_SHA, env.RENDER_GIT_COMMIT]) {
-    if (/^[a-f0-9]{40}$/i.test(sha || '')) return sha.toLowerCase();
-  }
-  return null;
+// A release is deliberately authored, not inferred from a deployment SHA.
+// Changing notes requires a new ID so restarts and redeploys do not repost it.
+const fs = require('node:fs');
+const path = require('node:path');
+function loadNotes() {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, '../release-notes.json'), 'utf8')); }
+  catch { return null; }
 }
-// Announce a deployment, not invented release notes. History checking survives
-// process restarts without relying on ephemeral container disks. If history
-// cannot be checked, fail closed rather than publishing repeated messages.
-async function announceDeployment(client, guildId, env = process.env) {
-  const revision = deploymentRevision(env);
-  if (!revision || !client.user?.id) return { status: 'no-revision' };
+function validNotes(notes) {
+  if (!notes || typeof notes.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(notes.id || '') ||
+      typeof notes.title !== 'string' || !notes.title.trim() || notes.title.length > 252) return false;
+  return ['new', 'fixed', 'removed'].every(key => Array.isArray(notes[key]) &&
+    notes[key].every(item => typeof item === 'string' && item.trim() && !/[\r\n]/.test(item)) &&
+    notes[key].map(item => `• ${item}`).join('\n').length <= 1024) &&
+    ['new', 'fixed', 'removed'].some(key => notes[key].length);
+}
+async function announceDeployment(client, guildId, notes = loadNotes()) {
+  if (!validNotes(notes)) return { status: 'no-release-notes' };
+  if (!client.user?.id) return { status: 'no-user' };
   const guild = await client.guilds.fetch(guildId);
   const channels = await guild.channels.fetch();
   const candidates = [...channels.values()].filter(c => c && c.topic === UPDATE_TOPIC && c.isTextBased?.() && c.messages?.fetch);
   if (candidates.length !== 1) return { status: 'no-unique-channel' };
-  const channel = candidates[0], marker = `[deobf-deployment:${revision}]`;
+  const channel = candidates[0], marker = `[deobf-deployment:${notes.id}]`;
   const history = await channel.messages.fetch({ limit: 100 });
-  if ([...history.values()].some(m => m.author?.id === client.user.id && m.content?.includes(marker))) return { status: 'already-posted' };
-  await channel.send({ content: `📢 تم نشر تحديث للبوت.\nالإصدار: \`${revision}\`\n${marker}`, allowedMentions: { parse: [] } });
+  if ([...history.values()].some(m => m.author?.id === client.user.id &&
+      (m.content?.includes(marker) || m.embeds?.some(embed => embed.footer?.text === marker)))) return { status: 'already-posted' };
+  const fields = [['new', 'New'], ['fixed', 'Fixed'], ['removed', 'Removed']].map(([key, name]) => ({
+    name, value: notes[key].length ? notes[key].map(item => `• ${item}`).join('\n') : 'None in this release.',
+  }));
+  await channel.send({ embeds: [{ title: `📢 ${notes.title}`, color: 0x5865f2, fields, footer: { text: marker } }],
+    allowedMentions: { parse: [] } });
   return { status: 'posted' };
 }
 // Transient Discord failures should not require a full bot restart. Retries
@@ -45,4 +55,4 @@ function startDeploymentAnnouncements(client, guildId, { announce = announceDepl
   void run();
   return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
-module.exports = { UPDATE_TOPIC, deploymentRevision, announceDeployment, startDeploymentAnnouncements };
+module.exports = { UPDATE_TOPIC, validNotes, announceDeployment, startDeploymentAnnouncements };

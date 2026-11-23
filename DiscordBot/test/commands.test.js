@@ -55,7 +55,7 @@ test('parses every engine command and maps ms3/msc to V3 separately from ms2', (
 test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.equal(parseCommand('.rbx https://example.org/script.lua').remainder, 'https://example.org/script.lua');
   assert.equal(parseCommand('.help').kind, 'help');
-  assert.equal(parseCommand('.مساعدة').kind, 'help');
+  assert.equal(parseCommand('.مساعدة'), null);
   assert.match(HELP, /\.ms3/);
   assert.match(HELP, /\.msc/);
   assert.match(HELP, /\.ms2/);
@@ -68,16 +68,16 @@ test('parses direct HTTPS URLs and documents both MoonSec versions', () => {
   assert.match(HELP, /\.gof/);
   assert.match(HELP, /\.hec/);
   assert.match(HELP, /\.decomplier/);
-  assert.match(HELP, /ناتج سلوكي/);
-  assert.match(HELP, /لا ينفذ البوت السكربتات الناتجة/);
+  assert.match(HELP, /partial behavior/);
+  assert.match(HELP, /not original source/);
 });
 
 test('ignores non-commands and rejects missing or multiple input sources', () => {
   assert.equal(parseCommand('hello .msc'), null);
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2')), /أرفق ملفًا واحدًا/);
+  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2')), /Attach one file/);
   const twoFiles = { attachments: { values: () => [{ name: 'a.lua' }, { name: 'b.lua' }] } };
-  assert.throws(() => resolveInputChoice(twoFiles, parseCommand('.ms3')), /ملفًا واحدًا فقط/);
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2 https://a.example/a.lua https://b.example/b.lua')), /أرفق ملفًا واحدًا/);
+  assert.throws(() => resolveInputChoice(twoFiles, parseCommand('.ms3')), /Attach only one file/);
+  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2 https://a.example/a.lua https://b.example/b.lua')), /Attach one file/);
 });
 
 test('accepts exactly one attachment or HTTPS URL', () => {
@@ -104,16 +104,16 @@ test('rejects ambiguous sources across the command and replied-to message', () =
   const oneAttachment = { name: 'source.lua', size: 20, url: 'https://cdn.example/source.lua' };
   const command = { attachments: { values: () => [oneAttachment] } };
   const reply = { attachments: { values: () => [] }, content: 'https://example.org/other.lua' };
-  assert.throws(() => resolveInputChoice(command, parseCommand('.ms3'), reply), /أرفق ملفًا واحدًا/);
+  assert.throws(() => resolveInputChoice(command, parseCommand('.ms3'), reply), /Attach one file/);
   const twoAttachments = { attachments: { values: () => [oneAttachment, { ...oneAttachment, name: 'other.lua' }] } };
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms3'), twoAttachments), /ملفًا واحدًا فقط/);
+  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms3'), twoAttachments), /Attach only one file/);
 });
 
 test('requires a reply URL to be one direct HTTPS URL with no prose', () => {
   const withProse = { attachments: { values: () => [] }, content: 'شاهد هذا: https://example.org/script.lua' };
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), withProse), /رابط HTTPS مباشر/);
+  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), withProse), /one direct HTTPS URL/);
   const insecure = { attachments: { values: () => [] }, content: 'http://example.org/script.lua' };
-  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), insecure), /رابط HTTPS مباشر/);
+  assert.throws(() => resolveInputChoice(noAttachments, parseCommand('.ms2'), insecure), /one direct HTTPS URL/);
 });
 test('PSU runtime tracing is integrated into .psu, not a separate command',()=>{
  assert.equal(parseCommand('.psulog'),null);assert.equal(parseCommand('.psulog --explore'),null);

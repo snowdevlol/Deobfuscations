@@ -63,14 +63,14 @@ function isPublicIp(address) {
 
 function parseSafeUrl(value) {
   let url;
-  try { url = new URL(value); } catch { throw new Error('الرابط غير صالح.'); }
-  if (url.protocol !== 'https:') throw new Error('يُسمح بروابط HTTPS فقط.');
-  if (url.username || url.password) throw new Error('الرابط الذي يحتوي بيانات دخول غير مسموح.');
-  if (url.port && url.port !== '443') throw new Error('يُسمح بمنفذ HTTPS القياسي فقط.');
+  try { url = new URL(value); } catch { throw new Error('Invalid URL.'); }
+  if (url.protocol !== 'https:') throw new Error('Only HTTPS URLs are allowed.');
+  if (url.username || url.password) throw new Error('URLs with credentials are not allowed.');
+  if (url.port && url.port !== '443') throw new Error('Only the standard HTTPS port is allowed.');
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (net.isIP(host) && !isPublicIp(host)) throw new Error('عنوان IP خاص أو محلي غير مسموح.');
+  if (net.isIP(host) && !isPublicIp(host)) throw new Error('Private or local IP addresses are not allowed.');
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-    throw new Error('المضيف المحلي أو الداخلي غير مسموح.');
+    throw new Error('Local or internal hosts are not allowed.');
   }
   return url;
 }
@@ -78,12 +78,12 @@ function parseSafeUrl(value) {
 async function resolvePublicAddresses(url) {
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (net.isIP(host)) {
-    if (!isPublicIp(host)) throw new Error('عنوان IP خاص أو محلي غير مسموح.');
+    if (!isPublicIp(host)) throw new Error('Private or local IP addresses are not allowed.');
     return [{ address: host, family: net.isIP(host) }];
   }
   const records = await dns.lookup(host, { all: true, verbatim: true });
   if (!records.length || records.some((record) => !isPublicIp(record.address))) {
-    throw new Error('الرابط يشير إلى عنوان غير عام أو محلي.');
+    throw new Error('The URL resolves to a non-public or local address.');
   }
   return records;
 }
@@ -119,29 +119,29 @@ function requestOnce(url, records, maxBytes, options = {}) {
       if ([301, 302, 303, 307, 308].includes(status)) {
         const location = res.headers.location;
         res.resume();
-        if (!location) return finish(new Error('الرابط أعاد إعادة توجيه غير صالحة.'));
+        if (!location) return finish(new Error('The URL returned an invalid redirect.'));
         return finish(null, { redirect: location });
       }
       if (!options.roblox && (status < 200 || status >= 300)) {
         res.resume();
-        return finish(new Error(`تعذر تنزيل الرابط (HTTP ${status}).`));
+        return finish(new Error(`Failed to download URL (HTTP ${status}).`));
       }
       const contentType = String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
       if (!options.roblox && contentType && !(contentType.startsWith('text/') && contentType !== 'text/html' || ['application/octet-stream', 'application/x-lua', 'application/lua'].includes(contentType))) {
         res.resume();
-        return finish(new Error('الرابط لا يعيد ملفًا نصيًا مدعومًا. أرسل رابط Raw مباشرًا.'));
+        return finish(new Error('The URL did not return supported text. Send a direct raw URL.'));
       }
       const declared = Number(res.headers['content-length'] || 0);
       if (declared > maxBytes) {
         res.resume();
-        return finish(Object.assign(new Error('حجم الملف يتجاوز الحد المسموح.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
+        return finish(Object.assign(new Error('The file exceeds the size limit.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
       }
       const chunks = [];
       let size = 0;
       res.on('data', (chunk) => {
         size += chunk.length;
         if (size > maxBytes) {
-          req.destroy(Object.assign(new Error('حجم الملف يتجاوز الحد المسموح.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
+          req.destroy(Object.assign(new Error('The file exceeds the size limit.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
           return;
         }
         chunks.push(chunk);
@@ -150,7 +150,7 @@ function requestOnce(url, records, maxBytes, options = {}) {
       res.on('error', (error) => finish(error));
       res.on('aborted', () => finish(new Error('response aborted')));
     });
-    const timeoutError = () => Object.assign(new Error('انتهت مهلة تنزيل الملف.'), options.roblox ? { code: 'GET_TIMEOUT' } : {});
+    const timeoutError = () => Object.assign(new Error('The download timed out.'), options.roblox ? { code: 'GET_TIMEOUT' } : {});
     const timeoutMs = options.timeoutMs || REQUEST_TIMEOUT_MS;
     req.setTimeout(timeoutMs, () => req.destroy(timeoutError()));
     totalTimer = setTimeout(() => req.destroy(timeoutError()), timeoutMs);
@@ -178,7 +178,7 @@ function filenameFromHeadersOrUrl(url, headers) {
 function validateFilename(name) {
   const safe = path.basename(String(name || 'input.lua')).replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'input.lua';
   if (!ALLOWED_EXTENSIONS.has(path.extname(safe).toLowerCase())) {
-    throw new Error('الامتدادات المدعومة فقط: .txt و.lua و.luau.');
+    throw new Error('Supported extensions: .txt, .lua, and .luau.');
   }
   return safe;
 }
@@ -189,16 +189,16 @@ async function downloadFromUrl(value, maxBytes) {
     const addresses = await resolvePublicAddresses(url);
     const result = await requestOnce(url, addresses, maxBytes);
     if (result.redirect) {
-      if (redirectCount === MAX_REDIRECTS) throw new Error('الرابط تجاوز الحد المسموح لإعادة التوجيه.');
+      if (redirectCount === MAX_REDIRECTS) throw new Error('The URL exceeded the redirect limit.');
       url = parseSafeUrl(new URL(result.redirect, url).href);
       continue;
     }
-    if (!result.buffer.length) throw new Error('الملف الذي نزّلته فارغ.');
-    if (result.buffer.includes(0)) throw new Error('الرابط لا يبدو ملف Lua نصيًا.');
+    if (!result.buffer.length) throw new Error('The downloaded file is empty.');
+    if (result.buffer.includes(0)) throw new Error('The URL does not appear to contain Lua text.');
     const name = validateFilename(filenameFromHeadersOrUrl(url, result.headers));
     return { buffer: result.buffer, name };
   }
-  throw new Error('تعذر تنزيل الرابط.');
+  throw new Error('Failed to download URL.');
 }
 
 // Only definite HTML indicators are treated as HTML. A Lua string or comment

@@ -4,8 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DB_PATH = path.resolve(__dirname, '../data/user-languages.json');
-const DEFAULT_LANGUAGE = 'en';
-const SUPPORTED_LANGUAGES = new Set(['en', 'ar', 'rs']);
+const { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } = require('./i18n');
 
 // In-memory fallback used when the data directory is not writable (e.g. some
 // Docker/Railway deployments). Keeps the bot functional without persistence.

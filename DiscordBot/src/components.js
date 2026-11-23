@@ -193,13 +193,7 @@ function buildSupportContainer(lang, t) {
 }
 
 function buildLanguageConfirmationContainer(lang, t, newLanguage) {
-  let confirmKey;
-  switch (newLanguage) {
-    case 'en': confirmKey = 'lang_set'; break;
-    case 'ar': confirmKey = 'lang_set_ar'; break;
-    case 'rs': confirmKey = 'lang_set_rs'; break;
-    default: confirmKey = 'lang_set'; break;
-  }
+  const confirmKey = 'lang_set';
 
   const container = new ContainerBuilder()
     .addTextDisplayComponents(

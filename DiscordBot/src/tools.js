@@ -15,6 +15,7 @@ const { structureForwardGotos } = require('./f77-control-flow');
 const { shareRepeatedLiteral } = require('./f77-shared-strings');
 const { foldPureStringCalls } = require('./f77-pure-strings');
 const { repairLabelScopeJumps } = require('./f77-return-jumps');
+const { repairSiblingElseLabels } = require('./f77-sibling-label');
 const { simplifySingleIterationLoops } = require('./f77-single-iteration');
 const { simplifyRegisterReads } = require('./f77-register-reads');
 const { inlineRegisterArguments } = require('./f77-inline-arguments');
@@ -259,7 +260,7 @@ async function applyGeminiRename(inputPath, outputPath, options = {}, engineKey 
 async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscator') {
   const maxOutputBytes = options.maxOutputBytes || 8 * 1024 * 1024;
   if (typeof source !== 'string' || !source.trim()) {
-    throw Object.assign(new Error('محرك فك التمويه لم ينتج مصدر Lua/Luau.'), { code: 'INVALID_SOURCE' });
+    throw Object.assign(new Error('The deobfuscator did not produce Lua/Luau source.'), { code: 'INVALID_SOURCE' });
   }
   const renamed = renameRegistersSemantically(source, { includeDecompilerNames: engineKey === 'rbxlol' });
   let formatted;
@@ -276,7 +277,7 @@ async function finalizeLuauSource(source, options = {}, engineKey = 'deobfuscato
     throw error;
   }
   const size = Buffer.byteLength(formatted.source, 'utf8');
-  if (size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  if (size > maxOutputBytes) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
   return { source: formatted.source, validator: formatted.validator, syntax: formatted.syntax, size, engineKey };
 }
 
@@ -354,7 +355,7 @@ async function applyFormat(inputPath, outputPath, options = {}) {
   try { source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw); }
   catch { throw Object.assign(new Error('Formatter input is not valid UTF-8; refusing to alter bytes.'), { code: 'INVALID_SOURCE' }); }
   const formatted = await formatSource(source, options);
-  if (Buffer.byteLength(formatted.source, 'utf8') > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  if (Buffer.byteLength(formatted.source, 'utf8') > maxOutputBytes) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
   await fs.promises.writeFile(outputPath, formatted.source, { encoding: 'utf8', mode: 0o600 });
   return { source: formatted.source, provider: 'local', used: false, validator: formatted.validator,
     syntax: formatted.syntax, size: Buffer.byteLength(formatted.source, 'utf8') };
@@ -416,6 +417,7 @@ async function run77(inputPath, outputPath, options, locations) {
     try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }
     catch {
       source = repairLabelScopeJumps(source).source;
+      source = repairSiblingElseLabels(source).source;
       // Record a specific parser finding only if it survives the safe repair.
       // Never expose the label name or arbitrary parser text from user input.
       try { luaparse.parse(source, { luaVersion: '5.2', scope: true }); }
@@ -612,10 +614,10 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
     let bytecodeStat;
     try { bytecodeStat = await fs.promises.stat(bytecodePath); } catch {
       const detail = String(firstStage.stderr || firstStage.stdout || '').trim().slice(0, 800);
-      throw new Error(detail || 'محرك MoonSec لم ينشئ ملف bytecode.');
+      throw new Error(detail || 'The MoonSec engine did not produce bytecode.');
     }
-    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw new Error('محرك MoonSec لم ينشئ ملف bytecode صالحًا.');
-    if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+    if (!bytecodeStat.isFile() || bytecodeStat.size === 0) throw new Error('The MoonSec engine did not produce valid bytecode.');
+    if (bytecodeStat.size > maxOutputBytes) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
     let secondStage;
     let decompiledSource = '';
     const jteResult = await tryJteDecompiler(bytecodePath, options, locations, startedAt, maxOutputBytes);
@@ -623,7 +625,7 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
       secondStage = jteResult.result;
       decompiledSource = jteResult.source;
     } else {
-      if (!fs.existsSync(locations.unluacJar)) throw new Error('ملف decompiler الخاص بـMoonSec غير موجود.');
+      if (!fs.existsSync(locations.unluacJar)) throw new Error('The MoonSec decompiler is not installed.');
       const decompiler = {
         command: process.env.JAVA_BIN || 'java',
         args: ['-jar', locations.unluacJar, bytecodePath],
@@ -636,13 +638,13 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
         }));
       } catch (error) {
         if (error.code === 'ETIMEDOUT' || error.code === 'OUTPUT_LIMIT') throw error;
-        throw Object.assign(new Error('تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء لهذا الملف.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
+        throw Object.assign(new Error('Could not decompile this MoonSec bytecode into readable Lua.'), { code: 'MOONSEC_DECOMPILE_FAILED', cause: error });
       }
       decompiledSource = String(secondStage.stdout || '');
     }
     if (!decompiledSource.trim()) {
       const detail = String(secondStage.stderr || '').trim().slice(0, 800);
-      throw Object.assign(new Error(detail || 'تعذر تحويل bytecode الخاص بـMoonSec إلى مصدر Lua مقروء.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
+      throw Object.assign(new Error(detail || 'Could not decompile the MoonSec bytecode into readable Lua.'), { code: 'MOONSEC_DECOMPILE_FAILED' });
     }
     const { source: simplifiedSource } = simplifyLua(decompiledSource);
     const darkLuaSource = await tryDarkLua(simplifiedSource, options, locations, tmpDir, startedAt, maxOutputBytes);
@@ -880,7 +882,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     throw Object.assign(new Error(detail || 'engine produced no output file'), { code: selectedToolKey === 'hercules' ? 'HERCULES_FAILED' : 'NO_OUTPUT' });
   }
   if (!stat.isFile() || stat.size === 0) throw Object.assign(new Error('engine produced an empty output file'), { code: selectedToolKey === 'hercules' ? 'HERCULES_FAILED' : 'NO_OUTPUT' });
-  if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('حجم الناتج تجاوز الحد المسموح.'), { code: 'OUTPUT_LIMIT' });
+  if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
   if (selectedToolKey === 'ironveil') {
     const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
     const validation = await validateSource(source, options);

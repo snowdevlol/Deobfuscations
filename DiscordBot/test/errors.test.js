@@ -9,26 +9,26 @@ test('does not expose engine stack traces or temporary paths to Discord users', 
     code: 'ENGINE_EXIT',
     stderr: 'Unhandled exception. System.NullReferenceException at /tmp/deobfs-bot-secret/input.lua',
   }));
-  assert.match(message, /صيغة مدعومة/);
+  assert.match(message, /supported format/);
   assert.doesNotMatch(message, /NullReferenceException|deobfs-bot-secret|Unhandled exception/);
 });
 
 test('uses safe messages for timeouts and output size limits', () => {
-  assert.match(userError(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), /انتهت مهلة/);
-  assert.match(userError(Object.assign(new Error('too large'), { code: 'OUTPUT_LIMIT' })), /حد الرفع/);
-  assert.match(userError(Object.assign(new Error('raw parser details'), { code: 'MOONSEC_DECOMPILE_FAILED' })), /مصدر Lua مقروء/);
+  assert.match(userError(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), /timed out/);
+  assert.match(userError(Object.assign(new Error('too large'), { code: 'OUTPUT_LIMIT' })), /too large/);
+  assert.match(userError(Object.assign(new Error('raw parser details'), { code: 'MOONSEC_DECOMPILE_FAILED' })), /readable Lua source/);
 });
 
 test('explains when an engine output is invalid Luau and no file is attached', () => {
   const error = Object.assign(new Error('private StyLua parser detail'), { code: 'OUTPUT_SYNTAX_INVALID' });
-  assert.match(userError(error, 'ar'), /ليس بصياغة Luau صالحة/);
+  assert.match(userError(error, 'ar'), /not valid Luau syntax/);
   assert.match(userError(error, 'en'), /not valid Luau syntax/);
 });
 
 test('Clyde errors distinguish unrecognized input from a failed lift', () => {
   const unrecognized = userError(Object.assign(new Error('this does not look like Clyde output, so there is nothing here I know how to undo.'), { code: 'CLYDE_FAILED' }));
-  assert.match(unrecognized, /لم يتعرف/);
-  assert.doesNotMatch(unrecognized, /تم التعرف/);
+  assert.match(unrecognized, /did not recognize/);
+  assert.doesNotMatch(unrecognized, /recognized successfully/);
   const failed = userError(Object.assign(new Error('failed [stack-max-v2, inner-vm-lift]: no dispatch'), { code: 'CLYDE_FAILED' }));
   assert.match(failed, /stack-max-v2, inner-vm-lift/);
 });

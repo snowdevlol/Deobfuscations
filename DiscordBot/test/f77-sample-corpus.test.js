@@ -207,3 +207,25 @@ test('77 static public sample da9ca0b0f4fec52b never publishes invalid source', 
     }
   } else assert.notEqual(result.formattingWarning, true);
 });
+
+// Acceptance for the reported public sample. This only lifts, decompiles and
+// syntax-checks the untrusted input; no input or recovered code is executed.
+test('77 548a0a25d672c294 strict reconstruction acceptance', { skip: !process.env.F77_548_SAMPLE }, async t => {
+  const input = process.env.F77_548_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    '548a0a25d672c2944b0a095f0a37465998e056f6327bd2ef32c5a9117d064dc6');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f77-548-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const output = path.join(dir, 'result.lua');
+  const result = await runTool('f77', input, output, {f77Cleanup:false, tmpDir:dir, timeoutMs:120000});
+  const source = fs.readFileSync(output, 'utf8');
+  assert.ok(source.length > 0);
+  assert.doesNotMatch(source, /\b_UPVALUE\d+_\b/);
+  if (result.syntax === 'lua52') {
+    luaparse.parse(source, {luaVersion:'5.2', scope:true});
+    if (process.env.F77_LUAC52) {
+      const check = spawnSync(process.env.F77_LUAC52, ['-p', output], {encoding:'utf8',timeout:15000});
+      assert.equal(check.status, 0, check.stderr);
+    }
+  } else assert.ok(['luau','lua51'].includes(result.syntax));
+});

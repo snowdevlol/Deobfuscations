@@ -47,7 +47,7 @@ test('.dump always emits .luau because it generates Luau, not a copy of the inpu
 
 test('explains that unsupported MoonSec V2 formats are not fully supported', () => {
   const error = Object.assign(new Error('decoder failed'), { code: 'MOONSEC_V2_FAILED' });
-  assert.match(userError(error), /بعض صيغ V2 غير مدعومة حاليًا/);
+  assert.match(userError(error), /Some V2 formats are not currently supported/);
 });
 
 test('maps IronVeil deployment and decode failures to actionable messages in every language', () => {
@@ -57,7 +57,7 @@ test('maps IronVeil deployment and decode failures to actionable messages in eve
     assert.doesNotMatch(userError(failed, lang), /internal error|خطأ داخلي|internal/i);
     assert.doesNotMatch(userError(unavailable, lang), /internal error|خطأ داخلي|internal/i);
   }
-  assert.match(userError(unavailable, 'ar'), /إعادة النشر/);
+  assert.match(userError(unavailable, 'ar'), /redeployed/);
 });
 
 test('maps Hercules failures without leaking diagnostics or falling through to a generic error', () => {
