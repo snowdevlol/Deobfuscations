@@ -1,0 +1,37 @@
+'use strict';
+
+// Detection is advisory and never substitutes the chosen engine for evidence.
+const { escapeMarkdown } = require('discord.js');
+const safe = value => escapeMarkdown(String(value || '').replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 80));
+function detectionText(report) {
+  if (report?.status === 'not-applicable') return 'Not applicable (Lua bytecode input).';
+  if (report?.status === 'unavailable') return 'Unavailable; no identification was made.';
+  if (report?.status === 'unknown') return 'Unknown; insufficient evidence.';
+  const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
+  const list = candidates.slice(0, 3).filter(c => typeof c.family === 'string' && c.family.trim())
+    .map(c => `${safe(c.family)} (${['low', 'medium', 'high'].includes(c.confidence) ? c.confidence : 'unknown'} confidence)`);
+  if (report?.status === 'identified' && candidates.length === 1 && list.length === 1) return `Possible ${list[0]}; heuristic only.`;
+  if (report?.status === 'conflict' && list.length) return `Conflicting evidence: ${list.join(', ')}${candidates.length > 3 ? ', …' : ''}; no single family selected.`;
+  return 'Unavailable; no identification was made.';
+}
+function assessment({ toolKey, result, toolResult, autoLuac }) {
+  if (autoLuac === 'retained') return 'Original bytecode retained; decompilation failed.';
+  if (toolKey === 'dump') return 'Runtime-derived output; not verified original source, completeness unknown.';
+  if (result.inspectionOnly) return 'Inspection output only; not recovered source.';
+  if (result.partialAnalysis) return 'Partial analysis or candidate; not a complete recovery.';
+  if (toolKey === 'decomplier' && ['input-unprocessed', 'source-unprocessed', 'formatted-fallback', 'candidate-fallback'].includes(toolResult?.mode)) return 'Earlier output retained; processing was incomplete or unavailable.';
+  if (toolKey === 'format') return 'Formatted source; deobfuscation was not attempted.';
+  if (toolKey === 'rename') return 'Renamed/formatted source; recovery is not established.';
+  return 'Output produced; completeness is unknown.';
+}
+function buildResultReport({ detection, toolLabel, toolKey, result, toolResult, autoLuac }) {
+  const engine = safe(toolLabel || toolKey || 'Unknown');
+  return [
+    '## Result report',
+    `**Detection:** ${detectionText(detection)}`,
+    `**Tool:** ${engine}${autoLuac === 'decompiled' ? ' → unluac' : ''}`,
+    `**Result:** ${assessment({toolKey, result, toolResult, autoLuac})}`,
+    '**Warning:** Output and behavior are unverified; syntax checks do not prove equivalence. Do not run untrusted output.',
+  ].join('\n');
+}
+module.exports = { detectionText, assessment, buildResultReport };

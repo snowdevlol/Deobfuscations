@@ -20,12 +20,22 @@ function validNotes(notes) {
     notes[key].map(item => `• ${item}`).join('\n').length <= 1024) &&
     ['new', 'fixed', 'removed'].some(key => notes[key].length);
 }
-async function announceDeployment(client, guildId, notes = loadNotes()) {
+async function announceDeployment(client, guildId, notes = loadNotes(), { channelId = '' } = {}) {
   if (!validNotes(notes)) return { status: 'no-release-notes' };
   if (!client.user?.id) return { status: 'no-user' };
   const guild = await client.guilds.fetch(guildId);
   const channels = await guild.channels.fetch();
-  const candidates = [...channels.values()].filter(c => c && c.topic === UPDATE_TOPIC && c.isTextBased?.() && c.messages?.fetch);
+  // Explicit ID wins; otherwise prefer a unique topic marker, then a unique
+  // channel literally named updates. Ambiguity fails closed, never guess.
+  if (channelId && !/^\d{16,20}$/.test(channelId)) return {status:'invalid-channel-id'};
+  const eligible = [...channels.values()].filter(c => c && (c.type === undefined || c.type === 0 || c.type === 5)
+    && c.isTextBased?.() && c.messages?.fetch && typeof c.send === 'function');
+  let candidates;
+  if (channelId) candidates = eligible.filter(c => c.id === channelId);
+  else {
+    candidates = eligible.filter(c => c.topic === UPDATE_TOPIC);
+    if (!candidates.length) candidates = eligible.filter(c => c.name === 'updates');
+  }
   if (candidates.length !== 1) return { status: 'no-unique-channel' };
   const channel = candidates[0], marker = `[deobf-deployment:${notes.id}]`;
   const history = await channel.messages.fetch({ limit: 100 });
@@ -59,18 +69,20 @@ async function announceDeployment(client, guildId, notes = loadNotes()) {
 // Transient Discord failures should not require a full bot restart. Retries
 // still check history before sending; stop() cancels any scheduled attempt.
 function startDeploymentAnnouncements(client, guildId, { announce = announceDeployment,
-  retryDelayMs = 30000, maxAttempts = 4, onError = () => {} } = {}) {
+  retryDelayMs = 30000, maxAttempts = 4, onError = () => {}, onStatus = () => {} } = {}) {
   let stopped = false, timer, attempts = 0;
   async function run() {
     if (stopped) return;
     attempts++;
-    try { await announce(client, guildId); }
-    catch (error) {
-      onError(error);
-      if (!stopped && attempts < maxAttempts) {
-        timer = setTimeout(run, retryDelayMs * (2 ** (attempts - 1)));
-        timer.unref?.();
-      }
+    let retry = false;
+    try {
+      const result = await announce(client, guildId);
+      onStatus(result?.status || 'unknown');
+      retry = ['no-user', 'no-unique-channel', 'ambiguous-replacement'].includes(result?.status);
+    } catch (error) { onError(error); retry = true; }
+    if (retry && !stopped && attempts < maxAttempts) {
+      timer = setTimeout(run, retryDelayMs * (2 ** (attempts - 1)));
+      timer.unref?.();
     }
   }
   void run();

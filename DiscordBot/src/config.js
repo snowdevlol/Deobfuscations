@@ -17,6 +17,7 @@ module.exports = {
   token: process.env.DISCORD_TOKEN || '',
   guildId: '1562196937506295928',
   ownerId: '1568317536465068124',
+  updatesChannelId: String(process.env.UPDATES_CHANNEL_ID || '').trim(),
   allowedGuildIds: csvSet(process.env.ALLOWED_GUILD_IDS),
   allowedUserIds: csvSet(process.env.ALLOWED_USER_IDS),
   maxInputBytes: positiveInteger(process.env.MAX_INPUT_BYTES, 4 * 1024 * 1024, 8 * 1024 * 1024),

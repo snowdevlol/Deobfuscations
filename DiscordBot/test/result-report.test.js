@@ -1,0 +1,38 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {detectionText,assessment,buildResultReport}=require('../src/result-report');
+const {buildResultContainer}=require('../src/components');
+const {t}=require('../src/i18n');
+test('detection is tentative and unknown/conflicts/unavailability are explicit',()=>{
+ assert.match(detectionText({status:'identified',candidates:[{family:'MoonVeil',confidence:'low'}]}),/Possible MoonVeil \(low confidence\); heuristic only/);
+ assert.match(detectionText({status:'conflict',candidates:[{family:'A',confidence:'low'},{family:'B',confidence:'medium'}]}),/Conflicting evidence.*no single family/);
+ assert.match(detectionText({status:'unknown'}),/Unknown/);
+ assert.match(detectionText(null),/Unavailable/);
+ assert.match(detectionText({status:'not-applicable'}),/bytecode/);
+ assert.doesNotMatch(detectionText({status:'identified',candidates:[{family:'**evil**\n@everyone',confidence:'x'}]}),/\n/);
+});
+test('result labels do not equate success or syntax validity with a complete recovery',()=>{
+ const base={result:{},toolResult:{}};
+ assert.match(assessment({...base,toolKey:'psu'}),/completeness is unknown/);
+ assert.match(assessment({...base,result:{partialAnalysis:true},toolKey:'exfuscator'}),/Partial/);
+ assert.match(assessment({...base,result:{inspectionOnly:true}}),/Inspection/);
+ assert.match(assessment({...base,toolKey:'dump'}),/Runtime-derived/);
+ assert.match(assessment({...base,autoLuac:'retained'}),/retained/);
+ assert.match(assessment({...base,toolKey:'format'}),/not attempted/);
+ assert.match(assessment({...base,toolKey:'decomplier',toolResult:{mode:'input-unprocessed'}}),/retained/);
+});
+test('result card includes report, original engine notes and attachment',()=>{
+ const result={success:true,engine:'hercules',originalFilename:'x.lua',durationMs:10,note:'Important original warning.',partialAnalysis:true};
+ result.report=buildResultReport({detection:{status:'unknown'},toolLabel:'Hercules',toolKey:'hercules',result});
+ const card=buildResultContainer(result,'en',t,['out.lua'])[0].toJSON();const content=JSON.stringify(card);
+ for (const text of ['Result report','Unknown','Hercules','Partial','unverified','Important original warning','attachment://out.lua']) assert.ok(content.includes(text),text);
+});
+test('long engine warnings do not hide the report or drop the warning',()=>{
+ const result={success:true,engine:'Hercules',originalFilename:'x.lua',durationMs:1,note:'ENGINE WARNING '+ 'x'.repeat(5000)};
+ result.report=buildResultReport({detection:{status:'unknown'},toolKey:'hercules',result});
+ const card=buildResultContainer(result,'en',t,['x.lua'])[0].toJSON();
+ const displays=card.components.filter(c=>c.type===10);
+ assert.equal(displays.length,2);assert.match(displays[0].content,/Result report/);assert.match(displays[1].content,/ENGINE WARNING/);
+ assert.ok(displays.every(c=>c.content.length<=3900));assert.ok(displays[1].content.endsWith('…'));
+});

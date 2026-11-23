@@ -114,22 +114,27 @@ backup and reviewing the confirmation.
 
 ### Automatic update announcements
 
-After startup, the bot posts the explicitly authored `release-notes.json` as an
-Components V2 message in the unique channel with topic `deobf-bot:deployment-updates:v1`,
-created by `.set-up`. For each release, update the title and the `new`, `fixed`,
-and `removed` arrays and choose a new unique `id` (letters, numbers, `.`, `_`,
-`-`, max 64 characters). Empty categories display “None in this release.”
-Missing, malformed, or entirely empty notes are not posted; deployment SHAs
-are not used as release notes. The bot checks its last 100 messages for its
-own release marker to avoid reposting after restart. For a correction, an optional
-`replaces` ID updates the unique matching bot-authored Components V2 announcement
-within that history window; if none is found it posts the corrected release, and
-if multiple match it does nothing. Edits require permission to read the message;
-edit failures retry rather than posting duplicates. Missing/ambiguous channels
-or unreadable history fail closed. Transient Discord errors retry up to four
-times; successful setup also attempts the announcement. Requires View Channel,
-Send Messages, Embed Links and Read Message History. This is best-effort, not
-exactly-once across multiple instances or beyond the history window.
+After startup, the bot posts the explicitly authored `release-notes.json` as a
+new Components V2 message. It uses `UPDATES_CHANNEL_ID` when set (a Discord
+channel ID in this server). Otherwise it prefers the unique text/announcement
+channel with topic `deobf-bot:deployment-updates:v1`, then the unique text
+channel named `updates`. Ambiguous or inaccessible destinations fail closed.
+Do not run `.set-up` just to fix the updates room: it is a destructive server
+reconfiguration requiring owner confirmation. Set `UPDATES_CHANNEL_ID` instead
+or use the existing channel topic. The server owner can run `.update` to retry
+and see a safe delivery status; it does not repost an already detected release.
+Railway logs include `Deployment announcement: <status>` or a safe failure code.
+The bot needs View Channel, Send Messages and Read Message History permission.
+
+For each release, update the title and the `new`, `fixed`, and `removed` arrays
+and choose a new unique `id` (letters, numbers, `.`, `_`, `-`, max 64 characters).
+Empty categories display “None in this release.” Missing or malformed notes are
+not posted; deployment SHAs are not release notes. The bot checks the last 100
+messages for its own marker before posting. `replaces` can edit a unique prior
+bot-authored Components V2 message, but edits may not create a new notification;
+omit it for an ordinary new update. Missing channels and transient errors retry
+up to four times. Delivery is best-effort, not exactly-once across instances or
+beyond the history window. Discord connection and deployment must both be live.
 
 The bot interface is English only. `.leg en` confirms English; previously saved
 Arabic or Serbian preferences fall back to English, and `.leg ar` / `.leg rs`
@@ -420,3 +425,5 @@ For reusing a uniformly branded Luast, Hercules or Goofy source with `.decomplie
 `.exf` accepts one attachment or HTTPS URL; `.deobf` also offers ExFuscator manually. EXF1 detection is forgeable and does not establish compatibility. The bot sends exactly one reconstructed source file only when the limited decoded model succeeds. The source has no execution barrier, uses an explicit synthetic environment parameter, and is not proven original or equivalent. Do not execute unknown input or output. On unavailable source, missing reconstruction, or partial-lift input, the bot sends no diagnostic, report, or substitute file. Use the local CLI for diagnostics and reports. The worker does not execute input; it requires Linux Landlock/seccomp, Python 3.11 and parser dependencies in `GOOFY_DEPS` (or `EXFUSCATOR_DEPS`). Docker includes the analyzer and dependencies. See `ExFuscator/README.md` for scope and tests.
 
 `.luac` accepts compatible Lua bytecode attachments or HTTPS URLs (Lua 5.0–5.4, subject to unluac and syntax-validator support). It does not run the chunk. Output is unverified. When an engine returns Lua bytecode, the bot attempts unluac automatically and retains the original binary on failure; Lua/Luau source is not compiled for cleaning.
+
+Successful tool results include a compact report with the static, heuristic detection (or unknown/unavailable), the selected tool, and whether the returned output is partial, retained or of unknown completeness. Detection never changes the selected engine. Syntax checks and these labels do not prove behavior or completeness; the detailed engine warnings still apply. `.deobf` reuses its earlier detection rather than fetching or analyzing the input again. The `.get` raw download and errors are not deobfuscation results.
