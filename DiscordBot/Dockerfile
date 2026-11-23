@@ -160,9 +160,9 @@ RUN set -eu; \
     python3 -B -s -E /app/tools/AZT/candidate.py --help >/dev/null; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
-    python3 -B -s -E /app/tools/IronBrew2/bot_adapter.py /app/tools/IronBrew2/tests/fixtures/loop_nested_break.obfuscated.lua > /tmp/ib2-smoke.json; \
-    python3 -c "import json; r=json.load(open('/tmp/ib2-smoke.json')); assert r['report']['status']=='candidate' and '_unpack' in r['optimized'] and r['raw']"; \
-    rm -f /tmp/ib2-smoke.json; \
+    python3 -B -s -E /app/tools/IronBrew2/bot_adapter.py /app/tools/IronBrew2/tests/fixtures/loop_nested_break.obfuscated.lua > /tmp/ib2-smoke.lua; \
+    grep -F '_unpack' /tmp/ib2-smoke.lua; \
+    rm -f /tmp/ib2-smoke.lua; \
     test -s /app/tools/Luast/deobfuscator/bot_adapter.py; \
     python3 /app/tools/Luast/deobfuscator/bot_adapter.py /app/tools/Luast/deobfuscator/samples/hello.obf.lua /tmp/luast-smoke.lua | grep -F 'LUAST_V1:MODE=source'; \
     grep -F 'Hello from luast' /tmp/luast-smoke.lua; \

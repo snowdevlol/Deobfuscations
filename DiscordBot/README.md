@@ -28,8 +28,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 `.ib2` and the **IronBrew 2** button in `.deobf` statically analyze the
 submitted file without executing it. On accepted input they attach an
-optimized Lua 5.1 candidate, the unchanged raw candidate for comparison, and
-a JSON recovery report. All are unverified; synthetic names are not original
+a single optimized Lua 5.1 candidate. It is unverified; synthetic names are not original
 names, and syntax validation is not semantic verification. Unknown instructions,
 unsupported variants and malformed input are rejected without a source file.
 Only an explicitly identified IronBrew 2 banner enables the detection

@@ -16,11 +16,14 @@ function buttons(payload){return payload.components.flatMap(c=>c.components||[])
 function interaction(id,status,button){return {isButton:()=>true,customId:button.custom_id,guildId,user:{id},message:status,deferUpdate:async()=>{},reply:async()=>{}};}
 function verify(e){
   assert.equal(downloads,1);assert.equal(e.sent.length,1);const {files,payload}=e.sent[0];
-  assert.deepEqual(files.map(x=>x.name),['input.ironbrew2.optimized-candidate.lua','input.ironbrew2.raw-candidate.lua','input.ironbrew2.recovery-report.json']);
-  assert.match(files[0].bytes.toString(),/for ib_for_0/);assert.match(files[1].bytes.toString(),/local r0/);
-  assert.equal(JSON.parse(files[2].bytes).semantic_equivalence_status,'not verified');assert.match(JSON.stringify(payload.components),/behavior is unverified/i);
+  assert.deepEqual(files.map(x=>x.name),['input.deobfuscated.lua']);
+  const expected=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/examples/nested_break.optimized.lua'));
+  assert.deepEqual(files[0].bytes,expected);
+  const content=JSON.stringify(payload.components);
+  assert.match(content,/Unverified Lua 5.1 candidate/i);
+  assert.doesNotMatch(content,/Result report|raw-candidate|recovery-report/i);
 }
-test('direct .ib2 sends optimized, raw and report',async()=>{const e=setup('ib2-direct','.ib2',fixture);await handleMessage(e.message);verify(e);});
+test('direct .ib2 sends only the optimized Lua file',async()=>{const e=setup('ib2-direct','.ib2',fixture);await handleMessage(e.message);verify(e);});
 test('manual .deobf selection uses exactly the detected input',async()=>{
   const e=setup('ib2-manual','.deobf',fixture);await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.endsWith(':ironbrew2'));assert.ok(b);

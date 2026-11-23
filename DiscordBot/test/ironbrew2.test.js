@@ -15,13 +15,11 @@ test('command targets standard Lua 5.1', () => {
   const parsed = parseCommand('.ib2 https://example.org/file.lua');
   assert.equal(parsed.tool.key, 'ironbrew2'); assert.equal(parsed.tool.outputExtension, '.lua');
 });
-test('real worker returns published optimized, raw and unverified report', async () => temporary(async dir => {
+test('real worker returns only the published optimized Lua source', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua'); const result = await runTool('ironbrew2', fixture, out, {tmpDir:dir});
   assert.equal(result.syntax, 'lua51');
   assert.equal(fs.readFileSync(out, 'utf8'), fs.readFileSync(path.join(root, 'IronBrew2/examples/nested_break.optimized.lua'), 'utf8'));
-  assert.equal(fs.readFileSync(result.ironbrewRaw.outputPath, 'utf8'), fs.readFileSync(path.join(root, 'IronBrew2/examples/nested_break.recovered.lua'), 'utf8'));
-  const report = JSON.parse(fs.readFileSync(result.ironbrewReport.outputPath, 'utf8'));
-  assert.equal(report.status, 'candidate'); assert.equal(report.semantic_equivalence_status, 'not verified');
+  assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua');
@@ -34,17 +32,17 @@ test('unsupported and malformed inputs are refused without artifacts', async () 
 test('worker is bounded and strips environment secrets', async () => temporary(async dir => {
   let call;
   const result = await runIronBrew2(fixture, path.join(dir,'out.lua'), {tmpDir:dir, timeoutMs:90000,
-    runProcess:async (cmd,args,opts) => {call={cmd,args,opts}; return {stdout:JSON.stringify({raw:'return 1\n',optimized:'return 1\n',report:{status:'candidate',semantic_equivalence_status:'not verified'}})};}});
+    runProcess:async (cmd,args,opts) => {call={cmd,args,opts}; return {stdout:'return 1\n'};}});
   assert.equal(call.cmd, '/usr/bin/prlimit'); assert.ok(call.args.includes('--as=536870912')); assert.equal(call.opts.timeoutMs, 30000);
-  assert.equal(call.opts.env.DISCORD_TOKEN, undefined); assert.equal(call.opts.env.PYTHONPATH, undefined); assert.ok(result.ironbrewReport);
+  assert.equal(call.opts.env.DISCORD_TOKEN, undefined); assert.equal(call.opts.env.PYTHONPATH, undefined); assert.equal(fs.readFileSync(result.outputPath, 'utf8'), 'return 1\n');
 }));
 test('stale files and malformed worker responses never produce a candidate', async () => temporary(async dir => {
   const out = path.join(dir,'out.lua'); fs.writeFileSync(out, 'existing');
   await assert.rejects(runIronBrew2(fixture,out,{tmpDir:dir}), {code:'IRONBREW2_FAILED'});
   assert.equal(fs.readFileSync(out,'utf8'), 'existing'); fs.unlinkSync(out);
-  await assert.rejects(runIronBrew2(fixture,out,{tmpDir:dir,runProcess:async()=>({stdout:'{}'})}), {code:'IRONBREW2_FAILED'});
+  await assert.rejects(runIronBrew2(fixture,out,{tmpDir:dir,runProcess:async()=>({stdout:''})}), {code:'IRONBREW2_FAILED'});
   assert.equal(fs.existsSync(out),false);
-  await assert.rejects(runIronBrew2(fixture,out,{tmpDir:dir,runProcess:async()=>({stdout:JSON.stringify({raw:'return 1',optimized:'return (',report:{status:'candidate',semantic_equivalence_status:'not verified'}})})}), {code:'IRONBREW2_FAILED'});
+  await assert.rejects(runIronBrew2(fixture,out,{tmpDir:dir,runProcess:async()=>({stdout:'return ('})}), {code:'IRONBREW2_FAILED'});
   assert.equal(fs.existsSync(out),false);
 }));
 test('worker preserves explicit refusals for independent synthetic corpus cases', async () => temporary(async dir => {

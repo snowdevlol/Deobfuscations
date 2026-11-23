@@ -886,7 +886,7 @@ async function handleMessage(message) {
       ? Object.values(TOOLS).find(tool => tool.key === toolKey) || TOOLS[parsed.command]
       : TOOLS[parsed.command];
     const outputExtension = parsed.trace ? '.json' : outputExtensionFor(outputTool || { outputExtension: '.lua' }, input.name);
-    const familySuffix = toolKey === 'ironbrew2' ? '.ironbrew2.optimized-candidate' : toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
+    const familySuffix = toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
     const outputName = safeOutputName(input.name, outputExtension, familySuffix);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -1140,10 +1140,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolKey === 'ironbrew2' && toolResult?.ironbrewRaw && toolResult?.ironbrewReport) {
-      extraFiles.push({path: toolResult.ironbrewRaw.outputPath, name: safeOutputName(input.name, '.lua', '.ironbrew2.raw-candidate')});
-      extraFiles.push({path: toolResult.ironbrewReport.outputPath, name: safeOutputName(input.name, '.json', '.ironbrew2.recovery-report')});
-    }
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });
@@ -1184,6 +1180,7 @@ async function handleMessage(message) {
     // Reuse .deobf's exact detection. Direct commands get a separate bounded,
     // best-effort static detector; it cannot change or invalidate the result.
     let detection = message[SELECTION_INPUT]?.detection;
+    if (!detection && toolKey === 'ironbrew2') detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luac') detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luau-bytecode') detection = {status:'luau-bytecode'};
     if (!detection) {
@@ -1196,7 +1193,7 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+    if (toolKey !== 'ironbrew2') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});

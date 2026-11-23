@@ -31,6 +31,12 @@ function buildProcessingContainer(engine, filename, lang, t, queued = false) {
 }
 
 function buildResultContainer(result, lang, t, attachmentNames = []) {
+  if (result.engine === 'ironbrew2') {
+    const container = new ContainerBuilder()
+      .addTextDisplayComponents(new TextDisplayBuilder().setContent(t('status_ironbrew2_note', lang)));
+    for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
+    return [container];
+  }
   const statusText = result.partialAnalysis ? t(result.partialKind === 'azt-candidate' ? 'status_azt_partial' : result.partialKind === 'phs1xo-payload' ? 'status_phs_partial' : result.partialKind === 'luraph-constants' ? 'status_luraph_partial' : result.partialKind === 'luaobfuscator-analysis' ? 'status_lob_partial' : result.partialKind === 'exfuscator-candidate' ? 'status_exf_partial' : result.partialKind === 'goofy-final-candidate' ? 'status_goofy_final_partial' : result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
   const statusEmoji = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
 

@@ -3,7 +3,7 @@
   "title": "Experimental IronBrew 2 static candidates",
   "new": [
     "Use .ib2 or select IronBrew 2 in .deobf for supported IronBrew 2.7 Lua 5.1 wrappers.",
-    "Accepted inputs receive an unverified optimized candidate, raw comparison candidate, and recovery report; unsupported variants are rejected."
+    "Accepted inputs receive one unverified optimized Lua candidate; unsupported variants are rejected."
   ],
   "fixed": [
     "The help display is split into bounded sections as the list of tools grows."

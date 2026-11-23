@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 """Bounded-process protocol for the bot. Parses input as data; never runs Lua."""
-import json
 import sys
 from pathlib import Path
 
@@ -23,10 +22,9 @@ def main():
         profile = infer_profile(source)
         chunk = image.decode_image(blob, profile)
         raw = recover(source, profile, chunk)
-        optimized, report = render(raw, 'optimized')
-        report['status'] = 'candidate'
-        # Emit only the three bounded artifacts, not the decoded image/prototype.
-        print(json.dumps({'raw': raw, 'optimized': optimized, 'report': report}, ensure_ascii=True))
+        optimized, _ = render(raw, 'optimized')
+        # Return the optimized source directly, without diagnostics or reports.
+        sys.stdout.buffer.write(optimized.encode('utf-8'))
         return 0
     except (OSError, ValueError, RecursionError) as exc:
         print('Unsupported or invalid IronBrew candidate: ' + str(exc)[:500], file=sys.stderr)
