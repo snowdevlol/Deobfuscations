@@ -5,6 +5,9 @@ engine=$1
 job=$2
 wall=$3
 root="$job/jail"
+# Setup failures are distinct from unsupported input or an engine crash.
+# The parent still fails closed; this marker contains no submitted data.
+trap 'echo LPH_ERROR=SETUP_FAILED >&2' EXIT
 mount --make-rprivate /
 mount -t tmpfs -o size=256m,nr_inodes=8192,nosuid,mode=755 tmpfs "$root"
 mkdir -p "$root/usr/bin" "$root/usr/lib" "$root/usr/lib64" "$root/engine" "$root/work" "$root/dev" "$root/tmp"
@@ -35,13 +38,16 @@ for device in null zero urandom; do
 done
 # Limits are inherited by the Python engine and every Luau/AST child. The bot
 # also enforces an overall wall timeout and a bound on captured process output.
+trap - EXIT
 /usr/sbin/chroot "$root" /usr/bin/env -i HOME=/work TMPDIR=/work PATH=/usr/bin:/bin \
   LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
   /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
   /usr/bin/prlimit --as=1610612736 --fsize=33554432 --nofile=128 --cpu=145 -- \
   /usr/bin/python3 /engine/deobf/deob.py /work/input.luau -o /work/result.luau \
   --obfuscator luraph_v15 --no-pypy --timeout 85 --budget 25 --arena-report \
-  --arena-lift-budget 100 --arena-wall-budget "$wall"
+  --arena-lift-budget 100 --arena-wall-budget "$wall" || {
+    echo 'LPH_ERROR=ENGINE_FAILED' >&2; exit 2;
+  }
 [ -f "$root/work/result.luau" ] && [ ! -L "$root/work/result.luau" ]
 if [ -x "$engine/deobf/bin/luau-compile" ] && /usr/sbin/chroot "$root" /usr/bin/env -i PATH=/usr/bin:/bin \
   /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \

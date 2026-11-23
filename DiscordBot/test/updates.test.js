@@ -6,6 +6,12 @@ function clientFor(channel){return {user:{id:'bot'},guilds:{fetch:async()=>({cha
 test('release notes must be bounded, explicit and nonempty',()=>{
  assert.equal(validNotes(notes),true);assert.equal(validNotes({}),false);assert.equal(validNotes({...notes,id:'@everyone'}),false);
  assert.equal(validNotes({...notes,new:[],fixed:[],removed:[]}),false);assert.equal(validNotes({...notes,new:['a'.repeat(1024)]}),false);
+ assert.equal(validNotes({...notes,replaces:'old'}),true);assert.equal(validNotes({...notes,replaces:'@everyone'}),false);assert.equal(validNotes({...notes,replaces:'v1'}),false);
+});
+test('current authored release notes use English rather than Arabic',()=>{
+ const current=require('../release-notes.json');
+ assert.equal(validNotes(current),true);
+ assert.doesNotMatch(JSON.stringify(current),/[\u0600-\u06ff]/);
 });
 test('posts a Components V2 announcement once per authored release, including after a restart',async()=>{
  const messages=[],channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async payload=>messages.push({author:{id:'bot'},...payload})};
@@ -14,6 +20,25 @@ test('posts a Components V2 announcement once per authored release, including af
  assert.equal((await announceDeployment(client,'guild',{...notes,id:'v2'})).status,'posted');assert.equal(messages.length,2);
  assert.deepEqual(messages[0].allowedMentions,{parse:[]}); assert.ok(messages[0].flags & (1 << 15)); assert.equal(messages[0].embeds,undefined);
  const text=messages[0].components[0].components[0].content; for(const term of ['New','Fixed','Removed','New tool']) assert.match(text,new RegExp(term)); assert.equal(messages[0].content,undefined);
+});
+test('a correction edits the unique bot-owned V2 release, then deduplicates',async()=>{
+ const old='[deobf-deployment:old]', messages=[{author:{id:'other'},components:[{content:old}]}];
+ let edits=0,sends=0;
+ const previous={author:{id:'bot'},components:[{components:[{content:`old ${old}`}]}],edit:async payload=>{edits++;Object.assign(previous,payload);}};
+ messages.push(previous);
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async()=>sends++};
+ const corrected={...notes,replaces:'old'};
+ assert.equal((await announceDeployment(clientFor(channel),'guild',corrected)).status,'updated');
+ assert.equal(edits,1);assert.equal(sends,0);assert.equal((await announceDeployment(clientFor(channel),'guild',corrected)).status,'already-posted');
+ assert.match(JSON.stringify(previous.components),/deobf-deployment:v1/);
+});
+test('corrections send if the old release is absent, but do not edit ambiguous releases',async()=>{
+ const marker='[deobf-deployment:old]'; let messages=[],sends=0;
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map(messages.map((m,i)=>[i,m]))},send:async()=>sends++};
+ const corrected={...notes,replaces:'old'};
+ assert.equal((await announceDeployment(clientFor(channel),'guild',corrected)).status,'posted');assert.equal(sends,1);
+ messages=[1,2].map(()=>({author:{id:'bot'},components:[{content:marker}],edit:async()=>{throw Error('must not edit');}}));
+ assert.equal((await announceDeployment(clientFor(channel),'guild',corrected)).status,'ambiguous-replacement');assert.equal(sends,1);
 });
 test('maximum release notes retain the marker and deduplicate V2 and legacy announcements',async()=>{
  const longNotes={id:'x'.repeat(64),title:'T'.repeat(252),new:['n'.repeat(1022)],fixed:['f'.repeat(1022)],removed:['r'.repeat(1022)]};

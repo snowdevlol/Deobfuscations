@@ -54,8 +54,21 @@ test('Luraph adapter requires structured results and isolates its environment', 
   await assert.rejects(runLuraph15(input, output, { ...base, runProcess: async () => ({stdout:'LPH_V1:MODE=lift\n'}) }, {toolsRoot:dir}));
   await assert.rejects(fs.stat(output), {code:'ENOENT'});
   await assert.rejects(runLuraph15(input, output, { ...base, runProcess: async () => { throw Object.assign(new Error('unshare failed'), {code:'ENGINE_EXIT', stderr:'unshare failed: Operation not permitted'}); } }, {toolsRoot:dir}), {code:'LPH_UNAVAILABLE'});
+  await assert.rejects(runLuraph15(input, output, { ...base, runProcess: async () => { throw Object.assign(new Error('failure'), {code:'ENGINE_EXIT', stderr:'LPH_ERROR=SETUP_FAILED\nLPH_ERROR=ENGINE_OR_ISOLATION\n'}); } }, {toolsRoot:dir}), {code:'LPH_UNAVAILABLE'});
+  await assert.rejects(runLuraph15(input, output, { ...base, runProcess: async () => { throw Object.assign(new Error('secret'), {code:'ENGINE_EXIT', stderr:'private source\nLPH_ERROR=ENGINE_OR_ISOLATION\n'}); } }, {toolsRoot:dir}), {code:'LPH_FAILED'});
+  await assert.rejects(runLuraph15(input, output, { ...base, runProcess: async () => ({stdout:'LPH_V1:MODE=trace\nLPH_V1:SYNTAX=valid\nLPH_V1:RUNTIME=finished\n'}) }, {toolsRoot:dir}), {code:'LPH_FAILED'});
   await fs.writeFile(input, Buffer.alloc(550 * 1024 + 1));
   await assert.rejects(runLuraph15(input, output, base, {toolsRoot:dir}), {code:'LPH_INPUT_LIMIT'});
+});
+
+test('sandbox setup failure is marked without executing input', { skip: process.platform !== 'linux' }, async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lph-setup-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await fs.writeFile(path.join(dir, 'mount'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const script = path.resolve(__dirname, '../../Luraph v15/sandbox-phase.sh');
+  const child = spawnSync('/bin/sh', [script, dir, dir, '1'], { encoding: 'utf8', env: {PATH: `${dir}:/usr/bin:/bin`} });
+  assert.notEqual(child.status, 0);
+  assert.match(child.stderr, /^LPH_ERROR=SETUP_FAILED$/m);
 });
 
 test('launcher fails closed if namespace creation is denied', { skip: process.platform !== 'linux' }, async t => {

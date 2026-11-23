@@ -122,7 +122,11 @@ and `removed` arrays and choose a new unique `id` (letters, numbers, `.`, `_`,
 `-`, max 64 characters). Empty categories display “None in this release.”
 Missing, malformed, or entirely empty notes are not posted; deployment SHAs
 are not used as release notes. The bot checks its last 100 messages for its
-own release marker to avoid reposting after restart. Missing/ambiguous channels
+own release marker to avoid reposting after restart. For a correction, an optional
+`replaces` ID updates the unique matching bot-authored Components V2 announcement
+within that history window; if none is found it posts the corrected release, and
+if multiple match it does nothing. Edits require permission to read the message;
+edit failures retry rather than posting duplicates. Missing/ambiguous channels
 or unreadable history fail closed. Transient Discord errors retry up to four
 times; successful setup also attempts the announcement. Requires View Channel,
 Send Messages, Embed Links and Read Message History. This is best-effort, not
