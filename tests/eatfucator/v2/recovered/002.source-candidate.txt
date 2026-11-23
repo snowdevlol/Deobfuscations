@@ -1,0 +1,3 @@
+local v1 = "a2Zac3YaZaZ3Yc"
+local v2 = "m8QP"
+print(((v1 .. v2)), #v1, #v2)

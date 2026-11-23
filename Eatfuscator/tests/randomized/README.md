@@ -2,7 +2,8 @@
 
 `python3 Eatfuscator/tests/randomized/run.py --upstream /path/to/Eatfuscator --luac /path/to/luac`
 
-Add `--optimize` to test the AST post-pass as part of the same pipeline.
+Add `--optimize` to test the AST optimizer, or `--readable` to test the
+source-like presentation pass. These options are mutually exclusive.
 
 Requires Node, Python 3, the pinned upstream commit recorded in the sample manifest,
 and a trusted Lua 5.1 `luac`. The script creates its own temporary directory and
@@ -35,7 +36,18 @@ that run. Separate fixed synthetic runtime fixtures compared observations on
 Lua 5.1, Lua 5.4 and Luau, including metamethods and multiple returns. These
 results do not establish behavior on arbitrary programs or layouts.
 
-## Recorded run
+## Current readable run
+
+With the expanded root-path lifter and `--readable`, the same 130 synthetic
+inputs and distinct seeds yielded 130/130 matching instruction dumps, 112/112
+accepted candidates matching the restricted AST print oracle and passing Lua
+5.1 syntax, and 18 explicit rejections. The rejections are six conditional,
+six loop and six closure examples; these are not claimed to be supported.
+See the [v2 corpus](../../../tests/eatfucator/v2/README.md). The oracle covers
+only the generated ASCII strings, selected string functions, small numbers,
+booleans, nil and basic table contents. It is not a general Lua interpreter.
+
+## Earlier recorded run
 
 Using upstream `06e542b4e01e40c21dbb49f2ac9e062359664f0b`, Lua 5.1.5
 `luac`, and the command above:

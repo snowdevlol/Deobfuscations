@@ -1,0 +1,2 @@
+local v1 = "X32XXXc2YX3b1"
+print(v1, v1, #v1)

@@ -1,0 +1,2 @@
+local v1 = "cZcYZY3bZZX"
+print(v1, v1, #v1)

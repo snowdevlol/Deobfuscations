@@ -1,0 +1,1 @@
+print(87, true, false, nil, "ZX21Z1cZ3b")

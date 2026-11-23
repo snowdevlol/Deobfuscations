@@ -1,13 +1,13 @@
 {
-  "id": "eatfuscator-ast-optimization-1",
-  "title": "Eatfuscator semantic reconstruction",
+  "id": "eatfuscator-readable-candidates-2",
+  "title": "Eatfuscator readable candidates and broader linear coverage",
   "new": [
-    "The standalone Eatfuscator source-like mode has an optional AST optimization pass for conservative literal folding, temporary cleanup and method reconstruction.",
-    "Randomized upstream tests and targeted Lua 5.1, Lua 5.4 and Luau regression fixtures cover the supported subset."
+    "The standalone Eatfuscator source mode offers --readable to preserve local expressions and use short synthetic names without claiming original variable names.",
+    "New randomized results are available in tests/eatfucator/v2: 112 candidates and 18 explicitly unsupported cases."
   ],
   "fixed": [
-    "Method conversion preserves lookup order and does not assume every function call can use colon syntax; multiple-return adjustment is retained.",
-    "Unsupported AST forms are left unchanged, and source candidates remain unverified and require a known build seed and layout."
+    "Supported straight-line boolean, nil, unary, basic numeric and table operations are no longer rejected in the tested cases.",
+    "Global lookups used as both the callable and an argument are materialized once rather than repeated; effectful operations retain their order."
   ],
   "removed": []
 }

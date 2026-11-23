@@ -14,7 +14,11 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--upstream", required=True, type=pathlib.Path)
 parser.add_argument("--luac", required=True, type=pathlib.Path)
 parser.add_argument("--workdir", type=pathlib.Path, help="retain generated artifacts")
-parser.add_argument("--optimize", action="store_true", help="test the AST post-pass")
+style = parser.add_mutually_exclusive_group()
+style.add_argument("--optimize", action="store_true", help="test the AST optimizer")
+style.add_argument(
+    "--readable", action="store_true", help="test source-like presentation"
+)
 args = parser.parse_args()
 upstream = str(args.upstream.resolve())
 luac = str(args.luac.resolve())
@@ -133,13 +137,15 @@ for i, s in enumerate(samples):
     ]
     if args.optimize:
         cmd.append("--optimize")
+    if args.readable:
+        cmd.append("--readable")
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     except subprocess.TimeoutExpired:
         stats["timeout"] += 1
         details.append((i, "timeout"))
         continue
-    should_reject = s["category"] == "outside" or s["template"] == 7
+    should_reject = s["category"] == "outside" and s["template"] in (0, 1, 2)
     if p.returncode:
         stats[s["category"] + "_rejected"] += 1
         details.append((i, "rejected: " + p.stderr.strip()))
@@ -154,11 +160,13 @@ for i, s in enumerate(samples):
     if should_reject or not p.stdout or "Warning:" not in p.stderr:
         stats["unexpected_cli"] += 1
         details.append((i, "unexpected success or invalid CLI response"))
-    if args.optimize and (
-        "AST optimization skipped" in p.stderr or "AST parser unavailable" in p.stderr
+    if (args.optimize or args.readable) and (
+        "AST optimization skipped" in p.stderr
+        or "AST readability pass skipped" in p.stderr
+        or "AST parser unavailable" in p.stderr
     ):
         stats["optimization_skipped"] += 1
-        details.append((i, "AST optimization unexpectedly skipped"))
+        details.append((i, "AST pass unexpectedly skipped"))
     candidate = p.stdout
     (root / f"{i:03}.candidate").write_text(candidate)
     ck = subprocess.run(
@@ -201,11 +209,24 @@ def evaluate(tree):
             return [env[x["name"]]]
         if t == "UnaryExpression" and x["operator"] == "#":
             return [len(one(x["argument"]))]
+        if t == "UnaryExpression" and x["operator"] == "-":
+            value = one(x["argument"])
+            assert type(value) in (int, float)
+            return [-value]
         if t == "BinaryExpression" and x["operator"] == "..":
             return [one(x["left"]) + one(x["right"])]
+        if t == "BinaryExpression" and x["operator"] == "+":
+            left, right = one(x["left"]), one(x["right"])
+            assert type(left) in (int, float) and type(right) in (int, float)
+            return [left + right]
+        if t == "TableConstructorExpression":
+            assert all(field["type"] == "TableValue" for field in x["fields"])
+            return [{i + 1: one(field["value"]) for i, field in enumerate(x["fields"])}]
         if t == "IndexExpression":
             obj = one(x["base"])
             key = one(x["index"])
+            if isinstance(obj, dict):
+                return [obj.get(key)]
             assert isinstance(obj, str) and key in (
                 "byte",
                 "sub",
@@ -265,6 +286,13 @@ def evaluate(tree):
             env[st["variables"][0]["name"]] = one(st["init"][0])
         elif st["type"] == "CallStatement":
             expr(st["expression"])
+        elif st["type"] == "AssignmentStatement":
+            assert len(st["variables"]) == len(st["init"]) == 1
+            target = st["variables"][0]
+            assert target["type"] == "IndexExpression"
+            table, key = one(target["base"]), one(target["index"])
+            assert isinstance(table, dict)
+            table[key] = one(st["init"][0])
         elif st["type"] == "ReturnStatement":
             assert not st["arguments"]
         else:
@@ -302,12 +330,13 @@ print("\n".join(map(str, details)))
         indent=2,
     )
 )
-# Ten linear cases intentionally use unsupported boolean/nil and unary opcodes.
+# The branch, loop and closure templates remain unsupported.
 if (
     stats["dump_match"] != 130
-    or stats["linear_match"] != 90
-    or stats["linear_rejected"] != 10
-    or stats["outside_rejected"] != 30
+    or stats["linear_match"] != 100
+    or stats["linear_rejected"] != 0
+    or stats["outside_match"] != 12
+    or stats["outside_rejected"] != 18
     or any(
         stats[k]
         for k in (
@@ -320,7 +349,6 @@ if (
             "mismatch",
             "linear_oracle_unsupported",
             "outside_oracle_unsupported",
-            "outside_match",
         )
     )
 ):
