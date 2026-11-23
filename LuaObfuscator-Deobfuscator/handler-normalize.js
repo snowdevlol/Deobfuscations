@@ -81,14 +81,14 @@ function normalizeLocals(body, hoisted=[]) {
 }
 // Only simplify +0 for the program counter and temporaries directly loaded
 // from operand A. Lifting validates A as a bounded nonnegative integer.
-function simplifyNumericTemps(node, roles) {
+function simplifyNumericTemps(node, roles, numericOperandFields = [2]) {
   const known=new Set(Object.keys(roles).filter(k=>roles[k]==='$PC' || roles[k]==='$NUMERIC'));
   function collect(n) {
     if (!n || typeof n!=='object') return;
     if (Array.isArray(n)) {n.forEach(collect);return;}
     if ((n.type==='AssignmentStatement' || n.type==='LocalStatement') && n.variables.length===1 && n.init.length===1 && n.variables[0].type==='Identifier') {
       const x=n.init[0], index=staticNumber(x?.index);
-      if (x?.type==='IndexExpression' && x.base?.type==='Identifier' && roles[x.base.name]==='$I' && index===2) known.add(n.variables[0].name);
+      if (x?.type==='IndexExpression' && x.base?.type==='Identifier' && roles[x.base.name]==='$I' && numericOperandFields.includes(index)) known.add(n.variables[0].name);
     }
     for (const v of Object.values(n)) collect(v);
   }

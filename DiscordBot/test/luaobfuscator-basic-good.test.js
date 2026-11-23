@@ -463,3 +463,152 @@ test('six independent public VM wrappers are analyzed statically through the bot
     // No corpus input or reconstructed corpus output is executed.
   }
 });
+
+test('structural handlers classify generalized table, call and comparison forms without opcode fingerprints',()=>{
+  const {classifyHandler,classifyClosure}=require('../../LuaObfuscator-Deobfuscator/structural-vm');
+  const roles={I:'$I',R:'$R',PC:'$PC',E:'$E',UP:'$UP',CODE:'$CODE',CHILD:'$CHILD',OPEN:'$OPEN',META:'$META',VM:'$VM'};
+  const parse=s=>luaparse.parse(s,{luaVersion:'5.2'}).body;
+  const forms={
+    settableKK:'R[I[2]][I[3]]=I[4]',settableRR:'R[I[2]][R[I[3]]]=R[I[4]]',
+    settableRK:'R[I[2]][R[I[3]]]=I[4]',callOneOne:'local a=I[2];R[a]=R[a](R[a+1])',
+    callZeroOne:'local a=I[2];R[a]=R[a]()',
+    eqKR:'if I[2]==R[I[4]] then PC=PC+1 else PC=I[3] end',
+    testTrue:'if R[I[2]] then PC=PC+1 else PC=I[3] end',
+    testSet:'local v=R[I[4]];if not v then PC=PC+1 else R[I[2]]=v;PC=I[3] end',
+    loadBool:'R[I[2]]=I[3]~=0',
+  };
+  for(const [kind,source] of Object.entries(forms)) assert.deepEqual(classifyHandler(parse(source),roles),[kind]);
+  assert.notDeepEqual(classifyHandler(parse('R[I[2]][R[I[4]]]=R[I[3]]'),roles),['settableRR']);
+  assert.notDeepEqual(classifyHandler(parse('local a=I[2];R[a]=R[a](R[a+2])'),roles),['callOneOne']);
+  const closure=`local child=CHILD[I[3]];local proxy;local refs={};
+    proxy=META({},{__index=function(t,k) local ref=refs[k];return ref[1][ref[2]] end,
+    __newindex=function(t2,k2,v) local ref2=refs[k2];ref2[1][ref2[2]]=v end});
+    for j=1,I[4] do PC=PC+1;local cap=CODE[PC];if cap[1]==88 then refs[j-1]={R,cap[3]} else refs[j-1]={UP,cap[3]} end;
+    OPEN[#OPEN+1+0]=refs end;R[I[2]]=VM(child,proxy,E)`;
+  assert.equal(classifyClosure(parse(closure),roles),88);
+  assert.equal(classifyClosure(parse(closure.replace('ref2[1][ref2[2]]=v','ref2[1][ref2[2]]=nil')),roles),null);
+  const seq='local a,b; a,b=nil; R[I[2]][I[3]]=I[4]; PC=PC+1;I=CODE[PC]; local z=I[2];R[z]=R[z]()';
+  assert.deepEqual(classifyHandler(parse(seq),roles),['settableKK','callZeroOne']);
+});
+
+test('new generic VM operations preserve metamethod effects and call results on synthetic bytecode',async()=>{
+  const map={1:['global'],2:['load'],3:['settableKK'],4:['settableRR'],5:['settableRK'],
+    6:['gettable'],7:['callOneNone'],8:['callZeroOne'],9:['callOneOne'],10:['move'],11:['returnNone']};
+  const program={constants:['subject','key','value','produce','modify','emit'],code:[
+    [18,1,0,1],[48,3,0,2,3],[18,2,1,2],[18,2,2,3],
+    [0,4,0,1,2],[32,5,0,1,3],[18,1,3,6],[32,6,4,0,2],[0,7,3,0,0],
+    [18,1,5,4],[0,8,5,0,0],[18,1,6,5],[0,10,7,5,0],[0,9,6,0,0],
+    [18,1,8,6],[0,10,9,6,0],[0,7,8,0,0],[0,11,0,0,0]]};
+  const candidate=reconstruct(hex(assemble(program)),'structural-assumed-vm',{opcodeMap:map});
+  const setup=`events={} local data={} subject=setmetatable({}, {__newindex=function(_,k,v) events[#events+1]='set:'..k..':'..v;data[k]=v end,__index=function(_,k) events[#events+1]='get:'..k;return data[k] end})
+    function emit(x) events[#events+1]='emit:'..x end function produce() events[#events+1]='produce';return 'x' end function modify(x) events[#events+1]='modify:'..x;return x..'!' end`;
+  const expected='set:key:value,set:key:value,set:key:value,get:key,emit:value,produce,modify:x,emit:x!';
+  assert.equal(await runSynthetic(candidate,setup),expected);
+  assert.equal(await runSynthetic(reconstruct(hex(assemble(program)),'structural-assumed-vm',{opcodeMap:map,readable:false}),setup),expected);
+});
+
+test('constant-left equality and truth branches preserve Lua values on synthetic bytecode',async()=>{
+  const map={1:['load'],2:['eqKR'],3:['jump'],4:['global'],5:['move'],6:['callOneNone'],7:['returnNone'],8:['testTrue']};
+  for (const [value,equal] of [['same',true],['different',false]]) {
+    const p={constants:['same',value,'yes','no','emit'],code:[
+      [18,1,0,2],[8,2,1,2,0],[4,3,0,5],[18,1,1,3],[4,3,0,6],
+      [18,1,1,4],[18,4,2,5],[0,5,3,1,0],[0,6,2,0,0],[0,7,0,0,0]]};
+    const out=reconstruct(hex(assemble(p)),'structural-assumed-vm',{opcodeMap:map});
+    assert.equal(await runSynthetic(out,'events={} function emit(x) events[#events+1]=x end'),equal?'yes':'no');
+  }
+  for (const [value,truth] of [[false,false],[true,true],[0,true],['',true]]) {
+    const p={constants:[value,'yes','no','emit'],code:[
+      [18,1,0,1],[4,8,0,2],[4,3,0,5],[18,1,1,2],[4,3,0,6],
+      [18,1,1,3],[18,4,2,4],[0,5,3,1,0],[0,6,2,0,0],[0,7,0,0,0]]};
+    const out=reconstruct(hex(assemble(p)),'structural-assumed-vm',{opcodeMap:map});
+    assert.equal(await runSynthetic(out,'events={} function emit(x) events[#events+1]=x end'),truth?'yes':'no');
+  }
+});
+
+test('strict-profile limitations fall back to an explicitly experimental structural VM lift', {skip:!process.env.LOB_EXTENDED_VM_SAMPLE}, async t=>{
+  const {deobf}=require('../../LuaObfuscator-Deobfuscator/deobf');
+  const {analyze}=require('../../LuaObfuscator-Deobfuscator/structural-vm');
+  const source=fs.readFileSync(process.env.LOB_EXTENDED_VM_SAMPLE,'utf8');
+  assert.throws(()=>analyze(source),/unsupported VM prototype/);
+  const result=deobf(source);
+  assert.equal(result.detection.family,'luaobfuscator-structural-assumed-vm');
+  assert.equal(result.detection.valid,false);assert.match(result.reconstructed,/serialization and bootstrap are assumed/);
+  luaparse.parse(result.reconstructed,{luaVersion:'5.1'});
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lob-extended-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const bot=await runTool('luaobfuscator',process.env.LOB_EXTENDED_VM_SAMPLE,path.join(dir,'output.lua'),{tmpDir:dir,timeoutMs:30000});
+  assert.equal(bot.assumedSerializer,true);assert.equal(bot.partialAnalysis,undefined);
+  // Independent corpus input and its candidate are parsed only, never executed.
+});
+
+test('generic boolean conversion and conditional register assignment preserve Lua truthiness',async()=>{
+  const map={1:['load'],2:['testSet'],3:['jump'],4:['global'],5:['move'],6:['callOneNone'],7:['returnNone'],8:['loadBool']};
+  for (const [value,truth] of [[false,false],[true,true],[0,true],['',true]]) {
+    const p={constants:[value,'false-path','emit'],code:[
+      [18,1,0,1],[0,2,1,5,0],[4,3,0,6],[18,1,1,2],[4,3,0,6],
+      [0,5,1,1,0],[18,4,2,3],[0,5,3,1,0],[0,6,2,0,0],[0,7,0,0,0]]};
+    const out=reconstruct(hex(assemble(p)),'structural-assumed-vm',{opcodeMap:map});
+    assert.equal(await runSynthetic(out,'events={} function emit(x) events[#events+1]=tostring(x) end'),truth?String(value):'false-path');
+  }
+  for (const [value,result] of [[0,'false'],[1,'true'],[false,'true'],['0','true']]) {
+    const p={constants:[value,'emit'],code:[[18,8,1,1],[18,4,0,2],[0,6,0,0,0],[0,7,0,0,0]]};
+    const out=reconstruct(hex(assemble(p)),'structural-assumed-vm',{opcodeMap:map});
+    assert.equal(await runSynthetic(out,'events={} function emit(x) events[#events+1]=tostring(x) end'),result);
+  }
+});
+
+test('generalized structural operations handle two additional independent VM inputs statically', {skip:!process.env.LOB_EXTENDED_CORPUS_DIR}, ()=>{
+  const {deobf}=require('../../LuaObfuscator-Deobfuscator/deobf');
+  for (const filename of ['022e36c542f2a89e.lua','02a4adc977bb9126.lua']) {
+    const source=fs.readFileSync(path.join(process.env.LOB_EXTENDED_CORPUS_DIR,filename),'utf8');
+    const result=deobf(source);
+    assert.equal(result.detection.family,'luaobfuscator-structural-assumed-vm');
+    assert.equal(result.detection.valid,false);luaparse.parse(result.reconstructed,{luaVersion:'5.1'});
+    assert.match(result.reconstructed,/Bytecode serialization and bootstrap are assumed/);
+  }
+  // Only trusted synthetic test programs are executed; corpus inputs are not.
+});
+
+test('concat handler accepts repeated numeric zero noise only in proven register-index expressions',()=>{
+  const {classifyHandler}=require('../../LuaObfuscator-Deobfuscator/structural-vm');
+  const roles={I:'$I',R:'$R'};
+  for (let n=0;n<12;n++) {
+    const noisy='(base + 1'+ ' + 0'.repeat(n)+')';
+    const source=`local base=I[3];local value=R[base];for j=${noisy},I[4] do value=value..R[j] end;R[I[2]]=value`;
+    assert.deepEqual(classifyHandler(luaparse.parse(source,{luaVersion:'5.2'}).body,roles),['concat']);
+  }
+  const changed='local base=I[3];local value=R[base];base="not a number";for j=base+1+0,I[4] do value=value..R[j] end;R[I[2]]=value';
+  assert.deepEqual(classifyHandler(luaparse.parse(changed,{luaVersion:'5.2'}).body,roles),[null]);
+  const swapped='local base=I[3];local value=R[base];for j=base+1+0,I[4] do value=R[j]..value end;R[I[2]]=value';
+  assert.deepEqual(classifyHandler(luaparse.parse(swapped,{luaVersion:'5.2'}).body,roles),[null]);
+  const invalid={constants:['not a register'],code:[[18,4,0,1],[0,5,0,0,0]]};
+  assert.throws(()=>reconstruct(hex(assemble(invalid)),'structural-assumed-vm',{opcodeMap:{4:['concat'],5:['returnNone']}}),/register expected/);
+});
+
+test('readable register lift preserves literal bytes, global snapshots and concat effects',async()=>{
+  const map={1:['global'],2:['load'],3:['move'],4:['concat'],5:['callOneNone'],6:['returnNone'],7:['clear']};
+  const root={constants:['emit','literal r[9] " ','subject'],code:[[0,7,0,7,0],[18,1,0,1],
+    [18,2,1,2],[18,1,2,3],[0,4,1,1,2],[0,5,0,0,0],[0,6,0,0,0]]};
+  const bytes=hex(assemble(root)), readable=reconstruct(bytes,'structural-assumed-vm',{opcodeMap:map}),
+    reference=reconstruct(bytes,'structural-assumed-vm',{opcodeMap:map,readable:false});
+  assert.doesNotMatch(readable,/while true|proto_0/);assert.match(readable,/literal r\[9\]/);
+  luaparse.parse(readable,{luaVersion:'5.1'});
+  const setup=`events={} function emit(x) events[#events+1]='old:'..x end
+    subject=setmetatable({}, {__concat=function(a,b) events[#events+1]='concat'; emit=function(x) events[#events+1]='new:'..x end; return a..'value' end});`;
+  assert.equal(await runSynthetic(readable,setup),'concat,old:literal r[9] " value');
+  assert.equal(await runSynthetic(readable,setup),await runSynthetic(reference,setup));
+});
+
+test('new attached VM is classified and emitted without running the input', {skip:!process.env.LOB_NOISY_CONCAT_SAMPLE}, async t=>{
+  const {deobf}=require('../../LuaObfuscator-Deobfuscator/deobf');
+  const source=fs.readFileSync(process.env.LOB_NOISY_CONCAT_SAMPLE,'utf8');
+  const result=deobf(source);
+  assert.equal(result.detection.family,'luaobfuscator-structural-assumed-vm');assert.equal(result.detection.valid,false);
+  assert.match(result.reconstructed,/Bytecode serialization and bootstrap are assumed/);
+  assert.match(result.reconstructed,/Hellow Arena/);assert.match(result.reconstructed,/__lob_r\d+ \+ __lob_r\d+/);
+  assert.doesNotMatch(result.reconstructed,/while true|proto_0/);luaparse.parse(result.reconstructed,{luaVersion:'5.1'});
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lob-concat-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const output=path.join(dir,'result.lua');const bot=await runTool('luaobfuscator',process.env.LOB_NOISY_CONCAT_SAMPLE,output,{tmpDir:dir,timeoutMs:30000});
+  assert.equal(bot.assumedSerializer,true);assert.equal(bot.partialAnalysis,undefined);
+  assert.match(fs.readFileSync(output,'utf8'),/Hellow Arena/);
+  // The attached input and its generated candidate are never executed.
+});
