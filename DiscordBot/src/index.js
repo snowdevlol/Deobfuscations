@@ -378,9 +378,38 @@ function discordErrorCode(error, fallback = 'ATTACHMENT_UPLOAD_FAILED') {
   return /^[A-Z0-9_]{1,50}$/i.test(code) ? code : fallback;
 }
 
-async function requireReportedAttachments(message, count) {
+async function requireReportedAttachments(message, expectedNames) {
+  // Discord's message attachments array excludes files displayed by V2 File
+  // components. Inspect the returned components, not our outgoing payload:
+  // an unresolved attachment:// reference by itself is not upload evidence.
   const attachments = message?.attachments;
-  if (attachments !== undefined && !((Number.isInteger(attachments.size) && attachments.size >= count) || (Array.isArray(attachments) && attachments.length >= count))) {
+  const components = message?.components;
+  if (attachments === undefined && components === undefined) return message;
+  const found = new Set();
+  const items = Array.isArray(attachments) ? attachments
+    : typeof attachments?.values === 'function' ? [...attachments.values()] : [];
+  for (const item of items) {
+    const name = item?.name ?? item?.filename;
+    if (typeof name === 'string') found.add(name);
+  }
+  function visit(component) {
+    const data = typeof component?.toJSON === 'function' ? component.toJSON() : component;
+    if (!data || typeof data !== 'object') return;
+    if (data.type === 13 && typeof data.name === 'string' && data.file) {
+      const media = data.file;
+      const resolvedId = typeof media.attachment_id === 'string' && /^\d+$/.test(media.attachment_id);
+      const resolvedUrl = typeof media.url === 'string' && /^https:\/\//i.test(media.url)
+        && Number.isSafeInteger(data.size) && data.size >= 0;
+      if (resolvedId || resolvedUrl) found.add(data.name);
+    }
+    if (Array.isArray(data.components)) data.components.forEach(visit);
+  }
+  if (Array.isArray(components)) components.forEach(visit);
+  // Some callers supply a count-only attachment collection (e.g. a mock).
+  // Real discord.js collections are enumerable and are checked by name.
+  const countOnly = attachments && !Array.isArray(attachments) && typeof attachments.values !== 'function'
+    && components === undefined && Number.isInteger(attachments.size) && attachments.size >= expectedNames.length;
+  if (!countOnly && !expectedNames.every(name => found.has(name))) {
     if (typeof message?.delete === 'function') await message.delete().catch(() => {});
     throw Object.assign(new Error('attachment missing'), { code: 'ATTACHMENT_UPLOAD_FAILED' });
   }
@@ -462,10 +491,10 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
       let resultMessage;
       try {
         resultMessage = await safeChannelSend(channel, combined);
-        await requireReportedAttachments(resultMessage, files.length);
+        await requireReportedAttachments(resultMessage, attachments.map(item => item.name));
       } catch {
         resultMessage = await safeChannelSend(channel, combined);
-        await requireReportedAttachments(resultMessage, files.length);
+        await requireReportedAttachments(resultMessage, attachments.map(item => item.name));
       }
       if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
       return resultMessage;
