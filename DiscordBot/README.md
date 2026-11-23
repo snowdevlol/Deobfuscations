@@ -9,6 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
 | `.lur` | Experimental static Luraph constant-pool dump; selected wrappers only |
 | `.phs` | Static literal-payload extraction for the tested PHS1XO wrapper |
+| `.azt` | Experimental static AZT AST candidate for one pinned wrapper profile |
 | `.detect` | Static family identification with evidence and an optional deobfuscation button |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast/Goofy files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
 | `.lbc` | Experimentally decompile supported Luau bytecode without executing it |
@@ -461,3 +462,20 @@ PHS1XO_SAMPLES=/tmp/phs1xo-fixtures node --test DiscordBot/test/phs1xo.test.js D
 ```
 
 The helper verifies the upstream Git blob, executes only that inspected generator in WASM on fixed synthetic inputs, and does **not** execute the generated wrappers or protected scripts. Its output fixtures are not included in this repository.
+
+
+### AZT static candidate (`.azt`)
+
+Attach a file or provide an HTTPS URL to `.azt`. `.detect` can suggest AZT
+for the exact pinned wrapper profile and `.deobf` includes both an AZT button
+and the suggestion when detection is unambiguous. Detection masks the payload
+and checksum fields: it is forgeable and does not validate the payload; the
+worker independently validates and rejects malformed/unsupported inputs.
+
+The bot attaches an **unverified `.azt.candidate.txt`**, not original source.
+The AST candidate omits runtime guards, injected wrapper effects and environment
+behavior. It must not be executed as unknown code. IR opcodes are not inferred
+from their numbers; arbitrary random VMs and other wrappers are not supported.
+The Python worker uses input/output, memory, CPU and timeout limits but is not
+an OS sandbox. The runtime Docker image includes the AZT scripts. See
+[`AZT/README.md`](../AZT/README.md) for the exact profile and limitations.

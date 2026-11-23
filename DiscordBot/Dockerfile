@@ -113,6 +113,7 @@ COPY --chown=node:node lua-readable/ /app/tools/lua-readable/
 COPY --chown=node:node ArenaCleaner/ /app/tools/ArenaCleaner/
 COPY --chown=node:node IronVeil/ /app/tools/IronVeil/
 COPY --chown=node:node Hercules/ /app/tools/Hercules/
+COPY --chown=node:node AZT/inspect_azt.py AZT/candidate.py /app/tools/AZT/
 COPY --chown=node:node Luast/ /app/tools/Luast/
 COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
 COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
@@ -154,6 +155,8 @@ RUN set -eu; \
     python3 /app/tools/GoofyScrator/lua-source-cleaner/decompiler.py /app/tools/GoofyScrator/lua-source-cleaner/examples/goofy_candidate.lua --output /tmp/goofy-cleaner-smoke.lua --report /tmp/goofy-cleaner-report.json --calls /tmp/goofy-cleaner-calls.txt --apply-names --strip-tool-notes --force; \
     grep -F 'Cleaned candidate; original behavior is not verified.' /tmp/goofy-cleaner-smoke.lua; \
     rm -f /tmp/goofy-cleaner-smoke.lua /tmp/goofy-cleaner-report.json /tmp/goofy-cleaner-calls.txt; \
+    test -s /app/tools/AZT/candidate.py; test -s /app/tools/AZT/inspect_azt.py; \
+    python3 -B -s -E /app/tools/AZT/candidate.py --help >/dev/null; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
     test -s /app/tools/Luast/deobfuscator/bot_adapter.py; \

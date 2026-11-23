@@ -3,7 +3,8 @@
 Experimental standalone tooling for the output of [`AZT-Obfuscator-Soucre` commit
 `0e9deef928aee9db388ea72f3ce5e7b8661876e2`](https://github.com/aztvn/AZT-Obfuscator-Soucre/tree/0e9deef928aee9db388ea72f3ce5e7b8661876e2).
 Python 3.10+; no external Python packages. **The tools do not execute input Luau
-or candidate output.** No bot integration is included.
+or candidate output.** The Discord bot supports `.azt` and offers AZT in `.deobf`;
+`.detect` recognizes this exact wrapper profile as advisory evidence.
 
 ## Usage
 

@@ -43,13 +43,14 @@ test('selection includes supported engines and a disabled suggestion for unknown
   const json = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'ar', t, 'token').at(0).toJSON();
   const rows = json.components.filter(component => component.type === 1);
   const buttons = rows.flatMap(row => row.components || []);
-  assert.equal(rows.length, 4);
-  assert.equal(buttons.length, 16);
+  assert.equal(rows.length, 5);
+  assert.equal(buttons.length, 17);
   assert.ok(rows.every(row => row.components.length <= 5));
   assert.ok(buttons.every(button => !button.custom_id.endsWith(':luraph15')));
   assert.ok(buttons.every(button => !/ironbrew1/.test(button.custom_id)));
   assert.ok(buttons.every(button => button.custom_id.startsWith('deobf-select:token:')));
   assert.equal(buttons.find(button => button.custom_id.endsWith(':auto')).disabled, true);
+  assert.ok(buttons.some(button => button.custom_id.endsWith(':azt')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':phs1xo')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':psu')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':luraph')));

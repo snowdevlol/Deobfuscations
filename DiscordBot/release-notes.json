@@ -1,18 +1,13 @@
 {
-  "id": "phs1xo-static-decoder-1",
-  "title": "Static PHS1XO payload extraction",
+  "id": "azt-static-bot-1",
+  "title": "AZT detection and static candidate analysis",
   "new": [
-    "`.phs`, `.detect`, and `.deobf` can statically extract payload bytes from the tested PHS1XO literal-loader wrapper; unknown layouts are rejected.",
-    "`.lur` and the detection button now return static constant-pool JSON for selected v1–v5.1 wrapper profiles; other variants are rejected.",
-    "The `.detect` result now offers an owner-only Deobfuscation button for a single supported detected family; unsupported or conflicting detections remain disabled.",
-    "Conservative readability cleanup for compatible `.luac` and `.psu` output removes selected redundant register copies and jumps.",
-    "ExFuscator can show a guarded, explicitly incomplete entry prefix before the original partial lift when reconstruction stops at a known location."
+    "`.azt` provides an experimental static AST candidate for the tested AZT wrapper profile without executing the submitted script.",
+    "AZT is now available as a manual choice in `.deobf`, and compatible detections can use the suggested decoder."
   ],
   "fixed": [
-    "ExFuscator source reconstruction handles limited concatenation and redundant self moves; unresolved operations remain partial.",
-    "PSU Lua 5.1 bytecode writer rejects invalid operands and preserves byte strings.",
-    "ExFuscator models ordered addition, subtraction and multiplication without dropping errors or metamethod calls.",
-    "ExFuscator capture-free leaf arithmetic and adjacent single-value returns are modeled more readably while retaining effects."
+    "`.detect` recognizes the pinned AZT wrapper used by the bundled randomized samples; unsupported or malformed inputs are still rejected by the decoder.",
+    "AZT results are attached as unverified inspection-only candidates; wrapper effects and runtime behavior are not recovered or proven."
   ],
   "removed": []
 }
