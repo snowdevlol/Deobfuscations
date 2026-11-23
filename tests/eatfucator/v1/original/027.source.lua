@@ -1,0 +1,1 @@
+print(4, true, false, nil, "c3ZcZccbZ")

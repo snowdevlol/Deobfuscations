@@ -1,0 +1,313 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Repeatable synthetic-source smoke test; never executes Lua artifacts."""
+
+import argparse, json, random, subprocess, sys, pathlib, collections, tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parents[2]
+EAT = REPO / "Eatfuscator"
+sys.path.insert(0, str(EAT))
+import inspect_eat as outer, inner_image as inner, image_structure as structure
+import forge, word_fields, seed_profile
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--upstream", required=True, type=pathlib.Path)
+parser.add_argument("--luac", required=True, type=pathlib.Path)
+parser.add_argument("--workdir", type=pathlib.Path, help="retain generated artifacts")
+args = parser.parse_args()
+upstream = str(args.upstream.resolve())
+luac = str(args.luac.resolve())
+manifest = json.loads((EAT / "samples/manifest.json").read_text())
+revision = subprocess.check_output(
+    ["git", "-C", upstream, "rev-parse", "HEAD"], text=True
+).strip()
+if revision != manifest["upstream_commit"]:
+    raise SystemExit("upstream revision differs from the pinned commit")
+tmp = tempfile.TemporaryDirectory() if args.workdir is None else None
+root = pathlib.Path(tmp.name if tmp else args.workdir.resolve())
+root.mkdir(parents=True, exist_ok=True)
+R = random.Random(114922)
+samples = []
+for i in range(100):
+    a = "".join(R.choice("abcXYZ0123") for _ in range(R.randint(1, 15)))
+    b = "".join(R.choice("mnPQ789") for _ in range(R.randint(1, 8)))
+    c = R.randrange(1, len(a) + 1)
+    n = R.randrange(-30, 101)
+    templates = [
+        f'print("{a}", "{b}")',
+        f'local a="{a}"\nprint(#a,a,a)',
+        f'local a="{a}"\nlocal b="{b}"\nprint(a..b,#a,#b)',
+        f'local a="{a}"\nprint(#a, a:byte(1,#a))',
+        f'local a="{a}"\nlocal b=a:upper().."{b}"\nprint(b,a:lower())',
+        f'local a="{a}"\nlocal b=a:sub(1,{c})\nprint(b,#a)',
+        f'local a="{a}"\nprint(a:reverse(),"{b}")',
+        f'print({n}, true, false, nil, "{a}")',
+        f'local a="{a}"\nprint(a)\nprint(#a,"{b}")',
+        f'local a="{a}"\nlocal b=a\nprint(a,b,#b)',
+    ]
+    samples.append(
+        dict(
+            category="linear",
+            template=i % len(templates),
+            source=templates[i % len(templates)],
+            seed=R.randrange(0, 2**32),
+        )
+    )
+for i in range(30):
+    n = R.randrange(1, 25)
+    templates = [
+        f'local x={n}\nif x>2 then print("yes") else print("no") end',
+        f"for i=1,{n} do print(i) end",
+        f"local function f(x) return x end\nprint(f({n}))",
+        f'local t={{"{n}"}}\nprint(t[1])',
+        f"local x={n}\nprint(x+2)",
+    ]
+    samples.append(
+        dict(
+            category="outside",
+            template=i % len(templates),
+            source=templates[i % len(templates)],
+            seed=R.randrange(0, 2**32),
+        )
+    )
+(root / "input.json").write_text(json.dumps(samples))
+subprocess.run(
+    ["node", str(HERE / "make.js"), upstream, str(root)], check=True, timeout=120
+)
+samples = json.loads((root / "generated.json").read_text())
+parsed = []
+stats = collections.Counter()
+details = []
+layouts = collections.Counter()
+for i, s in enumerate(samples):
+    if "generation_error" in s:
+        stats["generation_error"] += 1
+        details.append((i, s["generation_error"]))
+        continue
+    layouts[tuple(s["layout"])] += 1
+    # Compare every decoded prototype word and the opcode map with the upstream
+    # build-time dump, before word encryption. This is separate from the AST oracle.
+    try:
+        dump = json.loads((root / f"{i:03}.bc").read_text())
+        loader, _ = outer.extract((root / f"{i:03}.lua").read_bytes())
+        image, info = inner.extract_image(loader)
+        vals = inner.constants(loader)
+        report = structure.inspect_structure(
+            image,
+            info["header_permutation_code"],
+            info["tag_permutation_code"],
+            constant_keys=(vals[12], vals[25], vals[27]),
+        )
+        programs, _, sealed = forge.infer_and_recover(image, report["prototypes"])
+        masked = forge.open_masked(programs, sealed, (vals[12], vals[25], vals[24]))
+        raw = word_fields.unmask(masked, (vals[12], vals[25], vals[24]), s["layout"])
+        expected = {}
+
+        def visit(proto):
+            expected[proto["i"]] = proto["code"]
+            for child in proto["child"]:
+                visit(child)
+
+        visit(dump["proto"])
+        if (
+            seed_profile.opcode_map(s["seed"]) != dump["opmap"]
+            or len(expected) != len(raw)
+            or any(code != expected.get(index) for index, code in enumerate(raw))
+        ):
+            raise ValueError("decoded words or opcodes differ from upstream dump")
+        stats["dump_match"] += 1
+        stats["words_matched"] += sum(map(len, raw))
+    except Exception as e:
+        stats["dump_error"] += 1
+        details.append((i, "dump: " + str(e)))
+    cmd = [
+        sys.executable,
+        str(EAT / "inner_image.py"),
+        str(root / f"{i:03}.lua"),
+        "--source",
+        "--seed",
+        str(s["seed"]),
+        "--layout",
+        ",".join(map(str, s["layout"])),
+    ]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    except subprocess.TimeoutExpired:
+        stats["timeout"] += 1
+        details.append((i, "timeout"))
+        continue
+    should_reject = s["category"] == "outside" or s["template"] == 7
+    if p.returncode:
+        stats[s["category"] + "_rejected"] += 1
+        details.append((i, "rejected: " + p.stderr.strip()))
+        if (
+            not should_reject
+            or p.stdout
+            or "Eatfuscator image extraction failed:" not in p.stderr
+        ):
+            stats["unexpected_cli"] += 1
+            details.append((i, "unexpected or non-explicit rejection"))
+        continue
+    if should_reject or not p.stdout or "Warning:" not in p.stderr:
+        stats["unexpected_cli"] += 1
+        details.append((i, "unexpected success or invalid CLI response"))
+    candidate = p.stdout
+    (root / f"{i:03}.candidate").write_text(candidate)
+    ck = subprocess.run(
+        [luac, "-p", "-"], input=candidate, text=True, capture_output=True
+    )
+    if ck.returncode:
+        stats["syntax_error"] += 1
+        details.append((i, "syntax: " + ck.stderr))
+    parsed.append(
+        dict(
+            i=i,
+            source=s["source"],
+            candidate=candidate,
+            category=s["category"],
+            template=s["template"],
+        )
+    )
+(root / "to_parse.json").write_text(json.dumps(parsed))
+subprocess.run(["node", str(HERE / "parse.js"), upstream, str(root)], check=True)
+
+
+# Tiny whitelist evaluator; it interprets the AST data, not Lua, bytecode, loaders,
+# or any process supplied by a sample. No unknown operations or globals allowed.
+def evaluate(tree):
+    env = {"print": ("global", "print")}
+    log = []
+
+    def expr(x):
+        t = x["type"]
+        if t in ("StringLiteral", "NumericLiteral", "BooleanLiteral", "NilLiteral"):
+            return [x["value"]]
+        if t == "Identifier":
+            return [env[x["name"]]]
+        if t == "UnaryExpression" and x["operator"] == "#":
+            return [len(one(x["argument"]))]
+        if t == "BinaryExpression" and x["operator"] == "..":
+            return [one(x["left"]) + one(x["right"])]
+        if t == "IndexExpression":
+            obj = one(x["base"])
+            key = one(x["index"])
+            assert isinstance(obj, str) and key in (
+                "byte",
+                "sub",
+                "upper",
+                "lower",
+                "reverse",
+            )
+            return [("method", key)]
+        if t == "MemberExpression" and x["indexer"] == ":":
+            obj = one(x["base"])
+            key = x["identifier"]["name"]
+            assert isinstance(obj, str) and key in (
+                "byte",
+                "sub",
+                "upper",
+                "lower",
+                "reverse",
+            )
+            return [("bound", key, obj)]
+        if t == "CallExpression":
+            fn = one(x["base"])
+            args = []
+            for j, v in enumerate(x["arguments"]):
+                args.extend(expr(v) if j == len(x["arguments"]) - 1 else [one(v)])
+            if fn[0] == "bound":
+                args.insert(0, fn[2])
+                fn = ("method", fn[1])
+            if fn == ("global", "print"):
+                log.append(args)
+                return []
+            assert fn[0] == "method"
+            name = fn[1]
+            s = args[0]
+            assert isinstance(s, str)
+            if name == "upper":
+                return [s.upper()]
+            if name == "lower":
+                return [s.lower()]
+            if name == "reverse":
+                return [s[::-1]]
+            if name == "sub":
+                return [s[args[1] - 1 : args[2] if len(args) > 2 else len(s)]]
+            if name == "byte":
+                return [
+                    ord(c)
+                    for c in s[args[1] - 1 : (args[2] if len(args) > 2 else args[1])]
+                ]
+        raise ValueError("unrecognized AST " + str(x))
+
+    def one(x):
+        v = expr(x)
+        return v[0] if v else None
+
+    for st in tree["body"]:
+        if st["type"] == "LocalStatement":
+            assert len(st["variables"]) == len(st["init"]) == 1
+            env[st["variables"][0]["name"]] = one(st["init"][0])
+        elif st["type"] == "CallStatement":
+            expr(st["expression"])
+        elif st["type"] == "ReturnStatement":
+            assert not st["arguments"]
+        else:
+            raise ValueError("unrecognized statement " + str(st))
+    return log
+
+
+for a in json.loads((root / "asts.json").read_text()):
+    try:
+        if "source_error" in a or "candidate_error" in a:
+            raise ValueError(
+                str(a.get("source_error")) + " " + str(a.get("candidate_error"))
+            )
+        expected = evaluate(a["source_ast"])
+        actual = evaluate(a["candidate_ast"])
+        if expected != actual:
+            stats["mismatch"] += 1
+            details.append((a["i"], f"{expected!r} != {actual!r}"))
+        else:
+            stats[a["category"] + "_match"] += 1
+    except Exception as e:
+        stats[a["category"] + "_oracle_unsupported"] += 1
+        details.append((a["i"], "oracle: " + str(e)[:400]))
+print("STATS", dict(stats))
+print("LAYOUTS", len(layouts), sorted(layouts.items()))
+print("DETAILS")
+print("\n".join(map(str, details)))
+(root / "results.json").write_text(
+    json.dumps(
+        dict(
+            stats=stats,
+            layouts={str(k): v for k, v in layouts.items()},
+            details=details,
+        ),
+        indent=2,
+    )
+)
+# Ten linear cases intentionally use unsupported boolean/nil and unary opcodes.
+if (
+    stats["dump_match"] != 130
+    or stats["linear_match"] != 90
+    or stats["linear_rejected"] != 10
+    or stats["outside_rejected"] != 30
+    or any(
+        stats[k]
+        for k in (
+            "generation_error",
+            "timeout",
+            "unexpected_cli",
+            "syntax_error",
+            "dump_error",
+            "mismatch",
+            "linear_oracle_unsupported",
+            "outside_oracle_unsupported",
+            "outside_match",
+        )
+    )
+):
+    raise SystemExit(
+        "randomized smoke test did not meet expected outcomes; retain --workdir for investigation"
+    )

@@ -1,0 +1,5 @@
+local global_1 = print
+local method_2 = ("Y22X12Zbc1cXbb")["reverse"]
+local result_3 = method_2("Y22X12Zbc1cXbb")
+global_1(result_3, "87")
+return

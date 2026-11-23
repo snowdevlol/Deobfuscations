@@ -1,0 +1,9 @@
+local value_1 = "c3cX3a30YaYbZa"
+local method_2 = (value_1)["upper"]
+local result_3 = method_2(value_1)
+local value_4 = result_3 .. "7Q9Qmm"
+local value_5 = "lower"
+local global_6 = print
+local method_7 = (value_1)[value_5]
+global_6(value_4, method_7(value_1))
+return

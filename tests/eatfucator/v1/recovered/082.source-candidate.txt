@@ -1,0 +1,4 @@
+local value_1 = "1XZ0aa3"
+local value_2 = "QPm87P77"
+print((value_1 .. value_2), #value_1, #value_2)
+return

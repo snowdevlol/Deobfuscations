@@ -1,0 +1,6 @@
+local value_1 = "12"
+local global_2 = print
+local method_3 = (value_1)["byte"]
+local value_4 = 1
+global_2(#value_1, method_3(value_1, value_4, #value_1))
+return

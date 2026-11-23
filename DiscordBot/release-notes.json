@@ -1,13 +1,13 @@
 {
-  "id": "azt-static-bot-1",
-  "title": "AZT detection and static candidate analysis",
+  "id": "eatfuscator-static-research-1",
+  "title": "Eatfuscator static analysis and randomized test results",
   "new": [
-    "`.azt` provides an experimental static AST candidate for the tested AZT wrapper profile without executing the submitted script.",
-    "AZT is now available as a manual choice in `.deobf`, and compatible detections can use the suggested decoder."
+    "Standalone Eatfuscator inspection now includes a restricted source-like view and published randomized test candidates in tests/eatfucator/v1.",
+    "Lua 5.1 bytecode inspection and source syntax checking are available as standalone tools; no Eatfuscator bot command was added."
   ],
   "fixed": [
-    "`.detect` recognizes the pinned AZT wrapper used by the bundled randomized samples; unsupported or malformed inputs are still rejected by the decoder.",
-    "AZT results are attached as unverified inspection-only candidates; wrapper effects and runtime behavior are not recovered or proven."
+    "Source-like reconstruction handles unconditional relocation jumps between supported dynamic-result calls while rejecting unsafe control flow.",
+    "Candidates remain unverified and require the known build seed and layout; unsupported inputs are rejected rather than guessed."
   ],
   "removed": []
 }

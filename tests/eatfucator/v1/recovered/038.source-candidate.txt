@@ -1,0 +1,4 @@
+local value_1 = "a0Y0YXb20caX"
+print(value_1)
+print(#value_1, "7mP")
+return

@@ -1,0 +1,3 @@
+local value_1 = "XYZ0X3Y3a21"
+print(#value_1, value_1, value_1)
+return
