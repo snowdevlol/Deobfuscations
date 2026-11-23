@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--upstream", required=True, type=pathlib.Path)
 parser.add_argument("--luac", required=True, type=pathlib.Path)
 parser.add_argument("--workdir", type=pathlib.Path, help="retain generated artifacts")
+parser.add_argument("--optimize", action="store_true", help="test the AST post-pass")
 args = parser.parse_args()
 upstream = str(args.upstream.resolve())
 luac = str(args.luac.resolve())
@@ -130,6 +131,8 @@ for i, s in enumerate(samples):
         "--layout",
         ",".join(map(str, s["layout"])),
     ]
+    if args.optimize:
+        cmd.append("--optimize")
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     except subprocess.TimeoutExpired:
@@ -151,6 +154,11 @@ for i, s in enumerate(samples):
     if should_reject or not p.stdout or "Warning:" not in p.stderr:
         stats["unexpected_cli"] += 1
         details.append((i, "unexpected success or invalid CLI response"))
+    if args.optimize and (
+        "AST optimization skipped" in p.stderr or "AST parser unavailable" in p.stderr
+    ):
+        stats["optimization_skipped"] += 1
+        details.append((i, "AST optimization unexpectedly skipped"))
     candidate = p.stdout
     (root / f"{i:03}.candidate").write_text(candidate)
     ck = subprocess.run(
@@ -179,6 +187,13 @@ def evaluate(tree):
     log = []
 
     def expr(x):
+        values = unwrapped_expr(x)
+        # Lua parentheses force a function call to produce exactly one value.
+        if x.get("parenthesized") and x["type"] == "CallExpression":
+            return [values[0] if values else None]
+        return values
+
+    def unwrapped_expr(x):
         t = x["type"]
         if t in ("StringLiteral", "NumericLiteral", "BooleanLiteral", "NilLiteral"):
             return [x["value"]]
@@ -199,7 +214,7 @@ def evaluate(tree):
                 "reverse",
             )
             return [("method", key)]
-        if t == "MemberExpression" and x["indexer"] == ":":
+        if t == "MemberExpression" and x["indexer"] in (":", "."):
             obj = one(x["base"])
             key = x["identifier"]["name"]
             assert isinstance(obj, str) and key in (
@@ -209,7 +224,7 @@ def evaluate(tree):
                 "lower",
                 "reverse",
             )
-            return [("bound", key, obj)]
+            return [("bound", key, obj) if x["indexer"] == ":" else ("method", key)]
         if t == "CallExpression":
             fn = one(x["base"])
             args = []
@@ -300,6 +315,7 @@ if (
             "timeout",
             "unexpected_cli",
             "syntax_error",
+            "optimization_skipped",
             "dump_error",
             "mismatch",
             "linear_oracle_unsupported",

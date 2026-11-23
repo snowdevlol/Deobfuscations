@@ -256,6 +256,59 @@ still writes the sealed image, not source; use a distinct output path with shell
 redirection. Source-like output can be syntactically checked with a trusted
 `luac -p`, but passing that check does not establish equivalence or safety.
 
+### Optional AST semantic reconstruction
+
+Add `--optimize` to `--source` to run a conservative AST post-pass on the
+existing candidate (not on the input or loader):
+
+```sh
+python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
+  --seed 2363405184 --layout 1,2,3,0 --source --optimize
+```
+
+[See the optimized candidate](samples/analysis/sample_escapes.optimized.source-candidate.txt).
+The pass reuses the repository's `Luast/deobfuscator/luastdeob` parser and AST;
+keep that directory when using this option. If the parser is unavailable or the
+candidate contains unsupported syntax, comments, noncanonical literals, duplicate
+local names, or unsupported operations/statements, the entire pre-optimization
+candidate is retained and a warning is printed. Existing `--source` still
+**rejects** unsupported VM instructions before this pass; use `--pseudo` for
+an inspection view with unknown markers instead of assuming they were lifted.
+The pass is not a general-purpose optimizer for arbitrary Lua or Luau source.
+
+The deliberately limited rules are:
+
+- Propagate immutable local literal values; fold literal string concatenations,
+  byte lengths, `not` of literals and decimal integer `+`, `-`, `*` only when
+  operands and result fit the conservative exact range `[-(2^30-1), 2^30-1]`.
+  Do not fold floating point, division, out-of-range numbers, unknown operands,
+  string-to-number coercions or method results. The current `--source` VM
+  lifter still rejects arithmetic opcodes before this optional post-pass.
+- Remove unused literal-only locals and a trailing empty root `return`. Calls,
+  globals, table access, uncertain expressions and potential errors are kept.
+- Change `obj["name"]` to `obj.name` only for portable non-keyword identifiers.
+  Fuse an adjacent lookup and call into `obj:name(...)` only for the same
+  unchanged local or literal receiver, with exactly one use of the method and no
+  intervening operation. Arbitrary method calls are never assumed safe.
+- Nest an adjacent single-result call only when its consumer is a previously
+  saved local callable and its sole argument is that result; parentheses retain
+  Lua's single-result adjustment. This avoids moving a global or table lookup
+  across a call. Only synthesized `value_`, `result_`, `method_`, and `global_`
+  names with numeric suffixes may be renamed to collision-free `tmp_` names;
+  no original name is claimed. Only provably unnecessary literal/name
+  parentheses are removed; call parentheses may affect multiple returns.
+
+For example, with an immutable local `value`, the pass can turn a method lookup
+and its immediately following invocation into `local result = value:upper()`.
+It will not generally further collapse that to `print(value:upper())`: resolving
+`print` earlier can be observable, and an unparenthesized final call can return
+multiple values. These rules assume ordinary lexical locals and exclude debug
+hooks, `debug.setlocal`/stack inspection, and other host observation of local
+names or source locations. They are not a proof for every runtime, modified VM,
+loader, host, metamethod, or language version. No submitted Lua or extracted
+loader is executed. The existing limitations and warnings of `--source` still
+apply; the option does not recover original source or add general VM support.
+
 ### Less clutter, without dropping control flow
 
 Add `--clean` to `--pseudo` to remove comments, opcode/word annotations and

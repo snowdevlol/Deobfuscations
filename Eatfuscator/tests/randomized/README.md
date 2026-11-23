@@ -2,6 +2,8 @@
 
 `python3 Eatfuscator/tests/randomized/run.py --upstream /path/to/Eatfuscator --luac /path/to/luac`
 
+Add `--optimize` to test the AST post-pass as part of the same pipeline.
+
 Requires Node, Python 3, the pinned upstream commit recorded in the sample manifest,
 and a trusted Lua 5.1 `luac`. The script creates its own temporary directory and
 cleans it up. Optional `--workdir PATH` retains inputs, generated artifacts,
@@ -20,8 +22,18 @@ code path). The VM's root-path interpretation, globals, and host assumptions
 remain unverified; an AST match in this subset is not a proof of equivalence.
 The builds use the upstream default Luau target with `compileGuard: false`; no
 other targets or guard configurations are covered by this smoke test. The AST
-parser is upstream's `luaparse`, also used by its compiler, and is not an
-independent parser.
+oracle's parser is upstream's `luaparse`, also used by its compiler, and is not
+an independent parser. When `--optimize` is supplied, the optimizer itself uses
+the separate in-repository Luast parser; the oracle also models parenthesized
+call results and dot-style string method lookups.
+
+A subsequent run with `--optimize` likewise matched 130 upstream dumps and all
+90 accepted candidates in the restricted AST oracle; 40 cases were rejected.
+All 90 parsed with Lua 5.1 `luac -p` and compiled with the pinned upstream's
+`luau-compile --null`, without running them. No optimization was skipped in
+that run. Separate fixed synthetic runtime fixtures compared observations on
+Lua 5.1, Lua 5.4 and Luau, including metamethods and multiple returns. These
+results do not establish behavior on arbitrary programs or layouts.
 
 ## Recorded run
 
