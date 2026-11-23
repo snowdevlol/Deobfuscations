@@ -170,9 +170,8 @@ function userError(error, lang) {
   if (code === 'PSU_UNAVAILABLE' || code === 'PSU_FAILED') return t(code === 'PSU_UNAVAILABLE' ? 'err_psu_unavailable' : 'err_psu_failed', resolvedLang);
   if (code === 'GOOFY_UNAVAILABLE' || code === 'GOOFY_FAILED' || code === 'GOOFY_UNSUPPORTED_PROFILE') return t(code === 'GOOFY_UNAVAILABLE' ? 'err_goofy_unavailable' : code === 'GOOFY_UNSUPPORTED_PROFILE' ? 'err_goofy_unsupported_profile' : 'err_goofy_failed', resolvedLang);
   if (code === 'LURAPH_UNAVAILABLE') return t('err_luraph_unavailable', resolvedLang);
+  if (code === 'LURAPH_DECODE_UNAVAILABLE') return t('err_luraph_decode_unavailable', resolvedLang);
   if (code === 'LURAPH_FAILED') return t('err_luraph_failed', resolvedLang);
-  if (code === 'LURAPH_UNRESOLVED' && Number.isSafeInteger(error.instruction) && error.instruction > 0 && error.instruction <= 9999999 && Number.isSafeInteger(error.opcode) && Math.abs(error.opcode) <= 9999999)
-    return t('err_luraph_unresolved', resolvedLang, {instruction:error.instruction, opcode:error.opcode});
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
     return t('err_exf_reconstruction_unavailable', resolvedLang, {reason:'reconstruction did not produce a supported result'});
@@ -933,9 +932,9 @@ async function handleMessage(message) {
     const durationMs = Date.now() - startedAt;
     const luastStaticData = toolKey === 'luast' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'constants';
     const lobAnalysis = toolKey === 'luaobfuscator' && toolResult?.partialAnalysis === true && toolResult?.partialKind === 'luaobfuscator-analysis';
-    const luraphCandidate = toolKey === 'luraph' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'luraph-candidate';
-    if (toolKey === 'luraph' && !luraphCandidate) throw Object.assign(new Error('Invalid Luraph result'), {code:'LURAPH_FAILED'});
-    const partialAnalysis = luraphCandidate || (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
+    const luraphConstants = toolKey === 'luraph' && toolResult?.partialAnalysis === true && toolResult?.inspectionOnly === true && toolResult?.partialKind === 'luraph-constants';
+    if (toolKey === 'luraph' && !luraphConstants) throw Object.assign(new Error('Invalid Luraph result'), {code:'LURAPH_FAILED'});
+    const partialAnalysis = luraphConstants || (toolKey === 'hercules' && toolResult?.partialAnalysis === true) || luastStaticData || goofyFinalPartial || decomplierGoofyPartial || exfPartial || lobAnalysis;
     const goofyCandidate = toolKey === 'goofy' && !parsed.rawGoofy && toolResult?.goofyReadableCandidate?.outputPath;
     const exfSource = exfPartial && toolResult?.exfSourceCandidate?.status === 'partial_model_reconstructed'
       ? toolResult?.exfSourceCandidate?.outputPath : undefined;
@@ -956,8 +955,8 @@ async function handleMessage(message) {
       ? safeOutputName(input.name, toolResult?.syntax === 'luau' ? '.luau' : outputExtension, `.${toolResult.family.toLowerCase()}.deobfuscated`)
       : toolKey === 'decomplier' && toolResult?.syntax === 'luau'
       ? safeOutputName(input.name, '.luau')
-      : luraphCandidate
-      ? safeOutputName(input.name, '.txt', '.luraph.unverified-candidate')
+      : luraphConstants
+      ? safeOutputName(input.name, '.json', '.luraph.constants')
       : luastStaticData
       ? safeOutputName(input.name, '.luau', '.constants')
       : lobAnalysis
