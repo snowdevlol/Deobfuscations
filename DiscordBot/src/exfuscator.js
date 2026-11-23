@@ -12,6 +12,9 @@ const READING_BANNER = '-- READING AID ONLY; EQUIVALENCE NOT PROVEN.\n'
   + '-- Not original source; guards, captures and effects can be unresolved.\n'
   + '-- Safety barrier follows; do not execute unknown input or output.\n';
 const LIFT2_BANNER = '-- reading aid, equivalence not proven\n';
+const PREFIX_BANNER = '-- Source reconstruction unavailable; this is an incomplete conditional prefix.\n'
+  + '-- Not original source; wrapper, environment, and effects are unverified.\n';
+const PREFIX_FUNCTION = 'local function __exf_reconstructed_prefix(environment)\n';
 
 function hasLifterPrototype(text) {
   return /\bprototype_\d+\s*=\s*function\b/.test(text);
@@ -19,6 +22,24 @@ function hasLifterPrototype(text) {
 
 function hasRequiredPartialLiftNotices(text) {
   return typeof text === 'string' && text.startsWith(BANNER) && text.includes(STOP);
+}
+
+// Build a single guarded inspection file only when the trusted reconstruction
+// report and output agree. Any invalid metadata or oversized result leaves the
+// original partial lift unchanged. No content here is interpreted as Lua.
+function combinePartialPrefix(candidate, sourceText, report, locationValid, maxOutput) {
+  const prefix = report?.partial_prefix;
+  if (!locationValid || report?.status !== 'unavailable' || prefix?.complete !== false ||
+      prefix.prototype !== 0 || !Number.isSafeInteger(prefix.stopped_before) || prefix.stopped_before < 1 ||
+      !Number.isSafeInteger(report.prototypes?.[0]?.instructions) ||
+      prefix.stopped_before > report.prototypes[0].instructions || prefix.source !== sourceText ||
+      typeof sourceText !== 'string' || sourceText.includes('\0') ||
+      !sourceText.startsWith(PREFIX_BANNER + STOP + PREFIX_FUNCTION + '    error("UNRESOLVED: incomplete source prefix; do not execute")\n') ||
+      !hasRequiredPartialLiftNotices(candidate) || !Number.isSafeInteger(maxOutput) || maxOutput < 1) return null;
+  const preview=sourceText.slice((PREFIX_BANNER + STOP).length);
+  const combined=candidate.replace(STOP, STOP + '\n-- INCOMPLETE CONDITIONAL PREFIX; DO NOT EXECUTE.\n'
+    + preview + '\n-- ORIGINAL PARTIAL LIFT FOLLOWS; UNRESOLVED OPERATIONS ARE NOT NO-OPS.\n');
+  return Buffer.byteLength(combined, 'utf8') <= maxOutput ? Buffer.from(combined, 'utf8') : null;
 }
 
 async function runExfuscator(inputPath, outputPath, options = {}) {
@@ -93,6 +114,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
     const data = Buffer.from(candidate, 'utf8');
     if (data.length > maxOutput) throw Object.assign(new Error('Output exceeds limit.'), {code:'OUTPUT_LIMIT'});
     await fs.promises.writeFile(outputPath, data, {mode:0o600, flag:'wx'});
+    let outputSize = data.length;
     let readableCandidate;
     // Run presentation in a second sandbox after the main result is safely
     // written. A timeout, parse failure or invalid aid never loses that result.
@@ -154,7 +176,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
         const report = await fs.promises.readFile(path.join(work, 'result.analysis.json'));
         if (!source.length || source.length > maxOutput || !report.length || report.length > maxOutput) throw new Error('Invalid source or report.');
         const parsed = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(report));
-        new TextDecoder('utf-8', {fatal:true}).decode(source);
+        const sourceText = new TextDecoder('utf-8', {fatal:true}).decode(source);
         if (!['partial_model_reconstructed', 'unavailable'].includes(parsed.status) || parsed.schema !== 'exfuscator-source-1') throw new Error('Invalid source reconstruction report.');
         const sourcePath = `${outputPath}.source.lua`, reportPath = `${outputPath}.analysis.json`;
         await fs.promises.writeFile(sourcePath, source, {mode:0o600, flag:'wx'}); created.push(sourcePath);
@@ -167,7 +189,23 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
           && Number.isSafeInteger(pc) && pc > 0
           && Number.isSafeInteger(parsed.prototypes[proto].instructions)
           && pc <= parsed.prototypes[proto].instructions;
+        let hasPrefix = false;
+        // On a numeric, controlled failure, optionally place the validated
+        // incomplete preview after the existing stop and before the full lift.
+        // Never replace or delete the unresolved instructions in the lift.
+        const combinedData = combinePartialPrefix(candidate, sourceText, parsed, locationValid, maxOutput);
+        if (combinedData) {
+          const tempOutput = `${outputPath}.prefix.tmp`;
+          let createdTemp = false;
+          try {
+            await fs.promises.writeFile(tempOutput, combinedData, {mode:0o600, flag:'wx'});
+            createdTemp = true;
+            await fs.promises.rename(tempOutput, outputPath);
+            outputSize = combinedData.length; hasPrefix = true;
+          } catch { if (createdTemp) await fs.promises.rm(tempOutput, {force:true}).catch(()=>{}); }
+        }
         sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status,
+          ...(hasPrefix ? {hasPrefix:true} : {}),
           ...(parsed.status === 'unavailable' && locationValid
             ? {fallback:{stage:'RECONSTRUCTION', prototype:proto, instruction:pc}} : {})};
       } catch { for (const file of created) await fs.promises.unlink(file).catch(()=>{}); }
@@ -178,7 +216,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
       throw Object.assign(new Error('Source reconstruction unavailable.'), {code:'EXF_RECONSTRUCTION_UNAVAILABLE'});
     }
     const cleanupStatus = /^CLEANUP_STATUS=(applied|failed)(?:;REASON=([^\r\n]*))?$/m.exec(String(result.stdout || ''));
-    return {stdout:'', stderr:'', size:data.length, provider:'local', syntax:'lua52',
+    return {stdout:'', stderr:'', size:outputSize, provider:'local', syntax:'lua52',
             partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath,
             ...(mode === 'partial' ? {exfInputKind:'partial'} : {}),
             ...(sourceCandidate ? {exfSourceCandidate:sourceCandidate} : {}),
@@ -197,4 +235,4 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   }
 }
 
-module.exports = {runExfuscator, hasLifterPrototype, hasRequiredPartialLiftNotices};
+module.exports = {runExfuscator, hasLifterPrototype, hasRequiredPartialLiftNotices, combinePartialPrefix};

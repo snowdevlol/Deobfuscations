@@ -81,6 +81,31 @@ test('accepts a cleaned partial lift when cleanup removes only the descriptive e
     'error("UNRESOLVED: runtime guards and environment have not been recovered")\n', '')), false);
 });
 
+test('conditional prefix requires matching evidence, barriers, bounds and keeps the raw lift', () => {
+  const {combinePartialPrefix}=require('../src/exfuscator');
+  const stop='error("UNRESOLVED: runtime guards and environment have not been recovered")\n';
+  const lift='-- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.\n'+stop+
+    'prototype_0 = function() UNRESOLVED_INSTRUCTION(151, 15) end\n';
+  const preview='-- Source reconstruction unavailable; this is an incomplete conditional prefix.\n'+
+    '-- Not original source; wrapper, environment, and effects are unverified.\n'+stop+
+    'local function __exf_reconstructed_prefix(environment)\n'+
+    '    error("UNRESOLVED: incomplete source prefix; do not execute")\n'+
+    '    local partial = 1\nend\n';
+  const report={status:'unavailable',prototypes:[{instructions:30}],partial_prefix:{source:preview,complete:false,prototype:0,stopped_before:15}};
+  const combined=combinePartialPrefix(lift,preview,report,true,10000).toString();
+  assert.ok(combined.includes('local function __exf_reconstructed_prefix'));
+  assert.ok(combined.includes('UNRESOLVED_INSTRUCTION(151, 15)'));
+  assert.ok(combined.indexOf(stop)<combined.indexOf('local function __exf_reconstructed_prefix'));
+  for(const [text,source,doc,valid,limit] of [
+    [lift,preview,report,false,10000], [lift,preview,report,true,10],
+    [lift,preview,{...report,status:'partial_model_reconstructed'},true,10000],
+    [lift,preview,{...report,partial_prefix:{...report.partial_prefix,complete:true}},true,10000],
+    [lift,preview,{...report,partial_prefix:{...report.partial_prefix,stopped_before:31}},true,10000],
+    [lift,preview+'evil',report,true,10000], [lift,preview.replace('    error(', '    print('),report,true,10000],
+    [lift.replace(stop,''),preview,report,true,10000],
+  ]) assert.equal(combinePartialPrefix(text,source,doc,valid,limit),null);
+});
+
 test('sandbox blocks filesystem, sockets and credentials', {skip:!available, timeout:15000}, async t => {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'exf-sandbox-test-'));
   t.after(() => fs.rmSync(work, {recursive:true, force:true}));
@@ -183,10 +208,20 @@ test('multi-closure VM returns a barrier-protected lift with numeric-only fallba
     t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
     const input = path.join(root, 'ExFuscator/tests/fixtures/exfuscator_multi_closure.vm.lua');
     const output = path.join(dir, 'out.lua');
-    const result = await runTool('exfuscator', input, output, {timeoutMs:90000});
+    const result = await runTool('exfuscator', input, output, {timeoutMs:90000, exfFlags:['--report']});
     assert.equal(result.exfSourceCandidate.status, 'unavailable');
     assert.deepEqual(result.exfSourceCandidate.fallback, {stage:'RECONSTRUCTION', prototype:0, instruction:15});
-    assert.equal(hasRequiredPartialLiftNotices(fs.readFileSync(output, 'utf8')), true);
+    assert.equal(result.exfSourceCandidate.hasPrefix, true);
+    const combined = fs.readFileSync(output, 'utf8');
+    assert.equal(hasRequiredPartialLiftNotices(combined), true);
+    assert.match(combined, /local function __exf_reconstructed_prefix\(environment\)/);
+    assert.match(combined, /local packed_result_6 = closure_2\("Lua"\)/);
+    assert.match(combined, /error\("UNRESOLVED: incomplete source prefix; do not execute"\)/);
+    assert.match(combined, /UNRESOLVED_INSTRUCTION\(151, 15\)/);
+    assert.match(combined, /-- Cleanup report \(verification not run\):/);
+    assert.ok(combined.indexOf('local function __exf_reconstructed_prefix') < combined.indexOf('UNRESOLVED_INSTRUCTION(151, 15)'));
+    assert.equal(result.size, Buffer.byteLength(combined));
+    require('luaparse').parse(combined, {luaVersion:'5.2',scope:true});
     assert.equal(result.outputPath, output);
   });
 

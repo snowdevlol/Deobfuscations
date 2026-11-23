@@ -128,9 +128,10 @@ bindings remain, so this does not remove every temporary or reconstruct the
 original program. Debug/local introspection can observe removed assignments.
 The candidate is not proven original or behaviorally equivalent.
 
-`.psu` keeps the scope-validated raw reconstruction internally and returns it
-unchanged if this optional pass fails, produces no changes, exceeds limits, or
-fails validation. It still sends one output file. `.decomplier` can apply the
+`.psu` keeps the scope-validated raw reconstruction internally and falls back
+to it if this optional pass fails, produces no changes, exceeds limits, or
+fails validation. A separate conservative final readability pass may still
+apply afterward. It still sends one output file. `.decomplier` can apply the
 same static pass to a scope-valid Lua 5.2 candidate bearing the PSU source
 marker or `.psu.readable-candidate.lua` filename (optionally followed by
 `.txt`). These are forgeable routing hints, not proof of PSU origin. No PSU
@@ -169,3 +170,17 @@ safe single-write local role labels. This test supplied the reconstruction to
 the pipeline rather than testing a complete unluac run. Registered callbacks
 and other unexecuted paths were not explored; neither the counts nor the
 matching patterns establish original source or behavior.
+
+The Lua 5.1 writer rejects out-of-range operands, invalid opcode modes and
+jump offsets rather than masking them into unrelated instructions. It also
+preserves raw byte-string constants. SETLIST with an unrepresented extra word
+is rejected. These checks are not a bytecode verifier or proof of the VM model.
+The bot's final optional, bounded decoded-source pass removes only local
+register self-assignments, unreferenced uninitialized generated locals,
+immediate same-block goto/label jumps and unreferenced unique labels; it can inline a literal assigned immediately before a single
+return when the local is not referenced by nested functions. It checks the AST
+after precisely these changes and retains the earlier candidate on failure.
+Debug hooks/local introspection may still observe differences. It can switch
+the reported output syntax to Lua 5.1 if the result parses as such, but it does
+not remove arbitrary goto or recover original local names. The unmodified
+unluac source is kept internally for comparison when this pass changes output.

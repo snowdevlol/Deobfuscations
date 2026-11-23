@@ -23,11 +23,11 @@ async function decompileBytecode(inputPath, outputPath, options = {}) {
     if (!stat.isFile() || stat.size < 5 || stat.size > (options.maxInputBytes || maxBytes)) throw new Error('invalid bytecode size');
     const chunk = await fs.readFile(inputPath);
     if (!isLuaBytecode(chunk) || ![0x50, 0x51, 0x52, 0x53, 0x54].includes(chunk[4])) throw new Error('unsupported bytecode');
-    const tmpDir = options.tmpDir || path.dirname(outputPath);
+    const tmpDir = path.resolve(options.tmpDir || path.dirname(outputPath));
     const env = { PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C.UTF-8' };
     const jar = options.jar || require('./tools').paths().unluacJar;
     const execute = options.runProcess || runProcess;
-    const { stdout } = await execute(process.env.JAVA_BIN || 'java', ['-Xmx128m', '-XX:ActiveProcessorCount=2', '-jar', jar, inputPath],
+    const { stdout } = await execute(process.env.JAVA_BIN || 'java', ['-Xmx128m', '-XX:ActiveProcessorCount=2', '-jar', path.resolve(jar), path.resolve(inputPath)],
       { cwd: tmpDir, env, timeoutMs: left(), maxOutputBytes: maxBytes });
     if (!stdout.trim() || stdout.includes('\0') || Buffer.byteLength(stdout) > maxBytes) throw new Error('invalid source');
     // Parse in a bounded child, so hostile/large decompiler output cannot block
@@ -47,8 +47,16 @@ async function decompileBytecode(inputPath, outputPath, options = {}) {
         { cwd: tmpDir, env, timeoutMs: left(), maxOutputBytes: 65536, input: stdout });
       syntax = `lua${checked.stdout.replace('.', '')}`;
     }
-    await fs.writeFile(outputPath, stdout, { mode: 0o600 });
-    return { size: Buffer.byteLength(stdout), syntax, provider: 'unluac' };
+    // The reading aid is optional: never lose a syntax-validated unluac result.
+    let source = stdout, cleanupChanges = 0;
+    const remaining = budget - (Date.now() - started);
+    const cleaned = await require('./decoded-source').cleanDecodedSourceAsync(stdout, syntax, remaining);
+    if (cleaned && Number.isSafeInteger(cleaned.changes) && cleaned.changes > 0 && typeof cleaned.source === 'string' && cleaned.source.trim() &&
+        ['lua51','lua52'].includes(cleaned.syntax) && Buffer.byteLength(cleaned.source) <= maxBytes) {
+      source = cleaned.source; syntax = cleaned.syntax; cleanupChanges = cleaned.changes;
+    }
+    await fs.writeFile(outputPath, source, { mode: 0o600 });
+    return { size: Buffer.byteLength(source), syntax, provider: 'unluac', cleanupChanges };
   } catch (cause) {
     throw Object.assign(new Error('Unable to decompile supported Lua bytecode.'), {code:'LUAC_FAILED', cause});
   }

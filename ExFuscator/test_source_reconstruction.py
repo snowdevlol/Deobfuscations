@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from dataclasses import replace
 
 from cleanup import _checked_parse, validate_control_flow
 from decompiler import main, reconstruct
@@ -81,6 +82,136 @@ end
                 self.assertEqual(report['status'], 'unavailable')
                 self.assertIsNotNone(report['failure'])
 
+    def test_self_move_does_not_invent_text_local(self):
+        code = [I(1, 5, a=1, k=1), I(2, 0, a=1, b=1), I(3, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'hello',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n    return "hello"\nend\n')
+
+    def test_entry_concatenation_is_emitted_once_even_if_overwritten(self):
+        for op in (17, 104, 106):
+            with self.subTest(op=op):
+                code = [I(1, 5, a=1, k=1), I(2, 5, a=2, k=2),
+                        I(3, op, a=3, b=1, c=2, k=2), I(4, 5, a=3, k=1), I(5, 97, a=3)]
+                out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'a', b'b')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn('local concat_3 = ("a" .. "b")', out)
+                self.assertLess(out.index('concat_3'), out.index('return "a"'))
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_trusted_entry_concat_preserves_metamethod_and_call_order(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        # Only this fixed synthetic model/output is executed; no submitted input.
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 93, a=1, b=2),
+                I(4, 6, a=3, k=1), I(5, 5, a=4, k=3), I(6, 93, a=3, b=2),
+                I(7, 104, a=5, b=1, c=3), I(8, 5, a=5, k=4), I(9, 97, a=5)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 5)),
+                                                  (b'get', b'a', b'b', b'finished')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        runtime = LuaRuntime(unpack_returned_tuples=True)
+        run = runtime.execute(out)
+        env, log = runtime.execute("""local log={} local m={}
+          m.__concat=function(a,b) log[#log+1]='concat:'..a.name..b.name; return 'unused' end
+          local env={get=function(name) log[#log+1]='get:'..name; return setmetatable({name=name},m) end}
+          return env,log""")
+        self.assertEqual(run(env), 'finished')
+        self.assertEqual([log[i] for i in range(1, 4)], ['get:a', 'get:b', 'concat:ab'])
+
+    def test_ordered_arithmetic_supports_known_and_unknown_operands(self):
+        for op, symbol in ((18, '+'), (19, '-'), (20, '*')):
+            with self.subTest(op=op):
+                code = [I(1, 4, a=1, s=6), I(2, 4, a=2, s=2),
+                        I(3, op, a=3, b=1, c=2), I(4, 97, a=3)]
+                out, report = reconstruct_program(program(code), 'lua52')
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn('return (6 %s 2)' % symbol, out)
+                self.assertNotIn('arithmetic_3', out)
+                validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_inline_call_return_keeps_exactly_one_value_and_call_order(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2),
+                I(3, 93, a=1, b=2), I(4, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'get', b'x')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('return (environment.get("x"))', out)
+        self.assertNotIn('call_result', out)
+        self.assertIn('inlined 1 adjacent', ' '.join(report['decisions']))
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        f = lua.execute(out)
+        harness = lua.eval("""function(f, mode)
+          local n=0
+          local env={get=function(x) n=n+1; if mode==0 then return end return x, 'extra' end}
+          local function pack(...) return select('#', ...), ... end
+          local count,value=pack(f(env)); return count,value,n
+        end""")
+        self.assertEqual(harness(f,0), (1,None,1))
+        self.assertEqual(harness(f,1), (1,'x',1))
+
+    def test_arithmetic_metamethod_is_not_removed_after_overwrite(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        for op, name in ((18, 'add'), (19, 'sub'), (20, 'mul')):
+            code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 93, a=1, b=2),
+                    I(4, 4, a=2, s=3), I(5, op, a=3, b=1, c=2),
+                    I(6, 4, a=3, s=4), I(7, 97, a=3)]
+            out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'get', b'x')), 'lua52')
+            self.assertEqual(report['status'], 'partial_model_reconstructed')
+            lua = LuaRuntime(unpack_returned_tuples=True)
+            env, log = lua.execute("""local log={} local mt={}
+              for _,n in ipairs({'add','sub','mul'}) do
+                mt['__'..n]=function(_,v) log[#log+1]=n..v return 42 end
+              end
+              return {get=function(x) log[#log+1]=x return setmetatable({},mt) end},log""")
+            self.assertEqual(lua.execute(out)(env), 4)
+            self.assertEqual([log[i] for i in range(1, 3)], ['x', name+'3'])
+
+    def test_arithmetic_computed_exact_integer_can_select_branch(self):
+        code = [I(1, 4, a=1, s=3), I(2, 4, a=2, s=4), I(3, 18, a=3, b=1, c=2),
+                I(4, 4, a=4, s=6), I(5, 38, a=3, b=4, target=8),
+                I(6, 4, a=5, s=10), I(7, 97, a=5), I(8, 4, a=5, s=20), I(9, 97, a=5)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local arithmetic_3 = 3 + 4', out)
+        self.assertIn('return 20', out)
+        self.assertNotIn('return 10', out)
+
+    def test_arithmetic_does_not_specialize_inexact_large_results(self):
+        code = [I(1, 4, a=1, s=2**53), I(2, 4, a=2, s=1), I(3, 18, a=3, b=1, c=2),
+                I(4, 4, a=4, s=1), I(5, 38, a=3, b=4, target=7), I(6, 96), I(7, 96)]
+        out, report = reconstruct_program(program(code), 'lua52')
+        self.assertIsNone(out)
+        self.assertEqual(report['failure']['instruction'], 5)
+        self.assertIn('comparison operands are not exact', report['failure']['reason'])
+        self.assertIn('local arithmetic_3 = 9007199254740992 + 1', report['partial_prefix']['source'])
+
+    def test_arithmetic_errors_are_retained_after_overwrite(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 93, a=1, b=2),
+                I(4, 4, a=2, s=3), I(5, 18, a=3, b=1, c=2),
+                I(6, 4, a=3, s=4), I(7, 97, a=3)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'get', b'x')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        call = lua.eval('function(f) local ok = pcall(f, {get=function() return {} end}) return ok end')
+        self.assertFalse(call(lua.execute(out)))
+
+    def test_entry_concatenation_unknown_operand_fails_closed(self):
+        out, report = reconstruct_program(program([I(1, 104, a=1, b=2, c=3), I(2, 96)]))
+        self.assertIsNone(out)
+        self.assertEqual(report['failure']['instruction'], 1)
+
     def test_lookup_cannot_be_dropped_or_reordered_across_effects(self):
         cases = ([I(1, 6, a=1, k=1), I(2, 4, a=1, s=2), I(3, 96)],
                  [I(1, 6, a=1, k=1), I(2, 6, a=2, k=1), I(3, 96)],
@@ -134,12 +265,79 @@ end
         out, report = reconstruct_program(multi_program((parent, child), (b'Hello, ', b'!')))
         self.assertEqual(report['status'], 'partial_model_reconstructed')
         self.assertIn('local closure_1 = function(arg1)', out)
-        self.assertIn('local concat_3 = ("Hello, " .. arg1); local concat_4 = (concat_3 .. "!"); return concat_4', out)
+        self.assertIn('local concat_3 = ("Hello, " .. arg1); return (concat_3 .. "!")', out)
         self.assertEqual(out.count('function(arg1)'), 1)
         self.assertIn('return closure_1', out)
         self.assertNotIn({'prototype': 1, 'pc': 3}, report['excluded_instructions'])
         self.assertIn({'prototype': 1, 'pc': 6}, report['excluded_instructions'])
         validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_inline_leaf_final_concat_keeps_metamethod_order_and_single_return(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 104, a=2, b=1, c=1), I(2, 106, a=3, b=2, k=1), I(3, 97, a=3)],
+                  constants=(PoolRef(1),), params=1)
+        out, report = reconstruct_program(multi_program((parent, child), (b'!',)), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local concat_1 = (arg1 .. arg1); return (concat_1 .. "!")', out)
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        reconstructed = lua.execute(out)(lua.table())
+        reference = lua.execute('return function(x) local a = x .. x; local b = a .. "!"; return b end')
+        harness = lua.eval("""function(f)
+          local log = {} local mt={}
+          mt.__concat=function(a,b) log[#log+1]=type(b); return setmetatable({}, mt), 'extra' end
+          local x=setmetatable({}, mt)
+          local function pack(...) return select('#', ...), ... end
+          local count, value = pack(f(x))
+          return count, type(value), table.concat(log, ',')
+        end""")
+        self.assertEqual(harness(reconstructed), harness(reference))
+        self.assertEqual(harness(reconstructed), (1, 'table', 'table,string'))
+
+    def test_capture_free_leaf_arithmetic_and_overwritten_effects(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        for op, symbol, metamethod in ((18, '+', '__add'), (19, '-', '__sub'), (20, '*', '__mul')):
+            with self.subTest(op=op):
+                child = P([I(1, op, a=3, b=1, c=2), I(2, op, a=4, b=1, c=2), I(3, 97, a=4)], params=2)
+                out, report = reconstruct_program(multi_program((parent, child)), 'lua52')
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn('local arithmetic_1 = (arg1 %s arg2); return (arg1 %s arg2)' % (symbol, symbol), out)
+                lua = LuaRuntime(unpack_returned_tuples=True)
+                func=lua.execute(out)(lua.table())
+                harness=lua.eval("""function(f, method)
+                  local log={} local mt={}
+                  mt[method]=function(_,_) log[#log+1]='called'; return 7,'extra' end
+                  local v=setmetatable({},mt)
+                  local function pack(...) return select('#',...), ... end
+                  local n,result=pack(f(v,4)); return n,result,table.concat(log,',')
+                end""")
+                self.assertEqual(harness(func,metamethod), (1,7,'called,called'))
+
+    def test_parent_return_inlining_retains_arithmetic_metamethod(self):
+        try:
+            from lupa.lua52 import LuaRuntime
+        except ImportError:
+            self.skipTest('lupa Lua 5.2 not installed')
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 93, a=1, b=2),
+                I(4, 4, a=2, s=3), I(5, 18, a=3, b=1, c=2), I(6, 97, a=3)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'get', b'x')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('return (call_result + 3)', out)
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        harness = lua.eval("""function(f)
+          local log={} local mt={__add=function(a,b) log[#log+1]='add'..b return 9,'extra' end}
+          local env={get=function(x) log[#log+1]=x return setmetatable({},mt) end}
+          local function pack(...) return select('#',...), ... end
+          local n,value=pack(f(env)); return n,value,table.concat(log,',')
+        end""")
+        self.assertEqual(harness(lua.execute(out)), (1,9,'x,add3'))
 
     def test_leaf_concat_not_elided_when_result_overwritten(self):
         parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
@@ -233,6 +431,31 @@ end
         self.assertIsNone(out)
         self.assertIn('captures/upvalues', report['failure']['reason'])
 
+    def test_incomplete_symbolic_branch_preview_never_selects_an_arm(self):
+        original = branch_program()
+        proto = original.prototypes[0]
+        code = list(proto.instructions)
+        code[10] = replace(code[10], canonical=171)  # unknown on the true branch
+        prog = replace(proto, instructions=tuple(code))
+        changed = multi_program((prog,), original.pool)
+        output, report = reconstruct_program(changed, 'lua52')
+        self.assertIsNone(output)
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertEqual(report['failure']['instruction'], 11)
+        preview = report['partial_prefix']
+        self.assertEqual(preview['stopped_before'], 6)
+        self.assertFalse(preview['complete'])
+        self.assertIn('local call_result = environment.print(text_value)', preview['source'])
+        self.assertNotIn('hello did u got the branchss', preview['source'])
+        self.assertNotIn('hhmmhmhm', preview['source'])
+        self.assertIn('error("UNRESOLVED: incomplete source prefix; do not execute")', preview['source'])
+        validate_control_flow(_checked_parse(preview['source']), 'lua52')
+
+    def test_no_progress_does_not_produce_an_empty_preview(self):
+        out, report = reconstruct_program(program([I(1, 171), I(2, 96)]))
+        self.assertIsNone(out)
+        self.assertNotIn('partial_prefix', report)
+
     def test_attached_multi_prototype_sample_is_static_and_remains_unavailable(self):
         fixture = Path(__file__).parent / 'tests' / 'fixtures' / 'exfuscator_multi_closure.vm.lua'
         output, diagnostic, report = reconstruct(fixture.read_text(encoding='utf8'), target='lua52', input_kind='vm')
@@ -260,6 +483,15 @@ end
         self.assertIn('rendered capture-free leaf closure', ' '.join(report['decisions']))
         self.assertIn('UNRESOLVED_INSTRUCTION(151, 15)', diagnostic)
         self.assertIn('Source reconstruction unavailable', output)
+        self.assertEqual(report['partial_prefix']['stopped_before'], 15)
+        self.assertFalse(report['partial_prefix']['complete'])
+        self.assertIn('local function __exf_reconstructed_prefix(environment)', output)
+        self.assertIn('local packed_result_6 = closure_2("Lua")', output)
+        self.assertIn('local concat_3 = ("Hello, " .. arg1); return (concat_3 .. "!")', output)
+        self.assertNotIn('local concat_4', output)
+        self.assertIn('error("UNRESOLVED: incomplete source prefix; do not execute")', output)
+        self.assertNotIn('environment_value_6(packed_result_6)', output)
+        validate_control_flow(_checked_parse(output), 'lua52')
 
     def test_partial_input_source_mode_never_pretends_lift_is_source(self):
         text = 'prototype_0 = function() return 1 end\n'

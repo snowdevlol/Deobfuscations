@@ -170,7 +170,7 @@ class StaticLifterTests(unittest.TestCase):
         self.assertEqual(text, 'r1 = ((r2 .. r3) .. r4)')
 
     def test_additional_instruction_lifts_and_unresolved_cases(self):
-        proto = SimpleNamespace(constants=(PoolRef(1), PoolRef(2), 42), flat=(), header=(0, 1))
+        proto = SimpleNamespace(constants=(PoolRef(1), PoolRef(2), 42), flat=(), header=(0, 1), instructions=(None,) * 7)
         reg = lambda i: f'r{i}'
         pool = (b'string', b'format')
         cases = [

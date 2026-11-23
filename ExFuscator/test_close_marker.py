@@ -1,6 +1,7 @@
 import unittest
 
 from cleanup import cleanup
+from exfuscator import Unsupported
 
 
 class CloseMarkerTests(unittest.TestCase):
@@ -25,9 +26,9 @@ prototype_0()
 
     def test_close_without_loop_target_is_preserved(self):
         source = self.SOURCE.replace('::loop_header::\n', '::other::\n')
-        output, report = cleanup(source)
-        self.assertIn('error("UNRESOLVED: CLOSE at instruction 392")', output)
-        self.assertEqual(report['close_markers_removed'], 0)
+        # The missing label is invalid and must not be published as Lua.
+        with self.assertRaises(Unsupported):
+            cleanup(source)
 
 
 if __name__ == '__main__':

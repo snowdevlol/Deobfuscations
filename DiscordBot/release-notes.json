@@ -1,13 +1,15 @@
 {
-  "id": "luau-bytecode-logger-rename-1",
-  "title": "Luau bytecode, logger and rename update",
+  "id": "exf-psu-luac-readability-1",
+  "title": "ExFuscator, PSU and Lua bytecode improvements",
   "new": [
-    "`.lbc` experimentally decompiles supported Luau bytecode without executing it; `.luac` remains for compatible Lua bytecode.",
-    "Result reports now compare input bytes with the final primary attachment. Size changes do not prove recovery."
+    "Conservative readability cleanup for compatible `.luac` and `.psu` output removes selected redundant register copies and jumps.",
+    "ExFuscator can show a guarded, explicitly incomplete entry prefix before the original partial lift when reconstruction stops at a known location."
   ],
   "fixed": [
-    "`.rename` and `.format` now handle Lua 5.2 goto and labels separately from Luau; output remains unverified.",
-    "Arena Env fixes immediate task.delay arguments and reports failed, yielded, queued or omitted simulated work as incomplete."
+    "ExFuscator source reconstruction handles limited concatenation and redundant self moves; unresolved operations remain partial.",
+    "PSU Lua 5.1 bytecode writer rejects invalid operands and preserves byte strings.",
+    "ExFuscator models ordered addition, subtraction and multiplication without dropping errors or metamethod calls.",
+    "ExFuscator capture-free leaf arithmetic and adjacent single-value returns are modeled more readably while retaining effects."
   ],
   "removed": []
 }

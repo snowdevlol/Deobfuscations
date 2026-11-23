@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 from cleanup import PASSES, QUARANTINE_CANDIDATES, cleanup, report_text
-from exfuscator import _parse
+from exfuscator import _parse, Unsupported
 
 
 class CleanupTests(unittest.TestCase):
@@ -189,7 +189,6 @@ return a
         only_branches = {name for name, _ in PASSES if name != 'branches'}
         cases = [
             base.replace('local a=0', 'local a=0\nif a then goto pc_1 end'),
-            base.replace('a=1', 'local b=1'),
             base.replace('a=2', '::extra::\na=2'),
             base.replace('a=2', 'a=2 -- keep this comment'),
             base.replace('a=2', 'if a then return a end'),
@@ -199,6 +198,10 @@ return a
                 result, report = cleanup(source, disabled=only_branches)
                 self.assertEqual(report['structured_branches_rebuilt'], 0)
                 self.assertEqual(result, source)
+        # This jumps into b's local scope: validation must reject it, not
+        # return a syntactically invalid candidate.
+        with self.assertRaises(Unsupported):
+            cleanup(base.replace('a=1', 'local b=1'), disabled=only_branches)
         unchanged, report = cleanup(base, disabled={'branches', 'opaque', 'unflatten', 'expressions'})
         self.assertEqual(unchanged, base)
         self.assertEqual(report['structured_branches_rebuilt'], 0)
