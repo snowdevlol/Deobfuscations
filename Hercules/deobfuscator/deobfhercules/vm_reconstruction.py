@@ -772,7 +772,12 @@ def reconstruct(analysis: ProtoAnalysis, total_work: list | None = None, connect
                 for i in range(child.Upvals):
                     pseudo = chunk.Instructions[pc + 1 + i]
                     if pseudo.opname == 'MOVE':
-                        name = reg(pseudo.B, defined)
+                        # A closure may capture its own destination (the common
+                        # recursive-local shape). The capture stores accessors,
+                        # not the value, and cannot invoke the child before the
+                        # closure assignment completes. Other captures must
+                        # still be definitely defined at this instruction.
+                        name = dst(A) if pseudo.B == A else reg(pseudo.B, defined)
                         captures.append(f'[{i}] = __herc_capture({pseudo.B}, function() return {name} end, function(__herc_v) {name} = __herc_v end)')
                     elif pseudo.opname == 'GETUPVAL':
                         if not isinstance(pseudo.B, int) or not 0 <= pseudo.B < chunk.Upvals:

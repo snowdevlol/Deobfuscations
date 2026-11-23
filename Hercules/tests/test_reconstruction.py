@@ -515,6 +515,35 @@ print(table_[1](), table_[2](), table_[3]())
 """ % r.source
         self.assertEqual(run_lua(script).strip().split(), ['1', '2', '3'])
 
+    def test_self_capturing_closure_candidate_and_other_unknown_capture(self):
+        child = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        root = Chunk(MaxStack=1, Protos=[child], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=0), ins('RETURN', A=0, B=2)])
+        for compact in (False, True):
+            candidate = reconstruct(analyse_proto(root, 'main'), connect_closures=True, compact_dispatch=compact)
+            self.assertTrue(candidate.source, candidate.reason)
+            self.assertFalse(_emit(root, b'fixture', 'decompiled', 'VM').success)
+            # Execute only a hand-built synthetic model, never a submitted input.
+            if LUA:
+                script = 'local factory = ' + candidate.source + "\nlocal f = factory()\nassert(f() == f)\nprint('self capture matches')\n"
+                self.assertEqual(run_lua(script).strip(), 'self capture matches')
+        bad = Chunk(MaxStack=2, Protos=[child], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=1), ins('RETURN', A=0, B=2)])
+        self.assertIn('unresolved register R1', reconstruct(analyse_proto(bad, 'main'), connect_closures=True).reason)
+
+    def test_self_captures_share_updates_until_close(self):
+        child = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
+        root = Chunk(MaxStack=2, Protos=[child], Instructions=[
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=0), ins('MOVE', A=1, B=0),
+            ins('CLOSURE', A=0, F=0), ins('MOVE', B=0), ins('CLOSE', A=0),
+            ins('RETURN', A=0, B=3)])
+        for compact in (False, True):
+            candidate = reconstruct(analyse_proto(root, 'main'), connect_closures=True, compact_dispatch=compact)
+            self.assertTrue(candidate.source, candidate.reason)
+            if LUA:
+                script = 'local factory = ' + candidate.source + "\nlocal newest, oldest = factory()\nassert(newest() == newest and oldest() == newest)\nprint('self cells share')\n"
+                self.assertEqual(run_lua(script).strip(), 'self cells share')
+
     def test_closure_rejects_uninitialized_or_invalid_captures(self):
         child = Chunk(Upvals=1, MaxStack=1, Instructions=[ins('GETUPVAL', A=0, B=0), ins('RETURN', A=0, B=2)])
         root = Chunk(MaxStack=2, Protos=[child], Instructions=[

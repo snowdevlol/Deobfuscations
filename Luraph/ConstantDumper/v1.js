@@ -35,7 +35,15 @@ function extractPayload(source) {
   const [start,end] = literal.range;
   const fingerprint = crypto.createHash('sha256').update(text.slice(0,start),'latin1')
     .update('<<PAYLOAD>>').update(text.slice(end).replace(/[\t\r\n ]*$/, '') + '\n','latin1').digest('hex');
-  if (fingerprint !== WRAPPER_SHA256) throw invalid('Unsupported wrapper variant');
+  if (fingerprint !== WRAPPER_SHA256) {
+    // The legacy dispatcher also has a pinned canonical AST for this same
+    // observed v1 wrapper. Reuse it only as a v1-specific fallback: comments
+    // and formatting can differ, but executable AST changes still fail.
+    // Lazy loading avoids an initialization cycle with legacy.js.
+    const normalized = require('./legacy').extract(source);
+    if (normalized.version !== 'v1') throw invalid('Unsupported wrapper variant');
+    return normalized.payload;
+  }
   const payload = Buffer.from(literal.value, 'latin1');
   if (payload.length > MAX_PAYLOAD) throw invalid('Oversized payload');
   return payload;

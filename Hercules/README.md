@@ -116,3 +116,10 @@ node Hercules/toolkit.js Hercules/decompiler/samples/sample2.lua -o /tmp/sample2
 ```
 
 لا تعتبر المخرجات مطابقة حرفيًا للأصل، وقد تبقى state-machine في الحالات التي لا يمكن إثبات تحويلها بأمان. راجع التقرير قبل استخدام أي كود.
+
+For connected closure candidates, a closure can now capture its own destination
+register even when that register was not previously defined (the recursive-local
+shape). The generated cell accessors defer the read until after the assignment;
+other uninitialized captures are still rejected. Fixed synthetic tests exercise
+self-identity and existing shared/closed upvalue behavior. This affects isolated
+candidates only and does not promote VM output to verified source.

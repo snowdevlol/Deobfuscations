@@ -412,10 +412,47 @@ end
         self.assertIn(6, report['excluded_instructions'])
         validate_control_flow(_checked_parse(out), 'lua52')
         for denominator in (0, 3):
-            bad = [I(1, 4, a=1, s=denominator), I(2, 4, a=2, s=200), I(3, 21, a=2, b=2, c=1), I(4, 96)]
-            result, details = reconstruct_program(program(bad))
+            code = [I(1, 4, a=1, s=denominator), I(2, 4, a=2, s=200), I(3, 21, a=2, b=2, c=1), I(4, 97, a=2)]
+            result, details = reconstruct_program(program(code))
+            self.assertEqual(details['status'], 'partial_model_reconstructed')
+            self.assertIn('return (200 / %d)' % denominator, result)
+            # Non-exact or zero denominators cannot specialize ordered branches.
+            code[3:] = [I(4, 38, a=2, b=1, target=6), I(5, 96), I(6, 96)]
+            result, details = reconstruct_program(program(code))
             self.assertIsNone(result)
-            self.assertIn('division', details['failure']['reason'])
+            self.assertIn('comparison operands', details['failure']['reason'])
+
+    def test_division_leaf_retains_dead_effect_and_rejects_unknown_register(self):
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 21, a=3, b=1, c=2), I(2, 0, a=3, b=1), I(3, 97, a=3)], params=2)
+        result, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local arithmetic_1 = (arg1 / arg2)', result)
+        self.assertIn('return arg1', result)
+        child = P([I(1, 21, a=3, b=1, c=4), I(2, 97, a=3)], params=2)
+        result, report = reconstruct_program(multi_program((parent, child)))
+        self.assertIsNone(result)
+        self.assertIn('unknown register', report['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_division_leaf_preserves_metamethod_effects(self):
+        import subprocess
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 21, a=3, b=1, c=2), I(2, 0, a=3, b=1), I(3, 97, a=3)], params=2)
+        result, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local make = (function() %s end)()
+local count = 0
+local x = setmetatable({}, {__div=function(a,b) count=count+1; return 5 end})
+assert(make({})(x, 2) == x and count == 1)
+local ok=pcall(function() make({})({}, 2) end)
+assert(not ok)
+''' % result
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_child_failure_reports_child_pc_and_prototype(self):
         parent = P([I(1, 58, a=1, k=1), I(2, 96)], children=(2,))

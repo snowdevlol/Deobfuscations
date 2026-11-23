@@ -80,3 +80,25 @@ tests cover formatting/comment changes, rejected executable changes, booleans, b
 where applicable, malformed/truncated input and rejected wrapper changes.
 The old C# execution path has been replaced by this reader; historical corpus
 reports document the earlier engine rather than claims about this one.
+
+## Compare wrapper variants
+
+The direct v1 API now uses the same pinned canonical-AST fallback as the legacy
+entry point for formatting/comment-only changes to the observed v1 wrapper; it
+still rejects changed executable expressions and other profiles. This does not
+add support for a new Luraph version.
+
+For investigation of an unsupported sample against a known reference:
+
+```sh
+node Luraph/ConstantDumper/compare-wrappers.js known-v1.lua candidate.lua
+```
+
+This compares Lua 5.2 AST structure while excluding comments, formatting, raw
+literal spelling and the last call's string payload. It reports at most 32
+structural paths and value/type differences without printing literal values or
+the source. Inputs are bounded to 2 MiB each and comparisons to 400,000 nodes.
+It needs a final identifier call with one literal argument, so other wrappers or
+Luau syntax can be rejected. Equal ASTs do **not** authenticate the input, prove
+the payload is valid, or establish runtime equivalence/version support. Neither
+file is executed. As with other parsers, limits are not an OS sandbox.

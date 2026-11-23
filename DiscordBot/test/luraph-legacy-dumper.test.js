@@ -73,11 +73,12 @@ for(const [v,c] of Object.entries(cases)) test(`${v}: corpus matches independent
   const changed=Buffer.from(source);changed[0]^=1;assert.throws(()=>dump(changed),{code:'LURAPH_UNSUPPORTED'});
   // A newly constructed payload in the exact same wrapper must not be
   // confused with a source-text copy or a sample-specific hardcoded answer.
-  const parser=require('../node_modules/luaparse');
+  const parser=require('luaparse');
   const text=source.toString('latin1');
   const ast=parser.parse(text,{luaVersion:'5.2',encodingMode:'pseudo-latin1',ranges:true});
   const formatted=Buffer.from(text.replace(/^--[^\n]*/, '-- different comment').replace('local ','local\n'),'latin1');
   assert.deepEqual(dump(formatted),result);
+  assert.throws(()=>require('../../Luraph/ConstantDumper/v1').dump(formatted),{code:'LURAPH_UNSUPPORTED'});
   const first=ast.body[0].init[0];assert.equal(first.type,'NumericLiteral');
   const modified=Buffer.from(text.slice(0,first.range[0])+(first.value+1)+text.slice(first.range[1]),'latin1');
   assert.throws(()=>dump(modified),{code:'LURAPH_UNSUPPORTED'});
