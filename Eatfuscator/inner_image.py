@@ -299,7 +299,7 @@ def main(argv=None):
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
-    parser.add_argument('--clean', action='store_true', help='with --pseudo, hide metadata and labels not referenced by a jump (does not prove source or behavior)')
+    parser.add_argument('--clean', action='store_true', help='with --pseudo, remove comments and unreferenced labels; warnings go to stderr')
     args = parser.parse_args(argv)
     try:
         seed = None
@@ -371,6 +371,8 @@ def main(argv=None):
         if args.pseudo:
             from pseudo_source import render
             result = render(info['structure']['prototypes'], clean=args.clean)
+            if args.clean:
+                print('Warning: unverified, non-executable pseudocode; not original source. Unknown code and control flow may be omitted or unresolved.', file=sys.stderr)
         else:
             result = json.dumps(info, indent=2) + '\n'
         if args.output:

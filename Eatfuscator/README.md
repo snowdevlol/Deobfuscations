@@ -221,8 +221,9 @@ path differs from the input.
 
 ### Less clutter, without dropping control flow
 
-Add `--clean` to `--pseudo` to omit opcode/word annotations, jump-to-next
-comments and labels that are not referenced by an emitted `goto`:
+Add `--clean` to `--pseudo` to remove comments, opcode/word annotations and
+labels that are not referenced by an emitted `goto`. Uncertainty warnings are
+printed separately to stderr, not embedded as comments in the output:
 
 ```sh
 python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
@@ -232,7 +233,8 @@ python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
 [This example](samples/analysis/sample_escapes.clean.pseudo.txt) has no jumps
 in its displayed root prototype; that does not prove other prototypes or other
 inputs are straight-line. Required jumps and their labels are retained, as are
-unknown instructions, out-of-range targets and warnings. Unvisited does not
+unknown instructions and out-of-range targets. Unresolved continuations and
+auxiliary words remain as symbolic markers; warnings go to stderr. Unvisited does not
 mean dead code. This mode only changes presentation; it does not remove VM
 semantics, guarantee that code is a decoy, or make the result original source.
 
@@ -257,8 +259,9 @@ extra words, and marks unsupported or malformed relationships `UNLIFTED` or
 helpers, including explicit VM top changes and possible intermediate-register
 side effects. All physical words are shown; their presence does not prove
 reachability. No local names, original structure or runtime equivalence is
-recovered or verified. `--clean` hides unreferenced labels and opcode metadata,
-not statements, unrecognized operations, or required jumps.
+recovered or verified. `--clean` removes comments, unreferenced labels and
+opcode metadata, not statements, unrecognized operations, or required jumps;
+warnings are printed to stderr.
 
 This is an independent stock Lua bytecode reader, **not** an Eatfuscator VM
 translator or source decompiler. Luau, customized Lua and versions 5.0 and
