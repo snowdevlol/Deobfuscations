@@ -1,0 +1,9 @@
+# Static test of memcpython on 00e75195d0d1623c
+
+The public input `IronBrew2/00e75195d0d1623c.lua` has SHA-256 `00e75195d0d1623c1148bfcd2b4b311dd103d53329bb6bc07ca2847a9e8227ae`. Neither the input nor the recovered source or bytecode was executed.
+
+The upstream source at memcpython/lua-deobfuscators commit `d14f8520a8191a71f0049ea6af82da252d8a7c08` was compiled with Roslyn 5 and run on the native .NET 10.0.15 runtime with Java 17 and the upstream `tools/unluac.jar`. This was a compatibility harness, not a stock `dotnet build`: it supplied the missing IronBrew2 library and `InstructionConstantMask` enum, substituted ordinary `Regex` constructors for generated-regex methods, and added a native entry-point wrapper. The original upstream decompilation and postprocessing logic ran, including the real Java process; no Java stub was used.
+
+The tool exited 0 and wrote a 64,136-byte source file, along with bytecode and diagnostic sidecars. Its own log says `source: partial unluac`, with 3,861 instructions and 191 handlers. The disassembly reports 1,004 unknown and 66 unsupported custom instruction placeholders. The Java log reports `unluac.decompile.DecompilerException: main/24 235: Function doesn't end with implicit return`. A static luaparse check rejected the result for Lua 5.1 (goto syntax) and Lua 5.2/5.3 (missing `end` at EOF). A zero exit status therefore does not establish complete or executable output for this run; behavior and equivalence were not tested. This observation does not contradict another environment's result, which needs its output and tool version for comparison.
+
+The current AXOM adapter rejected the same input with `conditional branch escapes reconstructed scope` (exit 2, no candidate). No AXOM safety guard was bypassed. The test does not establish full Edited/Cleaner support.
