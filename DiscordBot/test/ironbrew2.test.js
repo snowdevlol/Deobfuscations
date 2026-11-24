@@ -32,6 +32,17 @@ test('pinned public sample produces a syntactically valid candidate without exec
     assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
     // Syntax and generated-name scope checks do not establish equivalence.
   }));
+test('pinned public 08f8 sample reports the unsupported capture scope without executing it',
+  {skip: !process.env.IB2_PUBLIC_08F8}, async () => temporary(async dir => {
+    const crypto = require('node:crypto');
+    const input = process.env.IB2_PUBLIC_08F8;
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+      '08f8c04554780afc1f2d52358ce7781aa2cb96495fa25e97f6f76d779d663ef1');
+    const out = path.join(dir, 'out.lua');
+    await assert.rejects(runIronBrew2(input, out, {tmpDir:dir}),
+      {code:'IRONBREW2_UNSUPPORTED', reasonKey:'captured_scope'});
+    assert.equal(fs.existsSync(out), false);
+  }));
 test('worker handles the legacy numeric-loop and constant operands', async () => temporary(async dir => {
   const input = path.join(root, 'IronBrew2/examples/bot-test-new.obfuscated.lua');
   const out = path.join(dir, 'out.lua');
@@ -57,6 +68,84 @@ test('worker statically accepts supported Edited version fixtures', async () => 
     const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
     assert.equal(result.syntax, 'lua51');
     assert.ok(fs.readFileSync(output, 'utf8').length > 0);
+  }
+}));
+test('worker accepts trusted Edited generic-for examples', async () => temporary(async dir => {
+  const inputs = [path.join(root, 'IronBrew2/examples/edited-large-obfuscated.lua'),
+    ...[0, 1, 2].map(i => path.join(root, `IronBrew2/tests/fixtures/edited_tfor/iterator-${i}.obfuscated.lua`))];
+  for (const [i, input] of inputs.entries()) {
+    const output = path.join(dir, `edited-tfor-${i}.lua`);
+    const result = await runIronBrew2(input, output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.match(fs.readFileSync(output, 'utf8'), /if not .* then break end/);
+  }
+}));
+test('worker accepts open results before a disjoint later loop', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/open_before_later_loop');
+  for (const generator of ['legacy', 'edited']) {
+    const output = path.join(dir, `open-before-loop-${generator}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${generator}-0.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
+test('worker accepts verified open results after a completed loop', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/open_after_loop');
+  for (const generator of ['legacy', 'edited']) {
+    const output = path.join(dir, `open-after-${generator}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `shared-${generator}-0.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
+test('worker accepts trusted Edited open results before capture', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_precapture');
+  for (const name of ['single', 'zero', 'nil']) {
+    const output = path.join(dir, `precapture-${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}-0.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.ok(fs.readFileSync(output, 'utf8').length > 0);
+  }
+}));
+test('worker accepts verified loop detached capture fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/loop_detached');
+  for (const [kind, i] of ['open', 'generic', 'literal'].flatMap(k => [0, 1, 2, 3].map(n => [k, n]))) {
+    const output = path.join(dir, `loop-detached-${kind}-${i}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${kind}-${i}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
+test('worker accepts verified branch-join close fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/branch_close');
+  for (const generator of ['legacy', 'edited']) {
+    const output = path.join(dir, `branch-close-${generator}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `shared-${generator}-0.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
+test('worker accepts straight-line captured-close reuse fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/close_reuse_linear');
+  const cases = ['shared-legacy-0', 'shared-edited-0', 'multiple-edited-0'];
+  for (const name of cases) {
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`),
+      path.join(dir, `${name}.lua`), {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
+test('worker accepts verified Edited method tail calls', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_method_tail');
+  for (const name of ['method_tail-0', 'method_meta-0']) {
+    const output = path.join(dir, `${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.match(fs.readFileSync(output, 'utf8'), /__ib2_tail_receiver/);
+  }
+}));
+test('worker accepts trusted Edited tail-call fixtures', async () => temporary(async dir => {
+  for (const [kind, i] of ['fixed', 'open'].flatMap(k => [0, 1, 2, 3].map(n => [k, n]))) {
+    const input = path.join(root, `IronBrew2/tests/fixtures/edited_tail/${kind}-${i}.obfuscated.lua`);
+    const output = path.join(dir, `edited-tail-${kind}-${i}.lua`);
+    const result = await runIronBrew2(input, output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.match(fs.readFileSync(output, 'utf8'), /__ib2_tail_args/);
   }
 }));
 test('worker accepts trusted Edited multi-result call fixtures', async () => temporary(async dir => {
@@ -91,18 +180,19 @@ test('worker handles verified Edited open SetList and rejects unsafe table recon
   const close = path.join(root, 'IronBrew2/tests/fixtures/edited_terminal_close');
   const closeOut = path.join(dir, 'close.lua');
   await runIronBrew2(path.join(close, 'case00_0.obfuscated.lua'), closeOut, {tmpDir:dir});
-  for (const name of ['case04_0', 'case06_0']) {
+  await runIronBrew2(path.join(close, 'case04_0.obfuscated.lua'), path.join(dir, 'close-case04.lua'), {tmpDir:dir});
+  for (const name of ['case06_0']) {
     const output = path.join(dir, `close-${name}.lua`);
     await assert.rejects(runIronBrew2(path.join(close, `${name}.obfuscated.lua`), output, {tmpDir:dir}),
                          {code:'IRONBREW2_UNSUPPORTED'});
     assert.equal(fs.existsSync(output), false);
   }
-  // The engine still emits an unscoped generated name for this distinct
-  // uninitialized-register case; the bot must not deliver that candidate.
+  // The VM's never-written slot is nil, not a generated global name.
   const sparse = path.join(root, 'IronBrew2/tests/fixtures/edited_setlist/sparse.obfuscated.lua');
-  const output = path.join(dir, 'unscoped.lua');
-  await assert.rejects(runIronBrew2(sparse, output, {tmpDir:dir}), {code:'IRONBREW2_FAILED'});
-  assert.equal(fs.existsSync(output), false);
+  const output = path.join(dir, 'sparse.lua');
+  const result = await runIronBrew2(sparse, output, {tmpDir:dir});
+  assert.equal(result.syntax, 'lua51');
+  assert.match(fs.readFileSync(output, 'utf8'), /return nil, 2/);
 }));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua');
@@ -111,6 +201,20 @@ test('unsupported and malformed inputs are refused without artifacts', async () 
     await assert.rejects(runIronBrew2(input, out, {tmpDir:dir}), {code:'IRONBREW2_UNSUPPORTED'});
     for (const p of [out, out + '.raw.lua', out + '.recovery.json']) assert.equal(fs.existsSync(p), false);
   }
+}));
+test('worker exposes only a fixed captured-scope diagnostic, not arbitrary stderr', async () => temporary(async dir => {
+  const out = path.join(dir, 'out.lua');
+  const worker = stderr => async () => { throw Object.assign(new Error('worker'), {code:'ENGINE_EXIT', exitCode:2, stderr}); };
+  await assert.rejects(runIronBrew2(fixture, out, {tmpDir:dir, runProcess:worker(
+    'progress\nUnsupported or invalid IronBrew candidate: captured register crosses reconstructed branch scope\n')}),
+    {code:'IRONBREW2_UNSUPPORTED', reasonKey:'captured_scope'});
+  await assert.rejects(runIronBrew2(fixture, out, {tmpDir:dir, runProcess:worker(
+    'Unsupported or invalid IronBrew candidate: captured register crosses reconstructed branch scope SECRET\n')}),
+    error => error.code === 'IRONBREW2_UNSUPPORTED' && error.reasonKey === undefined && !error.message.includes('SECRET'));
+  assert.equal(fs.existsSync(out), false);
+  const {userError} = require('../src/index');
+  assert.match(userError({code:'IRONBREW2_UNSUPPORTED', reasonKey:'captured_scope'}, 'en'), /captured-variable scope/);
+  assert.doesNotMatch(userError({code:'IRONBREW2_UNSUPPORTED', reasonKey:'SECRET'}, 'en'), /SECRET/);
 }));
 test('worker is bounded and strips environment secrets', async () => temporary(async dir => {
   let call;

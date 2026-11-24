@@ -256,6 +256,9 @@ def strictloopmatch(instructions, templates, known=None):
             return a["Token"]["Source"] == b["Token"]["Source"]
         if typ == "IndexExpr":
             return same(a["Base"], b["Base"]) and same(a["Index"], b["Index"])
+        if typ == "UnopExpr":
+            return (a["Token_Op"]["Source"] == b["Token_Op"]["Source"]
+                    and same(a["Rhs"], b["Rhs"]))
         if typ == "BinopExpr":
             return (
                 a["Token_Op"]["Source"] == b["Token_Op"]["Source"]
@@ -664,6 +667,36 @@ def flatten(vmstate):
                 }
             )
 
+        # Edited's fixed-argument tail call appends through #Args; nil
+        # values can shift later arguments. Do not model it as a direct call.
+        edited_tail = ("local A=Inst[OP_A];local Args={};local Lim=A+Inst[OP_B]-1;"
+                       "for Idx=A+1,Lim do Args[#Args+1]=Stk[Idx] end;"
+                       "do return Stk[A](Unpack(Args,1,Lim-A)) end")
+
+        def edited_fixed_tail(inst):
+            if inst['B'] < 2:
+                raise RuntimeError('invalid fixed tail call argument count')
+            inst.update({'C': 0, '_edited_tail_list': True})
+            return inst
+
+        compiledtemplates.append({
+            'opname': 'TailCall', 'vname': 'edited_fixed_tail_list',
+            'variant': {'String': edited_tail, 'Strict': True, 'Create': edited_fixed_tail},
+            'astnormal': parser.loadast(knownsub(edited_tail))['StatementList'],
+            'astnolocal': parser.loadast(knownsub(edited_tail.replace('local ', '')))['StatementList'],
+        })
+        edited_open_tail = edited_tail.replace('Lim=A+Inst[OP_B]-1', 'Lim=Top')
+
+        def edited_open_tail_create(inst):
+            inst.update({'B': 0, 'C': 0, '_edited_tail_list': True, '_edited_b0': True})
+            return inst
+
+        compiledtemplates.append({
+            'opname': 'TailCall', 'vname': 'edited_open_tail_list',
+            'variant': {'String': edited_open_tail, 'Strict': True, 'Create': edited_open_tail_create},
+            'astnormal': parser.loadast(knownsub(edited_open_tail))['StatementList'],
+            'astnolocal': parser.loadast(knownsub(edited_open_tail.replace('local ', '')))['StatementList'],
+        })
         tailcall = "local A=Inst[OP_A];do return Stk[A]() end"
 
         def tail_b1(inst):
@@ -696,6 +729,22 @@ def flatten(vmstate):
                     )["StatementList"],
                 }
             )
+
+        # Edited TForLoop advances past the following jump on a falsey
+        # result; unlike Lua's generic for it also stops on boolean false.
+        sample = ("local A=Inst[OP_A];local C=Inst[OP_C];local Offset=A+2;"
+                  "local Result={Stk[A](Stk[A+1],Stk[Offset])};"
+                  "for Idx=1,C do Stk[Offset+Idx]=Result[Idx] end;"
+                  "local R=Stk[A+3];if R then Stk[Offset]=R "
+                  "else InstrPoint=InstrPoint+1 end")
+
+        def edited_tfor(inst):
+            if inst['C'] < 1:
+                raise RuntimeError('invalid generic loop result count')
+            inst.update({'B': 0, '_edited_tfor_truthy': True})
+            return inst
+
+        add_basic('TForLoop', 'edited_tfor', sample, edited_tfor)
 
         for b0 in (False, True):
             lim = "Top" if b0 else "A+Inst[OP_B]-2"

@@ -44,7 +44,15 @@ async function runIronBrew2(inputPath, outputPath, options = {}) {
     if (created) await fs.promises.rm(outputPath, {force:true}).catch(() => {});
     if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error.code)) throw error;
     if (['ENOENT', 'EACCES'].includes(error.code)) throw fail('IRONBREW2_UNAVAILABLE', 'Static worker unavailable');
-    if (error.code === 'ENGINE_EXIT' && error.exitCode === 2) throw fail('IRONBREW2_UNSUPPORTED', 'Unsupported or invalid input');
+    if (error.code === 'ENGINE_EXIT' && error.exitCode === 2) {
+      // Map exact, known engine diagnostics to a public category. Never echo
+      // worker stderr, which may contain input data or other private details.
+      const lines = typeof error.stderr === 'string' ? error.stderr.split(/\r?\n/) : [];
+      const diagnostic = lines.find(line => line === 'Unsupported or invalid IronBrew candidate: captured register crosses reconstructed branch scope');
+      const failure = fail('IRONBREW2_UNSUPPORTED', 'Unsupported or invalid input');
+      if (diagnostic) failure.reasonKey = 'captured_scope';
+      throw failure;
+    }
     throw fail('IRONBREW2_FAILED', 'Static analysis failed');
   }
 }

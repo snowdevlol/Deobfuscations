@@ -47,6 +47,7 @@ const translations = {
     status_format_warning: "Formatting or syntax validation failed; the original output is attached.",
     help_cmd_ib2: "`.ib2 <attachment|HTTPS URL>` — Static IronBrew 2.7 reconstruction for selected variants, targeting Lua 5.1.",
     err_ironbrew2_unsupported: "Unsupported, modified or invalid IronBrew 2 input; no source was attached.",
+    err_ironbrew2_captured_scope: "This IronBrew 2 file uses captured-variable scope that is not supported yet. No source was attached.",
     err_ironbrew2_unavailable: "IronBrew 2 static worker or its resource limiter is unavailable; redeploy the bot.",
     err_ironbrew2_failed: "IronBrew 2 static analysis failed; no source was attached.",
     help_cmd_azt: "`.azt <attachment|HTTPS URL>` — Static AZT AST candidate for the tested wrapper; not verified source.",

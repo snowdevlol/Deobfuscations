@@ -197,6 +197,7 @@ function userError(error, lang) {
   if (code === 'MOONSEC_V2_FAILED') return t('err_moonsec_v2_failed', resolvedLang);
   if (code === 'IRONVEIL_FAILED') return t('err_ironveil_failed', resolvedLang);
   if (code === 'IRONVEIL_UNAVAILABLE') return t('err_ironveil_unavailable', resolvedLang);
+  if (code === 'IRONBREW2_UNSUPPORTED' && error?.reasonKey === 'captured_scope') return t('err_ironbrew2_captured_scope', resolvedLang);
   if (['IRONBREW2_UNSUPPORTED', 'IRONBREW2_UNAVAILABLE', 'IRONBREW2_FAILED'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'LUAST_FAILED') return t('err_luast_failed', resolvedLang);
   if (code === 'LUAST_PARTIAL') {

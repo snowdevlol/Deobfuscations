@@ -61,6 +61,180 @@ class AxomTests(unittest.TestCase):
                 self.assertEqual(outputs[0], outputs[1])
                 self.assertEqual(outputs[0], outputs[2])
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_generic_for_matches_vm_including_false(self):
+        # Edited checks truthiness, unlike Lua generic for's nil-only check.
+        # This locally generated input intentionally differs from its source.
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tfor'
+        for index in range(3):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'iterator-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                results = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                           for p in (vm, candidate)]
+                self.assertEqual(results[0].returncode, 0, results[0].stderr)
+                self.assertEqual((results[0].returncode, results[0].stdout, results[0].stderr),
+                                 (results[1].returncode, results[1].stdout, results[1].stderr))
+                self.assertEqual(results[0].stdout, b'next\tstate\t0\nbody\t1\tfirst\nnext\tstate\t1\n')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_large_generic_for_matches_source_and_vm(self):
+        examples = ROOT / 'IronBrew2' / 'examples'
+        vm = examples / 'edited-large-obfuscated.lua'
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(vm)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'candidate.lua'
+            candidate.write_bytes(proc.stdout)
+            results = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                       for p in (examples / 'edited-large-source.lua', vm, candidate)]
+            for result in results:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((result.stdout, result.stderr), (results[0].stdout, results[0].stderr))
+
+    def test_edited_generic_for_handler_match_is_strict(self):
+        sample = ('A=Inst[2];C=Inst[4];Offset=A+2;'
+                  'Result={Stack[A](Stack[A+1],Stack[Offset])};'
+                  'for I=1,C do Stack[Offset+I]=Result[I] end;'
+                  'R=Stack[A+3];if R then Stack[Offset]=R else IP=IP+1 end')
+        ast = lambda text: parser.loadast(text)['StatementList']
+        known = frozenset({'Inst', 'Stack', 'IP'})
+        expected = ast(sample)
+        self.assertTrue(flattener.strictloopmatch(ast(sample), expected, known))
+        for altered in (sample.replace('Stack[A+3]', 'Stack[A+2]'),
+                        sample.replace('IP+1', 'IP+2'),
+                        sample.replace('Stack[Offset+I]', 'Other[Offset+I]'),
+                        sample.replace('Stack[Offset]=R', 'Stack[A]=R')):
+            with self.subTest(altered=altered):
+                self.assertFalse(flattener.strictloopmatch(ast(altered), expected, known))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_fixed_tail_call_preserves_incremental_nil_appends(self):
+        # The generator appends to #Args, which compacts nil values; compare
+        # against the VM rather than assuming original source semantics.
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tail'
+        expected = b'args\t5\ta\tb\tc\tnil\tnil\ndone\nargs\t3\tx\ty\tnil\ndone\n'
+        for index in range(4):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'fixed-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                self.assertEqual(runs[0].stdout, expected)
+                self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                 (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_tail_preserves_argument_count_and_nil_compaction(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tail'
+        expected = b'args\t0\ndone\nargs\t1\tone\ndone\nargs\t5\ta\tb\tc\tnil\tnil\ndone\n'
+        for index in range(4):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'open-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                self.assertEqual(runs[0].stdout, expected)
+                self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                 (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_tail_consumes_open_call_results(self):
+        vm = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tail' / 'producer-0.obfuscated.lua'
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(vm)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'candidate.lua'
+            candidate.write_bytes(proc.stdout)
+            runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                    for p in (vm, candidate)]
+            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+            self.assertEqual(runs[0].stdout, b'producer\nsink\t3\t1\t3\tnil\n')
+            self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                             (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_method_tail_preserves_receiver_and_lookup(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_method_tail'
+        for name, count, expected in (
+            ('method_tail', 4, b'm\t5\t3\tnil\n3\n'),
+            ('method_meta', 3, b'lookup\tm\nmethod\t5\t3\tnil\n3\n')):
+            for index in range(count):
+                with self.subTest(name=name, index=index), tempfile.TemporaryDirectory() as tmp:
+                    vm = fixtures / f'{name}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                            for p in (vm, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    self.assertEqual(runs[0].stdout, expected)
+                    self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                     (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    def test_edited_method_tail_rejects_unproven_lookup_order(self):
+        import copy
+        chunk = {'Instructions': [
+            {'OpName': 'GetGlobal', 'A': 0, 'B': 0},
+            {'OpName': 'Self', 'A': 0, 'B': 0, 'C': 257},
+            {'OpName': 'LoadK', 'A': 2, 'B': 2},
+            {'OpName': 'TailCall', 'A': 0, 'B': 3, 'C': 0, '_edited_tail_list': True},
+            {'OpName': 'Return', 'A': 0, 'B': 0}],
+            'Constants': ['obj', 'm', 3], 'Prototypes': []}
+        self.assertIn('__ib2_tail_receiver', decompilechunk(copy.deepcopy(chunk)))
+        impure = copy.deepcopy(chunk)
+        impure['Instructions'].insert(2, {'OpName': 'Call', 'A': 5, 'B': 1, 'C': 1})
+        replaced = copy.deepcopy(chunk)
+        replaced['Instructions'][1]['B'] = 2
+        for bad in (impure, replaced):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'unsafe edited method tail call'):
+                decompilechunk(bad)
+
+    def test_edited_tail_handler_checks_length_and_operands(self):
+        sample = ('A=Inst[2];Args={};Lim=A+Inst[3]-1;'
+                  'for I=A+1,Lim do Args[#Args+1]=Stack[I] end;'
+                  'do return Stack[A](Unpack(Args,1,Lim-A)) end')
+        ast = lambda text: parser.loadast(text)['StatementList']
+        known = frozenset({'Inst', 'Stack', 'Unpack'})
+        expected = ast(sample)
+        self.assertTrue(flattener.strictloopmatch(ast(sample), expected, known))
+        for changed in (sample.replace('#Args+1', '#Args+2'),
+                        sample.replace('#Args', '-Args'),
+                        sample.replace('Stack[I]', 'Other[I]'),
+                        sample.replace('Lim-A', 'Lim+A')):
+            with self.subTest(changed=changed):
+                self.assertFalse(flattener.strictloopmatch(ast(changed), expected, known))
+
+    def test_edited_generic_for_rejects_unsafe_control_lifetimes(self):
+        def chunk(body, after=None, jump=-3):
+            return {'Instructions': [
+                {'OpName': 'Jmp', 'B': 1}, body,
+                {'OpName': 'TForLoop', 'A': 0, 'C': 1, '_edited_tfor_truthy': True},
+                {'OpName': 'Jmp', 'B': jump},
+                *(after or []), {'OpName': 'Return', 'A': 0, 'B': 1}],
+                'Constants': [], 'Prototypes': [], 'Parameters': 3}
+        safe = chunk({'OpName': 'Move', 'A': 5, 'B': 3})
+        self.assertIn('if not k_3 then break end', decompilechunk(safe))
+        with self.assertRaisesRegex(RuntimeError, 'unsafe edited generic loop controls'):
+            decompilechunk(chunk({'OpName': 'Move', 'A': 1, 'B': 3}))
+        with self.assertRaisesRegex(RuntimeError, 'unsafe edited generic loop register lifetime'):
+            decompilechunk(chunk({'OpName': 'Move', 'A': 5, 'B': 3},
+                                 [{'OpName': 'Move', 'A': 6, 'B': 3}]))
+        with self.assertRaisesRegex(RuntimeError, 'unsafe edited generic loop register lifetime'):
+            decompilechunk(chunk({'OpName': 'Move', 'A': 5, 'B': 3}, jump=-2))
+
     def test_edited_fixtures_produce_candidates(self):
         for name in ('branch', 'while_guard', 'loop', 'comparisons', 'nan2', 'closure', 'vararg'):
             with self.subTest(name=name):
@@ -248,13 +422,20 @@ class AxomTests(unittest.TestCase):
                     for run in results[1:]:
                         self.assertEqual((run.returncode, run.stdout, run.stderr), expected)
 
-    def test_edited_unhandled_tailcall_is_refused(self):
-        for name in ('extra05',):
-            with self.subTest(name=name):
-                proc = self.run_adapter(EDITED_CALLS / f'{name}.obfuscated.lua')
-                self.assertEqual(proc.returncode, 2)
-                self.assertEqual(proc.stdout, b'')
-                self.assertIn(b'unmatched', proc.stderr)
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_previously_unhandled_open_tail_matches_vm(self):
+        vm = EDITED_CALLS / 'extra05.obfuscated.lua'
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(vm)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'out.lua'
+            candidate.write_bytes(proc.stdout)
+            runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                    for p in (vm, candidate)]
+            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+            self.assertEqual(runs[0].stdout, b'1\t3\tnil\n')
+            self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                             (runs[1].returncode, runs[1].stdout, runs[1].stderr))
 
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
     def test_edited_noarg_trusted_behavior(self):
@@ -356,8 +537,8 @@ class AxomTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
     def test_terminal_close_preserves_captured_cells(self):
-        # After a terminal CLOSE, VM closures still share their detached cell.
-        # Slot reuse, a later possible capture, and backedges remain rejected.
+        # After CLOSE, closures share their detached cell. Root-join closes
+        # and later reuse are tested; the loop case remains rejected.
         harness = EDITED_TERMINAL_CLOSE / 'harness.lua'
         with tempfile.TemporaryDirectory() as tmp:
             for index in range(8):
@@ -365,7 +546,7 @@ class AxomTests(unittest.TestCase):
                     with self.subTest(case=index, variant=variant):
                         vm = EDITED_TERMINAL_CLOSE / f'case{index:02}_{variant}.obfuscated.lua'
                         proc = self.run_adapter(vm)
-                        if index >= 4:
+                        if index == 6:
                             self.assertEqual(proc.returncode, 2, proc.stderr)
                             self.assertEqual(proc.stdout, b'')
                             continue
@@ -480,6 +661,127 @@ class AxomTests(unittest.TestCase):
         self.assertEqual(vm.returncode, 0, vm.stderr)
         self.assertEqual((vm.returncode, vm.stdout, vm.stderr),
                          (incremental.returncode, incremental.stdout, incremental.stderr))
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(EDITED_SETLIST / 'sparse.obfuscated.lua')
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'candidate.lua'
+            candidate.write_bytes(proc.stdout)
+            run = subprocess.run([os.environ['LUA51'], str(candidate)], capture_output=True, timeout=10)
+            self.assertEqual((run.returncode, run.stdout, run.stderr),
+                             (vm.returncode, vm.stdout, vm.stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_call_after_numeric_loop_detachment_matches_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'loop_detached'
+        for index in range(4):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'open-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (fixtures / 'open.lua', vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                for run in runs[1:]:
+                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_generic_loop_detaches_captured_results(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'loop_detached'
+        for index in range(4):
+            with tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'generic-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runner = Path(tmp) / 'runner.lua'
+                runner.write_text('values=arg[2]=="false" and {0,false,19} or {3,5,7}; dofile(arg[1])')
+                for values in ('normal', 'false'):
+                    with self.subTest(index=index, values=values):
+                        runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), values],
+                                               capture_output=True, timeout=10)
+                                for p in (fixtures / 'generic.lua', vm, candidate)]
+                        self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                        for run in runs[1:]:
+                            self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                             (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_edited_loop_detachment_rejects_skips_and_later_capture(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'LoadK', 'A': 1, 'B': 0}, {'OpName': 'LoadK', 'A': 2, 'B': 1},
+            {'OpName': 'LoadK', 'A': 3, 'B': 0}, {'OpName': 'ForPrep', 'A': 1, 'B': 4},
+            {'OpName': 'Move', 'A': 5, 'B': 4},
+            {'OpName': 'Closure', 'A': 6, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 5}, {'OpName': 'Close', 'A': 5},
+            {'OpName': 'ForLoop', 'A': 1, 'B': -5},
+            {'OpName': 'GetGlobal', 'A': 1, 'B': 2}, {'OpName': 'GetGlobal', 'A': 4, 'B': 3},
+            {'OpName': 'Call', 'A': 4, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 1, '_edited_b0': True},
+            {'OpName': 'Return', 'A': 0, 'B': 1}],
+            'Constants': [1, 3, 'sink', 'producer'], 'Prototypes': [child]}
+        self.assertIn('for i_4', decompilechunk(copy.deepcopy(chunk)))
+        skip = copy.deepcopy(chunk)
+        skip['Instructions'].insert(7, {'OpName': 'LoadBool', 'A': 7, 'B': 1, 'C': 1})
+        skip['Instructions'][3]['B'] = 5
+        skip['Instructions'][9]['B'] = -6
+        later = copy.deepcopy(chunk)
+        later['Instructions'][9:9] = [
+            {'OpName': 'Closure', 'A': 7, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 5}]
+        for bad in (skip, later):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+                decompilechunk(bad)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_literal_list_generic_loop_captures_match_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'loop_detached'
+        for name, count in (('literal', 4), ('iter_both', 3), ('iter_false', 3)):
+            for index in range(count):
+                with self.subTest(name=name, index=index), tempfile.TemporaryDirectory() as tmp:
+                    vm = fixtures / f'{name}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                            for p in (fixtures / f'{name}.lua', vm, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    for run in runs[1:]:
+                        self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                         (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_edited_generic_loop_detachment_rejects_close_skip(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'GetGlobal', 'A': 1, 'B': 0}, {'OpName': 'GetGlobal', 'A': 2, 'B': 1},
+            {'OpName': 'Call', 'A': 1, 'B': 2, 'C': 4}, {'OpName': 'Jmp', 'B': 3},
+            {'OpName': 'Closure', 'A': 6, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 5}, {'OpName': 'Close', 'A': 4},
+            {'OpName': 'TForLoop', 'A': 1, 'B': 0, 'C': 2, '_edited_tfor_truthy': True},
+            {'OpName': 'Jmp', 'B': -5}, {'OpName': 'GetGlobal', 'A': 1, 'B': 2},
+            {'OpName': 'LoadK', 'A': 2, 'B': 4}, {'OpName': 'LoadK', 'A': 3, 'B': 4},
+            {'OpName': 'LoadK', 'A': 4, 'B': 4}, {'OpName': 'GetGlobal', 'A': 5, 'B': 3},
+            {'OpName': 'Call', 'A': 5, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 1, '_edited_b0': True},
+            {'OpName': 'Return', 'A': 0, 'B': 1}],
+            'Constants': ['ipairs', 'values', 'sink', 'producer', 9], 'Prototypes': [child]}
+        self.assertIn('for k_4, v_5', decompilechunk(copy.deepcopy(chunk)))
+        bad = copy.deepcopy(chunk)
+        bad['Instructions'].insert(6, {'OpName': 'LoadBool', 'A': 7, 'B': 1, 'C': 1})
+        bad['Instructions'][3]['B'] = 4
+        bad['Instructions'][9]['B'] = -6
+        with self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+            decompilechunk(bad)
 
     def test_edited_open_results_require_a_safe_immediate_consumer(self):
         def producer():
@@ -947,6 +1249,393 @@ class AxomTests(unittest.TestCase):
                 self.assertIn('local v3\n    v3, v4 = ' + ('...' if is_vararg else 'foo()'), source)
                 self.assertNotIn('local v3, v4', source)
 
+    def _precapture_open_results_chunk(self, condition):
+        chunk = self._branch_captured_fixed_results_chunk(True, condition)
+        chunk['Constants'].extend(['sink', 'producer'])
+        chunk['Instructions'][:0] = [
+            {'OpName': 'GetGlobal', 'A': 2, 'B': 3},
+            {'OpName': 'GetGlobal', 'A': 3, 'B': 4},
+            {'OpName': 'Call', 'A': 3, 'B': 1, 'C': 0},
+            {'OpName': 'Call', 'A': 2, 'B': 0, 'C': 1}]
+        return chunk
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_precapture_open_results_overwritten_before_capture(self):
+        # Reference uses the VM's separate slot table, not native stack slots.
+        # The producer has side effects and nil-bearing variable-length results.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            harness = tmp / 'harness.lua'
+            harness.write_text("producer=function() print('producer'); "
+                "if arg[3]=='zero' then return elseif arg[3]=='one' then return 7 end; return 7,nil,9 end; "
+                "sink=function(...) print('sink',select('#',...),...) end; "
+                "local v; if arg[2]=='number' then v=22 end; "
+                "local f=assert(loadfile(arg[1]))(11,v); print('captured',f(),saved())")
+            for condition in (False, True):
+                for result in ('nil', 'number'):
+                    for count in ('zero', 'one', 'three'):
+                        with self.subTest(condition=condition, result=result, count=count):
+                            candidate, reference = tmp / 'candidate.lua', tmp / 'reference.lua'
+                            candidate.write_text(decompilechunk(self._precapture_open_results_chunk(condition)))
+                            reference.write_text("local stk={}; stk[2]=sink; "
+                                "local function pack(...) return {n=select('#',...),...} end; "
+                                "local out=pack(producer()); for i=1,out.n do stk[2+i]=out[i] end; "
+                                "stk[2](unpack(stk,3,2+out.n)); stk[4]=42; "
+                                "local f=function() return stk[4] end; saved=f; "
+                                "if " + str(condition).lower() + " then local a,b=...; stk[3],stk[4]=a,b end; "
+                                "local observed=stk[4]; return f")
+                            runs = [subprocess.run([os.environ['LUA51'], str(harness), str(path), result, count],
+                                                   capture_output=True, timeout=10)
+                                    for path in (reference, candidate)]
+                            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                            self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
+                                             (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_precapture_open_call_single_result_consumer_matches_vm(self):
+        # Original OpCallB0C2 stores exactly one result at the consumer base;
+        # it does not replace the producer's later slots before capture.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            harness = tmp / 'harness.lua'
+            harness.write_text("producer=function() print('producer'); "
+                "if arg[2]=='zero' then return elseif arg[2]=='one' then return 7 end; return 7,nil,9 end; "
+                "sink=function(...) print('sink',select('#',...),...); return select('#',...) end; "
+                "local f=assert(loadfile(arg[1]))(11,22); print('result',sink_result,f(),saved())")
+            for condition in (False, True):
+                for count in ('zero', 'one', 'three'):
+                    with self.subTest(condition=condition, count=count):
+                        chunk = self._precapture_open_results_chunk(condition)
+                        chunk['Instructions'][3]['C'] = 2
+                        chunk['Constants'].append('sink_result')
+                        chunk['Instructions'].insert(4, {'OpName': 'SetGlobal', 'A': 2, 'B': 5})
+                        candidate, reference = tmp / 'candidate.lua', tmp / 'reference.lua'
+                        candidate.write_text(decompilechunk(chunk))
+                        reference.write_text("local stk={[2]=sink}; "
+                            "local function pack(...) return {n=select('#',...),...} end; "
+                            "local out=pack(producer()); for i=1,out.n do stk[2+i]=out[i] end; "
+                            "stk[2]=stk[2](unpack(stk,3,2+out.n)); sink_result=stk[2]; stk[4]=42; "
+                            "local f=function() return stk[4] end; saved=f; "
+                            "if " + str(condition).lower() + " then local a,b=...; stk[3],stk[4]=a,b end; "
+                            "local observed=stk[4]; return f")
+                        runs = [subprocess.run([os.environ['LUA51'], str(harness), str(path), count],
+                                               capture_output=True, timeout=10)
+                                for path in (reference, candidate)]
+                        self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                        self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
+                                         (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_precapture_open_results_match_source_and_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_precapture'
+        for name in ('single', 'zero', 'nil'):
+            for index in range(4):
+                with self.subTest(name=name, index=index), tempfile.TemporaryDirectory() as tmp:
+                    vm = fixtures / f'{name}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    # A generated register name in the environment must not
+                    # substitute for an uninitialized (nil) VM slot.
+                    runner = Path(tmp) / 'runner.lua'
+                    runner.write_text('v0="sentinel"; dofile(arg[1])')
+                    runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p)],
+                                           capture_output=True, timeout=10)
+                            for p in (fixtures / f'{name}.lua', vm, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    for run in runs[1:]:
+                        self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                         (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_edited_precapture_open_call_rejects_unproven_flow(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'GetGlobal', 'A': 1, 'B': 0},
+            {'OpName': 'GetGlobal', 'A': 2, 'B': 1},
+            {'OpName': 'Call', 'A': 2, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 2, '_edited_b0': True},
+            {'OpName': 'LoadK', 'A': 2, 'B': 2},
+            {'OpName': 'Closure', 'A': 3, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2},
+            {'OpName': 'Return', 'A': 3, 'B': 2}],
+            'Constants': ['sink', 'producer', 42], 'Prototypes': [child]}
+        self.assertIn('v2 = 42', decompilechunk(copy.deepcopy(chunk)))
+        variants = []
+        other = copy.deepcopy(chunk); other['Instructions'][4]['A'] = 4; variants.append(other)
+        other = copy.deepcopy(chunk); other['Instructions'][3]['C'] = 1; variants.append(other)
+        other = copy.deepcopy(chunk); other['Instructions'].append({'OpName': 'Jmp', 'B': -9}); variants.append(other)
+        # A later backedge must not revisit the producer, overwrite, or capture:
+        # previous iteration closures could still refer to the same VM cell.
+        for target in (2, 4, 5):
+            other = copy.deepcopy(chunk)
+            other['Instructions'].append({'OpName': 'Jmp', 'B': target - 9})
+            variants.append(other)
+        other = copy.deepcopy(chunk); other['Instructions'].insert(0, {'OpName': 'Jmp', 'B': 5}); variants.append(other)
+        for other in variants:
+            with self.subTest(other=other), self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+                decompilechunk(other)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_results_before_disjoint_later_loop_match_source_and_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_before_later_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('mode=arg[2]; count=tonumber(arg[3]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(4):
+                    vm = fixtures / f'{generator}-{index}.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for mode in ('zero', 'one', 'three'):
+                        for count in ('0', '1', '3'):
+                            with self.subTest(generator=generator, index=index, mode=mode, count=count):
+                                runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), mode, count],
+                                                       capture_output=True, timeout=10)
+                                        for p in (fixtures / 'shared.lua', vm, candidate)]
+                                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                                for run in runs[1:]:
+                                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_conditional_break_after_table_write_and_unsafe_builder(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_before_later_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('count=tonumber(arg[2]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                builder = self.run_adapter(fixtures / f'builder-{generator}.lua')
+                self.assertNotEqual(builder.returncode, 0)
+                self.assertIn(b'conditional branch escapes reconstructed scope', builder.stderr)
+                for index in range(2):
+                    vm = fixtures / f'break-{generator}-{index}.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for count in ('0', '1', '3'):
+                        with self.subTest(generator=generator, index=index, count=count):
+                            runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), count],
+                                                   capture_output=True, timeout=10)
+                                    for p in (fixtures / 'simple_break.lua', vm, candidate)]
+                            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                            for run in runs[1:]:
+                                self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_nested_conditional_break_with_shared_upvalue_is_rejected(self):
+        # The previous reconstruction silently erased a conditional break and
+        # disagreed with both source and VM. Preserve rejection until the join
+        # and loop-exit semantics can be proven instead of truncating the arm.
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_before_later_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = Path(tmp) / 'runner.lua'
+            runner.write_text('mode=arg[2]; count=tonumber(arg[3]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(2):
+                    vm = fixtures / f'nested-{generator}-{index}.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn(b'conditional branch escapes reconstructed scope', proc.stderr)
+                    self.assertFalse(proc.stdout)
+                    for mode in ('zero', 'one', 'three'):
+                        for count in ('0', '1', '3'):
+                            with self.subTest(generator=generator, index=index, mode=mode, count=count):
+                                runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), mode, count],
+                                                       capture_output=True, timeout=10)
+                                        for p in (fixtures / 'shared_nested.lua', vm)]
+                                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                                self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_open_results_before_capture_after_loop_match_source_and_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_after_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('mode=arg[2]; count=tonumber(arg[3]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(4):
+                    vm = fixtures / f'shared-{generator}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for mode in ('zero', 'one', 'three'):
+                        for count in ('0', '1', '3'):
+                            with self.subTest(generator=generator, index=index, mode=mode, count=count):
+                                runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), mode, count],
+                                                       capture_output=True, timeout=10)
+                                        for p in (fixtures / 'shared.lua', vm, candidate)]
+                                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                                for run in runs[1:]:
+                                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_open_results_after_loop_reject_control_reads_and_recapture(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'LoadK', 'A': 1, 'B': 0}, {'OpName': 'LoadK', 'A': 2, 'B': 1},
+            {'OpName': 'LoadK', 'A': 3, 'B': 0}, {'OpName': 'ForPrep', 'A': 1, 'B': 3},
+            {'OpName': 'GetGlobal', 'A': 5, 'B': 2}, {'OpName': 'Move', 'A': 6, 'B': 4},
+            {'OpName': 'Call', 'A': 5, 'B': 2, 'C': 1}, {'OpName': 'ForLoop', 'A': 1, 'B': -4},
+            {'OpName': 'Move', 'A': 8, 'B': 4}, {'OpName': 'GetGlobal', 'A': 1, 'B': 3},
+            {'OpName': 'GetGlobal', 'A': 2, 'B': 4},
+            {'OpName': 'Call', 'A': 2, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 2, '_edited_b0': True},
+            {'OpName': 'LoadK', 'A': 2, 'B': 5},
+            {'OpName': 'Closure', 'A': 3, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2}, {'OpName': 'Test', 'A': 0, 'C': 0},
+            {'OpName': 'Jmp', 'B': 1}, {'OpName': 'Add', 'A': 2, 'B': 2, 'C': 1},
+            {'OpName': 'Return', 'A': 3, 'B': 2}],
+            'Constants': [1, 2, 'print', 'sink', 'producer', 42],
+            'Parameters': 1, 'Prototypes': [child]}
+        self.assertIn('for i_4', decompilechunk(copy.deepcopy(chunk)))
+        read = copy.deepcopy(chunk)
+        read['Instructions'].insert(9, {'OpName': 'Move', 'A': 9, 'B': 3})
+        with self.assertRaisesRegex(RuntimeError, 'unsafe escaping numeric loop controls'):
+            decompilechunk(read)
+        recapture = copy.deepcopy(chunk)
+        recapture['Instructions'][13:13] = [
+            {'OpName': 'Closure', 'A': 7, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2}]
+        with self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+            decompilechunk(recapture)
+        entry = copy.deepcopy(chunk)
+        entry['Instructions'].append({'OpName': 'Jmp', 'B': 12 - (len(entry['Instructions']) + 1)})
+        with self.assertRaises(RuntimeError):
+            decompilechunk(entry)
+
+    def test_precapture_open_results_reject_unproven_flows(self):
+        cases = []
+        # Reading the slot after the open consumer but before the overwrite.
+        chunk = self._precapture_open_results_chunk(True)
+        chunk['Instructions'].insert(4, {'OpName': 'Move', 'A': 8, 'B': 4})
+        cases.append(chunk)
+        # A later backedge could revisit the producer after capture.
+        chunk = self._precapture_open_results_chunk(True)
+        chunk['Instructions'].append({'OpName': 'Jmp', 'B': -len(chunk['Instructions']) - 1})
+        cases.append(chunk)
+        # The consumer cannot have a separate entry edge.
+        chunk = self._precapture_open_results_chunk(True)
+        chunk['Instructions'].append({'OpName': 'Jmp', 'B': 3 - (len(chunk['Instructions']) + 1)})
+        cases.append(chunk)
+        # A skip instruction is also an incoming edge to the producer.
+        chunk = self._precapture_open_results_chunk(True)
+        chunk['Instructions'].insert(1, {'OpName': 'LoadBool', 'A': 8, 'B': 1, 'C': 1})
+        cases.append(chunk)
+        # Without the immediate consumer, the open results cannot be proven dead.
+        chunk = self._precapture_open_results_chunk(True)
+        chunk['Instructions'].insert(3, {'OpName': 'LoadK', 'A': 8, 'B': 0})
+        cases.append(chunk)
+        for chunk in cases:
+            with self.subTest(chunk=chunk), self.assertRaisesRegex(RuntimeError, 'captured register crosses reconstructed branch scope'):
+                decompilechunk(chunk)
+
+    def test_unreachable_close_after_return_keeps_incoming_edge_guard(self):
+        chunk = self._branch_captured_fixed_results_chunk(True, True)
+        chunk['Instructions'].extend([{'OpName': 'Close', 'A': 4},
+                                      {'OpName': 'LoadK', 'A': 4, 'B': 0},
+                                      {'OpName': 'Return', 'A': 0, 'B': 2}])
+        source = decompilechunk(chunk)
+        self.assertIn('do return', source)
+        chunk = self._branch_captured_fixed_results_chunk(True, True)
+        closepc = len(chunk['Instructions'])
+        chunk['Instructions'].extend([{'OpName': 'Close', 'A': 4},
+                                      {'OpName': 'LoadK', 'A': 4, 'B': 0},
+                                      {'OpName': 'Jmp', 'B': closepc - (closepc + 2 + 1)}])
+        with self.assertRaisesRegex(RuntimeError, 'captured register crosses reconstructed branch scope'):
+            decompilechunk(chunk)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_unreachable_close_after_return_preserves_captured_cell(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            harness = tmp / 'harness.lua'
+            harness.write_text("local f=assert(loadfile(arg[1]))(11,22); print('cell',f(),saved())")
+            for condition in (False, True):
+                with self.subTest(condition=condition):
+                    chunk = self._branch_captured_fixed_results_chunk(True, condition)
+                    chunk['Instructions'].extend([{'OpName': 'Close', 'A': 4},
+                                                  {'OpName': 'LoadK', 'A': 4, 'B': 0},
+                                                  {'OpName': 'Return', 'A': 0, 'B': 2}])
+                    candidate, reference = tmp / 'candidate.lua', tmp / 'reference.lua'
+                    candidate.write_text(decompilechunk(chunk))
+                    reference.write_text("local stk={[4]=42}; local f=function() return stk[4] end; saved=f; "
+                        "if " + str(condition).lower() + " then local a,b=...; stk[3],stk[4]=a,b end; "
+                        "local observed=stk[4]; return f")
+                    runs = [subprocess.run([os.environ['LUA51'], str(harness), str(path)],
+                                           capture_output=True, timeout=10) for path in (reference, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
+                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def _captured_close_after_loop_chunk(self, condition, limit=2):
+        chunk = self._branch_captured_fixed_results_chunk(True, condition)
+        chunk['Constants'].extend([1, limit])
+        chunk['Instructions'][-1:] = [
+            {'OpName': 'LoadK', 'A': 8, 'B': 3},
+            {'OpName': 'LoadK', 'A': 9, 'B': 4},
+            {'OpName': 'LoadK', 'A': 10, 'B': 3},
+            {'OpName': 'ForPrep', 'A': 8, 'B': 1},
+            {'OpName': 'Move', 'A': 12, 'B': 11},
+            {'OpName': 'ForLoop', 'A': 8, 'B': -2},
+            {'OpName': 'Close', 'A': 4},
+            {'OpName': 'Jmp', 'B': 1},
+            {'OpName': 'Return', 'A': 0, 'B': 1},
+            {'OpName': 'Return', 'A': 0, 'B': 1}]
+        return chunk
+
+    def test_close_before_return_still_rejects_reuse_and_incoming_edges(self):
+        chunk = self._captured_close_after_loop_chunk(True)
+        closepc = next(i for i, ins in enumerate(chunk['Instructions']) if ins['OpName'] == 'Close')
+        chunk['Instructions'][closepc + 1] = {'OpName': 'LoadK', 'A': 4, 'B': 0}
+        with self.assertRaisesRegex(RuntimeError, 'captured register crosses reconstructed branch scope'):
+            decompilechunk(chunk)
+        chunk = self._captured_close_after_loop_chunk(True)
+        closepc = next(i for i, ins in enumerate(chunk['Instructions']) if ins['OpName'] == 'Close')
+        chunk['Instructions'].append({'OpName': 'Jmp', 'B': closepc + 1 - (len(chunk['Instructions']) + 1)})
+        with self.assertRaisesRegex(RuntimeError, 'captured register crosses reconstructed branch scope'):
+            decompilechunk(chunk)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_captured_close_before_return_after_loop_preserves_behavior(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            harness = tmp / 'harness.lua'
+            harness.write_text("local value; if arg[2]=='number' then value=22 end; "
+                               "local f=assert(loadfile(arg[1])); "
+                               "print('arity',select('#',f(11,value))); print('cell',saved())")
+            for condition in (False, True):
+                for limit in (0, 2):
+                    for result in ('nil', 'number'):
+                        with self.subTest(condition=condition, limit=limit, result=result):
+                            candidate, reference = tmp / 'candidate.lua', tmp / 'reference.lua'
+                            candidate.write_text(decompilechunk(self._captured_close_after_loop_chunk(condition, limit)))
+                            reference.write_text("local stk={[4]=42}; "
+                                "saved=function() return stk[4] end; "
+                                "if " + str(condition).lower() + " then local a,b=...; stk[3],stk[4]=a,b end; "
+                                "local observed=stk[4]; for i=1," + str(limit) + " do local ignored=i end; return")
+                            runs = [subprocess.run([os.environ['LUA51'], str(harness), str(path), result],
+                                                   capture_output=True, timeout=10)
+                                    for path in (reference, candidate)]
+                            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                            self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
+                                             (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
     def test_fixed_results_generic_for_remains_conservative(self):
         child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
                                   {'OpName': 'Return', 'A': 0, 'B': 2}],
@@ -1081,6 +1770,75 @@ class AxomTests(unittest.TestCase):
                                  capture_output=True, timeout=10)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout, b'42\t42\n200\n')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_straight_line_close_reuse_matches_vm_and_source(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'close_reuse_linear'
+        cases = [('shared', generator, i) for generator in ('legacy', 'edited') for i in range(4)]
+        cases += [('multiple', 'edited', i) for i in range(3)]
+        for name, generator, index in cases:
+            with self.subTest(name=name, generator=generator, index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'{name}-{generator}-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (fixtures / f'{name}.lua', vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                for run in runs[1:]:
+                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_branch_join_close_preserves_detached_shared_cells(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'branch_close'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('flag=arg[2]=="true"; dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(4):
+                    vm = fixtures / f'shared-{generator}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for flag in ('true', 'false'):
+                        with self.subTest(generator=generator, index=index, flag=flag):
+                            runs = [subprocess.run([os.environ['LUA51'], str(runner), str(path), flag],
+                                                   capture_output=True, timeout=10)
+                                    for path in (fixtures / 'shared.lua', vm, candidate)]
+                            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                            for run in runs[1:]:
+                                self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_straight_line_close_shadow_requires_safe_flow(self):
+        import copy
+        chunk = {'Instructions': [
+            {'OpName': 'LoadK', 'A': 2, 'B': 0},
+            {'OpName': 'Closure', 'A': 0, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2},
+            {'OpName': 'Close', 'A': 2},
+            {'OpName': 'LoadK', 'A': 2, 'B': 1},
+            {'OpName': 'Return', 'A': 0, 'B': 2}],
+            'Constants': [10, 20], 'Prototypes': [{
+                'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                 {'OpName': 'Return', 'A': 0, 'B': 2}],
+                'Constants': [], 'Prototypes': []}]}
+        self.assertIn('local v2 = v2', decompilechunk(copy.deepcopy(chunk)))
+        # An open result touching the closed slot or a skip that bypasses
+        # CLOSE needs stack/control-flow tracking beyond the proof.
+        other = copy.deepcopy(chunk)
+        other['Instructions'].insert(4, {'OpName': 'Call', 'A': 1, 'B': 1, 'C': 0})
+        with self.assertRaisesRegex(RuntimeError, 'cannot reconstruct captured-register close'):
+            decompilechunk(other)
+        other = copy.deepcopy(chunk)
+        other['Instructions'][3:3] = [{'OpName': 'Test', 'A': 3, 'C': 0},
+                                      {'OpName': 'Jmp', 'B': 1}]
+        with self.assertRaises(RuntimeError):
+            decompilechunk(other)
 
     def test_complex_captured_close_is_refused_without_partial_source(self):
         for name in ('close_reuse', 'close_mutation'):
