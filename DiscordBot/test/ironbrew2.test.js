@@ -80,6 +80,14 @@ test('worker accepts trusted Edited generic-for examples', async () => temporary
     assert.match(fs.readFileSync(output, 'utf8'), /if not .* then break end/);
   }
 }));
+test('worker accepts open results before a disjoint later loop', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/open_before_later_loop');
+  for (const generator of ['legacy', 'edited']) {
+    const output = path.join(dir, `open-before-loop-${generator}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${generator}-0.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
 test('worker accepts verified open results after a completed loop', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/open_after_loop');
   for (const generator of ['legacy', 'edited']) {

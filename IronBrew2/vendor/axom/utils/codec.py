@@ -824,7 +824,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                 # which becomes a captured local only after an unconditional
                 # overwrite. The intermediate VM stack value is unobservable.
                 safe_before_capture = False
-                if (len(affected) == 1 and last_backedge < pc and ins.get('_edited_open_call')
+                if (len(affected) == 1 and ins.get('_edited_open_call')
                     and op == 'Call' and (ins.get('B') or 0) > 0
                     and nxt.get('OpName') == 'Call' and nxt.get('_edited_b0')
                     and (nxt.get('B') or 0) == 0 and (nxt.get('C') or 0) == 2
@@ -833,7 +833,13 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                     r = next(iter(affected))
                     overwrite = insts[pc + 2]
                     capture = capturepcs[r][0]
+                    # A later, disjoint loop is harmless only when none of
+                    # its backedges can revisit this producer or its capture.
+                    # Keep all incoming edges (including conditional targets)
+                    # in the check, regardless of whether a path is reachable.
                     safe_before_capture = (r >= a and capture > pc + 2
+                        and not any(dest <= capture and dest <= source and source >= pc
+                                    for dest, sources in incomingjumps.items() for source in sources)
                         and not overwrite.get('_skip') and not overwrite.get('CustomOp')
                         and overwrite.get('OpName') == 'LoadK' and overwrite.get('A') == r
                         and not any(source < pc + 2
@@ -2309,6 +2315,32 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                                 lines.append(f"{pad}end")
                                 pc = falsetarget
                                 continue
+                            # A straight-line arm ending in the loop-exit
+                            # jump is a conditional break, not an if/else join.
+                            # Do not fold nested tests, entries or control flow
+                            # into it: they can bypass the exit jump.
+                            if (loopexitpc is not None and endifpc == loopexitpc
+                                and falsetarget == endpc
+                                and all(not insts[k].get('_skip') and not insts[k].get('CustomOp')
+                                        and insts[k].get('OpName') == 'SetTable'
+                                        and (insts[k].get('A') or 0) not in tablebuilders
+                                        and isvalidident(regexpr.get(insts[k].get('A') or 0,
+                                                                    getvarname(insts[k].get('A') or 0)))
+                                        for k in range(thenstart, falsetarget - 1))
+                                and not any(k in incomingjumps for k in range(thenstart + 1, falsetarget))):
+                                lines.append(f"{pad}if {condstr} then")
+                                childdecl = set(declaredlocals)
+                                lines.extend(decompilerange(thenstart, falsetarget - 1, curindent + 1,
+                                                            childdecl, set(declaredlocals), loopexitpc=loopexitpc))
+                                lines.append(f"{pad}    break")
+                                lines.append(f"{pad}end")
+                                pc = falsetarget
+                                continue
+                            # An arm jumping outside this recursively rendered
+                            # region is not an if/else join. Truncating it at
+                            # endpc can erase a break or other escaping flow.
+                            if endifpc > endpc:
+                                raise RuntimeError("conditional branch escapes reconstructed scope")
                             lastthenins["_skip"] = True
                             lines.append(f"{pad}if {condstr} then")
                             thendecl = set(declaredlocals)

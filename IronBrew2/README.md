@@ -67,8 +67,15 @@ future capture is supported when an immediate unconditional overwrite is proven;
 twelve generated variants match their VM and source. An earlier completed loop
 is allowed when no later backedge can revisit the producer and its hidden
 controls cannot be observed before replacement; eight Original/Edited variants
-cover zero, one and three iterations and open results. Other Edited patterns
-remain unsupported. The Edited generator itself can alter NaN comparisons: candidates
+cover zero, one and three iterations and open results. A disjoint later loop
+is also accepted for this narrow Edited pattern only if no later backward edge
+can revisit the producer or the capture. Eight generated Original/Edited
+fixtures exercise this with different result counts and loop iterations. A
+straight-line conditional break after a table write is reconstructed only when
+the table is not an unmaterialized builder and no other edge enters the arm;
+complex escaping branches, including nested conditional breaks, are rejected.
+Other Edited patterns remain unsupported. See the [08f8 static investigation](../reports/ironbrew2-08f8-captured-scope.md).
+The Edited generator itself can alter NaN comparisons: candidates
 aim to match the VM, not necessarily its original program. A captured register
 spanning branches can be hoisted when it is never closed, or when every close
 is terminal for that register, with backedges and later accesses excluded;

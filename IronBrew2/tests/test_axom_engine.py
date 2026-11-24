@@ -1368,10 +1368,94 @@ class AxomTests(unittest.TestCase):
         other = copy.deepcopy(chunk); other['Instructions'][4]['A'] = 4; variants.append(other)
         other = copy.deepcopy(chunk); other['Instructions'][3]['C'] = 1; variants.append(other)
         other = copy.deepcopy(chunk); other['Instructions'].append({'OpName': 'Jmp', 'B': -9}); variants.append(other)
+        # A later backedge must not revisit the producer, overwrite, or capture:
+        # previous iteration closures could still refer to the same VM cell.
+        for target in (2, 4, 5):
+            other = copy.deepcopy(chunk)
+            other['Instructions'].append({'OpName': 'Jmp', 'B': target - 9})
+            variants.append(other)
         other = copy.deepcopy(chunk); other['Instructions'].insert(0, {'OpName': 'Jmp', 'B': 5}); variants.append(other)
         for other in variants:
             with self.subTest(other=other), self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
                 decompilechunk(other)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_results_before_disjoint_later_loop_match_source_and_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_before_later_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('mode=arg[2]; count=tonumber(arg[3]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(4):
+                    vm = fixtures / f'{generator}-{index}.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for mode in ('zero', 'one', 'three'):
+                        for count in ('0', '1', '3'):
+                            with self.subTest(generator=generator, index=index, mode=mode, count=count):
+                                runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), mode, count],
+                                                       capture_output=True, timeout=10)
+                                        for p in (fixtures / 'shared.lua', vm, candidate)]
+                                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                                for run in runs[1:]:
+                                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_conditional_break_after_table_write_and_unsafe_builder(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_before_later_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('count=tonumber(arg[2]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                builder = self.run_adapter(fixtures / f'builder-{generator}.lua')
+                self.assertNotEqual(builder.returncode, 0)
+                self.assertIn(b'conditional branch escapes reconstructed scope', builder.stderr)
+                for index in range(2):
+                    vm = fixtures / f'break-{generator}-{index}.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for count in ('0', '1', '3'):
+                        with self.subTest(generator=generator, index=index, count=count):
+                            runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), count],
+                                                   capture_output=True, timeout=10)
+                                    for p in (fixtures / 'simple_break.lua', vm, candidate)]
+                            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                            for run in runs[1:]:
+                                self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_nested_conditional_break_with_shared_upvalue_is_rejected(self):
+        # The previous reconstruction silently erased a conditional break and
+        # disagreed with both source and VM. Preserve rejection until the join
+        # and loop-exit semantics can be proven instead of truncating the arm.
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_before_later_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = Path(tmp) / 'runner.lua'
+            runner.write_text('mode=arg[2]; count=tonumber(arg[3]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(2):
+                    vm = fixtures / f'nested-{generator}-{index}.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn(b'conditional branch escapes reconstructed scope', proc.stderr)
+                    self.assertFalse(proc.stdout)
+                    for mode in ('zero', 'one', 'three'):
+                        for count in ('0', '1', '3'):
+                            with self.subTest(generator=generator, index=index, mode=mode, count=count):
+                                runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), mode, count],
+                                                       capture_output=True, timeout=10)
+                                        for p in (fixtures / 'shared_nested.lua', vm)]
+                                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                                self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
 
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
     def test_open_results_before_capture_after_loop_match_source_and_vm(self):
