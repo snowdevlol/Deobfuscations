@@ -24,6 +24,7 @@ def main():
     parser.add_argument('input', type=Path)
     parser.add_argument('--register', required=True, type=int)
     parser.add_argument('--prototype', default='', help='comma-separated child prototype indices from the root')
+    parser.add_argument('--captures-only', action='store_true', help='omit per-use reaching definitions')
     args = parser.parse_args()
     if not 0 <= args.register < 256:
         parser.error('register must be in 0..255')
@@ -46,9 +47,13 @@ def main():
                     if index < 0:
                         raise ValueError('invalid prototype path')
                     chunk = chunk.get('Prototypes', [])[index]
-            relations = upvalue_relations(chunk, args.register, preprocesschunk)
-            preprocesschunk(chunk)
-            flow = analyze_register(chunk, args.register)
+            # Keep the decoded instructions that the renderer would fold,
+            # so CFG and def-use see their actual intermediate effects.
+            def prepare_for_flow(part):
+                preprocesschunk(part, fold_strings=False)
+            relations = upvalue_relations(chunk, args.register, prepare_for_flow)
+            prepare_for_flow(chunk)
+            flow = analyze_register(chunk, args.register, include_uses=not args.captures_only)
         print(json.dumps({'register': args.register, 'prototype_path': args.prototype,
                           'flow': flow, 'upvalues': relations,
                           'semantic_equivalence': 'unverified'}, sort_keys=True))

@@ -230,7 +230,7 @@ def serializeluac(topchunk):
     return bytes(buf)
 
 
-def preprocesschunk(chunk):
+def preprocesschunk(chunk, *, fold_strings=True):
     insts = chunk.get("Instructions", [])
     consts = chunk.get("Constants", [])
     protos = chunk.get("Prototypes", [])
@@ -345,6 +345,13 @@ def preprocesschunk(chunk):
             elif "_ib2_target" in ins:
                 ins["_target_pc"] = ins["_ib2_target"]
         pc += 1
+
+    # Diagnostics can analyze the decoded instruction stream itself rather
+    # than the renderer's string-folding shortcut. The original instructions
+    # retain their register effects and branches; the default renderer path is
+    # unchanged.
+    if not fold_strings:
+        return
 
     pc = 0
     while pc + 30 < n:

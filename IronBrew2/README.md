@@ -16,14 +16,20 @@ root. It builds a bounded CFG over supported preprocessed instructions, merges
 may-reaching definitions and open/closed-cell states across branches and
 backedges, and reports syntactic nested upvalue reads and writes. Unknown
 closure calls and potentially invoking operations are treated as possible
-reads/writes. It returns `incomplete` for unmodeled skipped instructions,
-custom operations, invalid flow or budget exhaustion. Reports are **unverified**;
-the analysis neither changes nor authorizes the decompiler's acceptance
-criteria, and does not resolve Top, closure escape, exact lexical scopes,
-metatable mutations, debug access, exceptions or semantic equivalence. Run
-this parser on untrusted inputs only with appropriate process resource limits;
-it is not a security sandbox. The public 08f8 sample currently reports
-`incomplete` due to unmodeled preprocessor skips.
+reads/writes. For diagnostics only, string-folding is disabled and the
+underlying decoded operations are analyzed individually, including their loops
+and calls; the decompiler's default folding remains unchanged. The matched
+`settop` instruction is modeled as changing Top without directly changing a
+register or cell; open consumers still conservatively read the possible range.
+It returns `incomplete` for other custom operations, unmodeled skips, invalid
+flow or budget exhaustion. Reports are **unverified**; the analysis neither
+changes nor authorizes the decompiler's acceptance criteria, and does not
+resolve Top, closure escape, exact lexical scopes, metatable mutations, debug
+access, exceptions or semantic equivalence. `--captures-only` omits per-use
+reports without weakening the dataflow or its limits. The public 08f8 sample
+exceeds the default per-use report limit; capture-only reaches a bounded
+may-overapproximation, not a proof. Run this parser on untrusted inputs only
+with appropriate process resource limits; it is not a security sandbox.
 
 The AXOM engine's reconstruction is not a proof of equivalence. Trusted
 synthetic tests cover branches, closures, loops, captured loop locals and
