@@ -89,6 +89,14 @@ test('worker accepts trusted Edited open results before capture', async () => te
     assert.ok(fs.readFileSync(output, 'utf8').length > 0);
   }
 }));
+test('worker accepts verified loop detached capture fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/loop_detached');
+  for (const [kind, i] of ['open', 'generic', 'literal'].flatMap(k => [0, 1, 2, 3].map(n => [k, n]))) {
+    const output = path.join(dir, `loop-detached-${kind}-${i}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${kind}-${i}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
 test('worker accepts verified branch-join close fixtures', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/branch_close');
   for (const generator of ['legacy', 'edited']) {

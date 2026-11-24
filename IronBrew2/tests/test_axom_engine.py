@@ -670,6 +670,119 @@ class AxomTests(unittest.TestCase):
             self.assertEqual((run.returncode, run.stdout, run.stderr),
                              (vm.returncode, vm.stdout, vm.stderr))
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_call_after_numeric_loop_detachment_matches_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'loop_detached'
+        for index in range(4):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'open-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (fixtures / 'open.lua', vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                for run in runs[1:]:
+                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_generic_loop_detaches_captured_results(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'loop_detached'
+        for index in range(4):
+            with tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'generic-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runner = Path(tmp) / 'runner.lua'
+                runner.write_text('values=arg[2]=="false" and {0,false,19} or {3,5,7}; dofile(arg[1])')
+                for values in ('normal', 'false'):
+                    with self.subTest(index=index, values=values):
+                        runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), values],
+                                               capture_output=True, timeout=10)
+                                for p in (fixtures / 'generic.lua', vm, candidate)]
+                        self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                        for run in runs[1:]:
+                            self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                             (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_edited_loop_detachment_rejects_skips_and_later_capture(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'LoadK', 'A': 1, 'B': 0}, {'OpName': 'LoadK', 'A': 2, 'B': 1},
+            {'OpName': 'LoadK', 'A': 3, 'B': 0}, {'OpName': 'ForPrep', 'A': 1, 'B': 4},
+            {'OpName': 'Move', 'A': 5, 'B': 4},
+            {'OpName': 'Closure', 'A': 6, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 5}, {'OpName': 'Close', 'A': 5},
+            {'OpName': 'ForLoop', 'A': 1, 'B': -5},
+            {'OpName': 'GetGlobal', 'A': 1, 'B': 2}, {'OpName': 'GetGlobal', 'A': 4, 'B': 3},
+            {'OpName': 'Call', 'A': 4, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 1, '_edited_b0': True},
+            {'OpName': 'Return', 'A': 0, 'B': 1}],
+            'Constants': [1, 3, 'sink', 'producer'], 'Prototypes': [child]}
+        self.assertIn('for i_4', decompilechunk(copy.deepcopy(chunk)))
+        skip = copy.deepcopy(chunk)
+        skip['Instructions'].insert(7, {'OpName': 'LoadBool', 'A': 7, 'B': 1, 'C': 1})
+        skip['Instructions'][3]['B'] = 5
+        skip['Instructions'][9]['B'] = -6
+        later = copy.deepcopy(chunk)
+        later['Instructions'][9:9] = [
+            {'OpName': 'Closure', 'A': 7, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 5}]
+        for bad in (skip, later):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+                decompilechunk(bad)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_literal_list_generic_loop_captures_match_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'loop_detached'
+        for name, count in (('literal', 4), ('iter_both', 3), ('iter_false', 3)):
+            for index in range(count):
+                with self.subTest(name=name, index=index), tempfile.TemporaryDirectory() as tmp:
+                    vm = fixtures / f'{name}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                            for p in (fixtures / f'{name}.lua', vm, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    for run in runs[1:]:
+                        self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                         (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_edited_generic_loop_detachment_rejects_close_skip(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'GetGlobal', 'A': 1, 'B': 0}, {'OpName': 'GetGlobal', 'A': 2, 'B': 1},
+            {'OpName': 'Call', 'A': 1, 'B': 2, 'C': 4}, {'OpName': 'Jmp', 'B': 3},
+            {'OpName': 'Closure', 'A': 6, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 5}, {'OpName': 'Close', 'A': 4},
+            {'OpName': 'TForLoop', 'A': 1, 'B': 0, 'C': 2, '_edited_tfor_truthy': True},
+            {'OpName': 'Jmp', 'B': -5}, {'OpName': 'GetGlobal', 'A': 1, 'B': 2},
+            {'OpName': 'LoadK', 'A': 2, 'B': 4}, {'OpName': 'LoadK', 'A': 3, 'B': 4},
+            {'OpName': 'LoadK', 'A': 4, 'B': 4}, {'OpName': 'GetGlobal', 'A': 5, 'B': 3},
+            {'OpName': 'Call', 'A': 5, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 1, '_edited_b0': True},
+            {'OpName': 'Return', 'A': 0, 'B': 1}],
+            'Constants': ['ipairs', 'values', 'sink', 'producer', 9], 'Prototypes': [child]}
+        self.assertIn('for k_4, v_5', decompilechunk(copy.deepcopy(chunk)))
+        bad = copy.deepcopy(chunk)
+        bad['Instructions'].insert(6, {'OpName': 'LoadBool', 'A': 7, 'B': 1, 'C': 1})
+        bad['Instructions'][3]['B'] = 4
+        bad['Instructions'][9]['B'] = -6
+        with self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+            decompilechunk(bad)
+
     def test_edited_open_results_require_a_safe_immediate_consumer(self):
         def producer():
             return {'OpName': 'Call', 'A': 0, 'B': 1, 'C': 0, '_edited_open_call': True}

@@ -78,7 +78,13 @@ forward-only root join can also close a hoisted cell and reuse its slot when
 no path can bypass the close and all stack accesses are proven fixed-width;
 Original and Edited fixtures test both branch outcomes and shared cells. Other
 close/reuse control flows remain unsupported. Trusted regressions exercise shared
-cells, terminal closes and separate invocations. Recursive
+cells, terminal closes and separate invocations. Selected Edited numeric and
+generic loops can also detach captured iteration cells before a subsequent
+open-result call, but only with a verified close on every iteration, no bypass
+or later recapture, and otherwise conservative control-flow checks. Eighteen
+trusted generated loop fixtures cover literal tables, mutated cells and
+repeated closure calls, including a false iterator value. Other loop-capture
+patterns remain unsupported. Recursive
 closures and fixed multi-result assignments to existing captured cells also
 have targeted regressions. Complex captured register lifetimes and other
 unsupported or modified handlers are still rejected. Different environments,

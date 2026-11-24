@@ -699,6 +699,92 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                and (ins.get("B") or 0) == 0 for ins in insts):
             raise RuntimeError("unknown VM top may be observed")
 
+    def numeric_loop_capture_is_detached(reg, producer_pc):
+        # Prove a narrow numeric-loop lifetime: every capture of this slot is
+        # inside one loop, and its CLOSE executes before each loop backedge.
+        # After loop exit, closures point at detached cells, not the stack slot
+        # touched by a later open-result call.
+        captures = capturepcs.get(reg, [])
+        closes = [i for i, item in enumerate(insts)
+                  if not item.get('_skip') and item.get('OpName') == 'Close'
+                  and (item.get('A') or 0) <= reg]
+        if not captures or len(closes) != 1 or any(x.get('CustomOp') for x in insts):
+            return False
+        closepc = closes[0]
+        loops = []
+        for i, item in enumerate(insts):
+            if item.get('_skip') or item.get('OpName') != 'ForPrep':
+                continue
+            end = i + 1 + (item.get('B') or 0)
+            if not (0 <= end < n and insts[end].get('OpName') == 'ForLoop'):
+                continue
+            if ((insts[end].get('A') or 0) == (item.get('A') or 0)
+                and end + 1 + (insts[end].get('B') or 0) == i + 1
+                and i + 1 <= min(captures) <= max(captures) < closepc < end < producer_pc):
+                loops.append((i, end))
+        if len(loops) != 1:
+            return False
+        prep, end = loops[0]
+        # No other loop/backedge, external entry into the body, or branch
+        # crossing CLOSE. Such paths can bypass detachment or recapture later.
+        for dest, sources in incomingjumps.items():
+            for source in sources:
+                if dest <= source and not (source == end and dest == prep + 1):
+                    return False
+                if prep < dest < end and not (prep < source <= end):
+                    return False
+                if prep < source < closepc and dest > closepc:
+                    return False
+        for i in range(prep + 1, end):
+            item = insts[i]
+            if not item.get('_skip') and item.get('OpName') in ('Return', 'TailCall', 'ForPrep', 'ForLoop', 'TForLoop'):
+                return False
+        return True
+
+    def generic_loop_capture_is_detached(reg, producer_pc, after_pc=None):
+        # As above, but for an Edited generic-for visible result whose CLOSE
+        # is the last body instruction. Lua's loop-local is closed when each
+        # iteration exits, before the next iterator call.
+        captures = capturepcs.get(reg, [])
+        closes = [i for i, item in enumerate(insts)
+                  if not item.get('_skip') and item.get('OpName') == 'Close'
+                  and (item.get('A') or 0) <= reg]
+        if not captures or len(closes) != 1 or any(x.get('CustomOp') for x in insts):
+            return False
+        closepc = closes[0]
+        loops = []
+        for i, item in enumerate(insts):
+            if item.get('_skip') or item.get('OpName') != 'Jmp':
+                continue
+            end = i + 1 + (item.get('B') or 0)
+            if not (0 <= end < n and insts[end].get('OpName') == 'TForLoop'):
+                continue
+            tf = insts[end]
+            a, c = tf.get('A') or 0, tf.get('C') or 0
+            if (tf.get('_edited_tfor_truthy') and a + 3 <= reg < a + 3 + c
+                and (after_pc is None or after_pc < i)
+                and tf.get('_target_pc') == i + 1 and tf.get('_jmp_pc') == end + 1
+                and i + 1 <= min(captures) <= max(captures) < closepc < end
+                and end + 1 < producer_pc
+                and all(x.get('_skip') for x in insts[closepc + 1:end])):
+                loops.append((i, end))
+        if len(loops) != 1:
+            return False
+        prep, end = loops[0]
+        for dest, sources in incomingjumps.items():
+            for source in sources:
+                if dest <= source and not (source == end and dest == prep + 1):
+                    return False
+                if prep < dest < end and not (prep < source <= end):
+                    return False
+                if prep < source < closepc and dest > closepc:
+                    return False
+        for i in range(prep + 1, end):
+            item = insts[i]
+            if not item.get('_skip') and item.get('OpName') in ('Return', 'TailCall', 'ForPrep', 'ForLoop', 'TForLoop'):
+                return False
+        return True
+
     # Open calls are reconstructed as the final expression of an immediately
     # following call/return. Reject other control flow and captured slots.
     edited_calls = any(
@@ -754,7 +840,14 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                                     for dest in sortedincomingtargets
                                     if pc + 2 < dest <= capture
                                     for source in incomingjumps[dest]))
-                unsafe_capture = bool(affected) and not safe_before_capture
+                detached_loop = (bool(affected) and ins.get('_edited_open_call')
+                    and op == 'Call' and (ins.get('B') or 0) > 0
+                    and nxt.get('OpName') == 'Call' and nxt.get('_edited_b0')
+                    and (nxt.get('B') or 0) == 0 and (nxt.get('C') or 0) == 1
+                    and consumer_a < a and pc not in incomingjumps
+                    and all(numeric_loop_capture_is_detached(r, pc)
+                            or generic_loop_capture_is_detached(r, pc) for r in affected))
+                unsafe_capture = bool(affected) and not (safe_before_capture or detached_loop)
             if unsafe_capture:
                 raise RuntimeError("unsafe open-result call")
             if nxt.get("_skip") or nxt.get("CustomOp"):
@@ -813,7 +906,10 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
         def in_range(points, lo, hi):
             idx = bisectright(points, lo)
             return idx < len(points) and points[idx] <= hi
-        if (any(r > a or (r == a and (capturepcs[r][0] <= pc or has_backedge)) for r in upvalregs)
+        if (any((r > a and not (ins.get('_edited_setlist_fixed')
+                                and capturepcs[r][0] > pc
+                                and generic_loop_capture_is_detached(r, n, pc)))
+                or (r == a and (capturepcs[r][0] <= pc or has_backedge)) for r in upvalregs)
             or newpc < 0 or insts[newpc].get("OpName") != "NewTable"
             or (ins.get("_edited_setlist_open") and (insts[pc - 1].get("A") or 0) <= a)
             or any(not unexposed_table_read(readpc) for readpc in between_reads)
@@ -1806,6 +1902,14 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                 # new local, initialized from the old stack value. Restrict to
                 # fixed-width accesses and no incoming or branching flow.
                 closed = sorted(r for r in upvalregs if r >= a)
+                generic_iteration_end = (curindent > indent and closed and endpc < n
+                    and insts[endpc].get('OpName') == 'TForLoop'
+                    and all(x.get('_skip') for x in insts[pc + 1:endpc])
+                    and all(r in declaredlocals and generic_loop_capture_is_detached(r, n)
+                            for r in closed))
+                if generic_iteration_end:
+                    pc += 1
+                    continue
                 linear = (curindent == indent and endpc == n and not incomingjumps
                           and all(not x.get('CustomOp') and
                                   (x.get('_skip') or x.get('OpName') not in
@@ -1987,7 +2091,8 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                         if (tforins.get("_jmp_pc") != target + 1
                             or tforins.get("_target_pc") != pc + 1
                             or target + 1 in incomingjumps
-                            or (controls | results) & upvalregs
+                            or controls & upvalregs
+                            or any(not generic_loop_capture_is_detached(r, n) for r in results & upvalregs)
                             or results & crossbranch
                             or any(not loop_control_dead_on_exit(r, target + 1)
                                    for r in controls | results)):
@@ -2020,6 +2125,13 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                             iterstr = f"{g0}, {g1}, {g2}"
                     loopvars = []
                     childdecl = set(declaredlocals)
+                    # Loop variables are lexical locals. Preserve any outer
+                    # register names/expressions so later register reuse does
+                    # not accidentally assign to an out-of-scope loop name.
+                    old_loop_regs = {}
+                    for idxv in range(tfc):
+                        rv = tfa + 3 + idxv
+                        old_loop_regs[rv] = (regnames.get(rv), regexpr.get(rv))
                     for idxv in range(tfc):
                         rv = tfa + 3 + idxv
                         vname = f"k_{rv}" if idxv == 0 else f"v_{rv}"
@@ -2040,6 +2152,15 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                     bodylines = decompilerange(pc + 1, target, curindent + 1, childdecl, childparent, loopexitpc=nextaftertfor)
                     lines.extend(bodylines)
                     lines.append(f"{pad}end")
+                    for rv, (old_name, old_expr) in old_loop_regs.items():
+                        if old_name is None:
+                            regnames.pop(rv, None)
+                        else:
+                            regnames[rv] = old_name
+                        if old_expr is None:
+                            regexpr.pop(rv, None)
+                        else:
+                            regexpr[rv] = old_expr
                     pc = nextaftertfor
                     continue
                 elif loopexitpc is not None and target == loopexitpc:
