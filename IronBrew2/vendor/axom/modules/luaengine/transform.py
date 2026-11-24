@@ -418,7 +418,12 @@ def extractcontext(statements, flag=True):
     if not bytestring:
         for s in variables:
             if s.get("ExprList") and s["ExprList"][0].get("Type") == "StringLiteral":
-                bytestring = extractbytestring(s["ExprList"][0])
+                literal = s["ExprList"][0]
+                # Long-bracket strings do not interpret backslash escapes. The
+                # uncompressed generator uses short quoted byte literals only.
+                if literal.get("StringStyle") != "short":
+                    raise ValueError("unsupported uncompressed byte-string literal")
+                bytestring = literal["Token"]["Source"]
                 compression = False
                 break
 

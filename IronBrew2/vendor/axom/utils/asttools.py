@@ -37,6 +37,10 @@ binopprec = {
 unops = frozenset({"not", "#", "-"})
 
 
+class _LongString(str):
+    """Retain literal delimiter information without changing token tuple shape."""
+
+
 def tokenize(source):
     tokens = []
     pos = 0
@@ -76,7 +80,7 @@ def tokenize(source):
                 if end < 0:
                     raise RuntimeError("unterminated long string or comment")
                 if not iscomment:
-                    tokens.append(("STRING", source[idx + 1:end]))
+                    tokens.append(("STRING", _LongString(source[idx + 1:end])))
                 pos = end + len(closing)
                 continue
         m = tokenre.match(source, pos)
@@ -94,7 +98,7 @@ def tokenize(source):
         elif kind == "STRING":
             tokens.append(("STRING", val[1:-1]))
         elif kind == "LONGSTRING":
-            tokens.append(("STRING", m.group("lsbody")))
+            tokens.append(("STRING", _LongString(m.group("lsbody"))))
         elif kind == "DOTS":
             tokens.append(("SYM", "..."))
         elif kind == "CONCAT":
@@ -448,7 +452,8 @@ def loadast(script):
                 nexttok()
                 return {
                     "Type": "StringLiteral",
-                    "Source": val,
+                    "Source": str(val),
+                    "StringStyle": "long" if isinstance(val, _LongString) else "short",
                     "Token": maketoken("String", val),
                 }
             elif kind == "KW":
@@ -569,7 +574,8 @@ def loadast(script):
                 nexttok()
                 slit = {
                     "Type": "StringLiteral",
-                    "Source": val,
+                    "Source": str(val),
+                    "StringStyle": "long" if isinstance(val, _LongString) else "short",
                     "Token": maketoken("String", val),
                 }
                 return {"CallType": "StringCall", "ArgList": [slit], "StringExpr": slit}

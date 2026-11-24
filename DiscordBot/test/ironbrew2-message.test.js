@@ -26,6 +26,10 @@ function verify(e){
   assert.doesNotMatch(content,/Result report|raw-candidate|recovery-report/i);
 }
 test('direct .ib2 sends only the candidate Lua file',async()=>{const e=setup('ib2-direct','.ib2',fixture);await handleMessage(e.message);verify(e);});
+test('direct .ib2 handles a trusted uncompressed mixed-byte Edited fixture',async()=>{
+  const input=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/tests/fixtures/uncompressed/edited.obfuscated.lua'));
+  const e=setup('ib2-uncompressed','.ib2',input);await handleMessage(e.message);verify(e);
+});
 test('manual .deobf selection uses exactly the detected input',async()=>{
   const e=setup('ib2-manual','.deobf',fixture);await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.endsWith(':ironbrew2'));assert.ok(b);
