@@ -23,7 +23,7 @@ function verify(e){
   assert.equal(e.sent.length,1);assert.equal(e.sent[0].files.length,1);
   assert.match(e.sent[0].files[0].name,/\.phs1xo\.extracted\.lua$/);
   assert.deepEqual(e.sent[0].files[0].bytes,fs.readFileSync(path.join(process.env.PHS1XO_SAMPLES,'matrix-0.expected')));
-  assert.match(JSON.stringify(e.sent[0].payload.components),/not verified original source/i);
+  assert.match(JSON.stringify(e.sent[0].payload.components),/equivalent behavior is unverified/i);
 }
 test('direct .phs extracts the exact embedded bytes without running Lua', {skip:!process.env.PHS1XO_SAMPLES},async()=>{
   const e=setup('phs-direct','.phs');await handleMessage(e.message);verify(e);assert.equal(downloads,1);

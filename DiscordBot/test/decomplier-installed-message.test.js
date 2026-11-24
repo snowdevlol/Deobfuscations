@@ -32,7 +32,7 @@ local function candidate_entry(__herc_vm_type)
 end`;
   const result = await submit('installed-hercules-message');
   assert.equal(result.files[0].name, 'input.candidate.txt');
-  assert.match(JSON.stringify(result.components), /Unverified candidate, not original source/);
+  assert.match(JSON.stringify(result.components), /Unverified reconstruction; behavior may differ/);
   assert.match(result.contents, /^-- UNVERIFIED HERCULES CANDIDATE/);
 });
 

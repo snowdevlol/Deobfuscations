@@ -2,11 +2,12 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const BANNER = '-- This File Deobfuscation By Arena Devs,';
+const BANNER = '-- This File Deobfuscation With Arena Devs';
 // Only source-producing deobfuscators are branded. Raw downloads, format/rename,
 // JSON traces, behavioral dumps and non-source diagnostics are not source.
-const ENGINES = new Set(['hercules','goofy','luast','ironveil','f77','clyde','moonsec','moonsecv2','wearedevs','luaobfuscator','rbxlol','decomplier']);
+const ENGINES = new Set(['ironbrew2','hercules','goofy','luast','ironveil','f77','clyde','moonsec','moonsecv2','wearedevs','luaobfuscator','rbxlol','decomplier']);
 const COMMON = new Set([
+  '-- This File Deobfuscation By Arena Devs,',
   '-- deobfuscated by Arena Deobfuscations',
   '-- deobfuscated by Arena Deobfuscations (Hercules)',
   '-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)',

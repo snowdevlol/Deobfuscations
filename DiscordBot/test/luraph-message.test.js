@@ -36,7 +36,7 @@ for(const version of ['v1','v2','v3','v4','v5.1']) test(`real ${version}: detect
     const report=JSON.parse(e.sent[0].files[0].bytes.toString('utf8'));
     assert.equal(report.format,`Luraph ${version} constant pool`);assert.ok(report.prototypes.length);
     assert.match(JSON.stringify(e.sent[0].payload.components),/constant.*(?:inspection|dump)|inspection.*constant/i);
-    assert.match(JSON.stringify(e.sent[0].payload.components),/not original source/i);
+    assert.match(JSON.stringify(e.sent[0].payload.components),/Static constant-pool inspection only/i);
   });
 
 test('unsupported real version is rejected without an attachment',

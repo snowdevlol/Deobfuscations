@@ -12,10 +12,13 @@ test('Goofy candidate keeps its behavior warnings after Arena branding',()=>{
 });
 
 test('every source deobfuscator uses the same banner and no duplicate known banner',()=>{
+  assert.equal(BANNER, '-- This File Deobfuscation With Arena Devs');
+  assert.ok(ENGINES.has('ironbrew2'));
   for(const engine of ENGINES) {
     const output=brandSource('-- Arena Deobfuscation\n\nreturn 42\n',engine);
     assert.equal(output,`${BANNER}\n\nreturn 42\n`,engine);
     assert.equal(brandSource(output,engine),output,engine);
+    assert.equal(brandSource('-- This File Deobfuscation By Arena Devs,\n\nreturn 42\n',engine),output,engine);
   }
 });
 
