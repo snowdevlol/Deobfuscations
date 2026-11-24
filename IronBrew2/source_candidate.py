@@ -418,6 +418,8 @@ def literal(entry):
 
 
 def recover(source, profile, chunk):
+    if profile.get('format') == 'descriptor-v1-inspection':
+        raise InvalidImage('descriptor VM source reconstruction is not supported; inspection only')
     if profile['preserve_line_info'] or chunk['functions'] or chunk['parameters'] != 0:
         raise InvalidImage('source candidate refuses line-info wrapper, child functions or parameters')
     if len(chunk['instructions']) > MAX_INSTRUCTIONS:

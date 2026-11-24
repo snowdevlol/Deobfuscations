@@ -207,6 +207,11 @@ class Reader:
 
 
 def decode_image(image: bytes, profile: dict):
+    if isinstance(profile, dict) and 'format' in profile:
+        if profile['format'] != 'descriptor-v1-inspection':
+            raise InvalidImage('unknown image profile format')
+        from descriptor_inspection import decode_descriptor
+        return decode_descriptor(image, profile)
     reader = Reader(image, profile)
     chunk = reader.chunk()
     if reader.pos != len(image):

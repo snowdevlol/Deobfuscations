@@ -1,17 +1,29 @@
 # IronBrew 2: experimental static recovery (incomplete)
 
-This work targets only the **original IronBrew 2.7.0** generator in
-[Obfuscator-Collections/IronBrew2](https://github.com/Obfuscator-Collections/IronBrew2/tree/a66f5bd9871f72176426848b4a7c52d6d99918af/Original%20version), commit
-`a66f5bd9871f72176426848b4a7c52d6d99918af`. It does not establish provenance
-or support other versions/forks. It never executes the supplied Lua or loader.
-The original project's MIT license is retained in `UPSTREAM-LICENSE.txt`.
+The Discord bot uses the bundled [AXOM engine](vendor/axom/UPSTREAM.md),
+revision `2a98cbbcda5effacb51aee6df76398a6dbf34666`, as requested. It parses
+input as data and returns an **unverified candidate**, or rejects unsupported
+instructions and uncertain scope cases. It does not run the submitted Lua.
+The worker has process limits; these are **not** a filesystem or network sandbox.
+The bot additionally checks Lua 5.1 syntax and rejects global identifiers that
+look like generated register, parameter or loop names; this can also reject
+legitimate globals.
 
-**This is not a complete deobfuscator.** A source candidate is accepted only
-for a deliberately narrow subset; unsupported input is rejected
-without writing a partial source file. The result is **unverified**, may differ
-from the original or the VM in untested environments, and does not recover
-original names, comments or formatting. Forks and arbitrary adversarial
-changes cannot be identified reliably from syntactic matching.
+The AXOM engine's reconstruction is not a proof of equivalence. Trusted
+synthetic tests cover branches, closures, loops, captured loop locals and
+varargs, but many other programs may be unsupported or reconstructed
+incorrectly. The pinned public `0391ee1b4c92e0fb` sample produces a Lua 5.1
+candidate after static checks, but neither it nor the candidate was executed;
+syntax validation is not evidence of behavioral equivalence. Complex captured
+register lifetimes and some legacy generator handlers are still rejected.
+The bot does not fall back to the previous engine.
+
+The independent `image.py` CLI described below remains the older experimental
+static inspection and narrow recovery implementation, targeting the Original
+version of [Obfuscator-Collections/IronBrew2](https://github.com/Obfuscator-Collections/IronBrew2/tree/a66f5bd9871f72176426848b4a7c52d6d99918af/Original%20version)
+(commit `a66f5bd9871f72176426848b4a7c52d6d99918af`); its MIT license is retained
+in `UPSTREAM-LICENSE.txt`. The following CLI documentation does not describe
+the AXOM bot engine.
 
 ```sh
 # Extract and hash an XOR-masked compressed VM image candidate.
@@ -122,14 +134,8 @@ they are original globals. It also removes a final zero-value chunk return.
 For the normal `getfenv` scaffold, no such proof exists; it remains intact.
 A proven fixed-index unpack wrapper is deleted only when all uses disappear.
 These conservative changes run in optimized presentation; raw and reconstructed
-CLI levels remain available. The bot still sends one file, but applies an extra
-**assumption-based** cleanup after optimized presentation: normal `getfenv` and
-`unpack` are assumed when removing the generated `_env` and `_unpack` scaffolds.
-It handles static identifier keys and fixed literal-table argument ranges, while
-retaining unknown bindings, shadowing, unsupported expressions and incomplete
-flow. Replaced `getfenv`, custom `unpack`, loader effects or changed
-environments can produce different behavior. The CLI optimized result remains
-the conservative choice for comparison.
+CLI levels remain available. The separate legacy `render_bot_clean` helper
+uses runtime assumptions; it is no longer called by the AXOM bot adapter.
 
 Optimized AST reconstruction also eliminates a scoped two-local arithmetic
 operand snapshot when its ordered operands are literals or proven in-scope
@@ -149,21 +155,8 @@ names. Mixed/reused slots retain neutral names. These are usage descriptions,
 not original names, type guarantees or lifetime splitting. For the new
 [synthetic test](examples/bot-test-new.obfuscated.lua) the conservative CLI
 output contains `(i * 7) + 3` and an accumulator update, while preserving the
-unknown `_env` and `_unpack` bindings. The bot additionally removes the usual
-bindings under its explicitly stated standard-runtime assumption; it does not
-prove general environment or unpack equivalence.
-
-The bot's final AST presentation uses the existing structured liveness and
-register-role metadata to choose globally collision-free role names such as
-`total`, `value`, `index`, and neutral `temp`. It only narrows a generated
-register into a loop-local declaration when it has one direct write, all its
-uses occur within that loop body after the write, and capture/shadowing checks
-pass. Captures, later uses, loop-carried values, reassignment or an exhausted
-scan budget keep the wider scope. Adjacent literal initializations can be joined
-with a single local declaration. These names are inferred roles, not recovered
-original names; this is bounded analysis, not general SSA or closure recovery.
-Only the bot presentation applies these names; conservative CLI levels remain
-available for comparison. The single bot file has no diagnostic header.
+unknown `_env` and `_unpack` bindings. These details apply to the legacy CLI,
+not the AXOM bot adapter.
 
 Source is reparsed and checked for lexically valid break targets with a node
 budget. The report labels this `partially-verified-structure`; the overall
@@ -172,6 +165,30 @@ independent VM interpreter or a proof of effects, boundaries or runtime
 semantics. `raw` remains available for comparison.
 
 The [initial architecture analysis](ANALYSIS.md) lists current limitations.
+
+### Descriptor-encoded VM inspection (no source recovery)
+
+`--infer-profile` can also recognize and decode a bounded candidate descriptor
+format similar to the public DefCon42 generator. The profile is labelled
+`descriptor-v1-inspection`, and reports raw virtual opcodes, operands,
+constant masks and prototype structure. The descriptor loop is matched against
+an AST skeleton; the remaining helper identification is heuristic. A mask
+indicates a constant index, not a recovered original opcode. Data slots remain
+explicit. `--handlers` selects candidate handler ASTs without executing input.
+Neither inspection nor a handler candidate proves semantics or provenance.
+The legacy CLI `--source` explicitly rejects this format. The AXOM bot uses a
+separate reconstruction path and can accept some descriptor-format fixtures,
+but rejects unsupported or uncertain cases.
+
+The untrusted public `0391ee1b4c92e0fb` sample is not redistributed. To run
+its pinned static inspection regression, download it separately, verify its
+SHA-256 `0391ee1b4c92e0fbe8680212a003bb66781980567f62e2e7f5aab24bf671cc78`,
+and set `IB2_PUBLIC_0391` to its path for the unit tests. Four other public
+samples can be tested via `IB2_PUBLIC_CORPUS_DIR`; their names and hashes are
+pinned in `tests/test_descriptor_inspection.py`. Do not run them as Lua.
+The included descriptor fixture is a trusted synthetic program generated
+from the pinned DefCon42 source, with the encoded instruction fields checked
+against an instrumented serializer oracle. It is not proof of general support.
 
 ### Optional luac and unluac
 

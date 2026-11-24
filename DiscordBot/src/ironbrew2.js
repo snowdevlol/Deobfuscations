@@ -28,8 +28,14 @@ async function runIronBrew2(inputPath, outputPath, options = {}) {
     const source = run.stdout;
     if (typeof source !== 'string' || !source) throw fail('IRONBREW2_FAILED', 'Empty worker response');
     if (Buffer.byteLength(source) > maxBytes) throw fail('OUTPUT_LIMIT', 'Candidate exceeds output limit');
-    try { luaparse.parse(source, {luaVersion: '5.1'}); }
-    catch { throw fail('IRONBREW2_FAILED', 'Candidate failed Lua 5.1 syntax validation'); }
+    try {
+      const ast = luaparse.parse(source, {luaVersion: '5.1', scope: true});
+      // Generated register, parameter and loop locals escaping their scope can
+      // become globals. Conservatively reject these spellings even when the
+      // original program genuinely used such global names.
+      if (ast.globals.some(identifier => /^_*(?:v\d+|p\d+|[ikv]_\d+)$/.test(identifier.name)))
+        throw new Error('unresolved generated register');
+    } catch { throw fail('IRONBREW2_FAILED', 'Candidate failed Lua 5.1 syntax or scope validation'); }
     const handle = await fs.promises.open(outputPath, 'wx', 0o600);
     created = true;
     try { await handle.writeFile(source, 'utf8'); } finally { await handle.close(); }
