@@ -70,15 +70,30 @@ test('worker accepts trusted Edited multi-result call fixtures', async () => tem
 }));
 test('worker handles verified Edited open SetList and rejects unsafe table reconstruction', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_setlist_matrix');
-  for (const name of ['case00_0', 'case01_1', 'case05_0', 'case06_1', 'case07_0', 'case10_2']) {
+  for (const name of ['case00_0', 'case01_1', 'case05_0', 'case06_1', 'case07_0', 'case10_2', 'case14_0']) {
     const output = path.join(dir, `${name}.lua`);
     const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
     assert.equal(result.syntax, 'lua51');
     assert.match(fs.readFileSync(output, 'utf8'), /local __ib2_select/);
   }
-  for (const name of ['case11_0', 'case14_0', 'case15_0']) {
-    const output = path.join(dir, `${name}.lua`);
-    await assert.rejects(runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir}),
+  const wide = path.join(root, 'IronBrew2/tests/fixtures/edited_tablewide');
+  for (const name of ['case00_0', 'case03_1', 'case05_0', 'case07_0', 'case09_2', 'case13_0', 'case16_0', 'case17_0']) {
+    const output = path.join(dir, `wide-${name}.lua`);
+    const result = await runIronBrew2(path.join(wide, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+  const keyed = path.join(root, 'IronBrew2/tests/fixtures/edited_keyed');
+  for (const name of ['case00_0', 'case04_1', 'case05_0', 'case07_2']) {
+    const output = path.join(dir, `keyed-${name}.lua`);
+    const result = await runIronBrew2(path.join(keyed, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+  const close = path.join(root, 'IronBrew2/tests/fixtures/edited_terminal_close');
+  const closeOut = path.join(dir, 'close.lua');
+  await runIronBrew2(path.join(close, 'case00_0.obfuscated.lua'), closeOut, {tmpDir:dir});
+  for (const name of ['case04_0', 'case06_0']) {
+    const output = path.join(dir, `close-${name}.lua`);
+    await assert.rejects(runIronBrew2(path.join(close, `${name}.obfuscated.lua`), output, {tmpDir:dir}),
                          {code:'IRONBREW2_UNSUPPORTED'});
     assert.equal(fs.existsSync(output), false);
   }

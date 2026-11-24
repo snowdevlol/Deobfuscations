@@ -1,0 +1,1 @@
+local function key(x) print('key'); return x end; local function value(x) print('value'); return x end;local function f(x) print('f');return x,2 end; local a={[key('x')]=value(8),f(nil)};print('v',#a,a.x,a[2])
