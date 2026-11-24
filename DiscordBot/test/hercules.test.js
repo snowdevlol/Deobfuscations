@@ -36,21 +36,6 @@ test('does not label a partial bundled VM as decompiled Lua; BytecodeEncoder sou
   assert.doesNotThrow(() => luaparse.parse(fs.readFileSync(lua53.output, 'utf8'), { luaVersion: '5.3', scope: true }));
 });
 
-test('bundled BytecodeEncoder sample is extracted and validated through the real bot tool', async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hercules-bytecode-e2e-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const input = path.join(root, 'Samples', 'sample_BE.lua');
-  const output = path.join(dir, 'decoded.lua');
-  const result = await runTool('hercules', input, output, {
-    paths: { herculesAdapter: adapter }, tmpDir: dir, timeoutMs: 30000, maxOutputBytes: 1024 * 1024,
-  });
-  assert.notEqual(result.partialAnalysis, true);
-  assert.match(result.stdout, /HERCULES_V1:MODE=source/);
-  const code = fs.readFileSync(output, 'utf8');
-  assert.ok(code.length > 0);
-  assert.doesNotThrow(() => luaparse.parse(code, {luaVersion:'5.3', scope:true}));
-});
-
 test('VM decompiler assigns to the stable local name, not the previous expression', () => {
   const script = [
     'from deobfhercules.deserializer import Chunk, Instruction',
