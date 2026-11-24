@@ -32,11 +32,14 @@ test('pinned public sample produces a syntactically valid candidate without exec
     assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
     // Syntax and generated-name scope checks do not establish equivalence.
   }));
-test('unsupported old handler is rejected rather than silently skipped', async () => temporary(async dir => {
+test('worker handles the legacy numeric-loop and constant operands', async () => temporary(async dir => {
   const input = path.join(root, 'IronBrew2/examples/bot-test-new.obfuscated.lua');
   const out = path.join(dir, 'out.lua');
-  await assert.rejects(runTool('ironbrew2', input, out, {tmpDir:dir}), {code:'IRONBREW2_UNSUPPORTED'});
-  assert.equal(fs.existsSync(out), false);
+  await runTool('ironbrew2', input, out, {tmpDir:dir});
+  const source = fs.readFileSync(out, 'utf8');
+  assert.match(source, /\* 7/);
+  assert.match(source, /\+ 3/);
+  assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua');
@@ -66,17 +69,12 @@ test('stale files and malformed worker responses never produce a candidate', asy
     assert.equal(fs.existsSync(out),false);
   }
 }));
-test('worker preserves explicit refusals for independent synthetic corpus cases', async () => temporary(async dir => {
+test('worker supports formerly rejected independent synthetic corpus cases', async () => temporary(async dir => {
   const corpus=path.join(root,'IronBrew2/tests/corpus');
   for (const id of ['00','15','27','45']) {
     const out=path.join(dir,`out-${id}.lua`);
-    if(id==='00') {
-      const result=await runTool('ironbrew2',path.join(corpus,`${id}.obfuscated.lua`),out,{tmpDir:dir});
-      assert.ok(fs.readFileSync(result.outputPath,'utf8').length > 0);
-    } else {
-      await assert.rejects(runTool('ironbrew2',path.join(corpus,`${id}.obfuscated.lua`),out,{tmpDir:dir}),{code:'IRONBREW2_UNSUPPORTED'});
-      assert.equal(fs.existsSync(out),false);
-    }
+    const result=await runTool('ironbrew2',path.join(corpus,`${id}.obfuscated.lua`),out,{tmpDir:dir});
+    assert.ok(fs.readFileSync(result.outputPath,'utf8').length > 0);
   }
 }));
 test('worker runs in the deployed sibling IronBrew2/Luast layout', async () => temporary(async dir => {

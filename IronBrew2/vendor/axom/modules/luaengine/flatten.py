@@ -136,10 +136,13 @@ def matchast(instructions, samplestmts, thorough):
                 names = a["Base"]["Variable"]["Name"] == b["Base"]["Token"]["Source"]
             return names and match(a["Base"], b["Base"]) and match(a["Index"], b["Index"])
         elif t == "VariableExpr":
-            if thorough and "Variable" in a and "Token" in b:
+            # The VM stack and constant tables are not interchangeable. Even
+            # a non-thorough template must bind known VM variables correctly;
+            # otherwise a constant operand can be emitted as a register.
+            if "Token" in b:
                 bsrc = b["Token"]["Source"]
                 if bsrc in knowntokenset:
-                    return a["Variable"]["Name"] == bsrc
+                    return (a.get("Variable") or {}).get("Name") == bsrc
             return True
         elif t == "NumberLiteral":
             return a["Token"]["Source"] == b["Token"]["Source"]
@@ -185,6 +188,8 @@ def matchast(instructions, samplestmts, thorough):
             for i in range(len(o1)):
                 if o1[i]["ClauseType"] != o2[i]["ClauseType"]:
                     return False
+                if o1[i]["ClauseType"] == "elseif" and not match(o1[i]["Condition"], o2[i]["Condition"]):
+                    return False
                 if not listmatch(o1[i]["Body"]["StatementList"], b["ElseClauseList"][i]["Body"]["StatementList"]):
                     return False
             return listmatch(a["Body"]["StatementList"], b["Body"]["StatementList"])
@@ -201,6 +206,76 @@ def matchast(instructions, samplestmts, thorough):
     return listmatch(instructions, samplestmts)
 
 
+def strictloopmatch(instructions, templates):
+    """Match legacy loop handlers with consistent, distinct local bindings.
+
+    Unlike the upstream permissive matcher, this compares both branch
+    conditions and binds every temporary to the same identifier throughout.
+    Unknown syntax fails closed. Parentheses are insignificant in these
+    arithmetic and indexing expressions.
+    """
+    bindings, reverse = {}, {}
+
+    def bind(actual, expected):
+        if not isinstance(actual, str) or not isinstance(expected, str):
+            return False
+        if expected in knowntokenset:
+            return actual == expected
+        if actual in knowntokenset:
+            return False
+        if expected in bindings:
+            return bindings[expected] == actual
+        if actual in reverse:
+            return False
+        bindings[expected] = actual
+        reverse[actual] = expected
+        return True
+
+    def varname(node):
+        return (node.get("Variable") or {}).get("Name", (node.get("Token") or {}).get("Source"))
+
+    def seq(actual, expected):
+        return len(actual) == len(expected) and all(same(a, b) for a, b in zip(actual, expected))
+
+    def same(a, b):
+        while a.get("Type") == "ParenExpr":
+            a = a["Expression"]
+        while b.get("Type") == "ParenExpr":
+            b = b["Expression"]
+        if a.get("Type") != b.get("Type"):
+            return False
+        typ = a.get("Type")
+        if typ == "VariableExpr":
+            return bind(varname(a), varname(b))
+        if typ == "NumberLiteral":
+            return a["Token"]["Source"] == b["Token"]["Source"]
+        if typ == "IndexExpr":
+            return same(a["Base"], b["Base"]) and same(a["Index"], b["Index"])
+        if typ == "BinopExpr":
+            return (a["Token_Op"]["Source"] == b["Token_Op"]["Source"]
+                    and same(a["Lhs"], b["Lhs"]) and same(a["Rhs"], b["Rhs"]))
+        if typ == "AssignmentStat":
+            return seq(a["Lhs"], b["Lhs"]) and seq(a["Rhs"], b["Rhs"])
+        if typ == "LocalVarStat":
+            av, bv = a["VarList"], b["VarList"]
+            return (len(av) == len(bv)
+                    and all(bind(x["Source"], y["Source"]) for x, y in zip(av, bv))
+                    and seq(a["ExprList"], b["ExprList"]))
+        if typ == "IfStat":
+            if not same(a["Condition"], b["Condition"]) or not seq(a["Body"]["StatementList"], b["Body"]["StatementList"]):
+                return False
+            ac, bc = a["ElseClauseList"], b["ElseClauseList"]
+            return len(ac) == len(bc) and all(
+                x["ClauseType"] == y["ClauseType"]
+                and (x["ClauseType"] == "else" or same(x["Condition"], y["Condition"]))
+                and seq(x["Body"]["StatementList"], y["Body"]["StatementList"])
+                for x, y in zip(ac, bc)
+            )
+        return False
+
+    return seq(instructions, templates)
+
+
 def findmatchingtemplate(instructions, nolocal=False):
     for tmpl in compiledtemplates:
         v = tmpl["variant"]
@@ -209,7 +284,8 @@ def findmatchingtemplate(instructions, nolocal=False):
                 return tmpl
         elif "String" in v:
             samplestmts = tmpl["astnolocal"] if nolocal else tmpl["astnormal"]
-            if matchast(instructions, samplestmts, v.get("Thorough", False)):
+            if (strictloopmatch(instructions, samplestmts) if v.get("Strict")
+                    else matchast(instructions, samplestmts, v.get("Thorough", False))):
                 return tmpl
     return None
 

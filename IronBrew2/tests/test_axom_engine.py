@@ -12,6 +12,7 @@ ADAPTER = ROOT / 'IronBrew2' / 'bot_adapter.py'
 FIXTURES = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'axom'
 sys.path.insert(0, str(ROOT / 'IronBrew2' / 'vendor' / 'axom'))
 from modules.luaengine import flatten as flattener
+from utils import asttools as parser
 from utils.codec import decompilechunk, parameternames
 
 
@@ -63,6 +64,74 @@ class AxomTests(unittest.TestCase):
                                   {'OpName': 'Return', 'B': 1}],
                  'Constants': [], 'Prototypes': []}
         self.assertEqual(decompilechunk(chunk), 'return')
+
+    def test_vm_stack_and_constant_tables_are_distinct(self):
+        def ast(text):
+            return parser.loadast(text)['StatementList']
+        stack = 'Stack[Inst[2]]=Stack[Inst[3]]+Stack[Inst[5]]'
+        constant = 'Stack[Inst[2]]=Stack[Inst[3]]+Constants[Inst[5]]'
+        with mock.patch.object(flattener, 'knowntokenset', frozenset({'Stack', 'Constants', 'Inst'})):
+            self.assertTrue(flattener.matchast(ast(stack), ast(stack), False))
+            self.assertTrue(flattener.matchast(ast(constant), ast(constant), False))
+            self.assertFalse(flattener.matchast(ast(constant), ast(stack), False))
+            self.assertFalse(flattener.matchast(ast(stack), ast(constant), False))
+
+    def test_strict_loop_match_checks_bindings_and_elseif_condition(self):
+        loop = '''local A=Inst[2]; local Step=Stack[A+2]; local Index=Stack[A]+Step;
+            Stack[A]=Index; if Step>0 then if Index<=Stack[A+1] then
+            IP=IP+Inst[3]; Stack[A+3]=Index end
+            elseif Index>=Stack[A+1] then IP=IP+Inst[3]; Stack[A+3]=Index end'''
+        def ast(text):
+            return parser.loadast(text)['StatementList']
+        with mock.patch.object(flattener, 'knowntokenset', frozenset({'Stack', 'Inst', 'IP'})):
+            expected = ast(loop)
+            self.assertTrue(flattener.strictloopmatch(ast(loop), expected))
+            self.assertFalse(flattener.strictloopmatch(ast(loop.replace('Index>=', 'Index<')), expected))
+            self.assertFalse(flattener.strictloopmatch(ast(loop.replace('Stack[A]=Index', 'Stack[A]=Step')), expected))
+            self.assertFalse(flattener.strictloopmatch(ast(loop.replace('Stack[A+3]=Index', 'Other[A+3]=Index')), expected))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_legacy_corpus_behavior_in_five_scenarios(self):
+        lua = os.environ['LUA51']
+        corpus = ROOT / 'IronBrew2' / 'tests' / 'corpus'
+        harness = ROOT / 'IronBrew2' / 'tests' / 'loop_harness.lua'
+        sources = sorted(corpus.glob('*.obfuscated.lua'))
+        self.assertEqual(len(sources), 60)
+        with tempfile.TemporaryDirectory() as tmp:
+            for source in sources:
+                ident = source.name[:2]
+                with self.subTest(fixture=ident):
+                    proc = self.run_adapter(source)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / (ident + '.lua')
+                    candidate.write_bytes(proc.stdout)
+                    for scenario in ('positive', 'break', 'break_later', 'negative', 'empty'):
+                        def run(file):
+                            return subprocess.run([lua, str(harness), str(file), scenario],
+                                                  capture_output=True, timeout=5)
+                        original = run(corpus / (ident + '.lua'))
+                        vm = run(source)
+                        result = run(candidate)
+                        expected = (original.returncode, original.stdout, original.stderr)
+                        self.assertEqual((vm.returncode, vm.stdout, vm.stderr), expected, scenario)
+                        self.assertEqual((result.returncode, result.stdout, result.stderr), expected, scenario)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_legacy_loop_constants_match_known_vm_trace(self):
+        source = ROOT / 'IronBrew2' / 'examples' / 'bot-test-new.obfuscated.lua'
+        proc = self.run_adapter(source)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(b'* 7', proc.stdout)
+        self.assertIn(b'+ 3', proc.stdout)
+        expected = (b'round\t1\t10\nround\t2\t17\nround\t3\t24\n'
+                    b'round\t4\t31\nround\t5\t38\ntotal\t120\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = Path(tmp) / 'out.lua'
+            candidate.write_bytes(proc.stdout)
+            for file in (source, candidate):
+                run = subprocess.run([os.environ['LUA51'], str(file)], capture_output=True, timeout=10)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, expected)
 
     def test_parameter_does_not_shadow_capture(self):
         self.assertEqual(parameternames(2, {0: 'p1', 1: '_p1'}), ['__p1', 'p2'])

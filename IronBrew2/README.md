@@ -14,9 +14,13 @@ synthetic tests cover branches, closures, loops, captured loop locals and
 varargs, but many other programs may be unsupported or reconstructed
 incorrectly. The pinned public `0391ee1b4c92e0fb` sample produces a Lua 5.1
 candidate after static checks, but neither it nor the candidate was executed;
-syntax validation is not evidence of behavioral equivalence. Complex captured
-register lifetimes and some legacy generator handlers are still rejected.
-The bot does not fall back to the previous engine.
+syntax validation is not evidence of behavioral equivalence. Relative-offset
+numeric loops from the legacy 2.7.0 generator are recognized with strict
+handler matching; 60 trusted synthetic legacy cases matched their VM and source
+across five test scenarios. Complex captured register lifetimes and other
+unsupported or modified handlers are still rejected. Different environments,
+including modified `unpack`, may also change behavior. The bot does not fall
+back to the previous engine.
 
 The independent `image.py` CLI described below remains the older experimental
 static inspection and narrow recovery implementation, targeting the Original
