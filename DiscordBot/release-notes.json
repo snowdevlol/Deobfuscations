@@ -1,12 +1,13 @@
 {
-  "id": "ironbrew2-name-scope-reconstruction-1",
-  "title": "IronBrew 2 readable variables",
+  "id": "ironbrew2-variant-support-watermark-1",
+  "title": "IronBrew 2 support and output update",
   "new": [
-    "The .ib2 output now infers readable variable names from register usage and arithmetic roles.",
-    "Eligible temporary values are declared locally inside loops when their usage permits."
+    "Expanded IronBrew 2 support for selected Original and Edited variants.",
+    "Deobfuscated IronBrew 2 Lua files now include the Arena Devs watermark."
   ],
   "fixed": [
-    "The result contains just the reconstructed Lua source and one output file."
+    "Improved reconstruction of selected loops, captured variables, tables, and unreachable jumps.",
+    "Simplified selected result messages while preserving important limitations."
   ],
   "removed": []
 }

@@ -92,6 +92,8 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
+ assert.equal(current.id,'ironbrew2-variant-support-watermark-1');
+ assert.match(JSON.stringify(current),/watermark/i);
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:azt-static-bot-1]'}],edit:async()=>edits++};
  const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/IronBrew 2/);}};
