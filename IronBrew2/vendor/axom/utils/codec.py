@@ -1718,6 +1718,15 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 lines.append(f"{pad}end")
 
             elif op == "Jmp":
+                # Some Edited generators emit an unconditional jump directly
+                # after a return in an if/else arm. The jump is unreachable only
+                # if no other edge enters at this instruction. Do not generalize
+                # this to reachable forward jumps or jumps into the instruction.
+                if (pc > 0 and insts[pc - 1].get("OpName") == "Return"
+                    and not insts[pc - 1].get("_skip")
+                    and not insts[pc - 1].get("CustomOp") and pc not in jumptargets):
+                    pc += 1
+                    continue
                 target = pc + 1 + b
                 if target == pc:
                     lines.append(f"{pad}while true do end")

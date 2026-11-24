@@ -19,6 +19,8 @@ EDITED_SETLIST_MATRIX = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_setl
 EDITED_TABLEWIDE = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tablewide'
 EDITED_KEYED = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_keyed'
 EDITED_TERMINAL_CLOSE = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_terminal_close'
+EDITED_BEHAVIOR_MATRIX = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_behavior_matrix'
+LEGACY_BEHAVIOR_MATRIX = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'legacy_behavior_matrix'
 CAPTURE = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture'
 CAPTURE_CASES = ('branch', 'stress00', 'stress03', 'stress07', 'stress13', 'stress19',
                  'recursion', 'recursion_nested', 'recursion_reassign')
@@ -88,6 +90,66 @@ class AxomTests(unittest.TestCase):
                                               capture_output=True, timeout=10)
                     self.assertEqual((original.returncode, original.stdout, original.stderr),
                                      (vm.returncode, vm.stdout, vm.stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_additional_randomized_edited_behavior_matrix(self):
+        # Locally authored programs only; never execute public/user inputs.
+        cases = ('loops', 'empty_loop', 'closures', 'varargs', 'tables',
+                 'methods', 'strings', 'branch', 'recursion', 'while',
+                 'multi', 'metatable')
+        for name in cases:
+            original = subprocess.run([os.environ['LUA51'], str(EDITED_BEHAVIOR_MATRIX / (name + '.lua'))],
+                                      capture_output=True, timeout=10)
+            self.assertEqual(original.returncode, 0, original.stderr)
+            for variant in range(2):
+                with self.subTest(name=name, variant=variant), tempfile.TemporaryDirectory() as tmp:
+                    vm = EDITED_BEHAVIOR_MATRIX / f'{name}-{variant}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    vm_run, result = [subprocess.run([os.environ['LUA51'], str(path)],
+                                                     capture_output=True, timeout=10)
+                                      for path in (vm, candidate)]
+                    self.assertEqual((vm_run.returncode, vm_run.stdout, vm_run.stderr),
+                                     (original.returncode, original.stdout, original.stderr))
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (vm_run.returncode, vm_run.stdout, vm_run.stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_additional_randomized_legacy_behavior_matrix(self):
+        cases = ('loops', 'empty_loop', 'closures', 'varargs', 'tables',
+                 'methods', 'strings', 'branch', 'recursion', 'while',
+                 'multi', 'metatable')
+        for name in cases:
+            original = subprocess.run([os.environ['LUA51'], str(EDITED_BEHAVIOR_MATRIX / (name + '.lua'))],
+                                      capture_output=True, timeout=10)
+            self.assertEqual(original.returncode, 0, original.stderr)
+            for variant in range(2):
+                with self.subTest(name=name, variant=variant), tempfile.TemporaryDirectory() as tmp:
+                    vm = LEGACY_BEHAVIOR_MATRIX / f'{name}-{variant}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    vm_run, result = [subprocess.run([os.environ['LUA51'], str(path)],
+                                                     capture_output=True, timeout=10)
+                                      for path in (vm, candidate)]
+                    self.assertEqual((vm_run.returncode, vm_run.stdout, vm_run.stderr),
+                                     (original.returncode, original.stdout, original.stderr))
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (vm_run.returncode, vm_run.stdout, vm_run.stderr))
+
+    def test_unreachable_post_return_jump_with_incoming_edge_is_not_dropped(self):
+        chunk = {'Instructions': [
+            {'OpName': 'Jmp', 'B': 1},
+            {'OpName': 'Return', 'A': 0, 'B': 1},
+            {'OpName': 'Jmp', 'B': 1},
+            {'OpName': 'LoadK', 'A': 0, 'B': 0},
+            {'OpName': 'Return', 'A': 0, 'B': 2}],
+            'Constants': [1], 'Prototypes': []}
+        with self.assertRaisesRegex(RuntimeError, 'unresolved jump'):
+            decompilechunk(chunk)
 
     def test_modified_edited_result_helper_is_refused(self):
         original = (EDITED / 'closure.obfuscated.lua').read_text()
