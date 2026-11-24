@@ -11,7 +11,7 @@ from collections import deque
 MAX_INSTRUCTIONS = 50000
 MAX_TRANSFERS = 300000
 MAX_RELATIONS = 4096
-MAX_DEFINITIONS = 2048
+MAX_DEFINITIONS = 8192
 MAX_REPORTED_DEFINITIONS = 100000
 
 # Metamethods, iterators, globals and allocation can invoke user code. This is
@@ -40,7 +40,8 @@ def _graph(insts):
 
     Conditional/jump and closure-binding skips created by preprocesschunk are
     accounted for. Other skips, including collapsed string-decryption blocks,
-    are deliberately not modeled here.
+    remain unsupported. Call preprocesschunk with fold_strings=False to
+    analyze their original instructions rather than invent a folded summary.
     """
     n = len(insts)
     if n > MAX_INSTRUCTIONS:
@@ -50,7 +51,15 @@ def _graph(insts):
         if ins.get('_skip'):
             continue
         if ins.get('CustomOp'):
-            raise IncompleteFlow('custom instruction')
+            # AXOM's opcode template maps `Top = Inst[OP_A]` to
+            # lowercase settop. It neither accesses the stack nor transfers
+            # control. We do not infer Top at joins: open consumers below still
+            # conservatively read the entire possible register range.
+            if (ins.get('CustomOp') != 'settop'
+                or not isinstance(ins.get('OrigA'), int)
+                or not 0 <= ins['OrigA'] <= 255
+                or any(_integer(ins, key) != 0 for key in ('A', 'B', 'C'))):
+                raise IncompleteFlow('custom instruction')
         if ins.get('OpName') == 'Closure':
             bindings = ins.get('_upval_bindings')
             if not isinstance(bindings, list):
@@ -88,7 +97,9 @@ def _graph(insts):
         op = ins.get('OpName')
         if '_target_pc' in ins and op not in conditional:
             raise IncompleteFlow('unexpected conditional target')
-        if op in ('Return', 'TailCall'):
+        if ins.get('CustomOp') == 'settop':
+            targets = [pc + 1]
+        elif op in ('Return', 'TailCall'):
             targets = []
         elif op == 'Closure':
             targets = [pc + 1 + len(ins['_upval_bindings'])]
@@ -122,6 +133,8 @@ def _graph(insts):
 
 def _access(ins, reg):
     """Return (may-read, write kind). Write kind: none, may or must."""
+    if ins.get('CustomOp') == 'settop':
+        return False, 'none'
     op = ins['OpName']
     a, b, c = (_integer(ins, k) for k in ('A', 'B', 'C'))
     rk = lambda x: x < 256 and x == reg
@@ -179,7 +192,7 @@ def _access(ins, reg):
     return read, 'must' if must else 'may' if may else 'none'
 
 
-def analyze_register(chunk, reg, *, max_transfers=MAX_TRANSFERS):
+def analyze_register(chunk, reg, *, max_transfers=MAX_TRANSFERS, include_uses=True):
     """Return may-reaching definitions, uses and may-open states for one slot.
 
     PCs are zero-based. Definition -1 denotes the initial slot; a call marked
@@ -198,19 +211,45 @@ def analyze_register(chunk, reg, *, max_transfers=MAX_TRANSFERS):
                 if not 0 <= proto < len(protos):
                     raise IncompleteFlow('invalid prototype')
         if not insts:
-            return {'status': 'complete-overapproximation', 'captures': [], 'uses': [], 'backedges': []}
-        # Allocate bits only for relevant definitions, not for every PC.
-        # Unknown closure calls can mutate an open captured cell.
-        defpcs = [pc for pc, ins in enumerate(insts) if not ins.get('_skip')
-                  and (_access(ins, reg)[1] != 'none'
-                       or ins.get('OpName') in MAY_INVOKE)]
+            return {'status': 'complete-overapproximation', 'captures': [], 'uses': [],
+                    'uses_included': bool(include_uses), 'backedges': [], 'semantic_equivalence': 'unverified'}
+        # First compute may-open cell states, independent of definitions. This
+        # includes backedges and joins and prevents unreachable instructions or
+        # calls before the first possible capture consuming definition budget.
+        cells = [0] * len(insts)  # 1: no open cell; 2: an open cell may exist
+        cells[0] = 1
+        queue, queued, transfers = deque([0]), {0}, 0
+        while queue:
+            pc = queue.popleft()
+            queued.remove(pc)
+            transfers += 1
+            if transfers > max_transfers:
+                raise IncompleteFlow('transfer limit')
+            ins, state = insts[pc], cells[pc]
+            if ins.get('OpName') == 'Close' and not ins.get('CustomOp') and _integer(ins, 'A') <= reg:
+                state = 1
+            if (ins.get('OpName') == 'Closure' and not ins.get('CustomOp')
+                and ('reg', reg) in ins.get('_upval_bindings', [])):
+                state = 2
+            for dest in edges[pc]:
+                merged = cells[dest] | state
+                if merged != cells[dest]:
+                    cells[dest] = merged
+                    if dest not in queued:
+                        queue.append(dest)
+                        queued.add(dest)
+
+        # Allocate bits only for reachable, relevant definitions. Unknown
+        # calls and metamethods are possible writes only with a may-open cell.
+        defpcs = [pc for pc, ins in enumerate(insts) if cells[pc] and
+                  (_access(ins, reg)[1] != 'none' or
+                   (not ins.get('CustomOp') and ins.get('OpName') in MAY_INVOKE and cells[pc] & 2))]
         if len(defpcs) > MAX_DEFINITIONS:
             raise IncompleteFlow('definition limit')
         defbits = {pc: 1 << (i + 1) for i, pc in enumerate(defpcs)}
         incoming = [0] * len(insts)
-        cells = [0] * len(insts)  # 1: no open cell; 2: an open cell may exist
-        incoming[0], cells[0] = 1, 1
-        queue, queued, transfers = deque([0]), {0}, 0
+        incoming[0] = 1
+        queue, queued = deque([0]), {0}
         while queue:
             pc = queue.popleft()
             queued.remove(pc)
@@ -219,24 +258,18 @@ def analyze_register(chunk, reg, *, max_transfers=MAX_TRANSFERS):
                 raise IncompleteFlow('transfer limit')
             ins = insts[pc]
             _, kind = _access(ins, reg)
-            defs, state = incoming[pc], cells[pc]
+            defs = incoming[pc]
             bit = defbits.get(pc, 0)
             if kind == 'must':
                 defs = bit
             elif kind == 'may':
                 defs |= bit
-            # Calls and potentially invoking operations can execute an
-            # escaped closure, including via a metamethod or finalizer.
-            if ins.get('OpName') in MAY_INVOKE and state & 2:
+            if not ins.get('CustomOp') and ins.get('OpName') in MAY_INVOKE and cells[pc] & 2:
                 defs |= bit
-            if ins.get('OpName') == 'Close' and _integer(ins, 'A') <= reg:
-                state = 1
-            if ins.get('OpName') == 'Closure' and ('reg', reg) in ins.get('_upval_bindings', []):
-                state = 2
             for dest in edges[pc]:
-                newdefs, newstate = incoming[dest] | defs, cells[dest] | state
-                if newdefs != incoming[dest] or newstate != cells[dest]:
-                    incoming[dest], cells[dest] = newdefs, newstate
+                newdefs = incoming[dest] | defs
+                if newdefs != incoming[dest]:
+                    incoming[dest] = newdefs
                     if dest not in queued:
                         queue.append(dest)
                         queued.add(dest)
@@ -253,8 +286,10 @@ def analyze_register(chunk, reg, *, max_transfers=MAX_TRANSFERS):
             if not incoming[pc] or ins.get('_skip'):
                 continue
             read, _ = _access(ins, reg)
-            indirect = bool(cells[pc] & 2 and ins.get('OpName') in MAY_INVOKE)
-            if not read and not indirect:
+            indirect = bool(cells[pc] & 2 and not ins.get('CustomOp') and ins.get('OpName') in MAY_INVOKE)
+            is_capture = (not ins.get('CustomOp') and ins.get('OpName') == 'Closure'
+                          and ('reg', reg) in ins.get('_upval_bindings', []))
+            if not is_capture and (not include_uses or not (read or indirect)):
                 continue
             reported += incoming[pc].bit_count()
             if reported > MAX_REPORTED_DEFINITIONS:
@@ -263,11 +298,12 @@ def analyze_register(chunk, reg, *, max_transfers=MAX_TRANSFERS):
                      'may_have_open_cell': bool(cells[pc] & 2),
                      'may_have_no_open_cell': bool(cells[pc] & 1),
                      'may_read_through_closure': indirect}
-            if ins.get('OpName') == 'Closure' and ('reg', reg) in ins.get('_upval_bindings', []):
+            if is_capture:
                 captures.append(entry)
-            if read or indirect:
+            if include_uses and (read or indirect):
                 uses.append(entry)
         return {'status': 'complete-overapproximation', 'captures': captures, 'uses': uses,
+                'uses_included': bool(include_uses),
                 'backedges': [(pc, dest) for pc, targets in enumerate(edges) for dest in targets if dest <= pc],
                 'transfers': transfers, 'semantic_equivalence': 'unverified'}
     except (IncompleteFlow, KeyError, IndexError, TypeError, RecursionError) as exc:

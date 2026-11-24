@@ -1325,6 +1325,64 @@ class AxomTests(unittest.TestCase):
                         self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
                                          (runs[0].returncode, runs[0].stdout, runs[0].stderr))
 
+    def _precapture_open_with_disjoint_loop_chunk(self, condition, count, consumer_results):
+        chunk = self._precapture_open_results_chunk(condition)
+        chunk['Instructions'][3]['C'] = consumer_results
+        chunk['Constants'].extend([1, count, 'step'])
+        chunk['Instructions'][-1:-1] = [
+            {'OpName': 'LoadK', 'A': 8, 'B': 5},
+            {'OpName': 'LoadK', 'A': 9, 'B': 6},
+            {'OpName': 'LoadK', 'A': 10, 'B': 5},
+            {'OpName': 'ForPrep', 'A': 8, 'B': 3},
+            {'OpName': 'GetGlobal', 'A': 12, 'B': 7},
+            {'OpName': 'Move', 'A': 13, 'B': 11},
+            {'OpName': 'Call', 'A': 12, 'B': 2, 'C': 1},
+            {'OpName': 'ForLoop', 'A': 8, 'B': -4}]
+        return chunk
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_legacy_precapture_open_results_with_disjoint_later_loop(self):
+        # The reference models IB2's separate Stk table and open result count.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            harness = tmp / 'harness.lua'
+            harness.write_text("producer=function() print('producer'); "
+                "if arg[2]=='zero' then return elseif arg[2]=='one' then return 7 end; return 7,nil,9 end; "
+                "sink=function(...) print('sink',select('#',...),...); return select('#',...) end; "
+                "step=function(i) print('step',i) end; "
+                "local f=assert(loadfile(arg[1]))(11,22); print('captured',f(),saved())")
+            for condition in (False, True):
+                for count in (0, 1, 3):
+                    for results in (1, 2):
+                        chunk = self._precapture_open_with_disjoint_loop_chunk(condition, count, results)
+                        candidate, reference = tmp / 'candidate.lua', tmp / 'reference.lua'
+                        candidate.write_text(decompilechunk(chunk))
+                        reference.write_text("local stk={[2]=sink}; "
+                            "local function pack(...) return {n=select('#',...),...} end; "
+                            "local out=pack(producer()); for i=1,out.n do stk[2+i]=out[i] end; "
+                            "local result=stk[2](unpack(stk,3,2+out.n)); "
+                            + ("stk[2]=result; " if results == 2 else "") +
+                            "stk[4]=42; local f=function() return stk[4] end; saved=f; "
+                            "if " + str(condition).lower() + " then local a,b=...; stk[3],stk[4]=a,b end; "
+                            "local observed=stk[4]; for i=1," + str(count) + " do step(i) end; return f")
+                        for mode in ('zero', 'one', 'three'):
+                            with self.subTest(condition=condition, count=count, results=results, mode=mode):
+                                runs = [subprocess.run([os.environ['LUA51'], str(harness), str(path), mode],
+                                                       capture_output=True, timeout=10)
+                                        for path in (reference, candidate)]
+                                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                                self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_legacy_precapture_rejects_backedge_to_producer_or_consumer(self):
+        for target in (2, 3):
+            chunk = self._precapture_open_with_disjoint_loop_chunk(True, 3, 1)
+            instructions = chunk['Instructions']
+            backedge = next(i for i, ins in enumerate(instructions) if ins['OpName'] == 'ForLoop')
+            instructions[backedge]['B'] = target - backedge - 1
+            with self.subTest(target=target), self.assertRaises(RuntimeError):
+                decompilechunk(chunk)
+
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
     def test_edited_precapture_open_results_match_source_and_vm(self):
         fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_precapture'

@@ -230,7 +230,7 @@ def serializeluac(topchunk):
     return bytes(buf)
 
 
-def preprocesschunk(chunk):
+def preprocesschunk(chunk, *, fold_strings=True):
     insts = chunk.get("Instructions", [])
     consts = chunk.get("Constants", [])
     protos = chunk.get("Prototypes", [])
@@ -345,6 +345,13 @@ def preprocesschunk(chunk):
             elif "_ib2_target" in ins:
                 ins["_target_pc"] = ins["_ib2_target"]
         pc += 1
+
+    # Diagnostics can analyze the decoded instruction stream itself rather
+    # than the renderer's string-folding shortcut. The original instructions
+    # retain their register effects and branches; the default renderer path is
+    # unchanged.
+    if not fold_strings:
+        return
 
     pc = 0
     while pc + 30 < n:
@@ -1169,15 +1176,33 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                      or all(terminalclose(r, pc) or root_close_shadow_safe(pc, r)
                             for r in captured_hoists if r >= (ins.get("A") or 0))))
     ]
+    # Suffix minimum of backedge targets allows each producer to exclude a
+    # revisit without scanning every CFG edge for every captured register.
+    suffix_backedge_target = [n] * (n + 1)
+    for dest, sources in incomingjumps.items():
+        for source in sources:
+            if 0 <= source < n and dest <= source:
+                suffix_backedge_target[source] = min(suffix_backedge_target[source], dest)
+    # Keep raw skipped control-flow edges too: a transformation may have
+    # hidden one from incomingjumps. This can only cause extra rejection.
+    for source, item in enumerate(insts):
+        if item.get('_skip') and item.get('OpName') in ('Jmp', 'ForPrep', 'ForLoop'):
+            dest = source + 1 + (item.get('B') or 0)
+            if dest <= source:
+                suffix_backedge_target[source] = min(suffix_backedge_target[source], dest)
+    for source in range(n - 1, -1, -1):
+        suffix_backedge_target[source] = min(suffix_backedge_target[source], suffix_backedge_target[source + 1])
+
     def precapture_open_call_is_dead(reg, pc, ins):
         # The legacy open producer is represented by an expression rather
         # than assignments. It can intersect a future captured slot only if
         # no closure can have captured it yet, the immediately following call
         # consumes the open values, and the slot is definitely overwritten
-        # before any later observation or capture. Earlier completed loops
-        # are safe, but later backedges, entry edges and Edited handlers are
-        # deliberately excluded from this narrow proof.
-        if (last_backedge >= pc or ins.get('_skip') or ins.get('CustomOp')
+        # before any later observation or capture. Loops elsewhere are safe
+        # only if no backedge can revisit this producer; entry edges and Edited
+        # handlers remain excluded from this narrow proof.
+        if (suffix_backedge_target[pc] <= pc or last_custom >= pc
+            or ins.get('_skip') or ins.get('CustomOp')
             or ins.get('_edited_open_call') or ins.get('OpName') != 'Call'
             or (ins.get('C') or 0) != 0 or (ins.get('B') or 0) == 0):
             return False
