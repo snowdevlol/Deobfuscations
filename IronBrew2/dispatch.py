@@ -100,6 +100,6 @@ def prototype_opcodes(chunk):
     stack = [chunk]
     while stack:
         current = stack.pop()
-        result.update(ins['virtual_opcode'] for ins in current['instructions'])
+        result.update(ins['virtual_opcode'] for ins in current['instructions'] if 'virtual_opcode' in ins)
         stack.extend(current['functions'])
     return result

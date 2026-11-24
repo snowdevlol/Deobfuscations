@@ -375,6 +375,25 @@ function renameRegistersSemantically(source, options = {}) {
           && bindingOf(b.left) === binding && c?.type === 'BinaryExpression' && c.operator === '+'
           && bindingOf(c.left) === binding && c.right?.type === 'NumericLiteral' && c.right.value === 1) offer(binding, 'wrappedIndex');
       }
+      // An arithmetic value derived from a loop index is a computed value;
+      // this is a role inferred from bindings, not a recovered source name.
+      if (expressions.length === 1 && expressions[0]?.type === 'BinaryExpression'
+        && ['+', '-', '*', '/', '%', '^'].includes(expressions[0].operator)
+        && [expressions[0].left, expressions[0].right].some(side => bindingOf(side)?.kind === 'loop'))
+        offer(binding, 'computedValue');
+      // Track one local arithmetic alias as well as direct self-updates. Every
+      // later write must be additive; unrelated register reuse prevents naming.
+      if (binding.kind === 'local' && expressions.length >= 2
+        && expressions[0]?.type === 'NumericLiteral' && expressions[0].value === 0
+        && expressions.slice(1).every(expr => expr?.type === 'BinaryExpression' && expr.operator === '+'
+          && [expr.left, expr.right].some(side => {
+            const input = bindingOf(side);
+            if (input === binding) return true;
+            const alias = input?.writes.length === 1 && input.ownerFunction === binding.ownerFunction
+              ? input.writes[0].expression : null;
+            return alias?.type === 'BinaryExpression' && alias.operator === '+'
+              && [alias.left, alias.right].some(part => bindingOf(part) === binding);
+          }))) offer(binding, 'accumulator');
       // A concatenation fed by its own old value (possibly through one local
       // alias) is a string-building accumulator, even when the register has
       // multiple writes. Do not infer that the text is decrypted plaintext.
@@ -617,7 +636,8 @@ function renameRegistersSemantically(source, options = {}) {
       }
     }
     for (const binding of orderedBindings) {
-      if (!binding.renameable || binding.semanticName || !['bitwiseCombiner', 'xorForBytes'].includes(functionSemanticNames.get(binding.ownerFunction))) continue;
+      if (!binding.renameable || (binding.semanticName && !['computedValue', 'accumulator'].includes(binding.semanticName))
+        || !['bitwiseCombiner', 'xorForBytes'].includes(functionSemanticNames.get(binding.ownerFunction))) continue;
       const expressions = binding.writes.map(write => write.expression);
       const self = node => node?.type === 'Identifier' && referenceBindings.get(node) === binding;
       if (expressions.length >= 2 && expressions[0]?.type === 'NumericLiteral' && expressions[0].value === 1
@@ -625,11 +645,20 @@ function renameRegistersSemantically(source, options = {}) {
           && self(expr.left) && expr.right?.type === 'NumericLiteral' && expr.right.value === 2)) binding.semanticName = 'bitWeight';
       else if (expressions.length >= 2 && expressions[0]?.type === 'NumericLiteral' && expressions[0].value === 0
         && expressions.slice(1).every(expr => expr?.type === 'BinaryExpression' && expr.operator === '+' && self(expr.left))) binding.semanticName = 'bitResult';
-      else if (expressions.length === 2 && expressions[0]?.type === 'BinaryExpression' && expressions[0].operator === '-'
-        && expressions[1]?.type === 'BinaryExpression' && expressions[1].operator === '/' && self(expressions[1].left)
-        && expressions[1].right?.type === 'NumericLiteral' && expressions[1].right.value === 2) {
-        const operand = referenceBindings.get(expressions[0].left);
-        const remainder = referenceBindings.get(expressions[0].right);
+      else {
+        // The F77 temporary-flow pass may have combined the two consecutive
+        // writes into (operand - remainder) / 2. Preserve the same evidence
+        // used for the uncombined form rather than losing a useful role name.
+        const twoWrites = expressions.length === 2 && expressions[0]?.type === 'BinaryExpression' && expressions[0].operator === '-'
+          && expressions[1]?.type === 'BinaryExpression' && expressions[1].operator === '/' && self(expressions[1].left)
+          && expressions[1].right?.type === 'NumericLiteral' && expressions[1].right.value === 2;
+        const combined = binding.kind !== 'parameter' && expressions.length === 1 && expressions[0]?.type === 'BinaryExpression' && expressions[0].operator === '/'
+          && expressions[0].right?.type === 'NumericLiteral' && expressions[0].right.value === 2
+          && expressions[0].left?.type === 'BinaryExpression' && expressions[0].left.operator === '-';
+        if (!twoWrites && !combined) continue;
+        const subtraction = combined ? expressions[0].left : expressions[0];
+        const operand = referenceBindings.get(subtraction.left);
+        const remainder = referenceBindings.get(subtraction.right);
         const params = binding.ownerFunction.parameters.map(param => referenceBindings.get(param));
         if (operand === params[0] && (remainder?.semanticName === 'leftRemainder' || isVerifiedByteXor(binding.ownerFunction))) binding.semanticName = 'leftReduction';
         else if (operand === params[1] && (remainder?.semanticName === 'rightRemainder' || isVerifiedByteXor(binding.ownerFunction))) binding.semanticName = 'rightReduction';

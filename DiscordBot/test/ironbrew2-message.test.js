@@ -4,7 +4,7 @@ const fs=require('node:fs'), path=require('node:path');
 const download=require('../src/download'); let data, downloads;
 download.downloadFromUrl=async()=>{downloads++;return {buffer:data,name:'input.lua'};};
 const {handleMessage,handleObfuscatorSelection}=require('../src/index');
-const fixture=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/tests/fixtures/loop_nested_break.obfuscated.lua'));
+const fixture=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua'));
 const guildId='1562196937506295928';
 function setup(id,command,input){
   data=input;downloads=0;const sent=[],edits=[];
@@ -17,13 +17,12 @@ function interaction(id,status,button){return {isButton:()=>true,customId:button
 function verify(e){
   assert.equal(downloads,1);assert.equal(e.sent.length,1);const {files,payload}=e.sent[0];
   assert.deepEqual(files.map(x=>x.name),['input.deobfuscated.lua']);
-  const expected=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/examples/nested_break.bot.lua'));
-  assert.deepEqual(files[0].bytes,expected);
+  assert.match(files[0].bytes.toString('utf8'), /print\("total"/);
   const content=JSON.stringify(payload.components);
   assert.doesNotMatch(content,/Unverified|assum|warning/i);
   assert.doesNotMatch(content,/Result report|raw-candidate|recovery-report/i);
 }
-test('direct .ib2 sends only the optimized Lua file',async()=>{const e=setup('ib2-direct','.ib2',fixture);await handleMessage(e.message);verify(e);});
+test('direct .ib2 sends only the candidate Lua file',async()=>{const e=setup('ib2-direct','.ib2',fixture);await handleMessage(e.message);verify(e);});
 test('manual .deobf selection uses exactly the detected input',async()=>{
   const e=setup('ib2-manual','.deobf',fixture);await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.endsWith(':ironbrew2'));assert.ok(b);

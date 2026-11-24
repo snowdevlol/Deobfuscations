@@ -159,7 +159,15 @@ def infer_profile(source: bytes):
     candidate_imagevar, _ = candidate_literal(block)
     stmts = block.stmts
     reader_index, byte_name, word_name, xor_name, key, imagevar = find_reader(stmts)
-    des_index, des_name, des, (instrs, functions, lines, chunk) = find_functions(stmts, reader_index)
+    try:
+        des_index, des_name, des, (instrs, functions, lines, chunk) = find_functions(stmts, reader_index)
+    except InvalidImage as exc:
+        if str(exc) != 'expected one deserializer candidate':
+            raise
+        # Separate, inspection-only wire format. Source generation explicitly
+        # refuses this profile until its wrapper/handlers are verified.
+        from descriptor_inspection import infer_descriptor_profile
+        return infer_descriptor_profile(source)
     # A name match is only a heuristic; shadowing or later writes can invalidate it.
     if imagevar != candidate_imagevar:
         raise InvalidImage('reader not connected to the image candidate')

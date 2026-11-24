@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Bounded-process protocol for the bot. Parses input as data; never runs Lua."""
+"""Static, bounded-process adapter for the bundled AXOM IronBrew engine.
+
+The caller is responsible for resource limits and validating the returned Lua.
+Neither the input nor the generated source is executed.
+"""
+import contextlib
 import sys
 from pathlib import Path
 
-import image
-from profile_inference import infer_profile
-from source_candidate import recover
-from readable_candidate import render, render_bot_clean, strip_bot_candidate_header
+MAX_SOURCE = 4 * 1024 * 1024
+VENDOR = Path(__file__).resolve().parent / 'vendor' / 'axom'
+sys.path.insert(0, str(VENDOR))
 
 
 def main():
@@ -15,22 +19,25 @@ def main():
         return 2
     try:
         with Path(sys.argv[1]).open('rb') as stream:
-            source = stream.read(image.MAX_SOURCE + 1)
-        if len(source) > image.MAX_SOURCE:
-            raise image.InvalidImage('input exceeds limit')
-        blob = image.extract_candidate(source)
-        profile = infer_profile(source)
-        chunk = image.decode_image(blob, profile)
-        raw = recover(source, profile, chunk)
-        optimized, report = render(raw, 'optimized')
-        if report['presentation_fallback'] is None:
-            optimized = render_bot_clean(optimized, report['inferred_variables'])
-        else:
-            optimized = strip_bot_candidate_header(optimized)
-        # Return one source file only, without diagnostic sidecars.
-        sys.stdout.buffer.write(optimized.encode('utf-8'))
+            data = stream.read(MAX_SOURCE + 1)
+        if len(data) > MAX_SOURCE:
+            raise ValueError('input exceeds limit')
+        source = data.decode('utf-8', errors='strict')
+        # The vendored engine writes progress messages to stdout. The worker
+        # protocol reserves stdout for the candidate, only after full success.
+        with contextlib.redirect_stdout(sys.stderr):
+            from utils import asttools
+            from modules.luaengine import detect
+            if not detect.detect(source):
+                raise ValueError('engine not identified')
+            ast = asttools.loadast(source)
+            ast = asttools.refineast(ast, {'renamevariables': True, 'format': True})
+            output = detect.execute(ast)
+        if not isinstance(output, str) or not output:
+            raise ValueError('empty candidate')
+        sys.stdout.buffer.write(output.encode('utf-8'))
         return 0
-    except (OSError, ValueError, RecursionError) as exc:
+    except Exception as exc:
         print('Unsupported or invalid IronBrew candidate: ' + str(exc)[:500], file=sys.stderr)
         return 2
 
