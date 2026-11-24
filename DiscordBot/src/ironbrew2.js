@@ -29,7 +29,11 @@ async function runIronBrew2(inputPath, outputPath, options = {}) {
         '--', path.resolve(executable), input, outDir,
       ], {cwd: work, timeoutMs, maxOutputBytes: 1024 * 1024,
         env: {PATH: process.env.PATH || '/usr/bin:/bin', HOME: work, TMPDIR: work, LANG: 'C.UTF-8',
-          DOTNET_GCHeapHardLimit:'0x20000000', JAVA_TOOL_OPTIONS:'-Xms16m -Xmx384m -XX:ReservedCodeCacheSize=64m -XX:CompressedClassSpaceSize=64m'}});
+          // .NET 8's W^X JIT uses a large backing file and hits RLIMIT_FSIZE
+          // before Main. Disable that JIT mapping mode for this worker only;
+          // keep file, address-space, managed-heap, CPU and timeout limits.
+          DOTNET_EnableWriteXorExecute:'0', DOTNET_GCHeapHardLimit:'0x20000000',
+          JAVA_TOOL_OPTIONS:'-Xms16m -Xmx384m -XX:ReservedCodeCacheSize=64m -XX:CompressedClassSpaceSize=64m'}});
     } catch (error) {
       // The upstream CLI can write a source file before a later sidecar fails.
       // Return that source if it exists, but never on timeout/resource failure.
