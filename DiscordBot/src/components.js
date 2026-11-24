@@ -31,7 +31,7 @@ function buildProcessingContainer(engine, filename, lang, t, queued = false) {
 }
 
 function buildResultContainer(result, lang, t, attachmentNames = []) {
-  if (result.engine === 'ironbrew2') {
+  if (result.engine === 'ironbrew2' || result.engine === 'lph') {
     const container = new ContainerBuilder();
     for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
     if (!attachmentNames.length) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(t('status_complete', lang)));
@@ -174,6 +174,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_psu', lang),
     t('help_cmd_exf', lang),
     t('help_cmd_lur', lang),
+    t('help_cmd_lph', lang),
     t('help_cmd_phs', lang),
     t('help_cmd_azt', lang),
     t('help_cmd_wrd', lang),

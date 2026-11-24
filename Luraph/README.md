@@ -1,4 +1,8 @@
-# Luraph static constant analysis
+# Luraph
+
+For the separate dynamic Luraph v15 / v15.1 tool and Discord `.lph` command, see [V15-INTEGRATION.md](V15-INTEGRATION.md).
+
+## Static constant analysis
 
 [`ConstantDumper/`](ConstantDumper/README.md) is the current experimental
 static constant-pool reader and the backend for Discord `.lur` / the `.detect`

@@ -6,6 +6,18 @@ COPY 77Fuscator/src/ ./src/
 RUN dotnet publish deobfuscator.csproj -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o /out
 
+# Build the Luraph tool's patched Luau runtime from pinned source. The
+# upstream Linux executable requires a newer glibc than the runtime image.
+FROM debian:bookworm-slim AS lph-luau-build
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 cmake g++ make && rm -rf /var/lib/apt/lists/*
+WORKDIR /lph
+COPY Luraph/V15/build_luau.py ./build_luau.py
+RUN git clone --quiet --depth 1 --branch 0.739 https://github.com/luau-lang/luau.git /luau \
+    && test "$(git -C /luau rev-parse HEAD)" = a62362a53ddc9c629b0e29378a84abb4534d8b64 \
+    && python3 build_luau.py --src /luau --portable --jobs 2 \
+    && test -s /lph/bin/luau && test -s /lph/bin/luau-ast \
+    && mkdir -p /lph/licenses && cp /luau/LICENSE.txt /luau/lua_LICENSE.txt /lph/licenses/
+
 # Build the user's original IronBrew2 package, including its matching library
 # and bundled unluac; the runtime image only needs Java.
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS ironbrew-build
@@ -145,6 +157,9 @@ COPY --from=ironbrew-build --chown=node:node /out/ /app/tools/IronBrew2/bin/
 COPY --chown=node:node IronBrew2/Editon/LICENSE-Deobfuscator.txt /app/licenses/IronBrew2Deobfuscator-LICENSE
 COPY --chown=node:node IronBrew2/Editon/IronBrew2/LICENSE-MIT.txt /app/licenses/IronBrew2-LICENSE
 COPY --chown=node:node Luraph/ConstantDumper/ /app/tools/Luraph/ConstantDumper/
+COPY --chown=node:node Luraph/V15/ /app/tools/Luraph/V15/
+COPY --from=lph-luau-build --chown=node:node /lph/bin/ /app/tools/Luraph/V15/bin/
+COPY --from=lph-luau-build --chown=node:node /lph/licenses/ /app/licenses/luau-lph/
 COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
