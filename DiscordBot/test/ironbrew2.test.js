@@ -21,6 +21,15 @@ test('real worker returns only the published optimized Lua source', async () => 
   assert.equal(fs.readFileSync(out, 'utf8'), fs.readFileSync(path.join(root, 'IronBrew2/examples/nested_break.optimized.lua'), 'utf8'));
   assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
+test('worker reconstructs arithmetic in the newly generated IronBrew sample', async () => temporary(async dir => {
+  const input = path.join(root, 'IronBrew2/examples/bot-test-new.obfuscated.lua');
+  const result = await runTool('ironbrew2', input, path.join(dir, 'out.lua'), {tmpDir:dir});
+  const source = fs.readFileSync(result.outputPath, 'utf8');
+  assert.match(source, /ib_value_5 = \(i \* 7\) \+ 3/);
+  assert.match(source, /ib_accumulator_0 = ib_accumulator_0 \+ ib_value_5/);
+  assert.match(source, /_env\.print\(_unpack\(/);
+  assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
+}));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua');
   for (const source of ['-- IronBrew 2\nreturn 1', fs.readFileSync(fixture, 'utf8').slice(0, 100)]) {

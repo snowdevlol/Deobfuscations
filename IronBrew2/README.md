@@ -124,6 +124,27 @@ A proven fixed-index unpack wrapper is deleted only when all uses disappear.
 These changes run in optimized presentation and in the existing bot path; raw
 and reconstructed CLI levels remain available. The bot still sends one file.
 
+Optimized AST reconstruction also eliminates a scoped two-local arithmetic
+operand snapshot when its ordered operands are literals or proven in-scope
+locals and the only use is a single arithmetic assignment to an uncaptured VM
+register. Adjacent proven writes to the same slot can be chained when the next
+right operand is a numeric literal; explicit parentheses retain operation order
+and metamethod calls are not folded or discarded. Calls, global reads, table
+lookups, swapped operands, other uses and intervening statements block these
+rewrites. Entirely unreferenced single-local declarations with no initializer or
+only a literal initializer can also be removed. Closure captures, shadowing or
+incomplete liveness cause the existing raw fallback. Each transformation has a
+bounded rewrite count and is reported.
+
+Syntactically stable arithmetic result and zero-initialized additive accumulator
+slots can be given collision-free inferred `ib_value_N` and `ib_accumulator_N`
+names. Mixed/reused slots retain neutral names. These are usage descriptions,
+not original names, type guarantees or lifetime splitting. For the new
+[synthetic test](examples/bot-test-new.obfuscated.lua) the optimized output
+contains `(i * 7) + 3` and an accumulator update, while preserving the unknown
+`_env` and `_unpack` bindings. No general environment or unpack equivalence
+is assumed.
+
 Source is reparsed and checked for lexically valid break targets with a node
 budget. The report labels this `partially-verified-structure`; the overall
 semantic equivalence remains **not verified**. These checks are not an

@@ -169,3 +169,33 @@ trusted runtime checks for nil/argument arity and table/environment side effects
 and the independent 60-fixture corpus with 57 candidates and 3 explicit refusals.
 These observations do not establish general equivalence. The sample optimized
 output is now 16 lines / 451 bytes, compared to 17 / 458 before this cleaner.
+
+## Follow-up: scoped arithmetic reconstruction
+
+The optimized AST pipeline recognizes an operand snapshot scope using two
+lexical locals or literals followed immediately by one arithmetic assignment to
+an uncaptured VM register. It substitutes each operand exactly once in the same
+order. Adjacent reconstructed writes to the same register are combined only
+when the second right operand is a numeric literal; explicit parentheses keep
+the operation tree intact. No algebraic reassociation, calls or metamethod
+operations are removed. Unsupported/incomplete flow, register capture and
+shadowing retain the raw candidate. Unused single-local declarations are
+removed only when the name occurs nowhere and the initializer is absent or a
+literal. These checks conservatively conflate names across scopes. Debugger,
+local-variable inspection, allocation failure and timing remain outside the
+candidate contract.
+
+Optimized arithmetic-result and accumulator names are inferred from syntactic
+write roles, not recovered original names or proven lifetime boundaries. The
+ordinary `_env`/`_unpack` scaffold is retained unless the existing independent
+proofs apply. Raw and reconstructed levels remain unchanged. The new test sample
+was generated with the pinned original IronBrew generator and targets this full
+pipeline, not a special input-specific rule.
+
+With Lua 5.1, luac 5.1 and Java configured, **180 tests passed, 0 failed**,
+including the 60-fixture corpus (57 accepted and three explicit refusals),
+selected differential traces with arithmetic metamethod side effects, nested
+loops and modified upvalues, and negative tests for calls, globals, shadowing,
+reassignment, captures and operand ordering. Targeted bot/UI tests: **43
+passed, 0 failed**. These synthetic traces and partial structural checks are
+not a proof of general VM equivalence. No untrusted Lua was executed.
