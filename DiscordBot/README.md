@@ -31,9 +31,9 @@ submitted file without executing it. On accepted input they attach a single
 readability-cleaned Lua 5.1 candidate. The bot may replace the usual `_env`
 lookups and `_unpack` calls assuming standard `getfenv` and `unpack`; custom
 bindings can therefore change behavior. Unrecognized or unsafe shapes may
-remain. The file and status warn that the candidate is unverified; synthetic
-names are not original names, and syntax validation is not semantic verification.
-The CLI's conservative raw and optimized modes remain available separately.
+remain. Synthetic names are not original names, and syntax validation is not
+semantic verification. The CLI's conservative raw and optimized modes remain
+available separately.
 Unknown instructions, unsupported variants and malformed input are rejected
 without a source file.
 Only an explicitly identified IronBrew 2 banner enables the detection

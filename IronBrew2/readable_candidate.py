@@ -772,22 +772,192 @@ def simplify_environment_keys(tree):
     return count
 
 
+MAX_SCOPE_SCAN_NODES = 200_000
+MAX_BOT_NAME_ATTEMPTS = 2048
 
-def render_bot_clean(optimized):
-    """Readable bot output assuming ordinary Lua 5.1 getfenv and unpack.
 
-    The conservative optimized/raw CLI candidates remain independently usable.
+def infer_bot_names_and_scopes(tree, inferred):
+    """Rename generated bindings from their proven roles and narrow loop scope.
+
+    The caller supplies register-flow metadata from the optimized pipeline.
+    Only its unique top-level uninitialized bindings are eligible. Captures,
+    shadowing, ambiguous writes and references outside the loop block prevent
+    localization. No claim is made about original names or complete lifetimes.
     """
+    roles = {item['emitted_name']: item['role'] for item in inferred
+             if item.get('emitted_name') and not item.get('eliminated_as_unreferenced')}
+    if not roles:
+        return 0, 0
+    nodes = list(A.walk(tree))
+    top_decls = {name: stmt for stmt in tree.stmts if isinstance(stmt, A.LocalAssign) and not stmt.values
+                 for name in stmt.names if name in roles}
+    declarations = Counter(name for stmt in nodes if isinstance(stmt, A.LocalAssign) for name in stmt.names if name in roles)
+    shadows = set()
+    writes = {name: [] for name in roles}
+    occurrences = {name: [] for name in roles}
+    captured = set()
+    loops = []
+    reserved = set(KEYWORDS)
+    for node in nodes:
+        if isinstance(node, A.Name):
+            reserved.add(node.name)
+            if node.name in roles:
+                occurrences[node.name].append(id(node))
+        elif isinstance(node, A.LocalAssign):
+            reserved.update(node.names)
+        elif isinstance(node, A.Function):
+            reserved.update(node.params)
+            shadows.update(set(node.params) & roles.keys())
+        elif isinstance(node, A.NumericFor):
+            reserved.add(node.var)
+            if node.var in roles:
+                shadows.add(node.var)
+        elif isinstance(node, A.GenericFor):
+            reserved.update(node.names)
+            shadows.update(set(node.names) & roles.keys())
+        if isinstance(node, (A.While, A.Repeat, A.NumericFor, A.GenericFor)):
+            loops.append(node)
+        if isinstance(node, A.FunctionStat) and node.is_local and isinstance(node.target, A.Name):
+            reserved.add(node.target.name)
+            if node.target.name in roles:
+                shadows.add(node.target.name)
+        if isinstance(node, A.Assign):
+            for target in node.targets:
+                if isinstance(target, A.Name) and target.name in writes:
+                    writes[target.name].append(node)
+        elif isinstance(node, A.CompoundAssign) and isinstance(node.target, A.Name) and node.target.name in writes:
+            writes[node.target.name].append(node)
+        elif isinstance(node, A.FunctionStat) and isinstance(node.target, A.Name) and node.target.name in writes:
+            writes[node.target.name].append(node)
+    # Collect captures with a single bounded traversal, including nested functions.
+    stack = [(tree, False)]
+    while stack:
+        value, in_function = stack.pop()
+        if isinstance(value, A.Name) and in_function and value.name in roles:
+            captured.add(value.name)
+        elif isinstance(value, A.Node):
+            nested = in_function or isinstance(value, A.Function)
+            stack.extend((getattr(value, f.name), nested) for f in dataclasses.fields(value) if f.name != 'line')
+        elif isinstance(value, (list, tuple)):
+            stack.extend((item, in_function) for item in value)
+    eligible = {name for name in roles if name in top_decls and declarations[name] == 1
+                and name not in shadows and name not in captured}
+
+    # A single direct definition in a loop body may be localized only if every
+    # occurrence is in that body and no read occurs earlier, including in RHS.
+    localized = set()
+    scan_count = 0
+    for loop in loops:
+        candidates = []
+        for i, stmt in enumerate(loop.body.stmts):
+            if (isinstance(stmt, A.Assign) and len(stmt.targets) == len(stmt.values) == 1
+                    and isinstance(stmt.targets[0], A.Name)):
+                name = stmt.targets[0].name
+                if name in eligible and name not in localized and writes[name] == [stmt]:
+                    candidates.append((i, stmt, name))
+        if not candidates:
+            continue
+        body_nodes = set()
+        for node in A.walk(loop.body):
+            scan_count += 1
+            if scan_count > MAX_SCOPE_SCAN_NODES:
+                break
+            body_nodes.add(id(node))
+        if scan_count > MAX_SCOPE_SCAN_NODES:
+            break
+        for index, stmt, name in candidates:
+            if any(identity not in body_nodes for identity in occurrences[name]):
+                continue
+            earlier_read = False
+            for node in A.walk(loop.body.stmts[:index] + stmt.values):
+                scan_count += 1
+                if scan_count > MAX_SCOPE_SCAN_NODES:
+                    break
+                if isinstance(node, A.Name) and node.name == name:
+                    earlier_read = True
+                    break
+            if scan_count > MAX_SCOPE_SCAN_NODES:
+                break
+            if earlier_read:
+                continue
+            loop.body.stmts[index] = A.LocalAssign([name], stmt.values, line=stmt.line)
+            localized.add(name)
+        if scan_count > MAX_SCOPE_SCAN_NODES:
+            break
+    affected_decls = {id(top_decls[name]): top_decls[name] for name in localized}
+    for original in affected_decls.values():
+        original.names = [name for name in original.names if name not in localized]
+        if not original.names:
+            tree.stmts.remove(original)
+
+    # Inferred role names are globally fresh to avoid rebinding any local or
+    # global reference, including inside functions or loop headers.
+    mapping = {}
+    next_suffix = {}
+    name_attempts = 0
+    for item in inferred:
+        name = item.get('emitted_name')
+        if name not in eligible:
+            continue
+        role = roles[name]
+        base = {'arithmetic-accumulator': 'total', 'arithmetic-result': 'value',
+                'numeric-loop-visible-index': 'index'}.get(role, 'temp')
+        suffix = next_suffix.get(base, 1)
+        while name_attempts < MAX_BOT_NAME_ATTEMPTS:
+            candidate = base if suffix == 1 else base + str(suffix)
+            suffix += 1
+            name_attempts += 1
+            if candidate not in reserved:
+                break
+        else:
+            break
+        next_suffix[base] = suffix
+        reserved.add(candidate)
+        mapping[name] = candidate
+    for node in A.walk(tree):
+        if isinstance(node, A.Name) and node.name in mapping:
+            node.name = mapping[node.name]
+        elif isinstance(node, A.LocalAssign):
+            node.names = [mapping.get(name, name) for name in node.names]
+
+    # Join a single uninitialized top-level local with an adjacent literal
+    # assignment; its initializer has no calls, lookup or self-reference.
+    i = 0
+    mapped_names = set(mapping.values())
+    while i + 1 < len(tree.stmts):
+        decl, assignment = tree.stmts[i:i+2]
+        if (isinstance(decl, A.LocalAssign) and len(decl.names) == 1 and not decl.values
+                and decl.names[0] in mapped_names and isinstance(assignment, A.Assign)
+                and len(assignment.targets) == len(assignment.values) == 1
+                and isinstance(assignment.targets[0], A.Name) and assignment.targets[0].name == decl.names[0]
+                and isinstance(assignment.values[0], (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String))):
+            decl.values = assignment.values
+            del tree.stmts[i+1]
+        i += 1
+    return len(mapping), len(localized)
+
+
+def render_bot_clean(optimized, inferred=()):
+    """Produce concise bot output; standard-runtime cleanup is assumption-based."""
     tree = parse_source(optimized.encode('utf-8'))
     counts = clean_assuming_standard_runtime(tree)
-    if not any(counts.values()):
-        return optimized
-    result = ('-- Assumes standard Lua 5.1 environment and unpack; behavior is unverified.\n'
-              + SafePrinter().to_source(tree))
+    renamed, localized = infer_bot_names_and_scopes(tree, inferred)
+    if any(counts.values()) or renamed or localized:
+        result = SafePrinter().to_source(tree)
+    else:
+        result = strip_bot_candidate_header(optimized)
     if len(result.encode('utf-8')) > MAX_OUTPUT:
         raise InvalidImage('source candidate exceeds output limit')
     validate_source_structure(result)
     return result
+
+
+def strip_bot_candidate_header(source):
+    for header in ('-- Unverified source candidate; synthetic register names.\n',
+                   '-- Unverified source candidate; inferred VM-slot names, not original names.\n'):
+        if source.startswith(header):
+            return source[len(header):]
+    return source
 
 
 def render(raw, level):

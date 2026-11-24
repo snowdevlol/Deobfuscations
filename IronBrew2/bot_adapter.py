@@ -7,7 +7,7 @@ from pathlib import Path
 import image
 from profile_inference import infer_profile
 from source_candidate import recover
-from readable_candidate import render, render_bot_clean
+from readable_candidate import render, render_bot_clean, strip_bot_candidate_header
 
 
 def main():
@@ -24,8 +24,10 @@ def main():
         raw = recover(source, profile, chunk)
         optimized, report = render(raw, 'optimized')
         if report['presentation_fallback'] is None:
-            optimized = render_bot_clean(optimized)
-        # Return one source file only; its header records any runtime assumption.
+            optimized = render_bot_clean(optimized, report['inferred_variables'])
+        else:
+            optimized = strip_bot_candidate_header(optimized)
+        # Return one source file only, without diagnostic sidecars.
         sys.stdout.buffer.write(optimized.encode('utf-8'))
         return 0
     except (OSError, ValueError, RecursionError) as exc:

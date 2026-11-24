@@ -1,12 +1,12 @@
 {
-  "id": "ironbrew2-standard-runtime-readable-1",
-  "title": "IronBrew 2 cleaner bot output",
+  "id": "ironbrew2-name-scope-reconstruction-1",
+  "title": "IronBrew 2 readable variables",
   "new": [
-    "The .ib2 result removes the usual environment and unpack scaffolds for recognized cases, assuming standard Lua 5.1 getfenv and unpack.",
-    "The bot still sends one Lua file; the file warns that the assumption can change behavior with customized bindings."
+    "The .ib2 output now infers readable variable names from register usage and arithmetic roles.",
+    "Eligible temporary values are declared locally inside loops when their usage permits."
   ],
   "fixed": [
-    "Recognized arithmetic operand temporaries are reconstructed with explicit operation order."
+    "The result contains just the reconstructed Lua source and one output file."
   ],
   "removed": []
 }

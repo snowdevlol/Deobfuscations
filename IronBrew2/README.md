@@ -127,9 +127,9 @@ CLI levels remain available. The bot still sends one file, but applies an extra
 `unpack` are assumed when removing the generated `_env` and `_unpack` scaffolds.
 It handles static identifier keys and fixed literal-table argument ranges, while
 retaining unknown bindings, shadowing, unsupported expressions and incomplete
-flow. The file warns about the assumption; replaced `getfenv`, custom `unpack`,
-loader effects or changed environments can produce different behavior. The CLI
-optimized result remains the conservative choice for comparison.
+flow. Replaced `getfenv`, custom `unpack`, loader effects or changed
+environments can produce different behavior. The CLI optimized result remains
+the conservative choice for comparison.
 
 Optimized AST reconstruction also eliminates a scoped two-local arithmetic
 operand snapshot when its ordered operands are literals or proven in-scope
@@ -152,6 +152,18 @@ output contains `(i * 7) + 3` and an accumulator update, while preserving the
 unknown `_env` and `_unpack` bindings. The bot additionally removes the usual
 bindings under its explicitly stated standard-runtime assumption; it does not
 prove general environment or unpack equivalence.
+
+The bot's final AST presentation uses the existing structured liveness and
+register-role metadata to choose globally collision-free role names such as
+`total`, `value`, `index`, and neutral `temp`. It only narrows a generated
+register into a loop-local declaration when it has one direct write, all its
+uses occur within that loop body after the write, and capture/shadowing checks
+pass. Captures, later uses, loop-carried values, reassignment or an exhausted
+scan budget keep the wider scope. Adjacent literal initializations can be joined
+with a single local declaration. These names are inferred roles, not recovered
+original names; this is bounded analysis, not general SSA or closure recovery.
+Only the bot presentation applies these names; conservative CLI levels remain
+available for comparison. The single bot file has no diagnostic header.
 
 Source is reparsed and checked for lexically valid break targets with a node
 budget. The report labels this `partially-verified-structure`; the overall

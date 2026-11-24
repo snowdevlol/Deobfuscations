@@ -15,17 +15,19 @@ import readable_candidate
 
 class BotStandardCleanupTests(unittest.TestCase):
     def clean(self, text):
-        optimized, _ = readable_candidate.render(text, 'optimized')
-        return readable_candidate.render_bot_clean(optimized)
+        optimized, report = readable_candidate.render(text, 'optimized')
+        if report['presentation_fallback'] is not None:
+            return readable_candidate.strip_bot_candidate_header(optimized)
+        return readable_candidate.render_bot_clean(optimized, report['inferred_variables'])
 
-    def test_standard_scaffold_removed_and_warning_emitted(self):
+    def test_standard_scaffold_removed_in_bot_output(self):
         text = ('local _unpack = unpack\nlocal _env = (getfenv or function() return _ENV end)()\n'
                 '_env.print(_unpack({"a", nil, 3}, 1, 3))\n')
         out = self.clean(text)
         self.assertIn('print("a", nil, 3)', out)
         self.assertNotIn('_env', out)
         self.assertNotIn('_unpack', out)
-        self.assertIn('Assumes standard Lua 5.1 environment and unpack', out)
+        self.assertNotIn('Assumes standard', out)
         conservative = readable_candidate.render(text, 'optimized')[0]
         self.assertIn('_env.print(_unpack(', conservative)
 

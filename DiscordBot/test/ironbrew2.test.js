@@ -25,11 +25,11 @@ test('worker reconstructs arithmetic in the newly generated IronBrew sample', as
   const input = path.join(root, 'IronBrew2/examples/bot-test-new.obfuscated.lua');
   const result = await runTool('ironbrew2', input, path.join(dir, 'out.lua'), {tmpDir:dir});
   const source = fs.readFileSync(result.outputPath, 'utf8');
-  assert.match(source, /ib_value_5 = \(i \* 7\) \+ 3/);
-  assert.match(source, /ib_accumulator_0 = ib_accumulator_0 \+ ib_value_5/);
+  assert.match(source, /local value = \(i \* 7\) \+ 3/);
+  assert.match(source, /total = total \+ value/);
   assert.doesNotMatch(source, /_env|_unpack/);
-  assert.match(source, /print\("round", i, ib_value_5\)/);
-  assert.match(source, /Assumes standard Lua 5\.1/);
+  assert.match(source, /print\("round", i, value\)/);
+  assert.doesNotMatch(source, /Unverified|Assumes standard|ib_slot_|ib_value_|ib_accumulator_/);
   assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {

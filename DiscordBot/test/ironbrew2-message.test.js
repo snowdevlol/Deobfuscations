@@ -20,7 +20,7 @@ function verify(e){
   const expected=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/examples/nested_break.bot.lua'));
   assert.deepEqual(files[0].bytes,expected);
   const content=JSON.stringify(payload.components);
-  assert.match(content,/Unverified Lua 5.1 candidate/i);
+  assert.doesNotMatch(content,/Unverified|assum|warning/i);
   assert.doesNotMatch(content,/Result report|raw-candidate|recovery-report/i);
 }
 test('direct .ib2 sends only the optimized Lua file',async()=>{const e=setup('ib2-direct','.ib2',fixture);await handleMessage(e.message);verify(e);});

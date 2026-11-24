@@ -207,12 +207,30 @@ usual Lua 5.1 `getfenv` and `unpack`: recognized `_env` identifier-key lookups
 become globals, and fixed array-table final-argument or return unpack calls
 become direct values, including explicit nils. Local name conflicts, aliases,
 mutation, effectful table expressions, unknown ranges and incomplete register
-flow retain the affected scaffolding. The single output file and bot status
-carry an assumption warning. The CLI raw/reconstructed/optimized paths retain
-their prior conservative behavior. This is not semantic equivalence: replaced
+flow retain the affected scaffolding. The CLI raw/reconstructed/optimized paths
+retain their prior conservative behavior. This is not semantic equivalence: replaced
 `getfenv` and `unpack` can change output, explicitly demonstrated by tests.
 
 The suite includes trusted comparisons for 57 accepted corpus cases with normal
 `unpack`, as well as standard nil/arity tests and negative tests for shadowing,
 custom bindings, ranges, calls and environment escape. These traces do not prove
 equivalence outside the assumptions. The bot never executes input.
+
+## Follow-up: bot variable roles and loop-local scopes
+
+The final bot AST uses register-role metadata and bounded use/definition checks
+to select collision-free names (`total`, `value`, `index`, or neutral `temp`).
+A single direct loop-body write can become `local` there only if all uses are
+within that body, none precede the write, and the binding is not captured or
+shadowed. Otherwise the original wider scope remains. The scan has a hard
+budget; exhaustion skips narrowing. The checks intentionally do not claim
+recovery of discarded source names or general SSA/lifetime reconstruction.
+Diagnostic headers and result warnings are omitted from the bot presentation;
+CLI levels and this technical documentation retain their existing limitations.
+
+With Lua 5.1, luac and Java configured, **199 IronBrew tests passed**. The
+full bot suite ran **1002 tests: 886 passed and 116 skipped**. New tests cover
+actual bot output, nested loops, reads before/after a loop, reassignment,
+shadowing, collisions with locals/globals and function parameters, captures,
+upvalues, metamethod effects, and the scope-scan budget. Synthetic Lua traces
+matched in the tested cases; they do not establish general equivalence.
