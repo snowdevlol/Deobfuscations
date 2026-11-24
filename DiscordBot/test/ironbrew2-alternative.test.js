@@ -3,7 +3,7 @@
 // deployment variables are set. Only trusted synthetic inputs are used.
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const {runIronBrew2} = require('../src/ironbrew2');
+const {runIronBrew2} = require('../src/ironbrew2-axom');
 const root = path.resolve(__dirname, '../..');
 const input = path.join(root, 'IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua');
 async function temporary(fn) {

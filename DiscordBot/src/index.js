@@ -990,7 +990,7 @@ async function handleMessage(message) {
     // Only a real Lua chunk is eligible. Never compile textual results to
     // "clean" them. On any failure retain the exact original binary.
     let autoLuac = null;
-    if (toolKey !== 'luac' && !phsPayload && !aztCandidate) {
+    if (toolKey !== 'luac' && toolKey !== 'ironbrew2' && !phsPayload && !aztCandidate) {
       const { isLuaBytecode, decompileBytecode } = require('./luac');
       const handle = await fs.promises.open(resultPath, 'r');
       let signature;
@@ -1191,7 +1191,7 @@ async function handleMessage(message) {
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
-      i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+      i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
     if (toolKey !== 'ironbrew2') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
