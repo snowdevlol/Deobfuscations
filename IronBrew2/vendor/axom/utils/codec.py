@@ -1519,10 +1519,35 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                 if op == "TailCall" and ins.get("_edited_tail_list"):
                     # Reproduce the generator's incremental #Args appends;
                     # Lua array literals/direct calls do not compact nils in
-                    # the same way. Avoid methods until the SELF receiver's
-                    # evaluation and lookup order are independently proven.
-                    if a in selfcallinfo or b == 1 or unpack_helper is None:
+                    # the same way. Only accept a method when its receiver and
+                    # lookup can safely move past simple argument loads.
+                    if b == 1 or unpack_helper is None:
                         raise RuntimeError("unsafe edited tail call")
+                    method = selfcallinfo.get(a)
+                    if method:
+                        selfpc = pc - 1
+                        while selfpc >= 0 and insts[selfpc].get('OpName') in ('LoadK', 'LoadNil', 'LoadBool'):
+                            selfpc -= 1
+                        if (b == 0 or selfpc < 0 or insts[selfpc].get('OpName') != 'Self'
+                            or (insts[selfpc].get('A') or 0) != a
+                            or not isvalidident(method[0])
+                            or any(k in incomingjumps for k in range(selfpc + 1, pc + 1))):
+                            raise RuntimeError("unsafe edited method tail call")
+                        loaded = set()
+                        for k in range(selfpc + 1, pc):
+                            x = insts[k]
+                            op2, a2, b2, c2 = (x.get('OpName'), x.get('A') or 0,
+                                               x.get('B') or 0, x.get('C') or 0)
+                            written = set(range(a2, b2 + 1)) if op2 == 'LoadNil' else {a2}
+                            if (x.get('_skip') or x.get('CustomOp') or
+                                op2 == 'LoadBool' and c2 != 0 or
+                                not written or not written <= set(range(a + 2, a + b)) or
+                                (insts[selfpc].get('B') or 0) in written or
+                                written & upvalregs):
+                                raise RuntimeError("unsafe edited method tail call")
+                            loaded.update(written)
+                        if loaded != set(range(a + 2, a + b)):
+                            raise RuntimeError("unsafe edited method tail call")
                     reserved = set(regnames.values()) | set(upvalnames.values()) | set(
                         item for item in consts if isinstance(item, str))
                     reserved.update((select_helper, unpack_helper))
@@ -1535,6 +1560,13 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                         argname += "_"
                     fnvalue = readreg(a)
                     lines.append(f"{pad}do")
+                    if method:
+                        reserved.add(argname)
+                        recvname = "__ib2_tail_receiver"
+                        while recvname in reserved:
+                            recvname += "_"
+                        lines.append(f"{pad}    local {recvname} = {method[0]}")
+                        fnvalue = f"{recvname}.{method[1]}"
                     lines.append(f"{pad}    local {fnname} = {fnvalue}")
                     if b == 0:
                         if multretreg[0] is None or multretreg[0] < a + 1:
@@ -1559,7 +1591,8 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                         lines.append(f"{pad}    end")
                         lines.append(f"{pad}    return {packname}({', '.join(args)})")
                     else:
-                        args = [readreg(r) for r in range(a + 1, a + b)]
+                        args = ([recvname] + [readreg(r) for r in range(a + 2, a + b)]
+                                if method else [readreg(r) for r in range(a + 1, a + b)])
                         lines.append(f"{pad}    local {argname} = {{}}")
                         for arg in args:
                             lines.append(f"{pad}    {argname}[#{argname} + 1] = {arg}")

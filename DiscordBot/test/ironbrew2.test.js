@@ -98,6 +98,15 @@ test('worker accepts straight-line captured-close reuse fixtures', async () => t
     assert.equal(result.syntax, 'lua51');
   }
 }));
+test('worker accepts verified Edited method tail calls', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_method_tail');
+  for (const name of ['method_tail-0', 'method_meta-0']) {
+    const output = path.join(dir, `${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.match(fs.readFileSync(output, 'utf8'), /__ib2_tail_receiver/);
+  }
+}));
 test('worker accepts trusted Edited tail-call fixtures', async () => temporary(async dir => {
   for (const [kind, i] of ['fixed', 'open'].flatMap(k => [0, 1, 2, 3].map(n => [k, n]))) {
     const input = path.join(root, `IronBrew2/tests/fixtures/edited_tail/${kind}-${i}.obfuscated.lua`);

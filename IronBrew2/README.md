@@ -43,7 +43,10 @@ variants and the 425-line example were checked against their VMs. Other generic
 loop shapes remain unsupported. Edited fixed and selected open-argument tail
 calls preserve incremental `#Args` writes and nil compaction; four trusted VM
 variants for each case are tested. Open results require a proven immediate
-producer; method and other unproven tail-call forms remain unsupported.
+producer. Fixed method tail calls are supported only when the receiver and
+lookup order can be proven safe across simple argument loads; seven generated
+fixtures include `__index` side effects. Open method and other unproven forms
+remain unsupported.
 Strict templates also recognize selected fixed and open multi-result calls,
 returns and varargs when the helper and argument setup are verified; open
 results must have a safe immediate consumer. Forty-two trusted Edited call

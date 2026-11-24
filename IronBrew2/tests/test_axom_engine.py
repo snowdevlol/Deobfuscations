@@ -164,6 +164,44 @@ class AxomTests(unittest.TestCase):
             self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
                              (runs[1].returncode, runs[1].stdout, runs[1].stderr))
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_method_tail_preserves_receiver_and_lookup(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_method_tail'
+        for name, count, expected in (
+            ('method_tail', 4, b'm\t5\t3\tnil\n3\n'),
+            ('method_meta', 3, b'lookup\tm\nmethod\t5\t3\tnil\n3\n')):
+            for index in range(count):
+                with self.subTest(name=name, index=index), tempfile.TemporaryDirectory() as tmp:
+                    vm = fixtures / f'{name}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                            for p in (vm, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    self.assertEqual(runs[0].stdout, expected)
+                    self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                     (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    def test_edited_method_tail_rejects_unproven_lookup_order(self):
+        import copy
+        chunk = {'Instructions': [
+            {'OpName': 'GetGlobal', 'A': 0, 'B': 0},
+            {'OpName': 'Self', 'A': 0, 'B': 0, 'C': 257},
+            {'OpName': 'LoadK', 'A': 2, 'B': 2},
+            {'OpName': 'TailCall', 'A': 0, 'B': 3, 'C': 0, '_edited_tail_list': True},
+            {'OpName': 'Return', 'A': 0, 'B': 0}],
+            'Constants': ['obj', 'm', 3], 'Prototypes': []}
+        self.assertIn('__ib2_tail_receiver', decompilechunk(copy.deepcopy(chunk)))
+        impure = copy.deepcopy(chunk)
+        impure['Instructions'].insert(2, {'OpName': 'Call', 'A': 5, 'B': 1, 'C': 1})
+        replaced = copy.deepcopy(chunk)
+        replaced['Instructions'][1]['B'] = 2
+        for bad in (impure, replaced):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'unsafe edited method tail call'):
+                decompilechunk(bad)
+
     def test_edited_tail_handler_checks_length_and_operands(self):
         sample = ('A=Inst[2];Args={};Lim=A+Inst[3]-1;'
                   'for I=A+1,Lim do Args[#Args+1]=Stack[I] end;'
