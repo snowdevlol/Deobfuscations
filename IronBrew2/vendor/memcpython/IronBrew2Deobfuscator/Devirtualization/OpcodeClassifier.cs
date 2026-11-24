@@ -14,6 +14,7 @@ internal sealed class OpcodeClassifier
 {
     private readonly Dictionary<string, List<HandlerCandidate>> _candidatesByBody;
     private readonly DispatchInfo _dispatch;
+    private readonly bool _exactOnly;
     private static readonly Regex SimpleAssignmentPattern = new(
         @"^(?<lhs>[^=~<>]+?)\s*(?<![<>=~])=(?![=])\s*(?<rhs>.+)$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -27,9 +28,10 @@ internal sealed class OpcodeClassifier
 
     private readonly record struct ResolvedSet(string Base, string Index, string Value);
 
-    public OpcodeClassifier(DispatchInfo dispatch)
+    public OpcodeClassifier(DispatchInfo dispatch, bool exactOnly = false)
     {
         _dispatch = dispatch;
+        _exactOnly = exactOnly;
         _candidatesByBody = BuildCandidates()
             .GroupBy(c => c.CanonicalBody)
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -109,6 +111,18 @@ internal sealed class OpcodeClassifier
     private bool TryClassifyBasic(string body, out HandlerCandidate candidate)
     {
         body = StripDispatchScaffolding(body);
+
+        if (_exactOnly)
+        {
+            var exact = LuaTokenizer.Canonicalize(body);
+            if (_candidatesByBody.TryGetValue(exact, out var matches) && matches.Count == 1)
+            {
+                candidate = matches[0];
+                return true;
+            }
+            candidate = null!;
+            return false;
+        }
 
         if (body.Contains("__index", StringComparison.Ordinal) && body.Contains("__newindex", StringComparison.Ordinal))
         {

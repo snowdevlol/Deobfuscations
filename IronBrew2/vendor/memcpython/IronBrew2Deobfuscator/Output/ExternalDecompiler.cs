@@ -26,7 +26,7 @@ internal sealed class ExternalDecompiler
         return new ExternalDecompiler(jar, java);
     }
 
-    public DecompileResult Decompile(string luacPath, string outputPath)
+    public DecompileResult Decompile(string luacPath, string outputPath, bool raw = false)
     {
         if (_unluacJar == null)
             return DecompileResult.Failed("unluac.jar was not found. Expected tools\\unluac.jar next to the deobfuscator project.");
@@ -42,6 +42,11 @@ internal sealed class ExternalDecompiler
             }
         };
 
+        process.StartInfo.ArgumentList.Add("-Xmx256m");
+        process.StartInfo.ArgumentList.Add("-XX:+UseSerialGC");
+        process.StartInfo.ArgumentList.Add("-XX:ReservedCodeCacheSize=64m");
+        process.StartInfo.ArgumentList.Add("-XX:CompressedClassSpaceSize=64m");
+        process.StartInfo.ArgumentList.Add("-XX:MaxMetaspaceSize=128m");
         process.StartInfo.ArgumentList.Add("-jar");
         process.StartInfo.ArgumentList.Add(_unluacJar);
         process.StartInfo.ArgumentList.Add(luacPath);
@@ -68,11 +73,11 @@ internal sealed class ExternalDecompiler
         if (source.Trim().Length == 0)
             return DecompileResult.Failed(stderr.ToString().Trim());
 
-        File.WriteAllText(outputPath, SourcePostProcessor.Process(source), Encoding.GetEncoding(28591));
-
         if (process.ExitCode != 0)
             return DecompileResult.PartialSuccess(stderr.ToString().Trim());
 
+        File.WriteAllText(outputPath, raw ? source : SourcePostProcessor.Process(source),
+            raw ? new UTF8Encoding(false) : Encoding.GetEncoding(28591));
         return DecompileResult.Success();
     }
 
@@ -81,6 +86,7 @@ internal sealed class ExternalDecompiler
         var baseDir = AppContext.BaseDirectory;
         var candidates = new[]
         {
+            Environment.GetEnvironmentVariable("UNLUAC_JAR") ?? string.Empty,
             Path.Combine(baseDir, "tools", "unluac.jar"),
             Path.Combine(baseDir, "..", "..", "..", "tools", "unluac.jar"),
             Path.Combine(baseDir, "..", "..", "..", "..", "tools", "unluac.jar"),
