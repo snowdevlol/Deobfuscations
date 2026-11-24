@@ -1,0 +1,9 @@
+# Luraph v15 / v15.1 bot integration
+
+`.lph` invokes the upstream CLI in `V15/` from `ServerDeadd/Luraph-v15.1-Deobfuscator` commit `337d9563202559c092a7a9618c4ac284aceae385` (MIT). The engine source is unchanged. It is separate from the older static `.lur` constant inspector. The bot returns the CLI result bytes without renaming, formatting, branding or automatic unluac processing.
+
+The upstream program executes submitted Luau to observe/decrypt it. The bot requires a fresh PID/user namespace, Landlock and seccomp (including no network), an environment without bot secrets, a private working directory, and resource/time limits. Isolation failures are errors, not a fallback to unisolated execution. These mechanisms are defense in depth and are not a guarantee against kernel/runtime vulnerabilities. Some hosting platforms disable user namespaces or Landlock; `.lph` will be unavailable there until the hosting configuration permits them.
+
+Upstream Linux `bin/luau` needs GLIBC 2.38, but the bot image is Debian bookworm (GLIBC 2.36). The Docker build compiles upstream's patched Luau from source using the unmodified `build_luau.py`, Luau tag `0.739` pinned at `a62362a53ddc9c629b0e29378a84abb4534d8b64`. Upstream prebuilt Windows/Linux binaries and public samples are not redistributed. To run locally, build `luau` and `luau-ast` with that script and set `LPH_LUAU_BIN_DIR` to their directory. The tool may depend on game-specific settings for some inputs and its output is not proven equivalent to the original.
+
+`LPH_LUAU_BIN_DIR=/path/to/bin LPH_TEST_ISOLATION=1 node --test test/lph*.test.js` from `DiscordBot/` tests the real sandbox using trusted synthetic inputs. It does not execute public Luraph samples. The engine's static `--detect` may be run on public samples as data. Docker build and production host isolation must be verified on the actual deployment.

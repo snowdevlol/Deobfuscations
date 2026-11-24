@@ -15,7 +15,7 @@ const { parseCommand } = require('../src/commands');
 
 test('binary file names are permitted only for .luac; chunk magic does not match Luau or text', () => {
   assert.equal(parseCommand('.luac').tool.key, 'luac');
-  assert.equal(parseCommand('.lph'), null);
+  assert.equal(parseCommand('.lph').tool.key, 'lph');
   assert.throws(() => validateFilename('file.luac'));
   assert.equal(validateFilename('file.luac', {allowBytecode:true}), 'file.luac');
   assert.ok(isLuaBytecode(bytes));
