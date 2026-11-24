@@ -2,8 +2,9 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const {parseCommand} = require('../src/commands');
-const {runTool} = require('../src/tools');
-const {runIronBrew2} = require('../src/ironbrew2');
+// Preserve the AXOM regression suite independently of the bot's selected engine.
+const {runIronBrew2} = require('../src/ironbrew2-axom');
+const runTool = (_key, input, output, options) => runIronBrew2(input, output, options);
 const root = path.resolve(__dirname, '../..');
 const fixture = path.join(root, 'IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua');
 async function temporary(fn) {

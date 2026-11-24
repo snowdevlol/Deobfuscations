@@ -6,6 +6,16 @@ COPY 77Fuscator/src/ ./src/
 RUN dotnet publish deobfuscator.csproj -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o /out
 
+# Build the user's original IronBrew2 package, including its matching library
+# and bundled unluac; the runtime image only needs Java.
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS ironbrew-build
+WORKDIR /src
+COPY IronBrew2/vendor/memcpython/IronBrew2/ ./IronBrew2/
+COPY IronBrew2/vendor/memcpython/IronBrew2Deobfuscator/ ./IronBrew2Deobfuscator/
+RUN dotnet publish IronBrew2Deobfuscator/IronBrew2Deobfuscator.csproj -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -o /out \
+    && test -s /out/tools/unluac.jar
+
 # Build MoonSec as a self-contained Linux binary so the runtime image does not need .NET.
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS moonsec-build
 WORKDIR /src
@@ -80,6 +90,7 @@ ENV NODE_ENV=production \
     TOOLS_ROOT=/app/tools \
     MOONSEC_EXECUTABLE=/app/tools/moonsec/MoonsecDeobfuscator \
     F77_EXECUTABLE=/app/tools/77Fuscator/deobfuscator \
+    IB2_EXECUTABLE=/app/tools/IronBrew2/bin/IronBrew2Deobfuscator \
     UNLUAC_JAR=/app/vendor/unluac-source.jar \
     LUA_DECOMPILER_EXECUTABLE=/usr/local/bin/lua-decompiler \
     DARKLUA_EXECUTABLE=/usr/local/bin/darklua \
@@ -130,6 +141,9 @@ COPY --chown=node:node Clyde/ /app/tools/Clyde/
 COPY --chown=node:node Env/ /app/tools/Env/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --from=f77-build --chown=node:node /out/ /app/tools/77Fuscator/
+COPY --from=ironbrew-build --chown=node:node /out/ /app/tools/IronBrew2/bin/
+COPY --chown=node:node IronBrew2/vendor/memcpython/LICENSE-Deobfuscator.txt /app/licenses/IronBrew2Deobfuscator-LICENSE
+COPY --chown=node:node IronBrew2/vendor/memcpython/IronBrew2/LICENSE-MIT.txt /app/licenses/IronBrew2-LICENSE
 COPY --chown=node:node Luraph/ConstantDumper/ /app/tools/Luraph/ConstantDumper/
 COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
@@ -142,6 +156,11 @@ RUN set -eu; \
     code=0; output="$("$F77_EXECUTABLE" 2>&1)" || code=$?; \
     test "$code" -eq 2; \
     printf '%s\n' "$output" | grep -F 'usage: deobfuscator'; \
+    code=0; output="$("$IB2_EXECUTABLE" 2>&1)" || code=$?; \
+    test "$code" -eq 1; printf '%s\n' "$output" | grep -F 'Usage: IronBrew2Deobfuscator'; \
+    test -s /app/tools/IronBrew2/bin/tools/unluac.jar; \
+    node -e "require('/app/src/ironbrew2').runIronBrew2('/app/tools/IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua','/tmp/ib2-package-smoke.lua',{tmpDir:'/tmp'}).catch(e=>{console.error(e);process.exitCode=1})"; \
+    test -s /tmp/ib2-package-smoke.lua; rm -f /tmp/ib2-package-smoke.lua; \
     node -e "require('/app/tools/Luraph/ConstantDumper/legacy.js'); require('/app/src/phs1xo-decoder.js')"; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1); require('/app/tools/LuaObfuscator-Deobfuscator/deobf.js'); require('/app/tools/LuaObfuscator-Deobfuscator/inspect.js')"; \
     node --input-type=module -e "const {forDiscord}=await import('file:///app/tools/lua-readable/src/bot-adapter.js'); const result=await forDiscord('return 1'); if(!result.ok || result.file.name!=='readable.lua') process.exit(1)"; \

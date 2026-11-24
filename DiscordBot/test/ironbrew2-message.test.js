@@ -1,6 +1,11 @@
 'use strict';
 const test=require('node:test'), assert=require('node:assert/strict');
-const fs=require('node:fs'), path=require('node:path');
+const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
+const engineDir=fs.mkdtempSync(path.join(os.tmpdir(),'ib2-msg-engine-'));
+const engine=path.join(engineDir,'engine');
+fs.writeFileSync(engine, '#!/bin/sh\nif grep -q "^-- IronBrew 2$" "$1"; then exit 2; fi\nmkdir -p "$2"\nprintf "print(\\"total\\", 42)\\n" > "$2/input_deobfuscated.lua"\n', {mode:0o700});
+const oldEngine=process.env.IB2_EXECUTABLE; process.env.IB2_EXECUTABLE=engine;
+test.after(()=>{if(oldEngine===undefined) delete process.env.IB2_EXECUTABLE; else process.env.IB2_EXECUTABLE=oldEngine; fs.rmSync(engineDir,{recursive:true,force:true});});
 const download=require('../src/download'); let data, downloads;
 download.downloadFromUrl=async()=>{downloads++;return {buffer:data,name:'input.lua'};};
 const {handleMessage,handleObfuscatorSelection}=require('../src/index');
@@ -18,8 +23,7 @@ function verify(e){
   assert.equal(downloads,1);assert.equal(e.sent.length,1);const {files,payload}=e.sent[0];
   assert.deepEqual(files.map(x=>x.name),['input.deobfuscated.lua']);
   const output=files[0].bytes.toString('utf8');
-  assert.ok(output.startsWith('-- This File Deobfuscation With Arena Devs\n'));
-  assert.match(output, /print\("total"/);
+  assert.equal(output, 'print("total", 42)\n');
   assert.doesNotMatch(output, /that.?s not original source/i);
   const content=JSON.stringify(payload.components);
   assert.doesNotMatch(content,/Unverified|assum|warning/i);
@@ -55,5 +59,5 @@ test('forged IronBrew 2 banner cannot bypass engine refusal',async()=>{
   const e=setup('ib2-forged','.detect',Buffer.from('-- IronBrew 2\nreturn 1'));await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.startsWith('detect-deobf:'));assert.ok(b);assert.equal(b.disabled,false);
   await handleObfuscatorSelection(interaction(e.message.author.id,e.status,b));assert.equal(e.sent.length,0);
-  assert.match(JSON.stringify(e.edits.at(-1)),/Unsupported, modified or invalid IronBrew 2/i);
+  assert.match(JSON.stringify(e.edits.at(-1)),/IronBrew 2 static analysis failed/i);
 });

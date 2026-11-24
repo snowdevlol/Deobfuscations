@@ -1,59 +1,57 @@
 'use strict';
 
-// Static worker only: input is parsed as data, never evaluated. prlimit is a
-// resource limiter, not a network/filesystem sandbox.
+// The package's original CLI reads Lua as data and runs its bundled unluac.
+// prlimit is a resource limit, not a filesystem or network sandbox.
 const fs = require('node:fs');
 const path = require('node:path');
-const luaparse = require('luaparse');
 const {runProcess} = require('./process-runner');
 const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
 const fail = (code, message) => Object.assign(new Error(message), {code});
 
 async function runIronBrew2(inputPath, outputPath, options = {}) {
-  const cli = options.paths?.ironbrewAdapter || path.join(root, 'IronBrew2', 'bot_adapter.py');
+  const executable = options.paths?.ironbrewExecutable || process.env.IB2_EXECUTABLE || path.join(root, 'IronBrew2', 'bin', 'IronBrew2Deobfuscator');
   const tmpDir = options.tmpDir || path.dirname(outputPath);
-  const timeoutMs = Math.max(1, Math.min(options.timeoutMs || 30000, 30000));
-  const maxBytes = Math.min(options.maxOutputBytes || 4 * 1024 * 1024, 4 * 1024 * 1024);
-  if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/prlimit') || !fs.existsSync(cli))
-    throw fail('IRONBREW2_UNAVAILABLE', 'Static worker unavailable');
+  const timeoutMs = Math.max(1, Math.min(options.timeoutMs || 150000, 180000));
+  const maxBytes = Math.max(1, Math.min(options.maxOutputBytes || 8 * 1024 * 1024, 16 * 1024 * 1024));
+  if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/prlimit') || !fs.existsSync(executable))
+    throw fail('IRONBREW2_UNAVAILABLE', 'IronBrew worker unavailable');
   if (path.resolve(outputPath) === path.resolve(inputPath) || fs.existsSync(outputPath))
     throw fail('IRONBREW2_FAILED', 'Output conflicts with existing file');
-  let created = false;
+  let created = false, work;
   try {
-    const run = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
-      `--as=${512 * 1024 * 1024}`, `--fsize=${maxBytes}`, `--cpu=${Math.ceil(timeoutMs / 1000) + 1}`,
-      '--', process.env.PYTHON_BIN || 'python3', '-B', '-s', '-E', path.resolve(cli), path.resolve(inputPath),
-    ], {cwd: tmpDir, timeoutMs, maxOutputBytes: maxBytes,
-      env: {PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C.UTF-8'}});
-    const source = run.stdout;
-    if (typeof source !== 'string' || !source) throw fail('IRONBREW2_FAILED', 'Empty worker response');
-    if (Buffer.byteLength(source) > maxBytes) throw fail('OUTPUT_LIMIT', 'Candidate exceeds output limit');
+    work = await fs.promises.mkdtemp(path.join(tmpDir, 'ib2-original-'));
+    const input = path.join(work, 'input.lua');
+    await fs.promises.copyFile(inputPath, input, fs.constants.COPYFILE_EXCL);
+    const outDir = path.join(work, 'output');
     try {
-      const ast = luaparse.parse(source, {luaVersion: '5.1', scope: true});
-      // Generated register, parameter and loop locals escaping their scope can
-      // become globals. Conservatively reject these spellings even when the
-      // original program genuinely used such global names.
-      if (ast.globals.some(identifier => /^_*(?:v\d+|p\d+|[ikv]_\d+)$/.test(identifier.name)))
-        throw new Error('unresolved generated register');
-    } catch { throw fail('IRONBREW2_FAILED', 'Candidate failed Lua 5.1 syntax or scope validation'); }
+      await (options.runProcess || runProcess)('/usr/bin/prlimit', [
+        `--as=${6 * 1024 * 1024 * 1024}`, `--fsize=${32 * 1024 * 1024}`, `--cpu=${Math.ceil(timeoutMs / 1000) + 1}`,
+        '--', path.resolve(executable), input, outDir,
+      ], {cwd: work, timeoutMs, maxOutputBytes: 1024 * 1024,
+        env: {PATH: process.env.PATH || '/usr/bin:/bin', HOME: work, TMPDIR: work, LANG: 'C.UTF-8',
+          DOTNET_GCHeapHardLimit:'0x20000000', JAVA_TOOL_OPTIONS:'-Xms16m -Xmx384m -XX:ReservedCodeCacheSize=64m -XX:CompressedClassSpaceSize=64m'}});
+    } catch (error) {
+      // The upstream CLI can write a source file before a later sidecar fails.
+      // Return that source if it exists, but never on timeout/resource failure.
+      if (error.code !== 'ENGINE_EXIT') throw error;
+    }
+    const candidate = path.join(outDir, 'input_deobfuscated.lua');
+    const stat = await fs.promises.lstat(candidate).catch(() => null);
+    if (!stat?.isFile() || !stat.size) throw fail('IRONBREW2_FAILED', 'Worker did not produce a file');
+    if (stat.size > maxBytes) throw fail('OUTPUT_LIMIT', 'Output exceeds limit');
+    const data = await fs.promises.readFile(candidate);
+    if (data.length > maxBytes) throw fail('OUTPUT_LIMIT', 'Output exceeds limit');
     const handle = await fs.promises.open(outputPath, 'wx', 0o600);
     created = true;
-    try { await handle.writeFile(source, 'utf8'); } finally { await handle.close(); }
-    return {outputPath, size: Buffer.byteLength(source), syntax: 'lua51'};
+    try { await handle.writeFile(data); } finally { await handle.close(); }
+    return {outputPath, size: data.length};
   } catch (error) {
     if (created) await fs.promises.rm(outputPath, {force:true}).catch(() => {});
-    if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error.code)) throw error;
-    if (['ENOENT', 'EACCES'].includes(error.code)) throw fail('IRONBREW2_UNAVAILABLE', 'Static worker unavailable');
-    if (error.code === 'ENGINE_EXIT' && error.exitCode === 2) {
-      // Map exact, known engine diagnostics to a public category. Never echo
-      // worker stderr, which may contain input data or other private details.
-      const lines = typeof error.stderr === 'string' ? error.stderr.split(/\r?\n/) : [];
-      const diagnostic = lines.find(line => line === 'Unsupported or invalid IronBrew candidate: captured register crosses reconstructed branch scope');
-      const failure = fail('IRONBREW2_UNSUPPORTED', 'Unsupported or invalid input');
-      if (diagnostic) failure.reasonKey = 'captured_scope';
-      throw failure;
-    }
-    throw fail('IRONBREW2_FAILED', 'Static analysis failed');
+    if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'IRONBREW2_FAILED'].includes(error.code)) throw error;
+    if (['ENOENT', 'EACCES'].includes(error.code)) throw fail('IRONBREW2_UNAVAILABLE', 'IronBrew worker unavailable');
+    throw fail('IRONBREW2_FAILED', 'IronBrew worker failed');
+  } finally {
+    if (work) await fs.promises.rm(work, {recursive:true, force:true}).catch(() => {});
   }
 }
 module.exports = {runIronBrew2};

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '77Fuscator/**'
+      - 'IronBrew2/vendor/memcpython/**'
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
@@ -15,6 +16,7 @@ on:
   push:
     paths:
       - '77Fuscator/**'
+      - 'IronBrew2/vendor/memcpython/**'
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
@@ -48,6 +50,8 @@ jobs:
         run: |
           dotnet publish 77Fuscator/deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/f77"
           sh MoonSec/build-unluac.sh
+          dotnet publish IronBrew2/vendor/memcpython/IronBrew2Deobfuscator/IronBrew2Deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/ib2"
+          test -s "$RUNNER_TEMP/ib2/tools/unluac.jar"
       - name: Install official Luau compiler and runtime for trusted fixtures
         run: |
           curl -fsSL https://github.com/luau-lang/luau/releases/download/0.747/luau-ubuntu.zip -o "$RUNNER_TEMP/luau.zip"
@@ -97,6 +101,11 @@ jobs:
       - name: Install bot dependencies
         working-directory: DiscordBot
         run: npm ci
+      - name: Test original IronBrew package through the bot worker
+        working-directory: DiscordBot
+        env:
+          IB2_EXECUTABLE: ${{ runner.temp }}/ib2/IronBrew2Deobfuscator
+        run: node --test test/ironbrew2-package.test.js
       - name: Install and test Arena Cleaner
         working-directory: ArenaCleaner
         run: |
