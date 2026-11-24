@@ -40,6 +40,21 @@ class ReadableTests(unittest.TestCase):
         self.assertEqual(report['register_analysis'], 'conservative structured may-liveness and per-block def-use; no SSA or lifetime splitting')
         image.parse_source(rendered.encode())
 
+    def test_optimized_loop_names_are_inferred_and_avoid_existing_bindings(self):
+        raw = recover('loop_nested_break')
+        out, report = readable_candidate.render(raw, 'optimized')
+        self.assertEqual([item['iterator'] for item in report['loop_evidence']], ['i', 'j'])
+        self.assertIn('for i =', out)
+        self.assertIn('for j =', out)
+        self.assertIn('for i = 1, 3 do', out)
+        self.assertIn('for j = 1, 3 do', out)
+        # Existing globals or locals cannot be captured by a new loop variable.
+        collision = 'local i, j\n' + raw
+        out, report = readable_candidate.render(collision, 'optimized')
+        self.assertEqual([item['iterator'] for item in report['loop_evidence']], ['k', 'n'])
+        self.assertIn('for k =', out)
+        self.assertIn('for n =', out)
+
     def test_negative_step_and_nested_loop_reconstruction(self):
         for sample, expected, steps in (('loop_negative', 1, [-2]), ('loop_nested_break', 2, [1, 1])):
             with self.subTest(sample=sample):
@@ -172,7 +187,7 @@ class ReadableTests(unittest.TestCase):
             p = subprocess.run(command, capture_output=True, check=False, timeout=15)
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertEqual(json.loads(report.read_text())['status'], 'candidate')
-            self.assertIn('for ib_for_', out.read_text())
+            self.assertIn('for i =', out.read_text())
             out.write_text('preserve')
             command[2] = str(FIXTURES / 'partial.obfuscated.lua')
             p = subprocess.run(command, capture_output=True, check=False, timeout=15)

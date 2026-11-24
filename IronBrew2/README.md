@@ -84,7 +84,10 @@ ASCII environment keys can use equivalent `_env.name` syntax; keywords and
 other strings keep bracket syntax. These are inferred VM roles, not original
 names. Optimized output also normalizes a limited set of exact, nonzero
 integral decimal literals for **Lua 5.1 double-number semantics**; zero,
-negative zero, fractional and large/inexact literals are retained. On Lua
+negative zero, fractional and large/inexact literals are retained.
+Optimized loop counters use collision-free inferred names (`i`, `j`, …), not
+recovered originals; a proven constant step of one may be omitted. Dead literal assignments to synthetic register locals
+may be removed only when bounded structured liveness proves them dead. On Lua
 5.3+ an integer literal can have a different type than a float literal, so
 optimized output is not portable to those versions or Luau on this basis.
 
@@ -102,7 +105,30 @@ or a proof of equivalence. Unsupported handler ASTs remain inspectable with
 `--handlers`; source generation refuses unsupported reachable instructions.
 In particular, the candidate keeps `_unpack`: an environment can replace it
 with a function that changes argument count, nil values or side effects, so
-replacing it by direct arguments is not generally safe.
+replacing it by direct arguments is not generally safe. A separate narrow
+AST proof can inline calls in final argument position to an unmodified local
+function whose entire body returns fixed numeric indexes of its first table
+argument, only for literal table fields and numeric range arguments. This is
+not a proof about standard `unpack`, `table.unpack`, arbitrary aliases or the
+VM scaffold's dynamic `_unpack`; those calls are retained. `_env` is likewise
+not replaced with globals when environment equivalence cannot be established.
+The generated example therefore deliberately retains both bindings.
+
+The post-recovery `source_cleaner.py` also removes an `_env` table only when
+it is a nonescaping literal table of identically named, already-bound,
+unchanged local values, with no mutation, shadowing, dynamic keys or missing
+fields. This can yield direct calls to those **local bindings**, not proof that
+they are original globals. It also removes a final zero-value chunk return.
+For the normal `getfenv` scaffold, no such proof exists; it remains intact.
+A proven fixed-index unpack wrapper is deleted only when all uses disappear.
+These changes run in optimized presentation and in the existing bot path; raw
+and reconstructed CLI levels remain available. The bot still sends one file.
+
+Source is reparsed and checked for lexically valid break targets with a node
+budget. The report labels this `partially-verified-structure`; the overall
+semantic equivalence remains **not verified**. These checks are not an
+independent VM interpreter or a proof of effects, boundaries or runtime
+semantics. `raw` remains available for comparison.
 
 The [initial architecture analysis](ANALYSIS.md) lists current limitations.
 

@@ -1,12 +1,20 @@
 {
   "level": "optimized",
+  "structural_validation": {
+    "status": "partially-verified-structure",
+    "lua_subset_parse": "passed",
+    "break_targets": "lexically nested loops only",
+    "loops": 2,
+    "breaks": 1,
+    "limitations": "not VM equivalence, operand validation, termination or side-effect proof"
+  },
   "feature_counts_scope": "syntactic AST counts; includes generated runtime scaffolding",
   "successfully_recovered_features": {
     "conditionals": 1,
     "while_loops": 0,
     "numeric_for_loops": 2,
     "breaks": 1,
-    "returns": 2
+    "returns": 1
   },
   "inferred_variables": [
     {
@@ -256,12 +264,16 @@
   "unresolved_instructions": "none on accepted paths; unvisited words not classified",
   "optimizations": {
     "adjacent_overwritten_literal_writes_removed": 0,
+    "dead_literal_register_writes_removed": 0,
     "fixed_numeric_for_loops_reconstructed": 2,
     "global_call_setups_inlined": 4,
     "environment_tests_inlined": 1,
+    "proven_unpack_wrappers_inlined": 0,
+    "proven_local_environment_reads_inlined": 0,
+    "trailing_empty_return_removed": 1,
     "terminal_else_blocks_flattened": 1,
     "environment_keys_dot_syntax": 5,
-    "lua51_integral_decimals_normalized": 6,
+    "lua51_integral_decimals_normalized": 4,
     "unreferenced_register_locals_removed": 12
   },
   "pipeline": [
@@ -283,7 +295,7 @@
     },
     {
       "stage": "unpack-reconstruction",
-      "status": "retained-runtime-binding"
+      "status": "proven-local-wrappers-only"
     },
     {
       "stage": "environment-syntax",
@@ -298,6 +310,14 @@
       "status": "limited-local-patterns-only"
     },
     {
+      "stage": "safe-source-cleaner",
+      "status": "applied"
+    },
+    {
+      "stage": "ast-validation",
+      "status": "partially-verified-structure"
+    },
+    {
       "stage": "lua-generation",
       "status": "applied"
     }
@@ -310,7 +330,7 @@
       "limit": 3,
       "step": 1,
       "block_depth": 0,
-      "iterator": "ib_for_0",
+      "iterator": "i",
       "control_setup_eliminated": true,
       "index_alias_eliminated": true,
       "exit_liveness": "dead-after-loop"
@@ -322,7 +342,7 @@
       "limit": 3,
       "step": 1,
       "block_depth": 1,
-      "iterator": "ib_for_1",
+      "iterator": "j",
       "control_setup_eliminated": true,
       "index_alias_eliminated": true,
       "exit_liveness": "overwritten-before-read"
