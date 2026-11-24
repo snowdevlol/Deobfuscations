@@ -8,6 +8,8 @@ const oldEngine=process.env.IB2_EXECUTABLE; process.env.IB2_EXECUTABLE=engine;
 test.after(()=>{if(oldEngine===undefined) delete process.env.IB2_EXECUTABLE; else process.env.IB2_EXECUTABLE=oldEngine; fs.rmSync(engineDir,{recursive:true,force:true});});
 const download=require('../src/download'); let data, downloads;
 download.downloadFromUrl=async()=>{downloads++;return {buffer:data,name:'input.lua'};};
+// Exercise bot delivery through the Editon route with a deterministic CLI.
+require.cache[require.resolve('../src/ironbrew2-axom')]={id:require.resolve('../src/ironbrew2-axom'),filename:require.resolve('../src/ironbrew2-axom'),loaded:true,exports:{runIronBrew2:async()=>{throw Object.assign(new Error('unsupported'),{code:'IRONBREW2_UNSUPPORTED'});}}};
 const {handleMessage,handleObfuscatorSelection}=require('../src/index');
 const fixture=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua'));
 const guildId='1562196937506295928';

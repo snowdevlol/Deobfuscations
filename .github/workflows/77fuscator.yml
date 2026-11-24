@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - '77Fuscator/**'
-      - 'IronBrew2/vendor/memcpython/**'
+      - 'IronBrew2/**'
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
@@ -16,7 +16,7 @@ on:
   push:
     paths:
       - '77Fuscator/**'
-      - 'IronBrew2/vendor/memcpython/**'
+      - 'IronBrew2/**'
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
@@ -50,7 +50,7 @@ jobs:
         run: |
           dotnet publish 77Fuscator/deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/f77"
           sh MoonSec/build-unluac.sh
-          dotnet publish IronBrew2/vendor/memcpython/IronBrew2Deobfuscator/IronBrew2Deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/ib2"
+          dotnet publish IronBrew2/Editon/IronBrew2Deobfuscator/IronBrew2Deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/ib2"
           test -s "$RUNNER_TEMP/ib2/tools/unluac.jar"
       - name: Install official Luau compiler and runtime for trusted fixtures
         run: |
