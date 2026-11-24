@@ -10,8 +10,8 @@ The upstream MIT license is retained in `IronBrew2/UPSTREAM-LICENSE.txt`.
 The Lua 5.1 behavior test compares each candidate against its generated VM.
 All fixtures also match their original source except `nan2`: this generator
 changes NaN comparison behavior, so the expected candidate is the VM's behavior,
-not that of the original. The `closure` and `vararg` inputs are regression
-cases for multi-result call handlers that must be rejected without partial
-output until their behavior can be reconstructed safely. Only these trusted
-programs may be executed; public or user-submitted inputs and their candidates
-are never executed by tests.
+not that of the original. The `closure` and `vararg` inputs cover selected
+multi-result calls and vararg handlers. They were previously rejected and now
+also match their original sources and VMs. Only these trusted programs may be
+executed; public or user-submitted inputs and their candidates are never
+executed by tests.

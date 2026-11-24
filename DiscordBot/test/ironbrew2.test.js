@@ -52,7 +52,16 @@ test('worker accepts trusted branch-spanning captured-cell fixtures', async () =
 }));
 test('worker statically accepts supported Edited version fixtures', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited');
-  for (const name of ['branch', 'while_guard', 'loop', 'comparisons', 'nan2']) {
+  for (const name of ['branch', 'while_guard', 'loop', 'comparisons', 'nan2', 'closure', 'vararg']) {
+    const output = path.join(dir, `${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.ok(fs.readFileSync(output, 'utf8').length > 0);
+  }
+}));
+test('worker accepts trusted Edited multi-result call fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_calls');
+  for (const name of ['case00_0', 'case01_1', 'case03_2', 'case05_0', 'case09_2', 'case12_0']) {
     const output = path.join(dir, `${name}.lua`);
     const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
     assert.equal(result.syntax, 'lua51');

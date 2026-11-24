@@ -16,6 +16,358 @@ def extractbytestring(strnode):
     return m.group(0) if m else src
 
 
+def verifiedunpack(statements, alias):
+    """Accept only a stable local alias of standard Lua unpack."""
+    definition = next(
+        (
+            stat
+            for stat in statements
+            if stat.get("Type") == "LocalVarStat"
+            and len(stat.get("VarList", [])) == len(stat.get("ExprList", [])) == 1
+            and stat["VarList"][0]["Source"] == alias
+        ),
+        None,
+    )
+    if definition is None:
+        return False
+
+    def isglobal(node, name):
+        node = unwrapexpr(node)
+        return (
+            node.get("Type") == "VariableExpr"
+            and node.get("Variable", {}).get("Name") == name
+            and node.get("Variable", {}).get("Type") == "Global"
+        )
+
+    expr = unwrapexpr(definition["ExprList"][0])
+    valid = isglobal(expr, "unpack")
+    if expr.get("Type") == "BinopExpr" and expr["Token_Op"]["Source"] == "or":
+        right = unwrapexpr(expr["Rhs"])
+        valid = (
+            isglobal(expr["Lhs"], "unpack")
+            and right.get("Type") == "FieldExpr"
+            and isglobal(right["Base"], "table")
+            and right["Field"]["Source"] == "unpack"
+        )
+    if not valid:
+        return False
+    stack, seen = [statements], set()
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, (dict, list)) or id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, list):
+            for stat in node:
+                if (
+                    isinstance(stat, dict)
+                    and stat.get("Type") == "FunctionStat"
+                    and stat.get("NameChain")
+                    and stat["NameChain"][0].get("Source") == alias
+                ):
+                    return False
+            stack.extend(node)
+            continue
+        if node.get("Type") == "AssignmentStat":
+            for lhs in node.get("Lhs", []):
+                lhs = unwrapexpr(lhs)
+                if (
+                    lhs.get("Type") == "VariableExpr"
+                    and lhs.get("Variable", {}).get("Name") == alias
+                ):
+                    return False
+        stack.extend(node.values())
+    return True
+
+
+def identifyresultpack(statements, wbody):
+    def var(node):
+        node = unwrapexpr(node)
+        return (
+            node.get("Variable", {}).get("Name")
+            if node.get("Type") == "VariableExpr"
+            else None
+        )
+
+    selects = set()
+    for stat in statements:
+        if (
+            stat.get("Type") == "LocalVarStat"
+            and len(stat.get("VarList", [])) == len(stat.get("ExprList", [])) == 1
+            and var(stat["ExprList"][0]) == "select"
+        ):
+            selects.add(stat["VarList"][0]["Source"])
+    packs = set()
+    for stat in statements:
+        if stat.get("Type") != "LocalFunctionStat":
+            continue
+        fn = stat["FunctionStat"]
+        if [x["Source"] for x in fn.get("ArgList", [])] != ["..."]:
+            continue
+        body = fn["Body"]["StatementList"]
+        if len(body) != 1 or body[0].get("Type") != "ReturnStat":
+            continue
+        vals = body[0].get("ExprList", [])
+        if len(vals) != 2:
+            continue
+        table, call = map(unwrapexpr, vals)
+        entries = (
+            table.get("EntryList", []) if table.get("Type") == "TableLiteral" else []
+        )
+        if (
+            len(entries) != 1
+            or entries[0].get("EntryType") != "Value"
+            or unwrapexpr(entries[0]["Value"]).get("Type") != "DotsExpr"
+        ):
+            continue
+        if call.get("Type") != "CallExpr" or var(call["Base"]) not in selects:
+            continue
+        args = call["FunctionArguments"].get("ArgList", [])
+        if (
+            len(args) != 2
+            or unwrapexpr(args[0]).get("Type") != "StringLiteral"
+            or unwrapexpr(args[0]).get("Source") != "#"
+            or unwrapexpr(args[1]).get("Type") != "DotsExpr"
+        ):
+            continue
+        packs.add(fn["NameChain"][0]["Source"])
+    aliases = {
+        s["VarList"][0]["Source"]: var(s["ExprList"][0])
+        for s in wbody
+        if s.get("Type") == "LocalVarStat"
+        and len(s.get("VarList", [])) == len(s.get("ExprList", [])) == 1
+        and var(s["ExprList"][0]) in packs
+    }
+    if not aliases:
+        return None
+    # Renaming gives each local a unique identity. Reject any assignment to
+    # the pack helper, its alias, or the saved select binding.
+    watched = selects | packs | set(aliases)
+    stack = [statements]
+    seen = set()
+    mutated = set()
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, (dict, list)) or id(node) in seen:
+            continue
+        seen.add(id(node))
+        if isinstance(node, list):
+            for stat in node:
+                if isinstance(stat, dict) and stat.get("Type") == "FunctionStat":
+                    chain = stat.get("NameChain", [])
+                    if chain and chain[0].get("Source") in watched:
+                        mutated.add(chain[0]["Source"])
+            stack.extend(node)
+            continue
+        if node.get("Type") == "AssignmentStat":
+            mutated.update(var(x) for x in node.get("Lhs", []) if var(x) in watched)
+        stack.extend(node.values())
+    good = [
+        alias
+        for alias, pack in aliases.items()
+        if not ({alias, pack} & mutated) and not (selects & mutated)
+    ]
+    return good[0] if len(good) == 1 else None
+
+
+def identifyvarargstate(
+    statements, wbody, wrap, pcountloop, varargvar, stkvar, resultpack
+):
+    """Identify the unmodified VM vararg table and count, or fail closed."""
+    if not resultpack or not varargvar:
+        return None, None
+    varargsz = None
+    idx = wbody.index(pcountloop)
+    if idx + 1 < len(wbody):
+        stat = wbody[idx + 1]
+        if (
+            stat.get("Type") == "LocalVarStat"
+            and len(stat.get("VarList", [])) == len(stat.get("ExprList", [])) == 1
+        ):
+            expr = unwrapexpr(stat["ExprList"][0])
+            condition = unwrapexpr(pcountloop["Body"]["StatementList"][0]["Condition"])
+            hi = unwrapexpr(pcountloop["RangeList"][1])
+            left = unwrapexpr(expr.get("Lhs", {}))
+            one = unwrapexpr(expr.get("Rhs", {}))
+
+            def getvar(n):
+                return (
+                    n.get("Variable", {}).get("Name")
+                    if n.get("Type") == "VariableExpr"
+                    else None
+                )
+
+            if (
+                expr.get("Type") == "BinopExpr"
+                and expr["Token_Op"]["Source"] == "+"
+                and left.get("Type") == "BinopExpr"
+                and left["Token_Op"]["Source"] == "-"
+                and getvar(unwrapexpr(left["Lhs"])) == getvar(hi)
+                and getvar(hi)
+                and getvar(unwrapexpr(left["Rhs"]))
+                == getvar(unwrapexpr(condition.get("Rhs", {})))
+                and getvar(unwrapexpr(left["Rhs"]))
+                and one.get("Type") == "NumberLiteral"
+                and one["Token"]["Source"] == "1"
+            ):
+                varargsz = stat["VarList"][0]["Source"]
+    if varargsz and varargvar and resultpack:
+        # Prove the exact argument split and count instead of trusting an
+        # arbitrary table/size expression found near the interpreter loop.
+        from modules.luaengine.flatten import strictloopmatch
+        from utils import asttools as parser
+
+        def variable(node):
+            node = unwrapexpr(node)
+            return (
+                node.get("Variable", {}).get("Name")
+                if node.get("Type") == "VariableExpr"
+                else None
+            )
+
+        def definition(body, name):
+            return next(
+                (
+                    s
+                    for s in body
+                    if s.get("Type") == "LocalVarStat"
+                    and len(s.get("VarList", [])) == len(s.get("ExprList", [])) == 1
+                    and s["VarList"][0]["Source"] == name
+                ),
+                None,
+            )
+
+        try:
+            loopif = pcountloop["Body"]["StatementList"][0]
+            loopidx = pcountloop["VarList"][0]["Source"]
+            count = variable(pcountloop["RangeList"][1])
+            params = variable(unwrapexpr(loopif["Condition"])["Rhs"])
+            initwrite = loopif["Body"]["StatementList"][0]
+            args = variable(unwrapexpr(initwrite["Rhs"][0])["Base"])
+            if not all((loopidx, count, params, args)):
+                raise ValueError("missing vararg binding")
+            example = (
+                f"for {loopidx}=0,{count} do if {loopidx}>={params} then "
+                f"{varargvar}[{loopidx}-{params}]={args}[{loopidx}+1] else "
+                f"{stkvar}[{loopidx}]={args}[{loopidx}+1] end end"
+            )
+            known = frozenset((loopidx, count, params, args, varargvar, stkvar))
+            if not strictloopmatch(
+                [pcountloop], parser.loadast(example)["StatementList"], known
+            ):
+                raise ValueError("unproven vararg split")
+            vardef, argdef, countdef, paramdef = (
+                definition(wbody, x) for x in (varargvar, args, count, params)
+            )
+            if not all((vardef, argdef, countdef, paramdef)):
+                raise ValueError("unproven vararg declarations")
+            varvalue = unwrapexpr(vardef["ExprList"][0])
+            argvalue = unwrapexpr(argdef["ExprList"][0])
+            entries = (
+                argvalue.get("EntryList", [])
+                if argvalue.get("Type") == "TableLiteral"
+                else []
+            )
+            if (
+                varvalue.get("Type") != "TableLiteral"
+                or varvalue.get("EntryList")
+                or len(entries) != 1
+                or entries[0].get("EntryType") != "Value"
+                or unwrapexpr(entries[0]["Value"]).get("Type") != "DotsExpr"
+            ):
+                raise ValueError("unproven vararg tables")
+            countvalue = unwrapexpr(countdef["ExprList"][0])
+            selcall = unwrapexpr(countvalue["Lhs"])
+            selargs = selcall["FunctionArguments"]["ArgList"]
+            selectnames = {
+                s["VarList"][0]["Source"]
+                for s in statements
+                if s.get("Type") == "LocalVarStat"
+                and len(s.get("VarList", [])) == len(s.get("ExprList", [])) == 1
+                and variable(s["ExprList"][0]) == "select"
+            }
+            if (
+                countvalue.get("Type") != "BinopExpr"
+                or countvalue["Token_Op"]["Source"] != "-"
+                or unwrapexpr(countvalue["Rhs"]).get("Source") != "1"
+                or selcall.get("Type") != "CallExpr"
+                or variable(selcall["Base"]) not in selectnames
+                or len(selargs) != 2
+                or unwrapexpr(selargs[0]).get("Type") != "StringLiteral"
+                or unwrapexpr(selargs[0]).get("Source") != "#"
+                or unwrapexpr(selargs[1]).get("Type") != "DotsExpr"
+            ):
+                raise ValueError("unproven argument count")
+            rawparam = variable(paramdef["ExprList"][0])
+            outerdef = definition(
+                wrap["FunctionStat"]["Body"]["StatementList"], rawparam
+            )
+            outerexpr = unwrapexpr(outerdef["ExprList"][0])
+            if (
+                outerexpr.get("Type") != "IndexExpr"
+                or variable(outerexpr["Base"])
+                != wrap["FunctionStat"]["ArgList"][0]["Source"]
+                or unwrapexpr(outerexpr["Index"]).get("Source") != "4"
+            ):
+                raise ValueError("unproven parameter count")
+        except (KeyError, IndexError, TypeError, StopIteration, ValueError):
+            varargsz = None
+    if varargsz and varargvar and resultpack:
+        watched_values = {varargvar, varargsz, args, count, params, rawparam}
+        tables = {varargvar, args}
+        stack = [(statements, None, None)]
+        seen = set()
+        invalid = False
+        while stack:
+            node, parent, key = stack.pop()
+            if not isinstance(node, (list, dict)) or id(node) in seen:
+                continue
+            seen.add(id(node))
+            if isinstance(node, list):
+                for item in node:
+                    if (
+                        isinstance(item, dict)
+                        and item.get("Type") == "FunctionStat"
+                        and item.get("NameChain")
+                        and item["NameChain"][0].get("Source") in watched_values
+                    ):
+                        invalid = True
+                    stack.append((item, node, None))
+                continue
+            if (
+                node.get("Type") == "VariableExpr"
+                and node.get("Variable", {}).get("Name") in tables
+            ):
+                if not (
+                    isinstance(parent, dict)
+                    and parent.get("Type") == "IndexExpr"
+                    and key == "Base"
+                ):
+                    invalid = True
+            if node.get("Type") == "AssignmentStat":
+                for lhs in node.get("Lhs", []):
+                    lhs = unwrapexpr(lhs)
+                    if (
+                        lhs.get("Type") == "VariableExpr"
+                        and lhs.get("Variable", {}).get("Name") in watched_values
+                    ):
+                        invalid = True
+                    if (
+                        lhs.get("Type") == "IndexExpr"
+                        and variable(lhs["Base"]) in tables
+                    ):
+                        if not (
+                            variable(lhs["Base"]) == varargvar and node is initwrite
+                        ):
+                            invalid = True
+            stack.extend((v, node, k) for k, v in node.items())
+        if invalid:
+            varargsz = None
+            varargvar = None
+
+    return (varargvar, varargsz) if varargvar and varargsz else (None, None)
+
+
 def extractcontext(statements, flag=True):
     isaztup = len(statements) > 0 and statements[0].get("Type") == "ReturnStat"
 
@@ -180,6 +532,10 @@ def extractcontext(statements, flag=True):
         )
     )
     stkvar = pcountloop["Body"]["StatementList"][0]["ElseClauseList"][0]["Body"]["StatementList"][0]["Lhs"][0]["Base"]["Token"]["Source"]
+    try:
+        varargvar = pcountloop["Body"]["StatementList"][0]["Body"]["StatementList"][0]["Lhs"][0]["Base"]["Token"]["Source"]
+    except (KeyError, IndexError, TypeError):
+        varargvar = None
 
     constvar = None
     if version == "IronBrew V2.7.0":
@@ -223,6 +579,14 @@ def extractcontext(statements, flag=True):
                 unpackvar = s["VarList"][0]["Source"]
                 break
 
+    resultpack = (
+        identifyresultpack(statements, wbody)
+        if version == "IronBrew V2.7.0" and verifiedunpack(statements, unpackvar)
+        else None
+    )
+    varargvar, varargsz = identifyvarargstate(
+        statements, wbody, wrap, pcountloop, varargvar, stkvar, resultpack)
+
     print(" ok")
     return {
         "Version": version,
@@ -240,6 +604,9 @@ def extractcontext(statements, flag=True):
             "Const": constvar,
             "Chunk": wrap["FunctionStat"]["ArgList"][0]["Source"],
             "Unpack": unpackvar,
+            "ResultPack": resultpack,
+            "Vararg": varargvar,
+            "Varargsz": varargsz,
             "Upvalues": wrap["FunctionStat"]["ArgList"][1]["Source"],
             "InstrPoint": pcvar,
         },

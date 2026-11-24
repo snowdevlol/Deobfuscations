@@ -466,6 +466,8 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
         if ins.get("_skip") or ins.get("CustomOp"):
             continue
         op = ins["OpName"]
+        if op == "LoadBool" and ins.get("C"):
+            jumptargets.add(pc + 2)
         if op in ("Jmp", "ForPrep", "ForLoop", "TForLoop", "Eq", "Lt", "Le", "Test", "TestSet", "Return", "TailCall"):
             istforprepjmp = (
                 op == "Jmp"
@@ -647,6 +649,63 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                     recordwrite(r, pc)
             else:
                 recordwrite(a, pc)
+
+    # Open calls are reconstructed as the final expression of an immediately
+    # following call/return. Reject other control flow and captured slots.
+    edited_calls = any(
+        ins.get("_edited_open_call")
+        or ins.get("_edited_b0")
+        or ins.get("_edited_b0_return")
+        for ins in insts
+    )
+    for pc, ins in enumerate(insts):
+        if ins.get("_skip"):
+            continue
+        op = ins.get("OpName")
+        if ins.get("_edited_open_call") or (
+            ins.get("_edited_vararg_open")
+            and edited_calls
+            and pc + 1 < n
+            and (
+                (insts[pc + 1].get("OpName") in ("Call", "TailCall", "Return"))
+                and (insts[pc + 1].get("B") or 0) == 0
+            )
+        ):
+            a = ins.get("A") or 0
+            if pc + 1 >= n or pc + 1 in jumptargets:
+                raise RuntimeError("unsafe open-result call")
+            nxt = insts[pc + 1]
+            consumer_a = nxt.get("A") or 0
+            if any(r >= min(a, consumer_a) for r in upvalregs):
+                raise RuntimeError("unsafe open-result call")
+            if nxt.get("_skip") or nxt.get("CustomOp"):
+                raise RuntimeError("unsafe open-result call")
+            if (
+                nxt.get("OpName") in ("Call", "TailCall")
+                and (nxt.get("B") or 0) == 0
+                and (nxt.get("A") or 0) < a
+            ):
+                pass
+            elif (
+                nxt.get("OpName") == "Return"
+                and (nxt.get("B") or 0) == 0
+                and (nxt.get("A") or 0) <= a
+            ):
+                pass
+            else:
+                raise RuntimeError("unsafe open-result call")
+        if (
+            edited_calls
+            and op in ("Call", "TailCall", "Return")
+            and (ins.get("B") or 0) == 0
+        ):
+            if pc == 0 or pc in jumptargets:
+                raise RuntimeError("unproven open-result consumer")
+            prev = insts[pc - 1]
+            if op == "Return" and prev.get("OpName") == "TailCall":
+                continue
+            if not (prev.get("_edited_open_call") or prev.get("_edited_vararg_open")):
+                raise RuntimeError("unproven open-result consumer")
 
     # A register written on a branch and read after its join must not be
     # declared inside that branch. Lua locals are lexical, unlike VM slots.
@@ -1111,7 +1170,17 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                     argstart = a + 1
 
                 if b == 0:
-                    topr = multretreg[0] if (multretreg[0] is not None and multretreg[0] >= argstart) else argstart
+                    if (
+                        edited_calls
+                        and ismethod
+                        and (multretreg[0] is None or multretreg[0] < argstart)
+                    ):
+                        raise RuntimeError("unsafe open-result method call")
+                    topr = (
+                        multretreg[0]
+                        if (multretreg[0] is not None and multretreg[0] >= argstart)
+                        else argstart
+                    )
                     args = [readreg(r) for r in range(argstart, topr + 1)]
                 elif b == 1:
                     args = []
@@ -1125,7 +1194,11 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                         insts[pc + 1]["_skip"] = True
                     hasmore = any(
                         not insts[k].get("_skip")
-                        and not (k == n - 1 and insts[k]["OpName"] == "Return" and (insts[k].get("B") or 0) == 1)
+                        and not (
+                            k == n - 1
+                            and insts[k]["OpName"] == "Return"
+                            and (insts[k].get("B") or 0) == 1
+                        )
                         for k in range(pc + 1, min(endpc, n))
                     )
                     if hasmore:
@@ -1133,8 +1206,10 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                     else:
                         lines.append(f"{pad}return {callstr}")
                 elif c == 1:
-                    lead = ";" if callstr.startswith("(") else ""
-                    lines.append(f"{pad}{lead}{callstr}")
+                    if callstr.startswith("("):
+                        lines.append(f"{pad}do {callstr} end")
+                    else:
+                        lines.append(f"{pad}{callstr}")
                 elif c == 0:
                     regexpr[a] = callstr
                     multretreg[0] = a
