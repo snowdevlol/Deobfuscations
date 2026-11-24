@@ -74,21 +74,30 @@ def syscalls():
     iso.prctl(iso.PR_SET_SECCOMP,iso.SECCOMP_MODE_FILTER,ctypes.byref(program))
 
 
+stage = 'arguments'
+
 def main():
+    global stage
     if len(sys.argv) != 3: raise RuntimeError('invalid arguments')
     work, node = map(os.path.realpath, sys.argv[1:])
     if not os.path.isdir(work) or not os.path.isfile(node): raise RuntimeError('missing runtime')
     # The wrapper must be PID 1 in a fresh namespace: worker kill() calls then
     # cannot signal any host processes, and killing PID 1 reaps all descendants.
+    stage = 'pid-namespace'
     if os.getpid() != 1: raise RuntimeError('private PID namespace required')
+    stage = 'no-new-privileges'
     iso.no_privileges()
+    stage = 'resource-limits'
     for kind, target in ((resource.RLIMIT_AS, 6 * 1024 ** 3), (resource.RLIMIT_FSIZE, 32 * 1024 ** 2),
                          (resource.RLIMIT_CPU, 180), (resource.RLIMIT_NOFILE, 128), (resource.RLIMIT_CORE, 0)):
         hard = resource.getrlimit(kind)[1]
         value = target if hard == resource.RLIM_INFINITY else min(target, hard)
         resource.setrlimit(kind, (value, value))
+    stage = 'landlock'
     filesystem(work, node)
+    stage = 'seccomp'
     syscalls()
+    stage = 'working-directory'
     os.chdir(work)
     os.environ.clear()
     os.environ.update({'PATH':'/usr/bin:/bin', 'HOME':work, 'TMPDIR':os.path.join(work, 'tmp'),
@@ -100,6 +109,8 @@ def main():
 
 if __name__ == '__main__':
     try: main()
-    except Exception:
-        print('LPH_SANDBOX_UNAVAILABLE', file=sys.stderr)
+    except Exception as error:
+        # Fixed stage and numeric errno only: never log paths, input or secrets.
+        number = error.errno if isinstance(error, OSError) and isinstance(error.errno, int) else 0
+        print(f'LPH_SANDBOX_UNAVAILABLE stage={stage} errno={number}', file=sys.stderr)
         sys.exit(125)

@@ -4,10 +4,24 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {runProcess}=require('./process-runner');
 const fail=code=>Object.assign(new Error(code),{code});
+// Log only fixed diagnostic labels, never stderr from the untrusted worker.
+function unavailable(reason) {
+  console.error(`[lph] unavailable: ${reason}`);
+  return fail('LPH_UNAVAILABLE');
+}
+function isolationReason(stderr) {
+  const match=String(stderr||'').match(/LPH_SANDBOX_UNAVAILABLE stage=(arguments|pid-namespace|no-new-privileges|resource-limits|landlock|seccomp|working-directory) errno=(\d{1,5})\b/);
+  if(match)return `sandbox stage=${match[1]} errno=${match[2]}`;
+  if(/unshare:.*(Operation not permitted|Permission denied)/i.test(stderr||''))return 'user/PID namespace denied';
+  return 'namespace or sandbox failed before initialization';
+}
 async function runLph(inputPath,outputPath,options={}) {
   const root=path.resolve(process.env.TOOLS_ROOT||path.join(__dirname,'../..'));
   const engine=path.join(root,'Luraph','V15');
-  if(process.platform!=='linux'||!fs.existsSync('/usr/bin/python3.11')||!fs.existsSync('/usr/bin/unshare')||!fs.existsSync(path.join(engine,'deob.js')))throw fail('LPH_UNAVAILABLE');
+  if(process.platform!=='linux')throw unavailable('Linux required');
+  if(!fs.existsSync('/usr/bin/python3.11'))throw unavailable('Python 3.11 missing');
+  if(!fs.existsSync('/usr/bin/unshare'))throw unavailable('unshare missing');
+  if(!fs.existsSync(path.join(engine,'deob.js')))throw unavailable('upstream engine missing');
   if(path.resolve(inputPath)===path.resolve(outputPath)||fs.existsSync(outputPath))throw fail('LPH_FAILED');
   const input=await fs.promises.readFile(inputPath);
   if(!input.length||input.length>Math.min(options.maxInputBytes||4*1024*1024,4*1024*1024)||input.includes(0))throw fail('INPUT_LIMIT');
@@ -23,7 +37,7 @@ async function runLph(inputPath,outputPath,options={}) {
     for(const name of ['luau','luau-ast']) {
       const binary=path.join(options.luauBinDir||process.env.LPH_LUAU_BIN_DIR||path.join(engine,'bin'),name);
       const dest=path.join(work,'engine','bin',name);
-      if(!fs.existsSync(binary))throw fail('LPH_UNAVAILABLE');
+      if(!fs.existsSync(binary))throw unavailable(`${name} binary missing`);
       await fs.promises.copyFile(binary,dest);
       await fs.promises.chmod(dest,0o755);
     }
@@ -36,10 +50,10 @@ async function runLph(inputPath,outputPath,options={}) {
         timeoutMs:Math.max(1,Math.min(options.timeoutMs||150000,180000)),maxOutputBytes:1024*1024});
     } catch(error) {
       if(['ETIMEDOUT','OUTPUT_LIMIT'].includes(error.code))throw error;
-      if(error.code!=='ENGINE_EXIT'||error.exitCode===125)throw fail('LPH_UNAVAILABLE');
+      if(error.code!=='ENGINE_EXIT')throw unavailable('unable to launch namespace');
       result=error;
     }
-    if(!String(result.stderr||'').includes('LPH_SANDBOX_READY\n'))throw fail('LPH_UNAVAILABLE');
+    if(!String(result.stderr||'').includes('LPH_SANDBOX_READY\n'))throw unavailable(isolationReason(result.stderr));
     const output=path.join(work,'result.luau');
     const stat=await fs.promises.lstat(output).catch(()=>null);
     const max=Math.min(options.maxOutputBytes||8*1024*1024,16*1024*1024);
