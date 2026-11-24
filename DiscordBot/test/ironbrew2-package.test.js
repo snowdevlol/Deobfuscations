@@ -14,8 +14,10 @@ test('package output is delivered byte-for-byte even if not valid Lua', async()=
   const bytes=Buffer.from([0x72,0x65,0x74,0x75,0x72,0x6e,0x20,0x28,0xff]);
   let seen;
   const result=await runIronBrew2(input,path.join(dir,'result.lua'),{tmpDir:dir,paths:{ironbrewExecutable:exe},
-    runProcess:async (cmd,args)=>{seen={cmd,args}; const output=args.at(-1); fs.mkdirSync(output);fs.writeFileSync(path.join(output,'input_deobfuscated.lua'),bytes);fs.writeFileSync(path.join(output,'input.map.txt'),'sidecar');return {stdout:''};}});
+    runProcess:async (cmd,args,opts)=>{seen={cmd,args,opts}; const output=args.at(-1); fs.mkdirSync(output);fs.writeFileSync(path.join(output,'input_deobfuscated.lua'),bytes);fs.writeFileSync(path.join(output,'input.map.txt'),'sidecar');return {stdout:''};}});
   assert.equal(seen.cmd,'/usr/bin/prlimit'); assert.equal(seen.args.at(-3),exe);
+  assert.equal(seen.opts.env.DOTNET_EnableWriteXorExecute,'0');
+  assert.ok(seen.args.includes(`--fsize=${32 * 1024 * 1024}`));
   assert.deepEqual(fs.readFileSync(result.outputPath),bytes); assert.equal(result.size,bytes.length);
   assert.deepEqual(fs.readdirSync(dir).sort(),['engine','result.lua']);
 }));
