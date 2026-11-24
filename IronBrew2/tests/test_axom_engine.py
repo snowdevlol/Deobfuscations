@@ -1418,6 +1418,48 @@ class AxomTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout, b'42\t42\n200\n')
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_straight_line_close_reuse_matches_vm_and_source(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'close_reuse_linear'
+        cases = [('shared', generator, i) for generator in ('legacy', 'edited') for i in range(4)]
+        cases += [('multiple', 'edited', i) for i in range(3)]
+        for name, generator, index in cases:
+            with self.subTest(name=name, generator=generator, index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'{name}-{generator}-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (fixtures / f'{name}.lua', vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                for run in runs[1:]:
+                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_straight_line_close_shadow_requires_safe_flow(self):
+        import copy
+        chunk = {'Instructions': [
+            {'OpName': 'LoadK', 'A': 2, 'B': 0},
+            {'OpName': 'Closure', 'A': 0, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2},
+            {'OpName': 'Close', 'A': 2},
+            {'OpName': 'LoadK', 'A': 2, 'B': 1},
+            {'OpName': 'Return', 'A': 0, 'B': 2}],
+            'Constants': [10, 20], 'Prototypes': [{
+                'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                 {'OpName': 'Return', 'A': 0, 'B': 2}],
+                'Constants': [], 'Prototypes': []}]}
+        self.assertIn('local v2 = v2', decompilechunk(copy.deepcopy(chunk)))
+        # A conditional skip or an open result touching the closed slot needs
+        # control-flow/stack tracking beyond this straight-line proof.
+        for unsafe in ({'OpName': 'LoadBool', 'A': 3, 'B': 1, 'C': 1},
+                       {'OpName': 'Call', 'A': 1, 'B': 1, 'C': 0}):
+            other = copy.deepcopy(chunk)
+            other['Instructions'].insert(4, unsafe)
+            with self.subTest(unsafe=unsafe), self.assertRaisesRegex(RuntimeError, 'cannot reconstruct captured-register close'):
+                decompilechunk(other)
+
     def test_complex_captured_close_is_refused_without_partial_source(self):
         for name in ('close_reuse', 'close_mutation'):
             with self.subTest(name=name):

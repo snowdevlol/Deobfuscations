@@ -1085,10 +1085,10 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
             kop = kins["OpName"]
             if kins.get("_edited_newtable_unpack") or kop in ("SetGlobal", "SetUpval", "Return", "TailCall", "ForPrep", "ForLoop", "TForLoop", "Close"):
                 return False
+            # Even a one-result call can mutate captured cells, globals, or
+            # tables. Moving an earlier expression past it changes ordering.
             if kop == "Call":
-                kc = kins.get("C") or 0
-                if kc == 1 or kc > 2:
-                    return False
+                return False
             if inswrites[k] & defreads:
                 return False
         return True
@@ -1715,6 +1715,41 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                 # declared in this block, and the register is never touched or
                 # recaptured after CLOSE before the block ends. Otherwise VM
                 # register reuse could mutate a cell that should be detached.
+                # On a straight-line root chunk, detach captured cells exactly
+                # as the VM does by shadowing each closed local. Existing
+                # closures retain the old cell; later register use sees the
+                # new local, initialized from the old stack value. Restrict to
+                # fixed-width accesses and no incoming or branching flow.
+                closed = sorted(r for r in upvalregs if r >= a)
+                linear = (curindent == indent and endpc == n and not incomingjumps
+                          and all(not x.get('CustomOp') and
+                                  (x.get('_skip') or x.get('OpName') not in
+                                   ('Jmp', 'ForPrep', 'ForLoop', 'TForLoop',
+                                    'Eq', 'Lt', 'Le', 'Test', 'TestSet'))
+                                  for x in insts)
+                          and all(r in declaredlocals and r not in parentdeclared
+                                  and r not in crossbranch and capturepcs[r][0] < pc
+                                  for r in closed))
+                if linear:
+                    for later in range(pc + 1, n):
+                        future = insts[later]
+                        if future.get('_skip'):
+                            continue
+                        op2, a2, b2, c2 = (future.get('OpName'), future.get('A') or 0,
+                                           future.get('B') or 0, future.get('C') or 0)
+                        if any(r >= a2 for r in closed) and (
+                            (op2 in ('Call', 'TailCall', 'Return', 'SetList') and b2 == 0)
+                            or (op2 == 'Call' and c2 == 0)
+                            or (op2 == 'VarArg' and b2 == 0)):
+                            linear = False
+                            break
+                if linear and closed:
+                    for r in closed:
+                        name = getvarname(r)
+                        lines.append(f"{pad}local {name} = {name}")
+                        regexpr[r] = name
+                    pc += 1
+                    continue
                 for r in (r for r in upvalregs if r >= a):
                     if r not in declaredlocals:
                         raise RuntimeError("cannot reconstruct captured-register close")

@@ -80,6 +80,15 @@ test('worker accepts trusted Edited generic-for examples', async () => temporary
     assert.match(fs.readFileSync(output, 'utf8'), /if not .* then break end/);
   }
 }));
+test('worker accepts straight-line captured-close reuse fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/close_reuse_linear');
+  const cases = ['shared-legacy-0', 'shared-edited-0', 'multiple-edited-0'];
+  for (const name of cases) {
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`),
+      path.join(dir, `${name}.lua`), {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
 test('worker accepts trusted Edited tail-call fixtures', async () => temporary(async dir => {
   for (const [kind, i] of ['fixed', 'open'].flatMap(k => [0, 1, 2, 3].map(n => [k, n]))) {
     const input = path.join(root, `IronBrew2/tests/fixtures/edited_tail/${kind}-${i}.obfuscated.lua`);

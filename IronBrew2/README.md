@@ -63,7 +63,12 @@ patterns remain unsupported. The Edited generator itself can alter NaN compariso
 aim to match the VM, not necessarily its original program. A captured register
 spanning branches can be hoisted when it is never closed, or when every close
 is terminal for that register, with backedges and later accesses excluded;
-other implicit writes remain restricted. Trusted regressions exercise shared
+other implicit writes remain restricted. Straight-line chunks can also close a
+captured register and reuse it by introducing a fresh lexical cell, provided
+there are no branch entries or overlapping open-stack accesses. Eleven trusted
+Original and Edited fixtures cover shared closures, reuse and repeated closes;
+they also check that intervening calls retain their execution order. Other
+close/reuse control flows remain unsupported. Trusted regressions exercise shared
 cells, terminal closes and separate invocations. Recursive
 closures and fixed multi-result assignments to existing captured cells also
 have targeted regressions. Complex captured register lifetimes and other
