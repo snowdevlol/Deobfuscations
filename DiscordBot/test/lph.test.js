@@ -28,3 +28,13 @@ test('trusted synthetic Lua reaches the actual worker inside isolation', {skip:!
   const input=path.join(dir,'trusted.lua'),output=path.join(dir,'output.luau');fs.writeFileSync(input,'print("trusted hello")\n');
   const result=await runLph(input,output,{tmpDir:dir,timeoutMs:30000});assert.ok(result.size);assert.match(fs.readFileSync(output,'utf8'),/trusted hello/);
 }));
+test('isolation failures log only safe diagnostic labels, never worker stderr',async()=>temporary(async dir=>{
+  const {bin,input,output}=prepare(dir), logs=[], original=console.error;
+  console.error=message=>logs.push(message);
+  try {
+    await assert.rejects(runLph(input,output,{tmpDir:dir,luauBinDir:bin,runProcess:async()=>{throw Object.assign(Error('exit'),{code:'ENGINE_EXIT',exitCode:1,stderr:'unshare: unshare failed: Operation not permitted\nprivate-data'});}}),{code:'LPH_UNAVAILABLE'});
+    await assert.rejects(runLph(input,output,{tmpDir:dir,luauBinDir:bin,runProcess:async()=>{throw Object.assign(Error('exit'),{code:'ENGINE_EXIT',exitCode:125,stderr:'LPH_SANDBOX_UNAVAILABLE stage=landlock errno=38\nprivate-data'});}}),{code:'LPH_UNAVAILABLE'});
+    assert.deepEqual(logs,['[lph] unavailable: user/PID namespace denied','[lph] unavailable: sandbox stage=landlock errno=38']);
+    assert.equal(fs.existsSync(output),false);
+  } finally {console.error=original;}
+}));
