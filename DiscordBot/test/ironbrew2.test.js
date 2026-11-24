@@ -41,6 +41,15 @@ test('worker handles the legacy numeric-loop and constant operands', async () =>
   assert.match(source, /\+ 3/);
   assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
+test('worker accepts trusted branch-spanning captured-cell fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/capture');
+  for (const name of ['branch', 'stress00', 'stress03', 'stress07', 'stress13', 'stress19', 'recursion', 'recursion_nested', 'recursion_reassign']) {
+    const output = path.join(dir, `${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.ok(fs.readFileSync(output, 'utf8').length > 0);
+  }
+}));
 test('worker statically accepts supported Edited version fixtures', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited');
   for (const name of ['branch', 'while_guard', 'loop', 'comparisons', 'nan2']) {

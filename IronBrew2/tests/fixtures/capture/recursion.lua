@@ -1,0 +1,5 @@
+local function f(n)
+  if n < 2 then return 1 end
+  return n * f(n - 1)
+end
+print(f(5))

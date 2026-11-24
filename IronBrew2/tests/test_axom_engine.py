@@ -12,10 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = ROOT / 'IronBrew2' / 'bot_adapter.py'
 FIXTURES = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'axom'
 EDITED = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited'
+CAPTURE = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture'
+CAPTURE_CASES = ('branch', 'stress00', 'stress03', 'stress07', 'stress13', 'stress19',
+                 'recursion', 'recursion_nested', 'recursion_reassign')
 sys.path.insert(0, str(ROOT / 'IronBrew2' / 'vendor' / 'axom'))
 from modules.luaengine import flatten as flattener
 from utils import asttools as parser
-from utils.codec import decompilechunk, parameternames
+from utils.codec import canhoistcaptured, decompilechunk, parameternames
 
 
 class AxomTests(unittest.TestCase):
@@ -140,6 +143,126 @@ class AxomTests(unittest.TestCase):
                                    str(ROOT / 'IronBrew2' / 'vendor' / 'axom')],
                                   input=text, capture_output=True, text=True, timeout=10)
             self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_hoisted_capture_fixtures_produce_candidates(self):
+        for name in CAPTURE_CASES:
+            with self.subTest(name=name):
+                proc = self.run_adapter(CAPTURE / (name + '.obfuscated.lua'))
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertTrue(proc.stdout)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_hoisted_capture_preserves_shared_cells(self):
+        for name in CAPTURE_CASES:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                vm = CAPTURE / (name + '.obfuscated.lua')
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'out.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(f)], capture_output=True, timeout=10)
+                        for f in (CAPTURE / (name + '.lua'), vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                expected = (runs[0].returncode, runs[0].stdout, runs[0].stderr)
+                for run in runs[1:]:
+                    self.assertEqual((run.returncode, run.stdout, run.stderr), expected)
+
+    def test_capture_hoisting_rejects_close_and_implicit_writes(self):
+        regs = {4}
+        self.assertTrue(canhoistcaptured([{'OpName': 'Close', 'A': 5}], regs))
+        self.assertFalse(canhoistcaptured([{'OpName': 'Close', 'A': 4}], regs))
+        self.assertFalse(canhoistcaptured([{'OpName': 'Close', 'A': 0, '_skip': True}], regs))
+        for ins in ({'OpName': 'ForPrep', 'A': 1}, {'OpName': 'ForLoop', 'A': 2},
+                    {'OpName': 'TForLoop', 'A': 1, 'C': 2},
+                    {'OpName': 'Call', 'A': 3, 'C': 0},
+                    {'OpName': 'Call', 'A': 3, 'C': 3},
+                    {'OpName': 'VarArg', 'A': 3, 'B': 0},
+                    {'OpName': 'VarArg', 'A': 3, 'B': 3}):
+            with self.subTest(ins=ins):
+                self.assertFalse(canhoistcaptured([ins], regs))
+        for ins in ({'OpName': 'ForPrep', 'A': 5}, {'OpName': 'TForLoop', 'A': 5, 'C': 2},
+                    {'OpName': 'Call', 'A': 5, 'C': 0},
+                    {'OpName': 'Call', 'A': 3, 'C': 2},
+                    {'OpName': 'VarArg', 'A': 5, 'B': 0}):
+            with self.subTest(ins=ins):
+                self.assertTrue(canhoistcaptured([ins], regs))
+
+    def _captured_multi_result_chunk(self, is_vararg):
+        proto = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        instructions = [{'OpName': 'LoadK', 'A': 2, 'B': 0},
+                        {'OpName': 'Closure', 'A': 0, 'B': 0, 'UpvalueCount': 1},
+                        {'OpName': 'Move', 'A': 0, 'B': 2}]
+        if is_vararg:
+            instructions.append({'OpName': 'VarArg', 'A': 2, 'B': 3})
+        else:
+            instructions.extend([{'OpName': 'SetGlobal', 'A': 0, 'B': 2},
+                                 {'OpName': 'GetGlobal', 'A': 2, 'B': 1},
+                                 {'OpName': 'Call', 'A': 2, 'B': 1, 'C': 3}])
+        instructions.append({'OpName': 'Return', 'A': 0, 'B': 2})
+        return {'Instructions': instructions, 'Constants': [42, 'foo', 'saved'],
+                'Prototypes': [proto], 'VarArg': is_vararg}
+
+    def test_multi_result_assignment_does_not_shadow_captured_cell(self):
+        call = decompilechunk(self._captured_multi_result_chunk(False))
+        vararg = decompilechunk(self._captured_multi_result_chunk(True))
+        self.assertIn('v2 = foo', call)  # Captured assignment cannot be inlined away.
+        self.assertIn('local v3\nv2, v3 = v2()', call)
+        self.assertNotIn('local v2, v3', call)
+        self.assertIn('local v3\nv2, v3 = ...', vararg)
+        self.assertNotIn('local v2, v3', vararg)
+
+    def _mixed_multi_result_chunk(self):
+        proto = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        return {'Instructions': [
+                    {'OpName': 'LoadK', 'A': 3, 'B': 0},
+                    {'OpName': 'Closure', 'A': 0, 'B': 0, 'UpvalueCount': 1},
+                    {'OpName': 'Move', 'A': 0, 'B': 3},
+                    {'OpName': 'SetGlobal', 'A': 0, 'B': 2},
+                    {'OpName': 'GetGlobal', 'A': 2, 'B': 1},
+                    {'OpName': 'SetGlobal', 'A': 2, 'B': 3},
+                    {'OpName': 'Call', 'A': 2, 'B': 2, 'C': 4},
+                    {'OpName': 'Return', 'A': 0, 'B': 2}],
+                'Constants': [42, 'foo', 'saved', 'callee'], 'Prototypes': [proto]}
+
+    def test_multi_result_call_reuses_existing_callee_local(self):
+        output = decompilechunk(self._mixed_multi_result_chunk())
+        self.assertIn('local v4\nv2, v3, v4 = v2(v3)', output)
+        self.assertNotIn('local v2, v3, v4', output)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_multi_result_captured_cell_observed_during_call(self):
+        # Synthetic instruction-level regression: the call must update the
+        # captured slot to foo before calling it, then to its first result.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for is_vararg in (False, True):
+                candidate = tmp / ('vararg.lua' if is_vararg else 'call.lua')
+                candidate.write_text(decompilechunk(self._captured_multi_result_chunk(is_vararg)))
+                harness = tmp / 'harness.lua'
+                if is_vararg:
+                    harness.write_text('local f=assert(loadfile(arg[1]))(11,22); print(f())')
+                    expected = b'11\n'
+                else:
+                    harness.write_text('foo=function() print(type(saved())); return 100,200 end; '
+                                       'local f=assert(loadfile(arg[1]))(); print(f())')
+                    expected = b'function\n100\n'
+                run = subprocess.run([os.environ['LUA51'], str(harness), str(candidate)],
+                                     capture_output=True, timeout=10)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, expected)
+            candidate = tmp / 'mixed.lua'
+            candidate.write_text(decompilechunk(self._mixed_multi_result_chunk()))
+            harness = tmp / 'harness.lua'
+            harness.write_text('foo=function(x) print(x, saved()); return 100,200,300 end; '
+                               'local f=assert(loadfile(arg[1]))(); print(f())')
+            run = subprocess.run([os.environ['LUA51'], str(harness), str(candidate)],
+                                 capture_output=True, timeout=10)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(run.stdout, b'42\t42\n200\n')
 
     def test_complex_captured_close_is_refused_without_partial_source(self):
         for name in ('close_reuse', 'close_mutation'):

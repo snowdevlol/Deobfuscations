@@ -414,6 +414,41 @@ def parameternames(count, upvalnames):
     return names
 
 
+def canhoistcaptured(insts, regs):
+    """Prove a narrow captured-slot hoist without changing cell lifetime.
+
+    If a slot is never closed, all closures in this invocation share one cell.
+    A function-scope local can model it, unless another reconstruction pattern
+    implicitly rebinds or writes that slot without an explicit assignment.
+    Scan even skipped instructions conservatively; a false rejection is safer
+    than ignoring a potentially relevant close or implicit write.
+    """
+    if not regs:
+        return True
+    ordered = sorted(regs)
+
+    def intersects(low, high=None):
+        index = bisectright(ordered, low - 1)
+        return index < len(ordered) and (high is None or ordered[index] <= high)
+
+    for ins in insts:
+        op = ins.get("OpName")
+        a, b, c = ins.get("A") or 0, ins.get("B") or 0, ins.get("C") or 0
+        if op == "Close" and intersects(a):
+            return False
+        if op in ("ForPrep", "ForLoop") and intersects(a, a + 3):
+            return False
+        if op == "TForLoop" and intersects(a, a + 2 + c):
+            return False
+        # Open results can write any later slot. Fixed multi-result writes
+        # are excluded until their control-flow interactions are verified.
+        if op == "Call" and (c == 0 or c > 2) and intersects(a, None if c == 0 else a + c - 2):
+            return False
+        if op == "VarArg" and (b == 0 or b > 2) and intersects(a, None if b == 0 else a + b - 2):
+            return False
+    return True
+
+
 def decompilechunk(chunk, indent=0, upvalnames=None):
     preprocesschunk(chunk)
     insts = chunk.get("Instructions", [])
@@ -466,6 +501,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
     insreads = [set() for idx in range(n)]
     inswrites = [set() for idx in range(n)]
     upvalregs = set()
+    capturepcs = {}
 
     def recordwrite(r, pc):
         if r is not None and 0 <= r < 256:
@@ -598,6 +634,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
             for btype, bidx in ins.get("_upval_bindings", []):
                 if btype == "reg":
                     upvalregs.add(bidx)
+                    capturepcs.setdefault(bidx, []).append(pc)
                     recordread(bidx, pc)
                     recordread(bidx, pc)
             recordwrite(a, pc)
@@ -627,7 +664,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
             if first_write < len(writes) and writes[first_write] < target:
                 crossbranch.add(reg)
                 break
-    if crossbranch & upvalregs:
+    if not canhoistcaptured(insts, crossbranch & upvalregs):
         raise RuntimeError("captured register crosses reconstructed branch scope")
     if len(crossbranch) + numparams > 180:
         raise RuntimeError("too many branch-live registers")
@@ -689,8 +726,15 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                 return False
         return True
 
+    minclose = min((ins.get("A") or 0 for ins in insts if ins.get("OpName") == "Close"), default=None)
+
     def issingleusetemp(r, defpc):
+        # Once a closure has captured a slot, it may observe the cell between
+        # an assignment and its next explicit read, including during a call.
+        # Slots that are never closed can also stay captured across backedges.
         if r in persistentlocals:
+            return False
+        if r in upvalregs and (capturepcs[r][0] <= defpc or minclose is None or minclose > r):
             return False
         wlist = regwritepcs.get(r)
         if wlist:
@@ -1109,18 +1153,34 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                     regexpr[a + 2] = None
                 else:
                     lhsvars = []
-                    newdecl = False
+                    fresh = []
+                    newnames = []
+                    protected = []
                     for r in range(a, a + c - 1):
                         vname = getvarname(r)
                         if r not in declaredlocals:
                             declaredlocals.add(r)
-                            newdecl = True
-                        elif r >= numparams and r not in upvalregs and r not in parentdeclared:
-                            newdecl = True
+                            fresh.append(vname)
+                            newnames.append(vname)
+                        elif r in upvalregs or r in persistentlocals or r in parentdeclared or r < numparams:
+                            protected.append(vname)
+                        else:
+                            fresh.append(vname)
                         regexpr[r] = vname
                         lhsvars.append(vname)
-                    prefix = "local " if newdecl else ""
-                    lines.append(f"{pad}{prefix}{', '.join(lhsvars)} = {callstr}")
+                    if fresh and protected:
+                        # 'local x, y = f()' would shadow an existing x cell.
+                        # Reuse existing non-captured locals too, because they
+                        # can appear in f's expression, and declare only slots
+                        # not previously declared in this scope.
+                        if any(re.search(r"\b" + re.escape(name) + r"\b", callstr) for name in newnames):
+                            raise RuntimeError("multi-result declaration would shadow call expression")
+                        if newnames:
+                            lines.append(f"{pad}local {', '.join(newnames)}")
+                        lines.append(f"{pad}{', '.join(lhsvars)} = {callstr}")
+                    else:
+                        prefix = "local " if fresh else ""
+                        lines.append(f"{pad}{prefix}{', '.join(lhsvars)} = {callstr}")
                 pc += 1
 
             elif op == "Return":
@@ -1152,12 +1212,23 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                     assignreg(a, "...", lines, curindent, declaredlocals, parentdeclared, nextpc=pc + 1)
                 elif b > 2:
                     lhsvars = []
+                    fresh = []
+                    protected = []
                     for r in range(a, a + b - 1):
                         vname = getvarname(r)
+                        if r in declaredlocals and (r in upvalregs or r in persistentlocals or r in parentdeclared or r < numparams):
+                            protected.append(vname)
+                        else:
+                            fresh.append(vname)
                         declaredlocals.add(r)
                         regexpr[r] = vname
                         lhsvars.append(vname)
-                    lines.append(f"{pad}local {', '.join(lhsvars)} = ...")
+                    if protected:
+                        if fresh:
+                            lines.append(f"{pad}local {', '.join(fresh)}")
+                        lines.append(f"{pad}{', '.join(lhsvars)} = ...")
+                    else:
+                        lines.append(f"{pad}local {', '.join(lhsvars)} = ...")
                 pc += 1
 
             elif op == "Close":
@@ -1199,6 +1270,15 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
             elif op == "Closure":
                 if 0 <= b < len(protos):
                     proto = protos[b]
+                    # A Lua local is not in scope in its own initializer.
+                    # Recursive closures need the cell declared before the
+                    # function expression that captures that same register.
+                    if ("reg", a) in ins.get("_upval_bindings", []):
+                        name = getvarname(a)
+                        if a not in declaredlocals:
+                            lines.append(f"{pad}local {name}")
+                            declaredlocals.add(a)
+                        regexpr[a] = name
                     childupvals = {}
                     for uidx, (btype, bidx) in enumerate(ins.get("_upval_bindings", [])):
                         if btype == "reg":
