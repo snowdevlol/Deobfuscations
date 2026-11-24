@@ -50,6 +50,7 @@ const translations = {
     err_ironbrew2_captured_scope: "This IronBrew 2 file uses captured-variable scope that is not supported yet. No source was attached.",
     err_ironbrew2_unavailable: "IronBrew 2 static worker or its resource limiter is unavailable; redeploy the bot.",
     err_ironbrew2_failed: "IronBrew 2 static analysis failed; no source was attached.",
+    status_ironbrew2_alternative_note: "Unverified alternative-engine candidate: it may be partial, contain placeholder instructions, or differ from the input. Its cleanup may change behavior. Do not execute untrusted output.",
     help_cmd_azt: "`.azt <attachment|HTTPS URL>` — Static AZT AST candidate for the tested wrapper; not verified source.",
     detect_aztProfile: "AZT wrapper profile match; payload and checksum are untrusted and may be invalid",
     err_azt_unavailable: "The AZT static worker or resource limiter is unavailable; the bot needs the updated deployment.",

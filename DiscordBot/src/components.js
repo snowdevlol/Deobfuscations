@@ -33,6 +33,7 @@ function buildProcessingContainer(engine, filename, lang, t, queued = false) {
 function buildResultContainer(result, lang, t, attachmentNames = []) {
   if (result.engine === 'ironbrew2') {
     const container = new ContainerBuilder();
+    if (result.note) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(`⚠️ ${String(result.note).slice(0, 1900)}`));
     for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
     if (!attachmentNames.length) container.addTextDisplayComponents(new TextDisplayBuilder().setContent(t('status_complete', lang)));
     return [container];
