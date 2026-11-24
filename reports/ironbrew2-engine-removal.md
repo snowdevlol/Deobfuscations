@@ -1,0 +1,7 @@
+# IronBrew2 engine consolidation
+
+The separate memcpython C# engine and its bot, Docker and CI integration have been removed. The `.ib2` route uses AXOM only; it does not use old alternative-worker environment settings. Output remains subject to AXOM's existing conservative guards, syntax/scope validation and watermarking.
+
+The AXOM byte-string decoder now handles Lua 5.1 short-string escape sequences, including mixed literal and decimal bytes, and rejects out-of-range and truncated escapes. Its unit tests include a fixed synthetic literal parsed by AXOM and compared against a trusted Lua 5.1 interpreter. This is a decoder-level improvement, not general support for mixed payload literals: the existing payload extractor still uses a restrictive regex and the parser does not preserve whether a string used long brackets. Expanding extraction without distinguishing long and short literals would risk misdecoding and is intentionally not claimed here. A freshly generated uncompressed Edited VM assigns its payload to a global; AXOM did not successfully decode that fixture, so uncompressed generator support is not claimed either.
+
+Static rechecks of public samples (none executed): `045a98b481e5b500.lua` and `08f8c04554780afc.lua` are rejected for captured scope; `00917ac838264567.lua` produces a candidate whose semantic equivalence is unverified. The requested full Edited/Cleaner support and successful processing of all samples remain open; no safety guard was bypassed.
