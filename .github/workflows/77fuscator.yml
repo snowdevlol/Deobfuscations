@@ -3,7 +3,6 @@ on:
   pull_request:
     paths:
       - '77Fuscator/**'
-      - 'IronBrew2/vendor/memcpython/**'
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
@@ -16,7 +15,6 @@ on:
   push:
     paths:
       - '77Fuscator/**'
-      - 'IronBrew2/vendor/memcpython/**'
       - 'MoonSec/deps/unluac/source/**'
       - 'MoonSec/build-unluac.sh'
       - 'DiscordBot/**'
@@ -50,17 +48,6 @@ jobs:
         run: |
           dotnet publish 77Fuscator/deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/f77"
           sh MoonSec/build-unluac.sh
-      - name: Build restricted IronBrew worker from source
-        run: |
-          dotnet publish IronBrew2/vendor/memcpython/IronBrew2Deobfuscator/IronBrew2Deobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/ib2-alternative"
-          code=0
-          "$RUNNER_TEMP/ib2-alternative/IronBrew2Deobfuscator" --arena IronBrew2/vendor/memcpython/README.md "$RUNNER_TEMP/ib2-invalid" || code=$?
-          test "$code" -eq 2
-          test ! -e "$RUNNER_TEMP/ib2-invalid/candidate.lua"
-          code=0
-          UNLUAC_JAR="$PWD/MoonSec/deps/unluac/build/unluac.jar" "$RUNNER_TEMP/ib2-alternative/IronBrew2Deobfuscator" IronBrew2/vendor/memcpython/README.md "$RUNNER_TEMP/ib2-upstream-invalid" || code=$?
-          test "$code" -eq 2
-          test ! -e "$RUNNER_TEMP/ib2-upstream-invalid/README_deobfuscated.lua"
       - name: Install official Luau compiler and runtime for trusted fixtures
         run: |
           curl -fsSL https://github.com/luau-lang/luau/releases/download/0.747/luau-ubuntu.zip -o "$RUNNER_TEMP/luau.zip"

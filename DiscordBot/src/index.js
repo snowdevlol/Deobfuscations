@@ -1063,10 +1063,6 @@ async function handleMessage(message) {
       result.formattingWarning = false;
       result.note = t('status_psu_brief', lang);
     }
-    if (toolKey === 'ironbrew2' && toolResult?.unverifiedAlternative) {
-      result.note = t('status_ironbrew2_alternative_note', lang);
-      result.reviewWarning = true;
-    }
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);
     if (toolKey === 'luraph') result.note = t('status_luraph_note', lang);

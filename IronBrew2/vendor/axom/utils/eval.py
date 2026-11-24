@@ -93,6 +93,41 @@ def decompress(bytestring, key):
 
 
 def decode(bytestring, key):
-    parts = [p for p in bytestring.split("\\") if p]
+    """Decode a Lua 5.1 short-string body and apply the byte XOR key.
+
+    Decimal escapes consume at most three digits; ordinary characters and
+    escapes can be mixed. The caller must identify the bytecode literal from
+    the VM structure rather than guess from arbitrary strings.
+    """
+    escapes = {'a': 7, 'b': 8, 'f': 12, 'n': 10, 'r': 13, 't': 9, 'v': 11}
+    decoded = bytearray()
+    i = 0
+    while i < len(bytestring):
+        ch = bytestring[i]
+        i += 1
+        if ch != '\\':
+            decoded.extend(ch.encode('utf-8'))
+            continue
+        if i == len(bytestring):
+            raise ValueError('truncated Lua string escape')
+        ch = bytestring[i]
+        i += 1
+        if '0' <= ch <= '9':
+            digits = ch
+            while i < len(bytestring) and len(digits) < 3 and '0' <= bytestring[i] <= '9':
+                digits += bytestring[i]
+                i += 1
+            value = int(digits)
+            if value > 255:
+                raise ValueError('Lua decimal escape exceeds 255')
+            decoded.append(value)
+        elif ch in '\r\n':
+            if i < len(bytestring) and bytestring[i] in '\r\n' and bytestring[i] != ch:
+                i += 1
+            decoded.append(10)
+        elif ch in escapes:
+            decoded.append(escapes[ch])
+        else:
+            decoded.extend(ch.encode('utf-8'))
     k = int(key) & 0xFF
-    return bytes((int(p) ^ k) & 0xFF for p in parts)
+    return bytes(b ^ k for b in decoded)
