@@ -10,7 +10,7 @@ const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'
 const fail = (code, message) => Object.assign(new Error(message), {code});
 
 async function runIronBrew2(inputPath, outputPath, options = {}) {
-  const cli = options.paths?.ironbrewAdapter || path.join(root, 'IronBrew2', 'bot_adapter.py');
+  const cli = options.paths?.ironbrewAdapter || path.join(root, 'IronBrew2', 'Original', 'adapter.py');
   const tmpDir = options.tmpDir || path.dirname(outputPath);
   const timeoutMs = Math.max(1, Math.min(options.timeoutMs || 30000, 30000));
   const maxBytes = Math.min(options.maxOutputBytes || 4 * 1024 * 1024, 4 * 1024 * 1024);
