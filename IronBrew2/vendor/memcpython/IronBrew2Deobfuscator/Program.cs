@@ -14,6 +14,9 @@ internal static class Program
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
+        if (args.Length == 3 && args[0] == "--arena")
+            return ArenaWorker.Run(args[1], args[2]);
+
         if (args.Length is 0 or > 2)
         {
             PrintUsage();

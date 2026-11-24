@@ -20,12 +20,41 @@ async function runIronBrew2(inputPath, outputPath, options = {}) {
     throw fail('IRONBREW2_FAILED', 'Output conflicts with existing file');
   let created = false;
   try {
-    const run = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
-      `--as=${512 * 1024 * 1024}`, `--fsize=${maxBytes}`, `--cpu=${Math.ceil(timeoutMs / 1000) + 1}`,
-      '--', process.env.PYTHON_BIN || 'python3', '-B', '-s', '-E', path.resolve(cli), path.resolve(inputPath),
-    ], {cwd: tmpDir, timeoutMs, maxOutputBytes: maxBytes,
-      env: {PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C.UTF-8'}});
-    const source = run.stdout;
+    let source, alternativeUsed = false;
+    const started = Date.now();
+    try {
+      const run = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
+        `--as=${512 * 1024 * 1024}`, `--fsize=${maxBytes}`, `--cpu=${Math.ceil(timeoutMs / 1000) + 1}`,
+        '--', process.env.PYTHON_BIN || 'python3', '-B', '-s', '-E', path.resolve(cli), path.resolve(inputPath),
+      ], {cwd: tmpDir, timeoutMs, maxOutputBytes: maxBytes,
+        env: {PATH: process.env.PATH || '/usr/bin:/bin', HOME: tmpDir, TMPDIR: tmpDir, LANG: 'C.UTF-8'}});
+      source = run.stdout;
+    } catch (originalError) {
+      const alt = options.paths?.ironbrewAlternative || process.env.IB2_ALTERNATIVE_EXECUTABLE;
+      const jar = options.paths?.unluacJar || process.env.UNLUAC_JAR;
+      const remaining = timeoutMs - (Date.now() - started);
+      if (originalError.code !== 'ENGINE_EXIT' || originalError.exitCode !== 2 ||
+          !alt || !jar || !fs.existsSync(alt) || !fs.existsSync(jar) || remaining <= 0) throw originalError;
+      const work = await fs.promises.mkdtemp(path.join(tmpDir, 'ib2-alt-'));
+      try {
+        await (options.runProcess || runProcess)('/usr/bin/prlimit', [
+          `--as=${6 * 1024 * 1024 * 1024}`, `--fsize=${maxBytes}`, `--cpu=${Math.ceil(remaining / 1000) + 1}`,
+          '--', path.resolve(alt), '--arena', path.resolve(inputPath), work,
+        ], {cwd: work, timeoutMs: remaining, maxOutputBytes: maxBytes,
+          env: {PATH: process.env.PATH || '/usr/bin:/bin', HOME: work, TMPDIR: work,
+            LANG: 'C.UTF-8', UNLUAC_JAR: path.resolve(jar), DOTNET_GCHeapHardLimit: '0x10000000'}});
+        const candidate = path.join(work, 'candidate.lua');
+        const stat = await fs.promises.lstat(candidate);
+        if (!stat.isFile() || stat.size > maxBytes) throw originalError;
+        source = await fs.promises.readFile(candidate, 'utf8');
+        alternativeUsed = true;
+      } catch (error) {
+        if (['ETIMEDOUT', 'OUTPUT_LIMIT'].includes(error.code)) throw error;
+        throw originalError;
+      } finally {
+        await fs.promises.rm(work, {recursive:true, force:true}).catch(() => {});
+      }
+    }
     if (typeof source !== 'string' || !source) throw fail('IRONBREW2_FAILED', 'Empty worker response');
     if (Buffer.byteLength(source) > maxBytes) throw fail('OUTPUT_LIMIT', 'Candidate exceeds output limit');
     try {
@@ -33,7 +62,8 @@ async function runIronBrew2(inputPath, outputPath, options = {}) {
       // Generated register, parameter and loop locals escaping their scope can
       // become globals. Conservatively reject these spellings even when the
       // original program genuinely used such global names.
-      if (ast.globals.some(identifier => /^_*(?:v\d+|p\d+|[ikv]_\d+)$/.test(identifier.name)))
+      if (ast.globals.some(identifier => /^_*(?:v\d+|p\d+|[ikv]_\d+)$/.test(identifier.name)
+          || (alternativeUsed && /^L\d+_\d+$/.test(identifier.name))))
         throw new Error('unresolved generated register');
     } catch { throw fail('IRONBREW2_FAILED', 'Candidate failed Lua 5.1 syntax or scope validation'); }
     const handle = await fs.promises.open(outputPath, 'wx', 0o600);
