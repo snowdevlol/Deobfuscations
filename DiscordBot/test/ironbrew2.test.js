@@ -80,6 +80,14 @@ test('worker accepts trusted Edited generic-for examples', async () => temporary
     assert.match(fs.readFileSync(output, 'utf8'), /if not .* then break end/);
   }
 }));
+test('worker accepts verified open results after a completed loop', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/open_after_loop');
+  for (const generator of ['legacy', 'edited']) {
+    const output = path.join(dir, `open-after-${generator}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `shared-${generator}-0.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
 test('worker accepts trusted Edited open results before capture', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_precapture');
   for (const name of ['single', 'zero', 'nil']) {

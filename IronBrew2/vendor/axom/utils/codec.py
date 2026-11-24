@@ -824,7 +824,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                 # which becomes a captured local only after an unconditional
                 # overwrite. The intermediate VM stack value is unobservable.
                 safe_before_capture = False
-                if (len(affected) == 1 and not has_backedge and ins.get('_edited_open_call')
+                if (len(affected) == 1 and last_backedge < pc and ins.get('_edited_open_call')
                     and op == 'Call' and (ins.get('B') or 0) > 0
                     and nxt.get('OpName') == 'Call' and nxt.get('_edited_b0')
                     and (nxt.get('B') or 0) == 0 and (nxt.get('C') or 0) == 2
@@ -1046,7 +1046,8 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
             )
             fixed_result = (reconstructed_fixed_results(next_write, written)
                             or (op == "Call" and c == 2)
-                            or (op == "VarArg" and b == 2))
+                            or (op == "VarArg" and b == 2)
+                            or (op == "Closure" and a == reg and reg not in insreads[next_write]))
             if not (simple_write or fixed_result):
                 return False
             # Open argument calls can read arbitrarily far up the stack even
@@ -1083,6 +1084,37 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                 or (op == "VarArg" and b == 0 and a <= reg)):
                 return False
         return True
+
+    def loop_control_consumed_open_before_read(reg, loop_pc):
+        # A post-loop open producer supplies the only possible values the next
+        # B=0 call can read: Top excludes stale high slots on short results.
+        # No branch may bypass the producer or enter its consumer.
+        if last_backedge > loop_pc:
+            return False
+        for pc in range(loop_pc + 1, n - 1):
+            item = insts[pc]
+            if item.get('_skip'):
+                continue
+            op, a, b, c = (item.get('OpName'), item.get('A') or 0,
+                           item.get('B') or 0, item.get('C') or 0)
+            if (item.get('CustomOp') or pc in incomingjumps or
+                op in ('Jmp', 'ForPrep', 'ForLoop', 'TForLoop', 'Eq', 'Lt', 'Le',
+                       'Test', 'TestSet', 'Return', 'TailCall', 'Close') or
+                reg in insreads[pc] or reg in inswrites[pc]):
+                return False
+            if op == 'Call' and c == 0 and b > 0 and a < reg:
+                consumer = insts[pc + 1]
+                if (consumer.get('_skip') or consumer.get('CustomOp')
+                    or consumer.get('OpName') != 'Call' or (consumer.get('B') or 0) != 0
+                    or (consumer.get('C') or 0) not in (1, 2)
+                    or (consumer.get('A') or 0) >= a or pc + 1 in incomingjumps
+                    or any(source <= loop_pc and dest > pc
+                           for dest, sources in incomingjumps.items() for source in sources)):
+                    return False
+                return loop_control_dead_on_exit(reg, pc + 1)
+            if (op == 'Call' and c == 0) or (op == 'VarArg' and b == 0):
+                return False
+        return False
 
     # A loop's visible VM slot survives its Lua loop-local. Hoist only when a
     # later read may observe that slot; a proven straight-line overwrite makes
@@ -1136,9 +1168,10 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
         # than assignments. It can intersect a future captured slot only if
         # no closure can have captured it yet, the immediately following call
         # consumes the open values, and the slot is definitely overwritten
-        # before any later observation or capture. Loops, entry edges and
-        # Edited handlers are deliberately excluded from this narrow proof.
-        if (has_backedge or ins.get('_skip') or ins.get('CustomOp')
+        # before any later observation or capture. Earlier completed loops
+        # are safe, but later backedges, entry edges and Edited handlers are
+        # deliberately excluded from this narrow proof.
+        if (last_backedge >= pc or ins.get('_skip') or ins.get('CustomOp')
             or ins.get('_edited_open_call') or ins.get('OpName') != 'Call'
             or (ins.get('C') or 0) != 0 or (ins.get('B') or 0) == 0):
             return False
@@ -2020,8 +2053,11 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                         or insts[forlooppc].get("OpName") != "ForLoop"
                         or (insts[forlooppc].get("A") or 0) != a
                         or forlooppc + 1 + (insts[forlooppc].get("B") or 0) != pc + 1
-                        or controls & upvalregs
-                        or any(not loop_control_dead_on_exit(r, forlooppc) for r in controls)):
+                        or any(capturepcs[r][0] <= forlooppc or last_backedge > forlooppc
+                               for r in controls & upvalregs)
+                        or any(not (loop_control_dead_on_exit(r, forlooppc)
+                                    or loop_control_consumed_open_before_read(r, forlooppc))
+                               for r in controls)):
                         raise RuntimeError("unsafe escaping numeric loop controls")
                     for bodypc in range(pc + 1, forlooppc):
                         bodyins = insts[bodypc]

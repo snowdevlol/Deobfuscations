@@ -64,7 +64,10 @@ when no implicit stack write, capture, loop access, or custom opcode can affect
 it; the sparse SetList fixture now matches its VM. Other unproven slots and
 SetList forms remain restricted. A narrow Edited open-result pattern before a
 future capture is supported when an immediate unconditional overwrite is proven;
-twelve generated variants match their VM and source. Other Edited patterns
+twelve generated variants match their VM and source. An earlier completed loop
+is allowed when no later backedge can revisit the producer and its hidden
+controls cannot be observed before replacement; eight Original/Edited variants
+cover zero, one and three iterations and open results. Other Edited patterns
 remain unsupported. The Edited generator itself can alter NaN comparisons: candidates
 aim to match the VM, not necessarily its original program. A captured register
 spanning branches can be hoisted when it is never closed, or when every close

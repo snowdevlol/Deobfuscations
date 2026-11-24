@@ -1373,6 +1373,68 @@ class AxomTests(unittest.TestCase):
             with self.subTest(other=other), self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
                 decompilechunk(other)
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_open_results_before_capture_after_loop_match_source_and_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'open_after_loop'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('mode=arg[2]; count=tonumber(arg[3]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(4):
+                    vm = fixtures / f'shared-{generator}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for mode in ('zero', 'one', 'three'):
+                        for count in ('0', '1', '3'):
+                            with self.subTest(generator=generator, index=index, mode=mode, count=count):
+                                runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), mode, count],
+                                                       capture_output=True, timeout=10)
+                                        for p in (fixtures / 'shared.lua', vm, candidate)]
+                                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                                for run in runs[1:]:
+                                    self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                     (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_open_results_after_loop_reject_control_reads_and_recapture(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'LoadK', 'A': 1, 'B': 0}, {'OpName': 'LoadK', 'A': 2, 'B': 1},
+            {'OpName': 'LoadK', 'A': 3, 'B': 0}, {'OpName': 'ForPrep', 'A': 1, 'B': 3},
+            {'OpName': 'GetGlobal', 'A': 5, 'B': 2}, {'OpName': 'Move', 'A': 6, 'B': 4},
+            {'OpName': 'Call', 'A': 5, 'B': 2, 'C': 1}, {'OpName': 'ForLoop', 'A': 1, 'B': -4},
+            {'OpName': 'Move', 'A': 8, 'B': 4}, {'OpName': 'GetGlobal', 'A': 1, 'B': 3},
+            {'OpName': 'GetGlobal', 'A': 2, 'B': 4},
+            {'OpName': 'Call', 'A': 2, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 2, '_edited_b0': True},
+            {'OpName': 'LoadK', 'A': 2, 'B': 5},
+            {'OpName': 'Closure', 'A': 3, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2}, {'OpName': 'Test', 'A': 0, 'C': 0},
+            {'OpName': 'Jmp', 'B': 1}, {'OpName': 'Add', 'A': 2, 'B': 2, 'C': 1},
+            {'OpName': 'Return', 'A': 3, 'B': 2}],
+            'Constants': [1, 2, 'print', 'sink', 'producer', 42],
+            'Parameters': 1, 'Prototypes': [child]}
+        self.assertIn('for i_4', decompilechunk(copy.deepcopy(chunk)))
+        read = copy.deepcopy(chunk)
+        read['Instructions'].insert(9, {'OpName': 'Move', 'A': 9, 'B': 3})
+        with self.assertRaisesRegex(RuntimeError, 'unsafe escaping numeric loop controls'):
+            decompilechunk(read)
+        recapture = copy.deepcopy(chunk)
+        recapture['Instructions'][13:13] = [
+            {'OpName': 'Closure', 'A': 7, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2}]
+        with self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+            decompilechunk(recapture)
+        entry = copy.deepcopy(chunk)
+        entry['Instructions'].append({'OpName': 'Jmp', 'B': 12 - (len(entry['Instructions']) + 1)})
+        with self.assertRaises(RuntimeError):
+            decompilechunk(entry)
+
     def test_precapture_open_results_reject_unproven_flows(self):
         cases = []
         # Reading the slot after the open consumer but before the overwrite.
