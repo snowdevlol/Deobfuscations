@@ -749,6 +749,45 @@ def flatten(vmstate):
             "astnolocal": statements,
         })
 
+        # This Edited allocation invokes the global unpack at execution time.
+        # Preserve the call, including non-standard globals and its side effects.
+        sample = "Stk[Inst[OP_A]]={unpack({},1,Inst[OP_B])}"
+
+        def global_unpack_source(instructions):
+            expr = instructions[0]["Rhs"][0]["EntryList"][0]["Value"]
+            while expr.get("Type") == "ParenExpr":
+                expr = expr["Expression"]
+            base = expr.get("Base", {})
+            while base.get("Type") == "ParenExpr":
+                base = base["Expression"]
+            return (base.get("Type") == "VariableExpr"
+                    and (base.get("Variable") or {}).get("Name") == "unpack"
+                    and (base.get("Variable") or {}).get("Type") == "Global")
+
+        def newtable_unpack(inst):
+            inst.update({"C": 0, "_edited_newtable_unpack": True})
+            return inst
+
+        statements = parser.loadast(knownsub(sample))["StatementList"]
+        compiledtemplates.append({
+            "opname": "NewTable",
+            "vname": "edited_newtable_unpack",
+            "variant": {"String": sample, "Strict": True,
+                        "StrictCheck": global_unpack_source, "Create": newtable_unpack},
+            "astnormal": statements,
+            "astnolocal": statements,
+        })
+
+        sample = "local A=Inst[OP_A];local T=Stk[A];local B=Inst[OP_B];for Idx=1,B do T[Idx]=Stk[A+Idx] end"
+
+        def setlist_fixed(inst):
+            if inst["B"] <= 0 or inst["A"] + inst["B"] >= 256:
+                raise RuntimeError("invalid Edited setlist operand")
+            inst.update({"C": 1, "_edited_setlist_fixed": True})
+            return inst
+
+        add_basic("SetList", "edited_setlist_fixed", sample, setlist_fixed)
+
         # Only the C=1 form: other handlers calculate an offset or consume
         # an extra instruction and cannot use this reconstruction.
         sample = "local A=Inst[OP_A];local T=Stk[A];local X=Top-A;for Idx=1,X do T[Idx]=Stk[A+Idx] end"

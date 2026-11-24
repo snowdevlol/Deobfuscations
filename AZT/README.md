@@ -59,7 +59,10 @@ candidates from unknown inputs.
 
 The supported profile is an exact byte-for-byte emitted wrapper fingerprint,
 with only the payload literal and 16 checksum words masked. Wrapper whitespace,
-renaming, different runtimes, and other versions are rejected. A fingerprint is
+renaming, different runtimes, and other versions are rejected. In particular,
+public samples labeled AZT Moon 1.0.8 and AZT Obfuscator V3.0.2 are not supported;
+see the [static reconnaissance report](../reports/azt-public-samples-84c9b399.md).
+Those labels do not identify the user's closed-source version. A fingerprint is
 not authentication: payload and checksum words remain attacker-controlled. The
 32-bit container tag is checked but is not a MAC or proof of authenticity.
 Container, constant pool, AST references, record counts, trailer and boundaries

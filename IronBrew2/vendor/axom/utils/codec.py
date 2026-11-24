@@ -72,7 +72,9 @@ def bisectright(sortedlist, target):
 
 
 def isvalidident(s):
-    return isinstance(s, str) and bool(identre.match(s)) and s not in luakeywords
+    # `re.match` with a trailing `$` also accepts a final newline. Such a key
+    # must use bracket notation, not silently lose its last byte as `.name`.
+    return isinstance(s, str) and bool(identre.fullmatch(s)) and s not in luakeywords
 
 
 def escapeluastr(s):
@@ -476,6 +478,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
 
     jumptargets = set()
     backjumpsto = {}
+    incomingjumps = {}
     branchpcs = []
     forwardjumps = []
     for pc, ins in enumerate(insts):
@@ -484,6 +487,10 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
         op = ins["OpName"]
         if op == "LoadBool" and ins.get("C"):
             jumptargets.add(pc + 2)
+            incomingjumps.setdefault(pc + 2, []).append(pc)
+        if op in ("Eq", "Lt", "Le", "Test", "TestSet", "TForLoop"):
+            # A conditional's skip edge can enter a loop body just like a jump.
+            incomingjumps.setdefault(pc + 2, []).append(pc)
         if op in ("Jmp", "ForPrep", "ForLoop", "TForLoop", "Eq", "Lt", "Le", "Test", "TestSet", "Return", "TailCall"):
             istforprepjmp = (
                 op == "Jmp"
@@ -495,12 +502,14 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
         if "_target_pc" in ins:
             t = ins["_target_pc"]
             jumptargets.add(t)
+            incomingjumps.setdefault(t, []).append(pc)
             jpc = ins.get("_jmp_pc") or pc
             if t > jpc + 1:
                 forwardjumps.append((pc, t))
         elif op in ("Jmp", "ForLoop", "ForPrep"):
             t = pc + 1 + (ins.get("B") or 0)
             jumptargets.add(t)
+            incomingjumps.setdefault(t, []).append(pc)
             if op == "ForPrep":
                 jumptargets.add(t + 1)
             if op == "Jmp" and t <= pc:
@@ -511,6 +520,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
     for t in backjumpsto:
         backjumpsto[t].sort(reverse=True)
     sortedjumptargets = sorted(jumptargets)
+    sortedincomingtargets = sorted(incomingjumps)
 
     regwritecount = {}
     regreadcount = {}
@@ -666,6 +676,14 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
             else:
                 recordwrite(a, pc)
 
+    # Captures after a fill may run before it on a later loop iteration.
+    last_backedge = max((pc for pc, ins in enumerate(insts)
+        if not ins.get("_skip") and not ins.get("CustomOp") and (
+            ("_target_pc" in ins and ins["_target_pc"] <= pc)
+            or (ins.get("OpName") in ("Jmp", "ForLoop", "ForPrep")
+                and pc + 1 + (ins.get("B") or 0) <= pc))), default=-1)
+    has_backedge = last_backedge >= 0
+
     # This Edited no-argument handler assigns Top from a local whose value is
     # not reconstructed. Reject any potentially observing instruction rather
     # than assuming that the unknown value is A or a previous result count.
@@ -702,7 +720,15 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 raise RuntimeError("unsafe open-result call")
             nxt = insts[pc + 1]
             consumer_a = nxt.get("A") or 0
-            if any(r >= min(a, consumer_a) for r in upvalregs):
+            if nxt.get("_edited_setlist_open"):
+                # The table itself may be captured after it is filled; later
+                # result slots are not materialized and cannot be captured.
+                unsafe_capture = any(r > consumer_a or
+                                     (r == consumer_a and (capturepcs[r][0] <= pc or has_backedge))
+                                     for r in upvalregs)
+            else:
+                unsafe_capture = any(r >= min(a, consumer_a) for r in upvalregs)
+            if unsafe_capture:
                 raise RuntimeError("unsafe open-result call")
             if nxt.get("_skip") or nxt.get("CustomOp"):
                 raise RuntimeError("unsafe open-result call")
@@ -718,7 +744,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 and (nxt.get("A") or 0) <= a
             ):
                 pass
-            elif nxt.get("_edited_setlist_open") and (nxt.get("A") or 0) + 1 == a:
+            elif nxt.get("_edited_setlist_open") and (nxt.get("A") or 0) < a:
                 if pc in jumptargets:
                     raise RuntimeError("unsafe open-result table entry")
             else:
@@ -736,34 +762,52 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
             if not (prev.get("_edited_open_call") or prev.get("_edited_vararg_open")):
                 raise RuntimeError("unproven open-result consumer")
 
-    # Recreate the original freshly allocated table and fill it in order.
-    # Reject aliases, captures, control-flow entries and unknown writes between
-    # allocation and fill. Otherwise a call could observe or replace the table.
+    # Preserve the fresh table and fill it in order. Internal keyed writes are
+    # allowed, but self-references, escaping aliases, early captures, backedges
+    # across captures and unproven control flow are rejected.
     for pc, ins in enumerate(insts):
-        if ins.get("_skip") or not ins.get("_edited_setlist_open"):
+        if ins.get("_skip") or not (ins.get("_edited_setlist_open") or ins.get("_edited_setlist_fixed")):
             continue
         a = ins.get("A") or 0
         writes = regwritepcs.get(a, [])
         widx = bisectright(writes, pc - 1) - 1
         newpc = writes[widx] if widx >= 0 else -1
         reads = regreadpcs.get(a, [])
+        read_start = bisectright(reads, newpc)
+        read_end = bisectright(reads, pc - 1)
+        between_reads = reads[read_start:read_end]
+        keyregs = []
+
+        def unexposed_table_read(readpc):
+            prior = insts[readpc]
+            return (prior.get("OpName") == "SetTable" and (prior.get("A") or 0) == a
+                    and (prior.get("B") or 0) != a and (prior.get("C") or 0) != a)
+
         def in_range(points, lo, hi):
             idx = bisectright(points, lo)
             return idx < len(points) and points[idx] <= hi
-        if (a in upvalregs or newpc < 0 or insts[newpc].get("OpName") != "NewTable"
-            or (insts[pc - 1].get("A") or 0) != a + 1
-            or in_range(reads, newpc, pc - 1)
+        if (any(r > a or (r == a and (capturepcs[r][0] <= pc or has_backedge)) for r in upvalregs)
+            or newpc < 0 or insts[newpc].get("OpName") != "NewTable"
+            or (ins.get("_edited_setlist_open") and (insts[pc - 1].get("A") or 0) <= a)
+            or any(not unexposed_table_read(readpc) for readpc in between_reads)
             or in_range(branchpcs, newpc, pc - 1)
             or in_range(sortedjumptargets, newpc, pc)
             or any(not prior.get("_skip") and (
                        prior.get("CustomOp")
-                       or ((prior.get("A") or 0) <= a and (
+                       or (prior.get("OpName") in ("Call", "TailCall")
+                           and (prior.get("B") or 0) == 0 and (prior.get("A") or 0) <= a)
+                       or (i != pc - 1 or not ins.get("_edited_setlist_open")) and (
                            (prior.get("OpName") == "Call" and (prior.get("C") or 0) == 0)
-                           or (prior.get("OpName") == "VarArg" and (prior.get("B") or 0) == 0)
-                           or (prior.get("OpName") in ("Call", "TailCall") and (prior.get("B") or 0) == 0))))
-                   for prior in insts[newpc + 1:pc])):
+                           or (prior.get("OpName") == "VarArg" and (prior.get("B") or 0) == 0)))
+                   for i, prior in enumerate(insts[newpc + 1:pc], newpc + 1))):
             raise RuntimeError("unsafe open-result table reconstruction")
         insts[newpc]["_edited_setlist_new"] = True
+        for readpc in between_reads:
+            prior = insts[readpc]
+            for r in (prior.get("B") or 0, prior.get("C") or 0):
+                if 0 <= r < 256:
+                    keyregs.append(r)
+        ins["_edited_setlist_keyregs"] = keyregs
 
     # A register written on a branch and read after its join must not be
     # declared inside that branch. Lua locals are lexical, unlike VM slots.
@@ -781,11 +825,153 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
             if first_write < len(writes) and writes[first_write] < target:
                 crossbranch.add(reg)
                 break
-    if not canhoistcaptured(insts, crossbranch & upvalregs):
+    # Last possible implicit access for each register. Open calls, returns,
+    # varargs and list writes can touch a range whose end is not statically
+    # known. Prefix maxima keep the terminal-close check bounded for large VMs.
+    last_unknown = [-1] * 256
+    last_loop_access = [-1] * 256
+    last_custom = -1
+    for pc, ins in enumerate(insts):
+        if ins.get("_skip"):
+            continue
+        if ins.get("CustomOp"):
+            last_custom = pc
+            continue
+        op = ins.get("OpName")
+        a, b, c = ins.get("A") or 0, ins.get("B") or 0, ins.get("C") or 0
+        if op in ("ForPrep", "ForLoop", "TForLoop"):
+            end = a + (3 if op != "TForLoop" else 2 + c)
+            for r in range(max(0, a), min(255, end) + 1):
+                last_loop_access[r] = pc
+        if ((op == "Call" and c == 0)
+            or (op == "VarArg" and b == 0)
+            or (op in ("Call", "TailCall", "Return", "SetList") and b == 0)):
+            if 0 <= a < len(last_unknown):
+                last_unknown[a] = pc
+    for reg in range(1, len(last_unknown)):
+        last_unknown[reg] = max(last_unknown[reg], last_unknown[reg - 1])
+
+    def terminalclose(reg, pc):
+        reads, writes = regreadpcs.get(reg, []), regwritepcs.get(reg, [])
+        return (0 <= reg < len(last_unknown) and not has_backedge and last_custom <= pc
+                and (not reads or reads[-1] <= pc)
+                and (not writes or writes[-1] <= pc)
+                and last_unknown[reg] <= pc)
+
+    def reconstructed_fixed_results(pc, ins):
+        # Ordinary fixed-result calls/varargs are emitted as assignments to
+        # their result registers. Generic-for setup substitutes expressions
+        # instead, so it is not a verified write to those registers.
+        if ins.get("_skip") or ins.get("CustomOp"):
+            return False
+        op, a = ins.get("OpName"), ins.get("A") or 0
+        b, c = ins.get("B") or 0, ins.get("C") or 0
+        if op == "VarArg" and b > 2:
+            return True
+        if op == "Call" and c > 2:
+            if c == 4 and pc + 1 < n and insts[pc + 1].get("OpName") == "Jmp":
+                target = pc + 2 + (insts[pc + 1].get("B") or 0)
+                if (0 <= target < n and insts[target].get("OpName") == "TForLoop"
+                    and (insts[target].get("A") or 0) == a):
+                    return False
+            return True
+        return False
+
+    def loop_control_dead_on_exit(reg, loop_pc):
+        if not (0 <= reg < 256 and 0 <= loop_pc < n):
+            return False
+        reads, writes = regreadpcs.get(reg, []), regwritepcs.get(reg, [])
+        ri, wi = bisectright(reads, loop_pc), bisectright(writes, loop_pc)
+        next_read = reads[ri] if ri < len(reads) else n
+        next_write = writes[wi] if wi < len(writes) else n
+        if next_read <= next_write and next_read < n or next_write - loop_pc > 4096:
+            return False
+        if next_write < n:
+            written = insts[next_write]
+            op, a, b, c = (written.get("OpName"), written.get("A") or 0,
+                           written.get("B") or 0, written.get("C") or 0)
+            simple_write = op in (
+                "Move", "LoadK", "LoadBool", "LoadNil", "GetUpval", "GetGlobal",
+                "GetTable", "NewTable", "Self", "Add", "Sub", "Mul", "Div", "Mod",
+                "Pow", "Unm", "Not", "Len", "Concat"
+            )
+            fixed_result = (reconstructed_fixed_results(next_write, written)
+                            or (op == "Call" and c == 2)
+                            or (op == "VarArg" and b == 2))
+            if not (simple_write or fixed_result):
+                return False
+            # Open argument calls can read arbitrarily far up the stack even
+            # where the explicit read list has not materialized those slots.
+            if op == "Call" and b == 0 and a <= reg:
+                return False
+        # The overwrite must be reached in a straight line and no break from
+        # the loop may skip it. Unknown-size operations may observe the slot.
+        branch_index = bisectright(branchpcs, loop_pc)
+        if next_write < n and branch_index < len(branchpcs) and branchpcs[branch_index] < next_write:
+            return False
+        if next_write < n:
+            for source, target in forwardjumps:
+                if source > loop_pc or target <= next_write:
+                    continue
+                # A jump that skips the overwrite is harmless only if there
+                # can be no explicit or implicit access to this slot from its
+                # destination onward. In particular, later loops and open
+                # argument/result operations invalidate this proof.
+                if ((reads and reads[-1] >= target) or last_unknown[reg] >= target
+                    or last_loop_access[reg] >= target or last_custom >= target
+                    or last_backedge >= target):
+                    return False
+        for scanpc in range(loop_pc + 1, next_write):
+            ins = insts[scanpc]
+            if ins.get("_skip"):
+                continue
+            op = ins.get("OpName")
+            a, b, c = ins.get("A") or 0, ins.get("B") or 0, ins.get("C") or 0
+            if (ins.get("CustomOp") or (op in ("ForPrep", "ForLoop") and a <= reg <= a + 3)
+                or (op == "TForLoop" and a <= reg <= a + 2 + c)
+                or (op in ("Call", "TailCall", "Return", "SetList") and b == 0 and a <= reg)
+                or (op == "Call" and c == 0 and a <= reg)
+                or (op == "VarArg" and b == 0 and a <= reg)):
+                return False
+        return True
+
+    # A loop's visible VM slot survives its Lua loop-local. Hoist only when a
+    # later read may observe that slot; a proven straight-line overwrite makes
+    # later reuse a new lifetime. Unknown flow is deliberately treated as live.
+    for pc, ins in enumerate(insts):
+        if ins.get("_skip") or ins.get("CustomOp") or ins.get("OpName") != "ForPrep":
+            continue
+        reg = (ins.get("A") or 0) + 3
+        target = pc + 1 + (ins.get("B") or 0)
+        if 0 <= target < n and insts[target].get("OpName") != "ForLoop":
+            target += 1
+        reads = regreadpcs.get(reg, [])
+        if bisectright(reads, target) < len(reads) and not loop_control_dead_on_exit(reg, target):
+            crossbranch.add(reg)
+
+    captured_hoists = crossbranch & upvalregs
+
+    hoist_insts = [
+        ins for pc, ins in enumerate(insts)
+        if not reconstructed_fixed_results(pc, ins)
+        and not (ins.get("OpName") == "Close"
+                and all(terminalclose(r, pc) for r in captured_hoists if r >= (ins.get("A") or 0)))
+    ]
+    if not canhoistcaptured(hoist_insts, captured_hoists):
         raise RuntimeError("captured register crosses reconstructed branch scope")
     if len(crossbranch) + numparams > 180:
         raise RuntimeError("too many branch-live registers")
     persistentlocals = set(range(numparams)) | crossbranch
+    for ins in insts:
+        persistentlocals.update(ins.get("_edited_setlist_keyregs", []))
+        if ins.get("_edited_setlist_open"):
+            producer_pc = ins["PC"] - 1
+            a = ins.get("A") or 0
+            end = insts[producer_pc].get("A") or 0
+            persistentlocals.update(range(a + 1, end))
+        elif ins.get("_edited_setlist_fixed"):
+            a = ins.get("A") or 0
+            persistentlocals.update(range(a + 1, a + (ins.get("B") or 0) + 1))
     usedupvalnames = set(upvalnames.values())
 
     regnames = dict(enumerate(parameternames(numparams, upvalnames)))
@@ -833,7 +1019,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
             if kins.get("_skip") or kins.get("CustomOp"):
                 continue
             kop = kins["OpName"]
-            if kop in ("SetGlobal", "SetUpval", "Return", "TailCall", "ForPrep", "ForLoop", "TForLoop", "Close"):
+            if kins.get("_edited_newtable_unpack") or kop in ("SetGlobal", "SetUpval", "Return", "TailCall", "ForPrep", "ForLoop", "TForLoop", "Close"):
                 return False
             if kop == "Call":
                 kc = kins.get("C") or 0
@@ -899,15 +1085,11 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
         return False
 
     def needsparensasprefix(exprs):
-        return (
-            exprs.startswith("{")
-            or exprs.startswith('"')
-            or exprs.startswith("'")
-            or exprs.startswith("function(")
-            or exprs.startswith("-")
-            or exprs.startswith("not ")
-            or exprs.startswith("#")
-        )
+        # Only a bare identifier is certainly a prefix expression. Expressions
+        # such as `v .. "x"` can begin with a name yet must be grouped before
+        # indexing, method calls, or invocation. Parentheses do not change the
+        # single-value receiver/callee evaluation.
+        return not isvalidident(exprs)
 
     def rkexpr(val):
         if val >= 256:
@@ -1092,8 +1274,9 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 pc += 1
 
             elif op == "NewTable":
-                if ins.get("_edited_setlist_new"):
-                    assignreg(a, "{}", lines, curindent, declaredlocals, parentdeclared,
+                if ins.get("_edited_setlist_new") or ins.get("_edited_newtable_unpack"):
+                    init = f"{{unpack({{}}, 1, {b})}}" if ins.get("_edited_newtable_unpack") else "{}"
+                    assignreg(a, init, lines, curindent, declaredlocals, parentdeclared,
                               forcestmt=True, nextpc=pc + 1)
                     pc += 1
                     continue
@@ -1155,27 +1338,38 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                         tablebuilders[a].append(f"[{idx}] = {val}")
                 else:
                     tbl = readreg(a)
-                    lead = ""
-                    if needsparensasprefix(tbl):
+                    grouped = needsparensasprefix(tbl)
+                    if grouped:
                         tbl = f"({tbl})"
-                        lead = ";"
-                    elif tbl.startswith("("):
-                        lead = ";"
                     if b >= 256 and 0 <= (b - 256) < len(consts) and isvalidident(consts[b - 256]):
-                        lines.append(f"{pad}{lead}{tbl}.{consts[b - 256]} = {val}")
+                        target = f"{tbl}.{consts[b - 256]}"
                     else:
                         idx = rkexpr(b)
-                        lines.append(f"{pad}{lead}{tbl}[{idx}] = {val}")
+                        target = f"{tbl}[{idx}]"
+                    assignment = f"{target} = {val}"
+                    # A bare leading semicolon is not legal at the start of a
+                    # Lua 5.1 block. `do` also separates a parenthesized target
+                    # from any preceding expression statement.
+                    lines.append(f"{pad}do {assignment} end" if grouped else f"{pad}{assignment}")
                 pc += 1
 
             elif op == "SetList":
                 if ins.get("_edited_setlist_open"):
-                    if a in tablebuilders or multretreg[0] != a + 1:
+                    if a in tablebuilders or multretreg[0] is None or multretreg[0] <= a:
                         raise RuntimeError("unsafe open-result table reconstruction")
-                    tbl, values = readreg(a), readreg(a + 1)
+                    tbl = readreg(a)
+                    values = [readreg(r) for r in range(a + 1, multretreg[0] + 1)]
                     lines.append(f'{pad}do (function(t, ...) local values = {{...}}; '
                                  f'for i = 1, {select_helper}("#", ...) do t[i] = values[i] end '
-                                 f'end)({tbl}, {values}) end')
+                                 f'end)({tbl}, {", ".join(values)}) end')
+                    pc += 1
+                    continue
+                if ins.get("_edited_setlist_fixed"):
+                    if a in tablebuilders:
+                        raise RuntimeError("unsafe fixed-result table reconstruction")
+                    tbl = readreg(a)
+                    for i in range(1, b + 1):
+                        lines.append(f"{pad}{tbl}[{i}] = {readreg(a + i)}")
                     pc += 1
                     continue
                 if b == 0:
@@ -1237,7 +1431,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                     argstart = a + 2
                 else:
                     fnstr = readreg(a)
-                    if fnstr.startswith("function(") or fnstr.startswith("{") or fnstr.startswith('"'):
+                    if needsparensasprefix(fnstr):
                         fnstr = f"({fnstr})"
                     argstart = a + 1
 
@@ -1402,7 +1596,11 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 # recaptured after CLOSE before the block ends. Otherwise VM
                 # register reuse could mutate a cell that should be detached.
                 for r in (r for r in upvalregs if r >= a):
-                    if r not in declaredlocals or r in parentdeclared:
+                    if r not in declaredlocals:
+                        raise RuntimeError("cannot reconstruct captured-register close")
+                    if r in parentdeclared:
+                        if r in crossbranch and terminalclose(r, pc):
+                            continue
                         raise RuntimeError("cannot reconstruct captured-register close")
                     for later in range(pc + 1, min(endpc, n)):
                         future = insts[later]
@@ -1459,14 +1657,59 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 loopvar = f"i_{a + 3}"
                 while loopvar in usedupvalnames or loopvar in regnames.values():
                     loopvar = "_" + loopvar
-                regnames[a + 3] = loopvar
-                childdecl = set(declaredlocals) | {a + 3}
-                childparent = set(declaredlocals) | {a + 3}
-                regexpr[a + 3] = loopvar
+                visible_reg = a + 3
+                escaping = visible_reg in crossbranch
+                if escaping:
+                    # A captured loop register may need a fresh cell on close;
+                    # do not silently turn those lifetimes into one root cell.
+                    if visible_reg in upvalregs:
+                        raise RuntimeError("captured loop counter escapes its reconstructed scope")
+                    # A Lua numeric for snapshots its hidden controls. Only use
+                    # it for this new case when the VM's controls cannot be
+                    # observed or changed inside/after the loop. Unknown-sized
+                    # stack accesses and nonstandard entries also defeat proof.
+                    controls = set(range(a, a + 3))
+                    if (not (pc + 1 <= forlooppc < n)
+                        or insts[forlooppc].get("OpName") != "ForLoop"
+                        or (insts[forlooppc].get("A") or 0) != a
+                        or forlooppc + 1 + (insts[forlooppc].get("B") or 0) != pc + 1
+                        or controls & upvalregs
+                        or any(not loop_control_dead_on_exit(r, forlooppc) for r in controls)):
+                        raise RuntimeError("unsafe escaping numeric loop controls")
+                    for bodypc in range(pc + 1, forlooppc):
+                        bodyins = insts[bodypc]
+                        if bodyins.get("_skip"):
+                            continue
+                        bodyop = bodyins.get("OpName")
+                        ba, bb, bc = bodyins.get("A") or 0, bodyins.get("B") or 0, bodyins.get("C") or 0
+                        if (bodyins.get("CustomOp") or controls & (insreads[bodypc] | inswrites[bodypc])
+                            or (bodyop in ("ForPrep", "ForLoop") and controls & set(range(ba, ba + 4)))
+                            or (bodyop == "TForLoop" and controls & set(range(ba, ba + 3 + bc)))
+                            # Open stack operations only reach slots at or
+                            # above A; later temporaries cannot overwrite or
+                            # observe the hidden controls below them.
+                            or (bodyop in ("Call", "TailCall", "Return", "SetList") and bb == 0 and ba <= a + 2)
+                            or (bodyop == "Call" and bc == 0 and ba <= a + 2)
+                            or (bodyop == "VarArg" and bb == 0 and ba <= a + 2)):
+                            raise RuntimeError("unsafe escaping numeric loop controls")
+                    targets = sortedincomingtargets[bisectright(sortedincomingtargets, pc):
+                                                   bisectright(sortedincomingtargets, forlooppc)]
+                    if any(source != pc and not (pc < source <= forlooppc)
+                           for target in targets for source in incomingjumps.get(target, [])):
+                        raise RuntimeError("unsafe entry into numeric loop")
+                    visible_name = getvarname(visible_reg)
+                    regexpr[visible_reg] = visible_name
+                else:
+                    regnames[visible_reg] = loopvar
+                    regexpr[visible_reg] = loopvar
+                childdecl = set(declaredlocals) | {visible_reg}
+                childparent = set(declaredlocals) | {visible_reg}
                 steppart = "" if stepv == "1" else f", {stepv}"
                 lines.append(f"{pad}for {loopvar} = {startv}, {limitv}{steppart} do")
                 if pc + 1 <= forlooppc < n:
                     insts[forlooppc]["_skip"] = True
+                    if escaping:
+                        lines.append(f"{'    ' * (curindent + 1)}{visible_name} = {loopvar}")
                     bodylines = decompilerange(pc + 1, forlooppc, curindent + 1, childdecl, childparent, loopexitpc=forlooppc + 1)
                     lines.extend(bodylines)
                     pc = forlooppc + 1
@@ -1681,11 +1924,6 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
 
         return lines
 
-    # A loop's visible counter is emitted as a Lua loop-local; do not conflate
-    # it with an escaping VM register.
-    for ins in insts:
-        if ins.get('OpName') == 'ForPrep' and (ins.get('A') or 0) + 3 in crossbranch:
-            raise RuntimeError('loop counter escapes its reconstructed scope')
     names = [getvarname(r) for r in sorted(crossbranch)]
     outlines = decompilerange(0, n, indent, rootdeclared, set(rootdeclared))
     if names:
