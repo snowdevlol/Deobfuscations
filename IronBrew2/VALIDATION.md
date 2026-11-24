@@ -169,3 +169,68 @@ trusted runtime checks for nil/argument arity and table/environment side effects
 and the independent 60-fixture corpus with 57 candidates and 3 explicit refusals.
 These observations do not establish general equivalence. The sample optimized
 output is now 16 lines / 451 bytes, compared to 17 / 458 before this cleaner.
+
+## Follow-up: scoped arithmetic reconstruction
+
+The optimized AST pipeline recognizes an operand snapshot scope using two
+lexical locals or literals followed immediately by one arithmetic assignment to
+an uncaptured VM register. It substitutes each operand exactly once in the same
+order. Adjacent reconstructed writes to the same register are combined only
+when the second right operand is a numeric literal; explicit parentheses keep
+the operation tree intact. No algebraic reassociation, calls or metamethod
+operations are removed. Unsupported/incomplete flow, register capture and
+shadowing retain the raw candidate. Unused single-local declarations are
+removed only when the name occurs nowhere and the initializer is absent or a
+literal. These checks conservatively conflate names across scopes. Debugger,
+local-variable inspection, allocation failure and timing remain outside the
+candidate contract.
+
+Optimized arithmetic-result and accumulator names are inferred from syntactic
+write roles, not recovered original names or proven lifetime boundaries. The
+ordinary `_env`/`_unpack` scaffold is retained unless the existing independent
+proofs apply. Raw and reconstructed levels remain unchanged. The new test sample
+was generated with the pinned original IronBrew generator and targets this full
+pipeline, not a special input-specific rule.
+
+With Lua 5.1, luac 5.1 and Java configured, **180 tests passed, 0 failed**,
+including the 60-fixture corpus (57 accepted and three explicit refusals),
+selected differential traces with arithmetic metamethod side effects, nested
+loops and modified upvalues, and negative tests for calls, globals, shadowing,
+reassignment, captures and operand ordering. Targeted bot/UI tests: **43
+passed, 0 failed**. These synthetic traces and partial structural checks are
+not a proof of general VM equivalence. No untrusted Lua was executed.
+
+## Follow-up: bot-only standard-runtime readable output
+
+At the user's request, the bot applies an additional AST cleanup assuming the
+usual Lua 5.1 `getfenv` and `unpack`: recognized `_env` identifier-key lookups
+become globals, and fixed array-table final-argument or return unpack calls
+become direct values, including explicit nils. Local name conflicts, aliases,
+mutation, effectful table expressions, unknown ranges and incomplete register
+flow retain the affected scaffolding. The CLI raw/reconstructed/optimized paths
+retain their prior conservative behavior. This is not semantic equivalence: replaced
+`getfenv` and `unpack` can change output, explicitly demonstrated by tests.
+
+The suite includes trusted comparisons for 57 accepted corpus cases with normal
+`unpack`, as well as standard nil/arity tests and negative tests for shadowing,
+custom bindings, ranges, calls and environment escape. These traces do not prove
+equivalence outside the assumptions. The bot never executes input.
+
+## Follow-up: bot variable roles and loop-local scopes
+
+The final bot AST uses register-role metadata and bounded use/definition checks
+to select collision-free names (`total`, `value`, `index`, or neutral `temp`).
+A single direct loop-body write can become `local` there only if all uses are
+within that body, none precede the write, and the binding is not captured or
+shadowed. Otherwise the original wider scope remains. The scan has a hard
+budget; exhaustion skips narrowing. The checks intentionally do not claim
+recovery of discarded source names or general SSA/lifetime reconstruction.
+Diagnostic headers and result warnings are omitted from the bot presentation;
+CLI levels and this technical documentation retain their existing limitations.
+
+With Lua 5.1, luac and Java configured, **199 IronBrew tests passed**. The
+full bot suite ran **1002 tests: 886 passed and 116 skipped**. New tests cover
+actual bot output, nested loops, reads before/after a loop, reassignment,
+shadowing, collisions with locals/globals and function parameters, captures,
+upvalues, metamethod effects, and the scope-scan budget. Synthetic Lua traces
+matched in the tested cases; they do not establish general equivalence.

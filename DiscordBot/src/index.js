@@ -1065,7 +1065,6 @@ async function handleMessage(message) {
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);
     if (toolKey === 'luraph') result.note = t('status_luraph_note', lang);
-    if (toolKey === 'ironbrew2') result.note = t('status_ironbrew2_note', lang);
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
     if (toolKey === 'exfuscator') {
       const exfNote = exfSource ? (toolResult.exfSourceCandidate.status === 'unavailable' ? 'status_exf_source_unavailable' : 'status_exf_source_note') : 'status_exf_partial_note';

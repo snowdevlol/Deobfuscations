@@ -27,10 +27,15 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 
 `.ib2` and the **IronBrew 2** button in `.deobf` statically analyze the
-submitted file without executing it. On accepted input they attach an
-a single optimized Lua 5.1 candidate. It is unverified; synthetic names are not original
-names, and syntax validation is not semantic verification. Unknown instructions,
-unsupported variants and malformed input are rejected without a source file.
+submitted file without executing it. On accepted input they attach a single
+readability-cleaned Lua 5.1 candidate. The bot may replace the usual `_env`
+lookups and `_unpack` calls assuming standard `getfenv` and `unpack`; custom
+bindings can therefore change behavior. Unrecognized or unsafe shapes may
+remain. Synthetic names are not original names, and syntax validation is not
+semantic verification. The CLI's conservative raw and optimized modes remain
+available separately.
+Unknown instructions, unsupported variants and malformed input are rejected
+without a source file.
 Only an explicitly identified IronBrew 2 banner enables the detection
 suggestion; generic IronBrew-like shapes can be tried manually and do not
 prove version or support. The worker is limited in time, memory, and output,

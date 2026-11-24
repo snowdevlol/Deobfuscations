@@ -1,12 +1,12 @@
 {
-  "id": "ironbrew2-conservative-cleaner-1",
-  "title": "IronBrew 2 safe source cleaner",
+  "id": "ironbrew2-name-scope-reconstruction-1",
+  "title": "IronBrew 2 readable variables",
   "new": [
-    "The .ib2 result now passes through an AST cleaner that removes only provably safe environment aliases and fixed local unpack wrappers.",
-    "The bot continues to send just one Lua file; uncertain bindings remain intact."
+    "The .ib2 output now infers readable variable names from register usage and arithmetic roles.",
+    "Eligible temporary values are declared locally inside loops when their usage permits."
   ],
   "fixed": [
-    "Unneeded final zero-value return statements are removed from supported optimized Lua 5.1 candidates."
+    "The result contains just the reconstructed Lua source and one output file."
   ],
   "removed": []
 }

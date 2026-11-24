@@ -8,6 +8,7 @@ This is one trusted development fixture, not a final coverage corpus.
 4. [Reconstructed candidate](nested_break.reconstructed.lua)
 5. [Optimized candidate](nested_break.optimized.lua) and [optimized report](nested_break.optimized.report.json)
 6. [Optional luac → unluac result](nested_break.unluac.lua) (unverified)
+7. [Bot-readable output](nested_break.bot.lua), which additionally assumes standard Lua 5.1 `getfenv` and `unpack`
 
 The obfuscated fixture was generated with the modified, instrumented temporary
 build of the pinned IronBrew 2.7.0 upstream described in the main README. The

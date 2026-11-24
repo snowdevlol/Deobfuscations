@@ -17,7 +17,7 @@ from luastdeob.lexer import KEYWORDS
 from source_candidate import MAX_OUTPUT, lua_string, _match
 from register_flow import analyze as analyze_liveness
 from candidate_validation import validate_source_structure
-from source_cleaner import inline_literal_environment, remove_trailing_empty_return
+from source_cleaner import inline_literal_environment, remove_trailing_empty_return, clean_assuming_standard_runtime
 
 MAX_INLINE_ARITY = 16
 MAX_INLINE_ATTEMPTS = 1000
@@ -560,6 +560,164 @@ def rewrite_fixed_numeric_loops(tree, regs, optimize=False):
     return recovered
 
 
+ARITHMETIC_OPS = frozenset(('+', '-', '*', '/', '%', '^'))
+MAX_ARITHMETIC_REWRITES = 512
+
+
+def reconstruct_arithmetic(tree, regs):
+    """Inline adjacent, scoped binary operand snapshots and chain their writes.
+
+    The two initializer expressions must be lexical-local reads or literals,
+    in operand order. The only remaining statement must assign their binary
+    result to a generated register; there can be no other uses or effects in
+    the removed scope. Adjacent writes to that same uncaptured register may
+    then be chained when the second operand is a numeric literal. Parentheses
+    explicitly retain the original operation tree, never algebraic reassociation.
+    Captures/register shadowing must have been rejected by register_flow first.
+    Debug hooks, OOM and local-variable inspection are outside this contract.
+    """
+    snapshots = chains = 0
+    made = set()
+
+    def atom(node, visible):
+        return (isinstance(node, (A.Number, A.String, A.Nil, A.TrueLit, A.FalseLit))
+                or isinstance(node, A.Name) and node.name in visible)
+
+    def visit(block, outer):
+        nonlocal snapshots, chains
+        visible = set(outer)
+        i = 0
+        while i < len(block.stmts):
+            stmt = block.stmts[i]
+            if (snapshots < MAX_ARITHMETIC_REWRITES and isinstance(stmt, A.Do)
+                    and len(stmt.body.stmts) == 2):
+                declaration, assignment = stmt.body.stmts
+                if (isinstance(declaration, A.LocalAssign) and len(declaration.names) == 2
+                        and len(set(declaration.names)) == 2 and len(declaration.values) == 2
+                        and all(atom(v, visible) for v in declaration.values)
+                        and isinstance(assignment, A.Assign) and len(assignment.targets) == 1
+                        and len(assignment.values) == 1 and isinstance(assignment.targets[0], A.Name)
+                        and assignment.targets[0].name in regs and assignment.targets[0].name in visible
+                        and assignment.targets[0].name not in declaration.names
+                        and isinstance(assignment.values[0], A.BinOp)
+                        and assignment.values[0].op in ARITHMETIC_OPS):
+                    expr = assignment.values[0]
+                    if (isinstance(expr.left, A.Name) and isinstance(expr.right, A.Name)
+                            and [expr.left.name, expr.right.name] == declaration.names):
+                        expr.left, expr.right = declaration.values
+                        block.stmts[i] = assignment
+                        stmt = assignment
+                        made.add(id(stmt))
+                        snapshots += 1
+            # Only combine outputs produced by the checked transformation above.
+            if i and id(stmt) in made and id(block.stmts[i-1]) in made and chains < MAX_ARITHMETIC_REWRITES:
+                previous = block.stmts[i-1]
+                target = stmt.targets[0].name
+                expr = stmt.values[0]
+                if (previous.targets[0].name == target and isinstance(expr, A.BinOp)
+                        and isinstance(expr.left, A.Name) and expr.left.name == target
+                        and isinstance(expr.right, A.Number)):
+                    expr.left = A.Paren(previous.values[0])
+                    del block.stmts[i-1]
+                    i -= 1
+                    chains += 1
+            if isinstance(stmt, A.LocalAssign):
+                visible.update(stmt.names)
+            elif isinstance(stmt, A.FunctionStat) and stmt.is_local and isinstance(stmt.target, A.Name):
+                visible.add(stmt.target.name)
+            elif isinstance(stmt, (A.Do, A.While, A.Repeat)):
+                visit(stmt.body, visible)
+            elif isinstance(stmt, A.NumericFor):
+                visit(stmt.body, visible | {stmt.var})
+            elif isinstance(stmt, A.GenericFor):
+                visit(stmt.body, visible | set(stmt.names))
+            elif isinstance(stmt, A.If):
+                for _, body in stmt.branches:
+                    visit(body, visible)
+                if stmt.orelse:
+                    visit(stmt.orelse, visible)
+            i += 1
+
+    visit(tree, set())
+    return snapshots, chains
+
+
+def infer_arithmetic_register_roles(tree, inferred, removed):
+    """Give narrow, collision-free role names, not original variable names.
+
+    This is based on all syntactic register writes after optimization. Reused
+    slots with unknown or mixed writes retain their neutral VM slot names.
+    """
+    reserved = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
+    reserved.update(name for n in A.walk(tree) if isinstance(n, A.LocalAssign) for name in n.names)
+    reserved.update(n.var for n in A.walk(tree) if isinstance(n, A.NumericFor))
+    reserved.update(name for n in A.walk(tree) if isinstance(n, A.GenericFor) for name in n.names)
+    reserved.update(name for n in A.walk(tree) if isinstance(n, A.Function) for name in n.params)
+    writes_by_register = {item['register']: [] for item in inferred}
+    initializers = Counter()
+    for stmt in A.walk(tree):
+        if isinstance(stmt, A.Assign):
+            for target in stmt.targets:
+                if isinstance(target, A.Name) and target.name in writes_by_register:
+                    value = stmt.values[0] if len(stmt.targets) == len(stmt.values) == 1 else None
+                    writes_by_register[target.name].append(value)
+        elif isinstance(stmt, A.CompoundAssign) and isinstance(stmt.target, A.Name) and stmt.target.name in writes_by_register:
+            writes_by_register[stmt.target.name].append(None)
+    for stmt in tree.stmts:
+        if (isinstance(stmt, A.Assign) and len(stmt.targets) == len(stmt.values) == 1
+                and isinstance(stmt.targets[0], A.Name) and isinstance(stmt.values[0], A.Number)
+                and stmt.values[0].value == 0):
+            initializers[stmt.targets[0].name] += 1
+    for item in inferred:
+        reg = item['register']
+        if reg in removed or item['role'] != 'vm-register-slot':
+            continue
+        writes = writes_by_register[reg]
+        arithmetic = lambda v: isinstance(v, A.BinOp) and v.op in ARITHMETIC_OPS
+        # Accumulator: exactly one top-level zero initializer and all other
+        # writes are `reg = reg + ...`; no claim about numerical value types.
+        updates = [v for v in writes if arithmetic(v) and v.op == '+'
+                   and isinstance(v.left, A.Name) and v.left.name == reg]
+        if initializers[reg] == 1 and updates and len(writes) == len(updates) + 1:
+            role, prefix = 'arithmetic-accumulator', 'ib_accumulator_'
+        elif len(writes) == 1 and arithmetic(writes[0]):
+            role, prefix = 'arithmetic-result', 'ib_value_'
+        else:
+            continue
+        candidate = prefix + reg[1:]
+        if candidate in reserved:
+            continue
+        reserved.add(candidate)
+        item['name'] = candidate
+        item['emitted_name'] = candidate
+        item['role'] = role
+        item['role_evidence'] = 'syntactic writes only; no original-name or lifetime claim'
+
+
+def eliminate_unused_literal_locals(tree, regs):
+    """Drop unreferenced single-local declarations with no observable RHS.
+
+    A name mentioned anywhere in the AST is retained, deliberately conflating
+    shadowed bindings and captures. Only zero or one literal initializer is
+    admitted; calls, lookups, constructors and arithmetic are never discarded.
+    Register declaration bookkeeping is handled by the existing separate pass.
+    """
+    used = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
+    removed = 0
+    for block in (node for node in A.walk(tree) if isinstance(node, A.Block)):
+        keep = []
+        for stmt in block.stmts:
+            if (removed < MAX_ARITHMETIC_REWRITES and isinstance(stmt, A.LocalAssign)
+                    and len(stmt.names) == 1 and stmt.names[0] not in used and stmt.names[0] not in regs
+                    and (not stmt.values or (len(stmt.values) == 1
+                        and isinstance(stmt.values[0], (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String))))):
+                removed += 1
+            else:
+                keep.append(stmt)
+        block.stmts = keep
+    return removed
+
+
 def remove_unreferenced_register_declarations(tree, regs):
     referenced = {n.name for n in A.walk(tree) if isinstance(n, A.Name)}
     removed = regs - referenced
@@ -614,6 +772,194 @@ def simplify_environment_keys(tree):
     return count
 
 
+MAX_SCOPE_SCAN_NODES = 200_000
+MAX_BOT_NAME_ATTEMPTS = 2048
+
+
+def infer_bot_names_and_scopes(tree, inferred):
+    """Rename generated bindings from their proven roles and narrow loop scope.
+
+    The caller supplies register-flow metadata from the optimized pipeline.
+    Only its unique top-level uninitialized bindings are eligible. Captures,
+    shadowing, ambiguous writes and references outside the loop block prevent
+    localization. No claim is made about original names or complete lifetimes.
+    """
+    roles = {item['emitted_name']: item['role'] for item in inferred
+             if item.get('emitted_name') and not item.get('eliminated_as_unreferenced')}
+    if not roles:
+        return 0, 0
+    nodes = list(A.walk(tree))
+    top_decls = {name: stmt for stmt in tree.stmts if isinstance(stmt, A.LocalAssign) and not stmt.values
+                 for name in stmt.names if name in roles}
+    declarations = Counter(name for stmt in nodes if isinstance(stmt, A.LocalAssign) for name in stmt.names if name in roles)
+    shadows = set()
+    writes = {name: [] for name in roles}
+    occurrences = {name: [] for name in roles}
+    captured = set()
+    loops = []
+    reserved = set(KEYWORDS)
+    for node in nodes:
+        if isinstance(node, A.Name):
+            reserved.add(node.name)
+            if node.name in roles:
+                occurrences[node.name].append(id(node))
+        elif isinstance(node, A.LocalAssign):
+            reserved.update(node.names)
+        elif isinstance(node, A.Function):
+            reserved.update(node.params)
+            shadows.update(set(node.params) & roles.keys())
+        elif isinstance(node, A.NumericFor):
+            reserved.add(node.var)
+            if node.var in roles:
+                shadows.add(node.var)
+        elif isinstance(node, A.GenericFor):
+            reserved.update(node.names)
+            shadows.update(set(node.names) & roles.keys())
+        if isinstance(node, (A.While, A.Repeat, A.NumericFor, A.GenericFor)):
+            loops.append(node)
+        if isinstance(node, A.FunctionStat) and node.is_local and isinstance(node.target, A.Name):
+            reserved.add(node.target.name)
+            if node.target.name in roles:
+                shadows.add(node.target.name)
+        if isinstance(node, A.Assign):
+            for target in node.targets:
+                if isinstance(target, A.Name) and target.name in writes:
+                    writes[target.name].append(node)
+        elif isinstance(node, A.CompoundAssign) and isinstance(node.target, A.Name) and node.target.name in writes:
+            writes[node.target.name].append(node)
+        elif isinstance(node, A.FunctionStat) and isinstance(node.target, A.Name) and node.target.name in writes:
+            writes[node.target.name].append(node)
+    # Collect captures with a single bounded traversal, including nested functions.
+    stack = [(tree, False)]
+    while stack:
+        value, in_function = stack.pop()
+        if isinstance(value, A.Name) and in_function and value.name in roles:
+            captured.add(value.name)
+        elif isinstance(value, A.Node):
+            nested = in_function or isinstance(value, A.Function)
+            stack.extend((getattr(value, f.name), nested) for f in dataclasses.fields(value) if f.name != 'line')
+        elif isinstance(value, (list, tuple)):
+            stack.extend((item, in_function) for item in value)
+    eligible = {name for name in roles if name in top_decls and declarations[name] == 1
+                and name not in shadows and name not in captured}
+
+    # A single direct definition in a loop body may be localized only if every
+    # occurrence is in that body and no read occurs earlier, including in RHS.
+    localized = set()
+    scan_count = 0
+    for loop in loops:
+        candidates = []
+        for i, stmt in enumerate(loop.body.stmts):
+            if (isinstance(stmt, A.Assign) and len(stmt.targets) == len(stmt.values) == 1
+                    and isinstance(stmt.targets[0], A.Name)):
+                name = stmt.targets[0].name
+                if name in eligible and name not in localized and writes[name] == [stmt]:
+                    candidates.append((i, stmt, name))
+        if not candidates:
+            continue
+        body_nodes = set()
+        for node in A.walk(loop.body):
+            scan_count += 1
+            if scan_count > MAX_SCOPE_SCAN_NODES:
+                break
+            body_nodes.add(id(node))
+        if scan_count > MAX_SCOPE_SCAN_NODES:
+            break
+        for index, stmt, name in candidates:
+            if any(identity not in body_nodes for identity in occurrences[name]):
+                continue
+            earlier_read = False
+            for node in A.walk(loop.body.stmts[:index] + stmt.values):
+                scan_count += 1
+                if scan_count > MAX_SCOPE_SCAN_NODES:
+                    break
+                if isinstance(node, A.Name) and node.name == name:
+                    earlier_read = True
+                    break
+            if scan_count > MAX_SCOPE_SCAN_NODES:
+                break
+            if earlier_read:
+                continue
+            loop.body.stmts[index] = A.LocalAssign([name], stmt.values, line=stmt.line)
+            localized.add(name)
+        if scan_count > MAX_SCOPE_SCAN_NODES:
+            break
+    affected_decls = {id(top_decls[name]): top_decls[name] for name in localized}
+    for original in affected_decls.values():
+        original.names = [name for name in original.names if name not in localized]
+        if not original.names:
+            tree.stmts.remove(original)
+
+    # Inferred role names are globally fresh to avoid rebinding any local or
+    # global reference, including inside functions or loop headers.
+    mapping = {}
+    next_suffix = {}
+    name_attempts = 0
+    for item in inferred:
+        name = item.get('emitted_name')
+        if name not in eligible:
+            continue
+        role = roles[name]
+        base = {'arithmetic-accumulator': 'total', 'arithmetic-result': 'value',
+                'numeric-loop-visible-index': 'index'}.get(role, 'temp')
+        suffix = next_suffix.get(base, 1)
+        while name_attempts < MAX_BOT_NAME_ATTEMPTS:
+            candidate = base if suffix == 1 else base + str(suffix)
+            suffix += 1
+            name_attempts += 1
+            if candidate not in reserved:
+                break
+        else:
+            break
+        next_suffix[base] = suffix
+        reserved.add(candidate)
+        mapping[name] = candidate
+    for node in A.walk(tree):
+        if isinstance(node, A.Name) and node.name in mapping:
+            node.name = mapping[node.name]
+        elif isinstance(node, A.LocalAssign):
+            node.names = [mapping.get(name, name) for name in node.names]
+
+    # Join a single uninitialized top-level local with an adjacent literal
+    # assignment; its initializer has no calls, lookup or self-reference.
+    i = 0
+    mapped_names = set(mapping.values())
+    while i + 1 < len(tree.stmts):
+        decl, assignment = tree.stmts[i:i+2]
+        if (isinstance(decl, A.LocalAssign) and len(decl.names) == 1 and not decl.values
+                and decl.names[0] in mapped_names and isinstance(assignment, A.Assign)
+                and len(assignment.targets) == len(assignment.values) == 1
+                and isinstance(assignment.targets[0], A.Name) and assignment.targets[0].name == decl.names[0]
+                and isinstance(assignment.values[0], (A.Nil, A.TrueLit, A.FalseLit, A.Number, A.String))):
+            decl.values = assignment.values
+            del tree.stmts[i+1]
+        i += 1
+    return len(mapping), len(localized)
+
+
+def render_bot_clean(optimized, inferred=()):
+    """Produce concise bot output; standard-runtime cleanup is assumption-based."""
+    tree = parse_source(optimized.encode('utf-8'))
+    counts = clean_assuming_standard_runtime(tree)
+    renamed, localized = infer_bot_names_and_scopes(tree, inferred)
+    if any(counts.values()) or renamed or localized:
+        result = SafePrinter().to_source(tree)
+    else:
+        result = strip_bot_candidate_header(optimized)
+    if len(result.encode('utf-8')) > MAX_OUTPUT:
+        raise InvalidImage('source candidate exceeds output limit')
+    validate_source_structure(result)
+    return result
+
+
+def strip_bot_candidate_header(source):
+    for header in ('-- Unverified source candidate; synthetic register names.\n',
+                   '-- Unverified source candidate; inferred VM-slot names, not original names.\n'):
+        if source.startswith(header):
+            return source[len(header):]
+    return source
+
+
 def render(raw, level):
     if level not in ('raw', 'reconstructed', 'optimized'):
         raise InvalidImage('invalid source level')
@@ -629,11 +975,15 @@ def render(raw, level):
     inlined = inline_global_call_setups(tree, regs, {item['iterator'] for item in loops}) if level == 'optimized' and flow_complete else 0
     env_tests = inline_environment_tests(tree, regs) if level == 'optimized' and flow_complete else 0
     proven_unpack = inline_proven_unpack_wrappers(tree) if level == 'optimized' and flow_complete else 0
+    arithmetic_snapshots, arithmetic_chains = reconstruct_arithmetic(tree, regs) if level == 'optimized' and flow_complete else (0, 0)
     flat = flatten_terminal_else(tree) if level == 'optimized' and flow_complete else 0
     dead_literals = eliminate_dead_literal_assignments(tree, regs) if level == 'optimized' and flow_complete else 0
     cleaned_env = inline_literal_environment(tree) if level == 'optimized' and flow_complete else 0
     trailing_return = remove_trailing_empty_return(tree) if level == 'optimized' and flow_complete else 0
+    dead_locals = eliminate_unused_literal_locals(tree, regs) if level == 'optimized' and flow_complete else 0
     removed_regs = remove_unreferenced_register_declarations(tree, regs) if level == 'optimized' and flow_complete else set()
+    if level == 'optimized' and flow_complete:
+        infer_arithmetic_register_roles(tree, inferred, removed_regs)
     for item in inferred:
         if item['register'] in removed_regs:
             item['emitted_name'] = None
@@ -684,6 +1034,9 @@ def render(raw, level):
                           'global_call_setups_inlined': inlined,
                           'environment_tests_inlined': env_tests,
                           'proven_unpack_wrappers_inlined': proven_unpack,
+                          'arithmetic_operand_snapshots_inlined': arithmetic_snapshots,
+                          'adjacent_arithmetic_writes_chained': arithmetic_chains,
+                          'unused_literal_local_declarations_removed': dead_locals,
                           'proven_local_environment_reads_inlined': cleaned_env,
                           'trailing_empty_return_removed': trailing_return,
                           'terminal_else_blocks_flattened': flat,
@@ -698,7 +1051,7 @@ def render(raw, level):
             {'stage': 'unpack-reconstruction', 'status': 'proven-local-wrappers-only' if level == 'optimized' and flow_complete else 'retained-runtime-binding'},
             {'stage': 'environment-syntax', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'lua51-numeric-normalization', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
-            {'stage': 'expression-and-dead-code', 'status': 'limited-local-patterns-only' if level == 'optimized' and flow_complete else 'skipped'},
+            {'stage': 'expression-and-dead-code', 'status': 'bounded-arithmetic-and-local-patterns' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'safe-source-cleaner', 'status': 'applied' if level == 'optimized' and flow_complete else 'skipped'},
             {'stage': 'ast-validation', 'status': validation['status']},
             {'stage': 'lua-generation', 'status': 'applied' if level != 'raw' and flow_complete else 'raw-passthrough'},
