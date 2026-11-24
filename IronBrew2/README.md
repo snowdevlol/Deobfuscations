@@ -11,11 +11,16 @@ legitimate globals.
 
 The AXOM engine's reconstruction is not a proof of equivalence. Trusted
 synthetic tests cover branches, closures, loops, captured loop locals and
-varargs, but many other programs may be unsupported or reconstructed
+varargs. An additional behavior matrix covers 12 programs generated twice by
+each of the pinned Original and Edited generators: all 48 candidates matched
+their generated VMs and original programs for the tested inputs. The Edited
+matrix includes a previously rejected branch with an unreachable jump after a
+return; jumps with incoming edges remain rejected. These finite tests do not
+prove general support, and many other programs may be unsupported or reconstructed
 incorrectly. The pinned public `0391ee1b4c92e0fb` sample currently yields a
 candidate through the bot's static checks; neither the sample nor its candidate
 was executed. On the pinned public corpus of 2,000 files, the latest static
-scan accepted 618 candidates, rejected 1,361 in the engine and rejected 21
+scan accepted 622 candidates, rejected 1,357 in the engine and rejected 21
 at bot validation; see the [report](../reports/ironbrew2-samples-6fe426e.md).
 Syntax validation is not evidence of behavioral equivalence.
 Relative-offset numeric loops from the legacy 2.7.0

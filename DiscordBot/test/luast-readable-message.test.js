@@ -49,7 +49,7 @@ for (const command of ['.lus', '.deobf']) test(`${command} attaches separate par
   assert.equal(sends.length,1); assert.equal(sends[0].files.length,2);
   assert.match(sends[0].files[1].name, /\.partial-candidate\.luau$/);
   assert.match(sends[0].contents[0], /while true do/);
-  assert.match(sends[0].contents[1], /^-- This File Deobfuscation By Arena Devs,/);
+  assert.match(sends[0].contents[1], /^-- This File Deobfuscation With Arena Devs/);
   assert.match(JSON.stringify(sends[0].components), /standard libraries/);
   assert.ok(Buffer.byteLength(sends[0].contents[1]) < Buffer.byteLength(sends[0].contents[0]));
   assert.doesNotMatch(sends[0].contents[1], /while true do/);

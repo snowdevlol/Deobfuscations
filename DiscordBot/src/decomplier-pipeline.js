@@ -113,7 +113,7 @@ async function runDecomplier(inputPath, outputPath, options = {}) {
   const {BANNER} = require('./output-branding');
   const named = /\.(luast|hercules|goofy)\.(?:deobfuscated|partial-candidate|readable-candidate)\.lua(?:u)?$/i.exec(path.basename(String(options.sourceFilename || '')));
   const prefix = /^(?:\uFEFF)?(?:#![^\r\n]*(?:\r?\n))?(?:--![^\r\n]*(?:\r?\n))*([^\r\n]*)/.exec(source);
-  if (named && prefix?.[1] === BANNER) {
+  if (named && [BANNER, '-- This File Deobfuscation By Arena Devs,'].includes(prefix?.[1])) {
     const family = named[1].toLowerCase();
     const markers = {
       luast: '-- Deobfuscated by Arena Deobfuscations (Luast Deobfuscation)',

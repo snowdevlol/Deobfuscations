@@ -36,7 +36,7 @@ function verify(e, expected) {
   assert.ok(content.includes(expected));
   const status = JSON.stringify(e.sent[0].payload.components);
   assert.match(status, /Unverified AZT AST candidate/);
-  assert.match(status, /not original source/i);
+  assert.match(status, /runtime guards and wrapper effects are omitted/i);
   assert.match(status, /wrapper effects are omitted/i);
   assert.equal(downloads, 1);
 }

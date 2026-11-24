@@ -17,7 +17,10 @@ function interaction(id,status,button){return {isButton:()=>true,customId:button
 function verify(e){
   assert.equal(downloads,1);assert.equal(e.sent.length,1);const {files,payload}=e.sent[0];
   assert.deepEqual(files.map(x=>x.name),['input.deobfuscated.lua']);
-  assert.match(files[0].bytes.toString('utf8'), /print\("total"/);
+  const output=files[0].bytes.toString('utf8');
+  assert.ok(output.startsWith('-- This File Deobfuscation With Arena Devs\n'));
+  assert.match(output, /print\("total"/);
+  assert.doesNotMatch(output, /that.?s not original source/i);
   const content=JSON.stringify(payload.components);
   assert.doesNotMatch(content,/Unverified|assum|warning/i);
   assert.doesNotMatch(content,/Result report|raw-candidate|recovery-report/i);

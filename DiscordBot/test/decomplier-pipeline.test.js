@@ -223,10 +223,12 @@ test('recognized source input is returned unchanged when its optional plugin fai
  assert.equal(await fs.readFile(p.output,'utf8'),source);
 });
 test('branded recognized source falls back to the unchanged submitted file',async t=>{
- const source='-- This File Deobfuscation By Arena Devs,\n\nreturn 42\n',p=await setup(t,source);
- const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'a.luast.deobfuscated.lua',
-   decompile:async(_i,out)=>{await fs.writeFile(out,'partial');throw Object.assign(new Error('failed'),{code:'DECOMPLIER_FAILED'});}});
- assert.equal(result.mode,'input-unprocessed');assert.equal(await fs.readFile(p.output,'utf8'),source);
+ for (const banner of ['-- This File Deobfuscation By Arena Devs,', '-- This File Deobfuscation With Arena Devs']) {
+  const source=banner+'\n\nreturn 42\n',p=await setup(t,source);
+  const result=await runDecomplier(p.input,p.output,{...p.options,sourceFilename:'a.luast.deobfuscated.lua',
+    decompile:async(_i,out)=>{await fs.writeFile(out,'partial');throw Object.assign(new Error('failed'),{code:'DECOMPLIER_FAILED'});}});
+  assert.equal(result.mode,'input-unprocessed');assert.equal(await fs.readFile(p.output,'utf8'),source);
+ }
 });
 test('fallback uses original engine snapshot even when plugin overwrites its input',async t=>{
  for(const family of ['Luast','Hercules','Goofy']) {
