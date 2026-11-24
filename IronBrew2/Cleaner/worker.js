@@ -17,7 +17,7 @@ const path=require('node:path');
     if(parsed.ok) {original=parsed.ast;dialect=version;break;}
   }
   if(!original) return parentPort.postMessage({ok:false});
-  const renamed=renameRegistersSemantically(source,{f77:dialect==='lua52'});
+  const renamed=renameRegistersSemantically(source,{f77:dialect==='lua52',ironbrewNames:true});
   if(renamed===source) return parentPort.postMessage({ok:true,code:source,changes:0});
   const result=parse(renamed,dialect);
   if(!result.ok) return parentPort.postMessage({ok:false});

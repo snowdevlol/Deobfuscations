@@ -124,10 +124,12 @@ function renameRegistersSemantically(source, options = {}) {
   const f77 = options.f77 === true;
   const luauDecompilerName = name => options.luauDecompilerNames === true && /^local_\d+$/.test(name);
   const f77Local = name => f77 && /^(?:L\d+(?:_\d+)?|L_\d+(?:_\d+)?|(?:Variable|Register)\d+)$/.test(name);
-  const isGeneratedLocal = (name) => TEMP_NAME.test(name) || luauDecompilerName(name) || f77Local(name)
+  const ironbrewLocal = name => options.ironbrewNames === true && /^L(?:_\d+|\d+)(?:_\d+)?$/.test(name);
+  const isGeneratedLocal = (name) => TEMP_NAME.test(name) || luauDecompilerName(name) || f77Local(name) || ironbrewLocal(name)
     || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(name));
   const isGeneratedParameter = (name) => PARAMETER_TEMP_NAME.test(name) || luauDecompilerName(name)
     || (f77 && (/^(?:A\d+_\d+|Argument\d*)$/.test(name) || f77Local(name)))
+    || (options.ironbrewNames === true && (/^A\d+_\d+$/.test(name) || ironbrewLocal(name)))
     || (includeDecompilerNames && DECOMPILER_PARAMETER_NAME.test(name));
   let ast;
   let luaVersion = f77 ? '5.2' : '5.1';
@@ -295,7 +297,7 @@ function renameRegistersSemantically(source, options = {}) {
           visitExpression([statement.start, statement.end, statement.step], scope);
           const loopScope = makeScope(scope);
           if (statement.variable?.type === 'Identifier') addLocal(loopScope, statement.variable, 'loop', (REGISTER_TEMP_NAME.test(statement.variable.name) || luauDecompilerName(statement.variable.name))
-            || f77Local(statement.variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(statement.variable.name)),
+            || f77Local(statement.variable.name) || ironbrewLocal(statement.variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(statement.variable.name)),
           f77 ? { semanticName: 'Index' } : {});
           analyzeBlock(statement.body, loopScope);
           break;
@@ -304,7 +306,7 @@ function renameRegistersSemantically(source, options = {}) {
           visitExpression(statement.iterators, scope);
           const loopScope = makeScope(scope);
           for (const variable of statement.variables || []) if (variable.type === 'Identifier') addLocal(loopScope, variable, 'loop', (REGISTER_TEMP_NAME.test(variable.name) || luauDecompilerName(variable.name))
-            || f77Local(variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(variable.name)),
+            || f77Local(variable.name) || ironbrewLocal(variable.name) || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(variable.name)),
           f77 ? { semanticName: 'Item' } : {});
           analyzeBlock(statement.body, loopScope);
           break;
