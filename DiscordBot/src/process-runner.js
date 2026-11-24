@@ -64,6 +64,13 @@ function runProcess(command, args, options = {}) {
       child.stdin.end(options.input);
     }
     child.on('error', (error) => finish(error));
+    // Reap the worker's remaining process group even on normal parent exit.
+    // Opt-in: other tools may intentionally outlive their direct child.
+    if (options.cleanupProcessGroup && process.platform !== 'win32') {
+      child.on('exit', () => {
+        if (child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} }
+      });
+    }
     child.on('close', (code, signal) => {
       stdout += stdoutDecoder.end();
       stderr += stderrDecoder.end();
