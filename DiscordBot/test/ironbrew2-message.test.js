@@ -37,7 +37,7 @@ test('alternative candidate is branded and visibly marked unverified',async()=>{
   const exe=path.join(dir,'engine'), jar=path.join(dir,'unluac.jar');
   const previousExe=process.env.IB2_ALTERNATIVE_EXECUTABLE, previousJar=process.env.UNLUAC_JAR;
   try {
-    fs.writeFileSync(exe,'#!/bin/sh\nmkdir -p "$2"\nprintf "return 1\\n" > "$2/input_deobfuscated.lua"\n',{mode:0o700});
+    fs.writeFileSync(exe,'#!/bin/sh\nmkdir -p "$3"\nprintf "return 1\\n" > "$3/input_deobfuscated.lua"\n',{mode:0o700});
     fs.writeFileSync(jar,'stub'); process.env.IB2_ALTERNATIVE_EXECUTABLE=exe; process.env.UNLUAC_JAR=jar;
     const e=setup('ib2-alternative-message','.ib2',fixture); await handleMessage(e.message);
     assert.equal(e.sent.length,1);

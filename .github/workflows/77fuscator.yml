@@ -61,6 +61,10 @@ jobs:
           UNLUAC_JAR="$PWD/MoonSec/deps/unluac/build/unluac.jar" "$RUNNER_TEMP/ib2-alternative/IronBrew2Deobfuscator" IronBrew2/vendor/memcpython/README.md "$RUNNER_TEMP/ib2-upstream-invalid" || code=$?
           test "$code" -eq 2
           test ! -e "$RUNNER_TEMP/ib2-upstream-invalid/README_deobfuscated.lua"
+          UNLUAC_JAR="$PWD/MoonSec/deps/unluac/build/unluac.jar" JAVA_EXE=/nonexistent/java "$RUNNER_TEMP/ib2-alternative/IronBrew2Deobfuscator" --arena-upstream IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua "$RUNNER_TEMP/ib2-fallback"
+          test -s "$RUNNER_TEMP/ib2-fallback/trusted.obfuscated_deobfuscated.lua"
+          grep -F 'IronBrew2 recovered source fallback' "$RUNNER_TEMP/ib2-fallback/trusted.obfuscated_deobfuscated.lua"
+          test ! -e "$RUNNER_TEMP/ib2-fallback/trusted.obfuscated.disasm.txt"
       - name: Install official Luau compiler and runtime for trusted fixtures
         run: |
           curl -fsSL https://github.com/luau-lang/luau/releases/download/0.747/luau-ubuntu.zip -o "$RUNNER_TEMP/luau.zip"

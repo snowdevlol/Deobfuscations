@@ -156,6 +156,11 @@ RUN set -eu; \
     code=0; output="$("$IB2_ALTERNATIVE_EXECUTABLE" 2>&1)" || code=$?; \
     test "$code" -eq 1; \
     printf '%s\n' "$output" | grep -F 'Usage: IronBrew2Deobfuscator'; \
+    mkdir -p /tmp/ib2-alt-smoke; \
+    DOTNET_GCHeapHardLimit=0x10000000 /usr/bin/prlimit --as=6442450944 --fsize=4194304 --cpu=31 -- "$IB2_ALTERNATIVE_EXECUTABLE" --arena-upstream /app/tools/IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua /tmp/ib2-alt-smoke; \
+    test -s /tmp/ib2-alt-smoke/trusted.obfuscated_deobfuscated.lua; \
+    test ! -e /tmp/ib2-alt-smoke/trusted.obfuscated.disasm.txt; \
+    rm -rf /tmp/ib2-alt-smoke; \
     node -e "require('/app/tools/Luraph/ConstantDumper/legacy.js'); require('/app/src/phs1xo-decoder.js')"; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1); require('/app/tools/LuaObfuscator-Deobfuscator/deobf.js'); require('/app/tools/LuaObfuscator-Deobfuscator/inspect.js')"; \
     node --input-type=module -e "const {forDiscord}=await import('file:///app/tools/lua-readable/src/bot-adapter.js'); const result=await forDiscord('return 1'); if(!result.ok || result.file.name!=='readable.lua') process.exit(1)"; \

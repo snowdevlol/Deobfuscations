@@ -16,6 +16,20 @@ internal static class Program
 
         if (args.Length == 3 && args[0] == "--arena")
             return ArenaWorker.Run(args[1], args[2]);
+        if (args.Length == 3 && args[0] == "--arena-upstream")
+        {
+            try
+            {
+                Directory.CreateDirectory(args[2]);
+                ProcessFile(args[1], args[2], sidecars: false);
+                return 0;
+            }
+            catch (Exception)
+            {
+                Console.Error.WriteLine("Alternative IronBrew worker failed.");
+                return 2;
+            }
+        }
 
         if (args.Length is 0 or > 2)
         {
@@ -57,7 +71,7 @@ internal static class Program
         return failures == 0 ? 0 : 2;
     }
 
-    private static void ProcessFile(string file, string outputRoot)
+    private static void ProcessFile(string file, string outputRoot, bool sidecars = true)
     {
         Console.WriteLine("[*] " + Path.GetFileName(file));
         var source = File.ReadAllText(file, LuaEncoding);
@@ -107,7 +121,7 @@ internal static class Program
 
                     if (score == 0)
                     {
-                        WriteSuccess(file, outputRoot, parse, result, handlers.Count);
+                        WriteSuccess(file, outputRoot, parse, result, handlers.Count, sidecars);
                         return;
                     }
                 }
@@ -120,16 +134,16 @@ internal static class Program
 
         if (bestParse != null && bestResult != null)
         {
-            WriteSuccess(file, outputRoot, bestParse, bestResult, bestResult.Handlers.Count);
+            WriteSuccess(file, outputRoot, bestParse, bestResult, bestResult.Handlers.Count, sidecars);
             return;
         }
 
         throw new InvalidOperationException(lastError?.Message ?? "Payload extraction succeeded, but no parse candidate devirtualized cleanly.");
     }
 
-    private static void WriteSuccess(string file, string outputRoot, ParseCandidate parse, DevirtualizationResult result, int handlerCount)
+    private static void WriteSuccess(string file, string outputRoot, ParseCandidate parse, DevirtualizationResult result, int handlerCount, bool sidecars)
     {
-        var decompile = WriteOutputs(file, outputRoot, parse, result);
+        var decompile = WriteOutputs(file, outputRoot, parse, result, sidecars);
         Console.WriteLine($"    ok: {parse.InstructionCount} instructions, xor={parse.PrimaryXorKey}, numxor={NumberXorLabel(parse.NumberXorKey)}, handlers={handlerCount}");
         Console.WriteLine(decompile.Succeeded
             ? $"    source: {(decompile.Partial ? "partial unluac" : "unluac")} -> {Path.GetFileNameWithoutExtension(file)}_deobfuscated.lua"
@@ -138,7 +152,9 @@ internal static class Program
         foreach (var warning in result.Warnings.Take(8))
             Console.WriteLine("    warn: " + warning);
         if (result.Warnings.Count > 8)
-            Console.WriteLine($"    warn: {result.Warnings.Count - 8} more warnings in the disassembly/map sidecars.");
+            Console.WriteLine(sidecars
+                ? $"    warn: {result.Warnings.Count - 8} more warnings in the disassembly/map sidecars."
+                : $"    warn: {result.Warnings.Count - 8} additional warnings.");
     }
 
     private static IReadOnlyList<int>? DetectNumberXorKeys(string source)
@@ -161,7 +177,7 @@ internal static class Program
             !w.StartsWith("Unclassified virtual opcodes", StringComparison.Ordinal));
     }
 
-    private static DecompileResult WriteOutputs(string inputFile, string outputRoot, ParseCandidate parse, DevirtualizationResult result)
+    private static DecompileResult WriteOutputs(string inputFile, string outputRoot, ParseCandidate parse, DevirtualizationResult result, bool sidecars)
     {
         var stem = Path.GetFileNameWithoutExtension(inputFile);
         var luacPath = Path.Combine(outputRoot, stem + ".luac");
@@ -174,9 +190,9 @@ internal static class Program
         var decompile = ExternalDecompiler.Create().Decompile(luacPath, sourcePath);
         if (decompile.Succeeded)
         {
-            if (!string.IsNullOrWhiteSpace(decompile.Message))
+            if (sidecars && !string.IsNullOrWhiteSpace(decompile.Message))
                 File.WriteAllText(decompilerLogPath, decompile.Message, LuaEncoding);
-            else if (File.Exists(decompilerLogPath))
+            else if (sidecars && File.Exists(decompilerLogPath))
                 File.Delete(decompilerLogPath);
         }
         else
@@ -185,8 +201,12 @@ internal static class Program
                 sourcePath,
                 RecoveredSourceEmitter.Emit(result.Chunk, Path.GetFileName(inputFile), decompile.Message),
                 LuaEncoding);
-            File.WriteAllText(decompilerLogPath, decompile.Message, LuaEncoding);
+            if (sidecars)
+                File.WriteAllText(decompilerLogPath, decompile.Message, LuaEncoding);
         }
+
+        if (!sidecars)
+            return decompile;
 
         var disasm = new StringBuilder();
         disasm.AppendLine("; Source: " + inputFile);

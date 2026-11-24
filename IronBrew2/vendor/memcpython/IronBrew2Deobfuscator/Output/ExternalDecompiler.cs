@@ -64,7 +64,14 @@ internal sealed class ExternalDecompiler
                 stderr.AppendLine(e.Data);
         };
 
-        process.Start();
+        try
+        {
+            process.Start();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
+        {
+            return DecompileResult.Failed("Unable to start Java/unluac.");
+        }
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         process.WaitForExit();

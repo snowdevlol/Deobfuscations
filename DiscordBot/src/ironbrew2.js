@@ -38,7 +38,7 @@ async function runIronBrew2(inputPath, outputPath, options = {}) {
         const outputDir = path.join(work, 'output');
         await (options.runProcess || runProcess)('/usr/bin/prlimit', [
           `--as=${6 * 1024 * 1024 * 1024}`, `--fsize=${maxBytes}`, `--cpu=${Math.ceil(altTimeoutMs / 1000) + 1}`,
-          '--', path.resolve(alt), input, outputDir,
+          '--', path.resolve(alt), '--arena-upstream', input, outputDir,
         ], {cwd: work, timeoutMs:altTimeoutMs, maxOutputBytes:maxBytes,
           env: {PATH:process.env.PATH || '/usr/bin:/bin', HOME:work, TMPDIR:work,
             LANG:'C.UTF-8', UNLUAC_JAR:path.resolve(jar), DOTNET_GCHeapHardLimit:'0x10000000'}});
@@ -54,6 +54,8 @@ async function runIronBrew2(inputPath, outputPath, options = {}) {
         alternativeUsed = true;
       } catch (error) {
         if (['ETIMEDOUT', 'OUTPUT_LIMIT', 'INPUT_LIMIT'].includes(error.code)) throw error;
+        // Log only a fixed category: upstream diagnostics may contain input.
+        console.warn(`[ironbrew2] alternative worker ${error.code === 'ENGINE_EXIT' ? 'exited unsuccessfully' : 'did not produce a readable file'}; trying AXOM`);
         // Try the established engine if upstream could not produce a file.
       } finally {
         await fs.promises.rm(work, {recursive:true, force:true}).catch(() => {});

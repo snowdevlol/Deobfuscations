@@ -34,7 +34,7 @@ test('upstream CLI is preferred and returns an explicitly unverified candidate',
       return {stdout:'',stderr:''};
     }});
   assert.equal(calls,1); assert.equal(alt.cmd,'/usr/bin/prlimit');
-  assert.ok(!alt.args.includes('--arena')); assert.ok(alt.args.includes('--as=6442450944'));
+  assert.ok(alt.args.includes('--arena-upstream')); assert.ok(alt.args.includes('--as=6442450944'));
   assert.equal(alt.opts.env.UNLUAC_JAR,jar); assert.equal(alt.opts.env.DISCORD_TOKEN,undefined);
   assert.equal(result.unverifiedAlternative,true); assert.equal(result.syntax,'lua51');
   assert.equal(fs.readFileSync(out,'utf8'),'return "candidate"\n');
