@@ -61,6 +61,74 @@ class AxomTests(unittest.TestCase):
                 self.assertEqual(outputs[0], outputs[1])
                 self.assertEqual(outputs[0], outputs[2])
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_generic_for_matches_vm_including_false(self):
+        # Edited checks truthiness, unlike Lua generic for's nil-only check.
+        # This locally generated input intentionally differs from its source.
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tfor'
+        for index in range(3):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'iterator-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                results = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                           for p in (vm, candidate)]
+                self.assertEqual(results[0].returncode, 0, results[0].stderr)
+                self.assertEqual((results[0].returncode, results[0].stdout, results[0].stderr),
+                                 (results[1].returncode, results[1].stdout, results[1].stderr))
+                self.assertEqual(results[0].stdout, b'next\tstate\t0\nbody\t1\tfirst\nnext\tstate\t1\n')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_large_generic_for_matches_source_and_vm(self):
+        examples = ROOT / 'IronBrew2' / 'examples'
+        vm = examples / 'edited-large-obfuscated.lua'
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(vm)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'candidate.lua'
+            candidate.write_bytes(proc.stdout)
+            results = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                       for p in (examples / 'edited-large-source.lua', vm, candidate)]
+            for result in results:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((result.stdout, result.stderr), (results[0].stdout, results[0].stderr))
+
+    def test_edited_generic_for_handler_match_is_strict(self):
+        sample = ('A=Inst[2];C=Inst[4];Offset=A+2;'
+                  'Result={Stack[A](Stack[A+1],Stack[Offset])};'
+                  'for I=1,C do Stack[Offset+I]=Result[I] end;'
+                  'R=Stack[A+3];if R then Stack[Offset]=R else IP=IP+1 end')
+        ast = lambda text: parser.loadast(text)['StatementList']
+        known = frozenset({'Inst', 'Stack', 'IP'})
+        expected = ast(sample)
+        self.assertTrue(flattener.strictloopmatch(ast(sample), expected, known))
+        for altered in (sample.replace('Stack[A+3]', 'Stack[A+2]'),
+                        sample.replace('IP+1', 'IP+2'),
+                        sample.replace('Stack[Offset+I]', 'Other[Offset+I]'),
+                        sample.replace('Stack[Offset]=R', 'Stack[A]=R')):
+            with self.subTest(altered=altered):
+                self.assertFalse(flattener.strictloopmatch(ast(altered), expected, known))
+
+    def test_edited_generic_for_rejects_unsafe_control_lifetimes(self):
+        def chunk(body, after=None, jump=-3):
+            return {'Instructions': [
+                {'OpName': 'Jmp', 'B': 1}, body,
+                {'OpName': 'TForLoop', 'A': 0, 'C': 1, '_edited_tfor_truthy': True},
+                {'OpName': 'Jmp', 'B': jump},
+                *(after or []), {'OpName': 'Return', 'A': 0, 'B': 1}],
+                'Constants': [], 'Prototypes': [], 'Parameters': 3}
+        safe = chunk({'OpName': 'Move', 'A': 5, 'B': 3})
+        self.assertIn('if not k_3 then break end', decompilechunk(safe))
+        with self.assertRaisesRegex(RuntimeError, 'unsafe edited generic loop controls'):
+            decompilechunk(chunk({'OpName': 'Move', 'A': 1, 'B': 3}))
+        with self.assertRaisesRegex(RuntimeError, 'unsafe edited generic loop register lifetime'):
+            decompilechunk(chunk({'OpName': 'Move', 'A': 5, 'B': 3},
+                                 [{'OpName': 'Move', 'A': 6, 'B': 3}]))
+        with self.assertRaisesRegex(RuntimeError, 'unsafe edited generic loop register lifetime'):
+            decompilechunk(chunk({'OpName': 'Move', 'A': 5, 'B': 3}, jump=-2))
+
     def test_edited_fixtures_produce_candidates(self):
         for name in ('branch', 'while_guard', 'loop', 'comparisons', 'nan2', 'closure', 'vararg'):
             with self.subTest(name=name):

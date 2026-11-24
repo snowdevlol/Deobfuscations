@@ -1796,6 +1796,36 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                     tforins = insts[target]
                     tfa = tforins.get("A") or 0
                     tfc = tforins.get("C") or 1
+                    if tforins.get("_edited_tfor_truthy"):
+                        # Generic-for syntax snapshots its hidden controls and
+                        # scopes the visible results to the loop. Refuse cases
+                        # where those VM registers can be observed differently.
+                        controls = set(range(tfa, tfa + 3))
+                        results = set(range(tfa + 3, tfa + 3 + tfc))
+                        if (tforins.get("_jmp_pc") != target + 1
+                            or tforins.get("_target_pc") != pc + 1
+                            or target + 1 in incomingjumps
+                            or (controls | results) & upvalregs
+                            or results & crossbranch
+                            or any(not loop_control_dead_on_exit(r, target + 1)
+                                   for r in controls | results)):
+                            raise RuntimeError("unsafe edited generic loop register lifetime")
+                        for bodypc in range(pc + 1, target):
+                            item = insts[bodypc]
+                            if item.get("_skip"):
+                                continue
+                            op, a, b, c = (item.get("OpName"), item.get("A") or 0,
+                                           item.get("B") or 0, item.get("C") or 0)
+                            if (item.get("CustomOp") or controls & (insreads[bodypc] | inswrites[bodypc])
+                                or (op in ("Call", "TailCall", "Return", "SetList") and b == 0 and a <= tfa + 2)
+                                or (op == "Call" and c == 0 and a <= tfa + 2)
+                                or (op == "VarArg" and b == 0 and a <= tfa + 2)):
+                                raise RuntimeError("unsafe edited generic loop controls")
+                        entries = sortedincomingtargets[bisectright(sortedincomingtargets, pc):
+                                                        bisectright(sortedincomingtargets, target)]
+                        if any(source != pc and not (pc < source <= target + 1)
+                               for entry in entries for source in incomingjumps.get(entry, [])):
+                            raise RuntimeError("unsafe entry into edited generic loop")
                     if regexpr.get(tfa + 1) is None and regexpr.get(tfa + 2) is None:
                         iterstr = readreg(tfa)
                     else:
@@ -1819,6 +1849,10 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                         loopvars.append(vname)
                     childparent = set(childdecl)
                     lines.append(f"{pad}for {', '.join(loopvars)} in {iterstr} do")
+                    if tforins.get("_edited_tfor_truthy"):
+                        # The VM tests truthiness; Lua generic for stops only
+                        # on nil. In particular false must not enter the body.
+                        lines.append(f"{'    ' * (curindent + 1)}if not {loopvars[0]} then break end")
                     tforins["_skip"] = True
                     nextaftertfor = (tforins.get("_jmp_pc") or target) + 1
                     bodylines = decompilerange(pc + 1, target, curindent + 1, childdecl, childparent, loopexitpc=nextaftertfor)

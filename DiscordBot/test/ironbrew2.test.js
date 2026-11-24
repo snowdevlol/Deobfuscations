@@ -70,6 +70,16 @@ test('worker statically accepts supported Edited version fixtures', async () => 
     assert.ok(fs.readFileSync(output, 'utf8').length > 0);
   }
 }));
+test('worker accepts trusted Edited generic-for examples', async () => temporary(async dir => {
+  const inputs = [path.join(root, 'IronBrew2/examples/edited-large-obfuscated.lua'),
+    ...[0, 1, 2].map(i => path.join(root, `IronBrew2/tests/fixtures/edited_tfor/iterator-${i}.obfuscated.lua`))];
+  for (const [i, input] of inputs.entries()) {
+    const output = path.join(dir, `edited-tfor-${i}.lua`);
+    const result = await runIronBrew2(input, output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.match(fs.readFileSync(output, 'utf8'), /if not .* then break end/);
+  }
+}));
 test('worker accepts trusted Edited multi-result call fixtures', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_calls');
   for (const name of ['case00_0', 'case01_1', 'case03_2', 'case05_0', 'case09_2', 'case12_0']) {

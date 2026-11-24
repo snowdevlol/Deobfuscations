@@ -697,6 +697,22 @@ def flatten(vmstate):
                 }
             )
 
+        # Edited TForLoop advances past the following jump on a falsey
+        # result; unlike Lua's generic for it also stops on boolean false.
+        sample = ("local A=Inst[OP_A];local C=Inst[OP_C];local Offset=A+2;"
+                  "local Result={Stk[A](Stk[A+1],Stk[Offset])};"
+                  "for Idx=1,C do Stk[Offset+Idx]=Result[Idx] end;"
+                  "local R=Stk[A+3];if R then Stk[Offset]=R "
+                  "else InstrPoint=InstrPoint+1 end")
+
+        def edited_tfor(inst):
+            if inst['C'] < 1:
+                raise RuntimeError('invalid generic loop result count')
+            inst.update({'B': 0, '_edited_tfor_truthy': True})
+            return inst
+
+        add_basic('TForLoop', 'edited_tfor', sample, edited_tfor)
+
         for b0 in (False, True):
             lim = "Top" if b0 else "A+Inst[OP_B]-2"
             sample = (
