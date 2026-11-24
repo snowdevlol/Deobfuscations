@@ -11,6 +11,8 @@ changes fix template lookup independent of the working directory, reject
 unknown/truncated instruction sequences and unsupported source instructions,
 conservatively hoist branch-live registers, refuse some unsafe captured-scope
 cases, avoid parameter/capture name collisions, and handle some structured
-captured-local closes, loop backedges and tail returns. The bot calls the engine
+captured-local closes, loop backedges and tail returns. Legacy relative numeric
+loops use strict, consistent variable binding and known VM table identities are
+checked when matching instruction templates. The bot calls the engine
 through `IronBrew2/bot_adapter.py` and imposes its own process and output limits.
 These changes do not prove correctness or safety for arbitrary input.

@@ -136,10 +136,13 @@ def matchast(instructions, samplestmts, thorough):
                 names = a["Base"]["Variable"]["Name"] == b["Base"]["Token"]["Source"]
             return names and match(a["Base"], b["Base"]) and match(a["Index"], b["Index"])
         elif t == "VariableExpr":
-            if thorough and "Variable" in a and "Token" in b:
+            # The VM stack and constant tables are not interchangeable. Even
+            # a non-thorough template must bind known VM variables correctly;
+            # otherwise a constant operand can be emitted as a register.
+            if "Token" in b:
                 bsrc = b["Token"]["Source"]
                 if bsrc in knowntokenset:
-                    return a["Variable"]["Name"] == bsrc
+                    return (a.get("Variable") or {}).get("Name") == bsrc
             return True
         elif t == "NumberLiteral":
             return a["Token"]["Source"] == b["Token"]["Source"]
@@ -185,6 +188,8 @@ def matchast(instructions, samplestmts, thorough):
             for i in range(len(o1)):
                 if o1[i]["ClauseType"] != o2[i]["ClauseType"]:
                     return False
+                if o1[i]["ClauseType"] == "elseif" and not match(o1[i]["Condition"], o2[i]["Condition"]):
+                    return False
                 if not listmatch(o1[i]["Body"]["StatementList"], b["ElseClauseList"][i]["Body"]["StatementList"]):
                     return False
             return listmatch(a["Body"]["StatementList"], b["Body"]["StatementList"])
@@ -201,6 +206,130 @@ def matchast(instructions, samplestmts, thorough):
     return listmatch(instructions, samplestmts)
 
 
+def strictloopmatch(instructions, templates, known=None):
+    """Match legacy loop handlers with consistent, distinct local bindings.
+
+    Unlike the upstream permissive matcher, this compares both branch
+    conditions and binds every temporary to the same identifier throughout.
+    Unknown syntax fails closed. Parentheses are insignificant in these
+    arithmetic and indexing expressions.
+    """
+    bindings, reverse = {}, {}
+    known = knowntokenset if known is None else known
+
+    def bind(actual, expected):
+        if not isinstance(actual, str) or not isinstance(expected, str):
+            return False
+        if expected in known:
+            return actual == expected
+        if actual in known:
+            return False
+        if expected in bindings:
+            return bindings[expected] == actual
+        if actual in reverse:
+            return False
+        bindings[expected] = actual
+        reverse[actual] = expected
+        return True
+
+    def varname(node):
+        return (node.get("Variable") or {}).get(
+            "Name", (node.get("Token") or {}).get("Source")
+        )
+
+    def seq(actual, expected):
+        return len(actual) == len(expected) and all(
+            same(a, b) for a, b in zip(actual, expected)
+        )
+
+    def same(a, b):
+        while a.get("Type") == "ParenExpr":
+            a = a["Expression"]
+        while b.get("Type") == "ParenExpr":
+            b = b["Expression"]
+        if a.get("Type") != b.get("Type"):
+            return False
+        typ = a.get("Type")
+        if typ == "VariableExpr":
+            return bind(varname(a), varname(b))
+        if typ == "NumberLiteral":
+            return a["Token"]["Source"] == b["Token"]["Source"]
+        if typ == "IndexExpr":
+            return same(a["Base"], b["Base"]) and same(a["Index"], b["Index"])
+        if typ == "BinopExpr":
+            return (
+                a["Token_Op"]["Source"] == b["Token_Op"]["Source"]
+                and same(a["Lhs"], b["Lhs"])
+                and same(a["Rhs"], b["Rhs"])
+            )
+        if typ == "CallExpr":
+            return (
+                same(a["Base"], b["Base"])
+                and a["FunctionArguments"]["CallType"]
+                == b["FunctionArguments"]["CallType"]
+                and seq(
+                    a["FunctionArguments"].get("ArgList", []),
+                    b["FunctionArguments"].get("ArgList", []),
+                )
+            )
+        if typ == "TableLiteral":
+            ae, be = a["EntryList"], b["EntryList"]
+            return len(ae) == len(be) and all(
+                x.get("EntryType") == y.get("EntryType") == "Value"
+                and same(x["Value"], y["Value"])
+                for x, y in zip(ae, be)
+            )
+        if typ == "NumericForStat":
+            av, bv = a["VarList"], b["VarList"]
+            return (
+                len(av) == len(bv) == 1
+                and bind(av[0]["Source"], bv[0]["Source"])
+                and seq(a["RangeList"], b["RangeList"])
+                and seq(a["Body"]["StatementList"], b["Body"]["StatementList"])
+            )
+        if typ == "CallExprStat":
+            return same(a["Expression"], b["Expression"])
+        if typ == "DoStat":
+            return seq(a["Body"]["StatementList"], b["Body"]["StatementList"])
+        if typ == "ReturnStat":
+            return seq(a["ExprList"], b["ExprList"])
+        if typ == "AssignmentStat":
+            return seq(a["Lhs"], b["Lhs"]) and seq(a["Rhs"], b["Rhs"])
+        if typ == "LocalVarStat":
+            av, bv = a["VarList"], b["VarList"]
+            return (
+                len(av) == len(bv)
+                and all(bind(x["Source"], y["Source"]) for x, y in zip(av, bv))
+                and seq(a["ExprList"], b["ExprList"])
+            )
+        if typ == "IfStat":
+            if not same(a["Condition"], b["Condition"]) or not seq(
+                a["Body"]["StatementList"], b["Body"]["StatementList"]
+            ):
+                return False
+            ac, bc = a["ElseClauseList"], b["ElseClauseList"]
+            return len(ac) == len(bc) and all(
+                x["ClauseType"] == y["ClauseType"]
+                and (x["ClauseType"] == "else" or same(x["Condition"], y["Condition"]))
+                and seq(x["Body"]["StatementList"], y["Body"]["StatementList"])
+                for x, y in zip(ac, bc)
+            )
+        return False
+
+    return seq(instructions, templates)
+
+
+def local_top_source(instructions):
+    """The discarded Top assignment may read a local, but not a global."""
+    value = instructions[1]["Rhs"][0]
+    while value.get("Type") == "ParenExpr":
+        value = value["Expression"]
+    return (
+        value.get("Type") == "VariableExpr"
+        and (value.get("Variable") or {}).get("Type") == "Local"
+    )
+
+
 def findmatchingtemplate(instructions, nolocal=False):
     for tmpl in compiledtemplates:
         v = tmpl["variant"]
@@ -209,7 +338,10 @@ def findmatchingtemplate(instructions, nolocal=False):
                 return tmpl
         elif "String" in v:
             samplestmts = tmpl["astnolocal"] if nolocal else tmpl["astnormal"]
-            if matchast(instructions, samplestmts, v.get("Thorough", False)):
+            if (strictloopmatch(instructions, samplestmts) if v.get("Strict")
+                    else matchast(instructions, samplestmts, v.get("Thorough", False))):
+                if v.get("StrictCheck") and not v["StrictCheck"](instructions):
+                    continue
                 return tmpl
     return None
 
@@ -332,6 +464,8 @@ def flatten(vmstate):
         res = s.replace("OP_A", "2").replace("OP_B", "3")
         res = res.replace("InstrPoint", tokens.get("InstrPoint") or "InstrPoint")
         res = res.replace("Upvalues", tokens.get("Upvalues") or "Upvalues")
+        res = res.replace("Varargsz", tokens.get("Varargsz") or "Varargsz")
+        res = res.replace("Vararg", tokens.get("Vararg") or "Vararg")
         res = res.replace("Unpack", tokens.get("Unpack") or "Unpack")
         res = res.replace("Const", tokens.get("Const") or "Const")
         res = res.replace("Wrap", tokens.get("Wrap") or "Wrap")
@@ -378,6 +512,273 @@ def flatten(vmstate):
                 "astnolocal": astnolocal,
             })
 
+    if version == "IronBrew V2.7.0":
+        # Original/Edited 2.7.0 comparison handlers use relative offsets.
+        # Their instruction word holds the left operand in A and the branch
+        # offset in B. Match the full handler strictly, including both table
+        # identities and the exact comparison operator.
+        def add_relative_comparison(opname, symbol, sense, left, right):
+            sample = (f"if {left}[Inst[OP_A]] {symbol} {right}[Inst[OP_C]] then "
+                      "InstrPoint=InstrPoint+1 else InstrPoint=InstrPoint+Inst[OP_B] end")
+            statements = parser.loadast(knownsub(sample))["StatementList"]
+
+            def create(inst):
+                offset = inst["B"]
+                inst.update({
+                    "_ib2_relative_branch": True,
+                    "_ib2_cmp": symbol,
+                    "_ib2_sense": sense,
+                    "_ib2_target": inst["PC"] + 1 + offset,
+                    "B": inst["A"] + (255 if left == "Const" else 0),
+                    "C": inst["C"] + (255 if right == "Const" else 0),
+                    "A": sense,
+                })
+                return inst
+
+            compiledtemplates.append({
+                "opname": opname, "vname": "relative_comparison",
+                "variant": {"String": sample, "Strict": True, "Create": create},
+                "astnormal": statements, "astnolocal": statements,
+            })
+
+        for opname, symbol, sense in (("Eq", "==", 0), ("Eq", "~=", 1),
+                                      ("Lt", "<", 0), ("Lt", ">=", 1),
+                                      ("Le", "<=", 0), ("Le", ">", 1)):
+            for left in ("Stk", "Const"):
+                for right in ("Stk", "Const"):
+                    add_relative_comparison(opname, symbol, sense, left, right)
+
+    if version == "IronBrew V2.7.0" and tokens.get("ResultPack"):
+
+        def add_open_call(bmode):
+            limit = "A+Inst[OP_B]-1" if bmode == "fixed" else "Top"
+            pre = (
+                "local A=Inst[OP_A];local Args={};local Edx=0;local Lim="
+                + limit
+                + ";for Idx1=A+1,Lim do Edx=Edx+1;Args[Edx]=Stk[Idx1] end;"
+            )
+            call = "Stk[A](Unpack(Args,1,Lim-A))"
+            if bmode == "none":
+                pre = "local A=Inst[OP_A];"
+                call = "Stk[A]()"
+            tail = "Lim2=Lim2+A-1;Edx=0;for Idx2=A,Lim2 do Edx=Edx+1;Stk[Idx2]=Results[Edx] end;Top=Lim2"
+            if bmode == "none":
+                normal = (
+                    pre
+                    + "local Results,Lim2=PackResults("
+                    + call
+                    + ");Top=A-1;Lim2=Lim2+A-1;local Edx=0;for Idx2=A,Lim2 do Edx=Edx+1;Stk[Idx2]=Results[Edx] end;Top=Lim2"
+                )
+                supertext = normal.replace("local ", "")
+            else:
+                normal = pre + "local Results,Lim2=PackResults(" + call + ");" + tail
+                supertext = (
+                    pre.replace("local ", "")
+                    + "Results,Lim=PackResults("
+                    + call
+                    + ");"
+                    + tail.replace("Lim2", "Lim")
+                )
+
+            def sub(text):
+                return knownsub(text.replace("PackResults", tokens["ResultPack"]))
+
+            def create(inst):
+                if bmode == "fixed" and inst["B"] < 1:
+                    raise RuntimeError("invalid fixed call argument count")
+                inst.update(
+                    {
+                        "B": (
+                            0
+                            if bmode == "open"
+                            else 1 if bmode == "none" else inst["B"]
+                        ),
+                        "C": 0,
+                        "_edited_open_call": True,
+                        "_edited_b0": bmode == "open",
+                    }
+                )
+                return inst
+
+            compiledtemplates.append(
+                {
+                    "opname": "Call",
+                    "vname": "edited_open_" + bmode,
+                    "variant": {"String": normal, "Strict": True, "Create": create},
+                    "astnormal": parser.loadast(sub(normal))["StatementList"],
+                    "astnolocal": parser.loadast(sub(supertext))["StatementList"],
+                }
+            )
+
+        def add_fixed_call(bmode):
+            limit = "A+Inst[OP_B]-1" if bmode == "fixed" else "Top"
+            pre = (
+                "local A=Inst[OP_A];local Args={};local Edx=0;local Lim="
+                + limit
+                + ";for Idx1=A+1,Lim do Edx=Edx+1;Args[Edx]=Stk[Idx1] end;"
+            )
+            call = "Stk[A](Unpack(Args,1,Lim-A))"
+            if bmode == "none":
+                normal = "local A=Inst[OP_A];local Results,Lim={Stk[A]()};local Lim2=A+Inst[OP_C]-2;local Edx=0;for Idx2=A,Lim2 do Edx=Edx+1;Stk[Idx2]=Results[Edx] end;Top=Lim2"
+                supertext = normal.replace("local ", "").replace("Lim2", "Lim")
+            else:
+                tail = "Edx=0;for Idx2=A,Lim2 do Edx=Edx+1;Stk[Idx2]=Results[Edx] end;Top=Lim2"
+                normal = (
+                    pre
+                    + "local Results={"
+                    + call
+                    + "};local Lim2=A+Inst[OP_C]-2;"
+                    + tail
+                )
+                supertext = (
+                    pre.replace("local ", "")
+                    + "Results={"
+                    + call
+                    + "};Lim=A+Inst[OP_C]-2;"
+                    + tail.replace("Lim2", "Lim")
+                )
+
+            def create(inst):
+                if (bmode == "fixed" and inst["B"] < 1) or inst["C"] < 1:
+                    raise RuntimeError("invalid fixed call operand count")
+                inst.update(
+                    {
+                        "B": (
+                            0
+                            if bmode == "open"
+                            else 1 if bmode == "none" else inst["B"]
+                        ),
+                        "C": inst["C"],
+                        "_edited_b0": bmode == "open",
+                    }
+                )
+                return inst
+
+            compiledtemplates.append(
+                {
+                    "opname": "Call",
+                    "vname": "edited_fixed_" + bmode,
+                    "variant": {"String": normal, "Strict": True, "Create": create},
+                    "astnormal": parser.loadast(knownsub(normal))["StatementList"],
+                    "astnolocal": parser.loadast(knownsub(supertext))["StatementList"],
+                }
+            )
+
+        tailcall = "local A=Inst[OP_A];do return Stk[A]() end"
+
+        def tail_b1(inst):
+            inst.update({"B": 1, "C": 0})
+            return inst
+
+        compiledtemplates.append(
+            {
+                "opname": "TailCall",
+                "vname": "edited_tail_b1",
+                "variant": {"String": tailcall, "Strict": True, "Create": tail_b1},
+                "astnormal": parser.loadast(knownsub(tailcall))["StatementList"],
+                "astnolocal": parser.loadast(knownsub(tailcall.replace("local ", "")))[
+                    "StatementList"
+                ],
+            }
+        )
+        for mode in ("fixed", "open", "none"):
+            add_fixed_call(mode)
+
+        def add_basic(opname, name, sample, create):
+            compiledtemplates.append(
+                {
+                    "opname": opname,
+                    "vname": name,
+                    "variant": {"String": sample, "Strict": True, "Create": create},
+                    "astnormal": parser.loadast(knownsub(sample))["StatementList"],
+                    "astnolocal": parser.loadast(
+                        knownsub(sample.replace("local ", ""))
+                    )["StatementList"],
+                }
+            )
+
+        for b0 in (False, True):
+            lim = "Top" if b0 else "A+Inst[OP_B]-2"
+            sample = (
+                "local A=Inst[OP_A];local Lim="
+                + lim
+                + ";local Out={};local Edx=0;for Idx=A,Lim do Edx=Edx+1;Out[Edx]=Stk[Idx] end;do return Unpack(Out,1,Edx) end"
+            )
+
+            def ret(inst, b0=b0):
+                if not b0 and inst["B"] < 1:
+                    raise RuntimeError("invalid fixed return count")
+                inst.update(
+                    {"B": 0 if b0 else inst["B"], "C": 0, "_edited_b0_return": b0}
+                )
+                return inst
+
+            add_basic("Return", "edited_return", sample, ret)
+        sample = "local A=Inst[OP_A];local B=Inst[OP_B];for Idx=A,A+B-1 do Stk[Idx]=Vararg[Idx-A] end"
+
+        def vararg(inst):
+            inst.update({"B": inst["B"] + 1, "C": 0})
+            return inst
+
+        if tokens.get("Vararg"):
+            add_basic("VarArg", "edited_vararg", sample, vararg)
+        if tokens.get("Vararg") and tokens.get("Varargsz"):
+            sample = "local A=Inst[OP_A];Top=A+Varargsz-1;for Idx=A,Top do local VA=Vararg[Idx-A];Stk[Idx]=VA end"
+
+            def vararg_open(inst):
+                inst.update({"B": 0, "C": 0, "_edited_vararg_open": True})
+                return inst
+
+            add_basic("VarArg", "edited_vararg_open", sample, vararg_open)
+        # The original handler reads a surrounding temporary into Top. It
+        # must be a local (a global read can have effects), and reconstruction
+        # separately ensures no later instruction can observe its value.
+        sample = "Stk[Inst[OP_A]]();Top=Temporary"
+
+        def create_noarg(inst):
+            inst.update({"B": 1, "C": 1, "_edited_unknown_top": True})
+            return inst
+
+        statements = parser.loadast(knownsub(sample))["StatementList"]
+        compiledtemplates.append({
+            "opname": "Call",
+            "vname": "edited_noarg_noresult",
+            "variant": {"String": sample, "Strict": True,
+                        "StrictCheck": local_top_source, "Create": create_noarg},
+            "astnormal": statements,
+            "astnolocal": statements,
+        })
+
+        # Only the C=1 form: other handlers calculate an offset or consume
+        # an extra instruction and cannot use this reconstruction.
+        sample = "local A=Inst[OP_A];local T=Stk[A];local X=Top-A;for Idx=1,X do T[Idx]=Stk[A+Idx] end"
+        def setlist_open(inst):
+            inst.update({"B": 0, "C": 1, "_edited_setlist_open": True})
+            return inst
+        add_basic("SetList", "edited_setlist_open", sample, setlist_open)
+
+        for mode in ("fixed", "open", "none"):
+            add_open_call(mode)
+        sample = "local A=Inst[OP_A];local Args={};local Edx=0;local Lim=Top;for Idx=A+1,Lim do Edx=Edx+1;Args[Edx]=Stk[Idx] end;Stk[A](Unpack(Args,1,Lim-A));Top=A"
+
+        def create_b0c1(inst):
+            inst.update({"B": 0, "C": 1, "_edited_b0": True})
+            return inst
+
+        compiledtemplates.append(
+            {
+                "opname": "Call",
+                "vname": "edited_b0c1",
+                "variant": {"String": sample, "Strict": True, "Create": create_b0c1},
+                "astnormal": parser.loadast(knownsub(sample))["StatementList"],
+                "astnolocal": parser.loadast(knownsub(sample.replace("local ", "")))[
+                    "StatementList"
+                ],
+            }
+        )
+
+    # Strict matches must run before the upstream permissive variants.
+    compiledtemplates.sort(key=lambda tmpl: not tmpl["variant"].get("Strict", False))
     enumcache = {}
 
     def resolveenumdescriptor(enum):

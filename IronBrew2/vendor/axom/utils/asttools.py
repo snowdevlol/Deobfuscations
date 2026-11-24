@@ -39,16 +39,56 @@ unops = frozenset({"not", "#", "-"})
 
 def tokenize(source):
     tokens = []
-    for m in tokenre.finditer(source):
+    pos = 0
+    length = len(source)
+    while pos < length:
+        ch = source[pos]
+        if ch in ("'", '"'):
+            # Matching a multi-megabyte VM image with the regex STRING branch
+            # can allocate hundreds of MiB in the regex engine. Scan quoted
+            # strings linearly instead, preserving their raw escaped contents.
+            start = pos + 1
+            pos = start
+            while pos < length:
+                c = source[pos]
+                if c == "\\":
+                    pos += 2
+                elif c == ch:
+                    tokens.append(("STRING", source[start:pos]))
+                    pos += 1
+                    break
+                elif c in "\r\n":
+                    raise RuntimeError("unterminated string")
+                else:
+                    pos += 1
+            else:
+                raise RuntimeError("unterminated string")
+            continue
+        iscomment = source.startswith("--[", pos)
+        bracket = pos + 2 if iscomment else pos
+        if bracket < length and source[bracket] == "[":
+            idx = bracket + 1
+            while idx < length and source[idx] == "=":
+                idx += 1
+            if idx < length and source[idx] == "[":
+                closing = "]" + source[bracket + 1:idx] + "]"
+                end = source.find(closing, idx + 1)
+                if end < 0:
+                    raise RuntimeError("unterminated long string or comment")
+                if not iscomment:
+                    tokens.append(("STRING", source[idx + 1:end]))
+                pos = end + len(closing)
+                continue
+        m = tokenre.match(source, pos)
+        if m is None:
+            raise RuntimeError("unsupported or invalid token")
         kind = m.lastgroup
+        val = m.group()
+        pos = m.end()
         if kind in ("WS", "COMMENT", "LONGCOMMENT"):
             continue
-        val = m.group()
         if kind == "IDENT":
-            if val in keywords:
-                tokens.append(("KW", val))
-            else:
-                tokens.append(("IDENT", val))
+            tokens.append(("KW" if val in keywords else "IDENT", val))
         elif kind in ("HEX", "NUMBER"):
             tokens.append(("NUMBER", val))
         elif kind == "STRING":
