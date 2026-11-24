@@ -111,6 +111,74 @@ class AxomTests(unittest.TestCase):
             with self.subTest(altered=altered):
                 self.assertFalse(flattener.strictloopmatch(ast(altered), expected, known))
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_fixed_tail_call_preserves_incremental_nil_appends(self):
+        # The generator appends to #Args, which compacts nil values; compare
+        # against the VM rather than assuming original source semantics.
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tail'
+        expected = b'args\t5\ta\tb\tc\tnil\tnil\ndone\nargs\t3\tx\ty\tnil\ndone\n'
+        for index in range(4):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'fixed-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                self.assertEqual(runs[0].stdout, expected)
+                self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                 (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_tail_preserves_argument_count_and_nil_compaction(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tail'
+        expected = b'args\t0\ndone\nargs\t1\tone\ndone\nargs\t5\ta\tb\tc\tnil\tnil\ndone\n'
+        for index in range(4):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as tmp:
+                vm = fixtures / f'open-{index}.obfuscated.lua'
+                proc = self.run_adapter(vm)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'candidate.lua'
+                candidate.write_bytes(proc.stdout)
+                runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                        for p in (vm, candidate)]
+                self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                self.assertEqual(runs[0].stdout, expected)
+                self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                 (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_open_tail_consumes_open_call_results(self):
+        vm = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_tail' / 'producer-0.obfuscated.lua'
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(vm)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'candidate.lua'
+            candidate.write_bytes(proc.stdout)
+            runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                    for p in (vm, candidate)]
+            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+            self.assertEqual(runs[0].stdout, b'producer\nsink\t3\t1\t3\tnil\n')
+            self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                             (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    def test_edited_tail_handler_checks_length_and_operands(self):
+        sample = ('A=Inst[2];Args={};Lim=A+Inst[3]-1;'
+                  'for I=A+1,Lim do Args[#Args+1]=Stack[I] end;'
+                  'do return Stack[A](Unpack(Args,1,Lim-A)) end')
+        ast = lambda text: parser.loadast(text)['StatementList']
+        known = frozenset({'Inst', 'Stack', 'Unpack'})
+        expected = ast(sample)
+        self.assertTrue(flattener.strictloopmatch(ast(sample), expected, known))
+        for changed in (sample.replace('#Args+1', '#Args+2'),
+                        sample.replace('#Args', '-Args'),
+                        sample.replace('Stack[I]', 'Other[I]'),
+                        sample.replace('Lim-A', 'Lim+A')):
+            with self.subTest(changed=changed):
+                self.assertFalse(flattener.strictloopmatch(ast(changed), expected, known))
+
     def test_edited_generic_for_rejects_unsafe_control_lifetimes(self):
         def chunk(body, after=None, jump=-3):
             return {'Instructions': [
@@ -316,13 +384,20 @@ class AxomTests(unittest.TestCase):
                     for run in results[1:]:
                         self.assertEqual((run.returncode, run.stdout, run.stderr), expected)
 
-    def test_edited_unhandled_tailcall_is_refused(self):
-        for name in ('extra05',):
-            with self.subTest(name=name):
-                proc = self.run_adapter(EDITED_CALLS / f'{name}.obfuscated.lua')
-                self.assertEqual(proc.returncode, 2)
-                self.assertEqual(proc.stdout, b'')
-                self.assertIn(b'unmatched', proc.stderr)
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_previously_unhandled_open_tail_matches_vm(self):
+        vm = EDITED_CALLS / 'extra05.obfuscated.lua'
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(vm)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'out.lua'
+            candidate.write_bytes(proc.stdout)
+            runs = [subprocess.run([os.environ['LUA51'], str(p)], capture_output=True, timeout=10)
+                    for p in (vm, candidate)]
+            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+            self.assertEqual(runs[0].stdout, b'1\t3\tnil\n')
+            self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                             (runs[1].returncode, runs[1].stdout, runs[1].stderr))
 
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
     def test_edited_noarg_trusted_behavior(self):

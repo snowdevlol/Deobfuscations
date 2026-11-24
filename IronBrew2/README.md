@@ -40,7 +40,10 @@ result register lifetimes, branch targets, and entries pass conservative checks.
 Its truthiness test is preserved: unlike Lua's generic for, the Edited VM stops
 when the iterator returns `false` as well as `nil`. Three trusted generated
 variants and the 425-line example were checked against their VMs. Other generic
-loop shapes remain unsupported.
+loop shapes remain unsupported. Edited fixed and selected open-argument tail
+calls preserve incremental `#Args` writes and nil compaction; four trusted VM
+variants for each case are tested. Open results require a proven immediate
+producer; method and other unproven tail-call forms remain unsupported.
 Strict templates also recognize selected fixed and open multi-result calls,
 returns and varargs when the helper and argument setup are verified; open
 results must have a safe immediate consumer. Forty-two trusted Edited call

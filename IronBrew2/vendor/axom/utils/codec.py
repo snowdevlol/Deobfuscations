@@ -451,23 +451,29 @@ def canhoistcaptured(insts, regs):
     return True
 
 
-def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
+def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_helper=None):
     # Select is captured once at entry, like the VM's result-pack helper.
     # Avoid shadowing any global names even inside nested prototypes.
     isroot = select_helper is None
     if isroot:
-        chunks, seen, constants, has_setlist = [chunk], set(), set(), False
+        chunks, seen, constants, has_setlist, has_tail_list = [chunk], set(), set(), False, False
         while chunks:
             part = chunks.pop()
             if id(part) in seen:
                 continue
             seen.add(id(part))
             constants.update(x for x in part.get("Constants", []) if isinstance(x, str))
-            has_setlist |= any(i.get("_edited_setlist_open") for i in part.get("Instructions", []))
+            has_setlist |= any(i.get("_edited_setlist_open") or
+                               (i.get("_edited_tail_list") and (i.get("B") or 0) == 0)
+                               for i in part.get("Instructions", []))
+            has_tail_list |= any(i.get("_edited_tail_list") for i in part.get("Instructions", []))
             chunks.extend(part.get("Prototypes", []))
         select_helper = "__ib2_select"
         while select_helper in constants or select_helper in (upvalnames or {}).values():
             select_helper += "_"
+        unpack_helper = "__ib2_unpack"
+        while unpack_helper in constants or unpack_helper in (upvalnames or {}).values():
+            unpack_helper += "_"
     preprocesschunk(chunk)
     insts = chunk.get("Instructions", [])
     consts = chunk.get("Constants", [])
@@ -1482,6 +1488,59 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 pc += 1
 
             elif op in ("Call", "TailCall"):
+                if op == "TailCall" and ins.get("_edited_tail_list"):
+                    # Reproduce the generator's incremental #Args appends;
+                    # Lua array literals/direct calls do not compact nils in
+                    # the same way. Avoid methods until the SELF receiver's
+                    # evaluation and lookup order are independently proven.
+                    if a in selfcallinfo or b == 1 or unpack_helper is None:
+                        raise RuntimeError("unsafe edited tail call")
+                    reserved = set(regnames.values()) | set(upvalnames.values()) | set(
+                        item for item in consts if isinstance(item, str))
+                    reserved.update((select_helper, unpack_helper))
+                    fnname = "__ib2_tail_fn"
+                    while fnname in reserved:
+                        fnname += "_"
+                    reserved.add(fnname)
+                    argname = "__ib2_tail_args"
+                    while argname in reserved:
+                        argname += "_"
+                    fnvalue = readreg(a)
+                    lines.append(f"{pad}do")
+                    lines.append(f"{pad}    local {fnname} = {fnvalue}")
+                    if b == 0:
+                        if multretreg[0] is None or multretreg[0] < a + 1:
+                            raise RuntimeError("unsafe edited open tail call")
+                        args = [readreg(r) for r in range(a + 1, multretreg[0] + 1)]
+                        reserved.add(argname)
+                        def fresh(base):
+                            while base in reserved:
+                                base += "_"
+                            reserved.add(base)
+                            return base
+                        packname = fresh("__ib2_tail_pack")
+                        countname = fresh("__ib2_tail_count")
+                        indexname = fresh("__ib2_tail_index")
+                        lines.append(f"{pad}    local function {packname}(...)")
+                        lines.append(f"{pad}        local {argname} = {{}}")
+                        lines.append(f"{pad}        local {countname} = {select_helper}(\"#\", ...)")
+                        lines.append(f"{pad}        for {indexname} = 1, {countname} do")
+                        lines.append(f"{pad}            {argname}[#{argname} + 1] = {select_helper}({indexname}, ...)")
+                        lines.append(f"{pad}        end")
+                        lines.append(f"{pad}        return {fnname}({unpack_helper}({argname}, 1, {countname}))")
+                        lines.append(f"{pad}    end")
+                        lines.append(f"{pad}    return {packname}({', '.join(args)})")
+                    else:
+                        args = [readreg(r) for r in range(a + 1, a + b)]
+                        lines.append(f"{pad}    local {argname} = {{}}")
+                        for arg in args:
+                            lines.append(f"{pad}    {argname}[#{argname} + 1] = {arg}")
+                        lines.append(f"{pad}    return {fnname}({unpack_helper}({argname}, 1, {b - 1}))")
+                    lines.append(f"{pad}end")
+                    if pc + 1 < n and insts[pc + 1]["OpName"] == "Return":
+                        insts[pc + 1]["_skip"] = True
+                    pc += 1
+                    continue
                 ismethod = a in selfcallinfo
                 if ismethod:
                     objexpr, mname = selfcallinfo.pop(a)
@@ -1698,7 +1757,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                     pparams = parameternames(proto.get("Parameters") or 0, childupvals)
                     if proto.get("VarArg"):
                         pparams.append("...")
-                    bodystr = decompilechunk(proto, curindent + 1, childupvals, select_helper)
+                    bodystr = decompilechunk(proto, curindent + 1, childupvals, select_helper, unpack_helper)
                     if bodystr.strip():
                         fnexpr = f"function({', '.join(pparams)})\n{bodystr}\n{pad}end"
                     else:
@@ -2034,4 +2093,6 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
         outlines.insert(0, "    " * indent + "local " + ", ".join(names))
     if isroot and has_setlist:
         outlines.insert(0, "    " * indent + f"local {select_helper} = select")
+    if isroot and has_tail_list:
+        outlines.insert(0, "    " * indent + f"local {unpack_helper} = unpack")
     return "\n".join(outlines)
