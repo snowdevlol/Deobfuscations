@@ -650,6 +650,15 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
             else:
                 recordwrite(a, pc)
 
+    # This Edited no-argument handler assigns Top from a local whose value is
+    # not reconstructed. Reject any potentially observing instruction rather
+    # than assuming that the unknown value is A or a previous result count.
+    if any(ins.get("_edited_unknown_top") and not ins.get("_skip") for ins in insts):
+        if any(not ins.get("_skip") and not ins.get("CustomOp")
+               and ins.get("OpName") in ("Call", "TailCall", "Return", "SetList")
+               and (ins.get("B") or 0) == 0 for ins in insts):
+            raise RuntimeError("unknown VM top may be observed")
+
     # Open calls are reconstructed as the final expression of an immediately
     # following call/return. Reject other control flow and captured slots.
     edited_calls = any(

@@ -319,6 +319,17 @@ def strictloopmatch(instructions, templates, known=None):
     return seq(instructions, templates)
 
 
+def local_top_source(instructions):
+    """The discarded Top assignment may read a local, but not a global."""
+    value = instructions[1]["Rhs"][0]
+    while value.get("Type") == "ParenExpr":
+        value = value["Expression"]
+    return (
+        value.get("Type") == "VariableExpr"
+        and (value.get("Variable") or {}).get("Type") == "Local"
+    )
+
+
 def findmatchingtemplate(instructions, nolocal=False):
     for tmpl in compiledtemplates:
         v = tmpl["variant"]
@@ -329,6 +340,8 @@ def findmatchingtemplate(instructions, nolocal=False):
             samplestmts = tmpl["astnolocal"] if nolocal else tmpl["astnormal"]
             if (strictloopmatch(instructions, samplestmts) if v.get("Strict")
                     else matchast(instructions, samplestmts, v.get("Thorough", False))):
+                if v.get("StrictCheck") and not v["StrictCheck"](instructions):
+                    continue
                 return tmpl
     return None
 
@@ -717,6 +730,25 @@ def flatten(vmstate):
                 return inst
 
             add_basic("VarArg", "edited_vararg_open", sample, vararg_open)
+        # The original handler reads a surrounding temporary into Top. It
+        # must be a local (a global read can have effects), and reconstruction
+        # separately ensures no later instruction can observe its value.
+        sample = "Stk[Inst[OP_A]]();Top=Temporary"
+
+        def create_noarg(inst):
+            inst.update({"B": 1, "C": 1, "_edited_unknown_top": True})
+            return inst
+
+        statements = parser.loadast(knownsub(sample))["StatementList"]
+        compiledtemplates.append({
+            "opname": "Call",
+            "vname": "edited_noarg_noresult",
+            "variant": {"String": sample, "Strict": True,
+                        "StrictCheck": local_top_source, "Create": create_noarg},
+            "astnormal": statements,
+            "astnolocal": statements,
+        })
+
         for mode in ("fixed", "open", "none"):
             add_open_call(mode)
         sample = "local A=Inst[OP_A];local Args={};local Edx=0;local Lim=Top;for Idx=A+1,Lim do Edx=Edx+1;Args[Edx]=Stk[Idx] end;Stk[A](Unpack(Args,1,Lim-A));Top=A"

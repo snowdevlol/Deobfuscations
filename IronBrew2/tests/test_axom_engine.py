@@ -13,6 +13,7 @@ ADAPTER = ROOT / 'IronBrew2' / 'bot_adapter.py'
 FIXTURES = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'axom'
 EDITED = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited'
 EDITED_CALLS = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_calls'
+EDITED_SETLIST = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_setlist'
 CAPTURE = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture'
 CAPTURE_CASES = ('branch', 'stress00', 'stress03', 'stress07', 'stress13', 'stress19',
                  'recursion', 'recursion_nested', 'recursion_reassign')
@@ -165,7 +166,7 @@ class AxomTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
     def test_edited_extra_calls_match_vm_and_original(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for name in ('extra00', 'extra04', 'extra07', 'extra08'):
+            for name in ('extra00', 'extra04', 'extra07', 'extra08', 'extra16'):
                 with self.subTest(name=name):
                     vm = EDITED_CALLS / f'{name}.obfuscated.lua'
                     proc = self.run_adapter(vm)
@@ -180,13 +181,79 @@ class AxomTests(unittest.TestCase):
                     for run in results[1:]:
                         self.assertEqual((run.returncode, run.stdout, run.stderr), expected)
 
-    def test_edited_unhandled_tailcall_setlist_and_noarg_are_refused(self):
-        for name in ('extra05', 'extra13', 'extra16'):
+    def test_edited_unhandled_tailcall_and_setlist_are_refused(self):
+        for name in ('extra05', 'extra13'):
             with self.subTest(name=name):
                 proc = self.run_adapter(EDITED_CALLS / f'{name}.obfuscated.lua')
                 self.assertEqual(proc.returncode, 2)
                 self.assertEqual(proc.stdout, b'')
                 self.assertIn(b'unmatched', proc.stderr)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_edited_noarg_trusted_behavior(self):
+        cases = ('case12_0', 'case14_0')
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in cases:
+                with self.subTest(name=name):
+                    source = EDITED_SETLIST / (name + '.lua')
+                    vm = EDITED_SETLIST / (name + '.obfuscated.lua')
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'out.lua'
+                    candidate.write_bytes(proc.stdout)
+                    runs = [subprocess.run([os.environ['LUA51'], str(path)],
+                                           capture_output=True, timeout=10)
+                            for path in (source, vm, candidate)]
+                    expected = (runs[0].returncode, runs[0].stdout, runs[0].stderr)
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    for run in runs[1:]:
+                        self.assertEqual((run.returncode, run.stdout, run.stderr), expected)
+
+    def test_edited_unsafe_setlist_patterns_are_refused(self):
+        for name in ('case08_0', 'sparse'):
+            with self.subTest(name=name):
+                proc = self.run_adapter(EDITED_SETLIST / (name + '.obfuscated.lua'))
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(proc.stdout, b'')
+
+    def test_noarg_top_source_must_be_local(self):
+        def check(declaration):
+            ast = parser.refineast(parser.loadast(declaration + '; Stack[Inst[2]](); Top=Value'),
+                                   {'renamevariables': True})
+            return flattener.local_top_source(ast['StatementList'][-2:])
+        self.assertTrue(check('local Value=0'))
+        self.assertFalse(check('local Other=0'))
+
+    def test_modified_noarg_top_global_is_refused(self):
+        original = (EDITED_CALLS / 'extra16.obfuscated.lua').read_text()
+        handler = 'e[l[2]]();n=c;'
+        self.assertGreaterEqual(original.count(handler), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'modified.lua'
+            source.write_text(original.replace(handler, 'e[l[2]]();n=unsafeGlobal;'))
+            proc = self.run_adapter(source)
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(proc.stdout, b'')
+
+    def test_noarg_unknown_top_cannot_feed_open_consumers(self):
+        noarg = {'OpName': 'Call', 'A': 3, 'B': 1, 'C': 1, '_edited_unknown_top': True}
+        for op in ('Call', 'TailCall', 'Return', 'SetList'):
+            instructions = [dict(noarg), {'OpName': op, 'A': 0, 'B': 0, 'C': 1}]
+            with self.subTest(op=op), self.assertRaisesRegex(RuntimeError, 'unknown VM top'):
+                decompilechunk({'Instructions': instructions, 'Constants': [], 'Prototypes': []})
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_sparse_setlist_vm_matches_incremental_table_writes(self):
+        # Lua 5.1 permits different borders for sparse tables. The VM fills
+        # an empty table incrementally, so a constructor need not be equivalent.
+        vm = subprocess.run([os.environ['LUA51'], str(EDITED_SETLIST / 'sparse.obfuscated.lua')],
+                            capture_output=True, timeout=10)
+        incremental = subprocess.run([os.environ['LUA51'], '-e',
+            "local t={} t[1]=nil t[2]=2 print('length',#t,t[1],t[2])"],
+            capture_output=True, timeout=10)
+        self.assertEqual(vm.returncode, 0, vm.stderr)
+        self.assertEqual((vm.returncode, vm.stdout, vm.stderr),
+                         (incremental.returncode, incremental.stdout, incremental.stderr))
 
     def test_edited_open_results_require_a_safe_immediate_consumer(self):
         def producer():
