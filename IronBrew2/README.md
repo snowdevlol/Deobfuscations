@@ -9,6 +9,22 @@ The bot additionally checks Lua 5.1 syntax and rejects global identifiers that
 look like generated register, parameter or loop names; this can also reject
 legitimate globals.
 
+An optional static capture diagnostic is available separately from the bot:
+`python3 IronBrew2/capture_diagnostics.py input.lua --prototype 0 --register 37`.
+The prototype path is a comma-separated list of child indices; omit it for the
+root. It builds a bounded CFG over supported preprocessed instructions, merges
+may-reaching definitions and open/closed-cell states across branches and
+backedges, and reports syntactic nested upvalue reads and writes. Unknown
+closure calls and potentially invoking operations are treated as possible
+reads/writes. It returns `incomplete` for unmodeled skipped instructions,
+custom operations, invalid flow or budget exhaustion. Reports are **unverified**;
+the analysis neither changes nor authorizes the decompiler's acceptance
+criteria, and does not resolve Top, closure escape, exact lexical scopes,
+metatable mutations, debug access, exceptions or semantic equivalence. Run
+this parser on untrusted inputs only with appropriate process resource limits;
+it is not a security sandbox. The public 08f8 sample currently reports
+`incomplete` due to unmodeled preprocessor skips.
+
 The AXOM engine's reconstruction is not a proof of equivalence. Trusted
 synthetic tests cover branches, closures, loops, captured loop locals and
 varargs. An additional behavior matrix covers 12 programs generated twice by
