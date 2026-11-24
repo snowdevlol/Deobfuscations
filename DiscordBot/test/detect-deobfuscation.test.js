@@ -7,7 +7,7 @@ const detector = require('../src/detect');
 const realDetect = detector.detectStatic;
 const tools = require('../src/tools');
 let report = null, downloads = 0, jobs = [];
-const source = '--[Obfuscated by Hercules v1.6.2 | example]\nreturn 1';
+let source = '--[Obfuscated by Hercules v1.6.2 | example]\nreturn 1';
 detector.detectStatic = async (...args) => report || realDetect(...args);
 download.downloadFromUrl = async () => ({ buffer: Buffer.from(++downloads === 1 ? source : 'return 999'), name: 'input.lua' });
 tools.runTool = async (tool, input, output) => {
@@ -67,6 +67,28 @@ test('real detection adds an owner-only button and executes exactly the detected
   const repeated = click(entry.message.author.id, entry.status, b);
   await handleObfuscatorSelection(repeated); privateReply(repeated);
   assert.equal(jobs.length, 1);
+});
+
+test('actual Original fixture detection enables the button and uses IB2', async () => {
+  const previous=source;
+  try {
+    source=fs.readFileSync(require('node:path').join(__dirname,'../../IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua'),'utf8');
+    report=null;downloads=0;jobs=[];
+    const e=request('detect-ib2-real');await handleMessage(e.message);
+    const b=button(e.edits.at(-1));assert.equal(b.disabled,false);
+    await handleObfuscatorSelection(click(e.message.author.id,e.status,b));
+    assert.deepEqual(jobs,[{tool:'ironbrew2',input:source}]);assert.equal(downloads,1);
+  } finally {source=previous;}
+});
+
+test('IronBrew generic and structural detections offer an advisory IB2 attempt', async () => {
+  for (const [i, family] of ['IronBrew','IronBrew-like','IronBrew 2'].entries()) {
+    report={status:'identified',candidates:[{family,confidence:'low',evidence:['banner']}]};downloads=0;jobs=[];
+    const e=request('detect-ib2-'+i);await handleMessage(e.message);
+    const b=button(e.edits.at(-1));assert.equal(b.disabled,false);
+    await handleObfuscatorSelection(click(e.message.author.id,e.status,b));
+    assert.deepEqual(jobs,[{tool:'ironbrew2',input:source}]);
+  }
 });
 
 test('attachment and replied attachment or URL use the saved detected bytes', async () => {

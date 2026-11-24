@@ -22,6 +22,12 @@ test('cleaner renames local roles without touching globals, strings or goto labe
   assert.match(text,/Players/);assert.doesNotMatch(text,/local v1\b/);assert.match(text,/L0_1/);assert.match(text,/"v1"/);assert.match(text,/::lbl_1::/);
 });
 
+test('cleaner handles Lua 5.1 L-style locals and parameters but preserves global names',async()=>{
+  const source=Buffer.from('local L_1 = game:GetService("Players")\nlocal function test(A0_2) local L2 = A0_2.LocalPlayer; return L2 end\nL0_1 = test(L_1)\nprint(L0_1)\n');
+  const out=await cleanIronBrewSource(source,root);assert.ok(out);const text=out.data.toString();
+  assert.doesNotMatch(text,/\b(?:L_1|L2|A0_2)\b/);assert.match(text,/\bL0_1\b/);assert.match(text,/Players/);
+});
+
 test('cleaner keeps invalid and unsupported source untouched',async()=>{
   assert.equal(await cleanIronBrewSource(Buffer.from('return ('),root),null);
   assert.equal(await cleanIronBrewSource(Buffer.alloc(1024*1024+1,65),root),null);
