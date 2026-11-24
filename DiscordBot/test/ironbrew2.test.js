@@ -41,6 +41,15 @@ test('worker handles the legacy numeric-loop and constant operands', async () =>
   assert.match(source, /\+ 3/);
   assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
+test('worker statically accepts supported Edited version fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited');
+  for (const name of ['branch', 'while_guard', 'loop', 'comparisons', 'nan2']) {
+    const output = path.join(dir, `${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.ok(fs.readFileSync(output, 'utf8').length > 0);
+  }
+}));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua');
   for (const source of ['-- IronBrew 2\nreturn 1', fs.readFileSync(fixture, 'utf8').slice(0, 100)]) {

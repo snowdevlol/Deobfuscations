@@ -454,6 +454,44 @@ def flatten(vmstate):
                 "astnolocal": astnolocal,
             })
 
+    if version == "IronBrew V2.7.0":
+        # Original/Edited 2.7.0 comparison handlers use relative offsets.
+        # Their instruction word holds the left operand in A and the branch
+        # offset in B. Match the full handler strictly, including both table
+        # identities and the exact comparison operator.
+        def add_relative_comparison(opname, symbol, sense, left, right):
+            sample = (f"if {left}[Inst[OP_A]] {symbol} {right}[Inst[OP_C]] then "
+                      "InstrPoint=InstrPoint+1 else InstrPoint=InstrPoint+Inst[OP_B] end")
+            statements = parser.loadast(knownsub(sample))["StatementList"]
+
+            def create(inst):
+                offset = inst["B"]
+                inst.update({
+                    "_ib2_relative_branch": True,
+                    "_ib2_cmp": symbol,
+                    "_ib2_sense": sense,
+                    "_ib2_target": inst["PC"] + 1 + offset,
+                    "B": inst["A"] + (255 if left == "Const" else 0),
+                    "C": inst["C"] + (255 if right == "Const" else 0),
+                    "A": sense,
+                })
+                return inst
+
+            compiledtemplates.append({
+                "opname": opname, "vname": "relative_comparison",
+                "variant": {"String": sample, "Strict": True, "Create": create},
+                "astnormal": statements, "astnolocal": statements,
+            })
+
+        for opname, symbol, sense in (("Eq", "==", 0), ("Eq", "~=", 1),
+                                      ("Lt", "<", 0), ("Lt", ">=", 1),
+                                      ("Le", "<=", 0), ("Le", ">", 1)):
+            for left in ("Stk", "Const"):
+                for right in ("Stk", "Const"):
+                    add_relative_comparison(opname, symbol, sense, left, right)
+
+    # Strict matches must run before the upstream permissive variants.
+    compiledtemplates.sort(key=lambda tmpl: not tmpl["variant"].get("Strict", False))
     enumcache = {}
 
     def resolveenumdescriptor(enum):

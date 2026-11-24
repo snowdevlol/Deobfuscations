@@ -1,6 +1,7 @@
 """AXOM integration: execute only the trusted synthetic regression fixtures."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = ROOT / 'IronBrew2' / 'bot_adapter.py'
 FIXTURES = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'axom'
+EDITED = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited'
 sys.path.insert(0, str(ROOT / 'IronBrew2' / 'vendor' / 'axom'))
 from modules.luaengine import flatten as flattener
 from utils import asttools as parser
@@ -45,6 +47,99 @@ class AxomTests(unittest.TestCase):
                     outputs.append(run.stdout)
                 self.assertEqual(outputs[0], outputs[1])
                 self.assertEqual(outputs[0], outputs[2])
+
+    def test_edited_fixtures_produce_candidates(self):
+        for name in ('branch', 'while_guard', 'loop', 'comparisons', 'nan2'):
+            with self.subTest(name=name):
+                proc = self.run_adapter(EDITED / (name + '.obfuscated.lua'))
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertTrue(proc.stdout)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_edited_vm_behavior_is_preserved(self):
+        # Compare to the generated VM, not just the original: the Edited
+        # generator itself changes NaN comparison semantics (nan2).
+        lua = os.environ['LUA51']
+        for name in ('branch', 'while_guard', 'loop', 'comparisons', 'nan2'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                source = EDITED / (name + '.obfuscated.lua')
+                proc = self.run_adapter(source)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                candidate = Path(tmp) / 'out.lua'
+                candidate.write_bytes(proc.stdout)
+                vm = subprocess.run([lua, str(source)], capture_output=True, timeout=10)
+                result = subprocess.run([lua, str(candidate)], capture_output=True, timeout=10)
+                self.assertEqual(vm.returncode, 0, vm.stderr)
+                self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                 (vm.returncode, vm.stdout, vm.stderr))
+                if name != 'nan2':
+                    original = subprocess.run([lua, str(EDITED / (name + '.lua'))],
+                                              capture_output=True, timeout=10)
+                    self.assertEqual((original.returncode, original.stdout, original.stderr),
+                                     (vm.returncode, vm.stdout, vm.stderr))
+
+    def test_edited_unsupported_multiret_calls_fail_closed(self):
+        for name in ('closure', 'vararg'):
+            with self.subTest(name=name):
+                proc = self.run_adapter(EDITED / (name + '.obfuscated.lua'))
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(proc.stdout, b'')
+                self.assertIn(b'unmatched sub-instruction', proc.stderr)
+
+    def test_relative_comparison_is_strict_and_preserves_negation(self):
+        def ast(text):
+            return parser.loadast(text)['StatementList']
+        handler = ('if Stack[Inst[2]] >= Constants[Inst[5]] then '
+                   'IP=IP+1 else IP=IP+Inst[3] end')
+        with mock.patch.object(flattener, 'knowntokenset', frozenset({'Stack', 'Constants', 'Inst', 'IP'})):
+            expected = ast(handler)
+            self.assertTrue(flattener.strictloopmatch(ast(handler), expected))
+            for altered in (handler.replace('>=', '<'),
+                            handler.replace('Constants[', 'Stack['),
+                            handler.replace('IP+Inst[3]', 'IP+Inst[2]'),
+                            handler.replace('IP+1', 'IP+2')):
+                self.assertFalse(flattener.strictloopmatch(ast(altered), expected))
+        def chunk(sense, target=4, extra=None):
+            instructions = [
+                {'OpName': 'Lt', 'A': sense, 'B': 0, 'C': 1,
+                 '_ib2_relative_branch': True, '_ib2_cmp': '>=', '_ib2_sense': 1,
+                 '_ib2_target': target},
+                {'OpName': 'Move', 'A': 0, 'B': 0},
+                {'OpName': 'LoadK', 'A': 2, 'B': 0},
+                {'OpName': 'Jmp', 'B': 1},
+                {'OpName': 'LoadK', 'A': 2, 'B': 1},
+                {'OpName': 'Return', 'A': 2, 'B': 2},
+            ]
+            if extra:
+                instructions.extend(extra)
+            return {'Instructions': instructions, 'Constants': [1, 2],
+                    'Prototypes': [], 'Parameters': 2}
+        self.assertIn('if not (p1 >= p2) then', decompilechunk(chunk(0)))
+        self.assertIn('if p1 >= p2 then', decompilechunk(chunk(1)))
+        with self.assertRaisesRegex(RuntimeError, 'invalid relative conditional'):
+            decompilechunk(chunk(1, target=99))
+        with self.assertRaisesRegex(RuntimeError, 'placeholder has another entry'):
+            decompilechunk(chunk(1, extra=[{'OpName': 'Jmp', 'B': -6}]))
+
+    def test_lexer_rejects_gaps_and_scans_large_strings(self):
+        self.assertEqual(parser.tokenize('local x="a\\\\\\"b" --[=[ignore]=] return [==[x]==]')[-2],
+                         ('STRING', 'x'))
+        for invalid in ('local x=@', 'local x="unterminated', 'local x=[=[unterminated'):
+            with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
+                parser.tokenize(invalid)
+        # A large escaped string previously exhausted the bot's 512 MiB regex
+        # allocation limit. This synthetic test does not execute the source.
+        text = 'return "' + ('\\\\123' * 400_000) + '"'
+        ast = parser.loadast(text)
+        self.assertEqual(len(ast['StatementList']), 1)
+        prlimit = shutil.which('prlimit')
+        if prlimit:
+            code = ('import sys; sys.path.insert(0, sys.argv[1]); '
+                    'from utils.asttools import loadast; loadast(sys.stdin.read())')
+            proc = subprocess.run([prlimit, '--as=134217728', '--', sys.executable, '-B', '-c', code,
+                                   str(ROOT / 'IronBrew2' / 'vendor' / 'axom')],
+                                  input=text, capture_output=True, text=True, timeout=10)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
 
     def test_complex_captured_close_is_refused_without_partial_source(self):
         for name in ('close_reuse', 'close_mutation'):

@@ -280,6 +280,20 @@ def preprocesschunk(chunk):
         else:
             pc += 1
 
+    # A relative comparison consumes its next instruction as a placeholder.
+    # Reject if any other instruction could enter that placeholder.
+    rawentries = set()
+    for index, item in enumerate(insts):
+        if item.get("_skip") or item.get("CustomOp"):
+            continue
+        op = item["OpName"]
+        if "_ib2_target" in item:
+            rawentries.add(item["_ib2_target"])
+        elif op in ("Jmp", "ForPrep", "ForLoop"):
+            rawentries.add(index + 1 + (item.get("B") or 0))
+        if op in ("Eq", "Lt", "Le", "Test", "TestSet", "TForLoop") or (op == "LoadBool" and item.get("C")):
+            rawentries.add(index + 2)
+
     pc = 0
     while pc < n:
         ins = insts[pc]
@@ -288,6 +302,17 @@ def preprocesschunk(chunk):
             continue
         op = ins["OpName"]
         if op in ("Eq", "Lt", "Le", "Test", "TestSet", "TForLoop"):
+            if ins.get("_ib2_relative_branch"):
+                target = ins["_ib2_target"]
+                if not (pc + 2 < n and 0 <= target < n and target != pc + 1):
+                    raise RuntimeError("invalid relative conditional")
+                if pc + 1 in rawentries:
+                    raise RuntimeError("relative conditional placeholder has another entry")
+                insts[pc + 1]["_skip"] = True
+                ins["_jmp_pc"] = pc + 1
+                ins["_target_pc"] = target
+                pc += 2
+                continue
             if op in ("Eq", "Lt", "Le", "Test") and pc + 2 < n:
                 ins1 = insts[pc + 1]
                 ins2 = insts[pc + 2]
@@ -768,6 +793,12 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
         a = ins.get("A") or 0
         b = ins.get("B") or 0
         c = ins.get("C") or 0
+        if op in ("Eq", "Lt", "Le") and ins.get("_ib2_cmp"):
+            lhs, rhs = rkexpr(b), rkexpr(c)
+            expr = f"{lhs} {ins['_ib2_cmp']} {rhs}"
+            # Negate the exact comparison, not its opposite: for NaN or
+            # custom ordering metamethods, x >= y need not equal not(x < y).
+            return expr if a == ins["_ib2_sense"] else f"not ({expr})"
         if op == "Eq":
             lhs = rkexpr(b)
             rhs = rkexpr(c)
