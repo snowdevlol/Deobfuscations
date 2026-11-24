@@ -73,7 +73,10 @@ other implicit writes remain restricted. Straight-line chunks can also close a
 captured register and reuse it by introducing a fresh lexical cell, provided
 there are no branch entries or overlapping open-stack accesses. Eleven trusted
 Original and Edited fixtures cover shared closures, reuse and repeated closes;
-they also check that intervening calls retain their execution order. Other
+they also check that intervening calls retain their execution order. A
+forward-only root join can also close a hoisted cell and reuse its slot when
+no path can bypass the close and all stack accesses are proven fixed-width;
+Original and Edited fixtures test both branch outcomes and shared cells. Other
 close/reuse control flows remain unsupported. Trusted regressions exercise shared
 cells, terminal closes and separate invocations. Recursive
 closures and fixed multi-result assignments to existing captured cells also

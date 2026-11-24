@@ -537,8 +537,8 @@ class AxomTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
     def test_terminal_close_preserves_captured_cells(self):
-        # After a terminal CLOSE, VM closures still share their detached cell.
-        # Slot reuse, a later possible capture, and backedges remain rejected.
+        # After CLOSE, closures share their detached cell. Root-join closes
+        # and later reuse are tested; the loop case remains rejected.
         harness = EDITED_TERMINAL_CLOSE / 'harness.lua'
         with tempfile.TemporaryDirectory() as tmp:
             for index in range(8):
@@ -546,7 +546,7 @@ class AxomTests(unittest.TestCase):
                     with self.subTest(case=index, variant=variant):
                         vm = EDITED_TERMINAL_CLOSE / f'case{index:02}_{variant}.obfuscated.lua'
                         proc = self.run_adapter(vm)
-                        if index >= 4:
+                        if index == 6:
                             self.assertEqual(proc.returncode, 2, proc.stderr)
                             self.assertEqual(proc.stdout, b'')
                             continue
@@ -1531,6 +1531,30 @@ class AxomTests(unittest.TestCase):
                     self.assertEqual((run.returncode, run.stdout, run.stderr),
                                      (runs[0].returncode, runs[0].stdout, runs[0].stderr))
 
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_branch_join_close_preserves_detached_shared_cells(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'branch_close'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            runner = tmp / 'runner.lua'
+            runner.write_text('flag=arg[2]=="true"; dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(4):
+                    vm = fixtures / f'shared-{generator}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = tmp / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for flag in ('true', 'false'):
+                        with self.subTest(generator=generator, index=index, flag=flag):
+                            runs = [subprocess.run([os.environ['LUA51'], str(runner), str(path), flag],
+                                                   capture_output=True, timeout=10)
+                                    for path in (fixtures / 'shared.lua', vm, candidate)]
+                            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                            for run in runs[1:]:
+                                self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
     def test_straight_line_close_shadow_requires_safe_flow(self):
         import copy
         chunk = {'Instructions': [
@@ -1545,14 +1569,17 @@ class AxomTests(unittest.TestCase):
                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
                 'Constants': [], 'Prototypes': []}]}
         self.assertIn('local v2 = v2', decompilechunk(copy.deepcopy(chunk)))
-        # A conditional skip or an open result touching the closed slot needs
-        # control-flow/stack tracking beyond this straight-line proof.
-        for unsafe in ({'OpName': 'LoadBool', 'A': 3, 'B': 1, 'C': 1},
-                       {'OpName': 'Call', 'A': 1, 'B': 1, 'C': 0}):
-            other = copy.deepcopy(chunk)
-            other['Instructions'].insert(4, unsafe)
-            with self.subTest(unsafe=unsafe), self.assertRaisesRegex(RuntimeError, 'cannot reconstruct captured-register close'):
-                decompilechunk(other)
+        # An open result touching the closed slot or a skip that bypasses
+        # CLOSE needs stack/control-flow tracking beyond the proof.
+        other = copy.deepcopy(chunk)
+        other['Instructions'].insert(4, {'OpName': 'Call', 'A': 1, 'B': 1, 'C': 0})
+        with self.assertRaisesRegex(RuntimeError, 'cannot reconstruct captured-register close'):
+            decompilechunk(other)
+        other = copy.deepcopy(chunk)
+        other['Instructions'][3:3] = [{'OpName': 'Test', 'A': 3, 'C': 0},
+                                      {'OpName': 'Jmp', 'B': 1}]
+        with self.assertRaises(RuntimeError):
+            decompilechunk(other)
 
     def test_complex_captured_close_is_refused_without_partial_source(self):
         for name in ('close_reuse', 'close_mutation'):

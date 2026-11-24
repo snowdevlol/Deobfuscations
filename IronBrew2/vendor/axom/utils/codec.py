@@ -1004,12 +1004,36 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
 
     captured_hoists = crossbranch & upvalregs
 
+    def root_close_shadow_safe(closepc, reg):
+        # A forward-only function can detach a hoisted cell at a CLOSE join
+        # only if every path that continues past the join executes CLOSE.
+        # The renderer separately requires that CLOSE is emitted at root.
+        if (has_backedge or reg < numparams or capturepcs[reg][0] >= closepc
+            or any(source < closepc and dest > closepc
+                   for dest, sources in incomingjumps.items() for source in sources)):
+            return False
+        for i, item in enumerate(insts):
+            if item.get('CustomOp'):
+                return False
+            if item.get('_skip'):
+                continue
+            op, a, b, c = (item.get('OpName'), item.get('A') or 0,
+                           item.get('B') or 0, item.get('C') or 0)
+            if (op in ('ForPrep', 'ForLoop', 'TForLoop')
+                or (op == 'Close' and i != closepc and a <= reg)
+                or (a <= reg and ((op in ('Call', 'TailCall', 'Return', 'SetList') and b == 0)
+                                  or (op == 'Call' and c == 0)
+                                  or (op == 'VarArg' and b == 0)))):
+                return False
+        return True
+
     hoist_insts = [
         ins for pc, ins in enumerate(insts)
         if not reconstructed_fixed_results(pc, ins)
         and not (ins.get("OpName") == "Close" and not ins.get("_skip")
                 and (unreachable_close(pc) or close_returns_immediately(pc)
-                     or all(terminalclose(r, pc) for r in captured_hoists if r >= (ins.get("A") or 0))))
+                     or all(terminalclose(r, pc) or root_close_shadow_safe(pc, r)
+                            for r in captured_hoists if r >= (ins.get("A") or 0))))
     ]
     def precapture_open_call_is_dead(reg, pc, ins):
         # The legacy open producer is represented by an expression rather
@@ -1804,7 +1828,10 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                             or (op2 == 'VarArg' and b2 == 0)):
                             linear = False
                             break
-                if linear and closed:
+                joined = (curindent == indent and endpc == n and closed
+                          and all(r in declaredlocals and root_close_shadow_safe(pc, r)
+                                  for r in closed))
+                if (linear and closed) or joined:
                     for r in closed:
                         name = getvarname(r)
                         lines.append(f"{pad}local {name} = {name}")

@@ -89,6 +89,14 @@ test('worker accepts trusted Edited open results before capture', async () => te
     assert.ok(fs.readFileSync(output, 'utf8').length > 0);
   }
 }));
+test('worker accepts verified branch-join close fixtures', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/branch_close');
+  for (const generator of ['legacy', 'edited']) {
+    const output = path.join(dir, `branch-close-${generator}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `shared-${generator}-0.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+  }
+}));
 test('worker accepts straight-line captured-close reuse fixtures', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/close_reuse_linear');
   const cases = ['shared-legacy-0', 'shared-edited-0', 'multiple-edited-0'];
@@ -148,7 +156,8 @@ test('worker handles verified Edited open SetList and rejects unsafe table recon
   const close = path.join(root, 'IronBrew2/tests/fixtures/edited_terminal_close');
   const closeOut = path.join(dir, 'close.lua');
   await runIronBrew2(path.join(close, 'case00_0.obfuscated.lua'), closeOut, {tmpDir:dir});
-  for (const name of ['case04_0', 'case06_0']) {
+  await runIronBrew2(path.join(close, 'case04_0.obfuscated.lua'), path.join(dir, 'close-case04.lua'), {tmpDir:dir});
+  for (const name of ['case06_0']) {
     const output = path.join(dir, `close-${name}.lua`);
     await assert.rejects(runIronBrew2(path.join(close, `${name}.obfuscated.lua`), output, {tmpDir:dir}),
                          {code:'IRONBREW2_UNSUPPORTED'});
