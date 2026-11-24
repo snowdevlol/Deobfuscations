@@ -32,6 +32,17 @@ test('pinned public sample produces a syntactically valid candidate without exec
     assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
     // Syntax and generated-name scope checks do not establish equivalence.
   }));
+test('pinned public 08f8 sample reports the unsupported capture scope without executing it',
+  {skip: !process.env.IB2_PUBLIC_08F8}, async () => temporary(async dir => {
+    const crypto = require('node:crypto');
+    const input = process.env.IB2_PUBLIC_08F8;
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+      '08f8c04554780afc1f2d52358ce7781aa2cb96495fa25e97f6f76d779d663ef1');
+    const out = path.join(dir, 'out.lua');
+    await assert.rejects(runIronBrew2(input, out, {tmpDir:dir}),
+      {code:'IRONBREW2_UNSUPPORTED', reasonKey:'captured_scope'});
+    assert.equal(fs.existsSync(out), false);
+  }));
 test('worker handles the legacy numeric-loop and constant operands', async () => temporary(async dir => {
   const input = path.join(root, 'IronBrew2/examples/bot-test-new.obfuscated.lua');
   const out = path.join(dir, 'out.lua');
@@ -111,6 +122,20 @@ test('unsupported and malformed inputs are refused without artifacts', async () 
     await assert.rejects(runIronBrew2(input, out, {tmpDir:dir}), {code:'IRONBREW2_UNSUPPORTED'});
     for (const p of [out, out + '.raw.lua', out + '.recovery.json']) assert.equal(fs.existsSync(p), false);
   }
+}));
+test('worker exposes only a fixed captured-scope diagnostic, not arbitrary stderr', async () => temporary(async dir => {
+  const out = path.join(dir, 'out.lua');
+  const worker = stderr => async () => { throw Object.assign(new Error('worker'), {code:'ENGINE_EXIT', exitCode:2, stderr}); };
+  await assert.rejects(runIronBrew2(fixture, out, {tmpDir:dir, runProcess:worker(
+    'progress\nUnsupported or invalid IronBrew candidate: captured register crosses reconstructed branch scope\n')}),
+    {code:'IRONBREW2_UNSUPPORTED', reasonKey:'captured_scope'});
+  await assert.rejects(runIronBrew2(fixture, out, {tmpDir:dir, runProcess:worker(
+    'Unsupported or invalid IronBrew candidate: captured register crosses reconstructed branch scope SECRET\n')}),
+    error => error.code === 'IRONBREW2_UNSUPPORTED' && error.reasonKey === undefined && !error.message.includes('SECRET'));
+  assert.equal(fs.existsSync(out), false);
+  const {userError} = require('../src/index');
+  assert.match(userError({code:'IRONBREW2_UNSUPPORTED', reasonKey:'captured_scope'}, 'en'), /captured-variable scope/);
+  assert.doesNotMatch(userError({code:'IRONBREW2_UNSUPPORTED', reasonKey:'SECRET'}, 'en'), /SECRET/);
 }));
 test('worker is bounded and strips environment secrets', async () => temporary(async dir => {
   let call;

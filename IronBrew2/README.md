@@ -20,7 +20,7 @@ prove general support, and many other programs may be unsupported or reconstruct
 incorrectly. The pinned public `0391ee1b4c92e0fb` sample currently yields a
 candidate through the bot's static checks; neither the sample nor its candidate
 was executed. On the pinned public corpus of 2,000 files, the latest static
-scan accepted 622 candidates, rejected 1,357 in the engine and rejected 21
+scan accepted 627 candidates, rejected 1,352 in the engine and rejected 21
 at bot validation; see the [report](../reports/ironbrew2-samples-6fe426e.md).
 Syntax validation is not evidence of behavioral equivalence.
 Relative-offset numeric loops from the legacy 2.7.0

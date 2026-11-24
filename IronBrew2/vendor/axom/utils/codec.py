@@ -851,6 +851,32 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
     for reg in range(1, len(last_unknown)):
         last_unknown[reg] = max(last_unknown[reg], last_unknown[reg - 1])
 
+    def unreachable_close(pc):
+        # There is no fallthrough from a return. All other possible incoming
+        # edges, including conditional skip edges, must also be absent.
+        return (pc > 0 and insts[pc].get('OpName') == 'Close'
+                and not insts[pc].get('_skip') and not insts[pc].get('CustomOp')
+                and not insts[pc - 1].get('_skip') and not insts[pc - 1].get('CustomOp')
+                and insts[pc - 1].get('OpName') == 'Return' and pc not in incomingjumps)
+
+    def close_returns_immediately(pc):
+        # A close followed solely by unconditional jumps and a zero-result
+        # return exits the invocation before the detached slots can be reused.
+        # Do not swallow a jump instruction that has another incoming edge.
+        probe = pc + 1
+        seen = set()
+        while 0 <= probe < n and probe not in seen and len(seen) < 4096:
+            seen.add(probe)
+            ins = insts[probe]
+            if ins.get('_skip') or ins.get('CustomOp'):
+                return False
+            if ins.get('OpName') == 'Return' and ins.get('B') == 1:
+                return True
+            if ins.get('OpName') != 'Jmp' or probe in incomingjumps:
+                return False
+            probe += 1 + (ins.get('B') or 0)
+        return False
+
     def terminalclose(reg, pc):
         reads, writes = regreadpcs.get(reg, []), regwritepcs.get(reg, [])
         return (0 <= reg < len(last_unknown) and not has_backedge and last_custom <= pc
@@ -954,11 +980,43 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
     hoist_insts = [
         ins for pc, ins in enumerate(insts)
         if not reconstructed_fixed_results(pc, ins)
-        and not (ins.get("OpName") == "Close"
-                and all(terminalclose(r, pc) for r in captured_hoists if r >= (ins.get("A") or 0)))
+        and not (ins.get("OpName") == "Close" and not ins.get("_skip")
+                and (unreachable_close(pc) or close_returns_immediately(pc)
+                     or all(terminalclose(r, pc) for r in captured_hoists if r >= (ins.get("A") or 0))))
     ]
+    def precapture_open_call_is_dead(reg, pc, ins):
+        # The legacy open producer is represented by an expression rather
+        # than assignments. It can intersect a future captured slot only if
+        # no closure can have captured it yet, the immediately following call
+        # consumes the open values, and the slot is definitely overwritten
+        # before any later observation or capture. Loops, entry edges and
+        # Edited handlers are deliberately excluded from this narrow proof.
+        if (has_backedge or ins.get('_skip') or ins.get('CustomOp')
+            or ins.get('_edited_open_call') or ins.get('OpName') != 'Call'
+            or (ins.get('C') or 0) != 0 or (ins.get('B') or 0) == 0):
+            return False
+        a = ins.get('A') or 0
+        if reg < a or pc + 1 >= n or pc in incomingjumps or pc + 1 in incomingjumps:
+            return False
+        nxt = insts[pc + 1]
+        if (nxt.get('_skip') or nxt.get('CustomOp') or nxt.get('OpName') != 'Call'
+            or (nxt.get('B') or 0) != 0 or (nxt.get('C') or 0) not in (1, 2)
+            or (nxt.get('A') or 0) >= a):
+            return False
+        writes = regwritepcs.get(reg, [])
+        index = bisectright(writes, pc + 1)
+        if index >= len(writes) or writes[index] >= capturepcs[reg][0]:
+            return False
+        return loop_control_dead_on_exit(reg, pc + 1)
+
     if not canhoistcaptured(hoist_insts, captured_hoists):
-        raise RuntimeError("captured register crosses reconstructed branch scope")
+        hoist_ids = {id(ins) for ins in hoist_insts}
+        for reg in captured_hoists:
+            if not canhoistcaptured(
+                [ins for pc, ins in enumerate(insts)
+                 if id(ins) in hoist_ids and not precapture_open_call_is_dead(reg, pc, ins)], {reg}
+            ):
+                raise RuntimeError("captured register crosses reconstructed branch scope")
     if len(crossbranch) + numparams > 180:
         raise RuntimeError("too many branch-live registers")
     persistentlocals = set(range(numparams)) | crossbranch
@@ -1573,6 +1631,9 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
                 pc += 1
 
             elif op == "Close":
+                if unreachable_close(pc):
+                    pc += 1
+                    continue
                 # A close followed only by unconditional jumps to a zero-value
                 # return is exactly function exit: Lua closes its locals there.
                 # Do not replace non-tail closes where execution can resume.
