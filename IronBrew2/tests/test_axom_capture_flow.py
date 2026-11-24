@@ -13,6 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'IronBrew2' / 'vendor' / 'axom'))
 from utils.capture_flow import analyze_register, upvalue_relations
+from utils.capture_paths import analyze_capture_paths
 from utils.codec import preprocesschunk
 from utils import asttools
 from modules.luaengine.transform import extractcontext, parsebytecode
@@ -38,6 +39,136 @@ def capture(reg=37):
 
 
 class CaptureFlowTests(unittest.TestCase):
+    def test_correlated_cell_lifetime_and_definition_at_join(self):
+        # One branch closes and overwrites; the other retains the first cell.
+        # The old may-analysis merged these facts into a Cartesian ambiguity.
+        for reg in (11, 37):
+            code = [{'OpName': 'LoadK', 'A': reg, 'B': 0}] + capture(reg) + [
+                    {'OpName': 'Test', 'A': 0, 'C': 0}, {'OpName': 'Jmp', 'B': 2},
+                    {'OpName': 'Close', 'A': reg}, {'OpName': 'LoadK', 'A': reg, 'B': 1}] + capture(reg) + [
+                    {'OpName': 'Return', 'A': 1, 'B': 2}]
+            result = analyze_capture_paths(prepared(code, [child()]), reg)
+            self.assertEqual(result['status'], 'complete')
+            first, second = result['captures']
+            self.assertEqual(first['binding_model'], 'register-reference')
+            self.assertEqual(first['cell_already_open'], {'status': 'proven', 'value': False})
+            self.assertEqual(second['cell_already_open']['status'], 'ambiguous')
+            self.assertEqual(second['reaching_definition_site_at_entry']['status'], 'ambiguous')
+            states = {(a['definition'], tuple(a['open_capture_sites']), a['last_close'])
+                      for a in second['alternatives']}
+            self.assertEqual(states, {(0, (1,), -1), (6, (), 5)})
+            self.assertEqual(result['semantic_equivalence'], 'unverified')
+
+    def test_shared_capture_writes_and_settop_are_preserved(self):
+        settop = {'OpName': 'Move', 'CustomOp': 'settop', 'OrigA': 0, 'A': 0, 'B': 0, 'C': 0}
+        code = [{'OpName': 'LoadK', 'A': 37, 'B': 0}] + capture() + [
+                settop, {'OpName': 'LoadK', 'A': 37, 'B': 1}] + capture() + [
+                {'OpName': 'Return', 'A': 1, 'B': 2}]
+        result = analyze_capture_paths(prepared(code, [child()]), 37)
+        self.assertEqual(result['status'], 'complete')
+        second = result['captures'][1]
+        self.assertEqual(second['cell_already_open'], {'status': 'proven', 'value': True})
+        self.assertEqual(second['reaching_definition_site_at_entry'], {'status': 'proven', 'value': 4})
+        self.assertEqual(second['write_since_prior_capture_when_open'], {'status': 'proven', 'value': True})
+        self.assertEqual(second['alternatives'][0]['open_capture_sites'], [1])
+
+    def test_closure_writing_its_own_captured_register_is_post_capture(self):
+        code = [{'OpName': 'LoadK', 'A': 37, 'B': 0},
+                {'OpName': 'Closure', 'A': 37, 'B': 0, 'UpvalueCount': 1},
+                {'OpName': 'Move', 'A': 0, 'B': 37}] + capture() + [
+                {'OpName': 'Return', 'A': 1, 'B': 2}]
+        result = analyze_capture_paths(prepared(code, [child()]), 37)
+        self.assertEqual(result['status'], 'complete')
+        second = result['captures'][1]
+        self.assertEqual(second['cell_already_open'], {'status': 'proven', 'value': True})
+        self.assertEqual(second['write_since_prior_capture_when_open'], {'status': 'proven', 'value': True})
+
+    def test_backedge_and_unknown_callback_remain_ambiguous(self):
+        code = [{'OpName': 'LoadK', 'A': 37, 'B': 0},
+                {'OpName': 'Test', 'A': 0, 'C': 0}, {'OpName': 'Jmp', 'B': 4}] + capture() + [
+                {'OpName': 'Call', 'A': 2, 'B': 1, 'C': 1}, {'OpName': 'Jmp', 'B': -6},
+                {'OpName': 'Return', 'A': 1, 'B': 2}]
+        result = analyze_capture_paths(prepared(code, [child()]), 37)
+        self.assertEqual(result['status'], 'complete')
+        cap = result['captures'][0]
+        self.assertEqual(cap['cell_already_open']['status'], 'ambiguous')
+        self.assertTrue(any(x['backedge_since_capture'] for x in cap['alternatives']))
+        self.assertTrue(any(x['write_since_first_capture'] for x in cap['alternatives']))
+        self.assertTrue(any(not x['write_since_first_capture'] for x in cap['alternatives']))
+
+    def test_path_analysis_fails_closed_on_unknowns_and_budgets(self):
+        code = [{'OpName': 'Move', 'CustomOp': 'mystery'}] + capture() + [
+                {'OpName': 'Return', 'A': 1, 'B': 2}]
+        self.assertEqual(analyze_capture_paths(prepared(code, [child()]), 37)['status'], 'incomplete')
+        code = [{'OpName': 'LoadK', 'A': 37, 'B': 0}] + capture() + [
+                {'OpName': 'Return', 'A': 1, 'B': 2}]
+        result = analyze_capture_paths(prepared(code, [child()]), 37, max_states=1)
+        self.assertEqual(result['status'], 'incomplete')
+        self.assertNotIn('captures', result)
+        self.assertEqual(result['semantic_equivalence'], 'unverified')
+
+    def test_generated_paths_track_shared_nested_upvalues_and_break(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture_paths'
+        for generator in ('legacy', 'edited'):
+            for index in range(2):
+                with self.subTest(generator=generator, index=index):
+                    vm = fixtures / f'{generator}-{index}.lua'
+                    proc = subprocess.run([sys.executable, '-B', str(ROOT / 'IronBrew2' / 'capture_diagnostics.py'),
+                                           str(vm), '--prototype', '0', '--register', '2',
+                                           '--captures-only', '--path-sensitive'], capture_output=True, timeout=20)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    report = json.loads(proc.stdout)
+                    paths = report['capture_paths']
+                    self.assertEqual(paths['status'], 'complete')
+                    self.assertEqual(len(paths['captures']), 3)
+                    self.assertEqual(paths['captures'][0]['cell_already_open'], {'status': 'proven', 'value': False})
+                    self.assertEqual(paths['captures'][1]['cell_already_open'], {'status': 'proven', 'value': True})
+                    self.assertTrue(any(r.get('operation') == 'SetUpval' for r in report['upvalues']['relations']))
+                    self.assertTrue(any(r.get('operation') == 'GetUpval' and len(r['path']) >= 3
+                                        for r in report['upvalues']['relations']))
+                    self.assertEqual(paths['semantic_equivalence'], 'unverified')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_generated_paths_match_source_vm_and_candidate(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture_paths'
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            runner = directory / 'runner.lua'
+            runner.write_text('count=tonumber(arg[2]); dofile(arg[1])')
+            for generator in ('legacy', 'edited'):
+                for index in range(2):
+                    vm = fixtures / f'{generator}-{index}.lua'
+                    proc = subprocess.run([sys.executable, '-B', str(ROOT / 'IronBrew2' / 'bot_adapter.py'), str(vm)],
+                                          capture_output=True, timeout=20)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = directory / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    for count in ('0', '1', '3'):
+                        with self.subTest(generator=generator, index=index, count=count):
+                            runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p), count],
+                                                   capture_output=True, timeout=10)
+                                    for p in (fixtures / 'shared.lua', vm, candidate)]
+                            self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                            for run in runs[1:]:
+                                self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                                 (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_folded_sequences_with_captures_remain_path_bounded(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture_folded'
+        for generator in ('legacy', 'edited'):
+            for index in range(2):
+                with self.subTest(generator=generator, index=index):
+                    vm = fixtures / f'{generator}-{index}.lua'
+                    proc = subprocess.run([sys.executable, '-B', str(ROOT / 'IronBrew2' / 'capture_diagnostics.py'),
+                                           str(vm), '--prototype', '0', '--register', '2',
+                                           '--captures-only', '--path-sensitive'], capture_output=True, timeout=20)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    paths = json.loads(proc.stdout)['capture_paths']
+                    self.assertEqual(paths['status'], 'complete')
+                    self.assertEqual(len(paths['captures']), 3)
+                    self.assertEqual(paths['captures'][0]['cell_already_open'], {'status': 'proven', 'value': False})
+                    self.assertEqual(paths['semantic_equivalence'], 'unverified')
+
     def test_generated_folded_sequences_are_analyzed_as_original_instructions(self):
         fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture_folded'
         for generator in ('legacy', 'edited'):
@@ -256,6 +387,15 @@ class CaptureFlowTests(unittest.TestCase):
         self.assertTrue(captures[1]['may_have_open_cell'])
         self.assertGreater(len(captures[2]['reaching_definitions']), 1000)
         self.assertEqual(report['semantic_equivalence'], 'unverified')
+        proc = subprocess.run([sys.executable, '-B', str(ROOT / 'IronBrew2' / 'capture_diagnostics.py'),
+                               str(source), '--register', '37', '--captures-only', '--path-sensitive'],
+                              capture_output=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        paths = json.loads(proc.stdout)['capture_paths']
+        self.assertEqual(paths['status'], 'incomplete')
+        self.assertEqual(paths['reason'], 'path state limit')
+        self.assertNotIn('captures', paths)
+        self.assertEqual(paths['semantic_equivalence'], 'unverified')
 
     def test_nested_inherited_and_shared_upvalue_reads_and_writes(self):
         grandchild = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},

@@ -31,6 +31,19 @@ exceeds the default per-use report limit; capture-only reaches a bounded
 may-overapproximation, not a proof. Run this parser on untrusted inputs only
 with appropriate process resource limits; it is not a security sandbox.
 
+The optional `--path-sensitive` diagnostic additionally keeps correlated
+abstract alternatives for each register's reaching definition, capture sites,
+last close, post-capture writes and backedges. It explores both conditional
+edges without solving their predicates and forks on possible callback/open-result
+writes. `complete` means bounded abstract exploration finished; a property
+marked `proven` holds only under the documented decoded-VM model, while
+`ambiguous` means its abstract alternatives differ. Unknown operations or
+exhausted limits return `incomplete` without partial proofs. Capture-site PCs
+are not dynamic closure identities, and repeated loop iterations or detached
+cell contents are not reconstructed. `semantic_equivalence` remains
+`unverified` for every result. The analysis is optional and does not alter bot
+acceptance or the existing rejection guards.
+
 The AXOM engine's reconstruction is not a proof of equivalence. Trusted
 synthetic tests cover branches, closures, loops, captured loop locals and
 varargs. An additional behavior matrix covers 12 programs generated twice by
