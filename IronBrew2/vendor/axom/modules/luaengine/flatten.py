@@ -749,6 +749,14 @@ def flatten(vmstate):
             "astnolocal": statements,
         })
 
+        # Only the C=1 form: other handlers calculate an offset or consume
+        # an extra instruction and cannot use this reconstruction.
+        sample = "local A=Inst[OP_A];local T=Stk[A];local X=Top-A;for Idx=1,X do T[Idx]=Stk[A+Idx] end"
+        def setlist_open(inst):
+            inst.update({"B": 0, "C": 1, "_edited_setlist_open": True})
+            return inst
+        add_basic("SetList", "edited_setlist_open", sample, setlist_open)
+
         for mode in ("fixed", "open", "none"):
             add_open_call(mode)
         sample = "local A=Inst[OP_A];local Args={};local Edx=0;local Lim=Top;for Idx=A+1,Lim do Edx=Edx+1;Args[Edx]=Stk[Idx] end;Stk[A](Unpack(Args,1,Lim-A));Top=A"

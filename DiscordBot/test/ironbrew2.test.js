@@ -68,6 +68,27 @@ test('worker accepts trusted Edited multi-result call fixtures', async () => tem
     assert.ok(fs.readFileSync(output, 'utf8').length > 0);
   }
 }));
+test('worker handles verified Edited open SetList and rejects unsafe table reconstruction', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_setlist_matrix');
+  for (const name of ['case00_0', 'case01_1', 'case05_0', 'case06_1', 'case07_0', 'case10_2']) {
+    const output = path.join(dir, `${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.match(fs.readFileSync(output, 'utf8'), /local __ib2_select/);
+  }
+  for (const name of ['case11_0', 'case14_0', 'case15_0']) {
+    const output = path.join(dir, `${name}.lua`);
+    await assert.rejects(runIronBrew2(path.join(fixtures, `${name}.obfuscated.lua`), output, {tmpDir:dir}),
+                         {code:'IRONBREW2_UNSUPPORTED'});
+    assert.equal(fs.existsSync(output), false);
+  }
+  // The engine still emits an unscoped generated name for this distinct
+  // uninitialized-register case; the bot must not deliver that candidate.
+  const sparse = path.join(root, 'IronBrew2/tests/fixtures/edited_setlist/sparse.obfuscated.lua');
+  const output = path.join(dir, 'unscoped.lua');
+  await assert.rejects(runIronBrew2(sparse, output, {tmpDir:dir}), {code:'IRONBREW2_FAILED'});
+  assert.equal(fs.existsSync(output), false);
+}));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua');
   for (const source of ['-- IronBrew 2\nreturn 1', fs.readFileSync(fixture, 'utf8').slice(0, 100)]) {

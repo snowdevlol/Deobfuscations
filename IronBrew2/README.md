@@ -24,17 +24,21 @@ returns and varargs when the helper and argument setup are verified; open
 results must have a safe immediate consumer. Forty-two trusted Edited call
 fixtures match their source and generated VM. A no-argument, no-result Edited
 call variant is accepted only if its otherwise unknown Top cannot be observed
-by an open consumer. Open-result SetList remains unsupported: constructing a
-table literal instead of the VM's incremental writes can change the length of
-a sparse table even when its elements match. Other Edited patterns remain
-unsupported. The Edited generator itself can alter NaN comparisons: candidates
+by an open consumer. The C=1 open-result SetList handler is supported only
+for an unexposed, uncaptured fresh table with a verified immediately preceding
+open result. The reconstruction writes entries incrementally, since replacing
+those writes with a table literal can change the length of a sparse table.
+Thirty-nine trusted Edited VM variants matched; nine other variants were
+rejected. A separate uninitialized-register fixture produces an unscoped
+register name in the engine and is rejected by the bot's scope check. Other
+SetList forms and Edited patterns remain unsupported. The Edited generator itself can alter NaN comparisons: candidates
 aim to match the VM, not necessarily its original program. A captured register spanning branches can be hoisted
 only when no instruction can close it and other implicit writes are excluded;
 trusted regressions exercise shared cells and separate invocations. Recursive
 closures and fixed multi-result assignments to existing captured cells also
 have targeted regressions. Complex captured register lifetimes and other
 unsupported or modified handlers are still rejected. Different environments,
-including modified `unpack`, may also change behavior. The bot does not fall
+including modified `select` or `unpack`, may also change behavior. The bot does not fall
 back to the previous engine.
 
 The independent `image.py` CLI described below remains the older experimental

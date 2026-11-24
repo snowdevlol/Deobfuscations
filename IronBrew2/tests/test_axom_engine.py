@@ -14,6 +14,7 @@ FIXTURES = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'axom'
 EDITED = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited'
 EDITED_CALLS = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_calls'
 EDITED_SETLIST = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_setlist'
+EDITED_SETLIST_MATRIX = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_setlist_matrix'
 CAPTURE = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'capture'
 CAPTURE_CASES = ('branch', 'stress00', 'stress03', 'stress07', 'stress13', 'stress19',
                  'recursion', 'recursion_nested', 'recursion_reassign')
@@ -166,7 +167,7 @@ class AxomTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
     def test_edited_extra_calls_match_vm_and_original(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for name in ('extra00', 'extra04', 'extra07', 'extra08', 'extra16'):
+            for name in ('extra00', 'extra04', 'extra07', 'extra08', 'extra13', 'extra16'):
                 with self.subTest(name=name):
                     vm = EDITED_CALLS / f'{name}.obfuscated.lua'
                     proc = self.run_adapter(vm)
@@ -181,8 +182,8 @@ class AxomTests(unittest.TestCase):
                     for run in results[1:]:
                         self.assertEqual((run.returncode, run.stdout, run.stderr), expected)
 
-    def test_edited_unhandled_tailcall_and_setlist_are_refused(self):
-        for name in ('extra05', 'extra13'):
+    def test_edited_unhandled_tailcall_is_refused(self):
+        for name in ('extra05',):
             with self.subTest(name=name):
                 proc = self.run_adapter(EDITED_CALLS / f'{name}.obfuscated.lua')
                 self.assertEqual(proc.returncode, 2)
@@ -210,11 +211,95 @@ class AxomTests(unittest.TestCase):
                         self.assertEqual((run.returncode, run.stdout, run.stderr), expected)
 
     def test_edited_unsafe_setlist_patterns_are_refused(self):
-        for name in ('case08_0', 'sparse'):
+        for name in ('case08_0',):
             with self.subTest(name=name):
                 proc = self.run_adapter(EDITED_SETLIST / (name + '.obfuscated.lua'))
                 self.assertEqual(proc.returncode, 2)
                 self.assertEqual(proc.stdout, b'')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 to run trusted fixtures')
+    def test_edited_open_setlist_matches_vm_not_necessarily_source(self):
+        # Includes nil holes, zero returns, side effects, modified global select,
+        # helper-name collisions, loops, varargs and nested prototypes. The VM
+        # and source need not agree on # of a sparse table.
+        accepted = set(range(11)) | {12, 13}
+        with tempfile.TemporaryDirectory() as tmp:
+            for index in range(16):
+                for variant in range(3):
+                    with self.subTest(case=index, variant=variant):
+                        vm = EDITED_SETLIST_MATRIX / f'case{index:02}_{variant}.obfuscated.lua'
+                        proc = self.run_adapter(vm)
+                        if index not in accepted:
+                            self.assertEqual(proc.returncode, 2, proc.stderr)
+                            self.assertEqual(proc.stdout, b'')
+                            continue
+                        self.assertEqual(proc.returncode, 0, proc.stderr)
+                        candidate = Path(tmp) / 'candidate.lua'
+                        candidate.write_bytes(proc.stdout)
+                        runs = [subprocess.run([os.environ['LUA51'], str(path)],
+                                               capture_output=True, timeout=10)
+                                for path in (vm, candidate)]
+                        self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                        self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                         (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+            for name in ('order', 'pre_mutate'):
+                with self.subTest(name=name):
+                    vm = EDITED_SETLIST / (name + '.obfuscated.lua')
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    runs = [subprocess.run([os.environ['LUA51'], str(path)],
+                                           capture_output=True, timeout=10)
+                            for path in (vm, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    self.assertEqual((runs[0].returncode, runs[0].stdout, runs[0].stderr),
+                                     (runs[1].returncode, runs[1].stdout, runs[1].stderr))
+
+    def test_edited_setlist_requires_unexposed_fresh_table_and_safe_flow(self):
+        def table(): return {'OpName': 'NewTable', 'A': 0}
+        def load(): return {'OpName': 'GetGlobal', 'A': 1, 'B': 0}
+        def producer(): return {'OpName': 'Call', 'A': 1, 'B': 1, 'C': 0, '_edited_open_call': True}
+        def consumer(): return {'OpName': 'SetList', 'A': 0, 'B': 0, 'C': 1, '_edited_setlist_open': True}
+        def ret(): return {'OpName': 'Return', 'A': 0, 'B': 2}
+        def build(instructions, protos=None):
+            return {'Instructions': instructions, 'Constants': ['f'], 'Prototypes': protos or []}
+        out = decompilechunk(build([table(), load(), producer(), consumer(), ret()]))
+        self.assertIn('local __ib2_select = select', out)
+        self.assertIn('t[i] = values[i]', out)
+        for middle in ([{'OpName': 'SetGlobal', 'A': 0, 'B': 0}],
+                       [{'OpName': 'SetTable', 'A': 0, 'B': 256, 'C': 256}],
+                       [{'OpName': 'LoadBool', 'A': 5, 'B': 1, 'C': 1}],
+                       [{'OpName': 'Jmp', 'B': 0}],
+                       [{'CustomOp': 'SetTop', 'OpName': 'Custom', 'OrigA': 0}]):
+            with self.subTest(middle=middle), self.assertRaises(RuntimeError):
+                decompilechunk(build([table(), *middle, load(), producer(), consumer(), ret()]))
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        with self.assertRaises(RuntimeError):
+            decompilechunk(build([table(), load(), producer(), consumer(),
+                                  {'OpName': 'Closure', 'A': 2, 'B': 0, 'UpvalueCount': 1},
+                                  {'OpName': 'Move', 'A': 0, 'B': 0}, ret()], [child]))
+        with self.assertRaisesRegex(RuntimeError, 'unproven open-result consumer'):
+            decompilechunk(build([table(), consumer(), ret()]))
+        with self.assertRaises(RuntimeError):
+            decompilechunk(build([table(), {'OpName': 'VarArg', 'A': 1, 'B': 0,
+                                           '_edited_vararg_open': True}, consumer(), ret(),
+                                  {'OpName': 'Jmp', 'B': -3}]))
+
+    def test_edited_setlist_handler_matching_is_strict(self):
+        sample = ('local A=Inst[2];local T=Stack[A];local X=Top-A;'
+                  'for Idx=1,X do T[Idx]=Stack[A+Idx] end')
+        ast = lambda text: parser.loadast(text)['StatementList']
+        known = frozenset({'Inst', 'Stack', 'Top'})
+        self.assertTrue(flattener.strictloopmatch(ast(sample), ast(sample), known))
+        for altered in (sample.replace('Top-A', 'Top-A-1'),
+                        sample.replace('T[Idx]', 'T[Idx+1]'),
+                        sample.replace('Stack[A+Idx]', 'Stack[A]'),
+                        sample.replace('Stack[A]', 'Other[A]')):
+            with self.subTest(altered=altered):
+                self.assertFalse(flattener.strictloopmatch(ast(altered), ast(sample), known))
 
     def test_noarg_top_source_must_be_local(self):
         def check(declaration):

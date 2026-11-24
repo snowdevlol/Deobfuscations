@@ -449,7 +449,23 @@ def canhoistcaptured(insts, regs):
     return True
 
 
-def decompilechunk(chunk, indent=0, upvalnames=None):
+def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None):
+    # Select is captured once at entry, like the VM's result-pack helper.
+    # Avoid shadowing any global names even inside nested prototypes.
+    isroot = select_helper is None
+    if isroot:
+        chunks, seen, constants, has_setlist = [chunk], set(), set(), False
+        while chunks:
+            part = chunks.pop()
+            if id(part) in seen:
+                continue
+            seen.add(id(part))
+            constants.update(x for x in part.get("Constants", []) if isinstance(x, str))
+            has_setlist |= any(i.get("_edited_setlist_open") for i in part.get("Instructions", []))
+            chunks.extend(part.get("Prototypes", []))
+        select_helper = "__ib2_select"
+        while select_helper in constants or select_helper in (upvalnames or {}).values():
+            select_helper += "_"
     preprocesschunk(chunk)
     insts = chunk.get("Instructions", [])
     consts = chunk.get("Constants", [])
@@ -665,6 +681,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
         ins.get("_edited_open_call")
         or ins.get("_edited_b0")
         or ins.get("_edited_b0_return")
+        or ins.get("_edited_setlist_open")
         for ins in insts
     )
     for pc, ins in enumerate(insts):
@@ -676,7 +693,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
             and edited_calls
             and pc + 1 < n
             and (
-                (insts[pc + 1].get("OpName") in ("Call", "TailCall", "Return"))
+                (insts[pc + 1].get("OpName") in ("Call", "TailCall", "Return", "SetList"))
                 and (insts[pc + 1].get("B") or 0) == 0
             )
         ):
@@ -701,11 +718,14 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                 and (nxt.get("A") or 0) <= a
             ):
                 pass
+            elif nxt.get("_edited_setlist_open") and (nxt.get("A") or 0) + 1 == a:
+                if pc in jumptargets:
+                    raise RuntimeError("unsafe open-result table entry")
             else:
                 raise RuntimeError("unsafe open-result call")
         if (
             edited_calls
-            and op in ("Call", "TailCall", "Return")
+            and (op in ("Call", "TailCall", "Return") or ins.get("_edited_setlist_open"))
             and (ins.get("B") or 0) == 0
         ):
             if pc == 0 or pc in jumptargets:
@@ -715,6 +735,35 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                 continue
             if not (prev.get("_edited_open_call") or prev.get("_edited_vararg_open")):
                 raise RuntimeError("unproven open-result consumer")
+
+    # Recreate the original freshly allocated table and fill it in order.
+    # Reject aliases, captures, control-flow entries and unknown writes between
+    # allocation and fill. Otherwise a call could observe or replace the table.
+    for pc, ins in enumerate(insts):
+        if ins.get("_skip") or not ins.get("_edited_setlist_open"):
+            continue
+        a = ins.get("A") or 0
+        writes = regwritepcs.get(a, [])
+        widx = bisectright(writes, pc - 1) - 1
+        newpc = writes[widx] if widx >= 0 else -1
+        reads = regreadpcs.get(a, [])
+        def in_range(points, lo, hi):
+            idx = bisectright(points, lo)
+            return idx < len(points) and points[idx] <= hi
+        if (a in upvalregs or newpc < 0 or insts[newpc].get("OpName") != "NewTable"
+            or (insts[pc - 1].get("A") or 0) != a + 1
+            or in_range(reads, newpc, pc - 1)
+            or in_range(branchpcs, newpc, pc - 1)
+            or in_range(sortedjumptargets, newpc, pc)
+            or any(not prior.get("_skip") and (
+                       prior.get("CustomOp")
+                       or ((prior.get("A") or 0) <= a and (
+                           (prior.get("OpName") == "Call" and (prior.get("C") or 0) == 0)
+                           or (prior.get("OpName") == "VarArg" and (prior.get("B") or 0) == 0)
+                           or (prior.get("OpName") in ("Call", "TailCall") and (prior.get("B") or 0) == 0))))
+                   for prior in insts[newpc + 1:pc])):
+            raise RuntimeError("unsafe open-result table reconstruction")
+        insts[newpc]["_edited_setlist_new"] = True
 
     # A register written on a branch and read after its join must not be
     # declared inside that branch. Lua locals are lexical, unlike VM slots.
@@ -1043,6 +1092,11 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                 pc += 1
 
             elif op == "NewTable":
+                if ins.get("_edited_setlist_new"):
+                    assignreg(a, "{}", lines, curindent, declaredlocals, parentdeclared,
+                              forcestmt=True, nextpc=pc + 1)
+                    pc += 1
+                    continue
                 if (
                     pc + 2 < n
                     and not insts[pc + 1].get("_skip")
@@ -1115,6 +1169,15 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                 pc += 1
 
             elif op == "SetList":
+                if ins.get("_edited_setlist_open"):
+                    if a in tablebuilders or multretreg[0] != a + 1:
+                        raise RuntimeError("unsafe open-result table reconstruction")
+                    tbl, values = readreg(a), readreg(a + 1)
+                    lines.append(f'{pad}do (function(t, ...) local values = {{...}}; '
+                                 f'for i = 1, {select_helper}("#", ...) do t[i] = values[i] end '
+                                 f'end)({tbl}, {values}) end')
+                    pc += 1
+                    continue
                 if b == 0:
                     topr = multretreg[0] if multretreg[0] is not None else a + 1
                     items = [readreg(r) for r in range(a + 1, topr + 1)]
@@ -1376,7 +1439,7 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
                     pparams = parameternames(proto.get("Parameters") or 0, childupvals)
                     if proto.get("VarArg"):
                         pparams.append("...")
-                    bodystr = decompilechunk(proto, curindent + 1, childupvals)
+                    bodystr = decompilechunk(proto, curindent + 1, childupvals, select_helper)
                     if bodystr.strip():
                         fnexpr = f"function({', '.join(pparams)})\n{bodystr}\n{pad}end"
                     else:
@@ -1627,4 +1690,6 @@ def decompilechunk(chunk, indent=0, upvalnames=None):
     outlines = decompilerange(0, n, indent, rootdeclared, set(rootdeclared))
     if names:
         outlines.insert(0, "    " * indent + "local " + ", ".join(names))
+    if isroot and has_setlist:
+        outlines.insert(0, "    " * indent + f"local {select_helper} = select")
     return "\n".join(outlines)
