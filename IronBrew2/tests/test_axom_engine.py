@@ -623,6 +623,14 @@ class AxomTests(unittest.TestCase):
         self.assertEqual(vm.returncode, 0, vm.stderr)
         self.assertEqual((vm.returncode, vm.stdout, vm.stderr),
                          (incremental.returncode, incremental.stdout, incremental.stderr))
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.run_adapter(EDITED_SETLIST / 'sparse.obfuscated.lua')
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            candidate = Path(tmp) / 'candidate.lua'
+            candidate.write_bytes(proc.stdout)
+            run = subprocess.run([os.environ['LUA51'], str(candidate)], capture_output=True, timeout=10)
+            self.assertEqual((run.returncode, run.stdout, run.stderr),
+                             (vm.returncode, vm.stdout, vm.stderr))
 
     def test_edited_open_results_require_a_safe_immediate_consumer(self):
         def producer():
@@ -1165,6 +1173,54 @@ class AxomTests(unittest.TestCase):
                         self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
                         self.assertEqual((runs[1].returncode, runs[1].stdout, runs[1].stderr),
                                          (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted fixtures')
+    def test_edited_precapture_open_results_match_source_and_vm(self):
+        fixtures = ROOT / 'IronBrew2' / 'tests' / 'fixtures' / 'edited_precapture'
+        for name in ('single', 'zero', 'nil'):
+            for index in range(4):
+                with self.subTest(name=name, index=index), tempfile.TemporaryDirectory() as tmp:
+                    vm = fixtures / f'{name}-{index}.obfuscated.lua'
+                    proc = self.run_adapter(vm)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    candidate = Path(tmp) / 'candidate.lua'
+                    candidate.write_bytes(proc.stdout)
+                    # A generated register name in the environment must not
+                    # substitute for an uninitialized (nil) VM slot.
+                    runner = Path(tmp) / 'runner.lua'
+                    runner.write_text('v0="sentinel"; dofile(arg[1])')
+                    runs = [subprocess.run([os.environ['LUA51'], str(runner), str(p)],
+                                           capture_output=True, timeout=10)
+                            for p in (fixtures / f'{name}.lua', vm, candidate)]
+                    self.assertEqual(runs[0].returncode, 0, runs[0].stderr)
+                    for run in runs[1:]:
+                        self.assertEqual((run.returncode, run.stdout, run.stderr),
+                                         (runs[0].returncode, runs[0].stdout, runs[0].stderr))
+
+    def test_edited_precapture_open_call_rejects_unproven_flow(self):
+        import copy
+        child = {'Instructions': [{'OpName': 'GetUpval', 'A': 0, 'B': 0},
+                                  {'OpName': 'Return', 'A': 0, 'B': 2}],
+                 'Constants': [], 'Prototypes': []}
+        chunk = {'Instructions': [
+            {'OpName': 'GetGlobal', 'A': 1, 'B': 0},
+            {'OpName': 'GetGlobal', 'A': 2, 'B': 1},
+            {'OpName': 'Call', 'A': 2, 'B': 1, 'C': 0, '_edited_open_call': True},
+            {'OpName': 'Call', 'A': 1, 'B': 0, 'C': 2, '_edited_b0': True},
+            {'OpName': 'LoadK', 'A': 2, 'B': 2},
+            {'OpName': 'Closure', 'A': 3, 'B': 0, 'UpvalueCount': 1},
+            {'OpName': 'Move', 'A': 0, 'B': 2},
+            {'OpName': 'Return', 'A': 3, 'B': 2}],
+            'Constants': ['sink', 'producer', 42], 'Prototypes': [child]}
+        self.assertIn('v2 = 42', decompilechunk(copy.deepcopy(chunk)))
+        variants = []
+        other = copy.deepcopy(chunk); other['Instructions'][4]['A'] = 4; variants.append(other)
+        other = copy.deepcopy(chunk); other['Instructions'][3]['C'] = 1; variants.append(other)
+        other = copy.deepcopy(chunk); other['Instructions'].append({'OpName': 'Jmp', 'B': -9}); variants.append(other)
+        other = copy.deepcopy(chunk); other['Instructions'].insert(0, {'OpName': 'Jmp', 'B': 5}); variants.append(other)
+        for other in variants:
+            with self.subTest(other=other), self.assertRaisesRegex(RuntimeError, 'unsafe open-result call'):
+                decompilechunk(other)
 
     def test_precapture_open_results_reject_unproven_flows(self):
         cases = []

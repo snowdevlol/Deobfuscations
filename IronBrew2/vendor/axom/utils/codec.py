@@ -733,7 +733,28 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
                                      (r == consumer_a and (capturepcs[r][0] <= pc or has_backedge))
                                      for r in upvalregs)
             else:
-                unsafe_capture = any(r >= min(a, consumer_a) for r in upvalregs)
+                affected = {r for r in upvalregs if r >= min(a, consumer_a)}
+                # A narrow Edited pattern writes an open result into a slot
+                # which becomes a captured local only after an unconditional
+                # overwrite. The intermediate VM stack value is unobservable.
+                safe_before_capture = False
+                if (len(affected) == 1 and not has_backedge and ins.get('_edited_open_call')
+                    and op == 'Call' and (ins.get('B') or 0) > 0
+                    and nxt.get('OpName') == 'Call' and nxt.get('_edited_b0')
+                    and (nxt.get('B') or 0) == 0 and (nxt.get('C') or 0) == 2
+                    and consumer_a < a and pc + 2 < n
+                    and not any(k in incomingjumps for k in (pc, pc + 1, pc + 2))):
+                    r = next(iter(affected))
+                    overwrite = insts[pc + 2]
+                    capture = capturepcs[r][0]
+                    safe_before_capture = (r >= a and capture > pc + 2
+                        and not overwrite.get('_skip') and not overwrite.get('CustomOp')
+                        and overwrite.get('OpName') == 'LoadK' and overwrite.get('A') == r
+                        and not any(source < pc + 2
+                                    for dest in sortedincomingtargets
+                                    if pc + 2 < dest <= capture
+                                    for source in incomingjumps[dest]))
+                unsafe_capture = bool(affected) and not safe_before_capture
             if unsafe_capture:
                 raise RuntimeError("unsafe open-result call")
             if nxt.get("_skip") or nxt.get("CustomOp"):
@@ -1164,6 +1185,13 @@ def decompilechunk(chunk, indent=0, upvalnames=None, select_helper=None, unpack_
         return readreg(val)
 
     def readreg(r):
+        # IB2 creates Stk as an empty table. A slot with no possible writes,
+        # captured binding, loop access, or unknown-size stack operation is
+        # therefore nil rather than a generated global variable.
+        if (r not in regexpr and r not in persistentlocals and r not in upvalregs
+            and not regwritepcs.get(r) and 0 <= r < 256
+            and last_unknown[r] < 0 and last_loop_access[r] < 0 and last_custom < 0):
+            return "nil"
         if r in tablebuilders:
             entries = tablebuilders.pop(r)
             expr = "{" + ", ".join(entries) + "}"

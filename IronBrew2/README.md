@@ -56,10 +56,13 @@ Edited allocation that calls global `unpack` is preserved rather than simplified
 away. The reconstruction writes entries incrementally, since replacing those
 writes with a table literal can change the length of a sparse table. Trusted
 Edited VM tests cover 54 fixed and mixed list variants, 48 prior list variants,
-and 36 keyed-list variants. A separate
-uninitialized-register fixture produces an unscoped register name in the
-engine and is rejected by the bot's scope check. Other SetList forms and Edited
-patterns remain unsupported. The Edited generator itself can alter NaN comparisons: candidates
+and 36 keyed-list variants. A never-written slot is reconstructed as nil only
+when no implicit stack write, capture, loop access, or custom opcode can affect
+it; the sparse SetList fixture now matches its VM. Other unproven slots and
+SetList forms remain restricted. A narrow Edited open-result pattern before a
+future capture is supported when an immediate unconditional overwrite is proven;
+twelve generated variants match their VM and source. Other Edited patterns
+remain unsupported. The Edited generator itself can alter NaN comparisons: candidates
 aim to match the VM, not necessarily its original program. A captured register
 spanning branches can be hoisted when it is never closed, or when every close
 is terminal for that register, with backedges and later accesses excluded;

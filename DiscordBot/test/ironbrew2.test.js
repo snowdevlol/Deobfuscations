@@ -80,6 +80,15 @@ test('worker accepts trusted Edited generic-for examples', async () => temporary
     assert.match(fs.readFileSync(output, 'utf8'), /if not .* then break end/);
   }
 }));
+test('worker accepts trusted Edited open results before capture', async () => temporary(async dir => {
+  const fixtures = path.join(root, 'IronBrew2/tests/fixtures/edited_precapture');
+  for (const name of ['single', 'zero', 'nil']) {
+    const output = path.join(dir, `precapture-${name}.lua`);
+    const result = await runIronBrew2(path.join(fixtures, `${name}-0.obfuscated.lua`), output, {tmpDir:dir});
+    assert.equal(result.syntax, 'lua51');
+    assert.ok(fs.readFileSync(output, 'utf8').length > 0);
+  }
+}));
 test('worker accepts straight-line captured-close reuse fixtures', async () => temporary(async dir => {
   const fixtures = path.join(root, 'IronBrew2/tests/fixtures/close_reuse_linear');
   const cases = ['shared-legacy-0', 'shared-edited-0', 'multiple-edited-0'];
@@ -136,12 +145,12 @@ test('worker handles verified Edited open SetList and rejects unsafe table recon
                          {code:'IRONBREW2_UNSUPPORTED'});
     assert.equal(fs.existsSync(output), false);
   }
-  // The engine still emits an unscoped generated name for this distinct
-  // uninitialized-register case; the bot must not deliver that candidate.
+  // The VM's never-written slot is nil, not a generated global name.
   const sparse = path.join(root, 'IronBrew2/tests/fixtures/edited_setlist/sparse.obfuscated.lua');
-  const output = path.join(dir, 'unscoped.lua');
-  await assert.rejects(runIronBrew2(sparse, output, {tmpDir:dir}), {code:'IRONBREW2_FAILED'});
-  assert.equal(fs.existsSync(output), false);
+  const output = path.join(dir, 'sparse.lua');
+  const result = await runIronBrew2(sparse, output, {tmpDir:dir});
+  assert.equal(result.syntax, 'lua51');
+  assert.match(fs.readFileSync(output, 'utf8'), /return nil, 2/);
 }));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua');
