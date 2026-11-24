@@ -133,6 +133,7 @@ jobs:
           LUAU_COMPILE_EXECUTABLE: ${{ runner.temp }}/luau/luau-compile
           F77_LUA51: /usr/bin/lua5.1
           F77_LUAC51: /usr/bin/luac5.1
+          F77_JAVA: /usr/bin/java
           F77_LUAC52: /usr/bin/luac5.2
           F77_LUA52: /usr/bin/lua5.2
           F77_LUAU: ${{ runner.temp }}/luau/luau

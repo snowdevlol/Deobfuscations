@@ -342,6 +342,15 @@ breaks and gotos prevent this simplification. In goto-free source, unreachable
 statements after an unconditional return can be removed, as can loop backedges
 that cannot be reached. Adjacent property reads of uncaptured generated locals
 may be combined without removing calls or assuming metamethods are pure.
+Before semantic naming, a bounded AST pass combines a narrow class of adjacent
+arithmetic writes to uniquely declared, uncaptured register locals, retaining
+operator order. It can move a single-write temporary into a loop when all uses
+are in its body, its first assignment does not depend on the old value, and
+there are no ambiguous shadows, captures or gotos in the function. Unused,
+uninitialized generated declarations can be removed. Other cases stay intact;
+this is not whole-program SSA, and debug hooks and local-variable inspection
+are outside its equivalence model. Inferred names describe roles, not recovered
+original identifiers. The existing validated/unmodified fallback remains.
 Source-built unluac also retains
 all values for a narrow three-instruction vararg-forwarding pattern. Other open
 result and closure patterns may still decompile incorrectly. Syntax checks do

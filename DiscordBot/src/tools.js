@@ -18,6 +18,7 @@ const { repairLabelScopeJumps } = require('./f77-return-jumps');
 const { repairSiblingElseLabels } = require('./f77-sibling-label');
 const { simplifySingleIterationLoops } = require('./f77-single-iteration');
 const { simplifyRegisterReads } = require('./f77-register-reads');
+const { refineF77Temporaries } = require('./f77-temporary-flow');
 const { inlineRegisterArguments } = require('./f77-inline-arguments');
 const { simplifyDeadReturns } = require('./f77-dead-returns');
 const { needsF77Cleanup, tryF77Cleanup } = require('./f77-external-cleaner');
@@ -450,7 +451,8 @@ async function run77(inputPath, outputPath, options, locations) {
     const readable = body => {
       if (Buffer.byteLength(body, 'utf8') > 1024 * 1024) return body;
       try {
-        const renamed = renameRegistersSemantically(body, { f77: true });
+        const refined = refineF77Temporaries(body).source;
+        const renamed = renameRegistersSemantically(refined, { f77: true });
         const reachable = simplifyDeadReturns(renamed).source;
         const combined = simplifyRegisterReads(reachable).source;
         return inlineRegisterArguments(combined).source;
