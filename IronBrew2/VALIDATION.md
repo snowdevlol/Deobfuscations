@@ -199,3 +199,20 @@ loops and modified upvalues, and negative tests for calls, globals, shadowing,
 reassignment, captures and operand ordering. Targeted bot/UI tests: **43
 passed, 0 failed**. These synthetic traces and partial structural checks are
 not a proof of general VM equivalence. No untrusted Lua was executed.
+
+## Follow-up: bot-only standard-runtime readable output
+
+At the user's request, the bot applies an additional AST cleanup assuming the
+usual Lua 5.1 `getfenv` and `unpack`: recognized `_env` identifier-key lookups
+become globals, and fixed array-table final-argument or return unpack calls
+become direct values, including explicit nils. Local name conflicts, aliases,
+mutation, effectful table expressions, unknown ranges and incomplete register
+flow retain the affected scaffolding. The single output file and bot status
+carry an assumption warning. The CLI raw/reconstructed/optimized paths retain
+their prior conservative behavior. This is not semantic equivalence: replaced
+`getfenv` and `unpack` can change output, explicitly demonstrated by tests.
+
+The suite includes trusted comparisons for 57 accepted corpus cases with normal
+`unpack`, as well as standard nil/arity tests and negative tests for shadowing,
+custom bindings, ranges, calls and environment escape. These traces do not prove
+equivalence outside the assumptions. The bot never executes input.

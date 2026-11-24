@@ -17,7 +17,7 @@ function interaction(id,status,button){return {isButton:()=>true,customId:button
 function verify(e){
   assert.equal(downloads,1);assert.equal(e.sent.length,1);const {files,payload}=e.sent[0];
   assert.deepEqual(files.map(x=>x.name),['input.deobfuscated.lua']);
-  const expected=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/examples/nested_break.optimized.lua'));
+  const expected=fs.readFileSync(path.resolve(__dirname,'../../IronBrew2/examples/nested_break.bot.lua'));
   assert.deepEqual(files[0].bytes,expected);
   const content=JSON.stringify(payload.components);
   assert.match(content,/Unverified Lua 5.1 candidate/i);

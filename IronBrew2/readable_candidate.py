@@ -17,7 +17,7 @@ from luastdeob.lexer import KEYWORDS
 from source_candidate import MAX_OUTPUT, lua_string, _match
 from register_flow import analyze as analyze_liveness
 from candidate_validation import validate_source_structure
-from source_cleaner import inline_literal_environment, remove_trailing_empty_return
+from source_cleaner import inline_literal_environment, remove_trailing_empty_return, clean_assuming_standard_runtime
 
 MAX_INLINE_ARITY = 16
 MAX_INLINE_ATTEMPTS = 1000
@@ -770,6 +770,24 @@ def simplify_environment_keys(tree):
         node.dot = True
         count += 1
     return count
+
+
+
+def render_bot_clean(optimized):
+    """Readable bot output assuming ordinary Lua 5.1 getfenv and unpack.
+
+    The conservative optimized/raw CLI candidates remain independently usable.
+    """
+    tree = parse_source(optimized.encode('utf-8'))
+    counts = clean_assuming_standard_runtime(tree)
+    if not any(counts.values()):
+        return optimized
+    result = ('-- Assumes standard Lua 5.1 environment and unpack; behavior is unverified.\n'
+              + SafePrinter().to_source(tree))
+    if len(result.encode('utf-8')) > MAX_OUTPUT:
+        raise InvalidImage('source candidate exceeds output limit')
+    validate_source_structure(result)
+    return result
 
 
 def render(raw, level):

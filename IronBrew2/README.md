@@ -121,8 +121,15 @@ fields. This can yield direct calls to those **local bindings**, not proof that
 they are original globals. It also removes a final zero-value chunk return.
 For the normal `getfenv` scaffold, no such proof exists; it remains intact.
 A proven fixed-index unpack wrapper is deleted only when all uses disappear.
-These changes run in optimized presentation and in the existing bot path; raw
-and reconstructed CLI levels remain available. The bot still sends one file.
+These conservative changes run in optimized presentation; raw and reconstructed
+CLI levels remain available. The bot still sends one file, but applies an extra
+**assumption-based** cleanup after optimized presentation: normal `getfenv` and
+`unpack` are assumed when removing the generated `_env` and `_unpack` scaffolds.
+It handles static identifier keys and fixed literal-table argument ranges, while
+retaining unknown bindings, shadowing, unsupported expressions and incomplete
+flow. The file warns about the assumption; replaced `getfenv`, custom `unpack`,
+loader effects or changed environments can produce different behavior. The CLI
+optimized result remains the conservative choice for comparison.
 
 Optimized AST reconstruction also eliminates a scoped two-local arithmetic
 operand snapshot when its ordered operands are literals or proven in-scope
@@ -140,10 +147,11 @@ Syntactically stable arithmetic result and zero-initialized additive accumulator
 slots can be given collision-free inferred `ib_value_N` and `ib_accumulator_N`
 names. Mixed/reused slots retain neutral names. These are usage descriptions,
 not original names, type guarantees or lifetime splitting. For the new
-[synthetic test](examples/bot-test-new.obfuscated.lua) the optimized output
-contains `(i * 7) + 3` and an accumulator update, while preserving the unknown
-`_env` and `_unpack` bindings. No general environment or unpack equivalence
-is assumed.
+[synthetic test](examples/bot-test-new.obfuscated.lua) the conservative CLI
+output contains `(i * 7) + 3` and an accumulator update, while preserving the
+unknown `_env` and `_unpack` bindings. The bot additionally removes the usual
+bindings under its explicitly stated standard-runtime assumption; it does not
+prove general environment or unpack equivalence.
 
 Source is reparsed and checked for lexically valid break targets with a node
 budget. The report labels this `partially-verified-structure`; the overall

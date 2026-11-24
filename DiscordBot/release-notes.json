@@ -1,12 +1,12 @@
 {
-  "id": "ironbrew2-arithmetic-reconstruction-1",
-  "title": "IronBrew 2 arithmetic reconstruction",
+  "id": "ironbrew2-standard-runtime-readable-1",
+  "title": "IronBrew 2 cleaner bot output",
   "new": [
-    "The .ib2 AST pipeline reconstructs narrowly proven arithmetic expressions and gives stable arithmetic slots inferred role names.",
-    "The bot continues to send one Lua file; unknown environment and unpack bindings remain intact."
+    "The .ib2 result removes the usual environment and unpack scaffolds for recognized cases, assuming standard Lua 5.1 getfenv and unpack.",
+    "The bot still sends one Lua file; the file warns that the assumption can change behavior with customized bindings."
   ],
   "fixed": [
-    "Unnecessary scoped operand snapshots and unreferenced literal-only local declarations are removed when safe."
+    "Recognized arithmetic operand temporaries are reconstructed with explicit operation order."
   ],
   "removed": []
 }

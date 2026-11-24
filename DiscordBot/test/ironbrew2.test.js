@@ -18,7 +18,7 @@ test('command targets standard Lua 5.1', () => {
 test('real worker returns only the published optimized Lua source', async () => temporary(async dir => {
   const out = path.join(dir, 'out.lua'); const result = await runTool('ironbrew2', fixture, out, {tmpDir:dir});
   assert.equal(result.syntax, 'lua51');
-  assert.equal(fs.readFileSync(out, 'utf8'), fs.readFileSync(path.join(root, 'IronBrew2/examples/nested_break.optimized.lua'), 'utf8'));
+  assert.equal(fs.readFileSync(out, 'utf8'), fs.readFileSync(path.join(root, 'IronBrew2/examples/nested_break.bot.lua'), 'utf8'));
   assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
 test('worker reconstructs arithmetic in the newly generated IronBrew sample', async () => temporary(async dir => {
@@ -27,7 +27,9 @@ test('worker reconstructs arithmetic in the newly generated IronBrew sample', as
   const source = fs.readFileSync(result.outputPath, 'utf8');
   assert.match(source, /ib_value_5 = \(i \* 7\) \+ 3/);
   assert.match(source, /ib_accumulator_0 = ib_accumulator_0 \+ ib_value_5/);
-  assert.match(source, /_env\.print\(_unpack\(/);
+  assert.doesNotMatch(source, /_env|_unpack/);
+  assert.match(source, /print\("round", i, ib_value_5\)/);
+  assert.match(source, /Assumes standard Lua 5\.1/);
   assert.deepEqual(fs.readdirSync(dir), ['out.lua']);
 }));
 test('unsupported and malformed inputs are refused without artifacts', async () => temporary(async dir => {
@@ -60,7 +62,7 @@ test('worker preserves explicit refusals for independent synthetic corpus cases'
     const out=path.join(dir,`out-${id}.lua`);
     if(id==='00') {
       const result=await runTool('ironbrew2',path.join(corpus,`${id}.obfuscated.lua`),out,{tmpDir:dir});
-      assert.match(fs.readFileSync(result.outputPath,'utf8'),/_unpack/);
+      assert.doesNotMatch(fs.readFileSync(result.outputPath,'utf8'),/_unpack|_env/);
     } else {
       await assert.rejects(runTool('ironbrew2',path.join(corpus,`${id}.obfuscated.lua`),out,{tmpDir:dir}),{code:'IRONBREW2_UNSUPPORTED'});
       assert.equal(fs.existsSync(out),false);
@@ -75,7 +77,7 @@ test('worker runs in the deployed sibling IronBrew2/Luast layout', async () => t
   fs.cpSync(path.join(root,'IronBrew2','reference'),path.join(ib,'reference'),{recursive:true});
   fs.cpSync(path.join(root,'Luast','deobfuscator','luastdeob'),path.join(luast,'luastdeob'),{recursive:true});
   const result=await runIronBrew2(fixture,path.join(dir,'out.lua'),{tmpDir:dir,paths:{ironbrewAdapter:path.join(ib,'bot_adapter.py')}});
-  assert.match(fs.readFileSync(result.outputPath,'utf8'),/_unpack/);
+  assert.doesNotMatch(fs.readFileSync(result.outputPath,'utf8'),/_unpack|_env/);
 }));
 test('timeout and output limits propagate without leaving artifacts', async () => temporary(async dir => {
   const out=path.join(dir,'out.lua');
