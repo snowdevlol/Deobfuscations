@@ -73,11 +73,10 @@ internal sealed class ExternalDecompiler
         if (source.Trim().Length == 0)
             return DecompileResult.Failed(stderr.ToString().Trim());
 
-        if (process.ExitCode != 0)
-            return DecompileResult.PartialSuccess(stderr.ToString().Trim());
-
         File.WriteAllText(outputPath, raw ? source : SourcePostProcessor.Process(source),
             raw ? new UTF8Encoding(false) : Encoding.GetEncoding(28591));
+        if (process.ExitCode != 0)
+            return DecompileResult.PartialSuccess(stderr.ToString().Trim());
         return DecompileResult.Success();
     }
 
@@ -95,6 +94,8 @@ internal sealed class ExternalDecompiler
 
         foreach (var candidate in candidates)
         {
+            if (string.IsNullOrWhiteSpace(candidate))
+                continue;
             var path = Path.GetFullPath(candidate);
             if (File.Exists(path))
                 return path;

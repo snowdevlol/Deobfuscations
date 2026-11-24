@@ -32,6 +32,24 @@ test('manual .deobf selection uses exactly the detected input',async()=>{
   await handleObfuscatorSelection(interaction('not-owner',e.status,b));assert.equal(e.sent.length,0);
   await handleObfuscatorSelection(interaction(e.message.author.id,e.status,b));verify(e);
 });
+test('alternative candidate is branded and visibly marked unverified',async()=>{
+  const os=require('node:os'), dir=fs.mkdtempSync(path.join(os.tmpdir(),'ib2-message-alt-'));
+  const exe=path.join(dir,'engine'), jar=path.join(dir,'unluac.jar');
+  const previousExe=process.env.IB2_ALTERNATIVE_EXECUTABLE, previousJar=process.env.UNLUAC_JAR;
+  try {
+    fs.writeFileSync(exe,'#!/bin/sh\nmkdir -p "$2"\nprintf "return 1\\n" > "$2/input_deobfuscated.lua"\n',{mode:0o700});
+    fs.writeFileSync(jar,'stub'); process.env.IB2_ALTERNATIVE_EXECUTABLE=exe; process.env.UNLUAC_JAR=jar;
+    const e=setup('ib2-alternative-message','.ib2',fixture); await handleMessage(e.message);
+    assert.equal(e.sent.length,1);
+    assert.match(JSON.stringify(e.sent[0].payload.components),/Unverified alternative-engine candidate/);
+    assert.match(e.sent[0].files[0].bytes.toString('utf8'),/^-- This File Deobfuscation With Arena Devs\n/);
+    assert.match(e.sent[0].files[0].bytes.toString('utf8'),/return 1/);
+  } finally {
+    if(previousExe===undefined) delete process.env.IB2_ALTERNATIVE_EXECUTABLE; else process.env.IB2_ALTERNATIVE_EXECUTABLE=previousExe;
+    if(previousJar===undefined) delete process.env.UNLUAC_JAR; else process.env.UNLUAC_JAR=previousJar;
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
 test('forged IronBrew 2 banner cannot bypass engine refusal',async()=>{
   const e=setup('ib2-forged','.detect',Buffer.from('-- IronBrew 2\nreturn 1'));await handleMessage(e.message);
   const b=buttons(e.edits.at(-1)).find(x=>x.custom_id.startsWith('detect-deobf:'));assert.ok(b);assert.equal(b.disabled,false);
