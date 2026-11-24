@@ -1,0 +1,5 @@
+# XHider research engine
+
+`memcpython/` contains the .NET 8 XHider deobfuscator from `memcpython/lua-deobfuscators` commit `d14f8520a8191a71f0049ea6af82da252d8a7c08`, MIT license included. Local modifications: unknown/missing opcodes are no longer silently treated as NOP; a preflight rejects any instruction without a classified handler before writing output. Run `dotnet run --project XHider/tests/CoverageTests.csproj -c Release` to exercise this guard with synthetic instructions. The CLI and source emission still have other unverified assumptions; this is not a proof of correctness.
+
+The engine is **not integrated into the bot**. A public XHider corpus contains multiple wrapper variants; the upstream tool supported only one of 35 tested files, and even that input contains an opcode that its output silently skipped. The guarded version rejects it until the opcode is understood. None of the public scripts or outputs was executed. See `reports/memcpython-xhider-hercules-corpus.md` for details.

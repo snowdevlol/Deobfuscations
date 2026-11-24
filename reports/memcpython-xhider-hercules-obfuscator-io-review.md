@@ -10,7 +10,7 @@ Static regression against the 15 pinned samples from `terrorlua/obfuscator-sampl
 
 ## Xhider
 
-The upstream .NET 8 tool statically parses one wrapper shape and emits candidate Lua. Its emitter defaults an unrecognized instruction opcode to `SemanticKind.Nop` in both `Emit/LuaSourceEmitter.cs` lookup sites, without incrementing `Unknown`. Consequently an exit code of zero / `unknown: 0` alone does not establish complete recovery. No Xhider input or trusted generator was supplied in the upstream folder. Do not wire this as a successful source decoder without testing real samples and addressing unrecognized opcodes, limits, output validation and deployment build.
+The upstream .NET 8 tool statically parses one wrapper shape and emits candidate Lua. Its emitter defaults an unrecognized instruction opcode to `SemanticKind.Nop` in both `Emit/LuaSourceEmitter.cs` lookup sites, without incrementing `Unknown`. Consequently an exit code of zero / `unknown: 0` alone does not establish complete recovery. No Xhider input or trusted generator was supplied in the upstream folder. A later public-corpus evaluation found an actual unclassified record, and a guarded research copy was added; see `reports/memcpython-xhider-hercules-corpus.md`. Do not wire this as a successful source decoder without addressing variants, limits, output validation and deployment build.
 
 ## obfuscator.io
 

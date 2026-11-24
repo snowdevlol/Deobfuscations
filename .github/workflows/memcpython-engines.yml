@@ -1,0 +1,21 @@
+name: memcpython research engines
+on:
+  push:
+    paths: ['XHider/**', 'Hercules/memcpython/**', '.github/workflows/memcpython-engines.yml']
+  pull_request:
+    paths: ['XHider/**', 'Hercules/memcpython/**', '.github/workflows/memcpython-engines.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Test missing and unknown XHider instructions
+        run: dotnet run --project XHider/tests/CoverageTests.csproj -c Release
+      - name: Build the separate Hercules research tool
+        run: dotnet build Hercules/memcpython/HerculesDeobfuscator.csproj -c Release
