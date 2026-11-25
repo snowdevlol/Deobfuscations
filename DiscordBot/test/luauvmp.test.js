@@ -22,7 +22,7 @@ test('adapter selects upstream arguments, uses private environment and returns r
         else fs.writeFileSync(base+'.deobf.lua','-- unhandled OP7 at 1\n');
       }});
       assert.equal(fs.readFileSync(out,'utf8'),mode==='lph'?'return 7\n':'-- unhandled OP7 at 1\n');
-      assert.equal(result.reviewWarning,mode==='mnv');
+      assert.equal(result.reviewWarning,mode==='mnv');assert.equal(result.unresolvedInstructions,mode==='mnv'?1:0);
     }
   } finally {if(old===undefined)delete process.env.LUNE_EXECUTABLE;else process.env.LUNE_EXECUTABLE=old;fs.rmSync(dir,{recursive:true,force:true});}
 });
@@ -31,4 +31,18 @@ test('upstream MoonVeil worker processes a supplied sample without executing Lua
     const output=path.join(dir,'result.luau');const result=await runVmp('mnv',process.env.MOONVEIL_TEST_SAMPLE,output,{tmpDir:dir});
     assert.ok(result.size>0);assert.equal(result.reviewWarning,true);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('Luraph failures expose fixed categories, without leaking engine text',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'vmp-diag-')),input=path.join(dir,'a.lua'),old=process.env.LUNE_EXECUTABLE, logs=[],log=console.warn;
+  fs.writeFileSync(input,'return 1');process.env.LUNE_EXECUTABLE='/bin/true';console.warn=s=>logs.push(s);
+  try {
+    for(const [stderr,stdout,code] of [
+      ['Luraph v15 wrapper detected. The v14.x loader/capture pipeline cannot process this family; private','', 'VMP_LPH_VERSION'],
+      ['luraph-full failed: input is not a supported Luraph v14.x loader: private','', 'VMP_LPH_UNSUPPORTED'],
+      ['private source text','[2/7] strictly capturing the parsed prototype tree\n','VMP_FAILED'],
+    ]) {
+      await assert.rejects(runVmp('lph',input,path.join(dir,'out.luau'),{tmpDir:dir,runProcess:async()=>{throw Object.assign(Error('exit'),{code:'ENGINE_EXIT',exitCode:1,stderr,stdout});}}),{code});
+    }
+    assert.deepEqual(logs,['[lph] worker failure: unsupported-v15','[lph] worker failure: unsupported-wrapper','[lph] worker failure: lph-stage-2']);
+  }finally{console.warn=log;if(old===undefined)delete process.env.LUNE_EXECUTABLE;else process.env.LUNE_EXECUTABLE=old;fs.rmSync(dir,{recursive:true,force:true});}
 });
