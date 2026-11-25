@@ -1,0 +1,7 @@
+# luau-vmp-deobf integration
+
+Source: binxgtl/luau-vmp-deobf commit `2ef18387b69e94ce71e42d2b2c2456329f208f99`, MIT. The upstream engine and its profiles are unchanged. `.lph` now invokes `luraph-full --no-lua-expert` for selected Luraph v14.7 wrappers; `.mnv` invokes `deobf` for selected MoonVeil v1.4.5 wrappers. `.lur` remains the separate legacy constant reader. v15/v15.1 is not supported by the new `.lph` engine.
+
+The Docker image bundles Python zstandard and Lune 0.10.5; no lua.expert upload is used. The adapter runs in a private temporary directory with a minimal environment and process limits. **This is not an OS sandbox.** The Luraph pipeline runs recovered input-derived parser/bootstrap code in upstream's lexical sandbox and may read files or interfere with processes if that boundary is escaped; process limits and environment clearing do not prevent access to the host filesystem, network, or same-user processes. Only use with trusted inputs. Upstream decompilation is best-effort and not equivalent to original source. `.mnv` labels results containing unhandled opcodes as partial.
+
+Local validation: upstream's Python unit suite passed 344 tests, and static processing on five public MoonVeil v1.4.5 samples produced three incomplete outputs and failed on two. No public Lua sample was executed. Lune download and Docker are unavailable in the local sandbox; the Luraph pipeline and Railway deployment were not tested here.

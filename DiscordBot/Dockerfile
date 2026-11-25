@@ -81,6 +81,16 @@ RUN set -eux; \
     unzip -q /tmp/luau.zip -d /out; \
     chmod 755 /out/luau-compile /out/luau-ast
 
+# Bundle the Python dependency and Lune used by luau-vmp-deobf in the image.
+FROM python:3.11-slim-bookworm AS luauvmp-deps
+RUN pip install --no-cache-dir --target /out zstandard==0.23.0
+
+FROM debian:bookworm-slim AS luauvmp-lune
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates unzip && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL https://github.com/lune-org/lune/releases/download/v0.10.5/lune-0.10.5-linux-x86_64.zip -o /tmp/lune.zip \
+    && unzip -j /tmp/lune.zip lune -d /out && chmod 755 /out/lune \
+    && /out/lune --version
+
 # Isolated Goofy Python dependencies; versions match the tested runtime.
 FROM python:3.11-slim-bookworm AS goofy-deps
 RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
@@ -142,6 +152,10 @@ COPY --chown=node:node IronBrew2/ /app/tools/IronBrew2/
 COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
 COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
 COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
+COPY --from=luauvmp-deps --chown=node:node /out/ /app/luauvmp-deps/
+COPY --from=luauvmp-lune /out/lune /usr/local/bin/lune
+COPY --chown=node:node LuauVMP/ /app/tools/LuauVMP/
+ENV LUAUVMP_DEPS=/app/luauvmp-deps LUNE_EXECUTABLE=/usr/local/bin/lune
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
 COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryptionEngine/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
