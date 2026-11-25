@@ -1,13 +1,14 @@
 {
-  "id": "ironbrew2-variant-support-watermark-1",
-  "title": "IronBrew 2 support and output update",
+  "id": "luraph-beta-ironbrew-edition-cleaner-1",
+  "title": "Deobfuscation Update",
   "new": [
-    "Expanded IronBrew 2 support for selected Original and Edited variants.",
-    "Deobfuscated IronBrew 2 Lua files now include the Arena Devs watermark."
+    "Luraph v15 / v15.1 Deobfuscation Beta (`.lph`) — Not Working Right Now.",
+    "Added the IronBrew Edition engine as a fallback for selected IronBrew 2 variants (`.ib2`).",
+    "Added a `.detect` result action for IronBrew and IronBrew-like files."
   ],
   "fixed": [
-    "Improved reconstruction of selected loops, captured variables, tables, and unreachable jumps.",
-    "Simplified selected result messages while preserving important limitations."
+    "Fixed and improved IronBrew Cleaner for safer, more readable output.",
+    "Improved local variable naming in selected IronBrew results."
   ],
   "removed": []
 }
