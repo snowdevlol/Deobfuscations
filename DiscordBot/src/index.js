@@ -76,7 +76,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.lur', '.lph', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.lur', '.lph', '.mnv', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -92,12 +92,12 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['Luraph', 'luraph'], ['Luraph v14.7', 'lph'], ['MoonVeil v1.4.5', 'mnv'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
 const TOOL_COMMAND_FOR_KEY = new Map([
-  ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['luraph', '.lur'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
+  ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['luraph', '.lur'], ['lph', '.lph'], ['mnv', '.mnv'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
   ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'],
 ]);
@@ -128,7 +128,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
-  if (tool?.key === 'luau-bytecode' || tool?.key === 'lph') return '.luau';
+  if (tool?.key === 'luau-bytecode' || tool?.key === 'lph' || tool?.key === 'mnv') return '.luau';
   if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'ironbrew2' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
 }
@@ -178,6 +178,7 @@ function userError(error, lang) {
   if (code === 'LURAPH_UNAVAILABLE') return t('err_luraph_unavailable', resolvedLang);
   if (code === 'LURAPH_DECODE_UNAVAILABLE') return t('err_luraph_decode_unavailable', resolvedLang);
   if (code === 'LURAPH_FAILED') return t('err_luraph_failed', resolvedLang);
+  if (code === 'VMP_UNAVAILABLE' || code === 'VMP_FAILED') return t(code === 'VMP_UNAVAILABLE' ? 'err_vmp_unavailable' : 'err_vmp_failed', resolvedLang);
   if (code === 'LPH_UNAVAILABLE' || code === 'LPH_FAILED') return t(code === 'LPH_UNAVAILABLE' ? 'err_lph_unavailable' : 'err_lph_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
@@ -991,7 +992,7 @@ async function handleMessage(message) {
     // Only a real Lua chunk is eligible. Never compile textual results to
     // "clean" them. On any failure retain the exact original binary.
     let autoLuac = null;
-    if (toolKey !== 'luac' && toolKey !== 'ironbrew2' && toolKey !== 'lph' && !phsPayload && !aztCandidate) {
+    if (toolKey !== 'luac' && toolKey !== 'ironbrew2' && toolKey !== 'lph' && toolKey !== 'mnv' && !phsPayload && !aztCandidate) {
       const { isLuaBytecode, decompileBytecode } = require('./luac');
       const handle = await fs.promises.open(resultPath, 'r');
       let signature;
@@ -1181,7 +1182,7 @@ async function handleMessage(message) {
     // Reuse .deobf's exact detection. Direct commands get a separate bounded,
     // best-effort static detector; it cannot change or invalidate the result.
     let detection = message[SELECTION_INPUT]?.detection;
-    if (!detection && (toolKey === 'ironbrew2' || toolKey === 'lph')) detection = {status:'not-applicable'};
+    if (!detection && (toolKey === 'ironbrew2' || toolKey === 'lph' || toolKey === 'mnv')) detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luac') detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luau-bytecode') detection = {status:'luau-bytecode'};
     if (!detection) {
@@ -1190,11 +1191,12 @@ async function handleMessage(message) {
         detection = await detectStatic(source, {timeoutMs: Math.min(config.processTimeoutMs, 3000)});
       } catch { detection = {status:'unavailable'}; }
     }
+    if ((toolKey === 'mnv' || toolKey === 'lph') && toolResult?.reviewWarning) { result.reviewWarning = true; result.note = 'Partial or unverified output: the decompiler did not confirm complete recovery.'; }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
-      i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'lph') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
+      i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'lph' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    if (toolKey !== 'ironbrew2' && toolKey !== 'lph') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+    if (toolKey !== 'ironbrew2' && toolKey !== 'lph' && toolKey !== 'mnv') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});

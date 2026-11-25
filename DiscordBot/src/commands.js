@@ -10,7 +10,8 @@ const TOOLS = Object.freeze({
   '.azt': { key: 'azt', label: 'AZT (experimental)', outputExtension: '.txt', outputNote: 'Unverified static AST candidate; not original source' },
   '.phs': { key: 'phs1xo', label: 'PHS1XO (static)', outputExtension: '.lua', outputNote: 'Extracted literal payload; wrapper behavior and original source are unverified' },
   '.lur': { key: 'luraph', label: 'Luraph (experimental)', outputExtension: '.json', outputNote: 'Static constant-pool inspection; limited to selected wrapper profiles, not recovered source' },
-  '.lph': { key: 'lph', label: 'Luraph v15 / v15.1', outputExtension: '.luau' },
+  '.lph': { key: 'lph', label: 'Luraph v14.7 (experimental)', outputExtension: '.luau', outputNote: 'Upstream Luraph v14.7 output; correctness is not guaranteed.' },
+  '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'Static MoonVeil analysis; output can be incomplete.' },
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
@@ -53,7 +54,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.lur|\.lph|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.lur|\.lph|\.mnv|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

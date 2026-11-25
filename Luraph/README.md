@@ -1,6 +1,6 @@
 # Luraph
 
-For the separate dynamic Luraph v15 / v15.1 tool and Discord `.lph` command, see [V15-INTEGRATION.md](V15-INTEGRATION.md).
+For the experimental Luraph v14.7 Discord `.lph` command and MoonVeil `.mnv`, see [LuauVMP integration](../LuauVMP-INTEGRATION.md). The earlier v15 engine remains in the tree but is not connected to `.lph`.
 
 ## Static constant analysis
 
