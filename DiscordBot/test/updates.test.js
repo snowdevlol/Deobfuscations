@@ -92,12 +92,10 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'luraph-beta-ironbrew-edition-cleaner-1');
- assert.match(JSON.stringify(current),/Luraph.*Not Working Right Now/i);
- assert.match(JSON.stringify(current),/IronBrew Edition/i);
- assert.match(JSON.stringify(current),/Cleaner/i);
+ assert.equal(current.id,'moonveil-static-update-1');
+ assert.match(JSON.stringify(current),/MoonVeil/i);
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:azt-static-bot-1]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/IronBrew 2/);}};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/MoonVeil/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

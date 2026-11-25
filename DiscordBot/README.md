@@ -7,7 +7,6 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.get <HTTPS URL>` | Retrieve raw response bytes with a Roblox-style User-Agent, without executing or decrypting |
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
-| `.lur` | Experimental static Luraph constant-pool dump; selected wrappers only |
 | `.phs` | Static literal-payload extraction for the tested PHS1XO wrapper |
 | `.azt` | Experimental static AZT AST candidate for one pinned wrapper profile |
 | `.ib2` | Experimental static IronBrew 2.7 reconstruction for selected variants; Lua 5.1 candidates |
@@ -468,12 +467,6 @@ Successful tool results include a compact report with the static, heuristic dete
 Result reports compare input bytes with the final primary attachment bytes (including branding when applicable), excluding additional attachments. Percentage changes reflect size only and are not evidence of successful recovery.
 
 `.luac` and `.psu` optionally apply a bounded static readability pass to Lua 5.1/5.2 output: selected local self-copies, unreferenced uninitialized generated locals, a literal immediately returned from an uncaptured generated local, and redundant immediate jumps or unused unique labels. The candidate is reparsed and structurally checked; on failure the previous validated output is retained. The pass does not guarantee removal of all goto/VM remnants, original names, or behavioral equivalence, and debug hooks may observe changes. Lua 5.3/5.4 output bypasses this pass. `.psu` still optionally runs its separate simulated runtime observation; it is not an OS sandbox.
-
-### Experimental Luraph (`.lur`)
-
-`.lur` and the owner-only `.detect` button use the static constant dumper; input Lua is **never executed**. Successful output is a JSON constant-pool report, not recovered source. It currently recognizes just one tested wrapper shape each for v1, v2, v3, v4 and v5.1 (including changes to comments and formatting); it does not support these versions generally, and v5.0 is not tested. Unsupported wrappers produce no attachment. Banners are forgeable and detection is not proof of compatibility.
-
-The bot runs a separate worker with input/output bounds, a 30-second deadline, CPU and file-size limits and a V8 heap cap. These are **not an OS sandbox or a complete process-memory limit**; use additional container/VM isolation for a public deployment. The older C# decompiler is no longer the bot path. See `Luraph/ConstantDumper/README.md` for evidence and limitations. Live Discord and Docker deployments were not tested.
 
 ### PHS1XO literal-loader extraction (`.phs`)
 

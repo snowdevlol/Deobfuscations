@@ -1,14 +1,1 @@
-{
-  "id": "luraph-beta-ironbrew-edition-cleaner-1",
-  "title": "Deobfuscation Update",
-  "new": [
-    "Luraph v15 / v15.1 Deobfuscation Beta (`.lph`) — Not Working Right Now.",
-    "Added the IronBrew Edition engine as a fallback for selected IronBrew 2 variants (`.ib2`).",
-    "Added a `.detect` result action for IronBrew and IronBrew-like files."
-  ],
-  "fixed": [
-    "Fixed and improved IronBrew Cleaner for safer, more readable output.",
-    "Improved local variable naming in selected IronBrew results."
-  ],
-  "removed": []
-}
+{"id":"moonveil-static-update-1","title":"Deobfuscation Update","new":["MoonVeil static analysis (`.mnv`) remains experimental."],"fixed":["Preserved arbitrary bytes in generated string literals."],"removed":[]}

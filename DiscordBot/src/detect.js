@@ -43,7 +43,6 @@ function analyze(source) {
   for (const match of ironVersions) if (!(ironLuau && match[1] === '1')) add(`IronBrew ${match[1]}`, 'banner');
   if (!ironVersions.length && /\bIron\s*Brew\b/i.test(comments)) add('IronBrew', 'banner');
   if (/\bobfuscated by Hercules\b/i.test(comments)) add('Hercules', 'banner');
-  if (/\b(?:generated|protected) using Luraph Obfuscator\b/i.test(comments)) add(/\bLuraph Obfuscator v14\.7(?![\d.])/i.test(comments) ? 'Luraph v14.7' : 'Luraph', 'banner');
   if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments)) add(/\bMoonVeil Obfuscator v1\.4\.5(?![\d.])/i.test(comments) ? 'MoonVeil v1.4.5' : 'MoonVeil', 'banner');
   if (/\bherrtt'?s obfuscator\b/i.test(comments)) add('Boronide', 'banner');
   if (/\bSynapse\s+Xen\s+v[\d.]+/i.test(comments)) add('SynapseXen', 'banner');

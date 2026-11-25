@@ -44,7 +44,7 @@ test('selection includes supported engines and a disabled suggestion for unknown
   const rows = json.components.filter(component => component.type === 1);
   const buttons = rows.flatMap(row => row.components || []);
   assert.equal(rows.length, 5);
-  assert.equal(buttons.length, 18);
+  assert.equal(buttons.length, 17);
   assert.ok(rows.every(row => row.components.length <= 5));
   assert.ok(buttons.every(button => !button.custom_id.endsWith(':luraph15')));
   assert.ok(buttons.every(button => !/ironbrew1/.test(button.custom_id)));
@@ -54,7 +54,6 @@ test('selection includes supported engines and a disabled suggestion for unknown
   assert.ok(buttons.some(button => button.custom_id.endsWith(':azt')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':phs1xo')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':psu')));
-  assert.ok(buttons.some(button => button.custom_id.endsWith(':luraph')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':goofy')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':exfuscator')));
   assert.deepEqual(new Set(buttons.map(button => button.style)), new Set([1, 2, 3, 4]));

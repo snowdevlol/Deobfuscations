@@ -6,18 +6,6 @@ COPY 77Fuscator/src/ ./src/
 RUN dotnet publish deobfuscator.csproj -c Release -r linux-x64 --self-contained true \
     -p:PublishSingleFile=true -o /out
 
-# Build the Luraph tool's patched Luau runtime from pinned source. The
-# upstream Linux executable requires a newer glibc than the runtime image.
-FROM debian:bookworm-slim AS lph-luau-build
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 cmake g++ make && rm -rf /var/lib/apt/lists/*
-WORKDIR /lph
-COPY Luraph/V15/build_luau.py ./build_luau.py
-RUN git clone --quiet --depth 1 --branch 0.739 https://github.com/luau-lang/luau.git /luau \
-    && test "$(git -C /luau rev-parse HEAD)" = a62362a53ddc9c629b0e29378a84abb4534d8b64 \
-    && python3 build_luau.py --src /luau --portable --jobs 2 \
-    && test -s /lph/bin/luau && test -s /lph/bin/luau-ast \
-    && mkdir -p /lph/licenses && cp /luau/LICENSE.txt /luau/lua_LICENSE.txt /lph/licenses/
-
 # Build the user's original IronBrew2 package, including its matching library
 # and bundled unluac; the runtime image only needs Java.
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS ironbrew-build
@@ -81,16 +69,6 @@ RUN set -eux; \
     unzip -q /tmp/luau.zip -d /out; \
     chmod 755 /out/luau-compile /out/luau-ast
 
-# Bundle the Python dependency and Lune used by luau-vmp-deobf in the image.
-FROM python:3.11-slim-bookworm AS luauvmp-deps
-RUN pip install --no-cache-dir --target /out zstandard==0.23.0
-
-FROM debian:bookworm-slim AS luauvmp-lune
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates unzip && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL https://github.com/lune-org/lune/releases/download/v0.10.5/lune-0.10.5-linux-x86_64.zip -o /tmp/lune.zip \
-    && unzip -j /tmp/lune.zip lune -d /out && chmod 755 /out/lune \
-    && /out/lune --version
-
 # Isolated Goofy Python dependencies; versions match the tested runtime.
 FROM python:3.11-slim-bookworm AS goofy-deps
 RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
@@ -152,10 +130,7 @@ COPY --chown=node:node IronBrew2/ /app/tools/IronBrew2/
 COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
 COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
 COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
-COPY --from=luauvmp-deps --chown=node:node /out/ /app/luauvmp-deps/
-COPY --from=luauvmp-lune /out/lune /usr/local/bin/lune
 COPY --chown=node:node LuauVMP/ /app/tools/LuauVMP/
-ENV LUAUVMP_DEPS=/app/luauvmp-deps LUNE_EXECUTABLE=/usr/local/bin/lune
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
 COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryptionEngine/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
@@ -170,10 +145,6 @@ COPY --from=f77-build --chown=node:node /out/ /app/tools/77Fuscator/
 COPY --from=ironbrew-build --chown=node:node /out/ /app/tools/IronBrew2/bin/
 COPY --chown=node:node IronBrew2/Editon/LICENSE-Deobfuscator.txt /app/licenses/IronBrew2Deobfuscator-LICENSE
 COPY --chown=node:node IronBrew2/Editon/IronBrew2/LICENSE-MIT.txt /app/licenses/IronBrew2-LICENSE
-COPY --chown=node:node Luraph/ConstantDumper/ /app/tools/Luraph/ConstantDumper/
-COPY --chown=node:node Luraph/V15/ /app/tools/Luraph/V15/
-COPY --from=lph-luau-build --chown=node:node /lph/bin/ /app/tools/Luraph/V15/bin/
-COPY --from=lph-luau-build --chown=node:node /lph/licenses/ /app/licenses/luau-lph/
 COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
@@ -190,11 +161,12 @@ RUN set -eu; \
     test -s /app/tools/IronBrew2/bin/tools/unluac.jar; \
     node -e "require('/app/src/ironbrew2-edition').runIronBrew2('/app/tools/IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua','/tmp/ib2-package-smoke.lua',{tmpDir:'/tmp'}).catch(e=>{console.error(e);process.exitCode=1})"; \
     test -s /tmp/ib2-package-smoke.lua; rm -f /tmp/ib2-package-smoke.lua; \
-    node -e "require('/app/tools/Luraph/ConstantDumper/legacy.js'); require('/app/src/phs1xo-decoder.js')"; \
+    node -e "require('/app/src/phs1xo-decoder.js')"; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1); require('/app/tools/LuaObfuscator-Deobfuscator/deobf.js'); require('/app/tools/LuaObfuscator-Deobfuscator/inspect.js')"; \
     node --input-type=module -e "const {forDiscord}=await import('file:///app/tools/lua-readable/src/bot-adapter.js'); const result=await forDiscord('return 1'); if(!result.ok || result.file.name!=='readable.lua') process.exit(1)"; \
     node --input-type=module -e "const {clean}=await import('file:///app/tools/ArenaCleaner/src/cleaner.js'); if(!clean('return 1').ok || !clean('local x: number = 1;return x',{dialect:'luau'}).ok || !clean('local x <const> = 1;return x',{dialect:'lua54'}).ok) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
+    PYTHONPATH=/app/tools/LuauVMP python3 -m luauvmp --help >/dev/null; \
     test -s /app/tools/ExFuscator/decompile.py; \
     test -s /app/src/exfuscator-sandbox.py; \
     test -s /app/tools/GoofyScrator/bot_v11.py; \
