@@ -79,7 +79,7 @@ function runProcess(command, args, options = {}) {
         return finish(failure);
       }
       if (code !== 0) {
-        const error = Object.assign(new Error(`process exited with code ${code}`), { code: 'ENGINE_EXIT', exitCode: code, signal, stderr });
+        const error = Object.assign(new Error(`process exited with code ${code}`), { code: 'ENGINE_EXIT', exitCode: code, signal, stdout, stderr });
         return finish(error);
       }
       finish(null, { stdout, stderr, code });

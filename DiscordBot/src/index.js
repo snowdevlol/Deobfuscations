@@ -178,6 +178,7 @@ function userError(error, lang) {
   if (code === 'LURAPH_UNAVAILABLE') return t('err_luraph_unavailable', resolvedLang);
   if (code === 'LURAPH_DECODE_UNAVAILABLE') return t('err_luraph_decode_unavailable', resolvedLang);
   if (code === 'LURAPH_FAILED') return t('err_luraph_failed', resolvedLang);
+  if (code === 'VMP_LPH_VERSION' || code === 'VMP_LPH_UNSUPPORTED') return t(code === 'VMP_LPH_VERSION' ? 'err_vmp_lph_version' : 'err_vmp_lph_unsupported', resolvedLang);
   if (code === 'VMP_UNAVAILABLE' || code === 'VMP_FAILED') return t(code === 'VMP_UNAVAILABLE' ? 'err_vmp_unavailable' : 'err_vmp_failed', resolvedLang);
   if (code === 'LPH_UNAVAILABLE' || code === 'LPH_FAILED') return t(code === 'LPH_UNAVAILABLE' ? 'err_lph_unavailable' : 'err_lph_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
@@ -1191,7 +1192,11 @@ async function handleMessage(message) {
         detection = await detectStatic(source, {timeoutMs: Math.min(config.processTimeoutMs, 3000)});
       } catch { detection = {status:'unavailable'}; }
     }
-    if ((toolKey === 'mnv' || toolKey === 'lph') && toolResult?.reviewWarning) { result.reviewWarning = true; result.note = 'Partial or unverified output: the decompiler did not confirm complete recovery.'; }
+    if ((toolKey === 'mnv' || toolKey === 'lph') && toolResult?.reviewWarning) {
+      result.reviewWarning = true;
+      const count = toolKey === 'mnv' && Number.isSafeInteger(toolResult.unresolvedInstructions) ? toolResult.unresolvedInstructions : 0;
+      result.note = count > 0 ? `Partial output: ${count} instruction(s) could not be decompiled; behavior is not recovered.` : 'Unverified output: the decompiler did not confirm complete recovery.';
+    }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'lph' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
