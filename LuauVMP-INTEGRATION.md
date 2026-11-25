@@ -17,9 +17,23 @@ It contains 19 unhandled instructions across 5 opcode numbers. Some missing
 handlers have fingerprints differing from upstream's stored signatures, but
 matching loosely or applying another build's opcode profile cannot establish
 correct semantics: opcode assignments, masks and keys differ per build.
-No inferred opcode mapping was enabled. The other reported output has 971
-unhandled instructions across 14 opcode numbers; its original input is needed
-for further analysis.
+No inferred opcode mapping was enabled. The other reported output matches the
+public `MoonVeil/v1.4.5/0aef49f3f3ef8bc8.lua` (input git blob
+`7cd522feb7a354e6bea3436e70d240e6b1b06d13`); its output has 971 unhandled
+instructions across 14 opcode numbers. Both submitted outputs were reproduced
+byte-for-byte by the unchanged upstream engine. No recovered code was run.
+
+The reported `Luraph/v14.7/01385d4abb32dd0a.lua` (git blob
+`8a649db6be6aaa2446c831b83590c3fadd77b393`) is classified as `not-luraph`
+by upstream's static loader diagnostic: it finds no LPH streams or long-bracket
+payloads. Its version banner alone does not establish compatibility. In
+contrast, the upstream corpus fixture `02779a141d5f7738.lua` is recognized as
+`single-stream-zstd` by the same detector. No claim is made about the source's
+actual protector based on a missing signature. The reported wrapper remains
+unsupported; no generic workaround or recovered source has been established.
+
+To repeat the static report tests with the three files named as above in a local
+directory, run `LUAUVMP_DEPS=/path/to/deps LUAUVMP_REPORTED_SAMPLES=/path/to/samples node --test DiscordBot/test/luauvmp-reported-samples.test.js`.
 
 On failure the bot logs only a fixed `[lph] worker failure: ...` category,
 never raw engine output. User-facing errors distinguish v15 and unsupported
