@@ -1,0 +1,127 @@
+{
+  "repository": "https://github.com/terrorlua/obfuscator-samples",
+  "revision": "6fe426e556401fe204e704f3d424f0cdc90232dc",
+  "directory": "MoonVeil/v1.4.5",
+  "files": [
+    {
+      "name": "0083bfaa6011c3ba.lua",
+      "blob_sha1": "49ad0cfef9e9b3369e75e2e3f2177ae8b5397de0"
+    },
+    {
+      "name": "00c13de03e2a95cb.lua",
+      "blob_sha1": "37efc856975564e8afa707c7ba68580b8ed52d89"
+    },
+    {
+      "name": "0117c58ad59a8954.lua",
+      "blob_sha1": "d658455c8bac02a6f6ecbb7b6dff7fb445ac4be3"
+    },
+    {
+      "name": "0149c00bcdbd650f.lua",
+      "blob_sha1": "ea40284dec5af2e9da36120cd3b403cff395ec80"
+    },
+    {
+      "name": "0194972669a322d2.lua",
+      "blob_sha1": "1df9e6493361881b9accc79eb08b162afa2e000f"
+    },
+    {
+      "name": "023bcc7c175e5d5c.lua",
+      "blob_sha1": "6d71b6247d742720f007bc841bb1e2320d4bb3b4"
+    },
+    {
+      "name": "026c2aab1c08336c.lua",
+      "blob_sha1": "7407053d6e217a300f2a985535759a8462d99ad5"
+    },
+    {
+      "name": "049bbd9cb5c1a4a6.lua",
+      "blob_sha1": "ff244fca0ced1f55655c0788ea033d0d3d7d44d8"
+    },
+    {
+      "name": "04a42e7e6989835e.lua",
+      "blob_sha1": "9666b286b0fa6423153e1c5e365d2979927de13e"
+    },
+    {
+      "name": "057dee51771fafa3.lua",
+      "blob_sha1": "a6f90eb95d4c4a86674600339690c698b7998b3a"
+    },
+    {
+      "name": "0585f8af163f6762.lua",
+      "blob_sha1": "c9f3b5bb3c004d5e75be28bcf260ee42a763878d"
+    },
+    {
+      "name": "062108944f7daf3a.lua",
+      "blob_sha1": "d8457de37a0046eefcb98a493fcfbc7e7f8730d9"
+    },
+    {
+      "name": "064780a5df8d54ae.lua",
+      "blob_sha1": "3481419f7952f1c4458f930cf227d378224b2289"
+    },
+    {
+      "name": "07065d68e5951680.lua",
+      "blob_sha1": "79bd4eb8cecafcc187332a23fb714806dd0b1a98"
+    },
+    {
+      "name": "08351f84754198ae.lua",
+      "blob_sha1": "36d2c0c7f56f19612219329b9c87585f5e6dee5c"
+    },
+    {
+      "name": "08b9620c2eb12bd9.lua",
+      "blob_sha1": "ad22cf96f621f5ac4ecdc6ce3925159a0757c1d1"
+    },
+    {
+      "name": "0980e41d0b75462a.lua",
+      "blob_sha1": "4b823ab5134e66325544e212f8b7cf577223c188"
+    },
+    {
+      "name": "0a9f57f4c3c132a6.lua",
+      "blob_sha1": "fcc68cb3328f242c8c6f435336635f78d73be3ce"
+    },
+    {
+      "name": "0aef49f3f3ef8bc8.lua",
+      "blob_sha1": "7cd522feb7a354e6bea3436e70d240e6b1b06d13"
+    },
+    {
+      "name": "0b0402a6e4f80dad.lua",
+      "blob_sha1": "fc2d248912d60c2ca09fb6ecd43b19742c72344f"
+    },
+    {
+      "name": "0b15d22e3b4b4d28.lua",
+      "blob_sha1": "72b035f90ecbf798e7aa1b8f63b1acd9f05375e0"
+    },
+    {
+      "name": "0b18a9e42067eed6.lua",
+      "blob_sha1": "2c62d0e1c06b833fee7337d852917a1d647a07f3"
+    },
+    {
+      "name": "0b73f70445ba60ac.lua",
+      "blob_sha1": "0416d1242b3a45fa001fbe2fcf89674d359ba59f"
+    },
+    {
+      "name": "0b943835b73d4aea.lua",
+      "blob_sha1": "db0765a51a5e2404460544f71b231c18b81af943"
+    },
+    {
+      "name": "0eed593a6ba071a0.lua",
+      "blob_sha1": "88c9d41a55c8d03aeffcabff8234960de29f3a14"
+    },
+    {
+      "name": "0f44880c6dd03b5e.lua",
+      "blob_sha1": "f1cf796847fea8cca530c370b41ed9590dbacc68"
+    },
+    {
+      "name": "0fc8370b07660668.lua",
+      "blob_sha1": "9bfba46412b0e4cadf12c0555bab638fc75bdd02"
+    },
+    {
+      "name": "10f85022b95a37cb.lua",
+      "blob_sha1": "8cf68154f79c9ec6d905ae2a58624c0aadda37ec"
+    },
+    {
+      "name": "12072ea02ef32456.lua",
+      "blob_sha1": "d9e5f339541fbabc6822c5f84ac362c88a656aa5"
+    },
+    {
+      "name": "123f8ed24a3d6587.lua",
+      "blob_sha1": "b67a0086df3ead7956c8dc5f63cebf09de22b991"
+    }
+  ]
+}

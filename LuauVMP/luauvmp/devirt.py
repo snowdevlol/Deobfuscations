@@ -57,7 +57,8 @@ def decrypt_strings(proto, str_ops, import_ops, prefix, offsets=None):
             j = i + 1 + off_s
             tgt = code[j] if j < len(code) else None
             key = ins.get('K')
-            if tgt and isinstance(tgt.get('K'), bytes) and isinstance(key, bytes):
+            if (tgt and isinstance(tgt.get('K'), bytes) and isinstance(key, bytes)
+                    and prefix + key):
                 tgt['K'] = _xor(tgt['K'], key, prefix)
                 ins['meta'] = 'decrypts +1'
                 n += 1
@@ -67,10 +68,15 @@ def decrypt_strings(proto, str_ops, import_ops, prefix, offsets=None):
             if not tgt:
                 continue
             cnt = ins.get('KN', 1)
-            for src, dst in (('K', 'K'), ('K1', 'K1'), ('K2', 'K2')):
-                need = {'K': 1, 'K1': 2, 'K2': 3}[src]
-                if cnt >= need and isinstance(ins.get(src), bytes) and isinstance(tgt.get(dst), bytes):
-                    tgt[dst] = _xor(tgt[dst], ins[src], prefix)
+            if cnt not in (1, 2, 3):
+                continue
+            fields = ('K', 'K1', 'K2')[:cnt]
+            # Apply all or none: a partial import must not be marked decrypted.
+            if not all(isinstance(ins.get(k), bytes) and prefix + ins[k]
+                       and isinstance(tgt.get(k), bytes) for k in fields):
+                continue
+            for k in fields:
+                tgt[k] = _xor(tgt[k], ins[k], prefix)
             ins['meta'] = 'decrypts import +2'
             n += 1
     for c in proto['protos']:

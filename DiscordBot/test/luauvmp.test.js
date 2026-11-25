@@ -15,9 +15,11 @@ test('MoonVeil adapter marks incomplete output and isolates process environment'
     const out=path.join(dir,'out.luau');
     const result=await runVmp('mnv',input,out,{tmpDir:dir,runProcess:async(cmd,args,opts)=>{
       assert.equal(cmd,'/usr/bin/prlimit');assert.equal(opts.cleanupProcessGroup,true);assert.equal(opts.env.DISCORD_TOKEN,undefined);
-      fs.writeFileSync(args[args.indexOf('-o')+1]+'.deobf.lua','-- unhandled OP7 at 1\n');
+      const base=args[args.indexOf('-o')+1];
+      fs.writeFileSync(base+'.deobf.lua','-- unhandled OP7 at 1\n-- unhandled DECSTR at 2\n');
+      fs.writeFileSync(base+'.diagnostics.json',JSON.stringify({instructions:100,unmapped:42,unresolved_decryptions:2}));
     }});
-    assert.equal(result.reviewWarning,true);assert.equal(result.unresolvedInstructions,1);
+    assert.equal(result.reviewWarning,true);assert.equal(result.unhandledComments,2);assert.equal(result.unmappedInstructions,42);assert.equal(result.unresolvedDecryptions,2);
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('MoonVeil worker processes a supplied sample without executing Lua',{skip:!process.env.MOONVEIL_TEST_SAMPLE},async()=>{

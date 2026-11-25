@@ -1184,8 +1184,11 @@ async function handleMessage(message) {
     }
     if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
       result.reviewWarning = true;
-      const count = toolKey === 'mnv' && Number.isSafeInteger(toolResult.unresolvedInstructions) ? toolResult.unresolvedInstructions : 0;
-      result.note = count > 0 ? `Partial output: ${count} instruction(s) could not be decompiled; behavior is not recovered.` : 'Unverified output: the decompiler did not confirm complete recovery.';
+      const count = toolResult.unmappedInstructions;
+      const comments = toolResult.unhandledComments;
+      result.note = Number.isSafeInteger(count)
+        ? `Unverified output: ${count} unmapped instruction(s) and ${toolResult.unresolvedDecryptions} unresolved string decryption(s) in the parsed program; ${comments || 0} unhandled comment(s) in the output. These counts do not establish completeness or equivalence.`
+        : `Unverified output: ${comments || 0} unhandled comment(s) in the output; full-program diagnostics unavailable. Completeness and equivalence are not established.`;
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>

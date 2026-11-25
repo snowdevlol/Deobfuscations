@@ -598,10 +598,17 @@ class Dec:
             else:
                 for j in range(B - 1):
                     self.setr(A + j, '(select(%d, ...))' % (j + 1))
-        elif name in ('NOP', 'DECSTR', 'DECIMPORT'):
+        elif name == 'NOP':
+            pass
+        elif name in ('DECSTR', 'DECIMPORT') and ins.get('meta'):
             pass
         else:
+            # An unknown instruction can modify any register, including the
+            # pending call and stack top. Do not reuse stale symbolic values.
             self.emit(ind, '-- unhandled %s at %d' % (name, i))
+            self.reg.clear()
+            self.namecall.clear()
+            self.top = None
         return self.nxt(i)
 
     # ---------------------------------------------------------------- closures

@@ -27,8 +27,20 @@ async function runVmp(mode,inputPath,outputPath,options={}) {
     if(!stat?.isFile()||!stat.size)throw fail('VMP_FAILED');if(stat.size>max)throw fail('OUTPUT_LIMIT');
     const bytes=await fs.promises.readFile(result);if(bytes.length>max)throw fail('OUTPUT_LIMIT');
     const file=await fs.promises.open(outputPath,'wx',0o600);created=true;try{await file.writeFile(bytes);}finally{await file.close();}
-    const unresolvedInstructions=(bytes.toString('utf8').match(/-- unhandled OP\d+ at \d+/g)||[]).length;
-    return {outputPath,size:bytes.length,provider:'local',reviewWarning:true,unresolvedInstructions};
+    const unhandledComments=(bytes.toString('utf8').match(/-- unhandled (?:OP\d+|DECSTR|DECIMPORT) at \d+/g)||[]).length;
+    let unmappedInstructions=null, unresolvedDecryptions=null;
+    try {
+      const reportPath=target+'.diagnostics.json';
+      const reportStat=await fs.promises.lstat(reportPath);
+      if(reportStat.isFile() && reportStat.size <= 4096) {
+        const report=JSON.parse(await fs.promises.readFile(reportPath,'utf8'));
+        if(Number.isSafeInteger(report.unmapped) && report.unmapped>=0 && Number.isSafeInteger(report.instructions) && report.instructions>=report.unmapped && Number.isSafeInteger(report.unresolved_decryptions) && report.unresolved_decryptions>=0 && report.unmapped+report.unresolved_decryptions<=report.instructions) {
+          unmappedInstructions=report.unmapped;
+          unresolvedDecryptions=report.unresolved_decryptions;
+        }
+      }
+    } catch { /* Missing diagnostics must not make the output look verified. */ }
+    return {outputPath,size:bytes.length,provider:'local',reviewWarning:true,unhandledComments,unmappedInstructions,unresolvedDecryptions};
   } catch(e) {
     if(created)await fs.promises.rm(outputPath,{force:true}).catch(()=>{});
     if(['INPUT_LIMIT','OUTPUT_LIMIT','ETIMEDOUT','VMP_UNAVAILABLE'].includes(e.code))throw e;
