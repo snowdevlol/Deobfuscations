@@ -10,17 +10,15 @@ function unavailable(reason) {
   return fail('LPH_UNAVAILABLE');
 }
 function isolationReason(stderr) {
-  const match=String(stderr||'').match(/LPH_SANDBOX_UNAVAILABLE stage=(arguments|pid-namespace|no-new-privileges|resource-limits|landlock|seccomp|working-directory) errno=(\d{1,5})\b/);
+  const match=String(stderr||'').match(/LPH_SANDBOX_UNAVAILABLE stage=(arguments|no-new-privileges|resource-limits|landlock|seccomp|working-directory) errno=(\d{1,5})\b/);
   if(match)return `sandbox stage=${match[1]} errno=${match[2]}`;
-  if(/unshare:.*(Operation not permitted|Permission denied)/i.test(stderr||''))return 'user/PID namespace denied';
-  return 'namespace or sandbox failed before initialization';
+  return 'sandbox failed before initialization';
 }
 async function runLph(inputPath,outputPath,options={}) {
   const root=path.resolve(process.env.TOOLS_ROOT||path.join(__dirname,'../..'));
   const engine=path.join(root,'Luraph','V15');
   if(process.platform!=='linux')throw unavailable('Linux required');
   if(!fs.existsSync('/usr/bin/python3.11'))throw unavailable('Python 3.11 missing');
-  if(!fs.existsSync('/usr/bin/unshare'))throw unavailable('unshare missing');
   if(!fs.existsSync(path.join(engine,'deob.js')))throw unavailable('upstream engine missing');
   if(path.resolve(inputPath)===path.resolve(outputPath)||fs.existsSync(outputPath))throw fail('LPH_FAILED');
   const input=await fs.promises.readFile(inputPath);
@@ -44,13 +42,14 @@ async function runLph(inputPath,outputPath,options={}) {
     await fs.promises.writeFile(path.join(work,'input.lua'),input,{mode:0o600,flag:'wx'});
     let result;
     try {
-      result=await (options.runProcess||runProcess)('/usr/bin/unshare',['--map-current-user','--pid','--fork','--kill-child',
-        '/usr/bin/python3.11',path.join(__dirname,'lph-sandbox.py'),work,process.execPath],{
+      result=await (options.runProcess||runProcess)('/usr/bin/python3.11',
+        [path.join(__dirname,'lph-sandbox.py'),work,process.execPath],{
+        cleanupProcessGroup:true,
         cwd:work,env:{PATH:'/usr/bin:/bin',LANG:'C.UTF-8',PYTHONDONTWRITEBYTECODE:'1'},
         timeoutMs:Math.max(1,Math.min(options.timeoutMs||150000,180000)),maxOutputBytes:1024*1024});
     } catch(error) {
       if(['ETIMEDOUT','OUTPUT_LIMIT'].includes(error.code))throw error;
-      if(error.code!=='ENGINE_EXIT')throw unavailable('unable to launch namespace');
+      if(error.code!=='ENGINE_EXIT')throw unavailable('unable to launch sandbox');
       result=error;
     }
     if(!String(result.stderr||'').includes('LPH_SANDBOX_READY\n'))throw unavailable(isolationReason(result.stderr));

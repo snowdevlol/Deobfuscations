@@ -81,10 +81,8 @@ def main():
     if len(sys.argv) != 3: raise RuntimeError('invalid arguments')
     work, node = map(os.path.realpath, sys.argv[1:])
     if not os.path.isdir(work) or not os.path.isfile(node): raise RuntimeError('missing runtime')
-    # The wrapper must be PID 1 in a fresh namespace: worker kill() calls then
-    # cannot signal any host processes, and killing PID 1 reaps all descendants.
-    stage = 'pid-namespace'
-    if os.getpid() != 1: raise RuntimeError('private PID namespace required')
+    # No PID namespace: kill is permitted for upstream child cleanup, so the
+    # worker may also signal same-user host processes. This weakens isolation.
     stage = 'no-new-privileges'
     iso.no_privileges()
     stage = 'resource-limits'

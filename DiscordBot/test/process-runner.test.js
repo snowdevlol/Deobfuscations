@@ -39,3 +39,11 @@ test('kills a process that exceeds the captured output limit', async () => {
     (error) => error.code === 'OUTPUT_LIMIT',
   );
 });
+
+test('opt-in process group cleanup terminates descendants after parent exit', async () => {
+  const { runProcess } = require('../src/process-runner');
+  const code = "const cp=require('node:child_process'); const c=cp.spawn(process.execPath,['-e','setTimeout(()=>{}, 30000)'],{stdio:'inherit'}); c.unref();";
+  const start = Date.now();
+  await runProcess(process.execPath, ['-e', code], { cleanupProcessGroup: true, timeoutMs: 5000 });
+  assert.ok(Date.now() - start < 5000);
+});

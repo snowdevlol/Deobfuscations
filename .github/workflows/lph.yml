@@ -26,10 +26,4 @@ jobs:
           test -x Luraph/V15/bin/luau && test -x Luraph/V15/bin/luau-ast
       - name: Test routing and trusted synthetic input
         working-directory: DiscordBot
-        run: |
-          if unshare --map-current-user --pid --fork --kill-child true; then
-            LPH_LUAU_BIN_DIR="$GITHUB_WORKSPACE/Luraph/V15/bin" LPH_TEST_ISOLATION=1 node --test test/lph*.test.js
-          else
-            echo 'Skipping live isolation tests: runner prohibits user/PID namespaces.'
-            node --test test/lph*.test.js
-          fi
+        run: LPH_LUAU_BIN_DIR="$GITHUB_WORKSPACE/Luraph/V15/bin" LPH_TEST_ISOLATION=1 node --test test/lph*.test.js
