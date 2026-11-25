@@ -178,5 +178,7 @@ def lua_escape(b):
         elif ch == 9:
             out.append('\\t')
         else:
-            out.append('\\%d' % ch)
+            # Lua consumes up to three decimal digits; padding prevents an
+            # ASCII digit after the escape from being swallowed into it.
+            out.append('\\%03d' % ch)
     return '"' + ''.join(out) + '"'
