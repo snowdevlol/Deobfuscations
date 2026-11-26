@@ -63,7 +63,10 @@ its recovered constants are retained as comments so other dependencies are not
 silently lost. If the result exceeds output limits, or on failure or ambiguity,
 the original partial report is preserved. Unluac cannot
 directly decompile the custom XHider VM instruction stream.
-See `tests/DIRECT_IMAGE.md` for fixture provenance and tests.
+See `tests/DIRECT_IMAGE.md` for fixture provenance and tests. The
+[synthetic samples](Samples/synthetic/README.md) also pair manually constructed
+VM payloads with intended statements and recovered candidates. They reuse a
+public wrapper and are not output from the official obfuscator.
 Upstream's emitter treats missing handlers as NOP, so omitted instructions can
 make output incomplete or incorrect. A zero count does not establish correctness
 or completeness; handler classification and emitted Lua remain unverified.

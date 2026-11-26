@@ -79,6 +79,13 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
     assert.ok(source.includes('https://github.com/TlDinhKhoi/Util/raw/refs/heads/main/ThongBao/ApiNoEncodeDuyBeo'));
     assert.equal((source.match(/-- unresolved pc=/g)||[]).length,2);
   }
+  {
+    const input=path.resolve(__dirname,'../../XHider/Samples/synthetic/link.synthetic.lua');
+    const result=await runXHider(input,path.join(dir,'synthetic-link.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+    const source=fs.readFileSync(result.outputPath,'utf8');
+    assert.equal(result.xhiderMode,'candidate'); assert.equal(result.xhiderMissing,0);
+    assert.match(source,/print\("https:\/\/example\.invalid\/library\.lua\?version=2&mode=test"\)/);
+  }
   const truncated=path.join(dir,'truncated.lua');
   fs.writeFileSync(truncated,fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_1.lua'),'utf8').replace(/(XHD:).{20}/,'$1!!!!!'));
   const bad=await runXHider(truncated,path.join(dir,'truncated.out'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
