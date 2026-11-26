@@ -26,6 +26,10 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
 
+`.deobf` also offers an **Eatfuscator** button; selection uses the same `.eat`
+path and the already downloaded bytes. The button has no seed/layout input; use
+`.eat` directly with the options below when those values are known.
+
 `.eat <attachment|HTTPS URL>` performs bounded static Eatfuscator inspection;
 without a known seed it returns a JSON text report with unverified constants,
 not deobfuscated source. Use `.eat --seed=N <attachment|URL>` when the original

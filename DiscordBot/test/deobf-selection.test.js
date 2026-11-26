@@ -89,6 +89,19 @@ test('unknown detection disables suggestion and manual engine remains selectable
   assert.equal(executed.at(-1).source, 'return 999');
 });
 
+test('Eatfuscator manual selection routes the detected bytes to .eat', async () => {
+  report = {status:'unknown', candidates:[]};
+  const {edits, sent, status, message} = makeMessage('choice-eat');
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':eat'));
+  assert.ok(button);
+  await handleObfuscatorSelection(interaction('choice-eat', status, button));
+  assert.equal(executed.at(-1).tool, 'eat');
+  assert.equal(executed.at(-1).source, 'return 999');
+  assert.equal(sent.length, 1);
+  assert.match(JSON.stringify(sent[0].components), /Static inspection only/i);
+});
+
 test('ExFuscator manual selection routes the detected bytes to .exf', async () => {
   report = {status:'unknown', candidates:[]};
   const {edits, sent, status, message} = makeMessage('choice-exfuscator');
@@ -194,7 +207,7 @@ test('pending selection count is bounded and cleared on consumption', async () =
   }
   for (const entry of entries.slice(0, 8)) {
     const options = buttons(entry.edits.at(-1));
-    assert.equal(options.length, 17); // sixteen engines plus the auto-selection button
+    assert.equal(options.length, 18); // seventeen engines plus the auto-selection button
     assert.ok(options.some(button => button.custom_id.endsWith(':auto')));
   }
   assert.equal(buttons(entries[8].edits.at(-1)).length, 0);

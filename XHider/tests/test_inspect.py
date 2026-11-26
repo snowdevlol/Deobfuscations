@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+import base64
+import hashlib
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import inspect_xhider as xh
+
+
+class StaticInspection(unittest.TestCase):
+    def test_ascii85_generated_cases_and_bounds(self):
+        for data in (b'abcd', b'hello world!', bytes(range(256))):
+            encoded = base64.a85encode(data)
+            # Upstream pads the group to four bytes, then trims the remainder.
+            trim = (-len(data)) % 4
+            self.assertEqual(xh.base85(encoded, trim), data)
+        for value, trim in ((b'', 0), (b'v', 0), (b'uuuuu', 0), (b'!!!!!', 5)):
+            with self.subTest(value=value), self.assertRaises(xh.Unsupported):
+                xh.base85(value, trim)
+
+    def test_real_fibo_static_image(self):
+        data = (ROOT/'tests/fixtures/fibo.lua').read_bytes()
+        report = xh.inspect(data)
+        self.assertEqual(hashlib.sha256(data).hexdigest(), '99464a510b3fa28406bcb8c8221c38e4437f9c240ad019a296d491a871e36c8e')
+        self.assertEqual(report['classification'], 'unverified-xhider-static-inspection')
+        self.assertEqual(report['referenced_entries'], 9)
+        self.assertEqual(len(report['image_candidates']), 1)
+        image = report['image_candidates'][0]
+        self.assertEqual(image['image_sha256'], '474076fe18b58d24d1559b41da180ddcc19f8918655c19b09bd85a70a15aaec3')
+        self.assertEqual(image['instruction_count'], 53)
+        self.assertEqual(image['constant_candidates'][2], {'type': 'string', 'base64': 'cHJpbnQ='})
+        self.assertIn('Not source recovery', report['warning'])
+
+    def test_other_variant_and_corrupt_inputs_fail_closed(self):
+        data = (ROOT/'tests/fixtures/fibo.lua').read_bytes()
+        for bad in ((ROOT/'tests/fixtures/other_variant.lua').read_bytes(), b'', b'\x00',
+                    data + b'XHD:', data.replace(b'XHD:', b'XHDX', 1), data[:500], b'x'*(xh.MAX_INPUT+1)):
+            with self.subTest(size=len(bad)), self.assertRaises(xh.Unsupported):
+                xh.inspect(bad)
+        command = [sys.executable, str(ROOT/'inspect_xhider.py'), str(ROOT/'tests/fixtures/other_variant.lua')]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(result.stdout)
+
+    def test_bounded_image_parser(self):
+        # One function and one string constant; no instructions.
+        image = bytes.fromhex('010000 010000 010000 00000000 000000 00 03000000 616263')
+        report = xh.parse_image(image)
+        self.assertEqual(report['function_entries'], [1])
+        self.assertEqual(report['constant_candidates'], [{'type':'string','base64':'YWJj'}])
+        for bad in (image[:8], image[:-1], bytes.fromhex('000000'), bytes.fromhex('010000010000 ffffff')):
+            with self.assertRaises(xh.Unsupported):
+                xh.parse_image(bad)
+
+
+if __name__ == '__main__':
+    unittest.main()
