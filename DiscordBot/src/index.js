@@ -981,7 +981,7 @@ async function handleMessage(message) {
         : outputName;
 
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.txt', `.eat.${toolResult.eatMode}`);
-    if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode === 'unchanged' ? '.txt' : '.zip', `.luraph.${toolResult.luraphMode}`);
+    if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode === 'formatted_wrapper' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
       ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
 
@@ -1204,13 +1204,9 @@ async function handleMessage(message) {
     }
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
-      result.note = toolResult.luraphMode === 'partial_vm'
-        ? 'Partial static Luraph 14.7 extraction: the bundle contains the VM implementation, binary VM data and unchanged original wrapper, not the original program. Unverified; do not execute.'
-        : toolResult.luraphMode === 'partial_embedded_vm'
-          ? 'Partial static Luraph 14.7 extraction: the unchanged wrapper contains the VM, and decoded VM data is included as a binary file. This is not original source; do not execute.'
-          : toolResult.luraphMode === 'partial_encoded_blob'
-            ? 'Partial static extraction: only the outer base85 layer was decoded; its contents are unknown. The unchanged wrapper and binary layer are included in the bundle. This is not recovered source; do not execute.'
-            : 'Unsupported Luraph envelope or worker unavailable: the attachment is unchanged input, not deobfuscated source. Do not execute.';
+      result.note = toolResult.luraphMode === 'formatted_wrapper'
+        ? 'Formatting only: this is still the protected wrapper, not deobfuscated application source. Formatting was statically verified but behavior is not guaranteed. Do not execute untrusted code.'
+        : 'Unchanged input: source recovery was unavailable and no safe formatting was produced. The file is still protected, not deobfuscated source. Do not execute untrusted code.';
     }
     if (toolKey === 'xhider') {
       result.reviewWarning = true;

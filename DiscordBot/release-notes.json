@@ -1,15 +1,14 @@
 {
-  "id": "luraph-147-artifacts-3",
-  "title": "Luraph 14.7 Artifact Update",
+  "id": "luraph-147-lua-output-4",
+  "title": "Luraph 14.7 Lua Output Update",
   "new": [
-    "Added ZIP bundles with the unchanged wrapper, separately extracted VM implementation when available, binary data, and per-file hashes.",
-    "Added tentative Luraph 14.7 banner detection to suggest the partial extractor in `.deobf`."
+    "Luraph now returns only Lua or Luau files. A bounded, verified formatting attempt can make a protected wrapper easier to inspect."
   ],
   "fixed": [
-    "Support Lua long-bracket payloads with an initial newline and preserve exact original input.",
-    "Extraction results remain unverified; VM and binary data are not recovered application source."
+    "Preserve visible links and encoded LPH payloads; formatting failures return the original input unchanged.",
+    "Results remain protected wrappers, not recovered application source; runtime behavior is not verified."
   ],
   "removed": [
-    "No tools were removed. Unsupported files are returned unchanged."
+    "Removed ZIP and VM-data report delivery from the Luraph bot command. No other tools were removed."
   ]
 }

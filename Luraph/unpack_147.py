@@ -7,12 +7,9 @@ No Lua, native archive binary, or recovered bytecode is executed.
 import base64
 import ctypes
 import hashlib
-import io
-import json
 import lzma
 import re
 import sys
-import zipfile
 from pathlib import Path
 
 MAX_INPUT = 4 * 1024 * 1024
@@ -93,7 +90,17 @@ def extract_parts(source):
         # run the wrapper, and do not call it a separately recovered interpreter.
         if packed[0].startswith(b'\x28\xb5\x2f\xfd'):
             data = decompress(packed[0])
-            mode = 'partial_embedded_vm'
+            # A single Zstandard stream can itself contain VM-like text,
+            # rather than VM data. This is heuristic evidence, not proof.
+            if data.startswith(b'local ') and b'function' in data and b'return' in data and b'\0' not in data:
+                try:
+                    data.decode('utf-8')
+                except UnicodeDecodeError:
+                    mode = 'partial_embedded_vm'
+                else:
+                    mode = 'partial_source_blob'
+            else:
+                mode = 'partial_embedded_vm'
         else:
             # Preserve the exact decoded outer layer, without guessing its
             # contents, compression, keys or relationship to the VM.
@@ -126,6 +133,8 @@ def unpack(source):
               b'-- Recovered data is not decompiled; behavior is unverified.\n')
     if mode == 'partial_encoded_blob':
         header += b'-- The data is the decoded outer base85 layer only; contents are unknown.\n'
+    elif mode == 'partial_source_blob':
+        header += b'-- Single decoded stream resembles VM source, not proven application source.\n'
     if vm is None:
         header += (b'-- VM remains inside the unchanged original wrapper below.\n'
                    if mode == 'partial_embedded_vm' else
@@ -142,53 +151,14 @@ def unpack(source):
     return result, hashlib.sha256(data).hexdigest(), len(data), mode
 
 
-def make_bundle(source):
-    """Create separate inspection artifacts without running the input.
-
-    Stored entries avoid attacker-controlled decompression work by consumers.
-    Fixed names never derive from the uploaded filename or recovered data.
-    """
-    vm, data, mode = extract_parts(source)
-    data_name = 'outer-layer.bin' if mode == 'partial_encoded_blob' else 'vm-data.bin'
-    entries = [('original-wrapper.txt', source), (data_name, data)]
-    if vm is not None:
-        entries.append(('vm-implementation.txt', vm))
-    notes = {
-        'partial_vm': 'VM implementation and VM data are unverified; data may be a bootstrap, not the application.',
-        'partial_embedded_vm': 'VM remains in the original wrapper; VM data may be a bootstrap, not the application.',
-        'partial_encoded_blob': 'Only the outer base85 layer is decoded; contents and relationship to the VM are unknown. Up to three trailing padding bytes may remain.',
-    }
-    manifest = {
-        'format': 'luraph-static-artifacts-v1', 'mode': mode,
-        'warning': 'Partial static artifacts, NOT original source. Do not execute.',
-        'detail': notes[mode],
-        'files': {name: {'bytes': len(value), 'sha256': hashlib.sha256(value).hexdigest()}
-                  for name, value in entries},
-    }
-    entries.insert(0, ('README.json', (json.dumps(manifest, indent=2) + '\n').encode('ascii')))
-    if sum(len(value) for _, value in entries) + 4096 > MAX_OUTPUT:
-        raise Unsupported('output exceeds limit')
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED) as bundle:
-        for name, value in entries:
-            info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-            info.external_attr = 0o100600 << 16
-            info.compress_type = zipfile.ZIP_STORED
-            bundle.writestr(info, value)
-    result = output.getvalue()
-    if len(result) > MAX_OUTPUT:
-        raise Unsupported('output exceeds limit')
-    return result, hashlib.sha256(data).hexdigest(), len(data), mode
-
-
 def main():
-    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != '--bundle'):
+    if len(sys.argv) != 3:
         return 2
     try:
         path = Path(sys.argv[1])
         if path.stat().st_size > MAX_INPUT:
             raise Unsupported('input exceeds limit')
-        output, digest, size, mode = (make_bundle if len(sys.argv) == 4 else unpack)(path.read_bytes())
+        output, digest, size, mode = unpack(path.read_bytes())
         Path(sys.argv[2]).write_bytes(output)
         print('LURAPH_MODE=' + mode)
         print('LURAPH_DATA_SHA256=' + digest)

@@ -92,11 +92,11 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'luraph-147-artifacts-3');
+ assert.equal(current.id,'luraph-147-lua-output-4');
  assert.match(JSON.stringify(current),/Luraph/i);
- assert.match(current.new.join(' '),/ZIP bundles/i);
- assert.match(current.fixed.join(' '),/unverified/i);
- assert.match(current.removed.join(' '),/unchanged/i);
+ assert.match(current.new.join(' '),/only Lua or Luau/i);
+ assert.match(current.fixed.join(' '),/not recovered application source/i);
+ assert.match(current.removed.join(' '),/Removed ZIP/i);
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:eatfuscator-auto-cleaner-versioned-3]'}],edit:async()=>edits++};
  const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Luraph/);}};
