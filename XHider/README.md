@@ -42,7 +42,10 @@ evidence only, not proof they are executed or of their meaning. Unsupported
 inputs still return unchanged. When its runtime pattern is also recognized, the
 engine attempts an unverified source-like candidate and appends the full raw
 image report as comments, even for unknown opcodes; if emission fails it keeps
-the partial report. No environment logger or Lua execution is used.
+the partial report. For one nested-dispatch shape, the report also includes
+bounded source-text excerpts and counts near opcode comparisons. These are
+heuristic evidence, can include decoys or unrelated branches, and are never used
+to infer opcode semantics or emit code. No environment logger or Lua execution is used.
 See `tests/DIRECT_IMAGE.md` for fixture provenance and tests.
 Upstream's emitter treats missing handlers as NOP, so omitted instructions can
 make output incomplete or incorrect. A zero count does not establish correctness

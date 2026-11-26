@@ -10,6 +10,7 @@ no protected input or output was executed.
 | print hi | [hi.encrypted.lua](hi.encrypted.lua) | [hi.candidate.lua](hi.candidate.lua) | Source-like candidate with raw VM evidence appended; one instruction classified missing/unknown. |
 | Fibonacci | [fibo.encrypted.lua](fibo.encrypted.lua) | [fibo.candidate.lua](fibo.candidate.lua) | Source-like candidate; one instruction classified missing/unknown. |
 | basic_1 | [direct-basic.encrypted.lua](direct-basic.encrypted.lua) | [direct-basic.partial.txt](direct-basic.partial.txt) | Static image report only, **not recovered Lua source**; all 129 instructions unresolved. |
+| basic_b1 hi | [basic-b1-hi.encrypted.lua](basic-b1-hi.encrypted.lua) | [basic-b1-hi.partial.txt](basic-b1-hi.partial.txt) | Static image report only; all 87 instructions unresolved. |
 
 The two source-like candidates passed Lua 5.1 **syntax parsing only**. They
 are not proven behaviorally equivalent to the input; the source emitter may
@@ -22,6 +23,12 @@ in place of `GeneratedRegex`, not the production .NET 8 Docker build.
 The protected inputs are from
 [BlackCatOfficialytb/xhider-deobfuscator](https://github.com/BlackCatOfficialytb/xhider-deobfuscator/tree/c814dbe0de976d236e553f73157d932e4eff4047)
 commit `c814dbe0de976d236e553f73157d932e4eff4047`, respectively
-`basic_mode/print_hi.lua`, `basic_mode/fibo.lua`, and `basic_1_mode/fibo.lua`.
-The upstream sample license is [AGPL-3.0](../../UPSTREAM-SAMPLE-LICENSE.txt).
-The same inputs are also in [`tests/fixtures`](../../tests/fixtures).
+`basic_mode/print_hi.lua`, `basic_mode/fibo.lua`, `basic_1_mode/fibo.lua`,
+and `basic_b1_mode/print_hi.lua`. The upstream sample license is
+[AGPL-3.0](../../UPSTREAM-SAMPLE-LICENSE.txt).
+The first three inputs are also in [`tests/fixtures`](../../tests/fixtures).
+
+The partial reports include bounded source-text snippets near matching nested
+opcode selectors. These are **unverified evidence**, can contain unrelated
+branches or decoys, and must not be treated as handler semantics. No opcode was
+resolved by these snippets.

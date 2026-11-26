@@ -3,6 +3,7 @@
 Set XHIDER_TEST_EXECUTABLE to a built executable. Never runs Lua input/output.
 """
 import base64
+from collections import Counter
 import hashlib
 import os
 from pathlib import Path
@@ -74,6 +75,52 @@ class DirectImageTests(unittest.TestCase):
                 self.assertIsNotNone(match)
                 image = base64.a85decode(match.group(2), ignorechars=b'')
                 self.check_image(source, image)
+
+    def test_nested_dispatch_evidence_is_bounded_and_not_semantics(self):
+        samples = [(ROOT/'tests/fixtures/direct_basic_1.lua', (0x8a, 0xe5)),
+                   (ROOT/'tests/fixtures/direct_basic_b1.lua', (0x9f,)),
+                   (ROOT/'Samples/comparison/basic-b1-hi.encrypted.lua', (0x18, 0x82))]
+        for path, unmatched in samples:
+            name = path.name
+            source = path.read_bytes()
+            encoded = re.search(rb'\[(=*)\[XHD:(.*?)\]\1\]', source, re.S).group(2)
+            image = base64.a85decode(encoded, ignorechars=b'')
+            _, instructions, _ = expected_report(image)
+            usage = Counter(instructions[::4])
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                inp, out = Path(tmp)/'in.lua', Path(tmp)/'out.txt'
+                inp.write_bytes(source)
+                result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = out.read_text()
+                rows = re.findall(r'^-- opcode ([A-F0-9]{2}) uses=(\d+) selector-evidence=(none|1|ambiguous)(.*)$', report, re.M)
+                self.assertEqual({int(op,16):int(count) for op,count,_,_ in rows}, usage)
+                self.assertIn('NOT verified opcode semantics', report)
+                for opcode in unmatched:
+                    self.assertIn(f'-- opcode {opcode:02X} uses={usage[opcode]} selector-evidence=none', report)
+                self.assertTrue(all(not line or line.startswith('-- ') for line in report.splitlines()))
+                if name == 'direct_basic_1.lua':
+                    # Duplicate one selector; never choose a body arbitrarily.
+                    changed = source.replace(b'if C==0X13 then', b'if C==0X13 then end if C==0X13 then', 1)
+                    self.assertNotEqual(changed, source)
+                    inp.write_bytes(changed)
+                    out.unlink()
+                    result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('-- opcode 13 uses=4 selector-evidence=ambiguous count=2', out.read_text())
+
+    def test_checked_in_partial_comparison_samples_are_reproducible(self):
+        base = ROOT/'Samples/comparison'
+        cases = [('direct-basic.encrypted.lua', 'direct-basic.partial.txt', '05fa5d64af0b9e565a135f0a878c0188cf3718b583a0bc1e2dabddf9a8a34d93'),
+                 ('basic-b1-hi.encrypted.lua', 'basic-b1-hi.partial.txt', '97996b73963e4885f77b71835940d1289241d1be601c196583e9d11d1cadb3b5')]
+        for input_name, output_name, digest in cases:
+            with self.subTest(input=input_name), tempfile.TemporaryDirectory() as tmp:
+                self.assertEqual(hashlib.sha256((base/input_name).read_bytes()).hexdigest(), digest)
+                out = Path(tmp)/'report.txt'
+                result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(base/input_name), str(out)], capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(b'XHIDER_PARTIAL_IMAGE=1', result.stdout)
+                self.assertEqual(out.read_bytes(), (base/output_name).read_bytes())
 
     def test_quoted_container_sample(self):
         source = (ROOT/'tests/fixtures/other_variant.lua').read_bytes()

@@ -86,8 +86,10 @@ catch (Exception ex)
             {
                 try
                 {
-                    var wrapper = WrapperAnalyzer.AnalyzeRuntime(input, Array.Empty<byte>(), 0, "");
                     var image = XHiderDecoder.ParseVmImage(recoveredImage);
+                    var dispatchEvidence = DispatchEvidence.Collect(input, image);
+                    if (dispatchEvidence is not null) report += dispatchEvidence;
+                    var wrapper = WrapperAnalyzer.AnalyzeRuntime(input, Array.Empty<byte>(), 0, "");
                     var handlers = HandlerSemanticAnalyzer.Classify(wrapper);
                     unresolved = image.Instructions.Count(instruction =>
                         !handlers.TryGetValue(instruction.Opcode, out var semantic) ||

@@ -1,0 +1,148 @@
+-- Experimental XHider direct-image static analysis; NOT recovered source.
+-- Opcode meanings, control flow and constants are unverified; do not execute.
+-- Functions: 2; constants: 15; instructions: 87
+-- Function entry candidates: 1, 28
+-- constant[1] string base64=cGNhbGw=
+-- constant[1] text="pcall"
+-- constant[2] type=1 raw=01000000
+-- constant[2] integer=1
+-- constant[3] string base64=cHJpbnQ=
+-- constant[3] text="print"
+-- constant[4] string base64=aGk=
+-- constant[4] text="hi"
+-- constant[5] type=1 raw=9D6A25A4
+-- constant[5] integer=2753915549
+-- constant[6] type=3 raw=42D35FF9B64252C0
+-- constant[7] type=3 raw=41F08C7B1B700000
+-- constant[8] type=3 raw=42D1FBBE382E5E40
+-- constant[9] type=3 raw=41FBC052F1300000
+-- constant[10] type=3 raw=42D6C3987D46E440
+-- constant[11] string base64=Z2FtZQ==
+-- constant[11] text="game"
+-- constant[12] string base64=UGxhY2VJZA==
+-- constant[12] text="PlaceId"
+-- constant[13] string base64=bG9hZHN0cmluZw==
+-- constant[13] text="loadstring"
+-- constant[14] string base64=aHR0cHM6Ly9naXRodWIuY29tL1RsRGluaEtob2kvVXRpbC9yYXcvcmVmcy9oZWFkcy9tYWluL1Rob25nQmFvL0FwaU5vRW5jb2RlRHV5QmVv
+-- constant[14] text="https://github.com/TlDinhKhoi/Util/raw/refs/heads/main/ThongBao/ApiNoEncodeDuyBeo"
+-- constant[15] string base64=SHR0cEdldA==
+-- constant[15] text="HttpGet"
+-- Unresolved instructions: PC opcode operand-bytes (hex)
+-- 00001 82 EA88B3
+-- 00002 6B E45112
+-- 00003 94 010000
+-- 00004 6B B49478
+-- 00005 5D 020000
+-- 00006 09 F8E9AC
+-- 00007 F9 7A5660
+-- 00008 3E DC153F
+-- 00009 F5 CA1676
+-- 00010 09 7482D8
+-- 00011 F9 ECF9F4
+-- 00012 B0 020000
+-- 00013 45 010000
+-- 00014 B8 7208D0
+-- 00015 AB 010000
+-- 00016 5C 52C29E
+-- 00017 5C 3CC429
+-- 00018 EC 140000
+-- 00019 DF 140000
+-- 00020 94 030000
+-- 00021 6B CEE717
+-- 00022 B0 040000
+-- 00023 09 5226FA
+-- 00024 F9 2E6B0B
+-- 00025 3E 3AA4FE
+-- 00026 EF 684E63
+-- 00027 71 E631C5
+-- 00028 18 5A2B98
+-- 00029 6B 8452AE
+-- 00030 D4 6AD894
+-- 00031 B0 050000
+-- 00032 E6 8855C4
+-- 00033 B5 EA2CFE
+-- 00034 B0 060000
+-- 00035 E6 786CF4
+-- 00036 B5 DAF65F
+-- 00037 B0 070000
+-- 00038 E6 F096DA
+-- 00039 B5 DE1878
+-- 00040 B0 080000
+-- 00041 E6 22E5E0
+-- 00042 B5 FEFE7D
+-- 00043 B0 090000
+-- 00044 E6 82CFDB
+-- 00045 B5 84F3BA
+-- 00046 B0 0A0000
+-- 00047 E6 E872F3
+-- 00048 B5 667C18
+-- 00049 09 4419AD
+-- 00050 F9 306999
+-- 00051 B0 020000
+-- 00052 45 010000
+-- 00053 B8 B6F650
+-- 00054 AB 010000
+-- 00055 94 0B0000
+-- 00056 8E 0C0000
+-- 00057 D2 6AB93F
+-- 00058 5C 488379
+-- 00059 EC 570000
+-- 00060 7E 7E0378
+-- 00061 94 0D0000
+-- 00062 6B 025922
+-- 00063 94 0B0000
+-- 00064 B1 268493
+-- 00065 B0 0E0000
+-- 00066 09 A6FEE1
+-- 00067 F9 507E3E
+-- 00068 6F 010086
+-- 00069 B0 0F0000
+-- 00070 4C 9AA813
+-- 00071 6F 01009D
+-- 00072 B8 826BD8
+-- 00073 6F 01003C
+-- 00074 3E 2A008E
+-- 00075 F5 FEDA0C
+-- 00076 09 EEBCC6
+-- 00077 F9 DA1FDE
+-- 00078 3E 0E3CDD
+-- 00079 FB 02B8A5
+-- 00080 6B 02B873
+-- 00081 09 165DF3
+-- 00082 F9 DEBC9B
+-- 00083 3E E62AEF
+-- 00084 EF 0AEEAE
+-- 00085 62 68D3D4
+-- 00086 DF 570000
+-- 00087 71 921A2B
+-- Nested dispatch source-text evidence only; NOT verified opcode semantics.
+-- Excerpts are bounded prefixes and can include unrelated branches or forged text.
+-- opcode 09 uses=7 selector-evidence=1 excerpt-json=" l={}for d=0x1,m,0B1 do l[d]=j[d]end m=0B1 j={[0b0]=j[0B0];[0x1]=l}end else if u==0x3E then j[m-1]={j[m-0x1](b(j[m]))}m="
+-- opcode 18 uses=1 selector-evidence=none
+-- opcode 3E uses=5 selector-evidence=1 excerpt-json=" j[m-1]={j[m-0x1](b(j[m]))}m=m-0b1 end end else if u\u003C=0x45 then if u==0b100_0101 then W=A[d]if W==0b0 then z[t[d]]=j[m-0"
+-- opcode 45 uses=2 selector-evidence=1 excerpt-json=" W=A[d]if W==0b0 then z[t[d]]=j[m-0B1][j[m]]else l=z[0]for d=2,W,0x1 do l=l[0]end l[t[d]]=j[m-0b1][j[m]]end m=m-0b1 end "
+-- opcode 4C uses=1 selector-evidence=1 excerpt-json=" j[m]=j[m-1][j[m]]end end end else if u\u003C=0X5D then if u\u003C=0X5c then if u==0x5C then j[m]=not j[m]end else if u==93 then m"
+-- opcode 5C uses=3 selector-evidence=1 excerpt-json=" j[m]=not j[m]end else if u==93 then m=m\u002B0x1 j[m]=p(i[R[d]],N,z)end end else if u==0b11__00010 then J=J\u002B0X1 F[J]=z z=z[0"
+-- opcode 5D uses=1 selector-evidence=1 excerpt-json=" m=m\u002B0x1 j[m]=p(i[R[d]],N,z)end end else if u==0b11__00010 then J=J\u002B0X1 F[J]=z z=z[0]end end end else if u\u003C=0X7E then if"
+-- opcode 62 uses=1 selector-evidence=1 excerpt-json=" J=J\u002B0X1 F[J]=z z=z[0]end end end else if u\u003C=0X7E then if u\u003C=0b1101111 then if u\u003C=1_07 then if u==0X6B then j.l=m m=0B0 "
+-- opcode 6B uses=6 selector-evidence=1 excerpt-json=" j.l=m m=0B0 j={[0b0]=j}end else if u==0X6F then l=t[d]j[m],j[m-l]=j[m-l],j[m]end end else if u\u003C=0B111000_1 then if u==0"
+-- opcode 6F uses=3 selector-evidence=1 excerpt-json=" l=t[d]j[m],j[m-l]=j[m-l],j[m]end end else if u\u003C=0B111000_1 then if u==0B11__100__01 then return{}end else if u==0b11111"
+-- opcode 71 uses=2 selector-evidence=1 excerpt-json=" return{}end else if u==0b1111110 then local d if J\u003E0x0 then d=F[J]J=J-0x1 else d={}end d[0B0]=z z=d end end end else if"
+-- opcode 7E uses=1 selector-evidence=1 excerpt-json=" local d if J\u003E0x0 then d=F[J]J=J-0x1 else d={}end d[0B0]=z z=d end end end else if u\u003C=0x9_4 then if u\u003C=1_4_2 then if u=="
+-- opcode 82 uses=1 selector-evidence=none
+-- opcode 8E uses=1 selector-evidence=1 excerpt-json=" j[m]=j[m][G[d]]end else if u==0X94 then m=m\u002B0x1 j[m]=N[G[d]]end end else if u==17__1 then W=A[d]if W==0x0 then j[m\u002B0x1]"
+-- opcode 94 uses=5 selector-evidence=1 excerpt-json=" m=m\u002B0x1 j[m]=N[G[d]]end end else if u==17__1 then W=A[d]if W==0x0 then j[m\u002B0x1]=z[t[d]]else l=z[0b0]for d=0x2,W,0x1 do "
+-- opcode AB uses=2 selector-evidence=1 excerpt-json=" W=A[d]if W==0x0 then j[m\u002B0x1]=z[t[d]]else l=z[0b0]for d=0x2,W,0x1 do l=l[0x0]end j[m\u002B0B1]=l[t[d]]end m=m\u002B0x1 end end en"
+-- opcode B0 uses=11 selector-evidence=1 excerpt-json=" m=m\u002B0x1 j[m]=G[d]end else if u==0xB1 then j.l=m j={[0X0]=j,[0X1]=j[m]}m=1 end end else if u\u003C=0xB5 then if u==0B10110101"
+-- opcode B1 uses=1 selector-evidence=1 excerpt-json=" j.l=m j={[0X0]=j,[0X1]=j[m]}m=1 end end else if u\u003C=0xB5 then if u==0B10110101 then j[m-0x2][j[m-0X1]]=j[m]m=m-2 end els"
+-- opcode B5 uses=6 selector-evidence=1 excerpt-json=" j[m-0x2][j[m-0X1]]=j[m]m=m-2 end else if u==0xB8 then m=m-0b1 end end end else if u\u003C=0B1101_0100 then if u\u003C=0B11010010 "
+-- opcode B8 uses=3 selector-evidence=1 excerpt-json=" m=m-0b1 end end end else if u\u003C=0B1101_0100 then if u\u003C=0B11010010 then if u==0xD2 then j[m-0B1]=j[m-1][j[m]]m=m-0X1 end "
+-- opcode D2 uses=1 selector-evidence=1 excerpt-json=" j[m-0B1]=j[m-1][j[m]]m=m-0X1 end else if u==0xD4 then m=m\u002B1 j[m]={}end end else if u==0xdf then d=R[d]-0X1 end end end "
+-- opcode D4 uses=1 selector-evidence=1 excerpt-json=" m=m\u002B1 j[m]={}end end else if u==0xdf then d=R[d]-0X1 end end end else if u\u003C=0xEF then if u\u003C=0xEC then if u\u003C=0xe6 then i"
+-- opcode DF uses=2 selector-evidence=1 excerpt-json=" d=R[d]-0X1 end end end else if u\u003C=0xEF then if u\u003C=0xEC then if u\u003C=0xe6 then if u==0b11100110 then m=m\u002B0x1 j[m]=true end"
+-- opcode E6 uses=6 selector-evidence=1 excerpt-json=" m=m\u002B0x1 j[m]=true end else if u==0b11101100 then if j[m]then d=R[d]-0x1 end m=m-0X1 end end else if u==0b1__11__01111 t"
+-- opcode EC uses=2 selector-evidence=1 excerpt-json=" if j[m]then d=R[d]-0x1 end m=m-0X1 end end else if u==0b1__11__01111 then j={[0x0]=j[0B0]}m=0x0 end end else if u\u003C=0xf9"
+-- opcode EF uses=2 selector-evidence=1 excerpt-json=" j={[0x0]=j[0B0]}m=0x0 end end else if u\u003C=0xf9 then if u\u003C=0xF5 then if u==0b11110101 then l=j[m]for d=0b1,#l,0X1 do j[m]"
+-- opcode F5 uses=2 selector-evidence=1 excerpt-json=" l=j[m]for d=0b1,#l,0X1 do j[m]=l[d]m=m\u002B0B1 end m=m-1 end else if u==0Xf9 then if m\u003E0b0 then l=j[m]else l=nil end j=j[0x"
+-- opcode F9 uses=7 selector-evidence=1 excerpt-json=" if m\u003E0b0 then l=j[m]else l=nil end j=j[0x0]m=j.l\u002B0X1 j[m]=l end end else if u==0Xf_b then j[m]=j[m][0X1]end end end end"
+-- opcode FB uses=1 selector-evidence=1 excerpt-json=" j[m]=j[m][0X1]end end end end end d=d\u002B0x1 end end f=function(d,x)local N=0x0 local L=0X1 for x=0B0,x-0X1,0x1 do N=N\u002Bv[d"

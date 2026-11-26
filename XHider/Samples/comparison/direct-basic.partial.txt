@@ -159,3 +159,37 @@
 -- 00127 C7 30E23A
 -- 00128 D4 810000
 -- 00129 12 C2581F
+-- Nested dispatch source-text evidence only; NOT verified opcode semantics.
+-- Excerpts are bounded prefixes and can include unrelated branches or forged text.
+-- opcode 04 uses=1 selector-evidence=1 excerpt-json=" B.l=x B={[0x0]=B;[0x1]=B[x]}x=0B1 end else if C==0x5 then B[x-0x2][B[x-0B1]]=B[x]x=x-0x2 end end else if C\u003C=0b10010 the"
+-- opcode 05 uses=6 selector-evidence=1 excerpt-json=" B[x-0x2][B[x-0B1]]=B[x]x=x-0x2 end end else if C\u003C=0b10010 then if C==0b1__001__0 then return{}end else if C==0X13 then "
+-- opcode 12 uses=2 selector-evidence=1 excerpt-json=" return{}end else if C==0X13 then B[x]=not B[x]end end end else if C\u003C=0X20 then if C\u003C=0X16 then if C==0b1_011__0 then B["
+-- opcode 13 uses=4 selector-evidence=1 excerpt-json=" B[x]=not B[x]end end end else if C\u003C=0X20 then if C\u003C=0X16 then if C==0b1_011__0 then B[x-0X1]=B[x-0b1]\u002BB[x]x=x-0b1 end e"
+-- opcode 16 uses=1 selector-evidence=1 excerpt-json=" B[x-0X1]=B[x-0b1]\u002BB[x]x=x-0b1 end else if C==0X20 then x=x-0x1 end end else if C\u003C=0B100001 then if C==0X21 then S=d[V]i"
+-- opcode 20 uses=6 selector-evidence=1 excerpt-json=" x=x-0x1 end end else if C\u003C=0B100001 then if C==0X21 then S=d[V]if S==0X0 then K[o[V]]=B[x]else I=K[0X0]for V=0X2,S,0X1 "
+-- opcode 21 uses=2 selector-evidence=1 excerpt-json=" S=d[V]if S==0X0 then K[o[V]]=B[x]else I=K[0X0]for V=0X2,S,0X1 do I=I[0x0]end I[o[V]]=B[x]end x=x-0X1 end else if C==0x2"
+-- opcode 22 uses=6 selector-evidence=1 excerpt-json=" x=x\u002B0X1 B[x]=n[j[V]]end end end end else if C\u003C=55 then if C\u003C=0x27 then if C\u003C=0x26 then if C==0x26 then if B[x]then V=J["
+-- opcode 26 uses=3 selector-evidence=1 excerpt-json=" if B[x]then V=J[V]-0X1 end x=x-0x1 end else if C==0X27 then B[x]=B[x][0x1]end end else if C\u003C=42 then if C==0b101010 the"
+-- opcode 27 uses=1 selector-evidence=1 excerpt-json=" B[x]=B[x][0x1]end end else if C\u003C=42 then if C==0b101010 then B={[0]=B[0]}x=0B0 end else if C==0b1101_11 then if x\u003E0x0 t"
+-- opcode 2A uses=3 selector-evidence=1 excerpt-json=" B={[0]=B[0]}x=0B0 end else if C==0b1101_11 then if x\u003E0x0 then I=B[x]else I=nil end B=B[0B0]x=B.l\u002B0b1 B[x]=I end end end"
+-- opcode 37 uses=11 selector-evidence=1 excerpt-json=" if x\u003E0x0 then I=B[x]else I=nil end B=B[0B0]x=B.l\u002B0b1 B[x]=I end end end else if C\u003C=0b11__000__00 then if C\u003C=0X41 then i"
+-- opcode 41 uses=2 selector-evidence=1 excerpt-json=" I=B[x]for V=0b1,#I,0x1 do B[x]=I[V]x=x\u002B0x1 end x=x-0X1 end else if C==0x60 then x=x\u002B0X1 B[x]={}end end else if C==0x66 "
+-- opcode 60 uses=1 selector-evidence=1 excerpt-json=" x=x\u002B0X1 B[x]={}end end else if C==0x66 then x=x\u002B0X1 B[x]=true end end end end else if C\u003C=0xbb then if C\u003C=0x98 then if C"
+-- opcode 66 uses=6 selector-evidence=1 excerpt-json=" x=x\u002B0X1 B[x]=true end end end end else if C\u003C=0xbb then if C\u003C=0x98 then if C\u003C=12__2 then if C\u003C=0b11010_00 then if C==0b1"
+-- opcode 68 uses=6 selector-evidence=1 excerpt-json=" B[x-0B1]={B[x-0B1](W(B[x]))}x=x-1 end else if C==0x7a then B[x-0x1]=B[x-0B1]\u003C=B[x]x=x-1 end end else if C\u003C=0B10_00__1_1"
+-- opcode 7A uses=1 selector-evidence=1 excerpt-json=" B[x-0x1]=B[x-0B1]\u003C=B[x]x=x-1 end end else if C\u003C=0B10_00__1_100 then if C==0b10001100 then B.l=x x=0x0 B={[0X0]=B}end el"
+-- opcode 8A uses=1 selector-evidence=none
+-- opcode 8C uses=10 selector-evidence=1 excerpt-json=" B.l=x x=0x0 B={[0X0]=B}end else if C==0x98 then I={}for V=0x1,x,0B1 do I[V]=B[V]end x=0X1 B={[0B0]=B[0x0];[1]=I}end end"
+-- opcode 98 uses=11 selector-evidence=1 excerpt-json=" I={}for V=0x1,x,0B1 do I[V]=B[V]end x=0X1 B={[0B0]=B[0x0];[1]=I}end end end else if C\u003C=0Xb1 then if C\u003C=0xB0 then if C=="
+-- opcode B0 uses=9 selector-evidence=1 excerpt-json=" S=d[V]if S==0 then B[x\u002B0b1]=K[o[V]]else I=K[0X0]for V=0b1_0,S,0B1 do I=I[0X0]end B[x\u002B0B1]=I[o[V]]end x=x\u002B0B1 end else i"
+-- opcode B1 uses=1 selector-evidence=1 excerpt-json=" B[x-0B1]=B[x-0B1][B[x]]x=x-1 end end else if C\u003C=0XB3 then if C==0XB3 then B[x]=B[x-0X1][B[x]]end else if C==0xbb then S"
+-- opcode B3 uses=1 selector-evidence=1 excerpt-json=" B[x]=B[x-0X1][B[x]]end else if C==0xbb then S=d[V]if S==0x0 then K[o[V]]=B[x-0b1][B[x]]else I=K[0x0]for V=2,S,0b1 do I="
+-- opcode BB uses=5 selector-evidence=1 excerpt-json=" S=d[V]if S==0x0 then K[o[V]]=B[x-0b1][B[x]]else I=K[0x0]for V=2,S,0b1 do I=I[0]end I[o[V]]=B[x-0b1][B[x]]end x=x-0x1 en"
+-- opcode C7 uses=2 selector-evidence=1 excerpt-json=" U=U\u002B0x1 L[U]=K K=K[0B0]end else if C==0XD4 then V=J[V]-0x1 end end else if C\u003C=0b1__1_0_11__000 then if C==0B11011000 th"
+-- opcode D4 uses=3 selector-evidence=1 excerpt-json=" V=J[V]-0x1 end end else if C\u003C=0b1__1_0_11__000 then if C==0B11011000 then x=x\u002B0X1 B[x]=f(P[J[V]],n,K)end else if C==218"
+-- opcode D8 uses=1 selector-evidence=1 excerpt-json=" x=x\u002B0X1 B[x]=f(P[J[V]],n,K)end else if C==218 then B[x]=B[x][j[V]]end end end else if C\u003C=0Xea then if C\u003C=0Xdb then if C"
+-- opcode DA uses=1 selector-evidence=1 excerpt-json=" B[x]=B[x][j[V]]end end end else if C\u003C=0Xea then if C\u003C=0Xdb then if C==0b1_101_1011 then I=o[V]B[x],B[x-I]=B[x-I],B[x]en"
+-- opcode DB uses=3 selector-evidence=1 excerpt-json=" I=o[V]B[x],B[x-I]=B[x-I],B[x]end else if C==234 then x=x\u002B1 B[x]=j[V]end end else if C==0xf_e then local V if U\u003E0x0 then"
+-- opcode E5 uses=1 selector-evidence=none
+-- opcode EA uses=16 selector-evidence=1 excerpt-json=" x=x\u002B1 B[x]=j[V]end end else if C==0xf_e then local V if U\u003E0x0 then V=L[U]U=U-1 else V={}end V[0X0]=K K=V end end end en"
+-- opcode FE uses=2 selector-evidence=1 excerpt-json=" local V if U\u003E0x0 then V=L[U]U=U-1 else V={}end V[0X0]=K K=V end end end end end V=V\u002B0b1 end end Y=function(V,r)local n="
