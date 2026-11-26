@@ -113,9 +113,10 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     let output = data, mode = 'unchanged';
     const formatter = formatterPath(options);
     const eligible = /^\s*--\s*This file was protected using Luraph Obfuscator v14\.7(?:\s|\[)/i.test(source.slice(0, 8192))
-      && data.length <= 512*1024 && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
-    // Avoid huge formatting jobs and preserve an exact fallback on every error.
-    if (eligible && formatter && fs.existsSync(formatter)) {
+      && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
+    // StyLua can be expensive on huge VM wrappers. The whitespace-only path
+    // below remains available up to the normal four-megabyte input limit.
+    if (eligible && data.length <= 512*1024 && formatter && fs.existsSync(formatter)) {
       const timeoutMs = Math.max(1000, Math.min(options.timeoutMs || 12000, 15000));
       try {
         const result = await (options.runProcess || runProcess)('/usr/bin/prlimit', [

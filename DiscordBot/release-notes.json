@@ -1,14 +1,14 @@
 {
-  "id": "luraph-147-lua-layout-5",
-  "title": "Luraph 14.7 Lua Readability Update",
+  "id": "luraph-147-real-corpus-6",
+  "title": "Luraph 14.7 Real Sample Update",
   "new": [
-    "Added a conservative Lua/Luau layout fallback that inserts line breaks without modifying strings, comments or instructions, then checks syntax."
+    "Added reproducible tests against 24 pinned public Luraph v14.7-labelled samples; no protected code is executed."
   ],
   "fixed": [
-    "Preserves external calls, links and LPH data; when layout cannot be checked, the original file is returned unchanged.",
-    "Both outcomes are still protected wrappers, not recovered application source."
+    "Extended the safe Lua/Luau line-layout fallback to larger inputs up to 4 MiB while keeping the original links and calls.",
+    "Output is still a formatted or unchanged protected wrapper, not recovered application source."
   ],
   "removed": [
-    "No tools were removed; Luraph continues to deliver only Lua or Luau files."
+    "No tools were removed. Luraph output remains Lua or Luau only."
   ]
 }

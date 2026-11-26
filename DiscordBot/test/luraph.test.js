@@ -82,3 +82,15 @@ test('when StyLua is absent, syntax-checked whitespace-only layout is delivered'
     assert.equal(await fs.readFile(output,'utf8'),breakStatements(fixture));
   } finally {await fs.rm(dir,{recursive:true,force:true});}
 });
+
+test('large protected input can use syntax-checked layout without the expensive formatter', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'lph-large-'));
+  try {
+    const input=path.join(dir,'in'),output=path.join(dir,'out');
+    const source=header+'--[=['+'x'.repeat(525000)+']=]\nlocal url="https://example.org/lib";return url';
+    await fs.writeFile(input,source);
+    const result=await runLuraph(input,output,{timeoutMs:5000});
+    assert.equal(result.luraphMode,'formatted_wrapper');
+    assert.equal(await fs.readFile(output,'utf8'),breakStatements(source));
+  } finally {await fs.rm(dir,{recursive:true,force:true});}
+});

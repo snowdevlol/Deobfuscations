@@ -1,0 +1,151 @@
+{
+  "repository": "https://github.com/terrorlua/obfuscator-samples",
+  "commit": "6fe426e556401fe204e704f3d424f0cdc90232dc",
+  "selection": "24 files selected with Python random seed 14722, size > 524288 and <= 3000000, original Git tree order",
+  "samples": [
+    {
+      "file": "033c04faccea08b2.lua",
+      "bytes": 1652747,
+      "git_blob_sha1": "a503bb13e6eff51335961562e90644bda5f27aa6",
+      "sha256": "f81478eeb967cee88d6d59c92bcfb93bf07a663a4e1d953e69b54c78759da373"
+    },
+    {
+      "file": "249de4d71329a4b2.lua",
+      "bytes": 727870,
+      "git_blob_sha1": "c70ddef285dbb86fdbea2ee974f5a3344da576ae",
+      "sha256": "ad4da8c978ac4dde5df58993190e4fa077fa7b68018766c64e7550e45bea4db2"
+    },
+    {
+      "file": "33ce765afaab6d34.lua",
+      "bytes": 1650812,
+      "git_blob_sha1": "d7f1ea47b0829c1fa7b982acb66c93fbd1eba10b",
+      "sha256": "bc121a0672f16d45a45b6fde04f59d0c58cc2123277e5b533d153268943895ed"
+    },
+    {
+      "file": "37266efd0fb2d9ce.lua",
+      "bytes": 1093941,
+      "git_blob_sha1": "909006a2bc25f083cccf3de864e928b84ce46a53",
+      "sha256": "ebf47b75b074c95bd194a3d4ad48d0707fb097629644cd725ee497846930fa58"
+    },
+    {
+      "file": "38a8df5e16a097d7.lua",
+      "bytes": 1614595,
+      "git_blob_sha1": "4697595a96038f9528600f29c3dc85e77144d407",
+      "sha256": "efa9c665392f6d15e56666650a1e0012a5cd700c990388a07b2f9707dc3bc81d"
+    },
+    {
+      "file": "46532a1c22ae1572.lua",
+      "bytes": 1625202,
+      "git_blob_sha1": "6e44ea490723ac54de5decbd9f65b3057d1ec66c",
+      "sha256": "0b4355369f0b010890a057ce4f2e19daab2e8841c97509aa69137ffcf43803bf"
+    },
+    {
+      "file": "5f800855954c8458.lua",
+      "bytes": 1262288,
+      "git_blob_sha1": "9a9b0a4dfcfc62ac27cacc35e7aedc1eded800c7",
+      "sha256": "cbf63a2c7d7f69e76a3dff28b1264e88efa62efd7b37293baa771913134c096b"
+    },
+    {
+      "file": "6c0198df091d53c7.lua",
+      "bytes": 1669398,
+      "git_blob_sha1": "e99d9519bc390eabb173d6d3343a520be9fa1187",
+      "sha256": "a52fce9b7e6c39bb326a10daf45967358476e8ceaf9b43a1e85d715dec08665f"
+    },
+    {
+      "file": "6e5d76f7bb7fd31f.lua",
+      "bytes": 1163094,
+      "git_blob_sha1": "d52f04c6f4d434e76cd31f9c12750cd0db64382b",
+      "sha256": "f33b1667074cb6957d0ab424b33d02db72f20e6ddecbcd058445e5c4410cc03f"
+    },
+    {
+      "file": "6ee6bdb96f23e47b.lua",
+      "bytes": 1653701,
+      "git_blob_sha1": "3b9829cee6a744d50f9e5f911c7d5c85047086fb",
+      "sha256": "d9c83a97b40431431bc53e19a2e8d10b491b1285c29442b6f650497646f12c5f"
+    },
+    {
+      "file": "6fc4959814e5f2be.lua",
+      "bytes": 1194328,
+      "git_blob_sha1": "541ea6b69e842da8d2d66689d4f592841c04eb07",
+      "sha256": "96706d6654e726a2d0ffde379165ca380144e3003df6a9e0c12e93c3433f97d8"
+    },
+    {
+      "file": "8c7924e61ccebd80.lua",
+      "bytes": 1409136,
+      "git_blob_sha1": "7581194eb4a606cc5d4d3d609506a720a3910122",
+      "sha256": "17d52e1efbe35608fe2ad2963771fa2ed312fce9aa07f7ebc22ee0ea83b4d686"
+    },
+    {
+      "file": "a27488578e92a4a0.lua",
+      "bytes": 1323299,
+      "git_blob_sha1": "e1daa5192c16ee73df59ac1b796227acd0cbd2bf",
+      "sha256": "748828a559e3f2e24c04d7d9a6953ded3b5ca526d48c112b1cf5ee0d1a8e1bcf"
+    },
+    {
+      "file": "ab1b44b4338aa2c9.lua",
+      "bytes": 2765552,
+      "git_blob_sha1": "8f02d89b927c549c0a65b2481e854124e97ba645",
+      "sha256": "dd61e6cf7e3106a9c9ecb2a65189e65a807a7f2b52a8e7a395cc92687857ec49"
+    },
+    {
+      "file": "ba557c6bf499444e.lua",
+      "bytes": 1179726,
+      "git_blob_sha1": "01bb042228dc659a6fb996630b9074afb3c84815",
+      "sha256": "8cf590489f73bacf17e4ecc5878c3a190808a0569102c85e008363b9935de5ec"
+    },
+    {
+      "file": "be075d9b0b8c6797.lua",
+      "bytes": 526095,
+      "git_blob_sha1": "428cfac68f235f2e92b3359992ef3c7bba4e6e1e",
+      "sha256": "1c538ced79c5c4c7d6392453126a91e857f2c55b34c6ceab7e4da4c7308c4dd9"
+    },
+    {
+      "file": "c98e8a84d94f5be0.lua",
+      "bytes": 524910,
+      "git_blob_sha1": "b3c74f51a649ec0d3401587bbc6fbb1ab93e0daa",
+      "sha256": "393779e570e341ffd965497036d21ff18db5685f31fc5ad7f0ca39f4c717dba6"
+    },
+    {
+      "file": "cb3d26a429a7a0ee.lua",
+      "bytes": 1646093,
+      "git_blob_sha1": "6990706255a51bb8b9c274d55ab1774473b3e251",
+      "sha256": "59f9064a3aeba7d988f26cc35abf58be673d791e111ee95dfdc227f8547559c4"
+    },
+    {
+      "file": "cda1b1d7d25494a0.lua",
+      "bytes": 1176014,
+      "git_blob_sha1": "296a95b313fbe7264802d2aeab9c5148baffe94f",
+      "sha256": "82b291feb2c37c78ee1f6218f94bc5339f1f3a5bc6546c89551757cec1efc56b"
+    },
+    {
+      "file": "cdbb16ff96992e59.lua",
+      "bytes": 1211130,
+      "git_blob_sha1": "5ed9857430ca9a0ff5e17fa38587d45b684b9445",
+      "sha256": "6fe7055f50eb9a1c9dfbce9999c5d0ad63784411d03c4487d4867cc8f5e17fb9"
+    },
+    {
+      "file": "cf2a61284ff5c85b.lua",
+      "bytes": 1658587,
+      "git_blob_sha1": "1ad4b6d6303e33ae1559304dbfeb646e799a6baa",
+      "sha256": "c1f9f8a7dd6119820bd59f5ef9c0c8b1a9356e88712ec16a5b45720999bb9559"
+    },
+    {
+      "file": "ea267bb2b7df8bdb.lua",
+      "bytes": 1323483,
+      "git_blob_sha1": "035df436b59d2833a96297331702977cfe86eb81",
+      "sha256": "b4301219c25eadd3369dfa70434940331ff8dfc36e984bddea55d3a485c50b66"
+    },
+    {
+      "file": "f5dd8ca120212581.lua",
+      "bytes": 1222445,
+      "git_blob_sha1": "5d0e44cafd3b41c6db7ac92252a324f545799316",
+      "sha256": "2f3bfc605e572941c718a4a1d6e328c91b4f07d0182e1c2171e7de8d2ddd2d12"
+    },
+    {
+      "file": "fdc0e98d5f7b3121.lua",
+      "bytes": 1227216,
+      "git_blob_sha1": "02cc6ed515e05067c1681da4f373cf427fd69e5a",
+      "sha256": "c2ecebbad9cc673f7c8c58fd1ae461899bd3ad1628c19405594dd290793d54e8"
+    }
+  ]
+}
