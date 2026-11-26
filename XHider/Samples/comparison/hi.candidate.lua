@@ -1,0 +1,34 @@
+-- This file was deobfuscated by VX [ https://discord.gg/qa2fwcB7K ]
+
+print("hi")
+
+-- Static evidence follows; source above is unverified.
+-- Static quoted-container heuristic; decoded entries and VM image are unverified.
+-- Candidate image offset: 94; decoded entries: 9
+-- entry offset=0 base64=VGhpcyBmaWxlIHdhcyBwcm90ZWN0ZWQgd2l0aCBYaGlkZXIgT2JmdXNjYXRvcg==
+-- entry offset=50 base64=Zmxvb3I=
+-- entry offset=59 base64=bA==
+-- entry offset=64 base64=
+-- entry offset=68 base64=Ynl0ZQ==
+-- entry offset=76 base64=Y2hhcg==
+-- entry offset=84 base64=dW5wYWNr
+-- entry offset=175 base64=bGRleHA=
+-- Experimental XHider direct-image static analysis; NOT recovered source.
+-- Opcode meanings, control flow and constants are unverified; do not execute.
+-- Functions: 1; constants: 2; instructions: 10
+-- Function entry candidates: 1
+-- constant[1] string base64=cHJpbnQ=
+-- constant[1] text="print"
+-- constant[2] string base64=aGk=
+-- constant[2] text="hi"
+-- Unresolved instructions: PC opcode operand-bytes (hex)
+-- 00001 CF 4957DA
+-- 00002 D3 010000
+-- 00003 A6 12F730
+-- 00004 C8 88E213
+-- 00005 D3 020000
+-- 00006 86 93DCFD
+-- 00007 33 119DEE
+-- 00008 BE F3E151
+-- 00009 C2 F2A1CF
+-- 00010 B2 8DD205
