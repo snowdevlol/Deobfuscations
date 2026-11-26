@@ -1,0 +1,305 @@
+{
+  "upstream_commit": "0d030f89876f7df6242fd4ea23923195a7cb2307",
+  "package_version": "0.29.0",
+  "generator_options": {
+    "compileGuard": false,
+    "target": "luau"
+  },
+  "warning": "Synthetic fixtures. Candidates and pseudocode are unverified, not proven equivalent or original recovered source. Never execute protected artifacts or pseudocode.",
+  "samples": [
+    {
+      "name": "hello",
+      "seed": 721600,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "hello.source.lua",
+      "artifact": "hello.obfuscated.lua",
+      "dump": "hello.dump.json",
+      "output": "hello.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "0c89d617a2834af8bd96f0adc32d74121490b97b18aea1d0cddaaec6cf59cbde",
+        "artifact": "7d1789862660dd4317b139de60bb691d308507862ce6d82d38dce6f3c3fa822f",
+        "dump": "30c163c083da380ad86e82ad5a2f8ea966e879729fd6f6dc5777eeb2c6941a71",
+        "output": "0c89d617a2834af8bd96f0adc32d74121490b97b18aea1d0cddaaec6cf59cbde"
+      }
+    },
+    {
+      "name": "string_length",
+      "seed": 721601,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "string_length.source.lua",
+      "artifact": "string_length.obfuscated.lua",
+      "dump": "string_length.dump.json",
+      "output": "string_length.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "536de5a63e8ede5968efde8126cbd5166b0f8ffb3edd38d1898a07e50c359e3f",
+        "artifact": "02bf280f81c58229180bd910be57597e4abbbd34683ed2ab1f909cba30e82436",
+        "dump": "8e92b8415642774d6a8eee431f315c9d0a9ccb81f8c5ba84c53d6d26910031a8",
+        "output": "63970f737cbfba694dbfd99f7e4d9eb351e798148628caaab523ddd02eb0a3f1"
+      }
+    },
+    {
+      "name": "concat",
+      "seed": 721602,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "concat.source.lua",
+      "artifact": "concat.obfuscated.lua",
+      "dump": "concat.dump.json",
+      "output": "concat.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "86e9ce2d174cd50a0c4f09445326c387f519296e83f9e39b9fc88084c4a0deea",
+        "artifact": "43646a6beb02b64bea0fb7524d7e5f52fe1b092110a40b6e28351d9ff3021d17",
+        "dump": "d31710fb322e3686313615c2223727eb5adf2643925f7c09265e578cae46dd72",
+        "output": "0587e4e2d479d33b825573d0f493e9c9eecb59d5f98975f63c09d25d3fb2308b"
+      }
+    },
+    {
+      "name": "returns",
+      "seed": 721603,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "returns.source.lua",
+      "artifact": "returns.obfuscated.lua",
+      "dump": "returns.dump.json",
+      "output": "returns.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "6577fd6678c68db84dd07483837456e594595aac766786569df65e776d312346",
+        "artifact": "110b7cc664f332bc774a0fce3022d52c61820bf605731c00e6279961c6a4fc81",
+        "dump": "3d5b6d40f365a3190ebb63edeb434827e02ffef0416bc23c76911158738436d9",
+        "output": "6577fd6678c68db84dd07483837456e594595aac766786569df65e776d312346"
+      }
+    },
+    {
+      "name": "constant_branch",
+      "seed": 721604,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "constant_branch.source.lua",
+      "artifact": "constant_branch.obfuscated.lua",
+      "dump": "constant_branch.dump.json",
+      "output": "constant_branch.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "dd827ef3489ebc5abd207a6688506c0c7ab4aa7ee48b6a24792eee9296ed469b",
+        "artifact": "c06a8f0a9f5a7cca7b7bd1737d15cbde978ed71d92511aa6994aa6ae3bf018ce",
+        "dump": "5942365807a8f69b1e39d77f73814444bdfb200c0ce2ed067308b19f9090908b",
+        "output": "8747932ea6afec7daa72d4ede19ab7516220b011a11481490ddd7f83c0a08008"
+      }
+    },
+    {
+      "name": "numeric_loop",
+      "seed": 721605,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "numeric_loop.source.lua",
+      "artifact": "numeric_loop.obfuscated.lua",
+      "dump": "numeric_loop.dump.json",
+      "output": "numeric_loop.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "a7900a0409f0f3d697e9923e7c3cf3dc9020331c123390a242824fee1f0057f3",
+        "artifact": "08be66f3d42411ab66d498451430f9226620726ad36eaa654bd7fe9f88cf3132",
+        "dump": "5a4c37b8654e330f3068fb8d81b0291f7fd40dae8ed86a53e5f98ce32ce45121",
+        "output": "36538f5e8422b5851dd9f29f147b31a733299ff2d76e60736e608c90eecd2ca1"
+      }
+    },
+    {
+      "name": "table",
+      "seed": 721606,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "table.source.lua",
+      "artifact": "table.obfuscated.lua",
+      "dump": "table.dump.json",
+      "output": "table.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "9dc7e313917c9c8a2d2e213eb4fc86d239d5220ff8407c70978acd11794613da",
+        "artifact": "b91962778ecf72afa928ad880aaf56cf989f6f3157c7f02c125f91ca9b83d99a",
+        "dump": "62bfb1489c412c64eafada563539f50da682ee76bb033519eeeac778c4c11a20",
+        "output": "b1586cc83588b3e05dc6c24d6cc9a63baf04635076af3f7dcef2e8c331fa5284"
+      }
+    },
+    {
+      "name": "closure",
+      "seed": 721607,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "closure.source.lua",
+      "artifact": "closure.obfuscated.lua",
+      "dump": "closure.dump.json",
+      "output": "closure.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "a5ee7a2e8ea684837e0b2c72f43b45792eeb5c7482168a0761ce003a3e8f85e0",
+        "artifact": "ef426c900d447ee19546ec3384d7fffb07fe86079a6cdd4b0391f6237fe2823b",
+        "dump": "65d1572fac241ca22e933e25cc7a23423b3d49bfaff474c0b6c47aa7db2359e7",
+        "output": "6efd45e37fcddbee29318c71fe8122c7048fd9cb08f84e0a50d62c6ca30e5cdf"
+      }
+    },
+    {
+      "name": "capture_snapshot",
+      "seed": 908400,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "capture_snapshot.source.lua",
+      "artifact": "capture_snapshot.obfuscated.lua",
+      "dump": "capture_snapshot.dump.json",
+      "output": "capture_snapshot.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "497b45d717403689b665c95bbb4aa50f9cbc6d186cf661fdee7ed4648e4e7ab3",
+        "artifact": "374843cb813fc4db6a8274c1b41138943a7055a2b222a4cf991a004b47794477",
+        "dump": "4ed19eb6bd66957cd5bcfdbcc6a5c41eb3242f6d54c6bdfa839353e340e3565a",
+        "output": "a002cf8fe4d5b3c8573ed3a77ab871d0860b5b28759f689a602ea8354e4aaed9"
+      }
+    },
+    {
+      "name": "capture_mutable",
+      "seed": 908401,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "capture_mutable.source.lua",
+      "artifact": "capture_mutable.obfuscated.lua",
+      "dump": "capture_mutable.dump.json",
+      "output": "capture_mutable.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "32d40f4f7f90d2b819ed29ceaa78e061345ea632879c457415c66ff63d5298a3",
+        "artifact": "30d18b74e9302e9c9469eeadd41f5ee6a0cf25000db2db4828e4633db4f25d26",
+        "dump": "a174995950a4990e229ab14c73e5bd366b63fec1311adff1c07c420316753828",
+        "output": "64f7d8bee9158318f10663dfa918a0af1e82f0fc4f101fe879189ff32b88ce10"
+      }
+    },
+    {
+      "name": "capture_child_write",
+      "seed": 908402,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "capture_child_write.source.lua",
+      "artifact": "capture_child_write.obfuscated.lua",
+      "dump": "capture_child_write.dump.json",
+      "output": "capture_child_write.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "bd6988d61b165da3932bdd8e9d75f277e7a335a1ff18a5e195568cbb7cf3ebe8",
+        "artifact": "8b723315e2e8688e5136ba27ec298a45af15c27f64c4942ff83f1ddf09032be0",
+        "dump": "6ad9bada8b0c2343f796975514cffec30963f815bd0588c2ca0bd95d376263a5",
+        "output": "5e800b29d86cae59f545dcb25a6cd97666322183582d8173c415df4418417e2c"
+      }
+    },
+    {
+      "name": "capture_nested",
+      "seed": 909102,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "capture_nested.source.lua",
+      "artifact": "capture_nested.obfuscated.lua",
+      "dump": "capture_nested.dump.json",
+      "output": "capture_nested.pseudo.txt",
+      "outcome": "pseudocode",
+      "sha256": {
+        "source": "cf5f85181442d85e2ecd7a235795d3edcacabe7d681363b9ef8ab73fccd9ac03",
+        "artifact": "0c056832c0a6221b0287a8fc427b5a46312a6c3e6bc1aa12814923946b475949",
+        "dump": "ea5fbf198b6c63f71c2b79b4f354df574b9e97ad0dcc82268aa5eafd8c0b0431",
+        "output": "605e8be7c13c8c02c7b41d7a1bccfd897f1c5c2ef0b29bdd0d4942faa5694202"
+      }
+    },
+    {
+      "name": "repeated_dynamic",
+      "seed": 908301,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "repeated_dynamic.source.lua",
+      "artifact": "repeated_dynamic.obfuscated.lua",
+      "dump": "repeated_dynamic.dump.json",
+      "output": "repeated_dynamic.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "daeed959ce36dd014d96908810d2da4452050eccf311bbd6d11e21299d329e25",
+        "artifact": "f9de4eb9f3e2fa557e7953ca2c8a29adc20f614bde775b1b993c32a9b1c8013f",
+        "dump": "32f7aaecdf47a00844466152aba3d54ee769eb827b5eac0c3e6210252bc8ff05",
+        "output": "74c758d6b33e0550bdf769c6471e31bdf6dd9f6164bd5c14031f9d54d508a176"
+      }
+    },
+    {
+      "name": "child_call",
+      "seed": 908300,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "source": "child_call.source.lua",
+      "artifact": "child_call.obfuscated.lua",
+      "dump": "child_call.dump.json",
+      "output": "child_call.candidate.lua",
+      "outcome": "candidate",
+      "sha256": {
+        "source": "980ff6d11856dedb484c016e3844761ae5a44bc1f2862158dda33f4eae4dbb35",
+        "artifact": "6391caff0d86bde78a4abdb9ffa72feca30ac90027f183315c16ee1141313880",
+        "dump": "9e07498dd0b7e0b727c9c5671f0487c9c1a566913143f451d4d1463a8ed2e91d",
+        "output": "3cd95198d13ad856f00e66931a300462dc32cedf37209cc5d89b8af5f4d4233d"
+      }
+    }
+  ]
+}

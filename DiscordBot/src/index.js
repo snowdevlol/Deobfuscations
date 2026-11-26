@@ -1192,8 +1192,8 @@ async function handleMessage(message) {
       result.reviewWarning = true;
       const details = {
         analysis: 'Static inspection only: the attachment contains unverified constant candidates, not recovered source. Provide the original generator seed and field layout for a candidate when known.',
-        pseudo: 'Unverified, non-executable pseudocode; source recovery is unsupported for this input. Control flow, guards, closures and behavior can be incomplete or incorrect.',
-        candidate: 'Unverified source-like root candidate, not the original source; other prototypes and runtime behavior are not verified.'
+        pseudo: 'Automatically cleaned, unverified, non-executable pseudocode; source recovery is unsupported for this input. Unresolved markers remain; control flow, guards, closures and behavior can be incomplete or incorrect.',
+        candidate: 'Automatically cleaned, unverified source-like candidate, not the original source; unlifted prototypes and runtime behavior are not verified.'
       };
       result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 sample matched by SHA-256; its published seed and a candidate layout were used.' : '');
     }

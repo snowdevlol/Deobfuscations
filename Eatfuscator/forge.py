@@ -85,6 +85,23 @@ def recover(programs, tags):
     return result
 
 
+def is_fixed_legacy(programs, tags):
+    """Distinguish the fixed recipe from randomized tags by full grammar."""
+    fixed = {'HEAD': 1, 'PAIRS': 2, 'LIT': 3, 'LIT_HI': 4,
+             'MAD': 5, 'STORE': 6, 'ADD': 7, 'SWAP': 8}
+    if tags != fixed:
+        return False
+    for p in programs:
+        body = p['tokens'][p['base']:]
+        if len(body) != p['words'] * 4 or (p['words'] and not p['pairs']):
+            return False
+        for i in range(p['words']):
+            lo, hi, mad, end = body[i*4:i*4+4]
+            if (lo & 255, hi & 255, mad & 255, end) != (3, 4, 5, 6) or mad >> 8 != i % len(p['pairs']):
+                return False
+    return True
+
+
 def infer_and_recover(image, descriptors):
     programs = read_programs(image, descriptors)
     nonempty = [p for p in programs if p['words']]
@@ -105,6 +122,15 @@ def infer_and_recover(image, descriptors):
             raise InvalidImage('inconsistent forge tags')
         observed.update(token & 255 for token in p['tokens'][p['base']:])
     unknown = observed - {lit, high, store}
+    # Upstream 0.29.0 used six fixed tags and exactly one MAD per word.
+    # Accept only that complete grammar, including the cyclic pair index;
+    # digest verification is still required before using recovered words.
+    if (head, pairs, lit, high, store, unknown) == (1, 2, 3, 4, 6, {5}):
+        tags = {'HEAD': 1, 'PAIRS': 2, 'LIT': 3, 'LIT_HI': 4,
+                'MAD': 5, 'STORE': 6, 'ADD': 7, 'SWAP': 8}
+        if not is_fixed_legacy(programs, tags):
+            raise InvalidImage('invalid fixed-tag forge recipe')
+        return programs, tags, recover(programs, tags)
     if len(unknown) != 3 or 0 in unknown or head in unknown or pairs in unknown:
         raise InvalidImage('insufficient or unsupported forge operations')
     candidates = []
@@ -121,7 +147,7 @@ def infer_and_recover(image, descriptors):
     return programs, candidates[0][0], candidates[0][1]
 
 
-def open_masked(programs, sealed, keys):
+def open_masked(programs, sealed, keys, *, legacy_layout=None):
     """Undo the nominal code cipher and check each stored word digest.
 
     The resulting bytes remain position-masked and use a randomized field layout.
@@ -140,7 +166,12 @@ def open_masked(programs, sealed, keys):
             counter = (pos * 40503 + 12345 + pi * 65521) % MOD
             opened = (mixed - counter) % MOD
             chain = ((chain % 65536)*65537 + opened) % MOD
-            digest = (digest*31 + opened) % MOD
+            if legacy_layout is None:
+                digest = (digest*31 + opened) % MOD
+            else:
+                from word_fields import unmask_legacy_word
+                raw = unmask_legacy_word(opened, box, pi, legacy_layout)
+                digest = (digest*31 + raw) % (1 << 24)
             masked.append(opened)
         if digest != program['stamp']:
             raise InvalidImage('forge word digest mismatch')

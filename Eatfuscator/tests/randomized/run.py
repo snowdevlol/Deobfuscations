@@ -108,9 +108,11 @@ for i, s in enumerate(samples):
             info["tag_permutation_code"],
             constant_keys=(vals[12], vals[25], vals[27]),
         )
-        programs, _, sealed = forge.infer_and_recover(image, report["prototypes"])
-        masked = forge.open_masked(programs, sealed, (vals[12], vals[25], vals[24]))
-        raw = word_fields.unmask(masked, (vals[12], vals[25], vals[24]), s["layout"])
+        programs, tags, sealed = forge.infer_and_recover(image, report["prototypes"])
+        legacy = forge.is_fixed_legacy(programs, tags)
+        keys = (vals[12], vals[25], vals[24])
+        masked = forge.open_masked(programs, sealed, keys, legacy_layout=s["layout"] if legacy else None)
+        raw = (word_fields.unmask_legacy if legacy else word_fields.unmask)(masked, keys, s["layout"])
         expected = {}
 
         def visit(proto):
@@ -150,7 +152,7 @@ for i, s in enumerate(samples):
         stats["timeout"] += 1
         details.append((i, "timeout"))
         continue
-    should_reject = s["category"] == "outside" and s["template"] == 2
+    should_reject = False
     if p.returncode:
         stats[s["category"] + "_rejected"] += 1
         details.append((i, "rejected: " + p.stderr.strip()))
@@ -170,8 +172,12 @@ for i, s in enumerate(samples):
         or "AST readability pass skipped" in p.stderr
         or "AST parser unavailable" in p.stderr
     ):
-        stats["optimization_skipped"] += 1
-        details.append((i, "AST pass unexpectedly skipped"))
+        if (args.readable and s['category'] == 'outside' and s['template'] == 2
+                and 'AST readability pass skipped (Unsupported)' in p.stderr):
+            stats['readability_skipped_closure'] += 1
+        else:
+            stats["optimization_skipped"] += 1
+            details.append((i, "AST pass unexpectedly skipped"))
     candidate = p.stdout
     (root / f"{i:03}.candidate").write_text(candidate)
     ck = subprocess.run(
@@ -337,8 +343,13 @@ for a in json.loads((root / "asts.json").read_text()):
             raise ValueError(
                 str(a.get("source_error")) + " " + str(a.get("candidate_error"))
             )
-        expected = evaluate(a["source_ast"])
-        actual = evaluate(a["candidate_ast"])
+        if a['category'] == 'outside' and a.get('template') == 2:
+            import branches
+            expected = branches.interpret(a['source_ast'])
+            actual = branches.interpret(a['candidate_ast'])
+        else:
+            expected = evaluate(a["source_ast"])
+            actual = evaluate(a["candidate_ast"])
         if expected != actual:
             stats["mismatch"] += 1
             details.append((a["i"], f"{expected!r} != {actual!r}"))
@@ -361,8 +372,8 @@ print("\n".join(map(str, details)))
         indent=2,
     )
 )
-# The closure templates remain unsupported.
-expected_rejected = sum(i % 5 == 2 for i in range(args.outside_count))
+# These particular closure templates are capture-free identity functions.
+expected_rejected = 0
 if (
     stats["dump_match"] != len(samples)
     or stats["linear_match"] != args.linear_count

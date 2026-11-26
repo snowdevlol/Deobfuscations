@@ -1,12 +1,13 @@
 {
-  "id": "eatfuscator-cleaner-050-2",
-  "title": "Eatfuscator Cleaner Update",
+  "id": "eatfuscator-auto-cleaner-versioned-3",
+  "title": "Eatfuscator Automatic Cleaner Update",
   "new": [
-    "`.eat` now cleans generated pseudocode: comments and unused labels are removed; warnings remain in the bot message.",
-    "The official v0.50.0 state-machine and aliasing samples are recognized by exact hash and use their published seeds."
+    "`.eat` automatically cleans source-like candidates and pseudocode without a separate command; uncertainty warnings stay in the bot message.",
+    "Added a standalone Eatfuscator Cleaner and synthetic sample sets for v0.29.0 and v0.50.0."
   ],
   "fixed": [
-    "Unresolved instructions and control-flow markers remain visible in cleaned pseudocode; results are not verified source."
+    "Improved limited recovery of simple closures, shared captured cells, fixed-result child calls and repeated dynamic-result calls.",
+    "Unresolved markers remain visible in pseudocode; candidates and pseudocode are not proven equivalent to original source."
   ],
   "removed": []
 }

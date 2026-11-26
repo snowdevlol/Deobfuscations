@@ -46,6 +46,35 @@ test('official v0.29 strings sample produces inspection, not a full recovery cla
   const json=JSON.parse(fs.readFileSync(out));assert.equal(json.input_sha256,'6b5025e0c6fe7a50a39344a352d8ed4a1b8bd01e7e94fb30760a5f0dc3880768');
   assert.equal(json.structure.prototypes.length,6);
 }));
+test('known v0.29 synthetic seed and layout produce an unverified source candidate',async()=>temporary(async dir=>{
+  const input=path.join(root,'Eatfuscator/Samples/v0.29.0/hello.obfuscated.lua'), out=path.join(dir,'candidate.txt');
+  const result=await runTool('eat',input,out,{tmpDir:dir,eatSeed:721600,eatLayout:'1,2,3,0'});
+  assert.equal(result.eatMode,'candidate');assert.equal(result.reviewWarning,true);
+  assert.equal(fs.readFileSync(out,'utf8'),'print("hello", 42)\n');
+}));
+test('child-written cell is a warned candidate while nested closures fall back to pseudocode',async()=>temporary(async dir=>{
+  for (const version of ['v0.29.0','v0.50.0']) {
+    const base=path.join(root,'Eatfuscator/Samples',version);
+    const candidate=path.join(dir,version+'-candidate.txt');
+    const a=await runTool('eat',path.join(base,'capture_child_write.obfuscated.lua'),candidate,{tmpDir:dir,eatSeed:908402,eatLayout:'1,2,3,0'});
+    assert.equal(a.eatMode,'candidate');assert.equal(a.reviewWarning,true);
+    assert.equal(fs.readFileSync(candidate,'utf8'),fs.readFileSync(path.join(base,'capture_child_write.candidate.lua'),'utf8'));
+    const repeated=path.join(dir,version+'-repeated.txt');
+    const c=await runTool('eat',path.join(base,'repeated_dynamic.obfuscated.lua'),repeated,{tmpDir:dir,eatSeed:908301,eatLayout:'1,2,3,0'});
+    assert.equal(c.eatMode,'candidate');assert.equal(c.reviewWarning,true);
+    assert.equal(fs.readFileSync(repeated,'utf8'),fs.readFileSync(path.join(base,'repeated_dynamic.candidate.lua'),'utf8'));
+    const child=path.join(dir,version+'-child.txt');
+    const d=await runTool('eat',path.join(base,'child_call.obfuscated.lua'),child,{tmpDir:dir,eatSeed:908300,eatLayout:'1,2,3,0'});
+    assert.equal(d.eatMode,'candidate');assert.equal(d.reviewWarning,true);
+    assert.equal(fs.readFileSync(child,'utf8'),fs.readFileSync(path.join(base,'child_call.candidate.lua'),'utf8'));
+    assert.doesNotMatch(fs.readFileSync(child,'utf8'),/^\s*--/m);
+    const pseudo=path.join(dir,version+'-pseudo.txt');
+    const b=await runTool('eat',path.join(base,'capture_nested.obfuscated.lua'),pseudo,{tmpDir:dir,eatSeed:909102,eatLayout:'1,2,3,0'});
+    assert.equal(b.eatMode,'pseudo');assert.equal(b.reviewWarning,true);
+    assert.equal(fs.readFileSync(pseudo,'utf8'),fs.readFileSync(path.join(base,'capture_nested.pseudo.txt'),'utf8'));
+    assert.doesNotMatch(fs.readFileSync(pseudo,'utf8'),/^\s*--/m);
+  }
+}));
 test('invalid input, wrong seed, existing output and size limits fail closed',async()=>temporary(async dir=>{
   const bad=path.join(dir,'bad.lua'), out=path.join(dir,'out.txt');fs.writeFileSync(bad,'print(1)');
   await assert.rejects(runEatfuscator(bad,out,{tmpDir:dir}),{code:'EAT_FAILED'});assert.equal(fs.existsSync(out),false);
