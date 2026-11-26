@@ -17,6 +17,8 @@ from pseudo_source import _constant
 MAX_OUTPUT = 2 * 1024 * 1024
 MAX_STEPS = 4000
 MAX_LOOKAHEAD = 512
+MAX_CLOSURE_DEPTH = 4
+MAX_CLOSURES = 64
 KEYWORDS = frozenset(('and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for',
                       'function', 'goto', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat',
                       'return', 'then', 'true', 'until', 'while'))
@@ -231,36 +233,44 @@ def _linear(instructions, constants):
         pc = edge['target']
 
 
-def _pure_closure(prototypes, root, child_slot, capture_value):
-    """Render a bounded child with direct snapshot and private cell captures.
+def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
+    """Render a bounded child, including simple nested closures and captures.
 
     Snapshot values and cell identities are saved at creation; cell reads,
     writes and fixed-count calls occur in instruction order on invocation.
-    Inherited captures, dynamic calls, varargs and nested closures remain
-    excluded. Each creation is a fresh object.
+    Dynamic calls, varargs, recursion and unproven control flow are excluded.
+    Each creation is a fresh object.
     """
     children = root.get('children', [])
     if not 0 <= child_slot < len(children):
         raise InvalidImage('source-like mode refuses invalid closure child')
     child_index = children[child_slot]
-    if type(child_index) is not int or not 0 <= child_index < len(prototypes) or child_index == 0:
-        raise InvalidImage('source-like mode refuses invalid closure prototype')
+    if (type(child_index) is not int or not 0 < child_index < len(prototypes)
+            or child_index in path or len(path) >= MAX_CLOSURE_DEPTH):
+        raise InvalidImage('source-like mode refuses invalid, recursive or deeply nested closure')
+    budget['closures'] += 1
+    if budget['closures'] > MAX_CLOSURES:
+        raise InvalidImage('source-like mode exceeds closure expansion limit')
     child = prototypes[child_index]
     count = child.get('parameters')
     descriptors = child.get('upvalues')
     if (type(count) is not int or not 0 <= count <= 16 or child.get('vararg') is not False
             or not isinstance(descriptors, list) or len(descriptors) > 60):
         raise InvalidImage('source-like mode refuses unsupported or variadic closure')
-    if any(not isinstance(desc, list) or len(desc) != 2 or desc[0] not in (1, 3)
+    if any(not isinstance(desc, list) or len(desc) != 2 or desc[0] not in (1, 2, 3, 4)
            or type(desc[0]) is not int or type(desc[1]) is not int
            or not 0 <= desc[1] <= 255 for desc in descriptors):
-        raise InvalidImage('source-like mode refuses inherited or invalid captures')
-    captures = [(kind, capture_value(kind, reg)) for kind, reg in descriptors]
-    args = [f'argument_{i}' for i in range(1, count+1)]
+        raise InvalidImage('source-like mode refuses invalid captures')
+    captures = [(1 if kind in (1, 2) else 3, capture_value(kind, reg)) for kind, reg in descriptors]
+    depth = len(path)
+    args = [f'arg{i}' if depth == 0 else f'arg{depth}_{i}' for i in range(1, count+1)]
     registers = {i: value for i, value in enumerate(args, 1)}
     cell_registers = set()
     constants = child['constants']
     trace = _linear(child['instruction_candidates'], constants)
+    budget['steps'] += len(trace)
+    if budget['steps'] > MAX_STEPS:
+        raise InvalidImage('source-like mode exceeds closure instruction limit')
     statements, temp_count = [], 0
 
     def temporary(expression):
@@ -269,8 +279,8 @@ def _pure_closure(prototypes, root, child_slot, capture_value):
         # Keep emitted Lua under Lua 5.1's function-local variable limit.
         if temp_count > 120:
             raise InvalidImage('source-like closure exceeds local variable limit')
-        name = f'child_value_{temp_count}'
-        statements.append(f'local {name} = {expression}')
+        name = f'v{temp_count}' if depth == 0 else f'v{depth}_{temp_count}'
+        statements.append(f'local {name} = ' + expression.replace('\n', '\n  '))
         return name
 
     def constant(index):
@@ -333,6 +343,22 @@ def _pure_closure(prototypes, root, child_slot, capture_value):
             if not 0 <= b < len(captures) or captures[b][0] != 1:
                 raise InvalidImage('source-like mode refuses invalid closure cell write')
             statements.append(captures[b][1] + '[1] = ' + value(a))
+        elif name == 'CLOSURE':
+            def nested_capture(kind, index):
+                if kind == 1:
+                    captured = cell_value(index)
+                elif kind == 3:
+                    captured = value(index)
+                elif kind in (2, 4):
+                    expected = 1 if kind == 2 else 3
+                    if not 0 <= index < len(captures) or captures[index][0] != expected:
+                        raise InvalidImage('source-like mode refuses invalid inherited capture')
+                    captured = captures[index][1]
+                else:
+                    raise InvalidImage('source-like mode refuses invalid nested capture')
+                return temporary(captured)
+            nested = _pure_closure(prototypes, child, d, nested_capture, budget, path + (child_index,))
+            put(a, temporary(nested))
         elif name == 'CALL' and 1 <= b <= 17 and c in (1, 2):
             function = value(a)
             arguments = [value(reg) for reg in range(a+1, a+b)]
@@ -358,7 +384,15 @@ def _pure_closure(prototypes, root, child_slot, capture_value):
         elif name == 'RETURN' and 1 <= b <= 257-a:
             results = [value(reg) for reg in range(a, a+b-1)]
             statements.append('return' + (' ' + ', '.join(results) if results else ''))
-            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end'
+            # Lua does not treat newlines as statement terminators. A call
+            # beginning with '(' can be parsed as a continuation of the prior
+            # statement, so insert a separator only at that boundary.
+            formatted = []
+            for statement in statements:
+                if statement.startswith('(') and formatted:
+                    formatted[-1] += ';'
+                formatted.append(statement)
+            return 'function(' + ', '.join(args) + ')\n  ' + '\n  '.join(formatted) + '\nend'
         else:
             raise InvalidImage('source-like mode refuses nontrivial closure')
     raise InvalidImage('source-like mode requires a closure return')
@@ -371,6 +405,7 @@ def render(prototypes):
     constants = root['constants']
     trace = _linear(root['instruction_candidates'], constants)
     values, lines, serial, output_size = {}, [], 0, 0
+    closure_budget = {'closures': 0, 'steps': 0}
     # Generated locals must never shadow any global referenced later.
     reserved = set()
     for ins in trace:
@@ -521,9 +556,11 @@ def render(prototypes):
         elif name == 'CLOSURE':
             flush_global()
             def capture_value(kind, register):
+                if kind not in (1, 3):
+                    raise InvalidImage('source-like mode refuses inherited root captures')
                 captured = cell(register) if kind == 1 else val(register)
                 return bind(captured.text, captured.kind, 'capture').text
-            values[a] = bind(_pure_closure(prototypes, root, d, capture_value), 'function', 'closure')
+            values[a] = bind(_pure_closure(prototypes, root, d, capture_value, closure_budget), 'function', 'closure')
         elif name == 'NEWTABLE':
             flush_global()
             values[a] = bind('{}', 'table', 'table')

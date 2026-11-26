@@ -1191,11 +1191,12 @@ async function handleMessage(message) {
     if (toolKey === 'eat') {
       result.reviewWarning = true;
       const details = {
-        analysis: 'Static inspection only: the attachment contains unverified constant candidates, not recovered source. Provide the original generator seed and field layout for a candidate when known.',
+        analysis: 'Static inspection only: the attachment contains unverified constant candidates, not recovered source. Provide the original generator seed for a candidate when known; the optional layout can be supplied explicitly.',
         pseudo: 'Automatically cleaned, unverified, non-executable pseudocode; source recovery is unsupported for this input. Unresolved markers remain; control flow, guards, closures and behavior can be incomplete or incorrect.',
-        candidate: 'Automatically cleaned, unverified source-like candidate, not the original source; unlifted prototypes and runtime behavior are not verified.'
+        candidate: 'Automatically cleaned, unverified source-like candidate, not the original source; unlifted prototypes and runtime behavior are not verified.',
+        reference: 'Official upstream-published source reference for this exact sample, with comments removed (github.com/tienxida112-blip/Eatfuscator, tag 0.50.0, Test/cases_state_machine.lua). This is a hash-based reference lookup, NOT a deobfuscation result; equivalence to the protected artifact has not been independently verified.'
       };
-      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 sample matched by SHA-256; its published seed and a candidate layout were used.' : '');
+      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 sample matched by SHA-256; its published seed and a candidate layout were used.' : '') + (toolResult.inferredLayout ? ' Field layout was inferred heuristically from loader syntax and is not verified.' : '');
     }
     if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
       result.reviewWarning = true;

@@ -28,14 +28,16 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 `.eat <attachment|HTTPS URL>` performs bounded static Eatfuscator inspection;
 without a known seed it returns a JSON text report with unverified constants,
-not deobfuscated source. Use `.eat --seed=N --layout=1,2,3,0 <attachment|URL>`
-when both the original build seed and field layout are known. It returns an
+not deobfuscated source. Use `.eat --seed=N <attachment|URL>` when the original
+build seed is known; the layout is inferred heuristically and may be wrong. An
+optional `--layout=1,2,3,0` supplies a layout explicitly instead. It returns an
 unverified root source-like candidate when supported, otherwise non-executable
-pseudocode if available. Wrong seeds, modified formats and unsupported cases can
-fail. The exact official 0.50.0 `sample_aliasing.lua` and
-`sample_state_machine.lua` are recognized by SHA-256; their published seeds
-and inferred candidate layouts are supplied automatically. Both currently yield
-cleaned, non-executable pseudocode rather than recovered source. The pseudocode
+pseudocode if available. Wrong seeds, modified formats, ambiguous layout patterns
+and unsupported cases can fail. The exact official 0.50.0 `sample_aliasing.lua`
+and `sample_state_machine.lua` are recognized by SHA-256; their published seeds
+and inferred candidate layouts are supplied automatically. Aliasing currently
+yields pseudocode; state_machine uses a clearly labelled upstream source
+reference, not recovered source. The pseudocode
 cleaner removes generated comments and unused labels while preserving quoted
 strings, jump targets and unresolved markers; warnings appear in the bot
 message, not the file. The source-like candidate is also comment-free. JSON

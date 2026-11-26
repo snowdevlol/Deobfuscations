@@ -19,6 +19,16 @@ class ReadableSourceTests(unittest.TestCase):
         self.assertIsNone(reason)
         self.assertEqual(out, 'local v1 = "XYZ0X3Y3a21"\nprint(#v1, v1, v1)\n')
 
+    def test_comment_markers_in_strings_are_not_comments(self):
+        source = 'local value_1 = "hello--world"\nprint(value_1)\nreturn\n'
+        out, reason = readable(source)
+        self.assertIsNone(reason)
+        self.assertEqual(out, 'local v1 = "hello--world"\nprint(v1)\n')
+        with_comment = source.replace('print(value_1)', 'print(value_1) -- actual comment')
+        out, reason = readable(with_comment)
+        self.assertIsNotNone(reason)
+        self.assertEqual(out, with_comment)
+
     def test_names_avoid_global_collisions_and_scope(self):
         source = "print(v1)\nlocal value_1 = get()\nprint(value_1)\nreturn\n"
         out, reason = readable(source)
@@ -66,6 +76,17 @@ class ReadableSourceTests(unittest.TestCase):
             p = subprocess.run(base + args, capture_output=True, text=True)
             self.assertNotEqual(p.returncode, 0)
             self.assertEqual(p.stdout, "")
+
+    def test_closure_candidate_is_multiline_without_redundant_root_return(self):
+        source = ROOT / 'Samples/v0.50.0/capture_child_write.obfuscated.lua'
+        result = subprocess.run([sys.executable, str(ROOT/'inner_image.py'), str(source),
+                                 '--seed', '908402', '--layout', '1,2,3,0', '--source', '--readable'],
+                                capture_output=True, text=True, check=True, timeout=20)
+        self.assertIn('function()\n  local v1 = ', result.stdout)
+        self.assertIn('\n  return v3\nend\n', result.stdout)
+        self.assertFalse(result.stdout.endswith('\nreturn\n'))
+        self.assertNotIn('--', result.stdout)
+        self.assertIn('not the original or proven equivalent', result.stderr)
 
     @unittest.skipUnless(
         os.environ.get("LUAC51"), "set LUAC51 to a trusted Lua 5.1 compiler"

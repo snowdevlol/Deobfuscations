@@ -126,8 +126,8 @@ class SourceRecoveryTests(unittest.TestCase):
         child = {'index': 1, 'parameters': 2, 'vararg': False, 'upvalues': [], 'children': [],
                  'constants': [], 'instruction_candidates': [ins(1, 'RETURN', a=1, b=3)]}
         text = recover.render([top, child])
-        self.assertEqual(text, 'local closure_1 = function(argument_1, argument_2) return argument_1, argument_2 end\n'
-                         'local closure_2 = function(argument_1, argument_2) return argument_1, argument_2 end\n'
+        self.assertEqual(text, 'local closure_1 = function(arg1, arg2)\n  return arg1, arg2\nend\n'
+                         'local closure_2 = function(arg1, arg2)\n  return arg1, arg2\nend\n'
                          'return closure_1, closure_2\n')
         for change in ({'upvalues': [[1, 0]]}, {'vararg': True}, {'parameters': 17},
                        {'instruction_candidates': [ins(1, 'GETGLOBAL', d=0), ins(2, 'RETURN', b=1)]},
@@ -170,7 +170,7 @@ report(a(7, false, 42))
                      ins(1, 'GETUPVALV', a=1, b=0), ins(2, 'RETURN', a=1, b=2)]}
         text = recover.render([top, child])
         self.assertIn('local capture_', text)
-        self.assertIn('function() return capture_', text)
+        self.assertIn('function()\n  return capture_', text)
         self.assertIsNone(recover._access(ins(1, 'CLOSURE', a=2)))
         self.assertFalse(recover._safe_after_dynamic(top['instruction_candidates'], 1, 1))
         for change in ({'upvalues': [[1, 1]]}, {'upvalues': [[2, 1]]}, {'upvalues': [[4, 1]]},
@@ -229,7 +229,7 @@ report(a(7, false, 42))
                  'children': [], 'constants': [], 'instruction_candidates': [
                      ins(1, 'SETUPVAL', a=1, b=0), ins(2, 'GETUPVAL', a=2, b=0),
                      ins(3, 'RETURN', a=2, b=2)]}
-        self.assertIn('[1] = argument_1', recover.render([top, child]))
+        self.assertIn('[1] = arg1', recover.render([top, child]))
         for code in ([ins(1, 'SETUPVAL', a=1, b=1), ins(2, 'RETURN', b=1)],
                      [ins(i+1, 'GETUPVAL', a=2, b=0) for i in range(121)] + [ins(122, 'RETURN', b=1)],
                      [ins(1, 'GETUPVAL', a=2, b=0), ins(2, 'CALL', a=2, b=1, c=0), ins(3, 'RETURN', b=1)],
@@ -317,6 +317,79 @@ print(a,b,c)
         result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % recover.render([top, caller, setter]),
                                 text=True, capture_output=True, check=True, timeout=10)
         self.assertEqual(result.stdout, '7\tnil\t9\n')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic callback test')
+    def test_formatted_child_calls_do_not_chain_across_lines(self):
+        top = {'index': 0, 'children': [1], 'constants': [],
+               'instruction_candidates': [ins(1, 'CLOSURE', a=1), ins(2, 'RETURN', a=1, b=2)]}
+        child = {'index': 1, 'parameters': 1, 'vararg': False, 'upvalues': [], 'children': [],
+                 'constants': [], 'instruction_candidates': [ins(1, 'CALL', a=1, b=1, c=1),
+                     ins(2, 'CALL', a=1, b=1, c=1), ins(3, 'RETURN', b=1)]}
+        candidate = recover.render([top, child])
+        self.assertIn('(arg1)();\n  (arg1)()', candidate)
+        wrapper = '''local function build()
+%s
+end
+local f=build()
+local n=0
+f(function() n=n+1 end)
+print(n)
+'''
+        result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % candidate,
+                                text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(result.stdout, '2\n')
+
+    def test_nested_closure_rejects_cycles_invalid_captures_and_limits(self):
+        top = {'index': 0, 'children': [1], 'constants': [], 'instruction_candidates': [
+            ins(1, 'CLOSURE', a=1), ins(2, 'RETURN', a=1, b=2)]}
+        parent = {'index': 1, 'parameters': 1, 'vararg': False, 'upvalues': [], 'children': [2],
+                  'constants': [], 'instruction_candidates': [ins(1, 'CLOSURE', a=2), ins(2, 'RETURN', a=2, b=2)]}
+        nested = {'index': 2, 'parameters': 0, 'vararg': False, 'upvalues': [[3, 1]], 'children': [],
+                  'constants': [], 'instruction_candidates': [ins(1, 'GETUPVALV', a=1), ins(2, 'RETURN', a=1, b=2)]}
+        text = recover.render([top, parent, nested])
+        self.assertIn('function(arg1)', text)
+        self.assertIn('local v1 = arg1', text)
+        self.assertIn('local v2 = function()', text)
+        for bad in ({**nested, 'upvalues': [[2, 0]]}, {**nested, 'upvalues': [[4, 0]]},
+                    {**nested, 'upvalues': [[1, 1]]}):
+            with self.subTest(bad=bad['upvalues']), self.assertRaises(inner_image.InvalidImage):
+                recover.render([top, parent, bad])
+        cycle = {**parent, 'children': [1]}
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render([top, cycle, nested])
+        long = [{**top, 'children': [1]}]
+        for i in range(1, 6):
+            long.append({'index': i, 'parameters': 0, 'vararg': False, 'upvalues': [],
+                         'children': [i+1] if i < 5 else [], 'constants': [],
+                         'instruction_candidates': ([ins(1, 'CLOSURE', a=1), ins(2, 'RETURN', a=1, b=2)]
+                                                    if i < 5 else [ins(1, 'RETURN', b=1)])})
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(long)
+        many = {**top, 'instruction_candidates': [ins(i+1, 'CLOSURE', a=1) for i in range(65)] + [ins(66, 'RETURN', b=1)]}
+        leaf = {**parent, 'children': [], 'instruction_candidates': [ins(1, 'RETURN', b=1)]}
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render([many, leaf])
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic nested closure test')
+    def test_nested_closures_keep_independent_mutable_cells(self):
+        top = {'index': 0, 'children': [1], 'constants': [], 'instruction_candidates': [
+            ins(1, 'CLOSURE', a=1), ins(2, 'RETURN', a=1, b=2)]}
+        parent = {'index': 1, 'parameters': 1, 'vararg': False, 'upvalues': [], 'children': [2],
+                  'constants': [], 'instruction_candidates': [ins(1, 'BOX', a=1),
+                      ins(2, 'CLOSURE', a=2), ins(3, 'RETURN', a=2, b=2)]}
+        child = {'index': 2, 'parameters': 0, 'vararg': False, 'upvalues': [[1, 1]], 'children': [],
+                 'constants': [number(1)], 'instruction_candidates': [ins(1, 'GETUPVAL', a=1),
+                     ins(2, 'ADDK', a=1, b=1, c=0), ins(3, 'SETUPVAL', a=1), ins(4, 'RETURN', a=1, b=2)]}
+        wrapper = '''local function build()
+%s
+end
+local outer=build()
+local a,b=outer(10),outer(20)
+print(a(),a(),b(),a())
+'''
+        result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % recover.render([top, parent, child]),
+                                text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(result.stdout, '11\t12\t21\t13\n')
 
     def test_bounded_numeric_loops_and_refusals(self):
         def program(start, stop, step):
