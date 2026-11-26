@@ -30,11 +30,11 @@ class StaticInspection(unittest.TestCase):
                     self.assertEqual(current.count(old), 1)
                     current = current.replace(old, b'private static XHiderImage ParseVmImage(byte[] bytes)')
                 if name == 'Emit/LuaSourceEmitter.cs':
-                    modified = (b'        IReadOnlyDictionary<byte, HandlerSemantic> handlers,\n'
-                                b'        bool preserveScaffold = true)\n    {\n'
+                    modified = (b'        IReadOnlyDictionary<byte, HandlerSemantic> handlers)\n    {\n'
                                 b'        var functions = BuildFunctions(image);\n'
-                                b'        // Nested recovery must not silently discard protected child functions.\n'
-                                b'        var scaffold = preserveScaffold ? ProtectionScaffold.Empty : AnalyzeProtectionScaffold(functions, image, handlers);')
+                                b'        // Never discard code or child functions based on a protection heuristic:\n'
+                                b'        // they may contain external dependencies or application behavior.\n'
+                                b'        var scaffold = ProtectionScaffold.Empty;')
                     upstream = (b'        IReadOnlyDictionary<byte, HandlerSemantic> handlers)\n    {\n'
                                 b'        var functions = BuildFunctions(image);\n'
                                 b'        var scaffold = AnalyzeProtectionScaffold(functions, image, handlers);')

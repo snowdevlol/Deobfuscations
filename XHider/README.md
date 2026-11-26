@@ -48,14 +48,20 @@ it keeps the partial report. A separate experimental lifter supports one nested-
 runtime profile by matching complete handler bodies and translating them to the
 existing emitter; unknown instructions are retained. It is conservative and
 falls back to the partial report when handlers or control flow are unsupported.
+The emitter does not discard functions or calls merely because they resemble
+protection scaffolding: external links and dependency-loading calls can be part
+of the input. Reconstruction is still incomplete when instructions are unknown,
+so preservation of every original behavior or URL cannot be guaranteed.
 For one nested-dispatch shape, the report includes
 bounded source-text excerpts and counts near opcode comparisons. These are
 heuristic evidence, can include decoys or unrelated branches, and are never used
 to infer opcode semantics or emit code. No environment logger or Lua execution is used. If a partial image contains
 exactly one standard Lua bytecode string, the bot attempts Unluac, then syntax
 checking and the cleaner. This can recover only the embedded chunk, not
-necessarily the program; all enclosing VM instructions remain unresolved. On
-failure or ambiguity, the original partial report is preserved. Unluac cannot
+necessarily the program; all enclosing VM instructions remain unresolved, and
+its recovered constants are retained as comments so other dependencies are not
+silently lost. If the result exceeds output limits, or on failure or ambiguity,
+the original partial report is preserved. Unluac cannot
 directly decompile the custom XHider VM instruction stream.
 See `tests/DIRECT_IMAGE.md` for fixture provenance and tests.
 Upstream's emitter treats missing handlers as NOP, so omitted instructions can

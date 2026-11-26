@@ -39,7 +39,11 @@ async function decompileEmbedded(report, work, options={}) {
     const count=/^-- Functions: \d+; constants: \d+; instructions: (\d+)$/m.exec(report);
     if(!count || Number(count[1])!==instructions.length || instructions.length>100000) return null;
     const unresolved=instructions.map(m=>`-- unresolved pc=${Number(m[1])} opcode=${m[2]} operand-bytes=${m[3]}`).join('\n');
-    return {source:'-- This File Deobfuscation With Arena Devs\n-- Unluac: embedded chunk only; the enclosing VM remains unresolved.\n\n'+cleaned.source.trim()+'\n'+(unresolved ? '\n'+unresolved+'\n' : ''),changes:cleaned.changes};
+    // The embedded chunk is not necessarily the whole program. Preserve all
+    // enclosing constants (including URLs and exact byte strings) as comments
+    // instead of losing them when replacing the static report with source.
+    const constants=report.split(/\r?\n/).filter(line=>/^-- constant\[\d+\] /.test(line)).join('\n');
+    return {source:'-- This File Deobfuscation With Arena Devs\n-- Unluac: embedded chunk only; the enclosing VM remains unresolved.\n\n'+cleaned.source.trim()+'\n'+(unresolved ? '\n'+unresolved+'\n' : '')+(constants ? '\n-- Enclosing VM constants (unverified; not recovered code):\n'+constants+'\n' : ''),changes:cleaned.changes};
   } catch {return null;}
   finally {await fs.promises.rm(file,{force:true}).catch(()=>{});}
 }

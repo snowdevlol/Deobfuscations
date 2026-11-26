@@ -76,6 +76,7 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
     const source=fs.readFileSync(result.outputPath,'utf8');
     assert.equal(result.xhiderMode,'candidate'); assert.equal(result.xhiderMissing,2);
     assert.match(source,/pcall\(function/); assert.match(source,/loadstring/);
+    assert.ok(source.includes('https://github.com/TlDinhKhoi/Util/raw/refs/heads/main/ThongBao/ApiNoEncodeDuyBeo'));
     assert.equal((source.match(/-- unresolved pc=/g)||[]).length,2);
   }
   const truncated=path.join(dir,'truncated.lua');

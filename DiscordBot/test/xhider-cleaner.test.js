@@ -12,6 +12,11 @@ test('conservative XHider cleaner removes proven self-assignment, preserves unkn
   assert.equal(result.valid,true);assert.ok(result.changes>0);
   assert.doesNotMatch(result.source,/v1 = v1/);assert.match(result.source,/print\("hi"\)/);
   assert.match(result.source,/-- unresolved pc=1 opcode=AA/);
+  const dependency='local url = "https://example.invalid/library.lua?x=1&y=2"\nlocal v1\nv1 = v1\nloadstring(game:HttpGet(url))()\n';
+  const kept=await cleanXHiderCandidate(dependency);
+  assert.equal(kept.valid,true);
+  assert.match(kept.source,/https:\/\/example\.invalid\/library\.lua\?x=1&y=2/);
+  assert.match(kept.source,/loadstring\(game:HttpGet\(url\)\)\(\)/);
   const invalid='this is not valid Lua !';
   const bad=await cleanXHiderCandidate(invalid);
   assert.equal(bad.source,invalid);assert.equal(bad.valid,false);
@@ -56,15 +61,22 @@ test('real Unluac recovers a trusted synthetic embedded Lua chunk without execut
     const compiled=spawnSync(process.env.XHIDER_TEST_LUAC,['-o',chunk,plain],{encoding:'utf8',timeout:10000});
     assert.equal(compiled.status,0,compiled.stderr);
     const bytes=fs.readFileSync(chunk),length=Buffer.alloc(4);length.writeUInt32LE(bytes.length);
-    // One function, one constant containing standard Lua bytecode, one VM instruction.
-    const image=Buffer.concat([Buffer.from('010000010000010000000000000100000000000000','hex'),length,bytes]);
+    // One function, two constants (a Lua chunk and a dependency URL), one VM instruction.
+    const url=Buffer.from('https://example.invalid/dependency.lua');
+    const offset=Buffer.alloc(4);offset.writeUInt32LE(5+bytes.length);
+    const urlLength=Buffer.alloc(4);urlLength.writeUInt32LE(url.length);
+    const image=Buffer.concat([Buffer.from('01000001000002000000000000','hex'),offset,
+      Buffer.from('0100000000000000','hex'),length,bytes,Buffer.from([0]),urlLength,url]);
     const input=path.join(dir,'image.lua');
     fs.writeFileSync(input,`return [=[XHD:${ascii85(image)}]=]`);
     const result=await runXHider(input,path.join(dir,'out.txt'),{tmpDir:dir,paths:{xhiderExecutable:process.env.XHIDER_TEST_EXECUTABLE,java:process.env.XHIDER_TEST_JAVA}});
     const out=fs.readFileSync(result.outputPath,'utf8');
     assert.equal(result.xhiderMode,'embedded_candidate');assert.equal(result.xhiderMissing,1);
     assert.match(out,/embedded chunk only/);assert.match(out,/synthetic only/);assert.match(out,/print\(/);
-    assert.match(out,/unresolved pc=1 opcode=00/);assert.doesNotMatch(out,/base64=|Unresolved instructions:/);
+    assert.match(out,/unresolved pc=1 opcode=00/);
+    assert.match(out,/Enclosing VM constants/);
+    assert.ok(out.includes(url.toString('base64')));
+    assert.ok(out.includes('https://example.invalid/dependency.lua'));
     // When Java is missing, preserve the full static partial rather than lose it.
     const fallback=await runXHider(input,path.join(dir,'fallback.txt'),{tmpDir:dir,paths:{xhiderExecutable:process.env.XHIDER_TEST_EXECUTABLE,java:'/not/installed'}});
     assert.equal(fallback.xhiderMode,'partial_image');assert.match(fs.readFileSync(fallback.outputPath,'utf8'),/base64=/);

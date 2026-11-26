@@ -12,8 +12,9 @@ These are input data, never executed.
 `test_direct_image.py` tests an already-built worker when
 `XHIDER_TEST_EXECUTABLE` points to it. It independently decodes both payloads
 using Python's standard ASCII85 and compares all emitted instruction bytes and
-constants, forcing the partial path for the now-supported basic_b1 candidate. It
-also checks lexical renaming, a modified binary operator and constant, plus
+constants, forcing the partial path for both supported fixtures. It verifies that
+external dependency calls and changed URL constants survive recovery and cleaning.
+It also checks lexical renaming, a modified binary operator and constant, plus
 fallback when a used handler is unrecognized. It generates 15 synthetic images, including zero groups and
 partial ASCII85 groups. It also independently decodes the quoted container in
 `other_variant.lua`; a modified input forces the partial path to verify all

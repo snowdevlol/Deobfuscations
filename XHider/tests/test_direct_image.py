@@ -197,6 +197,21 @@ class DirectImageTests(unittest.TestCase):
                 self.assertIn('pcall(function()', text)
                 self.assertIn('loadstring', text)
                 self.assertEqual(text.count('-- unresolved pc='), 2)
+                # Rewrite a dependency URL in the encoded image to confirm the
+                # output comes from its constant, not a sample-specific value.
+                encoded = re.search(rb'\[(=*)\[XHD:(.*?)\]\1\]', source, re.S)
+                image = base64.a85decode(encoded.group(2), ignorechars=b'')
+                original = b'https://github.com/TlDinhKhoi/Util/raw/refs/heads/main/ThongBao/ApiNoEncodeDuyBeo'
+                replacement = original.replace(b'github.com', b'example.io')
+                self.assertEqual(len(original), len(replacement))
+                self.assertEqual(image.count(original), 1)
+                updated = image.replace(original, replacement, 1)
+                changed_url = source[:encoded.start(2)] + base64.a85encode(updated) + source[encoded.end(2):]
+                url_stdout, url_text = run(changed_url)
+                self.assertNotIn(b'XHIDER_PARTIAL_IMAGE=1', url_stdout)
+                self.assertIn(replacement.decode(), url_text)
+                self.assertNotIn(original.decode(), url_text)
+                self.assertIn('loadstring', url_text)
                 # Changing the closure factory invalidates the recognition.
                 changed = re.sub(rb'return function\(\.\.\.\)return ([A-Za-z_][A-Za-z0-9_]*)\(', rb'return function(...)return 0+', source, count=1)
                 self.assertNotEqual(changed, source)
