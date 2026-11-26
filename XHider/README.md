@@ -80,7 +80,10 @@ with a warning. Do not execute untrusted input or output.
 Build with a trusted .NET 8 SDK using
 `dotnet build XHider/engine/XHiderDeobfuscator.csproj`. This environment does
 not currently have a .NET 8 SDK or Docker, so the production image build remains
-untested. A .NET 10 local test harness compiled the source with ordinary regex
+untested locally. The `XHider release checks` workflow builds the .NET 8 worker,
+runs the real adapter tests and builds the Railway Dockerfile with its smoke
+checks; check that workflow's actual result before deployment. A .NET 10 local
+test harness compiled the source with ordinary regex
 methods replacing `GeneratedRegex` source generation; the real adapter delivered
 source-like candidates for `fibo.lua` and the quoted `other_variant.lua`
 fixture. Each had one instruction classified as missing/unknown. This is not a
