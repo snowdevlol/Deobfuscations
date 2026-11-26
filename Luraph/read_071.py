@@ -247,6 +247,70 @@ def follow_unconditional_jumps(program, limit=10000):
     return tuple(path), 'limit'
 
 
+@dataclass(frozen=True)
+class ArrayRef:
+    """Symbolic identity of one sample-local prototype field array."""
+    field: int
+
+
+@dataclass(frozen=True)
+class TraceStep:
+    pc: int
+    opcode: int
+    next_pc: int
+    write: tuple | None
+
+
+@dataclass(frozen=True)
+class BootstrapTrace:
+    steps: tuple
+    registers: tuple
+    stopped_at: int
+    reason: str
+
+
+def trace_root_prefix(program, limit=10000):
+    """Symbolically model four observed handlers in the candidate root only.
+
+    This never interprets Lua or invokes payloads: array values are opaque
+    symbolic references. It stops before the first unmodeled handler or value.
+    This bounded static prefix is not proof of execution or recovered app code.
+    Revisiting a PC stops analysis, not necessarily a runtime cycle. Opcodes are
+    specific to the pinned VM and must not be reused on other VMs.
+    """
+    if not isinstance(limit, int) or not 1 <= limit <= MAX_INSTRUCTIONS:
+        raise Unsupported('invalid trace limit')
+    prototype = program.prototypes[program.root_index - 1]
+    pc, steps, registers, seen = 1, [], {}, set()
+    while len(steps) < limit:
+        if pc in seen:
+            return BootstrapTrace(tuple(steps), tuple(sorted(registers.items())), pc, 'revisited pc')
+        if not 1 <= pc <= prototype.instruction_count:
+            return BootstrapTrace(tuple(steps), tuple(sorted(registers.items())), pc, 'outside prototype')
+        ins = prototype.instructions[pc - 1]
+        fields = dict(ins.candidate_fields)
+        if ins.opcode == 175:
+            target = fields.get(4)
+            if type(target) is not int:
+                return BootstrapTrace(tuple(steps), tuple(sorted(registers.items())), pc, 'unresolved jump target')
+            next_pc, write = target + 1, None
+        elif ins.opcode in (32, 148, 149):
+            # These branches assign VM registers from local array identities.
+            register_field, array_field = {32:(7, 4), 148:(4, 10), 149:(5, 5)}[ins.opcode]
+            register = fields.get(register_field)
+            if type(register) is not int or not 0 <= register <= MAX_POOL:
+                return BootstrapTrace(tuple(steps), tuple(sorted(registers.items())), pc, 'unresolved register')
+            value = ArrayRef(array_field)
+            registers[register] = value
+            next_pc, write = pc + 1, (register, value)
+        else:
+            return BootstrapTrace(tuple(steps), tuple(sorted(registers.items())), pc, 'unmodeled opcode')
+        seen.add(pc)
+        steps.append(TraceStep(pc, ins.opcode, next_pc, write))
+        pc = next_pc
+    return BootstrapTrace(tuple(steps), tuple(sorted(registers.items())), pc, 'limit')
+
+
 def decode_first_prototype(vm, data):
     """Decode only the first prototype without interpreting the suffix."""
     prefix = decode_prefix(vm, data)

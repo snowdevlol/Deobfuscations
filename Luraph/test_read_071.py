@@ -4,7 +4,7 @@ from dataclasses import replace
 import unittest
 from pathlib import Path
 
-from read_071 import Reader, ProtoRef, constant, decode_prefix, decode_first_instruction, decode_first_prototype, decode_program, follow_unconditional_jumps, _decode_instruction
+from read_071 import Reader, ProtoRef, ArrayRef, constant, decode_prefix, decode_first_instruction, decode_first_prototype, decode_program, follow_unconditional_jumps, trace_root_prefix, _decode_instruction
 from unpack_147 import Unsupported, extract_parts
 
 
@@ -48,14 +48,22 @@ class PrefixTests(unittest.TestCase):
         self.assertEqual((root.instructions[0].opcode, dict(root.instructions[0].candidate_fields)[4]), (175, 473))
         self.assertEqual((root.instructions[473].opcode, dict(root.instructions[473].candidate_fields)[4]), (175, 216))
         self.assertEqual(root.instructions[216].opcode, 32)
+        trace = trace_root_prefix(program)
+        self.assertEqual([step.pc for step in trace.steps], [1, 474, 217, 218, 219])
+        self.assertEqual((trace.stopped_at, trace.reason), (220, 'unmodeled opcode'))
+        self.assertEqual(dict(trace.registers), {18:ArrayRef(10), 23:ArrayRef(4), 24:ArrayRef(5)})
+        self.assertEqual((trace_root_prefix(program, 2).stopped_at, trace_root_prefix(program, 2).reason), (217, 'limit'))
+        with self.assertRaises(Unsupported): trace_root_prefix(program, 0)
         self.assertEqual(follow_unconditional_jumps(program), ((1, 474, 217), 'non-jump opcode'))
         self.assertEqual(follow_unconditional_jumps(program, 1), ((1,), 'limit'))
         root_cycle = replace(root, instructions=(replace(root.instructions[0], candidate_fields=((4, 0),)),) + root.instructions[1:])
         forest = list(program.prototypes); forest[program.root_index - 1] = root_cycle
         self.assertEqual(follow_unconditional_jumps(replace(program, prototypes=tuple(forest))), ((1,), 'cycle'))
+        self.assertEqual(trace_root_prefix(replace(program, prototypes=tuple(forest))).reason, 'revisited pc')
         root_bad = replace(root, instructions=(replace(root.instructions[0], candidate_fields=((4, 9999),)),) + root.instructions[1:])
         forest[program.root_index - 1] = root_bad
         self.assertEqual(follow_unconditional_jumps(replace(program, prototypes=tuple(forest))), ((1,), 'outside prototype'))
+        self.assertEqual(trace_root_prefix(replace(program, prototypes=tuple(forest))).reason, 'outside prototype')
         with self.assertRaises(Unsupported): follow_unconditional_jumps(program, 0)
         with self.assertRaises(Unsupported): decode_prefix(vm + b' ', data)
         with self.assertRaises(Unsupported): decode_prefix(vm, data[:-1])

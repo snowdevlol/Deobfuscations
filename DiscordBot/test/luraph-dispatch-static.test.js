@@ -105,7 +105,7 @@ test('lifts a real VM handler with explicitly synthetic operand values', {skip:!
 test('links the real sample first serialized opcode to its VM branch without execution', () => {
   const root = path.resolve(__dirname, '../..');
   const sample = path.join(root, 'Luraph/attachments/protected.lua');
-  const script = 'import json,sys; from unpack_147 import extract_parts; from read_071 import decode_program,follow_unconditional_jumps; v,d,_=extract_parts(open(sys.argv[1],"rb").read()); p=decode_program(v,d); x=p.prototypes[0].instructions[0]; y=p.prototypes[0].instructions[8]; path,_=follow_unconditional_jumps(p); z=p.prototypes[p.root_index-1].instructions[path[-1]-1]; print(json.dumps({"opcode":x.opcode,"operands":x.encoded_operands,"fields":x.candidate_fields,"pc9":{"opcode":y.opcode,"fields":dict(y.candidate_fields)},"root_path":path,"root_next":{"opcode":z.opcode,"fields":dict(z.candidate_fields)}})); sys.stdout.flush(); sys.stdout.buffer.write(v)';
+  const script = 'import json,sys; from unpack_147 import extract_parts; from read_071 import decode_program,follow_unconditional_jumps,trace_root_prefix; v,d,_=extract_parts(open(sys.argv[1],"rb").read()); p=decode_program(v,d); x=p.prototypes[0].instructions[0]; y=p.prototypes[0].instructions[8]; path,_=follow_unconditional_jumps(p); root=p.prototypes[p.root_index-1]; z=root.instructions[path[-1]-1]; tr=trace_root_prefix(p); seq=[{"opcode":root.instructions[i-1].opcode,"fields":dict(root.instructions[i-1].candidate_fields)} for i in (217,218,219)]; print(json.dumps({"opcode":x.opcode,"operands":x.encoded_operands,"fields":x.candidate_fields,"pc9":{"opcode":y.opcode,"fields":dict(y.candidate_fields)},"root_path":path,"root_next":{"opcode":z.opcode,"fields":dict(z.candidate_fields)},"trace":[s.pc for s in tr.steps],"seq":seq})); sys.stdout.flush(); sys.stdout.buffer.write(v)';
   const result = spawnSync('python3', ['-c', script, sample],
     {cwd:path.join(root, 'Luraph'), maxBuffer:4*1024*1024, timeout:30000});
   assert.equal(result.status, 0, String(result.stderr));
@@ -130,6 +130,11 @@ test('links the real sample first serialized opcode to its VM branch without exe
   assert.equal(decoded.root_next.opcode, 32);
   const rootCandidate = liftKnownInstructionByFields(vm, decoded.root_next.opcode, decoded.root_next.fields);
   assert.match(rootCandidate.code, /P\[\(23\)\]=F/);
+  assert.deepEqual(decoded.trace, [1,474,217,218,219]);
+  const fragments = decoded.seq.map(i => liftKnownInstructionByFields(vm, i.opcode, i.fields).code);
+  assert.match(fragments[0], /P\[\(23\)\]=F/);
+  assert.match(fragments[1], /P\[\(18\)\]=e/);
+  assert.match(fragments[2], /P\[\(24\)\]=d/);
 });
 
 test('specializes VMs from hash-pinned real Luraph samples without execution', {skip:!small || !large}, () => {
