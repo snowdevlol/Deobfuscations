@@ -147,6 +147,33 @@ class Tests(unittest.TestCase):
         for bad in (b'\nhello', b'\rhello', b'hello\rworld', b'abc\0'):
             with self.assertRaises(Unsupported): literal(bad)
 
+    def test_inline_two_stream_zstd_and_parallel_bindings(self):
+        try:
+            lib = ctypes.CDLL('libzstd.so.1')
+        except OSError:
+            self.skipTest('zstd library unavailable')
+        lib.ZSTD_compressBound.argtypes = [ctypes.c_size_t]
+        lib.ZSTD_compressBound.restype = ctypes.c_size_t
+        lib.ZSTD_compress.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+        lib.ZSTD_compress.restype = ctypes.c_size_t
+        def encode_zstd(value):
+            out = ctypes.create_string_buffer(lib.ZSTD_compressBound(len(value)))
+            size = lib.ZSTD_compress(out, len(out), value, len(value), 1)
+            return pack(out.raw[:size])
+        vm = b'local vm=...;return vm'
+        source = (b'-- This file was protected using Luraph Obfuscator v14.7 [https://lura.ph/]\n'
+                  b'local a,b=decode([=[' + encode_zstd(vm) + b']=]),decode([=[' + encode_zstd(b'bytecode') + b']=]);'
+                  b'local v=service:DecompressBuffer(buffer.fromstring(a),alg);'
+                  b'a=service:DecompressBuffer(buffer.fromstring(b),alg);v=buffer.tostring(v);return loadstring(v)(a)')
+        out = inline_vm(source)
+        self.assertEqual(out, source.replace(b'service:DecompressBuffer(buffer.fromstring(a),alg)',
+                                             b'buffer.fromstring(' + literal(vm) + b')', 1))
+        for old, new in ((b'local a,b=', b'local b,a='),
+                         (b'buffer.fromstring(b),alg', b'buffer.fromstring(b),other'),
+                         (b'v=buffer.tostring(v)', b'x=buffer.tostring(v)')):
+            with self.assertRaises(Unsupported):
+                inline_vm(source.replace(old, new))
+
     def test_expansion_limit(self):
         with self.assertRaises(Unsupported): unpack(wrapper(b'local x=1;return x', b'a' * (MAX_PART + 1)))
 
