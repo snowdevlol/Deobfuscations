@@ -794,6 +794,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'ironbrew2') return require('./ironbrew2').runIronBrew2(inputPath, outputPath, options);
   if (toolKey === 'mnv') return require('./luauvmp').runVmp(toolKey, inputPath, outputPath, options);
   if (toolKey === 'eat') return require('./eatfuscator').runEatfuscator(inputPath, outputPath, options);
+  if (toolKey === 'luraph') return require('./luraph').runLuraph(inputPath, outputPath, options);
   if (toolKey === 'xhider') return require('./xhider').runXHider(inputPath, outputPath, options);
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
@@ -1038,7 +1039,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
-  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider') return result;
+  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph') return result;
   // Binary engine results must bypass text-only final scans.
   const candidatePath = result.outputPath || outputPath;
   try {

@@ -92,13 +92,13 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'xhider-readable-recovery-1');
- assert.match(JSON.stringify(current),/XHider/i);
- assert.match(current.new.join(' '),/name inference/i);
- assert.match(current.fixed.join(' '),/incomplete/i);
- assert.match(current.removed.join(' '),/unresolved-opcode comments/i);
+ assert.equal(current.id,'luraph-147-partial-envelope-1');
+ assert.match(JSON.stringify(current),/Luraph/i);
+ assert.match(current.new.join(' '),/static extraction/i);
+ assert.match(current.fixed.join(' '),/unchanged/i);
+ assert.match(current.removed.join(' '),/not the original program/i);
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:eatfuscator-auto-cleaner-versioned-3]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/XHider/);}};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Luraph/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

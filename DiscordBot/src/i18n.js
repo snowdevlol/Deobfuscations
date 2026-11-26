@@ -66,6 +66,7 @@ const translations = {
     detect_phs1xoShape: "PHS1XO literal-loader wrapper structure (forgeable)",
     help_cmd_mnv: "`.mnv <attachment|HTTPS URL>` — MoonVeil v1.4.5 deobfuscator (experimental).",
     help_cmd_eat: "`.eat [--seed=N [--layout=1,2,3,0]] <attachment|HTTPS URL>` — Experimental Eatfuscator static analysis; no full recovery guaranteed.",
+    help_cmd_lph: "`.lph <attachment|HTTPS URL>` — Partial static Luraph 14.7 VM extraction, not original source; unsupported inputs are returned unchanged.",
     help_cmd_xh: "`.xh <attachment|HTTPS URL>` — Experimental XHider candidate; may return unchanged input if reconstruction fails.",
     err_xhider_failed: "XHider could not deliver a result. Check the file and output limits.",
     err_eat_unavailable: "The Eatfuscator static worker or resource limiter is unavailable; redeploy the bot.",

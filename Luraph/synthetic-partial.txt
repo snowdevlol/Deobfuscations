@@ -1,0 +1,8 @@
+-- Partial Luraph 14.7 envelope recovery: VM implementation, NOT original source.
+-- Encoded VM data below is not decompiled; behavior is unverified.
+
+local J=...;return J
+
+-- BEGIN VM DATA BASE64
+-- c3ludGhldGljIFZNIGRhdGE=
+-- END VM DATA BASE64

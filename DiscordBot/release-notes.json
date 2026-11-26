@@ -1,17 +1,13 @@
 {
-  "id": "xhider-readable-recovery-1",
-  "title": "XHider Deobfuscator Update",
+  "id": "luraph-147-partial-envelope-1",
+  "title": "Luraph 14.7 Partial Extraction",
   "new": [
-    "Added experimental XHider recovery through `.xh` and the XHider button in `.deobf`, including readable candidates for selected VM formats.",
-    "Added automatic candidate cleanup and limited descriptive name inference from visible calls and properties.",
-    "Added optional Unluac recovery for a single embedded standard Lua bytecode chunk and comparison samples."
+    "Added `.lph` and a Luraph 14.7 button in `.deobf` for experimental static extraction of a specific VM envelope."
   ],
   "fixed": [
-    "Improved recovery of nested functions, function arguments, returns and selected calls; fixed syntax for immediately invoked recovered closures.",
-    "Preserved external links and dependency-loading calls where recovered. Unknown instruction counts remain in the bot result.",
-    "Results are experimental and may be incomplete; inferred names are not necessarily the original names."
+    "Unsupported inputs and failed workers are returned unchanged with a warning rather than being presented as deobfuscated source."
   ],
   "removed": [
-    "Removed detailed unresolved-opcode comments from candidate source by default. CLI diagnostics remain available when explicitly enabled."
+    "No tools were removed. The extracted VM and data are not the original program and must not be executed."
   ]
 }
