@@ -3,8 +3,9 @@ import ctypes
 import hashlib
 import lzma
 import unittest
+from pathlib import Path
 
-from unpack_147 import Unsupported, decode_words, unpack, MAX_PART
+from unpack_147 import Unsupported, decode_words, extract_parts, unpack, MAX_PART
 
 
 def encode(data):
@@ -102,6 +103,18 @@ class Tests(unittest.TestCase):
         self.assertEqual(digest, hashlib.sha256(vm_like).hexdigest())
         self.assertEqual(size, len(vm_like))
 
+
+    def test_synthetic_before_after_comparisons(self):
+        root = Path(__file__).with_name('Samples')
+        for name in ('greeting', 'external-call'):
+            directory = root / name
+            vm, data, mode = extract_parts((directory / 'synthetic-envelope.luau').read_bytes())
+            self.assertEqual(mode, 'partial_vm')
+            self.assertEqual(vm, b'local payload=...;return payload')
+            self.assertEqual(data, (directory / 'original.luau').read_bytes())
+            self.assertEqual(data, (directory / 'expected-recovered-data.luau').read_bytes())
+        self.assertIn(b'https://example.org/library.lua',
+                      (root / 'external-call' / 'expected-recovered-data.luau').read_bytes())
 
     def test_expansion_limit(self):
         with self.assertRaises(Unsupported): unpack(wrapper(b'local x=1;return x', b'a' * (MAX_PART + 1)))

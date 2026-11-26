@@ -1205,7 +1205,7 @@ async function handleMessage(message) {
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
       result.note = toolResult.luraphMode === 'formatted_wrapper'
-        ? 'Formatting only: this is still the protected wrapper, not deobfuscated application source. Formatting was statically verified but behavior is not guaranteed. Do not execute untrusted code.'
+        ? 'Formatting only: this is still the protected wrapper, not deobfuscated application source. Syntax was checked, but behavior is not guaranteed. Do not execute untrusted code.'
         : 'Unchanged input: source recovery was unavailable and no safe formatting was produced. The file is still protected, not deobfuscated source. Do not execute untrusted code.';
     }
     if (toolKey === 'xhider') {

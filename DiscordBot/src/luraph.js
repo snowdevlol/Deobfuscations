@@ -33,6 +33,59 @@ function preserved(source, candidate) {
     && JSON.stringify(before) === JSON.stringify(after);
 }
 
+// Insert only whitespace after statement separators outside literals/comments.
+// Bail on Luau interpolation and malformed literals rather than guessing.
+function breakStatements(source) {
+  let out = '', last = 0, at = 0, changes = 0;
+  const longAt = pos => {
+    if (source[pos] !== '[') return null;
+    let i = pos + 1;
+    while (source[i] === '=') i++;
+    return source[i] === '[' ? {content:i + 1, close:']' + '='.repeat(i - pos - 1) + ']'} : null;
+  };
+  while (at < source.length) {
+    const c = source[at];
+    if (c === '`' || c === '\\') return null;
+    if (c === '"' || c === "'") {
+      const quote = c; at++;
+      let closed = false;
+      while (at < source.length) {
+        if (source[at] === '\\') { at += 2; continue; }
+        if (source[at] === quote) { at++; closed = true; break; }
+        if (source[at] === '\n' || source[at] === '\r') return null;
+        at++;
+      }
+      if (!closed) return null;
+      continue;
+    }
+    if (source.startsWith('--', at)) {
+      const marker = longAt(at + 2);
+      if (marker) {
+        const end = source.indexOf(marker.close, marker.content);
+        if (end < 0) return null;
+        at = end + marker.close.length;
+      } else {
+        const end = source.indexOf('\n', at + 2);
+        at = end < 0 ? source.length : end + 1;
+      }
+      continue;
+    }
+    if (c === '[') {
+      const marker = longAt(at);
+      if (marker) {
+        const end = source.indexOf(marker.close, marker.content);
+        if (end < 0) return null;
+        at = end + marker.close.length; continue;
+      }
+    }
+    if (c === ';' && source[at + 1] !== '\n' && source[at + 1] !== '\r') {
+      out += source.slice(last, at + 1) + '\n'; last = at + 1; changes++;
+    }
+    at++;
+  }
+  return changes ? out + source.slice(last) : null;
+}
+
 function formatterPath(options) {
   if (options.paths?.styluaExecutable) return options.paths.styluaExecutable;
   const pkg = process.platform === 'linux' && process.arch === 'x64' ? '@johnnymorganz/stylua-bin-linux-x64'
@@ -59,9 +112,10 @@ async function runLuraph(inputPath, outputPath, options = {}) {
   try {
     let output = data, mode = 'unchanged';
     const formatter = formatterPath(options);
+    const eligible = /^\s*--\s*This file was protected using Luraph Obfuscator v14\.7(?:\s|\[)/i.test(source.slice(0, 8192))
+      && data.length <= 512*1024 && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
     // Avoid huge formatting jobs and preserve an exact fallback on every error.
-    if (/^\s*--\s*This file was protected using Luraph Obfuscator v14\.7(?:\s|\[)/i.test(source.slice(0, 8192))
-        && data.length <= 512*1024 && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit') && formatter && fs.existsSync(formatter)) {
+    if (eligible && formatter && fs.existsSync(formatter)) {
       const timeoutMs = Math.max(1000, Math.min(options.timeoutMs || 12000, 15000));
       try {
         const result = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
@@ -76,6 +130,20 @@ async function runLuraph(inputPath, outputPath, options = {}) {
         if (!candidate.equals(data)) { output = candidate; mode = 'formatted_wrapper'; }
       } catch { /* The original input is delivered unchanged, never failed output. */ }
     }
+    if (eligible && mode === 'unchanged') {
+      const candidate = breakStatements(source);
+      if (candidate && Buffer.byteLength(candidate) <= maxOutput) {
+        try {
+          const timeoutMs = Math.max(1000, Math.min(options.timeoutMs || 5000, 5000));
+          const check = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
+            '--as=4294967296', '--fsize=8388608', '--nofile=64', `--cpu=${Math.ceil(timeoutMs/1000)+1}`,
+            '--', process.execPath, '--max-old-space-size=256', path.join(__dirname, 'luraph-layout-check.js')
+          ], {cwd:work, timeoutMs, maxOutputBytes:4096, cleanupProcessGroup:true, input:candidate,
+            env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
+          if (check.stdout === 'OK\n') { output = Buffer.from(candidate, 'utf8'); mode = 'formatted_wrapper'; }
+        } catch { /* Syntax checker failed; deliver unchanged input. */ }
+      }
+    }
     if (output.length > maxOutput) throw fail('OUTPUT_LIMIT');
     const file = await fs.promises.open(outputPath, 'wx', 0o600); created = true;
     try { await file.writeFile(output); } finally { await file.close(); }
@@ -85,4 +153,4 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     throw error;
   } finally { await fs.promises.rm(work, {recursive:true, force:true}).catch(()=>{}); }
 }
-module.exports = {runLuraph, preserved};
+module.exports = {runLuraph, preserved, breakStatements};

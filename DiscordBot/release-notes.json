@@ -1,14 +1,14 @@
 {
-  "id": "luraph-147-lua-output-4",
-  "title": "Luraph 14.7 Lua Output Update",
+  "id": "luraph-147-lua-layout-5",
+  "title": "Luraph 14.7 Lua Readability Update",
   "new": [
-    "Luraph now returns only Lua or Luau files. A bounded, verified formatting attempt can make a protected wrapper easier to inspect."
+    "Added a conservative Lua/Luau layout fallback that inserts line breaks without modifying strings, comments or instructions, then checks syntax."
   ],
   "fixed": [
-    "Preserve visible links and encoded LPH payloads; formatting failures return the original input unchanged.",
-    "Results remain protected wrappers, not recovered application source; runtime behavior is not verified."
+    "Preserves external calls, links and LPH data; when layout cannot be checked, the original file is returned unchanged.",
+    "Both outcomes are still protected wrappers, not recovered application source."
   ],
   "removed": [
-    "Removed ZIP and VM-data report delivery from the Luraph bot command. No other tools were removed."
+    "No tools were removed; Luraph continues to deliver only Lua or Luau files."
   ]
 }

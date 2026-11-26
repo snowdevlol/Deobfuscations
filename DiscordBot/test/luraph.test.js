@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const {runLuraph, preserved} = require('../src/luraph');
+const {runLuraph, preserved, breakStatements} = require('../src/luraph');
 const {parseCommand} = require('../src/commands');
 const header = '-- This file was protected using Luraph Obfuscator v14.7 [https://lura.ph/]\n';
 const fixture = header + 'local x=[=[LPH!abcde]=];local url="https://example.org/x";return function() return x,loadstring(game:HttpGet(url))() end\n';
@@ -27,12 +27,11 @@ test('formatter produces only verified formatted wrapper, retaining links and pa
     assert.match(text, /local url =/); assert.doesNotMatch(text, /^PK/);
   } finally { await fs.rm(dir, {recursive:true, force:true}); }
 });
-test('missing, failed, or unsafe formatter never changes the original input', async () => {
+test('failed or unsafe formatter and syntax checker leave input unchanged', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lph-test-'));
   try {
     const input = path.join(dir,'in'); await fs.writeFile(input, fixture);
     for (const [i, options] of [
-      {paths:{styluaExecutable:'/not/installed'}},
       {runProcess:async()=>{throw Error('fail');}},
       {runProcess:async()=>({stdout: fixture.replace('example.org','evil.org')})},
       {runProcess:async()=>({stdout: fixture.replace('LPH!abcde','LPH!xxxxx')})},
@@ -51,4 +50,35 @@ test('unknown source remains unchanged and binary input is rejected', async () =
     assert.equal(result.luraphMode,'unchanged'); assert.equal(await fs.readFile(output,'utf8'),'print("hello")');
     await fs.writeFile(input,Buffer.from([0xff,0,1])); await assert.rejects(runLuraph(input,path.join(dir,'binary')));
   } finally { await fs.rm(dir, {recursive:true, force:true}); }
+});
+
+test('safe layout adds only newlines outside literals and comments', () => {
+  const source = '-- line; ignored\nlocal a="x;y";local b=[=[long;literal]=];-- comment;\nreturn a,b';
+  const result = breakStatements(source);
+  assert.equal(result, '-- line; ignored\nlocal a="x;y";\nlocal b=[=[long;literal]=];\n-- comment;\nreturn a,b');
+  assert.equal(breakStatements('local x=`hello;{value}`;return x'), null);
+  assert.equal(breakStatements('local x=[=[bad;'), null);
+  assert.equal(breakStatements('local a="unterminated;'), null);
+  assert.equal(breakStatements('--[==[comment;]==]\nlocal a=1;return a'), '--[==[comment;]==]\nlocal a=1;\nreturn a');
+  assert.equal(breakStatements('local a="escaped\\\";inside";return a'), 'local a="escaped\\\";inside";\nreturn a');
+});
+
+test('layout fallback rejects invalid syntax instead of producing a candidate', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'lph-invalid-'));
+  try {
+    const input=path.join(dir,'in'),output=path.join(dir,'out'), invalid=header+'local x=;return x';
+    await fs.writeFile(input,invalid);
+    const result=await runLuraph(input,output,{paths:{styluaExecutable:'/not/installed'}});
+    assert.equal(result.luraphMode,'unchanged');
+    assert.equal(await fs.readFile(output,'utf8'),invalid);
+  } finally {await fs.rm(dir,{recursive:true,force:true});}
+});
+test('when StyLua is absent, syntax-checked whitespace-only layout is delivered', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'lph-test-'));
+  try {
+    const input=path.join(dir,'in'),output=path.join(dir,'out'); await fs.writeFile(input,fixture);
+    const result=await runLuraph(input,output,{paths:{styluaExecutable:'/not/installed'}});
+    assert.equal(result.luraphMode,'formatted_wrapper');
+    assert.equal(await fs.readFile(output,'utf8'),breakStatements(fixture));
+  } finally {await fs.rm(dir,{recursive:true,force:true});}
 });
