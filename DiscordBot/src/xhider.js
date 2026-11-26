@@ -38,7 +38,7 @@ async function runXHider(inputPath, outputPath, options={}) {
         const n=/^XHIDER_EMIT_UNKNOWN=(\d+)$/m.exec(result.stdout || '');
         missing=m && Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : null;
         unknown=n && Number.isSafeInteger(Number(n[1])) ? Number(n[1]) : null;
-        output=bytes;mode='candidate';reason=null;
+        output=bytes;mode=/^XHIDER_PARTIAL_IMAGE=1$/m.test(result.stdout || '') ? 'partial_image' : 'candidate';reason=null;
       } catch(error) {
         // Never deliver a file written by a failed or killed process. The
         // original input is returned as an explicitly labelled fallback.

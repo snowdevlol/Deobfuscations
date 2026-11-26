@@ -68,6 +68,21 @@ try
 }
 catch (Exception ex)
 {
+    // A direct-image profile can provide raw data even when wrapper/handler
+    // analysis fails. This is never presented as reconstructed Lua.
+    if (ex is InvalidDataException)
+    {
+        var partial = DirectImageRecovery.TryRecover(await File.ReadAllTextAsync(inputPath));
+        if (partial is { } recovered)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);
+            await File.WriteAllTextAsync(outputPath, recovered.Report);
+            Console.WriteLine("XHIDER_PARTIAL_IMAGE=1");
+            Console.WriteLine($"XHIDER_MISSING_OR_UNKNOWN={recovered.Instructions}");
+            Console.WriteLine("XHIDER_EMIT_UNKNOWN=0");
+            return 0;
+        }
+    }
     if (Environment.GetEnvironmentVariable("XHIDER_TRACE") == "1")
     {
         Console.Error.WriteLine(ex);

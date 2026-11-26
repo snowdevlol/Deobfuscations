@@ -27,6 +27,14 @@ commit `d14f8520a8191a71f0049ea6af82da252d8a7c08`, under MIT; see
 `engine/` vendors the C# implementation from that same pinned commit, including
 its license in `LICENSE-MEMCPYTHON.txt`. The CLI reports counts for missing or
 unknown handlers and unknown emitted operations, while retaining partial output.
+Our `DirectImageRecovery` adds an experimental, bounded static fallback for
+observed direct ASCII85 `XHD:` VM images. When the original decompiler cannot
+reconstruct a wrapper, it can produce a comment-only report with raw instruction
+bytes, function entries and constant candidates. The bot labels it
+`partial_image`, **not recovered source**; opcode semantics and behaviors are
+unknown, the wrapper match is heuristic, and a match can be forged. Unsupported
+inputs still return unchanged. No environment logger or Lua execution is used.
+See `tests/DIRECT_IMAGE.md` for fixture provenance and tests.
 Upstream's emitter treats missing handlers as NOP, so omitted instructions can
 make output incomplete or incorrect. A zero count does not establish correctness
 or completeness; handler classification and emitted Lua remain unverified.

@@ -1,0 +1,17 @@
+# Direct-image fixtures and tests
+
+`direct_basic_1.lua` and `direct_basic_b1.lua` are untrusted test inputs from
+[BlackCatOfficialytb/xhider-deobfuscator](https://github.com/BlackCatOfficialytb/xhider-deobfuscator/tree/c814dbe0de976d236e553f73157d932e4eff4047),
+commit `c814dbe0de976d236e553f73157d932e4eff4047`, respectively
+`basic_1_mode/fibo.lua` and `basic_b1_mode/fibo.lua`. Their SHA-256 hashes are
+`05fa5d64af0b9e565a135f0a878c0188cf3718b583a0bc1e2dabddf9a8a34d93` and
+`f268bce500aceeaace9df3d56694ba15562ec285224e74a38bd9da2984dc0f1b`.
+The upstream license is AGPL-3.0: see `../UPSTREAM-SAMPLE-LICENSE.txt`.
+These are input data, never executed.
+
+`test_direct_image.py` tests an already-built worker when
+`XHIDER_TEST_EXECUTABLE` points to it. It independently decodes both payloads
+using Python's standard ASCII85 and compares all emitted instruction bytes and
+constants. It also generates 15 synthetic images, including zero groups and
+partial ASCII85 groups. Structural agreement is not proof of opcode semantics
+or Lua behavioral equivalence.
