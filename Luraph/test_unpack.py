@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from unpack_147 import Unsupported, decode_words, extract_parts, lph_literals, unpack, MAX_PART
+from inline_vm_147 import inline_vm, literal
 
 
 def encode(data):
@@ -128,6 +129,23 @@ class Tests(unittest.TestCase):
         # Never mistake the preceding complete stream for the whole container.
         with self.assertRaisesRegex(Unsupported, 'unterminated LPH block'):
             unpack(source[:-4])
+
+    def test_inline_vm_preserves_payload_and_only_replaces_matched_call(self):
+        vm = b'local x=...;return x -- ]=]'
+        a, b = encode(vm), encode(b'application-bytecode')
+        source = (b'-- This file was protected using Luraph Obfuscator v14.7 [https://lura.ph/]\n'
+                  b'local W=decode([==[' + a + b']==]);local s=decode([=[' + b + b']=]);'
+                  b'local x=uncompress(W);W=uncompress(s);return loadstring(x)(W)')
+        out = inline_vm(source)
+        self.assertEqual(out, source.replace(b'uncompress(W)', literal(vm), 1))
+        self.assertIn(b'uncompress(s)', out)
+        self.assertIn(b, out)
+        with self.assertRaises(Unsupported):
+            inline_vm(source.replace(b'W=uncompress(s)', b'W=other(s)'))
+        with self.assertRaises(Unsupported):
+            inline_vm(source + b';local y=uncompress(W);W=uncompress(s);')
+        for bad in (b'\nhello', b'\rhello', b'hello\rworld', b'abc\0'):
+            with self.assertRaises(Unsupported): literal(bad)
 
     def test_expansion_limit(self):
         with self.assertRaises(Unsupported): unpack(wrapper(b'local x=1;return x', b'a' * (MAX_PART + 1)))
