@@ -1,5 +1,6 @@
 'use strict';
-// Formatting is not devirtualization. Never execute uploaded Lua or Luau.
+// Formatting is not devirtualization. The optional 14.7 backend executes Lua
+// only in a fail-closed OS sandbox; errors fall back to the safe formatter.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -114,9 +115,21 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     const formatter = formatterPath(options);
     const versionMatch = /^\s*--\s*This file was protected using Luraph Obfuscator v(14\.(?:3|7))(?:\s|\[)/i.exec(source.slice(0, 8192));
     const eligible = !!versionMatch && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
+    // The capture backend executes untrusted Luau, so it can run only inside
+    // the fail-closed sandbox. Any failure retains the existing safe fallback.
+    if (eligible && data.length >= 1024 && (versionMatch[1] === '14.3' || source.includes('LPH'))) {
+      try {
+        const backend = versionMatch[1] === '14.7' ? 'tryArchive147' : 'tryArchive143';
+        const candidate = await (options[backend] || require('./luraph-archive')[backend])(data, work, options);
+        if (candidate && candidate.bytes.length <= maxOutput) {
+          output = candidate.bytes;
+          mode = candidate.partial ? 'partial_candidate' : 'candidate';
+        }
+      } catch { /* No working isolated backend: preserve existing fallback. */ }
+    }
     // StyLua can be expensive on huge VM wrappers. The whitespace-only path
     // below remains available up to the normal four-megabyte input limit.
-    if (eligible && data.length <= 512*1024 && formatter && fs.existsSync(formatter)) {
+    if (eligible && mode === 'unchanged' && data.length <= 512*1024 && formatter && fs.existsSync(formatter)) {
       const timeoutMs = Math.max(1000, Math.min(options.timeoutMs || 12000, 15000));
       try {
         const result = await (options.runProcess || runProcess)('/usr/bin/prlimit', [

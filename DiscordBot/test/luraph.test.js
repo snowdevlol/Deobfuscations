@@ -42,6 +42,23 @@ test('failed or unsafe formatter and syntax checker leave input unchanged', asyn
     await assert.rejects(runLuraph(input, input));
   } finally { await fs.rm(dir, {recursive:true, force:true}); }
 });
+test('14.7 returns isolated partial candidate and falls back if the backend fails', async () => {
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'lph-backend-'));
+  try {
+    const input=path.join(dir,'in'); await fs.writeFile(input,header+'-- LPH'+ 'x'.repeat(1100)+'\nreturn 1');
+    const candidate=Buffer.from('return function() error("devirt: unresolved") end');
+    const result=await runLuraph(input,path.join(dir,'out'),{tryArchive147:async()=>({bytes:candidate,partial:true})});
+    assert.equal(result.luraphMode,'partial_candidate');
+    assert.deepEqual(await fs.readFile(result.outputPath),candidate);
+    const fallback=await runLuraph(input,path.join(dir,'fallback'),{tryArchive147:async()=>{throw Error('unavailable')}});
+    assert.notEqual(fallback.luraphMode,'partial_candidate');
+    await fs.writeFile(input,(header+'-- LPH'+ 'x'.repeat(1100)+'\nreturn 1').replace('v14.7','v14.3'));
+    let called = false;
+    const older = await runLuraph(input,path.join(dir,'older'),{tryArchive143:async()=>{called=true;return {bytes:candidate,partial:true}}});
+    assert.equal(called,true); assert.equal(older.luraphMode,'partial_candidate'); assert.equal(older.luraphVersion,'14.3');
+  } finally {await fs.rm(dir,{recursive:true,force:true});}
+});
+
 test('14.3 uses the same safe fallback and never claims source recovery', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lph143-'));
   try {

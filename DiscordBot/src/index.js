@@ -981,7 +981,7 @@ async function handleMessage(message) {
         : outputName;
 
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.txt', `.eat.${toolResult.eatMode}`);
-    if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode === 'formatted_wrapper' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
+    if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
       ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
 
@@ -1204,9 +1204,13 @@ async function handleMessage(message) {
     }
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
-      result.note = toolResult.luraphMode === 'formatted_wrapper'
-        ? 'Formatting only: this is still the protected wrapper, not deobfuscated application source. Syntax was checked, but behavior is not guaranteed. Do not execute untrusted code.'
-        : 'Unchanged input: source recovery was unavailable and no safe formatting was produced. The file is still protected, not deobfuscated source. Do not execute untrusted code.';
+      result.note = toolResult.luraphMode === 'partial_candidate'
+        ? 'Partial recovery candidate: unlifted blocks or devirtualization errors remain. This is not complete source and may not run correctly. Behavior is unverified; do not execute untrusted code.'
+        : toolResult.luraphMode === 'candidate'
+          ? 'Experimental recovery candidate from an isolated capture run; completeness and behavior are unverified. Do not execute untrusted code.'
+          : toolResult.luraphMode === 'formatted_wrapper'
+            ? 'Formatting only: this is still the protected wrapper, not deobfuscated application source. Syntax was checked, but behavior is not guaranteed. Do not execute untrusted code.'
+            : 'Unchanged input: source recovery was unavailable and no safe formatting was produced. The file is still protected, not deobfuscated source. Do not execute untrusted code.';
     }
     if (toolKey === 'xhider') {
       result.reviewWarning = true;

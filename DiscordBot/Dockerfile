@@ -110,7 +110,7 @@ ENV NODE_ENV=production \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 lua5.4 python3-numpy util-linux mount bubblewrap openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 libzstd1 tzdata zlib1g \
+       python3 lua5.4 python3-numpy python3-zstandard util-linux mount bubblewrap openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 libzstd1 tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

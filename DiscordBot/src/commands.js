@@ -11,7 +11,7 @@ const TOOLS = Object.freeze({
   '.phs': { key: 'phs1xo', label: 'PHS1XO (static)', outputExtension: '.lua', outputNote: 'Extracted literal payload; wrapper behavior and original source are unverified' },
   '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'Static MoonVeil analysis; output can be incomplete.' },
   '.eat': { key: 'eat', label: 'Eatfuscator (experimental)', outputExtension: '.txt', outputNote: 'Static unverified analysis or candidate; not complete source recovery.' },
-  '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Formatted or unchanged protected wrapper; application source recovery is not yet supported.' },
+  '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Experimental 14.3 / 14.7 candidate, or formatted/unchanged protected wrapper; results unverified.' },
   '.xh': { key: 'xhider', label: 'XHider (experimental)', outputExtension: '.txt', outputNote: 'Unverified candidate or unchanged input; behavior not guaranteed.' },
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },

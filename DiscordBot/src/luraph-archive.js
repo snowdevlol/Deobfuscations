@@ -1,0 +1,70 @@
+'use strict';
+// User-supplied version-specific engines. The 14.7 engine executes uploaded
+// Luau ONLY behind fail-closed Landlock + seccomp; 14.3 analysis is static.
+// Results are unverified and may be incomplete.
+const fs = require('node:fs');
+const path = require('node:path');
+const {runProcess} = require('./process-runner');
+const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
+const sandbox = path.join(__dirname, 'luraph-sandbox.py');
+
+async function tryArchive(source, work, version, options = {}) {
+  if (!['14.3','14.7'].includes(version)) return null;
+  const archive = path.join(root, 'Luraph', version === '14.3' ? 'archive143' : 'archive147');
+  const entry = version === '14.3' ? 'bot_adapter.py' : 'deob.py';
+  if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/python3.11') ||
+      !fs.existsSync(sandbox) || !fs.existsSync(path.join(archive, 'engine', entry)) ||
+      (version === '14.7' && (!fs.existsSync(path.join(archive, 'runtime', 'luau')) ||
+      !fs.existsSync(path.join(archive, 'runtime', 'luau-ast'))))) return null;
+  const job = path.join(work, 'archive-job');
+  await fs.promises.mkdir(job, {mode:0o700});
+  await fs.promises.cp(path.join(archive, 'engine'), path.join(job, 'engine'), {recursive:true});
+  if (version === '14.7') {
+    await fs.promises.mkdir(path.join(job, 'engine', 'bin'), {recursive:true});
+    for (const name of ['luau', 'luau-ast']) {
+      const target = path.join(job, 'engine', 'bin', name);
+      await fs.promises.copyFile(path.join(archive, 'runtime', name), target);
+      await fs.promises.chmod(target, 0o755);
+    }
+  }
+  await fs.promises.mkdir(path.join(job, 'tmp'));
+  await fs.promises.writeFile(path.join(job, 'input.lua'), source, {mode:0o600, flag:'wx'});
+  const timeoutMs = Math.max(1000, Math.min(options.archiveTimeoutMs || 90000, options.timeoutMs || 100000, 100000));
+  let result;
+  try {
+    result = await (options.archiveRunProcess || runProcess)('/usr/bin/python3.11', [sandbox, job, version], {
+      cwd:job, timeoutMs, maxOutputBytes:2*1024*1024, cleanupProcessGroup:true,
+      env:{PATH:'/usr/bin:/bin', HOME:job, TMPDIR:path.join(job,'tmp'), LANG:'C.UTF-8'}
+    });
+  } catch { return null; }
+  if (!result.stderr?.includes('LURAPH_SANDBOX_READY\n') ||
+      !result.stderr.includes('LURAPH_RESULT_KIND=devirt\n')) return null;
+  // Never follow a symlink created by a worker; cap and validate before return.
+  let file;
+  try {
+    file = await fs.promises.open(path.join(job, 'result.luau'), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.size < 1 || stat.size > 4*1024*1024) return null;
+    const bytes = await file.readFile();
+    if (bytes.length !== stat.size || bytes.includes(0)) return null;
+    let text;
+    try { text = new TextDecoder('utf-8', {fatal:true}).decode(bytes); } catch { return null; }
+    if (!text.trim()) return null;
+    // Always syntax-check the returned candidate independently, never execute it.
+    const check = await (options.archiveRunProcess || runProcess)('/usr/bin/prlimit', [
+      '--as=4294967296', '--fsize=8388608', '--nofile=64', '--cpu=6',
+      '--', process.execPath, '--max-old-space-size=256', path.join(__dirname, 'luraph-layout-check.js')
+    ], {cwd:work, timeoutMs:5000, maxOutputBytes:4096, cleanupProcessGroup:true, input:text,
+      env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
+    if (check.stdout !== 'OK\n') return null;
+    const partial = version === '14.3' || /\berror\s*\(\s*["']devirt:|\b[1-9]\d* unlifted blocks?\b/i.test(text + '\n' + result.stderr);
+    const warning = partial
+      ? '-- Partial, unverified recovery; unresolved blocks or devirtualization errors remain.\n'
+      : '-- Experimental recovery; completeness and behavior are not verified.\n';
+    return {bytes:Buffer.from(warning + text, 'utf8'), partial};
+  } catch { return null; }
+  finally { if (file) await file.close(); }
+}
+const tryArchive147 = (source, work, options) => tryArchive(source, work, '14.7', options);
+const tryArchive143 = (source, work, options) => tryArchive(source, work, '14.3', options);
+module.exports = {tryArchive143, tryArchive147};
