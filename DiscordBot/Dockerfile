@@ -1,3 +1,10 @@
+# Build the user-supplied MIT XHider source; no protected input is executed.
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS xhider-build
+WORKDIR /src
+COPY XHider/engine/ ./
+RUN dotnet publish XHiderDeobfuscator.csproj -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -o /out
+
 # Build the 77Fuscator engine from its source, not the checked-in binaries.
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS f77-build
 WORKDIR /src
@@ -144,6 +151,8 @@ COPY --chown=node:node Env/ /app/tools/Env/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --from=f77-build --chown=node:node /out/ /app/tools/77Fuscator/
 COPY --from=ironbrew-build --chown=node:node /out/ /app/tools/IronBrew2/bin/
+COPY --from=xhider-build --chown=node:node /out/ /app/tools/XHider/bin/
+COPY --chown=node:node XHider/LICENSE-MEMCPYTHON.txt /app/licenses/XHider-LICENSE
 COPY --chown=node:node IronBrew2/Editon/LICENSE-Deobfuscator.txt /app/licenses/IronBrew2Deobfuscator-LICENSE
 COPY --chown=node:node IronBrew2/Editon/IronBrew2/LICENSE-MIT.txt /app/licenses/IronBrew2-LICENSE
 COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
