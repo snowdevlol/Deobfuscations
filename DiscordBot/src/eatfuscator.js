@@ -6,9 +6,12 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const { runProcess } = require('./process-runner');
 const fail = code => Object.assign(new Error(code), { code });
-// Exact official 0.50.0 tag sample hash and published generator seed. The
-// layout is a candidate inferred from this exact loader, not authentication.
-const OFFICIAL_ALIASING_SHA256 = '489fabb4978810407d67da03983692bc3fd393f384f5a24c96f8a14b39e6971b';
+// Exact official tag sample hashes and published seeds. Layouts are candidates
+// inferred from these exact loaders, not proof of behavior or source recovery.
+const OFFICIAL_SAMPLES = new Map([
+  ['489fabb4978810407d67da03983692bc3fd393f384f5a24c96f8a14b39e6971b', {seed:3053701286, layout:'1,2,3,0', name:'aliasing'}],
+  ['af670906341f3df345339200dd0a71db732ae1df2a398e331a05acd92b088d98', {seed:764685842, layout:'1,2,3,0', name:'state_machine'}],
+]);
 
 async function runEatfuscator(inputPath, outputPath, options = {}) {
   const root = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
@@ -19,8 +22,9 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
   const data = await fs.promises.readFile(inputPath);
   if (!data.length || data.length > Math.min(options.maxInputBytes || 4*1024*1024, 4*1024*1024) || data.includes(0)) throw fail('INPUT_LIMIT');
   let seed = options.eatSeed, layout = options.eatLayout, metadata = false;
-  if (seed === undefined && layout === undefined && crypto.createHash('sha256').update(data).digest('hex') === OFFICIAL_ALIASING_SHA256) {
-    seed = 3053701286; layout = '1,2,3,0'; metadata = true;
+  const official = OFFICIAL_SAMPLES.get(crypto.createHash('sha256').update(data).digest('hex'));
+  if (seed === undefined && layout === undefined && official) {
+    seed = official.seed; layout = official.layout; metadata = true;
   }
   if ((seed === undefined) !== (layout === undefined) || (seed !== undefined &&
       (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff ||
@@ -48,11 +52,13 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
       const prefix = ['--seed', String(seed), '--layout', layout];
       try {
         const result = await exec([...prefix, '--source', '--readable']);
-        output = result.stdout || '-- Empty source-like candidate. Behavior is unverified.\n';
+        output = result.stdout || 'return\n';
         mode = 'candidate';
       } catch (error) {
         if (error.code !== 'ENGINE_EXIT') throw error;
-        const result = await exec([...prefix, '--pseudo']);
+        // Cleaner operates on our own generated pseudocode before delivery;
+        // diagnostics remain in the bot message, and unresolved markers stay.
+        const result = await exec([...prefix, '--pseudo', '--clean']);
         output = result.stdout;
         mode = 'pseudo';
       }
@@ -83,4 +89,4 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
     throw fail('EAT_FAILED');
   } finally { await fs.promises.rm(dir, {recursive:true, force:true}).catch(() => {}); }
 }
-module.exports = {runEatfuscator, OFFICIAL_ALIASING_SHA256};
+module.exports = {runEatfuscator};

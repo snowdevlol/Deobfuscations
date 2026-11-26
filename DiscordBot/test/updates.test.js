@@ -92,10 +92,10 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'eatfuscator-experimental-050-1');
+ assert.equal(current.id,'eatfuscator-cleaner-050-2');
  assert.match(JSON.stringify(current),/Eatfuscator/i);
- assert.match(current.new.join(' '),/0\.50\.0.*may work/i);
- assert.match(current.new.join(' '),/0\.29\.0.*full support is not verified/i);
+ assert.match(current.new.join(' '),/comments and unused labels are removed/i);
+ assert.match(current.fixed.join(' '),/not verified source/i);
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:azt-static-bot-1]'}],edit:async()=>edits++};
  const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Eatfuscator/);}};
