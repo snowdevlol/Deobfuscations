@@ -34,7 +34,13 @@ Fetch and hash-check this set with `python3 Luraph/fetch_real_samples.py /tmp/lp
 
 Run `python3 -m unittest discover -s Luraph -p 'test_*.py'` for synthetic tests, or `python3 Luraph/check_corpus.py /path/to/v14.7` against the earlier pinned corpus files. Input is limited to 4 MiB, each decoded research block to 4 MiB, and output to 8 MiB. Process limits are not a network/filesystem sandbox.
 
-## User archive experiment (not connected to the bot)
+## Newly uploaded v14.3 archive (not connected to the bot)
+
+The user's new branch upload `Luraph-v14.3-deobfuscator-main (1).zip` at commit `4f482a0` has SHA-256 `9ceeef07b31004456f9c99965a05d04b202c7b43fc5d0ae3f0e20fb239debf66`. It contains Python research scripts and an Apache-2.0 LICENSE. `translate_proto.py` renders a listing of VM mnemonics rather than runnable Lua, and its deserializer and opcode table contain fixed sample-specific assumptions. The archive README does not document an end-to-end workflow.
+
+A bounded static experiment on its bundled `sunjingwoo.lua` and our real v14.7 sample decoded a first block but feeding that block directly to the archive's LZMA script yielded zero-filled output until the 4 MiB limit (reported incomplete) for both. This is not proof that the bundled v14.3 sample is unsupported: the archive does not explain the needed stream or offsets. Separately, supplying the already extracted v14.7 data stream from sample `071ece4a4f154e4a` to `translate_proto.py` failed at its constant-pool check (`implausible constant count -21689`). The v14.7 stream's format may require different handling, so this does not establish the archive's capabilities on other data. No Lua was run in these two tests. We did not connect the research scripts to the bot: no end-to-end working v14.7 recovery was established, and the mnemonic listing is not the requested Lua application.
+
+## Earlier archive experiment (not connected to the bot)
 
 The archives added at GitHub commit `b0f85feb0b7547b92dc1f9f3d162e3f23478dcbd` are `deob_Luraph_v14Full.zip` (SHA-256 `19104bbd4842aaeefcff815af8a99b196412a5db946c2e207a1400caaa9dc654`) and `fullsrc.zip` (SHA-256 `5632106bf4f212153ece803fd170e724fef3baa742a46076a8e3ab146bb222bb`). The former documents v14.2 and explicitly says its devirtualization has unresolved limitations. The latter contains a 14.7 plugin: its standalone static unpacker returned byte-for-byte identical VM and data streams to our reader for `071ece4a4f154e4a.lua`. This establishes envelope decoding for that sample only, not devirtualization.
 
