@@ -172,7 +172,7 @@
         "source": "a5ee7a2e8ea684837e0b2c72f43b45792eeb5c7482168a0761ce003a3e8f85e0",
         "artifact": "ef426c900d447ee19546ec3384d7fffb07fe86079a6cdd4b0391f6237fe2823b",
         "dump": "65d1572fac241ca22e933e25cc7a23423b3d49bfaff474c0b6c47aa7db2359e7",
-        "output": "6efd45e37fcddbee29318c71fe8122c7048fd9cb08f84e0a50d62c6ca30e5cdf"
+        "output": "f9973cb4c42b760f62a5fb786bd665798c7de79b4454990b69ed0fce7d37bf69"
       }
     },
     {
@@ -193,7 +193,7 @@
         "source": "497b45d717403689b665c95bbb4aa50f9cbc6d186cf661fdee7ed4648e4e7ab3",
         "artifact": "374843cb813fc4db6a8274c1b41138943a7055a2b222a4cf991a004b47794477",
         "dump": "4ed19eb6bd66957cd5bcfdbcc6a5c41eb3242f6d54c6bdfa839353e340e3565a",
-        "output": "a002cf8fe4d5b3c8573ed3a77ab871d0860b5b28759f689a602ea8354e4aaed9"
+        "output": "27f7e6c8f8a92f6400e0e109c29427b1610356b537e6d45590f27f5c40447142"
       }
     },
     {
@@ -214,7 +214,7 @@
         "source": "32d40f4f7f90d2b819ed29ceaa78e061345ea632879c457415c66ff63d5298a3",
         "artifact": "30d18b74e9302e9c9469eeadd41f5ee6a0cf25000db2db4828e4633db4f25d26",
         "dump": "a174995950a4990e229ab14c73e5bd366b63fec1311adff1c07c420316753828",
-        "output": "64f7d8bee9158318f10663dfa918a0af1e82f0fc4f101fe879189ff32b88ce10"
+        "output": "9e2c20d9d863ae6430ca2a363de84ec158d075fe04bfb350d04679ab541446f1"
       }
     },
     {
@@ -235,7 +235,7 @@
         "source": "bd6988d61b165da3932bdd8e9d75f277e7a335a1ff18a5e195568cbb7cf3ebe8",
         "artifact": "8b723315e2e8688e5136ba27ec298a45af15c27f64c4942ff83f1ddf09032be0",
         "dump": "6ad9bada8b0c2343f796975514cffec30963f815bd0588c2ca0bd95d376263a5",
-        "output": "5e800b29d86cae59f545dcb25a6cd97666322183582d8173c415df4418417e2c"
+        "output": "0e2d7524dfa151110e06b5d96c73b892caeb12df69de5b2acedbd229c17b150a"
       }
     },
     {
@@ -250,13 +250,13 @@
       "source": "capture_nested.source.lua",
       "artifact": "capture_nested.obfuscated.lua",
       "dump": "capture_nested.dump.json",
-      "output": "capture_nested.pseudo.txt",
-      "outcome": "pseudocode",
+      "output": "capture_nested.candidate.lua",
+      "outcome": "candidate",
       "sha256": {
         "source": "cf5f85181442d85e2ecd7a235795d3edcacabe7d681363b9ef8ab73fccd9ac03",
         "artifact": "0c056832c0a6221b0287a8fc427b5a46312a6c3e6bc1aa12814923946b475949",
         "dump": "ea5fbf198b6c63f71c2b79b4f354df574b9e97ad0dcc82268aa5eafd8c0b0431",
-        "output": "605e8be7c13c8c02c7b41d7a1bccfd897f1c5c2ef0b29bdd0d4942faa5694202"
+        "output": "a4cb8a04b66186381446ecb1aebf15777ff32d4335c58b1d9f9913a5b66dad68"
       }
     },
     {
@@ -277,7 +277,7 @@
         "source": "daeed959ce36dd014d96908810d2da4452050eccf311bbd6d11e21299d329e25",
         "artifact": "f9de4eb9f3e2fa557e7953ca2c8a29adc20f614bde775b1b993c32a9b1c8013f",
         "dump": "32f7aaecdf47a00844466152aba3d54ee769eb827b5eac0c3e6210252bc8ff05",
-        "output": "74c758d6b33e0550bdf769c6471e31bdf6dd9f6164bd5c14031f9d54d508a176"
+        "output": "0a0ef67daf746f12b03e3695ad68ed464c41eeb900639ba292e0004e6e3af167"
       }
     },
     {
@@ -298,7 +298,7 @@
         "source": "980ff6d11856dedb484c016e3844761ae5a44bc1f2862158dda33f4eae4dbb35",
         "artifact": "6391caff0d86bde78a4abdb9ffa72feca30ac90027f183315c16ee1141313880",
         "dump": "9e07498dd0b7e0b727c9c5671f0487c9c1a566913143f451d4d1463a8ed2e91d",
-        "output": "3cd95198d13ad856f00e66931a300462dc32cedf37209cc5d89b8af5f4d4233d"
+        "output": "1953f1764e6c513a05dda5ccc3598a4ed038c88827b47edf8bff5e93840f741f"
       }
     }
   ]

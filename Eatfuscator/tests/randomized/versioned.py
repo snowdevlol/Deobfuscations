@@ -56,7 +56,7 @@ def main():
             for row in json.loads((work/'asts.json').read_text()):
                 if 'source_error' in row or 'candidate_error' in row:
                     raise ValueError(f"{version}/{row['name']}: parse failed")
-                oracle = mutable_cells.interpret if row['name'] in ('capture_mutable', 'capture_child_write', 'repeated_dynamic', 'child_call') else branches.interpret
+                oracle = mutable_cells.interpret if row['name'] in ('capture_mutable', 'capture_child_write', 'capture_nested', 'repeated_dynamic', 'child_call') else branches.interpret
                 expected, actual = oracle(row['source_ast']), oracle(row['candidate_ast'])
                 if tagged(expected) != tagged(actual):
                     raise ValueError(f"{version}/{row['name']}: oracle mismatch {expected!r} != {actual!r}")

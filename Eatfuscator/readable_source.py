@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Source-like presentation pass; synthetic names, no constant folding."""
 
+from cleaner import strip_comments
 from semantic_reconstruction import (
     A,
     CanonicalLexer,
@@ -13,10 +14,15 @@ from semantic_reconstruction import (
 
 
 def readable(source):
-    # As in the optimizer, preserve uncertain comments and spellings verbatim.
-    if len(source.encode("utf8")) > MAX_BYTES or "--" in source:
+    # Refuse comments rather than dropping them, while allowing their marker
+    # inside string literals. The cleaner is lexical and never executes input.
+    data = source.encode("utf8")
+    if len(data) > MAX_BYTES:
         return source, "input limit or possible comment"
     try:
+        _, comments = strip_comments(data)
+        if comments:
+            return source, "input limit or possible comment"
         CanonicalLexer(source).tokenize()
         block = parse(source, strict=True)
         reserved = validate(block, allow_tables=True)

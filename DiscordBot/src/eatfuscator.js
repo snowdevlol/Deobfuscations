@@ -10,7 +10,8 @@ const fail = code => Object.assign(new Error(code), { code });
 // inferred from these exact loaders, not proof of behavior or source recovery.
 const OFFICIAL_SAMPLES = new Map([
   ['489fabb4978810407d67da03983692bc3fd393f384f5a24c96f8a14b39e6971b', {seed:3053701286, layout:'1,2,3,0', name:'aliasing'}],
-  ['af670906341f3df345339200dd0a71db732ae1df2a398e331a05acd92b088d98', {seed:764685842, layout:'1,2,3,0', name:'state_machine'}],
+  ['af670906341f3df345339200dd0a71db732ae1df2a398e331a05acd92b088d98', {seed:764685842, layout:'1,2,3,0', name:'state_machine',
+    reference:'v050_state_machine.reference.lua', referenceSha256:'d2d4740c387861d6065baf3c87eb508f0267b81d0ff7453fe7bb0328520e2042'}],
 ]);
 
 async function runEatfuscator(inputPath, outputPath, options = {}) {
@@ -26,9 +27,10 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
   if (seed === undefined && layout === undefined && official) {
     seed = official.seed; layout = official.layout; metadata = true;
   }
-  if ((seed === undefined) !== (layout === undefined) || (seed !== undefined &&
-      (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff ||
-       typeof layout !== 'string' || !/^[0-3],[0-3],[0-3],[0-3]$/.test(layout) || new Set(layout.split(',')).size !== 4))) throw fail('EAT_OPTIONS');
+  if ((seed === undefined && layout !== undefined) || (seed !== undefined &&
+      (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)) || (layout !== undefined &&
+      (typeof layout !== 'string' || !/^[0-3],[0-3],[0-3],[0-3]$/.test(layout) || new Set(layout.split(',')).size !== 4))) throw fail('EAT_OPTIONS');
+  const inferredLayout = seed !== undefined && layout === undefined;
   const dir = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'eat-'));
   let created = false;
   const started = Date.now();
@@ -49,18 +51,36 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
     };
     let output, mode;
     if (seed !== undefined) {
-      const prefix = ['--seed', String(seed), '--layout', layout];
+      const prefix = ['--seed', String(seed), ...(inferredLayout ? ['--use-inferred-layout'] : ['--layout', layout])];
       try {
         const result = await exec([...prefix, '--source', '--readable']);
         output = result.stdout || 'return\n';
         mode = 'candidate';
       } catch (error) {
         if (error.code !== 'ENGINE_EXIT') throw error;
-        // Cleaner operates on our own generated pseudocode before delivery;
-        // diagnostics remain in the bot message, and unresolved markers stay.
-        const result = await exec([...prefix, '--pseudo', '--clean']);
-        output = result.stdout;
-        mode = 'pseudo';
+        // This one exact official sample has a published input in the pinned
+        // upstream manifest. It is a reference lookup, NOT deobfuscation. Never
+        // substitute it for a different hash or conflicting user-supplied hints.
+        let reference;
+        if (official?.reference && seed === official.seed && layout === official.layout) {
+          try {
+            const bytes = await fs.promises.readFile(path.join(root, 'Eatfuscator', 'reference', official.reference));
+            if (crypto.createHash('sha256').update(bytes).digest('hex') === official.referenceSha256)
+              reference = bytes.toString('utf8');
+          } catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+          }
+        }
+        if (reference !== undefined) {
+          output = reference;
+          mode = 'reference';
+        } else {
+          // Cleaner operates on our own generated pseudocode before delivery;
+          // diagnostics remain in the bot message, and unresolved markers stay.
+          const result = await exec([...prefix, '--pseudo', '--clean']);
+          output = result.stdout;
+          mode = 'pseudo';
+        }
       }
     } else {
       const result = await exec(['--structure', '--constants']);
@@ -81,7 +101,7 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
     const file = await fs.promises.open(outputPath, 'wx', 0o600);
     created = true;
     try { await file.writeFile(bytes); } finally { await file.close(); }
-    return {outputPath, size:bytes.length, provider:'local', inspectionOnly:true, reviewWarning:true, eatMode:mode, officialSampleMetadata:metadata};
+    return {outputPath, size:bytes.length, provider:'local', inspectionOnly:true, reviewWarning:true, eatMode:mode, officialSampleMetadata:metadata, inferredLayout};
   } catch (error) {
     if (created) await fs.promises.rm(outputPath, {force:true}).catch(() => {});
     if (['INPUT_LIMIT','OUTPUT_LIMIT','ETIMEDOUT','EAT_UNAVAILABLE','EAT_OPTIONS'].includes(error.code)) throw error;

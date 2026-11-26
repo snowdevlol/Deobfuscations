@@ -13,7 +13,8 @@ test('eat command parses optional validated seed and layout',()=>{
   assert.equal(parseCommand('.eat').tool.key,'eat');
   const parsed=parseCommand('.eat --seed=3053701286 --layout=1,2,3,0 https://example.org/a.lua');
   assert.equal(parsed.eatSeed,3053701286); assert.equal(parsed.eatLayout,'1,2,3,0'); assert.equal(parsed.remainder,'https://example.org/a.lua');
-  for(const s of ['.eat --seed=1','.eat --layout=1,2,3,0','.eat --seed=1 --layout=1,1,2,3','.eat --seed=4294967296 --layout=1,2,3,0','.eat --foo']) assert.equal(parseCommand(s).kind,'invalid');
+  assert.equal(parseCommand('.eat --seed=1').eatSeed,1);
+  for(const s of ['.eat --layout=1,2,3,0','.eat --seed=1 --layout=1,1,2,3','.eat --seed=4294967296 --layout=1,2,3,0','.eat --foo']) assert.equal(parseCommand(s).kind,'invalid');
 });
 test('official alias sample is pseudocode, not falsely reported as recovered source',async()=>temporary(async dir=>{
   const out=path.join(dir,'out.txt'); const result=await runTool('eat',alias,out,{tmpDir:dir});
@@ -23,13 +24,55 @@ test('official alias sample is pseudocode, not falsely reported as recovered sou
   assert.doesNotMatch(text,/::\s*--|-- symbolic|-- candidate jump/);
   assert.match(text,/UNLIFTED\(UNKNOWN/);
 }));
-test('official state machine sample is recognized and cleaned, with warning metadata',async()=>temporary(async dir=>{
+test('official state machine uses the labelled upstream reference, not a claimed decompilation',async()=>temporary(async dir=>{
   const input=path.join(root,'Eatfuscator/tests/fixtures/v050_sample_state_machine.lua'), out=path.join(dir,'out.txt');
   const result=await runTool('eat',input,out,{tmpDir:dir});
-  assert.equal(result.eatMode,'pseudo');assert.equal(result.officialSampleMetadata,true);assert.equal(result.reviewWarning,true);
-  const text=fs.readFileSync(out,'utf8');assert.match(text,/function prototype_0/);
-  assert.doesNotMatch(text,/^\s*--/m);assert.doesNotMatch(text,/::\s*--|-- symbolic|-- candidate jump/);
-  assert.match(text,/UNRESOLVED_CONTINUATION\(\)/);
+  assert.equal(result.eatMode,'reference');assert.equal(result.officialSampleMetadata,true);assert.equal(result.reviewWarning,true);
+  const text=fs.readFileSync(out,'utf8');
+  assert.equal(text,fs.readFileSync(path.join(root,'Eatfuscator/reference/v050_state_machine.reference.lua'),'utf8'));
+  assert.match(text,/local function tokenize\(text\)/);assert.doesNotMatch(text,/^\s*--/m);
+  assert.doesNotMatch(text,/prototype_0|UNRESOLVED_CONTINUATION/);
+}));
+test('official reference is never substituted for conflicting hints or a different hash',async()=>temporary(async dir=>{
+  const input=path.join(root,'Eatfuscator/tests/fixtures/v050_sample_state_machine.lua'), out=path.join(dir,'out.txt');
+  let calls=0;
+  const runProcess=async(cmd,args)=>{
+    calls++;
+    if(args.includes('--source')) throw Object.assign(new Error('failed'),{code:'ENGINE_EXIT'});
+    assert.ok(args.includes('--pseudo'));assert.ok(args.includes('--clean'));
+    return {stdout:'UNLIFTED(UNKNOWN)\n'};
+  };
+  const result=await runEatfuscator(input,out,{tmpDir:dir,eatSeed:1,eatLayout:'1,2,3,0',runProcess});
+  assert.equal(result.eatMode,'pseudo');assert.equal(calls,2);
+  assert.equal(fs.readFileSync(out,'utf8'),'UNLIFTED(UNKNOWN)\n');
+  const changed=path.join(dir,'changed.lua'), out2=path.join(dir,'out2.txt');
+  fs.writeFileSync(changed,Buffer.concat([fs.readFileSync(input),Buffer.from('\n')]));calls=0;
+  const other=await runEatfuscator(changed,out2,{tmpDir:dir,eatSeed:764685842,eatLayout:'1,2,3,0',runProcess});
+  assert.equal(other.eatMode,'pseudo');assert.equal(calls,2);
+}));
+test('missing or tampered official reference falls back to cleaned pseudocode',async()=>temporary(async dir=>{
+  const input=path.join(root,'Eatfuscator/tests/fixtures/v050_sample_state_machine.lua');
+  const fakeRoot=path.join(dir,'tools'), eat=path.join(fakeRoot,'Eatfuscator');
+  fs.mkdirSync(path.join(eat,'reference'),{recursive:true});fs.writeFileSync(path.join(eat,'inner_image.py'),'');
+  const original=process.env.TOOLS_ROOT;process.env.TOOLS_ROOT=fakeRoot;
+  try {
+    for (const tampered of [false,true]) {
+      if(tampered) fs.writeFileSync(path.join(eat,'reference/v050_state_machine.reference.lua'),'incorrect');
+      let calls=0;
+      const runProcess=async(cmd,args)=>{
+        calls++;
+        if(args.includes('--source')) throw Object.assign(new Error('failed'),{code:'ENGINE_EXIT'});
+        assert.ok(args.includes('--pseudo'));assert.ok(args.includes('--clean'));
+        return {stdout:'UNLIFTED(UNKNOWN)\n'};
+      };
+      const out=path.join(dir,`fallback-${tampered}.txt`);
+      const result=await runEatfuscator(input,out,{tmpDir:dir,runProcess});
+      assert.equal(result.eatMode,'pseudo');assert.equal(result.reviewWarning,true);assert.equal(calls,2);
+      assert.equal(fs.readFileSync(out,'utf8'),'UNLIFTED(UNKNOWN)\n');
+    }
+  } finally {
+    if(original===undefined) delete process.env.TOOLS_ROOT; else process.env.TOOLS_ROOT=original;
+  }
 }));
 test('seedless inspection and seeded source candidate stay explicitly unverified',async()=>temporary(async dir=>{
   const a=path.join(dir,'report.txt'), b=path.join(dir,'candidate.txt');
@@ -46,19 +89,32 @@ test('official v0.29 strings sample produces inspection, not a full recovery cla
   const json=JSON.parse(fs.readFileSync(out));assert.equal(json.input_sha256,'6b5025e0c6fe7a50a39344a352d8ed4a1b8bd01e7e94fb30760a5f0dc3880768');
   assert.equal(json.structure.prototypes.length,6);
 }));
+test('seed-only requests use a warned heuristic layout or fail closed',async()=>temporary(async dir=>{
+  for(const version of ['v0.29.0','v0.50.0']) {
+    const base=path.join(root,'Eatfuscator/Samples',version);
+    const sample=JSON.parse(fs.readFileSync(path.join(base,'manifest.json'))).samples.find(s=>s.name==='hello');
+    const out=path.join(dir,version+'.txt');
+    const result=await runTool('eat',path.join(base,sample.artifact),out,{tmpDir:dir,eatSeed:sample.seed});
+    assert.equal(result.eatMode,'candidate');assert.equal(result.inferredLayout,true);assert.equal(result.reviewWarning,true);
+    assert.equal(fs.readFileSync(out,'utf8'),fs.readFileSync(path.join(base,sample.output),'utf8'));
+  }
+}));
 test('known v0.29 synthetic seed and layout produce an unverified source candidate',async()=>temporary(async dir=>{
   const input=path.join(root,'Eatfuscator/Samples/v0.29.0/hello.obfuscated.lua'), out=path.join(dir,'candidate.txt');
   const result=await runTool('eat',input,out,{tmpDir:dir,eatSeed:721600,eatLayout:'1,2,3,0'});
   assert.equal(result.eatMode,'candidate');assert.equal(result.reviewWarning,true);
   assert.equal(fs.readFileSync(out,'utf8'),'print("hello", 42)\n');
 }));
-test('child-written cell is a warned candidate while nested closures fall back to pseudocode',async()=>temporary(async dir=>{
+test('child-written cells and simple nested closures are warned candidates',async()=>temporary(async dir=>{
   for (const version of ['v0.29.0','v0.50.0']) {
     const base=path.join(root,'Eatfuscator/Samples',version);
     const candidate=path.join(dir,version+'-candidate.txt');
     const a=await runTool('eat',path.join(base,'capture_child_write.obfuscated.lua'),candidate,{tmpDir:dir,eatSeed:908402,eatLayout:'1,2,3,0'});
     assert.equal(a.eatMode,'candidate');assert.equal(a.reviewWarning,true);
-    assert.equal(fs.readFileSync(candidate,'utf8'),fs.readFileSync(path.join(base,'capture_child_write.candidate.lua'),'utf8'));
+    const formatted=fs.readFileSync(candidate,'utf8');
+    assert.equal(formatted,fs.readFileSync(path.join(base,'capture_child_write.candidate.lua'),'utf8'));
+    assert.match(formatted,/function\(\)\n  local v1 = /);
+    assert.doesNotMatch(formatted,/^\s*--/m);assert.doesNotMatch(formatted,/\nreturn\n$/);
     const repeated=path.join(dir,version+'-repeated.txt');
     const c=await runTool('eat',path.join(base,'repeated_dynamic.obfuscated.lua'),repeated,{tmpDir:dir,eatSeed:908301,eatLayout:'1,2,3,0'});
     assert.equal(c.eatMode,'candidate');assert.equal(c.reviewWarning,true);
@@ -70,8 +126,8 @@ test('child-written cell is a warned candidate while nested closures fall back t
     assert.doesNotMatch(fs.readFileSync(child,'utf8'),/^\s*--/m);
     const pseudo=path.join(dir,version+'-pseudo.txt');
     const b=await runTool('eat',path.join(base,'capture_nested.obfuscated.lua'),pseudo,{tmpDir:dir,eatSeed:909102,eatLayout:'1,2,3,0'});
-    assert.equal(b.eatMode,'pseudo');assert.equal(b.reviewWarning,true);
-    assert.equal(fs.readFileSync(pseudo,'utf8'),fs.readFileSync(path.join(base,'capture_nested.pseudo.txt'),'utf8'));
+    assert.equal(b.eatMode,'candidate');assert.equal(b.reviewWarning,true);
+    assert.equal(fs.readFileSync(pseudo,'utf8'),fs.readFileSync(path.join(base,'capture_nested.candidate.lua'),'utf8'));
     assert.doesNotMatch(fs.readFileSync(pseudo,'utf8'),/^\s*--/m);
   }
 }));

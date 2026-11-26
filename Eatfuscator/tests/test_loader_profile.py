@@ -28,6 +28,42 @@ class LoaderProfileTests(unittest.TestCase):
                 self.assertEqual(result['layout'], row['oracle_field_layout'])
                 self.assertEqual(result['classification'], 'unverified-loader-pattern-layout')
 
+    def test_versioned_corpus_layouts(self):
+        for version in ('v0.29.0', 'v0.50.0'):
+            directory = ROOT / 'Samples' / version
+            manifest = json.loads((directory / 'manifest.json').read_text())
+            for sample in manifest['samples']:
+                with self.subTest(version=version, sample=sample['name']):
+                    loader, _ = outer.extract((directory / sample['artifact']).read_bytes())
+                    result = profile.infer_layout(loader)
+                    self.assertEqual(result['layout'], sample['layout'])
+
+    def test_legacy_permutations_and_ambiguous_decoder(self):
+        loader, _ = outer.extract((ROOT / 'Samples/v0.29.0/hello.obfuscated.lua').read_bytes())
+        match = next(profile.DECODER.finditer(profile.code_only(loader)))
+        bindings = profile.BINDING.findall(match['bindings'])
+        original = dict(bindings)
+        names = [match['q0'], match['q1'], match['q2'], match['q3']]
+        base = profile.infer_layout(loader)['layout']
+        roles = [next(k for k, v in bindings if names.index(v) == i) for i in base]
+        for permutation in itertools.permutations(range(4)):
+            segment = match['bindings']
+            for key, value in original.items():
+                segment = segment.replace(b'local '+key+b'='+value,
+                                          b'local '+key+b'=PLACEHOLDER'+str(dict(zip(roles, permutation))[key]).encode(), 1)
+            for i, name in enumerate(names):
+                segment = segment.replace(b'PLACEHOLDER'+str(i).encode(), name)
+            changed = loader[:match.start('bindings')] + segment + loader[match.end('bindings'):]
+            with self.subTest(layout=permutation):
+                self.assertEqual(profile.infer_layout(changed)['layout'], list(permutation))
+        with self.assertRaises(inner.InvalidImage):
+            profile.infer_layout(loader + b'\n' + loader)
+        # Unknown code between bindings and the signed operand is not accepted
+        # as a direct dispatch profile.
+        changed = loader[:match.end()] + b' local unrelated=1 ' + loader[match.end():]
+        with self.assertRaises(inner.InvalidImage):
+            profile.infer_layout(changed)
+
     def test_all_permutations_of_binding_syntax(self):
         # This mutates loader syntax, not a complete new generator build. It
         # exercises field permutation logic rather than proving execution.
@@ -85,7 +121,28 @@ class LoaderProfileTests(unittest.TestCase):
         self.assertNotIn('forge', report)
         result = subprocess.run([sys.executable, str(ROOT / 'inner_image.py'), str(sample), '--infer-layout', '--seed', '2363405184'], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('requires an explicit --layout', result.stderr)
+        self.assertIn('requires --layout or --use-inferred-layout', result.stderr)
+
+    def test_explicit_use_of_heuristic_layout_and_invalid_combinations(self):
+        for version in ('v0.29.0', 'v0.50.0'):
+            directory = ROOT / 'Samples' / version
+            sample = next(x for x in json.loads((directory / 'manifest.json').read_text())['samples'] if x['name'] == 'hello')
+            base = [sys.executable, str(ROOT / 'inner_image.py'), str(directory / sample['artifact']), '--seed', str(sample['seed'])]
+            inferred = subprocess.run(base + ['--use-inferred-layout', '--source', '--readable'], capture_output=True, text=True)
+            explicit = subprocess.run(base + ['--layout', ','.join(map(str, sample['layout'])), '--source', '--readable'], capture_output=True, text=True)
+            self.assertEqual(explicit.returncode, 0, explicit.stderr)
+            self.assertEqual(inferred.returncode, 0, inferred.stderr)
+            self.assertEqual(inferred.stdout, explicit.stdout)
+            self.assertIn('heuristic', inferred.stderr)
+            conflict = subprocess.run(base + ['--use-inferred-layout', '--layout', '1,2,3,0'], capture_output=True, text=True)
+            self.assertNotEqual(conflict.returncode, 0)
+            self.assertFalse(conflict.stdout)
+            wrong = subprocess.run(base[:-1] + ['0', '--use-inferred-layout', '--source'], capture_output=True, text=True)
+            self.assertNotEqual(wrong.returncode, 0)
+            self.assertFalse(wrong.stdout)
+        missing = subprocess.run([sys.executable, str(ROOT / 'inner_image.py'), str(ROOT / 'samples/sample_escapes.lua'), '--use-inferred-layout'], capture_output=True, text=True)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertFalse(missing.stdout)
 
 
 if __name__ == '__main__':

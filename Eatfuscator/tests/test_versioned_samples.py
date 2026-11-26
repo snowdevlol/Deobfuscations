@@ -49,6 +49,11 @@ class VersionedSamples(unittest.TestCase):
                         self.assertIn('Eatfuscator image extraction failed:', refusal.stderr)
                     output = subprocess.run(base + flags, text=True, capture_output=True, check=True, timeout=30)
                     self.assertEqual(output.stdout, (directory/sample['output']).read_text())
+                    inferred_base = [sys.executable, str(ROOT/'inner_image.py'), str(directory/sample['artifact']),
+                                     '--seed', str(sample['seed']), '--use-inferred-layout']
+                    inferred = subprocess.run(inferred_base + flags, text=True, capture_output=True, check=True, timeout=30)
+                    self.assertEqual(inferred.stdout, output.stdout)
+                    self.assertIn('heuristic', inferred.stderr.lower())
                     self.assertIn('unverified', output.stderr.lower())
                     self.assertFalse(any(line.lstrip().startswith('--') for line in output.stdout.splitlines()))
                     if sample['outcome'] == 'candidate' and os.environ.get('LUAC51'):

@@ -104,7 +104,7 @@ def _numbers(data):
     return {_value(m) for m in VALUE.finditer(data)}
 
 
-def _analyze(code, match, source=None):
+def _analyze(code, match, source=None, include_handler_evidence=False):
     g = match.groupdict()
     names = [g['q0'], g['q1'], g['q2'], g['q3']]
     if len(set(names)) != 4 or len({g['one'], g['two'], g['base'], g['st']}) != 4:
@@ -143,20 +143,25 @@ def _analyze(code, match, source=None):
     if len(others) != 1:
         raise InvalidImage('ambiguous A operand')
     a = others.pop()
-    assignments = []
-    for name in (a, b, c, op):
-        assignment = re.search(rb'\b'+re.escape(name)+rb'=\('+re.escape(name)+rb'-\(', suffix[:ds.start()])
-        if assignment is None:
-            raise InvalidImage('unmasking assignment not found')
-        assignments.append(assignment.start())
-    if assignments != sorted(assignments) or len(set(assignments)) != 4:
-        raise InvalidImage('unsupported unmasking order')
-    for i, prior in enumerate((op, a, b)):
-        part = suffix[assignments[i]:assignments[i+1]]
-        if not re.search(rb'\b'+re.escape(prior)+rb'\b', part) or not {41, 67, 79, 3, 256, 13, 29, 47, 5} <= _numbers(part):
-            raise InvalidImage('unrecognized operand-mask profile')
-    if not {37, 53, 256, 17, 11, 255} <= _numbers(suffix[assignments[3]:ds.start()]):
-        raise InvalidImage('unrecognized opcode-mask profile')
+    # Older pinned loaders dispatch the extracted fields directly; newer ones
+    # unmask in the loop. This is only a syntax distinction, not proof of the
+    # underlying image version or that any matched code is reachable.
+    direct_dispatch = not suffix[:ds.start()].strip()
+    if not direct_dispatch:
+        assignments = []
+        for name in (a, b, c, op):
+            assignment = re.search(rb'\b'+re.escape(name)+rb'=\('+re.escape(name)+rb'-\(', suffix[:ds.start()])
+            if assignment is None:
+                raise InvalidImage('unmasking assignment not found')
+            assignments.append(assignment.start())
+        if assignments != sorted(assignments) or len(set(assignments)) != 4:
+            raise InvalidImage('unsupported unmasking order')
+        for i, prior in enumerate((op, a, b)):
+            part = suffix[assignments[i]:assignments[i+1]]
+            if not re.search(rb'\b'+re.escape(prior)+rb'\b', part) or not {41, 67, 79, 3, 256, 13, 29, 47, 5} <= _numbers(part):
+                raise InvalidImage('unrecognized operand-mask profile')
+        if not {37, 53, 256, 17, 11, 255} <= _numbers(suffix[assignments[3]:ds.start()]):
+            raise InvalidImage('unrecognized opcode-mask profile')
     layout = [names.index(bindings[name]) for name in (op, a, b, c)]
     result = {'classification': 'unverified-loader-pattern-layout', 'layout': layout,
               'decoder_offset': match.start(), 'dispatch_values_seen': len(scores[op]),
@@ -164,10 +169,13 @@ def _analyze(code, match, source=None):
     if source is not None:
         from dispatch_evidence import collect
         result['dispatch_evidence'] = collect(code, source, op, match.end())
+        if include_handler_evidence:
+            from dispatch_evidence import arithmetic_candidates
+            result['arithmetic_handler_evidence'] = arithmetic_candidates(code, result['dispatch_evidence'], a, b, c)
     return result
 
 
-def infer_layout(loader, include_dispatch=False):
+def infer_layout(loader, include_dispatch=False, include_handler_evidence=False):
     code = code_only(loader)
     matches, candidates = 0, []
     for match in DECODER.finditer(code):
@@ -175,7 +183,7 @@ def infer_layout(loader, include_dispatch=False):
         if matches > 8:
             raise InvalidImage('too many decoder pattern candidates')
         try:
-            candidates.append(_analyze(code, match, loader if include_dispatch else None))
+            candidates.append(_analyze(code, match, loader if include_dispatch or include_handler_evidence else None, include_handler_evidence))
         except InvalidImage:
             continue
     if len(candidates) != 1:

@@ -72,7 +72,7 @@ function parseCommand(content) {
       else return {kind:'invalid', message:'Invalid Eatfuscator option.'};
       remainder = remainder.slice(token[0].length).trim();
     }
-    if ((eatSeed === undefined) !== (eatLayout === undefined)) return {kind:'invalid', message:'Provide both --seed=N and --layout=0,1,2,3.'};
+    if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
   }
   const exfFlags = [];
   if (command === '.exf' || command === '.deobf') {

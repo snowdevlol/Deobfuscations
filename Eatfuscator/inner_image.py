@@ -295,7 +295,9 @@ def main(argv=None):
     parser.add_argument('--words', action='store_true', help='include unverified forge words and position-masked VM words, not disassembly')
     parser.add_argument('--layout', help='explicit assumed field order as op,a,b,c byte positions, e.g. 0,1,2,3 (implies --words)')
     parser.add_argument('--infer-layout', action='store_true', help='report a heuristic loader-syntax layout candidate; does not select --layout or prove runtime behavior')
+    parser.add_argument('--use-inferred-layout', action='store_true', help='use the unique heuristic loader-syntax layout candidate with --seed (unverified)')
     parser.add_argument('--dispatch-evidence', action='store_true', help='report unverified opcode comparisons and apparent equality-arm text; implies --infer-layout')
+    parser.add_argument('--handler-evidence', action='store_true', help='report unverified arithmetic handler shapes, not an opcode map; implies --dispatch-evidence')
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
@@ -306,8 +308,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         seed = None
-        if args.source and (args.pseudo or args.clean or args.cfg or args.dispatch_evidence):
-            raise InvalidImage('--source cannot be combined with --pseudo, --clean, --cfg or --dispatch-evidence')
+        if args.source and (args.pseudo or args.clean or args.cfg or args.dispatch_evidence or args.handler_evidence):
+            raise InvalidImage('--source cannot be combined with --pseudo, --clean, --cfg or dispatch/handler evidence')
         if args.source and args.seed is None:
             raise InvalidImage('--source requires --seed and --layout')
         if args.optimize and not args.source:
@@ -322,11 +324,13 @@ def main(argv=None):
             raise InvalidImage('--cfg requires --seed and --layout')
         if args.pseudo and args.seed is None:
             raise InvalidImage('--pseudo requires --seed and --layout')
+        if args.use_inferred_layout and (args.seed is None or args.layout is not None):
+            raise InvalidImage('--use-inferred-layout requires --seed and cannot be combined with --layout')
         if args.seed is not None:
             if not re.fullmatch(r'(?:0|[1-9][0-9]{0,9})', args.seed) or int(args.seed) > 0xffffffff:
                 raise InvalidImage('seed must be a decimal unsigned 32-bit integer')
-            if args.layout is None:
-                raise InvalidImage('--seed requires an explicit --layout')
+            if args.layout is None and not args.use_inferred_layout:
+                raise InvalidImage('--seed requires --layout or --use-inferred-layout')
             seed = int(args.seed)
         source = Path(args.input)
         if args.output and source.resolve() == Path(args.output).resolve():
@@ -336,9 +340,13 @@ def main(argv=None):
         loader, outer_info = outer.extract(data)
         image, info = extract_image(loader)
         info['input_sha256'] = outer_info['input_sha256']
-        if args.infer_layout or args.dispatch_evidence:
+        if args.infer_layout or args.dispatch_evidence or args.handler_evidence or args.use_inferred_layout:
             from loader_profile import infer_layout
-            info['loader_layout_candidate'] = infer_layout(loader, include_dispatch=args.dispatch_evidence)
+            info['loader_layout_candidate'] = infer_layout(loader, include_dispatch=args.dispatch_evidence,
+                                                          include_handler_evidence=args.handler_evidence)
+            if args.use_inferred_layout:
+                args.layout = ','.join(map(str, info['loader_layout_candidate']['layout']))
+                print('Warning: using heuristic loader-syntax layout; it is not verified runtime behavior.', file=sys.stderr)
         if args.structure or args.constants or args.words or args.layout is not None:
             from image_structure import inspect_structure
             vals = constants(loader) if args.constants or args.words or args.layout is not None else None
@@ -371,8 +379,8 @@ def main(argv=None):
                         raise InvalidImage('candidate instruction listing exceeds 40000 words')
                     raw = (unmask_legacy if legacy else unmask)(masked, (vals[12], vals[25], vals[24]), layout)
                     info['forge']['assumed_field_layout'] = layout
-                    info['forge']['layout_warning'] = ('User-supplied layout is not verified by the word digest. '
-                        'Raw words and randomized opcode bytes are unverified candidates, not disassembly.')
+                    info['forge']['layout_warning'] = (('Heuristic loader-syntax layout' if args.use_inferred_layout else 'User-supplied layout') +
+                        ' is not verified by the word digest. Raw words and randomized opcode bytes are unverified candidates, not disassembly.')
                     for row, words in zip(info['structure']['prototypes'], raw):
                         row['assumed_raw_words'] = [f'{word:08x}' for word in words]
                     if seed is not None:
@@ -406,6 +414,12 @@ def main(argv=None):
                         print(f'Warning: AST readability pass skipped ({reason}); original candidate retained.', file=sys.stderr)
                 except ImportError:
                     print('Warning: AST parser unavailable; original candidate retained.', file=sys.stderr)
+                # This is the renderer's final root-level zero-result return,
+                # not a user-supplied source file. Falling off the chunk has
+                # the same zero-result semantics, including when formatting
+                # had to skip an unsupported closure.
+                if result.endswith('\nreturn\n'):
+                    result = result[:-len('return\n')]
             # Enforce comment-free delivery even if a later presentation pass
             # changes; never execute or claim to validate the candidate.
             from cleaner import strip_comments, CleanError

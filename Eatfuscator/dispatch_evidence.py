@@ -51,6 +51,41 @@ def _equal_body(code, match):
     return None
 
 
+def arithmetic_candidates(code, evidence, a, b, c):
+    """Identify exact single-assignment arithmetic shapes, not verified handlers.
+
+    A matching table name might not be the VM register table, and even an
+    exact match might be unreachable or injected. Never use this as an opcode
+    map or input to recovery without additional control-flow validation.
+    """
+    slot = lambda name: rb'\[\s*' + re.escape(name) + rb'\s*\]'
+    table = rb'(?P<table>' + ID + rb')'
+    pattern = re.compile(rb'\s*' + table + slot(a) + rb'\s*=\s*(?P=table)' + slot(b) +
+                         rb'\s*(?P<operator>[+*/%\-])\s*(?P=table)' + slot(c) + rb'\s*;?\s*')
+    names = {b'+': 'ADD', b'-': 'SUB', b'*': 'MUL', b'/': 'DIV', b'%': 'MOD'}
+    found = []
+    for row in evidence['comparisons']:
+        arm = row['equal_arm']
+        if arm is None:
+            continue
+        match = pattern.fullmatch(code[arm['start']:arm['end']])
+        if match:
+            found.append({'value': row['value'], 'candidate_name': names[match['operator']],
+                          'condition_offset': row['condition_offset'],
+                          'register_table_identifier': match['table'].decode('ascii')})
+    by_name, by_value = {}, {}
+    for row in found:
+        by_name.setdefault(row['candidate_name'], set()).add(row['value'])
+        by_value.setdefault(row['value'], set()).add(row['candidate_name'])
+    conflicts = {
+        'names_with_multiple_values': {name: sorted(values) for name, values in sorted(by_name.items()) if len(values) > 1},
+        'values_with_multiple_names': {str(value): sorted(names) for value, names in sorted(by_value.items()) if len(names) > 1},
+    }
+    return {'classification': 'unverified-arithmetic-handler-shapes', 'candidates': found,
+            'conflicts': conflicts,
+            'warning': 'Exact syntactic shapes only: table identity, branch reachability and opcode semantics are not verified. Decoys and modified loaders may produce false candidates; do not use as an opcode map. Lack of conflicts does not establish correctness.'}
+
+
 def collect(code, source, opcode_variable, start):
     """Collect comparison and equality-arm evidence within the bounded suffix.
 

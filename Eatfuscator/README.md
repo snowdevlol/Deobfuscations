@@ -4,7 +4,10 @@ For ten paired original inputs, protected artifacts, and partially decoded
 analysis reports, see [`samples/README.md`](samples/README.md). The original
 inputs are upstream fixtures, **not** source recovered by this tool.
 For versioned synthetic examples from 0.29.0 and 0.50.0, see
-[`Samples/README.md`](Samples/README.md).
+[`Samples/README.md`](Samples/README.md). For the exact official 0.50.0
+`state_machine` artifact, `.eat` can provide the upstream-published source as
+an explicitly labelled hash-based **reference lookup**, not a recovered source;
+see [`reference/README.md`](reference/README.md).
 
 For the current randomized report and 112 unverified source-like candidates,
 see [`tests/eatfucator/v2`](../tests/eatfucator/v2/README.md) and the
@@ -161,16 +164,46 @@ does not have an equality arm and is intentionally left `null`.
 
 The scan is **not a Lua parser** or control-flow analysis. Values include
 injected decoys and may occur in unreachable or nested code; apparent arm
-boundaries and opcode-variable identification can be wrong. No operation names
-are inferred, and the evidence does not prove that any value is an opcode or
-that the quoted text executes. It does not require a seed or implicitly unmask
-words. Strings and comments are masked for matching, not executed.
+boundaries and opcode-variable identification can be wrong. The comparison
+report does not prove that any value is an opcode or that the quoted text
+executes. It does not require a seed or implicitly unmask words. Strings and
+comments are masked for matching, not executed.
+
+`--handler-evidence` additionally reports exact simple arithmetic assignment
+shapes as **unverified candidates**, including the apparent table identifier:
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua --handler-evidence > shapes.json
+```
+
+It is experimental evidence only, not an opcode map, and is never used for
+source recovery. Conflicting names or byte values are explicitly reported;
+absence of conflicts does not imply correctness. It cannot prove table identity,
+reachability or semantics.
+For example, against the 14 committed synthetic samples per version, matching
+shapes included 12 false candidates in each version when compared with generator
+opcode dumps. The evidence can also miss genuine handlers. No protected loader
+is executed to obtain this evidence.
 
 ## Candidate instruction listing with a known seed
 
-If the caller knows both the generator seed and field layout, `--seed` uses the
-pinned generator's seeded shuffle to label candidate opcode numbers. The seed
-must be a decimal unsigned 32-bit integer and requires an explicit `--layout`:
+If the caller knows the generator seed, `--seed` uses the pinned generator's
+seeded shuffle to label candidate opcode numbers. The seed must be a decimal
+unsigned 32-bit integer; supply either an explicit `--layout` or opt in to
+`--use-inferred-layout`, which requires exactly one supported loader-syntax
+match. The inferred layout is unverified and can be misleading for modified or
+unreachable code; failure to infer it produces no candidate. The matcher also
+recognizes the direct-field dispatch syntax seen in the synthetic 0.29.0 corpus;
+this is not proof of version or behavior. The Discord `.eat` command uses this
+heuristic when a seed is supplied without a layout. Neither
+option recovers an unknown seed.
+
+```sh
+python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
+  --seed 2363405184 --use-inferred-layout --source --readable
+```
+
+Alternatively, provide an explicit layout:
 
 ```sh
 python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
@@ -267,14 +300,19 @@ and invalid register ranges are refused. It still fails instead of outputting a
 partial result for unresolved branches or loops, unknown opcodes, unresolved
 registers, unsupported operations or closures, unsafe dynamic call flows, and
 non-identifier globals. A referenced child can be lifted only if it has no
-varargs, uses at most 60 direct captures, and its selected path returns
+varargs, uses at most 60 captures, and its selected path returns
 parameters, captures or primitive literals using simple moves, loads, private
 cells, addition/subtraction/multiplication and fixed-argument calls returning
-zero or one value. By-value captures (kind 3) are saved at creation. Direct cell
-captures (kind 1) can be read and written through proven, private VM cells;
+zero or one value. Reconstructed simple closures are formatted over multiple
+lines with invented short parameter and temporary names; these are not original
+names. By-value captures (kind 3) are saved at creation. Direct cell captures
+(kind 1) can be read and written through proven, private VM cells;
 cell identities cannot escape. Cell reads, calls and potentially effectful
-arithmetic are materialized in instruction order. Child dynamic-result calls,
-child global lookups, inherited captures and nested closures remain unsupported;
+arithmetic are materialized in instruction order. Simple nested closures can
+capture proven local cells or snapshots, or inherit matching cell/snapshot
+captures (kinds 2 and 4). Expansion is bounded to four closure levels and 64
+closures; recursive prototype graphs are rejected. Child dynamic-result calls,
+child global lookups and general nested control flow remain unsupported;
 the readability AST pass may skip even a lifted closure. Branch folding tracks only literal exact integers,
 booleans and nil through simple loads and moves; unsupported operations
 invalidate facts, so even some safe branches are rejected. Ordered comparisons
@@ -288,7 +326,8 @@ register-use checks show that later clobbered registers are overwritten before
 being read. Other dynamic-result flows remain unsupported. These checks are not
 a proof against callbacks, modified VMs or other host behavior. It is limited to
 4,000 visited instructions, 512-instruction use-lookahead and 2 MiB of output.
-`--source` requires a known `--seed` and explicit `--layout`, and cannot be
+`--source` requires a known `--seed` and either `--layout` or the unverified
+`--use-inferred-layout` heuristic, and cannot be
 combined with `--pseudo`, `--clean`, `--cfg` or `--dispatch-evidence`. `-o`
 still writes the sealed image, not source; use a distinct output path with shell
 redirection. Source-like output can be syntactically checked with a trusted
