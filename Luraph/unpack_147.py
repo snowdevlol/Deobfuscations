@@ -7,16 +7,19 @@ No Lua, native archive binary, or recovered bytecode is executed.
 import base64
 import ctypes
 import hashlib
+import io
+import json
 import lzma
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 MAX_INPUT = 4 * 1024 * 1024
 MAX_PART = 4 * 1024 * 1024
 MAX_OUTPUT = 8 * 1024 * 1024
 HEADER = re.compile(rb'^\s*--\s*This file was protected using Luraph Obfuscator v14\.7(?:\s|\[)', re.I)
-CONTAINER = re.compile(rb'\[(={0,8})\[(LPH[^\r\n]*?)\]\1\]')
+CONTAINER = re.compile(rb'\[(={0,8})\[(?:\r\n|\r|\n)?(LPH[^\r\n]*?)\]\1\]')
 
 
 class Unsupported(ValueError):
@@ -74,7 +77,7 @@ def decompress(data):
     return result
 
 
-def unpack(source):
+def extract_parts(source):
     if not source or len(source) > MAX_INPUT or not HEADER.match(source[:8192]):
         raise Unsupported('unsupported wrapper')
     try:
@@ -113,6 +116,11 @@ def unpack(source):
         mode = 'partial_vm'
     if not data:
         raise Unsupported('empty VM data')
+    return vm, data, mode
+
+
+def unpack(source):
+    vm, data, mode = extract_parts(source)
     encoded = base64.b64encode(data)
     header = (b'-- Partial Luraph 14.7 envelope recovery: NOT original source.\n'
               b'-- Recovered data is not decompiled; behavior is unverified.\n')
@@ -134,14 +142,53 @@ def unpack(source):
     return result, hashlib.sha256(data).hexdigest(), len(data), mode
 
 
+def make_bundle(source):
+    """Create separate inspection artifacts without running the input.
+
+    Stored entries avoid attacker-controlled decompression work by consumers.
+    Fixed names never derive from the uploaded filename or recovered data.
+    """
+    vm, data, mode = extract_parts(source)
+    data_name = 'outer-layer.bin' if mode == 'partial_encoded_blob' else 'vm-data.bin'
+    entries = [('original-wrapper.txt', source), (data_name, data)]
+    if vm is not None:
+        entries.append(('vm-implementation.txt', vm))
+    notes = {
+        'partial_vm': 'VM implementation and VM data are unverified; data may be a bootstrap, not the application.',
+        'partial_embedded_vm': 'VM remains in the original wrapper; VM data may be a bootstrap, not the application.',
+        'partial_encoded_blob': 'Only the outer base85 layer is decoded; contents and relationship to the VM are unknown. Up to three trailing padding bytes may remain.',
+    }
+    manifest = {
+        'format': 'luraph-static-artifacts-v1', 'mode': mode,
+        'warning': 'Partial static artifacts, NOT original source. Do not execute.',
+        'detail': notes[mode],
+        'files': {name: {'bytes': len(value), 'sha256': hashlib.sha256(value).hexdigest()}
+                  for name, value in entries},
+    }
+    entries.insert(0, ('README.json', (json.dumps(manifest, indent=2) + '\n').encode('ascii')))
+    if sum(len(value) for _, value in entries) + 4096 > MAX_OUTPUT:
+        raise Unsupported('output exceeds limit')
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED) as bundle:
+        for name, value in entries:
+            info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
+            info.external_attr = 0o100600 << 16
+            info.compress_type = zipfile.ZIP_STORED
+            bundle.writestr(info, value)
+    result = output.getvalue()
+    if len(result) > MAX_OUTPUT:
+        raise Unsupported('output exceeds limit')
+    return result, hashlib.sha256(data).hexdigest(), len(data), mode
+
+
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != '--bundle'):
         return 2
     try:
         path = Path(sys.argv[1])
         if path.stat().st_size > MAX_INPUT:
             raise Unsupported('input exceeds limit')
-        output, digest, size, mode = unpack(path.read_bytes())
+        output, digest, size, mode = (make_bundle if len(sys.argv) == 4 else unpack)(path.read_bytes())
         Path(sys.argv[2]).write_bytes(output)
         print('LURAPH_MODE=' + mode)
         print('LURAPH_DATA_SHA256=' + digest)

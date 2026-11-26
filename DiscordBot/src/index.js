@@ -92,7 +92,7 @@ const DEOBF_DETECTION = [
 ];
 
 const FAMILY_TO_TOOL = new Map([
-  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
+  ['IronBrew 2', 'ironbrew2'], ['IronBrew', 'ironbrew2'], ['IronBrew-like', 'ironbrew2'], ['AZT', 'azt'], ['PHS1XO', 'phs1xo'], ['MoonVeil v1.4.5', 'mnv'], ['Luraph v14.7', 'luraph'], ['PSU', 'psu'], ['Hercules', 'hercules'], ['Prometheus', 'wearedevs'], ['Prometheus / WeAreDevs', 'wearedevs'],
   ['Luast', 'luast'], ['Goofy', 'goofy'], ['Clyde', 'clyde'], ['MoonSec V2', 'moonsecv2'], ['MoonSec V3', 'moonsec'],
   ['LuaObfuscator', 'luaobfuscator'], ['ExFuscator', 'exfuscator'], ['IronVeil', 'ironveil'], ['77fuscator', 'f77'], ['rbx.lol', 'rbxlol'],
 ]);
@@ -981,7 +981,7 @@ async function handleMessage(message) {
         : outputName;
 
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.txt', `.eat.${toolResult.eatMode}`);
-    if (toolKey === 'luraph') resultName = safeOutputName(input.name, '.txt', `.luraph.${toolResult.luraphMode}`);
+    if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode === 'unchanged' ? '.txt' : '.zip', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
       ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
 
@@ -1205,11 +1205,11 @@ async function handleMessage(message) {
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
       result.note = toolResult.luraphMode === 'partial_vm'
-        ? 'Partial static Luraph 14.7 extraction: the attachment contains the VM implementation, encoded VM data and unchanged original wrapper, not the original program. Unverified; do not execute.'
+        ? 'Partial static Luraph 14.7 extraction: the bundle contains the VM implementation, binary VM data and unchanged original wrapper, not the original program. Unverified; do not execute.'
         : toolResult.luraphMode === 'partial_embedded_vm'
-          ? 'Partial static Luraph 14.7 extraction: the unchanged wrapper contains the VM, and decoded VM data is included as base64. This is not original source; do not execute.'
+          ? 'Partial static Luraph 14.7 extraction: the unchanged wrapper contains the VM, and decoded VM data is included as a binary file. This is not original source; do not execute.'
           : toolResult.luraphMode === 'partial_encoded_blob'
-            ? 'Partial static extraction: only the outer base85 layer was decoded; its contents are unknown. The unchanged wrapper is included. This is not recovered source; do not execute.'
+            ? 'Partial static extraction: only the outer base85 layer was decoded; its contents are unknown. The unchanged wrapper and binary layer are included in the bundle. This is not recovered source; do not execute.'
             : 'Unsupported Luraph envelope or worker unavailable: the attachment is unchanged input, not deobfuscated source. Do not execute.';
     }
     if (toolKey === 'xhider') {

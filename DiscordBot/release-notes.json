@@ -1,13 +1,15 @@
 {
-  "id": "luraph-147-static-layouts-2",
-  "title": "Luraph 14.7 Static Extraction Update",
+  "id": "luraph-147-artifacts-3",
+  "title": "Luraph 14.7 Artifact Update",
   "new": [
-    "Added single-stream Zstandard extraction and outer base85 layer recovery for additional Luraph 14.7 layouts."
+    "Added ZIP bundles with the unchanged wrapper, separately extracted VM implementation when available, binary data, and per-file hashes.",
+    "Added tentative Luraph 14.7 banner detection to suggest the partial extractor in `.deobf`."
   ],
   "fixed": [
-    "Partial results now preserve the complete original wrapper, including external links and calls; unsupported inputs remain unchanged."
+    "Support Lua long-bracket payloads with an initial newline and preserve exact original input.",
+    "Extraction results remain unverified; VM and binary data are not recovered application source."
   ],
   "removed": [
-    "No tools were removed. These are partial data or VM artifacts, not deobfuscated application source."
+    "No tools were removed. Unsupported files are returned unchanged."
   ]
 }

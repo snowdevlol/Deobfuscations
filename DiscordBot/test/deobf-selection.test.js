@@ -114,6 +114,16 @@ test('XHider manual selection uses the existing detected input', async () => {
   assert.match(JSON.stringify(sent[0].components), /unchanged input/i);
 });
 
+test('Luraph banner recommendation routes to the partial extractor', async () => {
+  report = {status:'identified', candidates:[{family:'Luraph v14.7', confidence:'low', evidence:['banner']}]};
+  const {edits, status, message} = makeMessage('choice-luraph-auto');
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':auto'));
+  assert.equal(button.disabled, false);
+  await handleObfuscatorSelection(interaction('choice-luraph-auto', status, button));
+  assert.equal(executed.at(-1).tool, 'luraph');
+});
+
 test('Luraph manual selection routes the detected input', async () => {
   report = {status:'unknown', candidates:[]};
   const {edits, sent, status, message} = makeMessage('choice-luraph');

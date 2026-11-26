@@ -27,7 +27,7 @@ test('failed worker output is never delivered', async () => {
     const input = path.join(dir,'in'), output = path.join(dir,'out');
     await fs.writeFile(input, 'untrusted');
     const result = await runLuraph(input, output, {runProcess: async (_cmd, args) => {
-      await fs.writeFile(args.at(-1), 'unsafe partial'); throw Error('failure');
+      await fs.writeFile(args.at(-2), 'unsafe partial'); throw Error('failure');
     }});
     assert.equal(result.luraphMode, 'unchanged');
     assert.equal(await fs.readFile(output, 'utf8'), 'untrusted');
@@ -58,5 +58,16 @@ test('single-stream modes are distinguished and preserve the exact input', async
       const output = await fs.readFile(result.outputPath);
       assert.notEqual(output.indexOf(original), -1);
     }
+  } finally { await fs.rm(dir, {recursive:true, force:true}); }
+});
+
+test('an oversized bundle falls back to the original when it fits', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lph-test-'));
+  try {
+    const input = path.resolve(__dirname, '../../Luraph/synthetic-input.lua');
+    const original = await fs.readFile(input);
+    const result = await runLuraph(input, path.join(dir, 'out'), {maxOutputBytes: original.length + 10});
+    assert.equal(result.luraphMode, 'unchanged');
+    assert.deepEqual(await fs.readFile(result.outputPath), original);
   } finally { await fs.rm(dir, {recursive:true, force:true}); }
 });

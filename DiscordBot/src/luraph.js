@@ -25,7 +25,7 @@ async function runLuraph(inputPath, outputPath, options = {}) {
         const timeoutMs = Math.max(1000, Math.min(options.timeoutMs || 20000, 30000));
         const result = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
           '--as=268435456', '--fsize=8388608', '--nofile=64', `--cpu=${Math.ceil(timeoutMs/1000)+1}`,
-          '--', '/usr/bin/python3', '-I', worker, src, candidate
+          '--', '/usr/bin/python3', '-I', worker, src, candidate, '--bundle'
         ], {cwd:work, timeoutMs, maxOutputBytes:4096, cleanupProcessGroup:true,
           env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
         const detected = /^LURAPH_MODE=(partial_vm|partial_embedded_vm|partial_encoded_blob)$/m.exec(result.stdout || '');
@@ -33,7 +33,7 @@ async function runLuraph(inputPath, outputPath, options = {}) {
         const s = await fs.promises.lstat(candidate);
         if (!s.isFile() || !s.size || s.size > maxOutput) throw new Error('Invalid worker output');
         output = await fs.promises.readFile(candidate);
-        if (output.length > maxOutput) throw new Error('Output limit');
+        if (output.length > maxOutput || !output.subarray(0,4).equals(Buffer.from([0x50,0x4b,0x03,0x04]))) throw new Error('Invalid bundle');
         mode = detected[1];
       } catch { /* Return the unchanged input, never a failed worker's partial file. */ }
     }

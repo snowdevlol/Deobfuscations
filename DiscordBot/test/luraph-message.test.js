@@ -22,7 +22,7 @@ for (const [key,mode,note] of [
  const message={content:`.lph https://example.org/${key}.lua`,author:{id:'lph-user-'+key,bot:false},guildId:'1562196937506295928',channelId:'c',channel,attachments:{values:()=>[]},reply:async()=>status};
  await handleMessage(message);
  assert.equal(sent.length,1,JSON.stringify(edits));
- assert.equal(sent[0].files[0].name,`${key}.luraph.${mode}.txt`);
+ assert.equal(sent[0].files[0].name,`${key}.luraph.${mode}.${mode === 'unchanged' ? 'txt' : 'zip'}`);
  assert.ok(sent[0].files[0].bytes.includes(fixtures[key]));
  assert.match(JSON.stringify(sent[0].payload.components),note);
 });

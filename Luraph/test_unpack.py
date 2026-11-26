@@ -2,9 +2,12 @@ import base64
 import ctypes
 import hashlib
 import lzma
+import io
+import json
+import zipfile
 import unittest
 
-from unpack_147 import Unsupported, decode_words, unpack, MAX_PART
+from unpack_147 import Unsupported, decode_words, unpack, make_bundle, MAX_PART
 
 
 def encode(data):
@@ -45,6 +48,31 @@ class Tests(unittest.TestCase):
         self.assertIn(source, output)
         self.assertIn(b'NOT original source', output)
 
+    def test_bundle_files_and_hashes(self):
+        vm = b'local J=...;return J'
+        data = b'vm bytes with a link: https://example.com/'
+        source = wrapper(vm, data)
+        result, digest, length, mode = make_bundle(source)
+        self.assertEqual(mode, 'partial_vm')
+        with zipfile.ZipFile(io.BytesIO(result)) as bundle:
+            self.assertEqual(bundle.testzip(), None)
+            self.assertEqual(set(bundle.namelist()), {'README.json', 'original-wrapper.txt', 'vm-implementation.txt', 'vm-data.bin'})
+            self.assertEqual(bundle.read('original-wrapper.txt'), source)
+            self.assertEqual(bundle.read('vm-implementation.txt'), vm)
+            self.assertEqual(bundle.read('vm-data.bin'), data)
+            manifest = json.loads(bundle.read('README.json'))
+            self.assertEqual(manifest['mode'], mode)
+            self.assertIn('NOT original source', manifest['warning'])
+            self.assertEqual(manifest['files']['vm-data.bin'], {'bytes': length, 'sha256': digest})
+            self.assertTrue(all(item.compress_type == zipfile.ZIP_STORED for item in bundle.infolist()))
+        self.assertEqual(make_bundle(source)[0], result)
+
+    def test_long_literal_initial_newline(self):
+        source = wrapper(b'local j=1;return j', b'payload')
+        for newline in (b'\n', b'\r', b'\r\n'):
+            variant = source.replace(b'[==[LPH', b'[==[' + newline + b'LPH')
+            self.assertEqual(unpack(variant)[3], 'partial_vm')
+
     def test_bad_data_and_version(self):
         for value in [b'', b'LPH!abc', b'LPH!~~~~~', b'LPH!uuuuu']:
             with self.assertRaises(Unsupported): decode_words(value)
@@ -66,6 +94,11 @@ class Tests(unittest.TestCase):
         self.assertEqual(size, len(data))
         self.assertIn(source, output)
         self.assertIn(b'contents are unknown', output)
+        archive, _, _, mode = make_bundle(source)
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            self.assertEqual(bundle.read('outer-layer.bin'), data)
+            self.assertNotIn('vm-data.bin', bundle.namelist())
+            self.assertEqual(bundle.read('original-wrapper.txt'), source)
 
     def test_single_zstd(self):
         try:
@@ -86,6 +119,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(size, len(data))
         self.assertIn(source, result)
         self.assertIn(base64.b64encode(data)[:40], result)
+        archive, _, _, _ = make_bundle(source)
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            self.assertEqual(bundle.read('vm-data.bin'), data)
+            self.assertNotIn('vm-implementation.txt', bundle.namelist())
 
     def test_expansion_limit(self):
         with self.assertRaises(Unsupported): unpack(wrapper(b'local x=1;return x', b'a' * (MAX_PART + 1)))
