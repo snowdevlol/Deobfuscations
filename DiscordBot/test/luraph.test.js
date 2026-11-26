@@ -42,6 +42,25 @@ test('failed or unsafe formatter and syntax checker leave input unchanged', asyn
     await assert.rejects(runLuraph(input, input));
   } finally { await fs.rm(dir, {recursive:true, force:true}); }
 });
+test('14.3 uses the same safe fallback and never claims source recovery', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lph143-'));
+  try {
+    const input=path.join(dir,'in'), output=path.join(dir,'out');
+    const source=fixture.replace('v14.7', 'v14.3');
+    await fs.writeFile(input, source);
+    const result=await runLuraph(input, output, {paths:{styluaExecutable:'/not/installed'}});
+    assert.equal(result.luraphVersion, '14.3');
+    assert.equal(result.luraphMode, 'formatted_wrapper');
+    assert.equal(result.inspectionOnly, true);
+    assert.equal(await fs.readFile(output, 'utf8'), breakStatements(source));
+    const unknown=path.join(dir,'unknown'), unknownOut=path.join(dir,'unknown-out');
+    await fs.writeFile(unknown,source.replace('v14.3','v14.30'));
+    const rejected=await runLuraph(unknown,unknownOut);
+    assert.equal(rejected.luraphVersion,null);
+    assert.equal(rejected.luraphMode,'unchanged');
+  } finally { await fs.rm(dir,{recursive:true,force:true}); }
+});
+
 test('unknown source remains unchanged and binary input is rejected', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lph-test-'));
   try {

@@ -5,6 +5,7 @@ const download=require('../src/download');
 const header='-- This file was protected using Luraph Obfuscator v14.7 [https://lura.ph/]\n';
 const fixtures={
   valid:Buffer.from(header+'local x=[=[LPH!abcde]=];local url="https://example.org/x";return function() return x,url end\n'),
+  v143:Buffer.from(header.replace('v14.7','v14.3')+'local x=1;return x\n'),
   invalid:Buffer.from(header+'not valid @@@ lua'),
   none:Buffer.from('print("unchanged")'),
 };
@@ -12,6 +13,7 @@ download.downloadFromUrl=async url=>{const key=url.match(/\/(\w+)\.lua/)[1];retu
 const {handleMessage}=require('../src/index');
 for (const [key,mode,ext,note] of [
   ['valid','formatted_wrapper','luau',/Formatting only.*still the protected wrapper.*not deobfuscated/i],
+  ['v143','formatted_wrapper','luau',/Formatting only.*still the protected wrapper.*not deobfuscated/i],
   ['invalid','unchanged','lua',/Unchanged input.*still protected, not deobfuscated/i],
   ['none','unchanged','lua',/Unchanged input.*still protected, not deobfuscated/i],
 ]) test(`lph message returns only ${ext} with explicit ${mode} warning`,async()=>{
@@ -23,6 +25,7 @@ for (const [key,mode,ext,note] of [
  assert.equal(sent.length,1,JSON.stringify(edits));
  assert.equal(sent[0].files[0].name,`${key}.luraph.${mode}.${ext}`);
  if(mode==='unchanged') assert.deepEqual(sent[0].files[0].bytes,fixtures[key]);
- else { assert.match(sent[0].files[0].bytes.toString(),/https:\/\/example.org\/x/); assert.match(sent[0].files[0].bytes.toString(),/LPH!abcde/); }
+ else if(key==='valid') { assert.match(sent[0].files[0].bytes.toString(),/https:\/\/example.org\/x/); assert.match(sent[0].files[0].bytes.toString(),/LPH!abcde/); }
+ else assert.match(sent[0].files[0].bytes.toString(),/v14\.3/);
  assert.match(JSON.stringify(sent[0].payload.components),note);
 });

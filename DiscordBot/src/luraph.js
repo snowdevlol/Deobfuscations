@@ -112,8 +112,8 @@ async function runLuraph(inputPath, outputPath, options = {}) {
   try {
     let output = data, mode = 'unchanged';
     const formatter = formatterPath(options);
-    const eligible = /^\s*--\s*This file was protected using Luraph Obfuscator v14\.7(?:\s|\[)/i.test(source.slice(0, 8192))
-      && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
+    const versionMatch = /^\s*--\s*This file was protected using Luraph Obfuscator v(14\.(?:3|7))(?:\s|\[)/i.exec(source.slice(0, 8192));
+    const eligible = !!versionMatch && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
     // StyLua can be expensive on huge VM wrappers. The whitespace-only path
     // below remains available up to the normal four-megabyte input limit.
     if (eligible && data.length <= 512*1024 && formatter && fs.existsSync(formatter)) {
@@ -148,7 +148,8 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     if (output.length > maxOutput) throw fail('OUTPUT_LIMIT');
     const file = await fs.promises.open(outputPath, 'wx', 0o600); created = true;
     try { await file.writeFile(output); } finally { await file.close(); }
-    return {outputPath, size:output.length, provider:'local', inspectionOnly:true, reviewWarning:true, luraphMode:mode};
+    return {outputPath, size:output.length, provider:'local', inspectionOnly:true, reviewWarning:true, luraphMode:mode,
+      luraphVersion:versionMatch ? versionMatch[1] : null};
   } catch (error) {
     if (created) await fs.promises.rm(outputPath, {force:true}).catch(()=>{});
     throw error;

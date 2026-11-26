@@ -279,12 +279,14 @@ test('Goofy V11 banner is a tentative hint, not code recovery',()=>{
   assert.deepEqual(family('local s="goofyscator V11";return s'),[]);
 });
 
-test('Luraph 14.7 banner detection is tentative and version-specific', () => {
-  const header = '-- This file was protected using Luraph Obfuscator v14.7 [https://lura.ph/]\n';
-  const report = analyze(header + 'return 1');
-  assert.equal(report.candidates[0].family, 'Luraph v14.7');
-  assert.equal(report.candidates[0].confidence, 'low');
-  assert.deepEqual(family(header.replace('v14.7', 'v14.70') + 'return 1'), []);
-  assert.deepEqual(family('local s=' + JSON.stringify(header)), []);
-  assert.equal(analyze(header + '-- LuaObfuscator.com\nreturn 1').status, 'conflict');
+test('Luraph 14.3 and 14.7 banner detection is tentative and version-specific', () => {
+  for (const version of ['14.3', '14.7']) {
+    const header = `-- This file was protected using Luraph Obfuscator v${version} [https://lura.ph/]\n`;
+    const report = analyze(header + 'return 1');
+    assert.equal(report.candidates[0].family, `Luraph v${version}`);
+    assert.equal(report.candidates[0].confidence, 'low');
+    assert.deepEqual(family(header.replace(`v${version}`, `v${version}0`) + 'return 1'), []);
+    assert.deepEqual(family('local s=' + JSON.stringify(header)), []);
+    assert.equal(analyze(header + '-- LuaObfuscator.com\nreturn 1').status, 'conflict');
+  }
 });
