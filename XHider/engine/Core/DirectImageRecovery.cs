@@ -14,7 +14,7 @@ public static class DirectImageRecovery
     private const int MaxConstants = 10000;
     private static readonly Regex Payload = new(@"\[(?<eq>={0,8})\[XHD:(?<data>.*?)\]\k<eq>\]", RegexOptions.Singleline, TimeSpan.FromSeconds(2));
 
-    public static (string Report, int Instructions)? TryRecover(string source)
+    public static (string Report, int Instructions, byte[] Image)? TryRecover(string source)
     {
         if (source.Length > MaxInput) return null;
         try
@@ -22,7 +22,8 @@ public static class DirectImageRecovery
             var matches = Payload.Matches(source);
             if (matches.Count != 1) return null;
             var image = Decode(matches[0].Groups["data"].Value);
-            return TryRecoverImage(image);
+            var result = TryRecoverImage(image);
+            return result is { } recovered ? (recovered.Report, recovered.Instructions, image) : null;
         }
         catch (Exception ex) when (ex is InvalidDataException or OverflowException or RegexMatchTimeoutException or ArgumentException)
         {

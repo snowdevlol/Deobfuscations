@@ -73,14 +73,39 @@ catch (Exception ex)
     if (ex is InvalidDataException)
     {
         var input = await File.ReadAllTextAsync(inputPath);
-        var partial = DirectImageRecovery.TryRecover(input) ?? QuotedContainerRecovery.TryRecover(input);
-        if (partial is { } recovered)
+        var direct = DirectImageRecovery.TryRecover(input);
+        var quoted = direct is null ? QuotedContainerRecovery.TryRecover(input) : null;
+        if (direct is not null || quoted is not null)
         {
+            string report = direct?.Report ?? quoted!.Value.Report;
+            int instructions = direct?.Instructions ?? quoted!.Value.Instructions;
+            int unresolved = instructions, emitterUnknown = 0;
+            bool sourceCandidate = false;
+            var recoveredImage = direct?.Image ?? quoted!.Value.Image;
+            if (recoveredImage is not null)
+            {
+                try
+                {
+                    var wrapper = WrapperAnalyzer.AnalyzeRuntime(input, Array.Empty<byte>(), 0, "");
+                    var image = XHiderDecoder.ParseVmImage(recoveredImage);
+                    var handlers = HandlerSemanticAnalyzer.Classify(wrapper);
+                    unresolved = image.Instructions.Count(instruction =>
+                        !handlers.TryGetValue(instruction.Opcode, out var semantic) ||
+                        semantic.Kind is SemanticKind.Unknown or SemanticKind.Nop);
+                    var result = LuaSourceEmitter.Emit(image, handlers);
+                    emitterUnknown = result.UnknownInstructions;
+                    // Keep the raw instructions even if the emitter silently
+                    // drops an unknown handler or its candidate is incorrect.
+                    report = result.Source + "\n-- Static evidence follows; source above is unverified.\n" + report;
+                    sourceCandidate = true;
+                }
+                catch (Exception) { unresolved = instructions; }
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);
-            await File.WriteAllTextAsync(outputPath, recovered.Report);
-            Console.WriteLine("XHIDER_PARTIAL_IMAGE=1");
-            Console.WriteLine($"XHIDER_MISSING_OR_UNKNOWN={recovered.Instructions}");
-            Console.WriteLine("XHIDER_EMIT_UNKNOWN=0");
+            await File.WriteAllTextAsync(outputPath, report);
+            if (!sourceCandidate) Console.WriteLine("XHIDER_PARTIAL_IMAGE=1");
+            Console.WriteLine($"XHIDER_MISSING_OR_UNKNOWN={unresolved}");
+            Console.WriteLine($"XHIDER_EMIT_UNKNOWN={emitterUnknown}");
             return 0;
         }
     }

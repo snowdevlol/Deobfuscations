@@ -45,13 +45,16 @@ def expected_report(image):
 
 @unittest.skipUnless(os.getenv('XHIDER_TEST_EXECUTABLE'), 'requires a built worker')
 class DirectImageTests(unittest.TestCase):
-    def check_image(self, source, image):
+    def check_image(self, source, image, source_candidate=False):
         with tempfile.TemporaryDirectory() as tmp:
             inp, out = Path(tmp)/'in.lua', Path(tmp)/'out.txt'
             inp.write_bytes(source)
             result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(b'XHIDER_PARTIAL_IMAGE=1', result.stdout)
+            if source_candidate:
+                self.assertNotIn(b'XHIDER_PARTIAL_IMAGE=1', result.stdout)
+            else:
+                self.assertIn(b'XHIDER_PARTIAL_IMAGE=1', result.stdout)
             text = out.read_text()
             entries, instructions, constants = expected_report(image)
             self.assertIn('-- Function entry candidates: '+', '.join(map(str, entries)), text)
@@ -60,7 +63,8 @@ class DirectImageTests(unittest.TestCase):
             rows = re.findall(r'^-- \d{5} ([A-F0-9]{2}) ([A-F0-9]{6})$', text, re.M)
             emitted = bytes.fromhex(''.join(a+b for a,b in rows))
             self.assertEqual(hashlib.sha256(emitted).digest(), hashlib.sha256(instructions).digest())
-            self.assertTrue(all(not line or line.startswith('-- ') for line in text.splitlines()))
+            evidence = text.split('-- Static evidence follows; source above is unverified.\n', 1)[-1] if source_candidate else text
+            self.assertTrue(all(not line or line.startswith('-- ') for line in evidence.splitlines()))
 
     def test_public_direct_samples(self):
         for name in ('direct_basic_1.lua','direct_basic_b1.lua'):
@@ -82,18 +86,30 @@ class DirectImageTests(unittest.TestCase):
             return bytes(v^key[i%4] for i,v in enumerate(container[offset+4:offset+4+size]))
         image = entry(94)
         self.assertEqual(entry(0), b'This file was protected with Xhider Obfuscator')
-        self.check_image(source, image)
+        self.check_image(source, image, source_candidate=True)
         with tempfile.TemporaryDirectory() as tmp:
             inp, out = Path(tmp)/'in.lua', Path(tmp)/'out.txt'
             inp.write_bytes(source)
             result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(b'XHIDER_MISSING_OR_UNKNOWN=1', result.stdout)
             report = out.read_text()
+            self.assertIn('print("hi")', report)
             for offset in (0, 50, 59, 64, 68, 76, 84, 175):
                 self.assertIn(f'-- entry offset={offset} base64={base64.b64encode(entry(offset)).decode()}\n', report)
             self.assertIn('-- constant[2] string base64=aGk=', report)
             self.assertIn('-- constant[1] text="print"', report)
             self.assertIn('-- constant[2] text="hi"', report)
+            # If runtime recognition fails, still retain the complete image.
+            altered = source.replace(b'O=function(B,a,U,X)', b'O = function(B,a,U,X)', 1)
+            self.assertNotEqual(altered, source)
+            inp.write_bytes(altered)
+            out.unlink()
+            fallback = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
+            self.assertEqual(fallback.returncode, 0, fallback.stderr)
+            self.assertIn(b'XHIDER_PARTIAL_IMAGE=1', fallback.stdout)
+            self.assertIn('-- constant[2] text="hi"', out.read_text())
+            self.assertNotIn('print("hi")', out.read_text())
             # Ambiguity and broken syntax must not produce a guessed report.
             bad_inputs = (source.replace(b'local R={0xF5,0xD1,0xC6;0xC5}', b'local A={0x01,0x02,0x03,0x04} local R={0xF5,0xD1,0xC6;0xC5}', 1),
                           source.replace(b'local X=n(U,0x0)', b'local X=n(U,0x1)', 1),

@@ -15,6 +15,7 @@ using Python's standard ASCII85 and compares all emitted instruction bytes and
 constants. It also generates 15 synthetic images, including zero groups and
 partial ASCII85 groups. It also independently decodes the quoted container in
 `other_variant.lua`, verifies all emitted instruction bytes and referenced
-entries, and checks corrupted or ambiguous inputs fail without a guessed report.
-Structural agreement is not proof of opcode semantics or Lua behavioral
-equivalence.
+entries, checks the source-like candidate contains `print("hi")`, and checks
+corrupted or ambiguous inputs fail without a guessed report. If handler
+recognition fails, it verifies that the partial report is retained. Structural
+agreement is not proof of opcode semantics or Lua behavioral equivalence.

@@ -115,7 +115,7 @@ public static partial class XHiderDecoder
                3L + functionCount * 3 + 3 < bytes.Length;
     }
 
-    private static XHiderImage ParseVmImage(byte[] bytes)
+    public static XHiderImage ParseVmImage(byte[] bytes)
     {
         var cursor = 0;
         var functionCount = ReadUnsigned(bytes, cursor, 3);

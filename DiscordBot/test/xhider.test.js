@@ -52,7 +52,8 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
   const variant=path.resolve(__dirname,'../../XHider/tests/fixtures/other_variant.lua');
   const out2=path.join(dir,'quoted');
   const b=await runXHider(variant,out2,{tmpDir:dir,paths:{xhiderExecutable:exe}});
-  assert.equal(b.xhiderMode,'partial_image');assert.equal(b.xhiderMissing,10);
+  assert.equal(b.xhiderMode,'candidate');assert.equal(b.xhiderMissing,1);
+  assert.match(fs.readFileSync(out2,'utf8'),/print\("hi"\)/);
   assert.match(fs.readFileSync(out2,'utf8'),/base64=aGk=/);
   const unsupported=path.join(dir,'unsupported.lua');fs.writeFileSync(unsupported,'return 0');
   const c=await runXHider(unsupported,path.join(dir,'unchanged'),{tmpDir:dir,paths:{xhiderExecutable:exe}});

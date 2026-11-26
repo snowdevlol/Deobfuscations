@@ -18,7 +18,7 @@ public static class QuotedContainerRecovery
     private static readonly Regex PayloadPattern = new(@"\blocal\s+(?<name>" + Id + @")\s*=\s*""(?<value>(?:[^""\\]|\\.)*)""\s*local\s+(?<bytes>" + Id + @")\s*=\s*(?<decode>" + Id + @")\(\s*\k<name>\s*,\s*0[xX]0\s*\)", RegexOptions.Singleline, RegexTimeout);
     private static readonly Regex FunctionPattern = new(@"\bfunction\s+(?<name>" + Id + @")\s*\(\s*" + Id + @"\s*\)", RegexOptions.None, RegexTimeout);
 
-    public static (string Report, int Instructions)? TryRecover(string source)
+    public static (string Report, int Instructions, byte[] Image)? TryRecover(string source)
     {
         if (source.Length > MaxSource) return null;
         try
@@ -65,11 +65,11 @@ public static class QuotedContainerRecovery
                     candidates.Add((off, value));
                 }
             }
-            var images = new List<(int Offset, string Report, int Instructions)>();
+            var images = new List<(int Offset, string Report, int Instructions, byte[] Image)>();
             foreach (var candidate in candidates)
             {
                 var result = DirectImageRecovery.TryRecoverImage(candidate.Value);
-                if (result is { } image) images.Add((candidate.Offset, image.Report, image.Instructions));
+                if (result is { } image) images.Add((candidate.Offset, image.Report, image.Instructions, candidate.Value));
                 if (images.Count > 1) return null; // ambiguous, don't guess
             }
             if (images.Count != 1) return null;
@@ -87,7 +87,7 @@ public static class QuotedContainerRecovery
                 report.AppendLine($"-- entry offset={candidate.Offset} base64={Convert.ToBase64String(candidate.Value)}");
             }
             report.Append(selected.Report);
-            return (report.ToString(), selected.Instructions);
+            return (report.ToString(), selected.Instructions, selected.Image);
         }
         catch (Exception ex) when (ex is InvalidDataException or FormatException or OverflowException or RegexMatchTimeoutException or ArgumentException)
         {
