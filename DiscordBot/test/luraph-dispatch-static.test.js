@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {spawnSync} = require('node:child_process');
-const {specializeDispatcher, liftKnownInstruction} = require('../src/luraph-dispatch-static');
+const {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields} = require('../src/luraph-dispatch-static');
 
 const synthetic = `local opcodes={}
 while true do
@@ -67,6 +67,19 @@ test('lifts explicitly supplied instruction operands without evaluating code', (
   assert.match(liftKnownInstruction(unicode, 20, {a:5,b:3}).code, /R\[\(5\)\]=\(3\)/);
 });
 
+test('maps sample-local prototype fields to explicitly supplied cells', () => {
+  const vm = 'return function(proto) local a,b,code=proto[7],proto[5],proto[10]; return function() repeat local op=code[pc]; if op<128 then R[a[pc]]=b[pc] else R[a[pc]]=true end; pc+=1 until false end end';
+  const layout = inferPrototypeLayout(vm);
+  assert.equal(layout.opcodeField, 10);
+  assert.deepEqual(layout.mappings, [{array:'a',field:7},{array:'b',field:5},{array:'code',field:10}]);
+  assert.match(liftKnownInstructionByFields(vm, 20, {7:9,5:3}).code, /R\[\(9\)\]=\(3\)/);
+  assert.throws(() => liftKnownInstructionByFields(vm, 20, {10:4}), /prototype field/);
+  assert.throws(() => liftKnownInstructionByFields(vm, 20, {99:4}), /unmapped/);
+  const shadowed = vm.replace('return function() repeat', 'return function() local a=other; repeat');
+  assert.throws(() => liftKnownInstructionByFields(shadowed, 20, {7:9,5:3}), /unmapped/);
+  assert.throws(() => inferPrototypeLayout(vm.replace('proto[5]', 'proto[7]')), /duplicate/);
+});
+
 const small = process.env.LURAPH_SAMPLE_DIR, large = process.env.LURAPH_REAL_SAMPLE_DIR;
 test('lifts a real VM handler with explicitly synthetic operand values', {skip:!small}, () => {
   const root = path.resolve(__dirname, '../..');
@@ -78,7 +91,13 @@ test('lifts a real VM handler with explicitly synthetic operand values', {skip:!
   assert.equal(extract.status, 0, String(extract.stderr));
   // The opcode is sample-local. Values below are test inputs, not recovered
   // application instructions; no application prototype has been decoded.
-  const lifted = liftKnownInstruction(extract.stdout.toString('utf8'), 20, {g:9,d:7,v:3});
+  const vm = extract.stdout.toString('utf8');
+  const layout = inferPrototypeLayout(vm);
+  assert.equal(layout.opcodeField, 10);
+  assert.deepEqual(layout.mappings.filter(x => ['g','d','v'].includes(x.array)), [
+    {array:'v',field:8}, {array:'g',field:7}, {array:'d',field:5}
+  ]);
+  const lifted = liftKnownInstructionByFields(vm, 20, {7:9,5:7,8:3});
   assert.equal(lifted.replacements, 3);
   assert.match(lifted.code, /P\[\(9\)\]=\(P\[\(7\)\]-\(3\)\)/);
 });
@@ -99,6 +118,16 @@ test('specializes VMs from hash-pinned real Luraph samples without execution', {
       'fdc0e98d5f7b3121.lua'
     ]]
   ];
+  const expectedFields = {
+    '071ece4a4f154e4a.lua':10, '28510f8fae914853.lua':9,
+    '59df62dcfd851ab8.lua':5, 'b4c2f23acc55c062.lua':2,
+    '033c04faccea08b2.lua':3, '38a8df5e16a097d7.lua':6, '46532a1c22ae1572.lua':8,
+    '5f800855954c8458.lua':3, '6c0198df091d53c7.lua':4, '6e5d76f7bb7fd31f.lua':8,
+    '6ee6bdb96f23e47b.lua':7, '8c7924e61ccebd80.lua':10, 'a27488578e92a4a0.lua':8,
+    'ba557c6bf499444e.lua':9, 'cb3d26a429a7a0ee.lua':4, 'cdbb16ff96992e59.lua':2,
+    'cf2a61284ff5c85b.lua':11, 'ea267bb2b7df8bdb.lua':11, 'f5dd8ca120212581.lua':5,
+    'fdc0e98d5f7b3121.lua':5
+  };
   for (const [dir, manifest, names] of sets) for (const name of names) {
     const file = path.join(dir, name), item = manifest.samples.find(x => x.file === name);
     const input = fs.readFileSync(file);
@@ -109,12 +138,13 @@ test('specializes VMs from hash-pinned real Luraph samples without execution', {
     const original = extract.stdout.toString('utf8');
     // Large output ASTs can accumulate substantial native parser memory.
     // Isolate each sample and release the entire process between iterations.
-    const runner = `const fs=require('fs');const {specializeDispatcher}=require(${JSON.stringify(path.join(root,'DiscordBot/src/luraph-dispatch-static.js'))});const s=fs.readFileSync(0,'utf8');const a=specializeDispatcher(s);process.stdout.write(JSON.stringify({simplified:a.simplified,bytes:a.output.length}));`;
+    const runner = `const fs=require('fs');const {specializeDispatcher,inferPrototypeLayout}=require(${JSON.stringify(path.join(root,'DiscordBot/src/luraph-dispatch-static.js'))});const s=fs.readFileSync(0,'utf8');const layout=inferPrototypeLayout(s);const a=specializeDispatcher(s);process.stdout.write(JSON.stringify({simplified:a.simplified,bytes:a.output.length,opcodeField:layout.opcodeField}));`;
     const result = spawnSync(process.execPath, ['--max-old-space-size=256', '-e', runner],
       {input:original, maxBuffer:4096, timeout:30000});
     assert.equal(result.status, 0, String(result.stderr));
     const info = JSON.parse(result.stdout);
     assert.equal(info.simplified, 256);
+    assert.equal(info.opcodeField, expectedFields[name], name);
     assert.ok(info.bytes > original.length);
   }
 });

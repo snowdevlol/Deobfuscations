@@ -110,6 +110,75 @@ function specializeDispatcher(source) {
   return {output, simplified};
 }
 
+// Infer sample-local physical proto slots only as structural evidence. No
+// bytecode is executed and no operand values are inferred from the payload.
+function inferPrototypeLayout(source) {
+  const candidate = locate(source), found = [], shadowed = new Set();
+  let child = candidate.node;
+  while (child.parent) {
+    const parent = child.parent;
+    if (parent.type === 'block') {
+      const owner = parent.parent;
+      if (owner?.type === 'function_definition') {
+        const firstParam = owner.childForFieldName('parameters')?.namedChildren[0]?.namedChildren[0];
+        if (firstParam?.type === 'identifier') {
+          for (const decl of parent.namedChildren) {
+            if (decl.startIndex >= child.startIndex) break;
+            if (decl.type !== 'variable_declaration') continue;
+            const assignment = decl.firstNamedChild;
+            const vars = assignment?.namedChildren.find(n => n.type === 'variable_list')?.namedChildren || [];
+            const values = assignment?.namedChildren.find(n => n.type === 'expression_list')?.namedChildren || [];
+            const mappings = [];
+            for (let i = 0; i < Math.min(vars.length, values.length); i++) {
+              let value = values[i];
+              while (value?.type === 'parenthesized_expression') value = value.namedChildren[0];
+              const table = value?.childForFieldName('table'), field = value?.childForFieldName('field');
+              const n = field?.type === 'number' ? Number(field.text.replaceAll('_', '')) : NaN;
+              if (vars[i].type === 'identifier' && !shadowed.has(vars[i].text) && value?.type === 'bracket_index_expression' && table?.text === firstParam.text &&
+                  Number.isInteger(n) && n >= 1 && n <= 1024)
+                mappings.push({array:vars[i].text, field:n});
+            }
+            if (mappings.some(m => m.array === candidate.opcodeArray)) found.push({proto:firstParam.text, mappings});
+          }
+        }
+      }
+      for (const decl of parent.namedChildren) {
+        if (decl.startIndex >= child.startIndex) break;
+        if (decl.type !== 'variable_declaration') continue;
+        const vars = decl.firstNamedChild?.namedChildren.find(n => n.type === 'variable_list');
+        for (const v of vars?.namedChildren || []) if (v.type === 'identifier') shadowed.add(v.text);
+      }
+    }
+    if (parent.type === 'function_definition') {
+      for (const parameter of parent.childForFieldName('parameters')?.namedChildren || []) {
+        const name = parameter.namedChildren[0];
+        if (name?.type === 'identifier') shadowed.add(name.text);
+      }
+    }
+    child = parent;
+  }
+  if (found.length !== 1) throw new Error('ambiguous prototype layout');
+  const layout = found[0], fields = new Set(), arrays = new Set();
+  for (const item of layout.mappings) {
+    if (fields.has(item.field) || arrays.has(item.array)) throw new Error('duplicate prototype layout binding');
+    fields.add(item.field); arrays.add(item.array);
+  }
+  const opcodeField = layout.mappings.find(m => m.array === candidate.opcodeArray).field;
+  return {prototype:layout.proto, opcode:candidate.name, pc:candidate.pc, opcodeField, mappings:layout.mappings};
+}
+
+function liftKnownInstructionByFields(source, opcode, fields) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('invalid prototype cells');
+  const layout = inferPrototypeLayout(source), cells = Object.create(null);
+  for (const field of Object.keys(fields)) {
+    if (!/^[1-9][0-9]*$/.test(field) || Number(field) === layout.opcodeField) throw new Error('invalid prototype field');
+    const mapped = layout.mappings.find(m => m.field === Number(field));
+    if (!mapped) throw new Error('unmapped prototype field');
+    cells[mapped.array] = fields[field];
+  }
+  return liftKnownInstruction(source, opcode, cells);
+}
+
 // Lift one instruction when its sample-local operand cells are already known.
 // This does not parse Luraph bytecode and does not produce a whole program.
 // Refuse mutation/shadowing rather than propagating a cell across a changing PC.
@@ -180,4 +249,4 @@ function liftKnownInstruction(source, opcode, cells) {
   return {code:lifted, replacements:replacements.length};
 }
 
-module.exports = {specializeDispatcher, liftKnownInstruction};
+module.exports = {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields};
