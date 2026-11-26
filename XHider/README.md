@@ -2,8 +2,8 @@
 
 `inspect_xhider.py` is an initial research tool, **not a deobfuscator** and
 not connected to the Discord bot. `engine/` separately contains the C# source
-from the user's suggested upstream deobfuscator; see the status below. It recognizes one observed `XHD:` container
-shape, extracts the embedded key and candidate referenced entries, and reports
+from the user's suggested upstream deobfuscator; see the status below. The Python
+inspector recognizes one observed `XHD:` container shape, extracts the embedded key and candidate referenced entries, and reports
 candidate VM header fields, constants and opcode bytes. It never executes the
 input. The result is JSON, not Lua source, and all matches and decoded data are
 unverified; the regex-based wrapper match is not a Lua parser and can be forged.
@@ -25,20 +25,21 @@ commit `d14f8520a8191a71f0049ea6af82da252d8a7c08`, under MIT; see
 ## Upstream decompiler source
 
 `engine/` vendors the C# implementation from that same pinned commit, including
-its license in `LICENSE-MEMCPYTHON.txt`. The CLI was modified to refuse
-instructions whose handlers are absent or classified unknown/NOP before emitting
-output; it also refuses an emitter result with unknown instructions rather than
-writing an incomplete file. Upstream's emitter otherwise silently treats missing
-handlers as NOP. These checks do not establish correctness or completeness:
-handler classification and emitted Lua are still unverified. Input limits,
-sandboxing, syntax validation, sample-based integration tests, and bot wiring
-are not implemented for this engine yet. **Do not expose the CLI directly to
-untrusted server uploads.**
+its license in `LICENSE-MEMCPYTHON.txt`. The CLI reports counts for missing or
+unknown handlers and unknown emitted operations, while retaining partial output.
+Upstream's emitter treats missing handlers as NOP, so omitted instructions can
+make output incomplete or incorrect. A zero count does not establish correctness
+or completeness; handler classification and emitted Lua remain unverified.
+The experimental `.xh` bot path and `.deobf` button use time, file and memory
+limits and label partial candidates. If the worker fails, times out or is
+unavailable, the unchanged input is returned as such. Resource limits are not a
+filesystem or network sandbox. Output is not syntax-validated. Do not execute
+untrusted input or output.
 
 Build with a trusted .NET 8 SDK using
 `dotnet build XHider/engine/XHiderDeobfuscator.csproj`. This environment does
-not currently have a .NET 8 SDK or Docker, so the vendored source and the
-changes above have not been compiled or tested here. The checked-in samples are
+not currently have a .NET 8 SDK or Docker, so the vendored source, production
+image build, and actual bot/engine interaction have not been compiled or tested here. The checked-in samples are
 untrusted and must not be executed. The upstream decompiler analyzes Lua as data,
 but that has not yet been independently verified across all code paths.
 

@@ -21,21 +21,12 @@ try
     var wrapper = WrapperAnalyzer.Analyze(source);
     var image = XHiderDecoder.Decode(source, wrapper);
     var handlers = HandlerSemanticAnalyzer.Classify(wrapper);
-    // The upstream emitter treats missing opcode handlers as NOP. For a bot
-    // candidate this silently drops instructions, so refuse the whole image
-    // before emitting anything if any used opcode lacks a known semantic.
-    var unresolved = image.Instructions
-        .Select(instruction => instruction.Opcode)
-        .Distinct()
-        .Where(opcode => !handlers.TryGetValue(opcode, out var semantic) ||
-                         semantic.Kind is SemanticKind.Unknown or SemanticKind.Nop)
-        .OrderBy(opcode => opcode)
-        .ToArray();
-    if (unresolved.Length != 0)
-    {
-        Console.Error.WriteLine("XHIDER_UNSUPPORTED: unknown or missing opcode handler");
-        return 3;
-    }
+    // Keep a separate count of all unresolved instructions, including those
+    // the upstream emitter silently treats as NOP. Deliver partial output with
+    // a warning; a zero count still does not prove semantic correctness.
+    var unresolvedCount = image.Instructions.Count(instruction =>
+        !handlers.TryGetValue(instruction.Opcode, out var semantic) ||
+        semantic.Kind is SemanticKind.Unknown or SemanticKind.Nop);
     if (Environment.GetEnvironmentVariable("XHIDER_TRACE_HANDLERS") == "1")
     {
         var usage = image.Instructions
@@ -62,12 +53,6 @@ try
         }
     }
     var result = LuaSourceEmitter.Emit(image, handlers);
-    if (result.UnknownInstructions != 0)
-    {
-        Console.Error.WriteLine("XHIDER_UNSUPPORTED: incomplete reconstruction");
-        return 3;
-    }
-
     Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);
     await File.WriteAllTextAsync(outputPath, result.Source);
 
@@ -77,7 +62,9 @@ try
     Console.WriteLine($"instructions: {image.Instructions.Count}");
     Console.WriteLine($"handlers: {handlers.Count}");
     Console.WriteLine($"unknown: {result.UnknownInstructions}");
-    return result.UnknownInstructions == 0 ? 0 : 3;
+    Console.WriteLine($"XHIDER_MISSING_OR_UNKNOWN={unresolvedCount}");
+    Console.WriteLine($"XHIDER_EMIT_UNKNOWN={result.UnknownInstructions}");
+    return 0;
 }
 catch (Exception ex)
 {

@@ -26,6 +26,14 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
 
+`.xh <attachment|HTTPS URL>` and the **XHider** button in `.deobf` use the
+experimental upstream XHider C# engine. Partial candidates are delivered with
+warnings and unresolved counts; on worker failure, timeout or absence the
+unchanged input is returned and labelled as such. No syntax or semantic
+correctness is guaranteed. The .NET 8 production build has not been validated
+in the current environment; resource limits are not an OS sandbox. Do not
+execute untrusted input or output.
+
 `.deobf` also offers an **Eatfuscator** button; selection uses the same `.eat`
 path and the already downloaded bytes. The button has no seed/layout input; use
 `.eat` directly with the options below when those values are known.

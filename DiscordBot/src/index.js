@@ -77,7 +77,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
+  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -99,7 +99,7 @@ const FAMILY_TO_TOOL = new Map([
 const TOOL_COMMAND_FOR_KEY = new Map([
   ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['mnv', '.mnv'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
-  ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'], ['eat', '.eat'],
+  ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'], ['eat', '.eat'], ['xhider', '.xh'],
 ]);
 
 function isToolCommand(command) {
@@ -178,6 +178,7 @@ function userError(error, lang) {
   if (code === 'PHS1XO_FAILED') return t('err_phs_failed', resolvedLang);
   if (code === 'VMP_UNAVAILABLE' || code === 'VMP_FAILED') return t(code === 'VMP_UNAVAILABLE' ? 'err_vmp_unavailable' : 'err_vmp_failed', resolvedLang);
   if (['EAT_UNAVAILABLE', 'EAT_FAILED', 'EAT_OPTIONS'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
+  if (code === 'XHIDER_FAILED') return t('err_xhider_failed', resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
     return t('err_exf_reconstruction_unavailable', resolvedLang, {reason:'reconstruction did not produce a supported result'});
@@ -980,6 +981,7 @@ async function handleMessage(message) {
         : outputName;
 
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.txt', `.eat.${toolResult.eatMode}`);
+    if (toolKey === 'xhider') resultName = safeOutputName(input.name, '.txt', `.xhider.${toolResult.xhiderMode}`);
 
     // Lua goto is not Luau; return it under a Lua extension regardless of
     // the submitted filename.
@@ -1198,6 +1200,12 @@ async function handleMessage(message) {
       };
       result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 sample matched by SHA-256; its published seed and a candidate layout were used.' : '') + (toolResult.inferredLayout ? ' Field layout was inferred heuristically from loader syntax and is not verified.' : '');
     }
+    if (toolKey === 'xhider') {
+      result.reviewWarning = true;
+      result.note = toolResult.xhiderMode === 'candidate'
+        ? `Experimental XHider candidate; may be incomplete or incorrect and is not verified. Missing/unknown opcode instructions: ${toolResult.xhiderMissing ?? 'not reported'}; unresolved emitter operations: ${toolResult.xhiderUnknown ?? 'not reported'}. Do not execute untrusted output.`
+        : `XHider reconstruction did not produce a usable result (${toolResult.xhiderReason || 'unknown'}). The attached file is the unchanged input, not deobfuscated source. Do not execute it.`;
+    }
     if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
       result.reviewWarning = true;
       const count = toolResult.unmappedInstructions;
@@ -1210,7 +1218,7 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+    if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
