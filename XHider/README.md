@@ -44,7 +44,11 @@ engine attempts an unverified source-like candidate, retains only concise
 comments for unresolved instructions, and leaves the raw report out of the
 candidate. The bot applies a conservative AST cleaner in a limited worker;
 if parsing or cleanup fails the candidate is kept unchanged. If emission fails
-it keeps the partial report. For one nested-dispatch shape, the report includes
+it keeps the partial report. A separate experimental lifter supports one nested-if
+runtime profile by matching complete handler bodies and translating them to the
+existing emitter; unknown instructions are retained. It is conservative and
+falls back to the partial report when handlers or control flow are unsupported.
+For one nested-dispatch shape, the report includes
 bounded source-text excerpts and counts near opcode comparisons. These are
 heuristic evidence, can include decoys or unrelated branches, and are never used
 to infer opcode semantics or emit code. No environment logger or Lua execution is used. If a partial image contains

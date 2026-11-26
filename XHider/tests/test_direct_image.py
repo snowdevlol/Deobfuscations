@@ -74,6 +74,12 @@ class DirectImageTests(unittest.TestCase):
                 match = re.search(rb'\[(=*)\[XHD:(.*?)\]\1\]', source, re.S)
                 self.assertIsNotNone(match)
                 image = base64.a85decode(match.group(2), ignorechars=b'')
+                # Force fallback for the newly lifted nested VM so the byte
+                # oracle can still compare every instruction in its report.
+                if name == 'direct_basic_b1.lua':
+                    altered = source.replace(b'Z[E]=v[X]', b'Z[E]=v[X]+0', 1)
+                    self.assertNotEqual(altered, source)
+                    source = altered
                 self.check_image(source, image)
 
     def test_nested_dispatch_evidence_is_bounded_and_not_semantics(self):
@@ -83,6 +89,10 @@ class DirectImageTests(unittest.TestCase):
         for path, unmatched in samples:
             name = path.name
             source = path.read_bytes()
+            if name == 'direct_basic_b1.lua':
+                altered = source.replace(b'Z[E]=v[X]', b'Z[E]=v[X]+0', 1)
+                self.assertNotEqual(altered, source)
+                source = altered
             encoded = re.search(rb'\[(=*)\[XHD:(.*?)\]\1\]', source, re.S).group(2)
             image = base64.a85decode(encoded, ignorechars=b'')
             _, instructions, _ = expected_report(image)
@@ -109,9 +119,68 @@ class DirectImageTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('-- opcode 13 uses=4 selector-evidence=ambiguous count=2', out.read_text())
 
+    def test_nested_fibo_lifter_and_safe_fallback(self):
+        source=(ROOT/'tests/fixtures/direct_basic_b1.lua').read_bytes()
+        def run(data, directory, name):
+            inp,out=directory/(name+'.lua'),directory/(name+'.out')
+            inp.write_bytes(data)
+            r=subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'],str(inp),str(out)],capture_output=True,timeout=20)
+            self.assertEqual(r.returncode,0,r.stderr)
+            return r.stdout,out.read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp)
+            stdout,text=run(source,d,'original')
+            self.assertNotIn(b'XHIDER_PARTIAL_IMAGE=1',stdout)
+            self.assertIn(b'XHIDER_MISSING_OR_UNKNOWN=1',stdout)
+            self.assertIn('while (v2) <= (10000) do',text)
+            self.assertIn('print(v2)',text)
+            self.assertIn('-- unresolved pc=1 opcode=9F',text)
+            self.assertNotIn('base64=',text)
+            # The same bytecode should lift after lexical renaming, without
+            # baking in variable names or hashes. Skip strings and comments.
+            names=['X','s','x','B','z','Z','E','w','a','W','O','v','R','m','p','M','V','L']
+            replacements={n.encode():('renamed_'+str(i)).encode() for i,n in enumerate(names)}
+            pattern=re.compile(rb'--[^\n]*|\[(=*)\[.*?\]\1\]|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[A-Za-z_][A-Za-z0-9_]*',re.S)
+            renamed=pattern.sub(lambda m: replacements.get(m.group(),m.group()),source)
+            self.assertNotEqual(renamed,source)
+            renamed_stdout,renamed_text=run(renamed,d,'renamed')
+            self.assertNotIn(b'XHIDER_PARTIAL_IMAGE=1',renamed_stdout)
+            self.assertEqual(renamed_text,text)
+            # Alter a known arithmetic handler: the operator in the output
+            # must follow the validated handler rather than a fixed answer.
+            plus=b'Z[E-0x1]=Z[E-0x1]+Z[E]E=E-0X1'
+            minus=b'Z[E-0x1]=Z[E-0x1]-Z[E]E=E-0X1'
+            self.assertIn(plus,source)
+            _,minus_text=run(source.replace(plus,minus,1),d,'minus')
+            self.assertIn('(v1) - (v2)',minus_text)
+            # Change the constant in a synthetic copy of the image, then
+            # re-encode it as ASCII85. No Lua is executed.
+            match=re.search(rb'\[(=*)\[XHD:(.*?)\]\1\]',source,re.S)
+            data=base64.a85decode(match.group(2),ignorechars=b'')
+            needle=bytes.fromhex('01 10 27 00 00')
+            self.assertEqual(data.count(needle),1)
+            edited=data.replace(needle,bytes.fromhex('01 1b 00 00 00'),1)
+            modified=source[:match.start(2)]+base64.a85encode(edited)+source[match.end(2):]
+            _,modified_text=run(modified,d,'modified')
+            self.assertIn('while (v2) <= (27) do',modified_text)
+            # Unrecognized used handler must never be silently treated as
+            # known; deliver the full partial report instead.
+            changed=source.replace(b'Z[E]=v[X]',b'Z[E]=v[X]+0',1)
+            changed_stdout,changed_text=run(changed,d,'changed')
+            self.assertIn(b'XHIDER_PARTIAL_IMAGE=1',changed_stdout)
+            self.assertIn('NOT recovered source',changed_text)
+            self.assertIn('-- 00003 B7 010000',changed_text)
+            # A duplicate opcode selector is ambiguous even when one body is
+            # unrecognized; never choose the other matching handler.
+            duplicate=source.replace(b'if M==0xb4 then',b'if M==0xb4 then arbitrary() end if M==0xb4 then',1)
+            self.assertNotEqual(duplicate,source)
+            duplicate_stdout,duplicate_text=run(duplicate,d,'duplicate')
+            self.assertIn(b'XHIDER_PARTIAL_IMAGE=1',duplicate_stdout)
+            self.assertIn('NOT recovered source',duplicate_text)
+
     def test_checked_in_readable_candidates_are_reproducible(self):
         base = ROOT/'Samples/comparison'
-        for name in ('hi','fibo'):
+        for name in ('hi','fibo','basic-b1-fibo'):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 out=Path(tmp)/'candidate.lua'
                 result=subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(base/(name+'.encrypted.lua')), str(out)],capture_output=True,timeout=20)

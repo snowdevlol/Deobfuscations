@@ -81,12 +81,14 @@ catch (Exception ex)
             int instructions = direct?.Instructions ?? quoted!.Value.Instructions;
             int unresolved = instructions, emitterUnknown = 0;
             bool sourceCandidate = false;
+            XHiderImage? parsedImage = null;
             var recoveredImage = direct?.Image ?? quoted!.Value.Image;
             if (recoveredImage is not null)
             {
                 try
                 {
                     var image = XHiderDecoder.ParseVmImage(recoveredImage);
+                    parsedImage = image;
                     var dispatchEvidence = DispatchEvidence.Collect(input, image);
                     if (dispatchEvidence is not null) report += dispatchEvidence;
                     var wrapper = WrapperAnalyzer.AnalyzeRuntime(input, Array.Empty<byte>(), 0, "");
@@ -102,6 +104,21 @@ catch (Exception ex)
                     sourceCandidate = true;
                 }
                 catch (Exception) { unresolved = instructions; }
+                if (!sourceCandidate && parsedImage is not null)
+                {
+                    try
+                    {
+                        var nested = NestedDispatchLifter.TryLift(input, parsedImage);
+                        if (nested is not null)
+                        {
+                            report = nested.Source;
+                            unresolved = nested.Unresolved;
+                            emitterUnknown = nested.EmitUnknown;
+                            sourceCandidate = true;
+                        }
+                    }
+                    catch (Exception) { /* Preserve the partial report. */ }
+                }
             }
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);
             await File.WriteAllTextAsync(outputPath, report);

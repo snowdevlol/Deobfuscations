@@ -10,9 +10,10 @@ no protected input or output was executed.
 | print hi | [hi.encrypted.lua](hi.encrypted.lua) | [hi.candidate.lua](hi.candidate.lua) | Readable source-like candidate; one instruction classified missing/unknown. |
 | Fibonacci | [fibo.encrypted.lua](fibo.encrypted.lua) | [fibo.candidate.lua](fibo.candidate.lua) | Source-like candidate; one instruction classified missing/unknown. |
 | basic_1 | [direct-basic.encrypted.lua](direct-basic.encrypted.lua) | [direct-basic.partial.txt](direct-basic.partial.txt) | Static image report only, **not recovered Lua source**; all 129 instructions unresolved. |
+| basic_b1 Fibonacci | [basic-b1-fibo.encrypted.lua](basic-b1-fibo.encrypted.lua) | [basic-b1-fibo.candidate.lua](basic-b1-fibo.candidate.lua) | Readable source-like candidate; one instruction missing/unknown. |
 | basic_b1 hi | [basic-b1-hi.encrypted.lua](basic-b1-hi.encrypted.lua) | [basic-b1-hi.partial.txt](basic-b1-hi.partial.txt) | Static image report only; all 87 instructions unresolved. |
 
-The two source-like candidates passed Lua 5.1 **syntax parsing only**. They
+The three source-like candidates passed Lua 5.1 **syntax parsing only**. They
 are not proven behaviorally equivalent to the input; the source emitter may
 silently omit unknown operations. Do not execute untrusted input or output.
 Tests used a local .NET 10 harness with equivalent ordinary regular expressions
@@ -24,9 +25,9 @@ The protected inputs are from
 [BlackCatOfficialytb/xhider-deobfuscator](https://github.com/BlackCatOfficialytb/xhider-deobfuscator/tree/c814dbe0de976d236e553f73157d932e4eff4047)
 commit `c814dbe0de976d236e553f73157d932e4eff4047`, respectively
 `basic_mode/print_hi.lua`, `basic_mode/fibo.lua`, `basic_1_mode/fibo.lua`,
-and `basic_b1_mode/print_hi.lua`. The upstream sample license is
-[AGPL-3.0](../../UPSTREAM-SAMPLE-LICENSE.txt).
-The first three inputs are also in [`tests/fixtures`](../../tests/fixtures).
+`basic_b1_mode/fibo.lua`, and `basic_b1_mode/print_hi.lua`. The upstream sample
+license is [AGPL-3.0](../../UPSTREAM-SAMPLE-LICENSE.txt).
+The first four inputs are also in [`tests/fixtures`](../../tests/fixtures).
 
 The partial reports include bounded source-text snippets near matching nested
 opcode selectors. These are **unverified evidence**, can contain unrelated

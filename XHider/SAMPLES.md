@@ -13,13 +13,13 @@ The table reports the initial Python `inspect_xhider.py` result. Separately,
 the C# source was compiled for a local .NET 10 test harness, replacing
 `GeneratedRegex` declarations with equivalent ordinary regular expressions
 because the harness lacks source generators. After the direct-image addition,
-the C# harness produced one source-like candidate (`basic`) and two static
-partial image reports (`basic_1` and `basic_b1`); the other 12 yielded no output.
+the C# harness produced two source-like candidates (`basic` and `basic_b1`) and
+one static partial image report (`basic_1`); the other 12 yielded no output.
 A quoted-container heuristic now also returns an unverified source-like candidate
 for the separate `basic_mode/print_hi.lua` variant; concise unresolved-opcode
 comments are preserved, while the full raw report remains on the partial path. In a wider
 local corpus of 82 public `fibo` and `print_hi` files, the current harness
-produced two source-like candidates, four partial reports, and no result for 76
+produced three source-like candidates, three partial reports, and no result for 76
 files. The partial reports contain
 undecoded opcode bytes and constants, not source or verified behavior. No
 protected Lua was executed. This is not a test of the

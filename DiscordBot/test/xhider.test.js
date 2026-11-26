@@ -60,7 +60,17 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
   const c=await runXHider(unsupported,path.join(dir,'unchanged'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
   assert.equal(c.xhiderMode,'unchanged');assert.equal(c.xhiderReason,'no_xhd_container');
   assert.deepEqual(fs.readFileSync(c.outputPath),fs.readFileSync(unsupported));
-  for (const [name, count] of [['direct_basic_1.lua',129],['direct_basic_b1.lua',51]]) {
+  const nested=path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_b1.lua');
+  const nestedResult=await runXHider(nested,path.join(dir,'nested.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+  assert.equal(nestedResult.xhiderMode,'candidate'); assert.equal(nestedResult.xhiderMissing,1);
+  const nestedSource=fs.readFileSync(nestedResult.outputPath,'utf8');
+  assert.match(nestedSource,/while \(v2\) <= \(10000\)/);
+  // Compare static structure to the independent basic-mode candidate; this
+  // checks the lifter's emitted shape, not behavioral equivalence.
+  const parse=require('luaparse').parse;
+  const basicSource=fs.readFileSync(path.resolve(__dirname,'../../XHider/Samples/comparison/fibo.candidate.lua'),'utf8');
+  assert.deepEqual(parse(nestedSource,{luaVersion:'5.1',comments:false}),parse(basicSource,{luaVersion:'5.1',comments:false}));
+  for (const [name, count] of [['direct_basic_1.lua',129]]) {
     const input=path.resolve(__dirname,'../../XHider/tests/fixtures',name);
     const result=await runXHider(input,path.join(dir,name+'.txt'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
     const report=fs.readFileSync(result.outputPath,'utf8');
