@@ -5,7 +5,7 @@ import lzma
 import unittest
 from pathlib import Path
 
-from unpack_147 import Unsupported, decode_words, extract_parts, unpack, MAX_PART
+from unpack_147 import Unsupported, decode_words, extract_parts, lph_literals, unpack, MAX_PART
 
 
 def encode(data):
@@ -115,6 +115,19 @@ class Tests(unittest.TestCase):
             self.assertEqual(data, (directory / 'expected-recovered-data.luau').read_bytes())
         self.assertIn(b'https://example.org/library.lua',
                       (root / 'external-call' / 'expected-recovered-data.luau').read_bytes())
+
+    def test_scanner_skips_phantom_openers_inside_payload(self):
+        source = b'[==[LPH!a[=[LPHfake]=]abc]==] [=[LPH!valid]=]'
+        self.assertEqual(lph_literals(source), [b'LPH!a[=[LPHfake]=]abc', b'LPH!valid'])
+        with self.assertRaisesRegex(Unsupported, 'unterminated LPH block'):
+            lph_literals(b'[=[LPH!valid]=] [==[LPH!truncated')
+
+    def test_truncated_second_stream_is_not_a_single_stream(self):
+        source = wrapper(b'local x=1;return x', b'data')
+        # A real public sample ends midway through a second LPH long string.
+        # Never mistake the preceding complete stream for the whole container.
+        with self.assertRaisesRegex(Unsupported, 'unterminated LPH block'):
+            unpack(source[:-4])
 
     def test_expansion_limit(self):
         with self.assertRaises(Unsupported): unpack(wrapper(b'local x=1;return x', b'a' * (MAX_PART + 1)))

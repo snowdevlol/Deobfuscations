@@ -62,9 +62,9 @@
     {
       "file": "2d67b51f9df64260.lua",
       "input_sha256": "7d72fb6bd9d7b69dcd204a4355537f957e81ca1d42d6e619667be86b76732598",
-      "mode": "partial_source_blob",
-      "data_sha256": "c3ff6f2973b201a28868313d4daf10fd6d1e40af92248ab49013a5dddf0525bf",
-      "data_bytes": 97489
+      "mode": "unchanged",
+      "data_sha256": null,
+      "data_bytes": null
     },
     {
       "file": "3030cca691c5b01c.lua",

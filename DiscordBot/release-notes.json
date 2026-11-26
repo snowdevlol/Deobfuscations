@@ -1,14 +1,14 @@
 {
-  "id": "luraph-147-real-corpus-6",
-  "title": "Luraph 14.7 Real Sample Update",
+  "id": "luraph-147-incomplete-stream-7",
+  "title": "Luraph 14.7 Research Update",
   "new": [
-    "Added reproducible tests against 24 pinned public Luraph v14.7-labelled samples; no protected code is executed."
+    "Expanded static checks against the real v14.7 sample corpus, including incomplete LPH containers."
   ],
   "fixed": [
-    "Extended the safe Lua/Luau line-layout fallback to larger inputs up to 4 MiB while keeping the original links and calls.",
-    "Output is still a formatted or unchanged protected wrapper, not recovered application source."
+    "An incomplete second LPH block is no longer mistaken for a complete single-stream container.",
+    "Luraph bot output remains a formatted or unchanged protected wrapper, not recovered application source."
   ],
   "removed": [
-    "No tools were removed. Luraph output remains Lua or Luau only."
+    "No tools were removed; the bot continues to deliver Lua or Luau files only."
   ]
 }

@@ -17,6 +17,34 @@ MAX_PART = 4 * 1024 * 1024
 MAX_OUTPUT = 8 * 1024 * 1024
 HEADER = re.compile(rb'^\s*--\s*This file was protected using Luraph Obfuscator v14\.7(?:\s|\[)', re.I)
 CONTAINER = re.compile(rb'\[(={0,8})\[(?:\r\n|\r|\n)?(LPH[^\r\n]*?)\]\1\]')
+LPH_OPEN = re.compile(rb'\[(={0,8})\[(?:\r\n|\r|\n)?(?=LPH)')
+
+
+def lph_literals(source):
+    """Read complete blocks in order and reject truncated LPH delimiters.
+
+    Some public files are truncated in the middle of a second stream. Merely
+    counting completed regex matches mistakes them for one-stream envelopes.
+    Skip the body of each matched literal so its data cannot create a phantom
+    opener. This is lexical evidence, not an AST or proof of provenance.
+    """
+    values = []
+    at = 0
+    while True:
+        match = LPH_OPEN.search(source, at)
+        if match is None:
+            return values
+        close = b']' + match.group(1) + b']'
+        end = source.find(close, match.end())
+        if end < 0:
+            raise Unsupported('unterminated LPH block')
+        value = source[match.end():end]
+        if b'\n' in value or b'\r' in value:
+            raise Unsupported('invalid LPH block newline')
+        values.append(value)
+        if len(values) > 2:
+            raise Unsupported('expected one or two encoded blocks')
+        at = end + len(close)
 
 
 class Unsupported(ValueError):
@@ -81,10 +109,10 @@ def extract_parts(source):
         source.decode('utf-8')
     except UnicodeDecodeError as error:
         raise Unsupported('non-UTF-8 wrapper') from error
-    matches = list(CONTAINER.finditer(source))
-    if len(matches) not in (1, 2):
+    values = lph_literals(source)
+    if len(values) not in (1, 2):
         raise Unsupported('expected one or two encoded blocks')
-    packed = [decode_words(m.group(2)) for m in matches]
+    packed = [decode_words(value) for value in values]
     if len(packed) == 1:
         # Here the VM remains embedded in the original wrapper. Do not patch or
         # run the wrapper, and do not call it a separately recovered interpreter.
