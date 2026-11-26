@@ -42,7 +42,8 @@ async function runXHider(inputPath, outputPath, options={}) {
       } catch(error) {
         // Never deliver a file written by a failed or killed process. The
         // original input is returned as an explicitly labelled fallback.
-        reason=error.code==='ETIMEDOUT' ? 'timeout' : 'worker_failed';
+        const diagnostic = /^XHIDER_REASON=(NO_XHD_CONTAINER|KEY_PROFILE_UNSUPPORTED|METADATA_UNSUPPORTED|RUNTIME_UNSUPPORTED|HANDLERS_UNSUPPORTED|IMAGE_UNSUPPORTED|RECONSTRUCTION_FAILED)$/m.exec(String(error.stderr || ''));
+        reason=error.code==='ETIMEDOUT' ? 'timeout' : diagnostic ? diagnostic[1].toLowerCase() : 'worker_failed';
       }
     }
     if(output.length>maxOutput) throw fail('OUTPUT_LIMIT');

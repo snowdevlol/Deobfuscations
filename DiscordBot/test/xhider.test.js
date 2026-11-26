@@ -28,6 +28,27 @@ test('failure or timeout returns labelled unchanged input, never a partial worke
     assert.deepEqual(fs.readFileSync(out),fs.readFileSync(fixture));
   }
 }));
+test('known worker diagnostics are reported without leaking arbitrary stderr',()=>temp(async dir=>{
+  for (const [stderr, expected] of [['XHIDER_REASON=NO_XHD_CONTAINER\n','no_xhd_container'],['secret from input','worker_failed']]) {
+    const out=path.join(dir,expected);
+    const runProcess=async()=>{throw Object.assign(new Error('failed'),{code:'ENGINE_EXIT',stderr});};
+    const r=await runXHider(fixture,out,{tmpDir:dir,paths:{xhiderExecutable:process.execPath},runProcess});
+    assert.equal(r.xhiderMode,'unchanged');assert.equal(r.xhiderReason,expected);
+  }
+}));
+test('actual XHider engine processes the known fixture or explains unsupported variant', {skip:!process.env.XHIDER_TEST_EXECUTABLE},()=>temp(async dir=>{
+  const exe=process.env.XHIDER_TEST_EXECUTABLE;
+  const out=path.join(dir,'candidate');
+  const a=await runXHider(fixture,out,{tmpDir:dir,paths:{xhiderExecutable:exe}});
+  assert.equal(a.xhiderMode,'candidate');assert.equal(a.reviewWarning,true);
+  assert.match(fs.readFileSync(out,'utf8'),/print\(/);
+  assert.ok(Number.isInteger(a.xhiderMissing));assert.ok(Number.isInteger(a.xhiderUnknown));
+  const variant=path.resolve(__dirname,'../../XHider/tests/fixtures/other_variant.lua');
+  const out2=path.join(dir,'unchanged');
+  const b=await runXHider(variant,out2,{tmpDir:dir,paths:{xhiderExecutable:exe}});
+  assert.equal(b.xhiderMode,'unchanged');assert.equal(b.xhiderReason,'no_xhd_container');
+  assert.deepEqual(fs.readFileSync(out2),fs.readFileSync(variant));
+}));
 test('missing worker returns unchanged input and output paths cannot overwrite',()=>temp(async dir=>{
   const out=path.join(dir,'out');
   const r=await runXHider(fixture,out,{tmpDir:dir,paths:{xhiderExecutable:path.join(dir,'absent')}});
