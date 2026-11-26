@@ -43,3 +43,20 @@ test('real worker extracts a synthetic envelope without executing it', async () 
     assert.match(await fs.readFile(result.outputPath, 'utf8'), /NOT original source/);
   } finally { await fs.rm(dir, {recursive:true, force:true}); }
 });
+
+test('single-stream modes are distinguished and preserve the exact input', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'lph-test-'));
+  try {
+    for (const [fixture, expected] of [
+      ['synthetic-single-zstd.lua', 'partial_embedded_vm'],
+      ['synthetic-single-unknown.lua', 'partial_encoded_blob'],
+    ]) {
+      const input = path.resolve(__dirname, '../../Luraph', fixture);
+      const result = await runLuraph(input, path.join(dir, fixture + '.txt'));
+      assert.equal(result.luraphMode, expected);
+      const original = await fs.readFile(input);
+      const output = await fs.readFile(result.outputPath);
+      assert.notEqual(output.indexOf(original), -1);
+    }
+  } finally { await fs.rm(dir, {recursive:true, force:true}); }
+});

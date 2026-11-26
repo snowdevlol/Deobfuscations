@@ -54,7 +54,7 @@ def decompress(data):
             lib.ZSTD_isError.restype = ctypes.c_uint
             source = ctypes.create_string_buffer(data)
             length = lib.ZSTD_findFrameCompressedSize(source, len(data))
-            if lib.ZSTD_isError(length) or length > len(data) or any(data[length:]):
+            if lib.ZSTD_isError(length) or length > len(data) or len(data) - length > 3 or any(data[length:]):
                 raise Unsupported('invalid zstd frame or padding')
             dest = ctypes.create_string_buffer(MAX_PART + 1)
             size = lib.ZSTD_decompress(dest, MAX_PART + 1, source, length)
@@ -77,25 +77,61 @@ def decompress(data):
 def unpack(source):
     if not source or len(source) > MAX_INPUT or not HEADER.match(source[:8192]):
         raise Unsupported('unsupported wrapper')
-    if b'Luraph decompression error:' not in source:
-        raise Unsupported('unsupported envelope')
-    matches = list(CONTAINER.finditer(source))
-    if len(matches) != 2:
-        raise Unsupported('expected two encoded blocks')
-    vm, data = [decompress(decode_words(m.group(2))) for m in matches]
-    if not vm.startswith(b'local ') or b'return' not in vm or b'\0' in vm or not data:
-        raise Unsupported('unexpected VM image')
     try:
-        vm.decode('utf-8')
+        source.decode('utf-8')
     except UnicodeDecodeError as error:
-        raise Unsupported('non-UTF-8 VM') from error
+        raise Unsupported('non-UTF-8 wrapper') from error
+    matches = list(CONTAINER.finditer(source))
+    if len(matches) not in (1, 2):
+        raise Unsupported('expected one or two encoded blocks')
+    packed = [decode_words(m.group(2)) for m in matches]
+    if len(packed) == 1:
+        # Here the VM remains embedded in the original wrapper. Do not patch or
+        # run the wrapper, and do not call it a separately recovered interpreter.
+        if packed[0].startswith(b'\x28\xb5\x2f\xfd'):
+            data = decompress(packed[0])
+            mode = 'partial_embedded_vm'
+        else:
+            # Preserve the exact decoded outer layer, without guessing its
+            # contents, compression, keys or relationship to the VM.
+            data = packed[0]
+            mode = 'partial_encoded_blob'
+        vm = None
+    else:
+        decoded = [decompress(p) for p in packed]
+        def vm_like(value):
+            return value.startswith(b'local ') and b'return' in value and b'\0' not in value
+        choices = [i for i, value in enumerate(decoded) if vm_like(value)]
+        if len(choices) != 1:
+            raise Unsupported('ambiguous VM image')
+        vm = decoded[choices[0]]
+        data = decoded[1 - choices[0]]
+        try:
+            vm.decode('utf-8')
+        except UnicodeDecodeError as error:
+            raise Unsupported('non-UTF-8 VM') from error
+        mode = 'partial_vm'
+    if not data:
+        raise Unsupported('empty VM data')
     encoded = base64.b64encode(data)
-    header = b'-- Partial Luraph 14.7 envelope recovery: VM implementation, NOT original source.\n-- Encoded VM data below is not decompiled; behavior is unverified.\n\n'
-    lines = b''.join(b'-- '+encoded[i:i+120]+b'\n' for i in range(0, len(encoded), 120))
-    result = header + vm + b'\n\n-- BEGIN VM DATA BASE64\n' + lines + b'-- END VM DATA BASE64\n'
+    header = (b'-- Partial Luraph 14.7 envelope recovery: NOT original source.\n'
+              b'-- Recovered data is not decompiled; behavior is unverified.\n')
+    if mode == 'partial_encoded_blob':
+        header += b'-- The data is the decoded outer base85 layer only; contents are unknown.\n'
+    if vm is None:
+        header += (b'-- VM remains inside the unchanged original wrapper below.\n'
+                   if mode == 'partial_embedded_vm' else
+                   b'-- The unchanged original wrapper follows the recovered data.\n')
+        vm_section = b''
+    else:
+        vm_section = b'\n-- BEGIN EXTRACTED VM IMPLEMENTATION\n' + vm + b'\n-- END EXTRACTED VM IMPLEMENTATION\n'
+    lines = b''.join(b'-- ' + encoded[i:i+120] + b'\n' for i in range(0, len(encoded), 120))
+    result = (header + vm_section + b'\n-- BEGIN RECOVERED DATA BASE64\n' + lines +
+              b'-- END RECOVERED DATA BASE64\n\n-- BEGIN ORIGINAL WRAPPER (UNCHANGED)\n' + source +
+              b'\n-- END ORIGINAL WRAPPER\n')
     if len(result) > MAX_OUTPUT:
         raise Unsupported('output exceeds limit')
-    return result, hashlib.sha256(data).hexdigest(), len(data)
+    return result, hashlib.sha256(data).hexdigest(), len(data), mode
 
 
 def main():
@@ -105,9 +141,9 @@ def main():
         path = Path(sys.argv[1])
         if path.stat().st_size > MAX_INPUT:
             raise Unsupported('input exceeds limit')
-        output, digest, size = unpack(path.read_bytes())
+        output, digest, size, mode = unpack(path.read_bytes())
         Path(sys.argv[2]).write_bytes(output)
-        print('LURAPH_MODE=partial_vm')
+        print('LURAPH_MODE=' + mode)
         print('LURAPH_DATA_SHA256=' + digest)
         print('LURAPH_DATA_BYTES=' + str(size))
         return 0

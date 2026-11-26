@@ -1,13 +1,13 @@
 {
-  "id": "luraph-147-partial-envelope-1",
-  "title": "Luraph 14.7 Partial Extraction",
+  "id": "luraph-147-static-layouts-2",
+  "title": "Luraph 14.7 Static Extraction Update",
   "new": [
-    "Added `.lph` and a Luraph 14.7 button in `.deobf` for experimental static extraction of a specific VM envelope."
+    "Added single-stream Zstandard extraction and outer base85 layer recovery for additional Luraph 14.7 layouts."
   ],
   "fixed": [
-    "Unsupported inputs and failed workers are returned unchanged with a warning rather than being presented as deobfuscated source."
+    "Partial results now preserve the complete original wrapper, including external links and calls; unsupported inputs remain unchanged."
   ],
   "removed": [
-    "No tools were removed. The extracted VM and data are not the original program and must not be executed."
+    "No tools were removed. These are partial data or VM artifacts, not deobfuscated application source."
   ]
 }

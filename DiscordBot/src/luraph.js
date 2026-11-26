@@ -28,12 +28,13 @@ async function runLuraph(inputPath, outputPath, options = {}) {
           '--', '/usr/bin/python3', '-I', worker, src, candidate
         ], {cwd:work, timeoutMs, maxOutputBytes:4096, cleanupProcessGroup:true,
           env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
-        if (!/^LURAPH_MODE=partial_vm$/m.test(result.stdout || '')) throw new Error('Invalid worker result');
+        const detected = /^LURAPH_MODE=(partial_vm|partial_embedded_vm|partial_encoded_blob)$/m.exec(result.stdout || '');
+        if (!detected) throw new Error('Invalid worker result');
         const s = await fs.promises.lstat(candidate);
         if (!s.isFile() || !s.size || s.size > maxOutput) throw new Error('Invalid worker output');
         output = await fs.promises.readFile(candidate);
         if (output.length > maxOutput) throw new Error('Output limit');
-        mode = 'partial_vm';
+        mode = detected[1];
       } catch { /* Return the unchanged input, never a failed worker's partial file. */ }
     }
     if (output.length > maxOutput) throw Object.assign(new Error('Output limit'), {code:'OUTPUT_LIMIT'});

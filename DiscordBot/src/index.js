@@ -1205,8 +1205,12 @@ async function handleMessage(message) {
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
       result.note = toolResult.luraphMode === 'partial_vm'
-        ? 'Partial static Luraph 14.7 envelope extraction: the attachment contains the VM implementation and encoded VM data, not the original program. Unverified; do not execute.'
-        : 'Unsupported Luraph envelope or worker unavailable: the attachment is unchanged input, not deobfuscated source. Do not execute.';
+        ? 'Partial static Luraph 14.7 extraction: the attachment contains the VM implementation, encoded VM data and unchanged original wrapper, not the original program. Unverified; do not execute.'
+        : toolResult.luraphMode === 'partial_embedded_vm'
+          ? 'Partial static Luraph 14.7 extraction: the unchanged wrapper contains the VM, and decoded VM data is included as base64. This is not original source; do not execute.'
+          : toolResult.luraphMode === 'partial_encoded_blob'
+            ? 'Partial static extraction: only the outer base85 layer was decoded; its contents are unknown. The unchanged wrapper is included. This is not recovered source; do not execute.'
+            : 'Unsupported Luraph envelope or worker unavailable: the attachment is unchanged input, not deobfuscated source. Do not execute.';
     }
     if (toolKey === 'xhider') {
       result.reviewWarning = true;
