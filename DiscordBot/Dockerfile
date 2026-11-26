@@ -131,6 +131,7 @@ COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
 COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
 COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
 COPY --chown=node:node LuauVMP/ /app/tools/LuauVMP/
+COPY --chown=node:node Eatfuscator/ /app/tools/Eatfuscator/
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
 COPY --chown=node:node UniversalDecryptionEngine/ /app/tools/UniversalDecryptionEngine/
 COPY --from=unluac-build --chown=node:node /src/MoonSec/deps/unluac/build/unluac.jar /app/vendor/unluac-source.jar
@@ -167,6 +168,7 @@ RUN set -eu; \
     node --input-type=module -e "const {clean}=await import('file:///app/tools/ArenaCleaner/src/cleaner.js'); if(!clean('return 1').ok || !clean('local x: number = 1;return x',{dialect:'luau'}).ok || !clean('local x <const> = 1;return x',{dialect:'lua54'}).ok) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
     PYTHONPATH=/app/tools/LuauVMP python3 -m luauvmp --help >/dev/null; \
+    python3 -B -s -E /app/tools/Eatfuscator/inner_image.py --help >/dev/null; \
     test -s /app/tools/ExFuscator/decompile.py; \
     test -s /app/src/exfuscator-sandbox.py; \
     test -s /app/tools/GoofyScrator/bot_v11.py; \

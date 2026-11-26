@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Candidate VM semantics studied from Eatfuscator, commit 06e542b4e01e40c21dbb49f2ac9e062359664f0b.
-"""Strict linear-path source-like reconstruction, without executing input.
+"""Strict single-path source-like reconstruction, without executing input.
 
 This is a reading aid, not recovery of the original source. It accepts only a
-small explicit VM subset and refuses uncertain control flow or data flow.
+small explicit VM subset, folding constant branches and bounded numeric loops,
+and refuses uncertain control flow or data flow.
 """
 import re
 from dataclasses import dataclass
@@ -31,7 +32,7 @@ def _access(ins):
     """Conservative register accesses for the supported straight-line subset."""
     name, a, b, c = ins['candidate_name'], ins['a'], ins['b'], ins['c']
     if name in ('JMP', 'TFORPREP'): return set(), set()
-    if name in ('LOADK', 'LOADBOOL', 'GETGLOBAL', 'NEWTABLE'): return set(), {a}
+    if name in ('LOADK', 'LOADBOOL', 'GETGLOBAL', 'NEWTABLE', '__FIXED_INT__'): return set(), {a}
     if name == 'LOADNIL':
         d = ins['combined_signed_d']
         return (set(), set(range(a, a+d+1))) if 0 <= d <= 255-a else None
@@ -48,7 +49,8 @@ def _access(ins):
         if c == 2: return reads, {a}
         # Dynamic results can clobber arbitrarily many registers.
         return None
-    if name == 'RETURN' and b == 1: return set(), set()
+    if name == 'RETURN' and 1 <= b <= 257-a:
+        return set(range(a, a+b-1)), set()
     return None
 
 
@@ -84,26 +86,118 @@ def _safe_after_dynamic(trace, start, lowest):
     return True
 
 
-def _linear(instructions):
+def _linear(instructions, constants):
     graph = analyze(instructions)
     seen, trace, pc = set(), [], 1
+    # Track only side-effect-free primitive constants; absence means unknown.
+    # Unknown writes invalidate facts rather than guessing their values.
+    known = {}
+
+    def fixed_assignment(register, value):
+        if len(trace) >= MAX_STEPS:
+            raise InvalidImage('source-like mode exceeds instruction limit')
+        known[register] = ('number', value)
+        trace.append({'candidate_name': '__FIXED_INT__', 'a': register, 'b': 0,
+                      'c': 0, 'combined_signed_d': 0, 'int_value': value})
+
     if not instructions:
         raise InvalidImage('source-like mode requires a nonempty root prototype')
     while True:
-        if not 1 <= pc <= len(instructions) or pc in seen:
-            raise InvalidImage('source-like mode refuses loops and out-of-range jumps')
-        seen.add(pc)
+        if not 1 <= pc <= len(instructions):
+            raise InvalidImage('source-like mode refuses out-of-range jumps')
+        state = (pc, tuple(sorted(known.items())))
+        if state in seen:
+            raise InvalidImage('source-like mode refuses loops without proven progress')
+        seen.add(state)
         ins, node = instructions[pc-1], graph['nodes'][pc-1]
         trace.append(ins)
         if len(trace) > MAX_STEPS:
             raise InvalidImage('source-like mode exceeds instruction limit')
         if node['status'] == 'terminal':
-            if ins['candidate_name'] != 'RETURN' or ins['b'] != 1:
-                raise InvalidImage('source-like mode requires a fixed empty return')
+            if ins['candidate_name'] != 'RETURN' or not 1 <= ins['b'] <= 257-ins['a']:
+                raise InvalidImage('source-like mode requires a fixed, bounded return')
             return trace
-        if node['status'] == 'unknown-opcode' or len(node['successors']) != 1:
+        name, a, b, c, d = (ins['candidate_name'], ins['a'], ins['b'], ins['c'], ins['combined_signed_d'])
+        if name == 'LOADK':
+            known.pop(a, None)
+            if 0 <= d < len(constants):
+                text = _constant(constants, d)
+                if constants[d].get('kind') == 'number' and re.fullmatch(r'-?[0-9]{1,16}', text):
+                    value = int(text)
+                    if abs(value) <= 2**53:
+                        known[a] = ('number', value)
+                elif constants[d].get('kind') in ('nil', 'true', 'false'):
+                    known[a] = (text, text == 'true')
+        elif name == 'LOADBOOL':
+            known[a] = ('true' if b else 'false', bool(b))
+        elif name == 'LOADNIL':
+            if not 0 <= d <= 255-a:
+                raise InvalidImage('source-like mode refuses an invalid LOADNIL range')
+            for reg in range(a, a+d+1):
+                known[reg] = ('nil', None)
+        elif name == 'MOVE':
+            value = known.get(b)
+            known.pop(a, None)
+            if value is not None:
+                known[a] = value
+        elif name == 'UNM':
+            value = known.get(b)
+            known.pop(a, None)
+            if value is not None and value[0] == 'number':
+                known[a] = ('number', -value[1])
+        elif name == 'GETGLOBAL':
+            # A lookup changes its destination, not other primitive registers.
+            known.pop(a, None)
+        elif name == 'CALL' and c == 1 and 1 <= b <= 17:
+            # Fixed zero-result calls do not overwrite registers in this VM.
+            pass
+        elif name not in ('JMP', 'TFORPREP', 'FORPREP', 'FORLOOP', 'EQ', 'NE', 'LT', 'LE', 'GT', 'GE', 'TEST'):
+            known.clear()
+
+        if node['status'] == 'unknown-opcode':
             raise InvalidImage('source-like mode refuses unknown instructions or branches')
-        edge = node['successors'][0]
+        if len(node['successors']) == 1:
+            edge = node['successors'][0]
+        elif name in ('FORPREP', 'FORLOOP'):
+            if a > 252 or any(known.get(r, (None,))[0] != 'number' for r in (a, a+1, a+2)):
+                raise InvalidImage('source-like mode refuses numeric loop with unknown bounds')
+            initial, limit, step = (known[r][1] for r in (a, a+1, a+2))
+            if step == 0:
+                raise InvalidImage('source-like mode refuses zero-step numeric loop')
+            trace.pop()  # Replace VM control with explicit proven assignments.
+            if name == 'FORPREP':
+                skip = initial > limit if step > 0 else initial < limit
+                if not skip:
+                    fixed_assignment(a+3, initial)
+                edge = node['successors'][1 if skip else 0]
+            else:
+                next_value = initial + step
+                if abs(next_value) > 2**53:
+                    raise InvalidImage('source-like mode refuses inexact numeric loop')
+                again = next_value <= limit if step > 0 else next_value >= limit
+                if again:
+                    fixed_assignment(a, next_value)
+                    fixed_assignment(a+3, next_value)
+                edge = node['successors'][1 if again else 0]
+        elif name == 'TEST' and a in known:
+            falsey = known[a][0] in ('nil', 'false')
+            edge = node['successors'][1 if int(falsey) == c else 0]
+        elif name in ('EQ', 'NE', 'LT', 'LE', 'GT', 'GE') and b in known and c in known:
+            left, right = known[b], known[c]
+            # Restrict ordered comparisons to exact small integers. Equality
+            # also permits nil/booleans, without Python's bool/int coercion.
+            if name not in ('EQ', 'NE') and (left[0] != 'number' or right[0] != 'number'):
+                raise InvalidImage('source-like mode refuses uncertain comparison')
+            eq = left == right
+            if name == 'EQ': result = eq
+            elif name == 'NE': result = not eq
+            elif name == 'LT': result = left[1] < right[1]
+            elif name == 'LE': result = left[1] <= right[1]
+            elif name == 'GT': result = left[1] > right[1]
+            else: result = left[1] >= right[1]
+            edge = node['successors'][1 if int(result) != a else 0]
+        else:
+            raise InvalidImage('source-like mode refuses unknown instructions or branches')
         if not edge['in_range']:
             raise InvalidImage('source-like mode refuses out-of-range jumps')
         pc = edge['target']
@@ -113,8 +207,8 @@ def render(prototypes):
     if not prototypes:
         raise InvalidImage('missing root prototype')
     root = prototypes[0]
-    trace = _linear(root['instruction_candidates'])
     constants = root['constants']
+    trace = _linear(root['instruction_candidates'], constants)
     values, lines, serial, output_size = {}, [], 0, 0
     # Generated locals must never shadow any global referenced later.
     reserved = set()
@@ -188,8 +282,12 @@ def render(prototypes):
     while index < len(trace):
         ins = trace[index]
         name, a, b, c, d = (ins['candidate_name'], ins['a'], ins['b'], ins['c'], ins['combined_signed_d'])
-        if name in ('JMP', 'TFORPREP'):
+        if name in ('JMP', 'TFORPREP', 'EQ', 'NE', 'LT', 'LE', 'GT', 'GE', 'TEST'):
+            # Comparisons and tests reach here only when _linear proved their
+            # operands are inert primitives and chose one successor.
             pass
+        elif name == '__FIXED_INT__':
+            values[a] = Expr(str(ins['int_value']), 'number')
         elif name == 'LOADK':
             value = literal(d)
             if _uses(trace, index+1, a) > 1:
@@ -312,9 +410,10 @@ def render(prototypes):
                 emit(call)
             else:
                 values[a] = bind(call, 'unknown', 'result')
-        elif name == 'RETURN' and b == 1:
+        elif name == 'RETURN' and 1 <= b <= 257-a:
             flush_global()
-            emit('return')
+            results = [val(reg).text for reg in range(a, a+b-1)]
+            emit('return' + (' ' + ', '.join(results) if results else ''))
         else:
             raise InvalidImage(f'source-like mode does not support {name or "unknown"} on the root path')
         index += 1

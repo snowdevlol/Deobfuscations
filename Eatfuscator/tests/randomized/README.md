@@ -36,7 +36,102 @@ that run. Separate fixed synthetic runtime fixtures compared observations on
 Lua 5.1, Lua 5.4 and Luau, including metamethods and multiple returns. These
 results do not establish behavior on arbitrary programs or layouts.
 
-## Current readable run
+## Compatibility smoke test: upstream 0.50.0
+
+A separate `--readable` run against clean upstream commit
+`61beacf29d798bfeb9169a431d7661a1dd3b28f2` (package 0.50.0) produced
+130/130 matching decoded instruction dumps (7,402 words); 112 candidates
+passed the restricted AST print oracle and Lua 5.1 syntax check, while 18
+conditional, loop and closure cases were explicitly rejected. All builds used
+layout `1,2,3,0`. The seed and layout were supplied by the generator, not
+recovered from the artifact. This does not validate execution, host or
+anti-tamper behavior, arbitrary programs, other layouts or configurations,
+or prove recovered source equivalence. No generated Lua artifacts were run.
+
+To repeat this compatibility test, use a trusted checkout at that exact commit,
+install its dependencies, and pass the explicit revision override:
+
+```sh
+python3 Eatfuscator/tests/randomized/run.py --upstream /path/to/Eatfuscator \
+  --upstream-revision 61beacf29d798bfeb9169a431d7661a1dd3b28f2 \
+  --luac /path/to/luac --readable
+```
+
+The revision check compares HEAD only; ensure the trusted checkout and its
+dependencies are unmodified. Without the override, the original manifest pin
+remains in effect.
+
+### Independent 30-sample run
+
+A second run used a different synthetic random seed, 20 straight-line cases and
+10 additional cases. All 30 instruction dumps matched (1,751 words); 24 source
+candidates passed the restricted oracle and `luac -p`, and six conditional,
+loop and closure cases were explicitly rejected. There were no unexpected
+errors in this run. All 30 used layout `1,2,3,0`. These results have the same
+limitations above and do not establish full deobfuscation or runtime equivalence.
+The [results manifest](results/v050-smoke-30.json) records the input sources,
+build seeds, layouts, artifact and dump hashes, and per-sample outcomes; artifacts
+are not checked in. Recreate the run with the command above plus
+`--random-seed 20261116 --linear-count 20 --outside-count 10`. As the generator
+uses `Math.random`, regenerated artifact hashes may differ.
+
+### Fixed-return smoke test
+
+`returns.py` generates ten additional small trusted synthetic programs against
+0.50.0 and compares fixed return values, including nil slots and duplicate
+values, with a fail-closed AST interpreter. It also checks candidate syntax with
+`luac -p`. It does not execute the generated Lua, and the AST parser is the
+upstream compiler's parser, not an independent implementation. Ten of ten
+passed in the recorded run; this is not a general semantic proof.
+
+```sh
+python3 Eatfuscator/tests/randomized/returns.py --upstream /path/to/Eatfuscator \
+  --luac /path/to/luac
+```
+
+### Constant-branch support
+
+After adding conservative constant-branch selection, a fresh 0.50.0 readable
+run of the same 30-input test matched all 30 instruction dumps and 26 restricted
+print-oracle candidates; four loop and closure cases were explicitly rejected.
+A repeat of the 130-input run matched all instruction dumps and 118 restricted
+print-oracle candidates, with 12 loop and closure rejections. All builds used
+layout `1,2,3,0`, with seed and layout provided by the generator. The earlier
+30-sample manifest records the outcomes before this change.
+
+`branches.py` additionally builds 22 small synthetic branch cases covering six
+numeric comparisons with true and false outcomes, plus nil, boolean and zero
+truthiness. All 22 passed `luac -p` and a small AST print oracle. It runs no
+artifacts and uses the upstream parser, so it is not a general runtime or
+independent-parser equivalence test. Reproduce it with:
+
+```sh
+python3 Eatfuscator/tests/randomized/branches.py --upstream /path/to/Eatfuscator \
+  --luac /path/to/luac
+```
+
+### Numeric loop support
+
+After bounded exact-integer numeric loop unrolling was added, the same 30-input
+0.50.0 smoke test matched 30 instruction dumps and 28 print-oracle candidates,
+with two closure cases explicitly rejected. A fresh run of the 130-input suite
+matched 130 instruction dumps and 124 print-oracle candidates, with six closure
+rejections. Both runs supplied generator seed and layout; only layout `1,2,3,0`
+was observed. These AST checks do not establish general runtime equivalence.
+
+`loops.py` adds 12 small synthetic loop fixtures: ascending and descending,
+non-unit steps, zero and one iterations, negative values, nested loops and
+print ordering. All 12 passed `luac -p` and the restricted AST print oracle.
+A separate trusted handwritten instruction fixture was also compared with a
+Lua 5.1 interpreter. No generated protected artifacts or loaders were run.
+Run the generator test with:
+
+```sh
+python3 Eatfuscator/tests/randomized/loops.py --upstream /path/to/Eatfuscator \
+  --luac /path/to/luac
+```
+
+## Earlier readable run (before constant-branch support)
 
 With the expanded root-path lifter and `--readable`, the same 130 synthetic
 inputs and distinct seeds yielded 130/130 matching instruction dumps, 112/112

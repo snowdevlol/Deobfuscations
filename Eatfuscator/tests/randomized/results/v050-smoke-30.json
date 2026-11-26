@@ -1,0 +1,473 @@
+{
+  "upstream_commit": "61beacf29d798bfeb9169a431d7661a1dd3b28f2",
+  "random_seed": 20261116,
+  "mode": "readable",
+  "stats": {
+    "dump_match": 30,
+    "words_matched": 1751,
+    "outside_rejected": 6,
+    "linear_match": 20,
+    "outside_match": 4
+  },
+  "layouts": {
+    "(1, 2, 3, 0)": 30
+  },
+  "samples": [
+    {
+      "category": "linear",
+      "template": 0,
+      "source": "print(\"X0Z2\", \"7m7n8m\")",
+      "seed": 4032972230,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "be194472fc608f79bc99b56e69dab4d8ac517384a4aaba5ccbb3e114f6d5a496",
+      "dump_sha256": "0b92420ad5bbda49bab74341546bc19a40a031985fb13167e0ac3e85eda29825",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 1,
+      "source": "local a=\"202Z2YaX30\"\nprint(#a,a,a)",
+      "seed": 915040997,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "0a2188e2287a2319ec3526ba10582ab6783f56fd3121b12f5a4c8855836f9190",
+      "dump_sha256": "69284333231156dc533d47e50d046bcca278afab8b1f954ebfd2bf67bffe8cd4",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 2,
+      "source": "local a=\"cXcX22X0\"\nlocal b=\"n7\"\nprint(a..b,#a,#b)",
+      "seed": 1934173456,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "8ec0e70d3c547e33874cfe96e26e0b479f98165055444ea332ac930bdb15bad5",
+      "dump_sha256": "084806ddc57d76d6dbc288039522f3a57739f1837248555660b51039069d9c8d",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 3,
+      "source": "local a=\"a0bc3ZY0\"\nprint(#a, a:byte(1,#a))",
+      "seed": 1302074099,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "1da96155f9e358c1d5207edb1a17f60196ed615f10ec31ec8bb314559d21aa2f",
+      "dump_sha256": "a9503a8a3dfe66ad5e874fd45b22a5883f6bdd07e96396d0f5e341e01b649f80",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 4,
+      "source": "local a=\"32X1Xaa\"\nlocal b=a:upper()..\"Q8\"\nprint(b,a:lower())",
+      "seed": 803551385,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "258e7d96995e2c70be2f33bd36007bf2660fd4ea400f6e2b2bbef2105ee770eb",
+      "dump_sha256": "0a4d5939c8a4286d24ff8a3c1aa23d00a72dd3c8f1716a322b3bdd46814f5f4c",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 5,
+      "source": "local a=\"XZZXZ3a03Y\"\nlocal b=a:sub(1,10)\nprint(b,#a)",
+      "seed": 4196514283,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "f56d0544d5b46724982a50e9051fa4181ed791ca40931f5ad985d85e26128f37",
+      "dump_sha256": "835b152c715a7301ad1619629244d2eb61c1f1c1f03f5110901fdc93bf07d8b5",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 6,
+      "source": "local a=\"2b\"\nprint(a:reverse(),\"m77Q7mm\")",
+      "seed": 2731280340,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "40cfe8451510e6d100c52b02886f7986ea3c793a92640fdf708aaab19cfa0355",
+      "dump_sha256": "1f0aecc2820502e4d99c87adaeb6855715d4884e9be4ec1c5c7e4404ab8cdf41",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 7,
+      "source": "print(61, true, false, nil, \"ZbZaZY3aX\")",
+      "seed": 3931479699,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "124924343ed470bf372c0f37e2c202baf3e63eede06154c7ce255e216a47c939",
+      "dump_sha256": "fdd78b09805adb3e51eceac100aba6977e390c46db1466495f58bb743123919c",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 8,
+      "source": "local a=\"2\"\nprint(a)\nprint(#a,\"Q8n8\")",
+      "seed": 1745554019,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "dd1c7d7f983c49ba01aba6fafb350fbbb78e87e8985077a463562955d8e9d6ba",
+      "dump_sha256": "7d5a3b442a7285a4aef2eb67da1756849591b54c8c660c946f9bb6ad599d3f1b",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 9,
+      "source": "local a=\"2Z1bZ1Zb3Za3cYa\"\nlocal b=a\nprint(a,b,#b)",
+      "seed": 247900009,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "b2642b5cd0fd0e94cf611fa50dab4b842a497b4634c7caf612a3a5be4837456f",
+      "dump_sha256": "b7b81c67e0ee523bfc4c3e61ac488aeb8e794839cf21dec2d5d0c5c3d4ff8aa7",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 0,
+      "source": "print(\"0ba200ZXX\", \"Q87\")",
+      "seed": 2119441051,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "467de14876be0e1abf75fd09112f49c681c8bae0ba6553b1f6e3692a9e468fd5",
+      "dump_sha256": "5918be4e7677acc55595318fa0c6e1399faef8f77d4a8a6c47971fc15d010f39",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 1,
+      "source": "local a=\"cZZXX\"\nprint(#a,a,a)",
+      "seed": 972477379,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "7fd3eb44c0154e1de9a909778b410deecb62d0ffe321b567f01da7e74f1aec60",
+      "dump_sha256": "c429bf01ca2d63f66193f8bcbd6fa2a956240c813d781989f41977a043f3aced",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 2,
+      "source": "local a=\"a0X2aX\"\nlocal b=\"n\"\nprint(a..b,#a,#b)",
+      "seed": 3214587784,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "174f230653abc13be6bbc0c8854d869ff81428ab7010dfcefbac45f218eaedf2",
+      "dump_sha256": "6d1b10346e22cad42c9443504e7163cbb195226e151d52314840b93a4cce514e",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 3,
+      "source": "local a=\"01ZX2\"\nprint(#a, a:byte(1,#a))",
+      "seed": 2069366182,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "0c7b0c1a79a92caf382a28f1deb055de5f3847b29a6dc8fef376f75f14a056e7",
+      "dump_sha256": "7482fb89a925c58517798ff51ada9b0129befd71331fec71116fc460e54ecec6",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 4,
+      "source": "local a=\"aYaaY30c\"\nlocal b=a:upper()..\"P9QQ8Qn\"\nprint(b,a:lower())",
+      "seed": 3728066415,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "5c7ae2dc7cd9ad4bfda5ff553b9360ec4309d0055042acae24f2a079e9915b62",
+      "dump_sha256": "7d1bf9bf57fb23822f78335766dd5922be0848e6968a9408bc8e315daec508b6",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 5,
+      "source": "local a=\"31a1002abX3Xb\"\nlocal b=a:sub(1,9)\nprint(b,#a)",
+      "seed": 1722236874,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "916a1021d4393e00bf4781fd6aa007deab34d335df860683ed68232558851516",
+      "dump_sha256": "798cb031c1ac95d2286d0c66b9e7cec7e5585efea954686645d95bcc8457af46",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 6,
+      "source": "local a=\"Z0ba3XZcYYZ10Z2\"\nprint(a:reverse(),\"9\")",
+      "seed": 619669103,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "25eb08762416b270bd6398664d1e95f0d6c852d7eb82e6c5d3c9e0a98cd2fc75",
+      "dump_sha256": "c478ca4e1e71603639f4e45d239e265a641745210789693beff0ac0b5a75e2e8",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 7,
+      "source": "print(95, true, false, nil, \"aY\")",
+      "seed": 1782909013,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "5e95851bcb2e1d75f870929aa3a646460a9203d94e2160b0d4ed63d4558ed296",
+      "dump_sha256": "ead2fcda61416b45526a968c536a9774296abc9e7ed100f1527127c42c745915",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 8,
+      "source": "local a=\"Y31\"\nprint(a)\nprint(#a,\"m87Qm8Pm\")",
+      "seed": 307834415,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "2d3a7698869efd2baf3de7d1a1fe5d0e3ce74f0ada810bbd9d712d6cfcf2b498",
+      "dump_sha256": "4224d40ca53d47d359a080d14179994428eafc30605c7a466e273572d968c6c8",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "linear",
+      "template": 9,
+      "source": "local a=\"cY0cZ13YabY2cb\"\nlocal b=a\nprint(a,b,#b)",
+      "seed": 2310287316,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "a5e18842b303eb2147c2a1f44b4d9486cc972d87731763d7f605097c81a097fb",
+      "dump_sha256": "5ba80bceeb9b73df09bf547fe110c242b9b3d89994d2a8de28655fdaab008e95",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "outside",
+      "template": 0,
+      "source": "local x=22\nif x>2 then print(\"yes\") else print(\"no\") end",
+      "seed": 233900156,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "f0403542b09b0813fcd8b5fc86b69d2baddfda09c525b7166c4e54bdbc10b12f",
+      "dump_sha256": "39e87c89f6aa7dd56ef7646e83126959163cb22c216ff6235f8d4da8e9ee1293",
+      "outcome": "rejected",
+      "reason": "rejected: Eatfuscator image extraction failed: source-like mode refuses unknown instructions or branches"
+    },
+    {
+      "category": "outside",
+      "template": 1,
+      "source": "for i=1,7 do print(i) end",
+      "seed": 3362660507,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "780b64dddeb3408c7a3767bbcbeb864e0601473117e82d714fb886cd22aaf85a",
+      "dump_sha256": "d25347dd9d6b0e7e81dab32fe0a0dfa6f460504cd02e15a09c5e212c5c1b1a4c",
+      "outcome": "rejected",
+      "reason": "rejected: Eatfuscator image extraction failed: source-like mode refuses unknown instructions or branches"
+    },
+    {
+      "category": "outside",
+      "template": 2,
+      "source": "local function f(x) return x end\nprint(f(13))",
+      "seed": 3491984758,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "05177017c4ddcf798724035e85c3140ab5d2c3c5ef17ad673da6fe4b47a82caf",
+      "dump_sha256": "4901ec62274db282f1c7b683bdbf0e53141850d86d7d6e219317795751c76a27",
+      "outcome": "rejected",
+      "reason": "rejected: Eatfuscator image extraction failed: source-like mode does not support CLOSURE on the root path"
+    },
+    {
+      "category": "outside",
+      "template": 3,
+      "source": "local t={\"14\"}\nprint(t[1])",
+      "seed": 169163041,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "4c2158df101695aa729c3b4a10fbe9aa35f85e85c652702fcc4a01c4d9b73b0f",
+      "dump_sha256": "1b4356a342592a02ce1b7da3d1d0b3ebc8dad5dfff6a2963776cb050e0034013",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "outside",
+      "template": 4,
+      "source": "local x=22\nprint(x+2)",
+      "seed": 146500477,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "0ffbee44d92afd7098e0673f7ab69ffd08daa1fcec720a303a077281d3e04354",
+      "dump_sha256": "efb1c09c0f3b809c7fa6c438f35d805a818e8703c1b3b41198584e4abb8e22db",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "outside",
+      "template": 0,
+      "source": "local x=13\nif x>2 then print(\"yes\") else print(\"no\") end",
+      "seed": 3304582641,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "61ef7bcf7aa0c7459082d012d22866e8271bbc2ec40ddfca3955429b1839cc69",
+      "dump_sha256": "1b894a13be8577d28d56a3ef2ae23890a399063bb2a3cb6503224cef1d25a501",
+      "outcome": "rejected",
+      "reason": "rejected: Eatfuscator image extraction failed: source-like mode refuses unknown instructions or branches"
+    },
+    {
+      "category": "outside",
+      "template": 1,
+      "source": "for i=1,15 do print(i) end",
+      "seed": 784800899,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "71d1058bd3a555b0aa04376a3dfccce484a8e63ea3fd97f1f861d54c9d4f4326",
+      "dump_sha256": "b4a43d0069cb1f85efc01616dcf6e1768f0e2b6862273fe56f90e68c0f33c9a6",
+      "outcome": "rejected",
+      "reason": "rejected: Eatfuscator image extraction failed: source-like mode refuses unknown instructions or branches"
+    },
+    {
+      "category": "outside",
+      "template": 2,
+      "source": "local function f(x) return x end\nprint(f(15))",
+      "seed": 1691603895,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "b4547fbfd37854ca5b1b8bc2e674e226fdba21fe495c71ed30bc01fbfe7877ec",
+      "dump_sha256": "14b71cb242f5378c1163529f9de44f6905bed1e1a3106b0d54d3a18fb5da0007",
+      "outcome": "rejected",
+      "reason": "rejected: Eatfuscator image extraction failed: source-like mode does not support CLOSURE on the root path"
+    },
+    {
+      "category": "outside",
+      "template": 3,
+      "source": "local t={\"10\"}\nprint(t[1])",
+      "seed": 4232369024,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "3601de85afac122e388d0f0f37e169e92a37a09341953304bb40583f623e8fb0",
+      "dump_sha256": "6f4a485485bc14a051304c204951c76750dbcd8eb08aa7bfa2113398532c173e",
+      "outcome": "oracle_match"
+    },
+    {
+      "category": "outside",
+      "template": 4,
+      "source": "local x=13\nprint(x+2)",
+      "seed": 2146527763,
+      "layout": [
+        1,
+        2,
+        3,
+        0
+      ],
+      "artifact_sha256": "36a51ff387a287bd7232e78d94427a839fb2a2944c53d85fa1ef69f5d320a051",
+      "dump_sha256": "85399415a87f388a4d00add4ef3797d535cce80836b3c9f521d31f50aacc197a",
+      "outcome": "oracle_match"
+    }
+  ]
+}

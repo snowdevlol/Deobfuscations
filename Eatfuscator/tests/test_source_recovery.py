@@ -87,6 +87,107 @@ class SourceRecoveryTests(unittest.TestCase):
             with self.subTest(code=code), self.assertRaises(inner_image.InvalidImage):
                 recover.render(root(code, constants))
 
+    def test_constant_comparisons_choose_correct_successor(self):
+        constants = [number(2), number(3), string(b'skip'), string(b'fallthrough')]
+        for name, comparison in [('EQ', False), ('NE', True), ('LT', True),
+                                 ('LE', True), ('GT', False), ('GE', False)]:
+            for flag in (0, 1):
+                code = [ins(1, 'LOADK', a=0, d=0), ins(2, 'LOADK', a=1, d=1),
+                        ins(3, name, a=flag, b=0, c=1), ins(4, 'JMP', d=2),
+                        ins(5, 'LOADK', a=2, d=2), ins(6, 'RETURN', a=2, b=2),
+                        ins(7, 'LOADK', a=2, d=3), ins(8, 'RETURN', a=2, b=2)]
+                with self.subTest(name=name, flag=flag):
+                    result = recover.render(root(code, constants))
+                    self.assertIn('return "skip"' if int(comparison) != flag else 'return "fallthrough"', result)
+        # A global lookup overwriting the register invalidates its value.
+        code = [ins(1, 'LOADK', a=1, d=0), ins(2, 'GETGLOBAL', a=1, d=2),
+                ins(3, 'TEST', a=1), ins(4, 'RETURN', b=1), ins(5, 'RETURN', b=1)]
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(root(code, constants))
+
+    def test_constant_test_uses_lua_truthiness(self):
+        for name, falsey in [('nil', True), ('false', True), ('true', False), ('zero', False)]:
+            for flag in (0, 1):
+                constants = [number(0), string(b'skip'), string(b'fallthrough')]
+                load = (ins(1, 'LOADNIL', a=0) if name == 'nil' else
+                        ins(1, 'LOADK', a=0, d=0) if name == 'zero' else
+                        ins(1, 'LOADBOOL', a=0, b=int(name == 'true')))
+                code = [load, ins(2, 'TEST', a=0, c=flag), ins(3, 'JMP', d=2),
+                        ins(4, 'LOADK', a=1, d=1), ins(5, 'RETURN', a=1, b=2),
+                        ins(6, 'LOADK', a=1, d=2), ins(7, 'RETURN', a=1, b=2)]
+                with self.subTest(name=name, flag=flag):
+                    self.assertIn('return "skip"' if int(falsey) == flag else 'return "fallthrough"',
+                                  recover.render(root(code, constants)))
+
+    def test_bounded_numeric_loops_and_refusals(self):
+        def program(start, stop, step):
+            constants = [number(start), number(stop), number(step), string(b'print')]
+            code = [ins(1, 'LOADK', a=0, d=0), ins(2, 'LOADK', a=1, d=1),
+                    ins(3, 'LOADK', a=2, d=2), ins(4, 'FORPREP', a=0, d=3),
+                    ins(5, 'GETGLOBAL', a=4, d=3), ins(6, 'MOVE', a=5, b=3),
+                    ins(7, 'CALL', a=4, b=2, c=1), ins(8, 'FORLOOP', a=0, d=-4),
+                    ins(9, 'RETURN', b=1)]
+            return root(code, constants)
+        for start, stop, step, expected in [(1, 3, 1, [1, 2, 3]),
+                                             (3, 1, -1, [3, 2, 1]),
+                                             (2, 1, 1, []), (1, 1, 1, [1])]:
+            with self.subTest(start=start, stop=stop, step=step):
+                result = recover.render(program(start, stop, step))
+                calls = [line for line in result.splitlines() if line.startswith('print(')]
+                self.assertEqual(calls, [f'print({value})' for value in expected])
+        for start, stop, step in [(1, 3, 0), (1, 10000, 1), (2**53, 2**53, 1)]:
+            with self.subTest(start=start, stop=stop, step=step), self.assertRaises(inner_image.InvalidImage):
+                recover.render(program(start, stop, step))
+        invalid = program(1, 3, 1)
+        invalid[0]['instruction_candidates'][5] = ins(6, 'GETGLOBAL', a=1, d=3)
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(invalid)
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic loop test')
+    def test_synthetic_numeric_loop_runtime(self):
+        constants = [number(3), number(1), number(-1), string(b'print')]
+        code = [ins(1, 'LOADK', a=0, d=0), ins(2, 'LOADK', a=1, d=1),
+                ins(3, 'LOADK', a=2, d=2), ins(4, 'FORPREP', a=0, d=3),
+                ins(5, 'GETGLOBAL', a=4, d=3), ins(6, 'MOVE', a=5, b=3),
+                ins(7, 'CALL', a=4, b=2, c=1), ins(8, 'FORLOOP', a=0, d=-4),
+                ins(9, 'RETURN', b=1)]
+        candidate = recover.render(root(code, constants))
+        def run(body):
+            return subprocess.run([os.environ['LUA51'], '-'], input=body, text=True,
+                                  capture_output=True, check=True, timeout=10).stdout
+        self.assertEqual(run('for i=3,1,-1 do print(i) end'), run(candidate))
+
+    def test_fixed_return_values_and_rejections(self):
+        constants = [string(b'print'), number(7)]
+        code = [ins(1, 'GETGLOBAL', a=2, d=0), ins(2, 'LOADK', a=3, d=1),
+                ins(3, 'LOADNIL', a=4, d=0), ins(4, 'RETURN', a=2, b=4)]
+        self.assertEqual(recover.render(root(code, constants)),
+                         'local global_1 = print\nreturn global_1, 7, nil\n')
+        self.assertEqual(recover.render(root([ins(1, 'LOADBOOL', a=255, b=1),
+                                              ins(2, 'RETURN', a=255, b=2)], [])),
+                         'return true\n')
+        for bad in ([ins(1, 'RETURN', a=255, b=3)],
+                    [ins(1, 'RETURN', a=0, b=0)],
+                    [ins(1, 'RETURN', a=0, b=2)]):
+            with self.subTest(bad=bad), self.assertRaises(inner_image.InvalidImage):
+                recover.render(root(bad, []))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic return test')
+    def test_synthetic_fixed_return_runtime(self):
+        # Only a handwritten synthetic instruction sequence is rendered here.
+        constants = [number(7)]
+        code = [ins(1, 'LOADK', a=0, d=0), ins(2, 'LOADNIL', a=1, d=0),
+                ins(3, 'LOADBOOL', a=2, b=0), ins(4, 'RETURN', a=0, b=4)]
+        candidate = recover.render(root(code, constants))
+        wrapper = '''local function run()\n%s\nend
+local function report(...) print(select('#', ...), ...) end
+report(run())
+'''
+        def run(body):
+            return subprocess.run([os.environ['LUA51'], '-'], input=wrapper % body,
+                                  text=True, capture_output=True, check=True, timeout=10).stdout
+        self.assertEqual(run('return 7, nil, false'), run(candidate))
+
     def test_dynamic_result_inline_is_only_used_when_later_reads_are_safe(self):
         constants = [string(b'print'), string(b'method')]
         # print(method()) with an unknown number of returned values.

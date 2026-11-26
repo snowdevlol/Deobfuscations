@@ -299,7 +299,7 @@ def main(argv=None):
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
-    parser.add_argument('--source', action='store_true', help='strict source-like candidate for a small straight-line subset; requires --seed and --layout')
+    parser.add_argument('--source', action='store_true', help='strict source-like candidate for a small single-path subset; requires --seed and --layout')
     parser.add_argument('--optimize', action='store_true', help='with --source, run a conservative AST optimization pass on the candidate')
     parser.add_argument('--readable', action='store_true', help='with --source, preserve expressions and use short synthetic local names')
     parser.add_argument('--clean', action='store_true', help='with --pseudo, remove comments and unreferenced labels; warnings go to stderr')
