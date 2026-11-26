@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace XHiderDeobfuscator.Core;
@@ -20,6 +22,20 @@ public static class DirectImageRecovery
             var matches = Payload.Matches(source);
             if (matches.Count != 1) return null;
             var image = Decode(matches[0].Groups["data"].Value);
+            return TryRecoverImage(image);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or OverflowException or RegexMatchTimeoutException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    // Shared by direct containers and statically decoded quoted-container entries.
+    public static (string Report, int Instructions)? TryRecoverImage(byte[] image)
+    {
+        if (image.Length > MaxInput) return null;
+        try
+        {
             var pos = 0;
             int Read(int n)
             {
@@ -57,12 +73,18 @@ public static class DirectImageRecovery
                     int length = Read(4);
                     if (length > image.Length - pos || (totalStrings += length) > 1024 * 1024) return null;
                     builder.AppendLine($"-- constant[{i + 1}] string base64={Convert.ToBase64String(image, pos, length)}");
+                    // A printable preview is supplementary; base64 remains the
+                    // lossless representation. Limit it to keep reports bounded.
+                    if (length <= 256 && image.AsSpan(pos, length).ToArray().All(b => b is >= 32 and <= 126))
+                        builder.AppendLine($"-- constant[{i + 1}] text={JsonSerializer.Serialize(Encoding.ASCII.GetString(image, pos, length))}");
                 }
                 else if (type == 1 || type == 2)
                 {
                     // Preserve the encoded bytes: signed values may not fit int.
                     if (pos > image.Length - 4) return null;
                     builder.AppendLine($"-- constant[{i + 1}] type={type} raw={Convert.ToHexString(image.AsSpan(pos, 4))}");
+                    long magnitude = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(pos, 4));
+                    builder.AppendLine($"-- constant[{i + 1}] integer={(type == 2 ? -magnitude : magnitude)}");
                 }
                 else if (type == 3)
                 {
@@ -85,7 +107,7 @@ public static class DirectImageRecovery
         }
     }
 
-    private static byte[] Decode(string data)
+    internal static byte[] Decode(string data, bool fullFinalGroup = false)
     {
         if (data.Length == 0 || data.Length > MaxInput) throw new InvalidDataException();
         var output = new List<byte>(Math.Min(data.Length, MaxInput));
@@ -108,7 +130,7 @@ public static class DirectImageRecovery
         {
             int count = digits - 1;
             while (digits++ < 5) value = value * 85 + 84;
-            Write(value, count);
+            Write(value, fullFinalGroup ? 4 : count);
         }
         return output.ToArray();
     }

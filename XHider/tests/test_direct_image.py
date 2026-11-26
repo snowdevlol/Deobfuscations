@@ -71,6 +71,62 @@ class DirectImageTests(unittest.TestCase):
                 image = base64.a85decode(match.group(2), ignorechars=b'')
                 self.check_image(source, image)
 
+    def test_quoted_container_sample(self):
+        source = (ROOT/'tests/fixtures/other_variant.lua').read_bytes()
+        raw = re.search(rb'local U="((?:[^"\\]|\\.)*)"', source).group(1)
+        encoded = raw.decode('ascii').encode().decode('unicode_escape').encode('latin1')
+        container = base64.a85decode(encoded, ignorechars=b'')
+        key = bytes.fromhex('f5d1c6c5')
+        def entry(offset):
+            size = int.from_bytes(bytes(container[offset+i]^key[i] for i in range(4)), 'little')
+            return bytes(v^key[i%4] for i,v in enumerate(container[offset+4:offset+4+size]))
+        image = entry(94)
+        self.assertEqual(entry(0), b'This file was protected with Xhider Obfuscator')
+        self.check_image(source, image)
+        with tempfile.TemporaryDirectory() as tmp:
+            inp, out = Path(tmp)/'in.lua', Path(tmp)/'out.txt'
+            inp.write_bytes(source)
+            result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = out.read_text()
+            for offset in (0, 50, 59, 64, 68, 76, 84, 175):
+                self.assertIn(f'-- entry offset={offset} base64={base64.b64encode(entry(offset)).decode()}\n', report)
+            self.assertIn('-- constant[2] string base64=aGk=', report)
+            self.assertIn('-- constant[1] text="print"', report)
+            self.assertIn('-- constant[2] text="hi"', report)
+            # Ambiguity and broken syntax must not produce a guessed report.
+            bad_inputs = (source.replace(b'local R={0xF5,0xD1,0xC6;0xC5}', b'local A={0x01,0x02,0x03,0x04} local R={0xF5,0xD1,0xC6;0xC5}', 1),
+                          source.replace(b'local X=n(U,0x0)', b'local X=n(U,0x1)', 1),
+                          source.replace(b'local U="', b'local U="\\\\q', 1))
+            for bad in bad_inputs:
+                inp.write_bytes(bad)
+                out.unlink(missing_ok=True)
+                failed = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertFalse(out.exists())
+
+    def test_preview_is_escaped_and_signed_values_are_exact(self):
+        strings = [b'hello "world"', b'unsafe\nprint(1)']
+        blobs = [b'\0'+len(x).to_bytes(4,'little')+x for x in strings]
+        blobs += [b'\1'+(4294967295).to_bytes(4,'little'), b'\2'+(4294967295).to_bytes(4,'little')]
+        offsets, size = [], 0
+        for blob in blobs:
+            offsets.append(size)
+            size += len(blob)
+        image = bytes.fromhex('010000 010000')+len(blobs).to_bytes(3,'little')+b''.join(o.to_bytes(4,'little') for o in offsets)+bytes.fromhex('010000 00000000')+b''.join(blobs)
+        source = b'return [=[XHD:'+base64.a85encode(image)+b']=]'
+        self.check_image(source, image)
+        with tempfile.TemporaryDirectory() as tmp:
+            inp, out = Path(tmp)/'in.lua', Path(tmp)/'out.txt'
+            inp.write_bytes(source)
+            result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = out.read_text()
+            self.assertNotIn('-- constant[2] text=', report)
+            self.assertIn('-- constant[3] integer=4294967295', report)
+            self.assertIn('-- constant[4] integer=-4294967295', report)
+            self.assertTrue(all(not line or line.startswith('-- ') for line in report.splitlines()))
+
     def test_generated_direct_images(self):
         rng = random.Random(1487)
         for length in range(0, 15):

@@ -32,7 +32,11 @@ observed direct ASCII85 `XHD:` VM images. When the original decompiler cannot
 reconstruct a wrapper, it can produce a comment-only report with raw instruction
 bytes, function entries and constant candidates. The bot labels it
 `partial_image`, **not recovered source**; opcode semantics and behaviors are
-unknown, the wrapper match is heuristic, and a match can be forged. Unsupported
+unknown, the wrapper match is heuristic, and a match can be forged. An additional
+static heuristic handles one observed quoted ASCII85/XOR container profile and
+reports its referenced string entries and VM image. Printable constants and
+integers get readable previews alongside their lossless encoded bytes. These are
+evidence only, not proof they are executed or of their meaning. Unsupported
 inputs still return unchanged. No environment logger or Lua execution is used.
 See `tests/DIRECT_IMAGE.md` for fixture provenance and tests.
 Upstream's emitter treats missing handlers as NOP, so omitted instructions can
@@ -49,8 +53,9 @@ Build with a trusted .NET 8 SDK using
 not currently have a .NET 8 SDK or Docker, so the production image build remains
 untested. A .NET 10 local test harness compiled the source with ordinary regex
 methods replacing `GeneratedRegex` source generation; the real adapter delivered
-one `fibo.lua` candidate and labelled an unsupported variant as unchanged. This
-is not a verification of the production .NET 8 binary or behavioral equivalence.
+one `fibo.lua` candidate, and produced a partial static image report for the
+quoted `other_variant.lua` fixture. This is not a verification of the production
+.NET 8 binary or behavioral equivalence.
 See [the sample catalogue](SAMPLES.md) for the broader test. The checked-in
 samples are untrusted and must not be executed. The upstream decompiler analyzes
 Lua as data, but that has not yet been independently verified across all code paths.
@@ -62,5 +67,7 @@ commit `c814dbe0de976d236e553f73157d932e4eff4047`; see
 (SHA-256 `99464a510b3fa28406bcb8c8221c38e4437f9c240ad019a296d491a871e36c8e`).
 `other_variant.lua` is `basic_mode/print_hi.lua` (SHA-256
 `a295ec6434985a1fb807f5bb5cde5f323cd3ba4a26beeb93bdefeb32d1c28e42`),
-which lacks the recognized `XHD:` shape and is rejected. Their presence does not
-prove the decoded image or recovered behavior is correct.
+which lacks the recognized `XHD:` shape but yields a partial quoted-container
+report through the new C# fallback; the standalone Python XHD inspector still
+rejects it. Their presence does not prove the decoded image or recovered behavior
+is correct.

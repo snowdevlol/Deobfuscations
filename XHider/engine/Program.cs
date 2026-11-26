@@ -72,7 +72,8 @@ catch (Exception ex)
     // analysis fails. This is never presented as reconstructed Lua.
     if (ex is InvalidDataException)
     {
-        var partial = DirectImageRecovery.TryRecover(await File.ReadAllTextAsync(inputPath));
+        var input = await File.ReadAllTextAsync(inputPath);
+        var partial = DirectImageRecovery.TryRecover(input) ?? QuotedContainerRecovery.TryRecover(input);
         if (partial is { } recovered)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);

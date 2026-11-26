@@ -15,9 +15,12 @@ the C# source was compiled for a local .NET 10 test harness, replacing
 because the harness lacks source generators. After the direct-image addition,
 the C# harness produced one source-like candidate (`basic`) and two static
 partial image reports (`basic_1` and `basic_b1`); the other 12 yielded no output.
-It also failed to process the separate `basic_mode/print_hi.lua` variant. The
-partial reports contain undecoded opcode bytes and constants, not source or
-verified behavior. No protected Lua was executed. This is not a test of the
+A quoted-container heuristic now also returns a partial report for the separate
+`basic_mode/print_hi.lua` variant. In a wider local corpus of 82 public `fibo`
+and `print_hi` files, the current harness produced one source-like candidate,
+five partial reports, and no result for 76 files. The partial reports contain
+undecoded opcode bytes and constants, not source or verified behavior. No
+protected Lua was executed. This is not a test of the
 production .NET 8 Docker build, and a candidate is not proven equivalent. See
 the repository for more examples.
 

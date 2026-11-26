@@ -42,7 +42,7 @@ test('known worker diagnostics are reported without leaking arbitrary stderr',()
     assert.equal(r.xhiderMode,'unchanged');assert.equal(r.xhiderReason,expected);
   }
 }));
-test('actual XHider engine processes the known fixture or explains unsupported variant', {skip:!process.env.XHIDER_TEST_EXECUTABLE},()=>temp(async dir=>{
+test('actual XHider engine handles candidate, partial and unsupported inputs', {skip:!process.env.XHIDER_TEST_EXECUTABLE},()=>temp(async dir=>{
   const exe=process.env.XHIDER_TEST_EXECUTABLE;
   const out=path.join(dir,'candidate');
   const a=await runXHider(fixture,out,{tmpDir:dir,paths:{xhiderExecutable:exe}});
@@ -50,10 +50,14 @@ test('actual XHider engine processes the known fixture or explains unsupported v
   assert.match(fs.readFileSync(out,'utf8'),/print\(/);
   assert.ok(Number.isInteger(a.xhiderMissing));assert.ok(Number.isInteger(a.xhiderUnknown));
   const variant=path.resolve(__dirname,'../../XHider/tests/fixtures/other_variant.lua');
-  const out2=path.join(dir,'unchanged');
+  const out2=path.join(dir,'quoted');
   const b=await runXHider(variant,out2,{tmpDir:dir,paths:{xhiderExecutable:exe}});
-  assert.equal(b.xhiderMode,'unchanged');assert.equal(b.xhiderReason,'no_xhd_container');
-  assert.deepEqual(fs.readFileSync(out2),fs.readFileSync(variant));
+  assert.equal(b.xhiderMode,'partial_image');assert.equal(b.xhiderMissing,10);
+  assert.match(fs.readFileSync(out2,'utf8'),/base64=aGk=/);
+  const unsupported=path.join(dir,'unsupported.lua');fs.writeFileSync(unsupported,'return 0');
+  const c=await runXHider(unsupported,path.join(dir,'unchanged'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+  assert.equal(c.xhiderMode,'unchanged');assert.equal(c.xhiderReason,'no_xhd_container');
+  assert.deepEqual(fs.readFileSync(c.outputPath),fs.readFileSync(unsupported));
   for (const [name, count] of [['direct_basic_1.lua',129],['direct_basic_b1.lua',51]]) {
     const input=path.resolve(__dirname,'../../XHider/tests/fixtures',name);
     const result=await runXHider(input,path.join(dir,name+'.txt'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
