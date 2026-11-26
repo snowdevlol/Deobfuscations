@@ -9,10 +9,14 @@ have not been independently authenticated. The repository also contains files
 named `*.decrypted.lua`; their correctness is not independently verified, and
 some describe results from dynamic execution. None were executed in our tests.
 
-The table reports **only** the initial Python `inspect_xhider.py` result, not
-the C# decompiler, which could not be built or tested in this environment. A
-candidate image is not a decompilation and a failure is not proof that the C#
-engine cannot handle it. See the repository for `print_hi.lua` and other cases.
+The table reports the initial Python `inspect_xhider.py` result. Separately,
+the vendored C# source was compiled for a local .NET 10 test harness, replacing
+`GeneratedRegex` declarations with equivalent ordinary regular expressions
+because the harness lacks source generators. On these 15 inputs, the C# harness
+produced one candidate (`basic`); the remaining 14 yielded no output. It also
+failed to process the separate `basic_mode/print_hi.lua` variant. No protected
+Lua was executed. This is not a test of the production .NET 8 Docker build, and
+a candidate is not proven equivalent. See the repository for more examples.
 
 | Upstream sample | Bytes | SHA-256 | Python inspection result |
 |---|---:|---|---|

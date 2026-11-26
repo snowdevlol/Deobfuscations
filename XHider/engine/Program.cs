@@ -74,7 +74,19 @@ catch (Exception ex)
     }
     else
     {
-        Console.Error.WriteLine("This file hasnt been obfuscated using Xhider");
+        // Missing a supported shape is not evidence that the file isn't
+        // XHider. Emit only fixed diagnostics, never input or exception text.
+        var reason = ex.Message switch
+        {
+            "XHD payload was not found." => "NO_XHD_CONTAINER",
+            "XHider container key was not found." => "KEY_PROFILE_UNSUPPORTED",
+            "XHider string container metadata was not found." => "METADATA_UNSUPPORTED",
+            "XHider VM runtime was not recognized." => "RUNTIME_UNSUPPORTED",
+            "XHider opcode handlers were not found." => "HANDLERS_UNSUPPORTED",
+            "XHider VM image was not found in the string container." => "IMAGE_UNSUPPORTED",
+            _ => "RECONSTRUCTION_FAILED"
+        };
+        Console.Error.WriteLine($"XHIDER_REASON={reason}");
     }
     return 1;
 }

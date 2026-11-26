@@ -38,10 +38,14 @@ untrusted input or output.
 
 Build with a trusted .NET 8 SDK using
 `dotnet build XHider/engine/XHiderDeobfuscator.csproj`. This environment does
-not currently have a .NET 8 SDK or Docker, so the vendored source, production
-image build, and actual bot/engine interaction have not been compiled or tested here. The checked-in samples are
-untrusted and must not be executed. The upstream decompiler analyzes Lua as data,
-but that has not yet been independently verified across all code paths.
+not currently have a .NET 8 SDK or Docker, so the production image build remains
+untested. A .NET 10 local test harness compiled the source with ordinary regex
+methods replacing `GeneratedRegex` source generation; the real adapter delivered
+one `fibo.lua` candidate and labelled an unsupported variant as unchanged. This
+is not a verification of the production .NET 8 binary or behavioral equivalence.
+See [the sample catalogue](SAMPLES.md) for the broader test. The checked-in
+samples are untrusted and must not be executed. The upstream decompiler analyzes
+Lua as data, but that has not yet been independently verified across all code paths.
 
 The `tests/fixtures` samples are untrusted inputs from
 [BlackCatOfficialytb/xhider-deobfuscator](https://github.com/BlackCatOfficialytb/xhider-deobfuscator/tree/c814dbe0de976d236e553f73157d932e4eff4047/basic_mode),
