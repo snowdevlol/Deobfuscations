@@ -1,13 +1,17 @@
 {
-  "id": "eatfuscator-auto-cleaner-versioned-3",
-  "title": "Eatfuscator Automatic Cleaner Update",
+  "id": "xhider-readable-recovery-1",
+  "title": "XHider Deobfuscator Update",
   "new": [
-    "`.eat` automatically cleans source-like candidates and pseudocode without a separate command; uncertainty warnings stay in the bot message.",
-    "Added a standalone Eatfuscator Cleaner and synthetic sample sets for v0.29.0 and v0.50.0."
+    "Added experimental XHider recovery through `.xh` and the XHider button in `.deobf`, including readable candidates for selected VM formats.",
+    "Added automatic candidate cleanup and limited descriptive name inference from visible calls and properties.",
+    "Added optional Unluac recovery for a single embedded standard Lua bytecode chunk and comparison samples."
   ],
   "fixed": [
-    "Improved limited recovery of simple closures, shared captured cells, fixed-result child calls and repeated dynamic-result calls.",
-    "Unresolved markers remain visible in pseudocode; candidates and pseudocode are not proven equivalent to original source."
+    "Improved recovery of nested functions, function arguments, returns and selected calls; fixed syntax for immediately invoked recovered closures.",
+    "Preserved external links and dependency-loading calls where recovered. Unknown instruction counts remain in the bot result.",
+    "Results are experimental and may be incomplete; inferred names are not necessarily the original names."
   ],
-  "removed": []
+  "removed": [
+    "Removed detailed unresolved-opcode comments from candidate source by default. CLI diagnostics remain available when explicitly enabled."
+  ]
 }

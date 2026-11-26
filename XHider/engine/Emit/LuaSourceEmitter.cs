@@ -518,7 +518,12 @@ public static partial class LuaSourceEmitter
                     {
                         parameters.Add("...");
                     }
-                    return $"function({string.Join(", ", parameters)})\n{indentedBody}\n{baseIndent}end";
+                    var expression = $"function({string.Join(", ", parameters)})\n{indentedBody}\n{baseIndent}end";
+                    // A Lua function literal must be parenthesized when it is
+                    // used directly as a callable expression.
+                    var following = match.Index + match.Length;
+                    return following < output[ownerIndex].Length && output[ownerIndex][following] == '('
+                        ? $"({expression})" : expression;
                 });
             }
 

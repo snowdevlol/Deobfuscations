@@ -9,5 +9,6 @@ try {
     try {luaparse.parse(workerData.source,{luaVersion:version});syntax=name;break;} catch {}
   }
   const result=syntax==='lua51'||syntax==='lua52' ? cleanDecodedSource(workerData.source,syntax) : {source:workerData.source,changes:0};
-  parentPort.postMessage({source:result.source,changes:result.changes,valid:syntax!==null});
+  const named=require('./xhider-names').inferXHiderNames(result.source,syntax);
+  parentPort.postMessage({source:named.source,changes:result.changes+named.changes,valid:syntax!==null});
 } catch { parentPort.postMessage(null); }

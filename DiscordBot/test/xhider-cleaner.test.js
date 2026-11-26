@@ -22,6 +22,27 @@ test('conservative XHider cleaner removes proven self-assignment, preserves unkn
   assert.equal(bad.source,invalid);assert.equal(bad.valid,false);
 });
 
+test('XHider names are inferred conservatively from visible calls and properties',async()=>{
+  const input='local v1\nv1 = game:GetService("Players")\nlocal v2 = v1.LocalPlayer\nprint(v2, v1.v1) -- keep v1 here\n';
+  const result=await cleanXHiderCandidate(input);
+  assert.equal(result.valid,true);
+  assert.match(result.source,/local players\nplayers = game:GetService\("Players"\)/);
+  assert.match(result.source,/local localPlayer = players.LocalPlayer/);
+  assert.match(result.source,/print\(localPlayer, players\.v1\) -- keep v1 here/);
+  const multi=await cleanXHiderCandidate('local v1, v2\nv1 = game:GetService("Players")\nv2 = workspace.CurrentCamera\nprint(v1, v2)');
+  assert.match(multi.source,/local players, currentCamera/);
+  assert.match(multi.source,/print\(players, currentCamera\)/);
+  for(const input of [
+    'local v1 = game:GetService("Players")\nlocal players = 1\nprint(v1, players)',
+    'local v1 = game:GetService("Players")\nfunction f(v1) return v1 end\nprint(v1)',
+    'local v1 = game:GetService("Players")\nv1 = other\nprint(v1)',
+    'local v1 = unknown\nprint(v1)',
+  ]) {
+    const out=await cleanXHiderCandidate(input);
+    assert.match(out.source,/local v1/,input);
+  }
+});
+
 test('Unluac is not invoked for XHider VM bytes or ambiguous embedded chunks',async()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'xh-unluac-unit-'));
   try {
@@ -73,7 +94,7 @@ test('real Unluac recovers a trusted synthetic embedded Lua chunk without execut
     const out=fs.readFileSync(result.outputPath,'utf8');
     assert.equal(result.xhiderMode,'embedded_candidate');assert.equal(result.xhiderMissing,1);
     assert.match(out,/embedded chunk only/);assert.match(out,/synthetic only/);assert.match(out,/print\(/);
-    assert.match(out,/unresolved pc=1 opcode=00/);
+    assert.doesNotMatch(out,/-- unresolved pc=/);
     assert.match(out,/Enclosing VM constants/);
     assert.ok(out.includes(url.toString('base64')));
     assert.ok(out.includes('https://example.invalid/dependency.lua'));

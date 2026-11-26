@@ -138,8 +138,13 @@ class DirectImageTests(unittest.TestCase):
             self.assertIn(b'XHIDER_MISSING_OR_UNKNOWN=1',stdout)
             self.assertIn('while (v2) <= (10000) do',text)
             self.assertIn('print(v2)',text)
-            self.assertIn('-- unresolved pc=1 opcode=9F',text)
+            self.assertNotIn('-- unresolved pc=',text)
             self.assertNotIn('base64=',text)
+            diagnostic_out = d/'diagnostic.lua'
+            diagnostic = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(ROOT/'tests/fixtures/direct_basic_b1.lua'), str(diagnostic_out)],
+                capture_output=True, timeout=20, env={**os.environ, 'XHIDER_INCLUDE_OPCODE_DETAILS':'1'})
+            self.assertEqual(diagnostic.returncode, 0, diagnostic.stderr)
+            self.assertIn('-- unresolved pc=1 opcode=9F', diagnostic_out.read_text())
             # The same bytecode should lift after lexical renaming, without
             # baking in variable names or hashes. Skip strings and comments.
             names=['X','s','x','B','z','Z','E','w','a','W','O','v','R','m','p','M','V','L']
@@ -196,7 +201,7 @@ class DirectImageTests(unittest.TestCase):
                 self.assertIn(b'XHIDER_MISSING_OR_UNKNOWN=2', stdout)
                 self.assertIn('pcall(function()', text)
                 self.assertIn('loadstring', text)
-                self.assertEqual(text.count('-- unresolved pc='), 2)
+                self.assertNotIn('-- unresolved pc=', text)
                 # Rewrite a dependency URL in the encoded image to confirm the
                 # output comes from its constant, not a sample-specific value.
                 encoded = re.search(rb'\[(=*)\[XHD:(.*?)\]\1\]', source, re.S)
@@ -227,7 +232,7 @@ class DirectImageTests(unittest.TestCase):
                 result=subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(base/(name+'.encrypted.lua')), str(out)],capture_output=True,timeout=20)
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertEqual(out.read_bytes(), (base/(name+'.candidate.lua')).read_bytes())
-                self.assertIn(b'-- unresolved pc=',out.read_bytes())
+                self.assertNotIn(b'-- unresolved pc=',out.read_bytes())
                 self.assertNotIn(b'base64=',out.read_bytes())
 
     def test_quoted_container_sample(self):
@@ -254,7 +259,7 @@ class DirectImageTests(unittest.TestCase):
             self.assertIn(b'XHIDER_MISSING_OR_UNKNOWN=1', result.stdout)
             report = out.read_text()
             self.assertIn('print("hi")', report)
-            self.assertIn('-- unresolved pc=1 opcode=CF', report)
+            self.assertNotIn('-- unresolved pc=', report)
             self.assertNotIn('base64=', report)
             self.assertNotIn('Static evidence follows', report)
             # If runtime recognition fails, still retain the complete image.

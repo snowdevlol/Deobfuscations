@@ -40,6 +40,15 @@ class StaticInspection(unittest.TestCase):
                                 b'        var scaffold = AnalyzeProtectionScaffold(functions, image, handlers);')
                     self.assertEqual(current.count(modified), 1)
                     current = current.replace(modified, upstream)
+                    inline_fix = (b'                    var expression = $"function({string.Join(", ", parameters)})\\n{indentedBody}\\n{baseIndent}end";\n'
+                                  b'                    // A Lua function literal must be parenthesized when it is\n'
+                                  b'                    // used directly as a callable expression.\n'
+                                  b'                    var following = match.Index + match.Length;\n'
+                                  b"                    return following < output[ownerIndex].Length && output[ownerIndex][following] == '('\n"
+                                  b'                        ? $"({expression})" : expression;')
+                    upstream_inline = b'                    return $"function({string.Join(", ", parameters)})\\n{indentedBody}\\n{baseIndent}end";'
+                    self.assertEqual(current.count(inline_fix), 1)
+                    current = current.replace(inline_fix, upstream_inline)
                 if name == 'Core/WrapperAnalyzer.cs':
                     added = (b'        return AnalyzeRuntime(source, key, ParseHex(trimMatch.Groups["trim"].Value), decoderMatch.Groups["name"].Value);\n'
                              b'    }\n\n    // Reuse the upstream runtime/handler analysis for separately recovered\n'

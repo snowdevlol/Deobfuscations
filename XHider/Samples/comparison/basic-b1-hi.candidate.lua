@@ -13,5 +13,3 @@ v1 = (pcall(function()
     return
 end))
 print("hi")
--- unresolved pc=1 opcode=82 operand=B388EA
--- unresolved pc=28 opcode=18 operand=982B5A

@@ -21,5 +21,3 @@ while (v3) <= (10000) do
     v2 = v3
     v3 = v1_1
 end
--- unresolved pc=1 opcode=E5 operand=3FFA0F
--- unresolved pc=70 opcode=8A operand=CAEA4E
