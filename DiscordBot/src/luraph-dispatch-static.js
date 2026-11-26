@@ -183,9 +183,13 @@ function liftKnownInstructionByFields(source, opcode, fields) {
 // This does not parse Luraph bytecode and does not produce a whole program.
 // Refuse mutation/shadowing rather than propagating a cell across a changing PC.
 function liftKnownInstruction(source, opcode, cells) {
+  return liftPreparedInstruction(locate(source), opcode, cells);
+}
+
+function liftPreparedInstruction(prepared, opcode, cells) {
   if (!Number.isInteger(opcode) || opcode < 0 || opcode > 255 || !cells || typeof cells !== 'object' || Array.isArray(cells))
     throw new Error('invalid instruction');
-  const {node, name, pc, opcodeArray} = locate(source);
+  const {node, name, pc, opcodeArray} = prepared;
   const keys = Object.keys(cells);
   if (!keys.length || keys.length > 64 || keys.some(k => !/^[A-Za-z_]\w*$/.test(k) || k === name || k === pc || k === opcodeArray))
     throw new Error('invalid operand array names');
@@ -249,4 +253,27 @@ function liftKnownInstruction(source, opcode, cells) {
   return {code:lifted, replacements:replacements.length};
 }
 
-module.exports = {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields};
+// Prepare the expensive VM parse once for a bounded batch. Each result still
+// goes through the same conservative per-handler checks as the single API.
+function liftInstructionBatch(source, instructions) {
+  if (!Array.isArray(instructions) || instructions.length > 50000) throw new Error('invalid instruction batch');
+  const layout = inferPrototypeLayout(source), prepared = locate(source);
+  const byField = new Map(layout.mappings.map(m => [String(m.field), m.array]));
+  return instructions.map(instruction => {
+    try {
+      if (!instruction || typeof instruction !== 'object' || Array.isArray(instruction)) throw new Error('invalid instruction');
+      const {opcode, fields} = instruction;
+      if (!fields || typeof fields !== 'object' || Array.isArray(fields)) throw new Error('invalid prototype cells');
+      const cells = Object.create(null);
+      for (const field of Object.keys(fields)) {
+        if (!byField.has(field) || Number(field) === layout.opcodeField) throw new Error('unmapped prototype field');
+        cells[byField.get(field)] = fields[field];
+      }
+      return {code:liftPreparedInstruction(prepared, opcode, cells).code};
+    } catch (error) {
+      return {error:error.message};
+    }
+  });
+}
+
+module.exports = {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields, liftInstructionBatch};

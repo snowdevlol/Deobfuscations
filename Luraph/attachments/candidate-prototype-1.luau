@@ -1,0 +1,106 @@
+-- Static candidate instruction listing for 071ece4a4f154e4a
+-- NOT recovered source; NOT executable; no control flow or equivalence established.
+-- Fragments use VM register and state names and may be bootstrap or unreachable.
+-- Prototype 1 of 173; candidate root 149.
+-- PC 1 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 2 opcode 112
+-- unresolved: opcode remains in handler
+-- PC 3 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 4 opcode 101
+-- unresolved: opcode remains in handler
+-- PC 5 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 6 opcode 117
+-- unresolved: opcode remains in handler
+-- PC 7 opcode 112
+-- unresolved: opcode remains in handler
+-- PC 8 opcode 1
+-- unresolved: opcode remains in handler
+-- PC 9 opcode 25
+-- do do do do do do do do do P[(15)]=P[(15)]-P[(45)]; end end end end end end end end end
+-- PC 10 opcode 89
+-- unresolved: opcode remains in handler
+-- PC 11 opcode 100
+-- unresolved: opcode remains in handler
+-- PC 12 opcode 26
+-- unresolved: opcode remains in handler
+-- PC 13 opcode 11
+-- unresolved: opcode remains in handler
+-- PC 14 opcode 176
+-- do do do do do do do do B=(7); end end end end end end end end
+-- PC 15 opcode 48
+-- unresolved: opcode remains in handler
+-- PC 16 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 17 opcode 177
+-- do do do do do do do do do (P)[(170)]=P[(1)][(75)]; end end end end end end end end end
+-- PC 18 opcode 46
+-- unresolved: opcode remains in handler
+-- PC 19 opcode 24
+-- unresolved: unsupported handler scope
+-- PC 20 opcode 117
+-- unresolved: opcode remains in handler
+-- PC 21 opcode 112
+-- unresolved: opcode remains in handler
+-- PC 22 opcode 1
+-- unresolved: opcode remains in handler
+-- PC 23 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 24 opcode 67
+-- unresolved: unsupported handler scope
+-- PC 25 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 26 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 27 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 28 opcode 32
+-- do do do do do do do do P[(13)]=F; end end end end end end end end
+-- PC 29 opcode 110
+-- unresolved: opcode remains in handler
+-- PC 30 opcode 51
+-- unresolved: handler mutates a protected name
+-- PC 31 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 32 opcode 82
+-- unresolved: unsupported handler scope
+-- PC 33 opcode 84
+-- do do do do do do do do do B=(P);z=(4); end end end end end end end end end
+-- PC 34 opcode 150
+-- do do do do do do do do do if T[29]~=T[3]then b=(P);Q=((3));b=(b[Q]);end end end end end end end end end end
+-- PC 35 opcode 36
+-- unresolved: opcode remains in handler
+-- PC 36 opcode 83
+-- do do do do do do do do do P[(5)]=P[(2)]; end end end end end end end end end
+-- PC 37 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 38 opcode 148
+-- do do do do do do do do do P[(19)]=e; end end end end end end end end end
+-- PC 39 opcode 32
+-- do do do do do do do do P[(24)]=F; end end end end end end end end
+-- PC 40 opcode 164
+-- unresolved: opcode remains in handler
+-- PC 41 opcode 149
+-- do do do do do do do do P[(25)]=d; end end end end end end end end
+-- PC 42 opcode 11
+-- unresolved: opcode remains in handler
+-- PC 43 opcode 11
+-- unresolved: opcode remains in handler
+-- PC 44 opcode 11
+-- unresolved: opcode remains in handler
+-- PC 45 opcode 11
+-- unresolved: opcode remains in handler
+-- PC 46 opcode 11
+-- unresolved: opcode remains in handler
+-- PC 47 opcode 11
+-- unresolved: opcode remains in handler
+-- PC 48 opcode 176
+-- do do do do do do do do B=(18); end end end end end end end end
+-- PC 49 opcode 48
+-- unresolved: opcode remains in handler
+-- PC 50 opcode 175
+-- unresolved: handler mutates a protected name
+-- PC 51 opcode 175
+-- unresolved: handler mutates a protected name

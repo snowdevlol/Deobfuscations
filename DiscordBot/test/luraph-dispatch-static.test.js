@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {spawnSync} = require('node:child_process');
-const {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields} = require('../src/luraph-dispatch-static');
+const {specializeDispatcher, liftKnownInstruction, inferPrototypeLayout, liftKnownInstructionByFields, liftInstructionBatch} = require('../src/luraph-dispatch-static');
 
 const synthetic = `local opcodes={}
 while true do
@@ -130,6 +130,12 @@ test('links the real sample first serialized opcode to its VM branch without exe
   assert.equal(decoded.root_next.opcode, 32);
   const rootCandidate = liftKnownInstructionByFields(vm, decoded.root_next.opcode, decoded.root_next.fields);
   assert.match(rootCandidate.code, /P\[\(23\)\]=F/);
+  const batch = liftInstructionBatch(vm, [decoded.root_next, decoded.pc9, null, {opcode:20,fields:{999:1}}]);
+  assert.equal(batch[0].code, rootCandidate.code);
+  assert.equal(batch[1].code, candidate.code);
+  assert.match(batch[2].error, /invalid instruction/);
+  assert.match(batch[3].error, /unmapped/);
+  assert.throws(() => liftInstructionBatch(vm, Array(50001)), /batch/);
   assert.deepEqual(decoded.trace, [1,474,217,218,219]);
   const fragments = decoded.seq.map(i => liftKnownInstructionByFields(vm, i.opcode, i.fields).code);
   assert.match(fragments[0], /P\[\(23\)\]=F/);
