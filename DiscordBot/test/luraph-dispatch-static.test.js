@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {spawnSync} = require('node:child_process');
-const {specializeDispatcher} = require('../src/luraph-dispatch-static');
+const {specializeDispatcher, liftKnownInstruction} = require('../src/luraph-dispatch-static');
 
 const synthetic = `local opcodes={}
 while true do
@@ -51,7 +51,38 @@ test('rejects ambiguous and invalid dispatchers', () => {
   assert.throws(() => specializeDispatcher('return 1'), /unsupported/);
 });
 
+test('lifts explicitly supplied instruction operands without evaluating code', () => {
+  const source = 'repeat local op=code[pc]; if op<128 then R[a[pc]]=b[pc] else R[a[pc]]=true end; pc+=1 until false';
+  const got = liftKnownInstruction(source, 20, {a:5,b:'A\0é'});
+  assert.equal(got.replacements, 2);
+  assert.match(got.code, /R\[\(5\)\]=\("\\065\\000\\195\\169"\)/);
+  assert.throws(() => liftKnownInstruction(source, 20, {a:5}), /program counter/);
+  assert.throws(() => liftKnownInstruction(source.replace('R[a[pc]]=b[pc]', 'pc=pc+1;R[a[pc]]=b[pc]'), 20, {a:5,b:3}), /mutates/);
+  assert.throws(() => liftKnownInstruction(source.replace('R[a[pc]]=b[pc]', 'a[pc]=b[pc]'), 20, {a:5,b:3}), /mutates/);
+  assert.throws(() => liftKnownInstruction(source.replace('R[a[pc]]=b[pc]', '(a)[pc]=b[pc]'), 20, {a:5,b:3}), /mutates/);
+  assert.throws(() => liftKnownInstruction(source.replace('R[a[pc]]=b[pc]', 'local a=2;R[a[pc]]=b[pc]'), 20, {a:5,b:3}), /shadows/);
+  assert.throws(() => liftKnownInstruction(source, 20, {a:1,b:{}}), /unsupported operand/);
+  assert.throws(() => liftKnownInstruction(source, 20, {a:-0,b:1}), /unsupported operand/);
+  const unicode = source.replace('R[a[pc]]=b[pc]', '-- 😀\n R[a[pc]]=b[pc]');
+  assert.match(liftKnownInstruction(unicode, 20, {a:5,b:3}).code, /R\[\(5\)\]=\(3\)/);
+});
+
 const small = process.env.LURAPH_SAMPLE_DIR, large = process.env.LURAPH_REAL_SAMPLE_DIR;
+test('lifts a real VM handler with explicitly synthetic operand values', {skip:!small}, () => {
+  const root = path.resolve(__dirname, '../..');
+  const file = path.join(small, '071ece4a4f154e4a.lua');
+  const item = require('../../Luraph/corpus-manifest.json').samples.find(x => x.file === path.basename(file));
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'), item.input_sha256);
+  const extract = spawnSync('python3', ['-c', 'import sys; from unpack_147 import extract_parts; sys.stdout.buffer.write(extract_parts(open(sys.argv[1],"rb").read())[0])', file],
+    {cwd:path.join(root, 'Luraph'), maxBuffer:4*1024*1024, timeout:30000});
+  assert.equal(extract.status, 0, String(extract.stderr));
+  // The opcode is sample-local. Values below are test inputs, not recovered
+  // application instructions; no application prototype has been decoded.
+  const lifted = liftKnownInstruction(extract.stdout.toString('utf8'), 20, {g:9,d:7,v:3});
+  assert.equal(lifted.replacements, 3);
+  assert.match(lifted.code, /P\[\(9\)\]=\(P\[\(7\)\]-\(3\)\)/);
+});
+
 test('specializes VMs from hash-pinned real Luraph samples without execution', {skip:!small || !large}, () => {
   const root = path.resolve(__dirname, '../..');
   const sets = [

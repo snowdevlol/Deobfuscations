@@ -70,14 +70,14 @@ function locate(source) {
       const statements = node.childForFieldName('body')?.namedChildren.filter(n => n.type !== 'empty_statement' && n.type !== 'comment') || [];
       const local = statements[0], decision = statements[1];
       // Accept a direct array read, optionally parenthesized, but not a call.
-      const match = local?.type === 'variable_declaration' && /^local\s+([A-Za-z_]\w*)\s*=\s*\(?\s*[A-Za-z_]\w*\s*\[\s*[A-Za-z_]\w*\s*\]\s*\)?$/.exec(local.text);
+      const match = local?.type === 'variable_declaration' && /^local\s+([A-Za-z_]\w*)\s*=\s*\(?\s*([A-Za-z_]\w*)\s*\[\s*([A-Za-z_]\w*)\s*\]\s*\)?$/.exec(local.text);
       const condition = decision?.childForFieldName('condition');
       const low = match && evaluate(condition, match[1], 15);
       const high = match && evaluate(condition, match[1], 240);
       // Reader loops also use small tag values (e.g. 0–7). Do not mistake
       // those for the wide opcode dispatcher, as earlier versions did.
       if (match && decision?.type === 'if_statement' && typeof low === 'boolean' && typeof high === 'boolean' && low !== high)
-        candidates.push({node:decision, name:match[1]});
+        candidates.push({node:decision, name:match[1], opcodeArray:match[2], pc:match[3]});
     }
     for (const child of node.namedChildren) visit(child);
   }
@@ -110,4 +110,74 @@ function specializeDispatcher(source) {
   return {output, simplified};
 }
 
-module.exports = {specializeDispatcher};
+// Lift one instruction when its sample-local operand cells are already known.
+// This does not parse Luraph bytecode and does not produce a whole program.
+// Refuse mutation/shadowing rather than propagating a cell across a changing PC.
+function liftKnownInstruction(source, opcode, cells) {
+  if (!Number.isInteger(opcode) || opcode < 0 || opcode > 255 || !cells || typeof cells !== 'object' || Array.isArray(cells))
+    throw new Error('invalid instruction');
+  const {node, name, pc, opcodeArray} = locate(source);
+  const keys = Object.keys(cells);
+  if (!keys.length || keys.length > 64 || keys.some(k => !/^[A-Za-z_]\w*$/.test(k) || k === name || k === pc || k === opcodeArray))
+    throw new Error('invalid operand array names');
+  const literal = value => {
+    if (value === null) return 'nil';
+    if (typeof value === 'boolean') return value ? 'true' : 'false';
+    if (typeof value === 'number' && Number.isSafeInteger(value) && !Object.is(value, -0)) return String(value);
+    if (typeof value === 'string') {
+      const bytes = Buffer.from(value, 'utf8');
+      if (bytes.length > 4096 || bytes.toString('utf8') !== value) throw new Error('unsupported operand value');
+      return '"' + [...bytes].map(b => '\\' + String(b).padStart(3, '0')).join('') + '"';
+    }
+    throw new Error('unsupported operand value');
+  };
+  const literals = Object.fromEntries(keys.map(k => [k, literal(cells[k])]));
+  const fragment = specializeIf(node, name, opcode);
+  if (!fragment.decisions) throw new Error('opcode branch unresolved');
+  const wrapper = 'do ' + fragment.code + ' end';
+  const parser = new Parser(); parser.setLanguage(Luau);
+  const tree = parser.parse(wrapper);
+  if (tree.rootNode.hasError) throw new Error('handler syntax invalid');
+  const replacements = [], protectedNames = new Set([pc, name, opcodeArray, ...keys]);
+  function unparen(n) {
+    while (n?.type === 'parenthesized_expression') n = n.namedChildren[0];
+    return n;
+  }
+  function visit(n) {
+    if (n.type === 'function_definition' || n.type === 'function_declaration' || n.type === 'for_statement')
+      throw new Error('unsupported handler scope');
+    if (n.type === 'variable_declaration') {
+      const variables = n.firstNamedChild?.namedChildren.find(c => c.type === 'variable_list');
+      if (variables?.namedChildren.some(v => v.type === 'identifier' && protectedNames.has(v.text)))
+        throw new Error('handler shadows a protected name');
+    }
+    if (n.type === 'assignment_statement' || n.type === 'update_statement') {
+      const variables = n.namedChildren.find(c => c.type === 'variable_list');
+      for (const target of variables?.namedChildren || []) {
+        if (target.type === 'identifier' && protectedNames.has(target.text)) throw new Error('handler mutates a protected name');
+        const table = unparen(target.childForFieldName('table'));
+        if ((target.type === 'bracket_index_expression' || target.type === 'dot_index_expression') &&
+            table?.type === 'identifier' && keys.includes(table.text))
+          throw new Error('handler mutates an operand array');
+      }
+    }
+    if (n.type === 'identifier' && n.text === name) throw new Error('opcode remains in handler');
+    if (n.type === 'identifier' && n.text === pc) throw new Error('unresolved program counter access');
+    if (n.type === 'bracket_index_expression') {
+      const table = n.childForFieldName('table'), field = n.childForFieldName('field');
+      if (table?.type === 'identifier' && Object.hasOwn(literals, table.text) && field?.type === 'identifier' && field.text === pc) {
+        replacements.push({start:n.startIndex, end:n.endIndex, text:'(' + literals[table.text] + ')'});
+        return;
+      }
+    }
+    for (const child of n.namedChildren) visit(child);
+  }
+  visit(tree.rootNode);
+  if (!replacements.length) throw new Error('no matching operand reads');
+  let lifted = wrapper;
+  for (const r of replacements.sort((a, b) => b.start - a.start)) lifted = lifted.slice(0, r.start) + r.text + lifted.slice(r.end);
+  if (parser.parse(lifted).rootNode.hasError) throw new Error('lifted handler syntax invalid');
+  return {code:lifted, replacements:replacements.length};
+}
+
+module.exports = {specializeDispatcher, liftKnownInstruction};
