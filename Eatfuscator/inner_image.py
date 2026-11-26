@@ -348,22 +348,28 @@ def main(argv=None):
                 check_seed(seed, vals)
             info['structure'] = inspect_structure(image, info['header_permutation_code'], info['tag_permutation_code'], constant_keys=keys)
             if args.words or args.layout is not None:
-                from forge import infer_and_recover, open_masked
+                from forge import infer_and_recover, is_fixed_legacy, open_masked
                 programs, mapping, sealed = infer_and_recover(image, info['structure']['prototypes'])
-                masked = open_masked(programs, sealed, (vals[12], vals[25], vals[24]))
+                legacy = is_fixed_legacy(programs, mapping)
+                legacy_layout = None
+                if legacy:
+                    if args.layout is None or not re.fullmatch(r'[0-3],[0-3],[0-3],[0-3]', args.layout):
+                        raise InvalidImage('fixed-tag forge requires an explicit field layout')
+                    legacy_layout = [int(v) for v in args.layout.split(',')]
+                masked = open_masked(programs, sealed, (vals[12], vals[25], vals[24]), legacy_layout=legacy_layout)
                 info['forge'] = {'classification': 'unverified-inferred-forge-map', 'tags': mapping,
                                  'warning': 'Inferred from the pinned recipe grammar, not proven runtime dispatch; the VM words remain position-masked and field layout/opcodes are unknown.'}
                 for row, sealed_words, masked_words in zip(info['structure']['prototypes'], sealed, masked):
                     row['sealed_words'] = [f'{word:08x}' for word in sealed_words]
                     row['position_masked_words'] = [f'{word:08x}' for word in masked_words]
                 if args.layout is not None:
-                    from word_fields import unmask
+                    from word_fields import unmask, unmask_legacy
                     if not re.fullmatch(r'[0-3],[0-3],[0-3],[0-3]', args.layout):
                         raise InvalidImage('invalid field layout; provide op,a,b,c as four comma-separated byte positions')
                     layout = [int(v) for v in args.layout.split(',')]
                     if seed is not None and sum(map(len, masked)) > 40000:
                         raise InvalidImage('candidate instruction listing exceeds 40000 words')
-                    raw = unmask(masked, (vals[12], vals[25], vals[24]), layout)
+                    raw = (unmask_legacy if legacy else unmask)(masked, (vals[12], vals[25], vals[24]), layout)
                     info['forge']['assumed_field_layout'] = layout
                     info['forge']['layout_warning'] = ('User-supplied layout is not verified by the word digest. '
                         'Raw words and randomized opcode bytes are unverified candidates, not disassembly.')
@@ -400,7 +406,14 @@ def main(argv=None):
                         print(f'Warning: AST readability pass skipped ({reason}); original candidate retained.', file=sys.stderr)
                 except ImportError:
                     print('Warning: AST parser unavailable; original candidate retained.', file=sys.stderr)
-            print('Warning: unverified source-like candidate, not the original or proven equivalent. Assumes seed, layout, nominal VM globals and normal flow; other prototypes are omitted.', file=sys.stderr)
+            # Enforce comment-free delivery even if a later presentation pass
+            # changes; never execute or claim to validate the candidate.
+            from cleaner import strip_comments, CleanError
+            try:
+                result = strip_comments(result.encode('utf-8'))[0].decode('utf-8')
+            except CleanError as error:
+                raise InvalidImage(f'source cleaner refused output: {error}') from error
+            print('Warning: unverified source-like candidate, not the original or proven equivalent. Assumes seed, layout, nominal VM globals and normal flow; unlifted prototypes are omitted.', file=sys.stderr)
         elif args.pseudo:
             from pseudo_source import render
             result = render(info['structure']['prototypes'], clean=args.clean)

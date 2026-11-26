@@ -88,6 +88,51 @@ class ForgeTests(unittest.TestCase):
         with self.assertRaisesRegex(inner_image.InvalidImage, 'ambiguous'):
             forge.infer_and_recover(image, descriptors)
 
+    def test_legacy_fixed_tag_recipe_and_digest_reject_mutation(self):
+        path = ROOT / 'Samples/v0.29.0/hello.obfuscated.lua'
+        loader, _ = inspect_eat.extract(path.read_bytes())
+        vals = inner_image.constants(loader)
+        image, _ = inner_image.extract_image(loader)
+        report = image_structure.inspect_structure(image, vals[30], vals[31])
+        programs, tags, sealed = forge.infer_and_recover(image, report['prototypes'])
+        self.assertTrue(forge.is_fixed_legacy(programs, tags))
+        keys = (vals[12], vals[25], vals[24])
+        masked = forge.open_masked(programs, sealed, keys, legacy_layout=[1, 2, 3, 0])
+        raw = word_fields.unmask_legacy(masked, keys, [1, 2, 3, 0])
+        dump = json.loads((ROOT/'Samples/v0.29.0/hello.dump.json').read_text())
+        self.assertEqual(raw[0], dump['proto']['code'])
+        bad = [words[:] for words in sealed]
+        bad[0][0] ^= 1
+        with self.assertRaisesRegex(inner_image.InvalidImage, 'digest mismatch'):
+            forge.open_masked(programs, bad, keys, legacy_layout=[1, 2, 3, 0])
+        corrupt = bytearray(image)
+        off = report['prototypes'][0]['forge_offset'] + 4 * (programs[0]['base'] + 2)
+        corrupt[off+1] ^= 1  # Change the first MAD pair index.
+        with self.assertRaises(inner_image.InvalidImage):
+            forge.infer_and_recover(bytes(corrupt), report['prototypes'])
+        self.assertFalse(forge.is_fixed_legacy(programs, {**tags, 'ADD': 99}))
+
+    @unittest.skipUnless(os.environ.get('EAT_UPSTREAM_029'), 'set EAT_UPSTREAM_029 to the pinned 0.29 checkout')
+    def test_legacy_unmask_all_layouts_against_upstream(self):
+        upstream = Path(os.environ['EAT_UPSTREAM_029']).resolve()
+        revision = subprocess.check_output(['git', '-C', str(upstream), 'rev-parse', 'HEAD'], text=True).strip()
+        self.assertEqual(revision, '0d030f89876f7df6242fd4ea23923195a7cb2307')
+        rng = random.Random(843112)
+        cases = [{'layout': layout, 'keys': [rng.randrange(2**32), rng.randrange(2**32), rng.randrange(2**24)],
+                  'words': [rng.randrange(2**32) for _ in range(10)]} for layout in permutations(range(4))]
+        js = """const fs=require('fs'),path=require('path');
+const C=require(path.join(process.argv[1],'src/Vm/Image/cipher'));
+const O=require(path.join(process.argv[1],'src/Vm/Image/opcodes'));
+const cases=JSON.parse(fs.readFileSync(0,'utf8'));
+console.log(JSON.stringify(cases.map(({layout,keys,words})=>{
+ O.setLayout(layout);const [k1,k2,salt]=keys,box=C.buildBox({k1,k2,salt});
+ return words.map(w=>O.setField(w,'op',O.fieldOf(w,'op')+C.opcodeFlip(box,1)));
+})));"""
+        result = subprocess.run(['node', '-e', js, str(upstream)], input=json.dumps(cases), text=True,
+                                capture_output=True, check=True, timeout=30)
+        for case, masked in zip(cases, json.loads(result.stdout)):
+            self.assertEqual(word_fields.unmask_legacy([masked], case['keys'], case['layout']), [case['words']])
+
     def test_explicit_layout_is_never_silently_guessed(self):
         loader, _ = inspect_eat.extract((ROOT / 'samples/sample_escapes.lua').read_bytes())
         vals = inner_image.constants(loader)

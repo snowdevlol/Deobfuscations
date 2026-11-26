@@ -3,6 +3,8 @@
 For ten paired original inputs, protected artifacts, and partially decoded
 analysis reports, see [`samples/README.md`](samples/README.md). The original
 inputs are upstream fixtures, **not** source recovered by this tool.
+For versioned synthetic examples from 0.29.0 and 0.50.0, see
+[`Samples/README.md`](Samples/README.md).
 
 For the current randomized report and 112 unverified source-like candidates,
 see [`tests/eatfucator/v2`](../tests/eatfucator/v2/README.md) and the
@@ -15,6 +17,8 @@ at [tienxida112-blip/Eatfuscator](https://github.com/tienxida112-blip/Eatfuscato
 commit `06e542b4e01e40c21dbb49f2ac9e062359664f0b` (package 0.40.0).
 A limited synthetic smoke test also passed against package 0.50.0; see the
 [compatibility results and limitations](tests/randomized/README.md#compatibility-smoke-test-upstream-0500).
+A fixed-tag legacy forge and its word unmasking were also tested on synthetic
+0.29.0 builds. These are limited profile checks, not full version support.
 Other versions, options, and custom modifications may not work.
 
 The outer wrapper carries a per-build 91-symbol alphabet and a packed raw
@@ -95,7 +99,9 @@ python3 Eatfuscator/inner_image.py suspicious.lua --words > words.json
 ```
 
 Forge tags are not VM opcode mappings. They are inferred from data, not proven
-against the actual runtime, and the digest is not authentication. The nominal
+against the actual runtime, and the digest is not authentication. The 0.29.0
+fixed-tag recipe requires an explicit `--layout` even to report `--words`,
+because its digest is calculated after unmasking the opcode field. The nominal
 key assumes normal upstream attestation/host conditions; analysis does not
 check or reproduce those conditions. Words and prototypes can contain decoys.
 
@@ -246,8 +252,9 @@ string escapes or constant-folded expressions may differ from the input. This
 is **not original source or a proof of equivalent behavior**: the seed and
 layout are explicit assumptions, global lookup is rendered using nominal Lua
 globals, and host checks, exceptions, dynamic dispatch, decoys and altered
-loaders are not modeled. Only the candidate root is shown; other prototypes are
-omitted, not proven irrelevant. A warning is printed to stderr.
+loaders are not modeled. The candidate root and certain simple referenced
+children are shown; other prototypes are omitted, not proven irrelevant. A
+warning is printed to stderr.
 
 This mode supports the tested straight-line forms of boolean/nil loads, unary
 operations, addition/subtraction/multiplication, and table construction,
@@ -258,17 +265,28 @@ fixed-return checks are described in the [test harness](tests/randomized/README.
 Potentially effectful operations are materialized in order; dynamic SETLIST
 and invalid register ranges are refused. It still fails instead of outputting a
 partial result for unresolved branches or loops, unknown opcodes, unresolved
-registers, unsupported operations/closures, unsafe dynamic call flows, and
-non-identifier globals. Branch folding tracks only literal exact integers,
+registers, unsupported operations or closures, unsafe dynamic call flows, and
+non-identifier globals. A referenced child can be lifted only if it has no
+varargs, uses at most 60 direct captures, and its selected path returns
+parameters, captures or primitive literals using simple moves, loads, private
+cells, addition/subtraction/multiplication and fixed-argument calls returning
+zero or one value. By-value captures (kind 3) are saved at creation. Direct cell
+captures (kind 1) can be read and written through proven, private VM cells;
+cell identities cannot escape. Cell reads, calls and potentially effectful
+arithmetic are materialized in instruction order. Child dynamic-result calls,
+child global lookups, inherited captures and nested closures remain unsupported;
+the readability AST pass may skip even a lifted closure. Branch folding tracks only literal exact integers,
 booleans and nil through simple loads and moves; unsupported operations
 invalidate facts, so even some safe branches are rejected. Ordered comparisons
 are restricted to exact integers; strings, metamethods and dynamic conditions
 are not folded. Numeric loops with known exact integer bounds and nonzero step
 can be expanded into individual iterations; zero-step, unknown, inexact or
 excessively long loops are refused. This is unrolling, not reconstruction of
-the original loop. Dynamic result calls are inlined
-only when the implemented register-use checks succeed; these checks are not a
-proof against callbacks, modified VMs or other host behavior. It is limited to
+the original loop. Dynamic result calls can be inlined into an immediately
+following zero-result outer call, including repeated pairs, only when
+register-use checks show that later clobbered registers are overwritten before
+being read. Other dynamic-result flows remain unsupported. These checks are not
+a proof against callbacks, modified VMs or other host behavior. It is limited to
 4,000 visited instructions, 512-instruction use-lookahead and 2 MiB of output.
 `--source` requires a known `--seed` and explicit `--layout`, and cannot be
 combined with `--pseudo`, `--clean`, `--cfg` or `--dispatch-evidence`. `-o`
@@ -352,6 +370,34 @@ names or source locations. They are not a proof for every runtime, modified VM,
 loader, host, metamethod, or language version. No submitted Lua or extracted
 loader is executed. The existing limitations and warnings of `--source` still
 apply; the option does not recover original source or add general VM support.
+
+### Eatfuscator Cleaner
+
+`cleaner.py` is a standalone, bounded **presentation-only** cleaner for text
+outputs. It removes Lua comments without executing input, keeps string and long
+bracket contents verbatim, and replaces comments with separating whitespace and
+preserved line breaks. It does not deobfuscate, prove equivalence or turn
+pseudocode into executable source. Output is limited to 8 MiB of input; malformed
+or unterminated strings/comments, NUL bytes and Luau backtick interpolation are
+rejected rather than guessed. It is not a general Lua/Luau syntax validator.
+
+```sh
+python3 Eatfuscator/cleaner.py candidate.lua -o candidate.clean.lua
+python3 Eatfuscator/cleaner.py verbose.pseudo.txt --generated-pseudo -o clean.pseudo.txt
+```
+
+The output path must not already exist. Without `-o`, output goes to stdout;
+uncertainty warnings go to stderr, not into the file. The normal mode refuses
+diagnostic comments such as `UNLIFTED`, `UNRESOLVED` and `UNVERIFIED` so they
+cannot be silently lost. For verbose pseudocode produced by these tools, use
+`--generated-pseudo`: recognized frontier, auxiliary-word and successor
+annotations become explicit markers; unsupported diagnostic annotations are
+rejected. This mode requires the expected generated header and prototype format,
+which is not an authenticity guarantee. Cleaned pseudocode is **not executable**.
+
+The source candidate and `--pseudo --clean` paths use this cleaner automatically,
+including through `.eat`. The bot keeps the candidate/pseudocode warning in its
+message. Analysis-only JSON is not a cleaned or recovered Lua program.
 
 ### Less clutter, without dropping control flow
 

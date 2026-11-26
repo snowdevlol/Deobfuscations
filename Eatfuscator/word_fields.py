@@ -9,6 +9,21 @@ from constant_cipher import sbox
 from inner_image import InvalidImage
 
 
+def unmask_legacy_word(word, box, proto_index, layout):
+    if not isinstance(layout, (list, tuple)) or len(layout) != 4 or sorted(layout) != [0, 1, 2, 3]:
+        raise InvalidImage('field layout must be a permutation of 0,1,2,3')
+    shift = layout[0] * 8
+    flip = 1 + box[(proto_index * 37) % 256] % 255
+    opcode = (((word >> shift) & 255) - flip) % 256
+    return (word & ~(255 << shift)) | (opcode << shift)
+
+
+def unmask_legacy(masked, keys, layout):
+    box = sbox(*keys)
+    return [[unmask_legacy_word(word, box, pi, layout) for word in words]
+            for pi, words in enumerate(masked, 1)]
+
+
 def unmask(masked, keys, layout):
     if not isinstance(layout, (list, tuple)) or len(layout) != 4 or sorted(layout) != [0, 1, 2, 3]:
         raise InvalidImage('field layout must be a permutation of 0,1,2,3')

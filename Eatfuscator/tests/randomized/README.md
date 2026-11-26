@@ -131,6 +131,97 @@ python3 Eatfuscator/tests/randomized/loops.py --upstream /path/to/Eatfuscator \
   --luac /path/to/luac
 ```
 
+### Direct snapshot captures
+
+`capture_closures.py` generates 12 synthetic direct, immutable capture cases
+and three unsupported dynamic-flow, child-global or nested capture cases against
+each pinned release. The 12 candidates passed Lua 5.1 syntax and a restricted
+AST print oracle; the three unsupported cases were explicitly rejected without
+partial source.
+The small oracle models these selected immutable captures as snapshots and
+is not a general model of Lua closure mutation or lexical scope. Upstream's
+parser is not independent. Protected artifacts are not executed.
+
+```sh
+python3 Eatfuscator/tests/randomized/capture_closures.py \
+  --upstream /path/to/Eatfuscator --luac /path/to/luac
+# For 0.29.0 also pass:
+# --upstream-revision 0d030f89876f7df6242fd4ea23923195a7cb2307
+```
+
+### Root-mutated direct cells
+
+`mutable_cells.py` checks nine synthetic programs for each pinned version where
+root code updates a direct captured cell and a simple child reads it, including
+nil, shared captures and root reads. A restricted AST interpreter tracks lexical
+bindings and simple table cells; it does not run Lua artifacts and supports only
+the selected constructs. All nine passed the oracle and Lua 5.1 syntax for each
+version. A separate handwritten VM-instruction fixture checks cell sharing and
+identity with trusted Lua 5.1. The AST parser is upstream's, not independent;
+these checks do not prove general equivalence. Dynamic child calls and nested
+capture chains are still rejected.
+
+```sh
+python3 Eatfuscator/tests/randomized/mutable_cells.py \
+  --upstream /path/to/Eatfuscator --luac /path/to/luac
+# For 0.29.0 also pass:
+# --upstream-revision 0d030f89876f7df6242fd4ea23923195a7cb2307
+```
+
+### Child-written direct cells
+
+`child_writes.py` checks 12 small programs per pinned release with simple child
+cell reads/writes, arithmetic, repeated calls, shared captures and nil values.
+Each candidate passed Lua 5.1 syntax and the restricted AST interpreter; the
+upstream parser is not independent and no protected artifacts are executed.
+A trusted handwritten VM fixture additionally checks that a cell read is
+snapshotted before a later write and that multiple return values are preserved.
+This does not establish general equivalence; nested closures and dynamic child
+calls remain unsupported.
+
+```sh
+python3 Eatfuscator/tests/randomized/child_writes.py \
+  --upstream /path/to/Eatfuscator --luac /path/to/luac
+# For 0.29.0 also pass:
+# --upstream-revision 0d030f89876f7df6242fd4ea23923195a7cb2307
+```
+
+### Repeated dynamic-result calls
+
+`repeated_dynamic.py` tests 12 synthetic programs per pinned release that use
+multiple dynamic-result calls immediately consumed by outer calls, with changing
+captures, repeated calls, nil and fixed arguments. All candidates passed the
+restricted AST print oracle and Lua 5.1 syntax. A separate trusted handwritten
+instruction fixture tests result counts, nil slots and call ordering in Lua 5.1;
+additional tests reject unproven register reads and unsupported dynamic flows.
+The upstream parser is not independent, and no protected artifacts are executed.
+These tests do not prove general correctness.
+
+```sh
+python3 Eatfuscator/tests/randomized/repeated_dynamic.py \
+  --upstream /path/to/Eatfuscator --luac /path/to/luac
+# For 0.29.0 also pass:
+# --upstream-revision 0d030f89876f7df6242fd4ea23923195a7cb2307
+```
+
+### Fixed-result calls in child closures
+
+`child_calls.py` tests 12 synthetic programs per pinned release that call
+functions passed as parameters or captured from the root. It covers zero- and
+one-result calls, arguments and nil values, local VM cells, and call ordering.
+All candidates passed the restricted AST print oracle and Lua 5.1 syntax. A
+separate trusted handwritten VM-instruction fixture checks callback side effects,
+cell snapshots and one-result adjustment. Calls with dynamic argument or result
+counts, child global lookups and nested closures are still rejected. Upstream's
+parser is not independent and no protected artifact or loader is executed.
+
+```sh
+python3 Eatfuscator/tests/randomized/child_calls.py \
+  --upstream /path/to/Eatfuscator --luac /path/to/luac
+# For 0.29.0 also pass:
+# --upstream-revision 0d030f89876f7df6242fd4ea23923195a7cb2307
+```
+
 ## Earlier readable run (before constant-branch support)
 
 With the expanded root-path lifter and `--readable`, the same 130 synthetic

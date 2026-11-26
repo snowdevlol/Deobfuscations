@@ -1,0 +1,46 @@
+function prototype_0(...)
+  local r, nargs = capture_arguments(...)
+  local top = 0
+  local vargs, nvargs = capture_varargs(0, ...)
+  r[1] = 7
+  clear_registers(2, 2)
+  r[3] = closure(prototype_1, {r[1]})
+  r[2] = r[3]
+  r[3] = env["print"]
+  r[4] = r[2]
+  r[4] = r[4]()
+  local results_8 = pack(r[4]()); top = 4 + results_8.count; assign_results(r, 4, results_8, results_8.count); clear_registers(4 + results_8.count, 4)
+  local nargs_9 = top - 3 - 1; r[3](unpack(r, 4, 3 + nargs_9))
+  return
+end
+function prototype_1(...)
+  local r, nargs = capture_arguments(...)
+  local top = 0
+  local vargs, nvargs = nil, 0
+  clear_registers(1, 1)
+  r[2] = closure(prototype_2, {upvalues[0]})
+  r[1] = r[2]
+  r[2] = r[1]
+  return r[2]
+end
+function prototype_2(...)
+  local r, nargs = capture_arguments(...)
+  local top = 0
+  local vargs, nvargs = nil, 0
+  r[1] = upvalues[0]
+  return r[1]
+end
+function prototype_3(...)
+  local r, nargs = capture_arguments(...)
+  local top = 0
+  local vargs, nvargs = nil, 0
+  UNLIFTED(UNKNOWN, a=4, b=4, c=88, d=-10236, opcode=7)
+  UNRESOLVED_CONTINUATION()
+end
+function prototype_4(...)
+  local r, nargs = capture_arguments(...)
+  local top = 0
+  local vargs, nvargs = nil, 0
+  UNLIFTED(UNKNOWN, a=1, b=13, c=62, d=-16883, opcode=20)
+  UNRESOLVED_CONTINUATION()
+end

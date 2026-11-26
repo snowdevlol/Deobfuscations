@@ -235,6 +235,11 @@ def _clean(text):
     Input is our own generated, line-oriented pseudocode, not arbitrary Lua.
     CLI callers emit the non-executable/uncertainty warning separately on stderr.
     """
+    from cleaner import strip_comments, validate_pseudocode_diagnostics, CleanError
+    try:
+        validate_pseudocode_diagnostics(text.encode('utf-8'))
+    except CleanError as error:
+        raise InvalidImage(f'pseudocode cleaner refused diagnostics: {error}') from error
     sections = re.split(r'(?=^-- prototype \d+:)', text, flags=re.MULTILINE)
     cleaned = []
     for section in sections[1:]:
@@ -260,7 +265,14 @@ def _clean(text):
             plain = _without_comment(line)
             if plain.strip():
                 cleaned.append(plain)
-    return '\n'.join(cleaned) + '\n'
+    result = '\n'.join(cleaned) + '\n'
+    # Apply the shared lexical cleaner after converting uncertainty annotations
+    # to explicit markers, so no comments can leak into delivered output.
+    try:
+        result, _ = strip_comments(result.encode('utf-8'))
+    except CleanError as error:
+        raise InvalidImage(f'pseudocode cleaner refused output: {error}') from error
+    return result.decode('utf-8')
 
 
 def render(prototypes, clean=False):

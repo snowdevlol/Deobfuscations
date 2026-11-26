@@ -33,6 +33,12 @@ def _access(ins):
     name, a, b, c = ins['candidate_name'], ins['a'], ins['b'], ins['c']
     if name in ('JMP', 'TFORPREP'): return set(), set()
     if name in ('LOADK', 'LOADBOOL', 'GETGLOBAL', 'NEWTABLE', '__FIXED_INT__'): return set(), {a}
+    # CLOSURE reads capture registers from its child descriptor, not encoded
+    # operands. Treat it as a barrier for register-use and dynamic-result checks.
+    if name == 'CLOSURE': return None
+    if name == 'BOX': return {a}, {a}
+    if name == 'BOXGET': return {b}, {a}
+    if name == 'BOXSET': return {a, b}, set()
     if name == 'LOADNIL':
         d = ins['combined_signed_d']
         return (set(), set(range(a, a+d+1))) if 0 <= d <= 255-a else None
@@ -76,13 +82,35 @@ def _safe_after_dynamic(trace, start, lowest):
     # Unknown result count can clobber every register >= lowest. Require that
     # every later observed read is preceded by a definite overwrite.
     overwritten = set()
-    for ins in islice(trace, start, None):
+    index = start
+    while index < len(trace):
+        ins = trace[index]
+        # A later dynamic-result call can itself be consumed immediately by a
+        # zero-result outer call. Check both calls' fixed input registers, then
+        # forget every definite overwrite in the new dynamic result range.
+        if ins['candidate_name'] == 'CALL' and ins['c'] == 0 and 1 <= ins['b'] <= 17:
+            inner, nargs = ins['a'], ins['b']
+            following = index + 1
+            while following < len(trace) and trace[following]['candidate_name'] in ('JMP', 'TFORPREP'):
+                following += 1
+            if following >= len(trace): return False
+            outer = trace[following]
+            if (outer['candidate_name'] != 'CALL' or outer['b'] != 0 or outer['c'] != 1
+                    or outer['a'] >= inner):
+                return False
+            reads = range(outer['a'], inner + nargs)
+            if any(r >= lowest and r not in overwritten for r in reads):
+                return False
+            overwritten = {r for r in overwritten if r < inner}
+            index = following + 1
+            continue
         access = _access(ins)
         if access is None: return False
         reads, writes = access
         if any(r >= lowest and r not in overwritten for r in reads):
             return False
         overwritten.update(writes)
+        index += 1
     return True
 
 
@@ -203,6 +231,139 @@ def _linear(instructions, constants):
         pc = edge['target']
 
 
+def _pure_closure(prototypes, root, child_slot, capture_value):
+    """Render a bounded child with direct snapshot and private cell captures.
+
+    Snapshot values and cell identities are saved at creation; cell reads,
+    writes and fixed-count calls occur in instruction order on invocation.
+    Inherited captures, dynamic calls, varargs and nested closures remain
+    excluded. Each creation is a fresh object.
+    """
+    children = root.get('children', [])
+    if not 0 <= child_slot < len(children):
+        raise InvalidImage('source-like mode refuses invalid closure child')
+    child_index = children[child_slot]
+    if type(child_index) is not int or not 0 <= child_index < len(prototypes) or child_index == 0:
+        raise InvalidImage('source-like mode refuses invalid closure prototype')
+    child = prototypes[child_index]
+    count = child.get('parameters')
+    descriptors = child.get('upvalues')
+    if (type(count) is not int or not 0 <= count <= 16 or child.get('vararg') is not False
+            or not isinstance(descriptors, list) or len(descriptors) > 60):
+        raise InvalidImage('source-like mode refuses unsupported or variadic closure')
+    if any(not isinstance(desc, list) or len(desc) != 2 or desc[0] not in (1, 3)
+           or type(desc[0]) is not int or type(desc[1]) is not int
+           or not 0 <= desc[1] <= 255 for desc in descriptors):
+        raise InvalidImage('source-like mode refuses inherited or invalid captures')
+    captures = [(kind, capture_value(kind, reg)) for kind, reg in descriptors]
+    args = [f'argument_{i}' for i in range(1, count+1)]
+    registers = {i: value for i, value in enumerate(args, 1)}
+    cell_registers = set()
+    constants = child['constants']
+    trace = _linear(child['instruction_candidates'], constants)
+    statements, temp_count = [], 0
+
+    def temporary(expression):
+        nonlocal temp_count
+        temp_count += 1
+        # Keep emitted Lua under Lua 5.1's function-local variable limit.
+        if temp_count > 120:
+            raise InvalidImage('source-like closure exceeds local variable limit')
+        name = f'child_value_{temp_count}'
+        statements.append(f'local {name} = {expression}')
+        return name
+
+    def constant(index):
+        if not 0 <= index < len(constants) or constants[index].get('kind') not in ('number', 'string', 'nil', 'false', 'true'):
+            raise InvalidImage('source-like mode refuses closure constant')
+        text = _constant(constants, index)
+        if text.startswith('K[') or text.startswith('number_bytes('):
+            raise InvalidImage('source-like mode refuses closure constant')
+        return text
+
+    def raw_value(reg):
+        if reg not in registers:
+            raise InvalidImage('source-like mode cannot establish closure register')
+        return registers[reg]
+
+    def value(reg):
+        result = raw_value(reg)
+        if reg in cell_registers:
+            raise InvalidImage('source-like mode refuses an escaping child cell')
+        return result
+
+    def cell_value(reg):
+        result = raw_value(reg)
+        if reg not in cell_registers:
+            raise InvalidImage('source-like mode requires a proven child cell')
+        return result
+
+    def put(reg, expression, is_cell=False):
+        registers[reg] = expression
+        if is_cell:
+            cell_registers.add(reg)
+        else:
+            cell_registers.discard(reg)
+
+    for ins in trace:
+        name, a, b, c, d = (ins['candidate_name'], ins['a'], ins['b'], ins['c'], ins['combined_signed_d'])
+        if name in ('JMP', 'TFORPREP', 'EQ', 'NE', 'LT', 'LE', 'GT', 'GE', 'TEST'):
+            continue
+        if name == 'MOVE':
+            put(a, raw_value(b), b in cell_registers)
+        elif name == 'BOX':
+            put(a, temporary('{[1] = ' + value(a) + '}'), True)
+        elif name == 'BOXGET':
+            put(a, temporary(cell_value(b) + '[1]'))
+        elif name == 'BOXSET':
+            statements.append(cell_value(a) + '[1] = ' + value(b))
+        elif name in ('GETUPVALV', 'GETUPVAL'):
+            if not 0 <= b < len(captures):
+                raise InvalidImage('source-like mode refuses invalid closure upvalue')
+            kind, captured = captures[b]
+            if name == 'GETUPVALV' and kind == 3:
+                put(a, captured)
+            elif name == 'GETUPVAL' and kind == 1:
+                # Snapshot the read now: later writes or arithmetic metamethods
+                # may change this shared cell before the register is used.
+                put(a, temporary(captured + '[1]'))
+            else:
+                raise InvalidImage('source-like mode refuses mismatched closure upvalue')
+        elif name == 'SETUPVAL':
+            if not 0 <= b < len(captures) or captures[b][0] != 1:
+                raise InvalidImage('source-like mode refuses invalid closure cell write')
+            statements.append(captures[b][1] + '[1] = ' + value(a))
+        elif name == 'CALL' and 1 <= b <= 17 and c in (1, 2):
+            function = value(a)
+            arguments = [value(reg) for reg in range(a+1, a+b)]
+            call = '(' + function + ')(' + ', '.join(arguments) + ')'
+            if c == 1:
+                statements.append(call)
+            else:
+                put(a, temporary(call))
+        elif name in ('ADD', 'SUB', 'MUL', 'ADDK', 'SUBK', 'MULK'):
+            left = value(b)
+            right = constant(c) if name.endswith('K') else value(c)
+            operator = {'ADD': '+', 'SUB': '-', 'MUL': '*'}[name[:3]]
+            put(a, temporary('(' + left + ' ' + operator + ' ' + right + ')'))
+        elif name == 'LOADK':
+            put(a, constant(d))
+        elif name == 'LOADBOOL':
+            put(a, 'true' if b else 'false')
+        elif name == 'LOADNIL':
+            if not 0 <= d <= 255-a:
+                raise InvalidImage('source-like mode refuses closure nil range')
+            for reg in range(a, a+d+1):
+                put(reg, 'nil')
+        elif name == 'RETURN' and 1 <= b <= 257-a:
+            results = [value(reg) for reg in range(a, a+b-1)]
+            statements.append('return' + (' ' + ', '.join(results) if results else ''))
+            return 'function(' + ', '.join(args) + ') ' + '; '.join(statements) + ' end'
+        else:
+            raise InvalidImage('source-like mode refuses nontrivial closure')
+    raise InvalidImage('source-like mode requires a closure return')
+
+
 def render(prototypes):
     if not prototypes:
         raise InvalidImage('missing root prototype')
@@ -241,10 +402,24 @@ def render(prototypes):
         emit(f'local {name} = {expr}')
         return Expr(name, kind)
 
-    def val(register):
+    def raw_val(register):
         if register not in values:
             raise InvalidImage(f'source-like mode cannot establish register {register}')
         return values[register]
+
+    def val(register):
+        value = raw_val(register)
+        # VM cells are internal objects. Letting them escape would expose our
+        # representation and could introduce unmodeled mutation or metatables.
+        if value.kind == 'cell':
+            raise InvalidImage('source-like mode refuses an escaping VM cell')
+        return value
+
+    def cell(register):
+        value = raw_val(register)
+        if value.kind != 'cell':
+            raise InvalidImage('source-like mode requires a proven VM cell')
+        return value
 
     def flush_global():
         nonlocal pending_global
@@ -301,7 +476,16 @@ def render(prototypes):
             for reg in range(a, a+d+1):
                 values[reg] = Expr('nil', 'nil')
         elif name == 'MOVE':
-            values[a] = val(b)
+            values[a] = raw_val(b)
+        elif name == 'BOX':
+            flush_global()
+            values[a] = bind('{[1] = ' + val(a).text + '}', 'cell', 'cell')
+        elif name == 'BOXGET':
+            flush_global()
+            values[a] = bind(cell(b).text + '[1]', 'unknown')
+        elif name == 'BOXSET':
+            flush_global()
+            emit(cell(a).text + '[1] = ' + val(b).text)
         elif name == 'GETGLOBAL':
             flush_global()
             key = literal(d)
@@ -334,6 +518,12 @@ def render(prototypes):
             op = {'ADD': '+', 'SUB': '-', 'MUL': '*'}[name[:3]]
             text = '(' + left.text + ' ' + op + ' ' + right.text + ')'
             values[a] = Expr(text, 'number') if left.kind == right.kind == 'number' else bind(text, 'unknown')
+        elif name == 'CLOSURE':
+            flush_global()
+            def capture_value(kind, register):
+                captured = cell(register) if kind == 1 else val(register)
+                return bind(captured.text, captured.kind, 'capture').text
+            values[a] = bind(_pure_closure(prototypes, root, d, capture_value), 'function', 'closure')
         elif name == 'NEWTABLE':
             flush_global()
             values[a] = bind('{}', 'table', 'table')

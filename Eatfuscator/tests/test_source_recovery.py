@@ -119,6 +119,205 @@ class SourceRecoveryTests(unittest.TestCase):
                     self.assertIn('return "skip"' if int(falsey) == flag else 'return "fallthrough"',
                                   recover.render(root(code, constants)))
 
+    def test_pure_closures_preserve_parameters_returns_and_identity(self):
+        top = {'index': 0, 'children': [1], 'constants': [], 'instruction_candidates': [
+            ins(1, 'CLOSURE', a=1, d=0), ins(2, 'CLOSURE', a=2, d=0),
+            ins(3, 'RETURN', a=1, b=3)]}
+        child = {'index': 1, 'parameters': 2, 'vararg': False, 'upvalues': [], 'children': [],
+                 'constants': [], 'instruction_candidates': [ins(1, 'RETURN', a=1, b=3)]}
+        text = recover.render([top, child])
+        self.assertEqual(text, 'local closure_1 = function(argument_1, argument_2) return argument_1, argument_2 end\n'
+                         'local closure_2 = function(argument_1, argument_2) return argument_1, argument_2 end\n'
+                         'return closure_1, closure_2\n')
+        for change in ({'upvalues': [[1, 0]]}, {'vararg': True}, {'parameters': 17},
+                       {'instruction_candidates': [ins(1, 'GETGLOBAL', d=0), ins(2, 'RETURN', b=1)]},
+                       {'instruction_candidates': [ins(1, 'RETURN', a=3, b=2)]}):
+            with self.subTest(change=change), self.assertRaises(inner_image.InvalidImage):
+                recover.render([top, {**child, **change}])
+        for invalid in (-1, 1, 2):
+            broken = {**top, 'instruction_candidates': [ins(1, 'CLOSURE', a=1, d=invalid), ins(2, 'RETURN', b=1)]}
+            with self.subTest(child=invalid), self.assertRaises(inner_image.InvalidImage):
+                recover.render([broken, child])
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic closure test')
+    def test_synthetic_pure_closure_runtime(self):
+        top = {'index': 0, 'children': [1], 'constants': [], 'instruction_candidates': [
+            ins(1, 'CLOSURE', a=1, d=0), ins(2, 'CLOSURE', a=2, d=0), ins(3, 'RETURN', a=1, b=3)]}
+        child = {'index': 1, 'parameters': 2, 'vararg': False, 'upvalues': [], 'children': [],
+                 'constants': [], 'instruction_candidates': [ins(1, 'RETURN', a=1, b=3)]}
+        candidate = recover.render([top, child])
+        wrapper = '''local function build()\n%s\nend
+local a, b = build()
+local function report(...) print(select('#', ...), ...) end
+print(a ~= b)
+report(a(7))
+report(a(7, nil))
+report(a(7, false, 42))
+'''
+        expected = 'return function(x,y) return x,y end, function(x,y) return x,y end'
+        def run(body):
+            return subprocess.run([os.environ['LUA51'], '-'], input=wrapper % body,
+                                  text=True, capture_output=True, check=True, timeout=10).stdout
+        self.assertEqual(run(expected), run(candidate))
+
+    def test_snapshot_capture_validation_and_register_barrier(self):
+        top = {'index': 0, 'children': [1], 'constants': [number(7), number(9)],
+               'instruction_candidates': [ins(1, 'LOADK', a=1, d=0),
+                   ins(2, 'CLOSURE', a=2, d=0), ins(3, 'LOADK', a=1, d=1),
+                   ins(4, 'RETURN', a=1, b=3)]}
+        child = {'index': 1, 'parameters': 0, 'vararg': False, 'upvalues': [[3, 1]],
+                 'children': [], 'constants': [], 'instruction_candidates': [
+                     ins(1, 'GETUPVALV', a=1, b=0), ins(2, 'RETURN', a=1, b=2)]}
+        text = recover.render([top, child])
+        self.assertIn('local capture_', text)
+        self.assertIn('function() return capture_', text)
+        self.assertIsNone(recover._access(ins(1, 'CLOSURE', a=2)))
+        self.assertFalse(recover._safe_after_dynamic(top['instruction_candidates'], 1, 1))
+        for change in ({'upvalues': [[1, 1]]}, {'upvalues': [[2, 1]]}, {'upvalues': [[4, 1]]},
+                       {'upvalues': [[3, 255]]}, {'upvalues': [[3, 1]] * 61}, {'upvalues': [[3, 1]] * 65},
+                       {'instruction_candidates': [ins(1, 'GETUPVALV', a=1, b=1), ins(2, 'RETURN', a=1, b=2)]},
+                       {'instruction_candidates': [ins(1, 'GETUPVAL', a=1), ins(2, 'RETURN', a=1, b=2)]},
+                       {'instruction_candidates': [ins(1, 'SETUPVAL', a=1), ins(2, 'RETURN', b=1)]}):
+            with self.subTest(change=change), self.assertRaises(inner_image.InvalidImage):
+                recover.render([top, {**child, **change}])
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic closure test')
+    def test_snapshot_capture_survives_register_reuse(self):
+        top = {'index': 0, 'children': [1], 'constants': [number(7), number(9)],
+               'instruction_candidates': [ins(1, 'LOADK', a=1, d=0),
+                   ins(2, 'CLOSURE', a=2, d=0), ins(3, 'LOADK', a=1, d=1),
+                   ins(4, 'RETURN', a=1, b=3)]}
+        child = {'index': 1, 'parameters': 0, 'vararg': False, 'upvalues': [[3, 1]],
+                 'children': [], 'constants': [], 'instruction_candidates': [
+                     ins(1, 'GETUPVALV', a=1, b=0), ins(2, 'RETURN', a=1, b=2)]}
+        wrapper = 'local function build()\n%s\nend\nlocal x, f = build()\nprint(x, f())\n'
+        result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % recover.render([top, child]),
+                                text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(result.stdout, '9\t7\n')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic cell test')
+    def test_shared_cell_capture_reads_current_value_and_prevents_escape(self):
+        top = {'index': 0, 'children': [1], 'constants': [number(7), number(9)],
+               'instruction_candidates': [ins(1, 'LOADK', a=1, d=0), ins(2, 'BOX', a=1),
+                   ins(3, 'MOVE', a=4, b=1), ins(4, 'CLOSURE', a=2, d=0),
+                   ins(5, 'CLOSURE', a=3, d=0), ins(6, 'LOADK', a=5, d=1),
+                   ins(7, 'BOXSET', a=4, b=5), ins(8, 'BOXGET', a=1, b=4),
+                   ins(9, 'RETURN', a=1, b=4)]}
+        child = {'index': 1, 'parameters': 0, 'vararg': False, 'upvalues': [[1, 1]],
+                 'children': [], 'constants': [], 'instruction_candidates': [
+                     ins(1, 'GETUPVAL', a=1, b=0), ins(2, 'RETURN', a=1, b=2)]}
+        wrapper = 'local function build()\n%s\nend\nlocal x, f, g = build()\nprint(x, f(), g(), f ~= g)\n'
+        result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % recover.render([top, child]),
+                                text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(result.stdout, '9\t9\t9\ttrue\n')
+        for code in ([ins(1, 'LOADK', a=1), ins(2, 'BOX', a=1), ins(3, 'RETURN', a=1, b=2)],
+                     [ins(1, 'LOADK', a=1), ins(2, 'BOX', a=1), ins(3, 'MOVE', a=2, b=1),
+                      ins(4, 'BOXSET', a=1, b=2), ins(5, 'RETURN', b=1)],
+                     [ins(1, 'LOADK', a=1), ins(2, 'BOXGET', a=2, b=1), ins(3, 'RETURN', b=1)]):
+            with self.subTest(code=code), self.assertRaises(inner_image.InvalidImage):
+                recover.render([{**top, 'instruction_candidates': code}, child])
+        for name in ('SETUPVAL', 'GETUPVALV'):
+            code = [ins(1, name, a=1, b=0), ins(2, 'RETURN', a=1, b=2)]
+            with self.subTest(opcode=name), self.assertRaises(inner_image.InvalidImage):
+                recover.render([top, {**child, 'instruction_candidates': code}])
+
+    def test_child_cell_writes_validate_capture_and_temporary_limit(self):
+        top = {'index': 0, 'children': [1], 'constants': [number(7)],
+               'instruction_candidates': [ins(1, 'LOADK', a=1), ins(2, 'BOX', a=1),
+                   ins(3, 'CLOSURE', a=2), ins(4, 'RETURN', a=2, b=2)]}
+        child = {'index': 1, 'parameters': 1, 'vararg': False, 'upvalues': [[1, 1]],
+                 'children': [], 'constants': [], 'instruction_candidates': [
+                     ins(1, 'SETUPVAL', a=1, b=0), ins(2, 'GETUPVAL', a=2, b=0),
+                     ins(3, 'RETURN', a=2, b=2)]}
+        self.assertIn('[1] = argument_1', recover.render([top, child]))
+        for code in ([ins(1, 'SETUPVAL', a=1, b=1), ins(2, 'RETURN', b=1)],
+                     [ins(i+1, 'GETUPVAL', a=2, b=0) for i in range(121)] + [ins(122, 'RETURN', b=1)],
+                     [ins(1, 'GETUPVAL', a=2, b=0), ins(2, 'CALL', a=2, b=1, c=0), ins(3, 'RETURN', b=1)],
+                     [ins(1, 'GETUPVAL', a=2, b=0), ins(2, 'CALL', a=2, b=0, c=1), ins(3, 'RETURN', b=1)]):
+            with self.subTest(code_length=len(code)), self.assertRaises(inner_image.InvalidImage):
+                recover.render([top, {**child, 'instruction_candidates': code}])
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic cell test')
+    def test_child_reads_snapshot_before_writes(self):
+        top = {'index': 0, 'children': [1], 'constants': [number(7)],
+               'instruction_candidates': [ins(1, 'LOADK', a=1), ins(2, 'BOX', a=1),
+                   ins(3, 'CLOSURE', a=2), ins(4, 'RETURN', a=2, b=2)]}
+        child = {'index': 1, 'parameters': 0, 'vararg': False, 'upvalues': [[1, 1]],
+                 'children': [], 'constants': [number(9)], 'instruction_candidates': [
+                     ins(1, 'GETUPVAL', a=1, b=0), ins(2, 'LOADK', a=2),
+                     ins(3, 'SETUPVAL', a=2, b=0), ins(4, 'GETUPVAL', a=2, b=0),
+                     ins(5, 'RETURN', a=1, b=3)]}
+        wrapper = 'local function build()\n%s\nend\nlocal f = build()\nprint(f())\nprint(f())\n'
+        result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % recover.render([top, child]),
+                                text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(result.stdout, '7\t9\n9\t9\n')
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic metamethod test')
+    def test_child_arithmetic_occurs_before_later_cell_read(self):
+        top = {'index': 0, 'children': [1, 2], 'constants': [string(b'thing')],
+               'instruction_candidates': [ins(1, 'GETGLOBAL', a=1), ins(2, 'BOX', a=1),
+                   ins(3, 'CLOSURE', a=2, d=0), ins(4, 'CLOSURE', a=3, d=1),
+                   ins(5, 'RETURN', a=2, b=3)]}
+        common = {'parameters': 0, 'vararg': False, 'upvalues': [[1, 1]], 'children': []}
+        calc = {**common, 'index': 1, 'constants': [number(1)], 'instruction_candidates': [
+            ins(1, 'GETUPVAL', a=1, b=0), ins(2, 'ADDK', a=2, b=1, c=0),
+            ins(3, 'GETUPVAL', a=3, b=0), ins(4, 'RETURN', a=2, b=3)]}
+        setter = {**common, 'index': 2, 'parameters': 1, 'constants': [], 'instruction_candidates': [
+            ins(1, 'SETUPVAL', a=1, b=0), ins(2, 'RETURN', b=1)]}
+        wrapper = '''local setter
+thing = setmetatable({}, {__add = function() setter(17); return 55 end})
+local function build()
+%s
+end
+local f
+f, setter = build()
+print(f())
+'''
+        result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % recover.render([top, calc, setter]),
+                                text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(result.stdout, '55\t17\n')
+
+    def test_child_box_escape_and_dynamic_calls_are_refused(self):
+        top = {'index': 0, 'children': [1], 'constants': [],
+               'instruction_candidates': [ins(1, 'CLOSURE', a=1), ins(2, 'RETURN', a=1, b=2)]}
+        child = {'index': 1, 'parameters': 2, 'vararg': False, 'upvalues': [], 'children': [],
+                 'constants': [], 'instruction_candidates': []}
+        bad_paths = [
+            [ins(1, 'BOX', a=1), ins(2, 'RETURN', a=1, b=2)],
+            [ins(1, 'BOX', a=2), ins(2, 'CALL', a=1, b=2, c=1), ins(3, 'RETURN', b=1)],
+            [ins(1, 'BOXGET', a=1, b=2), ins(2, 'RETURN', b=1)],
+            [ins(1, 'BOX', a=1), ins(2, 'MOVE', a=2, b=1), ins(3, 'BOXSET', a=1, b=2), ins(4, 'RETURN', b=1)],
+            [ins(1, 'CALL', a=1, b=2, c=0), ins(2, 'RETURN', b=1)],
+            [ins(1, 'CALL', a=1, b=0, c=1), ins(2, 'RETURN', b=1)],
+            [ins(1, 'CALL', a=1, b=2, c=3), ins(2, 'RETURN', b=1)],
+        ]
+        for code in bad_paths:
+            with self.subTest(code=code), self.assertRaises(inner_image.InvalidImage):
+                recover.render([top, {**child, 'instruction_candidates': code}])
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic callback test')
+    def test_child_fixed_call_preserves_cell_snapshots_and_one_result(self):
+        top = {'index': 0, 'children': [1, 2], 'constants': [number(7)],
+               'instruction_candidates': [ins(1, 'LOADK', a=1), ins(2, 'BOX', a=1),
+                   ins(3, 'CLOSURE', a=2, d=0), ins(4, 'CLOSURE', a=3, d=1),
+                   ins(5, 'RETURN', a=2, b=3)]}
+        common = {'parameters': 1, 'vararg': False, 'upvalues': [[1, 1]], 'children': [], 'constants': []}
+        caller = {**common, 'index': 1, 'instruction_candidates': [
+            ins(1, 'GETUPVAL', a=2), ins(2, 'MOVE', a=3, b=1), ins(3, 'CALL', a=3, b=1, c=2),
+            ins(4, 'GETUPVAL', a=4), ins(5, 'RETURN', a=2, b=4)]}
+        setter = {**common, 'index': 2, 'instruction_candidates': [ins(1, 'SETUPVAL', a=1), ins(2, 'RETURN', b=1)]}
+        wrapper = '''local function build()
+%s
+end
+local f, setter = build()
+local function callback() setter(9); return nil, "ignored" end
+local a,b,c = f(callback)
+print(a,b,c)
+'''
+        result = subprocess.run([os.environ['LUA51'], '-'], input=wrapper % recover.render([top, caller, setter]),
+                                text=True, capture_output=True, check=True, timeout=10)
+        self.assertEqual(result.stdout, '7\tnil\t9\n')
+
     def test_bounded_numeric_loops_and_refusals(self):
         def program(start, stop, step):
             constants = [number(start), number(stop), number(step), string(b'print')]
@@ -203,6 +402,38 @@ report(run())
         unknown_top = prefix + [ins(5, 'CALL', a=1, b=0, c=1), ins(6, 'RETURN', b=1)]
         with self.assertRaises(inner_image.InvalidImage):
             recover.render(root(unknown_top, constants))
+
+    def test_later_dynamic_pairs_require_definite_register_overwrites(self):
+        safe = [ins(1, 'LOADK', a=2), ins(2, 'LOADK', a=3), ins(3, 'CALL', a=3, b=1, c=0),
+                ins(4, 'JMP'), ins(5, 'CALL', a=2, b=0, c=1), ins(6, 'RETURN', b=1)]
+        self.assertTrue(recover._safe_after_dynamic(safe, 0, 2))
+        self.assertFalse(recover._safe_after_dynamic(safe[1:], 0, 2))
+        self.assertFalse(recover._safe_after_dynamic(safe[:1] + safe[2:], 0, 2))
+        self.assertFalse(recover._safe_after_dynamic(safe[:-1] + [ins(6, 'MOVE', a=1, b=3)], 0, 2))
+        for bad in (ins(5, 'CALL', a=2, b=0, c=2), ins(5, 'CALL', a=3, b=0, c=1),
+                    ins(5, 'CALL', a=2, b=1, c=1), ins(5, 'CLOSURE', a=2)):
+            with self.subTest(bad=bad):
+                self.assertFalse(recover._safe_after_dynamic(safe[:4] + [bad], 0, 2))
+        self.assertFalse(recover._safe_after_dynamic([ins(1, 'CALL', a=3, b=1, c=0)], 0, 2))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set LUA51 for trusted synthetic dynamic-call test')
+    def test_consecutive_dynamic_results_preserve_nils_and_order(self):
+        constants = [string(b'print'), string(b'first'), string(b'second')]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'GETGLOBAL', a=2, d=1),
+                ins(3, 'CALL', a=2, b=1, c=0), ins(4, 'CALL', a=1, b=0, c=1),
+                ins(5, 'GETGLOBAL', a=1, d=0), ins(6, 'GETGLOBAL', a=2, d=2),
+                ins(7, 'CALL', a=2, b=1, c=0), ins(8, 'CALL', a=1, b=0, c=1),
+                ins(9, 'RETURN', b=1)]
+        candidate = recover.render(root(code, constants))
+        wrapper = '''local count = 0
+function first() count=count+1; print("first",count); return 1,nil,3 end
+function second() count=count+1; print("second",count); return false,nil end
+%s
+'''
+        def run(body):
+            return subprocess.run([os.environ['LUA51'], '-'], input=wrapper % body,
+                                  text=True, capture_output=True, check=True, timeout=10).stdout
+        self.assertEqual(run('print(first()); print(second())'), run(candidate))
 
     def test_dynamic_results_across_relocated_unconditional_jump(self):
         constants = [string(b'print'), string(b'method')]
