@@ -78,10 +78,6 @@ test('upstream generator matrix: exact recovered bytes, cosmetic changes and rej
     assert.throws(()=>decode(Buffer.from(text.replace('table.concat','table.sort'),'latin1')),{code:'PHS1XO_UNSUPPORTED'});
   }
   const source=fs.readFileSync(path.join(process.env.PHS1XO_SAMPLES,'matrix-0.lua'),'latin1');
-  const conflict=analyze('-- This file was generated using Luraph Obfuscator v1 by memcorrupt.\n'+source);
-  assert.equal(conflict.status,'conflict');
-  assert.ok(conflict.candidates.some(c=>c.family==='PHS1XO'));
-  assert.ok(conflict.candidates.some(c=>c.family==='Luraph'));
   const ast=luaparse.parse(source,{luaVersion:'5.1',encodingMode:'pseudo-latin1',ranges:true});
   const [start,end]=ast.body[9].init[0].range;
   const bytes=Buffer.from(Array.from({length:256},(_,i)=>i));

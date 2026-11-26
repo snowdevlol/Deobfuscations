@@ -209,6 +209,8 @@ def analyse_reader(lin, src, spec, rep):
 
     # ---- constant type codes
     ctvar, centry = _const_dispatch(lin)
+    if not ctvar and 'byte_key' not in rep.unknown:
+        ctvar, centry = _const_dispatch_byte_chain(lin, spec.byte_key)
     if ctvar:
         spec.const_types = _classify_consts(lin, centry, ctvar)
     if not spec.const_types:
@@ -264,6 +266,50 @@ def _const_dispatch(lin):
         if mm and _reaches(lin, v, '"<d"'):
             return mm.group(1), v
     return None, None
+
+
+def _const_dispatch_byte_chain(lin, byte_key):
+    """Find a tag switch through an explicit byte-read/XOR/copy chain.
+
+    Some readers contain no double constants, so the older search for an arm
+    that reaches the double reader cannot locate their switch. Only accept a
+    unique single-predecessor chain and a switch with independently classified
+    string and other constant arms; never infer tags from opcode numbers.
+    """
+    predecessors = {v: [] for v in lin.blocks}
+    for state, lines in lin.blocks.items():
+        for successor in deflatten.successors(lines, lin.state):
+            if successor in predecessors:
+                predecessors[successor].append(state)
+    candidates = []
+    for state, lines in lin.blocks.items():
+        if not lines:
+            continue
+        copy = re.fullmatch(r'\s*(\w+)\s*=\s*(\w+)\s*', lines[0])
+        if not copy:
+            continue
+        tag, decoded = copy.groups()
+        if not re.search(r'\bif\s*\(?\s*' + re.escape(tag) + r'\s*==\s*\d+', '\n'.join(lines[1:])):
+            continue
+        pred = predecessors[state]
+        if len(pred) != 1 or len(predecessors[pred[0]]) != 1:
+            continue
+        p1 = pred[0]
+        p0 = predecessors[p1][0]
+        if set(deflatten.successors(lin.blocks[p1], lin.state)) != {state} or set(deflatten.successors(lin.blocks[p0], lin.state)) != {p1}:
+            continue
+        assignments1 = list(deflatten.assignments(re.sub(r'\bcontinue\b', '', lin.text(p1))))
+        xors = [re.fullmatch(r'\w+\(\s*' + re.escape(tag) + r'\s*,\s*(-?\d+)\s*\)', rhs.strip())
+                for lhs, rhs in assignments1 if lhs.strip() == decoded]
+        if not any(m and u32(m.group(1)) == byte_key for m in xors):
+            continue
+        reads = list(deflatten.assignments(lin.text(p0)))
+        if not any(lhs.strip() == tag and re.match(r'\w+\(\s*"B"\s*,', rhs.strip()) for lhs, rhs in reads):
+            continue
+        types = _classify_consts(lin, state, tag)
+        if 'string' in types.values() and len(types) >= 2:
+            candidates.append((tag, state))
+    return candidates[0] if len(candidates) == 1 else (None, None)
 
 
 def _pred(lin, v):

@@ -35,26 +35,25 @@ def S(v):
                 return str(int(v))
         return repr(v)
     if isinstance(v, bytes):
-        try:
-            t = v.decode('utf-8')
-        except Exception:
-            t = v.decode('latin1')
+        # Lua decimal escapes consume up to three digits. Always use three
+        # digits, and escape high bytes rather than transcoding invalid UTF-8.
+        # This preserves arbitrary byte strings, even before ASCII digits.
         out = []
-        for ch in t:
-            if ch == '\\':
+        for byte in v:
+            if byte == 92:
                 out.append('\\\\')
-            elif ch == '"':
+            elif byte == 34:
                 out.append('\\"')
-            elif ch == '\n':
+            elif byte == 10:
                 out.append('\\n')
-            elif ch == '\r':
+            elif byte == 13:
                 out.append('\\r')
-            elif ch == '\t':
+            elif byte == 9:
                 out.append('\\t')
-            elif ord(ch) < 32 or ord(ch) == 127:
-                out.append('\\%d' % ord(ch))
+            elif byte < 32 or byte >= 127:
+                out.append('\\%03d' % byte)
             else:
-                out.append(ch)
+                out.append(chr(byte))
         return '"' + ''.join(out) + '"'
     return str(v)
 
@@ -599,10 +598,17 @@ class Dec:
             else:
                 for j in range(B - 1):
                     self.setr(A + j, '(select(%d, ...))' % (j + 1))
-        elif name in ('NOP', 'DECSTR', 'DECIMPORT'):
+        elif name == 'NOP':
+            pass
+        elif name in ('DECSTR', 'DECIMPORT') and ins.get('meta'):
             pass
         else:
+            # An unknown instruction can modify any register, including the
+            # pending call and stack top. Do not reuse stale symbolic values.
             self.emit(ind, '-- unhandled %s at %d' % (name, i))
+            self.reg.clear()
+            self.namecall.clear()
+            self.top = None
         return self.nxt(i)
 
     # ---------------------------------------------------------------- closures

@@ -2,8 +2,7 @@
 """Run selected cross-engine regressions; never execute submitted Lua.
 
 --lua opts into executing only fixed, synthetic test programs produced by the
-selected test methods. Optional Luraph fixtures are read statically, hash
-checked by their tests, and are not executed.
+selected test methods.
 """
 import argparse
 import json
@@ -48,7 +47,6 @@ def run_case(name, args, env, kind, timeout=90):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--lua', help='trusted Lua 5.1-compatible executable for fixed synthetic tests only')
-    parser.add_argument('--luraph-samples', help='directory of pinned v1.lua, v2.lua, v3.lua, v4.lua, v5.1.lua (read, never executed)')
     args = parser.parse_args(argv)
     # Avoid enabling optional runtime/corpus tests through the caller's ambient
     # environment. Only explicit flags can enable the selected extra cases.
@@ -60,12 +58,6 @@ def main(argv=None):
         lua = str(Path(args.lua).resolve())
         env['HERCULES_TEST_LUA51'] = lua
         env['EXF_TRUSTED_LUA'] = lua
-    if args.luraph_samples:
-        sample_dir = Path(args.luraph_samples).resolve()
-        env['LURAPH_V1_SAMPLE'] = str(sample_dir/'v1.lua')
-        env['LURAPH_LEGACY_SAMPLES'] = str(sample_dir)
-        if (sample_dir/'v6.3.lua').is_file():
-            env['LURAPH_V63_SAMPLE'] = str(sample_dir/'v6.3.lua')
     py = [sys.executable, '-m', 'unittest']
     cases = [
         ('exfuscator decoded source and control flow', py + ['test_source_reconstruction'], 'python'),
@@ -78,13 +70,10 @@ def main(argv=None):
             'test_reconstruction.FlowTests.test_nested_loops_branch_and_join_match_reference',
             'test_reconstruction.FlowTests.test_loadnil_uses_inclusive_destination_range',
             'test_readable_cleanup.CleanupTests.test_literal_table_fold_is_liveness_checked'], 'python'),
-        ('luraph constant profiles and wrapper diagnostics', ['node', '--test',
-            'DiscordBot/test/luraph-constant-dumper.test.js',
-            'DiscordBot/test/luraph-legacy-dumper.test.js', 'Luraph/tests/wrapper-diff.test.js'], 'node'),
     ]
     results = [run_case(name, command, env, kind) for name, command, kind in cases]
     report = {'schema':'deobfuscator-regression-1', 'scope':'selected static and decoded-model tests; not proof of full deobfuscation or equivalence',
-              'trusted_synthetic_runtime_enabled':bool(args.lua), 'luraph_pinned_samples_enabled':bool(args.luraph_samples),
+              'trusted_synthetic_runtime_enabled':bool(args.lua),
               'cases':results, 'status':'passed' if all(r['status'] == 'passed' for r in results) else 'failed'}
     print(json.dumps(report, indent=2))
     return 0 if report['status'] == 'passed' else 1

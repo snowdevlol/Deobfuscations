@@ -1,14 +1,15 @@
 {
-  "id": "luraph-beta-ironbrew-edition-cleaner-1",
+  "id": "moonveil-reader-update-2",
   "title": "Deobfuscation Update",
   "new": [
-    "Luraph v15 / v15.1 Deobfuscation Beta (`.lph`) — Not Working Right Now.",
-    "Added the IronBrew Edition engine as a fallback for selected IronBrew 2 variants (`.ib2`).",
-    "Added a `.detect` result action for IronBrew and IronBrew-like files."
+    "Improved MoonVeil v1.4.5 (`.mnv`) support for additional constant-reader variants.",
+    "MoonVeil results now report unmapped instructions and unresolved string decryptions.",
+    "MoonVeil remains experimental: results may be incomplete or incorrect, and equivalence is not verified."
   ],
   "fixed": [
-    "Fixed and improved IronBrew Cleaner for safer, more readable output.",
-    "Improved local variable naming in selected IronBrew results."
+    "Improved byte-string handling and prevented stale values from being reused after unknown instructions."
   ],
-  "removed": []
+  "removed": [
+    "Removed the non-working Luraph tools and commands (`.lph` and `.lur`)."
+  ]
 }

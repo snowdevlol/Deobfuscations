@@ -13,7 +13,7 @@ download.downloadFromUrl = async () => ({ buffer: Buffer.from(++downloads === 1 
 tools.runTool = async (tool, input, output) => {
   jobs.push({tool, input: fs.readFileSync(input, 'utf8')});
   fs.writeFileSync(output, 'return 1\n');
-  return tool === 'luraph' ? {size:9, provider:'local', outputPath:output, partialAnalysis:true, inspectionOnly:true, partialKind:'luraph-constants'} : {size: 9, provider: 'local'};
+  return {size: 9, provider: 'local'};
 };
 const {handleMessage, handleObfuscatorSelection} = require('../src/index');
 const guildId = '1562196937506295928';
@@ -212,16 +212,4 @@ test('a click arriving before interactive delivery completes does not consume or
   release(); await detecting;
   await handleObfuscatorSelection(click(e.message.author.id, e.status, b));
   assert.equal(jobs.length, before + 1);
-});
-
-
-test('a detected Luraph button routes to the experimental reader and labels constants as inspection-only', async () => {
-  report = {status:'identified', candidates:[{family:'Luraph', confidence:'low', evidence:['banner']}]};
-  const e = request('detect-luraph'); await handleMessage(e.message);
-  const b = button(e.edits.at(-1)); assert.equal(b.disabled, false);
-  assert.match(JSON.stringify(e.edits.at(-1)), /experimental/i);
-  await handleObfuscatorSelection(click(e.message.author.id, e.status, b));
-  assert.equal(jobs.at(-1).tool,'luraph');
-  assert.match(e.sent[0].files[0].name,/luraph\.constants\.json$/);
-  assert.match(JSON.stringify(e.sent[0].components), /unverified|inspection/i);
 });
