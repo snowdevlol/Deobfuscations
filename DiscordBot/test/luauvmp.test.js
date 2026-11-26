@@ -6,7 +6,7 @@ const {parseCommand}=require('../src/commands');
 const {analyze}=require('../src/detect');
 test('MoonVeil command and detection remain available',()=>{
   assert.equal(parseCommand('.mnv').tool.key,'mnv');
-  assert.equal(parseCommand('.lph'),null);assert.equal(parseCommand('.lur'),null);
+  assert.equal(parseCommand('.lph').tool.key,'luraph');assert.equal(parseCommand('.lur'),null);
   assert.equal(analyze('-- This script was generated using the MoonVeil Obfuscator v1.4.5\nreturn 1').candidates[0].family,'MoonVeil v1.4.5');
 });
 test('MoonVeil adapter marks incomplete output and isolates process environment',async()=>{

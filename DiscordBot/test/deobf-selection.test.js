@@ -114,6 +114,28 @@ test('XHider manual selection uses the existing detected input', async () => {
   assert.match(JSON.stringify(sent[0].components), /unchanged input/i);
 });
 
+test('Luraph banner recommendation routes to the partial extractor', async () => {
+  report = {status:'identified', candidates:[{family:'Luraph v14.7', confidence:'low', evidence:['banner']}]};
+  const {edits, status, message} = makeMessage('choice-luraph-auto');
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':auto'));
+  assert.equal(button.disabled, false);
+  await handleObfuscatorSelection(interaction('choice-luraph-auto', status, button));
+  assert.equal(executed.at(-1).tool, 'luraph');
+});
+
+test('Luraph manual selection routes the detected input', async () => {
+  report = {status:'unknown', candidates:[]};
+  const {edits, sent, status, message} = makeMessage('choice-luraph');
+  await handleMessage(message);
+  const button = buttons(edits.at(-1)).find(x => x.custom_id.endsWith(':luraph'));
+  assert.ok(button);
+  await handleObfuscatorSelection(interaction('choice-luraph', status, button));
+  assert.equal(executed.at(-1).tool, 'luraph');
+  assert.equal(sent.length, 1);
+  assert.match(JSON.stringify(sent[0].components), /unchanged input/i);
+});
+
 test('ExFuscator manual selection routes the detected bytes to .exf', async () => {
   report = {status:'unknown', candidates:[]};
   const {edits, sent, status, message} = makeMessage('choice-exfuscator');
@@ -219,7 +241,7 @@ test('pending selection count is bounded and cleared on consumption', async () =
   }
   for (const entry of entries.slice(0, 8)) {
     const options = buttons(entry.edits.at(-1));
-    assert.equal(options.length, 19); // eighteen engines plus the auto-selection button
+    assert.equal(options.length, 20); // nineteen engines plus the auto-selection button
     assert.ok(options.some(button => button.custom_id.endsWith(':auto')));
   }
   assert.equal(buttons(entries[8].edits.at(-1)).length, 0);

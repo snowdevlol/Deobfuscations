@@ -1,0 +1,3 @@
+# User-supplied Luraph v14.3 research backend
+
+`engine/` contains the needed Python research scripts and original Apache-2.0 license from `Luraph-v14.3-deobfuscator-main (1).zip`, Git commit `4f482a0`, SHA-256 `9ceeef07b31004456f9c99965a05d04b202c7b43fc5d0ae3f0e20fb239debf66`. `bot_adapter.py` is a new conservative bridge. It never executes submitted Lua, attempts only a single-prototype shape and fails closed on unsupported layouts. Opcode meanings and structured output are hypotheses; syntax checking does not prove behavior. The archive's bundled sample fails its decoder in our test, so no general recovery support is claimed.

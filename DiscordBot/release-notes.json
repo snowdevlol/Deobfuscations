@@ -1,17 +1,14 @@
 {
-  "id": "xhider-readable-recovery-1",
-  "title": "XHider Deobfuscator Update",
+  "id": "luraph-147-incomplete-stream-7",
+  "title": "Luraph 14.7 Research Update",
   "new": [
-    "Added experimental XHider recovery through `.xh` and the XHider button in `.deobf`, including readable candidates for selected VM formats.",
-    "Added automatic candidate cleanup and limited descriptive name inference from visible calls and properties.",
-    "Added optional Unluac recovery for a single embedded standard Lua bytecode chunk and comparison samples."
+    "Expanded static checks against the real v14.7 sample corpus, including incomplete LPH containers."
   ],
   "fixed": [
-    "Improved recovery of nested functions, function arguments, returns and selected calls; fixed syntax for immediately invoked recovered closures.",
-    "Preserved external links and dependency-loading calls where recovered. Unknown instruction counts remain in the bot result.",
-    "Results are experimental and may be incomplete; inferred names are not necessarily the original names."
+    "An incomplete second LPH block is no longer mistaken for a complete single-stream container.",
+    "Luraph bot output remains a formatted or unchanged protected wrapper, not recovered application source."
   ],
   "removed": [
-    "Removed detailed unresolved-opcode comments from candidate source by default. CLI diagnostics remain available when explicitly enabled."
+    "No tools were removed; the bot continues to deliver Lua or Luau files only."
   ]
 }

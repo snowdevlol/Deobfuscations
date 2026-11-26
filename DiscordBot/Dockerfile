@@ -110,7 +110,7 @@ ENV NODE_ENV=production \
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 lua5.4 python3-numpy util-linux mount bubblewrap openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 tzdata zlib1g \
+       python3 lua5.4 python3-numpy python3-zstandard util-linux mount bubblewrap openjdk-17-jre-headless ca-certificates libgcc-s1 libgssapi-krb5-2 libicu72 libssl3 libstdc++6 libzstd1 tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -157,6 +157,7 @@ COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --from=f77-build --chown=node:node /out/ /app/tools/77Fuscator/
 COPY --from=ironbrew-build --chown=node:node /out/ /app/tools/IronBrew2/bin/
 COPY --from=xhider-build --chown=node:node /out/ /app/tools/XHider/bin/
+COPY --chown=node:node Luraph/ /app/tools/Luraph/
 COPY --chown=node:node XHider/LICENSE-MEMCPYTHON.txt /app/licenses/XHider-LICENSE
 COPY --chown=node:node IronBrew2/Editon/LICENSE-Deobfuscator.txt /app/licenses/IronBrew2Deobfuscator-LICENSE
 COPY --chown=node:node IronBrew2/Editon/IronBrew2/LICENSE-MIT.txt /app/licenses/IronBrew2-LICENSE

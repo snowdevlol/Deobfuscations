@@ -1,0 +1,171 @@
+'use strict';
+// Formatting is not devirtualization. The optional 14.7 backend executes Lua
+// only in a fail-closed OS sandbox; errors fall back to the safe formatter.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {runProcess} = require('./process-runner');
+const fail = code => Object.assign(new Error(code), {code});
+
+// StyLua's --verify checks its output AST. Also retain literal URL spellings
+// and all LPH payloads: do not silently discard links or encoded data.
+function preserved(source, candidate) {
+  const urls = text => (text.match(/https?:\/\/[^\s"'<>\])}]+/gi) || []).sort();
+  function payloads(text) {
+    const values = [], opener = /\[(={0,8})\[(?:\r\n|\r|\n)?LPH/y;
+    let at = 0;
+    while ((at = text.indexOf('[', at)) !== -1) {
+      opener.lastIndex = at;
+      const match = opener.exec(text);
+      if (!match) { at++; continue; }
+      const start = opener.lastIndex - 3;
+      const end = text.indexOf(']' + match[1] + ']', opener.lastIndex);
+      if (end < 0) return null;
+      const value = text.slice(start, end);
+      if (/[\r\n]/.test(value)) return null;
+      values.push(value);
+      at = end + match[1].length + 2;
+    }
+    return values.sort();
+  }
+  const before = payloads(source), after = payloads(candidate);
+  return before !== null && after !== null
+    && JSON.stringify(urls(source)) === JSON.stringify(urls(candidate))
+    && JSON.stringify(before) === JSON.stringify(after);
+}
+
+// Insert only whitespace after statement separators outside literals/comments.
+// Bail on Luau interpolation and malformed literals rather than guessing.
+function breakStatements(source) {
+  let out = '', last = 0, at = 0, changes = 0;
+  const longAt = pos => {
+    if (source[pos] !== '[') return null;
+    let i = pos + 1;
+    while (source[i] === '=') i++;
+    return source[i] === '[' ? {content:i + 1, close:']' + '='.repeat(i - pos - 1) + ']'} : null;
+  };
+  while (at < source.length) {
+    const c = source[at];
+    if (c === '`' || c === '\\') return null;
+    if (c === '"' || c === "'") {
+      const quote = c; at++;
+      let closed = false;
+      while (at < source.length) {
+        if (source[at] === '\\') { at += 2; continue; }
+        if (source[at] === quote) { at++; closed = true; break; }
+        if (source[at] === '\n' || source[at] === '\r') return null;
+        at++;
+      }
+      if (!closed) return null;
+      continue;
+    }
+    if (source.startsWith('--', at)) {
+      const marker = longAt(at + 2);
+      if (marker) {
+        const end = source.indexOf(marker.close, marker.content);
+        if (end < 0) return null;
+        at = end + marker.close.length;
+      } else {
+        const end = source.indexOf('\n', at + 2);
+        at = end < 0 ? source.length : end + 1;
+      }
+      continue;
+    }
+    if (c === '[') {
+      const marker = longAt(at);
+      if (marker) {
+        const end = source.indexOf(marker.close, marker.content);
+        if (end < 0) return null;
+        at = end + marker.close.length; continue;
+      }
+    }
+    if (c === ';' && source[at + 1] !== '\n' && source[at + 1] !== '\r') {
+      out += source.slice(last, at + 1) + '\n'; last = at + 1; changes++;
+    }
+    at++;
+  }
+  return changes ? out + source.slice(last) : null;
+}
+
+function formatterPath(options) {
+  if (options.paths?.styluaExecutable) return options.paths.styluaExecutable;
+  const pkg = process.platform === 'linux' && process.arch === 'x64' ? '@johnnymorganz/stylua-bin-linux-x64'
+    : process.platform === 'linux' && process.arch === 'arm64' ? '@johnnymorganz/stylua-bin-linux-arm64' : null;
+  if (!pkg) return null;
+  try { return path.join(path.dirname(require.resolve(`${pkg}/package.json`)), 'stylua'); }
+  catch { return null; }
+}
+
+async function runLuraph(inputPath, outputPath, options = {}) {
+  if (path.resolve(inputPath) === path.resolve(outputPath) || fs.existsSync(outputPath)) throw fail('LURAPH_FAILED');
+  const maxInput = Math.min(options.maxInputBytes || 4*1024*1024, 4*1024*1024);
+  const maxOutput = Math.min(options.maxOutputBytes || 8*1024*1024, 8*1024*1024);
+  const stat = await fs.promises.stat(inputPath);
+  if (!stat.size || stat.size > maxInput) throw fail('INPUT_LIMIT');
+  const data = await fs.promises.readFile(inputPath);
+  if (!data.length || data.length > maxInput) throw fail('INPUT_LIMIT');
+  let source;
+  try { source = new TextDecoder('utf-8', {fatal:true}).decode(data); }
+  catch { throw fail('INVALID_UTF8'); }
+  if (data.includes(0)) throw fail('INVALID_SOURCE');
+  const work = await fs.promises.mkdtemp(path.join(options.tmpDir || os.tmpdir(), 'luraph-'));
+  let created = false;
+  try {
+    let output = data, mode = 'unchanged';
+    const formatter = formatterPath(options);
+    const versionMatch = /^\s*--\s*This file was protected using Luraph Obfuscator v(14\.(?:3|7))(?:\s|\[)/i.exec(source.slice(0, 8192));
+    const eligible = !!versionMatch && process.platform === 'linux' && fs.existsSync('/usr/bin/prlimit');
+    // The capture backend executes untrusted Luau, so it can run only inside
+    // the fail-closed sandbox. Any failure retains the existing safe fallback.
+    if (eligible && data.length >= 1024 && (versionMatch[1] === '14.3' || source.includes('LPH'))) {
+      try {
+        const backend = versionMatch[1] === '14.7' ? 'tryArchive147' : 'tryArchive143';
+        const candidate = await (options[backend] || require('./luraph-archive')[backend])(data, work, options);
+        if (candidate && candidate.bytes.length <= maxOutput) {
+          output = candidate.bytes;
+          mode = candidate.partial ? 'partial_candidate' : 'candidate';
+        }
+      } catch { /* No working isolated backend: preserve existing fallback. */ }
+    }
+    // StyLua can be expensive on huge VM wrappers. The whitespace-only path
+    // below remains available up to the normal four-megabyte input limit.
+    if (eligible && mode === 'unchanged' && data.length <= 512*1024 && formatter && fs.existsSync(formatter)) {
+      const timeoutMs = Math.max(1000, Math.min(options.timeoutMs || 12000, 15000));
+      try {
+        const result = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
+          '--as=536870912', '--fsize=8388608', '--nofile=64', `--cpu=${Math.ceil(timeoutMs/1000)+1}`,
+          '--', formatter, '--verify', '--syntax', 'Luau', '--indent-type', 'Spaces', '--indent-width', '2',
+          '--line-endings', 'Unix', '--call-parentheses', 'Input', '-'
+        ], {cwd:work, timeoutMs, maxOutputBytes:maxOutput, cleanupProcessGroup:true, input:source,
+          env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
+        const text = String(result.stdout || '');
+        const candidate = Buffer.from(text, 'utf8');
+        if (!text.trim() || candidate.length > maxOutput || !preserved(source, text)) throw new Error('Unsafe formatter output');
+        if (!candidate.equals(data)) { output = candidate; mode = 'formatted_wrapper'; }
+      } catch { /* The original input is delivered unchanged, never failed output. */ }
+    }
+    if (eligible && mode === 'unchanged') {
+      const candidate = breakStatements(source);
+      if (candidate && Buffer.byteLength(candidate) <= maxOutput) {
+        try {
+          const timeoutMs = Math.max(1000, Math.min(options.timeoutMs || 5000, 5000));
+          const check = await (options.runProcess || runProcess)('/usr/bin/prlimit', [
+            '--as=4294967296', '--fsize=8388608', '--nofile=64', `--cpu=${Math.ceil(timeoutMs/1000)+1}`,
+            '--', process.execPath, '--max-old-space-size=256', path.join(__dirname, 'luraph-layout-check.js')
+          ], {cwd:work, timeoutMs, maxOutputBytes:4096, cleanupProcessGroup:true, input:candidate,
+            env:{PATH:'/usr/bin:/bin', HOME:work, TMPDIR:work, LANG:'C.UTF-8'}});
+          if (check.stdout === 'OK\n') { output = Buffer.from(candidate, 'utf8'); mode = 'formatted_wrapper'; }
+        } catch { /* Syntax checker failed; deliver unchanged input. */ }
+      }
+    }
+    if (output.length > maxOutput) throw fail('OUTPUT_LIMIT');
+    const file = await fs.promises.open(outputPath, 'wx', 0o600); created = true;
+    try { await file.writeFile(output); } finally { await file.close(); }
+    return {outputPath, size:output.length, provider:'local', inspectionOnly:true, reviewWarning:true, luraphMode:mode,
+      luraphVersion:versionMatch ? versionMatch[1] : null};
+  } catch (error) {
+    if (created) await fs.promises.rm(outputPath, {force:true}).catch(()=>{});
+    throw error;
+  } finally { await fs.promises.rm(work, {recursive:true, force:true}).catch(()=>{}); }
+}
+module.exports = {runLuraph, preserved, breakStatements};
