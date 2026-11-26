@@ -1,6 +1,6 @@
 'use strict';
-// Formatting is not devirtualization. The optional 14.7 backend executes Lua
-// only in a fail-closed OS sandbox; errors fall back to the safe formatter.
+// Formatting is not devirtualization. The capture backends execute Lua only
+// in a fail-closed OS sandbox; errors fall back to the safe formatter.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -120,10 +120,14 @@ async function runLuraph(inputPath, outputPath, options = {}) {
     if (eligible && data.length >= 1024 && (versionMatch[1] === '14.3' || source.includes('LPH'))) {
       try {
         const backend = versionMatch[1] === '14.7' ? 'tryArchive147' : 'tryArchive143';
-        const candidate = await (options[backend] || require('./luraph-archive')[backend])(data, work, options);
+        let candidate = await (options[backend] || require('./luraph-archive')[backend])(data, work, options);
+        // The static v14.3 research tool handles only a narrow shape. For small
+        // inputs, a separate isolated run may return a clearly labelled trace.
+        if (!candidate && versionMatch[1] === '14.3' && data.length <= 256*1024)
+          candidate = await (options.tryArchive143Trace || require('./luraph-archive').tryArchive143Trace)(data, work, options);
         if (candidate && candidate.bytes.length <= maxOutput) {
           output = candidate.bytes;
-          mode = candidate.partial ? 'partial_candidate' : 'candidate';
+          mode = candidate.trace ? 'behavior_trace' : candidate.partial ? 'partial_candidate' : 'candidate';
         }
       } catch { /* No working isolated backend: preserve existing fallback. */ }
     }

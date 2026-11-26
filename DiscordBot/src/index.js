@@ -1204,7 +1204,9 @@ async function handleMessage(message) {
     }
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
-      result.note = toolResult.luraphMode === 'partial_candidate'
+      result.note = toolResult.luraphMode === 'behavior_trace'
+        ? 'Behavior trace from an isolated simulated run, not deobfuscated source. Unobserved branches and behavior are missing; equivalence is not established. Do not execute untrusted code.'
+        : toolResult.luraphMode === 'partial_candidate'
         ? 'Partial recovery candidate: unlifted blocks or devirtualization errors remain. This is not complete source and may not run correctly. Behavior is unverified; do not execute untrusted code.'
         : toolResult.luraphMode === 'candidate'
           ? 'Experimental recovery candidate from an isolated capture run; completeness and behavior are unverified. Do not execute untrusted code.'
