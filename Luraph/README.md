@@ -42,6 +42,12 @@ Fetch and hash-check this set with `python3 Luraph/fetch_real_samples.py /tmp/lp
 
 Run `python3 -m unittest discover -s Luraph -p 'test_*.py'` for synthetic tests, or `python3 Luraph/check_corpus.py /path/to/v14.7` against the earlier pinned corpus files. Input is limited to 4 MiB, each decoded research block to 4 MiB, and output to 8 MiB. Process limits are not a network/filesystem sandbox.
 
+## User-linked v14.7 sample 17becc31689282a5
+
+The [real sample](https://github.com/terrorlua/obfuscator-samples/blob/de98ebf54106019f18ad1fa7c741b96792c09976/Luraph/v14.7/17becc31689282a5.lua) is 596,434 bytes (SHA-256 `7a1755024887f64d8c6e6bd7165c91e598b6bf6374cac9dcd909eff6d9923c91`). On the current bot the source is returned **unchanged**, not recovered. Both tree-sitter-luau and the archive's Luau AST parser reject the bare quoted-string method call ending in `':find(E,1,true)` at line 3, column 593869 (one-based). The layout checker receives source on stdin; parsing an empty stdin is not a test of a file supplied as an argument.
+
+An offline experiment added parentheses around that one string literal, making the modified wrapper parse; this is an unverified change and not a recovered application. In a separate isolated run with a Python Zstandard module installed in the private job, the engine reached 23 candidate functions but timed out at 100 seconds during devirtualization without yielding output. No runtime equivalence or source recovery was established. Optional regression for the exact file: `LURAPH_17BE_SAMPLE=/path/to/17becc31689282a5.lua node --test DiscordBot/test/luraph-17be.test.js`. The real sample is not redistributed here because its repository does not declare a license.
+
 ## Newly uploaded v14.3 archive
 
 The user's new branch upload `Luraph-v14.3-deobfuscator-main (1).zip` at commit `4f482a0` has SHA-256 `9ceeef07b31004456f9c99965a05d04b202c7b43fc5d0ae3f0e20fb239debf66`. It contains Python research scripts and an Apache-2.0 LICENSE. `translate_proto.py` renders a listing of VM mnemonics rather than runnable Lua, and its deserializer and opcode table contain fixed sample-specific assumptions. The archive README does not document an end-to-end workflow.

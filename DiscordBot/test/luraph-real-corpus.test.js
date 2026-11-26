@@ -1,5 +1,5 @@
 'use strict';
-// Optional real-corpus regression. Never executes any Lua/Luau input.
+// Optional real-corpus regression. The bot may execute input only inside its fail-closed sandbox.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
