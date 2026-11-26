@@ -105,7 +105,7 @@ test('lifts a real VM handler with explicitly synthetic operand values', {skip:!
 test('links the real sample first serialized opcode to its VM branch without execution', () => {
   const root = path.resolve(__dirname, '../..');
   const sample = path.join(root, 'Luraph/attachments/protected.lua');
-  const script = 'import json,sys; from unpack_147 import extract_parts; from read_071 import decode_first_instruction; v,d,_=extract_parts(open(sys.argv[1],"rb").read()); x=decode_first_instruction(v,d); print(json.dumps({"opcode":x.opcode,"operands":x.encoded_operands,"fields":x.candidate_fields})); sys.stdout.flush(); sys.stdout.buffer.write(v)';
+  const script = 'import json,sys; from unpack_147 import extract_parts; from read_071 import decode_first_prototype; v,d,_=extract_parts(open(sys.argv[1],"rb").read()); p=decode_first_prototype(v,d); x=p.instructions[0]; y=p.instructions[8]; print(json.dumps({"opcode":x.opcode,"operands":x.encoded_operands,"fields":x.candidate_fields,"pc9":{"opcode":y.opcode,"fields":dict(y.candidate_fields)}})); sys.stdout.flush(); sys.stdout.buffer.write(v)';
   const result = spawnSync('python3', ['-c', script, sample],
     {cwd:path.join(root, 'Luraph'), maxBuffer:4*1024*1024, timeout:30000});
   assert.equal(result.status, 0, String(result.stderr));
@@ -113,7 +113,7 @@ test('links the real sample first serialized opcode to its VM branch without exe
   const decoded = JSON.parse(text.slice(0, newline));
   assert.equal(decoded.opcode, 175);
   assert.deepEqual(decoded.operands, [[0,1],[49,5],[0,1]]);
-  assert.deepEqual(decoded.fields, [[4,1],[5,0],[7,0]]);
+  assert.deepEqual(decoded.fields, [[4,50],[5,0],[7,0]]);
   const vm = text.slice(newline + 1);
   assert.deepEqual(inferPrototypeLayout(vm).mappings.find(item => item.field === 4), {array:'F',field:4});
   const output = specializeDispatcher(vm).output;
@@ -121,6 +121,11 @@ test('links the real sample first serialized opcode to its VM branch without exe
   const end = output.indexOf('elseif W == 176 then', start);
   assert.ok(start > -1 && end > start);
   assert.match(output.slice(start, end), /o=\(F\[o\]\)/);
+  // This uses the real serialized operand cells rather than synthetic values.
+  // It is a VM-register fragment, not restored or proven-reachable app code.
+  assert.equal(decoded.pc9.opcode, 25);
+  const candidate = liftKnownInstructionByFields(vm, decoded.pc9.opcode, decoded.pc9.fields);
+  assert.match(candidate.code, /P\[\(15\)\]=P\[\(15\)\]-P\[\(45\)\]/);
 });
 
 test('specializes VMs from hash-pinned real Luraph samples without execution', {skip:!small || !large}, () => {

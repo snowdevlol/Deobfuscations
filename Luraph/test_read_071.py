@@ -3,7 +3,7 @@ import struct
 import unittest
 from pathlib import Path
 
-from read_071 import Reader, constant, decode_prefix, decode_first_instruction
+from read_071 import Reader, constant, decode_prefix, decode_first_instruction, decode_first_prototype, _decode_instruction
 from unpack_147 import Unsupported, extract_parts
 
 
@@ -19,12 +19,41 @@ class PrefixTests(unittest.TestCase):
         self.assertEqual(prefix.constants[170], b'unpack')
         self.assertEqual(prefix.constants[549], b'loadstring')
         self.assertEqual(prefix.constants[1142], b'setfenv')
+        proto = decode_first_prototype(vm, data)
+        self.assertEqual((proto.instruction_count, len(proto.instructions), proto.trailing_value, proto.end_offset), (51, 51, 0, 7442))
+        # Header is followed by the four varints of the first instruction.
+        self.assertEqual(data[7148:7158].hex(), '001ac816af01018d0301')
+        self.assertEqual((proto.instructions[1].opcode, proto.instructions[1].candidate_fields),
+                         (112, ((4, 1021), (5, 15), (7, 0), (8, 109))))
+        self.assertEqual((proto.instructions[6].opcode, proto.instructions[6].candidate_fields[-1]), (112, (8, b'\x06')))
+        self.assertEqual((proto.instructions[8].opcode, proto.instructions[8].candidate_fields),
+                         (25, ((4, 15), (5, 45), (7, 15))))
         ins = decode_first_instruction(vm, data)
         self.assertEqual((ins.prototype_field_3, ins.prototype_field_1, ins.instruction_count), (0, 26, 51))
         self.assertEqual((ins.opcode, ins.encoded_operands, ins.candidate_fields, ins.end_offset),
-                         (175, ((0, 1), (49, 5), (0, 1)), ((4, 1), (5, 0), (7, 0)), 7158))
+                         (175, ((0, 1), (49, 5), (0, 1)), ((4, 50), (5, 0), (7, 0)), 7158))
         with self.assertRaises(Unsupported): decode_prefix(vm + b' ', data)
         with self.assertRaises(Unsupported): decode_prefix(vm, data[:-1])
+
+    def test_instruction_tags(self):
+        def encode(value):
+            out = bytearray()
+            while value >= 128:
+                out.append((value & 127) | 128)
+                value >>= 7
+            return bytes(out + bytes([value]))
+        def instruction(first, second, third):
+            return _decode_instruction(Reader(b''.join(map(encode, (25, first, second, third)))), 10, (42, b'abc'))
+        # Each tag applies to a different sample-local proto slot.
+        self.assertEqual(dict(instruction(3 * 8, 4 * 8 + 5, 2 * 8 + 3).candidate_fields), {4:14, 5:7, 7:2})
+        self.assertEqual(dict(instruction(1 * 8 + 4, 2 * 8 + 4, 1 * 8 + 4).candidate_fields),
+                         {4:2, 5:1, 7:1, 8:b'abc', 9:42, 11:42})
+        with self.assertRaisesRegex(Unsupported, 'deferred'):
+            instruction(6, 1, 1)
+        with self.assertRaisesRegex(Unsupported, 'constant operand index'):
+            instruction(4, 1, 1)
+        with self.assertRaisesRegex(Unsupported, 'truncated'):
+            _decode_instruction(Reader(b'\x19\x01'), 1, ())
 
     def test_varint_limits_and_truncation(self):
         self.assertEqual(Reader(b'\xc4\x89\x02').varint(), 33988)

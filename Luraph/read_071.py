@@ -109,24 +109,65 @@ def decode_prefix(vm, data):
 
 
 @dataclass(frozen=True)
-class FirstInstruction:
-    # Slot names are numeric because this decoder does not yet know how to
-    # validate their higher-level meanings for the protected application.
-    prototype_field_3: int
-    prototype_field_1: int
-    instruction_count: int
+class Instruction:
+    pc: int
     opcode: int
     encoded_operands: tuple
     candidate_fields: tuple
     end_offset: int
 
 
-def decode_first_instruction(vm, data):
-    """Decode only the first serialized instruction in the pinned sample.
+@dataclass(frozen=True)
+class Prototype:
+    prototype_field_3: int
+    prototype_field_1: int
+    instruction_count: int
+    instructions: tuple
+    trailing_value: int
+    end_offset: int
 
-    Q5 reads proto fields 3/1 and a biased count; gL/v5 reads the opcode;
-    s5 then reads three tagged operand words. Full operand types, branches,
-    subsequent instructions, and runtime state are not yet reconstructed.
+
+def _decode_instruction(reader, pc, pool):
+    words = tuple(reader.varint() for _ in range(4))
+    # The sample's signed-varint reader subtracts 2^53 at 2^52. This
+    # limited prototype decoder accepts only the smaller range below 2^31.
+    if any(word >= 2**31 for word in words):
+        raise Unsupported('signed instruction words not supported')
+    opcode, *operands = words
+    if opcode > 255:
+        raise Unsupported('opcode outside supported range')
+    packed = tuple((word >> 3, word & 7) for word in operands)
+    # Tags 6 create deferred prototype references, which this reader does not
+    # resolve. Stop rather than guessing; tags 1/2/7 leave defaults unchanged.
+    if any(tag == 6 for _, tag in packed):
+        raise Unsupported('deferred operand references not supported')
+    quotients = [pair[0] for pair in packed]
+    fields = {4: quotients[1], 5: quotients[0], 7: quotients[2]}
+    base_fields = (5, 4, 7)
+    constant_fields = (9, 8, 11)
+    for position, (value, tag) in enumerate(packed):
+        field = base_fields[position]
+        if tag == 0:
+            fields[field] = pc - value
+        elif tag == 3:
+            fields[field] = value
+        elif tag == 5:
+            fields[field] = pc + value
+        elif tag == 4:
+            # Lua tables are one-based; a zero or out-of-range lookup gives
+            # nil. Reject instead of conflating a missing value with a cell.
+            if value < 1 or value > len(pool):
+                raise Unsupported('constant operand index out of range')
+            fields[constant_fields[position]] = pool[value - 1]
+    return Instruction(pc, opcode, packed, tuple(sorted(fields.items())), reader.offset)
+
+
+def decode_first_prototype(vm, data):
+    """Decode one prototype's instruction arrays in the pinned real sample.
+
+    This follows the sample-local Q5/gL/s5/uL paths with direct constants;
+    later prototypes, signed words, deferred refs and execution are unsupported.
+    The meaning and reachability of this prototype are not established.
     """
     prefix = decode_prefix(vm, data)
     reader = Reader(data)
@@ -135,24 +176,28 @@ def decode_first_instruction(vm, data):
     instruction_count = reader.varint() - 2837
     if instruction_count < 1 or instruction_count > MAX_POOL:
         raise Unsupported('unsupported instruction count')
-    words = tuple(reader.varint() for _ in range(4))
-    # The sample's signed-varint reader subtracts 2^53 at 2^52. This
-    # limited prefix decoder deliberately accepts only the smaller range below
-    # 2^31, so no signed conversion is needed for the accepted words.
-    if any(word >= 2**31 for word in words):
-        raise Unsupported('signed instruction words not supported')
-    opcode, *operands = words
-    if opcode > 255:
-        raise Unsupported('opcode outside supported range')
-    packed = tuple((word >> 3, word & 7) for word in operands)
-    # For these exact tag combinations the sample's s5, E5, q5 and uL
-    # initialize the instruction arrays without reading further data. Reject
-    # all other layouts instead of extrapolating the unimplemented tag logic.
-    if tuple(tag for _, tag in packed) != (1, 5, 1):
-        raise Unsupported('unimplemented instruction operand tags')
-    first_value, _, third_value = (item[0] for item in packed)
-    # PC is 1 for the first instruction. q5's tag 5 replaces field 4 with
-    # PC + the first quotient; E5 sets field 5 and s5 sets field 7.
-    candidate_fields = ((4, 1 + first_value), (5, first_value), (7, third_value))
-    return FirstInstruction(field3, field1, instruction_count, opcode,
-                            packed, candidate_fields, reader.offset)
+    instructions = tuple(_decode_instruction(reader, pc, prefix.constants)
+                         for pc in range(1, instruction_count + 1))
+    trailing_value = reader.varint()
+    return Prototype(field3, field1, instruction_count, instructions, trailing_value, reader.offset)
+
+
+def decode_first_instruction(vm, data):
+    """Backward-compatible accessor for the first candidate instruction."""
+    prototype = decode_first_prototype(vm, data)
+    instruction = prototype.instructions[0]
+    return FirstInstruction(prototype.prototype_field_3, prototype.prototype_field_1,
+                            prototype.instruction_count, instruction.opcode,
+                            instruction.encoded_operands, instruction.candidate_fields,
+                            instruction.end_offset)
+
+
+@dataclass(frozen=True)
+class FirstInstruction:
+    prototype_field_3: int
+    prototype_field_1: int
+    instruction_count: int
+    opcode: int
+    encoded_operands: tuple
+    candidate_fields: tuple
+    end_offset: int
