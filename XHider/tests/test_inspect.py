@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 import base64
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +13,17 @@ import inspect_xhider as xh
 
 
 class StaticInspection(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('XHIDER_UPSTREAM'), 'requires trusted pinned upstream checkout')
+    def test_vendored_engine_files_match_upstream(self):
+        checkout = Path(os.environ['XHIDER_UPSTREAM'])
+        revision = subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True).strip()
+        self.assertEqual(revision, 'd14f8520a8191a71f0049ea6af82da252d8a7c08')
+        for name in ('Core/HandlerSemanticAnalyzer.cs', 'Core/WrapperAnalyzer.cs', 'Core/XHiderDecoder.cs',
+                     'Emit/LuaSourceEmitter.cs', 'Model/XHiderModels.cs', 'XHiderDeobfuscator.csproj'):
+            with self.subTest(file=name):
+                original = subprocess.check_output(['git', '-C', str(checkout), 'show', revision+':xhider/src/'+name])
+                self.assertEqual((ROOT/'engine'/name).read_bytes(), original)
+
     def test_ascii85_generated_cases_and_bounds(self):
         for data in (b'abcd', b'hello world!', bytes(range(256))):
             encoded = base64.a85encode(data)

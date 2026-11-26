@@ -1,7 +1,8 @@
 # XHider: experimental static inspection
 
 `inspect_xhider.py` is an initial research tool, **not a deobfuscator** and
-not connected to the Discord bot. It recognizes one observed `XHD:` container
+not connected to the Discord bot. `engine/` separately contains the C# source
+from the user's suggested upstream deobfuscator; see the status below. It recognizes one observed `XHD:` container
 shape, extracts the embedded key and candidate referenced entries, and reports
 candidate VM header fields, constants and opcode bytes. It never executes the
 input. The result is JSON, not Lua source, and all matches and decoded data are
@@ -19,8 +20,27 @@ candidates are bounded; malformed or ambiguous wrappers fail closed. No Lua
 loaders, protected artifacts or decoded bytecode are run. The implementation
 studies container and image formats in [memcpython/lua-deobfuscators](https://github.com/memcpython/lua-deobfuscators/tree/d14f8520a8191a71f0049ea6af82da252d8a7c08/xhider/src)
 commit `d14f8520a8191a71f0049ea6af82da252d8a7c08`, under MIT; see
-`LICENSE-MEMCPYTHON.txt`. The upstream tool's decompiler has not been bundled
-or independently validated.
+`LICENSE-MEMCPYTHON.txt`.
+
+## Upstream decompiler source
+
+`engine/` vendors the C# implementation from that same pinned commit, including
+its license in `LICENSE-MEMCPYTHON.txt`. The CLI was modified to refuse
+instructions whose handlers are absent or classified unknown/NOP before emitting
+output; it also refuses an emitter result with unknown instructions rather than
+writing an incomplete file. Upstream's emitter otherwise silently treats missing
+handlers as NOP. These checks do not establish correctness or completeness:
+handler classification and emitted Lua are still unverified. Input limits,
+sandboxing, syntax validation, sample-based integration tests, and bot wiring
+are not implemented for this engine yet. **Do not expose the CLI directly to
+untrusted server uploads.**
+
+Build with a trusted .NET 8 SDK using
+`dotnet build XHider/engine/XHiderDeobfuscator.csproj`. This environment does
+not currently have a .NET 8 SDK or Docker, so the vendored source and the
+changes above have not been compiled or tested here. The checked-in samples are
+untrusted and must not be executed. The upstream decompiler analyzes Lua as data,
+but that has not yet been independently verified across all code paths.
 
 The `tests/fixtures` samples are untrusted inputs from
 [BlackCatOfficialytb/xhider-deobfuscator](https://github.com/BlackCatOfficialytb/xhider-deobfuscator/tree/c814dbe0de976d236e553f73157d932e4eff4047/basic_mode),
