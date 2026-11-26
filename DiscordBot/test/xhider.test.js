@@ -19,6 +19,12 @@ test('candidate with unknown instructions is delivered with counts',()=>temp(asy
   assert.equal(r.xhiderMode,'candidate');assert.equal(r.xhiderMissing,3);assert.equal(r.xhiderUnknown,2);
   assert.equal(r.reviewWarning,true);assert.equal(fs.readFileSync(out,'utf8'),'print("partial")\n');
 }));
+test('partial image output is explicitly identified',()=>temp(async dir=>{
+  const output=path.join(dir,'partial');
+  const runProcess=async (_cmd,args)=>{fs.writeFileSync(args.at(-1),'-- raw image only\n');return {stdout:'XHIDER_PARTIAL_IMAGE=1\nXHIDER_MISSING_OR_UNKNOWN=12\nXHIDER_EMIT_UNKNOWN=0\n'};};
+  const result=await runXHider(fixture,output,{tmpDir:dir,paths:{xhiderExecutable:process.execPath},runProcess});
+  assert.equal(result.xhiderMode,'partial_image');assert.equal(result.xhiderMissing,12);assert.equal(result.reviewWarning,true);
+}));
 test('failure or timeout returns labelled unchanged input, never a partial worker file',()=>temp(async dir=>{
   for(const code of ['ENGINE_EXIT','ETIMEDOUT']){
     const out=path.join(dir,code);
@@ -36,7 +42,7 @@ test('known worker diagnostics are reported without leaking arbitrary stderr',()
     assert.equal(r.xhiderMode,'unchanged');assert.equal(r.xhiderReason,expected);
   }
 }));
-test('actual XHider engine processes the known fixture or explains unsupported variant', {skip:!process.env.XHIDER_TEST_EXECUTABLE},()=>temp(async dir=>{
+test('actual XHider engine handles candidate, partial and unsupported inputs', {skip:!process.env.XHIDER_TEST_EXECUTABLE},()=>temp(async dir=>{
   const exe=process.env.XHIDER_TEST_EXECUTABLE;
   const out=path.join(dir,'candidate');
   const a=await runXHider(fixture,out,{tmpDir:dir,paths:{xhiderExecutable:exe}});
@@ -44,10 +50,46 @@ test('actual XHider engine processes the known fixture or explains unsupported v
   assert.match(fs.readFileSync(out,'utf8'),/print\(/);
   assert.ok(Number.isInteger(a.xhiderMissing));assert.ok(Number.isInteger(a.xhiderUnknown));
   const variant=path.resolve(__dirname,'../../XHider/tests/fixtures/other_variant.lua');
-  const out2=path.join(dir,'unchanged');
+  const out2=path.join(dir,'quoted');
   const b=await runXHider(variant,out2,{tmpDir:dir,paths:{xhiderExecutable:exe}});
-  assert.equal(b.xhiderMode,'unchanged');assert.equal(b.xhiderReason,'no_xhd_container');
-  assert.deepEqual(fs.readFileSync(out2),fs.readFileSync(variant));
+  assert.equal(b.xhiderMode,'candidate');assert.equal(b.xhiderMissing,1);
+  assert.match(fs.readFileSync(out2,'utf8'),/print\("hi"\)/);
+  assert.match(fs.readFileSync(out2,'utf8'),/-- unresolved pc=/);
+  assert.doesNotMatch(fs.readFileSync(out2,'utf8'),/base64=|Static evidence follows/);
+  const unsupported=path.join(dir,'unsupported.lua');fs.writeFileSync(unsupported,'return 0');
+  const c=await runXHider(unsupported,path.join(dir,'unchanged'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+  assert.equal(c.xhiderMode,'unchanged');assert.equal(c.xhiderReason,'no_xhd_container');
+  assert.deepEqual(fs.readFileSync(c.outputPath),fs.readFileSync(unsupported));
+  const nested=path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_b1.lua');
+  const nestedResult=await runXHider(nested,path.join(dir,'nested.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+  assert.equal(nestedResult.xhiderMode,'candidate'); assert.equal(nestedResult.xhiderMissing,1);
+  const nestedSource=fs.readFileSync(nestedResult.outputPath,'utf8');
+  assert.match(nestedSource,/while \(v2\) <= \(10000\)/);
+  // Compare static structure to the independent basic-mode candidate; this
+  // checks the lifter's emitted shape, not behavioral equivalence.
+  const parse=require('luaparse').parse;
+  const basicSource=fs.readFileSync(path.resolve(__dirname,'../../XHider/Samples/comparison/fibo.candidate.lua'),'utf8');
+  assert.deepEqual(parse(nestedSource,{luaVersion:'5.1',comments:false}),parse(basicSource,{luaVersion:'5.1',comments:false}));
+  {
+    const input=path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_1.lua');
+    const result=await runXHider(input,path.join(dir,'multi.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+    const source=fs.readFileSync(result.outputPath,'utf8');
+    assert.equal(result.xhiderMode,'candidate'); assert.equal(result.xhiderMissing,2);
+    assert.match(source,/pcall\(function/); assert.match(source,/loadstring/);
+    assert.ok(source.includes('https://github.com/TlDinhKhoi/Util/raw/refs/heads/main/ThongBao/ApiNoEncodeDuyBeo'));
+    assert.equal((source.match(/-- unresolved pc=/g)||[]).length,2);
+  }
+  {
+    const input=path.resolve(__dirname,'../../XHider/Samples/synthetic/link.synthetic.lua');
+    const result=await runXHider(input,path.join(dir,'synthetic-link.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+    const source=fs.readFileSync(result.outputPath,'utf8');
+    assert.equal(result.xhiderMode,'candidate'); assert.equal(result.xhiderMissing,0);
+    assert.match(source,/print\("https:\/\/example\.invalid\/library\.lua\?version=2&mode=test"\)/);
+  }
+  const truncated=path.join(dir,'truncated.lua');
+  fs.writeFileSync(truncated,fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_1.lua'),'utf8').replace(/(XHD:).{20}/,'$1!!!!!'));
+  const bad=await runXHider(truncated,path.join(dir,'truncated.out'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+  assert.equal(bad.xhiderMode,'unchanged');assert.deepEqual(fs.readFileSync(bad.outputPath),fs.readFileSync(truncated));
 }));
 test('missing worker returns unchanged input and output paths cannot overwrite',()=>temp(async dir=>{
   const out=path.join(dir,'out');

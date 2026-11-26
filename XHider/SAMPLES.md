@@ -10,13 +10,21 @@ named `*.decrypted.lua`; their correctness is not independently verified, and
 some describe results from dynamic execution. None were executed in our tests.
 
 The table reports the initial Python `inspect_xhider.py` result. Separately,
-the vendored C# source was compiled for a local .NET 10 test harness, replacing
+the C# source was compiled for a local .NET 10 test harness, replacing
 `GeneratedRegex` declarations with equivalent ordinary regular expressions
-because the harness lacks source generators. On these 15 inputs, the C# harness
-produced one candidate (`basic`); the remaining 14 yielded no output. It also
-failed to process the separate `basic_mode/print_hi.lua` variant. No protected
-Lua was executed. This is not a test of the production .NET 8 Docker build, and
-a candidate is not proven equivalent. See the repository for more examples.
+because the harness lacks source generators. After the direct-image addition,
+the C# harness produced two source-like candidates (`basic` and `basic_b1`) and
+one static partial image report (`basic_1`); the other 12 yielded no output.
+A quoted-container heuristic now also returns an unverified source-like candidate
+for the separate `basic_mode/print_hi.lua` variant; concise unresolved-opcode
+comments are preserved, while the full raw report remains on the partial path. In a wider
+local corpus of 82 public `fibo` and `print_hi` files, the current harness
+produced three source-like candidates, three partial reports, and no result for 76
+files. The partial reports contain
+undecoded opcode bytes and constants, not source or verified behavior. No
+protected Lua was executed. This is not a test of the
+production .NET 8 Docker build, and a candidate is not proven equivalent. See
+the repository for more examples.
 
 | Upstream sample | Bytes | SHA-256 | Python inspection result |
 |---|---:|---|---|

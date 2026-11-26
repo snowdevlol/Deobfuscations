@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {runProcess} = require('./process-runner');
+const {cleanXHiderCandidate} = require('./xhider-cleaner');
+const {decompileEmbedded} = require('./xhider-unluac');
 const fail = code => Object.assign(new Error(code), {code});
 
 async function runXHider(inputPath, outputPath, options={}) {
@@ -20,7 +22,7 @@ async function runXHider(inputPath, outputPath, options={}) {
     await fs.promises.chmod(work,0o700);
     const src=path.join(work,'input.lua'), candidate=path.join(work,'candidate.lua');
     await fs.promises.writeFile(src,data,{mode:0o600});
-    let output=data, mode='unchanged', missing=null, unknown=null, reason='worker_unavailable';
+    let output=data, mode='unchanged', missing=null, unknown=null, reason='worker_unavailable', cleanerChanges=0;
     if(process.platform==='linux' && fs.existsSync('/usr/bin/prlimit') && fs.existsSync(executable)) {
       const timeoutMs=Math.max(1000,Math.min(options.timeoutMs || 150000,180000));
       try {
@@ -38,7 +40,20 @@ async function runXHider(inputPath, outputPath, options={}) {
         const n=/^XHIDER_EMIT_UNKNOWN=(\d+)$/m.exec(result.stdout || '');
         missing=m && Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : null;
         unknown=n && Number.isSafeInteger(Number(n[1])) ? Number(n[1]) : null;
-        output=bytes;mode='candidate';reason=null;
+        output=bytes;mode=/^XHIDER_PARTIAL_IMAGE=1$/m.test(result.stdout || '') ? 'partial_image' : 'candidate';reason=null;
+        if(mode==='candidate') {
+          const cleaned=await cleanXHiderCandidate(bytes.toString('utf8'));
+          const cleanedBytes=Buffer.from(cleaned.source,'utf8');
+          if(cleanedBytes.length && cleanedBytes.length<=maxOutput) {output=cleanedBytes;cleanerChanges=cleaned.changes;}
+        } else {
+          const embedded=await decompileEmbedded(bytes.toString('utf8'),work,{java:options.paths?.java,jar:options.paths?.unluacJar}).catch(()=>null);
+          if(embedded) {
+            const embeddedBytes=Buffer.from(embedded.source,'utf8');
+            if(embeddedBytes.length && embeddedBytes.length<=maxOutput) {
+              output=embeddedBytes;mode='embedded_candidate';cleanerChanges=embedded.changes;
+            }
+          }
+        }
       } catch(error) {
         // Never deliver a file written by a failed or killed process. The
         // original input is returned as an explicitly labelled fallback.
@@ -50,7 +65,7 @@ async function runXHider(inputPath, outputPath, options={}) {
     const handle=await fs.promises.open(outputPath,'wx',0o600);created=true;
     try {await handle.writeFile(output);} finally {await handle.close();}
     return {outputPath,size:output.length,provider:'local',inspectionOnly:true,reviewWarning:true,
-      xhiderMode:mode,xhiderReason:reason,xhiderMissing:missing,xhiderUnknown:unknown};
+      xhiderMode:mode,xhiderReason:reason,xhiderMissing:missing,xhiderUnknown:unknown,xhiderCleanerChanges:cleanerChanges};
   } catch(error) {
     if(created) await fs.promises.rm(outputPath,{force:true}).catch(()=>{});
     if(['INPUT_LIMIT','OUTPUT_LIMIT','XHIDER_FAILED'].includes(error.code)) throw error;

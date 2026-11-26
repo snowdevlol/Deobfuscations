@@ -25,6 +25,13 @@ public static partial class WrapperAnalyzer
             throw new InvalidDataException("XHider string container metadata was not found.");
         }
 
+        return AnalyzeRuntime(source, key, ParseHex(trimMatch.Groups["trim"].Value), decoderMatch.Groups["name"].Value);
+    }
+
+    // Reuse the upstream runtime/handler analysis for separately recovered
+    // VM images. Container metadata is irrelevant in that path.
+    public static WrapperAnalysis AnalyzeRuntime(string source, byte[] key, int trim, string decoderName)
+    {
         var normalized = Regex.Replace(source, @"\s+", " ");
         var runtime = RuntimeRegex().Match(normalized);
         if (!runtime.Success)
@@ -62,8 +69,8 @@ public static partial class WrapperAnalyzer
 
         return new WrapperAnalysis(
             key,
-            ParseHex(trimMatch.Groups["trim"].Value),
-            decoderMatch.Groups["name"].Value,
+            trim,
+            decoderName,
             roles,
             handlers);
     }

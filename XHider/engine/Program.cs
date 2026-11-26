@@ -54,7 +54,7 @@ try
     }
     var result = LuaSourceEmitter.Emit(image, handlers);
     Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);
-    await File.WriteAllTextAsync(outputPath, result.Source);
+    await File.WriteAllTextAsync(outputPath, CandidateCleaner.Format(result.Source, image, handlers));
 
     Console.WriteLine($"ok: {outputPath}");
     Console.WriteLine($"functions: {image.FunctionEntries.Count}");
@@ -68,6 +68,66 @@ try
 }
 catch (Exception ex)
 {
+    // A direct-image profile can provide raw data even when wrapper/handler
+    // analysis fails. This is never presented as reconstructed Lua.
+    if (ex is InvalidDataException)
+    {
+        var input = await File.ReadAllTextAsync(inputPath);
+        var direct = DirectImageRecovery.TryRecover(input);
+        var quoted = direct is null ? QuotedContainerRecovery.TryRecover(input) : null;
+        if (direct is not null || quoted is not null)
+        {
+            string report = direct?.Report ?? quoted!.Value.Report;
+            int instructions = direct?.Instructions ?? quoted!.Value.Instructions;
+            int unresolved = instructions, emitterUnknown = 0;
+            bool sourceCandidate = false;
+            XHiderImage? parsedImage = null;
+            var recoveredImage = direct?.Image ?? quoted!.Value.Image;
+            if (recoveredImage is not null)
+            {
+                try
+                {
+                    var image = XHiderDecoder.ParseVmImage(recoveredImage);
+                    parsedImage = image;
+                    var dispatchEvidence = DispatchEvidence.Collect(input, image);
+                    if (dispatchEvidence is not null) report += dispatchEvidence;
+                    var wrapper = WrapperAnalyzer.AnalyzeRuntime(input, Array.Empty<byte>(), 0, "");
+                    var handlers = HandlerSemanticAnalyzer.Classify(wrapper);
+                    unresolved = image.Instructions.Count(instruction =>
+                        !handlers.TryGetValue(instruction.Opcode, out var semantic) ||
+                        semantic.Kind is SemanticKind.Unknown or SemanticKind.Nop);
+                    var result = LuaSourceEmitter.Emit(image, handlers);
+                    emitterUnknown = result.UnknownInstructions;
+                    // Return readable source, retaining only concise comments
+                    // for unknown instructions the emitter may have dropped.
+                    report = CandidateCleaner.Format(result.Source, image, handlers);
+                    sourceCandidate = true;
+                }
+                catch (Exception) { unresolved = instructions; }
+                if (!sourceCandidate && parsedImage is not null)
+                {
+                    try
+                    {
+                        var nested = NestedDispatchLifter.TryLift(input, parsedImage);
+                        if (nested is not null)
+                        {
+                            report = nested.Source;
+                            unresolved = nested.Unresolved;
+                            emitterUnknown = nested.EmitUnknown;
+                            sourceCandidate = true;
+                        }
+                    }
+                    catch (Exception) { /* Preserve the partial report. */ }
+                }
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);
+            await File.WriteAllTextAsync(outputPath, report);
+            if (!sourceCandidate) Console.WriteLine("XHIDER_PARTIAL_IMAGE=1");
+            Console.WriteLine($"XHIDER_MISSING_OR_UNKNOWN={unresolved}");
+            Console.WriteLine($"XHIDER_EMIT_UNKNOWN={emitterUnknown}");
+            return 0;
+        }
+    }
     if (Environment.GetEnvironmentVariable("XHIDER_TRACE") == "1")
     {
         Console.Error.WriteLine(ex);

@@ -128,6 +128,9 @@ COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node DiscordBot/test/fixtures/luau-bytecode/basic.luauc /tmp/arena-luau-smoke.luauc
 # Input is parsed as data by the XHider engine, never executed.
 COPY --chown=node:node XHider/tests/fixtures/fibo.lua /tmp/arena-xhider-smoke.lua
+COPY --chown=node:node XHider/tests/fixtures/direct_basic_1.lua /tmp/arena-xhider-partial-smoke.lua
+COPY --chown=node:node XHider/tests/fixtures/direct_basic_b1.lua /tmp/arena-xhider-nested-smoke.lua
+COPY --chown=node:node XHider/tests/fixtures/other_variant.lua /tmp/arena-xhider-quoted-smoke.lua
 COPY --chown=node:node PSU/ /app/tools/PSU/
 COPY --chown=node:node lua-readable/ /app/tools/lua-readable/
 COPY --chown=node:node ArenaCleaner/ /app/tools/ArenaCleaner/
@@ -174,7 +177,10 @@ RUN set -eu; \
     node -e "require('/app/src/ironbrew2-edition').runIronBrew2('/app/tools/IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua','/tmp/ib2-package-smoke.lua',{tmpDir:'/tmp'}).catch(e=>{console.error(e);process.exitCode=1})"; \
     test -s /tmp/ib2-package-smoke.lua; rm -f /tmp/ib2-package-smoke.lua; \
     node -e "require('/app/src/xhider').runXHider('/tmp/arena-xhider-smoke.lua','/tmp/arena-xhider-output.txt',{tmpDir:'/tmp'}).then(r=>{const fs=require('fs');if(r.xhiderMode!=='candidate'||!fs.readFileSync(r.outputPath,'utf8').includes('print('))process.exitCode=1}).catch(e=>{console.error(e);process.exitCode=1})"; \
-    rm -f /tmp/arena-xhider-smoke.lua /tmp/arena-xhider-output.txt; \
+    node -e "require('/app/src/xhider').runXHider('/tmp/arena-xhider-partial-smoke.lua','/tmp/arena-xhider-partial-output.txt',{tmpDir:'/tmp'}).then(r=>{const fs=require('fs');if(r.xhiderMode!=='candidate'||r.xhiderMissing!==2||!fs.readFileSync(r.outputPath,'utf8').includes('pcall(function'))process.exitCode=1}).catch(e=>{console.error(e);process.exitCode=1})"; \
+    node -e "require('/app/src/xhider').runXHider('/tmp/arena-xhider-nested-smoke.lua','/tmp/arena-xhider-nested-output.txt',{tmpDir:'/tmp'}).then(r=>{const fs=require('fs');const s=fs.readFileSync(r.outputPath,'utf8');if(r.xhiderMode!=='candidate'||r.xhiderMissing!==1||!s.includes('while (v2)')||!s.includes('unresolved pc='))process.exitCode=1}).catch(e=>{console.error(e);process.exitCode=1})"; \
+    node -e "require('/app/src/xhider').runXHider('/tmp/arena-xhider-quoted-smoke.lua','/tmp/arena-xhider-quoted-output.txt',{tmpDir:'/tmp'}).then(r=>{const fs=require('fs');const s=fs.readFileSync(r.outputPath,'utf8');if(r.xhiderMode!=='candidate'||r.xhiderMissing!==1||!s.includes('print(')||!s.includes('-- unresolved pc=')||s.includes('base64='))process.exitCode=1}).catch(e=>{console.error(e);process.exitCode=1})"; \
+    rm -f /tmp/arena-xhider-smoke.lua /tmp/arena-xhider-output.txt /tmp/arena-xhider-partial-smoke.lua /tmp/arena-xhider-partial-output.txt /tmp/arena-xhider-nested-smoke.lua /tmp/arena-xhider-nested-output.txt /tmp/arena-xhider-quoted-smoke.lua /tmp/arena-xhider-quoted-output.txt; \
     node -e "require('/app/src/phs1xo-decoder.js')"; \
     node -e "require('discord.js'); require('luaparse'); const {safeArithmetic}=require('/app/tools/IronVeil/deobfuscator/utils/parse.js'); if(safeArithmetic('6*7')!==42) process.exit(1); require('/app/tools/LuaObfuscator-Deobfuscator/deobf.js'); require('/app/tools/LuaObfuscator-Deobfuscator/inspect.js')"; \
     node --input-type=module -e "const {forDiscord}=await import('file:///app/tools/lua-readable/src/bot-adapter.js'); const result=await forDiscord('return 1'); if(!result.ok || result.file.name!=='readable.lua') process.exit(1)"; \

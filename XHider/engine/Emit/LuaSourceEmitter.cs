@@ -14,7 +14,9 @@ public static partial class LuaSourceEmitter
         IReadOnlyDictionary<byte, HandlerSemantic> handlers)
     {
         var functions = BuildFunctions(image);
-        var scaffold = AnalyzeProtectionScaffold(functions, image, handlers);
+        // Never discard code or child functions based on a protection heuristic:
+        // they may contain external dependencies or application behavior.
+        var scaffold = ProtectionScaffold.Empty;
         var analyses = AnalyzeFunctions(functions, image, handlers, scaffold);
         var visibleFunctions = functions
             .Where(function => !scaffold.HiddenFunctions.Contains(function.Index))

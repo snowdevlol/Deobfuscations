@@ -1,0 +1,79 @@
+name: XHider release checks
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'XHider/**'
+      - 'DiscordBot/src/xhider*.js'
+      - 'DiscordBot/src/decoded-source-cleanup.js'
+      - 'DiscordBot/test/xhider*.test.js'
+      - 'DiscordBot/package*.json'
+      - 'DiscordBot/Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/xhider.yml'
+  push:
+    paths:
+      - 'XHider/**'
+      - 'DiscordBot/src/xhider*.js'
+      - 'DiscordBot/src/decoded-source-cleanup.js'
+      - 'DiscordBot/test/xhider*.test.js'
+      - 'DiscordBot/package*.json'
+      - 'DiscordBot/Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/xhider.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  engine-and-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Lua 5.1 compiler
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Publish production-profile XHider worker
+        run: dotnet publish XHider/engine/XHiderDeobfuscator.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o "$RUNNER_TEMP/xhider"
+      - name: Install bot dependencies
+        working-directory: DiscordBot
+        run: npm ci
+      - name: Run static engine and synthetic-image tests
+        env:
+          XHIDER_TEST_EXECUTABLE: ${{ runner.temp }}/xhider/XHiderDeobfuscator
+        run: |
+          python3 -m unittest discover -s XHider/tests -v
+          for f in XHider/Samples/comparison/*.candidate.lua XHider/Samples/synthetic/*.expected.lua XHider/Samples/synthetic/*.candidate.lua; do
+            luac5.1 -p "$f"
+          done
+      - name: Build the Unluac jar used by the production image
+        run: sh MoonSec/build-unluac.sh
+      - name: Exercise real worker, bot adapter, cleaner and Unluac
+        working-directory: DiscordBot
+        env:
+          XHIDER_TEST_EXECUTABLE: ${{ runner.temp }}/xhider/XHiderDeobfuscator
+          XHIDER_TEST_LUAC: /usr/bin/luac5.1
+          XHIDER_TEST_JAVA: /usr/bin/java
+          UNLUAC_JAR: ${{ github.workspace }}/MoonSec/deps/unluac/build/unluac.jar
+        run: node --test test/xhider.test.js test/xhider-message.test.js test/xhider-cleaner.test.js
+
+  production-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # The Railway Dockerfile includes build-time smoke checks. Build only;
+      # do not push, deploy, run the bot, or execute untrusted sample Lua.
+      - name: Build Railway production image and run its smoke checks
+        run: docker build --file DiscordBot/Dockerfile --tag xhider-release-check .

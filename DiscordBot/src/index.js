@@ -981,7 +981,8 @@ async function handleMessage(message) {
         : outputName;
 
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.txt', `.eat.${toolResult.eatMode}`);
-    if (toolKey === 'xhider') resultName = safeOutputName(input.name, '.txt', `.xhider.${toolResult.xhiderMode}`);
+    if (toolKey === 'xhider') resultName = safeOutputName(input.name,
+      ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
 
     // Lua goto is not Luau; return it under a Lua extension regardless of
     // the submitted filename.
@@ -1204,7 +1205,11 @@ async function handleMessage(message) {
       result.reviewWarning = true;
       result.note = toolResult.xhiderMode === 'candidate'
         ? `Experimental XHider candidate; may be incomplete or incorrect and is not verified. Missing/unknown opcode instructions: ${toolResult.xhiderMissing ?? 'not reported'}; unresolved emitter operations: ${toolResult.xhiderUnknown ?? 'not reported'}. Do not execute untrusted output.`
-        : `XHider reconstruction did not produce a usable result (${toolResult.xhiderReason || 'unknown'}). The attached file is the unchanged input, not deobfuscated source. Do not execute it.`;
+        : toolResult.xhiderMode === 'embedded_candidate'
+          ? `Unluac recovered one embedded Lua bytecode chunk, not necessarily the main program. The enclosing XHider VM has ${toolResult.xhiderMissing ?? 'unknown number of'} unresolved instructions. Unverified; do not execute.`
+          : toolResult.xhiderMode === 'partial_image'
+            ? `Partial static VM image analysis only, not recovered source; ${toolResult.xhiderMissing ?? 'unknown number of'} instructions have unresolved meanings. Image and constants are unverified. Do not execute the output.`
+            : `XHider reconstruction did not produce a usable result (${toolResult.xhiderReason || 'unknown'}). The attached file is the unchanged input, not deobfuscated source. Do not execute it.`;
     }
     if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
       result.reviewWarning = true;

@@ -22,7 +22,34 @@ class StaticInspection(unittest.TestCase):
                      'Emit/LuaSourceEmitter.cs', 'Model/XHiderModels.cs', 'XHiderDeobfuscator.csproj'):
             with self.subTest(file=name):
                 original = subprocess.check_output(['git', '-C', str(checkout), 'show', revision+':xhider/src/'+name])
-                self.assertEqual((ROOT/'engine'/name).read_bytes(), original)
+                current = (ROOT/'engine'/name).read_bytes()
+                # Only the documented public image parser and runtime-analysis
+                # extraction differ; restore those edits for byte comparison.
+                if name == 'Core/XHiderDecoder.cs':
+                    old = b'public static XHiderImage ParseVmImage(byte[] bytes)'
+                    self.assertEqual(current.count(old), 1)
+                    current = current.replace(old, b'private static XHiderImage ParseVmImage(byte[] bytes)')
+                if name == 'Emit/LuaSourceEmitter.cs':
+                    modified = (b'        IReadOnlyDictionary<byte, HandlerSemantic> handlers)\n    {\n'
+                                b'        var functions = BuildFunctions(image);\n'
+                                b'        // Never discard code or child functions based on a protection heuristic:\n'
+                                b'        // they may contain external dependencies or application behavior.\n'
+                                b'        var scaffold = ProtectionScaffold.Empty;')
+                    upstream = (b'        IReadOnlyDictionary<byte, HandlerSemantic> handlers)\n    {\n'
+                                b'        var functions = BuildFunctions(image);\n'
+                                b'        var scaffold = AnalyzeProtectionScaffold(functions, image, handlers);')
+                    self.assertEqual(current.count(modified), 1)
+                    current = current.replace(modified, upstream)
+                if name == 'Core/WrapperAnalyzer.cs':
+                    added = (b'        return AnalyzeRuntime(source, key, ParseHex(trimMatch.Groups["trim"].Value), decoderMatch.Groups["name"].Value);\n'
+                             b'    }\n\n    // Reuse the upstream runtime/handler analysis for separately recovered\n'
+                             b'    // VM images. Container metadata is irrelevant in that path.\n'
+                             b'    public static WrapperAnalysis AnalyzeRuntime(string source, byte[] key, int trim, string decoderName)\n    {\n')
+                    self.assertEqual(current.count(added), 1)
+                    current = current.replace(added, b'')
+                    current = current.replace(b'            trim,\n            decoderName,',
+                                              b'            ParseHex(trimMatch.Groups["trim"].Value),\n            decoderMatch.Groups["name"].Value,')
+                self.assertEqual(current, original)
 
     def test_ascii85_generated_cases_and_bounds(self):
         for data in (b'abcd', b'hello world!', bytes(range(256))):
