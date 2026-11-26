@@ -16,7 +16,8 @@ test('direct .eat delivers the official sample as warned pseudocode, not recover
   await handleMessage(message);
   assert.equal(sent.length,1,JSON.stringify(edits));
   assert.deepEqual(sent[0].files.map(f=>f.name),['sample_aliasing.eat.pseudo.txt']);
-  assert.match(sent[0].files[0].bytes.toString(),/UNVERIFIED CANDIDATE PSEUDOCODE/);
+  assert.match(sent[0].files[0].bytes.toString(),/function prototype_0/);
+  assert.doesNotMatch(sent[0].files[0].bytes.toString(),/^\s*--/m);
   const text=JSON.stringify(sent[0].payload.components);
   assert.match(text,/non-executable pseudocode/i);assert.match(text,/closures/i);assert.match(text,/published seed/i);
 });

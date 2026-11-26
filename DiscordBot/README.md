@@ -32,11 +32,16 @@ not deobfuscated source. Use `.eat --seed=N --layout=1,2,3,0 <attachment|URL>`
 when both the original build seed and field layout are known. It returns an
 unverified root source-like candidate when supported, otherwise non-executable
 pseudocode if available. Wrong seeds, modified formats and unsupported cases can
-fail. The exact official 0.50.0 `sample_aliasing.lua` is recognized by SHA-256;
-its published seed and an inferred candidate layout are supplied automatically,
-and it currently yields pseudocode rather than recovered source. Version 0.29.0
-has not been verified and is not claimed fully supported. No submitted Lua,
-loader or generated result is executed.
+fail. The exact official 0.50.0 `sample_aliasing.lua` and
+`sample_state_machine.lua` are recognized by SHA-256; their published seeds
+and inferred candidate layouts are supplied automatically. Both currently yield
+cleaned, non-executable pseudocode rather than recovered source. The pseudocode
+cleaner removes generated comments and unused labels while preserving quoted
+strings, jump targets and unresolved markers; warnings appear in the bot
+message, not the file. The source-like candidate is also comment-free. JSON
+inspection reports are data, not source. Version 0.29.0 has not been verified
+and is not claimed fully supported. No submitted Lua, loader or generated result
+is executed.
 
 `.ib2` and the **IronBrew 2** button in `.deobf` statically analyze the
 submitted file without executing it. On accepted input they attach a single

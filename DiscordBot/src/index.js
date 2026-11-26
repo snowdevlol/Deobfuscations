@@ -1195,7 +1195,7 @@ async function handleMessage(message) {
         pseudo: 'Unverified, non-executable pseudocode; source recovery is unsupported for this input. Control flow, guards, closures and behavior can be incomplete or incorrect.',
         candidate: 'Unverified source-like root candidate, not the original source; other prototypes and runtime behavior are not verified.'
       };
-      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 aliasing sample matched by SHA-256; its published seed and a candidate layout were used.' : '');
+      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 sample matched by SHA-256; its published seed and a candidate layout were used.' : '');
     }
     if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
       result.reviewWarning = true;

@@ -1,14 +1,12 @@
 {
-  "id": "eatfuscator-experimental-050-1",
-  "title": "Eatfuscator Update",
+  "id": "eatfuscator-cleaner-050-2",
+  "title": "Eatfuscator Cleaner Update",
   "new": [
-    "Added `.eat` for experimental static Eatfuscator analysis.",
-    "Eatfuscator v0.50.0: in update / may work for selected inputs; full source recovery is not guaranteed.",
-    "The exact official v0.50.0 aliasing sample returns unverified pseudocode using its published seed; closures are not yet recovered.",
-    "Eatfuscator v0.29.0: one official sample passed static inspection; full support is not verified. Without a known seed and layout, `.eat` returns an inspection report, not recovered source."
+    "`.eat` now cleans generated pseudocode: comments and unused labels are removed; warnings remain in the bot message.",
+    "The official v0.50.0 state-machine and aliasing samples are recognized by exact hash and use their published seeds."
   ],
   "fixed": [
-    "Added limited fixed-return, constant-branch and bounded numeric-loop reconstruction."
+    "Unresolved instructions and control-flow markers remain visible in cleaned pseudocode; results are not verified source."
   ],
   "removed": []
 }
