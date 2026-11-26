@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Static prefix reader for one pinned 14.7 VM and its data stream.
+
+Derived from the read/constant-pool paths in sample 071ece4a4f154e4a.
+This is a sample-specific research hypothesis, not a general decoder or a
+recovered application. Neither the VM nor its data is executed.
+"""
+import hashlib
+import struct
+from dataclasses import dataclass
+
+from unpack_147 import Unsupported
+
+VM_SHA256 = '20f1f13e09ef54cbceb5e49c5f6076be79cd5d27dd0a27aa78a231fa30b4567f'
+DATA_SHA256 = '41cc697fed3a411977fa74b5f77940848229398898979be92062b92e37bde7eb'
+MAX_POOL = 50000
+MAX_STRING = 4 * 1024 * 1024
+
+
+class Reader:
+    def __init__(self, data):
+        self.data = data
+        self.offset = 0
+
+    def take(self, count):
+        if count < 0 or count > len(self.data) - self.offset:
+            raise Unsupported('truncated prototype prefix')
+        pos = self.offset
+        self.offset += count
+        return self.data[pos:self.offset]
+
+    def read(self, fmt):
+        return struct.unpack('<' + fmt, self.take(struct.calcsize(fmt)))[0]
+
+    def varint(self):
+        value = 0
+        # Bound values to exact integer representation in the Luau number type.
+        for shift in range(0, 56, 7):
+            byte = self.read('B')
+            value += (byte & 127) << shift
+            if value > 2**53 - 1:
+                raise Unsupported('prototype varint exceeds exact integer range')
+            if byte < 128:
+                return value
+        raise Unsupported('unterminated prototype varint')
+
+    def string(self):
+        size = self.varint()
+        if size > MAX_STRING:
+            raise Unsupported('prototype string too large')
+        return self.take(size)
+
+
+def constant(reader, tag):
+    """Read the sample-local tag layout observed in VM functions OL/wL."""
+    if not isinstance(tag, int) or not 0 <= tag <= 255:
+        raise Unsupported('invalid constant tag')
+    if tag <= 32:
+        return reader.read('f')
+    if tag <= 60:
+        return reader.read('h')
+    if tag == 61:
+        return True
+    if tag == 62:
+        return reader.read('I')
+    if tag <= 106:
+        return reader.string() if tag == 82 else -float(reader.read('B'))
+    if tag <= 119:
+        return reader.read('B')
+    if tag == 120:
+        return False
+    if tag <= 133:
+        # The VM combines signed high and unsigned low 32-bit words as a
+        # floating-point Lua number, so do not silently retain extra precision.
+        low, high = reader.read('I'), reader.read('i')
+        return float(high) * 4294967296.0 + float(low)
+    if tag <= 155:
+        return reader.read('i')
+    if tag == 255:
+        return reader.read('d')
+    return reader.read('H')
+
+
+@dataclass(frozen=True)
+class Prefix:
+    constants: tuple
+    pool_end: int
+    candidate_proto_count: int
+    prototype_data_offset: int
+
+
+def decode_prefix(vm, data):
+    if hashlib.sha256(vm).hexdigest() != VM_SHA256 or hashlib.sha256(data).hexdigest() != DATA_SHA256:
+        raise Unsupported('unrecognized sample-local VM or data')
+    reader = Reader(data)
+    count = reader.varint() - 32750
+    if count < 0 or count > MAX_POOL:
+        raise Unsupported('unsupported constant count')
+    # The other branch wraps constants with type information. It is not yet
+    # implemented and must not be silently interpreted as the direct layout.
+    if reader.read('B') != 0:
+        raise Unsupported('unsupported wrapped-constant mode')
+    constants = tuple(constant(reader, reader.read('B')) for _ in range(count))
+    pool_end = reader.offset
+    prototypes = reader.varint() - 19425
+    if prototypes < 0 or prototypes > MAX_POOL:
+        raise Unsupported('unsupported prototype count')
+    return Prefix(constants, pool_end, prototypes, reader.offset)
+
+
+@dataclass(frozen=True)
+class FirstInstruction:
+    # Slot names are numeric because this decoder does not yet know how to
+    # validate their higher-level meanings for the protected application.
+    prototype_field_3: int
+    prototype_field_1: int
+    instruction_count: int
+    opcode: int
+    encoded_operands: tuple
+    candidate_fields: tuple
+    end_offset: int
+
+
+def decode_first_instruction(vm, data):
+    """Decode only the first serialized instruction in the pinned sample.
+
+    Q5 reads proto fields 3/1 and a biased count; gL/v5 reads the opcode;
+    s5 then reads three tagged operand words. Full operand types, branches,
+    subsequent instructions, and runtime state are not yet reconstructed.
+    """
+    prefix = decode_prefix(vm, data)
+    reader = Reader(data)
+    reader.offset = prefix.prototype_data_offset
+    field3, field1 = reader.varint(), reader.varint()
+    instruction_count = reader.varint() - 2837
+    if instruction_count < 1 or instruction_count > MAX_POOL:
+        raise Unsupported('unsupported instruction count')
+    words = tuple(reader.varint() for _ in range(4))
+    # The sample's signed-varint reader subtracts 2^53 at 2^52. This
+    # limited prefix decoder deliberately accepts only the smaller range below
+    # 2^31, so no signed conversion is needed for the accepted words.
+    if any(word >= 2**31 for word in words):
+        raise Unsupported('signed instruction words not supported')
+    opcode, *operands = words
+    if opcode > 255:
+        raise Unsupported('opcode outside supported range')
+    packed = tuple((word >> 3, word & 7) for word in operands)
+    # For these exact tag combinations the sample's s5, E5, q5 and uL
+    # initialize the instruction arrays without reading further data. Reject
+    # all other layouts instead of extrapolating the unimplemented tag logic.
+    if tuple(tag for _, tag in packed) != (1, 5, 1):
+        raise Unsupported('unimplemented instruction operand tags')
+    first_value, _, third_value = (item[0] for item in packed)
+    # PC is 1 for the first instruction. q5's tag 5 replaces field 4 with
+    # PC + the first quotient; E5 sets field 5 and s5 sets field 7.
+    candidate_fields = ((4, 1 + first_value), (5, first_value), (7, third_value))
+    return FirstInstruction(field3, field1, instruction_count, opcode,
+                            packed, candidate_fields, reader.offset)

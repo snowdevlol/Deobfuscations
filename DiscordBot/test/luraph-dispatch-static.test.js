@@ -102,6 +102,27 @@ test('lifts a real VM handler with explicitly synthetic operand values', {skip:!
   assert.match(lifted.code, /P\[\(9\)\]=\(P\[\(7\)\]-\(3\)\)/);
 });
 
+test('links the real sample first serialized opcode to its VM branch without execution', () => {
+  const root = path.resolve(__dirname, '../..');
+  const sample = path.join(root, 'Luraph/attachments/protected.lua');
+  const script = 'import json,sys; from unpack_147 import extract_parts; from read_071 import decode_first_instruction; v,d,_=extract_parts(open(sys.argv[1],"rb").read()); x=decode_first_instruction(v,d); print(json.dumps({"opcode":x.opcode,"operands":x.encoded_operands,"fields":x.candidate_fields})); sys.stdout.flush(); sys.stdout.buffer.write(v)';
+  const result = spawnSync('python3', ['-c', script, sample],
+    {cwd:path.join(root, 'Luraph'), maxBuffer:4*1024*1024, timeout:30000});
+  assert.equal(result.status, 0, String(result.stderr));
+  const text = result.stdout.toString('utf8'), newline = text.indexOf('\n');
+  const decoded = JSON.parse(text.slice(0, newline));
+  assert.equal(decoded.opcode, 175);
+  assert.deepEqual(decoded.operands, [[0,1],[49,5],[0,1]]);
+  assert.deepEqual(decoded.fields, [[4,1],[5,0],[7,0]]);
+  const vm = text.slice(newline + 1);
+  assert.deepEqual(inferPrototypeLayout(vm).mappings.find(item => item.field === 4), {array:'F',field:4});
+  const output = specializeDispatcher(vm).output;
+  const start = output.indexOf('elseif W == 175 then');
+  const end = output.indexOf('elseif W == 176 then', start);
+  assert.ok(start > -1 && end > start);
+  assert.match(output.slice(start, end), /o=\(F\[o\]\)/);
+});
+
 test('specializes VMs from hash-pinned real Luraph samples without execution', {skip:!small || !large}, () => {
   const root = path.resolve(__dirname, '../..');
   const sets = [
