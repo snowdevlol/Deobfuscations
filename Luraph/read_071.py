@@ -15,6 +15,7 @@ VM_SHA256 = '20f1f13e09ef54cbceb5e49c5f6076be79cd5d27dd0a27aa78a231fa30b4567f'
 DATA_SHA256 = '41cc697fed3a411977fa74b5f77940848229398898979be92062b92e37bde7eb'
 MAX_POOL = 50000
 MAX_STRING = 4 * 1024 * 1024
+MAX_INSTRUCTIONS = 200000
 
 
 class Reader:
@@ -109,6 +110,12 @@ def decode_prefix(vm, data):
 
 
 @dataclass(frozen=True)
+class ProtoRef:
+    """A resolved one-based reference into the candidate prototype list."""
+    index: int
+
+
+@dataclass(frozen=True)
 class Instruction:
     pc: int
     opcode: int
@@ -124,10 +131,11 @@ class Prototype:
     instruction_count: int
     instructions: tuple
     trailing_value: int
+    descriptors: tuple
     end_offset: int
 
 
-def _decode_instruction(reader, pc, pool):
+def _decode_instruction(reader, pc, pool, prototype_count=None):
     words = tuple(reader.varint() for _ in range(4))
     # The sample's signed-varint reader subtracts 2^53 at 2^52. This
     # limited prototype decoder accepts only the smaller range below 2^31.
@@ -137,9 +145,9 @@ def _decode_instruction(reader, pc, pool):
     if opcode > 255:
         raise Unsupported('opcode outside supported range')
     packed = tuple((word >> 3, word & 7) for word in operands)
-    # Tags 6 create deferred prototype references, which this reader does not
-    # resolve. Stop rather than guessing; tags 1/2/7 leave defaults unchanged.
-    if any(tag == 6 for _, tag in packed):
+    # Tag 6 records a one-based prototype reference resolved after the full
+    # forest is parsed. Reject unless a bounded prototype count is known.
+    if any(tag == 6 for _, tag in packed) and prototype_count is None:
         raise Unsupported('deferred operand references not supported')
     quotients = [pair[0] for pair in packed]
     fields = {4: quotients[1], 5: quotients[0], 7: quotients[2]}
@@ -159,27 +167,92 @@ def _decode_instruction(reader, pc, pool):
             if value < 1 or value > len(pool):
                 raise Unsupported('constant operand index out of range')
             fields[constant_fields[position]] = pool[value - 1]
+        elif tag == 6:
+            if value < 1 or value > prototype_count:
+                raise Unsupported('prototype operand index out of range')
+            fields[field] = ProtoRef(value)
     return Instruction(pc, opcode, packed, tuple(sorted(fields.items())), reader.offset)
 
 
-def decode_first_prototype(vm, data):
-    """Decode one prototype's instruction arrays in the pinned real sample.
-
-    This follows the sample-local Q5/gL/s5/uL paths with direct constants;
-    later prototypes, signed words, deferred refs and execution are unsupported.
-    The meaning and reachability of this prototype are not established.
-    """
-    prefix = decode_prefix(vm, data)
-    reader = Reader(data)
-    reader.offset = prefix.prototype_data_offset
+def _decode_prototype(reader, prefix):
     field3, field1 = reader.varint(), reader.varint()
     instruction_count = reader.varint() - 2837
     if instruction_count < 1 or instruction_count > MAX_POOL:
         raise Unsupported('unsupported instruction count')
-    instructions = tuple(_decode_instruction(reader, pc, prefix.constants)
+    instructions = tuple(_decode_instruction(reader, pc, prefix.constants, prefix.candidate_proto_count)
                          for pc in range(1, instruction_count + 1))
-    trailing_value = reader.varint()
-    return Prototype(field3, field1, instruction_count, instructions, trailing_value, reader.offset)
+    descriptor_count = reader.varint()
+    if descriptor_count > MAX_POOL:
+        raise Unsupported('unsupported descriptor count')
+    descriptors = tuple(divmod(reader.varint(), 4) for _ in range(descriptor_count))
+    return Prototype(field3, field1, instruction_count, instructions, descriptor_count, descriptors, reader.offset)
+
+
+@dataclass(frozen=True)
+class Program:
+    prefix: Prefix
+    prototypes: tuple
+    root_index: int
+    remaining_offset: int
+    remaining_bytes: int
+
+
+def decode_program(vm, data):
+    """Read the sample-local prototype forest and retain the unknown suffix.
+
+    Prototype references are represented as indices, not executed or resolved
+    into closures. The rest of the payload is intentionally left uninterpreted.
+    """
+    prefix = decode_prefix(vm, data)
+    reader = Reader(data)
+    reader.offset = prefix.prototype_data_offset
+    prototypes, instruction_total = [], 0
+    for _ in range(prefix.candidate_proto_count):
+        prototype = _decode_prototype(reader, prefix)
+        instruction_total += prototype.instruction_count
+        if instruction_total > MAX_INSTRUCTIONS:
+            raise Unsupported('too many prototype instructions')
+        prototypes.append(prototype)
+    root_index = reader.varint()
+    if root_index < 1 or root_index > len(prototypes):
+        raise Unsupported('prototype root out of range')
+    return Program(prefix, tuple(prototypes), root_index, reader.offset, len(data) - reader.offset)
+
+
+def follow_unconditional_jumps(program, limit=10000):
+    """Follow only observed sample-local opcode 175 from the inferred root.
+
+    The VM branch sets PC to field 4, then the dispatcher increments it once.
+    Stop at any other opcode; execution, other jumps, and equivalence are not
+    modeled. This is structural evidence, not a runtime reachability proof.
+    """
+    if not 1 <= limit <= MAX_INSTRUCTIONS:
+        raise Unsupported('invalid jump limit')
+    prototype = program.prototypes[program.root_index - 1]
+    pc, seen, path = 1, set(), []
+    while len(path) < limit:
+        if pc in seen:
+            return tuple(path), 'cycle'
+        if not 1 <= pc <= prototype.instruction_count:
+            return tuple(path), 'outside prototype'
+        seen.add(pc)
+        instruction = prototype.instructions[pc - 1]
+        path.append(pc)
+        if instruction.opcode != 175:
+            return tuple(path), 'non-jump opcode'
+        value = dict(instruction.candidate_fields).get(4)
+        if type(value) is not int:
+            return tuple(path), 'unresolved jump target'
+        pc = value + 1
+    return tuple(path), 'limit'
+
+
+def decode_first_prototype(vm, data):
+    """Decode only the first prototype without interpreting the suffix."""
+    prefix = decode_prefix(vm, data)
+    reader = Reader(data)
+    reader.offset = prefix.prototype_data_offset
+    return _decode_prototype(reader, prefix)
 
 
 def decode_first_instruction(vm, data):

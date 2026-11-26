@@ -1,9 +1,10 @@
 import math
 import struct
+from dataclasses import replace
 import unittest
 from pathlib import Path
 
-from read_071 import Reader, constant, decode_prefix, decode_first_instruction, decode_first_prototype, _decode_instruction
+from read_071 import Reader, ProtoRef, constant, decode_prefix, decode_first_instruction, decode_first_prototype, decode_program, follow_unconditional_jumps, _decode_instruction
 from unpack_147 import Unsupported, extract_parts
 
 
@@ -32,6 +33,30 @@ class PrefixTests(unittest.TestCase):
         self.assertEqual((ins.prototype_field_3, ins.prototype_field_1, ins.instruction_count), (0, 26, 51))
         self.assertEqual((ins.opcode, ins.encoded_operands, ins.candidate_fields, ins.end_offset),
                          (175, ((0, 1), (49, 5), (0, 1)), ((4, 50), (5, 0), (7, 0)), 7158))
+        program = decode_program(vm, data)
+        self.assertEqual((len(program.prototypes), sum(p.instruction_count for p in program.prototypes),
+                          program.root_index, program.remaining_offset, program.remaining_bytes),
+                         (173, 15496, 149, 97466, 5329))
+        refs = [(i + 1, instruction.pc, value.index)
+                for i, proto in enumerate(program.prototypes) for instruction in proto.instructions
+                for _, value in instruction.candidate_fields if isinstance(value, ProtoRef)]
+        self.assertEqual(len(refs), 172)
+        self.assertEqual(refs[0], (8, 41, 158))
+        self.assertEqual(program.prototypes[5].descriptors, ((0, 2), (3, 1), (1, 1)))
+        root = program.prototypes[program.root_index - 1]
+        self.assertEqual(root.instruction_count, 684)
+        self.assertEqual((root.instructions[0].opcode, dict(root.instructions[0].candidate_fields)[4]), (175, 473))
+        self.assertEqual((root.instructions[473].opcode, dict(root.instructions[473].candidate_fields)[4]), (175, 216))
+        self.assertEqual(root.instructions[216].opcode, 32)
+        self.assertEqual(follow_unconditional_jumps(program), ((1, 474, 217), 'non-jump opcode'))
+        self.assertEqual(follow_unconditional_jumps(program, 1), ((1,), 'limit'))
+        root_cycle = replace(root, instructions=(replace(root.instructions[0], candidate_fields=((4, 0),)),) + root.instructions[1:])
+        forest = list(program.prototypes); forest[program.root_index - 1] = root_cycle
+        self.assertEqual(follow_unconditional_jumps(replace(program, prototypes=tuple(forest))), ((1,), 'cycle'))
+        root_bad = replace(root, instructions=(replace(root.instructions[0], candidate_fields=((4, 9999),)),) + root.instructions[1:])
+        forest[program.root_index - 1] = root_bad
+        self.assertEqual(follow_unconditional_jumps(replace(program, prototypes=tuple(forest))), ((1,), 'outside prototype'))
+        with self.assertRaises(Unsupported): follow_unconditional_jumps(program, 0)
         with self.assertRaises(Unsupported): decode_prefix(vm + b' ', data)
         with self.assertRaises(Unsupported): decode_prefix(vm, data[:-1])
 
@@ -50,6 +75,10 @@ class PrefixTests(unittest.TestCase):
                          {4:2, 5:1, 7:1, 8:b'abc', 9:42, 11:42})
         with self.assertRaisesRegex(Unsupported, 'deferred'):
             instruction(6, 1, 1)
+        reference = _decode_instruction(Reader(b''.join(map(encode, (25, 1, 2 * 8 + 6, 1)))), 10, (42,), 3)
+        self.assertEqual(dict(reference.candidate_fields)[4], ProtoRef(2))
+        with self.assertRaisesRegex(Unsupported, 'prototype operand index'):
+            _decode_instruction(Reader(b''.join(map(encode, (25, 1, 4 * 8 + 6, 1)))), 10, (42,), 3)
         with self.assertRaisesRegex(Unsupported, 'constant operand index'):
             instruction(4, 1, 1)
         with self.assertRaisesRegex(Unsupported, 'truncated'):
