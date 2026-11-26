@@ -109,6 +109,17 @@ class DirectImageTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('-- opcode 13 uses=4 selector-evidence=ambiguous count=2', out.read_text())
 
+    def test_checked_in_readable_candidates_are_reproducible(self):
+        base = ROOT/'Samples/comparison'
+        for name in ('hi','fibo'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                out=Path(tmp)/'candidate.lua'
+                result=subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(base/(name+'.encrypted.lua')), str(out)],capture_output=True,timeout=20)
+                self.assertEqual(result.returncode,0,result.stderr)
+                self.assertEqual(out.read_bytes(), (base/(name+'.candidate.lua')).read_bytes())
+                self.assertIn(b'-- unresolved pc=',out.read_bytes())
+                self.assertNotIn(b'base64=',out.read_bytes())
+
     def test_checked_in_partial_comparison_samples_are_reproducible(self):
         base = ROOT/'Samples/comparison'
         cases = [('direct-basic.encrypted.lua', 'direct-basic.partial.txt', '05fa5d64af0b9e565a135f0a878c0188cf3718b583a0bc1e2dabddf9a8a34d93'),
@@ -133,7 +144,11 @@ class DirectImageTests(unittest.TestCase):
             return bytes(v^key[i%4] for i,v in enumerate(container[offset+4:offset+4+size]))
         image = entry(94)
         self.assertEqual(entry(0), b'This file was protected with Xhider Obfuscator')
-        self.check_image(source, image, source_candidate=True)
+        altered = source.replace(b'O=function(B,a,U,X)', b'O = function(B,a,U,X)', 1)
+        self.assertNotEqual(altered, source)
+        # Force the partial path so the independent oracle can inspect every
+        # image byte; the normal path now returns clean source instead.
+        self.check_image(altered, image)
         with tempfile.TemporaryDirectory() as tmp:
             inp, out = Path(tmp)/'in.lua', Path(tmp)/'out.txt'
             inp.write_bytes(source)
@@ -142,21 +157,20 @@ class DirectImageTests(unittest.TestCase):
             self.assertIn(b'XHIDER_MISSING_OR_UNKNOWN=1', result.stdout)
             report = out.read_text()
             self.assertIn('print("hi")', report)
-            for offset in (0, 50, 59, 64, 68, 76, 84, 175):
-                self.assertIn(f'-- entry offset={offset} base64={base64.b64encode(entry(offset)).decode()}\n', report)
-            self.assertIn('-- constant[2] string base64=aGk=', report)
-            self.assertIn('-- constant[1] text="print"', report)
-            self.assertIn('-- constant[2] text="hi"', report)
+            self.assertIn('-- unresolved pc=1 opcode=CF', report)
+            self.assertNotIn('base64=', report)
+            self.assertNotIn('Static evidence follows', report)
             # If runtime recognition fails, still retain the complete image.
-            altered = source.replace(b'O=function(B,a,U,X)', b'O = function(B,a,U,X)', 1)
-            self.assertNotEqual(altered, source)
             inp.write_bytes(altered)
             out.unlink()
             fallback = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
             self.assertEqual(fallback.returncode, 0, fallback.stderr)
             self.assertIn(b'XHIDER_PARTIAL_IMAGE=1', fallback.stdout)
-            self.assertIn('-- constant[2] text="hi"', out.read_text())
-            self.assertNotIn('print("hi")', out.read_text())
+            fallback_report = out.read_text()
+            self.assertIn('-- constant[2] text="hi"', fallback_report)
+            for offset in (0, 50, 59, 64, 68, 76, 84, 175):
+                self.assertIn(f'-- entry offset={offset} base64={base64.b64encode(entry(offset)).decode()}\n', fallback_report)
+            self.assertNotIn('print("hi")', fallback_report)
             # Ambiguity and broken syntax must not produce a guessed report.
             bad_inputs = (source.replace(b'local R={0xF5,0xD1,0xC6;0xC5}', b'local A={0x01,0x02,0x03,0x04} local R={0xF5,0xD1,0xC6;0xC5}', 1),
                           source.replace(b'local X=n(U,0x0)', b'local X=n(U,0x1)', 1),

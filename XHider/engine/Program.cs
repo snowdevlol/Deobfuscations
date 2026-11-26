@@ -54,7 +54,7 @@ try
     }
     var result = LuaSourceEmitter.Emit(image, handlers);
     Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Environment.CurrentDirectory);
-    await File.WriteAllTextAsync(outputPath, result.Source);
+    await File.WriteAllTextAsync(outputPath, CandidateCleaner.Format(result.Source, image, handlers));
 
     Console.WriteLine($"ok: {outputPath}");
     Console.WriteLine($"functions: {image.FunctionEntries.Count}");
@@ -96,9 +96,9 @@ catch (Exception ex)
                         semantic.Kind is SemanticKind.Unknown or SemanticKind.Nop);
                     var result = LuaSourceEmitter.Emit(image, handlers);
                     emitterUnknown = result.UnknownInstructions;
-                    // Keep the raw instructions even if the emitter silently
-                    // drops an unknown handler or its candidate is incorrect.
-                    report = result.Source + "\n-- Static evidence follows; source above is unverified.\n" + report;
+                    // Return readable source, retaining only concise comments
+                    // for unknown instructions the emitter may have dropped.
+                    report = CandidateCleaner.Format(result.Source, image, handlers);
                     sourceCandidate = true;
                 }
                 catch (Exception) { unresolved = instructions; }

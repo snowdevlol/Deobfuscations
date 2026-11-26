@@ -35,7 +35,7 @@ test('xh delivers a labelled static partial image through the real worker', {ski
   assert.match(JSON.stringify(sent[0].payload.components),/Partial static VM image analysis only, not recovered source/);
  } finally {if(prior===undefined) delete process.env.XHIDER_EXECUTABLE;else process.env.XHIDER_EXECUTABLE=prior;}
 });
-test('xh delivers the real quoted-container candidate with raw evidence', {skip:!process.env.XHIDER_TEST_EXECUTABLE}, async()=>{
+test('xh delivers the readable quoted-container candidate with unresolved instructions', {skip:!process.env.XHIDER_TEST_EXECUTABLE}, async()=>{
  const prior=process.env.XHIDER_EXECUTABLE;process.env.XHIDER_EXECUTABLE=process.env.XHIDER_TEST_EXECUTABLE;
  try {
   const sent=[];
@@ -43,9 +43,10 @@ test('xh delivers the real quoted-container candidate with raw evidence', {skip:
   const status={id:'xh-quoted-status',channel,editable:true,edit:async()=>status,delete:async()=>{}};
   const message={content:'.xh https://example.org/quoted.lua',author:{id:'xh-quoted-test',bot:false},guildId:'1562196937506295928',channelId:'c',channel,attachments:{values:()=>[]},reply:async()=>status};
   await handleMessage(message);
-  assert.equal(sent.length,1);assert.equal(sent[0].files[0].name,'quoted.xhider.candidate.txt');
+  assert.equal(sent.length,1);assert.equal(sent[0].files[0].name,'quoted.xhider.candidate.lua');
   assert.match(sent[0].files[0].bytes.toString(),/print\("hi"\)/);
-  assert.match(sent[0].files[0].bytes.toString(),/constant\[2\] text="hi"/);
+  assert.match(sent[0].files[0].bytes.toString(),/-- unresolved pc=/);
+  assert.doesNotMatch(sent[0].files[0].bytes.toString(),/base64=|Static evidence follows/);
   assert.match(JSON.stringify(sent[0].payload.components),/not verified/);
  } finally {if(prior===undefined) delete process.env.XHIDER_EXECUTABLE;else process.env.XHIDER_EXECUTABLE=prior;}
 });

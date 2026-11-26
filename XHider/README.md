@@ -40,12 +40,19 @@ reports its referenced string entries and VM image. Printable constants and
 integers get readable previews alongside their lossless encoded bytes. These are
 evidence only, not proof they are executed or of their meaning. Unsupported
 inputs still return unchanged. When its runtime pattern is also recognized, the
-engine attempts an unverified source-like candidate and appends the full raw
-image report as comments, even for unknown opcodes; if emission fails it keeps
-the partial report. For one nested-dispatch shape, the report also includes
+engine attempts an unverified source-like candidate, retains only concise
+comments for unresolved instructions, and leaves the raw report out of the
+candidate. The bot applies a conservative AST cleaner in a limited worker;
+if parsing or cleanup fails the candidate is kept unchanged. If emission fails
+it keeps the partial report. For one nested-dispatch shape, the report includes
 bounded source-text excerpts and counts near opcode comparisons. These are
 heuristic evidence, can include decoys or unrelated branches, and are never used
-to infer opcode semantics or emit code. No environment logger or Lua execution is used.
+to infer opcode semantics or emit code. No environment logger or Lua execution is used. If a partial image contains
+exactly one standard Lua bytecode string, the bot attempts Unluac, then syntax
+checking and the cleaner. This can recover only the embedded chunk, not
+necessarily the program; all enclosing VM instructions remain unresolved. On
+failure or ambiguity, the original partial report is preserved. Unluac cannot
+directly decompile the custom XHider VM instruction stream.
 See `tests/DIRECT_IMAGE.md` for fixture provenance and tests.
 Upstream's emitter treats missing handlers as NOP, so omitted instructions can
 make output incomplete or incorrect. A zero count does not establish correctness
@@ -53,8 +60,9 @@ or completeness; handler classification and emitted Lua remain unverified.
 The experimental `.xh` bot path and `.deobf` button use time, file and memory
 limits and label partial candidates. If the worker fails, times out or is
 unavailable, the unchanged input is returned as such. Resource limits are not a
-filesystem or network sandbox. Output is not syntax-validated. Do not execute
-untrusted input or output.
+filesystem or network sandbox. Syntax validity is not guaranteed: if the
+candidate cleaner cannot parse output, the original candidate is still delivered
+with a warning. Do not execute untrusted input or output.
 
 Build with a trusted .NET 8 SDK using
 `dotnet build XHider/engine/XHiderDeobfuscator.csproj`. This environment does

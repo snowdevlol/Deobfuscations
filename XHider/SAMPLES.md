@@ -16,7 +16,8 @@ because the harness lacks source generators. After the direct-image addition,
 the C# harness produced one source-like candidate (`basic`) and two static
 partial image reports (`basic_1` and `basic_b1`); the other 12 yielded no output.
 A quoted-container heuristic now also returns an unverified source-like candidate
-and raw report for the separate `basic_mode/print_hi.lua` variant. In a wider
+for the separate `basic_mode/print_hi.lua` variant; concise unresolved-opcode
+comments are preserved, while the full raw report remains on the partial path. In a wider
 local corpus of 82 public `fibo` and `print_hi` files, the current harness
 produced two source-like candidates, four partial reports, and no result for 76
 files. The partial reports contain

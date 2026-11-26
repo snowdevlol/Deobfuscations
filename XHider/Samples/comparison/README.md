@@ -7,7 +7,7 @@ no protected input or output was executed.
 
 | Sample | Protected input | Engine output | Status |
 | --- | --- | --- | --- |
-| print hi | [hi.encrypted.lua](hi.encrypted.lua) | [hi.candidate.lua](hi.candidate.lua) | Source-like candidate with raw VM evidence appended; one instruction classified missing/unknown. |
+| print hi | [hi.encrypted.lua](hi.encrypted.lua) | [hi.candidate.lua](hi.candidate.lua) | Readable source-like candidate; one instruction classified missing/unknown. |
 | Fibonacci | [fibo.encrypted.lua](fibo.encrypted.lua) | [fibo.candidate.lua](fibo.candidate.lua) | Source-like candidate; one instruction classified missing/unknown. |
 | basic_1 | [direct-basic.encrypted.lua](direct-basic.encrypted.lua) | [direct-basic.partial.txt](direct-basic.partial.txt) | Static image report only, **not recovered Lua source**; all 129 instructions unresolved. |
 | basic_b1 hi | [basic-b1-hi.encrypted.lua](basic-b1-hi.encrypted.lua) | [basic-b1-hi.partial.txt](basic-b1-hi.partial.txt) | Static image report only; all 87 instructions unresolved. |

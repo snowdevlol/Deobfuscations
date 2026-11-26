@@ -54,7 +54,8 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
   const b=await runXHider(variant,out2,{tmpDir:dir,paths:{xhiderExecutable:exe}});
   assert.equal(b.xhiderMode,'candidate');assert.equal(b.xhiderMissing,1);
   assert.match(fs.readFileSync(out2,'utf8'),/print\("hi"\)/);
-  assert.match(fs.readFileSync(out2,'utf8'),/base64=aGk=/);
+  assert.match(fs.readFileSync(out2,'utf8'),/-- unresolved pc=/);
+  assert.doesNotMatch(fs.readFileSync(out2,'utf8'),/base64=|Static evidence follows/);
   const unsupported=path.join(dir,'unsupported.lua');fs.writeFileSync(unsupported,'return 0');
   const c=await runXHider(unsupported,path.join(dir,'unchanged'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
   assert.equal(c.xhiderMode,'unchanged');assert.equal(c.xhiderReason,'no_xhd_container');

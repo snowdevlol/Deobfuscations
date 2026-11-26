@@ -1,0 +1,72 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {spawnSync}=require('node:child_process');
+const {cleanXHiderCandidate}=require('../src/xhider-cleaner');
+const {decompileEmbedded}=require('../src/xhider-unluac');
+const {runXHider}=require('../src/xhider');
+
+test('conservative XHider cleaner removes proven self-assignment, preserves unknowns',async()=>{
+  const input='local v1\nv1 = v1\nprint("hi")\n-- unresolved pc=1 opcode=AA operand=000000\n';
+  const result=await cleanXHiderCandidate(input);
+  assert.equal(result.valid,true);assert.ok(result.changes>0);
+  assert.doesNotMatch(result.source,/v1 = v1/);assert.match(result.source,/print\("hi"\)/);
+  assert.match(result.source,/-- unresolved pc=1 opcode=AA/);
+  const invalid='this is not valid Lua !';
+  const bad=await cleanXHiderCandidate(invalid);
+  assert.equal(bad.source,invalid);assert.equal(bad.valid,false);
+});
+
+test('Unluac is not invoked for XHider VM bytes or ambiguous embedded chunks',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'xh-unluac-unit-'));
+  try {
+    const fake=Buffer.from('\x1bLua\x51\x00'+'a'.repeat(20),'latin1').toString('base64');
+    const other=Buffer.from('\x1bLua\x51\x00'+'b'.repeat(20),'latin1').toString('base64');
+    const prefix='-- Functions: 1; constants: 2; instructions: 1\n';
+    assert.equal(await decompileEmbedded(prefix+'-- constant[1] string base64=YWJj\n',dir,{java:'/not/installed'}),null);
+    assert.equal(await decompileEmbedded(prefix+`-- constant[1] string base64=${fake}\n-- constant[2] string base64=${other}\n`,dir,{java:'/not/installed'}),null);
+    assert.deepEqual(fs.readdirSync(dir),[]);
+    if(process.env.XHIDER_TEST_JAVA) {
+      const malformed=prefix+`-- constant[1] string base64=${fake}\n-- 00001 00 000000\n`;
+      assert.equal(await decompileEmbedded(malformed,dir,{java:process.env.XHIDER_TEST_JAVA}),null);
+      assert.deepEqual(fs.readdirSync(dir),[]);
+    }
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+function ascii85(bytes){
+  let out='';
+  for(let offset=0;offset<bytes.length;offset+=4){
+    const count=Math.min(4,bytes.length-offset);let value=0;
+    for(let i=0;i<4;i++) value=value*256+(i<count?bytes[offset+i]:0);
+    if(count===4 && value===0){out+='z';continue;}
+    const digits=Array(5);
+    for(let i=4;i>=0;i--){digits[i]=String.fromCharCode(33+(value%85));value=Math.floor(value/85);}
+    out+=digits.join('').slice(0,count+1);
+  }
+  return out;
+}
+
+test('real Unluac recovers a trusted synthetic embedded Lua chunk without executing it',
+  {skip:!(process.env.XHIDER_TEST_EXECUTABLE && process.env.XHIDER_TEST_LUAC && process.env.XHIDER_TEST_JAVA)},async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'xh-unluac-real-'));
+  try {
+    const plain=path.join(dir,'trusted.lua'),chunk=path.join(dir,'trusted.luac');
+    fs.writeFileSync(plain,'local value = "synthetic only"\nprint(value)\n');
+    const compiled=spawnSync(process.env.XHIDER_TEST_LUAC,['-o',chunk,plain],{encoding:'utf8',timeout:10000});
+    assert.equal(compiled.status,0,compiled.stderr);
+    const bytes=fs.readFileSync(chunk),length=Buffer.alloc(4);length.writeUInt32LE(bytes.length);
+    // One function, one constant containing standard Lua bytecode, one VM instruction.
+    const image=Buffer.concat([Buffer.from('010000010000010000000000000100000000000000','hex'),length,bytes]);
+    const input=path.join(dir,'image.lua');
+    fs.writeFileSync(input,`return [=[XHD:${ascii85(image)}]=]`);
+    const result=await runXHider(input,path.join(dir,'out.txt'),{tmpDir:dir,paths:{xhiderExecutable:process.env.XHIDER_TEST_EXECUTABLE,java:process.env.XHIDER_TEST_JAVA}});
+    const out=fs.readFileSync(result.outputPath,'utf8');
+    assert.equal(result.xhiderMode,'embedded_candidate');assert.equal(result.xhiderMissing,1);
+    assert.match(out,/embedded chunk only/);assert.match(out,/synthetic only/);assert.match(out,/print\(/);
+    assert.match(out,/unresolved pc=1 opcode=00/);assert.doesNotMatch(out,/base64=|Unresolved instructions:/);
+    // When Java is missing, preserve the full static partial rather than lose it.
+    const fallback=await runXHider(input,path.join(dir,'fallback.txt'),{tmpDir:dir,paths:{xhiderExecutable:process.env.XHIDER_TEST_EXECUTABLE,java:'/not/installed'}});
+    assert.equal(fallback.xhiderMode,'partial_image');assert.match(fs.readFileSync(fallback.outputPath,'utf8'),/base64=/);
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
