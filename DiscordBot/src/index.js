@@ -76,7 +76,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
-  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
+  '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier',
 ]);
 
@@ -128,6 +128,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
+  if (tool?.key === 'eat') return '.txt';
   if (tool?.key === 'luau-bytecode' || tool?.key === 'mnv') return '.luau';
   if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'ironbrew2' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
@@ -176,6 +177,7 @@ function userError(error, lang) {
   if (code === 'PHS1XO_UNSUPPORTED') return t('err_phs_unsupported', resolvedLang);
   if (code === 'PHS1XO_FAILED') return t('err_phs_failed', resolvedLang);
   if (code === 'VMP_UNAVAILABLE' || code === 'VMP_FAILED') return t(code === 'VMP_UNAVAILABLE' ? 'err_vmp_unavailable' : 'err_vmp_failed', resolvedLang);
+  if (['EAT_UNAVAILABLE', 'EAT_FAILED', 'EAT_OPTIONS'].includes(code)) return t(`err_${code.toLowerCase()}`, resolvedLang);
   if (code === 'EXF_UNSUPPORTED') return t('err_exf_unsupported', resolvedLang);
   if (code === 'EXF_RECONSTRUCTION_UNAVAILABLE') {
     return t('err_exf_reconstruction_unavailable', resolvedLang, {reason:'reconstruction did not produce a supported result'});
@@ -898,6 +900,8 @@ async function handleMessage(message) {
     let toolResult;
     toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
       exfFlags: parsed.exfFlags,
+      eatSeed: parsed.eatSeed,
+      eatLayout: parsed.eatLayout,
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       sourceFilename: input.name,
@@ -975,6 +979,8 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
+    if (toolKey === 'eat') resultName = safeOutputName(input.name, '.txt', `.eat.${toolResult.eatMode}`);
+
     // Lua goto is not Luau; return it under a Lua extension regardless of
     // the submitted filename.
     if (['rename', 'format'].includes(toolKey) && toolResult?.syntax === 'lua52') {
@@ -984,7 +990,7 @@ async function handleMessage(message) {
     // Only a real Lua chunk is eligible. Never compile textual results to
     // "clean" them. On any failure retain the exact original binary.
     let autoLuac = null;
-    if (toolKey !== 'luac' && toolKey !== 'ironbrew2' && toolKey !== 'mnv' && !phsPayload && !aztCandidate) {
+    if (toolKey !== 'luac' && toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && !phsPayload && !aztCandidate) {
       const { isLuaBytecode, decompileBytecode } = require('./luac');
       const handle = await fs.promises.open(resultPath, 'r');
       let signature;
@@ -1173,7 +1179,7 @@ async function handleMessage(message) {
     // Reuse .deobf's exact detection. Direct commands get a separate bounded,
     // best-effort static detector; it cannot change or invalidate the result.
     let detection = message[SELECTION_INPUT]?.detection;
-    if (!detection && (toolKey === 'ironbrew2' || toolKey === 'mnv')) detection = {status:'not-applicable'};
+    if (!detection && (toolKey === 'ironbrew2' || toolKey === 'mnv' || toolKey === 'eat')) detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luac') detection = {status:'not-applicable'};
     if (!detection && toolKey === 'luau-bytecode') detection = {status:'luau-bytecode'};
     if (!detection) {
@@ -1181,6 +1187,15 @@ async function handleMessage(message) {
         const source = new TextDecoder('utf-8', {fatal:true}).decode(input.buffer);
         detection = await detectStatic(source, {timeoutMs: Math.min(config.processTimeoutMs, 3000)});
       } catch { detection = {status:'unavailable'}; }
+    }
+    if (toolKey === 'eat') {
+      result.reviewWarning = true;
+      const details = {
+        analysis: 'Static inspection only: the attachment contains unverified constant candidates, not recovered source. Provide the original generator seed and field layout for a candidate when known.',
+        pseudo: 'Unverified, non-executable pseudocode; source recovery is unsupported for this input. Control flow, guards, closures and behavior can be incomplete or incorrect.',
+        candidate: 'Unverified source-like root candidate, not the original source; other prototypes and runtime behavior are not verified.'
+      };
+      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 aliasing sample matched by SHA-256; its published seed and a candidate layout were used.' : '');
     }
     if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
       result.reviewWarning = true;
@@ -1194,7 +1209,7 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    if (toolKey !== 'ironbrew2' && toolKey !== 'mnv') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+    if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});

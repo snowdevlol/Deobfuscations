@@ -13,6 +13,8 @@ These are **inspection tools**, not a deobfuscator for the VM. The first
 statically extracts a compressed loader from the outer-envelope format studied
 at [tienxida112-blip/Eatfuscator](https://github.com/tienxida112-blip/Eatfuscator),
 commit `06e542b4e01e40c21dbb49f2ac9e062359664f0b` (package 0.40.0).
+A limited synthetic smoke test also passed against package 0.50.0; see the
+[compatibility results and limitations](tests/randomized/README.md#compatibility-smoke-test-upstream-0500).
 Other versions, options, and custom modifications may not work.
 
 The outer wrapper carries a per-build 91-symbol alphabet and a packed raw
@@ -224,12 +226,14 @@ limit applies, and text output is limited to 8 MiB. `-o` still writes the sealed
 image, not pseudocode; use shell redirection for the text, ensuring the output
 path differs from the input.
 
-### Strict source-like view for simple linear paths
+### Strict source-like view for simple paths
 
 `--source` is a separate, deliberately restricted reading aid. For a root
-candidate with one acyclic normal-continuation path, it can inline safe literal
-and register expressions, order the path, and show ordinary-looking Lua without
-VM register tables or comments:
+candidate with a bounded path, it can inline safe literal and register
+expressions, order the path, and show ordinary-looking Lua without VM register
+tables or comments. It can also select a branch or unroll a numeric loop only
+when its control values are proven from a narrow set of primitive constants
+under the assumed VM semantics:
 
 ```sh
 python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
@@ -247,12 +251,22 @@ omitted, not proven irrelevant. A warning is printed to stderr.
 
 This mode supports the tested straight-line forms of boolean/nil loads, unary
 operations, addition/subtraction/multiplication, and table construction,
-indexing and assignment, in addition to the previously supported operations.
+indexing and assignment, as well as fixed-count root returns, in addition to
+the previously supported operations. Fixed returns preserve multiple values
+and nil slots; dynamic-count returns remain unsupported. Synthetic 0.50.0
+fixed-return checks are described in the [test harness](tests/randomized/README.md#fixed-return-smoke-test).
 Potentially effectful operations are materialized in order; dynamic SETLIST
 and invalid register ranges are refused. It still fails instead of outputting a
-partial result for branches, loops, unknown opcodes, unresolved registers,
-unsupported operations/closures, unsafe dynamic call flows, and non-identifier
-globals. Dynamic result calls are inlined
+partial result for unresolved branches or loops, unknown opcodes, unresolved
+registers, unsupported operations/closures, unsafe dynamic call flows, and
+non-identifier globals. Branch folding tracks only literal exact integers,
+booleans and nil through simple loads and moves; unsupported operations
+invalidate facts, so even some safe branches are rejected. Ordered comparisons
+are restricted to exact integers; strings, metamethods and dynamic conditions
+are not folded. Numeric loops with known exact integer bounds and nonzero step
+can be expanded into individual iterations; zero-step, unknown, inexact or
+excessively long loops are refused. This is unrolling, not reconstruction of
+the original loop. Dynamic result calls are inlined
 only when the implemented register-use checks succeed; these checks are not a
 proof against callbacks, modified VMs or other host behavior. It is limited to
 4,000 visited instructions, 512-instruction use-lookahead and 2 MiB of output.

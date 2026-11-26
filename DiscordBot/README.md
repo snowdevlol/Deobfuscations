@@ -9,6 +9,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
 | `.phs` | Static literal-payload extraction for the tested PHS1XO wrapper |
 | `.azt` | Experimental static AZT AST candidate for one pinned wrapper profile |
+| `.eat` | Experimental Eatfuscator static inspection or unverified source-like candidate; no complete recovery guarantee |
 | `.ib2` | Experimental static IronBrew 2.7 reconstruction for selected variants; Lua 5.1 candidates |
 | `.detect` | Static family identification with evidence and an optional deobfuscation button |
 | `.decomplier` | Detect and deobfuscate supported Hercules/Luast/Goofy files, then route suitable results to trusted decompiler plugins; see [Decompliers](../Decompliers/README.md) |
@@ -24,6 +25,18 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
+
+`.eat <attachment|HTTPS URL>` performs bounded static Eatfuscator inspection;
+without a known seed it returns a JSON text report with unverified constants,
+not deobfuscated source. Use `.eat --seed=N --layout=1,2,3,0 <attachment|URL>`
+when both the original build seed and field layout are known. It returns an
+unverified root source-like candidate when supported, otherwise non-executable
+pseudocode if available. Wrong seeds, modified formats and unsupported cases can
+fail. The exact official 0.50.0 `sample_aliasing.lua` is recognized by SHA-256;
+its published seed and an inferred candidate layout are supplied automatically,
+and it currently yields pseudocode rather than recovered source. Version 0.29.0
+has not been verified and is not claimed fully supported. No submitted Lua,
+loader or generated result is executed.
 
 `.ib2` and the **IronBrew 2** button in `.deobf` statically analyze the
 submitted file without executing it. On accepted input they attach a single

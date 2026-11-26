@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Repeatable synthetic-source smoke test; never executes Lua artifacts."""
 
-import argparse, json, random, subprocess, sys, pathlib, collections, tempfile
+import argparse, json, random, re, subprocess, sys, pathlib, collections, tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -14,6 +14,10 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--upstream", required=True, type=pathlib.Path)
 parser.add_argument("--luac", required=True, type=pathlib.Path)
 parser.add_argument("--workdir", type=pathlib.Path, help="retain generated artifacts")
+parser.add_argument("--upstream-revision", help="explicitly pin a different upstream Git commit for compatibility testing")
+parser.add_argument("--random-seed", type=int, default=114922, help="seed for synthetic inputs and build seeds")
+parser.add_argument("--linear-count", type=int, default=100, choices=range(1, 1001), metavar="1..1000")
+parser.add_argument("--outside-count", type=int, default=30, choices=range(0, 1001), metavar="0..1000")
 style = parser.add_mutually_exclusive_group()
 style.add_argument("--optimize", action="store_true", help="test the AST optimizer")
 style.add_argument(
@@ -26,14 +30,15 @@ manifest = json.loads((EAT / "samples/manifest.json").read_text())
 revision = subprocess.check_output(
     ["git", "-C", upstream, "rev-parse", "HEAD"], text=True
 ).strip()
-if revision != manifest["upstream_commit"]:
+expected_revision = args.upstream_revision or manifest["upstream_commit"]
+if not re.fullmatch(r'[0-9a-f]{40}', expected_revision) or revision != expected_revision:
     raise SystemExit("upstream revision differs from the pinned commit")
 tmp = tempfile.TemporaryDirectory() if args.workdir is None else None
 root = pathlib.Path(tmp.name if tmp else args.workdir.resolve())
 root.mkdir(parents=True, exist_ok=True)
-R = random.Random(114922)
+R = random.Random(args.random_seed)
 samples = []
-for i in range(100):
+for i in range(args.linear_count):
     a = "".join(R.choice("abcXYZ0123") for _ in range(R.randint(1, 15)))
     b = "".join(R.choice("mnPQ789") for _ in range(R.randint(1, 8)))
     c = R.randrange(1, len(a) + 1)
@@ -58,7 +63,7 @@ for i in range(100):
             seed=R.randrange(0, 2**32),
         )
     )
-for i in range(30):
+for i in range(args.outside_count):
     n = R.randrange(1, 25)
     templates = [
         f'local x={n}\nif x>2 then print("yes") else print("no") end',
@@ -145,7 +150,7 @@ for i, s in enumerate(samples):
         stats["timeout"] += 1
         details.append((i, "timeout"))
         continue
-    should_reject = s["category"] == "outside" and s["template"] in (0, 1, 2)
+    should_reject = s["category"] == "outside" and s["template"] == 2
     if p.returncode:
         stats[s["category"] + "_rejected"] += 1
         details.append((i, "rejected: " + p.stderr.strip()))
@@ -215,10 +220,10 @@ def evaluate(tree):
             return [-value]
         if t == "BinaryExpression" and x["operator"] == "..":
             return [one(x["left"]) + one(x["right"])]
-        if t == "BinaryExpression" and x["operator"] == "+":
+        if t == "BinaryExpression" and x["operator"] in ("+", ">"):
             left, right = one(x["left"]), one(x["right"])
             assert type(left) in (int, float) and type(right) in (int, float)
-            return [left + right]
+            return [left + right if x["operator"] == "+" else left > right]
         if t == "TableConstructorExpression":
             assert all(field["type"] == "TableValue" for field in x["fields"])
             return [{i + 1: one(field["value"]) for i, field in enumerate(x["fields"])}]
@@ -280,23 +285,49 @@ def evaluate(tree):
         v = expr(x)
         return v[0] if v else None
 
-    for st in tree["body"]:
-        if st["type"] == "LocalStatement":
-            assert len(st["variables"]) == len(st["init"]) == 1
-            env[st["variables"][0]["name"]] = one(st["init"][0])
-        elif st["type"] == "CallStatement":
-            expr(st["expression"])
-        elif st["type"] == "AssignmentStatement":
-            assert len(st["variables"]) == len(st["init"]) == 1
-            target = st["variables"][0]
-            assert target["type"] == "IndexExpression"
-            table, key = one(target["base"]), one(target["index"])
-            assert isinstance(table, dict)
-            table[key] = one(st["init"][0])
-        elif st["type"] == "ReturnStatement":
-            assert not st["arguments"]
-        else:
-            raise ValueError("unrecognized statement " + str(st))
+    def statements(body):
+        for st in body:
+            if st["type"] == "LocalStatement":
+                assert len(st["variables"]) == len(st["init"]) == 1
+                env[st["variables"][0]["name"]] = one(st["init"][0])
+            elif st["type"] == "CallStatement":
+                expr(st["expression"])
+            elif st["type"] == "AssignmentStatement":
+                assert len(st["variables"]) == len(st["init"]) == 1
+                target = st["variables"][0]
+                assert target["type"] == "IndexExpression"
+                table, key = one(target["base"]), one(target["index"])
+                assert isinstance(table, dict)
+                table[key] = one(st["init"][0])
+            elif st["type"] == "ForNumericStatement":
+                start, stop = one(st["start"]), one(st["end"])
+                step = one(st["step"]) if st.get("step") else 1
+                assert all(type(v) is int for v in (start, stop, step)) and step != 0
+                values = range(start, stop + (1 if step > 0 else -1), step)
+                assert len(values) <= 100
+                variable = st["variable"]["name"]
+                absent = object()
+                previous = env.get(variable, absent)
+                for value in values:
+                    env[variable] = value
+                    statements(st["body"])
+                if previous is absent:
+                    env.pop(variable, None)
+                else:
+                    env[variable] = previous
+            elif st["type"] == "IfStatement":
+                for clause in st["clauses"]:
+                    assert clause["type"] in ("IfClause", "ElseClause")
+                    condition = True if clause["type"] == "ElseClause" else one(clause["condition"])
+                    if condition is not None and condition is not False:
+                        statements(clause["body"])
+                        break
+            elif st["type"] == "ReturnStatement":
+                assert not st["arguments"]
+                return
+            else:
+                raise ValueError("unrecognized statement " + str(st))
+    statements(tree["body"])
     return log
 
 
@@ -330,13 +361,14 @@ print("\n".join(map(str, details)))
         indent=2,
     )
 )
-# The branch, loop and closure templates remain unsupported.
+# The closure templates remain unsupported.
+expected_rejected = sum(i % 5 == 2 for i in range(args.outside_count))
 if (
-    stats["dump_match"] != 130
-    or stats["linear_match"] != 100
+    stats["dump_match"] != len(samples)
+    or stats["linear_match"] != args.linear_count
     or stats["linear_rejected"] != 0
-    or stats["outside_match"] != 12
-    or stats["outside_rejected"] != 18
+    or stats["outside_match"] != args.outside_count - expected_rejected
+    or stats["outside_rejected"] != expected_rejected
     or any(
         stats[k]
         for k in (

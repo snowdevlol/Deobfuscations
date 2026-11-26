@@ -10,6 +10,7 @@ const TOOLS = Object.freeze({
   '.azt': { key: 'azt', label: 'AZT (experimental)', outputExtension: '.txt', outputNote: 'Unverified static AST candidate; not original source' },
   '.phs': { key: 'phs1xo', label: 'PHS1XO (static)', outputExtension: '.lua', outputNote: 'Extracted literal payload; wrapper behavior and original source are unverified' },
   '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'Static MoonVeil analysis; output can be incomplete.' },
+  '.eat': { key: 'eat', label: 'Eatfuscator (experimental)', outputExtension: '.txt', outputNote: 'Static unverified analysis or candidate; not complete source recovery.' },
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
@@ -52,13 +53,27 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
   if (command === '.get') return { kind: 'get', command, url: remainder && !/\s/.test(remainder) ? remainder : null, tool: { key: 'get', label: 'Roblox HTTP' } };
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
   let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false;
+  let eatSeed, eatLayout;
+  if (command === '.eat') {
+    while (remainder.startsWith('--')) {
+      const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
+      if (!token) return {kind:'invalid', message:'Invalid Eatfuscator option.'};
+      const seedMatch = /^--seed=(0|[1-9][0-9]{0,9})$/.exec(token[1]);
+      const layoutMatch = /^--layout=([0-3],[0-3],[0-3],[0-3])$/.exec(token[1]);
+      if (seedMatch && eatSeed === undefined && Number(seedMatch[1]) <= 0xffffffff) eatSeed = Number(seedMatch[1]);
+      else if (layoutMatch && eatLayout === undefined && new Set(layoutMatch[1].split(',')).size === 4) eatLayout = layoutMatch[1];
+      else return {kind:'invalid', message:'Invalid Eatfuscator option.'};
+      remainder = remainder.slice(token[0].length).trim();
+    }
+    if ((eatSeed === undefined) !== (eatLayout === undefined)) return {kind:'invalid', message:'Provide both --seed=N and --layout=0,1,2,3.'};
+  }
   const exfFlags = [];
   if (command === '.exf' || command === '.deobf') {
     const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'block-constants', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
@@ -100,7 +115,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(exfFlags.length ? {exfFlags} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {
