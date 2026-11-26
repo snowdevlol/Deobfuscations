@@ -52,6 +52,7 @@ jobs:
       - name: Run static engine and synthetic-image tests
         env:
           XHIDER_TEST_EXECUTABLE: ${{ runner.temp }}/xhider/XHiderDeobfuscator
+          XHIDER_TEST_LUAC: /usr/bin/luac5.1
         run: |
           python3 -m unittest discover -s XHider/tests -v
           for f in XHider/Samples/comparison/*.candidate.lua XHider/Samples/synthetic/*.expected.lua XHider/Samples/synthetic/*.candidate.lua; do

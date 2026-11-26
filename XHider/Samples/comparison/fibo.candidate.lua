@@ -11,4 +11,3 @@ while (v2) <= (10000) do
     v1 = v2
     v2 = v1_1
 end
--- unresolved pc=1 opcode=C8 operand=99A82C

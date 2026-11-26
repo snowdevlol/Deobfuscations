@@ -88,6 +88,12 @@ public static class NestedDispatchLifter
                 if (meaning.Value.Expansion == Expansion.Global) globals.Add(opcode);
                 if (meaning.Value.Expansion == Expansion.IndexConstant) indexes.Add(opcode);
             }
+            // The emitter strips the root function's parameter list when it
+            // turns it into a chunk. Do not invent arg1 globals in that case.
+            int rootStart = image.FunctionEntries[0];
+            int rootEnd = image.FunctionEntries.Where(e => e > rootStart).DefaultIfEmpty(image.Instructions.Count + 1).Min();
+            if (image.Instructions.Any(i => semantics.TryGetValue(i.Opcode, out var s) && s.Kind == SemanticKind.PushArgument &&
+                (i.Pc >= rootStart && i.Pc < rootEnd || i.Operand16 is < 1 or > 64))) return null;
             var unresolved = image.Instructions.Where(i => !semantics.ContainsKey(i.Opcode)).ToArray();
             // Only tolerate a single unresolved instruction at each function
             // entry. Never silently assume arbitrary unknown operations are NOPs.
@@ -138,6 +144,9 @@ public static class NestedDispatchLifter
             "$PC=$JUMP[$PC]-1" => SemanticKind.Jump,
             "if$TOP>0then$TEMP=$STACK[$TOP]else$TEMP=nilend$STACK=$STACK[0]$TOP=$STACK.$FRAMEFIELD+1$STACK[$TOP]=$TEMP" => SemanticKind.FrameRestoreKeepTop,
             "$STACK.$FRAMEFIELD=$TOP$TOP=0$STACK={[0]=$STACK}" => SemanticKind.FramePush,
+            "$STACK=$STACK[0]$TOP=$STACK.$FRAMEFIELD" => SemanticKind.FrameRestore,
+            "$TOP=$TOP+1$STACK[$TOP]=$ARGS[$SLOT[$PC]]" => SemanticKind.PushArgument,
+            "return$STACK[$TOP]" => SemanticKind.ReturnTop,
             "$STACK.$FRAMEFIELD=$TOP$STACK={[0]=$STACK;[1]=$STACK[$TOP]}$TOP=1" => SemanticKind.FrameCaptureTop,
             "$STACK.$FRAMEFIELD=$TOP$STACK={[0]=$STACK,[1]=$STACK[$TOP]}$TOP=1" => SemanticKind.FrameCaptureTop,
             "$STACK[$TOP-2][$STACK[$TOP-1]]=$STACK[$TOP]$TOP=$TOP-2" => SemanticKind.SetTable,

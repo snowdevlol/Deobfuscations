@@ -15,6 +15,9 @@ public static class CandidateCleaner
             source = source[UpstreamWatermark.Length..].TrimStart('\r', '\n');
         var result = new StringBuilder("-- This File Deobfuscation With Arena Devs\n\n");
         result.Append(source.TrimEnd()).Append('\n');
+        // Keep source readable by default. Counts are emitted separately by
+        // the worker; detailed opcode rows remain opt-in for diagnostics.
+        if (Environment.GetEnvironmentVariable("XHIDER_INCLUDE_OPCODE_DETAILS") != "1") return result.ToString();
         int shown = 0, total = 0;
         foreach (var instruction in image.Instructions)
         {

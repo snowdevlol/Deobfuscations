@@ -46,7 +46,7 @@ test('xh delivers the readable quoted-container candidate with unresolved instru
   await handleMessage(message);
   assert.equal(sent.length,1);assert.equal(sent[0].files[0].name,'quoted.xhider.candidate.lua');
   assert.match(sent[0].files[0].bytes.toString(),/print\("hi"\)/);
-  assert.match(sent[0].files[0].bytes.toString(),/-- unresolved pc=/);
+  assert.doesNotMatch(sent[0].files[0].bytes.toString(),/-- unresolved pc=/);
   assert.doesNotMatch(sent[0].files[0].bytes.toString(),/base64=|Static evidence follows/);
   assert.match(JSON.stringify(sent[0].payload.components),/not verified/);
  } finally {if(prior===undefined) delete process.env.XHIDER_EXECUTABLE;else process.env.XHIDER_EXECUTABLE=prior;}
@@ -61,7 +61,7 @@ test('xh delivers a nested-dispatch Lua candidate with an unknown warning', {ski
   await handleMessage(message);
   assert.equal(sent.length,1);assert.equal(sent[0].files[0].name,'nested.xhider.candidate.lua');
   const result=sent[0].files[0].bytes.toString();
-  assert.match(result,/while \(v2\) <= \(10000\)/);assert.match(result,/unresolved pc=1 opcode=9F/);
+  assert.match(result,/while \(v2\) <= \(10000\)/);assert.doesNotMatch(result,/unresolved pc=/);
   assert.doesNotMatch(result,/base64=|NOT recovered source/);
   assert.match(JSON.stringify(sent[0].payload.components),/not verified/);
  } finally {if(prior===undefined) delete process.env.XHIDER_EXECUTABLE;else process.env.XHIDER_EXECUTABLE=prior;}

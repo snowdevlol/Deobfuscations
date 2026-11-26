@@ -18,6 +18,12 @@ are not proven behaviorally equivalent to the input; the source emitter may
 silently omit unknown operations. Do not execute untrusted input or output.
 **Warning:** the two multi-function candidates retain a `loadstring`/HTTP call to an external URL. Do not execute them. Older static partial reports remain available for reference.
 
+The bot's cleaner-delivered examples are [basic-b1-fibo.cleaned.lua](basic-b1-fibo.cleaned.lua)
+(one unresolved) and [direct-basic.cleaned.lua](direct-basic.cleaned.lua) (two
+unresolved). Counts are reported separately; opcode detail comments are hidden
+by default. Inferred local names, when available, are descriptive guesses rather
+than original source names.
+
 Tests used a local .NET 10 harness with equivalent ordinary regular expressions
 in place of `GeneratedRegex`, not the production .NET 8 Docker build.
 

@@ -43,7 +43,12 @@ async function runXHider(inputPath, outputPath, options={}) {
         output=bytes;mode=/^XHIDER_PARTIAL_IMAGE=1$/m.test(result.stdout || '') ? 'partial_image' : 'candidate';reason=null;
         if(mode==='candidate') {
           const cleaned=await cleanXHiderCandidate(bytes.toString('utf8'));
-          const cleanedBytes=Buffer.from(cleaned.source,'utf8');
+          // The worker owns this exact diagnostic footer. The bot already
+          // reports its unresolved count separately; omit the noisy opcode
+          // rows from delivered source without touching arbitrary comments.
+          const cleanSource=missing===null || !cleaned.valid ? cleaned.source : cleaned.source.replace(
+            /(?:^|\n)(?:-- unresolved pc=\d+ opcode=[0-9A-F]{2} operand=[0-9A-F]{6}\r?\n)+(?:-- \d+ additional unresolved instructions omitted due to output limit\r?\n)?$/,'\n');
+          const cleanedBytes=Buffer.from(cleanSource,'utf8');
           if(cleanedBytes.length && cleanedBytes.length<=maxOutput) {output=cleanedBytes;cleanerChanges=cleaned.changes;}
         } else {
           const embedded=await decompileEmbedded(bytes.toString('utf8'),work,{java:options.paths?.java,jar:options.paths?.unluacJar}).catch(()=>null);

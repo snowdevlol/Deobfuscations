@@ -40,10 +40,14 @@ reports its referenced string entries and VM image. Printable constants and
 integers get readable previews alongside their lossless encoded bytes. These are
 evidence only, not proof they are executed or of their meaning. Unsupported
 inputs still return unchanged. When its runtime pattern is also recognized, the
-engine attempts an unverified source-like candidate, retains only concise
-comments for unresolved instructions, and leaves the raw report out of the
-candidate. The bot applies a conservative AST cleaner in a limited worker;
-if parsing or cleanup fails the candidate is kept unchanged. If emission fails
+engine attempts an unverified source-like candidate, reports unresolved
+instruction counts separately, and leaves the raw report out of the candidate. The bot applies a conservative AST cleaner in a limited worker;
+it infers descriptive names for a narrow set of uniquely declared locals from
+visible calls and properties, with collision and shadowing checks. Those names
+are guesses, not recovered original identifiers. For parsed candidates, the bot
+omits detailed unresolved-opcode comments while retaining counts in the result
+message. For CLI diagnostics, `XHIDER_INCLUDE_OPCODE_DETAILS=1` enables those
+rows. If parsing or cleanup fails the candidate is kept unchanged. If emission fails
 it keeps the partial report. A separate experimental lifter supports one nested-if
 runtime profile by matching complete handler bodies and translating them to the
 existing emitter; unknown instructions are retained. It is conservative and

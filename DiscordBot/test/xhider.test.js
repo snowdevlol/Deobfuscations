@@ -19,6 +19,17 @@ test('candidate with unknown instructions is delivered with counts',()=>temp(asy
   assert.equal(r.xhiderMode,'candidate');assert.equal(r.xhiderMissing,3);assert.equal(r.xhiderUnknown,2);
   assert.equal(r.reviewWarning,true);assert.equal(fs.readFileSync(out,'utf8'),'print("partial")\n');
 }));
+test('only the generated trailing opcode footer is removed',()=>temp(async dir=>{
+  const out=path.join(dir,'footer');
+  const source='local text = [[-- unresolved pc=1 opcode=AA operand=000000]]\n-- useful comment\nprint(text)\n-- unresolved pc=1 opcode=AA operand=000000\n';
+  const runProcess=async(_command,args)=>{fs.writeFileSync(args.at(-1),source);return {stdout:'XHIDER_MISSING_OR_UNKNOWN=1\nXHIDER_EMIT_UNKNOWN=0\n'};};
+  const result=await runXHider(fixture,out,{tmpDir:dir,paths:{xhiderExecutable:process.execPath},runProcess});
+  assert.equal(result.xhiderMissing,1);
+  const text=fs.readFileSync(out,'utf8');
+  assert.match(text,/\[\[-- unresolved pc=1 opcode=AA operand=000000\]\]/);
+  assert.match(text,/-- useful comment/);
+  assert.equal((text.match(/-- unresolved pc=/g)||[]).length,1);
+}));
 test('partial image output is explicitly identified',()=>temp(async dir=>{
   const output=path.join(dir,'partial');
   const runProcess=async (_cmd,args)=>{fs.writeFileSync(args.at(-1),'-- raw image only\n');return {stdout:'XHIDER_PARTIAL_IMAGE=1\nXHIDER_MISSING_OR_UNKNOWN=12\nXHIDER_EMIT_UNKNOWN=0\n'};};
@@ -54,7 +65,7 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
   const b=await runXHider(variant,out2,{tmpDir:dir,paths:{xhiderExecutable:exe}});
   assert.equal(b.xhiderMode,'candidate');assert.equal(b.xhiderMissing,1);
   assert.match(fs.readFileSync(out2,'utf8'),/print\("hi"\)/);
-  assert.match(fs.readFileSync(out2,'utf8'),/-- unresolved pc=/);
+  assert.doesNotMatch(fs.readFileSync(out2,'utf8'),/-- unresolved pc=/);
   assert.doesNotMatch(fs.readFileSync(out2,'utf8'),/base64=|Static evidence follows/);
   const unsupported=path.join(dir,'unsupported.lua');fs.writeFileSync(unsupported,'return 0');
   const c=await runXHider(unsupported,path.join(dir,'unchanged'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
@@ -64,6 +75,7 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
   const nestedResult=await runXHider(nested,path.join(dir,'nested.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
   assert.equal(nestedResult.xhiderMode,'candidate'); assert.equal(nestedResult.xhiderMissing,1);
   const nestedSource=fs.readFileSync(nestedResult.outputPath,'utf8');
+  assert.equal(nestedSource,fs.readFileSync(path.resolve(__dirname,'../../XHider/Samples/comparison/basic-b1-fibo.cleaned.lua'),'utf8'));
   assert.match(nestedSource,/while \(v2\) <= \(10000\)/);
   // Compare static structure to the independent basic-mode candidate; this
   // checks the lifter's emitted shape, not behavioral equivalence.
@@ -75,9 +87,10 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
     const result=await runXHider(input,path.join(dir,'multi.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
     const source=fs.readFileSync(result.outputPath,'utf8');
     assert.equal(result.xhiderMode,'candidate'); assert.equal(result.xhiderMissing,2);
+    assert.equal(source,fs.readFileSync(path.resolve(__dirname,'../../XHider/Samples/comparison/direct-basic.cleaned.lua'),'utf8'));
     assert.match(source,/pcall\(function/); assert.match(source,/loadstring/);
     assert.ok(source.includes('https://github.com/TlDinhKhoi/Util/raw/refs/heads/main/ThongBao/ApiNoEncodeDuyBeo'));
-    assert.equal((source.match(/-- unresolved pc=/g)||[]).length,2);
+    assert.doesNotMatch(source,/-- unresolved pc=/);
   }
   {
     const input=path.resolve(__dirname,'../../XHider/Samples/synthetic/link.synthetic.lua');
