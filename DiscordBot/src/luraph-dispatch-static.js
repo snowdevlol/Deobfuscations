@@ -64,11 +64,19 @@ function locate(source) {
   if (tree.rootNode.hasError) throw new Error('VM syntax invalid');
   const candidates = [];
   function visit(node) {
-    if (node.type === 'while_statement' && node.childForFieldName('condition')?.type === 'true') {
+    const loop = (node.type === 'while_statement' && node.childForFieldName('condition')?.type === 'true') ||
+                 (node.type === 'repeat_statement' && node.childForFieldName('condition')?.type === 'false');
+    if (loop) {
       const statements = node.childForFieldName('body')?.namedChildren.filter(n => n.type !== 'empty_statement' && n.type !== 'comment') || [];
       const local = statements[0], decision = statements[1];
-      const match = local?.type === 'variable_declaration' && /^local\s+([A-Za-z_]\w*)\s*=\s*[A-Za-z_]\w*\s*\[\s*[A-Za-z_]\w*\s*\]$/.exec(local.text);
-      if (match && decision?.type === 'if_statement' && typeof evaluate(decision.childForFieldName('condition'), match[1], 0) === 'boolean')
+      // Accept a direct array read, optionally parenthesized, but not a call.
+      const match = local?.type === 'variable_declaration' && /^local\s+([A-Za-z_]\w*)\s*=\s*\(?\s*[A-Za-z_]\w*\s*\[\s*[A-Za-z_]\w*\s*\]\s*\)?$/.exec(local.text);
+      const condition = decision?.childForFieldName('condition');
+      const low = match && evaluate(condition, match[1], 15);
+      const high = match && evaluate(condition, match[1], 240);
+      // Reader loops also use small tag values (e.g. 0–7). Do not mistake
+      // those for the wide opcode dispatcher, as earlier versions did.
+      if (match && decision?.type === 'if_statement' && typeof low === 'boolean' && typeof high === 'boolean' && low !== high)
         candidates.push({node:decision, name:match[1]});
     }
     for (const child of node.namedChildren) visit(child);
