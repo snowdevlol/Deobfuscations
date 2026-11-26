@@ -80,6 +80,8 @@ class DirectImageTests(unittest.TestCase):
                     altered = source.replace(b'Z[E]=v[X]', b'Z[E]=v[X]+0', 1)
                     self.assertNotEqual(altered, source)
                     source = altered
+                else:
+                    source = source.replace(b'table and table.unpack or unpack', b'(table and table.unpack or unpack)', 1)
                 self.check_image(source, image)
 
     def test_nested_dispatch_evidence_is_bounded_and_not_semantics(self):
@@ -93,6 +95,8 @@ class DirectImageTests(unittest.TestCase):
                 altered = source.replace(b'Z[E]=v[X]', b'Z[E]=v[X]+0', 1)
                 self.assertNotEqual(altered, source)
                 source = altered
+            if name != 'direct_basic_b1.lua':
+                source = source.replace(b'table and table.unpack or unpack', b'(table and table.unpack or unpack)', 1)
             encoded = re.search(rb'\[(=*)\[XHD:(.*?)\]\1\]', source, re.S).group(2)
             image = base64.a85decode(encoded, ignorechars=b'')
             _, instructions, _ = expected_report(image)
@@ -178,9 +182,31 @@ class DirectImageTests(unittest.TestCase):
             self.assertIn(b'XHIDER_PARTIAL_IMAGE=1',duplicate_stdout)
             self.assertIn('NOT recovered source',duplicate_text)
 
+    def test_multi_function_nested_lift_and_fallback(self):
+        for name in ('direct-basic', 'basic-b1-hi'):
+            source = (ROOT/'Samples/comparison'/(name+'.encrypted.lua')).read_bytes()
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                inp, out = Path(tmp)/'in.lua', Path(tmp)/'out.lua'
+                def run(data):
+                    inp.write_bytes(data)
+                    result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(inp), str(out)], capture_output=True, timeout=20)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    return result.stdout, out.read_text()
+                stdout, text = run(source)
+                self.assertIn(b'XHIDER_MISSING_OR_UNKNOWN=2', stdout)
+                self.assertIn('pcall(function()', text)
+                self.assertIn('loadstring', text)
+                self.assertEqual(text.count('-- unresolved pc='), 2)
+                # Changing the closure factory invalidates the recognition.
+                changed = re.sub(rb'return function\(\.\.\.\)return ([A-Za-z_][A-Za-z0-9_]*)\(', rb'return function(...)return 0+', source, count=1)
+                self.assertNotEqual(changed, source)
+                stdout, text = run(changed)
+                self.assertIn(b'XHIDER_PARTIAL_IMAGE=1', stdout)
+                self.assertIn('NOT recovered source', text)
+
     def test_checked_in_readable_candidates_are_reproducible(self):
         base = ROOT/'Samples/comparison'
-        for name in ('hi','fibo','basic-b1-fibo'):
+        for name in ('hi','fibo','basic-b1-fibo','direct-basic','basic-b1-hi'):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 out=Path(tmp)/'candidate.lua'
                 result=subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(base/(name+'.encrypted.lua')), str(out)],capture_output=True,timeout=20)
@@ -188,19 +214,6 @@ class DirectImageTests(unittest.TestCase):
                 self.assertEqual(out.read_bytes(), (base/(name+'.candidate.lua')).read_bytes())
                 self.assertIn(b'-- unresolved pc=',out.read_bytes())
                 self.assertNotIn(b'base64=',out.read_bytes())
-
-    def test_checked_in_partial_comparison_samples_are_reproducible(self):
-        base = ROOT/'Samples/comparison'
-        cases = [('direct-basic.encrypted.lua', 'direct-basic.partial.txt', '05fa5d64af0b9e565a135f0a878c0188cf3718b583a0bc1e2dabddf9a8a34d93'),
-                 ('basic-b1-hi.encrypted.lua', 'basic-b1-hi.partial.txt', '97996b73963e4885f77b71835940d1289241d1be601c196583e9d11d1cadb3b5')]
-        for input_name, output_name, digest in cases:
-            with self.subTest(input=input_name), tempfile.TemporaryDirectory() as tmp:
-                self.assertEqual(hashlib.sha256((base/input_name).read_bytes()).hexdigest(), digest)
-                out = Path(tmp)/'report.txt'
-                result = subprocess.run([os.environ['XHIDER_TEST_EXECUTABLE'], str(base/input_name), str(out)], capture_output=True, timeout=20)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(b'XHIDER_PARTIAL_IMAGE=1', result.stdout)
-                self.assertEqual(out.read_bytes(), (base/output_name).read_bytes())
 
     def test_quoted_container_sample(self):
         source = (ROOT/'tests/fixtures/other_variant.lua').read_bytes()

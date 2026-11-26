@@ -9,13 +9,15 @@ no protected input or output was executed.
 | --- | --- | --- | --- |
 | print hi | [hi.encrypted.lua](hi.encrypted.lua) | [hi.candidate.lua](hi.candidate.lua) | Readable source-like candidate; one instruction classified missing/unknown. |
 | Fibonacci | [fibo.encrypted.lua](fibo.encrypted.lua) | [fibo.candidate.lua](fibo.candidate.lua) | Source-like candidate; one instruction classified missing/unknown. |
-| basic_1 | [direct-basic.encrypted.lua](direct-basic.encrypted.lua) | [direct-basic.partial.txt](direct-basic.partial.txt) | Static image report only, **not recovered Lua source**; all 129 instructions unresolved. |
+| basic_1 | [direct-basic.encrypted.lua](direct-basic.encrypted.lua) | [direct-basic.candidate.lua](direct-basic.candidate.lua) | Multi-function candidate; two unknown entry instructions. |
 | basic_b1 Fibonacci | [basic-b1-fibo.encrypted.lua](basic-b1-fibo.encrypted.lua) | [basic-b1-fibo.candidate.lua](basic-b1-fibo.candidate.lua) | Readable source-like candidate; one instruction missing/unknown. |
-| basic_b1 hi | [basic-b1-hi.encrypted.lua](basic-b1-hi.encrypted.lua) | [basic-b1-hi.partial.txt](basic-b1-hi.partial.txt) | Static image report only; all 87 instructions unresolved. |
+| basic_b1 hi | [basic-b1-hi.encrypted.lua](basic-b1-hi.encrypted.lua) | [basic-b1-hi.candidate.lua](basic-b1-hi.candidate.lua) | Multi-function candidate; two unknown entry instructions. |
 
-The three source-like candidates passed Lua 5.1 **syntax parsing only**. They
+The five source-like candidates passed Lua 5.1 **syntax parsing only**. They
 are not proven behaviorally equivalent to the input; the source emitter may
 silently omit unknown operations. Do not execute untrusted input or output.
+**Warning:** the two multi-function candidates retain a `loadstring`/HTTP call to an external URL. Do not execute them. Older static partial reports remain available for reference.
+
 Tests used a local .NET 10 harness with equivalent ordinary regular expressions
 in place of `GeneratedRegex`, not the production .NET 8 Docker build.
 

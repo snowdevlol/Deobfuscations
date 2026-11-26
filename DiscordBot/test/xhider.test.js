@@ -70,14 +70,13 @@ test('actual XHider engine handles candidate, partial and unsupported inputs', {
   const parse=require('luaparse').parse;
   const basicSource=fs.readFileSync(path.resolve(__dirname,'../../XHider/Samples/comparison/fibo.candidate.lua'),'utf8');
   assert.deepEqual(parse(nestedSource,{luaVersion:'5.1',comments:false}),parse(basicSource,{luaVersion:'5.1',comments:false}));
-  for (const [name, count] of [['direct_basic_1.lua',129]]) {
-    const input=path.resolve(__dirname,'../../XHider/tests/fixtures',name);
-    const result=await runXHider(input,path.join(dir,name+'.txt'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
-    const report=fs.readFileSync(result.outputPath,'utf8');
-    assert.equal(result.xhiderMode,'partial_image'); assert.equal(result.xhiderMissing,count);
-    assert.match(report,/NOT recovered source/); assert.match(report,/base64=cHJpbnQ=/);
-    assert.equal(report.split('\n').filter(line=>/^-- \d{5} [A-F0-9]{2} [A-F0-9]{6}$/.test(line)).length,count);
-    assert.ok(report.split('\n').every(line=>!line || line.startsWith('-- ')));
+  {
+    const input=path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_1.lua');
+    const result=await runXHider(input,path.join(dir,'multi.lua'),{tmpDir:dir,paths:{xhiderExecutable:exe}});
+    const source=fs.readFileSync(result.outputPath,'utf8');
+    assert.equal(result.xhiderMode,'candidate'); assert.equal(result.xhiderMissing,2);
+    assert.match(source,/pcall\(function/); assert.match(source,/loadstring/);
+    assert.equal((source.match(/-- unresolved pc=/g)||[]).length,2);
   }
   const truncated=path.join(dir,'truncated.lua');
   fs.writeFileSync(truncated,fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_1.lua'),'utf8').replace(/(XHD:).{20}/,'$1!!!!!'));

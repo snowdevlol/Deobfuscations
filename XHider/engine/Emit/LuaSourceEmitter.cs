@@ -11,10 +11,12 @@ public static partial class LuaSourceEmitter
 
     public static EmitResult Emit(
         XHiderImage image,
-        IReadOnlyDictionary<byte, HandlerSemantic> handlers)
+        IReadOnlyDictionary<byte, HandlerSemantic> handlers,
+        bool preserveScaffold = true)
     {
         var functions = BuildFunctions(image);
-        var scaffold = AnalyzeProtectionScaffold(functions, image, handlers);
+        // Nested recovery must not silently discard protected child functions.
+        var scaffold = preserveScaffold ? ProtectionScaffold.Empty : AnalyzeProtectionScaffold(functions, image, handlers);
         var analyses = AnalyzeFunctions(functions, image, handlers, scaffold);
         var visibleFunctions = functions
             .Where(function => !scaffold.HiddenFunctions.Contains(function.Index))

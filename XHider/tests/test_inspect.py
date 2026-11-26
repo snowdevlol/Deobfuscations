@@ -29,6 +29,17 @@ class StaticInspection(unittest.TestCase):
                     old = b'public static XHiderImage ParseVmImage(byte[] bytes)'
                     self.assertEqual(current.count(old), 1)
                     current = current.replace(old, b'private static XHiderImage ParseVmImage(byte[] bytes)')
+                if name == 'Emit/LuaSourceEmitter.cs':
+                    modified = (b'        IReadOnlyDictionary<byte, HandlerSemantic> handlers,\n'
+                                b'        bool preserveScaffold = true)\n    {\n'
+                                b'        var functions = BuildFunctions(image);\n'
+                                b'        // Nested recovery must not silently discard protected child functions.\n'
+                                b'        var scaffold = preserveScaffold ? ProtectionScaffold.Empty : AnalyzeProtectionScaffold(functions, image, handlers);')
+                    upstream = (b'        IReadOnlyDictionary<byte, HandlerSemantic> handlers)\n    {\n'
+                                b'        var functions = BuildFunctions(image);\n'
+                                b'        var scaffold = AnalyzeProtectionScaffold(functions, image, handlers);')
+                    self.assertEqual(current.count(modified), 1)
+                    current = current.replace(modified, upstream)
                 if name == 'Core/WrapperAnalyzer.cs':
                     added = (b'        return AnalyzeRuntime(source, key, ParseHex(trimMatch.Groups["trim"].Value), decoderMatch.Groups["name"].Value);\n'
                              b'    }\n\n    // Reuse the upstream runtime/handler analysis for separately recovered\n'

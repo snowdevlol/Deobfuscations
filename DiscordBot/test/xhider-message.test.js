@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const download=require('../src/download');
 const fixture=fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/fibo.lua'));
-const direct=fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_1.lua'));
+const direct=Buffer.from(fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_1.lua'),'utf8').replace('table and table.unpack or unpack','(table and table.unpack or unpack)')); // Force the partial path without executing the fixture.
 const quoted=fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/other_variant.lua'));
 const nested=fs.readFileSync(path.resolve(__dirname,'../../XHider/tests/fixtures/direct_basic_b1.lua'));
 download.downloadFromUrl=async url=>url.includes('direct.lua')?({buffer:direct,name:'direct.lua'}):url.includes('quoted.lua')?({buffer:quoted,name:'quoted.lua'}):url.includes('nested.lua')?({buffer:nested,name:'nested.lua'}):({buffer:fixture,name:'fibo.lua'});
