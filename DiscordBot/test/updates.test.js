@@ -92,10 +92,11 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'exfuscator-static-coverage-1');
+ assert.equal(current.id,'exfuscator-static-coverage-2');
  assert.match(JSON.stringify(current),/ExFuscator Static Coverage/i);
  assert.match(current.new.join(' '),/GETTK/);
  assert.match(current.fixed.join(' '),/classified a VM wrapper/i);
+ assert.match(current.fixed.join(' '),/SETLIST wrote b elements/i);
  assert.match(current.removed.join(' '),/No commands were removed/i);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;

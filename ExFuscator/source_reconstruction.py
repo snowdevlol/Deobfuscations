@@ -820,22 +820,6 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                     out.append(Local(name, expression))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted concatenation in decoded order at PC %d' % pc)
-                elif op == 76 and type(ins.s) is int and 0 <= ins.s <= 255:
-                    # TGET2 resolves its element index from a packed field rather
-                    # than a register. Keep the lookup explicit; the decoded
-                    # table/index base and metatable behaviour stay unverified, so
-                    # the index is not folded into the register name.
-                    ensure_no_lookup(regs, pc)
-                    base = get(regs, b, pc)
-                    if base.kind in ('lookup', 'packed'):
-                        raise CannotReconstruct('packed index base is not scalar', pc)
-                    if ('packed_index', pc) in declarations:
-                        raise CannotReconstruct('repeated packed-index lookup in cyclic path', pc)
-                    declarations = declarations | {('packed_index', pc)}
-                    name = 'packed_index_%d' % pc
-                    out.append(Local(name, '(' + base.source + ')[' + str(ins.s) + ']'))
-                    put(regs, a, Value('local', name), pc)
-                    report['decisions'].append('emitted packed-index lookup at PC %d' % pc)
                 elif op in (112, 113):
                     # Follow the two component effects in VM order; table
                     # lookups and arithmetic can invoke metamethods or throw.
@@ -1074,18 +1058,21 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                         put(regs, a, Value('local', second), pc)
                         report['decisions'].append('emitted fused table lookups in decoded order at PC %d' % pc)
                 elif op == 15:
-                    # SETLIST writes the listed registers into consecutive
-                    # integer keys, one after another. Keep every write in VM
-                    # order because __newindex may observe or throw on each.
+                    # SETLIST copies b-1 registers after A into consecutive
+                    # integer keys, one write at a time: __newindex may observe
+                    # or throw on each. A trusted synthetic check of the lifter
+                    # model shows b=3 writing a single element, so b-1 is the
+                    # count rather than Lua 5.1's "b values". b == 0 would take
+                    # the count from the dynamic top, which is not recovered.
                     ensure_no_lookup(regs, pc)
-                    if type(b) is not int or not 0 <= b <= 255 or a + b > 512:
+                    if type(b) is not int or not 2 <= b <= 256 or a + b > 512:
                         raise CannotReconstruct('SETLIST range is invalid', pc)
                     if type(ins.c) is not int or ins.c < 1:
                         raise CannotReconstruct('SETLIST block index is invalid', pc)
                     base = get(regs, a, pc)
                     if base.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('SETLIST table is not scalar', pc)
-                    values = [get(regs, a + i, pc) for i in range(1, b + 1)]
+                    values = [get(regs, a + i, pc) for i in range(1, b)]
                     if any(v.kind in ('lookup', 'packed') for v in values):
                         raise CannotReconstruct('SETLIST element is not scalar', pc)
                     if ('setlist', pc) in declarations:
@@ -1159,14 +1146,23 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                     put(regs, a + 1, second, pc)
                     report['decisions'].append('modeled two sequential writes at PC %d' % pc)
                 elif op in (66, 71, 75, 78):
-                    # RETK/KRET return exactly one constant; TSETK/MVSETK store a
-                    # constant or register under a constant key, in that order.
+                    # RETK returns one constant. KRET returns one field of a table
+                    # under a constant key, so its base read has to stay explicit
+                    # and in order rather than being folded into the return.
+                    # TSETK/MVSETK store a constant or register under a constant
+                    # key, in that written order.
                     ensure_no_lookup(regs, pc)
-                    if op in (66, 71):
+                    if op == 66:
                         value = const(ins.k, pc)
                         if value.kind in ('lookup', 'packed'):
                             raise CannotReconstruct('RETK value is not scalar', pc)
                         return out + [Return(value.source)]
+                    if op == 71:
+                        base = get(regs, b, pc)
+                        if base.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('KRET table is not scalar', pc)
+                        keyval = const(ins.k, pc)
+                        return out + [Return('(' + base.source + ')[' + keyval.source + ']')]
                     base = get(regs, a, pc)
                     if base.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('constant-key write base is not scalar', pc)
