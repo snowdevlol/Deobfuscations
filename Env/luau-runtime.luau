@@ -280,6 +280,10 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.present[k] then return info.properties[k] end
+            if info.class == "CFrame" and info.valueObject and k == "UpVector" then
+                local m = info.rotation
+                return makeVector3(m[2], m[5], m[8])
+            end
             if info.class == "Vector3" and info.valueObject then
                 local x, y, z = info.properties.X, info.properties.Y, info.properties.Z
                 if k == "Magnitude" then return math.sqrt(x*x + y*y + z*z) end
@@ -351,6 +355,17 @@ makeProxy = function(path, class, parent, key)
             emitSet(path .. access(k), serialize(value))
         end,
         __tostring = function() return path end,
+        __mul = function(left, right)
+            local frame, vec = proxyInfo[left], proxyInfo[right]
+            if not frame or frame.class ~= "CFrame" or not frame.rotation or not vec or
+               vec.class ~= "Vector3" or not vec.valueObject then
+                error("Arena Env: unsupported simulated multiplication", 2)
+            end
+            local m, p = frame.rotation, vec.properties
+            return makeVector3(m[1]*p.X + m[2]*p.Y + m[3]*p.Z,
+                               m[4]*p.X + m[5]*p.Y + m[6]*p.Z,
+                               m[7]*p.X + m[8]*p.Y + m[9]*p.Z)
+        end,
         __call = function(_, ...)
             local args = table.pack(...)
             local method = info.parent ~= nil and args.n > 0 and proxyInfo[args[1]] ~= nil
@@ -596,6 +611,21 @@ local function valueProxy(path, class, properties)
     for key, item in pairs(properties) do info.properties[key] = item; info.present[key] = true end
     return value
 end
+-- Rotation-only CFrame subset. Matrices use Lua-number arithmetic; no
+-- translation, composition, orthonormalization, or Roblox float32 guarantee.
+local cframe = {}
+cframe.fromEulerAnglesXYZ = function(x, y, z)
+    x, y, z = checkedNumber(x, "CFrame.fromEulerAnglesXYZ"), checkedNumber(y, "CFrame.fromEulerAnglesXYZ"), checkedNumber(z, "CFrame.fromEulerAnglesXYZ")
+    local cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
+    local frame = valueProxy("CFrame.fromEulerAnglesXYZ(" .. arguments(x, y, z) .. ")", "CFrame", {})
+    proxyInfo[frame].rotation = {
+        cy*cz, -cy*sz, sy,
+        cx*sz+sx*sy*cz, cx*cz-sx*sy*sz, -sx*cy,
+        sx*sz-cx*sy*cz, sx*cz+cx*sy*sz, cx*cy,
+    }
+    return frame
+end
+cframe.Angles = cframe.fromEulerAnglesXYZ
 local vector2 = {}
 vector2.new = function(x, y)
     x, y = checkedNumber(x, "Vector2.new"), checkedNumber(y, "Vector2.new")
@@ -670,7 +700,7 @@ end
 env.game, env.workspace, env.script = game, workspace, script
 env.Game, env.Workspace, env.shared = game, workspace, {}
 env.Instance, env.Vector3, env.Color3 = instance, vector, color
-env.Vector2, env.UDim, env.UDim2 = vector2, udim, udim2
+env.Vector2, env.UDim, env.UDim2, env.CFrame = vector2, udim, udim2, cframe
 if __arena_psu_trace == true then
     -- Narrow UI value mocks for PSU tracing only. They are not Roblox values;
     -- reject unsupported forms rather than manufacture plausible data.
@@ -856,7 +886,7 @@ env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)
 env.typeof = function(value)
     local info = proxyInfo[value]
     if info then
-        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or
+        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or (info.class == "CFrame" and info.rotation) or
            (__arena_psu_trace == true and (info.class == "ColorSequence" or info.class == "ColorSequenceKeypoint")) then return info.class end
         if info.class == "RBXScriptConnection" then return info.class end
         if info.class then return "Instance" end

@@ -68,7 +68,7 @@ Do not execute a generated trace expecting it to be safe: replaying recorded
 `HttpGet` or `loadstring` calls in a real environment can perform network access
 and run code. Use inert mocks for tests.
 
-The Luau backend simulates bounded `Vector3` magnitude, unit, dot and cross calculations with Lua numbers; they are not Roblox float32 values. The default `type` still identifies these mocks as tables. The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
+The Luau backend simulates bounded `Vector3` magnitude, unit, dot and cross calculations with Lua numbers; they are not Roblox float32 values. The default `type` still identifies these mocks as tables. A narrow rotation-only `CFrame.fromEulerAnglesXYZ` / `CFrame.Angles` mock supplies `UpVector` and multiplication by a simulated Vector3. It uses Lua-number precision and does not model translation, CFrame composition, other constructors, or all Roblox behavior. The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
 common UI value constructors `Color3.new/fromRGB`, `Vector2.new`, `UDim.new`,
 `UDim2.new/fromScale/fromOffset`, with basic component fields and `typeof`.
 These mocks do not implement all Roblox value operations or APIs. Luau also
@@ -99,7 +99,7 @@ Set `LUAU_EXECUTABLE` and `LUAU_COMPILE_EXECUTABLE` to include the optional offi
 
 ## Supplied anti-tamper fragments (local evaluation)
 
-Three user-provided fragments were tested without committing or silently altering them. The Wyn fragment stops because `noiseModulus` and other surrounding state are absent. The Mercury fragment does not compile: it uses `...` in a non-vararg `entry` function at line 307. The Snowveil fragment returns a table of functions and completes, but returning functions does not exercise its checks. With a separate synthetic caller, the Snowveil `compute_environment_checksum` function completes for one test vector only in `--compat` mode and returns 3904; this is not a test of its complete protected loader or a claim of tamper bypass.
+Three user-provided fragments were tested without committing or silently altering them. The Wyn fragment stops because `noiseModulus` and other surrounding state are absent. The Mercury fragment does not compile: it uses `...` in a non-vararg `entry` function at line 307. The Snowveil fragment returns a table of functions and completes, but returning functions does not exercise its checks. With a separate synthetic caller, the Snowveil `compute_environment_checksum` function completes for one test vector only in `--compat` mode and returns 3904; a second harness exercises the fragment’s rotating-vector decryption helper on synthetic bytes over four rotation blocks. Neither test uses an original protected loader or proves tamper bypass.
 
 Optional tests, using the original files and verifying their hashes:
 

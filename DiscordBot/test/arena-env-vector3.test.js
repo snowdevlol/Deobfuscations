@@ -45,3 +45,23 @@ print('native type metadata', debug.info(type,'s'))`;
  assert.match(b.source,/print\("types", "table", "table", "table", "Instance", "Instance", "Vector3", "table"\)/);
  assert.doesNotMatch(b.source,/Arena Env COMPAT/);
 });
+
+test('Luau rotation-only CFrame mock rotates Vector3 and computes UpVector',async()=>{
+ const source=`local pi=math.pi
+local x=CFrame.fromEulerAnglesXYZ(pi/2,0,0)
+local z=CFrame.fromEulerAnglesXYZ(0,0,pi/2)
+local r=z*Vector3.new(1,2,3)
+local u=x.UpVector
+print('rotation',math.abs(r.X+2)<1e-10,math.abs(r.Y-1)<1e-10,r.Z,math.abs(u.X)<1e-10,math.abs(u.Y)<1e-10,math.abs(u.Z-1)<1e-10,typeof(x))
+local invalid=pcall(function() return x*{} end) print('invalid',invalid)
+local identity=CFrame.Angles(0,0,0)*Vector3.new(3,4,5)
+print('identity',identity.X,identity.Y,identity.Z)
+local combined=CFrame.Angles(pi/2,pi/2,0)*Vector3.new(1,2,3)
+print('combined',math.abs(combined.X-3)<1e-10,math.abs(combined.Y-1)<1e-10,math.abs(combined.Z-2)<1e-10)`;
+ const r=await dumpEnvironment(source,{runtime:'luau',timeoutMs:10000});
+ assert.equal(r.stats.diagnostics.status,'completed');
+ assert.match(r.source,/print\("rotation", true, true, 3, true, true, true, "CFrame"\)/);
+ assert.match(r.source,/print\("invalid", false\)/);
+ assert.match(r.source,/print\("identity", 3, 4, 5\)/);
+ assert.match(r.source,/print\("combined", true, true, true\)/);
+});

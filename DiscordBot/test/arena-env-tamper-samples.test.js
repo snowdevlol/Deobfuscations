@@ -55,3 +55,16 @@ test('Snowveil fragment: one checksum routine with explicitly synthetic inputs',
   assert.match(text,/print\("synthetic checksum", true, 3904\)/);
   assert.match(text,/selected simulated objects and Vector3 values as userdata/);
 });
+
+test('Snowveil fragment: synthetic four-rotation decrypt routine is modeled', {skip:!dir,timeout:20000},async t=>{
+  const original=fs.readFileSync(path.join(dir,'snowveil38_antitamper.txt'),'utf8');
+  assert.equal(crypto.createHash('sha256').update(original).digest('hex'),entries[2].hash);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'arena-rotation-'));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const driver=`\nend)()\nlocal params={target_x=4,target_y=5,target_z=6,base_x=1,base_y=2,base_z=3,weight_x=1,weight_y=1,weight_z=1}\nlocal ok,s=pcall(module.decrypt_v3b_proto_record,string.rep(string.char(0),512),3,4,params)\nif ok then print('rotation harness',ok,#s,string.byte(s,1),string.byte(s,128),string.byte(s,129),string.byte(s,256),string.byte(s,257),string.byte(s,384),string.byte(s,385),string.byte(s,512)) else print('rotation harness',ok) end\n`;
+  const input=path.join(tmp,'harness.lua'), output=path.join(tmp,'out.luau');
+  fs.writeFileSync(input,'local module=(function()\n'+original+driver);
+  const r=await runDump(input,output,{runtime:'luau',timeoutMs:12000});
+  assert.equal(r.stats.diagnostics.status,'completed');
+  assert.match(fs.readFileSync(output,'utf8'),/print\("rotation harness", true, 512, 45, 154, 34, 46, 245, 84, 7, 11\)/);
+});
