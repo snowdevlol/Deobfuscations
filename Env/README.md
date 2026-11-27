@@ -17,7 +17,23 @@ node Env/run.js input.luau --trace --profile multiplayer
 node Env/run.js input.luau --scheduler deterministic --profile scheduled
 ```
 
-In Discord, `.snv <attachment|HTTPS URL>` is a SnowVeil-focused entry point to the same Luau backend (no SnowVeil detection or specialized decoder). It accepts `--compat`, `--trace`, `--explore`, `--profile`, and `--scheduler`; compatibility is opt-in and `--legacy` is rejected. Output is a simulated partial trace, not recovered source or proof of bypass.
+`.snv` automatically removes **all Luau comments** from its Luau output and
+runs a verified StyLua formatting pass. This also removes diagnostic,
+observation and callback-source comments: warnings remain in the Discord
+message, but that removed evidence is unavailable in the file. String literals
+are not comments and are retained. A previously emitted Arena Env Luau trace
+is formatted directly without executing it; otherwise the input is run in the
+simulator. If cleaning fails or no code remains, no file is attached.
+`--clean` is an optional backwards-compatible alias; `--trace` returns JSON
+with the original event data and is not comment-free Luau, and `--explore` is
+available via `.dump` instead. Output is syntax-checked presentation of partial
+simulated observations, not recovered original source or guaranteed replayable
+Roblox code. Discord's default input cap is 4 MiB (configurable to 8 MiB);
+the output limit and processing deadline also apply. For actual standard Lua
+bytecode use `.luac`, which uses unluac; unluac does not decompile this Luau
+source trace or the SnowVeil virtual machine.
+
+In Discord, `.snv <attachment|HTTPS URL>` is a SnowVeil-focused entry point to the same Luau backend (no SnowVeil detection or specialized decoder). It accepts `--compat`, `--trace`, `--profile`, and `--scheduler`; compatibility is opt-in and `--legacy` is rejected. Output is a simulated partial trace, not recovered source or proof of bypass.
 
 In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. Add `--trace` for a `.json` file containing a versioned event list, timestamps, stats, per-event-type coverage counts, and the rendered trace. Coverage counts report only observed event categories; they are not a claim that all script behavior was covered. Event arguments/values are rendered Luau expressions, not lossless typed snapshots. Trace output is explicitly partial and not replay-safe. `--trace`, `--profile`, and `--scheduler` select the Luau backend and cannot be combined with `--legacy`.
 

@@ -92,7 +92,7 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'snowveil-dumper-env-1');
+ assert.equal(current.id,'snowveil-auto-clean-1');
  assert.match(JSON.stringify(current),/SnowVeil Dumper and Environment Update/i);
  assert.match(current.new.join(' '),/65535/i);
  assert.match(current.fixed.join(' '),/do not verify runtime behavior or full VM recovery/i);

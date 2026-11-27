@@ -188,6 +188,7 @@ function userError(error, lang) {
   if (code === 'EXF_ENV_UNAVAILABLE') return t('err_exfenv_unavailable', resolvedLang);
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
   if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
+  if (code === 'SNV_CLEAN_FAILED') return t('err_snv_clean_failed', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
   if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
   if (code === 'SYNTAX_INVALID') return String(error.message || t('err_deobfuscation_failed', resolvedLang)).slice(0, 600);
@@ -914,6 +915,7 @@ async function handleMessage(message) {
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
+      snowveilClean: parsed.command === '.snv' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
       trace: toolKey === 'dump' && parsed.trace === true,
@@ -1161,6 +1163,8 @@ async function handleMessage(message) {
         result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
       }
       if (parsed.command === '.snv') result.note += '\n' + t('status_snv_note', lang);
+      if (toolResult?.snowveilCleaner === 'completed') result.note += '\n' + t('status_snv_clean', lang);
+      if (toolResult?.existingTrace === true) result.note += '\n' + t('status_snv_clean_existing', lang);
       if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       const diagnostic = toolResult?.stats?.diagnostics;
       if (diagnostic?.compat === true) result.note += '\n' + t('status_dump_compat', lang);
