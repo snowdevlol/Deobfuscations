@@ -466,7 +466,32 @@ assert(not ok)
         child = P([I(1, 97, a=1)], upvalues=((0, 1),))
         out, report = reconstruct_program(multi_program((parent, child)))
         self.assertIsNone(out)
-        self.assertIn('captures/upvalues', report['failure']['reason'])
+        self.assertIn('closure captures', report['failure']['reason'])
+        self.assertEqual(report['reconstruction_failure'], {'stage': 'RECONSTRUCTION', 'prototype': 0, 'instruction': 1})
+
+    def test_unreached_capturing_child_does_not_block_entry(self):
+        parent = P([I(1, 4, a=0, s=17), I(2, 97, a=0), I(3, 58, a=1, k=1)], children=(2,))
+        child = P([I(1, 97, a=1)], upvalues=((0, 1),))
+        out, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('return 17', out)
+        self.assertIn({'prototype': 0, 'pc': 3}, report['excluded_instructions'])
+
+    def test_table_allocation_and_alias_are_emitted_in_order(self):
+        code = [I(1, 14, a=1), I(2, 0, a=2, b=1), I(3, 14, a=1), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local table_1 = {}', out)
+        self.assertIn('local table_3 = {}', out)
+        self.assertIn('return table_1', out)
+        self.assertLess(out.index('table_1'), out.index('table_3'))
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_entry_capture_is_still_rejected(self):
+        parent = P([I(1, 96)], upvalues=((0, 1),))
+        out, report = reconstruct_program(multi_program((parent,)))
+        self.assertIsNone(out)
+        self.assertIn('entry parameters or captures', report['failure']['reason'])
 
     def test_incomplete_symbolic_branch_preview_never_selects_an_arm(self):
         original = branch_program()

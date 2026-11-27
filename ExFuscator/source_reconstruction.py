@@ -256,8 +256,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
         proto = program.prototypes[0]
         if proto.header[0] or proto.upvalues:
             raise CannotReconstruct('entry parameters or captures are not yet supported')
-        if any(p.upvalues for p in program.prototypes):
-            raise CannotReconstruct('prototype captures/upvalues are not proven safe')
+        # Do not reject captures in every decoded prototype globally: only a
+        # reached CLOSURE can bind a child. _simple_closure validates that child
+        # and still rejects its captures and nested children before emitting it.
         code = proto.instructions
         if not code or len(code) > 2048:
             raise CannotReconstruct('instruction count outside reconstruction limits')
@@ -346,6 +347,18 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                                                 'reason': 'inferred from copied string constant; original name unknown'})
                         val = Value('local', name)
                     put(regs, a, val, pc)
+                elif op == 14:
+                    # Preserve each allocation and identity, including when the
+                    # register is later overwritten or copied. A fresh local
+                    # keeps aliases referring to the same table.
+                    ensure_no_lookup(regs, pc)
+                    if ('table', pc) in declarations:
+                        raise CannotReconstruct('repeated table allocation in cyclic path', pc)
+                    declarations = declarations | {('table', pc)}
+                    name = 'table_%d' % pc
+                    out.append(Local(name, '{}'))
+                    put(regs, a, Value('local', name), pc)
+                    report['decisions'].append('emitted table allocation in decoded order at PC %d' % pc)
                 elif op == 6:
                     ensure_no_lookup(regs, pc)
                     keyval = const(ins.k, pc)
@@ -367,11 +380,13 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     try:
                         expression, child_index, last_pc, arity = _simple_closure(program, proto, ins.k, program.pool)
                     except CannotReconstruct as exc:
-                        # A child instruction PC is meaningful only within that child.
-                        # Failures without a PC retain the parent location and cannot
-                        # be used for a numeric fallback diagnostic.
+                        # Child instruction PCs belong to the child. Metadata
+                        # failures without a child PC occur at this CLOSURE in
+                        # the parent, not at an unknown program location.
                         if exc.pc is not None:
                             exc.prototype = _closure_target(program, proto, ins.k)
+                        else:
+                            exc.pc = pc
                         raise
                     if ('closure', pc) in declarations:
                         raise CannotReconstruct('repeated closure declaration in cyclic path', pc)

@@ -1,0 +1,11 @@
+# Reconstruction regression: captures and table allocation
+
+The source reconstructor previously rejected the whole decoded program if **any** prototype had captures, even when the explored entry path never constructed that prototype. It now checks entry captures and checks a child when a reachable CLOSURE is modeled. Capturing or nested children remain unsupported; no cell binding is guessed. This is conditional on the existing decoded CFG and dispatch model, not a claim that excluded code is unreachable in the actual wrapper.
+
+The decoded `NEWTABLE` operation now emits an ordered fresh local instead of stopping, preserving table identity across register copies and retaining allocations even if a register is overwritten. This is a model-level improvement, not proof of the input's handler binding or VM equivalence. Metadata failures at a CLOSURE now report the parent instruction location; child-instruction errors still report the child's own location.
+
+## Reference sample result
+
+Static test through the real bot sandbox with upstream [`examples/user_sample_v52_obfuscated.lua`](https://github.com/neosnappp/ExFuscator/blob/642f823da4b9c264c211a27d3a1bd2bade3bee74/ExFuscator/examples/user_sample_v52_obfuscated.lua) (SHA-256 `0e371a27e4c76d6a07f1aa94ac0bc1ffc37247caaffb492f11031e0deb97cc29`): previously the bot returned `EXF_RECONSTRUCTION_UNAVAILABLE` because a global capture check had no instruction location. The model now progresses to prototype 0 instruction 3, unsupported opcode 183. The bot returns a guarded incomplete lift and conditional prefix, **not a recovered source**. Opcode 183 is not skipped or assumed harmless. The supplied user file that triggered the Discord error was not available for this test; it may fail for a different reason. Neither the reference sample nor its lifted output was executed.
+
+The reference sample is not bundled here because its redistribution license is not established. Test with owned samples and do not execute untrusted input or output.
