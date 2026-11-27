@@ -179,9 +179,15 @@ No files are executed. Disabling cannot retract a repost already in flight.
 Access state is saved atomically to `data/access-control.json`, or the absolute
 path in `ACCESS_STATE_PATH`. Mount a persistent writable volume at that path in
 Docker/Railway; an ephemeral filesystem loses bans and subscriptions on restart
-or redeployment. Failed writes are reported and corrupt/unreadable state fails
-closed; back up the file before manual repair. Single-instance operation is
-required; this file store is not a multi-instance transactional database.
+or redeployment. The Docker image creates `/app/data` owned by its non-root
+`node` user. A mounted volume or custom `ACCESS_STATE_PATH` can override this:
+its directory must be readable and writable by that user (UID 1000 in the
+standard Node image), including permission to create and rename files. A mount
+can mask the image's prepared directory and permissions. Failed writes report
+a safe storage diagnostic; corrupt/unreadable state fails closed, so back up
+the file before manual repair. The bot does not silently switch to memory when
+access state cannot be saved. Single-instance operation is required; this file
+store is not a multi-instance transactional database.
 
 One engine job runs at a time to protect the host; up to 20 additional requests
 wait FIFO for at most 5 minutes. A full/expired queue is reported instead of

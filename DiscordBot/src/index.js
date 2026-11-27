@@ -118,6 +118,17 @@ function allowed(message) {
   return true;
 }
 
+// Never log paths or state contents; expose only fixed storage diagnostics.
+function accessFailure(error) {
+  const code = ['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'EDQUOT', 'ENOENT', 'ENOTDIR', 'EISDIR'].includes(error?.code) ? error.code :
+    error instanceof SyntaxError || error?.message === 'Invalid access state' ? 'INVALID_STATE' : 'OTHER';
+  console.error(`Access state storage failure: ${code}`);
+  if (['EACCES', 'EPERM', 'EROFS'].includes(code)) return 'Access storage is not writable or readable. Check the data directory or mounted volume permissions.';
+  if (['ENOSPC', 'EDQUOT'].includes(code)) return 'Access storage is full. Free space or increase its quota.';
+  if (code === 'INVALID_STATE') return 'Access state is invalid. An administrator must restore a valid backup; no changes were made.';
+  return 'Access storage is unavailable. Check the bot logs and storage configuration.';
+}
+
 function remainingCooldown(message) {
   if (message.author.id === config.ownerId || accessStore.status(message.author.id).premiumUntil) return 0;
   const last = lastStarted.get(message.author.id);
@@ -602,8 +613,8 @@ async function handleObfuscatorSelection(interaction) {
       await interaction.reply(textMessage('You are temporarily banned from using this bot.', {ephemeral:true}));
       return true;
     }
-  } catch {
-    await interaction.reply(textMessage('Access control is unavailable. Try again later.', {ephemeral:true}));
+  } catch (error) {
+    await interaction.reply(textMessage(accessFailure(error), {ephemeral:true}));
     return true;
   }
   if (pending.kind === 'detect' && !pending.ready) {
@@ -641,8 +652,8 @@ async function handleMessage(message) {
         await safeReply(message, textMessage('You are temporarily banned from using this bot.'));
         return;
       }
-    } catch {
-      await safeReply(message, textMessage('Access control is unavailable. Try again later.'));
+    } catch (error) {
+      await safeReply(message, textMessage(accessFailure(error)));
       return;
     }
   }
@@ -654,7 +665,7 @@ async function handleMessage(message) {
       accessStore.setMonitorEnabled(enabled);
       if (!enabled) attachmentMonitor.clear();
       await safeReply(message, textMessage(enabled ? 'Monitoring enabled for the configured user.' : 'Monitoring disabled; cached attachments were discarded.'));
-    } catch { await safeReply(message, textMessage('Could not save the monitoring setting.')); }
+    } catch (error) { await safeReply(message, textMessage(accessFailure(error))); }
     return;
   }
   if (accessCommand) {
@@ -674,7 +685,7 @@ async function handleMessage(message) {
         accessCommand.remove ? `Individual premium grant removed for ${subject}. An active everyone grant still applies.` :
         `${accessCommand.action === 'ban' ? 'Bot ban' : 'Premium'} granted to ${subject} until <t:${Math.floor(expiry / 1000)}:F>.`;
       await safeReply(message, textMessage(text));
-    } catch { await safeReply(message, textMessage('Could not save access changes; no success was recorded.')); }
+    } catch (error) { await safeReply(message, textMessage(accessFailure(error))); }
     return;
   }
 
@@ -789,7 +800,7 @@ async function handleMessage(message) {
     if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
       await sendError(message, 'You are temporarily banned from using this bot.', lang); return;
     }
-  } catch { await sendError(message, 'Access control is unavailable. Try again later.', lang); return; }
+  } catch (error) { await sendError(message, accessFailure(error), lang); return; }
   // Recheck after async source resolution; another job can have started.
   const remainingAfterLookup = remainingCooldown(message);
   if (remainingAfterLookup > 0) {

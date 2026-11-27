@@ -102,3 +102,12 @@ test('the Docker runtime image bundles the Goofy v11 preflight and parser', () =
   assert.match(dockerfile, /test -s \/app\/tools\/GoofyScrator\/lua_parse\.py/);
   assert.match(dockerfile, /test -s \/app\/tools\/GoofyScrator\/deobf\.py/);
 });
+
+test('Docker creates a node-owned access state directory before dropping privileges and smoke-tests it', () => {
+  const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
+  const setup = dockerfile.indexOf('RUN mkdir -p /app/data && chown node:node /app/data && chmod 700 /app/data');
+  const user = dockerfile.indexOf('USER node');
+  const smoke = dockerfile.indexOf("require('/app/src/access-control').createAccessStore()", user);
+  assert.ok(setup > 0 && user > setup && smoke > user);
+  assert.match(dockerfile, /fs\.unlinkSync\(p\)/);
+});
