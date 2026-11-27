@@ -48,3 +48,24 @@ local ok=pcall(function() pt(u(math.huge,0),u(0,0),u(0,0)) end) print('bounded',
  assert.match(result.source,/print\("extrema", 1, -3, 8.5, 0\)/);
  assert.match(result.source,/print\("bounded", false\)/);
 });
+
+test('trace reports computed Path2D mock results even when the script never prints them',async()=>{
+ const code=`local p=Instance.new('Path2D') local u=UDim2.fromOffset local c=Path2DControlPoint.new
+p:SetControlPoints({c(u(0,0),u(0,0),u(40,80)),c(u(120,0),u(-40,80),u(0,0))})
+p:GetPositionOnCurve(0.5) p:GetTangentOnCurve(0.5) p:GetBoundingRect() p:GetLength()
+pcall(function() p:GetPositionOnCurve(2) end)`;
+ const text=await run(code);
+ assert.equal(text.stats.diagnostics.status,'completed');
+ assert.match(text.source,/simulated Path2D result v\d+ = UDim2\.fromOffset\(60, 60\)/);
+ assert.match(text.source,/simulated Path2D result v\d+ = Vector2\.new\(120, 0\)/);
+ assert.match(text.source,/simulated Path2D result v\d+ = Rect\.new\(0, 0, 120, 60\)/);
+ assert.equal((text.source.match(/simulated Path2D result/g)||[]).length,4);
+ const jsonResult=await dumpEnvironment(code,{runtime:'luau',timeoutMs:10000,trace:true});
+ const json=JSON.parse(jsonResult.source);
+ const observations=json.trace.events.filter(e=>e.type==='observation');
+ assert.equal(observations.length,4);
+ assert.equal(observations[0].value,'UDim2.fromOffset(60, 60)');
+ const call=json.trace.events.find(e=>e.type==='call' && e.name===observations[0].name);
+ assert.match(call.path,/:GetPositionOnCurve$/);
+ assert.ok(call.sequence<observations[0].sequence);
+});

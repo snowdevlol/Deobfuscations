@@ -439,7 +439,16 @@ makeProxy = function(path, class, parent, key)
                 (info.key == "GetMaxControlPoints" or info.key == "SetControlPoints" or info.key == "GetControlPoints"
                  or info.key == "GetPositionOnCurve" or info.key == "GetTangentOnCurve"
                  or info.key == "GetLength" or info.key == "GetBoundingRect") then
-                return path2dOperation(ownerInfo, info.key, table.unpack(args, start, args.n))
+                local result = path2dOperation(ownerInfo, info.key, table.unpack(args, start, args.n))
+                -- Report calculated values without changing target behavior or
+                -- pretending they came from a Roblox engine. A failed method
+                -- produces no observed value, even when the target catches it.
+                if info.key ~= "SetControlPoints" and info.key ~= "GetControlPoints" then
+                    local value = arguments(result)
+                    record({kind="observation", name=name, value=value,
+                        text="-- Arena Env: simulated Path2D result " .. name .. " = " .. value})
+                end
+                return result
             end
             if ownerInfo and (owner == game or owner == workspace) and info.key == "IsA" then
                 local wanted = args[start]

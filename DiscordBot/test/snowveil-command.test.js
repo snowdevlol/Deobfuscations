@@ -51,6 +51,7 @@ for (const [name,hash] of [['output2.snowveil.txt','44657a5177e27086ae93922fab2d
   assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);
   assert.match(sent[0].files[0].bytes.toString(),/print\("v3\.9 passed lmao"\)/);
   assert.match(sent[0].files[0].bytes.toString(),/Path2D uses a simulated/);
+  assert.match(sent[0].files[0].bytes.toString(),/simulated Path2D result v\d+ = UDim2\.fromOffset\(/);
   assert.match(JSON.stringify(sent[0].payload),/partial/);
  });
 }

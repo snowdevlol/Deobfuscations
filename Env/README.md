@@ -63,7 +63,12 @@ The Luau logger models one bounded case: two `Path2DControlPoint` values with
 finite offset-only UDim2 coordinates (absolute offsets at most one million).
 `SetControlPoints` snapshots the points; positions and tangents use cubic
 Bezier interpolation, bounds include interior extrema, and length is a
-128-segment approximation, labeled in the trace. This is not a Roblox layout
+128-segment approximation, labeled in the trace. Successful position, tangent,
+bounds, length and mock point-limit calls record their computed mock result
+as a comment linked to the call; JSON traces also include an `observation`
+event with the same name and rendered value. Failed calls have no result event.
+These values are observations of the model, not Roblox engine measurements.
+This is not a Roblox layout
 engine: scale values, paths with other point counts, and unsupported forms are
 rejected instead of silently approximated. `GetMaxControlPoints` reports the
 mock's limit of two, not the real engine's limit.
