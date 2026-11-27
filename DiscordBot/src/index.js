@@ -915,6 +915,7 @@ async function handleMessage(message) {
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
+      compat: toolKey === 'exfenv' && parsed.exfEnvCompat === true,
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
@@ -1126,6 +1127,7 @@ async function handleMessage(message) {
     }
     if (toolKey === 'exfenv') {
       result.note = t('status_exfenv_note', lang);
+      if (toolResult?.compat === true) result.note += '\n' + t('status_exfenv_compat', lang);
       if (parsed.exploreEvents) {
         const exploration = toolResult?.exploration;
         if (exploration && ['completed', 'attempted', 'errors', 'skipped', 'timeouts'].every(key => Number.isSafeInteger(exploration[key]) && exploration[key] >= 0 && exploration[key] <= 20)) {

@@ -80,7 +80,7 @@ function parseCommand(content) {
     if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
   }
   const exfFlags = [];
-  let exfEnv = false;
+  let exfEnv = false, exfEnvCompat = false;
   if (command === '.exf' || command === '.deobf') {
     const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'block-constants', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
     while (remainder.startsWith('--')) {
@@ -105,9 +105,15 @@ function parseCommand(content) {
     rawGoofy = true;
     remainder = remainder.replace(/^--raw(?:\s+|$)/i, '').trim();
   }
-  if (command === '.exfenv' && /^--explore(?:\s|$)/i.test(remainder)) {
-    exploreEvents = true;
-    remainder = remainder.replace(/^--explore(?:\s+|$)/i, '').trim();
+  if (command === '.exfenv') {
+    while (remainder.startsWith('--')) {
+      const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
+      if (!token) return {kind:'invalid', message:'Invalid ExFuscator Env option.'};
+      if (token[1] === '--explore' && !exploreEvents) exploreEvents = true;
+      else if (token[1] === '--compat' && !exfEnvCompat) exfEnvCompat = true;
+      else return {kind:'invalid', message:'Invalid or repeated ExFuscator Env option.'};
+      remainder = remainder.slice(token[0].length).trim();
+    }
   }
   if (command === '.dump') {
     for (;;) {
@@ -130,7 +136,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

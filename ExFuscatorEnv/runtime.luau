@@ -897,6 +897,41 @@ if __arena_psu_trace == true then
         return nil
     end})
 end
+-- Optional compatibility experiment: expose selected simulated API wrappers as
+-- native to debug.info. This deliberately changes introspection results, not
+-- the underlying functions or sandbox. Other functions remain unmodified.
+if __arena_compat == true then
+    local nativeNames = {}
+    local debugFacade = {}
+    for key, value in pairs(base.debug) do debugFacade[key] = value end
+    local function compatibleInfo(subject, options)
+        -- Preserve stack-level semantics through this extra Lua call frame.
+        if type(subject) == "number" then
+            if subject < 1 then return debugInfo(subject, options) end
+            return debugInfo(subject + 1, options)
+        end
+        local results = table.pack(debugInfo(subject, options)) -- validate arguments/options first
+        local name = nativeNames[subject]
+        if name then
+            local index = 1
+            for i = 1, #options do
+                local option = string.sub(options, i, i)
+                if option == "s" then results[index] = "[C]"
+                elseif option == "n" then results[index] = name
+                elseif option == "l" then results[index] = -1 end
+                index += option == "a" and 2 or 1
+            end
+        end
+        return table.unpack(results, 1, results.n)
+    end
+    debugFacade.info = compatibleInfo
+    nativeNames[compatibleInfo] = "info"
+    nativeNames[env.getfenv] = "getfenv"
+    nativeNames[env.getgenv] = "getgenv"
+    nativeNames[env.loadstring] = "loadstring"
+    env.debug = debugFacade
+    emit("-- ExFuscator Env COMPAT: debug.info reports selected simulated functions as native; altered behavior, not evidence of bypass or equivalent execution.")
+end
 setfenv(target, env)
 local results = table.pack(pcall(target))
 if schedulerMode == "deterministic" then
