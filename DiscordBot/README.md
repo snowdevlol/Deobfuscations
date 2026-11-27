@@ -138,9 +138,21 @@ silently dropping work. `MAX_QUEUED_JOBS` (max 100) and `QUEUE_TIMEOUT_MS`
 (max 900000 ms) tune these limits. Large demand can still exceed capacity;
 this is not a distributed queue or a throughput guarantee. Other configuration
 includes `MAX_INPUT_BYTES` (default 4 MiB), `MAX_OUTPUT_BYTES` (8 MiB), and
-`PROCESS_TIMEOUT_MS` (150 seconds). Discord's own upload limit and permissions
-also apply. Gemini renaming is disabled in bot routing; never send sensitive
-source to an external service.
+`PROCESS_TIMEOUT_MS` (150 seconds). Discord `.dump` also has a separate
+`DUMP_TIMEOUT_MS` budget (default 30000 ms, maximum 120000 ms), capped by
+`PROCESS_TIMEOUT_MS`; it covers the logger and its automatic retry together.
+On timeout the isolated worker is terminated and no complete trace is claimed.
+Long legitimate inputs can also time out; operators may adjust the budget.
+This setting does not change `.snv` or standalone CLI timeouts. Discord's own
+upload limit and permissions also apply. Gemini renaming is disabled in bot
+routing; never send sensitive source to an external service.
+
+A submitted script can deliberately print or throw insulting text. `.dump`
+keeps observed text in the attached trace as untrusted evidence rather than
+pretending it is the bot's own message; the bot does not paste those runtime
+messages into its status, and disables mentions. Do not execute attachments.
+Worker deadlines and memory limits reduce risk but are not a complete OS or
+network sandbox and do not guarantee bypass of tamper checks.
 
 **`.set-up` is destructive.** In the fixed guild, only the configured owner can
 request and confirm it. The bot needs Administrator; roles it cannot manage

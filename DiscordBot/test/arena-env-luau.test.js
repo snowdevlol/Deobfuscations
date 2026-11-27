@@ -288,3 +288,18 @@ print('invalid spawn',pcall(spawn,1))`,{runtime:'luau',scheduler:'deterministic'
  assert.match(r.source,/print\("invalid spawn", false/);
  assert.match(r.source,/legacy wait uses simulated task timing/);
 });
+
+test('tamper loops terminate in both dump runtimes and later jobs remain usable', {timeout:15000}, async()=>{
+ for (const runtime of ['legacy','luau']) {
+   await assert.rejects(dumpEnvironment('print("Larp skid"); while true do end',{runtime,timeoutMs:900}),{code:'ETIMEDOUT'});
+   const result=await dumpEnvironment('print("after timeout")',{runtime,timeoutMs:4000});
+   assert.match(result.source,/after timeout/);
+ }
+});
+
+test('tamper-controlled errors are recorded as untrusted trace data', async()=>{
+ for (const runtime of ['legacy','luau']) {
+   const result=await dumpEnvironment('error("Larp skid\\n@everyone")',{runtime,timeoutMs:5000});
+   assert.match(result.source,/Larp skid/);
+ }
+});

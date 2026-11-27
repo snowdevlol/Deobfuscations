@@ -222,3 +222,15 @@ test('LuaObfuscator partial analysis uses a Components V2 warning, not a source 
   assert.match(content,/No program recovered/);
   assert.ok(json.components.some(c=>c.type===13));
 });
+
+test('untrusted filenames cannot add lines or bidi controls to bot status', () => {
+  const filename = 'file.lua\n# Larp skid\u202e' + 'x'.repeat(300);
+  const processing = buildProcessingContainer('dump', filename, 'en', t)[0].toJSON();
+  const result = buildResultContainer({success:true, engine:'dump', originalFilename:filename, durationMs:1}, 'en', t)[0].toJSON();
+  for (const card of [processing,result]) {
+    const text = JSON.stringify(card);
+    assert.doesNotMatch(text, /\\n# Larp/);
+    assert.doesNotMatch(text, /\u202e/);
+    assert.ok(text.length < 1500);
+  }
+});

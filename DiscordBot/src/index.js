@@ -909,7 +909,7 @@ async function handleMessage(message) {
       eatProfile: parsed.eatProfile,
       luaDelivery: toolKey === 'eat',
       tmpDir: tempDir,
-      timeoutMs: config.processTimeoutMs,
+      timeoutMs: parsed.command === '.dump' ? Math.min(config.processTimeoutMs, config.dumpTimeoutMs) : config.processTimeoutMs,
       sourceFilename: input.name,
       // One Lua file per request: optionally ask for the unmodified reconstruction.
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
