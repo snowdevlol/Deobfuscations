@@ -126,11 +126,38 @@ The bot handles commands and component interactions only in guild
 the per-user cooldown, not from input limits, queue capacity, or the rule that
 one user may have at most one queued/running job. Processing commands (including
 `.get` and `.detect`) have a **120-second minimum interval** between starts per
-user; `USER_COOLDOWN_MS` can increase but not lower it. A `.deobf` or `.detect` button
+user; `USER_COOLDOWN_MS` can increase but not lower it. Active premium users
+also bypass this personal cooldown; they are still subject to the single-active-
+request rule, queue, input/output limits, worker deadlines, and Discord API
+limits. A `.deobf` or `.detect` button
 continues the same detection without an extra cooldown unless a newer request
 has since started. Cooldowns and queued jobs are in memory and reset on restart.
 Use exactly one bot instance: multiple replicas would each have independent
 cooldowns/queues and may post duplicate update messages.
+
+### Premium and bot bans
+
+In the configured guild, the bot owner and users with Discord Administrator
+permission may use `.premium everyone day`, `.premium @member 2 weeks`,
+`.premium @member 1h`, `.ban @member 3d`, and `.unban @member`. Raw user IDs
+also work. Accepted units are `hour`, `day`, `week` (plural or `h`, `d`, `w`);
+no number means one unit, and the maximum is 365 days. These grants apply to
+all bot users, not only users present when the command is issued. Each grant
+replaces the existing expiration for that target, starting from now. `.premium
+@member off` or `.premium everyone off` removes that grant; a still-active
+`everyone` grant also applies to a member whose individual grant was removed.
+Ban takes precedence over premium, applies to bot commands rather than Discord
+server membership, and cannot target the bot owner. A ban blocks pending queue
+jobs and selection buttons, but does not interrupt a job already executing.
+Administrators can grant premium to everyone and ban other users, so assign the
+Discord Administrator permission only to trusted staff.
+
+Access state is saved atomically to `data/access-control.json`, or the absolute
+path in `ACCESS_STATE_PATH`. Mount a persistent writable volume at that path in
+Docker/Railway; an ephemeral filesystem loses bans and subscriptions on restart
+or redeployment. Failed writes are reported and corrupt/unreadable state fails
+closed; back up the file before manual repair. Single-instance operation is
+required; this file store is not a multi-instance transactional database.
 
 One engine job runs at a time to protect the host; up to 20 additional requests
 wait FIFO for at most 5 minutes. A full/expired queue is reported instead of
