@@ -1,16 +1,14 @@
 {
-  "id": "bounded-loop-guard-2",
-  "title": "Bounded Loop Guard and Arena Env Accuracy Update",
+  "id": "exfuscator-static-coverage-1",
+  "title": "ExFuscator Static Coverage and Eatfuscator Refusal Locations",
   "new": [
-    "Arena Env now injects a bounded loop guard before execution, so a runaway anti-tamper loop ends with the observations already collected instead of being killed by the wall clock.",
-    "`.dump --trace` adds a typed `shape` per event, `trace.counts`, loop diagnostics and an `observationComplete` flag beside `partial`.",
-    "A tamper VM that looks like the reviewed sample but does not match its signature now gets a labelled static shape report instead of nothing.",
-    "`--explore-callbacks` is accepted on the Luau backend as a documented alias for isolated callback exploration."
+    "ExFuscator source reconstruction now models fused table reads and writes (GETTK, GETTRK, SETTRK), literal table allocation (NEWTAB_LIST), the paired writes LOAD2K and MOVE2, SETLIST, SELF, RETK/KRET, TSETK/MVSETK and TGET2, each emitted in decoded VM order.",
+    "Leaf closures passed to source reconstruction accept nil/true/false and integer-immediate writes, because those writes cannot invoke a metamethod.",
+    "Eatfuscator strict `--source` failures now print where the bounded path stopped, for example `Eatfuscator analysis stopped at prototype 1, candidate position 3.`, instead of only a reason."
   ],
   "fixed": [
-    "Luau CFrame methods answered from the wrong object, so Inverse, Lerp, PointTo*, GetComponents and ToEulerAnglesXYZ returned opaque placeholders; they now compute from the receiver frame.",
-    "debug.info reports real source, line and arity for target functions in both backends.",
-    "Fixed the removed math.atan2 call, the `.snv` line missing from .help, and response aborting in the download guard."
+    "ExFuscator classified a VM wrapper by parsing the whole file first, which cost about 12.5 seconds of a 90 second job budget before the format was rejected; the format check now rejects it in about 1 millisecond and the parser is never started.",
+    "ExFuscator re-loaded its optional Lua parser on every call, so analysis of large wrappers repeated the module import; it is now loaded once."
   ],
   "removed": [
     "No commands were removed in this release."

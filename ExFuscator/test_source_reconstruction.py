@@ -11,7 +11,7 @@ from cleanup import _checked_parse, validate_control_flow
 from decompiler import main, reconstruct
 from source_reconstruction import Branch, Call, Local, _join, reconstruct_program
 from vm_constants import PoolRef
-from vm_instructions import DecodedPrototype, Instruction, decode
+from vm_instructions import OP_NAMES, DecodedPrototype, Instruction, decode
 
 
 def I(pc, op, a=0, b=0, c=0, s=0, k=0, target=None):
@@ -121,6 +121,161 @@ end
         self.assertIsNone(output); self.assertEqual(result['status'], 'unavailable')
         self.assertIn('HYPOTHESIS ONLY', result['partial_prefix']['source'])
         self.assertIn('not recovered', result['failure']['reason'])
+
+    def test_fused_table_access_keeps_both_lookups_in_vm_order(self):
+        # GETTK reads table[constant][register]; GETTRK reads
+        # table[register][constant]. The intermediate read stays visible because
+        # either step may run a metamethod or throw, and the two steps are not
+        # reordered.
+        for op, first, second in ((98, '"inner"', '"key"'), (99, '"key"', '"inner"')):
+            with self.subTest(op=OP_NAMES[op]):
+                code = [I(1, 14, a=1), I(2, 5, a=3, k=3), I(3, op, a=2, b=1, c=3, k=2), I(4, 97, a=2)]
+                out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                          (b'name', b'inner', b'key')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertEqual(out, 'return function(environment)\n'
+                                      '    local table_1 = {}\n'
+                                      '    local field_3_first = (table_1)[%s]\n'
+                                      '    local field_3_second = (field_3_first)[%s]\n'
+                                      '    return field_3_second\nend\n' % (first, second))
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_fused_constant_table_write_keeps_write_in_order(self):
+        code = [I(1, 14, a=1), I(2, 5, a=2, k=1), I(3, 100, b=1, c=2, k=2), I(4, 96)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'x', b'key')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_1 = {}\n'
+                              '    ;(table_1)["x"] = "key"\nend\n')
+        validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_literal_table_allocation_keeps_single_identity(self):
+        # The table exists before its elements are copied, so the returned value
+        # is the allocation local rather than a re-created table literal.
+        code = [I(1, 5, a=2, k=1), I(2, 5, a=3, k=2), I(3, 101, a=1, b=2), I(4, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'a', b'b')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_3 = {"a", "b"}\n'
+                              '    return table_3\nend\n')
+        self.assertNotIn('UNRESOLVED', out)
+
+    def test_paired_writes_keep_sequential_order(self):
+        # LOAD2K/ MOVE2 write two registers in a fixed order. With a == b + 1 the
+        # second write would be clobbered by a parallel assignment, so both
+        # instructions must produce two dependent writes.
+        for op in (102, 103):
+            with self.subTest(op=OP_NAMES[op]):
+                code = ([I(1, 102, a=2, b=2, k=1), I(2, 97, a=2)] if op == 102 else
+                        [I(1, 5, a=1, k=1), I(2, 5, a=2, k=2), I(3, 103, a=3, b=1), I(4, 97, a=3)])
+                out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'p', b'q')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertNotIn('UNRESOLVED', out)
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_packed_index_lookup_stays_explicit(self):
+        # TGET2 takes its index from a packed field, not a register, so the
+        # index is a literal. The lookup stays a separate step in VM order.
+        out, report = reconstruct_program(program([I(1, 14, a=1), I(2, 76, a=2, b=1, s=3), I(3, 97, a=2)]))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_1 = {}\n'
+                              '    local packed_index_2 = (table_1)[3]\n'
+                              '    return packed_index_2\nend\n')
+        out, report = reconstruct_program(program([I(1, 14, a=1), I(2, 76, a=2, b=1, s=256), I(3, 96)]))
+        self.assertIsNone(out)
+        self.assertEqual(report['failure']['instruction'], 2)
+
+    def test_leaf_closure_accepts_pure_constant_writes(self):
+        # nil/true/false and small integer immediates are pure writes: unlike a
+        # table read or arithmetic they cannot invoke a metamethod, so a leaf
+        # containing them is still fully modelled.
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        for code, expected in (
+                ([I(1, 4, a=1, s=7), I(2, 97, a=1)], 'return 7'),
+                ([I(1, 2, a=1), I(2, 97, a=1)], 'return true'),
+                ([I(1, 3, a=1), I(2, 97, a=1)], 'return false'),
+                ([I(1, 1, a=1), I(2, 97, a=1)], 'return nil'),
+                ([I(1, 1, a=1), I(2, 2, a=1), I(3, 97, a=1)], 'return true')):
+            with self.subTest(expected=expected, code=len(code)):
+                child = P(code, params=0)
+                out, report = reconstruct_program(multi_program((parent, child)))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn('function() ' + expected + ' end', out)
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_leaf_closure_still_rejects_impure_operations(self):
+        # A register read with no prior write, a table lookup and a call are not
+        # pure and remain outside the leaf model.
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        for op in (0, 10, 93, 14):
+            with self.subTest(op=OP_NAMES[op]):
+                child = P([I(1, op, a=1, b=1), I(2, 97, a=1)], params=0)
+                out, report = reconstruct_program(multi_program((parent, child)))
+                self.assertIsNone(out)
+                self.assertEqual(report['status'], 'unavailable')
+        # A non-integer immediate is refused instead of being stringified.
+        child = P([I(1, 4, a=1, s='7'), I(2, 97, a=1)], params=0)
+        out, report = reconstruct_program(multi_program((parent, child)))
+        self.assertIsNone(out)
+        self.assertIn('integer immediate', report['failure']['reason'])
+
+    def test_setlist_writes_each_element_in_vm_order(self):
+        # Each element is a separate write so a __newindex metamethod can
+        # observe or reject it; the block index offsets the destination keys.
+        code = [I(1, 14, a=1), I(2, 5, a=2, k=1), I(3, 5, a=3, k=2), I(4, 15, a=1, b=2, c=1), I(5, 96)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'x', b'y')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_1 = {}\n'
+                              '    ;(table_1)[1] = "x"\n'
+                              '    ;(table_1)[2] = "y"\nend\n')
+        code[3] = I(4, 15, a=1, b=2, c=2)
+        out, _ = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'x', b'y')))
+        self.assertIn(';(table_1)[25] = "x"', out)
+        self.assertIn(';(table_1)[26] = "y"', out)
+
+    def test_self_keeps_receiver_write_before_method_lookup(self):
+        # SELF stores the receiver in A+1 first, then looks the method up in A.
+        # Reading the base again makes that order hold even when A+1 equals B.
+        code = [I(1, 14, a=2), I(2, 16, a=1, b=2, k=1), I(3, 97, a=2)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'x',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_1 = {}\n'
+                              '    local method_2 = (table_1)["x"]\n'
+                              '    return table_1\nend\n')
+
+    def test_constant_return_and_constant_key_writes(self):
+        for op in (66, 71):
+            with self.subTest(op=OP_NAMES[op]):
+                self.assertEqual(reconstruct_program(program([I(1, op, k=1)], (PoolRef(1),), (b'x',)))[0],
+                                 'return function(environment)\n    return "x"\nend\n')
+        for op in (75, 78):
+            with self.subTest(op=OP_NAMES[op]):
+                code = ([I(1, 14, a=1), I(2, op, a=1, b=2, k=1), I(3, 96)] if op == 75 else
+                        [I(1, 14, a=1), I(2, 5, a=2, k=2), I(3, op, a=1, b=2, k=1), I(4, 96)])
+                out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'x', b'y')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn(';(table_1)["x"] = "y"', out)
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_paired_move_reads_the_second_source_after_the_first_write(self):
+        # MOVE2 (103) writes A then reads B+1 and writes A+1. When A == B+1 the
+        # second source is the value just stored, not its previous content.
+        code = [I(1, 5, a=1, k=1), I(2, 5, a=2, k=2), I(3, 103, a=2, b=1), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'p', b'q')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n    return "p"\nend\n')
+
+    def test_fused_table_lookup_without_constant_key_is_rejected(self):
+        # A GETTK/GETTRK key must come from the constant pool. A non-constant
+        # key operand is rejected instead of substituted with a register read.
+        code = [I(1, 14, a=1), I(2, 98, a=2, b=1, c=3, k=0), I(3, 97, a=2)]
+        out, report = reconstruct_program(program(code))
+        self.assertIsNone(out)
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertEqual(report['failure']['instruction'], 2)
 
     def test_self_move_does_not_invent_text_local(self):
         code = [I(1, 5, a=1, k=1), I(2, 0, a=1, b=1), I(3, 97, a=1)]

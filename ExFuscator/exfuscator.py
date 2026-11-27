@@ -35,14 +35,39 @@ class Result:
     expressions: int
 
 
+_FAST_PARSER = None
+_FAST_PARSER_TRIED = False
+
+
+def _fast_parser():
+    """Load the optional repository parser once.
+
+    Re-executing the module on every call rebuilt the ANTLR parser state and
+    dominated analysis time on large wrappers (one 140 KB fixture spent ~12 s
+    of a 16 s run just re-importing). Loading it once keeps the same grammar
+    fallback while removing that repeated cost.
+    """
+    global _FAST_PARSER, _FAST_PARSER_TRIED
+    if _FAST_PARSER_TRIED:
+        return _FAST_PARSER
+    _FAST_PARSER_TRIED = True
+    optional = Path(__file__).resolve().parent.parent / 'GoofyScrator' / 'lua_parse.py'
+    if optional.is_file():
+        try:
+            spec = importlib.util.spec_from_file_location('_exfuscator_fast_lua_parser', optional)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _FAST_PARSER = module
+        except Exception:  # optional accelerator; luaparser remains authoritative
+            _FAST_PARSER = None
+    return _FAST_PARSER
+
+
 def _parse(text):
     # The optional repository parser avoids pathological upstream lookahead.
     # When the separate Goofy directory is not present, luaparser works alone.
-    optional = Path(__file__).resolve().parent.parent / 'GoofyScrator' / 'lua_parse.py'
-    if optional.is_file():
-        spec = importlib.util.spec_from_file_location('_exfuscator_fast_lua_parser', optional)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+    module = _fast_parser()
+    if module is not None:
         return module.parse(text)
     return ast.parse(text)
 

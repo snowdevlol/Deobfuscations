@@ -28,7 +28,14 @@ PM = 8388593
 
 
 class InvalidImage(outer.InvalidEnvelope):
-    pass
+    """A refused input.
+
+    ``position`` and ``prototype`` describe where a bounded traversal stopped
+    when the refusal came from instruction analysis. They are diagnostics only:
+    they never turn a refusal into a partially accepted result.
+    """
+    position = None
+    prototype = None
 
 
 def unpack(blob, seed):
@@ -457,6 +464,13 @@ def main(argv=None):
         return 0
     except (OSError, outer.InvalidEnvelope) as e:
         print(f'Eatfuscator image extraction failed: {e}', file=sys.stderr)
+        # Bounded analysis refusals also report where they stopped. This is a
+        # location for the refusal, not a partially accepted result.
+        position = getattr(e, 'position', None)
+        if type(position) is int:
+            prototype = getattr(e, 'prototype', None)
+            where = f'prototype {prototype}, ' if type(prototype) is int else ''
+            print(f'Eatfuscator analysis stopped at {where}candidate position {position}.', file=sys.stderr)
         return 1
 
 

@@ -26,6 +26,20 @@ import candidate_flow
 import loader_profile
 
 
+class RefusalLocationCliTests(unittest.TestCase):
+    def test_strict_source_failure_reports_bounded_position(self):
+        sample = ROOT / 'samples' / 'sample_aliasing.lua'
+        manifest = json.loads((ROOT / 'samples' / 'manifest.json').read_text())
+        seed = next(row['seed'] for row in manifest['samples'] if row['file'] == 'sample_aliasing.lua')
+        result = subprocess.run([sys.executable, str(ROOT / 'inner_image.py'), str(sample), '--source',
+                                 '--seed', str(seed), '--layout', '1,2,3,0'],
+                                cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('source-like mode refuses nontrivial closure', result.stderr)
+        self.assertRegex(result.stderr, r'Eatfuscator analysis stopped at prototype \d+, candidate position \d+\.')
+        self.assertEqual(result.stdout, '')
+
+
 class InnerImageTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -397,6 +397,20 @@ register-use checks show that later clobbered registers are overwritten before
 being read. Other dynamic-result flows remain unsupported. These checks are not
 a proof against callbacks, modified VMs or other host behavior. It is limited to
 4,000 visited instructions, 512-instruction use-lookahead and 2 MiB of output.
+When strict `--source` refuses, the refusal now also names where the bounded
+path stopped, for example:
+
+```text
+Eatfuscator image extraction failed: source-like mode refuses nontrivial closure
+Eatfuscator analysis stopped at prototype 1, candidate position 3.
+```
+
+The position is a diagnostic for the open sample set, not a partially accepted
+result: nothing is written to stdout and no candidate is produced. Without it,
+every refusal on these samples named only a reason and the failing prototype had
+to be found by hand. The reason text is unchanged, so existing reports and
+comparisons stay valid.
+
 `--source` requires a known `--seed` and either `--layout` or the unverified
 `--use-inferred-layout` heuristic, and cannot be
 combined with `--pseudo`, `--clean`, `--cfg` or `--dispatch-evidence`. `-o`

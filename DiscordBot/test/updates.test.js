@@ -92,14 +92,14 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'bounded-loop-guard-2');
- assert.match(JSON.stringify(current),/Bounded Loop Guard/i);
- assert.match(current.new.join(' '),/bounded loop guard/i);
- assert.match(current.fixed.join(' '),/CFrame methods/i);
+ assert.equal(current.id,'exfuscator-static-coverage-1');
+ assert.match(JSON.stringify(current),/ExFuscator Static Coverage/i);
+ assert.match(current.new.join(' '),/GETTK/);
+ assert.match(current.fixed.join(' '),/classified a VM wrapper/i);
  assert.match(current.removed.join(' '),/No commands were removed/i);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:anti-raid-tamper-candidate-1]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Bounded Loop Guard/);}};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/ExFuscator Static Coverage/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

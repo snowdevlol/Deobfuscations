@@ -32,6 +32,39 @@ def root(code, constants):
     return [{'index': 0, 'constants': constants, 'instruction_candidates': code}]
 
 
+class RefusalLocationTests(unittest.TestCase):
+    """A refusal must stay a refusal while reporting where it stopped."""
+
+    def test_root_unknown_branch_reports_position(self):
+        # The second operand register is never written, so the symbolic branch
+        # cannot be resolved without guessing.
+        code = [ins(1, 'LOADK', a=1, d=0), ins(2, 'EQ', a=0, b=1, c=2), ins(3, 'RETURN', a=1, b=2)]
+        with self.assertRaises(inner_image.InvalidImage) as caught:
+            recover.render(root(code, [number(1)]))
+        self.assertEqual(caught.exception.position, 2)
+        self.assertEqual(caught.exception.prototype, 0)
+        self.assertIn('refuses unknown instructions or branches', str(caught.exception))
+
+    def test_closure_refusal_reports_child_prototype_and_position(self):
+        child_code = [ins(1, 'LOADK', a=1, d=0), ins(2, 'SETGLOBAL', a=1, d=0), ins(3, 'RETURN', b=1)]
+        parent = {'index': 0, 'constants': [string(b'x')], 'children': [1],
+                  'instruction_candidates': [ins(1, 'CLOSURE', a=1, d=0), ins(2, 'RETURN', a=1, b=2)]}
+        child = {'index': 1, 'constants': [string(b'x')], 'children': [], 'upvalues': [], 'parameters': 0,
+                 'vararg': False, 'instruction_candidates': child_code}
+        with self.assertRaises(inner_image.InvalidImage) as caught:
+            recover.render([parent, child])
+        self.assertEqual(caught.exception.prototype, 1)
+        self.assertEqual(caught.exception.position, 2)
+        self.assertIn('refuses nontrivial closure', str(caught.exception))
+
+    def test_refusal_location_is_never_a_partial_result(self):
+        # render() still raises; nothing is returned that could be mistaken for
+        # a recovered candidate.
+        code = [ins(1, 'ADD', a=1, b=1, c=1)]
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(root(code, []))
+
+
 class SourceRecoveryTests(unittest.TestCase):
     def test_real_escapes_candidate_is_clean_and_root_only(self):
         report = json.loads((ROOT/'samples/analysis/sample_escapes.analysis.json').read_text())
