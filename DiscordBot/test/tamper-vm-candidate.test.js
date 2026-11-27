@@ -18,21 +18,45 @@ test('static decoder extracts the original and an independently encoded variant'
  const next=await tryTamperVmCandidate(variant('independent test'));assert.match(next,/print\("independent test"\)/);
 });
 test('rejects changed dispatch, nested decoys, malformed images and unrelated files',async()=>{
+ // None of these may be decoded into a candidate. A recognised-but-altered
+ // sample may still produce the honest, clearly labelled VM-shape report; the
+ // contract is that no `print("larp")` candidate is manufactured from them.
  for(const source of [original.replace('eSGGte_cttsv == 13','eSGGte_cttsv == 14'),
   original.replace('local JJJlS_, kkkImnrnhjIj','do local JJJlS_, kkkImnrnhjIj')+' end',
   original.replace(/(local JJJlS_, kkkImnrnhjIj\s*=\s*)"(?:\\.|[^"\\])*"/,'$1"x"'),
-  'print("hello")']) assert.equal(await tryTamperVmCandidate(source),null);
+  'print("hello")']) {
+  const result=await tryTamperVmCandidate(source);
+  if (result !== null) assert.match(result,/static VM-shape report|not observed execution or a tamper bypass/);
+  assert.doesNotMatch(result || '',/print\("larp"\)/);
+ }
+ assert.equal(await tryTamperVmCandidate('print("hello")'),null);
 });
+
+test('an altered sample yields a bounded shape report, never decoded output',async()=>{
+ const altered=original.replace(/JJJlS_/g,'QQQ');
+ const report=await tryTamperVmCandidate(altered);
+ assert.match(report,/static VM-shape report/);
+ assert.match(report,/No reviewed decoder signature matched/);
+ assert.match(report,/Observed shape: numeric-runs=\d+ long-strings=\d+/);
+ assert.doesNotMatch(report,/print\(/);
+ assert.ok(report.length<2000);
+});
+// A sample whose loops are instrumentable no longer times out, so this fallback
+// path is exercised by disabling the loop guard explicitly.
 test('after timeout .dump offers static candidate without reporting observed trace', {timeout:10000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamper-vm-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const out=path.join(dir,'out.lua');
- const r=await runDump(path.resolve(__dirname,'../../Env/examples/larp-tamper/input.lua'),out,{timeoutMs:1000,staticTamperFallback:true});
+ const r=await runDump(path.resolve(__dirname,'../../Env/examples/larp-tamper/input.lua'),out,{timeoutMs:1000,staticTamperFallback:true,loopGuard:false});
  assert.equal(r.recoveredFrom,'static-vm-candidate'); assert.equal(r.stats.diagnostics.status,'timeout');
  assert.match(fs.readFileSync(out,'utf8'),/print\("larp"\)/);
 });
 test('trace mode never returns static output as runtime JSON', {timeout:10000},async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'tamper-trace-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const out=path.join(dir,'out.json');
- await assert.rejects(runDump(path.resolve(__dirname,'../../Env/examples/larp-tamper/input.lua'),out,{timeoutMs:800,staticTamperFallback:true,trace:true}),{code:'ETIMEDOUT'});
+ // A dynamic chunk cannot be instrumented, so only the wall clock stops it;
+ // that keeps this test focused on the trace/static-output boundary.
+ const hanging=path.join(dir,'hang.lua');
+ fs.writeFileSync(hanging,'print("larp")\nloadstring("while true do end")()\n');
+ await assert.rejects(runDump(hanging,out,{timeoutMs:900,staticTamperFallback:true,trace:true}),{code:'ETIMEDOUT'});
  assert.equal(fs.existsSync(out),false);
 });

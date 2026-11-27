@@ -43,7 +43,8 @@ local configuration = {
     -- Calling a subscription callback is not an observed event; opt in only.
     TRACE_CALLBACKS = rawget(_G, "__arena_explore_callbacks") == true,
     TIMEOUT_SECONDS = 24,
-    MAX_REPEATED_LINES = 8,
+    MAX_REPEATED_LINES = 64,
+    MAX_REPEAT_BYTES = 128 * 1024,
     MIN_DEOBF_LENGTH = 150,
     MAX_OUTPUT_SIZE = 6 * 1024 * 1024,
     CONSTANT_COLLECTION = true,
@@ -368,6 +369,16 @@ local function safeLoad(code, chunkName)
     end
     return nil, errorMessage
 end
+-- One line describing a collapsed run of identical output. Sizes stay bounded
+-- so a runaway guard cannot inflate the marker itself.
+local function emitRepeatMarker(count, bytes)
+    local marker = "-- [identical line repeated; " .. toStringFunction(count) .. " total occurrences of this line]"
+    if bytes and bytes > 0 then
+        marker = "-- [repeated output collapsed; " .. toStringFunction(bytes) .. " further bytes suppressed]"
+    end
+    table.insert(dumperState.output, marker)
+    dumperState.current_size = dumperState.current_size + #marker + 1
+end
 local function emitOutput(data, isInline)
     if dumperState.limit_reached then
         return
@@ -385,10 +396,34 @@ local function emitOutput(data, isInline)
         dumperState.current_size = dumperState.current_size + #warningMessage
         errorFunction("DUMP_LIMIT_EXCEEDED")
     end
-    -- Identical operations are distinct observations, not redundant lines.
-    -- Keep every occurrence until the explicit output-size limit is reached.
-    dumperState.last_emitted_line = lineString
-    dumperState.repetition_count = 0
+    -- Identical operations are distinct observations, not redundant lines, so
+    -- every occurrence is kept -- up to a bounded run of repeats. Past that the
+    -- run is collapsed into one counted marker: an endless print/warn guard would
+    -- otherwise fill the 6 MB budget and discard everything after it.
+    -- A single line repeated without bound (the endless print/warn guard) is
+    -- recorded up to a limit and then summarised, so the rest of the 6 MB
+    -- budget stays available. Independent repeats below the limit (a 20
+    -- iteration loop) are all kept.
+    if lineString == dumperState.last_emitted_line then
+        dumperState.repetition_count = dumperState.repetition_count + 1
+    else
+        if dumperState.repetition_count > configuration.MAX_REPEATED_LINES then
+            emitRepeatMarker(dumperState.repetition_count)
+        end
+        dumperState.last_emitted_line = lineString
+        dumperState.repetition_count = 0
+    end
+    if dumperState.repetition_count > configuration.MAX_REPEATED_LINES then
+        if dumperState.repetition_count == configuration.MAX_REPEATED_LINES + 1 then
+            dumperState.repeat_start_size = dumperState.current_size
+            emitRepeatMarker(configuration.MAX_REPEATED_LINES + 1)
+        elseif dumperState.current_size - (dumperState.repeat_start_size or 0) > configuration.MAX_REPEAT_BYTES then
+            dumperState.limit_reached = true
+            table.insert(dumperState.output, "-- [CRITICAL] Dump stopped: repeated-line budget exceeded.")
+            errorFunction("DUMP_LIMIT_EXCEEDED")
+        end
+        return
+    end
     table.insert(dumperState.output, lineString)
     dumperState.current_size = dumperState.current_size + lineSize
     if configuration.VERBOSE then printFunction(lineString) end
@@ -895,7 +930,7 @@ end
 local createProxyObject
 local createProxyMethod
 local _makeVector3
-local _makeCFrame
+local _makeCFrame, _makeCFrameValue
 local function createProxyInstance(bm)
     local proxy, meta = createProxy()
     rawset(proxy, proxyMarker, true)
@@ -2654,7 +2689,16 @@ createProxyObject = function(objName, isGlobal, parentProxy)
             if formattedName and formattedName:match("Part") then return Vector3.new(4, 1, 2) end
             return UDim2.new(1, 0, 1, 0)
         end
-        if key == "CFrame" then return CFrame.new(0, 5, 0) end
+        if key == "CFrame" then
+            -- A part's CFrame follows its Position; keep the two consistent so a
+            -- script that writes one and reads the other sees one value. A value
+            -- the target wrote itself has already been returned above.
+            local pos = dumperState.property_store[proxy] and dumperState.property_store[proxy].Position
+            if typeFunction(pos) == "table" then
+                return _makeCFrame(pos.X or 0, pos.Y or 0, pos.Z or 0)
+            end
+            return CFrame.new(0, 5, 0)
+        end
         if key == "Velocity" or key == "AssemblyLinearVelocity" then return Vector3.new(0, 0, 0) end
         if key == "RotVelocity" or key == "AssemblyAngularVelocity" then
             local imp = dumperState.property_store[proxy] and dumperState.property_store[proxy]["_angularImpulse"]
@@ -2981,6 +3025,158 @@ OverlapParams = {new = function()
         local params = {MaxParts = 0, FilterType = Enum.RaycastFilterType.Exclude, FilterDescendantsInstances = {}}
         return setmetatable(params, {__typeof = "OverlapParams"})
     end}
+-- A CFrame value: position plus a rotation matrix (identity by default).
+-- Registered as a proxy so it serializes as one Luau expression instead of a
+-- table dump, and so multiplication/composition can be simulated. Rotation-only
+-- construction is explicitly not orthonormalised; results are Lua numbers.
+local _transposeRotation = function(m)
+    return {m[1], m[4], m[7], m[2], m[5], m[8], m[3], m[6], m[9]}
+end
+local _applyRotation = function(m, x, y, z)
+    return m[1]*x + m[2]*y + m[3]*z,
+           m[4]*x + m[5]*y + m[6]*z,
+           m[7]*x + m[8]*y + m[9]*z
+end
+local _composeRotation = function(a, b)
+    local out = {}
+    for row = 0, 2 do
+        for column = 1, 3 do
+            out[row*3 + column] = a[row*3 + 1]*b[column] + a[row*3 + 2]*b[3 + column] + a[row*3 + 3]*b[6 + column]
+        end
+    end
+    return out
+end
+_makeCFrameValue = function(px, py, pz, rotation, expression)
+    rotation = rotation or {1, 0, 0, 0, 1, 0, 0, 0, 1}
+    local proxy, meta = createProxy()
+    local position = _makeVector3(px, py, pz)
+    dumperState.registry[proxy] = expression or ("CFrame.new(" .. serializeValue(px) .. ", " .. serializeValue(py) .. ", " .. serializeValue(pz) .. ")")
+    dumperState.property_store[proxy] = {X = px, Y = py, Z = pz, Position = position, p = position,
+        _isCFrame = true, rotation = rotation}
+    local function lookVector() return _makeVector3(-rotation[3], -rotation[6], -rotation[9]) end
+    local function rightVector() return _makeVector3(rotation[1], rotation[4], rotation[7]) end
+    local function upVector() return _makeVector3(rotation[2], rotation[5], rotation[8]) end
+    meta.__index = function(_, key)
+        if key == proxyList or key == "__proxy_id" then return rawget(proxy, proxyList) and key or nil end
+        if key == "X" then return px end
+        if key == "Y" then return py end
+        if key == "Z" then return pz end
+        if key == "Position" or key == "p" then return position end
+        if key == "LookVector" then return lookVector() end
+        if key == "RightVector" then return rightVector() end
+        if key == "UpVector" then return upVector() end
+        if key == "Inverse" then
+            local tx, ty, tz = _applyRotation(_transposeRotation(rotation), -px, -py, -pz)
+            return function() return _makeCFrameValue(tx, ty, tz, _transposeRotation(rotation),
+                dumperState.registry[proxy] .. ":Inverse()") end
+        end
+        if key == "ToObjectSpace" or key == "ToWorldSpace" then
+            return function(_, other)
+                local otherInfo = isProxy(other) and dumperState.property_store[other]
+                if typeFunction(otherInfo) == "table" and otherInfo._isCFrame then
+                    local ox, oy, oz = otherInfo.X or 0, otherInfo.Y or 0, otherInfo.Z or 0
+                    local dx, dy, dz = ox - px, oy - py, oz - pz
+                    local rx, ry, rz = _applyRotation(_transposeRotation(rotation), dx, dy, dz)
+                    return _makeCFrameValue(rx, ry, rz, _transposeRotation(rotation),
+                        dumperState.registry[proxy] .. ":" .. key .. "(" .. serializeValue(other) .. ")")
+                end
+                local ox = toNumberFunction(other and other.X) or 0
+                local oy = toNumberFunction(other and other.Y) or 0
+                local oz = toNumberFunction(other and other.Z) or 0
+                if key == "ToObjectSpace" then
+                    local rx, ry, rz = _applyRotation(_transposeRotation(rotation), ox - px, oy - py, oz - pz)
+                    return Vector3.new(rx, ry, rz)
+                end
+                local rx, ry, rz = _applyRotation(rotation, ox, oy, oz)
+                return Vector3.new(px + rx, py + ry, pz + rz)
+            end
+        end
+        if key == "PointToObjectSpace" or key == "PointToWorldSpace" then
+            return function(_, point)
+                local ox = toNumberFunction(point and point.X) or 0
+                local oy = toNumberFunction(point and point.Y) or 0
+                local oz = toNumberFunction(point and point.Z) or 0
+                if key == "PointToObjectSpace" then
+                    local rx, ry, rz = _applyRotation(_transposeRotation(rotation), ox - px, oy - py, oz - pz)
+                    return Vector3.new(rx, ry, rz)
+                end
+                local rx, ry, rz = _applyRotation(rotation, ox, oy, oz)
+                return Vector3.new(px + rx, py + ry, pz + rz)
+            end
+        end
+        if key == "VectorToObjectSpace" or key == "VectorToWorldSpace" then
+            return function(_, vector)
+                local ox = toNumberFunction(vector and vector.X) or 0
+                local oy = toNumberFunction(vector and vector.Y) or 0
+                local oz = toNumberFunction(vector and vector.Z) or 0
+                local m = key == "VectorToObjectSpace" and _transposeRotation(rotation) or rotation
+                local rx, ry, rz = _applyRotation(m, ox, oy, oz)
+                return Vector3.new(rx, ry, rz)
+            end
+        end
+        if key == "Lerp" then
+            return function(_, target, alpha)
+                alpha = toNumberFunction(alpha) or 0
+                local ox = toNumberFunction(target and target.X) or px
+                local oy = toNumberFunction(target and target.Y) or py
+                local oz = toNumberFunction(target and target.Z) or pz
+                return _makeCFrameValue(px + (ox - px) * alpha, py + (oy - py) * alpha, pz + (oz - pz) * alpha, rotation,
+                    dumperState.registry[proxy] .. ":Lerp(" .. serializeValue(target) .. ", " .. serializeValue(alpha) .. ")")
+            end
+        end
+        if key == "GetComponents" then
+            return function()
+                return px, py, pz, rotation[1], rotation[2], rotation[3], rotation[4], rotation[5],
+                       rotation[6], rotation[7], rotation[8], rotation[9]
+            end
+        end
+        if key == "ToEulerAnglesXYZ" or key == "ToOrientation" then
+            return function()
+                -- Lua 5.3+ removed math.atan2 in favour of the two-argument
+                -- math.atan, and either name may be missing in a sandbox copy.
+                local atan2 = math.atan2 or math.atan
+                local y = math.asin(math.max(-1, math.min(1, rotation[3])))
+                local x = atan2(-rotation[6], rotation[9])
+                local z = atan2(-rotation[2], rotation[1])
+                return x, y, z
+            end
+        end
+        return nil
+    end
+    meta.__mul = function(a, b)
+        -- __mul is also reached when the *right* operand is a CFrame and the
+        -- left one is a number, Vector3 or table; only handle the cases modelled.
+        if _at.vectors and _at.vectors[a] then
+            local vx, vy, vz = toNumberFunction(a.X) or 0, toNumberFunction(a.Y) or 0, toNumberFunction(a.Z) or 0
+            local rx, ry, rz = _applyRotation(_transposeRotation(rotation), vx, vy, vz)
+            return _makeVector3(rx, ry, rz)
+        end
+        if not isProxy(a) then return a end
+        local otherCFrame = isProxy(b) and dumperState.property_store[b]
+        if typeFunction(otherCFrame) == "table" and otherCFrame._isCFrame then
+            local ox, oy, oz = otherCFrame.X or 0, otherCFrame.Y or 0, otherCFrame.Z or 0
+            local rx, ry, rz = _applyRotation(rotation, ox, oy, oz)
+            return _makeCFrameValue(px + rx, py + ry, pz + rz, _composeRotation(rotation, otherCFrame.rotation),
+                "(" .. dumperState.registry[a] .. " * " .. dumperState.registry[b] .. ")")
+        end
+        if _at.vectors and _at.vectors[b] then
+            local vx = toNumberFunction(b.X) or 0
+            local vy = toNumberFunction(b.Y) or 0
+            local vz = toNumberFunction(b.Z) or 0
+            local rx, ry, rz = _applyRotation(rotation, vx, vy, vz)
+            return _makeVector3(px + rx, py + ry, pz + rz)
+        end
+        return a
+    end
+    meta.__eq = function(a, b)
+        local otherInfo = isProxy(b) and dumperState.property_store[b]
+        return typeFunction(otherInfo) == "table" and otherInfo._isCFrame == true
+            and otherInfo.X == px and otherInfo.Y == py and otherInfo.Z == pz
+    end
+    meta.__tostring = function() return dumperState.registry[proxy] end
+    meta.__typeof = "CFrame"
+    return setmetatable(proxy, meta)
+end
 _makeVector3 = function(x, y, z, expr)
     x, y, z = toNumberFunction(x) or 0, toNumberFunction(y) or 0, toNumberFunction(z) or 0
     local proxy, meta = createProxy()
@@ -3042,7 +3238,20 @@ _makeVector3 = function(x, y, z, expr)
     end
     meta.__add = function(a, b) return binary(a, b, "+") end
     meta.__sub = function(a, b) return binary(a, b, "-") end
-    meta.__mul = function(a, b) return binary(a, b, "*") end
+    meta.__typeof = "Vector3"
+    meta.__mul = function(a, b)
+        if _at.vectors[a] and isProxy(b) and dumperState.property_store[b] and dumperState.property_store[b]._isCFrame then
+            -- Vector3 * CFrame rotates the vector into the frame's world space.
+            local info = dumperState.property_store[b]
+            local vx, vy, vz = _at.vectors[a].x, _at.vectors[a].y, _at.vectors[a].z
+            local rotation = info.rotation or {1, 0, 0, 0, 1, 0, 0, 0, 1}
+            local rx = rotation[1]*vx + rotation[2]*vy + rotation[3]*vz
+            local ry = rotation[4]*vx + rotation[5]*vy + rotation[6]*vz
+            local rz = rotation[7]*vx + rotation[8]*vy + rotation[9]*vz
+            return _makeVector3(rx + (info.X or 0), ry + (info.Y or 0), rz + (info.Z or 0))
+        end
+        return binary(a, b, "*")
+    end
     meta.__div = function(a, b) return binary(a, b, "/") end
     meta.__unm = function(a) return _makeVector3(-component(a, "X"), -component(a, "Y"), -component(a, "Z"), "(-" .. serializeValue(a) .. ")") end
     meta.__eq = function(a, b) return component(a, "X") == component(b, "X") and component(a, "Y") == component(b, "Y") and component(a, "Z") == component(b, "Z") end
@@ -3201,67 +3410,93 @@ Region3 = {new = function(minVec, maxVec)
     return _valueType("Region3", {CFrame = CFrame.new((mn.X+mx.X)/2,(mn.Y+mx.Y)/2,(mn.Z+mx.Z)/2), Size = sz})
 end}
 PhysicalProperties = {new = function(density, friction, elasticity, frictionWeight, elasticityWeight) return _valueType("PhysicalProperties", {Density = _num(density, 1), Friction = _num(friction, 0.3), Elasticity = _num(elasticity, 0.5), FrictionWeight = _num(frictionWeight, 1), ElasticityWeight = _num(elasticityWeight, 1)}) end}
+-- Position-only CFrame shorthand. Rotation-aware construction goes through
+-- _makeCFrameValue above; these constructors simulate matrices without
+-- orthonormalising them.
 _makeCFrame = function(x, y, z)
-    local ox, oy, oz = _num(x), _num(y), _num(z)
-    local obj = {X = ox, Y = oy, Z = oz}
-    obj.Position = Vector3.new(ox, oy, oz)
-    obj.p = obj.Position
-    obj.LookVector = Vector3.new(0, 0, -1)
-    obj.RightVector = Vector3.new(1, 0, 0)
-    obj.UpVector = Vector3.new(0, 1, 0)
-    obj.Inverse = function(self) return _makeCFrame(-ox, -oy, -oz) end
-    obj.ToObjectSpace = function(self, other)
-        local ox2 = (other and (other.X or 0)) or 0
-        local oy2 = (other and (other.Y or 0)) or 0
-        local oz2 = (other and (other.Z or 0)) or 0
-        return _makeCFrame(ox2 - ox, oy2 - oy, oz2 - oz)
-    end
-    obj.ToWorldSpace = function(self, other)
-        local ox2 = (other and (other.X or 0)) or 0
-        local oy2 = (other and (other.Y or 0)) or 0
-        local oz2 = (other and (other.Z or 0)) or 0
-        return _makeCFrame(ox + ox2, oy + oy2, oz + oz2)
-    end
-    obj.PointToObjectSpace = function(self, point)
-        return Vector3.new(
-            (point and point.X or 0) - ox,
-            (point and point.Y or 0) - oy,
-            (point and point.Z or 0) - oz
-        )
-    end
-    obj.PointToWorldSpace = function(self, point)
-        return Vector3.new(
-            (point and point.X or 0) + ox,
-            (point and point.Y or 0) + oy,
-            (point and point.Z or 0) + oz
-        )
-    end
-    return setmetatable(obj, {
-        __typeof = "CFrame",
-        __index = function(self, key) return rawget(self, key) end,
-        __mul = function(a, b)
-            if getMetatableFunction(b) and getMetatableFunction(b).__typeof == "CFrame" then
-                return _makeCFrame(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
-            end
-            if getMetatableFunction(b) and getMetatableFunction(b).__typeof == "Vector3" then
-                return Vector3.new(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
-            end
-            return a
-        end,
-        __eq = function(a, b) return typeFunction(b) == "table" and a.X == b.X and a.Y == b.Y and a.Z == b.Z end,
-        __tostring = function(a) return ("CFrame.new(%s, %s, %s)"):format(a.X, a.Y, a.Z) end,
-    })
+    return _makeCFrameValue(toNumberFunction(x) or 0, toNumberFunction(y) or 0, toNumberFunction(z) or 0)
+end
+local function _eulerMatrix(x, y, z)
+    local cx, sx = math.cos(x), math.sin(x)
+    local cy, sy = math.cos(y), math.sin(y)
+    local cz, sz = math.cos(z), math.sin(z)
+    return {
+        cy*cz, -cy*sz, sy,
+        cx*sz+sx*sy*cz, cx*cz-sx*sy*sz, -sx*cy,
+        sx*sz-cx*sy*cz, sx*cz+cx*sy*sz, cx*cy,
+    }
 end
 CFrame = {
-    new = function(x, y, z) return _makeCFrame(x, y, z) end,
-    Angles = function() return _makeCFrame(0, 0, 0) end,
-    lookAt = function(origin, target) return _makeCFrame(origin and origin.X or 0, origin and origin.Y or 0, origin and origin.Z or 0) end,
-    LookAt = function(origin, target) return CFrame.lookAt(origin, target) end,
-    fromEulerAnglesXYZ = function() return _makeCFrame(0, 0, 0) end,
-    fromEulerAnglesYXZ = function() return _makeCFrame(0, 0, 0) end,
-    fromAxisAngle = function() return _makeCFrame(0, 0, 0) end,
-    fromMatrix = function(pos) return _makeCFrame(pos and pos.X or 0, pos and pos.Y or 0, pos and pos.Z or 0) end,
-    fromOrientation = function() return _makeCFrame(0, 0, 0) end,
+    new = function(x, y, z)
+        return _makeCFrameValue(toNumberFunction(x) or 0, toNumberFunction(y) or 0, toNumberFunction(z) or 0)
+    end,
+    Angles = function(x, y, z)
+        x, y, z = toNumberFunction(x) or 0, toNumberFunction(y) or 0, toNumberFunction(z) or 0
+        return _makeCFrameValue(0, 0, 0, _eulerMatrix(x, y, z),
+            "CFrame.Angles(" .. serializeValue(x) .. ", " .. serializeValue(y) .. ", " .. serializeValue(z) .. ")")
+    end,
+    fromEulerAnglesXYZ = function(x, y, z)
+        x, y, z = toNumberFunction(x) or 0, toNumberFunction(y) or 0, toNumberFunction(z) or 0
+        return _makeCFrameValue(0, 0, 0, _eulerMatrix(x, y, z),
+            "CFrame.fromEulerAnglesXYZ(" .. serializeValue(x) .. ", " .. serializeValue(y) .. ", " .. serializeValue(z) .. ")")
+    end,
+    fromEulerAnglesYXZ = function(y, x, z)
+        x, y, z = toNumberFunction(x) or 0, toNumberFunction(y) or 0, toNumberFunction(z) or 0
+        return _makeCFrameValue(0, 0, 0, _eulerMatrix(x, y, z),
+            "CFrame.fromEulerAnglesYXZ(" .. serializeValue(x) .. ", " .. serializeValue(y) .. ", " .. serializeValue(z) .. ")")
+    end,
+    fromOrientation = function(x, y, z)
+        x, y, z = toNumberFunction(x) or 0, toNumberFunction(y) or 0, toNumberFunction(z) or 0
+        return _makeCFrameValue(0, 0, 0, _eulerMatrix(x, y, z),
+            "CFrame.fromOrientation(" .. serializeValue(x) .. ", " .. serializeValue(y) .. ", " .. serializeValue(z) .. ")")
+    end,
+    fromAxisAngle = function(axis, angle)
+        local ax = toNumberFunction(axis and axis.X) or 0
+        local ay = toNumberFunction(axis and axis.Y) or 0
+        local az = toNumberFunction(axis and axis.Z) or 0
+        local length = math.sqrt(ax*ax + ay*ay + az*az)
+        if length == 0 then errorFunction("CFrame.fromAxisAngle needs a non-zero axis", 2) end
+        ax, ay, az = ax / length, ay / length, az / length
+        local c, s2, t = math.cos(angle), math.sin(angle), 1 - math.cos(angle)
+        return _makeCFrameValue(0, 0, 0, {
+            t*ax*ax + c, t*ax*ay - s2*az, t*ax*az + s2*ay,
+            t*ax*ay + s2*az, t*ay*ay + c, t*ay*az - s2*ax,
+            t*ax*az - s2*ay, t*ay*az + s2*ax, t*az*az + c,
+        }, "CFrame.fromAxisAngle(" .. serializeValue(axis) .. ", " .. serializeValue(angle) .. ")")
+    end,
+    fromMatrix = function(position, right, up)
+        local px = toNumberFunction(position and position.X) or 0
+        local py = toNumberFunction(position and position.Y) or 0
+        local pz = toNumberFunction(position and position.Z) or 0
+        local rx, ry, rz = toNumberFunction(right and right.X) or 1, toNumberFunction(right and right.Y) or 0, toNumberFunction(right and right.Z) or 0
+        local ux, uy, uz = toNumberFunction(up and up.X) or 0, toNumberFunction(up and up.Y) or 1, toNumberFunction(up and up.Z) or 0
+        local bx, by, bz = ry*uz - rz*uy, rz*ux - rx*uz, rx*uy - ry*ux
+        return _makeCFrameValue(px, py, pz, {rx, ux, bx, ry, uy, by, rz, uz, bz},
+            "CFrame.fromMatrix(" .. serializeValue(position) .. ", " .. serializeValue(right) .. ", " .. serializeValue(up) .. ")")
+    end,
+    lookAt = function(origin, target, up)
+        local ox = toNumberFunction(origin and origin.X) or 0
+        local oy = toNumberFunction(origin and origin.Y) or 0
+        local oz = toNumberFunction(origin and origin.Z) or 0
+        local tx = toNumberFunction(target and target.X) or 0
+        local ty = toNumberFunction(target and target.Y) or 0
+        local tz = toNumberFunction(target and target.Z) or 0
+        local fx, fy, fz = tx - ox, ty - oy, tz - oz
+        local length = math.sqrt(fx*fx + fy*fy + fz*fz)
+        if length == 0 then errorFunction("CFrame.lookAt needs distinct points", 2) end
+        fx, fy, fz = fx / length, fy / length, fz / length
+        local ux, uy, uz = 0, 1, 0
+        if up ~= nil then
+            ux, uy, uz = toNumberFunction(up.X) or 0, toNumberFunction(up.Y) or 1, toNumberFunction(up.Z) or 0
+        end
+        local rx, ry, rz = fy*uz - fz*uy, fz*ux - fx*uz, fx*uy - fy*ux
+        local rlen = math.sqrt(rx*rx + ry*ry + rz*rz)
+        if rlen == 0 then errorFunction("CFrame.lookAt up vector is parallel to the look direction", 2) end
+        rx, ry, rz = rx / rlen, ry / rlen, rz / rlen
+        local nx, ny, nz = ry*fz - rz*fy, rz*fx - rx*fz, rx*fy - ry*fx
+        return _makeCFrameValue(ox, oy, oz, {rx, nx, -fx, ry, ny, -fy, rz, nz, -fz},
+            "CFrame.lookAt(" .. serializeValue(origin) .. ", " .. serializeValue(target) .. ")")
+    end,
 }
 CFrame.identity = CFrame.new(0, 0, 0)
 setmetatable(CFrame, {__call = function(_, ...) return _.new(...) end})
@@ -3681,6 +3916,58 @@ local function createGetGenv(path)
     meta.__pairs = function() return function() return nil end, nil, nil end
     return setmetatable(proxy, meta)
 end
+-- Shared option decoding for the Luau-style debug.info facade above.
+-- The recorder itself is compiled from this source text; a function whose
+-- "source" starts with this prefix is a recorder facade (print, warn, ...), not
+-- target code. Reporting its real chunk would leak recorder internals and
+-- megabytes of text, so such frames are reported like natives, as the existing
+-- debug.getinfo facade already does for print/warn.
+local RECORDER_SOURCE_PREFIX = "local unpack = unpack or table.unpack"
+local TARGET_CHUNK_SOURCE = "Obfuscated_Script"
+local function normalizeInfoFrame(info)
+    if typeFunction(info) ~= "table" then return info end
+    local source = info.source
+    if info.what ~= "C" and typeFunction(source) == "string"
+       and source ~= TARGET_CHUNK_SOURCE
+       and string.sub(source, 1, #RECORDER_SOURCE_PREFIX) == RECORDER_SOURCE_PREFIX then
+        info = {
+            source = "=[C]", short_src = "[C]", what = "C", name = info.name,
+            linedefined = -1, lastlinedefined = -1, currentline = -1,
+            nparams = info.nparams, is_vararg = info.is_vararg, func = info.func,
+        }
+    end
+    if info.what == "C" then info.source, info.short_src = "=[C]", "[C]" end
+    return info
+end
+local function unpackInfoOptions(rawInfo, options)
+    local info = normalizeInfoFrame(rawInfo)
+    local results = {}
+    local index = 1
+    for i = 1, #options do
+        local option = string.sub(options, i, i)
+        if option == "s" then
+            results[index] = info.source
+        elseif option == "l" then
+            results[index] = info.what == "C" and -1 or info.currentline
+        elseif option == "n" then
+            results[index] = info.name or ""
+        elseif option == "a" then
+            if info.what == "C" then
+                results[index], results[index + 1] = 0, true
+            else
+                results[index], results[index + 1] = info.nparams or 0, (info.is_vararg or 0) ~= 0
+            end
+            index = index + 1
+        elseif option == "f" then
+            results[index] = info.func or info
+        else
+            errorFunction("invalid option '" .. option .. "' to 'info'", 2)
+        end
+        index = index + 1
+    end
+    return tableUnpackFunction(results, 1, index - 1)
+end
+
 local exploitFuncs = {
     getgenv = function() return createGetGenv(nil) end,
     getrenv = function() return _G end,
@@ -4020,6 +4307,30 @@ local exploitFuncs = {
             end
             if getInfo then return getInfo(func, ...) end
             return {source = "=[C]", what = "C", short_src = "[C]"}
+        end,
+        -- Luau-style debug.info(subject, options). Options are "s" (source),
+        -- "l" (line), "n" (name) and "a" (function arity); results are returned
+        -- in option order. A number subject selects a stack level. This reports
+        -- the host Lua stack, so recorder frames can appear; it is metadata only.
+        info = function(subject, options)
+            if typeFunction(options) ~= "string" then
+                errorFunction("invalid argument #2 to 'info' (string expected, got " .. typeFunction(options) .. ")", 2)
+            end
+            local target, level = subject, nil
+            if typeFunction(subject) == "number" then
+                level = subject
+                if level < 0 then return nil end
+                if level > 0 then level = level + 1 end
+                local okInfo, frame = pcallFunction(getInfo, level, "Slnuf")
+                if not okInfo or not frame then return nil end
+                target = frame.func
+                if target == nil then return unpackInfoOptions(frame, options) end
+            elseif typeFunction(subject) ~= "function" and typeFunction(subject) ~= "table" then
+                errorFunction("invalid argument #1 to 'info' (unction or level expected, got " .. typeFunction(subject) .. ")", 2)
+            end
+            local okInfo, info = pcallFunction(getInfo, target, "Slnuf")
+            if not okInfo or not info then return nil end
+            return unpackInfoOptions(info, options)
         end,
         getupvalue = debugLibrary.getupvalue or function() return nil end,
         setupvalue = debugLibrary.setupvalue or function() end,
@@ -4913,8 +5224,29 @@ function proxyTable.dump_file(inputPath, outputPath)
             end
             return {source = "=[C]", what = "C", name = "C function", short_src = "[C]"}
         end,
+        -- Luau's debug.info surface, built on the same host metadata. It is
+        -- metadata only; nothing here makes a simulated function native.
+        info = function(subject, options)
+            if typeFunction(options) ~= "string" then
+                errorFunction("invalid argument #2 to 'info' (string expected, got " .. typeFunction(options) .. ")", 2)
+            end
+            local target = subject
+            if typeFunction(subject) == "number" then
+                if subject < 0 then return nil end
+                local okInfo, frame = pcallFunction(getInfo, subject > 0 and subject + 1 or subject, "Slnuf")
+                if not okInfo or not frame then return nil end
+                return unpackInfoOptions(frame, options)
+            end
+            if typeFunction(subject) ~= "function" and typeFunction(subject) ~= "table" then
+                errorFunction("invalid argument #1 to 'info' (function or level expected, got " .. typeFunction(subject) .. ")", 2)
+            end
+            local okInfo, info = pcallFunction(getInfo, target, "Slnuf")
+            if not okInfo or not info then return nil end
+            return unpackInfoOptions(info, options)
+        end,
         traceback  = _tbWrapper,
         getupvalue = function(fn, i) return nil end,
+        sethook = function() end,
     }
     local _SAFE_OS = {
         clock = function() local _bc=rawget(_G,"_bypassClock"); return _bc and _bc() or osLibrary.clock() end,
@@ -5121,6 +5453,36 @@ do
     end
 end
 
+-- Bounded loop instrumentation. The host injects `__arena_guard()` at the start
+-- of each loop body it can reach; that stops runaway guards before the wall
+-- clock does, so the observations collected so far are still reported. Without
+-- injection (unsupported syntax, or the switch turned off) this is unused.
+if __arena_loop_instrumented == true then
+    local _loopStarted = osLibrary.clock()
+    -- The host may run us under a shorter deadline than TIMEOUT_SECONDS; when it
+    -- tells us, stop slightly before that wall clock so the observations already
+    -- recorded are still reported instead of the whole run being killed.
+    local _loopSeconds = configuration.TIMEOUT_SECONDS * 0.8
+    if type(__arena_loop_time_budget) == "number" and __arena_loop_time_budget > 0 then
+        _loopSeconds = math.min(_loopSeconds, __arena_loop_time_budget)
+    end
+    rawset(_G, "__arena_guard", function()
+        __arena_guard_calls = (__arena_guard_calls or 0) + 1
+        if __arena_guard_calls > 2000000 then
+            errorFunction("Arena Env: simulated loop budget exhausted; the target was stopped", 0)
+        end
+        if __arena_guard_calls % 1000 ~= 0 then return end
+        if osLibrary.clock() - _loopStarted > _loopSeconds then
+            errorFunction("Arena Env: simulated loop time budget exhausted; the target was stopped", 0)
+        end
+        -- A loop that only emits text (the endless print/warn anti-debug guard)
+        -- is stopped before it consumes the whole output budget, so the
+        -- observations recorded before it survive.
+        if dumperState.current_size > configuration.MAX_OUTPUT_SIZE * 0.35 then
+            errorFunction("Arena Env: simulated loop output budget exhausted; the target was stopped", 0)
+        end
+    end)
+end
 if not rawget(_G, "__FLAMEDUMPER_REQUIRE_ONLY") then
     if arg and arg[1] then
         local success = proxyTable.dump_file(arg[1], arg[2])

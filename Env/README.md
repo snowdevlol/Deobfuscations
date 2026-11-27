@@ -44,9 +44,9 @@ source trace or the SnowVeil virtual machine.
 
 In Discord, `.snv <attachment|HTTPS URL>` is a SnowVeil-focused entry point to the same Luau backend (no SnowVeil detection or specialized decoder). It accepts `--compat`, `--trace`, `--profile`, and `--scheduler`; compatibility is opt-in and `--legacy` is rejected. Output is a simulated partial trace, not recovered source or proof of bypass.
 
-In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. Add `--trace` for a `.json` file containing a versioned event list, timestamps, stats, per-event-type coverage counts, and the rendered trace. Coverage counts report only observed event categories; they are not a claim that all script behavior was covered. Event arguments/values are rendered Luau expressions, not lossless typed snapshots. Trace output is explicitly partial and not replay-safe. `--trace`, `--profile`, and `--scheduler` select the Luau backend and cannot be combined with `--legacy`.
+In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. Add `--trace` for a `.json` file containing a versioned event list, timestamps, per-event `shape` summaries, `trace.counts` (events, callbacks, instances, loop-guard calls), loop diagnostics (`loopCut`, `loopUsed`, `cutoffReason`), stats, per-event-type coverage counts, and the rendered trace. `partial: true` always describes the artifact (it is observation, never the original program); the separate `observationComplete` flag plus `cutoffReason` say whether the run itself finished or was bounded. Coverage counts report only observed event categories; they are not a claim that all script behavior was covered. Event arguments/values are rendered Luau expressions, not lossless typed snapshots. Trace output is explicitly partial and not replay-safe. `--trace`, `--profile`, and `--scheduler` select the Luau backend and cannot be combined with `--legacy`.
 
-For [one narrowly recognized tamper VM](examples/larp-tamper/README.md), Discord `.dump` can offer a labelled conditional static candidate after a runtime timeout. This is not an observed trace or bypass. The static parser checks the specific VM token signature and only supports one four-instruction, two-string-constant image shape. It may add up to 1.5 seconds after the runtime deadline. `--trace`, `--explore`, `.snv`, and the standalone CLI do not substitute a static candidate.
+For [one narrowly recognized tamper VM](examples/larp-tamper/README.md), Discord `.dump` can offer a labelled conditional static candidate after a runtime timeout. This is not an observed trace or bypass. The static parser checks the specific VM token signature and only supports one four-instruction, two-string-constant image shape. A structurally similar sample that does not match the reviewed signature now produces a bounded, clearly labelled **shape report** instead of nothing (numeric/string table sizes, `string.char` calls, decoder arithmetic); that report contains no decoded output and is never executed. It may add up to 1.5 seconds after the runtime deadline. `--trace`, `--explore`, `.snv`, and the standalone CLI do not substitute a static candidate.
 
 `--profile default|empty|multiplayer|scheduled` selects a checked-in preset from `profiles.json`. Presets only alter synthetic player-list data and scheduler defaults; they never connect to Roblox. `--scheduler deterministic` is an opt-in virtual clock: `tick()`, `time()`, and `os.clock()` advance only through simulated `task.wait`; `task.spawn` runs at enqueue time, `task.defer` runs at the next scheduler drain, and `task.delay` runs when virtual time reaches its due time. Due time and enqueue sequence determine ordering. A 64-task drain cap bounds callback churn. This is a deterministic scenario aid, not a Roblox scheduler.
 
@@ -58,11 +58,55 @@ The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherw
 
 The default `.dump` automatically retries the exact legacy table-iteration runtime failure with this Luau compatibility mode as described above. This lets the supplied [anti-logger sample](examples/anti-logger/input.lua) reach `print("Clean execution!")` in our test; [the recorded result](examples/anti-logger/trace.luau) includes both the previous error and the changed-introspection warning. This is a simulated, partial trace, **not** recovered source or a general anti-tamper guarantee. Arbitrary infinite loops still time out, and other guards may still stop execution.
 
+## Bounded loop guard
+
+A non-yielding target (the usual anti-tamper guard is a `while true` that prints
+or retries) used to be stopped only by the wall clock, which discarded the whole
+trace. Before execution, `Env/loop-guard.js` inserts one `__arena_guard()` call at
+the start of each loop body it can prove safe (tree-sitter, falling back to
+`luaparse`), up to 256 loops. The simulated runtime then stops the target at a
+loop budget (500,000 iterations), an output budget (about 35% of the 6 MB cap) or
+80% of the time limit, and reports `status: "loop_budget"` plus
+`diagnostics.loopGuard` (`instrumented`, `loops`, `skipped`, `reason`) with the
+observations collected so far. Points that are not instrumented stay unbounded:
+an empty body (`while true do end`), syntax neither parser accepts, or a target
+where `--loop-guard`/`loopGuard: false` was requested. Those still rely on the
+worker wall-clock timeout. The rewrite changes only statement positions and is
+reported, not hidden. This is a bounded, best-effort aid, **not** a sandbox and
+not proof that every loop terminates.
+
+## Member lookups on simulated instances (Luau)
+
+Reading a member of a simulated instance is no longer a free auto-create in every
+case: a name starting with `_` (or containing `__`) is rejected as an invalid
+member, and a property modelled for one class family (BasePart, Humanoid, Player
+or GUI) read on the wrong class is rejected too. Everything else stays
+permissive, because the mock does not model the whole Roblox API, and simulated
+services remain fully permissive. Common `Part` defaults (`Anchored`,
+`CanCollide`, `Size`, ...) are reported until the target writes its own value.
+This way a guard that probes for a leftover executor property fails where it
+would fail in a real client, without pretending unknown names are real members.
+
+## CFrame values
+
+`CFrame` now carries a position and a 3x3 rotation in both backends. `CFrame.new`, `Angles`,
+`fromEulerAnglesXYZ/YXZ`, `fromOrientation`, `fromAxisAngle`, `fromMatrix` and
+`lookAt` are simulated; multiplication of CFrame with CFrame and Vector3,
+`Inverse`, `ToObjectSpace`/`ToWorldSpace`, `PointTo*`/`VectorTo*`, `Lerp`,
+`GetComponents`, `ToEulerAnglesXYZ`, `LookVector`/`RightVector`/`UpVector`/
+`Position`/`X`/`Y`/`Z` are derived from that model. These methods answer from the
+receiver frame (a regression where they fell back to an opaque placeholder is
+covered by a test in both backends), and `RightVector`/`UpVector`/`LookVector`
+accessed as methods raise instead of inventing a call result. Writing `Position` on a part
+also sets its `CFrame` (and the reverse) so the two views agree. Arithmetic uses
+Lua numbers: there is no orthonormalisation and no Roblox float32 rounding, so
+results are simulation observations.
+
 ## Callbacks and simulated state
 
 By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a generic proxy callback does not call that callback. The executable output uses a placeholder and marks its body as not captured, including for Heartbeat. When a structural Luau parse and runtime source/line uniquely identify the same function, its exact input text is included separately in an inert, labelled comment; captures and surrounding scope may be missing. Ambiguous lines, parser failures, changed legacy input, dynamic chunks and large bodies are omitted rather than guessed. Script-invoked functions and simulated tasks can still run.
 
-`--explore` (or API `exploreEvents: true`) opts into Luau-only synthetic exploration: first record the baseline, then re-run the input in a fresh worker for each of up to four matching callback registrations. Recognized events receive synthetic arguments (PlayerAdded/Removing: a mock Player; CharacterAdded/Removing: a mock Model; Heartbeat/RenderStepped: delta time; Stepped: time and delta; Touched/TouchEnded: mock Part; InputBegan/Ended/Changed: mock InputObject and a boolean). Unknown callback types receive zero arguments. Scenario effects and errors appear only in separately labelled comments and, for JSON, a separate `scenarios` array. A changed registration is skipped, and non-cooperative callbacks are terminated by the time limit. This is not evidence that an event fired, and replay may differ for nondeterministic input. Each Luau scenario runs in a disposable process with its own VM; these processes are not an OS filesystem or network security sandbox. `--explore` cannot be combined with `--legacy`. The legacy CLI flag `--explore-callbacks` or API option `exploreCallbacks: true` restores synthetic exploration; it is not supported in the Luau backend or as a `.dump` command option. **Exploration is not isolated**: it can mutate tables and upvalues, call callbacks with missing arguments, produce synthetic errors and change later results. It is not evidence that an event fired.
+`--explore` (or API `exploreEvents: true`) opts into synthetic exploration on the Luau backend (`.dump --explore`): first record the baseline, then re-run the input in a fresh worker for each of up to four matching callback registrations. Recognized events receive synthetic arguments (PlayerAdded/Removing: a mock Player; CharacterAdded/Removing: a mock Model; Heartbeat/RenderStepped: delta time; Stepped: time and delta; Touched/TouchEnded: mock Part; InputBegan/Ended/Changed: mock InputObject and a boolean). Unknown callback types receive zero arguments. Scenario effects and errors appear only in separately labelled comments and, for JSON, a separate `scenarios` array. A changed registration is skipped, and non-cooperative callbacks are terminated by the time limit. This is not evidence that an event fired, and replay may differ for nondeterministic input. Each Luau scenario runs in a disposable process with its own VM; these processes are not an OS filesystem or network security sandbox. `--explore` cannot be combined with `--legacy`. The legacy CLI flag `--explore-callbacks` or API option `exploreCallbacks: true` selects the same synthetic exploration; on the Luau backend it is accepted and mapped to isolated exploration, and the diagnostics record `exploreCallbacks: "aliased-to-exploreEvents"`. **Exploration is not isolated**: it can mutate tables and upvalues, call callbacks with missing arguments, produce synthetic errors and change later results. It is not evidence that an event fired.
 
 The default legacy logger now reuses known simulated children when
 `WaitForChild` is called, including the seeded `LocalPlayer.PlayerGui`. Direct

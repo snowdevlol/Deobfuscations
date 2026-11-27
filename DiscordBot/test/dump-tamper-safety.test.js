@@ -16,7 +16,10 @@ async function send(id) {
   return sent;
 }
 test('dump timeout frees the queue and hostile trace text stays out of bot message', {timeout:12000}, async()=>{
- source='while true do end';
+ // A dynamic chunk has no insertion point for the loop guard, so the wall
+ // clock still ends this run; an instrumentable loop now returns a bounded
+ // partial trace instead of a timeout (covered in the Arena Env suites).
+ source='loadstring("while true do end")()';
  const started=Date.now();
  const timeout=await send('tamper-timeout');
  assert.ok(Date.now()-started<7000);

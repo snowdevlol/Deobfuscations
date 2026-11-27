@@ -1,7 +1,12 @@
 'use strict';
 process.env.DUMP_TIMEOUT_MS='1100';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const source=fs.readFileSync(path.resolve(__dirname,'../../Env/examples/larp-tamper/input.lua'));
+const sample=fs.readFileSync(path.resolve(__dirname,'../../Env/examples/larp-tamper/input.lua'));
+// The reviewed sample's own guard loops are now bounded by the injected loop
+// guard, so they end in a partial trace instead of a timeout. This keeps the
+// timeout-only route under test: a dynamic chunk cannot be instrumented, and it
+// precedes the reviewed tuple so the static signature still matches exactly.
+const source=Buffer.concat([Buffer.from('loadstring("while true do end")()\n'),sample]);
 require('../src/download').downloadFromUrl=async()=>({buffer:source,name:'tamper.lua'});
 const {handleMessage}=require('../src/index');
 test('Discord .dump attaches a labelled conditional static candidate after timeout', {timeout:15000},async()=>{

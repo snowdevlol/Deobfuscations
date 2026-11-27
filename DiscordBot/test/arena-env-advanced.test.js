@@ -84,12 +84,19 @@ print('baseline')`;
   await compile(result.source);
 });
 
-test('synthetic infinite callback is stopped by the worker timeout', {timeout:12000}, async () => {
+test('synthetic infinite callback is stopped by the loop guard', {timeout:12000}, async () => {
+  // A body of only `while true do end` has no insertion point, so the isolated
+  // callback scenario is still bounded by the time budget; a callback with
+  // observable work is stopped by the injected loop guard and keeps its output.
   const src=`game:GetService('Players').PlayerAdded:Connect(function() while true do end end)\nprint('baseline')`;
   const start=Date.now();const result=await dumpEnvironment(src,{exploreEvents:true,timeoutMs:2500});
   assert.match(result.source,/print\("baseline"\)/);
-  assert.match(result.source,/synthetic callback timed out|time budget/);
+  assert.match(result.source,/synthetic callback timed out|time budget|budget exhausted/);
   assert.ok(Date.now()-start<9000);
+  const guarded=`game:GetService('Players').PlayerAdded:Connect(function(p) print('cb',p) while true do end end)\nprint('baseline')`;
+  const bounded=await dumpEnvironment(guarded,{exploreEvents:true,timeoutMs:2500});
+  assert.match(bounded.source,/synthetic callback|callback/i);
+  assert.ok(bounded.source.length<4*1024*1024);
 });
 
 test('Luau dynamic compilation preserves values, reports parse errors and cannot see host globals', async () => {
@@ -243,7 +250,9 @@ test('legacy and automatic paths terminate non-yielding loops without blocking t
   for (const runtime of [undefined,'legacy']) {
     const start=Date.now(); let ticked=false;
     const timer=setTimeout(()=>{ticked=true;},100);
-    await assert.rejects(dumpEnvironment('while true do end',{runtime,timeoutMs:700}),{code:'ETIMEDOUT'});
+    // A dynamic chunk has no insertion point for the guard, so the wall clock
+    // is the only bound there; instrumentable loops are covered separately.
+    await assert.rejects(dumpEnvironment('loadstring("while true do end")()',{runtime,timeoutMs:700}),{code:'ETIMEDOUT'});
     clearTimeout(timer); assert.equal(ticked,true); assert.ok(Date.now()-start<5000);
   }
   const next=await dumpEnvironment('print("after legacy timeout")',{runtime:'legacy',timeoutMs:10000});

@@ -690,6 +690,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     profile: options.profile,
     scheduler: options.scheduler,
     compat: options.compat === true,
+    loopGuard: options.loopGuard !== false,
   });
   } catch (error) {
     if (error.code !== 'ETIMEDOUT' || options.staticTamperFallback !== true || options.trace || options.snowveilClean || options.exploreEvents || options.exploreCallbacks) throw error;

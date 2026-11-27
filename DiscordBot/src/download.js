@@ -118,22 +118,29 @@ function requestOnce(url, records, maxBytes, options = {}) {
       const status = res.statusCode || 0;
       if ([301, 302, 303, 307, 308].includes(status)) {
         const location = res.headers.location;
-        res.destroy();
+        // Stream shapes differ between Node versions and test doubles, so abort
+        // defensively: a redirected or rejected response must never keep the
+        // socket open, and a missing destroy() must not throw.
+        if (typeof res.destroy === 'function') res.destroy();
+        else if (typeof res.resume === 'function') res.resume();
         if (!location) return finish(new Error('The URL returned an invalid redirect.'));
         return finish(null, { redirect: location });
       }
       if (!options.roblox && (status < 200 || status >= 300)) {
-        res.destroy();
+        if (typeof res.destroy === 'function') res.destroy();
+        else if (typeof res.resume === 'function') res.resume();
         return finish(new Error(`Failed to download URL (HTTP ${status}).`));
       }
       const contentType = String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
       if (!options.roblox && contentType && !(contentType.startsWith('text/') && contentType !== 'text/html' || ['application/octet-stream', 'application/x-lua', 'application/lua'].includes(contentType))) {
-        res.destroy();
+        if (typeof res.destroy === 'function') res.destroy();
+        else if (typeof res.resume === 'function') res.resume();
         return finish(new Error('The URL did not return supported text. Send a direct raw URL.'));
       }
       const declared = Number(res.headers['content-length'] || 0);
       if (declared > maxBytes) {
-        res.destroy();
+        if (typeof res.destroy === 'function') res.destroy();
+        else if (typeof res.resume === 'function') res.resume();
         return finish(Object.assign(new Error('The file exceeds the size limit.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
       }
       const chunks = [];

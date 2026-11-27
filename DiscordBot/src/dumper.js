@@ -69,12 +69,23 @@ const LUAU_DUMPER_CANDIDATES = [
   path.join(process.env.TOOLS_ROOT || path.join(REPO_ROOT, 'tools'), 'Env', 'luau-dumper.js'),
 ];
 function dumpWithLuau(source, options) {
-  if (options.exploreCallbacks) throw Object.assign(new Error('Synthetic callback exploration is available only with --legacy.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
+  // `exploreCallbacks` used to be legacy-only. Both backends can now replay a
+  // registered callback, so the Luau path treats the flag as a request for its
+  // isolated synthetic-event exploration and says so in the diagnostics.
+  const normalized = options.exploreCallbacks && !options.exploreEvents
+    ? {...options, exploreEvents: true}
+    : options;
+  const exploreAlias = normalized !== options;
   const target = resolveFirstExisting(LUAU_DUMPER_CANDIDATES);
   let backend;
   try { backend = require(target); }
   catch (cause) { throw Object.assign(new Error('Arena Env Luau backend is unavailable.'), {code: 'DUMPER_UNAVAILABLE', cause}); }
-  return backend.dumpLuau(source, options);
+  return Promise.resolve(backend.dumpLuau(source, normalized)).then((result) => {
+    if (exploreAlias && result && result.stats && result.stats.diagnostics) {
+      result.stats.diagnostics.exploreCallbacks = 'aliased-to-exploreEvents';
+    }
+    return result;
+  });
 }
 
 // The Luau chain lives beside Kolenv (Env/), which the Docker image ships at
@@ -212,6 +223,15 @@ async function dumpEnvironmentInProcess(source, options = {}) {
 
     // 1. Compile-check the target first so a syntax error becomes a clear
     //    message instead of a silent empty dump.
+    const originalSource = source;
+    let loopGuardModule = null;
+    try { loopGuardModule = require(path.join(__dirname, '..', '..', 'Env', 'loop-guard')); } catch { loopGuardModule = null; }
+    const loopInstrumentation = options.loopGuard === false
+      ? { source, instrumented: false, loops: 0, skipped: 0, reason: 'disabled' }
+      : loopGuardModule
+        ? loopGuardModule.instrumentLoops(source)
+        : { source, instrumented: false, loops: 0, skipped: 0, reason: 'unavailable' };
+    if (loopInstrumentation.instrumented) source = loopInstrumentation.source;
     const check = await runScript(engine, buildHarness(source), options);
     if (typeof check === 'string' && check.startsWith('COMPILE_ERROR:')) {
       if (options.runtime === 'legacy') {
@@ -229,6 +249,10 @@ async function dumpEnvironmentInProcess(source, options = {}) {
     FS.writeFile('/target.lua', source);
     engine.global.set('arg', ['/target.lua', '/out.lua']);
     engine.global.set('__arena_explore_callbacks', options.exploreCallbacks === true);
+    engine.global.set('__arena_loop_instrumented', loopInstrumentation.instrumented === true);
+    // Give the in-process guard a deadline inside the host timeout so a runaway
+    // loop ends with a bounded partial trace instead of a killed run.
+    engine.global.set('__arena_loop_time_budget', Math.max(0.15, ((options.timeoutMs || 3000) / 1000) * 0.6));
 
     // Capture hook goes in between: after compat (so load/loadstring exist) and
     // before Kolenv (which runs the target immediately).
@@ -263,6 +287,17 @@ async function dumpEnvironmentInProcess(source, options = {}) {
     // /out.lua means the script had no observable behaviour, and the caller turns
     // that into an explicit DUMPER_EMPTY instead of shipping a misleading file.
     const stats = parseStats(logs);
+    // One place builds the public loop-guard record so legacy and Luau report
+    // the same keys; a caller that only sees `stats.loopGuard` can tell whether
+    // the run was bounded by injection or by the wall clock.
+    const loopGuardRecord = () => ({
+      instrumented: loopInstrumentation.instrumented === true,
+      loops: loopInstrumentation.loops || 0,
+      skipped: loopInstrumentation.skipped || 0,
+      reason: loopInstrumentation.reason || null,
+      sourceRewritten: loopInstrumentation.instrumented === true && source !== originalSource,
+    });
+    stats.loopGuard = loopGuardRecord();
 
     // 3. If the logger observed nothing, the script may still have built source
     //    at runtime and handed it to load()/loadstring(). That is the case for
@@ -459,7 +494,7 @@ async function dumpEnvironment(source, options = {}) {
   }
   const timeout = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
   const forwarded = {};
-  for (const key of ['timeoutMs', 'runtime', 'exploreCallbacks', 'exploreEvents', 'trace', 'profile', 'scheduler', 'compat', 'dumperScript', 'compatScript', 'maxLayers']) {
+  for (const key of ['timeoutMs', 'runtime', 'exploreCallbacks', 'exploreEvents', 'trace', 'profile', 'scheduler', 'compat', 'dumperScript', 'compatScript', 'maxLayers', 'loopGuard']) {
     if (options[key] !== undefined) forwarded[key] = options[key];
   }
   const env = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
@@ -500,6 +535,10 @@ async function dumpEnvironment(source, options = {}) {
       try {
         const retry = await dumpWithLuau(source, {...options, runtime:'luau', compat:true, timeoutMs:remaining});
         retry.stats.diagnostics.compatRetry = true;
+        // Keep both records: the retry rewrote the source again, so the legacy
+        // injection result is what explains the first, inert trace.
+        retry.stats.diagnostics.legacyLoopGuard = legacy.stats && legacy.stats.loopGuard ? legacy.stats.loopGuard : null;
+        retry.stats.diagnostics.legacyStatus = legacy.stats && legacy.stats.diagnostics ? legacy.stats.diagnostics.status || null : null;
         // Keep the previous observation as inert, bounded comments rather
         // than silently replacing evidence from the first execution.
         const previous = legacy.source.slice(0, 16000).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '?')

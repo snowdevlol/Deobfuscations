@@ -1,17 +1,18 @@
 {
-  "id": "anti-raid-tamper-candidate-1",
-  "title": "Anti-Raid and Logger Safety Update",
+  "id": "bounded-loop-guard-2",
+  "title": "Bounded Loop Guard and Arena Env Accuracy Update",
   "new": [
-    "Added bounded message-burst alerts for staff-log, optional join-burst detection, and an opt-in five-minute timeout for individual spam bursts.",
-    "Added an emergency switch to disable Discord .dump and .snv and an exact configured-secret output tripwire.",
-    "Added a narrow conditional static VM candidate for a supplied tamper sample after .dump times out; it is not a runtime trace or proof of bypass."
+    "Arena Env now injects a bounded loop guard before execution, so a runaway anti-tamper loop ends with the observations already collected instead of being killed by the wall clock.",
+    "`.dump --trace` adds a typed `shape` per event, `trace.counts`, loop diagnostics and an `observationComplete` flag beside `partial`.",
+    "A tamper VM that looks like the reviewed sample but does not match its signature now gets a labelled static shape report instead of nothing.",
+    "`--explore-callbacks` is accepted on the Luau backend as a documented alias for isolated callback exploration."
   ],
   "fixed": [
-    "Changed input downloads to use a single deadline across DNS, redirects and transfer.",
-    "Suppressed raw parser details in Discord dumper errors; logger traces containing matched configured secrets are withheld.",
-    "WASM workers are not OS sandboxes and the secret tripwire is not comprehensive; separate credential-free isolation is still required for hostile input."
+    "Luau CFrame methods answered from the wrong object, so Inverse, Lerp, PointTo*, GetComponents and ToEulerAnglesXYZ returned opaque placeholders; they now compute from the receiver frame.",
+    "debug.info reports real source, line and arity for target functions in both backends.",
+    "Fixed the removed math.atan2 call, the `.snv` line missing from .help, and response aborting in the download guard."
   ],
   "removed": [
-    "No existing commands were removed; join monitoring and automatic timeouts are opt-in."
+    "No commands were removed in this release."
   ]
 }
