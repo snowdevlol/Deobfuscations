@@ -39,3 +39,9 @@ Each input was tested individually through the same Luau backend and automatic c
 - `pOwnOauf.snowveil.lua`: `79aff752b70395e1925e8116cd2b544f3c6052382bcb2c9804526c127e692b69`
 - `printhello.snowveil.lua`: `039e59dc24c23c4fb66117c4c425e28d8231dba316d3c1c0990ec30fd7787334`
 - `tlg.snowveil.lua`: `7235dddd90203f094e528bec14371ca02b2ef7c27dc7f047bf3cb8e7e8e52c76`
+
+## Follow-up investigation
+
+Re-tested all 11 original inputs in both modes after protecting compatibility facades from `setfenv` and adding simulated legacy `spawn`/`wait`. The result remains seven cleaned traces in normal mode and eight in compatibility mode; `hi`, `hitboxzumhub`, and `tlg` still produce no usable trace in either mode. These changes do not resolve those samples.
+
+Separately instrumented copies, not the original files, exposed errors swallowed inside `pcall`: normal runs reported invalid `debug.info` subjects. Before the facade protection, compatibility runs could mutate the Lua environments of native-like wrappers; the guard prevents that corruption but the instrumented runs still encounter invalid `debug.info` subjects. Optional missing-global tracing observed absent `spawn` and `wait` in two copies before their simulation was added, but also changes introspection and is not a faithful original execution. These observations are diagnostic leads, not proof of original behavior or bypass.

@@ -996,6 +996,19 @@ env.task = {
         return delta
     end,
 }
+-- Legacy Roblox scheduling names are bounded simulations, not a real scheduler.
+-- In immediate mode callbacks run now and wait does not actually sleep.
+env.spawn = function(fn)
+    if type(fn) ~= "function" then error("spawn expects a function", 2) end
+    emit("-- Arena Env: legacy spawn uses simulated task scheduling")
+    syntheticTask("spawn", fn)
+    return nil
+end
+env.wait = function(duration)
+    emit("-- Arena Env: legacy wait uses simulated task timing; not a Roblox clock")
+    local elapsed = env.task.wait(duration)
+    return elapsed, clockEpoch + virtualTime
+end
 env.print = function(...) record({kind="invoke", name="print", args=arguments(...)}) end
 env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)}) end
 env.typeof = function(value)
@@ -1085,6 +1098,21 @@ if __arena_compat == true then
     env.type = compatibleType
     nativeNames[compatibleType] = "type"
     env.debug = debugFacade
+    -- Selected facades report native metadata, but are Lua closures internally.
+    -- Do not let a target mutate their environments as though they were ordinary
+    -- target closures: Luau's native setfenv rejects native function objects.
+    local nativeSetfenv = setfenv
+    local nativeType = type
+    local function compatibleSetfenv(subject, newEnvironment)
+        if nativeType(subject) == "function" and nativeNames[subject] then
+            if nativeType(newEnvironment) ~= "table" then return nativeSetfenv(subject, newEnvironment) end
+            error("'setfenv' cannot change environment of given object", 2)
+        end
+        if nativeType(subject) == "number" and subject > 0 then subject += 1 end
+        return nativeSetfenv(subject, newEnvironment)
+    end
+    env.setfenv = compatibleSetfenv
+    nativeNames[compatibleSetfenv] = "setfenv"
     emit("-- Arena Env COMPAT: debug.info reports selected simulated functions as native; altered behavior, not evidence of bypass or equivalent execution.")
     emit("-- Arena Env COMPAT: type() reports selected simulated objects and Vector3 values as userdata; values remain mocks.")
 end
