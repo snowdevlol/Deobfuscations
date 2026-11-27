@@ -14,7 +14,10 @@ const READING_BANNER = '-- READING AID ONLY; EQUIVALENCE NOT PROVEN.\n'
 const LIFT2_BANNER = '-- reading aid, equivalence not proven\n';
 const PREFIX_BANNER = '-- Source reconstruction unavailable; this is an incomplete conditional prefix.\n'
   + '-- Not original source; wrapper, environment, and effects are unverified.\n';
-const PREFIX_FUNCTION = 'local function __exf_reconstructed_prefix(environment)\n';
+const PREFIX_FUNCTIONS = [
+  'local function __exf_reconstructed_prefix(environment)\n',
+  'local function __exf_reconstructed_prefix(environment, resolve_global)\n',
+];
 
 function hasLifterPrototype(text) {
   return /\bprototype_\d+\s*=\s*function\b/.test(text);
@@ -34,7 +37,7 @@ function combinePartialPrefix(candidate, sourceText, report, locationValid, maxO
       !Number.isSafeInteger(report.prototypes?.[0]?.instructions) ||
       prefix.stopped_before > report.prototypes[0].instructions || prefix.source !== sourceText ||
       typeof sourceText !== 'string' || sourceText.includes('\0') ||
-      !sourceText.startsWith(PREFIX_BANNER + STOP + PREFIX_FUNCTION + '    error("UNRESOLVED: incomplete source prefix; do not execute")\n') ||
+      !PREFIX_FUNCTIONS.some(signature => sourceText.startsWith(PREFIX_BANNER + STOP + signature + '    error("UNRESOLVED: incomplete source prefix; do not execute")\n')) ||
       !hasRequiredPartialLiftNotices(candidate) || !Number.isSafeInteger(maxOutput) || maxOutput < 1) return null;
   const preview=sourceText.slice((PREFIX_BANNER + STOP).length);
   const combined=candidate.replace(STOP, STOP + '\n-- INCOMPLETE CONDITIONAL PREFIX; DO NOT EXECUTE.\n'

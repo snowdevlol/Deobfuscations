@@ -52,11 +52,18 @@ class SourceReconstructionTests(unittest.TestCase):
     local text_value = "hi"
     local call_result = environment.print(text_value)
     if call_result ~= "helo" then
-        environment.print("hello did u got the branchss")
+        local environment_value_13 = environment.print
+        environment_value_13("hello did u got the branchss")
+        local environment_value_16 = environment.print
+        environment_value_16(text_value)
+        return
     else
-        environment.print("hhmmhmhm")
+        local environment_value_9 = environment.print
+        environment_value_9("hhmmhmhm")
+        local environment_value_16 = environment.print
+        environment_value_16(text_value)
+        return
     end
-    environment.print(text_value)
 end
 '''
         for target in ('lua51', 'lua52', 'lua53', 'lua54', 'luau'):
@@ -88,6 +95,48 @@ end
         self.assertEqual(report['status'], 'partial_model_reconstructed')
         self.assertEqual(out, 'return function(environment)\n    return "hello"\nend\n')
 
+    def test_copy_materializes_environment_lookup_once_and_keeps_aliases(self):
+        code = [I(1, 6, a=2, k=1), I(2, 0, a=3, b=2), I(3, 5, a=4, k=2),
+                I(4, 93, a=3, b=1), I(5, 0, a=3, b=2), I(6, 5, a=4, k=3),
+                I(7, 93, a=3, b=1), I(8, 96)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'print', b'first', b'second')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out.count('environment.print'), 1)
+        self.assertEqual(out.count('environment_value_2('), 2)
+        self.assertIn('environment_value_2("first")', out)
+        self.assertIn('environment_value_2("second")', out)
+        # Self-copy still forces the original lookup, even if overwritten later.
+        self_copy = [I(1, 6, a=2, k=1), I(2, 0, a=2, b=2), I(3, 4, a=2, s=1), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(self_copy, (PoolRef(1),), (b'print',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local environment_value_2 = environment.print', out)
+        self.assertIn('return 1', out)
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_global_copy_preserves_single_lookup_and_alias_identity(self):
+        import subprocess
+        code = [I(1, 6, a=2, k=1), I(2, 0, a=3, b=2), I(3, 5, a=4, k=2),
+                I(4, 93, a=3, b=1), I(5, 0, a=3, b=2), I(6, 5, a=4, k=3),
+                I(7, 93, a=3, b=1), I(8, 96)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'print', b'first', b'second')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local f=(function() %s end)()
+local events,lookups={},0
+local env=setmetatable({}, {__index=function(_,key)
+  lookups=lookups+1; events[#events+1]='get:'..key
+  return function(x) events[#events+1]='call:'..x end
+end})
+f(env)
+assert(lookups==1 and table.concat(events, ',')=='get:print,call:first,call:second')
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_entry_concatenation_is_emitted_once_even_if_overwritten(self):
         for op in (17, 104, 106):
             with self.subTest(op=op):
@@ -98,6 +147,45 @@ end
                 self.assertIn('local concat_3 = ("a" .. "b")', out)
                 self.assertLess(out.index('concat_3'), out.index('return "a"'))
                 validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_concat3_uses_consecutive_b_registers_and_right_associativity(self):
+        code = [I(1, 5, a=1, k=1), I(2, 5, a=2, k=2), I(3, 5, a=3, k=3),
+                I(4, 105, a=4, b=1, c=77), I(5, 97, a=4)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'a', b'b', b'c')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('("a" .. ("b" .. "c"))', out)
+        missing = program(code[:2] + [I(3, 105, a=4, b=1), I(4, 97, a=4)],
+                          tuple(PoolRef(i) for i in range(1, 4)), (b'a', b'b', b'c'))
+        out, report = reconstruct_program(missing)
+        self.assertIsNone(out)
+        self.assertIn('unknown register', report['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_concat3_matches_right_associative_vm_expression(self):
+        import subprocess
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 105, a=4, b=1, c=99), I(2, 97, a=4)], params=3)
+        result, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(arg1 .. (arg2 .. arg3))', result)
+        script = '''local make = (function() %s end)()
+local log = {}
+local mt = {}
+mt.__concat = function(a,b)
+  log[#log+1] = a.name .. b.name
+  return setmetatable({name='('..a.name..b.name..')'}, mt)
+end
+local function item(s) return setmetatable({name=s}, mt) end
+local value = make({})(item('a'),item('b'),item('c'))
+assert(value.name == '(a(bc))')
+assert(table.concat(log, ',') == 'bc,a(bc)')
+''' % result
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_trusted_entry_concat_preserves_metamethod_and_call_order(self):
         try:
@@ -207,6 +295,92 @@ end
         call = lua.eval('function(f) local ok = pcall(f, {get=function() return {} end}) return ok end')
         self.assertFalse(call(lua.execute(out)))
 
+    def test_fixed_arity_calls_preserve_target_register(self):
+        for op, arity in ((93, 1), (94, 2), (95, 3)):
+            with self.subTest(arity=arity):
+                code = [I(1, 6, a=1, k=1)] + [I(i + 1, 4, a=i + 1, s=i) for i in range(1, arity + 1)]
+                callpc = len(code) + 1
+                code += [I(callpc, op, a=1, b=1), I(callpc + 1, op, a=1, b=2), I(callpc + 2, 97, a=1)]
+                out, report = reconstruct_program(program(code, (PoolRef(1),), (b'f',)))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertEqual(out.count('environment.f'), 1)
+                self.assertEqual(out.count('environment_value_%d(' % callpc), 2)
+                self.assertIn('return (environment_value_%d(' % callpc, out)
+                bad = list(code)
+                bad[callpc - 1] = replace(bad[callpc - 1], b=3)
+                result, info = reconstruct_program(program(bad, (PoolRef(1),), (b'f',)))
+                self.assertIsNone(result)
+                self.assertIn('unsupported reachable operation', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_fixed_calls_preserve_lookup_count_arguments_and_result_count(self):
+        import subprocess
+        for op, arity in ((93, 1), (94, 2), (95, 3)):
+            code = [I(1, 6, a=1, k=1)] + [I(i + 1, 4, a=i + 1, s=i) for i in range(1, arity + 1)]
+            pc = len(code) + 1
+            code += [I(pc, op, a=1, b=1), I(pc + 1, op, a=1, b=2), I(pc + 2, 97, a=1)]
+            out, report = reconstruct_program(program(code, (PoolRef(1),), (b'f',)))
+            self.assertEqual(report['status'], 'partial_model_reconstructed')
+            script = '''local f = (function() %s end)()
+local lookups, calls = 0, 0
+local env = setmetatable({}, {__index=function(_, key)
+  assert(key=='f'); lookups=lookups+1
+  return function(...) calls=calls+1; assert(select('#',...)==%d); return 7,8 end
+end})
+local function pack(...) return {n=select('#',...), ...} end
+local result = pack(f(env))
+assert(result.n==1 and result[1]==7 and lookups==1 and calls==2)
+''' % (out, arity)
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory) / 'synthetic.lua'
+                file.write_text(script, encoding='utf8')
+                run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+                self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_modulo_specializes_bounded_integers_and_power_keeps_precedence(self):
+        code = [I(1, 4, a=1, s=-5), I(2, 4, a=2, s=3), I(3, 22, a=3, b=1, c=2),
+                I(4, 4, a=4, s=1), I(5, 34, a=3, b=4, target=8),
+                I(6, 4, a=5, s=99), I(7, 97, a=5),
+                I(8, 23, a=5, b=1, c=2), I(9, 97, a=5)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local arithmetic_3 = -5 % 3', out)
+        self.assertIn('(-5) ^ (3)', out)
+        self.assertNotIn('return 99', out)
+        # A zero divisor and non-bounded numbers are emitted, not folded;
+        # attempting to decide the branch then fails closed.
+        for a, b in ((5, 0), (2**26 + 1, 3), (5, -3)):
+            bad = list(code)
+            bad[0] = replace(bad[0], s=a)
+            bad[1] = replace(bad[1], s=b)
+            source, info = reconstruct_program(program(bad))
+            self.assertIsNone(source)
+            self.assertIn('comparison operands', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_modulo_and_power_preserve_metamethod_effects(self):
+        import subprocess
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 22, a=3, b=1, c=2), I(2, 23, a=4, b=1, c=2),
+                   I(3, 97, a=4)], params=2)
+        out, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local make = (function() %s end)()
+local events={}
+local obj=setmetatable({}, {
+  __mod=function(a,b) events[#events+1]='mod'..b; return 5 end,
+  __pow=function(a,b) events[#events+1]='pow'..b; return 9 end
+})
+assert(make({})(obj,3)==9)
+assert(table.concat(events, ',')=='mod3,pow3')
+assert(make({})(-5,3)==-125)
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_entry_concatenation_unknown_operand_fails_closed(self):
         out, report = reconstruct_program(program([I(1, 104, a=1, b=2, c=3), I(2, 96)]))
         self.assertIsNone(out)
@@ -216,7 +390,6 @@ end
         cases = ([I(1, 6, a=1, k=1), I(2, 4, a=1, s=2), I(3, 96)],
                  [I(1, 6, a=1, k=1), I(2, 6, a=2, k=1), I(3, 96)],
                  [I(1, 6, a=1, k=1), I(2, 33, target=3), I(3, 96)],
-                 [I(1, 6, a=1, k=1), I(2, 0, a=2, b=1), I(3, 96)],
                  [I(1, 6, a=1, k=1), I(2, 4, a=2, s=1), I(3, 97, a=2)])
         for code in cases:
             with self.subTest(code=code):
@@ -466,7 +639,291 @@ assert(not ok)
         child = P([I(1, 97, a=1)], upvalues=((0, 1),))
         out, report = reconstruct_program(multi_program((parent, child)))
         self.assertIsNone(out)
-        self.assertIn('captures/upvalues', report['failure']['reason'])
+        self.assertIn('closure captures', report['failure']['reason'])
+        self.assertEqual(report['reconstruction_failure'], {'stage': 'RECONSTRUCTION', 'prototype': 0, 'instruction': 1})
+
+    def test_unreached_capturing_child_does_not_block_entry(self):
+        parent = P([I(1, 4, a=0, s=17), I(2, 97, a=0), I(3, 58, a=1, k=1)], children=(2,))
+        child = P([I(1, 97, a=1)], upvalues=((0, 1),))
+        out, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('return 17', out)
+        self.assertIn({'prototype': 0, 'pc': 3}, report['excluded_instructions'])
+
+    def test_unary_operations_are_emitted_in_order(self):
+        for op, expected in ((30, '-(5)'), (31, 'not (5)'), (32, '#(5)')):
+            code = [I(1, 4, a=1, s=5), I(2, op, a=2, b=1), I(3, 4, a=2, s=7), I(4, 97, a=2)]
+            out, report = reconstruct_program(program(code), 'lua52')
+            self.assertEqual(report['status'], 'partial_model_reconstructed')
+            self.assertIn('local unary_2 = ' + expected, out)
+            self.assertLess(out.index('unary_2'), out.index('return 7'))
+            validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_exact_integer_comparisons_specialize_both_paths(self):
+        cases = [(34, 1, 1, True), (35, 1, 2, True), (36, 1, 2, True),
+                 (37, 1, 1, True), (38, 2, 1, True), (39, 1, 1, True),
+                 (34, 1, 2, False), (35, 1, 1, False), (36, 2, 1, False),
+                 (37, 2, 1, False), (38, 1, 2, False), (39, 1, 2, False)]
+        for op, left, right, branch in cases:
+            with self.subTest(op=op, left=left, right=right):
+                code = [I(1, 4, a=1, s=left), I(2, 4, a=2, s=right),
+                        I(3, op, a=1, b=2, target=6), I(4, 4, a=3, s=7),
+                        I(5, 97, a=3), I(6, 4, a=3, s=9), I(7, 97, a=3)]
+                result, report = reconstruct_program(program(code))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn('return %d' % (9 if branch else 7), result)
+        unknown = [I(1, 14, a=1), I(2, 4, a=2, s=1), I(3, 36, a=1, b=2, target=5), I(4, 96), I(5, 96)]
+        out, report = reconstruct_program(program(unknown))
+        self.assertIsNone(out)
+        self.assertIn('exact known integers', report['failure']['reason'])
+
+    def test_constant_integer_comparisons_include_reversed_operands(self):
+        for op in range(85, 93):
+            for register, literal in ((1, 2), (2, 1), (1, 1)):
+                with self.subTest(op=op, register=register, literal=literal):
+                    lv, rv = (literal, register) if op >= 89 else (register, literal)
+                    expected = (lv < rv, lv <= rv, lv > rv, lv >= rv)[(op - 85) % 4]
+                    code = [I(1, 4, a=1, s=register), I(2, op, a=1, k=1, target=5),
+                            I(3, 4, a=2, s=7), I(4, 97, a=2), I(5, 4, a=2, s=9), I(6, 97, a=2)]
+                    out, report = reconstruct_program(program(code, (literal,)))
+                    self.assertEqual(report['status'], 'partial_model_reconstructed')
+                    self.assertIn('return %d' % (9 if expected else 7), out)
+
+    def test_gcall_fixed_arguments_and_single_spill(self):
+        code = [I(1, 4, a=2, s=10), I(2, 4, a=3, s=20), I(3, 68, a=1, b=2, c=0, s=3, k=1),
+                I(4, 57, a=1, b=1), I(5, 97, a=1)]
+        model = program(code, (PoolRef(1), PoolRef(2)), (b'API', b'create'))
+        out, report = reconstruct_program(model, 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('resolve_global("API")', out)
+        self.assertIn('global_field_3 = resolved_global_3["create"]', out)
+        self.assertIn('return (global_field_3(10, 20))', out)
+        bad = list(code); bad[3] = replace(bad[3], b=2)
+        out, report = reconstruct_program(program(bad, (PoolRef(1), PoolRef(2)), (b'API', b'create')))
+        self.assertIsNone(out)
+        self.assertIn('not safely consumed', report['failure']['reason'])
+
+    def test_fixed_calls_two_and_three_arguments_with_one_spill(self):
+        for opcode, expected in ((94, 'global_field_1(10, 20)'), (95, 'global_field_1(10, 20, 30)')):
+            code = [I(1, 64, a=1, b=2, k=1), I(2, 4, a=2, s=10), I(3, 4, a=3, s=20),
+                    I(4, 4, a=4, s=30), I(5, opcode, a=1, b=0), I(6, 57, a=1, b=1), I(7, 97, a=1)]
+            out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'API', b'fn')))
+            self.assertEqual(report['status'], 'partial_model_reconstructed')
+            self.assertIn('return (' + expected + ')', out)
+
+    def test_getgf_uses_explicit_resolver_and_single_result_call(self):
+        code = [I(1, 5, a=2, k=3), I(2, 64, a=1, b=2, k=1),
+                I(3, 93, a=1, b=0), I(4, 57, a=1, b=1), I(5, 97, a=1)]
+        data = program(code, tuple(PoolRef(i) for i in range(1, 4)), (b'Instance', b'new', b'ScreenGui'))
+        out, report = reconstruct_program(data, 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('return function(environment, resolve_global)', out)
+        self.assertIn('local resolved_global_2 = resolve_global("Instance")', out)
+        self.assertIn('local global_field_2 = resolved_global_2["new"]', out)
+        self.assertIn('return (global_field_2("ScreenGui"))', out)
+        self.assertIn('caller-provided global resolver', report['environment'])
+        validate_control_flow(_checked_parse(out), 'lua52')
+        # A branch or state entry into the spill prevents call fusion.
+        result, detail = reconstruct_program(program(code + [I(6, 33, target=4)],
+                                                       tuple(PoolRef(i) for i in range(1, 4)),
+                                                       (b'Instance', b'new', b'ScreenGui')))
+        self.assertIsNone(result)
+        self.assertIn('not safely consumed', detail['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_getgf_resolver_order_and_first_result(self):
+        import subprocess
+        code = [I(1, 5, a=2, k=3), I(2, 64, a=1, b=2, k=1),
+                I(3, 93, a=1, b=0), I(4, 57, a=1, b=1), I(5, 97, a=1)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                   (b'Instance', b'new', b'ScreenGui')), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local make=(function() %s end)()
+local events={}
+local api=setmetatable({}, {__index=function(_,k)
+  events[#events+1]="field:"..k
+  return function(x) events[#events+1]="call:"..x; return 42, 99 end
+end})
+local function resolve(k) events[#events+1]="resolve:"..k; return api, "ignored" end
+local function pack(...) return {n=select("#",...), ...} end
+local result=pack(make({},resolve))
+assert(result.n==1 and result[1]==42)
+assert(table.concat(events, ",")=="resolve:Instance,field:new,call:ScreenGui")
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_table_field_from_pending_global_materializes_once(self):
+        code = [I(1, 6, a=1, k=1), I(2, 11, a=1, b=1, k=2), I(3, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'Instance', b'new')), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local environment_value_2 = environment.Instance', out)
+        self.assertIn('local field_2 = environment_value_2["new"]', out)
+        self.assertEqual(out.count('environment.Instance'), 1)
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_table_write_keeps_write_and_field_lookup_in_order(self):
+        code = [I(1, 14, a=1), I(2, 4, a=2, s=7), I(3, 13, a=2, b=1, k=1),
+                I(4, 11, a=3, b=1, k=1), I(5, 97, a=3)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'name',)), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(table_1)["name"] = 7', out)
+        self.assertIn('local field_4 = table_1["name"]', out)
+        self.assertLess(out.index('(table_1)["name"]'), out.index('local field_4'))
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_register_key_table_operations_preserve_aliases(self):
+        code = [I(1, 14, a=1), I(2, 4, a=2, s=3), I(3, 4, a=3, s=7),
+                I(4, 12, a=3, b=1, c=2), I(5, 10, a=1, b=1, c=2), I(6, 97, a=1)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(table_1)[3] = 7', out)
+        self.assertIn('local field_5 = table_1[3]', out)
+        self.assertLess(out.index('(table_1)[3] = 7'), out.index('local field_5'))
+        missing = list(code)
+        missing[3] = replace(missing[3], c=9)
+        result, info = reconstruct_program(program(missing))
+        self.assertIsNone(result)
+        self.assertIn('unknown register', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_register_key_table_operations_preserve_effects(self):
+        import subprocess
+        code = [I(1, 6, a=1, k=1), I(2, 4, a=2, s=3), I(3, 10, a=3, b=1, c=2),
+                I(4, 4, a=4, s=7), I(5, 12, a=4, b=1, c=2),
+                I(6, 10, a=1, b=1, c=2), I(7, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'obj',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local f = (function() %s end)()
+local events={}
+local obj=setmetatable({}, {
+  __index=function(_,k) events[#events+1]='get'..k; return 42 end,
+  __newindex=function(_,k,v) events[#events+1]='set'..k..':'..v end
+})
+local env=setmetatable({}, {__index=function(_,k) events[#events+1]='env'..k; return obj end})
+assert(f(env)==42)
+assert(table.concat(events, ',')=='envobj,get3,set3:7,get3')
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_integer_table_keys_and_invalid_key_fail_closed(self):
+        code = [I(1, 14, a=1), I(2, 4, a=2, s=7), I(3, 108, a=2, b=1, s=-3),
+                I(4, 107, a=3, b=1, s=-3), I(5, 97, a=3)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(table_1)[-3] = 7', out)
+        self.assertIn('local field_4 = table_1[-3]', out)
+        self.assertLess(out.index('(table_1)[-3] = 7'), out.index('local field_4'))
+        for op_pc in (3, 4):
+            bad = list(code)
+            bad[op_pc - 1] = replace(bad[op_pc - 1], s=2**53 + 1)
+            result, info = reconstruct_program(program(bad))
+            self.assertIsNone(result)
+            self.assertIn('outside exact range', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_integer_table_operations_preserve_metamethod_order(self):
+        import subprocess
+        code = [I(1, 6, a=1, k=1), I(2, 107, a=2, b=1, s=-3),
+                I(3, 4, a=3, s=7), I(4, 108, a=3, b=1, s=-3),
+                I(5, 107, a=4, b=1, s=-3), I(6, 97, a=4)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'obj',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local f = (function() %s end)()
+local events = {}
+local obj = setmetatable({}, {
+  __index=function(_, k) events[#events+1]='get:'..k; return 42 end,
+  __newindex=function(_, k, v) events[#events+1]='set:'..k..':'..v end
+})
+local env = setmetatable({}, {__index=function(_, k) events[#events+1]='env:'..k; return obj end})
+assert(f(env)==42)
+assert(table.concat(events, ',')=='env:obj,get:-3,set:-3:7,get:-3')
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_table_lookup_is_retained_when_overwritten(self):
+        code = [I(1, 14, a=1), I(2, 11, a=2, b=1, k=1), I(3, 4, a=2, s=9), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'name',)), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local field_2 = table_1["name"]', out)
+        self.assertLess(out.index('field_2'), out.index('return 9'))
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_scall_and_single_spill_preserve_lookup_and_call_order(self):
+        code = [I(1, 6, a=5, k=1), I(2, 5, a=6, k=3),
+                I(3, 65, a=4, b=5, c=0, s=3, k=2), I(4, 57, a=4, b=1), I(5, 97, a=4)]
+        model = program(code, tuple(PoolRef(i) for i in range(1, 4)), (b'game', b'GetService', b'Players'))
+        out, report = reconstruct_program(model, 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local environment_value_3 = environment.game', out)
+        self.assertIn('local method_3 = environment_value_3["GetService"]', out)
+        self.assertIn('return (method_3(environment_value_3, "Players"))', out)
+        self.assertLess(out.index('environment.game'), out.index('method_3'))
+        self.assertIn(4, report['reached_instructions'])
+        for changed in (replace(code[3], b=2), replace(code[2], b=4), replace(code[2], s=0)):
+            bad = list(code)
+            bad[3 if changed.pc == 4 else 2] = changed
+            result, info = reconstruct_program(program(bad, tuple(PoolRef(i) for i in range(1, 4)), (b'game', b'GetService', b'Players')))
+            self.assertIsNone(result)
+            self.assertEqual(info['reconstruction_failure']['instruction'], 3)
+        # Even an unvisited jump into SPILL forbids instruction fusion.
+        with_jump = code + [I(6, 33, target=4)]
+        result, info = reconstruct_program(program(with_jump, tuple(PoolRef(i) for i in range(1, 4)), (b'game', b'GetService', b'Players')))
+        self.assertIsNone(result)
+        self.assertIn('safely consumed', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_trusted_scall_preserves_lookup_call_and_one_result(self):
+        import subprocess
+        code = [I(1, 6, a=5, k=1), I(2, 5, a=6, k=3),
+                I(3, 65, a=4, b=5, c=0, s=3, k=2), I(4, 57, a=4, b=1), I(5, 97, a=4)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                   (b'game', b'GetService', b'Players')), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local make = (function() %s end)()
+local events, obj = {}, {}
+setmetatable(obj, {__index=function(_, key)
+  events[#events+1] = "method:"..key
+  return function(self, arg) assert(self==obj and arg=="Players"); events[#events+1]="call"; return 42, 99 end
+end})
+local env=setmetatable({}, {__index=function(_, key) events[#events+1]="env:"..key; return obj end})
+local function pack(...) return {n=select("#",...), ...} end
+local result=pack(make(env))
+assert(result.n==1 and result[1]==42)
+assert(table.concat(events, ",")=="env:game,method:GetService,call")
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_table_allocation_and_alias_are_emitted_in_order(self):
+        code = [I(1, 14, a=1), I(2, 0, a=2, b=1), I(3, 14, a=1), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local table_1 = {}', out)
+        self.assertIn('local table_3 = {}', out)
+        self.assertIn('return table_1', out)
+        self.assertLess(out.index('table_1'), out.index('table_3'))
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_entry_capture_is_still_rejected(self):
+        parent = P([I(1, 96)], upvalues=((0, 1),))
+        out, report = reconstruct_program(multi_program((parent,)))
+        self.assertIsNone(out)
+        self.assertIn('entry parameters or captures', report['failure']['reason'])
 
     def test_incomplete_symbolic_branch_preview_never_selects_an_arm(self):
         original = branch_program()
@@ -564,7 +1021,8 @@ assert(not ok)
         self.assertIn('if call_result ~= "helo" then', output)
         self.assertLess(output.index('"hello did u got the branchss"'), output.index('else'))
         self.assertGreater(output.index('"hhmmhmhm"'), output.index('else'))
-        self.assertEqual(output.count('environment.print(text_value)'), 2)
+        self.assertEqual(output.count('environment.print(text_value)'), 1)
+        self.assertEqual(output.count('environment_value_16(text_value)'), 2)
         self.assertNotIn('UNRESOLVED', output)
         self.assertNotIn('prototype_', output)
         self.assertNotIn('goto', output)

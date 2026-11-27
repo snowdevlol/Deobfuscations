@@ -105,6 +105,25 @@ test('.exf sends only the reconstructed source on responsible success', async ()
   assert.match(JSON.stringify(sent[0].components), /never execute/i);
 });
 
+test('.exf --env sends one Lua file with a clear sandbox evidence status', async () => {
+  run = async (key, _input, out, options) => {
+    assert.equal(key, 'exfuscator');
+    assert.equal(options.exfEnv, true);
+    fs.writeFileSync(out, source);
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
+      exfSourceCandidate:{status:'unavailable',fallback:{stage:'RECONSTRUCTION',prototype:0,instruction:450}},
+      envEvidence:{status:'completed',matches:4,names:1}, outputCleaner:{status:'completed',changes:3}};
+  };
+  const {sent} = await send('.exf --env', 'exf-msg-env');
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].files.length,1);
+  assert.match(sent[0].files[0].name,/\.lua$/);
+  assert.match(JSON.stringify(sent[0].components),/4 static call shapes/);
+  assert.match(JSON.stringify(sent[0].components),/1 unique object-name patterns/);
+  assert.match(JSON.stringify(sent[0].components),/Output cleaner simplified 3/);
+  assert.match(JSON.stringify(sent[0].components),/instruction 450/);
+});
+
 test('.exf reports unavailable reconstruction without substituting the lift as source', async () => {
   const unavailable = '-- Source reconstruction unavailable; see the separate analysis report.\n';
   run = async (_key, _input, out) => {

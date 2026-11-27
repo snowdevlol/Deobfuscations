@@ -77,7 +77,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
+  '.dump', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -185,6 +185,7 @@ function userError(error, lang) {
   }
   if (code === 'EXF_UNAVAILABLE' || code === 'EXF_FAILED') return t(code === 'EXF_UNAVAILABLE' ? 'err_exf_unavailable' : 'err_exf_failed', resolvedLang);
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
+  if (code === 'EXF_ENV_UNAVAILABLE') return t('err_exfenv_unavailable', resolvedLang);
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
   if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
@@ -901,6 +902,7 @@ async function handleMessage(message) {
     let toolResult;
     toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
       exfFlags: parsed.exfFlags,
+      exfEnv: toolKey === 'exfuscator' && parsed.exfEnv === true,
       eatSeed: parsed.eatSeed,
       eatLayout: parsed.eatLayout,
       tmpDir: tempDir,
@@ -910,7 +912,7 @@ async function handleMessage(message) {
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
-      exploreEvents: toolKey === 'dump' && parsed.exploreEvents === true,
+      exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
@@ -1079,6 +1081,19 @@ async function handleMessage(message) {
         : [t(exfNote, lang),
           toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      const cleaner = toolResult?.outputCleaner;
+      if (cleaner?.status === 'completed' && Number.isSafeInteger(cleaner.changes) && cleaner.changes > 0 && cleaner.changes <= 1000000) {
+        result.note += '\n\n' + t('status_exf_field_cleaner', lang, {count:cleaner.changes});
+      } else if (cleaner?.status === 'skipped') result.note += '\n\n' + t('status_exf_field_cleaner_skipped', lang);
+      if (parsed.exfEnv) {
+        const evidence = toolResult?.envEvidence;
+        result.note += '\n\n' + (evidence?.status === 'completed' && Number.isSafeInteger(evidence.matches) && evidence.matches >= 0 && evidence.matches <= 32
+          ? t('status_exf_env_evidence', lang, {count:evidence.matches})
+          : t('status_exf_env_unavailable', lang));
+        if (evidence?.status === 'completed' && Number.isSafeInteger(evidence.names) && evidence.names >= 0 && evidence.names <= 32) {
+          result.note += '\n' + t('status_exf_env_names', lang, {count:evidence.names});
+        }
+      }
       result.reviewWarning = true;
     }
     if (toolKey === 'luaobfuscator') {
@@ -1099,6 +1114,21 @@ async function handleMessage(message) {
       result.note = [toolResult?.formattingWarning ? t('status_format_warning', lang) : null,
         engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
+    }
+    if (toolKey === 'exfenv') {
+      result.note = t('status_exfenv_note', lang);
+      if (parsed.exploreEvents) {
+        const exploration = toolResult?.exploration;
+        if (exploration && ['completed', 'attempted', 'errors', 'skipped', 'timeouts'].every(key => Number.isSafeInteger(exploration[key]) && exploration[key] >= 0 && exploration[key] <= 20)) {
+          result.note += '\n' + t('status_exfenv_explore', lang, exploration);
+        } else result.note += '\n' + t('status_dump_explore', lang);
+      }
+      if (toolResult?.exploration?.limited) result.note += '\n' + t('status_dump_limits', lang);
+      const diagnostic = toolResult?.diagnostic;
+      if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
+      if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit'].some(key => diagnostic[key] === true)) result.note += '\n' + t('status_dump_limits', lang);
+      if (diagnostic && (diagnostic.taskYielded === true || diagnostic.taskErrors > 0 || diagnostic.pendingTasks > 0)) result.note += '\n' + t('status_dump_tasks_incomplete', lang);
+      result.reviewWarning = true;
     }
     if (toolKey === 'dump') {
       result.engine = 'dump';
@@ -1161,7 +1191,7 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_hercules_readable_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey === 'exfuscator' && exfPartial && toolResult?.exfLift2srcCandidate?.outputPath) {
+    if (toolKey === 'exfuscator' && exfPartial && !parsed.exfEnv && toolResult?.exfLift2srcCandidate?.outputPath) {
       extraFiles.push({ path: toolResult.exfLift2srcCandidate.outputPath,
         name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });
       result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');
@@ -1204,7 +1234,9 @@ async function handleMessage(message) {
     }
     if (toolKey === 'luraph') {
       result.reviewWarning = true;
-      result.note = toolResult.luraphMode === 'partial_candidate'
+      result.note = toolResult.luraphMode === 'behavior_trace'
+        ? 'Behavior trace from an isolated simulated run, not deobfuscated source. Unobserved branches and behavior are missing; equivalence is not established. Do not execute untrusted code.'
+        : toolResult.luraphMode === 'partial_candidate'
         ? 'Partial recovery candidate: unlifted blocks or devirtualization errors remain. This is not complete source and may not run correctly. Behavior is unverified; do not execute untrusted code.'
         : toolResult.luraphMode === 'candidate'
           ? 'Experimental recovery candidate from an isolated capture run; completeness and behavior are unverified. Do not execute untrusted code.'

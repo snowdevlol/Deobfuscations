@@ -11,9 +11,10 @@ const TOOLS = Object.freeze({
   '.phs': { key: 'phs1xo', label: 'PHS1XO (static)', outputExtension: '.lua', outputNote: 'Extracted literal payload; wrapper behavior and original source are unverified' },
   '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'Static MoonVeil analysis; output can be incomplete.' },
   '.eat': { key: 'eat', label: 'Eatfuscator (experimental)', outputExtension: '.txt', outputNote: 'Static unverified analysis or candidate; not complete source recovery.' },
-  '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Experimental 14.3 / 14.7 candidate, or formatted/unchanged protected wrapper; results unverified.' },
+  '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Experimental candidate or partial behavior trace, or formatted/unchanged protected wrapper; results unverified.' },
   '.xh': { key: 'xhider', label: 'XHider (experimental)', outputExtension: '.txt', outputNote: 'Unverified candidate or unchanged input; behavior not guaranteed.' },
   '.exf': { key: 'exfuscator', label: 'ExFuscator (partial)', outputExtension: '.lua', outputNote: 'Experimental partial static ExVM lift; Lua 5.2, not Luau' },
+  '.exfenv': { key: 'exfenv', label: 'ExFuscator Env', outputExtension: '.luau', outputNote: 'Executes input in an isolated simulated environment; partial behavioral trace, not original source' },
   '.gof': { key: 'goofy', label: 'Goofy', outputExtension: '.lua', outputNote: 'Reconstructs supported Goofy v11 formats' },
   '.lus': { key: 'luast', label: 'Luast Deobfuscation', outputExtension: '.luau', outputNote: 'Static Luast v1.0.x and selected v1.1.3 Level 1 shapes; partial results are rejected' },
   '.77': { key: 'f77', label: '77Fuscator', outputExtension: '.lua', outputNote: 'Experimental 77Fuscator 0.6.1 reconstruction; unliftable instructions are rejected' },
@@ -55,7 +56,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
@@ -77,12 +78,18 @@ function parseCommand(content) {
     if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
   }
   const exfFlags = [];
+  let exfEnv = false;
   if (command === '.exf' || command === '.deobf') {
     const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'block-constants', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
     while (remainder.startsWith('--')) {
       const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
       if (!token || exfFlags.length >= 20) return {kind:'invalid', message:'Invalid ExFuscator option.'};
       const flag = token[1];
+      if (flag === '--env' && command === '.exf' && !exfEnv) {
+        exfEnv = true;
+        remainder = remainder.slice(token[0].length).trim();
+        continue;
+      }
       const quarantined = flag.startsWith('--quarantine=') ? flag.slice(13).split(',') : null;
       if (!(flag === '--report' || (flag.startsWith('--no-') && names.has(flag.slice(5))) ||
             (quarantined && quarantined.every(name => names.has(name))))) {
@@ -95,6 +102,10 @@ function parseCommand(content) {
   if (command === '.gof' && /^--raw(?:\s|$)/i.test(remainder)) {
     rawGoofy = true;
     remainder = remainder.replace(/^--raw(?:\s+|$)/i, '').trim();
+  }
+  if (command === '.exfenv' && /^--explore(?:\s|$)/i.test(remainder)) {
+    exploreEvents = true;
+    remainder = remainder.replace(/^--explore(?:\s+|$)/i, '').trim();
   }
   if (command === '.dump') {
     for (;;) {
@@ -117,7 +128,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

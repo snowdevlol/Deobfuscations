@@ -93,6 +93,9 @@ test('conditional prefix requires matching evidence, barriers, bounds and keeps 
     '    local partial = 1\nend\n';
   const report={status:'unavailable',prototypes:[{instructions:30}],partial_prefix:{source:preview,complete:false,prototype:0,stopped_before:15}};
   const combined=combinePartialPrefix(lift,preview,report,true,10000).toString();
+  const resolverPreview = preview.replace('prefix(environment)', 'prefix(environment, resolve_global)');
+  const resolverReport = {...report, partial_prefix:{...report.partial_prefix, source:resolverPreview}};
+  assert.ok(combinePartialPrefix(lift, resolverPreview, resolverReport, true, 10000));
   assert.ok(combined.includes('local function __exf_reconstructed_prefix'));
   assert.ok(combined.includes('UNRESOLVED_INSTRUCTION(151, 15)'));
   assert.ok(combined.indexOf(stop)<combined.indexOf('local function __exf_reconstructed_prefix'));

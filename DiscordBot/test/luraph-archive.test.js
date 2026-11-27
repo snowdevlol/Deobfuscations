@@ -6,7 +6,7 @@ const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const {runProcess} = require('../src/process-runner');
-const {tryArchive147} = require('../src/luraph-archive');
+const {tryArchive147, tryArchive143Trace} = require('../src/luraph-archive');
 const {runLuraph} = require('../src/luraph');
 const {spawnSync} = require('node:child_process');
 const crypto = require('node:crypto');
@@ -72,4 +72,31 @@ test('uploaded 14.3 sample reaches its research backend and fails safely', {skip
   });
   assert.equal(calls,1); assert.equal(result.luraphVersion,'14.3');
   assert.ok(['formatted_wrapper','unchanged'].includes(result.luraphMode));
+});
+
+test('14.3 trace requires sandbox proof, completed run, trace marker and nonempty trace', {skip:!linux,timeout:15000}, async t => {
+  for (const [idx,stderr,content] of [
+    [0,'LURAPH_RESULT_KIND=trace\n[*] run status: finished\n','-- 1 statements recorded\nprint(1)\n'],
+    [1,'LURAPH_SANDBOX_READY\nLURAPH_RESULT_KIND=trace\n','-- 1 statements recorded\nprint(1)\n'],
+    [2,'LURAPH_SANDBOX_READY\nLURAPH_RESULT_KIND=devirt\n[*] run status: finished\n','-- 1 statements recorded\nprint(1)\n'],
+    [3,'LURAPH_SANDBOX_READY\nLURAPH_RESULT_KIND=trace\n[*] run status: finished\n','-- 0 statements recorded\n'],
+  ]) {
+    const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'lph143-proof-'));
+    t.after(()=>fsp.rm(dir,{recursive:true,force:true}));
+    const fake=async (_command,args)=>{await fsp.writeFile(path.join(args[1],'result.luau'),content);return {stderr,stdout:''}};
+    assert.equal(await tryArchive143Trace(Buffer.from('test'),dir,{archiveRunProcess:fake}),null,`case ${idx}`);
+  }
+});
+
+test('user-linked real 14.3 sample yields an explicitly partial behavior trace', {skip:!linux,timeout:110000}, async t => {
+  const source=path.join(root,'Luraph/attachments/v143-00d-protected.lua');
+  assert.equal(crypto.createHash('sha256').update(await fsp.readFile(source)).digest('hex'),'dfe49df6e64ca0ff4566746b6f61df30faa219e2eeeb288e5064230215c85295');
+  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'lph143-user-'));
+  t.after(()=>fsp.rm(dir,{recursive:true,force:true}));
+  const result=await runLuraph(source,path.join(dir,'result.luau'));
+  if (result.luraphMode !== 'behavior_trace') return t.skip('isolated capture unavailable on this host');
+  const text=await fsp.readFile(result.outputPath,'utf8');
+  assert.match(text,/NOT recovered source/);
+  assert.match(text,/print\("Hello luraph!"\)/);
+  assert.equal(result.reviewWarning,true);
 });

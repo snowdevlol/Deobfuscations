@@ -153,6 +153,7 @@ COPY --chown=node:node WeAreDevs-Deobfuscator/ /app/tools/WeAreDevs-Deobfuscator
 COPY --chown=node:node MoonSec/V2/ /app/tools/MoonSec/V2/
 COPY --chown=node:node Clyde/ /app/tools/Clyde/
 COPY --chown=node:node Env/ /app/tools/Env/
+COPY --chown=node:node ExFuscatorEnv/ /app/tools/ExFuscatorEnv/
 COPY --from=moonsec-build --chown=node:node /out/ /app/tools/moonsec/
 COPY --from=f77-build --chown=node:node /out/ /app/tools/77Fuscator/
 COPY --from=ironbrew-build --chown=node:node /out/ /app/tools/IronBrew2/bin/

@@ -15,7 +15,7 @@ isolation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(isolation)
 stage = 'arguments'
 try:
-    if len(sys.argv) != 3 or sys.argv[2] not in ('14.3', '14.7'):
+    if len(sys.argv) != 3 or sys.argv[2] not in ('14.3', '14.3-trace', '14.7'):
         raise RuntimeError('invalid arguments')
     work, version = os.path.realpath(sys.argv[1]), sys.argv[2]
     if not os.path.isabs(work) or not os.path.isdir(work):
