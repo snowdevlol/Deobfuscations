@@ -24,7 +24,9 @@ def unmask_legacy(masked, keys, layout):
             for pi, words in enumerate(masked, 1)]
 
 
-def unmask(masked, keys, layout):
+def unmask(masked, keys, layout, *, profile='legacy'):
+    if profile not in ('legacy', '0.51.1'):
+        raise InvalidImage('unsupported operand mask profile')
     if not isinstance(layout, (list, tuple)) or len(layout) != 4 or sorted(layout) != [0, 1, 2, 3]:
         raise InvalidImage('field layout must be a permutation of 0,1,2,3')
     box = sbox(*keys)
@@ -35,7 +37,13 @@ def unmask(masked, keys, layout):
         for position, word in enumerate(words, 1):
             op = (word >> op_shift) & 255
             def mask(field, prior):
+                page, region = position // 256, pi // 256
                 index = (pi*41 + position*67 + field*79 + prior*3) % 256
+                if profile == '0.51.1':
+                    index = (index + page*19 + region*23) % 256
+                    first = box[index]
+                    second = box[(first + prior*7 + position + page*31 + field*43) % 256]
+                    return (first + second + pi*13 + position*29 + field*47 + prior*5 + page*17 + region*37) % 256
                 return (box[index] + pi*13 + position*29 + field*47 + prior*5) % 256
             a = ((word >> a_shift) - mask(1, op)) % 256
             b = ((word >> b_shift) - mask(2, a)) % 256

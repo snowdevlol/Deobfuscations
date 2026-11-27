@@ -4,7 +4,8 @@ For ten paired original inputs, protected artifacts, and partially decoded
 analysis reports, see [`samples/README.md`](samples/README.md). The original
 inputs are upstream fixtures, **not** source recovered by this tool.
 For versioned synthetic examples from 0.29.0 and 0.50.0, see
-[`Samples/README.md`](Samples/README.md). For the exact official 0.50.0
+[`Samples/README.md`](Samples/README.md). Experimental explicit 0.51.1 profile
+and official/synthetic samples are documented in [0.51.1](Samples/v0.51.1/README.md). For the exact official 0.50.0
 `state_machine` artifact, `.eat` can provide the upstream-published source as
 an explicitly labelled hash-based **reference lookup**, not a recovered source;
 see [`reference/README.md`](reference/README.md).
@@ -22,7 +23,12 @@ A limited synthetic smoke test also passed against package 0.50.0; see the
 [compatibility results and limitations](tests/randomized/README.md#compatibility-smoke-test-upstream-0500).
 A fixed-tag legacy forge and its word unmasking were also tested on synthetic
 0.29.0 builds. These are limited profile checks, not full version support.
-Other versions, options, and custom modifications may not work.
+The explicit `0.51.1` profile adds the chained constant cipher and updated
+operand mask with a user-supplied seed and layout; it is not automatic version
+identification or full VM support. Seed-only layout inference is unavailable for
+that profile. One exact official 0.51.1 sample uses its published seed and a
+candidate layout after hash matching; other inputs need explicit hints. Other
+versions, options, and custom modifications may not work.
 
 The outer wrapper carries a per-build 91-symbol alphabet and a packed raw
 DEFLATE stream. The inspector reads those literals and the byte-transform

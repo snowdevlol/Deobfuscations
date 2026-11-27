@@ -75,6 +75,23 @@ are not checked in. Recreate the run with the command above plus
 `--random-seed 20261116 --linear-count 20 --outside-count 10`. As the generator
 uses `Math.random`, regenerated artifact hashes may differ.
 
+### Explicit 0.51.1 profile smoke test
+
+Against upstream commit `976af8803fe3f5cb11102980044442b1c0c87df4`, 20
+synthetic inputs using `--profile 0.51.1` and the generator-provided seeds and
+layouts matched 20 upstream opcode/word dumps (1,056 words) and 20 restricted
+AST print-oracle candidates; candidates passed Lua 5.1.5 syntax checks. The
+first attempt used a Lua compiler shim without `-p` support and failed syntax
+checks; the recorded successful run used the real Lua 5.1.5 compiler. This is
+not full devirtualization or a runtime equivalence proof. The generated protected
+wrapper did not run in the separate simulated Env. Reproduce with:
+
+```sh
+python3 Eatfuscator/tests/randomized/run.py --upstream /path/to/Eatfuscator \
+  --upstream-revision 976af8803fe3f5cb11102980044442b1c0c87df4 \
+  --profile 0.51.1 --luac /path/to/luac --linear-count 20 --outside-count 0 --readable
+```
+
 ### Fixed-return smoke test
 
 `returns.py` generates ten additional small trusted synthetic programs against

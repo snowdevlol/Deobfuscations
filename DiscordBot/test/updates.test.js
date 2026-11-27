@@ -92,13 +92,13 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'exfuscator-env-cleaner-evidence-1');
- assert.match(JSON.stringify(current),/ExFuscator/i);
- assert.match(current.new.join(' '),/isolated ExFuscator Env/i);
- assert.match(current.fixed.join(' '),/recovery remains partial/i);
- assert.match(current.removed.join(' '),/No existing tools were removed/i);
+ assert.equal(current.id,'eatfuscator-0511-experimental-1');
+ assert.match(JSON.stringify(current),/Eatfuscator 0\.51\.1/i);
+ assert.match(current.new.join(' '),/--profile=0\.51\.1/i);
+ assert.match(current.fixed.join(' '),/full VM recovery.*not guaranteed/i);
+ assert.match(current.removed.join(' '),/no existing tools were removed/i);
  let sends=0,edits=0;
- const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:eatfuscator-auto-cleaner-versioned-3]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/ExFuscator/);}};
+ const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:exfuscator-env-cleaner-evidence-1]'}],edit:async()=>edits++};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Eatfuscator 0\.51\.1/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

@@ -292,6 +292,7 @@ def main(argv=None):
     parser.add_argument('-o', '--output', help='write untrusted sealed image bytes')
     parser.add_argument('--structure', action='store_true', help='parse bounded sealed prototype descriptors; no disassembly')
     parser.add_argument('--constants', action='store_true', help='include unverified decrypted constant byte candidates in base64')
+    parser.add_argument('--profile', choices=('legacy', '0.51.1'), default='legacy', help='explicit assumed cipher/operand profile; not version detection')
     parser.add_argument('--words', action='store_true', help='include unverified forge words and position-masked VM words, not disassembly')
     parser.add_argument('--layout', help='explicit assumed field order as op,a,b,c byte positions, e.g. 0,1,2,3 (implies --words)')
     parser.add_argument('--infer-layout', action='store_true', help='report a heuristic loader-syntax layout candidate; does not select --layout or prove runtime behavior')
@@ -308,6 +309,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         seed = None
+        if args.profile == '0.51.1':
+            print('Warning: assuming 0.51.1 cipher and operand profile; version and behavior are not verified.', file=sys.stderr)
         if args.source and (args.pseudo or args.clean or args.cfg or args.dispatch_evidence or args.handler_evidence):
             raise InvalidImage('--source cannot be combined with --pseudo, --clean, --cfg or dispatch/handler evidence')
         if args.source and args.seed is None:
@@ -324,6 +327,8 @@ def main(argv=None):
             raise InvalidImage('--cfg requires --seed and --layout')
         if args.pseudo and args.seed is None:
             raise InvalidImage('--pseudo requires --seed and --layout')
+        if args.profile == '0.51.1' and (args.use_inferred_layout or args.infer_layout or args.dispatch_evidence or args.handler_evidence):
+            raise InvalidImage('0.51.1 requires an explicit layout; the old loader pattern is not supported')
         if args.use_inferred_layout and (args.seed is None or args.layout is not None):
             raise InvalidImage('--use-inferred-layout requires --seed and cannot be combined with --layout')
         if args.seed is not None:
@@ -354,7 +359,9 @@ def main(argv=None):
             if seed is not None:
                 from seed_profile import check_seed
                 check_seed(seed, vals)
-            info['structure'] = inspect_structure(image, info['header_permutation_code'], info['tag_permutation_code'], constant_keys=keys)
+            info['structure'] = inspect_structure(image, info['header_permutation_code'], info['tag_permutation_code'], constant_keys=keys, cipher_profile=args.profile)
+            if args.profile != 'legacy':
+                info['assumed_cipher_profile'] = args.profile
             if args.words or args.layout is not None:
                 from forge import infer_and_recover, is_fixed_legacy, open_masked
                 programs, mapping, sealed = infer_and_recover(image, info['structure']['prototypes'])
@@ -377,7 +384,10 @@ def main(argv=None):
                     layout = [int(v) for v in args.layout.split(',')]
                     if seed is not None and sum(map(len, masked)) > 40000:
                         raise InvalidImage('candidate instruction listing exceeds 40000 words')
-                    raw = (unmask_legacy if legacy else unmask)(masked, (vals[12], vals[25], vals[24]), layout)
+                    if legacy and args.profile != 'legacy':
+                        raise InvalidImage('fixed legacy forge cannot use the 0.51.1 operand profile')
+                    raw = (unmask_legacy(masked, (vals[12], vals[25], vals[24]), layout) if legacy else
+                           unmask(masked, (vals[12], vals[25], vals[24]), layout, profile=args.profile))
                     info['forge']['assumed_field_layout'] = layout
                     info['forge']['layout_warning'] = (('Heuristic loader-syntax layout' if args.use_inferred_layout else 'User-supplied layout') +
                         ' is not verified by the word digest. Raw words and randomized opcode bytes are unverified candidates, not disassembly.')

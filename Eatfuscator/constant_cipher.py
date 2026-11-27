@@ -45,12 +45,24 @@ def decrypt_word(word, sch):
     return l*65536 + r
 
 
-def decrypt(data, box, prototype, constant):
+def decrypt(data, box, prototype, constant, *, profile='legacy', salt=None):
+    if profile not in ('legacy', '0.51.1'):
+        raise ValueError('unsupported constant cipher profile')
+    if profile == '0.51.1' and (type(salt) is not int or not 0 <= salt <= 0xffffffff):
+        raise ValueError('0.51.1 constant cipher needs an unsigned salt')
     sch = schedule(box, 11, prototype, constant)
     state = sch[3]
     out = bytearray()
+    previous = 0
+    factor = 1 + 2 * (salt % 4) if profile == '0.51.1' else 0
+    stride = 13 + 2 * (salt % 7) if profile == '0.51.1' else 0
+    domain = (prototype * 3 + constant * 5) % 256
     for offset in range(0, len(data), 4):
         state = encrypt_word(state, sch)
         key = state.to_bytes(4, 'big')
-        out.extend((value - mask) % 256 for value, mask in zip(data[offset:offset+4], key))
+        for j, (value, mask) in enumerate(zip(data[offset:offset+4], key)):
+            if profile == '0.51.1':
+                mask += previous * factor + (offset + j + 1) * stride + domain
+                previous = value
+            out.append((value - mask) % 256)
     return bytes(out)

@@ -14,8 +14,25 @@ test('eat command parses optional validated seed and layout',()=>{
   const parsed=parseCommand('.eat --seed=3053701286 --layout=1,2,3,0 https://example.org/a.lua');
   assert.equal(parsed.eatSeed,3053701286); assert.equal(parsed.eatLayout,'1,2,3,0'); assert.equal(parsed.remainder,'https://example.org/a.lua');
   assert.equal(parseCommand('.eat --seed=1').eatSeed,1);
-  for(const s of ['.eat --layout=1,2,3,0','.eat --seed=1 --layout=1,1,2,3','.eat --seed=4294967296 --layout=1,2,3,0','.eat --foo']) assert.equal(parseCommand(s).kind,'invalid');
+  assert.equal(parseCommand('.eat --profile=0.51.1 --seed=1 --layout=1,2,3,0').eatProfile,'0.51.1');
+  assert.equal(parseCommand('.eat --profile=0.51.1').eatProfile,'0.51.1');
+  for(const s of ['.eat --profile=0.51.1 --seed=1','.eat --profile=0.50.0','.eat --layout=1,2,3,0','.eat --seed=1 --layout=1,1,2,3','.eat --seed=4294967296 --layout=1,2,3,0','.eat --foo']) assert.equal(parseCommand(s).kind,'invalid');
 });
+test('0.51.1 protected sample uses explicit assumed profile, seed and layout',async()=>temporary(async dir=>{
+  const base=path.join(root,'Eatfuscator/Samples/v0.51.1'), out=path.join(dir,'out.lua');
+  const r=await runTool('eat',path.join(base,'protected.lua'),out,{tmpDir:dir,eatProfile:'0.51.1',eatSeed:123456789,eatLayout:'1,2,3,0',luaDelivery:true});
+  assert.equal(r.eatMode,'candidate');assert.equal(r.assumedProfile,'0.51.1');assert.equal(r.officialSampleMetadata,false);
+  assert.equal(fs.readFileSync(out,'utf8'),fs.readFileSync(path.join(base,'candidate.lua'),'utf8'));
+}));
+test('official 0.51.1 operators sample is hash-matched and unresolved pseudocode stays inert Lua',async()=>temporary(async dir=>{
+  const base=path.join(root,'Eatfuscator/Samples/v0.51.1'), out=path.join(dir,'out.lua');
+  const r=await runTool('eat',path.join(base,'official-operators.lua'),out,{tmpDir:dir,luaDelivery:true});
+  assert.equal(r.eatMode,'pseudo');assert.equal(r.assumedProfile,'0.51.1');assert.equal(r.officialSampleMetadata,true);
+  const text=fs.readFileSync(out,'utf8');assert.match(text,/^-- \| function prototype_0/m);
+  assert.match(text,/^-- \|.*UNLIFTED/m);assert.match(text,/\nreturn nil\n$/);
+  assert.doesNotMatch(text,/^function prototype_/m);
+}));
+
 test('official alias sample is pseudocode, not falsely reported as recovered source',async()=>temporary(async dir=>{
   const out=path.join(dir,'out.txt'); const result=await runTool('eat',alias,out,{tmpDir:dir});
   assert.equal(result.eatMode,'pseudo');assert.equal(result.officialSampleMetadata,true);assert.equal(result.inspectionOnly,true);

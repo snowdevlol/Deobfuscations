@@ -43,7 +43,7 @@ class Reader:
         return int.from_bytes(self.read(width), 'little')
 
 
-def inspect_structure(image, header_code, tag_code, *, constant_keys=None):
+def inspect_structure(image, header_code, tag_code, *, constant_keys=None, cipher_profile='legacy'):
     if not isinstance(image, bytes) or not 0 < len(image) <= MAX_IMAGE:
         raise InvalidImage('invalid image size')
     field_order = permutation(header_code, 7)
@@ -100,7 +100,8 @@ def inspect_structure(image, header_code, tag_code, *, constant_keys=None):
                 row['stored_sha256'] = hashlib.sha256(content).hexdigest()
             if box is not None and typ in ('number', 'string'):
                 from constant_cipher import decrypt
-                candidate = decrypt(content, box, index + 1, constant_index + 1)
+                candidate = decrypt(content, box, index + 1, constant_index + 1,
+                                    profile=cipher_profile, salt=constant_keys[2])
                 row['candidate_base64'] = base64.b64encode(candidate).decode('ascii')
             constants.append(row)
         ups = [[r.integer(1), r.integer(1)] for _ in range(upvalues)]

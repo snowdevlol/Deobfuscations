@@ -1,18 +1,16 @@
 {
-  "id": "exfuscator-env-cleaner-evidence-1",
-  "title": "ExFuscator Sandbox and Cleaner Update",
+  "id": "eatfuscator-0511-experimental-1",
+  "title": "Eatfuscator 0.51.1 Experimental Update",
   "new": [
-    "Added an isolated ExFuscator Env: use .exfenv with a Lua attachment or URL; --explore runs limited synthetic callback scenarios.",
-    "Added .exf --env to cross-check selected static call and object-name patterns against an isolated simulated run.",
-    "Added a conservative output cleaner and self-authored before/protected/after regression samples."
+    "Added an experimental 0.51.1 cipher and VM operand profile for .eat; use --profile=0.51.1 with the original seed and explicit layout for instruction analysis.",
+    "Added an exact-hash lookup for one official 0.51.1 sample and new original, protected and candidate regression samples."
   ],
   "fixed": [
-    "Improved selected ExFuscator VM reconstruction paths, including fixed-arity calls, global lookups, table operations, modulo and power.",
-    "Fixed simulated PlayerGui lookup and added TweenInfo support in the separate ExFuscator Env; the original Env and .dump remain unchanged.",
-    "Improved result messages and preserved unresolved-operation warnings and execution barriers. ExFuscator recovery remains partial; simulated traces are not original source."
+    "Added support for chained constant decoding and updated operand masks in the tested 0.51.1 profile.",
+    "The bot now returns Lua files for Eatfuscator results; inspection reports and unresolved pseudocode remain inert comments.",
+    "Improved warnings: profiles, layouts and candidate source are unverified; full VM recovery and equivalence are not guaranteed."
   ],
   "removed": [
-    "Removed repetitive generated trace annotations; important simulation warnings and unresolved-operation markers remain.",
-    "No existing tools were removed."
+    "Removed .txt delivery for Eatfuscator results; no existing tools were removed."
   ]
 }
