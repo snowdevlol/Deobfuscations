@@ -173,6 +173,79 @@ end
                 self.assertNotIn('UNRESOLVED', out)
                 validate_control_flow(_checked_parse(out), 'luau')
 
+    def test_fixed_arity_call_keeps_lookup_and_argument_order(self):
+        # CALL with fixed argument and result counts needs no dynamic top. The
+        # target lookup must run exactly once, before the call, and arguments
+        # must stay in register order.
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 4, a=3, s=7),
+                I(4, 0, a=4, b=2), I(5, 50, a=1, b=4, c=1), I(6, 50, a=1, b=1, c=1), I(7, 96)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'print', b'hi', b'done')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out.count('environment.print'), 1)
+        lines = [line.strip() for line in out.splitlines() if 'environment_value' in line]
+        self.assertTrue(lines[0].startswith('local environment_value_5 = environment.print'), out)
+        self.assertEqual(lines[1], 'environment_value_5("hi", 7, text_value)')
+        self.assertLess(out.index('environment_value_5("hi"'), out.index('environment_value_5()'))
+        validate_control_flow(_checked_parse(out), 'lua51')
+
+    def test_call_with_packed_arguments_or_results_is_refused(self):
+        # b == 0 takes arguments from the dynamic top and c != 1 takes results
+        # from it too, so neither can be written with fixed registers.
+        for b, c in ((0, 1), (2, 0), (2, 2), (2, 3)):
+            with self.subTest(b=b, c=c):
+                code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 50, a=1, b=b, c=c), I(4, 96)]
+                out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)),
+                                                          (b'print', b'hi')))
+                self.assertIsNone(out)
+                self.assertEqual(report['failure']['reason'], 'unsupported reachable operation 50')
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_fixed_arity_call_agrees_with_the_lifter_model_at_runtime(self):
+        # The same synthetic program is rendered by the reference lifter and run
+        # under a fixed script. The call the lifter makes must match the call the
+        # source path renders: same callee, same arguments, same order.
+        import re
+        import subprocess
+        from decompile import lift
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 4, a=3, s=7),
+                I(4, 0, a=4, b=2), I(5, 50, a=1, b=4, c=1), I(6, 96)]
+        constants, pool = (PoolRef(1), PoolRef(2)), (b'print', b'hi')
+        out, report = reconstruct_program(program(code, constants, pool))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        emitted = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith('environment_value_5(')][-1]
+        literals = dict(re.findall(r'local (\w+) = ("[^"]*")', out))
+        args = [literals.get(a.strip(), a.strip())
+                for a in emitted[emitted.index('(') + 1:emitted.rindex(')')].split(', ')]
+        lifted, _ = lift(SimpleNamespace(prototypes=program(code, constants, pool).prototypes, pool=pool))
+        self.assertIn('r1(r2, r3, r4)', lifted)
+        driver = """
+local seen = {}
+local EXF_ENV = setmetatable({}, {__index = function(_, key) seen[#seen + 1] = key
+  return function(...) local n = select('#', ...)
+    local args = {} for i = 1, n do args[i] = tostring((select(i, ...))) end
+    seen[#seen + 1] = n .. ':' .. table.concat(args, ',') end end})
+%ENTRY%
+local entry = prototype_0
+entry()
+io.write(table.concat(seen, '|'))
+"""
+        patched = lifted.replace(
+            'error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+        patched = patched.replace('local UNRESOLVED_ENV = nil', 'local UNRESOLVED_ENV = EXF_ENV')
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'call.lua'
+            file.write_text(driver.replace('%ENTRY%', patched), encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)],
+                                 capture_output=True, text=True, timeout=5)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        callee, executed = run.stdout.strip().split('|')
+        count, executed_args = executed.split(':', 1)
+        self.assertEqual(callee, 'print')
+        self.assertEqual(int(count), len(args))
+        self.assertEqual(executed_args.split(','), [a.strip('"') for a in args])
+
     @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
     def test_setlist_agrees_with_the_lifter_model_at_runtime(self):
         # The count is not taken on faith: the trusted lifter's own SETLIST

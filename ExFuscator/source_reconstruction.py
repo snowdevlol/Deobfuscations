@@ -720,6 +720,31 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                         values = ()
                     put(regs, a, Value('packed', '', values), pc)
                     report['decisions'].append('CALL1 packed arity derived from capture-free leaf at PC %d' % pc)
+                elif op == 50 and ins.c == 1 and type(b) is int and 1 <= b <= 33 and a + b <= 512:
+                    # CALL with a fixed argument count and a single discarded
+                    # result. Both counts are fixed here, so the call needs no
+                    # dynamic top. A packed argument list (b == 0) or a result
+                    # list (c > 1) needs the dynamic top and stays refused.
+                    func = get(regs, a, pc)
+                    args = [get(regs, a + i, pc) for i in range(1, b)]
+                    if func.kind not in ('lookup', 'bound_lookup', 'local', 'function'):
+                        raise CannotReconstruct('unsupported call target', pc)
+                    if any(v.kind in ('lookup', 'packed') for v in args):
+                        raise CannotReconstruct('unsupported call argument', pc)
+                    pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                    if pending and (len(pending) != 1 or pending[0][0] != a):
+                        raise CannotReconstruct('ambiguous lookup ordering', pc)
+                    if ('general_call', pc) in declarations:
+                        raise CannotReconstruct('repeated general call in cyclic path', pc)
+                    declarations = declarations | {('general_call', pc)}
+                    if func.kind == 'lookup':
+                        # __index runs once, before the call, not again later.
+                        name = 'environment_value_%d' % pc
+                        out.append(Local(name, func.source))
+                        func = Value('bound_lookup', name)
+                        regs[a] = func
+                    out.append(Call(func.source + '(' + ', '.join(v.source for v in args) + ')'))
+                    report['decisions'].append('emitted fixed-argument CALL with discarded result at PC %d' % pc)
                 elif op == 51 and ins.c == 1:
                     func, packed = get(regs, a, pc), get(regs, a + b + 1, pc)
                     if not 0 <= b <= 32 or packed.kind != 'packed' or func.kind != 'bound_lookup':
