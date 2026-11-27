@@ -180,13 +180,15 @@ def _simple_closure(program, parent, slot, pool):
             put(ins.a, literal, ins)
         elif ins.canonical == 0:
             put(ins.a, get(ins.b, ins), ins)
-        elif ins.canonical in (17, 104, 106):
+        elif ins.canonical in (17, 104, 105, 106):
             if ins.canonical == 17:
                 if not 0 <= ins.b <= ins.c <= 255 or ins.c - ins.b > 32:
                     raise CannotReconstruct('closure concatenation range is invalid', ins.pc)
                 operands = [get(i, ins) for i in range(ins.b, ins.c + 1)]
             elif ins.canonical == 104:
                 operands = [get(ins.b, ins), get(ins.c, ins)]
+            elif ins.canonical == 105:
+                operands = [get(ins.b + i, ins) for i in range(3)]
             else:
                 if not 1 <= ins.k <= len(child.constants):
                     raise CannotReconstruct('closure constant index is invalid', ins.pc)
@@ -194,9 +196,14 @@ def _simple_closure(program, parent, slot, pool):
                 if literal is None:
                     raise CannotReconstruct('closure constant value is unsupported', ins.pc)
                 operands = [get(ins.b, ins), literal]
-            expression = operands[0]
-            for operand in operands[1:]:
-                expression = '(' + expression + ' .. ' + operand + ')'
+            if ins.canonical == 105:
+                # CONCAT3 is emitted as a Lua expression, so unlike the
+                # CONCAT loop its operators associate to the right.
+                expression = '(' + operands[0] + ' .. (' + operands[1] + ' .. ' + operands[2] + '))'
+            else:
+                expression = operands[0]
+                for operand in operands[1:]:
+                    expression = '(' + expression + ' .. ' + operand + ')'
             # Concat may throw or invoke a metamethod: emit once in order,
             # even when the destination is later overwritten or not read.
             name = 'concat_%d' % ins.pc
@@ -598,7 +605,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         name = 'call_result' + ('' if calls[pc] == 1 else '_' + str(calls[pc]))
                         out.append(Local(name, expression))
                         put(regs, a, Value('local', name), pc)
-                elif op in (17, 104, 106):
+                elif op in (17, 104, 105, 106):
                     # Concatenation can call metamethods or throw. Never fold,
                     # defer, or delete it even when the destination is dead.
                     ensure_no_lookup(regs, pc)
@@ -608,6 +615,8 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         operands = [get(regs, i, pc) for i in range(b, ins.c + 1)]
                     elif op == 104:
                         operands = [get(regs, b, pc), get(regs, ins.c, pc)]
+                    elif op == 105:
+                        operands = [get(regs, b + i, pc) for i in range(3)]
                     else:
                         operands = [get(regs, b, pc), const(ins.k, pc)]
                     if any(v.kind in ('lookup', 'packed') for v in operands):
@@ -615,9 +624,14 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     if ('concat', pc) in declarations:
                         raise CannotReconstruct('repeated concatenation declaration in cyclic path', pc)
                     declarations = declarations | {('concat', pc)}
-                    expression = operands[0].source
-                    for operand in operands[1:]:
-                        expression = '(' + expression + ' .. ' + operand.source + ')'
+                    if op == 105:
+                        # CONCAT3 is a right-associative Lua expression; the
+                        # CONCAT range instruction instead folds left in a loop.
+                        expression = '(' + operands[0].source + ' .. (' + operands[1].source + ' .. ' + operands[2].source + '))'
+                    else:
+                        expression = operands[0].source
+                        for operand in operands[1:]:
+                            expression = '(' + expression + ' .. ' + operand.source + ')'
                     name = 'concat_%d' % pc
                     out.append(Local(name, expression))
                     put(regs, a, Value('local', name), pc)

@@ -14,6 +14,8 @@ A separate user-submitted `exfuscator.txt` (SHA-256 `a15d4f4e090c18906ef0b8e3b6a
 
 The reconstructor now models `GETGF` and a limited `GCALL` with an explicit caller-supplied `resolve_global` function: it does **not** claim this reproduces the wrapper's actual resolver or frame effects. It also handles guarded fixed-arity calls followed by a single-result SPILL, constant-key table writes, bounded integer comparisons and unary operations, and preserves lookup/write order. The resulting function requires the caller to supply both its environment and resolver; no binding is inferred. Tests execute only fixed synthetic models, not the submitted script.
 
+`CONCAT3` is now supported in both entry and capture-free leaf reconstruction. Upstream emits it as a right-associative Lua expression over three consecutive B registers, unlike the left-folding `CONCAT` loop. A fixed synthetic Lua test exercises metamethod order; this is not an end-to-end encrypted-sample equivalence test.
+
 The user's sample now reaches prototype 0 instruction 450, unsupported opcode 164. Source reconstruction still fails closed there; the bot can attach its existing barrier-protected partial lift, which is **not** a recovered or runnable application. A syntactic handler candidate writes the same register, but handler dispatch, guards and other effects remain unverified, so the opcode is not skipped. No general equivalence or successful devirtualization is claimed. The optional `DiscordBot/test/exfuscator-user-sample.test.js` uses `EXF_USER_SAMPLE` and the hash to retest this exact private sample without committing it.
 
 The reference and user samples are not bundled here. Test with owned samples and do not execute untrusted input or output.

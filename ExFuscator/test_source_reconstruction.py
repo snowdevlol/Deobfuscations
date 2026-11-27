@@ -99,6 +99,45 @@ end
                 self.assertLess(out.index('concat_3'), out.index('return "a"'))
                 validate_control_flow(_checked_parse(out), 'luau')
 
+    def test_concat3_uses_consecutive_b_registers_and_right_associativity(self):
+        code = [I(1, 5, a=1, k=1), I(2, 5, a=2, k=2), I(3, 5, a=3, k=3),
+                I(4, 105, a=4, b=1, c=77), I(5, 97, a=4)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'a', b'b', b'c')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('("a" .. ("b" .. "c"))', out)
+        missing = program(code[:2] + [I(3, 105, a=4, b=1), I(4, 97, a=4)],
+                          tuple(PoolRef(i) for i in range(1, 4)), (b'a', b'b', b'c'))
+        out, report = reconstruct_program(missing)
+        self.assertIsNone(out)
+        self.assertIn('unknown register', report['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_concat3_matches_right_associative_vm_expression(self):
+        import subprocess
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 105, a=4, b=1, c=99), I(2, 97, a=4)], params=3)
+        result, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(arg1 .. (arg2 .. arg3))', result)
+        script = '''local make = (function() %s end)()
+local log = {}
+local mt = {}
+mt.__concat = function(a,b)
+  log[#log+1] = a.name .. b.name
+  return setmetatable({name='('..a.name..b.name..')'}, mt)
+end
+local function item(s) return setmetatable({name=s}, mt) end
+local value = make({})(item('a'),item('b'),item('c'))
+assert(value.name == '(a(bc))')
+assert(table.concat(log, ',') == 'bc,a(bc)')
+''' % result
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_trusted_entry_concat_preserves_metamethod_and_call_order(self):
         try:
             from lupa.lua52 import LuaRuntime
