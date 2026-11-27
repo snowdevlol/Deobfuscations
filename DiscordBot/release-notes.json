@@ -1,18 +1,18 @@
 {
-  "id": "snowveil-auto-clean-1",
+  "id": "snowveil-readable-traces-1",
   "title": "SnowVeil Dumper and Environment Update",
   "new": [
     "Added .snv for simulated Luau behavior traces with optional compatibility and JSON trace modes.",
     "Added bounded Vector3, rotation-only CFrame and two-point offset-only Path2D simulations.",
     "Eatfuscator automatically checks seeds 0 through 65535; an offline tool supports larger resumable ranges.",
     "Added experimental ExFuscator partial arithmetic and GUI analysis.",
-    ".snv automatically formats Luau output and removes all comments, including diagnostic comments; warnings remain in the message."
+    ".snv automatically removes comments, formats traces, simplifies recognized Path2D graph wrappers, and infers descriptive names."
   ],
   "fixed": [
     "Improved .dump PlayerGui identity and handling of one anti-logger sample.",
     "Two supplied SnowVeil v3.9 samples reached their observed print in the mock environment; this does not prove bypass or source recovery.",
     "Seed matches and layout patterns do not verify runtime behavior or full VM recovery; unsupported cases remain partial.",
-    "Existing Arena Env traces are cleaned without execution; failed cleanup produces no attachment."
+    "Unused supported method-result bindings are removed without dropping calls; names and trace behavior are not original or verified."
   ],
   "removed": [
     "No existing tools or manual seed options were removed."

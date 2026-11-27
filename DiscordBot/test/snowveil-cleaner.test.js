@@ -43,3 +43,42 @@ test('invalid trace fails closed without attaching uncleaned output',async t=>{
  await assert.rejects(runDump(input,output,{snowveilClean:true,runtime:'luau',timeoutMs:10000}),{code:'SNV_CLEAN_FAILED'});
  assert.equal(fs.existsSync(output),false);
 });
+
+test('trace graph simplification and inferred names preserve ordered calls in a trusted mock',async()=>{
+ const source=HEADER+`
+local events={}
+local UDim2={fromOffset=function(x,y) table.insert(events,'u'..x..':'..y); return {x,y} end}
+local Path2DControlPoint={new=function(a,b,c) table.insert(events,'p');return {a,b,c},'extra' end}
+local Instance={new=function(name) table.insert(events,name);return {
+  SetControlPoints=function(_,p) table.insert(events,'set'..#p);return 'unused' end,
+  GetPositionOnCurve=function(_,t) table.insert(events,'get'..t);return 10 end
+} end}
+local v1=Instance.new("Path2D")
+local v2=v1:SetControlPoints((function()
+local __arena_graph = {}
+__arena_graph[1] = {}
+__arena_graph[1][1] = Path2DControlPoint.new(UDim2.fromOffset(0, 0), UDim2.fromOffset(0, 0), UDim2.fromOffset(40, 80))
+__arena_graph[1][2] = Path2DControlPoint.new(UDim2.fromOffset(120, 0), UDim2.fromOffset(-40, 80), UDim2.fromOffset(0, 0))
+return __arena_graph[1]
+end)())
+local v3=v1:GetPositionOnCurve(0.5)
+return table.concat(events,','),v3`;
+ const clean=await cleanSnowveilTrace(source,{timeoutMs:20000});
+ assert.match(clean,/local Path2D\w* = Instance\.new/);
+ assert.doesNotMatch(clean,/__arena_graph/);
+ assert.doesNotMatch(clean,/local Variable\d+ = Path2D\w*:SetControlPoints/);
+ assert.match(clean,/local Variable\d+ = Path2D\w*:GetPositionOnCurve/);
+ const {LuauState}=await import('luau-web');const vm=await LuauState.createAsync();
+ try {
+   const comparison=`local function a()\n${source}\nend\nlocal function b()\n${clean}\nend\nlocal x,y=table.pack(a()),table.pack(b())\nassert(x.n==y.n) for i=1,x.n do assert(x[i]==y[i],tostring(x[i])..' ~= '..tostring(y[i])) end`;
+   await vm.loadstring(comparison,'=trace-clean-compare',true)();
+ } finally{vm.destroy();}
+});
+
+test('unknown or cyclic graph structure is not collapsed and used method results remain',async()=>{
+ const source=HEADER+`\nlocal v1=Instance.new('Path2D')\nlocal v2=v1:GetLength()\nprint(v2)\nlocal data=(function() local __arena_graph={} __arena_graph[1]={} __arena_graph[1][1]=__arena_graph[1] return __arena_graph[1] end)()\nprint(data)`;
+ const clean=await cleanSnowveilTrace(source,{timeoutMs:20000});
+ assert.match(clean,/__arena_graph/);
+ assert.match(clean,/local Variable\d+ = Path2D:GetLength\(\)/);
+ assert.match(clean,/print\(Variable\d+\)/);
+});

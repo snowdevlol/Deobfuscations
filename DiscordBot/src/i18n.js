@@ -254,7 +254,7 @@ const translations = {
     status_dump_compat: 'Compatibility mode alters selected debug.info and type results for simulated APIs and objects; this changes execution and does not prove equivalence or a general tamper bypass.',
     help_cmd_dump: '`.dump <attachment|URL>` — Arena Env records partial behavior in an isolated simulated Roblox environment, not original source. `--trace` emits structured JSON; `--profile default|empty|multiplayer|scheduled` selects deterministic mock data; `--scheduler deterministic` enables virtual time/task ordering; `--explore` separately replays synthetic callbacks; `--compat` changes selected debug.info and type results. No live Roblox or network.',
     help_cmd_snv: '`.snv [--compat] [--trace] <attachment|HTTPS URL>` — Luau simulated trace. Luau output is automatically formatted with all comments removed; --trace returns structured JSON instead. Not original source; no bypass is guaranteed.',
-    status_snv_clean: 'All comments, including diagnostic and observation comments, were removed automatically; the formatted output is a partial simulated trace, not original source or proven replay-safe.',
+    status_snv_clean: 'All comments were removed. Simplified graph expressions and inferred names are not recovered source; this partial simulated trace is not proven replay-safe.',
     status_snv_clean_existing: 'An existing Arena Env trace was formatted without executing it; run options such as --compat and --profile were not applied.',
     err_snv_clean_failed: 'The comment-free trace could not be verified or contains no code; no output was attached.',
     status_snv_note: 'SnowVeil Dumper uses the .dump Luau simulation; observations are partial and do not establish source recovery or bypass.',
