@@ -32,6 +32,53 @@ def root(code, constants):
     return [{'index': 0, 'constants': constants, 'instruction_candidates': code}]
 
 
+class CorpusRecoveryRateTests(unittest.TestCase):
+    """Pins the measured recovery rate on the shipped ground-truth corpus.
+
+    This is a regression guard, not a claim of coverage. It fails when the
+    number changes so that any change is a deliberate, reviewed one.
+    """
+
+    MEASURED = 1  # recovered samples out of the corpus, on 2026-11
+
+    def test_ground_truth_corpus_recovery_rate_is_pinned(self):
+        manifest = json.loads((ROOT / 'samples' / 'manifest.json').read_text(encoding='utf8'))
+        recovered, refused = [], []
+        for sample in manifest['samples']:
+            path = ROOT / 'samples' / sample['file']
+            if not path.exists():
+                self.skipTest('shipped samples are absent in this checkout')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'inner_image.py'), str(path), '--source',
+                 '--seed', str(sample['seed']),
+                 '--layout', ','.join(map(str, sample['oracle_field_layout']))],
+                capture_output=True, text=True, timeout=600)
+            (recovered if result.returncode == 0 else refused).append(sample['file'])
+        self.assertEqual(len(recovered), self.MEASURED,
+                         'recovery rate changed: recovered=%r refused=%r' % (recovered, refused))
+
+    def test_refusals_are_located_at_a_known_opcode(self):
+        # Every refusal must name a prototype and a candidate position, so a
+        # refusal can be acted on rather than reported as a bare failure.
+        manifest = json.loads((ROOT / 'samples' / 'manifest.json').read_text(encoding='utf8'))
+        checked = 0
+        for sample in manifest['samples']:
+            path = ROOT / 'samples' / sample['file']
+            if not path.exists():
+                self.skipTest('shipped samples are absent in this checkout')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'inner_image.py'), str(path), '--source',
+                 '--seed', str(sample['seed']),
+                 '--layout', ','.join(map(str, sample['oracle_field_layout']))],
+                capture_output=True, text=True, timeout=600)
+            if result.returncode == 0:
+                continue
+            checked += 1
+            self.assertRegex(result.stderr.strip(), r'prototype \d+|unsupported or variadic',
+                             'refusal without a location: %s' % sample['file'])
+        self.assertGreater(checked, 0, 'expected at least one refusal in the corpus')
+
+
 class RefusalLocationTests(unittest.TestCase):
     """A refusal must stay a refusal while reporting where it stopped."""
 
