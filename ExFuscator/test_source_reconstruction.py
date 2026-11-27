@@ -477,6 +477,63 @@ assert(not ok)
         self.assertIn('return 17', out)
         self.assertIn({'prototype': 0, 'pc': 3}, report['excluded_instructions'])
 
+    def test_table_lookup_is_retained_when_overwritten(self):
+        code = [I(1, 14, a=1), I(2, 11, a=2, b=1, k=1), I(3, 4, a=2, s=9), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'name',)), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local field_2 = table_1["name"]', out)
+        self.assertLess(out.index('field_2'), out.index('return 9'))
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_scall_and_single_spill_preserve_lookup_and_call_order(self):
+        code = [I(1, 6, a=5, k=1), I(2, 5, a=6, k=3),
+                I(3, 65, a=4, b=5, c=0, s=3, k=2), I(4, 57, a=4, b=1), I(5, 97, a=4)]
+        model = program(code, tuple(PoolRef(i) for i in range(1, 4)), (b'game', b'GetService', b'Players'))
+        out, report = reconstruct_program(model, 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local environment_value_3 = environment.game', out)
+        self.assertIn('local method_3 = environment_value_3["GetService"]', out)
+        self.assertIn('return (method_3(environment_value_3, "Players"))', out)
+        self.assertLess(out.index('environment.game'), out.index('method_3'))
+        self.assertIn(4, report['reached_instructions'])
+        for changed in (replace(code[3], b=2), replace(code[2], b=4), replace(code[2], s=0)):
+            bad = list(code)
+            bad[3 if changed.pc == 4 else 2] = changed
+            result, info = reconstruct_program(program(bad, tuple(PoolRef(i) for i in range(1, 4)), (b'game', b'GetService', b'Players')))
+            self.assertIsNone(result)
+            self.assertEqual(info['reconstruction_failure']['instruction'], 3)
+        # Even an unvisited jump into SPILL forbids instruction fusion.
+        with_jump = code + [I(6, 33, target=4)]
+        result, info = reconstruct_program(program(with_jump, tuple(PoolRef(i) for i in range(1, 4)), (b'game', b'GetService', b'Players')))
+        self.assertIsNone(result)
+        self.assertIn('safely consumed', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_trusted_scall_preserves_lookup_call_and_one_result(self):
+        import subprocess
+        code = [I(1, 6, a=5, k=1), I(2, 5, a=6, k=3),
+                I(3, 65, a=4, b=5, c=0, s=3, k=2), I(4, 57, a=4, b=1), I(5, 97, a=4)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                   (b'game', b'GetService', b'Players')), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local make = (function() %s end)()
+local events, obj = {}, {}
+setmetatable(obj, {__index=function(_, key)
+  events[#events+1] = "method:"..key
+  return function(self, arg) assert(self==obj and arg=="Players"); events[#events+1]="call"; return 42, 99 end
+end})
+local env=setmetatable({}, {__index=function(_, key) events[#events+1]="env:"..key; return obj end})
+local function pack(...) return {n=select("#",...), ...} end
+local result=pack(make(env))
+assert(result.n==1 and result[1]==42)
+assert(table.concat(events, ",")=="env:game,method:GetService,call")
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_table_allocation_and_alias_are_emitted_in_order(self):
         code = [I(1, 14, a=1), I(2, 0, a=2, b=1), I(3, 14, a=1), I(4, 97, a=2)]
         out, report = reconstruct_program(program(code))

@@ -347,6 +347,21 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                                                 'reason': 'inferred from copied string constant; original name unknown'})
                         val = Value('local', name)
                     put(regs, a, val, pc)
+                elif op == 11:
+                    # Emit the lookup at its original point: __index can have
+                    # side effects or raise even if the result is overwritten.
+                    ensure_no_lookup(regs, pc)
+                    base = get(regs, b, pc)
+                    if base.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('table lookup base is not scalar', pc)
+                    keyval = const(ins.k, pc)
+                    if ('field', pc) in declarations:
+                        raise CannotReconstruct('repeated table lookup in cyclic path', pc)
+                    declarations = declarations | {('field', pc)}
+                    name = 'field_%d' % pc
+                    out.append(Local(name, base.source + '[' + keyval.source + ']'))
+                    put(regs, a, Value('local', name), pc)
+                    report['decisions'].append('emitted table lookup in decoded order at PC %d' % pc)
                 elif op == 14:
                     # Preserve each allocation and identity, including when the
                     # register is later overwritten or copied. A fresh local
@@ -375,6 +390,44 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     else:
                         expression = 'environment[' + keyval.source + ']'
                     put(regs, a, Value('lookup', expression), pc)
+                elif op == 65 and ins.c == 0 and ins.s >= 2:
+                    # Recognize only a packed SCALL immediately consumed as
+                    # exactly one value. A jump/state entry into SPILL would
+                    # invalidate the fusion. This follows the decoded model;
+                    # dispatch and the global resolver remain unverified.
+                    if pc >= len(code) or not 2 <= ins.s <= 33 or b != a + 1:
+                        raise CannotReconstruct('unsupported SCALL register layout or arity', pc)
+                    spill = code[pc]
+                    if (spill.canonical != 57 or spill.a != a or spill.b != 1 or
+                        any(i.jump_target == pc + 1 for i in code) or
+                        any(dest == pc + 1 for _, dest in proto.flat)):
+                        raise CannotReconstruct('SCALL packed result is not safely consumed', pc)
+                    obj = get(regs, b, pc)
+                    args = [get(regs, i, pc) for i in range(a + 2, a + ins.s)]
+                    if obj.kind == 'packed' or any(v.kind in ('lookup', 'packed') for v in args):
+                        raise CannotReconstruct('SCALL object or arguments are not scalar', pc)
+                    pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                    if pending and (len(pending) != 1 or pending[0][0] != b):
+                        raise CannotReconstruct('ambiguous SCALL environment lookup ordering', pc)
+                    keyval = const(ins.k, pc)
+                    if not isinstance(keyval.constant, bytes):
+                        raise CannotReconstruct('SCALL method key is not a string', pc)
+                    if ('scall', pc) in declarations:
+                        raise CannotReconstruct('repeated SCALL declaration in cyclic path', pc)
+                    declarations = declarations | {('scall', pc)}
+                    if obj.kind == 'lookup':
+                        name = 'environment_value_%d' % pc
+                        out.append(Local(name, obj.source))
+                        obj = Value('local', name)
+                        regs[b] = obj
+                    method = 'method_%d' % pc
+                    result = 'call_result_%d' % pc
+                    out.append(Local(method, obj.source + '[' + keyval.source + ']'))
+                    out.append(Local(result, method + '(' + ', '.join([obj.source] + [v.source for v in args]) + ')'))
+                    put(regs, a, Value('local', result), pc)
+                    visited.add(pc + 1)
+                    report['decisions'].append('fused SCALL and one-value SPILL at PC %d; global resolver remains unverified' % pc)
+                    pc += 1
                 elif op == 58:
                     ensure_no_lookup(regs, pc)
                     try:
