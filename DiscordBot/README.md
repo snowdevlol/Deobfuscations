@@ -152,6 +152,30 @@ jobs and selection buttons, but does not interrupt a job already executing.
 Administrators can grant premium to everyone and ban other users, so assign the
 Discord Administrator permission only to trusted staff.
 
+### Deleted attachment monitor
+
+The monitor is enabled by default and watches **only the exact Discord username
+`uyk2`** in the configured guild, not display names or other members. To guard
+against username changes or reassignment, set `MONITORED_USER_ID` to that
+member's Discord user ID: both the ID and username must then match. The bot
+owner and server administrators can use `.unmonitoring` to disable it and
+discard cached attachments, and `.monitoring` to enable it again. The setting
+is saved with the access state and survives restarts only on persistent storage.
+
+The bot downloads eligible Discord CDN attachments while the original message
+exists, holds them in memory for up to 10 minutes, and on a delete event
+reposts them in the same channel with `Larp Larp Larp 🖕🏿`. Discord delete
+events do not reliably identify who deleted a message: moderator or bulk
+deletions can also trigger reposting. Monitor only channels where reposting is
+authorized; deleted files can contain private or sensitive material. It cannot
+recover earlier messages, deleted-after-expiry files, or files missed while
+offline. There is no disk archive or retry. Limits are 5 files per message,
+4 MiB per file, 20 messages and 8 MiB reserved in total; a message that
+exceeds a limit, fails to download, or cannot be uploaded is not reposted.
+Restarting drops the in-memory cache. The bot needs permission to view the
+channel and send and attach files, and Message Content intent must be enabled.
+No files are executed. Disabling cannot retract a repost already in flight.
+
 Access state is saved atomically to `data/access-control.json`, or the absolute
 path in `ACCESS_STATE_PATH`. Mount a persistent writable volume at that path in
 Docker/Railway; an ephemeral filesystem loses bans and subscriptions on restart

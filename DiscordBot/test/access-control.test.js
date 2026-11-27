@@ -56,6 +56,13 @@ test('premium bypasses the real processing cooldown and revocation restores it',
  await message(admin,`.premium <@${id}> off`,true);
  assert.match(await dump(),/wait|cooldown/i);
 });
+test('monitor controls require admin and persist across store reloads',async()=>{
+ assert.match(await message(user,'.unmonitoring'),/Only the bot owner/);
+ assert.match(await message(admin,'.unmonitoring',true),/Monitoring disabled/);
+ assert.equal(createAccessStore().isMonitorEnabled(),false);
+ assert.match(await message(admin,'.monitoring',true),/Monitoring enabled/);
+ assert.equal(createAccessStore().isMonitorEnabled(),true);
+});
 test('corrupt access state fails closed rather than accepting commands or erasing bans',async()=>{
  fs.writeFileSync(process.env.ACCESS_STATE_PATH,'{broken');
  const result=await message(user,'.help'); assert.match(result,/Access control is unavailable/);

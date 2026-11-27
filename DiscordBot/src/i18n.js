@@ -279,6 +279,7 @@ const translations = {
     help_setup: '`.set-up` — owner only: preview and confirm destructive server rebuild.',
     help_limits: 'Processing requests have a two-minute per-user cooldown; the owner and active premium users are exempt. A bounded queue protects the bot.',
     help_cmd_access: 'Administrators: `.premium everyone|@member 1h|1d|1w`, `.premium everyone|@member off`, `.ban @member 1h|1d|1w`, `.unban @member`. Premium removes only personal cooldown; resource limits remain.',
+    help_cmd_monitoring: 'Administrators: `.unmonitoring` stops the uyk2 attachment monitor; `.monitoring` restarts it.',
 
     // --- Processing status ---
     status_received: 'Received your request.',
