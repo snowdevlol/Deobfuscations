@@ -16,7 +16,8 @@
     "Seed matches and layout patterns do not verify runtime behavior or full VM recovery. ExFuscator remains partial; the user sample still stops at opcode 164.",
     "For recognized ExFuscator call-statement wrappers, source output now warns that outer return values are discarded; the VM-entry candidate is not wrapper-equivalent.",
     "The strict unresolved instruction and full diagnostic lift are retained; the user sample preview reaches opcode 194 at instruction 422 only under unverified assumptions.",
-    "Optional .exfenv --compat changes debug.info metadata for selected simulated APIs; it completed the supplied anti-logger sample but does not guarantee tamper bypass."
+    "Optional .exfenv --compat changes debug.info metadata for selected simulated APIs; it completed the supplied anti-logger sample but does not guarantee tamper bypass.",
+    ".dump now retries a legacy table-iteration failure using Luau compatibility metadata; --compat is also available explicitly, with warnings and unchanged time limits."
   ],
   "removed": [
     "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."

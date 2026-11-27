@@ -11,6 +11,7 @@ node Env/run.js input.lua
 node Env/run.js input.lua output.luau
 node Env/run.js input.luau --luau
 node Env/run.js input.luau --explore
+node Env/run.js input.luau --compat
 node Env/run.js input.lua --explore-callbacks
 node Env/run.js input.luau --trace --profile multiplayer
 node Env/run.js input.luau --scheduler deterministic --profile scheduled
@@ -20,7 +21,13 @@ In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` 
 
 `--profile default|empty|multiplayer|scheduled` selects a checked-in preset from `profiles.json`. Presets only alter synthetic player-list data and scheduler defaults; they never connect to Roblox. `--scheduler deterministic` is an opt-in virtual clock: `tick()`, `time()`, and `os.clock()` advance only through simulated `task.wait`; `task.spawn` runs at enqueue time, `task.defer` runs at the next scheduler drain, and `task.delay` runs when virtual time reaches its due time. Due time and enqueue sequence determine ordering. A 64-task drain cap bounds callback churn. This is a deterministic scenario aid, not a Roblox scheduler.
 
-The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
+The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherwise it falls back to Luau. If the legacy run hits the specific table-iteration runtime incompatibility, it retries in Luau with compatibility metadata, within the same deadline; the previous trace is retained as inert comments. If the retry fails, the legacy result is retained. Use `--luau` to force Luau for shared syntax. `--legacy` prevents fallback. The production Luau backend is `luau-web`, a WASM fork of Luau, not the official binary.
+
+## Introspection compatibility (Luau)
+
+`.dump --compat` (or `node Env/run.js input.lua --compat`) explicitly selects the Luau backend and changes `debug.info` metadata for the logger's simulated `getfenv`, `getgenv`, `loadstring`, and the `debug.info` facade itself. It does not change the real debug library, provide missing executor APIs, or bypass every closure, proxy, or tamper check. The result and bot message explicitly warn that introspection was altered; behavior may differ from a real execution. Normal explicit `--luau` is unchanged. `--compat` cannot be combined with `--legacy`; it also applies to isolated callback replays and structured trace diagnostics.
+
+The default `.dump` automatically retries the exact legacy table-iteration runtime failure with this Luau compatibility mode as described above. This lets the supplied [anti-logger sample](examples/anti-logger/input.lua) reach `print("Clean execution!")` in our test; [the recorded result](examples/anti-logger/trace.luau) includes both the previous error and the changed-introspection warning. This is a simulated, partial trace, **not** recovered source or a general anti-tamper guarantee. Arbitrary infinite loops still time out, and other guards may still stop execution.
 
 ## Callbacks and simulated state
 

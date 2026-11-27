@@ -915,7 +915,7 @@ async function handleMessage(message) {
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
-      compat: toolKey === 'exfenv' && parsed.exfEnvCompat === true,
+      compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
@@ -1162,6 +1162,7 @@ async function handleMessage(message) {
       }
       if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       const diagnostic = toolResult?.stats?.diagnostics;
+      if (diagnostic?.compat === true) result.note += '\n' + t('status_dump_compat', lang);
       if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
       if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit'].some(key => diagnostic[key] === true)) {
         result.note += '\n' + t('status_dump_limits', lang);

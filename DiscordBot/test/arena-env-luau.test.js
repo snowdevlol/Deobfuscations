@@ -24,6 +24,56 @@ async function executeLuau(source) {
   }
 }
 
+test('.dump retries the supplied anti-logger sample using the Luau environment', {timeout:20000}, async t => {
+  const input=path.resolve(__dirname,'../../Env/examples/anti-logger/input.lua');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dump-antitamper-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const output=path.join(dir,'result.luau');
+  const result=await runDump(input,output,{timeoutMs:12000});
+  assert.equal(result.recoveredFrom,'luau-logger');
+  assert.equal(result.stats.diagnostics.status,'completed');
+  assert.equal(result.stats.diagnostics.compat,true);
+  assert.equal(result.stats.diagnostics.compatRetry,true);
+  const text=fs.readFileSync(output,'utf8');
+  assert.match(text,/legacy table iteration failed; retried/);
+  assert.match(text,/-- \| -- Runtime:.*for iterator/);
+  assert.match(text,/COMPAT: debug.info reports selected simulated functions as native/);
+  assert.match(text,/print\("Clean execution!"\)/);
+  assert.doesNotMatch(text,/print\("larp > skid"\)/);
+});
+
+test('.dump --compat is bounded, optional and keeps normal debug info for target functions', {timeout:20000}, async () => {
+  const sample=fs.readFileSync(path.resolve(__dirname,'../../Env/examples/anti-logger/input.lua'),'utf8');
+  await assert.rejects(dumpEnvironment(sample,{runtime:'luau',timeoutMs:1200}), {code:'ETIMEDOUT'});
+  const result=await dumpEnvironment(sample,{compat:true,timeoutMs:10000});
+  assert.equal(result.stats.diagnostics.compat,true);
+  assert.match(result.source,/print\("Clean execution!"\)/);
+  const ordinary=await dumpEnvironment('local f=function() end; print(debug.info(f,"s")); print(debug.info(getfenv,"snl"))',{compat:true,timeoutMs:10000});
+  assert.match(ordinary.source,/print\("target"\)/);
+  assert.match(ordinary.source,/print\("\[C\]", "getfenv", -1\)/);
+  await assert.rejects(dumpEnvironment('while true do end',{compat:true,timeoutMs:1200}), {code:'ETIMEDOUT'});
+  await assert.rejects(dumpEnvironment('print(1)',{runtime:'legacy',compat:true,timeoutMs:10000}), {code:'DUMPER_OPTION_UNSUPPORTED'});
+});
+
+test('explicit legacy does not retry and a failed Luau retry retains the legacy trace', {timeout:12000}, async () => {
+  const source='print("before"); for _,v in {1} do while true do end end';
+  const legacy=await dumpEnvironment(source,{runtime:'legacy',timeoutMs:3000});
+  assert.equal(legacy.recoveredFrom,'logger');
+  assert.match(legacy.source,/for iterator/);
+  const retry=await dumpEnvironment(source,{timeoutMs:2500});
+  assert.equal(retry.recoveredFrom,'logger');
+  assert.match(retry.source,/for iterator/);
+});
+
+test('compatibility is applied to synthetic callback workers and structured trace', {timeout:12000}, async () => {
+  const result=await dumpEnvironment('local b=Instance.new("TextButton"); b.Activated:Connect(function() print(debug.info(getfenv,"s")) end)',
+                                    {compat:true,exploreEvents:true,trace:true,timeoutMs:10000});
+  const doc=JSON.parse(result.source);
+  assert.equal(doc.diagnostics.compat,true);
+  assert.equal(doc.scenarios.length,1);
+  assert.match(doc.scenarios[0].trace,/print\("\[C\]"\)/);
+});
+
 test('Luau-only syntax automatically executes on a genuine Luau VM', async () => {
   const source='local x: number = 3; x += 4; local s = `value={x}`; print(s, x, nil); return x, false, nil';
   const r=await dumpEnvironment(source,{timeoutMs:10000});
