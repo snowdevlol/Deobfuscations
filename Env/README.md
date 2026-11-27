@@ -17,6 +17,8 @@ node Env/run.js input.luau --trace --profile multiplayer
 node Env/run.js input.luau --scheduler deterministic --profile scheduled
 ```
 
+In Discord, `.snv <attachment|HTTPS URL>` is a SnowVeil-focused entry point to the same Luau backend (no SnowVeil detection or specialized decoder). It accepts `--compat`, `--trace`, `--explore`, `--profile`, and `--scheduler`; compatibility is opt-in and `--legacy` is rejected. Output is a simulated partial trace, not recovered source or proof of bypass.
+
 In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. Add `--trace` for a `.json` file containing a versioned event list, timestamps, stats, per-event-type coverage counts, and the rendered trace. Coverage counts report only observed event categories; they are not a claim that all script behavior was covered. Event arguments/values are rendered Luau expressions, not lossless typed snapshots. Trace output is explicitly partial and not replay-safe. `--trace`, `--profile`, and `--scheduler` select the Luau backend and cannot be combined with `--legacy`.
 
 `--profile default|empty|multiplayer|scheduled` selects a checked-in preset from `profiles.json`. Presets only alter synthetic player-list data and scheduler defaults; they never connect to Roblox. `--scheduler deterministic` is an opt-in virtual clock: `tick()`, `time()`, and `os.clock()` advance only through simulated `task.wait`; `task.spawn` runs at enqueue time, `task.defer` runs at the next scheduler drain, and `task.delay` runs when virtual time reaches its due time. Due time and enqueue sequence determine ordering. A 64-task drain cap bounds callback churn. This is a deterministic scenario aid, not a Roblox scheduler.
@@ -25,7 +27,7 @@ The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherw
 
 ## Introspection compatibility (Luau)
 
-`.dump --compat` (or `node Env/run.js input.lua --compat`) explicitly selects the Luau backend and changes `debug.info` metadata for the logger's simulated `getfenv`, `getgenv`, `loadstring`, and the `debug.info` facade itself. It does not change the real debug library, provide missing executor APIs, or bypass every closure, proxy, or tamper check. The result and bot message explicitly warn that introspection was altered; behavior may differ from a real execution. Normal explicit `--luau` is unchanged. `--compat` cannot be combined with `--legacy`; it also applies to isolated callback replays and structured trace diagnostics.
+`.dump --compat` (or `node Env/run.js input.lua --compat`) explicitly selects the Luau backend and changes `debug.info` metadata for the logger's simulated `getfenv`, `getgenv`, `loadstring`, and the `debug.info` facade itself. It also reports the mock `game`, `workspace`, and `Vector3` values as `userdata` through the exposed `type` function; they remain tables internally. It does not change the real debug library, provide missing executor APIs, or bypass every closure, proxy, or tamper check. The result and bot message explicitly warn that introspection was altered; behavior may differ from a real execution. Normal explicit `--luau` is unchanged. `--compat` cannot be combined with `--legacy`; it also applies to isolated callback replays and structured trace diagnostics.
 
 The default `.dump` automatically retries the exact legacy table-iteration runtime failure with this Luau compatibility mode as described above. This lets the supplied [anti-logger sample](examples/anti-logger/input.lua) reach `print("Clean execution!")` in our test; [the recorded result](examples/anti-logger/trace.luau) includes both the previous error and the changed-introspection warning. This is a simulated, partial trace, **not** recovered source or a general anti-tamper guarantee. Arbitrary infinite loops still time out, and other guards may still stop execution.
 
@@ -35,6 +37,18 @@ By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a gener
 
 `--explore` (or API `exploreEvents: true`) opts into Luau-only synthetic exploration: first record the baseline, then re-run the input in a fresh worker for each of up to four matching callback registrations. Recognized events receive synthetic arguments (PlayerAdded/Removing: a mock Player; CharacterAdded/Removing: a mock Model; Heartbeat/RenderStepped: delta time; Stepped: time and delta; Touched/TouchEnded: mock Part; InputBegan/Ended/Changed: mock InputObject and a boolean). Unknown callback types receive zero arguments. Scenario effects and errors appear only in separately labelled comments and, for JSON, a separate `scenarios` array. A changed registration is skipped, and non-cooperative callbacks are terminated by the time limit. This is not evidence that an event fired, and replay may differ for nondeterministic input. Each Luau scenario runs in a disposable process with its own VM; these processes are not an OS filesystem or network security sandbox. `--explore` cannot be combined with `--legacy`. The legacy CLI flag `--explore-callbacks` or API option `exploreCallbacks: true` restores synthetic exploration; it is not supported in the Luau backend or as a `.dump` command option. **Exploration is not isolated**: it can mutate tables and upvalues, call callbacks with missing arguments, produce synthetic errors and change later results. It is not evidence that an event fired.
 
+The default legacy logger now reuses known simulated children when
+`WaitForChild` is called, including the seeded `LocalPlayer.PlayerGui`. Direct
+property access and `FindFirstChild` use that same simulated PlayerGui and
+produce declared paths in the trace. The Luau backend likewise shares the mock
+`game.Players` / `GetService("Players")` service and the known mock
+LocalPlayer's PlayerGui across direct access and named lookup. The
+[small black GUI example](examples/basic-gui/input.lua) and its
+[recorded trace](examples/basic-gui/trace.luau) exercise the default `.dump`.
+These are modeled identities, not live Roblox objects or evidence that real
+`WaitForChild` waited; arbitrary legacy missing-child lookups still use
+placeholders, and the Luau mock does not implement all Roblox properties.
+
 `GetPlayers`, `LocalPlayer`, `Character`, and `FindFirstChildOfClass("Humanoid")` have declared paths in the tested legacy mock cases, but their values are simulated. The Luau multiplayer mock caches synthetic player identities and a synthetic character Humanoid for known lookups; arbitrary object hierarchies remain approximate. Do not infer full Roblox API coverage. `task.spawn`, `defer`, `delay`, and `wait` are simulated rather than a real scheduler.
 
 ### Constructed instance tree (Luau backend)
@@ -42,6 +56,35 @@ By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a gener
 With `--luau`, objects explicitly created with `Instance.new` maintain a small in-memory parent/child tree, including parent assignment, renaming, recursive or direct searches, snapshots from `GetChildren`/`GetDescendants`, `IsDescendantOf`, and a bounded `Destroy`. `cloneref` aliases share that state. `GetAttribute`, `SetAttribute`, and `GetAttributes` support nil, strings, numbers, and booleans; `GetAttributes` returns a copy. These are synthetic values, not Roblox instances. A missing tracked child lookup returns nil; `WaitForChild` returns immediately and never waits. Destroy and parent changes do not fire events. Direct unknown property lookups still produce generic proxies, and the tree does not enumerate arbitrary Roblox services or include every synthetic child. `IsA` and `FindFirstChildWhichIsA` implement only a short explicit class hierarchy; unsupported class hierarchies raise an error instead of claiming a false result.
 
 Each run permits at most 1,024 constructed instances, 128 attributes per instance, attribute names up to 1,024 bytes and string attribute values up to 4,096 bytes. Reparenting cycles and invalid parents are rejected. `diagnostics.instanceLimit` and `trace.complete = false` record limit hits even if the target catches the error. These limits are separate from the logger's general event and time limits. The legacy backend is unchanged.
+
+### Experimental Path2D geometry (Luau)
+
+The Luau logger models one bounded case: two `Path2DControlPoint` values with
+finite offset-only UDim2 coordinates (absolute offsets at most one million).
+`SetControlPoints` snapshots the points; positions and tangents use cubic
+Bezier interpolation, bounds include interior extrema, and length is a
+128-segment approximation, labeled in the trace. Successful position, tangent,
+bounds, length and mock point-limit calls record their computed mock result
+as a comment linked to the call; JSON traces also include an `observation`
+event with the same name and rendered value. Failed calls have no result event.
+These values are observations of the model, not Roblox engine measurements.
+This is not a Roblox layout
+engine: scale values, paths with other point counts, and unsupported forms are
+rejected instead of silently approximated. `GetMaxControlPoints` reports the
+mock's limit of two, not the real engine's limit.
+
+A separate synthetic harness around the user-provided Snowveil module exercised
+its two-point geometry routine at width 120 and height 80 and observed midpoint
+(60, 60). This checks that routine under the mock, not a complete protected
+script or equivalence to Roblox.
+
+Two additional user-supplied SnowVeil v3.9 files (`output2.snowveil.txt` and
+`output3.snowveil.txt`) each reached `print("v3.9 passed lmao")` in the
+simulated Luau logger, both normally and in compatibility mode. The default
+bot path also produced that observation. The original inputs are not included
+in the repository; optional hash-checked regressions use `TAMPER_SAMPLE_DIR`.
+This observation does not recover the original source or establish equivalence
+to Roblox or a general bypass.
 
 ## Simulated UI and HTTP calls
 
@@ -56,7 +99,7 @@ Do not execute a generated trace expecting it to be safe: replaying recorded
 `HttpGet` or `loadstring` calls in a real environment can perform network access
 and run code. Use inert mocks for tests.
 
-The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
+The Luau backend simulates bounded `Vector3` magnitude, unit, dot and cross calculations with Lua numbers; they are not Roblox float32 values. The default `type` still identifies these mocks as tables. A narrow rotation-only `CFrame.fromEulerAnglesXYZ` / `CFrame.Angles` mock supplies `UpVector` and multiplication by a simulated Vector3. It uses Lua-number precision and does not model translation, CFrame composition, other constructors, or all Roblox behavior. The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
 common UI value constructors `Color3.new/fromRGB`, `Vector2.new`, `UDim.new`,
 `UDim2.new/fromScale/fromOffset`, with basic component fields and `typeof`.
 These mocks do not implement all Roblox value operations or APIs. Luau also
@@ -84,3 +127,13 @@ node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision
 The synthetic corpus cases are in `Env/corpus/` and run with `node --test DiscordBot/test/arena-env-corpus.test.js`.
 
 Set `LUAU_EXECUTABLE` and `LUAU_COMPILE_EXECUTABLE` to include the optional official Luau checks. See [VERIFICATION_AR.md](VERIFICATION_AR.md) for recorded test scope and limitations.
+
+## Supplied anti-tamper fragments (local evaluation)
+
+Three user-provided fragments were tested without committing or silently altering them. The Wyn fragment stops because `noiseModulus` and other surrounding state are absent. The Mercury fragment does not compile: it uses `...` in a non-vararg `entry` function at line 307. The Snowveil fragment returns a table of functions and completes, but returning functions does not exercise its checks. With a separate synthetic caller, the Snowveil `compute_environment_checksum` function completes for one test vector only in `--compat` mode and returns 3904; a second harness exercises the fragment’s rotating-vector decryption helper on synthetic bytes over four rotation blocks. Neither test uses an original protected loader or proves tamper bypass.
+
+Optional tests, using the original files and verifying their hashes:
+
+```sh
+TAMPER_SAMPLE_DIR=/path/to/uploads node --test DiscordBot/test/arena-env-tamper-samples.test.js
+```

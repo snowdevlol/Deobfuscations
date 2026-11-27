@@ -1,25 +1,18 @@
 {
-  "id": "eatfuscator-bounded-seed-search-1",
-  "title": "Eatfuscator and ExFuscator Experimental Update",
+  "id": "snowveil-dumper-env-1",
+  "title": "SnowVeil Dumper and Environment Update",
   "new": [
-    ".eat now automatically checks seeds 0 through 65535 against embedded key material when no seed is supplied.",
-    "Added 0.51.1 heuristic field-layout inference and support for six ExFuscator constant-arithmetic instructions in conditional source reconstruction.",
-    "Added an offline resumable 32-bit Eatfuscator seed range search; full searches can take hours and are not run by the bot.",
-    "ExFuscator can model reversed and immediate arithmetic and restricted tail calls to simple capture-free closures.",
-    "Added Eatfuscator division, modulo and exponent candidate rendering, and ExFuscator fused KARITH VM reconstruction.",
-    "ExFuscator conditionally models fused TGETC and TADDK operations, including two-stage effect order.",
-    "ExFuscator can display a non-executable hypothetical prefix past one observed guarded self-copy, explicitly marking any assumed initial nil.",
-    "Added guarded logical-not observations and four simple GUI samples with cleaned models or guarded partial inspections."
+    "Added .snv for simulated Luau behavior traces with optional compatibility, JSON trace and callback exploration.",
+    "Added bounded Vector3, rotation-only CFrame and two-point offset-only Path2D simulations.",
+    "Eatfuscator automatically checks seeds 0 through 65535; an offline tool supports larger resumable ranges.",
+    "Added experimental ExFuscator partial arithmetic and GUI analysis."
   ],
   "fixed": [
-    "Matching seeds can now be combined with a profile-specific heuristic layout for candidate source or pseudocode; unsupported cases fall back to inspection.",
-    "Seed matches and layout patterns do not verify runtime behavior or full VM recovery. ExFuscator remains partial; the user sample still stops at opcode 164.",
-    "For recognized ExFuscator call-statement wrappers, source output now warns that outer return values are discarded; the VM-entry candidate is not wrapper-equivalent.",
-    "The strict unresolved instruction and full diagnostic lift are retained; the user sample preview reaches opcode 194 at instruction 422 only under unverified assumptions.",
-    "Optional .exfenv --compat changes debug.info metadata for selected simulated APIs; it completed the supplied anti-logger sample but does not guarantee tamper bypass.",
-    ".dump now retries a legacy table-iteration failure using Luau compatibility metadata; --compat is also available explicitly, with warnings and unchanged time limits."
+    "Improved .dump PlayerGui identity and handling of one anti-logger sample.",
+    "Two supplied SnowVeil v3.9 samples reached their observed print in the mock environment; this does not prove bypass or source recovery.",
+    "Seed matches and layout patterns do not verify runtime behavior or full VM recovery; unsupported cases remain partial."
   ],
   "removed": [
-    "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."
+    "No existing tools or manual seed options were removed."
   ]
 }

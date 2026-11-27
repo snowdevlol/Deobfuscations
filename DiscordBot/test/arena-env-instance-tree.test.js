@@ -8,6 +8,57 @@ async function run(source, extra = {}) {
   return dumpEnvironment(source, {runtime: 'luau', timeoutMs: 20000, ...extra});
 }
 
+for (const runtime of ['legacy', 'luau']) {
+  test(`${runtime}: synthetic PlayerGui lookups share identity and retain constructed GUI`, async () => {
+    const result=await dumpEnvironment(`
+local players=game:GetService('Players')
+local p=players.LocalPlayer
+local gui=p:WaitForChild('PlayerGui')
+local screen=Instance.new('ScreenGui'); screen.Name='BlackGui'; screen.Parent=gui
+local frame=Instance.new('Frame',screen);frame.Name='Panel';frame.BackgroundColor3=Color3.fromRGB(0,0,0)
+print('gui',players==game.Players,gui==p.PlayerGui,gui==p:FindFirstChild('PlayerGui'),
+ gui:FindFirstChild('BlackGui')==screen,screen:FindFirstChild('Panel')==frame,frame.Parent==screen)`,
+      {runtime,timeoutMs:20000});
+    assert.match(result.source,/print\("gui", true, true, true, true, true, true\)/);
+    assert.doesNotMatch(result.source,/Runtime error|-- Runtime:/);
+    assert.match(result.source,/BackgroundColor3 = Color3\.(?:fromRGB|new)\(0, 0, 0\)/);
+  });
+}
+
+test('default .dump keeps a declared PlayerGui after direct FindFirstChild', async () => {
+  const result=await dumpEnvironment(`local p=game.Players.LocalPlayer
+local pg=p:FindFirstChild('PlayerGui'); local screen=Instance.new('ScreenGui')
+screen.Parent=pg; print('same', pg==p.PlayerGui)`,{timeoutMs:20000});
+  assert.equal(result.recoveredFrom,'logger');
+  assert.match(result.source,/local (v\d+) = v\d+:FindFirstChild\("PlayerGui"\)/);
+  const localName=result.source.match(/local (v\d+) = v\d+:FindFirstChild\("PlayerGui"\)/)[1];
+  assert.match(result.source,new RegExp(`\\.Parent = ${localName}\\b`));
+  assert.match(result.source,/print\("same", true\)/);
+  assert.doesNotMatch(result.source,/\.Parent = PlayerGui\b/);
+});
+
+test('Luau synthetic PlayerGui is limited to mock LocalPlayer and does not invent other children', async () => {
+  const result=await run(`local p=game:GetService('Players').LocalPlayer
+local pg=p:WaitForChild('PlayerGui'); local frame=Instance.new('Frame',pg)
+print('missing',pg:FindFirstChild('NotCreated')==nil, p:FindFirstChild('PlayerGui')==pg)
+local other=Instance.new('Player'); print('other',other:FindFirstChild('PlayerGui')==nil)`);
+  assert.match(result.source,/print\("missing", true, true\)/);
+  assert.match(result.source,/print\("other", true\)/);
+});
+
+test('basic black GUI example is recorded by the actual default bot dumper', async t => {
+  const fs=require('node:fs'), os=require('node:os'), path=require('node:path');
+  const {runDump}=require('../src/tools');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-basic-gui-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const base=path.join(__dirname,'../../Env/examples/basic-gui');
+  const out=path.join(dir,'trace.luau');
+  const result=await runDump(path.join(base,'input.lua'),out,{timeoutMs:20000});
+  assert.equal(result.recoveredFrom,'logger');
+  assert.equal(fs.readFileSync(out,'utf8'),fs.readFileSync(path.join(base,'trace.luau'),'utf8'));
+  assert.match(fs.readFileSync(out,'utf8'),/print\("GUI parented", true, true\)/);
+});
+
 test('mock instance tree supports reparenting, names and bounded lookups', async () => {
   const result = await run(`
 local folder=Instance.new('Folder',workspace); folder.Name='Container'

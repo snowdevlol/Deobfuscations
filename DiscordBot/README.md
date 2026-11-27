@@ -23,6 +23,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
+| `.snv` | SnowVeil-focused dumper using the same Luau simulation; partial trace, not recovered source |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
 
@@ -95,6 +96,8 @@ A further static check used 66 directory-labeled files from the same corpus, inc
 The detector was checked against 27 files from [obfuscator-samples](https://github.com/terrorlua/obfuscator-samples/tree/6fe426e556401fe204e704f3d424f0cdc90232dc) without running them: 26 had the expected tentative family and one headerless LuaObfuscator VM sample remained unknown. This small, directory-labeled sample is not a measure of general accuracy; no upstream samples are distributed here.
 
 WeAreDevs and rbx.lol results include fixed, localized review codes when their engines report warnings or a processing step fails. Missing or malformed review status is reported as unavailable. Raw engine diagnostics and source are never included in those messages; no warnings does not establish correctness. Formatting warnings are retained alongside engine warnings. Rbx.lol evaluates portions of the input's setup using its own Python Lua interpreter before symbolic VM analysis; the entry-point patch is heuristic and this is **not** a security sandbox or a purely static parse. The child process has time/output limits, not full filesystem, network, or memory isolation. Do not treat untrusted input as safe without OS/container isolation and resource limits.
+
+Use `.snv <attachment|HTTPS URL>` for the same Luau backend with SnowVeil-oriented labeling. It also accepts `--compat`, `--trace`, `--explore`, `--profile` and `--scheduler`; `--legacy` is unavailable. It does not authenticate or identify SnowVeil input. `--compat` changes introspection and is opt-in. Observations are partial and do not prove bypass.
 
 Use `.dump --luau` to force the Luau backend or `.dump --legacy` to prevent fallback. Its mocked Roblox environment is not Roblox; see [Env/README.md](../Env/README.md). The Discord Clyde path keeps VM arithmetic helpers (`--vm-exact`); this does not prove full behavioral equivalence. The standalone Clyde CLI still offers source-operator reconstruction; review warnings. MoonSec V2 and other engines support only some variants. The MoonSec V3 and rbx.lol post-processing paths are local and do not use Gemini or BetterDecompiler.
 

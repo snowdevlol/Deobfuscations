@@ -174,7 +174,7 @@ local function access(key)
     end
     return "[" .. serialize(key) .. "]"
 end
-local makeProxy
+local makeProxy, makeVector3, path2dOperation
 local game, workspace
 -- State for explicitly constructed mock instances only. Generic proxy
 -- lookups remain approximate; this is not a complete Roblox data model.
@@ -280,13 +280,37 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.present[k] then return info.properties[k] end
+            if info.class == "CFrame" and info.valueObject and k == "UpVector" then
+                local m = info.rotation
+                return makeVector3(m[2], m[5], m[8])
+            end
+            if info.class == "Vector3" and info.valueObject then
+                local x, y, z = info.properties.X, info.properties.Y, info.properties.Z
+                if k == "Magnitude" then return math.sqrt(x*x + y*y + z*z) end
+                if k == "Unit" then
+                    local magnitude = math.sqrt(x*x + y*y + z*z)
+                    return makeVector3(x/magnitude, y/magnitude, z/magnitude)
+                end
+                if k == "Dot" or k == "Cross" then
+                    return function(self, other)
+                        local left, right = proxyInfo[self], proxyInfo[other]
+                        if not left or left.class ~= "Vector3" or not left.valueObject or
+                           not right or right.class ~= "Vector3" or not right.valueObject then
+                            error("Arena Env: Vector3 method expects Vector3 values", 2)
+                        end
+                        local a, b = left.properties, right.properties
+                        if k == "Dot" then return a.X*b.X + a.Y*b.Y + a.Z*b.Z end
+                        return makeVector3(a.Y*b.Z-a.Z*b.Y, a.Z*b.X-a.X*b.Z, a.X*b.Y-a.Y*b.X)
+                    end
+                end
+            end
             if info.class == "Players" and k == "LocalPlayer" and syntheticPlayerCount == 0 then return nil end
             if k == "ClassName" and info.class then return info.class end
             if k == "Name" and info.class then return info.name or info.class end
             if canonical(object) == game and k == "Workspace" then return workspace end
-            if __arena_psu_trace == true and canonical(object) == game and k == "Players" then
-                -- Use the same synthetic service for both game.Players and
-                -- GetService("Players"); never claim this is a live player.
+            if canonical(object) == game and k == "Players" then
+                -- Both access forms share a synthetic service, not live data.
+                -- This also supports ordinary GUI scripts outside PSU mode.
                 if not serviceCache.Players then
                     serviceCache.Players = makeProxy("game.Players", "Players", game, "Players")
                     proxyInfo[serviceCache.Players].name = "Players"
@@ -331,6 +355,17 @@ makeProxy = function(path, class, parent, key)
             emitSet(path .. access(k), serialize(value))
         end,
         __tostring = function() return path end,
+        __mul = function(left, right)
+            local frame, vec = proxyInfo[left], proxyInfo[right]
+            if not frame or frame.class ~= "CFrame" or not frame.rotation or not vec or
+               vec.class ~= "Vector3" or not vec.valueObject then
+                error("Arena Env: unsupported simulated multiplication", 2)
+            end
+            local m, p = frame.rotation, vec.properties
+            return makeVector3(m[1]*p.X + m[2]*p.Y + m[3]*p.Z,
+                               m[4]*p.X + m[5]*p.Y + m[6]*p.Z,
+                               m[7]*p.X + m[8]*p.Y + m[9]*p.Z)
+        end,
         __call = function(_, ...)
             local args = table.pack(...)
             local method = info.parent ~= nil and args.n > 0 and proxyInfo[args[1]] ~= nil
@@ -388,13 +423,38 @@ makeProxy = function(path, class, parent, key)
             local resultClass = nil
             local owner = method and canonical(info.parent) or nil
             local ownerInfo = owner and proxyInfo[owner]
-            -- PSU mode models the known synthetic LocalPlayer.PlayerGui as an
-            -- Instance when a wrapper asks for it by name. This does not assert
-            -- that a real player or child exists; no real WaitForChild occurs.
-            if __arena_psu_trace == true and ownerInfo and ownerInfo.class == "Player" and
+            -- Only the mock Players.LocalPlayer has a predefined PlayerGui.
+            -- Return the same synthetic object as the property access, so GUI
+            -- parenting and subsequent child lookups can use the instance tree.
+            -- PSU's existing broader synthetic Player behavior is preserved.
+            local playerParent = ownerInfo and proxyInfo[canonical(ownerInfo.parent)]
+            local localPlayer = ownerInfo and ownerInfo.class == "Player" and ownerInfo.key == "LocalPlayer"
+                and playerParent and playerParent.class == "Players"
+            if ownerInfo and ownerInfo.class == "Player" and (localPlayer or __arena_psu_trace == true) and
                 (info.key == "WaitForChild" or info.key == "FindFirstChild") and args[start] == "PlayerGui" then
-                emit("-- PSU logger: simulated PlayerGui lookup; not a real Roblox child")
-                return info.parent.PlayerGui
+                emit("-- Arena Env: simulated PlayerGui lookup; not a real Roblox child or wait")
+                return owner.PlayerGui
+            end
+            if ownerInfo and ownerInfo.class == "Path2D" and ownerInfo.treeTracked and
+                (info.key == "GetMaxControlPoints" or info.key == "SetControlPoints" or info.key == "GetControlPoints"
+                 or info.key == "GetPositionOnCurve" or info.key == "GetTangentOnCurve"
+                 or info.key == "GetLength" or info.key == "GetBoundingRect") then
+                local result = path2dOperation(ownerInfo, info.key, table.unpack(args, start, args.n))
+                -- Report calculated values without changing target behavior or
+                -- pretending they came from a Roblox engine. A failed method
+                -- produces no observed value, even when the target catches it.
+                if info.key ~= "SetControlPoints" and info.key ~= "GetControlPoints" then
+                    local value = arguments(result)
+                    record({kind="observation", name=name, value=value,
+                        text="-- Arena Env: simulated Path2D result " .. name .. " = " .. value})
+                end
+                return result
+            end
+            if ownerInfo and (owner == game or owner == workspace) and info.key == "IsA" then
+                local wanted = args[start]
+                if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end
+                if owner == game then return wanted == "DataModel" or wanted == "ServiceProvider" or wanted == "Instance" end
+                return wanted == "Workspace" or wanted == "Model" or wanted == "PVInstance" or wanted == "Instance"
             end
             if ownerInfo and ownerInfo.isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
                 -- Preserve the pre-existing synthetic player character case,
@@ -538,7 +598,7 @@ instance.new = function(class, parent)
     return obj
 end
 local vector = {}
-vector.new = function(x, y, z)
+makeVector3 = function(x, y, z)
     if x == nil then x = 0 end
     if y == nil then y = 0 end
     if z == nil then z = 0 end
@@ -551,6 +611,7 @@ vector.new = function(x, y, z)
     proxyInfo[v].present.X, proxyInfo[v].present.Y, proxyInfo[v].present.Z = true, true, true
     return v
 end
+vector.new = makeVector3
 -- A small set of value constructors used by UI scripts. Values are simulated,
 -- not complete Roblox implementations; unsupported operations still fail.
 local function checkedNumber(value, name)
@@ -565,6 +626,21 @@ local function valueProxy(path, class, properties)
     for key, item in pairs(properties) do info.properties[key] = item; info.present[key] = true end
     return value
 end
+-- Rotation-only CFrame subset. Matrices use Lua-number arithmetic; no
+-- translation, composition, orthonormalization, or Roblox float32 guarantee.
+local cframe = {}
+cframe.fromEulerAnglesXYZ = function(x, y, z)
+    x, y, z = checkedNumber(x, "CFrame.fromEulerAnglesXYZ"), checkedNumber(y, "CFrame.fromEulerAnglesXYZ"), checkedNumber(z, "CFrame.fromEulerAnglesXYZ")
+    local cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
+    local frame = valueProxy("CFrame.fromEulerAnglesXYZ(" .. arguments(x, y, z) .. ")", "CFrame", {})
+    proxyInfo[frame].rotation = {
+        cy*cz, -cy*sz, sy,
+        cx*sz+sx*sy*cz, cx*cz-sx*sy*sz, -sx*cy,
+        sx*sz-cx*sy*cz, sx*cz+cx*sy*sz, cx*cy,
+    }
+    return frame
+end
+cframe.Angles = cframe.fromEulerAnglesXYZ
 local vector2 = {}
 vector2.new = function(x, y)
     x, y = checkedNumber(x, "Vector2.new"), checkedNumber(y, "Vector2.new")
@@ -590,6 +666,105 @@ end
 udim2.fromOffset = function(x, y)
     x, y = checkedNumber(x, "UDim2.fromOffset"), checkedNumber(y, "UDim2.fromOffset")
     return makeUDim2("UDim2.fromOffset(" .. arguments(x, y) .. ")", 0, x, 0, y)
+end
+
+-- A deliberately narrow, two-point cubic Path2D model: all coordinates must
+-- be finite offsets. It is not Roblox layout; scaled coordinates and longer
+-- paths are rejected rather than guessed. Values are copied on set/get.
+local function pathOffset(value)
+    local info = proxyInfo[value]
+    if not info or info.class ~= "UDim2" or not info.valueObject then error("Arena Env: expected simulated UDim2", 3) end
+    local xi, yi = proxyInfo[info.properties.X], proxyInfo[info.properties.Y]
+    if not xi or not yi or xi.class ~= "UDim" or yi.class ~= "UDim" or
+       xi.properties.Scale ~= 0 or yi.properties.Scale ~= 0 then error("Arena Env: Path2D supports offset-only points", 3) end
+    local x, y = xi.properties.Offset, yi.properties.Offset
+    if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y or math.abs(x) > 1000000 or math.abs(y) > 1000000 then
+        error("Arena Env: Path2D coordinate limit", 3)
+    end
+    return {x, y}
+end
+local function pathPoint(data)
+    local pos, left, right = udim2.fromOffset(data[1][1], data[1][2]), udim2.fromOffset(data[2][1], data[2][2]), udim2.fromOffset(data[3][1], data[3][2])
+    local obj = valueProxy("Path2DControlPoint.new(" .. arguments(pos, left, right) .. ")", "Path2DControlPoint", {Position=pos, LeftTangent=left, RightTangent=right})
+    proxyInfo[obj].point = data
+    return obj
+end
+local pathControlPoint = {}
+pathControlPoint.new = function(position, left, right)
+    return pathPoint({pathOffset(position), pathOffset(left), pathOffset(right)})
+end
+local function copyPoint(data)
+    return {{data[1][1],data[1][2]}, {data[2][1],data[2][2]}, {data[3][1],data[3][2]}}
+end
+local function curveCoefficients(points, axis)
+    local a, b = points[1], points[2]
+    local p0, p3 = a[1][axis], b[1][axis]
+    local p1, p2 = p0 + a[3][axis], p3 + b[2][axis]
+    return p0, p1, p2, p3
+end
+local function curveAt(points, t, axis)
+    local p0,p1,p2,p3 = curveCoefficients(points, axis)
+    local u=1-t
+    return u*u*u*p0 + 3*u*u*t*p1 + 3*u*t*t*p2 + t*t*t*p3
+end
+local function tangentAt(points, t, axis)
+    local p0,p1,p2,p3 = curveCoefficients(points, axis)
+    local u=1-t
+    return 3*(u*u*(p1-p0) + 2*u*t*(p2-p1) + t*t*(p3-p2))
+end
+local function curveBounds(points, axis)
+    local p0,p1,p2,p3 = curveCoefficients(points, axis)
+    local lo, hi = math.min(p0,p3), math.max(p0,p3)
+    local a, b, c = -p0+3*p1-3*p2+p3, 2*(p0-2*p1+p2), p1-p0
+    local function include(t)
+        if t > 0 and t < 1 then local n=curveAt(points,t,axis); lo=math.min(lo,n); hi=math.max(hi,n) end
+    end
+    if math.abs(a) < 1e-12 then
+        if math.abs(b) >= 1e-12 then include(-c/b) end
+    else
+        local d=b*b-4*a*c
+        if d >= 0 then local root=math.sqrt(d); include((-b+root)/(2*a)); include((-b-root)/(2*a)) end
+    end
+    return lo, hi
+end
+path2dOperation = function(info, operation, ...)
+    if operation == "GetMaxControlPoints" then return 2 end
+    local arg = ...
+    if operation == "SetControlPoints" then
+        if type(arg) ~= "table" or proxyInfo[arg] or getmetatable(arg) ~= nil then error("Arena Env: expected plain Path2D points", 2) end
+        local count = 0
+        for key in next, arg do
+            if key ~= 1 and key ~= 2 then error("Arena Env: Path2D supports exactly two points", 2) end
+            count += 1
+        end
+        local a, b = proxyInfo[rawget(arg,1)], proxyInfo[rawget(arg,2)]
+        if count ~= 2 or not a or not b or not a.point or not b.point then error("Arena Env: Path2D supports exactly two control points", 2) end
+        info.pathPoints = {copyPoint(a.point),copyPoint(b.point)}
+        emit("-- Arena Env: Path2D uses a simulated two-point offset-only cubic curve")
+        return nil
+    end
+    local points = info.pathPoints
+    if not points then error("Arena Env: Path2D control points not configured", 2) end
+    if operation == "GetControlPoints" then return {pathPoint(copyPoint(points[1])),pathPoint(copyPoint(points[2]))} end
+    if operation == "GetPositionOnCurve" or operation == "GetTangentOnCurve" then
+        if type(arg) ~= "number" or arg ~= arg or arg < 0 or arg > 1 then error("Arena Env: Path2D parameter must be in [0,1]", 2) end
+        if operation == "GetPositionOnCurve" then return udim2.fromOffset(curveAt(points,arg,1),curveAt(points,arg,2)) end
+        return vector2.new(tangentAt(points,arg,1),tangentAt(points,arg,2))
+    end
+    if operation == "GetLength" then
+        -- Polygonal numerical approximation, not the exact engine result.
+        local total, x, y = 0, curveAt(points,0,1), curveAt(points,0,2)
+        for i=1,128 do
+            local xx, yy = curveAt(points,i/128,1), curveAt(points,i/128,2)
+            total += math.sqrt((xx-x)^2+(yy-y)^2); x,y=xx,yy
+        end
+        emit("-- Arena Env: Path2D curve length uses a 128-segment approximation")
+        return total
+    end
+    local minx,maxx=curveBounds(points,1)
+    local miny,maxy=curveBounds(points,2)
+    local min, max = vector2.new(minx,miny), vector2.new(maxx,maxy)
+    return valueProxy("Rect.new(" .. arguments(minx,miny,maxx,maxy) .. ")", "Rect", {Min=min, Max=max})
 end
 local color = {}
 local function makeColor(r, g, b, constructor, ...)
@@ -639,7 +814,8 @@ end
 env.game, env.workspace, env.script = game, workspace, script
 env.Game, env.Workspace, env.shared = game, workspace, {}
 env.Instance, env.Vector3, env.Color3 = instance, vector, color
-env.Vector2, env.UDim, env.UDim2 = vector2, udim, udim2
+env.Vector2, env.UDim, env.UDim2, env.CFrame = vector2, udim, udim2, cframe
+env.Path2DControlPoint = pathControlPoint
 if __arena_psu_trace == true then
     -- Narrow UI value mocks for PSU tracing only. They are not Roblox values;
     -- reject unsupported forms rather than manufacture plausible data.
@@ -825,7 +1001,8 @@ env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)
 env.typeof = function(value)
     local info = proxyInfo[value]
     if info then
-        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or
+        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or (info.class == "CFrame" and info.rotation) or
+           ((info.class == "Rect" or info.class == "Path2DControlPoint") and info.valueObject) or
            (__arena_psu_trace == true and (info.class == "ColorSequence" or info.class == "ColorSequenceKeypoint")) then return info.class end
         if info.class == "RBXScriptConnection" then return info.class end
         if info.class then return "Instance" end
@@ -896,8 +1073,20 @@ if __arena_compat == true then
     nativeNames[env.getfenv] = "getfenv"
     nativeNames[env.getgenv] = "getgenv"
     nativeNames[env.loadstring] = "loadstring"
+    -- The values remain tables, not real userdata. This deliberately changes
+    -- only the type() result for two mock roots and simulated Vector3 values.
+    local function compatibleType(value)
+        local info = proxyInfo[value]
+        if value == game or value == workspace or (info and info.class == "Vector3" and info.valueObject) then
+            return "userdata"
+        end
+        return type(value)
+    end
+    env.type = compatibleType
+    nativeNames[compatibleType] = "type"
     env.debug = debugFacade
     emit("-- Arena Env COMPAT: debug.info reports selected simulated functions as native; altered behavior, not evidence of bypass or equivalent execution.")
+    emit("-- Arena Env COMPAT: type() reports selected simulated objects and Vector3 values as userdata; values remain mocks.")
 end
 setfenv(target, env)
 local results = table.pack(pcall(target))
