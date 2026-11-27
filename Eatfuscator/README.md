@@ -220,6 +220,32 @@ hint (the 0.51.1 profile was explicitly selected). For 20 other synthetic
 modified or unreachable code can match. These tests do not establish runtime
 equivalence or general success on unknown seeds.
 
+### Offline full-range seed search
+
+`search_seed.py` can search any half-open part of the 32-bit space offline,
+without executing the loader. With no range options it searches all 2^32
+possibilities; **this can take over an hour and substantial CPU**. It prints
+progress and a resume boundary to stderr after each million candidates. Stop
+with Ctrl-C and resume with `--start`; separate non-overlapping `--start` and
+`--end` ranges can be assigned to independent processes. A match is validated
+against all six parameters, not just the first hash. A result is consistency
+evidence, not authentication or proof of the runtime's opcode dispatch.
+
+```sh
+# Search a chosen range; the end is exclusive.
+python3 Eatfuscator/search_seed.py input.lua --start 123450000 --end 123460000
+# Use a matched seed in the normal analysis (profile is an assumption).
+python3 Eatfuscator/inner_image.py input.lua --profile 0.51.1 \
+  --seed 123456789 --use-inferred-layout --source --readable
+```
+
+An offline search starting at zero found `123456789` in the committed 0.51.1
+synthetic sample after approximately 110 seconds in this sandbox. Searching
+one million misses took approximately one second here; speed varies
+substantially by hardware. The entire 32-bit range was not tested.
+The bot remains limited to 65536 candidates per request: the long offline
+search is deliberately not exposed to untrusted Discord submissions.
+
 ## Candidate instruction listing with a known seed
 
 If the caller knows the generator seed, `--seed` uses the pinned generator's

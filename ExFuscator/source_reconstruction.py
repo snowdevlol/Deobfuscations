@@ -146,8 +146,10 @@ def _simple_closure(program, parent, slot, pool):
     """
     child_index = _closure_target(program, parent, slot)
     child = program.prototypes[child_index]
-    if child.upvalues or child.children:
-        raise CannotReconstruct('closure captures or nested children are not proven safe')
+    # Child metadata can include unused decoy slots. Since this leaf matcher
+    # rejects CLOSURE instructions, unused child slots are never instantiated.
+    if child.upvalues:
+        raise CannotReconstruct('closure captures are not proven safe')
     params, regbase = child.header[0], child.header[2]
     if (type(params) is not int or not 0 <= params <= 32 or type(regbase) is not int
             or not 0 <= regbase <= 255 or regbase + params > 255):
@@ -209,10 +211,30 @@ def _simple_closure(program, parent, slot, pool):
             name = 'concat_%d' % ins.pc
             statements.append('local ' + name + ' = ' + expression)
             put(ins.a, name, ins)
-        elif ins.canonical in (18, 19, 20, 21, 22, 23):
-            left, right = get(ins.b, ins), get(ins.c, ins)
-            op = {18: '+', 19: '-', 20: '*', 21: '/', 22: '%', 23: '^'}[ins.canonical]
-            if ins.canonical == 23:
+        elif ins.canonical in (*range(18, 30), *range(79, 85)):
+            opcode = ins.canonical
+            left = get(ins.b, ins)
+            if 24 <= opcode <= 29 or 79 <= opcode <= 81:
+                if not 1 <= ins.k <= len(child.constants):
+                    raise CannotReconstruct('closure constant index is invalid', ins.pc)
+                literal = _literal(child.constants[ins.k - 1], pool)
+                if literal is None:
+                    raise CannotReconstruct('closure constant value is unsupported', ins.pc)
+                if opcode >= 79:
+                    left, right = literal, left
+                    opcode = {79: 19, 80: 21, 81: 23}[opcode]
+                else:
+                    right = literal
+                    opcode -= 6
+            elif 82 <= opcode <= 84:
+                if type(ins.s) is not int or abs(ins.s) > 2**53:
+                    raise CannotReconstruct('closure immediate arithmetic operand is invalid', ins.pc)
+                right = str(ins.s)
+                opcode = {82: 18, 83: 19, 84: 20}[opcode]
+            else:
+                right = get(ins.c, ins)
+            op = {18: '+', 19: '-', 20: '*', 21: '/', 22: '%', 23: '^'}[opcode]
+            if opcode == 23:
                 left, right = '(' + left + ')', '(' + right + ')'
             name = 'arithmetic_%d' % ins.pc
             # Unknown parameters can invoke metamethods: always evaluate in
@@ -277,8 +299,8 @@ def reconstruct_program(program, target='luau', *, cfg=None):
         if proto.header[0] or proto.upvalues:
             raise CannotReconstruct('entry parameters or captures are not yet supported')
         # Do not reject captures in every decoded prototype globally: only a
-        # reached CLOSURE can bind a child. _simple_closure validates that child
-        # and still rejects its captures and nested children before emitting it.
+        # reached CLOSURE can bind a child. _simple_closure validates the leaf,
+        # rejects captures and rejects any instruction that creates a closure.
         code = proto.instructions
         if not code or len(code) > 2048:
             raise CannotReconstruct('instruction count outside reconstruction limits')
@@ -707,13 +729,22 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     out.append(Local(name, expression))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted concatenation in decoded order at PC %d' % pc)
-                elif op in (18, 19, 20, 22, 23, 24, 25, 26, 28, 29):
-                    # K variants read a constant as the right operand. Emit at
-                    # the original PC even if overwritten: metamethods may run.
+                elif op in (18, 19, 20, 22, 23, 24, 25, 26, 28, 29, 79, 81, 82, 83, 84):
+                    # Emit in VM order, even if the result is overwritten.
+                    # Reversed K variants put the constant on the left.
                     ensure_no_lookup(regs, pc)
                     left = get(regs, b, pc)
-                    right = const(ins.k, pc) if op >= 24 else get(regs, ins.c, pc)
-                    op = op - 6 if op >= 24 else op
+                    if op in (79, 81):
+                        left, right = const(ins.k, pc), left
+                        op = {79: 19, 81: 23}[op]
+                    elif op in (82, 83, 84):
+                        if type(ins.s) is not int or abs(ins.s) > 2**53:
+                            raise CannotReconstruct('immediate arithmetic operand is invalid', pc)
+                        right = Value('constant', str(ins.s), ins.s)
+                        op = {82: 18, 83: 19, 84: 20}[op]
+                    else:
+                        right = const(ins.k, pc) if op >= 24 else get(regs, ins.c, pc)
+                        op = op - 6 if op >= 24 else op
                     if left.kind in ('lookup', 'packed') or right.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('arithmetic operand is not scalar', pc)
                     if ('arithmetic', pc) in declarations:
@@ -741,10 +772,13 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         known = left.constant % right.constant
                     put(regs, a, Value('constant', name, known) if known is not None else Value('local', name), pc)
                     report['decisions'].append('emitted arithmetic in decoded order at PC %d' % pc)
-                elif op in (21, 27):
+                elif op in (21, 27, 80):
                     ensure_no_lookup(regs, pc)
                     left = get(regs, b, pc)
-                    right = const(ins.k, pc) if op == 27 else get(regs, ins.c, pc)
+                    if op == 80:
+                        left, right = const(ins.k, pc), left
+                    else:
+                        right = const(ins.k, pc) if op == 27 else get(regs, ins.c, pc)
                     # Always emit the operation at its decoded position, including
                     # dead destinations, because it may throw or invoke __div.
                     # Specialize later branches only for exact bounded integers.
@@ -842,6 +876,18 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     yes = run(ins.jump_target, regs.copy(), active, declarations, depth + 1)
                     no = run(pc + 1, regs.copy(), active, declarations, depth + 1)
                     return out + _join(condition, yes, no)
+                elif op == 52:
+                    # Only a known capture-free leaf is modeled: external tail
+                    # calls can observe frame/guard details we have not recovered.
+                    ensure_no_lookup(regs, pc)
+                    if type(b) is not int or not 1 <= b <= 33:
+                        raise CannotReconstruct('unsupported tail-call arity', pc)
+                    func = get(regs, a, pc)
+                    args = [get(regs, a + i, pc) for i in range(1, b)]
+                    if func.kind != 'function' or func.constant not in (0, 1) or any(v.kind in ('lookup', 'packed') for v in args):
+                        raise CannotReconstruct('tail-call target or arguments not proven', pc)
+                    report['decisions'].append('modeled tail call to capture-free leaf at PC %d; wrapper trampoline is unverified' % pc)
+                    return out + [Return(func.source + '(' + ', '.join(v.source for v in args) + ')')]
                 elif op == 97:
                     ensure_no_lookup(regs, pc)
                     value = get(regs, a, pc)

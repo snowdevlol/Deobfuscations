@@ -85,17 +85,17 @@ def seed_parameters(seed):
             'code_salt': code_salt, 'string_salt': string_salt, 'storage_seed': storage}
 
 
-def find_small_seed(vals, limit=65536):
-    """Search a fixed small range, then validate all embedded seed parameters.
+def find_seed_range(vals, start, end):
+    """Search an explicit half-open u32 range; verify all six parameters.
 
-    This is deliberately bounded, not a practical search of random 32-bit seeds.
-    The first key is just a fast filter; no match is accepted without all keys.
+    The caller controls computational cost. This must not be exposed with an
+    unbounded range to the Discord worker handling untrusted submissions.
     """
-    if type(limit) is not int or not 0 <= limit <= 65536:
-        raise ValueError('seed search limit out of range')
+    if type(start) is not int or type(end) is not int or not 0 <= start <= end <= 2**32:
+        raise ValueError('invalid seed search range')
     prefix = b'EATF/key/payload'
     domain = DOMAIN_KEYS.to_bytes(4, 'little')
-    for seed in range(limit):
+    for seed in range(start, end):
         digest = hashlib.sha256(prefix + seed.to_bytes(4, 'little') + domain).digest()
         if (int.from_bytes(digest[:4], 'big') or 1) != vals[11]:
             continue
@@ -105,6 +105,13 @@ def find_small_seed(vals, limit=65536):
             continue
         return seed
     return None
+
+
+def find_small_seed(vals, limit=65536):
+    """Worker-safe bounded search; never searches the full random space."""
+    if type(limit) is not int or not 0 <= limit <= 65536:
+        raise ValueError('seed search limit out of range')
+    return find_seed_range(vals, 0, limit)
 
 
 def check_seed(seed, vals):
