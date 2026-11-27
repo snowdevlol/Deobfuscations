@@ -9,7 +9,7 @@
     "Added Eatfuscator division, modulo and exponent candidate rendering, and ExFuscator fused KARITH VM reconstruction.",
     "ExFuscator conditionally models fused TGETC and TADDK operations, including two-stage effect order.",
     "ExFuscator can display a non-executable hypothetical prefix past one observed guarded self-copy, explicitly marking any assumed initial nil.",
-    "Added a bounded, non-rewriting observation for guarded logical-not handler syntax, including multiple arithmetic guards."
+    "Added guarded logical-not observations and four simple GUI samples with cleaned models or guarded partial inspections."
   ],
   "fixed": [
     "Matching seeds can now be combined with a profile-specific heuristic layout for candidate source or pseudocode; unsupported cases fall back to inspection.",
