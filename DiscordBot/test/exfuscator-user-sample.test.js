@@ -34,6 +34,12 @@ test('user sample progresses through resolver and GCALL but fails closed at opco
     assert.equal(report.hypothesis_preview.stopped_before, 422);
     assert.equal(report.hypothesis_preview.failure.reason, 'unsupported reachable operation 194');
     assert.equal(report.hypothesis_preview.assumptions[0].assumed_initial_nil, true);
+    const next = report.decoded_cfg.guarded_nop_checks.find(x => x.prototype === 0 && x.instruction === 422);
+    assert.equal(next.classification, 'UNRESOLVED');
+    assert.deepEqual(next.conditional_not_observation.false_guards,
+      [{left:1490052,right:6473935},{left:1444086,right:2465681}]);
+    assert.equal(next.conditional_not_observation.destination, 40);
+    assert.equal(next.conditional_not_observation.source, 39);
     const check = report.decoded_cfg.guarded_nop_checks.find(x => x.prototype === 0 && x.instruction === 450);
     assert.equal(check.classification, 'UNRESOLVED');
     assert.equal(check.conditional_copy_observation.conditional_candidate, 'same-register copy');
