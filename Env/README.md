@@ -55,6 +55,22 @@ With `--luau`, objects explicitly created with `Instance.new` maintain a small i
 
 Each run permits at most 1,024 constructed instances, 128 attributes per instance, attribute names up to 1,024 bytes and string attribute values up to 4,096 bytes. Reparenting cycles and invalid parents are rejected. `diagnostics.instanceLimit` and `trace.complete = false` record limit hits even if the target catches the error. These limits are separate from the logger's general event and time limits. The legacy backend is unchanged.
 
+### Experimental Path2D geometry (Luau)
+
+The Luau logger models one bounded case: two `Path2DControlPoint` values with
+finite offset-only UDim2 coordinates (absolute offsets at most one million).
+`SetControlPoints` snapshots the points; positions and tangents use cubic
+Bezier interpolation, bounds include interior extrema, and length is a
+128-segment approximation, labeled in the trace. This is not a Roblox layout
+engine: scale values, paths with other point counts, and unsupported forms are
+rejected instead of silently approximated. `GetMaxControlPoints` reports the
+mock's limit of two, not the real engine's limit.
+
+A separate synthetic harness around the user-provided Snowveil module exercised
+its two-point geometry routine at width 120 and height 80 and observed midpoint
+(60, 60). This checks that routine under the mock, not a complete protected
+script or equivalence to Roblox.
+
 ## Simulated UI and HTTP calls
 
 Both backends record `cloneref` aliases as declared references and maintain

@@ -68,3 +68,18 @@ test('Snowveil fragment: synthetic four-rotation decrypt routine is modeled', {s
   assert.equal(r.stats.diagnostics.status,'completed');
   assert.match(fs.readFileSync(output,'utf8'),/print\("rotation harness", true, 512, 45, 154, 34, 46, 245, 84, 7, 11\)/);
 });
+
+test('Snowveil fragment: synthetic two-point geometry check', {skip:!dir,timeout:20000},async t=>{
+  const original=fs.readFileSync(path.join(dir,'snowveil38_antitamper.txt'),'utf8');
+  assert.equal(crypto.createHash('sha256').update(original).digest('hex'),entries[2].hash);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'arena-snow-geometry-'));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const driver=`\nend)()\nlocal tracker=module.create_instance_tracker()\nlocal ok,x,y=pcall(module.verify_path2d_and_rect_geometry,tracker,120,80)\nprint('geometry check',ok,x,y) tracker.destroy_all_or_fail()\n`;
+  const input=path.join(tmp,'harness.lua'), output=path.join(tmp,'out.luau');
+  fs.writeFileSync(input,'local module=(function()\n'+original+driver);
+  const r=await runDump(input,output,{runtime:'luau',timeoutMs:12000});
+  assert.equal(r.stats.diagnostics.status,'completed');
+  const text=fs.readFileSync(output,'utf8');
+  assert.match(text,/Path2D curve length uses a 128-segment approximation/);
+  assert.match(text,/print\("geometry check", true, 60, 60\)/);
+});

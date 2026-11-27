@@ -174,7 +174,7 @@ local function access(key)
     end
     return "[" .. serialize(key) .. "]"
 end
-local makeProxy, makeVector3
+local makeProxy, makeVector3, path2dOperation
 local game, workspace
 -- State for explicitly constructed mock instances only. Generic proxy
 -- lookups remain approximate; this is not a complete Roblox data model.
@@ -435,6 +435,12 @@ makeProxy = function(path, class, parent, key)
                 emit("-- Arena Env: simulated PlayerGui lookup; not a real Roblox child or wait")
                 return owner.PlayerGui
             end
+            if ownerInfo and ownerInfo.class == "Path2D" and ownerInfo.treeTracked and
+                (info.key == "GetMaxControlPoints" or info.key == "SetControlPoints" or info.key == "GetControlPoints"
+                 or info.key == "GetPositionOnCurve" or info.key == "GetTangentOnCurve"
+                 or info.key == "GetLength" or info.key == "GetBoundingRect") then
+                return path2dOperation(ownerInfo, info.key, table.unpack(args, start, args.n))
+            end
             if ownerInfo and (owner == game or owner == workspace) and info.key == "IsA" then
                 local wanted = args[start]
                 if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end
@@ -652,6 +658,105 @@ udim2.fromOffset = function(x, y)
     x, y = checkedNumber(x, "UDim2.fromOffset"), checkedNumber(y, "UDim2.fromOffset")
     return makeUDim2("UDim2.fromOffset(" .. arguments(x, y) .. ")", 0, x, 0, y)
 end
+
+-- A deliberately narrow, two-point cubic Path2D model: all coordinates must
+-- be finite offsets. It is not Roblox layout; scaled coordinates and longer
+-- paths are rejected rather than guessed. Values are copied on set/get.
+local function pathOffset(value)
+    local info = proxyInfo[value]
+    if not info or info.class ~= "UDim2" or not info.valueObject then error("Arena Env: expected simulated UDim2", 3) end
+    local xi, yi = proxyInfo[info.properties.X], proxyInfo[info.properties.Y]
+    if not xi or not yi or xi.class ~= "UDim" or yi.class ~= "UDim" or
+       xi.properties.Scale ~= 0 or yi.properties.Scale ~= 0 then error("Arena Env: Path2D supports offset-only points", 3) end
+    local x, y = xi.properties.Offset, yi.properties.Offset
+    if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y or math.abs(x) > 1000000 or math.abs(y) > 1000000 then
+        error("Arena Env: Path2D coordinate limit", 3)
+    end
+    return {x, y}
+end
+local function pathPoint(data)
+    local pos, left, right = udim2.fromOffset(data[1][1], data[1][2]), udim2.fromOffset(data[2][1], data[2][2]), udim2.fromOffset(data[3][1], data[3][2])
+    local obj = valueProxy("Path2DControlPoint.new(" .. arguments(pos, left, right) .. ")", "Path2DControlPoint", {Position=pos, LeftTangent=left, RightTangent=right})
+    proxyInfo[obj].point = data
+    return obj
+end
+local pathControlPoint = {}
+pathControlPoint.new = function(position, left, right)
+    return pathPoint({pathOffset(position), pathOffset(left), pathOffset(right)})
+end
+local function copyPoint(data)
+    return {{data[1][1],data[1][2]}, {data[2][1],data[2][2]}, {data[3][1],data[3][2]}}
+end
+local function curveCoefficients(points, axis)
+    local a, b = points[1], points[2]
+    local p0, p3 = a[1][axis], b[1][axis]
+    local p1, p2 = p0 + a[3][axis], p3 + b[2][axis]
+    return p0, p1, p2, p3
+end
+local function curveAt(points, t, axis)
+    local p0,p1,p2,p3 = curveCoefficients(points, axis)
+    local u=1-t
+    return u*u*u*p0 + 3*u*u*t*p1 + 3*u*t*t*p2 + t*t*t*p3
+end
+local function tangentAt(points, t, axis)
+    local p0,p1,p2,p3 = curveCoefficients(points, axis)
+    local u=1-t
+    return 3*(u*u*(p1-p0) + 2*u*t*(p2-p1) + t*t*(p3-p2))
+end
+local function curveBounds(points, axis)
+    local p0,p1,p2,p3 = curveCoefficients(points, axis)
+    local lo, hi = math.min(p0,p3), math.max(p0,p3)
+    local a, b, c = -p0+3*p1-3*p2+p3, 2*(p0-2*p1+p2), p1-p0
+    local function include(t)
+        if t > 0 and t < 1 then local n=curveAt(points,t,axis); lo=math.min(lo,n); hi=math.max(hi,n) end
+    end
+    if math.abs(a) < 1e-12 then
+        if math.abs(b) >= 1e-12 then include(-c/b) end
+    else
+        local d=b*b-4*a*c
+        if d >= 0 then local root=math.sqrt(d); include((-b+root)/(2*a)); include((-b-root)/(2*a)) end
+    end
+    return lo, hi
+end
+path2dOperation = function(info, operation, ...)
+    if operation == "GetMaxControlPoints" then return 2 end
+    local arg = ...
+    if operation == "SetControlPoints" then
+        if type(arg) ~= "table" or proxyInfo[arg] or getmetatable(arg) ~= nil then error("Arena Env: expected plain Path2D points", 2) end
+        local count = 0
+        for key in next, arg do
+            if key ~= 1 and key ~= 2 then error("Arena Env: Path2D supports exactly two points", 2) end
+            count += 1
+        end
+        local a, b = proxyInfo[rawget(arg,1)], proxyInfo[rawget(arg,2)]
+        if count ~= 2 or not a or not b or not a.point or not b.point then error("Arena Env: Path2D supports exactly two control points", 2) end
+        info.pathPoints = {copyPoint(a.point),copyPoint(b.point)}
+        emit("-- Arena Env: Path2D uses a simulated two-point offset-only cubic curve")
+        return nil
+    end
+    local points = info.pathPoints
+    if not points then error("Arena Env: Path2D control points not configured", 2) end
+    if operation == "GetControlPoints" then return {pathPoint(copyPoint(points[1])),pathPoint(copyPoint(points[2]))} end
+    if operation == "GetPositionOnCurve" or operation == "GetTangentOnCurve" then
+        if type(arg) ~= "number" or arg ~= arg or arg < 0 or arg > 1 then error("Arena Env: Path2D parameter must be in [0,1]", 2) end
+        if operation == "GetPositionOnCurve" then return udim2.fromOffset(curveAt(points,arg,1),curveAt(points,arg,2)) end
+        return vector2.new(tangentAt(points,arg,1),tangentAt(points,arg,2))
+    end
+    if operation == "GetLength" then
+        -- Polygonal numerical approximation, not the exact engine result.
+        local total, x, y = 0, curveAt(points,0,1), curveAt(points,0,2)
+        for i=1,128 do
+            local xx, yy = curveAt(points,i/128,1), curveAt(points,i/128,2)
+            total += math.sqrt((xx-x)^2+(yy-y)^2); x,y=xx,yy
+        end
+        emit("-- Arena Env: Path2D curve length uses a 128-segment approximation")
+        return total
+    end
+    local minx,maxx=curveBounds(points,1)
+    local miny,maxy=curveBounds(points,2)
+    local min, max = vector2.new(minx,miny), vector2.new(maxx,maxy)
+    return valueProxy("Rect.new(" .. arguments(minx,miny,maxx,maxy) .. ")", "Rect", {Min=min, Max=max})
+end
 local color = {}
 local function makeColor(r, g, b, constructor, ...)
     if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then error("Color3 expects numbers", 3) end
@@ -701,6 +806,7 @@ env.game, env.workspace, env.script = game, workspace, script
 env.Game, env.Workspace, env.shared = game, workspace, {}
 env.Instance, env.Vector3, env.Color3 = instance, vector, color
 env.Vector2, env.UDim, env.UDim2, env.CFrame = vector2, udim, udim2, cframe
+env.Path2DControlPoint = pathControlPoint
 if __arena_psu_trace == true then
     -- Narrow UI value mocks for PSU tracing only. They are not Roblox values;
     -- reject unsupported forms rather than manufacture plausible data.
@@ -887,6 +993,7 @@ env.typeof = function(value)
     local info = proxyInfo[value]
     if info then
         if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or (info.class == "CFrame" and info.rotation) or
+           ((info.class == "Rect" or info.class == "Path2DControlPoint") and info.valueObject) or
            (__arena_psu_trace == true and (info.class == "ColorSequence" or info.class == "ColorSequenceKeypoint")) then return info.class end
         if info.class == "RBXScriptConnection" then return info.class end
         if info.class then return "Instance" end

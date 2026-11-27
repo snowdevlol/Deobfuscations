@@ -17,7 +17,7 @@
     "For recognized ExFuscator call-statement wrappers, source output now warns that outer return values are discarded; the VM-entry candidate is not wrapper-equivalent.",
     "The strict unresolved instruction and full diagnostic lift are retained; the user sample preview reaches opcode 194 at instruction 422 only under unverified assumptions.",
     "Optional .exfenv --compat changes debug.info metadata for selected simulated APIs; it completed the supplied anti-logger sample but does not guarantee tamper bypass.",
-    ".dump improves simulated PlayerGui, Vector3 and rotation-only CFrame support; compatibility mode alters selected introspection and type results."
+    ".dump improves simulated PlayerGui, Vector3, rotation-only CFrame and two-point Path2D support; compatibility mode alters selected introspection and type results."
   ],
   "removed": [
     "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."
