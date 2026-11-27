@@ -77,7 +77,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
+  '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -889,7 +889,7 @@ async function handleMessage(message) {
       ? Object.values(TOOLS).find(tool => tool.key === toolKey) || TOOLS[parsed.command]
       : TOOLS[parsed.command];
     const outputExtension = parsed.trace ? '.json' : outputExtensionFor(outputTool || { outputExtension: '.lua' }, input.name);
-    const familySuffix = toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
+    const familySuffix = parsed.command === '.snv' ? '.snowveil.trace' : toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
     const outputName = safeOutputName(input.name, outputExtension, familySuffix);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -1142,7 +1142,7 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     if (toolKey === 'dump') {
-      result.engine = 'dump';
+      result.engine = parsed.command === '.snv' ? 'SnowVeil Dumper' : 'dump';
       if (toolResult?.recoveredFrom === 'runtime-load' && toolResult?.layers && toolResult.layers.readable === false) {
         result.note = t('status_dump_note_chain_blocked', lang, {
           hints: (toolResult.layers.blocked || []).join(', ') || 'encoded layers',
@@ -1160,6 +1160,7 @@ async function handleMessage(message) {
       } else {
         result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
       }
+      if (parsed.command === '.snv') result.note += '\n' + t('status_snv_note', lang);
       if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       const diagnostic = toolResult?.stats?.diagnostics;
       if (diagnostic?.compat === true) result.note += '\n' + t('status_dump_compat', lang);

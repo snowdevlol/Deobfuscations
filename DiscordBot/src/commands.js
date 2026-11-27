@@ -31,6 +31,7 @@ const TOOLS = Object.freeze({
   '.ms3': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'Locally deobfuscated and formatted Lua/Luau without AI' },
   '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'Experimental output; some MoonSec V2 variants are unsupported' },
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
+  '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'Luau simulated behavioral trace for SnowVeil inputs; partial and not original source' },
   '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'Local analysis, semantic naming, formatting and syntax checks; critical data-flow defects are rejected' },
 });
@@ -56,7 +57,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.snv|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
@@ -115,7 +116,8 @@ function parseCommand(content) {
       remainder = remainder.slice(token[0].length).trim();
     }
   }
-  if (command === '.dump') {
+  if (command === '.dump' || command === '.snv') {
+    if (command === '.snv') runtime = 'luau';
     for (;;) {
       const mode = /^--(luau|legacy|explore|trace|profile|scheduler|compat)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
       if (!mode) break;
@@ -134,6 +136,8 @@ function parseCommand(content) {
         if (value) remainder = remainder.slice(value[0].length).trim();
       }
     }
+    if (command === '.snv' && explicitLegacy) return {kind:'invalid', message:'.snv requires Luau; --legacy is not supported'};
+    if (command === '.snv' && remainder.startsWith('--')) return {kind:'invalid', message:'Invalid SnowVeil Dumper option'};
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }

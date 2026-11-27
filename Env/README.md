@@ -17,6 +17,8 @@ node Env/run.js input.luau --trace --profile multiplayer
 node Env/run.js input.luau --scheduler deterministic --profile scheduled
 ```
 
+In Discord, `.snv <attachment|HTTPS URL>` is a SnowVeil-focused entry point to the same Luau backend (no SnowVeil detection or specialized decoder). It accepts `--compat`, `--trace`, `--explore`, `--profile`, and `--scheduler`; compatibility is opt-in and `--legacy` is rejected. Output is a simulated partial trace, not recovered source or proof of bypass.
+
 In Discord, use `.dump`, `.dump --luau`, `.dump --legacy`, or `.dump --explore` with a file. Add `--trace` for a `.json` file containing a versioned event list, timestamps, stats, per-event-type coverage counts, and the rendered trace. Coverage counts report only observed event categories; they are not a claim that all script behavior was covered. Event arguments/values are rendered Luau expressions, not lossless typed snapshots. Trace output is explicitly partial and not replay-safe. `--trace`, `--profile`, and `--scheduler` select the Luau backend and cannot be combined with `--legacy`.
 
 `--profile default|empty|multiplayer|scheduled` selects a checked-in preset from `profiles.json`. Presets only alter synthetic player-list data and scheduler defaults; they never connect to Roblox. `--scheduler deterministic` is an opt-in virtual clock: `tick()`, `time()`, and `os.clock()` advance only through simulated `task.wait`; `task.spawn` runs at enqueue time, `task.defer` runs at the next scheduler drain, and `task.delay` runs when virtual time reaches its due time. Due time and enqueue sequence determine ordering. A 64-task drain cap bounds callback churn. This is a deterministic scenario aid, not a Roblox scheduler.
