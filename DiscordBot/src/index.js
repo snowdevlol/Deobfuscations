@@ -27,6 +27,8 @@ const { createGuildSetup } = require('./guild-setup');
 const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
 const { buildResultReport } = require('./result-report');
 const { getUserLanguage, setUserLanguage } = require('./database');
+const { createAccessStore, parseAccessCommand } = require('./access-control');
+const accessStore = createAccessStore();
 const { textMessage } = require('./v2');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -114,7 +116,7 @@ function allowed(message) {
 }
 
 function remainingCooldown(message) {
-  if (message.author.id === config.ownerId) return 0;
+  if (message.author.id === config.ownerId || accessStore.status(message.author.id).premiumUntil) return 0;
   const last = lastStarted.get(message.author.id);
   if (last === undefined || message[SELECTION_INPUT]?.detectionStartedAt === last) return 0;
   return Math.max(0, config.userCooldownMs - (Date.now() - last));
@@ -591,6 +593,16 @@ async function handleObfuscatorSelection(interaction) {
     await interaction.reply(textMessage(t('detect_select_owner', pending.lang), {ephemeral: true}));
     return true;
   }
+  try {
+    if (interaction.user.id !== config.ownerId && accessStore.status(interaction.user.id).bannedUntil) {
+      clearTimeout(pending.timer); pendingSelections.delete(token);
+      await interaction.reply(textMessage('You are temporarily banned from using this bot.', {ephemeral:true}));
+      return true;
+    }
+  } catch {
+    await interaction.reply(textMessage('Access control is unavailable. Try again later.', {ephemeral:true}));
+    return true;
+  }
   if (pending.kind === 'detect' && !pending.ready) {
     await interaction.reply(textMessage(t('detect_select_busy', pending.lang), {ephemeral: true}));
     return true;
@@ -615,6 +627,41 @@ async function handleObfuscatorSelection(interaction) {
 
 async function handleMessage(message) {
   if (message.author.bot || !allowed(message)) return;
+
+  const content = String(message.content || '').trim();
+  const accessCommand = parseAccessCommand(content);
+  // Ignore ordinary chat, but enforce bans for every recognized bot command.
+  if (accessCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update)\s*$/i.test(content)) {
+    try {
+      if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
+        await safeReply(message, textMessage('You are temporarily banned from using this bot.'));
+        return;
+      }
+    } catch {
+      await safeReply(message, textMessage('Access control is unavailable. Try again later.'));
+      return;
+    }
+  }
+  if (accessCommand) {
+    const admin = message.author.id === config.ownerId || message.member?.permissions?.has('Administrator') === true;
+    if (!admin) { await safeReply(message, textMessage('Only the bot owner or server administrators can manage access.')); return; }
+    if (accessCommand.error) {
+      await safeReply(message, textMessage('Usage: .premium everyone|@member 1h|1d|1w (or day/week/hour); .premium everyone|@member off; .ban @member 1h|1d|1w; .unban @member. Maximum duration: 365 days.'));
+      return;
+    }
+    if (accessCommand.action === 'ban' && accessCommand.target === config.ownerId) {
+      await safeReply(message, textMessage('The bot owner cannot be banned.')); return;
+    }
+    try {
+      const expiry = accessStore.apply(accessCommand);
+      const subject = accessCommand.target === 'everyone' ? 'everyone' : `user ${accessCommand.target}`;
+      const text = accessCommand.action === 'unban' ? `Bot ban removed for ${subject}.` :
+        accessCommand.remove ? `Individual premium grant removed for ${subject}. An active everyone grant still applies.` :
+        `${accessCommand.action === 'ban' ? 'Bot ban' : 'Premium'} granted to ${subject} until <t:${Math.floor(expiry / 1000)}:F>.`;
+      await safeReply(message, textMessage(text));
+    } catch { await safeReply(message, textMessage('Could not save access changes; no success was recorded.')); }
+    return;
+  }
 
   if (/^\.set-up\s*$/i.test(String(message.content || '').trim())) { await setup.prompt(message); return; }
   if (/^\.update\s*$/i.test(String(message.content || '').trim())) {
@@ -722,6 +769,12 @@ async function handleMessage(message) {
     for (const [userId, startedAt] of lastStarted) if (startedAt < cutoff) lastStarted.delete(userId);
     // Never evict an unexpired cooldown merely to meet a size cap.
   }
+  // Access may change while a reply or URL is being resolved.
+  try {
+    if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
+      await sendError(message, 'You are temporarily banned from using this bot.', lang); return;
+    }
+  } catch { await sendError(message, 'Access control is unavailable. Try again later.', lang); return; }
   // Recheck after async source resolution; another job can have started.
   const remainingAfterLookup = remainingCooldown(message);
   if (remainingAfterLookup > 0) {
@@ -753,6 +806,10 @@ async function handleMessage(message) {
         const processing = buildProcessingContainer(displayEngine, choice.kind === 'attachment' ? choice.attachment.name : 'input', lang, t);
         status = await safeEdit(status, { components: processing.map(c => c.toJSON()), allowedMentions: { parse: [] } }, t('status_processing', lang, { engine: displayEngine }));
       }
+    }
+    // A queued request must not start after an administrator bans its user.
+    if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
+      await sendError(status, 'You are temporarily banned from using this bot.', lang); return;
     }
     lastStarted.set(message.author.id, Date.now());
 
