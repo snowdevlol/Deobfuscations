@@ -35,6 +35,18 @@ By default, subscribing through `Connect`, `Once`, `ConnectParallel`, or a gener
 
 `--explore` (or API `exploreEvents: true`) opts into Luau-only synthetic exploration: first record the baseline, then re-run the input in a fresh worker for each of up to four matching callback registrations. Recognized events receive synthetic arguments (PlayerAdded/Removing: a mock Player; CharacterAdded/Removing: a mock Model; Heartbeat/RenderStepped: delta time; Stepped: time and delta; Touched/TouchEnded: mock Part; InputBegan/Ended/Changed: mock InputObject and a boolean). Unknown callback types receive zero arguments. Scenario effects and errors appear only in separately labelled comments and, for JSON, a separate `scenarios` array. A changed registration is skipped, and non-cooperative callbacks are terminated by the time limit. This is not evidence that an event fired, and replay may differ for nondeterministic input. Each Luau scenario runs in a disposable process with its own VM; these processes are not an OS filesystem or network security sandbox. `--explore` cannot be combined with `--legacy`. The legacy CLI flag `--explore-callbacks` or API option `exploreCallbacks: true` restores synthetic exploration; it is not supported in the Luau backend or as a `.dump` command option. **Exploration is not isolated**: it can mutate tables and upvalues, call callbacks with missing arguments, produce synthetic errors and change later results. It is not evidence that an event fired.
 
+The default legacy logger now reuses known simulated children when
+`WaitForChild` is called, including the seeded `LocalPlayer.PlayerGui`. Direct
+property access and `FindFirstChild` use that same simulated PlayerGui and
+produce declared paths in the trace. The Luau backend likewise shares the mock
+`game.Players` / `GetService("Players")` service and the known mock
+LocalPlayer's PlayerGui across direct access and named lookup. The
+[small black GUI example](examples/basic-gui/input.lua) and its
+[recorded trace](examples/basic-gui/trace.luau) exercise the default `.dump`.
+These are modeled identities, not live Roblox objects or evidence that real
+`WaitForChild` waited; arbitrary legacy missing-child lookups still use
+placeholders, and the Luau mock does not implement all Roblox properties.
+
 `GetPlayers`, `LocalPlayer`, `Character`, and `FindFirstChildOfClass("Humanoid")` have declared paths in the tested legacy mock cases, but their values are simulated. The Luau multiplayer mock caches synthetic player identities and a synthetic character Humanoid for known lookups; arbitrary object hierarchies remain approximate. Do not infer full Roblox API coverage. `task.spawn`, `defer`, `delay`, and `wait` are simulated rather than a real scheduler.
 
 ### Constructed instance tree (Luau backend)

@@ -284,9 +284,9 @@ makeProxy = function(path, class, parent, key)
             if k == "ClassName" and info.class then return info.class end
             if k == "Name" and info.class then return info.name or info.class end
             if canonical(object) == game and k == "Workspace" then return workspace end
-            if __arena_psu_trace == true and canonical(object) == game and k == "Players" then
-                -- Use the same synthetic service for both game.Players and
-                -- GetService("Players"); never claim this is a live player.
+            if canonical(object) == game and k == "Players" then
+                -- Both access forms share a synthetic service, not live data.
+                -- This also supports ordinary GUI scripts outside PSU mode.
                 if not serviceCache.Players then
                     serviceCache.Players = makeProxy("game.Players", "Players", game, "Players")
                     proxyInfo[serviceCache.Players].name = "Players"
@@ -388,13 +388,17 @@ makeProxy = function(path, class, parent, key)
             local resultClass = nil
             local owner = method and canonical(info.parent) or nil
             local ownerInfo = owner and proxyInfo[owner]
-            -- PSU mode models the known synthetic LocalPlayer.PlayerGui as an
-            -- Instance when a wrapper asks for it by name. This does not assert
-            -- that a real player or child exists; no real WaitForChild occurs.
-            if __arena_psu_trace == true and ownerInfo and ownerInfo.class == "Player" and
+            -- Only the mock Players.LocalPlayer has a predefined PlayerGui.
+            -- Return the same synthetic object as the property access, so GUI
+            -- parenting and subsequent child lookups can use the instance tree.
+            -- PSU's existing broader synthetic Player behavior is preserved.
+            local playerParent = ownerInfo and proxyInfo[canonical(ownerInfo.parent)]
+            local localPlayer = ownerInfo and ownerInfo.class == "Player" and ownerInfo.key == "LocalPlayer"
+                and playerParent and playerParent.class == "Players"
+            if ownerInfo and ownerInfo.class == "Player" and (localPlayer or __arena_psu_trace == true) and
                 (info.key == "WaitForChild" or info.key == "FindFirstChild") and args[start] == "PlayerGui" then
-                emit("-- PSU logger: simulated PlayerGui lookup; not a real Roblox child")
-                return info.parent.PlayerGui
+                emit("-- Arena Env: simulated PlayerGui lookup; not a real Roblox child or wait")
+                return owner.PlayerGui
             end
             if ownerInfo and ownerInfo.isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
                 -- Preserve the pre-existing synthetic player character case,

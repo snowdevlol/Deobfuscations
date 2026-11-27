@@ -1230,7 +1230,14 @@ createProxyObject = function(objName, isGlobal, parentProxy)
             end
         end
         local resolvedName = formatValue(childName)
-        local childProxy = createProxyObject(resolvedName, false, self)
+        local childProxy
+        for _, child in ipairsFunction(_at.children[self] or {}) do
+            local props = dumperState.property_store[child] or {}
+            if props.Name == resolvedName then childProxy = child; break end
+        end
+        -- Reuse a known simulated child. Missing children keep the legacy
+        -- placeholder behavior; this is not a real wait or a Roblox lookup.
+        if not childProxy then childProxy = createProxyObject(resolvedName, false, self) end
         local varName = registerVariable(childProxy, resolvedName)
         local parentPath = dumperState.registry[self] or "object"
         if timeout then
@@ -1791,7 +1798,15 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         local targetName = formatValue(name)
         for _, child in ipairsFunction(_at.children[proxy] or {}) do
             local props = dumperState.property_store[child] or {}
-            if props.Name == targetName then return child end
+            if props.Name == targetName then
+                local existing = dumperState.registry[child]
+                if not existing or not existing:match("^v%d+$") then
+                    local resultName = registerVariable(child, targetName)
+                    local parentName = dumperState.registry[proxy] or formattedName or "object"
+                    emitOutput(string.format("local %s = %s:FindFirstChild(%s) --[[ simulated result ]]", resultName, parentName, formatStringLiteral(targetName)))
+                end
+                return child
+            end
         end
         return nil
     end
@@ -2546,6 +2561,19 @@ createProxyObject = function(objName, isGlobal, parentProxy)
             local varName = registerVariable(lpProxy, "LocalPlayer")
             emitOutput(string.format("local %s = %s.LocalPlayer", varName, pathName))
             return lpProxy
+        end
+        if key == "PlayerGui" and proxy == _at.localPlayer then
+            for _, child in ipairsFunction(_at.children[proxy] or {}) do
+                local props = dumperState.property_store[child] or {}
+                if props.Name == "PlayerGui" then
+                    local existing = dumperState.registry[child]
+                    if not existing or not existing:match("^v%d+$") then
+                        local varName = registerVariable(child, "PlayerGui")
+                        emitOutput(string.format("local %s = %s.PlayerGui", varName, pathName))
+                    end
+                    return child
+                end
+            end
         end
         if key == "PlayerGui" then return createProxyObject("PlayerGui", false, proxy) end
         if key == "Backpack" then return createProxyObject("Backpack", false, proxy) end
