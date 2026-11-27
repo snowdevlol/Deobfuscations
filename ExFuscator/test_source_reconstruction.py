@@ -685,6 +685,44 @@ assert(table.concat(events, ",")=="resolve:Instance,field:new,call:ScreenGui")
         self.assertLess(out.index('(table_1)["name"]'), out.index('local field_4'))
         validate_control_flow(_checked_parse(out), 'lua52')
 
+    def test_register_key_table_operations_preserve_aliases(self):
+        code = [I(1, 14, a=1), I(2, 4, a=2, s=3), I(3, 4, a=3, s=7),
+                I(4, 12, a=3, b=1, c=2), I(5, 10, a=1, b=1, c=2), I(6, 97, a=1)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(table_1)[3] = 7', out)
+        self.assertIn('local field_5 = table_1[3]', out)
+        self.assertLess(out.index('(table_1)[3] = 7'), out.index('local field_5'))
+        missing = list(code)
+        missing[3] = replace(missing[3], c=9)
+        result, info = reconstruct_program(program(missing))
+        self.assertIsNone(result)
+        self.assertIn('unknown register', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_register_key_table_operations_preserve_effects(self):
+        import subprocess
+        code = [I(1, 6, a=1, k=1), I(2, 4, a=2, s=3), I(3, 10, a=3, b=1, c=2),
+                I(4, 4, a=4, s=7), I(5, 12, a=4, b=1, c=2),
+                I(6, 10, a=1, b=1, c=2), I(7, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'obj',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local f = (function() %s end)()
+local events={}
+local obj=setmetatable({}, {
+  __index=function(_,k) events[#events+1]='get'..k; return 42 end,
+  __newindex=function(_,k,v) events[#events+1]='set'..k..':'..v end
+})
+local env=setmetatable({}, {__index=function(_,k) events[#events+1]='env'..k; return obj end})
+assert(f(env)==42)
+assert(table.concat(events, ',')=='envobj,get3,set3:7,get3')
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_integer_table_keys_and_invalid_key_fail_closed(self):
         code = [I(1, 14, a=1), I(2, 4, a=2, s=7), I(3, 108, a=2, b=1, s=-3),
                 I(4, 107, a=3, b=1, s=-3), I(5, 97, a=3)]
