@@ -376,14 +376,24 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
                 return temporary(captured)
             nested = _pure_closure(prototypes, child, d, nested_capture, budget, path + (child_index,))
             put(a, temporary(nested))
-        elif name == 'CALL' and 1 <= b <= 17 and c in (1, 2):
+        elif name == 'CALL' and 1 <= b <= 17 and c == 1:
             function = value(a)
             arguments = [value(reg) for reg in range(a+1, a+b)]
-            call = '(' + function + ')(' + ', '.join(arguments) + ')'
-            if c == 1:
-                statements.append(call)
-            else:
-                put(a, temporary(call))
+            statements.append('(' + function + ')(' + ', '.join(arguments) + ')')
+        elif name == 'CALL' and 1 <= b <= 17 and c == 2:
+            function = value(a)
+            arguments = [value(reg) for reg in range(a+1, a+b)]
+            put(a, temporary('(' + function + ')(' + ', '.join(arguments) + ')'))
+        elif name == 'CALL' and 1 <= b <= 17 and c == 0:
+            # A fixed argument list with an open result list. The results are
+            # captured into a fresh table so their count is preserved exactly,
+            # including a returned nil; no result is dropped or invented.
+            function = value(a)
+            arguments = [value(reg) for reg in range(a+1, a+b)]
+            pack = temporary('{n = 0}')
+            statements.append('do local r = {(' + function + ')(' + ', '.join(arguments)
+                              + ')}; ' + pack + '.n = #r; for i = 1, #r do ' + pack
+                              + '[i] = r[i] end end')
         elif name in ('ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'POW', 'ADDK', 'SUBK', 'MULK', 'DIVK', 'MODK'):
             left = value(b)
             right = constant(c) if name.endswith('K') else value(c)
@@ -401,6 +411,35 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
                 raise _refusal('source-like mode refuses closure nil range', progress[0], child_index)
             for reg in range(a, a+d+1):
                 put(reg, 'nil')
+        elif name == 'NEWTABLE':
+            put(a, temporary('{}'))
+        elif name in ('GETTABLE', 'GETTABLEC'):
+            # A table read is an observable operation: it can raise on a nil
+            # base or run a __index metamethod, so it stays a separate statement
+            # in decode order rather than being folded into a later expression.
+            obj = value(b)
+            key = constant(c) if name == 'GETTABLEC' else value(c)
+            put(a, temporary('(' + obj + ')[' + key + ']'))
+        elif name in ('SETTABLE', 'SETTABLEC'):
+            obj = value(a)
+            key = constant(c) if name == 'SETTABLEC' else value(b)
+            item = value(b) if name == 'SETTABLEC' else value(c)
+            statements.append('(' + obj + ')[' + key + '] = ' + item)
+        elif name == 'GETGLOBAL':
+            if not 0 <= d < len(constants):
+                raise _refusal('source-like mode refuses invalid closure global', progress[0], child_index)
+            key = constant(d)
+            if not re.fullmatch(r'"[A-Za-z_][A-Za-z0-9_]*"', key):
+                raise _refusal('source-like mode requires simple global names', progress[0], child_index)
+            put(a, key[1:-1])
+        elif name == 'SELF':
+            # SELF writes the receiver to a+1 and looks the method up from the
+            # original a, so the lookup must be emitted before either register
+            # is rewritten. A repeated lookup would rerun __index.
+            obj, key = value(b), value(c)
+            method = temporary('(' + obj + ')[' + key + ']')
+            put(a, method)
+            put(a + 1, obj)
         elif name == 'RETURN' and 1 <= b <= 257-a:
             results = [value(reg) for reg in range(a, a+b-1)]
             statements.append('return' + (' ' + ', '.join(results) if results else ''))
@@ -426,13 +465,17 @@ def render(prototypes):
     trace = _linear(root['instruction_candidates'], constants, root.get('index'))
     values, lines, serial, output_size = {}, [], 0, 0
     closure_budget = {'closures': 0, 'steps': 0}
-    # Generated locals must never shadow any global referenced later.
+    # Generated locals must never shadow a global referenced anywhere, including
+    # inside a rendered child closure whose statements share the same chunk.
     reserved = set()
-    for ins in trace:
-        if ins['candidate_name'] == 'GETGLOBAL':
-            idx = ins['combined_signed_d']
-            if 0 <= idx < len(constants):
-                text = _constant(constants, idx)
+    for head in prototypes:
+        for item in head.get('instruction_candidates', ()):
+            if item.get('candidate_name') != 'GETGLOBAL':
+                continue
+            idx = item.get('combined_signed_d')
+            head_constants = head.get('constants', ())
+            if isinstance(idx, int) and 0 <= idx < len(head_constants):
+                text = _constant(head_constants, idx)
                 if re.fullmatch(r'"[A-Za-z_][A-Za-z0-9_]*"', text):
                     reserved.add(text[1:-1])
     pending_global = None

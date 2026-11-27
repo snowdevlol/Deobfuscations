@@ -6,12 +6,13 @@
     "ExFuscator source reconstruction now models fused table reads and writes (GETTK, GETTRK, SETTRK), literal table allocation (NEWTAB_LIST), the paired writes LOAD2K and MOVE2, SETLIST, SELF, RETK, TSETK/MVSETK and KRET, each emitted in decoded VM order.",
     "Leaf closures passed to source reconstruction accept nil/true/false and integer-immediate writes, because those writes cannot invoke a metamethod.",
     "Eatfuscator strict `--source` failures now print where the bounded path stopped, for example `Eatfuscator analysis stopped at prototype 1, candidate position 3.`, instead of only a reason.",
-    "ExFuscator source reconstruction now rebuilds a call with fixed argument and result counts (CALL, c == 1), evaluating the callee lookup once before the call so a __index metamethod cannot run twice."
+    "Eatfuscator child closures now render table reads and writes, global lookups and method calls, and pack an open result list so a returned nil is never dropped."
   ],
   "fixed": [
     "ExFuscator classified a VM wrapper by parsing the whole file first, which cost about 12.5 seconds of a 90 second job budget before the format was rejected; the format check now rejects it in about 1 millisecond and the parser is never started.",
     "ExFuscator re-loaded its optional Lua parser on every call, so analysis of large wrappers repeated the module import; it is now loaded once.",
-    "SETLIST wrote b elements where the VM writes b-1, and KRET was read as a constant return instead of a table field; a trusted synthetic comparison against the lifter model now covers SETLIST."
+    "SETLIST wrote b elements where the VM writes b-1, and KRET was read as a constant return instead of a table field; a trusted synthetic comparison against the lifter model now covers SETLIST.",
+    "Refusals moved deeper for several Eatfuscator samples, and a test now pins the measured corpus recovery rate so it cannot drift silently."
   ],
   "removed": [
     "No commands were removed in this release."

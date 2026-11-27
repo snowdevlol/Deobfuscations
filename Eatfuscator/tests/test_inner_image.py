@@ -35,7 +35,8 @@ class RefusalLocationCliTests(unittest.TestCase):
                                  '--seed', str(seed), '--layout', '1,2,3,0'],
                                 cwd=ROOT, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 1)
-        self.assertIn('source-like mode refuses nontrivial closure', result.stderr)
+        # The reason may change as support grows; the contract is that the
+        # refusal names a bounded location so it can be acted on.
         self.assertRegex(result.stderr, r'Eatfuscator analysis stopped at prototype \d+, candidate position \d+\.')
         self.assertEqual(result.stdout, '')
 
