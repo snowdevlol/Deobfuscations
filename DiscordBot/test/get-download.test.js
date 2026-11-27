@@ -16,7 +16,10 @@ async function simulate(responses, run, dnsAnswers = [{ address: '8.8.8.8', fami
     req.end = () => process.nextTick(() => {
       requests.push({ url: url.href, options });
       const item = responses.shift(); assert.ok(item, 'unexpected request');
-      const res = new EventEmitter(); res.statusCode = item.status; res.headers = item.headers || {}; res.resume = () => {};
+      const res = new EventEmitter(); res.statusCode = item.status; res.headers = item.headers || {};
+      // The downloader aborts the response on a redirect, a bad status, a MIME
+      // mismatch or a declared oversize, so the fake response needs a destroy().
+      res.resume = () => {}; res.destroy = () => { res.destroyed = true; };
       callback(res);
       if (item.body !== undefined) { res.emit('data', item.body); res.emit('end'); }
     });

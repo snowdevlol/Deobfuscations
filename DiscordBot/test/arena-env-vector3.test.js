@@ -46,6 +46,56 @@ print('native type metadata', debug.info(type,'s'))`;
  assert.doesNotMatch(b.source,/Arena Env COMPAT/);
 });
 
+test('Luau CFrame methods answer from the receiver CFrame, not the method proxy',async()=>{
+ // Regression: the method block used to test the method proxy's own info, so
+ // every CFrame method (Inverse, Lerp, PointTo*, GetComponents, ...) fell
+ // through to the generic simulated-return path and produced an opaque proxy.
+ const source=`local pi=math.pi
+local c=CFrame.new(1,2,3)
+local i=c:Inverse()
+print('inverse',i.X,i.Y,i.Z,i.ClassName)
+local pose=CFrame.new(10,20,30)*CFrame.Angles(0,pi/2,0)
+local w=pose:PointToWorldSpace(Vector3.new(0,0,0))
+local o=pose:PointToObjectSpace(Vector3.new(10,20,30))
+print('points',w.X,w.Y,w.Z,o.X,o.Y,o.Z)
+local l=CFrame.new(0,0,0):Lerp(CFrame.new(10,20,30),0.5)
+print('lerp',l.X,l.Y,l.Z)
+print('euler',math.abs(pose:ToEulerAnglesXYZ())<1e-10)
+print('components',pose:GetComponents())
+local obj=pose:ToObjectSpace(CFrame.new(10,20,30))
+print('space',obj.X,obj.Y,obj.Z)
+local prop=pcall(function() return pose:LookVector() end)
+print('property-call',prop)`;
+ const r=await dumpEnvironment(source,{runtime:'luau',timeoutMs:10000});
+ assert.equal(r.stats.diagnostics.status,'completed');
+ assert.match(r.source,/print\("inverse", -1, -2, -3, "CFrame"\)/);
+ assert.match(r.source,/print\("points", 10, 20, 30, 0, 0, 0\)/);
+ assert.match(r.source,/print\("lerp", 5, 10, 15\)/);
+ assert.match(r.source,/print\("euler", true\)/);
+ assert.match(r.source,/print\("components", 10, 20, 30,/);
+ assert.match(r.source,/print\("space", 0, 0, 0\)/);
+});
+
+test('legacy CFrame methods and pose transforms are modelled, not opaque',async()=>{
+ const source=`local pi=math.pi
+local c=CFrame.new(1,2,3)
+local i=c:Inverse()
+print('inverse',i.X,i.Y,i.Z)
+local pose=CFrame.new(10,20,30)*CFrame.Angles(0,pi/2,0)
+print('points',pose:PointToWorldSpace(Vector3.new(0,0,0)).X,pose:PointToObjectSpace(Vector3.new(10,20,30)).Z)
+local l=CFrame.new(0,0,0):Lerp(CFrame.new(10,20,30),0.5)
+print('lerp',l.X,l.Y,l.Z)
+print('components',pose:GetComponents())
+local ex,ey,ez=pose:ToEulerAnglesXYZ()
+print('euler-y',math.abs(ey-pi/2)<1e-10)`;
+ const r=await dumpEnvironment(source,{runtime:'legacy',timeoutMs:10000});
+ assert.match(r.source,/print\("inverse", -1, -2, -3\)/);
+ assert.match(r.source,/print\("points", 10, 0\)/);
+ assert.match(r.source,/print\("lerp", 5, 10, 15\)/);
+ assert.match(r.source,/print\("components", 10, 20, 30,/);
+ assert.match(r.source,/print\("euler-y", true\)/);
+});
+
 test('Luau rotation-only CFrame mock rotates Vector3 and computes UpVector',async()=>{
  const source=`local pi=math.pi
 local x=CFrame.fromEulerAnglesXYZ(pi/2,0,0)

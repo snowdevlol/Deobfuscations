@@ -4,6 +4,13 @@ const { fork } = require('node:child_process');
 const { luaLongString } = require('./callback-sources');
 const {loadProfile} = require('./profiles');
 
+// Optional: a stripped image without the guard module still dumps, but a
+// non-yielding target is then only stopped by the wall clock.
+function loadLoopGuard() {
+  try { return require('./loop-guard'); }
+  catch { return {instrumentLoops: (source) => ({source, instrumented: false, loops: 0, skipped: 0, reason: 'unavailable'})}; }
+}
+
 function findLuau() {
   const search = [__dirname, process.cwd(), path.resolve(__dirname, '..', 'DiscordBot'), '/app'];
   try { return require.resolve('luau-web', { paths: search }); }
@@ -48,6 +55,13 @@ async function dumpLuau(source, options = {}) {
   if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
     throw Object.assign(new Error('Arena Env input must be text at most 4 MiB.'), {code: 'DUMPER_INPUT_LIMIT'});
   }
+  // Best-effort loop budgets: a non-yielding guard is otherwise only stopped by
+  // the wall clock, which discards the whole trace. Instrumentation can be
+  // switched off, and its scope is reported so a partial rewrite is not hidden.
+  const instrumented = options.loopGuard === false
+    ? {source, instrumented: false, loops: 0, skipped: 0, reason: 'disabled'}
+    : loadLoopGuard().instrumentLoops(source);
+  if (instrumented.instrumented) source = instrumented.source;
   const runtimePath = findLuau();
   const timeout = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
   const deadline = Date.now() + timeout;
@@ -55,12 +69,14 @@ async function dumpLuau(source, options = {}) {
   const scheduler = options.scheduler || selected.scheduler;
   if (!['immediate', 'deterministic'].includes(scheduler)) throw Object.assign(new Error('Unknown Arena Env scheduler.'), {code: 'DUMPER_OPTION_INVALID'});
   const profile = {...selected, scheduler};
-  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true});
+  const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
+  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation});
   let output = baseline.output;
   let diagnostics;
   try { diagnostics = JSON.parse(baseline.diagnostics); }
   catch { throw Object.assign(new Error('Arena Env could not encode diagnostics.'), {code: 'DUMPER_LUAU_FAILED'}); }
   if (options.compat === true) diagnostics.compat = true;
+  diagnostics.loopGuard = instrumentation;
   let explored = 0;
   const scenarios = [];
   if (options.exploreEvents && output) {
@@ -71,7 +87,7 @@ async function dumpLuau(source, options = {}) {
       let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true,
+          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';
@@ -96,7 +112,12 @@ async function dumpLuau(source, options = {}) {
       output += '\n-- Arena Env: additional callback candidates omitted (limit 4)';
     }
   }
-  const stats = {lines: baseline.lines, remotes: null, strings: null, callbackCandidates: baseline.fingerprints.length, explored, diagnostics};
+  // Same top-level shape as the legacy backend: callers should not need to know
+  // which runtime produced the trace to check whether loops were bounded.
+  const stats = {lines: baseline.lines, remotes: null, strings: null, callbackCandidates: baseline.fingerprints.length, explored, diagnostics,
+    loopGuard: {instrumented: instrumentation.instrumented === true, loops: instrumentation.loops || 0,
+      skipped: instrumentation.skipped || 0, reason: instrumentation.reason || null,
+      sourceRewritten: instrumentation.instrumented === true}};
   let resultSource = output;
   if (options.trace === true) {
     let trace;
@@ -104,8 +125,13 @@ async function dumpLuau(source, options = {}) {
     catch { throw Object.assign(new Error('Arena Env could not encode the structured trace.'), {code: 'DUMPER_LUAU_FAILED'}); }
     const coverage = {};
     for (const event of trace.events || []) coverage[event.type] = (coverage[event.type] || 0) + 1;
-    resultSource = JSON.stringify({schemaVersion: 1, kind: 'arena-env-trace', partial: true, runtime: 'luau-web',
-      profile, stats, diagnostics, coverage, trace, scenarios, renderedTrace: output,
+    // `partial` is a permanent statement about what this artifact is: an
+    // observation, never the full original program. `observationComplete` is the
+    // separate, per-run answer to "did the run end on its own or get cut off?" so
+    // a consumer can distinguish a finished trace from a bounded one.
+    resultSource = JSON.stringify({schemaVersion: 1, kind: 'arena-env-trace', partial: true,
+      observationComplete: trace.complete === true, cutoffReason: diagnostics.cutoffReason || '',
+      runtime: 'luau-web', profile, stats, diagnostics, coverage, trace, scenarios, renderedTrace: output,
       eventEncoding: 'Arguments, returned values, and assigned values are rendered Luau expressions; they are not lossless typed snapshots.',
       disclaimer: 'Observed behavior in a simulated environment; not original source and not a replay-safe script.'}, null, 2);
   }

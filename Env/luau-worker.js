@@ -11,6 +11,11 @@ const { callbackTable } = require('./callback-sources');
     const { LuauState } = await import(pathToFileURL(workerData.runtimePath).href);
     state = await LuauState.createAsync();
     let target;
+    if (workerData.guardExports === true) {
+      // Named `debug.sethook` would let a target disable or spy on the loop
+      // budget, so it is reported as absent in the target's environment.
+      state.env.set('__arena_no_sethook', true, true);
+    }
     try { target = state.loadstring(workerData.source, '=target', true); }
     catch (error) {
       parentPort.postMessage({ ok: false, code: 'SYNTAX_INVALID', message: String(error.message || error) });
@@ -26,6 +31,9 @@ const { callbackTable } = require('./callback-sources');
     state.env.set('__arena_trace', workerData.trace === true, true);
     state.env.set('__arena_psu_trace', workerData.psuTrace === true, true);
     state.env.set('__arena_compat', workerData.compat === true, true);
+    if (workerData.instrumentation && workerData.instrumentation.instrumented) {
+      state.env.set('__arena_loop_budget', 2000000, true);
+    }
     if (workerData.exploreIndex) {
       state.env.set('__arena_explore_index', workerData.exploreIndex, true);
       state.env.set('__arena_explore_fingerprint', workerData.exploreFingerprint, true);

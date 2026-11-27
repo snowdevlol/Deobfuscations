@@ -44,14 +44,24 @@ test('.dump retries the supplied anti-logger sample using the Luau environment',
 
 test('.dump --compat is bounded, optional and keeps normal debug info for target functions', {timeout:20000}, async () => {
   const sample=fs.readFileSync(path.resolve(__dirname,'../../Env/examples/anti-logger/input.lua'),'utf8');
-  await assert.rejects(dumpEnvironment(sample,{runtime:'luau',timeoutMs:1200}), {code:'ETIMEDOUT'});
+  // The anti-logger loops are now bounded by the injected guard, so the run
+  // completes with a partial trace instead of the wall-clock timeout; the
+  // hard timeout itself is covered by the non-yielding worker test below.
+  const bounded=await dumpEnvironment(sample,{runtime:'luau',timeoutMs:1200});
+  assert.equal(bounded.stats.diagnostics.status,'loop_budget');
+  assert.match(bounded.source,/loop budget|output limit|limit reached/);
+  assert.ok(bounded.source.length<8*1024*1024);
   const result=await dumpEnvironment(sample,{compat:true,timeoutMs:10000});
   assert.equal(result.stats.diagnostics.compat,true);
   assert.match(result.source,/print\("Clean execution!"\)/);
   const ordinary=await dumpEnvironment('local f=function() end; print(debug.info(f,"s")); print(debug.info(getfenv,"snl"))',{compat:true,timeoutMs:10000});
   assert.match(ordinary.source,/print\("target"\)/);
   assert.match(ordinary.source,/print\("\[C\]", "getfenv", -1\)/);
-  await assert.rejects(dumpEnvironment('while true do end',{compat:true,timeoutMs:1200}), {code:'ETIMEDOUT'});
+  // A dynamic chunk has no insertion point, so this remains a wall-clock
+  // timeout rather than a bounded partial trace.
+  // With injection off there is no in-VM bound at all, so this is a wall-clock
+  // timeout; the only honest observable is the guard record itself.
+  await assert.rejects(dumpEnvironment('local n=0; while true do n=n+1 end',{compat:true,timeoutMs:1200,loopGuard:false}),{code:'ETIMEDOUT'});
   await assert.rejects(dumpEnvironment('print(1)',{runtime:'legacy',compat:true,timeoutMs:10000}), {code:'DUMPER_OPTION_UNSUPPORTED'});
 });
 
@@ -60,9 +70,26 @@ test('explicit legacy does not retry and a failed Luau retry retains the legacy 
   const legacy=await dumpEnvironment(source,{runtime:'legacy',timeoutMs:3000});
   assert.equal(legacy.recoveredFrom,'logger');
   assert.match(legacy.source,/for iterator/);
+  assert.equal(legacy.stats.loopGuard.instrumented,true);
+  // The implicit path retries the Luau-iteration incompatibility, but a
+  // bounded loop no longer lets the retry reach the timeout; the legacy
+  // evidence is still carried over as inert comments.
   const retry=await dumpEnvironment(source,{timeoutMs:2500});
-  assert.equal(retry.recoveredFrom,'logger');
+  assert.equal(retry.recoveredFrom,'luau-logger');
+  assert.match(retry.source,/previous legacy trace/);
   assert.match(retry.source,/for iterator/);
+  assert.equal(retry.stats.diagnostics.compatRetry,true);
+});
+
+test('a bounded trace reports observationComplete false and why it stopped', {timeout:12000}, async () => {
+  const r=await dumpEnvironment('local n=0; while true do n=n+1 end',{runtime:'luau',trace:true,timeoutMs:1500});
+  const doc=JSON.parse(r.source);
+  assert.equal(doc.partial,true);
+  assert.equal(doc.observationComplete,false);
+  assert.equal(doc.cutoffReason,'loop-budget');
+  assert.equal(doc.trace.complete,false);
+  assert.equal(doc.diagnostics.status,'loop_budget');
+  assert.ok(doc.trace.counts.loopGuardCalls>0);
 });
 
 test('compatibility is applied to synthetic callback workers and structured trace', {timeout:12000}, async () => {
@@ -142,6 +169,10 @@ test('structured trace JSON preserves typed observations, sequence, virtual time
   assert.equal(doc.partial, true);
   assert.match(doc.disclaimer, /not original source/);
   assert.equal(doc.trace.complete, true);
+  // A finished run says so explicitly; `partial` still means "not the original
+  // program", so both flags are needed and neither replaces the other.
+  assert.equal(doc.observationComplete, true);
+  assert.equal(doc.cutoffReason, '');
   assert.equal(doc.trace.profile, 'default');
   assert.ok(doc.coverage.call >= 1 && doc.coverage.set >= 1 && doc.coverage.invoke >= 1);
   assert.equal(Object.values(doc.coverage).reduce((sum,n)=>sum+n,0),doc.trace.events.length);
@@ -196,7 +227,9 @@ test('real Luau parse errors and runtime exceptions are explicit', async () => {
 
 test('the Luau worker is terminated for non-yielding targets', {timeout: 12000}, async () => {
   const start=Date.now();
-  await assert.rejects(dumpEnvironment('local n: number=0; while true do n+=1 end',{timeoutMs:1000}),e=>e.code==='ETIMEDOUT');
+  // A dynamic chunk has no insertion point, so the wall-clock timeout is the
+  // only bound; instrumentable loops are covered by the loop-budget tests.
+  await assert.rejects(dumpEnvironment('loadstring("while true do end")()',{timeoutMs:1000}),e=>e.code==='ETIMEDOUT');
   assert.ok(Date.now()-start<8000);
   const next=await dumpEnvironment('local x:number=9; print(x)',{timeoutMs:10000});
   assert.match(next.source,/print\(9\)/);
@@ -290,11 +323,18 @@ print('invalid spawn',pcall(spawn,1))`,{runtime:'luau',scheduler:'deterministic'
 });
 
 test('tamper loops terminate in both dump runtimes and later jobs remain usable', {timeout:15000}, async()=>{
+ // The default path is a bounded partial trace, and a dynamic chunk still hits
+ // the wall clock; both must leave later jobs usable.
  for (const runtime of ['legacy','luau']) {
-   await assert.rejects(dumpEnvironment('print("Larp skid"); while true do end',{runtime,timeoutMs:900}),{code:'ETIMEDOUT'});
+   const bounded=await dumpEnvironment('print("Larp skid"); local n=0; while true do n=n+1 end',{runtime,timeoutMs:1200});
+   assert.equal(bounded.stats.loopGuard.instrumented,true);
+   if (runtime === 'luau') assert.equal(bounded.stats.diagnostics.status,'loop_budget');
+   assert.match(bounded.source,/Larp skid/);
+   assert.match(bounded.source,/budget exhausted/);
    const result=await dumpEnvironment('print("after timeout")',{runtime,timeoutMs:4000});
    assert.match(result.source,/after timeout/);
  }
+ await assert.rejects(dumpEnvironment('loadstring("while true do end")()',{runtime:'luau',timeoutMs:900}),{code:'ETIMEDOUT'});
 });
 
 test('tamper-controlled errors are recorded as untrusted trace data', async()=>{

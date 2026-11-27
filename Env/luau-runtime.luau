@@ -34,6 +34,35 @@ local counter = 0
 local serviceCache = {}
 local httpResults = {}
 local httpCounter = 0
+-- Loop and recursion budgets. The host kills a non-yielding target on a wall
+-- clock, which loses the whole trace; these counters stop the common
+-- self-retrying guard and runaway recursion first, so the run reports a clear
+-- "budget" result with the observations collected so far. They are not a
+-- sandbox and do not detect every infinite loop.
+local loopBudget = __arena_loop_budget
+if type(loopBudget) ~= "number" or loopBudget <= 0 then loopBudget = 500000 end
+loopBudget = math.floor(math.min(loopBudget, 50000000))
+local loopUsed = 0
+local loopCut = false
+local cutoffReason = ""
+local function guard()
+    loopUsed += 1
+    if loopUsed > loopBudget then
+        loopCut = true
+        cutoffReason = "loop-budget"
+        error("Arena Env: simulated loop budget exhausted after " .. tostring(loopBudget) .. " iterations; the target was stopped", 0)
+    end
+    if truncated then
+        loopCut = true
+        cutoffReason = "output-limit"
+        error("Arena Env: output limit reached; the target was stopped", 0)
+    end
+end
+local function noteCutoff(reason)
+    if loopCut then return end
+    loopCut = true
+    cutoffReason = reason
+end
 local function render(event)
     if event.kind == "call" then return "local " .. event.name .. " = " .. event.path .. "(" .. event.args .. ")" .. event.note end
     if event.kind == "set" then return event.path .. " = " .. event.value end
@@ -55,8 +84,26 @@ local function record(event)
     events[#events + 1] = event
 end
 local function emit(line) record({kind="line", text=line}) end
-local function emitCall(name, path, args, note) record({kind="call", name=name, path=path, args=args, note=note}) end
-local function emitSet(path, value) record({kind="set", path=path, value=value}) end
+-- Structured events also carry a small typed shape so a consumer can tell a
+-- number from a string without re-parsing the rendered expression. It is a
+-- summary of the rendered arguments, not a lossless snapshot.
+local function shapeOf(value)
+    local info = proxyInfo[value]
+    if info then
+        if info.valueObject and info.class then return info.class end
+        if info.class then return "Instance:" .. info.class end
+        return "proxy"
+    end
+    local kind = type(value)
+    if kind == "string" then
+        local n = #value
+        return "string:" .. (n > 64 and ("64+" .. n) or tostring(n))
+    end
+    return kind
+end
+local function emitCall(name, path, args, note, shape)
+    record({kind="call", name=name, path=path, args=args, note=note, shape=shape}) end
+local function emitSet(path, value, shape) record({kind="set", path=path, value=value, shape=shape}) end
 local function quote(s)
     local escaped = string.gsub(s, '[%z\1-\31\127\\"]', function(c)
         if c == '"' then return '\\"' end
@@ -174,7 +221,8 @@ local function access(key)
     end
     return "[" .. serialize(key) .. "]"
 end
-local makeProxy, makeVector3, path2dOperation
+local makeProxy, makeVector3, path2dOperation, cframeInstance, nativeSyncCFrame
+local applyRotation, composeRotation, transposeRotation
 local game, workspace
 -- State for explicitly constructed mock instances only. Generic proxy
 -- lookups remain approximate; this is not a complete Roblox data model.
@@ -264,6 +312,191 @@ local function mockIsA(info, wanted)
     if not parents then error("Arena Env: unsupported simulated class hierarchy", 3) end
     return parents[wanted] == true
 end
+-- Member lookups on a simulated instance follow three rules instead of always
+-- auto-creating a child: (1) no Roblox member name starts with an underscore, so
+-- underscored probes fail as they would in a real client; (2) a name modelled
+-- for one class family (BasePart, Humanoid, Player) is an error on other
+-- classes; (3) everything else stays permissive because this mock does not model
+-- the whole API -- unknown names are simulated values, never real members.
+-- Simulated services are always permissive: their API surface is not listed here.
+local strictMembers = __arena_strict_members ~= false
+local function badlyShapedName(key)
+    return type(key) == "string" and (string.sub(key, 1, 1) == "_" or string.find(key, "__", 1, true) ~= nil)
+end
+local simulatedMembers = {}
+for name in string.gmatch([[
+Name ClassName Parent Children Archivable Attributes Destroy Clone ClearAllChildren FindFirstChild
+FindFirstChildOfClass FindFirstChildWhichIsA FindFirstAncestor FindFirstAncestorOfClass
+FindFirstAncestorWhichIsA FindLastChild FindLastChildOfClass GetChildren GetDescendants GetAttribute
+GetAttributes SetAttribute GetPropertyChangedSignal GetDescendants IsA IsDescendantOf IsAncestorOf
+Remove WaitForChild Changed AncestryChanged ChildAdded ChildRemoved DescendantAdded DescendantRemoving
+AttributeChanged Destroying GetDebugId GetFullName GetPivot GetBoundingBox QueryDescendants
+Position CFrame Size Orientation Rotation LookVector RightVector UpVector Velocity AssemblyLinearVelocity
+AssemblyAngularVelocity RotVelocity AssemblyMass AssemblyRootPart AssemblyCenterOfMass Massless Anchored
+CanCollide CanTouch CanQuery CanCollideWith Locked Transparency Reflectance CastShadow Material
+Color BrickColor TopSurface BottomSurface FrontSurface BackSurface LeftSurface RightSurface Shape
+CollisionGroup CustomPhysicalProperties Density Friction Elasticity FrictionWeight ElasticityWeight
+Health MaxHealth WalkSpeed JumpPower JumpHeight HipHeight HumanoidRootPart Head
+Torso UpperTorso LowerTorso LeftArm RightArm MoveDirection MoveTo Jump Sit LoadAnimation Animator
+TakeDamage Died StateChanged Running Jumping Swimming Climbing Dead HealthChanged
+DisplayName UserId AccountAge MembershipType Character CharacterAdded CharacterRemoving PlayerGui
+PlayerScripts Backpack Leaderstats Team Camera CameraMinZoomDistance CameraMaxZoomDistance
+LocalPlayer UserInputService Chat CanSendGameInvite CustomFields
+GetService FindService GetPlayers GetNetworkPing GetLogHistory IsLoaded Loaded PlaceId GameId CreatorId
+CreatorType JobId Workspace Players CoreGui CorePackages RobloxReplicatedStorage BindToClose
+HttpGet HttpGetAsync HttpPostAsync IsLoaded IsStudio GetJobsInfo GetPlaySessionId SetPlaceId
+Text PlaceholderText TextScaled TextWrapped TextSize TextColor3 TextStrokeColor3 TextStrokeTransparency
+Font RichText TextXAlignment TextYAlignment TextBounds BackgroundColor3 BackgroundTransparency
+BorderColor3 BorderSizePixel BorderMode AutomaticSize Visible ZIndex LayoutOrder Image ImageColor3
+ImageTransparency ScaleType SliceCenter SliceScale TileSize ImageRectOffset ImageRectSize
+AbsolutePosition AbsoluteSize AbsoluteRotation SelectionImageObject ClipsDescendants Active Modal
+Interactable Draggable Style AnchorPoint Position UDim2 AspectRatio AspectType
+Value NumberValue StringValue BoolValue ObjectValue IntValue Color3Value
+PivotOffset PrimaryPart GetPivot SetPivot WorldPivot WorldPosition Invalidate
+Play Pause Stop AdjustSpeed TimePosition TimeLength Looped Volume PlaybackSpeed Playing IsPlaying
+PlaybackLoudness SoundId SoundGroup RollOffMode RollOffMinDistance RollOffMaxDistance
+TweenSize TweenPosition TweenSizeAndPosition Tween Create Completed PlaybackState
+Brightness Ambient OutdoorAmbient FogColor FogStart FogEnd GlobalShadows ClockTime
+Gravity StreamingEnabled DistributedGameTime FilteringEnabled EnvironmentDiffuseScale
+FieldOfView ViewportSize CurrentCamera CameraType CameraSubject ViewSizeX ViewSizeY
+RunService RenderStepped Heartbeat Stepped BindToRenderStep IsStudio IsClient IsServer
+PlayerAdded PlayerRemoving CharacterAdded CharacterRemoving Touched TouchEnded
+InputBegan InputEnded InputChanged Joined Left Disconnected MessageReceived
+MouseButton1Click MouseButton1Down MouseButton1Up Activated Changed ChildAdded ChildRemoved
+DescendantAdded DescendantRemoving AncestryChanged AttributeChanged Destroying Died Running
+StateChanged HealthChanged DisplayOrder IgnoreGuiInset ResetOnSpawn Enabled Adornee
+OnClientEvent OnServerEvent FireServer FireAllClients FireClient InvokeServer InvokeClient
+OnClientInvoke OnServerInvoke BindToClose PromptGamePassPurchase PromptPurchase
+Chatted PlayerConnecting PlayerDisconnecting PlayerChatted GetPropertyChangedSignal
+GetMouse GetNetworkPing GetRankInGroup GetRoleInGroup IsInGroup IsFriendsWith GetFriendsAsync
+GetPlayerByUserId GetPlayerFromCharacter GetJoinData GetJoinDataAsync LoadCharacter UnloadCharacter
+Kick SetAttribute GetAttribute GetAttributes RemoveDefaultLoadingScreen SetCore SetCoreGuiEnabled
+GetCoreGuiEnabled GetGuiInset CaptureFocus ReleaseFocus IsFocused PlaceVersion PlaceId UniverseId
+GameId CreatorId CreatorType JobId MaxPlayers RespawnTime DistributedGameTime Gravity HttpEnabled
+FilteringEnabled StreamingEnabled ClusterPacket SizeHeight MapName IsLoaded Loaded
+TweenService TweenInfo RunService HttpService Players ReplicatedStorage ServerStorage
+ServerScriptService StarterGui StarterPack StarterPlayer SoundService Lighting Workspace
+CoreGui TextChatService VirtualUser VirtualInputManager UserInputService MarketPlaceService
+DataStoreService TeleportService BadgeService GroupService LocalizationService
+GetService FindService Services GetServiceAsync
+DataStore GetDataStore GetOrderedDataStore GetAsync SetAsync UpdateAsync RemoveAsync
+IncrementAsync GetSortedAsync OnUpdate GetRequestBudgetForRequestType
+Teleport TeleportAsync TeleportPartyAsync TeleportToPlaceInstance
+PromptProductPurchase PromptGamePassPurchase PromptPurchaseFinished
+UserInputType KeyCode MouseButton InputState InputObject UserInputState GamepadEnabled
+TouchEnabled KeyboardEnabled MouseEnabled AccelerometerEnabled GyroscopeEnabled
+MouseIconEnabled MouseDeltaSensitivity ModalEnabled
+MouseBehavior MouseIcon GetMouseDelta GetMouseLocation GetFocusedTextBox
+BindToRenderStep UnbindFromRenderStep RenderStepped PreRender PreSimulation PostSimulation
+IsClient IsServer IsStudio IsRunning ClientAnimatorThrottling
+SetCoreGuiEnabled GetCoreGuiEnabled SetCore ResetOnSpawn GetEnabled
+RotationType StartCorner FillDirection Padding GridLayout CellPadding CellSize FitWithinBounds
+HorizontalAlignment VerticalAlignment UiPadding UiCorner UIGradient UIScale
+ItemBorderSize TextXAlignment TextYAlignment TextFits LineHeight WordWrap
+GetTextSize GetPropertyChangedSignal IsFocused IsPressed
+Ambient OutdoorAmbient GlobalShadows ShadowSoftness FogColor FogStart FogEnd Brightness
+EnvironmentDiffuseScale EnvironmentSpecularScale ExposureCompensation ColorShift_Top
+ClockTime TimeOfDay GeographicLatitude SunPositionName
+ResumeAsync PauseAsync RemoveTag AddTag GetTagged GetTags HasTag
+PlaySound PauseSound DestroySound
+ClearAllChildren Clone ClearAllChildren FindFirstChild
+PromptGamePassPurchaseFinished PromptProductPurchaseFinished PromptSubscriptionPurchase
+Subscribe GetSubscriptionStatus
+GetPlayerFromCharacter GetPlayerByUserId GetPlayers GetDescendants
+IgnoreGuiInset FocusLost Focused InputBegan InputChanged
+GetFocusedTextBox GetConnectedGamepads GetSupportedGamepadKeyCodes
+IsTenFootInterface IsGamepadButtonDown GetImageForKeyCode
+GetViewSize GetMouseLocation
+FuzzyFind GetGuiObjectAtPosition GetGuiObjectsAtPosition
+SetTitleMessage HttpGet HttpGetAsync HttpPostAsync
+URL Encode Body Compression
+BindToClose IsLoaded
+IsValid Message Deliver
+Disconnect Connected Once ConnectParallel Connect
+WaitForChild FindFirstChildOfClass FindFirstChildWhichIsA FindFirstAncestorOfClass
+IsDescendantOf IsAncestorOf GetFullName GetDebugId Clone Destroy
+Wait Resume Status Close Yield Running
+]], "%S+") do simulatedMembers[name] = true end
+for name in next, instanceMethods do simulatedMembers[name] = true end
+local classWithMembers = {
+    Instance=true, DataModel=true, Workspace=true, BasePart=true, Part=true, MeshPart=true,
+    Model=true, Folder=true, PVInstance=true, Players=true, Player=true, LocalScript=true,
+    Script=true, ModuleScript=true, ScreenGui=true, Frame=true, TextLabel=true, TextButton=true,
+    GuiObject=true, GuiBase2d=true, GuiBase=true, LayerCollector=true, Humanoid=true, ServerScriptService=true,
+}
+-- Common BasePart defaults, reported only until the target writes its own
+-- value. They are a fixed snapshot, not engine state: no physics runs here.
+local partClasses = {Part=true, MeshPart=true, WedgePart=true, TrussPart=true, BasePart=true, CornerWedgePart=true}
+-- Values that need makeVector3/Enum are built on first use, after those exist.
+local partDefaults = {Anchored=false, CanCollide=true, CanTouch=true, CanQuery=true,
+    Transparency=0, Reflectance=0, CastShadow=true, Massless=false, Locked=false,
+    CollisionGroup="Default"}
+local function partDefault(key)
+    if key == "Size" then return makeVector3(4, 1, 2) end
+    return partDefaults[key]
+end
+-- A few member names are only valid on one class family here. Read one on the
+-- wrong class is an error instead of a fabricated child.
+local memberClass = {}
+for _, name in ipairs({"Health","MaxHealth","WalkSpeed","JumpPower","JumpHeight","HipHeight",
+    "MoveDirection","HumanoidRootPart","Animator","Head","Torso","UpperTorso","LowerTorso",
+    "LeftArm","RightArm","TakeDamage","LoadAnimation","StateChanged","Jumping","Swimming",
+    "Climbing","Running","Dead","HealthChanged","MoveTo","Sit","LoadAnimation"}) do
+    memberClass[name] = "Humanoid"
+end
+for _, name in ipairs({"Position","CFrame","Orientation","Rotation","LookVector","RightVector",
+    "UpVector","Velocity","AssemblyLinearVelocity","AssemblyAngularVelocity","RotVelocity",
+    "AssemblyMass","AssemblyRootPart","AssemblyCenterOfMass","Massless","Anchored","CanCollide",
+    "CanTouch","CanQuery","Locked","Transparency","Reflectance","CastShadow","Material","Color",
+    "BrickColor","TopSurface","BottomSurface","FrontSurface","BackSurface","LeftSurface",
+    "RightSurface","Shape","CollisionGroup","CustomPhysicalProperties","Density","Friction",
+    "Elasticity","Mass","MeshId","TextureID"}) do
+    memberClass[name] = "BasePart"
+end
+for _, name in ipairs({"DisplayName","UserId","AccountAge","MembershipType","Character",
+    "CharacterAdded","CharacterRemoving","PlayerGui","PlayerScripts","Backpack","Leaderstats",
+    "Team","CanSendGameInvite","CustomFields"}) do
+    memberClass[name] = "Player"
+end
+local guiClasses = {Frame=true, TextLabel=true, TextButton=true, TextBox=true, ImageLabel=true,
+    ImageButton=true, ScrollingFrame=true, ScreenGui=true, GuiButton=true, GuiObject=true,
+    GuiBase2d=true, GuiBase=true, LayerCollector=true, BillboardGui=true, SurfaceGui=true,
+    ViewportFrame=true, UIGridLayout=true, UIListLayout=true, UIPadding=true, UICorner=true}
+local guiMembers = {Position=true, Size=true, AnchorPoint=true, BackgroundColor3=true,
+    BackgroundTransparency=true, BorderColor3=true, BorderSizePixel=true, BorderMode=true,
+    AutomaticSize=true, Visible=true, ZIndex=true, LayoutOrder=true, ClipsDescendants=true,
+    Active=true, Modal=true, Interactable=true, Draggable=true, Style=true, SelectionImageObject=true,
+    AbsolutePosition=true, AbsoluteSize=true, AbsoluteRotation=true, IgnoreGuiInset=true,
+    DisplayOrder=true, ResetOnSpawn=true, Enabled=true, Adornee=true, TextXAlignment=true,
+    TextYAlignment=true, TextFits=true, LineHeight=true, WordWrap=true}
+local function memberAllowed(info, key)
+    if guiClasses[info.class] and guiMembers[key] then return true end
+    local required = memberClass[key]
+    if not required then return true end
+    if required == "BasePart" then return partClasses[info.class] == true end
+    if required == "Humanoid" then return info.class == "Humanoid" or info.isCharacter == true end
+    if required == "Player" then return info.class == "Player" end
+    return false
+end
+-- Only these names may be created implicitly, and only on the class noted here.
+local inferableParents = {LocalPlayer="Players", Character="Player", PlayerGui="Player", Humanoid="Model"}
+local inferableChildClass = {LocalPlayer="Player", Character="Model", PlayerGui="PlayerGui", Humanoid="Humanoid"}
+local function unknownMember(info, key)
+    if type(key) ~= "string" or key == "" then
+        error("Arena Env: simulated instance member must be a non-empty string", 2)
+    end
+    local shown = #key > 128 and string.sub(key, 1, 128) .. "..." or key
+    error(shown .. " is not a valid member of " .. (info.name or info.class or "Instance"), 2)
+end
+nativeSyncCFrame = function(object, position, cframe)
+    local info = proxyInfo[canonical(object)]
+    if not info then return end
+    info.properties.Position, info.present.Position = position, true
+    info.properties.CFrame, info.present.CFrame = cframe, true
+    info.position, info.rotation = nil, nil
+    emitSet(info.path .. ".Position", serialize(position), shapeOf(position))
+    emitSet(info.path .. ".CFrame", serialize(cframe), shapeOf(cframe))
+end
 makeProxy = function(path, class, parent, key)
     local object = {}
     local info = {path=path, class=class, parent=parent, key=key, children={}, properties={}, present={}, instanceChildren={}, attributes={}}
@@ -280,9 +513,27 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.present[k] then return info.properties[k] end
-            if info.class == "CFrame" and info.valueObject and k == "UpVector" then
+            if classWithMembers[info.class] and not info.valueObject and not info.serviceProxy then
+                if strictMembers and (badlyShapedName(k) or not memberAllowed(info, k)) then unknownMember(info, k) end
+                local preset = partDefault(k)
+                if preset ~= nil then return preset end
+            end
+            if k == "X" or k == "Y" or k == "Z" then
+                -- CFrame components are its position, not a separate field, so
+                -- Position/CFrame assignments stay consistent for both spellings.
+                if info.class == "CFrame" and info.valueObject and info.position then
+                    local p = info.position
+                    return k == "X" and p[1] or k == "Y" and p[2] or p[3]
+                end
+            end
+            if info.class == "CFrame" and info.valueObject and info.rotation then
                 local m = info.rotation
-                return makeVector3(m[2], m[5], m[8])
+                if (k == "Position" or k == "p") and info.position then
+                    return makeVector3(info.position[1], info.position[2], info.position[3])
+                end
+                if k == "LookVector" then return makeVector3(-m[3], -m[6], -m[9]) end
+                if k == "RightVector" then return makeVector3(m[1], m[4], m[7]) end
+                if k == "UpVector" then return makeVector3(m[2], m[5], m[8]) end
             end
             if info.class == "Vector3" and info.valueObject then
                 local x, y, z = info.properties.X, info.properties.Y, info.properties.Z
@@ -306,7 +557,13 @@ makeProxy = function(path, class, parent, key)
             end
             if info.class == "Players" and k == "LocalPlayer" and syntheticPlayerCount == 0 then return nil end
             if k == "ClassName" and info.class then return info.class end
-            if k == "Name" and info.class then return info.name or info.class end
+            if k == "Name" then
+                if info.class then return info.name or info.class end
+                if type(path) == "string" then
+                    local leaf = string.match(path, "%.([^%.]+)$")
+                    if leaf then return leaf end
+                end
+            end
             if canonical(object) == game and k == "Workspace" then return workspace end
             if canonical(object) == game and k == "Players" then
                 -- Both access forms share a synthetic service, not live data.
@@ -323,10 +580,17 @@ makeProxy = function(path, class, parent, key)
                 if child then return child end
             end
             if not info.children[k] then
-                local childClass
-                if info.class == "Players" and k == "LocalPlayer" then childClass = "Player"
-                elseif info.class == "Player" and k == "Character" then childClass = "Model"
-                elseif info.class == "Player" and k == "PlayerGui" then childClass = "PlayerGui" end
+                local childClass = inferableChildClass[k]
+                local parentClass = info.class
+                local inferable = inferableParents[k] ~= nil and
+                    ((k == "LocalPlayer" and parentClass == "Players") or
+                     ((k == "Character" or k == "PlayerGui") and parentClass == "Player") or
+                     (k == "Humanoid" and info.isCharacter == true))
+                if not inferable then childClass = nil end
+                if strictMembers and not info.valueObject and not info.serviceProxy and not inferable
+                   and (badlyShapedName(k) or (classWithMembers[class] and not memberAllowed(info, k))) then
+                    unknownMember(info, k)
+                end
                 info.children[k] = makeProxy(path .. access(k), childClass, object, k)
                 if info.class == "Player" and k == "Character" then
                     proxyInfo[info.children[k]].isCharacter = true
@@ -346,25 +610,65 @@ makeProxy = function(path, class, parent, key)
         end,
         __newindex = function(_, k, value)
             local rootInfo = proxyInfo[canonical(object)]
+            local emitted = false
             if k == "Parent" and rootInfo and rootInfo.treeTracked then
                 setParent(object, value)
+            elseif (k == "Position" or k == "CFrame") and partClasses[info.class] and not info.valueObject then
+                -- BasePart-style members are not independent in Roblox: writing
+                -- either one moves the part. Keep both views of the same value so
+                -- a script that assigns Position and reads CFrame (or the reverse)
+                -- observes one coherent position.
+                local partInfo = proxyInfo[canonical(object)]
+                partInfo.properties, partInfo.present = partInfo.properties or {}, partInfo.present or {}
+                if k == "Position" then
+                    local p = proxyInfo[value]
+                    if not p or p.class ~= "Vector3" or not p.valueObject then
+                        error("Arena Env: simulated Position must be a Vector3", 2)
+                    end
+                    -- A position assignment keeps the existing rotation, as in
+                    -- Roblox; the default rotation is the identity matrix.
+                    local rotation = partInfo.rotation or {1, 0, 0, 0, 1, 0, 0, 0, 1}
+                    local frame = cframeInstance(p.properties.X, p.properties.Y, p.properties.Z,
+                        rotation, "CFrame.new(" .. arguments(p.properties.X, p.properties.Y, p.properties.Z) .. ")")
+                    nativeSyncCFrame(object, value, frame)
+                    emitted = true
+                else
+                    local f = proxyInfo[value]
+                    if not f or f.class ~= "CFrame" or not f.valueObject or not f.position then
+                        error("Arena Env: simulated CFrame must be a CFrame", 2)
+                    end
+                    local p = f.position
+                    nativeSyncCFrame(object, makeVector3(p[1], p[2], p[3]), value)
+                    emitted = true
+                end
             else
                 info.properties[k] = value
                 info.present[k] = true
             end
-            emitSet(path .. access(k), serialize(value))
+            if not emitted then emitSet(path .. access(k), serialize(value), shapeOf(value)) end
         end,
         __tostring = function() return path end,
         __mul = function(left, right)
-            local frame, vec = proxyInfo[left], proxyInfo[right]
-            if not frame or frame.class ~= "CFrame" or not frame.rotation or not vec or
-               vec.class ~= "Vector3" or not vec.valueObject then
+            local frame, other = proxyInfo[left], proxyInfo[right]
+            if not frame or frame.class ~= "CFrame" or not frame.rotation then
                 error("Arena Env: unsupported simulated multiplication", 2)
             end
-            local m, p = frame.rotation, vec.properties
-            return makeVector3(m[1]*p.X + m[2]*p.Y + m[3]*p.Z,
-                               m[4]*p.X + m[5]*p.Y + m[6]*p.Z,
-                               m[7]*p.X + m[8]*p.Y + m[9]*p.Z)
+            local position = frame.position or {0, 0, 0}
+            if other and other.class == "Vector3" and other.valueObject then
+                -- CFrame * Vector3 keeps the translation, as in Roblox.
+                local p = other.properties
+                local x, y, z = applyRotation(frame.rotation, p.X, p.Y, p.Z)
+                return makeVector3(position[1] + x, position[2] + y, position[3] + z)
+            end
+            if other and other.class == "CFrame" and other.valueObject and other.position then
+                -- CFrame * CFrame composes rotation and translation.
+                local second = other.position
+                local x, y, z = applyRotation(frame.rotation, second[1], second[2], second[3])
+                return cframeInstance(position[1] + x, position[2] + y, position[3] + z,
+                    composeRotation(frame.rotation, other.rotation),
+                    "(" .. path .. " * " .. other.path .. ")")
+            end
+            error("Arena Env: unsupported simulated multiplication", 2)
         end,
         __call = function(_, ...)
             local args = table.pack(...)
@@ -384,16 +688,108 @@ makeProxy = function(path, class, parent, key)
                 return nil
             end
             local name = fresh()
+            -- The receiver of a method call (not the method proxy, and not the
+            -- later `ownerInfo` binding): CFrame methods must be answered from
+            -- the frame they were called on.
+            local receiverInfo = method and proxyInfo[canonical(args[1])] or nil
+            -- `receiverInfo` is the info for the receiver of a method call; a
+            -- property read has no receiver, so this block is only entered when
+            -- a CFrame method was actually invoked on a simulated CFrame.
+            if receiverInfo and receiverInfo.class == "CFrame" and receiverInfo.valueObject and receiverInfo.position and type(info.key) == "string" then
+                local operation = info.key
+                local position = receiverInfo.position
+                if operation == "ToObjectSpace" or operation == "ToWorldSpace" then
+                    local target = proxyInfo[canonical(args[start])]
+                    local intoFrame = operation == "ToObjectSpace"
+                    if target and target.class == "CFrame" and target.valueObject and target.position then
+                        local t, m = target.position, receiverInfo.rotation
+                        local dx, dy, dz = t[1] - position[1], t[2] - position[2], t[3] - position[3]
+                        local x, y, z = applyRotation(transposeRotation(m), dx, dy, dz)
+                        return cframeInstance(intoFrame and x or t[1], intoFrame and y or t[2], intoFrame and z or t[3],
+                            intoFrame and composeRotation(transposeRotation(m), target.rotation) or composeRotation(m, target.rotation),
+                            callpath)
+                    end
+                    if target and target.class == "Vector3" and target.valueObject then
+                        local p = target.properties
+                        if intoFrame then
+                            local x, y, z = applyRotation(transposeRotation(receiverInfo.rotation), p.X - position[1], p.Y - position[2], p.Z - position[3])
+                            return makeVector3(x, y, z)
+                        end
+                        local x, y, z = applyRotation(receiverInfo.rotation, p.X, p.Y, p.Z)
+                        return makeVector3(position[1] + x, position[2] + y, position[3] + z)
+                    end
+                    error("Arena Env: " .. operation .. " expects a simulated CFrame or Vector3", 2)
+                end
+                if operation == "Inverse" then
+                    local x, y, z = applyRotation(transposeRotation(receiverInfo.rotation), -position[1], -position[2], -position[3])
+                    return cframeInstance(x, y, z, transposeRotation(receiverInfo.rotation), callpath)
+                end
+                if operation == "PointToObjectSpace" or operation == "PointToWorldSpace" then
+                    local target = proxyInfo[canonical(args[start])]
+                    if not target or target.class ~= "Vector3" or not target.valueObject then
+                        error("Arena Env: " .. operation .. " expects a simulated Vector3", 2)
+                    end
+                    local p = target.properties
+                    if operation == "PointToObjectSpace" then
+                        local x, y, z = applyRotation(transposeRotation(receiverInfo.rotation), p.X - position[1], p.Y - position[2], p.Z - position[3])
+                        return makeVector3(x, y, z)
+                    end
+                    local x, y, z = applyRotation(receiverInfo.rotation, p.X, p.Y, p.Z)
+                    return makeVector3(position[1] + x, position[2] + y, position[3] + z)
+                end
+                if operation == "VectorToObjectSpace" or operation == "VectorToWorldSpace" then
+                    local target = proxyInfo[canonical(args[start])]
+                    if not target or target.class ~= "Vector3" or not target.valueObject then
+                        error("Arena Env: " .. operation .. " expects a simulated Vector3", 2)
+                    end
+                    local p = target.properties
+                    local m = operation == "VectorToObjectSpace" and transposeRotation(receiverInfo.rotation) or receiverInfo.rotation
+                    local x, y, z = applyRotation(m, p.X, p.Y, p.Z)
+                    return makeVector3(x, y, z)
+                end
+                if operation == "Lerp" then
+                    local target = proxyInfo[canonical(args[start])]
+                    if not target or target.class ~= "CFrame" or not target.position then
+                        error("Arena Env: CFrame:Lerp expects a simulated CFrame", 2)
+                    end
+                    local alpha = args[start + 1]
+                    if alpha == nil then alpha = 0 end
+                    if type(alpha) ~= "number" then error("Arena Env: CFrame:Lerp expects a number", 2) end
+                    local t, out = target.position, {}
+                    for i = 1, 3 do out[i] = position[i] + (t[i] - position[i]) * alpha end
+                    local mixed = {}
+                    for i = 1, 9 do mixed[i] = receiverInfo.rotation[i] + (target.rotation[i] - receiverInfo.rotation[i]) * alpha end
+                    return cframeInstance(out[1], out[2], out[3], mixed, callpath)
+                end
+                if operation == "GetComponents" then
+                    local m = receiverInfo.rotation
+                    return position[1], position[2], position[3],
+                           m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9]
+                end
+                if operation == "ToEulerAnglesXYZ" or operation == "ToOrientation" then
+                    local m = receiverInfo.rotation
+                    local y = math.asin(math.max(-1, math.min(1, m[3])))
+                    local x = math.atan2(-m[6], m[9])
+                    local z = math.atan2(-m[2], m[1])
+                    return x, y, z
+                end
+                if operation == "RightVector" or operation == "UpVector" or operation == "LookVector" then
+                    -- These are properties, not methods; report the real shape.
+                    error("Arena Env: " .. operation .. " is a property, not a method", 2)
+                end
+            end
             if method and (proxyInfo[info.parent].reference or info.parent) == game and info.key == "HttpGet" then
                 -- No network: use a per-call synthetic string which can be
                 -- traced through loadstring without confusing unrelated code.
                 httpCounter += 1
                 local token = "\0ArenaEnvHttp:" .. httpCounter
                 httpResults[token] = name
-                emitCall(name, callpath, parts, " --[[ simulated response; not fetched ]]")
+                emitCall(name, callpath, parts, " --[[ simulated response; not fetched ]]",
+                    shapeOf(table.unpack(args, start, args.n)))
                 return token
             end
-            emitCall(name, callpath, parts, " --[[ simulated return ]]")
+            emitCall(name, callpath, parts, " --[[ simulated return ]]",
+                shapeOf(table.unpack(args, start, args.n)))
             -- Record registrations, never call them during the baseline run.
             local seen = {}
             local function collect(value, position, depth)
@@ -537,6 +933,9 @@ makeProxy = function(path, class, parent, key)
                 end
                 local result = makeProxy(name, service)
                 proxyInfo[result].name = service
+                -- A simulated service has no member list here, so unknown names
+                -- stay permissive instead of being rejected or guessed.
+                proxyInfo[result].serviceProxy = true
                 serviceCache[service] = result
                 return result
             end
@@ -590,7 +989,7 @@ instance.new = function(class, parent)
     if trackedCount >= 1024 then instanceLimited = true; error("Arena Env: mock instance limit reached", 2) end
     local name = fresh()
     local args = parent ~= nil and arguments(class, parent) or arguments(class)
-    emitCall(name, "Instance.new", args, " --[[ simulated instance ]]")
+    emitCall(name, "Instance.new", args, " --[[ simulated instance ]]", shapeOf(class))
     local obj = makeProxy(name, class)
     proxyInfo[obj].treeTracked = true
     trackedCount += 1
@@ -626,21 +1025,132 @@ local function valueProxy(path, class, properties)
     for key, item in pairs(properties) do info.properties[key] = item; info.present[key] = true end
     return value
 end
--- Rotation-only CFrame subset. Matrices use Lua-number arithmetic; no
--- translation, composition, orthonormalization, or Roblox float32 guarantee.
+-- Bounded CFrame subset: a 3x3 rotation and a translation, in Lua numbers.
+-- Composition, inverse, point/vector transforms and the common vector
+-- accessors are simulated; orthonormalization and Roblox float32 rounding are
+-- not, and unsupported constructors fail instead of guessing a result.
 local cframe = {}
-cframe.fromEulerAnglesXYZ = function(x, y, z)
-    x, y, z = checkedNumber(x, "CFrame.fromEulerAnglesXYZ"), checkedNumber(y, "CFrame.fromEulerAnglesXYZ"), checkedNumber(z, "CFrame.fromEulerAnglesXYZ")
+local function cframeValue(x, y, z, m, description)
+    local frame = valueProxy(description, "CFrame", {})
+    local info = proxyInfo[frame]
+    info.position = {x, y, z}
+    info.rotation = m
+    return frame
+end
+cframeInstance = cframeValue
+local function checkFramePosition(value, name)
+    local info = proxyInfo[value]
+    if not info or info.class ~= "Vector3" or not info.valueObject then
+        error("Arena Env: " .. name .. " expects a simulated Vector3 position", 3)
+    end
+    return {info.properties.X, info.properties.Y, info.properties.Z}
+end
+local identityFor = function() return {1, 0, 0, 0, 1, 0, 0, 0, 1} end
+local function eulerMatrix(x, y, z)
     local cx, sx, cy, sy, cz, sz = math.cos(x), math.sin(x), math.cos(y), math.sin(y), math.cos(z), math.sin(z)
-    local frame = valueProxy("CFrame.fromEulerAnglesXYZ(" .. arguments(x, y, z) .. ")", "CFrame", {})
-    proxyInfo[frame].rotation = {
+    return {
         cy*cz, -cy*sz, sy,
         cx*sz+sx*sy*cz, cx*cz-sx*sy*sz, -sx*cy,
         sx*sz-cx*sy*cz, sx*cz+cx*sy*sz, cx*cy,
     }
-    return frame
+end
+composeRotation = function(a, b)
+    local out = {}
+    for row = 0, 2 do
+        for column = 1, 3 do
+            out[row*3 + column] = a[row*3 + 1]*b[column] + a[row*3 + 2]*b[3 + column] + a[row*3 + 3]*b[6 + column]
+        end
+    end
+    return out
+end
+transposeRotation = function(m)
+    return {m[1], m[4], m[7], m[2], m[5], m[8], m[3], m[6], m[9]}
+end
+applyRotation = function(m, x, y, z)
+    return m[1]*x + m[2]*y + m[3]*z,
+           m[4]*x + m[5]*y + m[6]*z,
+           m[7]*x + m[8]*y + m[9]*z
+end
+local function checkFrame(value, name)
+    local info = proxyInfo[value]
+    if not info or info.class ~= "CFrame" or not info.valueObject or not info.position then
+        error("Arena Env: " .. name .. " expects a simulated CFrame", 3)
+    end
+    return info
+end
+cframe.new = function(x, y, z)
+    x, y, z = checkedNumber(x, "CFrame.new"), checkedNumber(y, "CFrame.new"), checkedNumber(z, "CFrame.new")
+    return cframeValue(x, y, z, identityFor(),
+        "CFrame.new(" .. arguments(x, y, z) .. ")")
+end
+cframe.fromEulerAnglesXYZ = function(x, y, z)
+    x, y, z = checkedNumber(x, "CFrame.fromEulerAnglesXYZ"), checkedNumber(y, "CFrame.fromEulerAnglesXYZ"), checkedNumber(z, "CFrame.fromEulerAnglesXYZ")
+    return cframeValue(0, 0, 0, eulerMatrix(x, y, z),
+        "CFrame.fromEulerAnglesXYZ(" .. arguments(x, y, z) .. ")")
 end
 cframe.Angles = cframe.fromEulerAnglesXYZ
+cframe.fromEulerAnglesYXZ = function(y, x, z)
+    return cframe.fromEulerAnglesXYZ(x, y, z)
+end
+cframe.fromAxisAngle = function(axis, angle)
+    local a = proxyInfo[axis]
+    if not a or a.class ~= "Vector3" or not a.valueObject then
+        error("Arena Env: CFrame.fromAxisAngle expects a simulated Vector3 axis", 2)
+    end
+    local ux, uy, uz = a.properties.X, a.properties.Y, a.properties.Z
+    local length = math.sqrt(ux*ux + uy*uy + uz*uz)
+    if length == 0 then error("Arena Env: CFrame.fromAxisAngle needs a non-zero axis", 2) end
+    ux, uy, uz = ux/length, uy/length, uz/length
+    angle = checkedNumber(angle, "CFrame.fromAxisAngle")
+    local c, s, t = math.cos(angle), math.sin(angle), 1 - math.cos(angle)
+    return cframeValue(0, 0, 0, {
+        t*ux*ux + c, t*ux*uy - s*uz, t*ux*uz + s*uy,
+        t*ux*uy + s*uz, t*uy*uy + c, t*uy*uz - s*ux,
+        t*ux*uz - s*uy, t*uy*uz + s*ux, t*uz*uz + c,
+    }, "CFrame.fromAxisAngle(" .. arguments(axis, angle) .. ")")
+end
+cframe.fromMatrix = function(position, right, up)
+    local p, r, u = checkFramePosition(position, "CFrame.fromMatrix"), proxyInfo[right], proxyInfo[up]
+    if not r or r.class ~= "Vector3" or not r.valueObject or not u or u.class ~= "Vector3" or not u.valueObject then
+        error("Arena Env: CFrame.fromMatrix expects simulated Vector3 columns", 2)
+    end
+    local rx, ry, rz = r.properties.X, r.properties.Y, r.properties.Z
+    local ux, uy, uz = u.properties.X, u.properties.Y, u.properties.Z
+    -- Roblox's third column is RightVector × UpVector.
+    local bx, by, bz = ry*uz - rz*uy, rz*ux - rx*uz, rx*uy - ry*ux
+    return cframeValue(p[1], p[2], p[3], {
+        rx, ux, bx,
+        ry, uy, by,
+        rz, uz, bz,
+    }, "CFrame.fromMatrix(" .. arguments(position, right, up) .. ")")
+end
+cframe.lookAt = function(origin, target, up)
+    local o, t = checkFramePosition(origin, "CFrame.lookAt"), checkFramePosition(target, "CFrame.lookAt")
+    local fx, fy, fz = t[1] - o[1], t[2] - o[2], t[3] - o[3]
+    local length = math.sqrt(fx*fx + fy*fy + fz*fz)
+    if length == 0 then error("Arena Env: CFrame.lookAt needs distinct points", 2) end
+    fx, fy, fz = fx/length, fy/length, fz/length
+    local ux, uy, uz = 0, 1, 0
+    local upInfo = up ~= nil and proxyInfo[up] or nil
+    if up ~= nil then
+        if not upInfo or upInfo.class ~= "Vector3" or not upInfo.valueObject then
+            error("Arena Env: CFrame.lookAt up vector must be a simulated Vector3", 2)
+        end
+        ux, uy, uz = upInfo.properties.X, upInfo.properties.Y, upInfo.properties.Z
+    end
+    -- Right = forward × up, then Up = Right × forward.
+    local rx, ry, rz = fy*uz - fz*uy, fz*ux - fx*uz, fx*uy - fy*ux
+    local rlen = math.sqrt(rx*rx + ry*ry + rz*rz)
+    if rlen == 0 then error("Arena Env: CFrame.lookAt up vector is parallel to the look direction", 2) end
+    rx, ry, rz = rx/rlen, ry/rlen, rz/rlen
+    local nx, ny, nz = ry*fz - rz*fy, rz*fx - rx*fz, rx*fy - ry*fx
+    return cframeValue(o[1], o[2], o[3], {
+        rx, nx, -fx,
+        ry, ny, -fy,
+        rz, nz, -fz,
+    }, "CFrame.lookAt(" .. arguments(origin, target, up) .. ")")
+end
+cframe.LookAt = cframe.lookAt
 local vector2 = {}
 vector2.new = function(x, y)
     x, y = checkedNumber(x, "Vector2.new"), checkedNumber(y, "Vector2.new")
@@ -785,6 +1295,7 @@ color.fromRGB = function(r, g, b)
     if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then error("Color3.fromRGB expects numbers", 2) end
     return makeColor(r / 255, g / 255, b / 255, "fromRGB", r, g, b)
 end
+partDefaults.Color = color.fromRGB(163, 162, 165)
 local env = {}
 for _, k in ipairs({"assert","error","ipairs","next","pairs","pcall","xpcall","select","tonumber","tostring","type","unpack","rawequal","rawget","rawset","getmetatable","setmetatable","getfenv","setfenv","math","string","table","coroutine","utf8","bit32","buffer","debug","os"}) do
     env[k] = base[k]
@@ -850,6 +1361,8 @@ if __arena_psu_trace == true then
     end}
 end
 env.Enum = makeProxy("Enum", nil)
+partDefaults.Material = env.Enum.Material.Plastic
+partDefaults.TopSurface, partDefaults.BottomSurface = env.Enum.SurfaceType.Smooth, env.Enum.SurfaceType.Smooth
 env.tick = function() return clockEpoch + virtualTime end
 env.time = env.tick
 local simulatedOs = {}
@@ -1068,7 +1581,14 @@ if __arena_compat == true then
             return debugInfo(subject + 1, options)
         end
         local results = table.pack(debugInfo(subject, options)) -- validate arguments/options first
+        -- Already-native closures keep their real metadata. Simulated facades
+        -- defined in this recorder (`print`, `warn`, ...) are Lua functions whose
+        -- real source line is inside arena-env; report them as the natives they
+        -- stand in for instead of leaking the recorder's own line numbers.
+        local sourceName = results[1]
         local name = nativeNames[subject]
+        if not name and type(subject) == "function" and sourceName == "arena-env" then
+            name = "?" end
         if name then
             local index = 1
             for i = 1, #options do
@@ -1116,6 +1636,19 @@ if __arena_compat == true then
     emit("-- Arena Env COMPAT: debug.info reports selected simulated functions as native; altered behavior, not evidence of bypass or equivalent execution.")
     emit("-- Arena Env COMPAT: type() reports selected simulated objects and Vector3 values as userdata; values remain mocks.")
 end
+-- The loop budget is enforced from inside simulated loops; a target could
+-- otherwise install its own debug hook and observe or replace that. Keep the
+-- hook unreachable from the simulated environment, after any compat facade.
+if __arena_no_sethook == true then
+    local hookless = {}
+    for key, value in pairs(env.debug or base.debug) do hookless[key] = value end
+    hookless.sethook = nil
+    env.debug = hookless
+end
+-- Named exactly as the injected call in the instrumented target. It is also
+-- exposed in the environment so a target that captured it earlier still gets a
+-- clear budget error instead of a nil-call error.
+env.__arena_guard = guard
 setfenv(target, env)
 local results = table.pack(pcall(target))
 if schedulerMode == "deterministic" then
@@ -1130,7 +1663,14 @@ if results[1] then
     end
 else
     local message = tostring(results[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
-    runStatus = "runtime_error"
+    if string.find(message, "simulated loop budget exhausted", 1, true)
+       or string.find(message, "output limit reached; the target was stopped", 1, true) then
+        runStatus = "loop_budget"
+        loopCut = true
+        cutoffReason = "loop-budget"
+    else
+        runStatus = "runtime_error"
+    end
     runError = string.sub(message, 1, 400)
     record({kind="error", text="-- Runtime error: " .. message})
 end
@@ -1212,6 +1752,7 @@ local function eventJson(event)
     for _, key in ipairs({"name", "path", "args", "note", "text", "value", "values"}) do
         if event[key] ~= nil then fields[#fields + 1] = jsonQuote(key) .. ":" .. jsonQuote(event[key]) end
     end
+    if event.shape ~= nil then fields[#fields + 1] = "\"shape\":" .. jsonQuote(event.shape) end
     fields[#fields + 1] = '"time":' .. number(event.time or 0)
     return "{" .. table.concat(fields, ",") .. "}"
 end
@@ -1219,10 +1760,14 @@ local jsonEvents = {}
 for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
 local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
     .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
-    .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]}"
+    .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]"
+    .. ",\"counts\":{\"events\":" .. tostring(#events) .. ",\"callbacks\":" .. tostring(#callbacks)
+    .. ",\"instances\":" .. tostring(trackedCount) .. ",\"loopGuardCalls\":" .. tostring(loopUsed) .. "}}"
 local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. jsonQuote(runError)
     .. ",\"outputLimit\":" .. tostring(truncated) .. ",\"snapshotLimit\":" .. tostring(snapshotLimited)
     .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited)
     .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
-    .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks) .. "}"
+    .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
+    .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
+    .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason) .. "}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

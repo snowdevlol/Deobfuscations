@@ -84,9 +84,14 @@ test('seeded LocalPlayer gets a declared path even without GetPlayers',async()=>
  assert.match(out,/FindFirstChildOfClass\("Humanoid"\)/);
 });
 
-test('exploration never silently switches to an unsupported Luau mode',async()=>{
- await assert.rejects(dumpEnvironment('local n: number = 1; print(n)',{exploreCallbacks:true}),{code:'DUMPER_OPTION_UNSUPPORTED'});
- await assert.rejects(dumpEnvironment('print(1)',{runtime:'luau',exploreCallbacks:true}),{code:'DUMPER_OPTION_UNSUPPORTED'});
+test('callback exploration is available on both backends and says which one ran',async()=>{
+ // Both runtimes can replay a registered callback now; the flag is no longer
+ // rejected, and the result states the mode explicitly.
+ const explicitLegacy=await dumpEnvironment('game:GetService("Players").PlayerAdded:Connect(function(p) print("cb",p) end)',{runtime:'legacy',exploreCallbacks:true,timeoutMs:20000});
+ assert.equal(explicitLegacy.recoveredFrom,'logger');
+ const luau=await dumpEnvironment('game:GetService("Players").PlayerAdded:Connect(function(p) print("cb",p) end)',{runtime:'luau',exploreCallbacks:true,timeoutMs:20000});
+ assert.equal(luau.stats.diagnostics.exploreCallbacks,'aliased-to-exploreEvents');
+ assert.match(luau.source,/synthetic callback/);
 });
 
 test('nil returned by a simulated method retains its return arity',async()=>{

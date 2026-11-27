@@ -33,7 +33,9 @@ async function main() {
   }
   if (!positional.length || positional.length > 2) throw new Error('usage: node Env/run.js <input.lua> [output.luau|trace.json] [--luau|--legacy] [--explore|--explore-callbacks] [--trace] [--compat] [--profile name] [--scheduler deterministic]');
   if ((trace || profile || scheduler || exploreEvents || compat) && runtime === 'legacy') throw new Error('trace, profiles, scheduler and isolated exploration require Luau');
-  if (exploreCallbacks && (runtime === 'luau' || trace || profile || scheduler || exploreEvents || compat)) throw new Error('--explore-callbacks is legacy-only');
+  // Both backends can replay registered callbacks now; the Luau path maps the
+  // legacy flag onto its isolated synthetic exploration.
+  if (exploreCallbacks && trace) throw new Error('--explore-callbacks cannot be combined with --trace');
   const [inputPath, outputPath] = positional;
   const source = fs.readFileSync(inputPath, 'utf8');
   const result = await loadDumper().dumpEnvironment(source, {runtime, exploreCallbacks, exploreEvents, trace, profile, scheduler, compat});
