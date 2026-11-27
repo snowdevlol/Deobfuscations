@@ -25,6 +25,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.snv` | SnowVeil-focused dumper using the same Luau simulation; partial trace, not recovered source |
+| `.wyn` | Static wYnFuscate v4 deobfuscation: constant folding, index table, encoded-array profile, rename-damage report. Guard-only samples carry no payload |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
 

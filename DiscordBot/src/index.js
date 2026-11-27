@@ -1215,6 +1215,19 @@ async function handleMessage(message) {
         + 'Do not execute untrusted output.';
       result.reviewWarning = true;
     }
+    if (toolKey === 'wynfuscate') {
+      // Two facts must travel with the file itself, because the output is a Lua
+      // comment header: (1) a guard-only sample has no payload to recover, and
+      // (2) destructive rename artefacts are reported, not repaired.
+      const wynReport = toolResult?.report || {};
+      const damage = (wynReport.damageKinds || []).join(', ');
+      result.note = toolResult?.guardOnly
+        ? 'wYnFuscate v4 Anti-Tamper guard only: the file carries no protected payload, so nothing was decrypted. '
+          + 'The report maps the constant table, index table and encoded arrays; the body is appended verbatim.'
+        : 'Static wYnFuscate v4 structural recovery; the input was not executed and no renaming was applied.';
+      if (damage) result.note += ` Destructive rename artefacts present (${damage}); they are not recoverable from this file.`;
+      result.reviewWarning = Boolean(toolResult?.guardOnly || wynReport.damageFindings);
+    }
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;

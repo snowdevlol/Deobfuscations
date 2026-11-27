@@ -24,6 +24,7 @@ const TOOLS = Object.freeze({
   '.deobf': { key: 'deobf', label: 'Deobfuscator selection', outputExtension: '.lua', outputNote: 'Choose a supported engine or the suggested detection' },
   '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator: selected Chaotic, BASIC GOOD and OBFUSCATE V1 wrappers; results unverified' },
   '.25ms': { key: '25ms', label: '25ms (experimental)', outputExtension: '.lua', outputNote: 'Reconstructs the emitter\'s operator macros only; the output is still a VM, not recovered source' },
+  '.wyn': { key: 'wynfuscate', label: 'wYnFuscate Deobfuscator', outputExtension: '.lua', outputNote: 'Static wYnFuscate v4 structural recovery; the input is never executed. Additive samples carry an Anti-Tamper guard only, and destructive rename artefacts are reported rather than guessed around.' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs Deobfuscator', outputExtension: '.lua', outputNote: 'Static WeAreDevs/Prometheus reconstruction; does not execute the script' },
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'Conservative renaming, formatting and syntax validation' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'Formatting only; names and logic are retained' },
@@ -58,7 +59,7 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.snv|\.rbx|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

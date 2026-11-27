@@ -838,6 +838,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'eat') return require('./eatfuscator').runEatfuscator(inputPath, outputPath, options);
   if (toolKey === 'luraph') return require('./luraph').runLuraph(inputPath, outputPath, options);
   if (toolKey === 'xhider') return require('./xhider').runXHider(inputPath, outputPath, options);
+  if (toolKey === 'wynfuscate') return require('./wynfuscate').runWynFuscate(inputPath, outputPath, options);
 
   const baseInvocation = buildInvocation(selectedToolKey, inputPath, outputPath, locations);
   const invocation = baseInvocation;
