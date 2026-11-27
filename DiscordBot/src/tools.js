@@ -789,7 +789,9 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'dump') return runDump(inputPath, outputPath, options);
   if (toolKey === 'exfenv') return require(path.join(TOOLS_ROOT, 'ExFuscatorEnv', 'index.js')).runExfuscatorEnv(inputPath, outputPath, options);
   if (toolKey === 'goofy') return require('./goofy').runGoofy(inputPath, outputPath, options);
-  if (toolKey === 'exfuscator') return require('./exfuscator').runExfuscator(inputPath, outputPath, options);
+  if (toolKey === 'exfuscator') return options.exfEnv === true
+    ? require('./exfuscator-env-evidence').runWithEnvEvidence(inputPath, outputPath, options)
+    : require('./exfuscator').runExfuscator(inputPath, outputPath, options);
   if (toolKey === 'phs1xo') return require('./phs1xo').runPhs1xo(inputPath, outputPath, options);
   if (toolKey === 'azt') return require('./azt').runAzt(inputPath, outputPath, options);
   if (toolKey === 'ironbrew2') return require('./ironbrew2').runIronBrew2(inputPath, outputPath, options);

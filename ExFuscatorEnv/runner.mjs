@@ -38,7 +38,8 @@ try {
   if (process.stdout._handle?.setBlocking) process.stdout._handle.setBlocking(true);
   const fingerprints = typeof value[2] === 'string' ? value[2] : '';
   const scenarioTrace = typeof value[3] === 'string' ? value[3] : '';
-  const bytes = Buffer.from(JSON.stringify({output: value[0], diagnostics: value[5], fingerprints, scenarioTrace}));
+  const events = scenario.includeEvents === true && typeof value[4] === 'string' ? value[4] : '';
+  const bytes = Buffer.from(JSON.stringify({output: value[0], diagnostics: value[5], fingerprints, scenarioTrace, events}));
   for (let offset = 0; offset < bytes.length;) offset += fs.writeSync(1, bytes, offset, bytes.length - offset);
 } finally {
   if (!state.destroyed) state.destroy();

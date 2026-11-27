@@ -43,7 +43,7 @@ async function runExfuscatorEnv(input, output, options = {}) {
       await fs.promises.cp(packageRoot, path.join(work, 'node_modules', 'luau-web'), {recursive:true, dereference:true, errorOnExist:true});
       await Promise.all(['runner.mjs', 'runtime.luau'].map(name => fs.promises.copyFile(path.join(__dirname, name), path.join(work, name))));
       await fs.promises.writeFile(path.join(work, 'input.lua'), data, {mode:0o600, flag:'wx'});
-      await fs.promises.writeFile(path.join(work, 'scenario.json'), JSON.stringify({...scenario, cleanTrace: options.cleanTrace !== false}), {mode:0o600, flag:'wx'});
+      await fs.promises.writeFile(path.join(work, 'scenario.json'), JSON.stringify({...scenario, cleanTrace: options.cleanTrace !== false, includeEvents: options.includeEvents === true}), {mode:0o600, flag:'wx'});
       let result;
       try {
         result = await (options.runProcess || runProcess)('/usr/bin/python3', [path.join(__dirname, 'sandbox.py'), work, process.execPath], {
@@ -122,7 +122,15 @@ async function runExfuscatorEnv(input, output, options = {}) {
   }
   if (Buffer.byteLength(body) > maxOutput) throw error('OUTPUT_LIMIT');
   await fs.promises.writeFile(output, body, {encoding:'utf8', mode:0o600, flag:'wx'});
+  let events;
+  if (options.includeEvents === true) {
+    try {
+      const data = JSON.parse(baseline.events);
+      if (data.schemaVersion !== 1 || !Array.isArray(data.events) || data.events.length > 20001) throw Error('invalid events');
+      events = data.events;
+    } catch { await fs.promises.unlink(output).catch(()=>{}); throw error('EXF_ENV_FAILED'); }
+  }
   return {outputPath:output, size:Buffer.byteLength(body), syntax:'luau', diagnostic:baseline.diagnostic, exploration,
-    partialAnalysis:true, partialKind:'exf-env-trace', provider:'local'};
+    ...(events ? {events} : {}), partialAnalysis:true, partialKind:'exf-env-trace', provider:'local'};
 }
 module.exports = {runExfuscatorEnv, inertScenario};

@@ -902,6 +902,7 @@ async function handleMessage(message) {
     let toolResult;
     toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
       exfFlags: parsed.exfFlags,
+      exfEnv: toolKey === 'exfuscator' && parsed.exfEnv === true,
       eatSeed: parsed.eatSeed,
       eatLayout: parsed.eatLayout,
       tmpDir: tempDir,
@@ -1080,6 +1081,12 @@ async function handleMessage(message) {
         : [t(exfNote, lang),
           toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      if (parsed.exfEnv) {
+        const evidence = toolResult?.envEvidence;
+        result.note += '\n\n' + (evidence?.status === 'completed' && Number.isSafeInteger(evidence.matches) && evidence.matches >= 0 && evidence.matches <= 32
+          ? t('status_exf_env_evidence', lang, {count:evidence.matches})
+          : t('status_exf_env_unavailable', lang));
+      }
       result.reviewWarning = true;
     }
     if (toolKey === 'luaobfuscator') {
@@ -1177,7 +1184,7 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_hercules_readable_candidate', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
-    if (toolKey === 'exfuscator' && exfPartial && toolResult?.exfLift2srcCandidate?.outputPath) {
+    if (toolKey === 'exfuscator' && exfPartial && !parsed.exfEnv && toolResult?.exfLift2srcCandidate?.outputPath) {
       extraFiles.push({ path: toolResult.exfLift2srcCandidate.outputPath,
         name: safeOutputName(input.name, '.lua', '.exfuscator.readable') });
       result.note = [result.note, t('status_exf_readable_note', lang)].filter(Boolean).join('\n\n');

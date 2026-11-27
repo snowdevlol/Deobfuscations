@@ -78,12 +78,18 @@ function parseCommand(content) {
     if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
   }
   const exfFlags = [];
+  let exfEnv = false;
   if (command === '.exf' || command === '.deobf') {
     const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'block-constants', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
     while (remainder.startsWith('--')) {
       const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
       if (!token || exfFlags.length >= 20) return {kind:'invalid', message:'Invalid ExFuscator option.'};
       const flag = token[1];
+      if (flag === '--env' && command === '.exf' && !exfEnv) {
+        exfEnv = true;
+        remainder = remainder.slice(token[0].length).trim();
+        continue;
+      }
       const quarantined = flag.startsWith('--quarantine=') ? flag.slice(13).split(',') : null;
       if (!(flag === '--report' || (flag.startsWith('--no-') && names.has(flag.slice(5))) ||
             (quarantined && quarantined.every(name => names.has(name))))) {
@@ -122,7 +128,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {
