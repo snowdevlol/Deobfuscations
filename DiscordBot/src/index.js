@@ -23,12 +23,15 @@ const { startHealthServer } = require('./health');
 const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
 const { deploymentInfo } = require('./deployment-info');
 const { createJobQueue } = require('./job-queue');
+const { createDeletedAttachmentMonitor } = require('./deleted-attachment-monitor');
 const { createGuildSetup } = require('./guild-setup');
 const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
 const { buildResultReport } = require('./result-report');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { createAccessStore, parseAccessCommand } = require('./access-control');
 const accessStore = createAccessStore();
+const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId, userId:config.monitoredUserId,
+  isEnabled: () => accessStore.isMonitorEnabled()});
 const { textMessage } = require('./v2');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
@@ -630,8 +633,9 @@ async function handleMessage(message) {
 
   const content = String(message.content || '').trim();
   const accessCommand = parseAccessCommand(content);
+  const monitorCommand = /^\.(unmonitoring|monitoring)\s*$/i.exec(content);
   // Ignore ordinary chat, but enforce bans for every recognized bot command.
-  if (accessCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update)\s*$/i.test(content)) {
+  if (accessCommand || monitorCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update)\s*$/i.test(content)) {
     try {
       if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
         await safeReply(message, textMessage('You are temporarily banned from using this bot.'));
@@ -641,6 +645,17 @@ async function handleMessage(message) {
       await safeReply(message, textMessage('Access control is unavailable. Try again later.'));
       return;
     }
+  }
+  if (monitorCommand) {
+    const admin = message.author.id === config.ownerId || message.member?.permissions?.has('Administrator') === true;
+    if (!admin) { await safeReply(message, textMessage('Only the bot owner or server administrators can change monitoring.')); return; }
+    const enabled = monitorCommand[1].toLowerCase() === 'monitoring';
+    try {
+      accessStore.setMonitorEnabled(enabled);
+      if (!enabled) attachmentMonitor.clear();
+      await safeReply(message, textMessage(enabled ? 'Monitoring enabled for the configured user.' : 'Monitoring disabled; cached attachments were discarded.'));
+    } catch { await safeReply(message, textMessage('Could not save the monitoring setting.')); }
+    return;
   }
   if (accessCommand) {
     const admin = message.author.id === config.ownerId || message.member?.permissions?.has('Administrator') === true;
@@ -1371,13 +1386,22 @@ async function start() {
   if (!config.token) throw new Error('Set DISCORD_TOKEN in DiscordBot/.env or hosting environment variables.');
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
-    partials: [Partials.Channel],
+    partials: [Partials.Channel, Partials.Message],
   });
   client.once('ready', (readyClient) => {
     console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`);
     requestDeploymentAnnouncement(readyClient);
   });
-  client.on('messageCreate', (message) => { handleMessage(message).catch((error) => console.error('Message handler failed:', error.message)); });
+  client.on('messageCreate', (message) => {
+    attachmentMonitor.create(message);
+    handleMessage(message).catch((error) => console.error('Message handler failed:', error.message));
+  });
+  client.on('messageDelete', message => {
+    attachmentMonitor.removeMessage(message).catch(() => console.error('Deleted attachment repost failed.'));
+  });
+  client.on('messageDeleteBulk', messages => {
+    for (const message of messages.values()) attachmentMonitor.removeMessage(message).catch(() => console.error('Deleted attachment repost failed.'));
+  });
   client.on('error', (error) => console.error('Discord client error:', error.message));
   const isReady = trackDiscordReadiness(client);
   client.on('interactionCreate', (interaction) => {

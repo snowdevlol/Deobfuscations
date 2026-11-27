@@ -35,7 +35,7 @@ function createAccessStore(file = process.env.ACCESS_STATE_PATH || path.resolve(
     catch (e) { if (e.code === 'ENOENT') return {version:1, everyone:0, premium:{}, bans:{}}; throw e; }
     const state = JSON.parse(raw);
     const validMap = map => map && typeof map === 'object' && !Array.isArray(map) && Object.entries(map).every(([k,v]) => ID.test(k) && Number.isSafeInteger(v) && v >= 0);
-    if (!state || state.version !== 1 || !Number.isSafeInteger(state.everyone) || state.everyone < 0 || !validMap(state.premium) || !validMap(state.bans)) throw new Error('Invalid access state');
+    if (!state || state.version !== 1 || !Number.isSafeInteger(state.everyone) || state.everyone < 0 || !validMap(state.premium) || !validMap(state.bans) || (state.monitorEnabled !== undefined && typeof state.monitorEnabled !== 'boolean')) throw new Error('Invalid access state');
     return state;
   }
   function write(state) {
@@ -65,6 +65,11 @@ function createAccessStore(file = process.env.ACCESS_STATE_PATH || path.resolve(
     write(state);
     return expiry;
   }
-  return {status,apply};
+  function isMonitorEnabled() { return read().monitorEnabled !== false; }
+  function setMonitorEnabled(enabled) {
+    if (typeof enabled !== 'boolean') throw new Error('Invalid monitor setting');
+    const state = read(); state.monitorEnabled = enabled; write(state);
+  }
+  return {status,apply,isMonitorEnabled,setMonitorEnabled};
 }
 module.exports = {parseDuration,parseAccessCommand,createAccessStore};
