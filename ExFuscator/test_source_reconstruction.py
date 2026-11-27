@@ -477,6 +477,131 @@ assert(not ok)
         self.assertIn('return 17', out)
         self.assertIn({'prototype': 0, 'pc': 3}, report['excluded_instructions'])
 
+    def test_unary_operations_are_emitted_in_order(self):
+        for op, expected in ((30, '-(5)'), (31, 'not (5)'), (32, '#(5)')):
+            code = [I(1, 4, a=1, s=5), I(2, op, a=2, b=1), I(3, 4, a=2, s=7), I(4, 97, a=2)]
+            out, report = reconstruct_program(program(code), 'lua52')
+            self.assertEqual(report['status'], 'partial_model_reconstructed')
+            self.assertIn('local unary_2 = ' + expected, out)
+            self.assertLess(out.index('unary_2'), out.index('return 7'))
+            validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_exact_integer_comparisons_specialize_both_paths(self):
+        cases = [(34, 1, 1, True), (35, 1, 2, True), (36, 1, 2, True),
+                 (37, 1, 1, True), (38, 2, 1, True), (39, 1, 1, True),
+                 (34, 1, 2, False), (35, 1, 1, False), (36, 2, 1, False),
+                 (37, 2, 1, False), (38, 1, 2, False), (39, 1, 2, False)]
+        for op, left, right, branch in cases:
+            with self.subTest(op=op, left=left, right=right):
+                code = [I(1, 4, a=1, s=left), I(2, 4, a=2, s=right),
+                        I(3, op, a=1, b=2, target=6), I(4, 4, a=3, s=7),
+                        I(5, 97, a=3), I(6, 4, a=3, s=9), I(7, 97, a=3)]
+                result, report = reconstruct_program(program(code))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn('return %d' % (9 if branch else 7), result)
+        unknown = [I(1, 14, a=1), I(2, 4, a=2, s=1), I(3, 36, a=1, b=2, target=5), I(4, 96), I(5, 96)]
+        out, report = reconstruct_program(program(unknown))
+        self.assertIsNone(out)
+        self.assertIn('exact known integers', report['failure']['reason'])
+
+    def test_constant_integer_comparisons_include_reversed_operands(self):
+        for op in range(85, 93):
+            for register, literal in ((1, 2), (2, 1), (1, 1)):
+                with self.subTest(op=op, register=register, literal=literal):
+                    lv, rv = (literal, register) if op >= 89 else (register, literal)
+                    expected = (lv < rv, lv <= rv, lv > rv, lv >= rv)[(op - 85) % 4]
+                    code = [I(1, 4, a=1, s=register), I(2, op, a=1, k=1, target=5),
+                            I(3, 4, a=2, s=7), I(4, 97, a=2), I(5, 4, a=2, s=9), I(6, 97, a=2)]
+                    out, report = reconstruct_program(program(code, (literal,)))
+                    self.assertEqual(report['status'], 'partial_model_reconstructed')
+                    self.assertIn('return %d' % (9 if expected else 7), out)
+
+    def test_gcall_fixed_arguments_and_single_spill(self):
+        code = [I(1, 4, a=2, s=10), I(2, 4, a=3, s=20), I(3, 68, a=1, b=2, c=0, s=3, k=1),
+                I(4, 57, a=1, b=1), I(5, 97, a=1)]
+        model = program(code, (PoolRef(1), PoolRef(2)), (b'API', b'create'))
+        out, report = reconstruct_program(model, 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('resolve_global("API")', out)
+        self.assertIn('global_field_3 = resolved_global_3["create"]', out)
+        self.assertIn('return (global_field_3(10, 20))', out)
+        bad = list(code); bad[3] = replace(bad[3], b=2)
+        out, report = reconstruct_program(program(bad, (PoolRef(1), PoolRef(2)), (b'API', b'create')))
+        self.assertIsNone(out)
+        self.assertIn('not safely consumed', report['failure']['reason'])
+
+    def test_fixed_calls_two_and_three_arguments_with_one_spill(self):
+        for opcode, expected in ((94, 'global_field_1(10, 20)'), (95, 'global_field_1(10, 20, 30)')):
+            code = [I(1, 64, a=1, b=2, k=1), I(2, 4, a=2, s=10), I(3, 4, a=3, s=20),
+                    I(4, 4, a=4, s=30), I(5, opcode, a=1, b=0), I(6, 57, a=1, b=1), I(7, 97, a=1)]
+            out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'API', b'fn')))
+            self.assertEqual(report['status'], 'partial_model_reconstructed')
+            self.assertIn('return (' + expected + ')', out)
+
+    def test_getgf_uses_explicit_resolver_and_single_result_call(self):
+        code = [I(1, 5, a=2, k=3), I(2, 64, a=1, b=2, k=1),
+                I(3, 93, a=1, b=0), I(4, 57, a=1, b=1), I(5, 97, a=1)]
+        data = program(code, tuple(PoolRef(i) for i in range(1, 4)), (b'Instance', b'new', b'ScreenGui'))
+        out, report = reconstruct_program(data, 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('return function(environment, resolve_global)', out)
+        self.assertIn('local resolved_global_2 = resolve_global("Instance")', out)
+        self.assertIn('local global_field_2 = resolved_global_2["new"]', out)
+        self.assertIn('return (global_field_2("ScreenGui"))', out)
+        self.assertIn('caller-provided global resolver', report['environment'])
+        validate_control_flow(_checked_parse(out), 'lua52')
+        # A branch or state entry into the spill prevents call fusion.
+        result, detail = reconstruct_program(program(code + [I(6, 33, target=4)],
+                                                       tuple(PoolRef(i) for i in range(1, 4)),
+                                                       (b'Instance', b'new', b'ScreenGui')))
+        self.assertIsNone(result)
+        self.assertIn('not safely consumed', detail['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_getgf_resolver_order_and_first_result(self):
+        import subprocess
+        code = [I(1, 5, a=2, k=3), I(2, 64, a=1, b=2, k=1),
+                I(3, 93, a=1, b=0), I(4, 57, a=1, b=1), I(5, 97, a=1)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                   (b'Instance', b'new', b'ScreenGui')), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local make=(function() %s end)()
+local events={}
+local api=setmetatable({}, {__index=function(_,k)
+  events[#events+1]="field:"..k
+  return function(x) events[#events+1]="call:"..x; return 42, 99 end
+end})
+local function resolve(k) events[#events+1]="resolve:"..k; return api, "ignored" end
+local function pack(...) return {n=select("#",...), ...} end
+local result=pack(make({},resolve))
+assert(result.n==1 and result[1]==42)
+assert(table.concat(events, ",")=="resolve:Instance,field:new,call:ScreenGui")
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_table_field_from_pending_global_materializes_once(self):
+        code = [I(1, 6, a=1, k=1), I(2, 11, a=1, b=1, k=2), I(3, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'Instance', b'new')), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local environment_value_2 = environment.Instance', out)
+        self.assertIn('local field_2 = environment_value_2["new"]', out)
+        self.assertEqual(out.count('environment.Instance'), 1)
+        validate_control_flow(_checked_parse(out), 'lua52')
+
+    def test_table_write_keeps_write_and_field_lookup_in_order(self):
+        code = [I(1, 14, a=1), I(2, 4, a=2, s=7), I(3, 13, a=2, b=1, k=1),
+                I(4, 11, a=3, b=1, k=1), I(5, 97, a=3)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'name',)), 'lua52')
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(table_1)["name"] = 7', out)
+        self.assertIn('local field_4 = table_1["name"]', out)
+        self.assertLess(out.index('(table_1)["name"]'), out.index('local field_4'))
+        validate_control_flow(_checked_parse(out), 'lua52')
+
     def test_table_lookup_is_retained_when_overwritten(self):
         code = [I(1, 14, a=1), I(2, 11, a=2, b=1, k=1), I(3, 4, a=2, s=9), I(4, 97, a=2)]
         out, report = reconstruct_program(program(code, (PoolRef(1),), (b'name',)), 'lua52')

@@ -186,7 +186,7 @@ const translations = {
     help_cmd_exf: '`.exf <attachment|URL>` — Experimental partial ExFuscator VM lift; Lua 5.2 only, for reading.',
     status_exf_partial: 'Partial ExFuscator Lua candidate',
     status_exf_partial_note: 'Reading aid only, not the original program. Guards, environment, effects and some instructions are UNRESOLVED. Output intentionally stops before execution; Lua 5.2 goto is not Luau.',
-    status_exf_source_note: 'Reconstructed source is conditional on the decoded VM model and is not verified original or equivalent. The environment is an explicit parameter. The separate diagnostic contains the safety barrier and the report records omitted regions; never execute the source or diagnostic.',
+    status_exf_source_note: 'Reconstructed source is conditional on the decoded VM model and is not verified original or equivalent. The environment and, when present, the global resolver are explicit parameters with unverified bindings. The separate diagnostic contains the safety barrier and the report records omitted regions; never execute the source or diagnostic.',
     status_exf_source_unavailable: 'Source reconstruction is unavailable for this input. The source file contains no recovered program; see the separate report for the reason and the diagnostic for the lift. Never execute the diagnostic.',
     status_exf_readable_note: 'The additional readable file is unverified and has a safety barrier. It may still contain goto and unresolved closures; it is Lua, not Luau. Do not execute it.',
     status_exf_cleanup_applied: 'The static cleanup pass was applied before sending this candidate.',

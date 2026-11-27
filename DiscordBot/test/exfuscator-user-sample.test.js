@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {runExfuscator} = require('../src/exfuscator');
 
-test('user sample advances through SCALL and field access but fails closed at GETGF',
+test('user sample progresses through resolver and GCALL but fails closed at opcode 164',
   {skip: !process.env.EXF_USER_SAMPLE || !process.env.EXFUSCATOR_DEPS, timeout:120000}, async t => {
     const input = process.env.EXF_USER_SAMPLE;
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
@@ -18,10 +18,11 @@ test('user sample advances through SCALL and field access but fails closed at GE
     const out = path.join(dir, 'partial.lua');
     const result = await runExfuscator(input, out, {timeoutMs:90000});
     assert.equal(result.exfSourceCandidate.status, 'unavailable');
-    assert.deepEqual(result.exfSourceCandidate.fallback, {stage:'RECONSTRUCTION', prototype:0, instruction:21});
+    assert.deepEqual(result.exfSourceCandidate.fallback, {stage:'RECONSTRUCTION', prototype:0, instruction:450});
     assert.equal(result.exfSourceCandidate.hasPrefix, true);
     const text = fs.readFileSync(out, 'utf8');
     assert.match(text, /error\("UNRESOLVED: runtime guards and environment have not been recovered"\)/);
     assert.match(text, /local method_4/);
-    assert.match(text, /UNRESOLVED_GETGLOBAL/);
+    assert.match(text, /__exf_reconstructed_prefix\(environment, resolve_global\)/);
+    assert.match(text, /UNRESOLVED_INSTRUCTION\(164, 450\)/);
   });

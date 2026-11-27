@@ -33,6 +33,12 @@ class Call:
 
 
 @dataclass(frozen=True)
+class Write:
+    target: str
+    expression: str
+
+
+@dataclass(frozen=True)
 class Return:
     expression: str = None
 
@@ -59,6 +65,10 @@ def _emit(statements, level=0):
             lines.append(indent + 'local ' + stmt.name + ' = ' + stmt.expression)
         elif isinstance(stmt, Call):
             lines.append(indent + stmt.expression)
+        elif isinstance(stmt, Write):
+            # A parenthesized lvalue after a call can be parsed as an extra
+            # call argument in Lua unless separated explicitly.
+            lines.append(indent + ';' + stmt.target + ' = ' + stmt.expression)
         elif isinstance(stmt, Return):
             lines.append(indent + ('return' if stmt.expression is None else 'return ' + stmt.expression))
         elif isinstance(stmt, Branch):
@@ -247,6 +257,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     visited = set()
     visited_children = set()
     budget = [0]
+    uses_resolver = [False]
     # Snapshot only the unconditional entry-path statements; a symbolic branch
     # may fail in either arm, so never present one arm as an executed prefix.
     prefix = {'body': (), 'pc': None}
@@ -350,10 +361,17 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 elif op == 11:
                     # Emit the lookup at its original point: __index can have
                     # side effects or raise even if the result is overwritten.
-                    ensure_no_lookup(regs, pc)
                     base = get(regs, b, pc)
-                    if base.kind in ('lookup', 'packed'):
+                    pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                    if pending and (len(pending) != 1 or pending[0][0] != b):
+                        raise CannotReconstruct('ambiguous table lookup ordering', pc)
+                    if base.kind == 'packed':
                         raise CannotReconstruct('table lookup base is not scalar', pc)
+                    if base.kind == 'lookup':
+                        name = 'environment_value_%d' % pc
+                        out.append(Local(name, base.source))
+                        base = Value('local', name)
+                        regs[b] = base
                     keyval = const(ins.k, pc)
                     if ('field', pc) in declarations:
                         raise CannotReconstruct('repeated table lookup in cyclic path', pc)
@@ -362,6 +380,16 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     out.append(Local(name, base.source + '[' + keyval.source + ']'))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted table lookup in decoded order at PC %d' % pc)
+                elif op == 13:
+                    # SETT_K may call __newindex or throw; retain every write
+                    # in order, even if the value is later overwritten.
+                    ensure_no_lookup(regs, pc)
+                    base, value = get(regs, b, pc), get(regs, a, pc)
+                    if base.kind in ('lookup', 'packed') or value.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('table write operand is not scalar', pc)
+                    keyval = const(ins.k, pc)
+                    out.append(Write('(' + base.source + ')[' + keyval.source + ']', value.source))
+                    report['decisions'].append('emitted table write in decoded order at PC %d' % pc)
                 elif op == 14:
                     # Preserve each allocation and identity, including when the
                     # register is later overwritten or copied. A fresh local
@@ -390,6 +418,51 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     else:
                         expression = 'environment[' + keyval.source + ']'
                     put(regs, a, Value('lookup', expression), pc)
+                elif op == 64:
+                    # GETGF uses the VM's resolver, which is not necessarily
+                    # the host's environment indexing. Keep it explicit rather
+                    # than silently substituting environment[global_name].
+                    ensure_no_lookup(regs, pc)
+                    global_key, field_key = const(ins.k, pc), const(ins.b, pc)
+                    if not isinstance(global_key.constant, bytes) or not isinstance(field_key.constant, bytes):
+                        raise CannotReconstruct('GETGF keys are not strings', pc)
+                    if ('getgf', pc) in declarations:
+                        raise CannotReconstruct('repeated global field lookup in cyclic path', pc)
+                    declarations = declarations | {('getgf', pc)}
+                    base_name, field_name = 'resolved_global_%d' % pc, 'global_field_%d' % pc
+                    out.append(Local(base_name, 'resolve_global(' + global_key.source + ')'))
+                    out.append(Local(field_name, base_name + '[' + field_key.source + ']'))
+                    put(regs, a, Value('local', field_name), pc)
+                    uses_resolver[0] = True
+                    report['environment'] = 'explicit environment and caller-provided global resolver; actual wrapper binding and frame effects unverified'
+                    report['decisions'].append('GETGF modeled with explicit unresolved resolver at PC %d' % pc)
+                elif op == 68 and ins.c == 0 and 1 <= ins.s <= 33:
+                    # GCALL combines resolver, field lookup and a fixed-arity
+                    # call. Only collapse its packed result when a single-value
+                    # SPILL is immediately next and has no independent entry.
+                    if (pc >= len(code) or code[pc].canonical != 57 or code[pc].a != a or code[pc].b != 1 or
+                        any(i.jump_target == pc + 1 for i in code) or
+                        any(dest == pc + 1 for _, dest in proto.flat)):
+                        raise CannotReconstruct('GCALL packed result is not safely consumed', pc)
+                    ensure_no_lookup(regs, pc)
+                    global_key, field_key = const(ins.k, pc), const(ins.b, pc)
+                    args = [get(regs, i, pc) for i in range(a + 1, a + ins.s)]
+                    if (not isinstance(global_key.constant, bytes) or not isinstance(field_key.constant, bytes) or
+                        any(v.kind in ('lookup', 'packed') for v in args)):
+                        raise CannotReconstruct('GCALL keys or arguments are not supported', pc)
+                    if ('gcall', pc) in declarations:
+                        raise CannotReconstruct('repeated GCALL declaration in cyclic path', pc)
+                    declarations = declarations | {('gcall', pc)}
+                    base_name, field_name, result = 'resolved_global_%d' % pc, 'global_field_%d' % pc, 'call_result_%d' % pc
+                    out.append(Local(base_name, 'resolve_global(' + global_key.source + ')'))
+                    out.append(Local(field_name, base_name + '[' + field_key.source + ']'))
+                    out.append(Local(result, field_name + '(' + ', '.join(v.source for v in args) + ')'))
+                    put(regs, a, Value('local', result), pc)
+                    uses_resolver[0] = True
+                    report['environment'] = 'explicit environment and caller-provided global resolver; actual wrapper binding and frame effects unverified'
+                    visited.add(pc + 1)
+                    report['decisions'].append('fused GCALL and one-value SPILL with explicit unresolved resolver at PC %d' % pc)
+                    pc += 1
                 elif op == 65 and ins.c == 0 and ins.s >= 2:
                     # Recognize only a packed SCALL immediately consumed as
                     # exactly one value. A jump/state entry into SPILL would
@@ -449,6 +522,26 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     put(regs, a, Value('function', name, arity), pc)
                     visited_children.update((child_index, child_pc) for child_pc in range(1, last_pc + 1))
                     report['decisions'].append('rendered capture-free leaf closure from decoded child metadata at PC %d' % pc)
+                elif op in (93, 94, 95) and b == 0 and pc < len(code) and code[pc].canonical == 57 and code[pc].a == a and code[pc].b == 1:
+                    # A one-result assignment matches the first packed result,
+                    # only when no edge enters SPILL and no lookup is moved.
+                    if (any(i.jump_target == pc + 1 for i in code) or
+                            any(dest == pc + 1 for _, dest in proto.flat)):
+                        raise CannotReconstruct('CALL packed result is not safely consumed', pc)
+                    ensure_no_lookup(regs, pc)
+                    func = get(regs, a, pc)
+                    args = [get(regs, a + i, pc) for i in range(1, op - 91)]
+                    if func.kind not in ('local', 'bound_lookup', 'function') or any(arg.kind in ('lookup', 'packed') for arg in args):
+                        raise CannotReconstruct('CALL target or argument is not scalar', pc)
+                    if ('call_spill', pc) in declarations:
+                        raise CannotReconstruct('repeated CALL declaration in cyclic path', pc)
+                    declarations = declarations | {('call_spill', pc)}
+                    name = 'call_result_%d' % pc
+                    out.append(Local(name, func.source + '(' + ', '.join(arg.source for arg in args) + ')'))
+                    put(regs, a, Value('local', name), pc)
+                    visited.add(pc + 1)
+                    report['decisions'].append('fused fixed-arity CALL and one-value SPILL at PC %d' % pc)
+                    pc += 1
                 elif op == 93 and b == 0:
                     func, arg = get(regs, a, pc), get(regs, a + 1, pc)
                     if func.kind != 'function' or func.constant not in (0, 1) or arg.kind in ('lookup', 'packed'):
@@ -573,7 +666,24 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         known = left.constant // right.constant
                     put(regs, a, Value('constant', name, known) if known is not None else Value('local', name), pc)
                     report['decisions'].append('emitted division in decoded order at PC %d' % pc)
-                elif op == 38:
+                elif op in (30, 31, 32):
+                    ensure_no_lookup(regs, pc)
+                    operand = get(regs, b, pc)
+                    if operand.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('unary operand is not scalar', pc)
+                    if ('unary', pc) in declarations:
+                        raise CannotReconstruct('repeated unary declaration in cyclic path', pc)
+                    declarations = declarations | {('unary', pc)}
+                    name = 'unary_%d' % pc
+                    out.append(Local(name, {30: '-', 31: 'not ', 32: '#'}[op] + '(' + operand.source + ')'))
+                    value = Value('local', name)
+                    if op == 30 and operand.kind == 'constant' and type(operand.constant) is int and abs(operand.constant) <= 2**53:
+                        value = Value('constant', name, -operand.constant)
+                    elif op == 31 and operand.kind == 'constant':
+                        value = Value('constant', name, operand.constant is None or operand.constant is False)
+                    put(regs, a, value, pc)
+                    report['decisions'].append('emitted unary operation in decoded order at PC %d' % pc)
+                elif op in (34, 35, 36, 37, 38, 39):
                     ensure_no_lookup(regs, pc)
                     left, right = get(regs, a, pc), get(regs, b, pc)
                     if (left.kind != 'constant' or right.kind != 'constant' or
@@ -582,7 +692,23 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         raise CannotReconstruct('comparison operands are not exact known integers', pc)
                     if not isinstance(ins.jump_target, int) or isinstance(ins.jump_target, bool) or not 1 <= ins.jump_target <= len(code):
                         raise CannotReconstruct('invalid branch target', pc)
-                    pc = ins.jump_target if left.constant > right.constant else pc + 1
+                    lv, rv = left.constant, right.constant
+                    condition = {34: lv == rv, 35: lv != rv, 36: lv < rv,
+                                 37: lv <= rv, 38: lv > rv, 39: lv >= rv}[op]
+                    pc = ins.jump_target if condition else pc + 1
+                    continue
+                elif 85 <= op <= 92:
+                    ensure_no_lookup(regs, pc)
+                    register, literal = get(regs, a, pc), const(ins.k, pc)
+                    if (register.kind != 'constant' or literal.kind != 'constant' or
+                        type(register.constant) is not int or type(literal.constant) is not int or
+                        abs(register.constant) > 2**53 or abs(literal.constant) > 2**53):
+                        raise CannotReconstruct('comparison operands are not exact known integers', pc)
+                    if not isinstance(ins.jump_target, int) or isinstance(ins.jump_target, bool) or not 1 <= ins.jump_target <= len(code):
+                        raise CannotReconstruct('invalid branch target', pc)
+                    lv, rv = (literal.constant, register.constant) if op >= 89 else (register.constant, literal.constant)
+                    condition = {0: lv < rv, 1: lv <= rv, 2: lv > rv, 3: lv >= rv}[(op - 85) % 4]
+                    pc = ins.jump_target if condition else pc + 1
                     continue
                 elif op in (33, 111):
                     ensure_no_lookup(regs, pc)
@@ -638,7 +764,8 @@ def reconstruct_program(program, target='luau', *, cfg=None):
             report['decisions'].append('inlined %d adjacent single-value return temporaries' % inlined_returns)
         if body and isinstance(body[-1], Return) and body[-1].expression is None:
             body.pop()
-        lines = ['return function(environment)'] + _emit(body, 1) + ['end']
+        signature = 'environment, resolve_global' if uses_resolver[0] else 'environment'
+        lines = ['return function(' + signature + ')'] + _emit(body, 1) + ['end']
         output = '\n'.join(lines) + '\n'
         if len(output.encode('utf8')) > MAX_OUTPUT:
             raise CannotReconstruct('source output size limit')
@@ -659,7 +786,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
             prefix_lines = ['-- Source reconstruction unavailable; this is an incomplete conditional prefix.',
                             '-- Not original source; wrapper, environment, and effects are unverified.',
                             'error("UNRESOLVED: runtime guards and environment have not been recovered")',
-                            'local function __exf_reconstructed_prefix(environment)',
+                            'local function __exf_reconstructed_prefix(' + ('environment, resolve_global' if uses_resolver[0] else 'environment') + ')',
                             '    error("UNRESOLVED: incomplete source prefix; do not execute")']
             prefix_lines.extend(_emit(prefix['body'], 1))
             prefix_lines.extend(['    -- UNRESOLVED: stopped before entry instruction %d; remaining behavior omitted.' % prefix['pc'], 'end'])
