@@ -92,7 +92,7 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'anti-raid-logger-security-1');
+ assert.equal(current.id,'anti-raid-tamper-candidate-1');
  assert.match(JSON.stringify(current),/Anti-Raid and Logger Safety Update/i);
  assert.match(current.new.join(' '),/opt-in five-minute timeout/i);
  assert.match(current.fixed.join(' '),/not OS sandboxes/i);

@@ -1,9 +1,10 @@
 {
-  "id": "anti-raid-logger-security-1",
+  "id": "anti-raid-tamper-candidate-1",
   "title": "Anti-Raid and Logger Safety Update",
   "new": [
     "Added bounded message-burst alerts for staff-log, optional join-burst detection, and an opt-in five-minute timeout for individual spam bursts.",
-    "Added an emergency switch to disable Discord .dump and .snv and an exact configured-secret output tripwire."
+    "Added an emergency switch to disable Discord .dump and .snv and an exact configured-secret output tripwire.",
+    "Added a narrow conditional static VM candidate for a supplied tamper sample after .dump times out; it is not a runtime trace or proof of bypass."
   ],
   "fixed": [
     "Changed input downloads to use a single deadline across DNS, redirects and transfer.",

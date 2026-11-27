@@ -1004,6 +1004,7 @@ async function handleMessage(message) {
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       snowveilClean: parsed.command === '.snv' && parsed.trace !== true,
+      staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
       trace: toolKey === 'dump' && parsed.trace === true,
@@ -1233,7 +1234,10 @@ async function handleMessage(message) {
     }
     if (toolKey === 'dump') {
       result.engine = parsed.command === '.snv' ? 'SnowVeil Dumper' : 'dump';
-      if (toolResult?.recoveredFrom === 'runtime-load' && toolResult?.layers && toolResult.layers.readable === false) {
+      if (toolResult?.recoveredFrom === 'static-vm-candidate') {
+        result.note = 'The runtime timed out. This attachment is a narrow conditional static VM candidate, not an observed trace or proof that the tamper was bypassed. Do not execute it.';
+        result.reviewWarning = true;
+      } else if (toolResult?.recoveredFrom === 'runtime-load' && toolResult?.layers && toolResult.layers.readable === false) {
         result.note = t('status_dump_note_chain_blocked', lang, {
           hints: (toolResult.layers.blocked || []).join(', ') || 'encoded layers',
         });
