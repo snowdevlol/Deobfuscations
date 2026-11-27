@@ -137,7 +137,8 @@ function parseCommand(content) {
         if (value) remainder = remainder.slice(value[0].length).trim();
       }
     }
-    if (snvClean && (trace || exploreEvents)) return {kind:'invalid', message:'--clean cannot be combined with --trace or --explore'};
+    if (command === '.snv' && exploreEvents) return {kind:'invalid', message:'Use .dump --explore for synthetic callback comments; .snv removes comments'};
+    if (snvClean && trace) return {kind:'invalid', message:'--clean cannot be combined with --trace'};
     if (command === '.snv' && explicitLegacy) return {kind:'invalid', message:'.snv requires Luau; --legacy is not supported'};
     if (command === '.snv' && remainder.startsWith('--')) return {kind:'invalid', message:'Invalid SnowVeil Dumper option'};
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};

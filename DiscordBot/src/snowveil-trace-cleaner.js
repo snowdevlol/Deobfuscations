@@ -15,7 +15,9 @@ async function cleanSnowveilTrace(source,options={}) {
  const stripped=parsed.stdout;
  const formatted=await formatLuau(stripped,{timeoutMs:left(),maxInputBytes:max,maxOutputBytes:max});
  await validateLuau(formatted,{timeoutMs:left(),maxInputBytes:max,maxOutputBytes:max});
- if(!formatted.startsWith(HEADER)||Buffer.byteLength(formatted)>max) throw Object.assign(new Error('Cleaner output invalid'),{code:'FORMAT_FAILED'});
+ if(Buffer.byteLength(formatted)>max) throw Object.assign(new Error('Cleaner output invalid'),{code:'FORMAT_FAILED'});
+ await runProcess(process.execPath,['--max-old-space-size=256',path.join(__dirname,'snowveil-trace-clean-worker.js'),'--verify-empty'],
+   {input:formatted,timeoutMs:left(),maxOutputBytes:65536});
  return formatted;
 }
 module.exports={HEADER,cleanSnowveilTrace};

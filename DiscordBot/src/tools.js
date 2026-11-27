@@ -698,7 +698,7 @@ async function runDump(inputPath, outputPath, options = {}) {
         timeoutMs: remaining, maxOutputBytes: options.maxOutputBytes,
       });
       snowveilCleaner = 'completed';
-    } catch { snowveilCleaner = 'failed'; }
+    } catch (cause) { throw Object.assign(new Error('Unable to produce a comment-free SnowVeil trace.'), {code:'SNV_CLEAN_FAILED', cause}); }
   }
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });

@@ -10,7 +10,7 @@ const {handleMessage,isToolCommand}=require('../src/index');
 async function run(content,id){
  const sent=[];
  const channel={send:async p=>{sent.push({payload:p,files:(p.files||[]).map(f=>({name:f.name,bytes:fs.readFileSync(f.attachment)}))});return {attachments:{size:p.files?.length||0}};}};
- const msg={content,attachments:{values:()=>[]},author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{}})};
+ const msg={content,attachments:{values:()=>[]},author:{id,bot:false},guildId:'1562196937506295928',channelId:'c',channel,reply:async()=>({channel,delete:async()=>{},edit:async p=>{sent.push({payload:p,files:[]});return {};}})};
  await handleMessage(msg);return sent;
 }
 
@@ -50,8 +50,7 @@ for (const [name,hash] of [['output2.snowveil.txt','44657a5177e27086ae93922fab2d
   const sent=await run('.snv https://example.org/input.lua','snv-'+name);
   assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);
   assert.match(sent[0].files[0].bytes.toString(),/print\("v3\.9 passed lmao"\)/);
-  assert.match(sent[0].files[0].bytes.toString(),/Path2D uses a simulated/);
-  assert.match(sent[0].files[0].bytes.toString(),/simulated Path2D result v\d+ = UDim2\.fromOffset\(/);
+  assert.doesNotMatch(sent[0].files[0].bytes.toString(),/--/);
   assert.match(JSON.stringify(sent[0].payload),/partial/);
  });
 }
@@ -59,16 +58,14 @@ for (const [name,hash] of [['output2.snowveil.txt','44657a5177e27086ae93922fab2d
 test('.snv exposes runtime errors instead of calling the trace complete recovery',async()=>{
  source=Buffer.from('error("synthetic failure")');
  const sent=await run('.snv https://example.org/input.lua','snv-test-error');
- assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);
- assert.match(sent[0].files[0].bytes.toString(),/synthetic failure/);
- assert.match(JSON.stringify(sent[0].payload),/runtime error/i);
- assert.match(JSON.stringify(sent[0].payload),/partial/i);
+ assert.equal(sent.length,1);assert.equal(sent[0].files.length,0);
+ assert.match(JSON.stringify(sent[0].payload),/no output was attached/i);
 });
 
-test('.snv --clean processes existing traces without executing them',async()=>{
+test('.snv automatically cleans existing traces without executing them',async()=>{
  const {HEADER}=require('../src/snowveil-trace-cleaner');
  source=Buffer.from(HEADER+'\nerror("never run") --[[ simulated return ]]\n');
- const sent=await run('.snv --clean https://example.org/input.lua','snv-test-clean');
+ const sent=await run('.snv https://example.org/input.lua','snv-test-clean');
  assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);
  assert.match(sent[0].files[0].bytes.toString(),/error\("never run"\)/);
  assert.doesNotMatch(sent[0].files[0].bytes.toString(),/\[\[ simulated return \]\]/);
@@ -84,7 +81,7 @@ test('.snv --clean on a protected input formats the newly generated trace', {ski
  assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);
  const text=sent[0].files[0].bytes.toString();
  assert.match(text,/print\("v3\.9 passed lmao"\)/);
- assert.match(text,/simulated Path2D result/);
+ assert.doesNotMatch(text,/simulated Path2D result/);
  assert.doesNotMatch(text,/\[\[ simulated return \]\]/);
- assert.match(JSON.stringify(sent[0].payload),/Cleaner removed selected logger boilerplate/);
+ assert.match(JSON.stringify(sent[0].payload),/All comments, including diagnostic/);
 });
