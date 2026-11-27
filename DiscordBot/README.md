@@ -362,6 +362,45 @@ resource-limited filesystem/network isolation appropriate for untrusted code;
 set `PSU_RUNTIME_TRACE=0` if that optional execution is not wanted. The tests
 here do not establish that the hosting environment provides that isolation.
 
+## Anti-raid and logger security
+
+The bot monitors message bursts in the configured guild and alerts a **unique**
+text channel named `staff-log`: 12 messages from one non-staff user in 10
+seconds, or messages from 20 distinct non-staff users in 15 seconds. These are
+heuristics with possible false positives, not evidence of compromise. Alerts are
+rate-limited, contain no message contents, and never ping members. No automatic
+ban, channel lockdown or role modification occurs. Set `ANTI_RAID_AUTO_TIMEOUT=1`
+to opt into a five-minute timeout for the individual burst only; Discord's
+Moderate Members permission and role hierarchy must permit it. Owners and
+members with moderation or management permissions are exempt, as are members
+whose permissions cannot be verified. Review the limits before enabling this.
+
+Optional join-burst alerts (8 distinct non-bot accounts in 20 seconds) require
+`ANTI_RAID_JOIN_MONITOR=1` **and** the privileged Server Members Intent enabled
+in the Discord developer portal; an unapproved privileged intent can prevent
+login. A single `staff-log` channel and permission to send messages there are
+required. State is in memory, resets on restart, and is not coordinated across
+replicas. This is not protection against a stolen administrator/bot token,
+malicious administrators, webhook abuse, all raid patterns or Discord outages.
+Use Discord's native AutoMod, MFA and least-privilege roles as well.
+
+For `.dump` and `.snv`, child environments omit the bot token, and a last-resort
+output tripwire refuses traces containing exact configured secret environment
+values of at least 12 characters, or their base64/base64url/hex forms. Refused
+results are not attached. This can reject a legitimate input containing the
+same value; it does not detect arbitrary encodings, fragments or all secrets.
+Tests for common environment and host-file access do not prove isolation.
+**The WASM workers are not an OS filesystem/network sandbox**: for public or
+hostile inputs, run the logger in a separately isolated service without bot
+credentials or bot source, with no network and restricted filesystem access.
+Set `DISABLE_ENV_LOGGER=1` to disable Discord `.dump` and `.snv` until that
+isolation is available; this does not disable other tools or optional PSU tracing.
+Do not rely on secret redaction as a security boundary.
+
+Input URL downloads use one 30-second budget for DNS, all redirects and body
+transfer, while retaining public-address checks. DNS work may still finish in
+the background after the waiting request times out.
+
 ## Docker and deployment
 
 Build from the **repository root**, because the image needs the engine directories:

@@ -20,6 +20,9 @@ module.exports = {
   updatesChannelId: String(process.env.UPDATES_CHANNEL_ID || '').trim(),
   // Optional additional ID check; the exact username must also be uyk2.
   monitoredUserId: String(process.env.MONITORED_USER_ID || '').trim(),
+  antiRaidAutoTimeout: process.env.ANTI_RAID_AUTO_TIMEOUT === '1',
+  antiRaidJoinMonitor: process.env.ANTI_RAID_JOIN_MONITOR === '1',
+  disableEnvLogger: process.env.DISABLE_ENV_LOGGER === '1',
   allowedGuildIds: csvSet(process.env.ALLOWED_GUILD_IDS),
   allowedUserIds: csvSet(process.env.ALLOWED_USER_IDS),
   maxInputBytes: positiveInteger(process.env.MAX_INPUT_BYTES, 4 * 1024 * 1024, 8 * 1024 * 1024),

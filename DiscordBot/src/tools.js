@@ -676,7 +676,9 @@ async function runDump(inputPath, outputPath, options = {}) {
   const started = Date.now();
   const timeoutMs = options.timeoutMs || 45000;
   const existingTrace = options.snowveilClean === true && source.startsWith(require('./snowveil-trace-cleaner').HEADER);
-  const result = existingTrace
+  let result;
+  try {
+    result = existingTrace
     ? {source, log: [], stats: {lines: source.split('\n').length, diagnostics: {status:'unknown'}}, recoveredFrom:'luau-logger', layers:null}
     : await dumpEnvironment(source, {
     timeoutMs,
@@ -689,6 +691,16 @@ async function runDump(inputPath, outputPath, options = {}) {
     scheduler: options.scheduler,
     compat: options.compat === true,
   });
+  } catch (error) {
+    if (error.code !== 'ETIMEDOUT' || options.staticTamperFallback !== true || options.trace || options.snowveilClean || options.exploreEvents || options.exploreCallbacks) throw error;
+    const candidate = await require('./tamper-vm-candidate').tryTamperVmCandidate(source);
+    if (!candidate) throw error;
+    result = {source:candidate, log:[], stats:{lines:1, diagnostics:{status:'timeout'}}, recoveredFrom:'static-vm-candidate', layers:null};
+  }
+  // Reject rather than redact so an exact configured credential is never
+  // returned in either raw traces or cleaner input. This is a tripwire only;
+  // transformed secrets and host access still require real isolation.
+  require('./sensitive-output').rejectSensitiveOutput(result.source);
   let snowveilCleaner;
   if (options.snowveilClean === true) {
     try {
@@ -700,6 +712,7 @@ async function runDump(inputPath, outputPath, options = {}) {
       snowveilCleaner = 'completed';
     } catch (cause) { throw Object.assign(new Error('Unable to produce a comment-free SnowVeil trace.'), {code:'SNV_CLEAN_FAILED', cause}); }
   }
+  require('./sensitive-output').rejectSensitiveOutput(result.source);
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });
   }

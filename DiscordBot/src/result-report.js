@@ -17,6 +17,7 @@ function detectionText(report) {
 }
 function assessment({ toolKey, result, toolResult, autoLuac }) {
   if (autoLuac === 'retained') return 'Original bytecode retained; decompilation failed.';
+  if (toolKey === 'dump' && toolResult?.recoveredFrom === 'static-vm-candidate') return 'Conditional static VM candidate after runtime timeout; not an observed trace or verified source.';
   if (toolKey === 'dump') return 'Runtime-derived output; not verified original source, completeness unknown.';
   if (result.inspectionOnly) return 'Inspection output only; not recovered source.';
   if (result.partialAnalysis) return 'Partial analysis or candidate; not a complete recovery.';
