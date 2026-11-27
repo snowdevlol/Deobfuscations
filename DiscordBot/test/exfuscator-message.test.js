@@ -138,6 +138,22 @@ test('.exf --env sends one Lua file with a clear sandbox evidence status', async
   assert.match(JSON.stringify(sent[0].components),/instruction 450/);
 });
 
+test('.exf labels hypothetical handler continuation and its next stop', async () => {
+  run = async (_key, _input, out) => {
+    fs.writeFileSync(out, source);
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
+      exfSourceCandidate:{status:'unavailable', hasPrefix:true, hypothesisStop:422,
+                          fallback:{stage:'RECONSTRUCTION', prototype:0, instruction:450}}};
+  };
+  const {sent} = await send('.exf', 'exf-msg-hypothesis');
+  assert.equal(sent.length, 1);
+  const message = JSON.stringify(sent[0].components);
+  assert.match(message, /instruction 450/);
+  assert.match(message, /speculative preview/i);
+  assert.match(message, /stops at instruction 422/i);
+  assert.match(message, /not recovered source/i);
+});
+
 test('.exf reports unavailable reconstruction without substituting the lift as source', async () => {
   const unavailable = '-- Source reconstruction unavailable; see the separate analysis report.\n';
   run = async (_key, _input, out) => {

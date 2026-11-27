@@ -89,6 +89,39 @@ end
                 self.assertEqual(report['status'], 'unavailable')
                 self.assertIsNotNone(report['failure'])
 
+    def test_hypothesis_preview_remains_guarded_and_strict_reconstruction_fails(self):
+        code = [I(1, 4, a=1, s=5), I(2, 164, a=2, b=3, c=2), I(3, 0, a=3, b=2),
+                I(4, 4, a=4, s=8), I(5, 194)]
+        p = program(code)
+        observation = {'conditional_candidate':'same-register copy', 'register':2, 'guard_left':1, 'guard_right':2}
+        p.guarded_handler_evidence = {'nop_checks':[{'prototype':0, 'instruction':2, 'opid':165,
+                                                     'conditional_copy_observation':observation}]}
+        out, strict = reconstruct_program(p, 'lua52', cfg={})
+        self.assertIsNone(out); self.assertEqual(strict['failure']['instruction'], 2)
+        out, trial = reconstruct_program(p, 'lua52', cfg={}, hypothesis_pc=2)
+        self.assertIsNone(out); self.assertEqual(trial['status'], 'unavailable')
+        self.assertEqual(trial['failure']['instruction'], 5)
+        prefix = trial['partial_prefix']['source']
+        self.assertIn('HYPOTHESIS ONLY: pc 2 opcode 164', prefix)
+        self.assertIn('r2 assumed initially nil', prefix)
+        self.assertIn('error("UNRESOLVED: incomplete source prefix; do not execute")', prefix)
+        self.assertTrue(trial['handler_hypotheses'][0]['assumed_initial_nil'])
+        p.guarded_handler_evidence['nop_checks'][0]['conditional_copy_observation']['guard_right'] = 1
+        out, rejected = reconstruct_program(p, 'lua52', cfg={}, hypothesis_pc=2)
+        self.assertIsNone(out); self.assertEqual(rejected['failure']['instruction'], 2)
+        self.assertNotIn('handler_hypotheses', rejected)
+        self.assertNotIn('HYPOTHESIS ONLY:', rejected.get('partial_prefix', {}).get('source', ''))
+
+    def test_hypothesis_reaching_return_is_never_promoted_to_source(self):
+        p = program([I(1, 4, a=1, s=5), I(2, 164, a=1, b=1, c=1), I(3, 97, a=1)])
+        p.guarded_handler_evidence = {'nop_checks':[{'prototype':0, 'instruction':2, 'opid':165,
+            'conditional_copy_observation':{'conditional_candidate':'same-register copy', 'register':1,
+                                             'guard_left':1, 'guard_right':2}}]}
+        output, result = reconstruct_program(p, 'lua52', cfg={}, hypothesis_pc=2)
+        self.assertIsNone(output); self.assertEqual(result['status'], 'unavailable')
+        self.assertIn('HYPOTHESIS ONLY', result['partial_prefix']['source'])
+        self.assertIn('not recovered', result['failure']['reason'])
+
     def test_self_move_does_not_invent_text_local(self):
         code = [I(1, 5, a=1, k=1), I(2, 0, a=1, b=1), I(3, 97, a=1)]
         out, report = reconstruct_program(program(code, (PoolRef(1),), (b'hello',)))
@@ -1256,14 +1289,18 @@ assert(table.concat(events, ",")=="env:game,method:GetService,call")
         self.assertIn('rendered capture-free leaf closure', ' '.join(report['decisions']))
         self.assertIn('UNRESOLVED_INSTRUCTION(151, 15)', diagnostic)
         self.assertIn('Source reconstruction unavailable', output)
-        self.assertEqual(report['partial_prefix']['stopped_before'], 15)
+        self.assertEqual(report['strict_partial_prefix']['stopped_before'], 15)
+        self.assertEqual(report['partial_prefix']['stopped_before'], 24)
+        self.assertEqual(report['hypothesis_preview']['assumptions'][0]['instruction'], 15)
+        self.assertIn('HYPOTHESIS ONLY:', output)
         self.assertFalse(report['partial_prefix']['complete'])
         self.assertIn('local function __exf_reconstructed_prefix(environment)', output)
         self.assertIn('local packed_result_6 = closure_2("Lua")', output)
         self.assertIn('local concat_3 = ("Hello, " .. arg1); return (concat_3 .. "!")', output)
         self.assertNotIn('local concat_4', output)
         self.assertIn('error("UNRESOLVED: incomplete source prefix; do not execute")', output)
-        self.assertNotIn('environment_value_6(packed_result_6)', output)
+        self.assertNotIn('environment_value_6(packed_result_6)', report['strict_partial_prefix']['source'])
+        self.assertIn('environment_value_6(packed_result_6)', output)
         validate_control_flow(_checked_parse(output), 'lua52')
 
     def test_partial_input_source_mode_never_pretends_lift_is_source(self):

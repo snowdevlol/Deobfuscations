@@ -1083,6 +1083,10 @@ async function handleMessage(message) {
         : [t(exfNote, lang),
           toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      const hypothesisStop = toolResult?.exfSourceCandidate?.hypothesisStop;
+      if (validExfFallback && Number.isSafeInteger(hypothesisStop) && hypothesisStop > 0 && hypothesisStop <= 1000000) {
+        result.note += `\n\nA guarded speculative preview assumes one unverified same-register copy and possibly an initially nil register. It stops at instruction ${hypothesisStop}; it is not recovered source or proof of dispatch. Do not execute it.`;
+      }
       if (exfSource && toolResult.exfSourceCandidate.wrapperDiscardsResults === true) {
         result.note += '\n\nOuter wrapper syntax discards call results; the candidate models VM entry, not the wrapper result. Binding and behavior remain unverified.';
       }

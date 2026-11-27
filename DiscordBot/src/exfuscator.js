@@ -207,7 +207,13 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
             outputSize = combinedData.length; hasPrefix = true;
           } catch { if (createdTemp) await fs.promises.rm(tempOutput, {force:true}).catch(()=>{}); }
         }
+        const trialStop = parsed.hypothesis_preview?.stopped_before;
+        const hypothesisPreview = hasPrefix && Number.isSafeInteger(trialStop) && trialStop > 0 &&
+          Number.isSafeInteger(parsed.prototypes?.[0]?.instructions) && trialStop <= parsed.prototypes[0].instructions &&
+          Array.isArray(parsed.hypothesis_preview?.assumptions) && parsed.hypothesis_preview.assumptions.length === 1 &&
+          sourceText.includes('-- HYPOTHESIS ONLY:');
         sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status,
+          ...(hypothesisPreview ? {hypothesisStop:trialStop} : {}),
           ...(parsed.wrapper_result?.classification === 'discarded-call-results' ? {wrapperDiscardsResults:true} : {}),
           ...(hasPrefix ? {hasPrefix:true} : {}),
           ...(parsed.status === 'unavailable' && locationValid

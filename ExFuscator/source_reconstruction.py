@@ -39,6 +39,14 @@ class Write:
 
 
 @dataclass(frozen=True)
+class Hypothesis:
+    pc: int
+    opcode: int
+    register: int
+    assumed_nil: bool
+
+
+@dataclass(frozen=True)
 class Return:
     expression: str = None
 
@@ -69,6 +77,10 @@ def _emit(statements, level=0):
             # A parenthesized lvalue after a call can be parsed as an extra
             # call argument in Lua unless separated explicitly.
             lines.append(indent + ';' + stmt.target + ' = ' + stmt.expression)
+        elif isinstance(stmt, Hypothesis):
+            lines.append(indent + '-- HYPOTHESIS ONLY: pc %d opcode %d assumed same-register copy on r%d; dispatch and effects unverified.' % (stmt.pc, stmt.opcode, stmt.register))
+            if stmt.assumed_nil:
+                lines.append(indent + '-- HYPOTHESIS ONLY: r%d assumed initially nil in a fresh VM frame.' % stmt.register)
         elif isinstance(stmt, Return):
             lines.append(indent + ('return' if stmt.expression is None else 'return ' + stmt.expression))
         elif isinstance(stmt, Branch):
@@ -304,7 +316,7 @@ def _simple_closure(program, parent, slot, pool):
     raise CannotReconstruct('closure has no decoded return')
 
 
-def reconstruct_program(program, target='luau', *, cfg=None):
+def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None):
     """Return (source-or-None, report). Never substitutes unknown operations.
 
     Supported subset: an entry frame without parameters/captures plus bounded,
@@ -332,6 +344,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
     visited_children = set()
     budget = [0]
     uses_resolver = [False]
+    hypothesis_used = []
+    if hypothesis_pc is not None and (type(hypothesis_pc) is not int or hypothesis_pc < 1):
+        raise ValueError('invalid hypothesis instruction')
     # Snapshot only the unconditional entry-path statements; a symbolic branch
     # may fail in either arm, so never present one arm as an executed prefix.
     prefix = {'body': (), 'pc': None}
@@ -405,7 +420,29 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 visited.add(pc)
                 ins = code[pc - 1]
                 op, a, b = ins.canonical, ins.a, ins.b
-                if op in (1, 2, 3, 4, 5):
+                if hypothesis_pc == pc and op >= 114:
+                    # This is never a proof or a rewrite of the diagnostic. A
+                    # separate guarded preview explores exactly one hypothesis.
+                    evidence = getattr(program, 'guarded_handler_evidence', None) or {}
+                    rows = [row for row in evidence.get('nop_checks', [])
+                            if row.get('prototype') == 0 and row.get('instruction') == pc and row.get('opid') == ins.opid]
+                    obs = rows[0].get('conditional_copy_observation') if len(rows) == 1 else None
+                    reg = obs.get('register') if isinstance(obs, dict) else None
+                    if (hypothesis_used or not isinstance(obs, dict) or obs.get('conditional_candidate') != 'same-register copy'
+                            or type(reg) is not int or not 1 <= reg <= proto.header[4] or reg not in (ins.a, ins.b, ins.c)
+                            or type(obs.get('guard_left')) is not int or type(obs.get('guard_right')) is not int
+                            or obs['guard_left'] == obs['guard_right']):
+                        raise CannotReconstruct('unsupported handler hypothesis', pc)
+                    ensure_no_lookup(regs, pc)
+                    if reg in regs and regs[reg].kind == 'packed':
+                        raise CannotReconstruct('hypothesized register is packed', pc)
+                    assumed_nil = reg not in regs
+                    if assumed_nil:
+                        regs[reg] = Value('constant', 'nil', None)
+                    out.append(Hypothesis(pc, op, reg, assumed_nil))
+                    hypothesis_used.append({'instruction': pc, 'canonical': op, 'opid': ins.opid,
+                                            'register': reg, 'assumed_initial_nil': assumed_nil})
+                elif op in (1, 2, 3, 4, 5):
                     if op == 5:
                         val = const(ins.k, pc)
                     elif op == 4:
@@ -985,6 +1022,10 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 pc += 1
 
         body = run(1, {}, set(), set(), 0)
+        if hypothesis_used:
+            # A speculative run may never be promoted to a source candidate,
+            # even if it happens to reach a modeled return.
+            raise CannotReconstruct('hypothetical path reached a terminal; not recovered', prefix['pc'])
         body, inlined_returns = _inline_return_temporaries(body)
         if inlined_returns:
             report['decisions'].append('inlined %d adjacent single-value return temporaries' % inlined_returns)
@@ -1030,6 +1071,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
             report['reconstruction_failure'] = {'stage': 'RECONSTRUCTION',
                                                 'prototype': exc.prototype,
                                                 'instruction': exc.pc}
+    if hypothesis_used:
+        report['handler_hypotheses'] = hypothesis_used
+        report['hypothesis_warning'] = ('Not verified: speculative same-register copy and optional initial nil; dispatch, guard, register mapping and effects remain unresolved. No executable source is recovered.')
     report['reached_instructions'] = sorted(visited)
     if len(program.prototypes) == 1:
         report['excluded_instructions'] = [ins.pc for ins in program.prototypes[0].instructions if ins.pc not in visited]

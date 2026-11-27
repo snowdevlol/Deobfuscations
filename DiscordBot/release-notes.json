@@ -7,12 +7,14 @@
     "Added an offline resumable 32-bit Eatfuscator seed range search; full searches can take hours and are not run by the bot.",
     "ExFuscator can model reversed and immediate arithmetic and restricted tail calls to simple capture-free closures.",
     "Added Eatfuscator division, modulo and exponent candidate rendering, and ExFuscator fused KARITH VM reconstruction.",
-    "ExFuscator conditionally models fused TGETC and TADDK operations, including two-stage effect order."
+    "ExFuscator conditionally models fused TGETC and TADDK operations, including two-stage effect order.",
+    "ExFuscator can display a non-executable hypothetical prefix past one observed guarded self-copy, explicitly marking any assumed initial nil."
   ],
   "fixed": [
     "Matching seeds can now be combined with a profile-specific heuristic layout for candidate source or pseudocode; unsupported cases fall back to inspection.",
     "Seed matches and layout patterns do not verify runtime behavior or full VM recovery. ExFuscator remains partial; the user sample still stops at opcode 164.",
-    "For recognized ExFuscator call-statement wrappers, source output now warns that outer return values are discarded; the VM-entry candidate is not wrapper-equivalent."
+    "For recognized ExFuscator call-statement wrappers, source output now warns that outer return values are discarded; the VM-entry candidate is not wrapper-equivalent.",
+    "The strict unresolved instruction and full diagnostic lift are retained; the user sample preview reaches opcode 194 at instruction 422 only under unverified assumptions."
   ],
   "removed": [
     "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."
