@@ -55,7 +55,12 @@ local function record(event)
     events[#events + 1] = event
 end
 local function emit(line) record({kind="line", text=line}) end
-local function emitCall(name, path, args, note) record({kind="call", name=name, path=path, args=args, note=note}) end
+local function emitCall(name, path, args, note)
+    -- Only remove our own repetitive annotations at their source. Never strip
+    -- text from serialized input, error diagnostics, or synthetic scenarios.
+    if __arena_clean_trace and (note == " --[[ simulated return ]]" or note == " --[[ simulated instance ]]") then note = "" end
+    record({kind="call", name=name, path=path, args=args, note=note})
+end
 local function emitSet(path, value) record({kind="set", path=path, value=value}) end
 local function quote(s)
     local escaped = string.gsub(s, '[%z\1-\31\127\\"]', function(c)

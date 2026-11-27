@@ -18,7 +18,8 @@ node ExFuscatorEnv/run.js --explore input.lua output-explored.luau
 
 Output must be a new `.lua` or `.luau` file; the CLI never overwrites an
 existing output or the input. In the bot, `.exfenv` with an attachment or URL
-returns one `.luau` file and a simulation warning. `.exf` remains the separate
+returns one `.luau` file and an updated simulation/cleaner warning. Exploration
+reports completed, errored, skipped and timed-out scenario counts. `.exf` remains the separate
 static decompiler, and `.dump` remains the original logger. By default event
 callbacks are not executed. Use `.exfenv --explore` to opt into synthetic
 callback exploration: up to ten registrations are replayed with simulated
@@ -38,8 +39,10 @@ The logger automatically cleans its own generated trace by rendering flat,
 metatable-free tables of primitive keys and values as readable table literals
 instead of graph-building functions. It leaves cyclic, shared, nested,
 metatable-bearing, proxy and other complex values on the original graph path;
-synthetic HTTP result expressions are not rearranged. String escaping and the
-existing limits still apply. The runner compile-checks the cleaned baseline;
+synthetic HTTP result expressions are not rearranged. The cleaner also omits
+repetitive generated `simulated return` and `simulated instance` annotations;
+input strings, callback placeholders, synthetic scenario comments and important
+diagnostics are preserved. String escaping and the existing limits still apply. The runner compile-checks the cleaned baseline;
 exploration remains inert comments. This is a conservative readability cleanup,
 not a general Lua deobfuscator, tamper bypass, or recovery of callbacks. For
 programmatic comparisons, pass `{cleanTrace: false}` to `runExfuscatorEnv`.

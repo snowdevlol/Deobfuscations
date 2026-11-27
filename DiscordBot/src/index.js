@@ -1103,7 +1103,12 @@ async function handleMessage(message) {
     }
     if (toolKey === 'exfenv') {
       result.note = t('status_exfenv_note', lang);
-      if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
+      if (parsed.exploreEvents) {
+        const exploration = toolResult?.exploration;
+        if (exploration && ['completed', 'attempted', 'errors', 'skipped', 'timeouts'].every(key => Number.isSafeInteger(exploration[key]) && exploration[key] >= 0 && exploration[key] <= 20)) {
+          result.note += '\n' + t('status_exfenv_explore', lang, exploration);
+        } else result.note += '\n' + t('status_dump_explore', lang);
+      }
       if (toolResult?.exploration?.limited) result.note += '\n' + t('status_dump_limits', lang);
       const diagnostic = toolResult?.diagnostic;
       if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);

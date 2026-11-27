@@ -69,6 +69,29 @@ return true`);
   assert.ok(result.length < plain.length);
 });
 
+test('cleaner removes only generated repetitive annotations, not input strings or important warnings', {timeout:30000}, async t => {
+  const dir=temp(t), input=path.join(dir,'input.lua'), clean=path.join(dir,'clean.luau'), raw=path.join(dir,'raw.luau');
+  fs.writeFileSync(input, `local b=Instance.new('TextButton')
+local p=game:GetService('Players')
+local response=game:HttpGet('https://example.invalid/')
+print(' --[[ simulated return ]]', '--[[ simulated instance ]]')
+b.Activated:Connect(function() b.Text='clicked' end)
+return true`);
+  await runExfuscatorEnv(input,raw,{timeoutMs:20000,cleanTrace:false});
+  await runExfuscatorEnv(input,clean,{timeoutMs:20000,exploreEvents:true});
+  const before=fs.readFileSync(raw,'utf8'), after=fs.readFileSync(clean,'utf8');
+  assert.match(before,/Instance\.new\("TextButton"\) --\[\[ simulated instance \]\]/);
+  assert.match(before,/GetService\("Players"\) --\[\[ simulated return \]\]/);
+  assert.match(after,/Instance\.new\("TextButton"\)\n/);
+  assert.match(after,/GetService\("Players"\)\n/);
+  assert.match(after,/simulated response; not fetched/);
+  assert.ok(after.includes('print(" --[[ simulated return ]]", "--[[ simulated instance ]]")'));
+  assert.match(after,/partial behavioral trace/);
+  assert.match(after,/function body not captured/);
+  assert.match(after,/-- \| v1\.Text = "clicked"/);
+  assert.doesNotMatch(after,/^v1\.Text = "clicked"/m);
+});
+
 test('synthetic callback exploration uses separate sandboxes and leaves results inert', {timeout:30000}, async t => {
   const dir=temp(t), input=path.join(dir,'input.lua'), output=path.join(dir,'result.luau');
   fs.writeFileSync(input, `local button=Instance.new('TextButton')
