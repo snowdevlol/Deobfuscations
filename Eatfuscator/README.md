@@ -191,6 +191,73 @@ shapes included 12 false candidates in each version when compared with generator
 opcode dumps. The evidence can also miss genuine handlers. No protected loader
 is executed to obtain this evidence.
 
+## Bounded automatic seed search
+
+The bot's seedless `.eat` inspection tries seeds **0–65535** against the
+embedded payload key and validates any hit against all six seed-derived keys
+and salts. This is a bounded search, not general seed recovery: uniformly random
+32-bit seeds have only a 1 in 65,536 chance of being in this range. No match
+means only that this range was searched. It never executes the submitted Lua.
+
+For either supported profile, a matched seed is used with a profile-specific
+heuristic layout matcher to attempt candidate source or pseudocode; if the
+matcher or recovery fails, the bot returns the inspection report instead. For
+0.51.1 request `--profile=0.51.1`; this remains an explicit assumption, not
+version detection. Explicit seed and layout remain supported. Key consistency
+and syntax matching do not authenticate an artifact or verify runtime behavior.
+
+The standalone JSON report can perform the same search:
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua --structure --search-small-seeds
+```
+
+Generated upstream 0.50.0 and 0.51.1 artifacts with seed 12345 produced the
+expected `print("automatic seed", 42)` candidate without a seed or layout
+hint (the 0.51.1 profile was explicitly selected). For 20 other synthetic
+0.51.1 builds, inferred layouts matched generator-recorded layouts. The
+0.51.1 matcher recognizes call syntax but does not validate the helper body;
+modified or unreachable code can match. These tests do not establish runtime
+equivalence or general success on unknown seeds.
+
+### Offline full-range seed search
+
+`search_seed.py` can search any half-open part of the 32-bit space offline,
+without executing the loader. With no range options it searches all 2^32
+possibilities; **this can take over an hour and substantial CPU**. It prints
+progress and a resume boundary to stderr after each million candidates. Stop
+with Ctrl-C and resume with `--start`; separate non-overlapping `--start` and
+`--end` ranges can be assigned to independent processes. A match is validated
+against all six parameters, not just the first hash. A result is consistency
+evidence, not authentication or proof of the runtime's opcode dispatch.
+
+```sh
+# Search a chosen range; the end is exclusive.
+python3 Eatfuscator/search_seed.py input.lua --start 123450000 --end 123460000
+# Use a matched seed in the normal analysis (profile is an assumption).
+python3 Eatfuscator/inner_image.py input.lua --profile 0.51.1 \
+  --seed 123456789 --use-inferred-layout --source --readable
+```
+
+An offline search starting at zero found `123456789` in the committed 0.51.1
+synthetic sample after approximately 110 seconds in this sandbox. Searching
+one million misses took approximately one second here; speed varies
+substantially by hardware. The entire 32-bit range was not tested.
+The bot remains limited to 65536 candidates per request: the long offline
+search is deliberately not exposed to untrusted Discord submissions.
+
+### Additional arithmetic reconstruction
+
+The strict candidate renderer also supports `DIV`, `MOD`, `POW`, `DIVK` and
+`MODK`. These operations are emitted at their decoded position even when their
+results are overwritten, preserving potential errors and metamethod calls in
+the candidate model; exponent operands are parenthesized. A generated 0.51.1
+example with all three register operations produced a source candidate whose
+output matched the original on Lua 5.1.5. Its protected wrapper failed on that
+runtime, so this is not a protected-wrapper equivalence test. The opt-in
+`test_generated_division_modulo_power_candidate` regenerates the fixed example
+using a trusted `EAT_0511_CHECKOUT` and `LUA51`.
+
 ## Candidate instruction listing with a known seed
 
 If the caller knows the generator seed, `--seed` uses the pinned generator's
@@ -201,8 +268,7 @@ match. The inferred layout is unverified and can be misleading for modified or
 unreachable code; failure to infer it produces no candidate. The matcher also
 recognizes the direct-field dispatch syntax seen in the synthetic 0.29.0 corpus;
 this is not proof of version or behavior. The Discord `.eat` command uses this
-heuristic when a seed is supplied without a layout. Neither
-option recovers an unknown seed.
+heuristic when a seed is supplied without a layout. These layout options do not themselves recover an unknown seed.
 
 ```sh
 python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
@@ -219,9 +285,8 @@ python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
 The tool checks whether the supplied seed reproduces the embedded payload,
 string and context keys, code and string salts, and storage alphabet seed. A
 mismatch is rejected, but a match **does not authenticate the artifact**, prove
-its actual runtime dispatch, or verify the supplied field layout. The seed is
-not recovered automatically and is not brute-forced. Unknown opcode values are
-left unnamed (`null`).
+its actual runtime dispatch, or verify the supplied field layout. The separate bounded search above can find seeds in its limited range; it does
+not recover arbitrary seeds. Unknown opcode values are left unnamed (`null`).
 
 Each prototype's `instruction_candidates` array provides a one-based position,
 raw candidate word, opcode byte, candidate name, A/B/C bytes, and a combined

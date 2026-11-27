@@ -25,6 +25,7 @@ const { callbackTable } = require('./callback-sources');
     state.env.set('__arena_epoch', profile.epoch, true);
     state.env.set('__arena_trace', workerData.trace === true, true);
     state.env.set('__arena_psu_trace', workerData.psuTrace === true, true);
+    state.env.set('__arena_compat', workerData.compat === true, true);
     if (workerData.exploreIndex) {
       state.env.set('__arena_explore_index', workerData.exploreIndex, true);
       state.env.set('__arena_explore_fingerprint', workerData.exploreFingerprint, true);

@@ -176,11 +176,11 @@ return "OK"
  * @returns {Promise<{source: string, stats: object, log: string[]}>}
  */
 async function dumpEnvironmentInProcess(source, options = {}) {
-  if (options.runtime === 'legacy' && (options.trace || options.profile || options.scheduler)) {
+  if (options.runtime === 'legacy' && (options.trace || options.profile || options.scheduler || options.compat)) {
     throw Object.assign(new Error('Trace, profiles, and deterministic scheduling require the Luau runtime.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
   }
   if (options.exploreEvents && options.runtime === 'legacy') throw Object.assign(new Error('Isolated exploration requires Luau.'), {code: 'DUMPER_OPTION_UNSUPPORTED'});
-  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler) return dumpWithLuau(source, options);
+  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) return dumpWithLuau(source, options);
   if (options.runtime && options.runtime !== 'legacy') throw Object.assign(new Error('Unknown dumper runtime.'), {code: 'DUMPER_UNAVAILABLE'});
   const LuaFactory = loadLuaFactory();
   const dumperPath = options.dumperScript || DUMPER_SCRIPT;
@@ -454,17 +454,18 @@ async function dumpEnvironment(source, options = {}) {
   if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > 4 * 1024 * 1024) {
     throw Object.assign(new Error('Input exceeds the dumper limit.'), {code: 'DUMPER_INPUT_LIMIT'});
   }
-  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler) {
+  if (options.runtime === 'luau' || options.exploreEvents || options.trace || options.profile || options.scheduler || options.compat) {
     return dumpEnvironmentInProcess(source, options);
   }
   const timeout = Math.max(1, Math.min(Number(options.timeoutMs) || 45000, 120000));
   const forwarded = {};
-  for (const key of ['timeoutMs', 'runtime', 'exploreCallbacks', 'exploreEvents', 'trace', 'profile', 'scheduler', 'dumperScript', 'compatScript', 'maxLayers']) {
+  for (const key of ['timeoutMs', 'runtime', 'exploreCallbacks', 'exploreEvents', 'trace', 'profile', 'scheduler', 'compat', 'dumperScript', 'compatScript', 'maxLayers']) {
     if (options[key] !== undefined) forwarded[key] = options[key];
   }
   const env = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
   for (const key of ['TOOLS_ROOT', 'DUMPER_SCRIPT', 'DUMPER_COMPAT', 'DUMPER_CHAIN']) if (process.env[key]) env[key] = process.env[key];
-  return new Promise((resolve, reject) => {
+  const startedAt = Date.now();
+  const legacy = await new Promise((resolve, reject) => {
     const child = fork(path.join(__dirname, 'dumper-child.js'), [], {
       execArgv: ['--max-old-space-size=192', '--wasm-max-mem-pages=4096'], env,
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: process.platform !== 'win32',
@@ -488,6 +489,28 @@ async function dumpEnvironment(source, options = {}) {
     child.on('exit', () => { if (!finished) done(Object.assign(new Error('Dumper worker exited before producing a trace (possibly a resource limit).'), {code: 'DUMPER_LUAU_FAILED'})); });
     child.send({source, options: forwarded}, error => { if (error) done(Object.assign(new Error('Unable to send input to dumper worker.'), {code: 'DUMPER_LUAU_FAILED'})); });
   });
+  // Lua 5.4 accepts Luau generalized table iteration syntactically, but then
+  // fails at runtime. Retry only that concrete incompatibility, and only when
+  // the caller did not explicitly request the legacy backend. Never run both
+  // attempts concurrently or exceed the original time budget.
+  if (!options.runtime && !options.exploreCallbacks && typeof legacy.source === 'string' &&
+      /^-- Runtime: .*attempt to call a table value \(for iterator 'for iterator'\)/m.test(legacy.source)) {
+    const remaining = timeout - (Date.now() - startedAt);
+    if (remaining >= 1000) {
+      try {
+        const retry = await dumpWithLuau(source, {...options, runtime:'luau', compat:true, timeoutMs:remaining});
+        retry.stats.diagnostics.compatRetry = true;
+        // Keep the previous observation as inert, bounded comments rather
+        // than silently replacing evidence from the first execution.
+        const previous = legacy.source.slice(0, 16000).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '?')
+          .split(/\r\n|\r|\n/).map(line => '-- | ' + line).join('\n');
+        retry.source = '-- Arena Env: legacy table iteration failed; retried in Luau with altered introspection. Previous run is incomplete.\n' +
+          '-- Arena Env: previous legacy trace (inert, bounded):\n' + previous + '\n' + retry.source;
+        return retry;
+      } catch { /* Preserve the original partial trace if retry cannot finish. */ }
+    }
+  }
+  return legacy;
 }
 
 module.exports = { COMPAT_SCRIPT, DUMPER_CANDIDATES, DUMPER_SCRIPT, dumpEnvironment, dumpEnvironmentInProcess, parseStats, resolveFirstExisting };

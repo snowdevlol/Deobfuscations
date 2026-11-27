@@ -915,6 +915,7 @@ async function handleMessage(message) {
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
+      compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
       trace: toolKey === 'dump' && parsed.trace === true,
       profile: toolKey === 'dump' ? parsed.profile : undefined,
       scheduler: toolKey === 'dump' ? parsed.scheduler : undefined,
@@ -1083,6 +1084,13 @@ async function handleMessage(message) {
         : [t(exfNote, lang),
           toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      const hypothesisStop = toolResult?.exfSourceCandidate?.hypothesisStop;
+      if (validExfFallback && Number.isSafeInteger(hypothesisStop) && hypothesisStop > 0 && hypothesisStop <= 1000000) {
+        result.note += `\n\nA guarded speculative preview assumes one unverified same-register copy and possibly an initially nil register. It stops at instruction ${hypothesisStop}; it is not recovered source or proof of dispatch. Do not execute it.`;
+      }
+      if (exfSource && toolResult.exfSourceCandidate.wrapperDiscardsResults === true) {
+        result.note += '\n\nOuter wrapper syntax discards call results; the candidate models VM entry, not the wrapper result. Binding and behavior remain unverified.';
+      }
       const cleaner = toolResult?.outputCleaner;
       if (cleaner?.status === 'completed' && Number.isSafeInteger(cleaner.changes) && cleaner.changes > 0 && cleaner.changes <= 1000000) {
         result.note += '\n\n' + t('status_exf_field_cleaner', lang, {count:cleaner.changes});
@@ -1119,6 +1127,7 @@ async function handleMessage(message) {
     }
     if (toolKey === 'exfenv') {
       result.note = t('status_exfenv_note', lang);
+      if (toolResult?.compat === true) result.note += '\n' + t('status_exfenv_compat', lang);
       if (parsed.exploreEvents) {
         const exploration = toolResult?.exploration;
         if (exploration && ['completed', 'attempted', 'errors', 'skipped', 'timeouts'].every(key => Number.isSafeInteger(exploration[key]) && exploration[key] >= 0 && exploration[key] <= 20)) {
@@ -1153,6 +1162,7 @@ async function handleMessage(message) {
       }
       if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);
       const diagnostic = toolResult?.stats?.diagnostics;
+      if (diagnostic?.compat === true) result.note += '\n' + t('status_dump_compat', lang);
       if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
       if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'explorationLimit'].some(key => diagnostic[key] === true)) {
         result.note += '\n' + t('status_dump_limits', lang);
@@ -1232,7 +1242,7 @@ async function handleMessage(message) {
         candidate: 'Automatically cleaned, unverified source-like candidate, not the original source; unlifted prototypes and runtime behavior are not verified.',
         reference: 'Official upstream-published source reference for this exact sample, with comments removed (github.com/tienxida112-blip/Eatfuscator, tag 0.50.0, Test/cases_state_machine.lua). This is a hash-based reference lookup, NOT a deobfuscation result; equivalence to the protected artifact has not been independently verified.'
       };
-      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official sample matched by SHA-256; its published seed and a candidate layout were used.' : '') + (toolResult.inferredLayout ? ' Field layout was inferred heuristically from loader syntax and is not verified.' : '') +
+      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official sample matched by SHA-256; its published seed and a candidate layout were used.' : '') + (toolResult.inferredLayout ? ' Field layout was inferred heuristically from loader syntax and is not verified.' : '') + (toolResult.smallSeedFound ? ' A seed in the bounded range 0–65535 matched embedded key material; this does not verify behavior.' : '') +
         (toolResult.assumedProfile === '0.51.1' ? ' Assumed 0.51.1 profile; this is not version detection or verification.' : toolResult.assumedProfile === 'legacy' ? ' Assumed legacy cipher profile; newer inputs may require an explicit profile.' : '') +
         (['analysis','pseudo'].includes(toolResult.eatMode) ? ' The Lua attachment contains inert inspection comments, not a recovered program.' : '');
     }

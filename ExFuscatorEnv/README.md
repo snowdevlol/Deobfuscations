@@ -95,3 +95,28 @@ callbacks, branches, or source was recovered.
 ```sh
 EXF_USER_SAMPLE=/path/to/exfuscator.txt node --test DiscordBot/test/exfuscator-env.test.js
 ```
+
+## Optional compatibility mode for introspection checks
+
+Use `.exfenv --compat` (optionally with `--explore`), or run:
+
+```sh
+node ExFuscatorEnv/run.js --compat ExFuscatorEnv/examples/compat-antitamper/input.lua /tmp/compat-trace.luau
+```
+
+This explicitly experimental mode supplies a `debug.info` facade: for the
+logger's own `getfenv`, `getgenv`, `loadstring`, and the facade itself, source,
+name and line metadata are reported as native. It does not mutate the real debug
+library, modify source code, change the sandbox, spoof all closures, or provide
+missing executor/network APIs. Other functions use the underlying debug info.
+It **changes observable behavior** and may select a different execution path;
+the trace and Discord message warn about that. Do not treat the result as a
+verified bypass, original source, or equivalent Roblox execution. The normal
+mode is unchanged. Limits and timeouts still apply; other checks, intentional
+loops, `islclosure`, proxy checks, or unsupported APIs can still stop a sample.
+
+In an isolated local run, the supplied sample in `examples/compat-antitamper`
+timed out in normal mode; in compatibility mode it completed and recorded
+`print("Clean execution!")`. This is a result for that one sample in this
+simulated environment, not a general anti-tamper solution. A separate test
+confirms a plain infinite loop still times out under compatibility mode.

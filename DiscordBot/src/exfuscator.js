@@ -51,7 +51,7 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
   const engine = path.join(root, 'ExFuscator');
   const deps = process.env.EXFUSCATOR_DEPS || process.env.GOOFY_DEPS || path.join(root, 'GoofyScrator', '.bot-deps');
   const sandbox = path.join(__dirname, 'exfuscator-sandbox.py');
-  const files = ['bot_dispatch.py', 'decompile.py', 'decompiler.py', 'source_reconstruction.py', 'reading_ast.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py', 'guarded_handler.py'];
+  const files = ['bot_dispatch.py', 'decompile.py', 'decompiler.py', 'source_reconstruction.py', 'reading_ast.py', 'cleanup.py', 'structure.py', 'semantic.py', 'analysis_v3.py', 'strip_comments.py', 'exfuscator.py', 'discover.py', 'exvm_transport.py', 'transport.py', 'vm_decode.py', 'vm_constants.py', 'vm_instructions.py', 'guarded_handler.py', 'wrapper_profile.py'];
   const flags = options.exfFlags || [];
   if (!Array.isArray(flags) || flags.length > 20 || flags.some(flag => typeof flag !== 'string' || flag.length > 256)) {
     throw Object.assign(new Error('Invalid ExFuscator cleanup options.'), {code:'EXF_FAILED'});
@@ -207,7 +207,14 @@ async function runExfuscator(inputPath, outputPath, options = {}) {
             outputSize = combinedData.length; hasPrefix = true;
           } catch { if (createdTemp) await fs.promises.rm(tempOutput, {force:true}).catch(()=>{}); }
         }
+        const trialStop = parsed.hypothesis_preview?.stopped_before;
+        const hypothesisPreview = hasPrefix && Number.isSafeInteger(trialStop) && trialStop > 0 &&
+          Number.isSafeInteger(parsed.prototypes?.[0]?.instructions) && trialStop <= parsed.prototypes[0].instructions &&
+          Array.isArray(parsed.hypothesis_preview?.assumptions) && parsed.hypothesis_preview.assumptions.length === 1 &&
+          sourceText.includes('-- HYPOTHESIS ONLY:');
         sourceCandidate = {outputPath:sourcePath, reportPath, status:parsed.status,
+          ...(hypothesisPreview ? {hypothesisStop:trialStop} : {}),
+          ...(parsed.wrapper_result?.classification === 'discarded-call-results' ? {wrapperDiscardsResults:true} : {}),
           ...(hasPrefix ? {hasPrefix:true} : {}),
           ...(parsed.status === 'unavailable' && locationValid
             ? {fallback:{stage:'RECONSTRUCTION', prototype:proto, instruction:pc}} : {})};

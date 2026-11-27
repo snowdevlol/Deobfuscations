@@ -63,6 +63,34 @@ class GuardedHandlerTests(unittest.TestCase):
         self.assertNotIn('conditional_copy_observation', self.analyze(body.replace('alarm()', 'alarm() else side()'))['nop_checks'][0])
         self.assertNotIn('conditional_copy_observation', self.analyze(body.replace('(i[6]*7+2)%13', 'effect(i[6])'))['nop_checks'][0])
 
+    def test_two_guard_not_is_evidence_not_rewrite(self):
+        inventory = SimpleNamespace(entries=(SimpleNamespace(canonical=194, randomized_id=134,
+                                  slots=(3, 6, 2, 5, 4), layout=5),))
+        ins = Instruction(422, 194, 134, 40, 39, 38, 0, 0, None)
+        body = """local h={[134]=function(f,r,m,i,p)
+          if (i[3]*993660-7922931+4*10111139)%10111139==6473935 then alarm() end
+          if (i[5]*580511+1444086)%10111139==2465681 then alarm() end
+          r[m[i[3]]]=not r[m[i[6]]] return p end}"""
+        def check(text, entry=inventory.entries[0], instruction=ins):
+            result = guarded_copy_observations(_parse(text), SimpleNamespace(entries=(entry,)),
+                                                (SimpleNamespace(instructions=(instruction,)),))
+            return result['nop_checks'][0]
+        item = check(body)
+        self.assertEqual(item['classification'], 'UNRESOLVED')
+        observation = item['conditional_not_observation']
+        self.assertEqual((observation['destination'], observation['source']), (40,39))
+        self.assertEqual(observation['false_guards'], [{'left':1490052,'right':6473935},
+                                                        {'left':1444086,'right':2465681}])
+        self.assertIn('not a rewrite', observation['caveat'])
+        self.assertNotIn('conditional_not_observation', check(body.replace('2465681', '1444086')))
+        self.assertNotIn('conditional_not_observation', check(body.replace('alarm() end', 'alarm() else side() end',1)))
+        self.assertNotIn('conditional_not_observation', check(body.replace('return p', 'effect() return p')))
+        self.assertNotIn('conditional_not_observation', check(body.replace('i[5]*580511', 'call(i[5])')))
+        no_layout = SimpleNamespace(canonical=194, randomized_id=134, slots=(3,6,2,5,4), layout=4)
+        self.assertNotIn('conditional_not_observation', check(body, no_layout))
+        duplicate = body + ' local other={[134]=function() end}'
+        self.assertNotIn('conditional_not_observation', check(duplicate))
+
     def test_different_modulus_and_operand_slots_are_not_hard_coded(self):
         inventory = SimpleNamespace(entries=(SimpleNamespace(canonical=153, randomized_id=71,
                                                             slots=(2, 5, 3, 6, 4)),))

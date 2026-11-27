@@ -16,7 +16,7 @@ function loadDumper() {
 
 async function main() {
   const args = process.argv.slice(2), positional = [];
-  let runtime, exploreCallbacks = false, exploreEvents = false, trace = false, profile, scheduler;
+  let runtime, exploreCallbacks = false, exploreEvents = false, trace = false, compat = false, profile, scheduler;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--luau') runtime = 'luau';
@@ -24,18 +24,19 @@ async function main() {
     else if (arg === '--explore-callbacks') exploreCallbacks = true;
     else if (arg === '--explore') exploreEvents = true;
     else if (arg === '--trace') trace = true;
+    else if (arg === '--compat') compat = true;
     else if (arg === '--profile' || arg === '--scheduler') {
       if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`${arg} requires a value`);
       if (arg === '--profile') profile = args[++i]; else scheduler = args[++i];
     } else if (arg.startsWith('--')) throw new Error(`unknown option ${arg}`);
     else positional.push(arg);
   }
-  if (!positional.length || positional.length > 2) throw new Error('usage: node Env/run.js <input.lua> [output.luau|trace.json] [--luau|--legacy] [--explore|--explore-callbacks] [--trace] [--profile name] [--scheduler deterministic]');
-  if ((trace || profile || scheduler || exploreEvents) && runtime === 'legacy') throw new Error('trace, profiles, scheduler and isolated exploration require Luau');
-  if (exploreCallbacks && (runtime === 'luau' || trace || profile || scheduler || exploreEvents)) throw new Error('--explore-callbacks is legacy-only');
+  if (!positional.length || positional.length > 2) throw new Error('usage: node Env/run.js <input.lua> [output.luau|trace.json] [--luau|--legacy] [--explore|--explore-callbacks] [--trace] [--compat] [--profile name] [--scheduler deterministic]');
+  if ((trace || profile || scheduler || exploreEvents || compat) && runtime === 'legacy') throw new Error('trace, profiles, scheduler and isolated exploration require Luau');
+  if (exploreCallbacks && (runtime === 'luau' || trace || profile || scheduler || exploreEvents || compat)) throw new Error('--explore-callbacks is legacy-only');
   const [inputPath, outputPath] = positional;
   const source = fs.readFileSync(inputPath, 'utf8');
-  const result = await loadDumper().dumpEnvironment(source, {runtime, exploreCallbacks, exploreEvents, trace, profile, scheduler});
+  const result = await loadDumper().dumpEnvironment(source, {runtime, exploreCallbacks, exploreEvents, trace, profile, scheduler, compat});
   if (!result.source.trim()) {
     console.error('no observable behaviour recorded in the simulated environment');
     process.exitCode = 66;

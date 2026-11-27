@@ -238,6 +238,53 @@ def conditional_same_register_copy(handler, entry, ins):
             'caveat': 'conditional syntax only: decoded guard operands, handler/dispatch binding, guard access and register/map effects are unverified; not a NOP or rewrite'}
 
 
+def conditional_guarded_not(handler, entry, ins):
+    """Observe a guarded logical-not handler without inferring dispatch.
+
+    Only layouts with an untouched zero signed field are considered. Handler
+    guards, operand decoding, register mapping and dispatch remain assumptions;
+    this observation is never an instruction rewrite.
+    """
+    if (not isinstance(handler, N.AnonymousFunction) or len(handler.args) != 5
+            or any(not isinstance(arg, N.Name) for arg in handler.args)):
+        return None
+    names = [arg.id for arg in handler.args]
+    if len(set(names)) != 5 or len(entry.slots) != 5 or len(set(entry.slots)) != 5:
+        return None
+    _, regs, mapping, instruction, pc = names
+    statements = _statements(handler.body)
+    if not 3 <= len(statements) <= 6:
+        return None
+    guards, action, finish = statements[:-2], statements[-2], statements[-1]
+    if (not isinstance(action, N.Assign) or len(action.targets) != 1 or len(action.values) != 1
+            or not isinstance(action.values[0], N.ULNotOp)
+            or not isinstance(finish, N.Return) or len(finish.values) != 1
+            or not isinstance(finish.values[0], N.Name) or finish.values[0].id != pc):
+        return None
+    operands = dict(zip(entry.slots[:3], (ins.a, ins.b, ins.c)))
+    # On these layouts the upstream decoder initializes the signed field to
+    # zero and does not subsequently decode it. Never use a transformed jump
+    # or nonzero signed field to evaluate a guard.
+    if getattr(entry, 'layout', None) in (0, 1, 2, 5, 6, 10, 11) and ins.s == 0 and ins.jump_target is None:
+        operands[entry.slots[3]] = 0
+    dst = _reg_slot(action.targets[0], regs, mapping, instruction)
+    src = _reg_slot(action.values[0].operand, regs, mapping, instruction)
+    if dst not in entry.slots[:3] or src not in entry.slots[:3]:
+        return None
+    evaluations = []
+    for guard in guards:
+        if not isinstance(guard, N.If) or guard.orelse is not None or not isinstance(guard.test, N.EqToOp):
+            return None
+        left = _integer(guard.test.left, instruction, operands)
+        right = _integer(guard.test.right, instruction, operands)
+        if left is None or right is None or left == right:
+            return None
+        evaluations.append({'left': left, 'right': right})
+    return {'classification': 'UNRESOLVED', 'conditional_candidate': 'logical not',
+            'destination': operands[dst], 'source': operands[src], 'false_guards': evaluations,
+            'caveat': 'conditional syntax only; guard bodies, decoder, dispatch and register mapping remain unverified; not a rewrite'}
+
+
 def guarded_copy_observations(tree, opcodes, prototypes):
     """Match ``if integer_guard then return -1 end; r[m[...]]=...; return pc``."""
     inventory = {e.randomized_id: e for e in opcodes.entries if e.canonical >= 114}
@@ -262,6 +309,9 @@ def guarded_copy_observations(tree, opcodes, prototypes):
                         candidate = conditional_same_register_copy(matches[0], entry, ins)
                         if candidate is not None:
                             check['conditional_copy_observation'] = candidate
+                        candidate_not = conditional_guarded_not(matches[0], entry, ins)
+                        if candidate_not is not None:
+                            check['conditional_not_observation'] = candidate_not
                     checks.append({'prototype': proto_index, 'instruction': ins.pc,
                                    'opid': ins.opid, **check})
             if len(matches) != 1 or entry is None or entry.canonical != ins.canonical:

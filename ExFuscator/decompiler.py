@@ -72,6 +72,31 @@ def reconstruct(text, *, mode='source', target='lua52', input_kind='auto'):
             candidate = None
         else:
             candidate, report = reconstruct_program(program, target, cfg=vm_report)
+            wrapper = program.wrapper_result
+            report['wrapper_result'] = wrapper
+            if candidate is not None and wrapper and wrapper.get('classification') == 'discarded-call-results':
+                candidate = ('-- Outer wrapper syntax discards call results; this is a VM-entry model, not wrapper-equivalent.\n'
+                             '-- Syntactic evidence only: VM binding and guards remain unverified.\n' + candidate)
+        if program is not None and candidate is None:
+            failure = report.get('reconstruction_failure') or {}
+            pc = failure.get('instruction')
+            checks = (program.guarded_handler_evidence or {}).get('nop_checks', [])
+            has_candidate = any(row.get('prototype') == 0 and row.get('instruction') == pc and
+                                isinstance(row.get('conditional_copy_observation'), dict) for row in checks)
+            if failure.get('prototype') == 0 and type(pc) is int and pc > 0 and has_candidate:
+                _, trial = reconstruct_program(program, target, cfg=vm_report, hypothesis_pc=pc)
+                preview = trial.get('partial_prefix') or {}
+                assumptions = trial.get('handler_hypotheses') or []
+                # Never return a speculative path as source. A guarded preview
+                # is useful only when it explicitly contains its assumption.
+                if (assumptions and preview.get('complete') is False and
+                        '-- HYPOTHESIS ONLY:' in preview.get('source', '') and
+                        len(trial['reached_instructions']) > len(report['reached_instructions'])):
+                    report['strict_partial_prefix'] = report.get('partial_prefix')
+                    report['partial_prefix'] = preview
+                    report['hypothesis_preview'] = {'assumptions': assumptions,
+                        'stopped_before': preview['stopped_before'],
+                        'failure': trial.get('failure'), 'warning': trial['hypothesis_warning']}
         report['input_kind'] = input_kind
         report['mode'] = 'source'
         report['safety'] = 'Do not execute input, source candidate, or diagnostic; the candidate has no barrier. The optional diagnostic contains a separate barrier.'

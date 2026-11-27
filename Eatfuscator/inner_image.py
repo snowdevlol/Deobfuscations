@@ -300,6 +300,7 @@ def main(argv=None):
     parser.add_argument('--dispatch-evidence', action='store_true', help='report unverified opcode comparisons and apparent equality-arm text; implies --infer-layout')
     parser.add_argument('--handler-evidence', action='store_true', help='report unverified arithmetic handler shapes, not an opcode map; implies --dispatch-evidence')
     parser.add_argument('--seed', help='explicit upstream unsigned 32-bit seed; requires --layout and produces an unverified candidate instruction listing')
+    parser.add_argument('--search-small-seeds', action='store_true', help='search seeds 0 through 65535 and validate embedded key material; does not establish behavior')
     parser.add_argument('--cfg', action='store_true', help='include candidate normal-continuation graphs; requires --seed and --layout')
     parser.add_argument('--pseudo', action='store_true', help='output unverified Lua-like pseudocode instead of JSON; requires --seed and --layout and implies --constants')
     parser.add_argument('--source', action='store_true', help='strict source-like candidate for a small single-path subset; requires --seed and --layout')
@@ -327,8 +328,6 @@ def main(argv=None):
             raise InvalidImage('--cfg requires --seed and --layout')
         if args.pseudo and args.seed is None:
             raise InvalidImage('--pseudo requires --seed and --layout')
-        if args.profile == '0.51.1' and (args.use_inferred_layout or args.infer_layout or args.dispatch_evidence or args.handler_evidence):
-            raise InvalidImage('0.51.1 requires an explicit layout; the old loader pattern is not supported')
         if args.use_inferred_layout and (args.seed is None or args.layout is not None):
             raise InvalidImage('--use-inferred-layout requires --seed and cannot be combined with --layout')
         if args.seed is not None:
@@ -345,10 +344,17 @@ def main(argv=None):
         loader, outer_info = outer.extract(data)
         image, info = extract_image(loader)
         info['input_sha256'] = outer_info['input_sha256']
+        if args.search_small_seeds:
+            if args.seed is not None or args.source or args.pseudo or args.output:
+                raise InvalidImage('--search-small-seeds is for JSON inspection without --seed or output modes')
+            from seed_profile import find_small_seed
+            found = find_small_seed(constants(loader))
+            info['small_seed_search'] = {'start': 0, 'end_exclusive': 65536, 'seed': found,
+                'warning': 'A matching seed is consistent with embedded key material, not proof of runtime dispatch or behavior. A null result does not rule out other seeds.'}
         if args.infer_layout or args.dispatch_evidence or args.handler_evidence or args.use_inferred_layout:
             from loader_profile import infer_layout
             info['loader_layout_candidate'] = infer_layout(loader, include_dispatch=args.dispatch_evidence,
-                                                          include_handler_evidence=args.handler_evidence)
+                                                          include_handler_evidence=args.handler_evidence, profile=args.profile)
             if args.use_inferred_layout:
                 args.layout = ','.join(map(str, info['loader_layout_candidate']['layout']))
                 print('Warning: using heuristic loader-syntax layout; it is not verified runtime behavior.', file=sys.stderr)

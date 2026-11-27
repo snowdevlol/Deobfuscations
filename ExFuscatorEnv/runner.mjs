@@ -14,6 +14,7 @@ try {
   state.env.set('__arena_player_count', 1, true);
   state.env.set('__arena_scheduler', 'immediate', true);
   state.env.set('__arena_clean_trace', scenario.cleanTrace === true, true);
+  state.env.set('__arena_compat', scenario.compat === true, true);
   state.env.set('__arena_clock_step', 0.05, true);
   state.env.set('__arena_epoch', 1700000000, true);
   if (scenario.index !== undefined) {

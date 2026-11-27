@@ -16,12 +16,19 @@ test('eat command parses optional validated seed and layout',()=>{
   assert.equal(parseCommand('.eat --seed=1').eatSeed,1);
   assert.equal(parseCommand('.eat --profile=0.51.1 --seed=1 --layout=1,2,3,0').eatProfile,'0.51.1');
   assert.equal(parseCommand('.eat --profile=0.51.1').eatProfile,'0.51.1');
-  for(const s of ['.eat --profile=0.51.1 --seed=1','.eat --profile=0.50.0','.eat --layout=1,2,3,0','.eat --seed=1 --layout=1,1,2,3','.eat --seed=4294967296 --layout=1,2,3,0','.eat --foo']) assert.equal(parseCommand(s).kind,'invalid');
+  assert.equal(parseCommand('.eat --profile=0.51.1 --seed=1').eatSeed,1);
+  for(const s of ['.eat --profile=0.50.0','.eat --layout=1,2,3,0','.eat --seed=1 --layout=1,1,2,3','.eat --seed=4294967296 --layout=1,2,3,0','.eat --foo']) assert.equal(parseCommand(s).kind,'invalid');
 });
 test('0.51.1 protected sample uses explicit assumed profile, seed and layout',async()=>temporary(async dir=>{
   const base=path.join(root,'Eatfuscator/Samples/v0.51.1'), out=path.join(dir,'out.lua');
   const r=await runTool('eat',path.join(base,'protected.lua'),out,{tmpDir:dir,eatProfile:'0.51.1',eatSeed:123456789,eatLayout:'1,2,3,0',luaDelivery:true});
   assert.equal(r.eatMode,'candidate');assert.equal(r.assumedProfile,'0.51.1');assert.equal(r.officialSampleMetadata,false);
+  assert.equal(fs.readFileSync(out,'utf8'),fs.readFileSync(path.join(base,'candidate.lua'),'utf8'));
+}));
+test('0.51.1 seed-only request infers a candidate layout',async()=>temporary(async dir=>{
+  const base=path.join(root,'Eatfuscator/Samples/v0.51.1'), out=path.join(dir,'out.lua');
+  const result=await runTool('eat',path.join(base,'protected.lua'),out,{tmpDir:dir,eatProfile:'0.51.1',eatSeed:123456789});
+  assert.equal(result.eatMode,'candidate');assert.equal(result.inferredLayout,true);
   assert.equal(fs.readFileSync(out,'utf8'),fs.readFileSync(path.join(base,'candidate.lua'),'utf8'));
 }));
 test('official 0.51.1 operators sample is hash-matched and unresolved pseudocode stays inert Lua',async()=>temporary(async dir=>{
@@ -167,4 +174,25 @@ test('worker uses resource limits and sanitized environment',async()=>temporary(
     assert.equal(options.cleanupProcessGroup,true);assert.equal(options.env.DISCORD_TOKEN,undefined);
     return {stdout:JSON.stringify({classification:'unverified-sealed-vm-image',structure:{prototypes:[]}})};
   }}); assert.equal(result.eatMode,'analysis');
+}));
+
+test('bounded automatic search uses only reported match and falls back safely',async()=>temporary(async dir=>{
+  const report={classification:'unverified-sealed-vm-image',small_seed_search:{seed:0},structure:{prototypes:[]}};
+  for (const [profile,scenario] of [['legacy','source'],['legacy','fallback'],['0.51.1','source']]) {
+    const out=path.join(dir,profile+scenario);let calls=0;
+    const runProcess=async(cmd,args)=>{
+      calls++;
+      if(args.includes('--search-small-seeds')) return {stdout:JSON.stringify(report)};
+      assert.ok(args.includes('--seed'));assert.equal(args[args.indexOf('--seed')+1],'0');
+      assert.ok(args.includes('--use-inferred-layout'));
+      if(scenario==='fallback') throw Object.assign(new Error('unsupported'),{code:'ENGINE_EXIT'});
+      return {stdout:'print(42)\n'};
+    };
+    const result=await runEatfuscator(escapes,out,{tmpDir:dir,eatProfile:profile,runProcess});
+    assert.equal(result.smallSeedFound,true);
+    assert.equal(result.eatMode,scenario==='source'?'candidate':'analysis');
+    assert.equal(result.inferredLayout,scenario==='source');
+    assert.equal(calls,scenario==='source'?2:scenario==='fallback'?3:1);
+    if(scenario!=='source') assert.equal(JSON.parse(fs.readFileSync(out)).small_seed_search.seed,0);
+  }
 }));

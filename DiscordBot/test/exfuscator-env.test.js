@@ -16,8 +16,76 @@ function temp(t) { const dir=fs.mkdtempSync(path.join(os.tmpdir(), 'exf-env-test
 test('ExFuscator Env is a separate command from the original Env', () => {
   assert.equal(parseCommand('.exfenv').tool.key, 'exfenv');
   assert.equal(parseCommand('.exfenv --explore').exploreEvents, true);
+  assert.equal(parseCommand('.exfenv --compat --explore').exfEnvCompat, true);
+  assert.equal(parseCommand('.exfenv --explore --compat').exploreEvents, true);
+  assert.equal(parseCommand('.exfenv --compat --compat').kind, 'invalid');
+  assert.equal(parseCommand('.exfenv --wrong').kind, 'invalid');
   assert.equal(parseCommand('.dump').tool.key, 'dump');
   assert.equal(parseCommand('.exf').tool.key, 'exfuscator');
+});
+
+test('opt-in compatibility passes supplied anti-logger sample without disabling timeouts', {timeout:20000}, async t => {
+  const dir=temp(t), sample=path.join(root,'ExFuscatorEnv/examples/compat-antitamper/input.lua');
+  const plain=path.join(dir,'plain.luau'), compat=path.join(dir,'compat.luau');
+  await assert.rejects(runExfuscatorEnv(sample,plain,{timeoutMs:1800}), {code:'ETIMEDOUT'});
+  assert.equal(fs.existsSync(plain),false);
+  const r=await runExfuscatorEnv(sample,compat,{timeoutMs:10000,compat:true});
+  assert.equal(r.diagnostic.status,'completed');
+  assert.equal(r.compat,true);
+  const text=fs.readFileSync(compat,'utf8');
+  assert.match(text,/COMPAT: debug.info reports selected simulated functions as native/);
+  assert.match(text,/print\("Clean execution!"\)/);
+  assert.doesNotMatch(text,/larp > skid/);
+  const loop=path.join(dir,'loop.lua');
+  fs.writeFileSync(loop,'while true do end');
+  await assert.rejects(runExfuscatorEnv(loop,path.join(dir,'loop.luau'),{compat:true,timeoutMs:1800}), {code:'ETIMEDOUT'});
+});
+
+test('compatibility metadata is narrow and leaves ordinary Lua functions visible', {timeout:15000}, async t => {
+  const dir=temp(t), input=path.join(dir,'probe.lua'), output=path.join(dir,'out.luau');
+  fs.writeFileSync(input, `local s,n,l = debug.info(getfenv, "snl")
+print(s,n,l)
+local mine = function() end
+print(debug.info(mine, "s"))
+local ok = pcall(debug.info, getfenv, "ss")
+print(ok)
+local a,b = debug.info(getfenv, "a")
+print(type(a),type(b))
+print(getmetatable(getfenv()) == nil)
+`);
+  const result=await runExfuscatorEnv(input,output,{timeoutMs:10000,compat:true});
+  assert.equal(result.diagnostic.status,'completed');
+  const text=fs.readFileSync(output,'utf8');
+  assert.match(text,/print\("\[C\]", "getfenv", -1\)/);
+  assert.match(text,/print\("target"\)/);
+  assert.match(text,/print\(false\)/);
+  assert.match(text,/print\("number", "boolean"\)/);
+  assert.match(text,/print\(true\)/);
+});
+
+test('compatibility preserves numeric debug.info stack levels and negative errors', {timeout:15000}, async t => {
+  const dir=temp(t), input=path.join(dir,'stack.lua'), normal=path.join(dir,'normal.luau'), compat=path.join(dir,'compat.luau');
+  fs.writeFileSync(input, `local function probe()
+  for _,i in {0,1,2,3,-1} do
+    local ok,s,n,l=pcall(debug.info,i,"snl") print(i,ok,s,n,l)
+  end
+end
+probe()`);
+  await runExfuscatorEnv(input,normal,{timeoutMs:10000});
+  await runExfuscatorEnv(input,compat,{timeoutMs:10000,compat:true});
+  const lines=file=>fs.readFileSync(file,'utf8').split('\n').filter(x=>x.startsWith('print('));
+  assert.deepEqual(lines(compat).slice(0,4),lines(normal).slice(0,4));
+  assert.match(lines(compat)[4], /print\(-1, false, .*level can't be negative/);
+  assert.match(lines(normal)[4], /print\(-1, false, .*level can't be negative/);
+});
+
+test('compatibility mode is also applied to separately sandboxed callback exploration', {timeout:20000}, async t => {
+  const dir=temp(t), input=path.join(dir,'callbacks.lua'), output=path.join(dir,'out.luau');
+  fs.writeFileSync(input, `local b=Instance.new("TextButton")
+b.Activated:Connect(function() print(debug.info(getfenv,"s")) end)`);
+  const r=await runExfuscatorEnv(input,output,{timeoutMs:15000,compat:true,exploreEvents:true});
+  assert.equal(r.exploration.completed,1);
+  assert.match(fs.readFileSync(output,'utf8'),/-- \| print\("\[C\]"\)/);
 });
 
 test('separate logger records synthetic PlayerGui and TweenInfo without inventing callback bodies', {timeout:30000}, async t => {

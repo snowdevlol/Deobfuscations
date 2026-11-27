@@ -62,7 +62,7 @@ function parseCommand(content) {
   let remainder = (match[2] || '').trim();
   if (command === '.get') return { kind: 'get', command, url: remainder && !/\s/.test(remainder) ? remainder : null, tool: { key: 'get', label: 'Roblox HTTP' } };
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false;
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false;
   let eatSeed, eatLayout, eatProfile;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
@@ -78,10 +78,9 @@ function parseCommand(content) {
       remainder = remainder.slice(token[0].length).trim();
     }
     if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
-    if (eatProfile === '0.51.1' && eatSeed !== undefined && eatLayout === undefined) return {kind:'invalid', message:'0.51.1 with a seed requires an explicit --layout.'};
   }
   const exfFlags = [];
-  let exfEnv = false;
+  let exfEnv = false, exfEnvCompat = false;
   if (command === '.exf' || command === '.deobf') {
     const names = new Set(['decoy', 'opaque', 'resolve', 'branches', 'unflatten', 'states', 'upvalues', 'loops', 'numeric-loops', 'linear', 'block-constants', 'deadcode', 'barrier', 'expressions', 'format', 'entry', 'close']);
     while (remainder.startsWith('--')) {
@@ -106,18 +105,25 @@ function parseCommand(content) {
     rawGoofy = true;
     remainder = remainder.replace(/^--raw(?:\s+|$)/i, '').trim();
   }
-  if (command === '.exfenv' && /^--explore(?:\s|$)/i.test(remainder)) {
-    exploreEvents = true;
-    remainder = remainder.replace(/^--explore(?:\s+|$)/i, '').trim();
+  if (command === '.exfenv') {
+    while (remainder.startsWith('--')) {
+      const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
+      if (!token) return {kind:'invalid', message:'Invalid ExFuscator Env option.'};
+      if (token[1] === '--explore' && !exploreEvents) exploreEvents = true;
+      else if (token[1] === '--compat' && !exfEnvCompat) exfEnvCompat = true;
+      else return {kind:'invalid', message:'Invalid or repeated ExFuscator Env option.'};
+      remainder = remainder.slice(token[0].length).trim();
+    }
   }
   if (command === '.dump') {
     for (;;) {
-      const mode = /^--(luau|legacy|explore|trace|profile|scheduler)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
+      const mode = /^--(luau|legacy|explore|trace|profile|scheduler|compat)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
       if (!mode) break;
       const flag = mode[1].toLowerCase();
       const inlineValue = mode[2];
       remainder = remainder.slice(mode[0].length).trim();
-      if (flag === 'explore') { if (inlineValue) return {kind:'invalid', message:'--explore does not take a value'}; exploreEvents = true; }
+      if (flag === 'compat') { if (inlineValue || dumpCompat) return {kind:'invalid', message:'Invalid or repeated --compat option'}; dumpCompat = true; }
+      else if (flag === 'explore') { if (inlineValue) return {kind:'invalid', message:'--explore does not take a value'}; exploreEvents = true; }
       else if (flag === 'trace') { if (inlineValue) return {kind:'invalid', message:'--trace does not take a value'}; trace = true; }
       else if (flag === 'luau' || flag === 'legacy') { if (inlineValue) return {kind:'invalid', message:`--${flag} does not take a value`}; runtime = flag; if (flag === 'legacy') explicitLegacy = true; }
       else {
@@ -128,10 +134,10 @@ function parseCommand(content) {
         if (value) remainder = remainder.slice(value[0].length).trim();
       }
     }
-    if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
-    if (trace || profile || scheduler) runtime = 'luau';
+    if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
+    if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {
