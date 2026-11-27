@@ -52,11 +52,18 @@ class SourceReconstructionTests(unittest.TestCase):
     local text_value = "hi"
     local call_result = environment.print(text_value)
     if call_result ~= "helo" then
-        environment.print("hello did u got the branchss")
+        local environment_value_13 = environment.print
+        environment_value_13("hello did u got the branchss")
+        local environment_value_16 = environment.print
+        environment_value_16(text_value)
+        return
     else
-        environment.print("hhmmhmhm")
+        local environment_value_9 = environment.print
+        environment_value_9("hhmmhmhm")
+        local environment_value_16 = environment.print
+        environment_value_16(text_value)
+        return
     end
-    environment.print(text_value)
 end
 '''
         for target in ('lua51', 'lua52', 'lua53', 'lua54', 'luau'):
@@ -87,6 +94,48 @@ end
         out, report = reconstruct_program(program(code, (PoolRef(1),), (b'hello',)))
         self.assertEqual(report['status'], 'partial_model_reconstructed')
         self.assertEqual(out, 'return function(environment)\n    return "hello"\nend\n')
+
+    def test_copy_materializes_environment_lookup_once_and_keeps_aliases(self):
+        code = [I(1, 6, a=2, k=1), I(2, 0, a=3, b=2), I(3, 5, a=4, k=2),
+                I(4, 93, a=3, b=1), I(5, 0, a=3, b=2), I(6, 5, a=4, k=3),
+                I(7, 93, a=3, b=1), I(8, 96)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'print', b'first', b'second')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out.count('environment.print'), 1)
+        self.assertEqual(out.count('environment_value_2('), 2)
+        self.assertIn('environment_value_2("first")', out)
+        self.assertIn('environment_value_2("second")', out)
+        # Self-copy still forces the original lookup, even if overwritten later.
+        self_copy = [I(1, 6, a=2, k=1), I(2, 0, a=2, b=2), I(3, 4, a=2, s=1), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(self_copy, (PoolRef(1),), (b'print',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local environment_value_2 = environment.print', out)
+        self.assertIn('return 1', out)
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_global_copy_preserves_single_lookup_and_alias_identity(self):
+        import subprocess
+        code = [I(1, 6, a=2, k=1), I(2, 0, a=3, b=2), I(3, 5, a=4, k=2),
+                I(4, 93, a=3, b=1), I(5, 0, a=3, b=2), I(6, 5, a=4, k=3),
+                I(7, 93, a=3, b=1), I(8, 96)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'print', b'first', b'second')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local f=(function() %s end)()
+local events,lookups={},0
+local env=setmetatable({}, {__index=function(_,key)
+  lookups=lookups+1; events[#events+1]='get:'..key
+  return function(x) events[#events+1]='call:'..x end
+end})
+f(env)
+assert(lookups==1 and table.concat(events, ',')=='get:print,call:first,call:second')
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_entry_concatenation_is_emitted_once_even_if_overwritten(self):
         for op in (17, 104, 106):
@@ -246,8 +295,8 @@ assert(table.concat(log, ',') == 'bc,a(bc)')
         call = lua.eval('function(f) local ok = pcall(f, {get=function() return {} end}) return ok end')
         self.assertFalse(call(lua.execute(out)))
 
-    def test_fixed_two_and_three_argument_calls_preserve_target_register(self):
-        for op, arity in ((94, 2), (95, 3)):
+    def test_fixed_arity_calls_preserve_target_register(self):
+        for op, arity in ((93, 1), (94, 2), (95, 3)):
             with self.subTest(arity=arity):
                 code = [I(1, 6, a=1, k=1)] + [I(i + 1, 4, a=i + 1, s=i) for i in range(1, arity + 1)]
                 callpc = len(code) + 1
@@ -266,7 +315,7 @@ assert(table.concat(log, ',') == 'bc,a(bc)')
     @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
     def test_synthetic_fixed_calls_preserve_lookup_count_arguments_and_result_count(self):
         import subprocess
-        for op, arity in ((94, 2), (95, 3)):
+        for op, arity in ((93, 1), (94, 2), (95, 3)):
             code = [I(1, 6, a=1, k=1)] + [I(i + 1, 4, a=i + 1, s=i) for i in range(1, arity + 1)]
             pc = len(code) + 1
             code += [I(pc, op, a=1, b=1), I(pc + 1, op, a=1, b=2), I(pc + 2, 97, a=1)]
@@ -341,7 +390,6 @@ assert(make({})(-5,3)==-125)
         cases = ([I(1, 6, a=1, k=1), I(2, 4, a=1, s=2), I(3, 96)],
                  [I(1, 6, a=1, k=1), I(2, 6, a=2, k=1), I(3, 96)],
                  [I(1, 6, a=1, k=1), I(2, 33, target=3), I(3, 96)],
-                 [I(1, 6, a=1, k=1), I(2, 0, a=2, b=1), I(3, 96)],
                  [I(1, 6, a=1, k=1), I(2, 4, a=2, s=1), I(3, 97, a=2)])
         for code in cases:
             with self.subTest(code=code):
@@ -973,7 +1021,8 @@ assert(table.concat(events, ",")=="env:game,method:GetService,call")
         self.assertIn('if call_result ~= "helo" then', output)
         self.assertLess(output.index('"hello did u got the branchss"'), output.index('else'))
         self.assertGreater(output.index('"hhmmhmhm"'), output.index('else'))
-        self.assertEqual(output.count('environment.print(text_value)'), 2)
+        self.assertEqual(output.count('environment.print(text_value)'), 1)
+        self.assertEqual(output.count('environment_value_16(text_value)'), 2)
         self.assertNotIn('UNRESOLVED', output)
         self.assertNotIn('prototype_', output)
         self.assertNotIn('goto', output)

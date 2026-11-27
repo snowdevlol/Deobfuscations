@@ -352,7 +352,19 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 elif op == 0:
                     val = get(regs, b, pc)
                     if val.kind == 'lookup':
-                        raise CannotReconstruct('copy of environment lookup has ambiguous effects', pc)
+                        # A copied global must be evaluated only once, including
+                        # a self-copy: __index may have effects or return a new
+                        # object on every read. Only bind the unique pending read.
+                        pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                        if len(pending) != 1 or pending[0][0] != b:
+                            raise CannotReconstruct('copy of environment lookup has ambiguous effects', pc)
+                        if ('copy_lookup', pc) in declarations:
+                            raise CannotReconstruct('repeated lookup copy in cyclic path', pc)
+                        declarations = declarations | {('copy_lookup', pc)}
+                        name = 'environment_value_%d' % pc
+                        out.append(Local(name, val.source))
+                        val = Value('bound_lookup', name)
+                        regs[b] = val
                     if a == b:
                         pc += 1
                         continue
@@ -636,14 +648,22 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                 elif op == 93 and b in (1, 2):
                     func = get(regs, a, pc)
                     arg = get(regs, a + 1, pc)
-                    if func.kind != 'lookup' or arg.kind in ('lookup', 'packed'):
+                    if func.kind not in ('lookup', 'bound_lookup', 'local', 'function') or arg.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('unsupported call target or argument', pc)
-                    if sum(v.kind == 'lookup' for v in regs.values()) != 1:
+                    pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                    if pending and (len(pending) != 1 or pending[0][0] != a):
                         raise CannotReconstruct('ambiguous lookup ordering', pc)
+                    # For no results the VM keeps the original function register.
+                    # Bind deferred lookup once so later reads cannot redo __index.
+                    if b == 1 and func.kind == 'lookup':
+                        if ('call_target', pc) in declarations:
+                            raise CannotReconstruct('repeated call target declaration in cyclic path', pc)
+                        declarations = declarations | {('call_target', pc)}
+                        name = 'environment_value_%d' % pc
+                        out.append(Local(name, func.source))
+                        func = Value('bound_lookup', name)
+                        regs[a] = func
                     expression = func.source + '(' + arg.source + ')'
-                    # Lookup and argument setup are adjacent modulo pure local
-                    # stores. The call is emitted exactly at this instruction.
-                    del regs[a]
                     if b == 1:
                         out.append(Call(expression))
                     else:
@@ -652,6 +672,9 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         declarations = declarations | {('call', pc)}
                         name = 'call_result' + ('' if calls[pc] == 1 else '_' + str(calls[pc]))
                         out.append(Local(name, expression))
+                        # The direct lookup has been evaluated by the emitted call.
+                        if func.kind == 'lookup':
+                            del regs[a]
                         put(regs, a, Value('local', name), pc)
                 elif op in (17, 104, 105, 106):
                     # Concatenation can call metamethods or throw. Never fold,
