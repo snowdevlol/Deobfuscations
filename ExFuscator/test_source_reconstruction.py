@@ -168,6 +168,46 @@ assert(f({make=function() return obj end})==7 and n==1)
                 result = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_fused_karith_all_selectors_and_invalid_operands(self):
+        operators = ('+', '-', '*', '/', '%', '^')
+        for selector in range(1, 37):
+            first, second = divmod(selector - 1, 6)
+            code = [I(1, 4, a=1, s=8), I(2, 77, a=2, b=1, c=1, k=2, s=selector), I(3, 97, a=2)]
+            out, report = reconstruct_program(program(code, (2, 3)))
+            self.assertEqual(report['status'], 'partial_model_reconstructed', report)
+            self.assertIn('local arithmetic_2_first = (8) ' + operators[first] + ' (2)', out)
+            self.assertIn('(arithmetic_2_first) ' + operators[second] + ' (3)', out)
+            validate_control_flow(_checked_parse(out), 'lua51')
+        for bad in (0, 37):
+            code = [I(1, 4, a=1, s=8), I(2, 77, a=2, b=1, c=1, k=2, s=bad), I(3, 97, a=2)]
+            out, report = reconstruct_program(program(code, (2, 3)))
+            self.assertIsNone(out)
+            self.assertIn('selector', report['failure']['reason'])
+        code = [I(1, 4, a=1, s=8), I(2, 77, a=2, b=1, c=1, k=2, s=1), I(3, 97, a=2)]
+        out, report = reconstruct_program(program(code, (2,)))
+        self.assertIsNone(out)
+        self.assertIn('constant index', report['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_fused_karith_keeps_both_metamethods_in_order(self):
+        import subprocess
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 77, a=2, b=1, c=1, k=2, s=4), I(2, 0, a=2, b=1), I(3, 97, a=2)],
+                  constants=(2, 3), params=1)
+        out, report = reconstruct_program(multi_program((parent, child)), 'lua51')
+        self.assertEqual(report['status'], 'partial_model_reconstructed', report)
+        script = """local f=(function() %s end)()({})
+local trace={}
+local after=setmetatable({}, {__div=function(a,b) assert(b==3); trace[#trace+1]='div'; return 9 end})
+local original=setmetatable({}, {__add=function(a,b) assert(b==2); trace[#trace+1]='add'; return after end})
+assert(f(original)==original and table.concat(trace, ',')=='add,div')
+""" % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            result = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_reversed_immediate_and_leaf_arithmetic_and_tailcall(self):
         for op, expected in ((79, '7 - arg1'), (80, '7 / arg1'), (81, '(7) ^ (arg1)'),
                              (82, 'arg1 + -3'), (83, 'arg1 - -3'), (84, 'arg1 * -3'),
@@ -241,6 +281,32 @@ assert(make({})(obj)==obj and n==1)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 observations.append(proc.stdout)
             self.assertEqual(observations, [b'4\n'] * 3)
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_GENERATOR') and os.environ.get('EXF_TRUSTED_LUA'),
+                         'set trusted pinned ExFuscator generator and Lua 5.1 for owned fixture')
+    def test_generated_fused_karith_closure(self):
+        import subprocess
+        from vm_instructions import decode
+        with tempfile.TemporaryDirectory() as directory:
+            d = Path(directory)
+            source, protected, candidate = d / 'original.lua', d / 'protected.lua', d / 'candidate.lua'
+            source.write_text('local function f(x) return (x + 1.25) * 2.5 end\nreturn f(3)\n')
+            proc = subprocess.run([os.environ['EXF_TRUSTED_GENERATOR'], str(source), '--preset', 'light',
+                                   '--seed', '12', '-o', str(protected), '-q'], capture_output=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            decoded = decode(protected.read_text())
+            self.assertTrue(any(i.canonical == 77 for p in decoded.prototypes for i in p.instructions))
+            out, report = reconstruct_program(decoded, 'lua51')
+            self.assertEqual(report['status'], 'partial_model_reconstructed', report['failure'])
+            self.assertIn('arithmetic_2_first', out)
+            candidate.write_text('local run=(function()\n' + out + '\nend)()\nreturn run({})\n')
+            observations = []
+            for file in (source, protected, candidate):
+                proc = subprocess.run([os.environ['EXF_TRUSTED_LUA'], '-e', 'print(dofile(' + json.dumps(str(file)) + '))'],
+                                      capture_output=True, timeout=10)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                observations.append(proc.stdout)
+            self.assertEqual(observations, [b'10.625\n'] * 3)
 
     def test_entry_concatenation_is_emitted_once_even_if_overwritten(self):
         for op in (17, 104, 106):

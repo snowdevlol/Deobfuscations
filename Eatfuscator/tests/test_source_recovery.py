@@ -549,6 +549,43 @@ function second() count=count+1; print("second",count); return false,nil end
         self.assertIn('local value_5 = (table_4)["key"]', out)
         self.assertLess(out.index(' = -(global_1)'), out.index(' = {}'))
 
+    def test_division_modulo_power_preserve_evaluation_and_operands(self):
+        constants = [string(b'object'), number(2)]
+        for name, symbol in (('DIV', '/'), ('MOD', '%'), ('POW', '^'), ('DIVK', '/'), ('MODK', '%')):
+            code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'LOADK', a=2, d=1),
+                    ins(3, name, a=3, b=1, c=1 if name.endswith('K') else 2),
+                    ins(4, 'LOADK', a=3, d=1), ins(5, 'RETURN', b=1)]
+            output = recover.render(root(code, constants))
+            self.assertIn(symbol, output)
+            self.assertIn('local value_', output)
+            self.assertLess(output.index('object'), output.index(symbol))
+        # Numeric modulo still needs an eager local: Lua 5.3+ may throw on zero.
+        code = [ins(1, 'LOADK', a=1, d=0), ins(2, 'LOADK', a=2, d=1),
+                ins(3, 'MOD', a=3, b=1, c=2), ins(4, 'LOADK', a=3, d=0), ins(5, 'RETURN', b=1)]
+        self.assertIn(' = (2 % 0)', recover.render(root(code, [number(2), number(0)])))
+        # Exponentiation must parenthesize negative bases.
+        code[2] = ins(3, 'POW', a=3, b=1, c=2)
+        self.assertIn('((-2) ^ (2))', recover.render(root(code, [number(-2), number(2)])))
+
+    @unittest.skipUnless(os.environ.get('LUA51'), 'set trusted Lua 5.1 for fixed synthetic fixture')
+    def test_div_mod_pow_metamethods_are_eager(self):
+        constants = [string(b'object'), number(2)]
+        code = [ins(1, 'GETGLOBAL', a=1, d=0), ins(2, 'LOADK', a=2, d=1),
+                ins(3, 'DIV', a=3, b=1, c=2), ins(4, 'MODK', a=3, b=1, c=1),
+                ins(5, 'POW', a=3, b=1, c=2), ins(6, 'RETURN', b=1)]
+        out = recover.render(root(code, constants))
+        script = """local events={}
+object=setmetatable({}, {__div=function(a,b) events[#events+1]='div'; return 0 end,
+  __mod=function(a,b) events[#events+1]='mod'; return 0 end,
+  __pow=function(a,b) events[#events+1]='pow'; return 0 end});
+(function() %s end)()
+assert(table.concat(events, ',')=='div,mod,pow')
+""" % out
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'synthetic.lua'; path.write_text(script)
+            result = subprocess.run([os.environ['LUA51'], str(path)], capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_setlist_and_uninitialized_register_rejection(self):
         constants = [string(b'a'), string(b'b')]
         code = [ins(1, 'NEWTABLE', a=1), ins(2, 'LOADK', a=2, d=0),

@@ -44,8 +44,8 @@ def _access(ins):
     if name == 'LOADNIL':
         d = ins['combined_signed_d']
         return (set(), set(range(a, a+d+1))) if 0 <= d <= 255-a else None
-    if name in ('MOVE', 'LEN', 'UNM', 'NOT', 'ADDK', 'SUBK', 'MULK', 'GETTABLEC'): return {b}, {a}
-    if name in ('CONCAT', 'ADD', 'SUB', 'MUL', 'GETTABLE'): return {b, c}, {a}
+    if name in ('MOVE', 'LEN', 'UNM', 'NOT', 'ADDK', 'SUBK', 'MULK', 'DIVK', 'MODK', 'GETTABLEC'): return {b}, {a}
+    if name in ('CONCAT', 'ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'POW', 'GETTABLE'): return {b, c}, {a}
     if name == 'SETTABLE': return {a, b, c}, set()
     if name == 'SETTABLEC': return {a, b}, set()
     if name == 'SETLIST':
@@ -367,11 +367,14 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
                 statements.append(call)
             else:
                 put(a, temporary(call))
-        elif name in ('ADD', 'SUB', 'MUL', 'ADDK', 'SUBK', 'MULK'):
+        elif name in ('ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'POW', 'ADDK', 'SUBK', 'MULK', 'DIVK', 'MODK'):
             left = value(b)
             right = constant(c) if name.endswith('K') else value(c)
-            operator = {'ADD': '+', 'SUB': '-', 'MUL': '*'}[name[:3]]
-            put(a, temporary('(' + left + ' ' + operator + ' ' + right + ')'))
+            operator = {'ADD': '+', 'SUB': '-', 'MUL': '*', 'DIV': '/', 'MOD': '%', 'POW': '^'}[name[:3]]
+            # Parenthesize operands for exponent precedence. Evaluate at this
+            # PC even for dead results: arithmetic can throw or invoke hooks.
+            expression = '((' + left + ') ' + operator + ' (' + right + '))' if name == 'POW' else '(' + left + ' ' + operator + ' ' + right + ')'
+            put(a, temporary(expression))
         elif name == 'LOADK':
             put(a, constant(d))
         elif name == 'LOADBOOL':
@@ -543,16 +546,21 @@ def render(prototypes):
                 values[a] = bind(text, 'unknown')
             else:
                 values[a] = Expr(text, 'number' if name == 'UNM' else 'unknown')
-        elif name in ('ADD', 'SUB', 'MUL', 'ADDK', 'SUBK', 'MULK'):
+        elif name in ('ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'POW', 'ADDK', 'SUBK', 'MULK', 'DIVK', 'MODK'):
             left = val(b)
             right = literal(c) if name.endswith('K') else val(c)
-            if left.kind != 'number' or right.kind != 'number':
+            sensitive = name in ('DIV', 'MOD', 'POW', 'DIVK', 'MODK')
+            if sensitive or left.kind != 'number' or right.kind != 'number':
                 flush_global()
                 left = val(b)
                 right = literal(c) if name.endswith('K') else val(c)
-            op = {'ADD': '+', 'SUB': '-', 'MUL': '*'}[name[:3]]
-            text = '(' + left.text + ' ' + op + ' ' + right.text + ')'
-            values[a] = Expr(text, 'number') if left.kind == right.kind == 'number' else bind(text, 'unknown')
+            op = {'ADD': '+', 'SUB': '-', 'MUL': '*', 'DIV': '/', 'MOD': '%', 'POW': '^'}[name[:3]]
+            text = ('((' + left.text + ') ^ (' + right.text + '))' if name == 'POW'
+                    else '(' + left.text + ' ' + op + ' ' + right.text + ')')
+            # Do not defer or erase potentially trapping operations, including
+            # numeric modulo by zero on Lua versions that raise an error.
+            values[a] = (Expr(text, 'number') if not sensitive and left.kind == right.kind == 'number'
+                         else bind(text, 'unknown'))
         elif name == 'CLOSURE':
             flush_global()
             def capture_value(kind, register):

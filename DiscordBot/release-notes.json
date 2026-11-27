@@ -5,7 +5,8 @@
     ".eat now automatically checks seeds 0 through 65535 against embedded key material when no seed is supplied.",
     "Added 0.51.1 heuristic field-layout inference and support for six ExFuscator constant-arithmetic instructions in conditional source reconstruction.",
     "Added an offline resumable 32-bit Eatfuscator seed range search; full searches can take hours and are not run by the bot.",
-    "ExFuscator can model reversed and immediate arithmetic and restricted tail calls to simple capture-free closures."
+    "ExFuscator can model reversed and immediate arithmetic and restricted tail calls to simple capture-free closures.",
+    "Added Eatfuscator division, modulo and exponent candidate rendering, and ExFuscator fused KARITH VM reconstruction."
   ],
   "fixed": [
     "Matching seeds can now be combined with a profile-specific heuristic layout for candidate source or pseudocode; unsupported cases fall back to inspection.",

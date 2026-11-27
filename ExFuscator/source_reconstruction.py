@@ -211,6 +211,26 @@ def _simple_closure(program, parent, slot, pool):
             name = 'concat_%d' % ins.pc
             statements.append('local ' + name + ' = ' + expression)
             put(ins.a, name, ins)
+        elif ins.canonical == 77:
+            if type(ins.s) is not int or not 1 <= ins.s <= 36:
+                raise CannotReconstruct('closure KARITH selector is invalid', ins.pc)
+            operands = []
+            for index in (ins.b, ins.k):
+                if type(index) is not int or not 1 <= index <= len(child.constants):
+                    raise CannotReconstruct('closure constant index is invalid', ins.pc)
+                literal = _literal(child.constants[index - 1], pool)
+                if literal is None:
+                    raise CannotReconstruct('closure constant value is unsupported', ins.pc)
+                operands.append(literal)
+            first, second = divmod(ins.s - 1, 6)
+            ops = ('+', '-', '*', '/', '%', '^')
+            # Preserve two distinct operations, including errors/metamethods,
+            # and make exponent precedence explicit for all operands.
+            initial = get(ins.c, ins)
+            n1, n2 = 'arithmetic_%d_first' % ins.pc, 'arithmetic_%d_second' % ins.pc
+            statements.append('local ' + n1 + ' = ((' + initial + ') ' + ops[first] + ' (' + operands[0] + '))')
+            statements.append('local ' + n2 + ' = ((' + n1 + ') ' + ops[second] + ' (' + operands[1] + '))')
+            put(ins.a, n2, ins)
         elif ins.canonical in (*range(18, 30), *range(79, 85)):
             opcode = ins.canonical
             left = get(ins.b, ins)
@@ -729,6 +749,23 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     out.append(Local(name, expression))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted concatenation in decoded order at PC %d' % pc)
+                elif op == 77:
+                    ensure_no_lookup(regs, pc)
+                    if type(ins.s) is not int or not 1 <= ins.s <= 36:
+                        raise CannotReconstruct('KARITH selector is invalid', pc)
+                    initial, k1, k2 = get(regs, ins.c, pc), const(b, pc), const(ins.k, pc)
+                    if initial.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('KARITH operand is not scalar', pc)
+                    if ('karith', pc) in declarations:
+                        raise CannotReconstruct('repeated KARITH declaration in cyclic path', pc)
+                    declarations = declarations | {('karith', pc)}
+                    first, second = divmod(ins.s - 1, 6)
+                    ops = ('+', '-', '*', '/', '%', '^')
+                    n1, n2 = 'arithmetic_%d_first' % pc, 'arithmetic_%d_second' % pc
+                    out.append(Local(n1, '(' + initial.source + ') ' + ops[first] + ' (' + k1.source + ')'))
+                    out.append(Local(n2, '(' + n1 + ') ' + ops[second] + ' (' + k2.source + ')'))
+                    put(regs, a, Value('local', n2), pc)
+                    report['decisions'].append('emitted both KARITH operations in decoded order at PC %d' % pc)
                 elif op in (18, 19, 20, 22, 23, 24, 25, 26, 28, 29, 79, 81, 82, 83, 84):
                     # Emit in VM order, even if the result is overwritten.
                     # Reversed K variants put the constant on the left.

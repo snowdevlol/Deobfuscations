@@ -246,6 +246,18 @@ substantially by hardware. The entire 32-bit range was not tested.
 The bot remains limited to 65536 candidates per request: the long offline
 search is deliberately not exposed to untrusted Discord submissions.
 
+### Additional arithmetic reconstruction
+
+The strict candidate renderer also supports `DIV`, `MOD`, `POW`, `DIVK` and
+`MODK`. These operations are emitted at their decoded position even when their
+results are overwritten, preserving potential errors and metamethod calls in
+the candidate model; exponent operands are parenthesized. A generated 0.51.1
+example with all three register operations produced a source candidate whose
+output matched the original on Lua 5.1.5. Its protected wrapper failed on that
+runtime, so this is not a protected-wrapper equivalence test. The opt-in
+`test_generated_division_modulo_power_candidate` regenerates the fixed example
+using a trusted `EAT_0511_CHECKOUT` and `LUA51`.
+
 ## Candidate instruction listing with a known seed
 
 If the caller knows the generator seed, `--seed` uses the pinned generator's
