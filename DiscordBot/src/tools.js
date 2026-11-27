@@ -789,6 +789,11 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   if (toolKey === 'luau-bytecode') return require('./luau-bytecode').decompileLuauBytecode(inputPath, outputPath, options);
   if (toolKey === 'luac') return require('./luac').decompileBytecode(inputPath, outputPath, options);
+  if (toolKey === '25ms') {
+    const result = await require('./twentyfive-ms').reconstruct25ms(inputPath, outputPath, options);
+    if (!result) throw Object.assign(new Error('25ms macro reconstruction unavailable.'), { code: 'ENGINE_FAILED' });
+    return result;
+  }
   if (toolKey === 'psu') return require('./psu').runPsu(inputPath, outputPath, options, locations);
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);

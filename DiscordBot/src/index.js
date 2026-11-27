@@ -105,7 +105,7 @@ const FAMILY_TO_TOOL = new Map([
 const TOOL_COMMAND_FOR_KEY = new Map([
   ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['mnv', '.mnv'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
-  ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'], ['eat', '.eat'], ['xhider', '.xh'], ['luraph', '.lph'],
+  ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'], ['eat', '.eat'], ['xhider', '.xh'], ['luraph', '.lph'], ['25ms', '.25ms'], ['snowveil', '.snv'],
 ]);
 
 function isToolCommand(command) {
@@ -1207,6 +1207,14 @@ async function handleMessage(message) {
     }
     if (toolKey === 'goofy') { result.note = t(goofyFinalPartial ? 'status_goofy_final_partial_note' : goofyCandidate ? 'status_goofy_candidate' : 'status_goofy_note', lang); result.reviewWarning = true; }
     if (toolKey === 'luast') result.note = t(luastStaticData ? 'status_luast_constants_note' : 'status_luast_note', lang);
+    if (toolKey === '25ms') {
+      // The result is a repaired VM, not recovered source. Say so on the file
+      // itself so it cannot be mistaken for a deobfuscation result.
+      result.note = '25ms operator macros were reconstructed statically; the program is still a VM. '
+        + 'This is syntax repair, not devirtualization or original source, and behavior is not verified. '
+        + 'Do not execute untrusted output.';
+      result.reviewWarning = true;
+    }
     if (toolKey === 'clyde') {
       result.note = [toolResult?.formattingWarning ? t('status_format_preserved', lang) : null, clydeReviewNote(toolResult?.clydeReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.clydeReview) || toolResult.clydeReview.length > 0;

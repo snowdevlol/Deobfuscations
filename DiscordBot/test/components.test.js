@@ -41,10 +41,15 @@ test('buildProcessingContainer falls back to English for legacy language', () =>
 
 test('selection includes supported engines and a disabled suggestion for unknown input', () => {
   const json = buildObfuscatorSelectionContainer({ status: 'unknown', candidates: [] }, 'ar', t, 'token').at(0).toJSON();
+  // The picker grows as engines are added; count the engines the source lists
+  // rather than pinning a number that changes with every new engine.
+  const engines = (require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', 'src', 'components.js'), 'utf8')
+    .match(/\['[a-z0-9]+', '[^']*', ButtonStyle\.\w+\]/g) || []).length;
   const rows = json.components.filter(component => component.type === 1);
   const buttons = rows.flatMap(row => row.components || []);
-  assert.equal(rows.length, 5);
-  assert.equal(buttons.length, 20);
+  assert.equal(buttons.length, engines + 1, 'every engine gets a button, plus the auto row');
+  assert.equal(rows.length, 1 + Math.ceil(engines / 5), 'one auto row plus engine rows');
   assert.ok(rows.every(row => row.components.length <= 5));
   assert.ok(buttons.every(button => !button.custom_id.endsWith(':luraph15')));
   assert.ok(buttons.every(button => !/ironbrew1/.test(button.custom_id)));
@@ -59,6 +64,9 @@ test('selection includes supported engines and a disabled suggestion for unknown
   assert.ok(buttons.some(button => button.custom_id.endsWith(':eat')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':xhider')));
   assert.ok(buttons.some(button => button.custom_id.endsWith(':luraph')));
+  assert.ok(buttons.some(button => button.custom_id.endsWith(':25ms')));
+  assert.ok(buttons.some(button => button.custom_id.endsWith(':snowveil')));
+  assert.ok(buttons.some(button => button.custom_id.endsWith(':mnv')));
   assert.deepEqual(new Set(buttons.map(button => button.style)), new Set([1, 2, 3, 4]));
 });
 
