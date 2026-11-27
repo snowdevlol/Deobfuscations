@@ -322,6 +322,94 @@ io.write(table.concat(seen, ","))
                               '    local method_2 = (table_1)["x"]\n'
                               '    return table_1\nend\n')
 
+    @staticmethod
+    def _numeric_for_program(start, limit, step):
+        # 1..3 load start/limit/step, 4 FORPREP, body records the counter,
+        # 8 FORLOOP, 9 RET0. PCs are contiguous so the CFG accepts the block.
+        code = [I(1, 4, a=1, s=start), I(2, 4, a=2, s=limit), I(3, 4, a=3, s=step),
+                I(4, 60, a=1, target=8), I(5, 0, a=7, b=4), I(6, 6, a=6, k=1),
+                I(7, 50, a=6, b=2, c=1), I(8, 61, a=1, target=9), I(9, 96)]
+        return program(code, (PoolRef(1),), (b'record',))
+
+    def test_numeric_for_emits_a_loop_with_the_step_bound_once(self):
+        out, report = reconstruct_program(self._numeric_for_program(1, 10, 2))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        lines = [line.strip() for line in out.splitlines() if line.strip()]
+        self.assertIn('local step_4 = 2', lines)
+        self.assertIn('for counter_4 = 1, 10, step_4 do', lines)
+        # The start and limit are read before the loop starts; the step is read
+        # once into a local because the VM evaluates it once, before the header.
+        self.assertEqual(sum(1 for line in lines if line.startswith('for ')), 1)
+        self.assertEqual(out.count('= 2'), 1)
+        validate_control_flow(_checked_parse(out), 'lua51')
+
+    def test_numeric_for_refuses_single_entry_violations(self):
+        # A second edge into the body, an empty body, an exit that is not the
+        # next instruction, and a missing FORLOOP are all refused rather than
+        # rendered as a loop that would not match the decoded control flow.
+        cases = {
+            'numeric for has no matching FORLOOP': [
+                I(1, 4, a=1, s=1), I(2, 4, a=2, s=10), I(3, 4, a=3, s=2),
+                I(4, 60, a=1, target=7), I(5, 0, a=4, b=4), I(6, 0, a=5, b=4),
+                I(7, 0, a=6, b=4), I(8, 96)],
+            'numeric for body is empty': [
+                I(1, 4, a=1, s=1), I(2, 4, a=2, s=10), I(3, 4, a=3, s=2),
+                I(4, 60, a=1, target=5), I(5, 61, a=1, target=6), I(6, 96)],
+        }
+        for reason, code in cases.items():
+            with self.subTest(reason=reason):
+                out, report = reconstruct_program(program(code))
+                self.assertIsNone(out)
+                self.assertEqual(report['failure']['reason'], reason)
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_numeric_for_agrees_with_the_lifter_lowering_at_runtime(self):
+        # decompile.py documents FORPREP as a pre-decrement plus a zero-step
+        # error, and FORLOOP as an increment followed by a direction-dependent
+        # comparison. Those two rules are transcribed literally below and run
+        # next to the reconstructed source for the same operands, including a
+        # step of the wrong sign and a single-iteration loop.
+        import subprocess
+        template = """
+local seen = {}
+local ENV = setmetatable({}, {__index = function(_, k)
+  return function(v) seen[#seen + 1] = tostring(v) end end})
+local record = ENV.record
+%s
+io.write(table.concat(seen, ","))
+"""
+        reference = """
+local a = {[1] = %d, [2] = %d, [3] = %d}
+if a[3] == 0 then error("for step is zero") end
+a[1] = a[1] - a[3]
+while true do
+  local step = a[3]; a[1] = a[1] + step
+  local go = false
+  if step > 0 then if a[1] <= a[2] then a[4] = a[1]; go = true end
+  elseif step < 0 then if a[1] >= a[2] then a[4] = a[1]; go = true end end
+  if not go then break end
+  record(a[4])
+end
+"""
+        for start, limit, step in ((1, 5, 2), (5, 1, -2), (1, 1, 1), (5, 1, 2), (1, 5, -1), (-3, 3, 2)):
+            with self.subTest(start=start, limit=limit, step=step):
+                out, report = reconstruct_program(self._numeric_for_program(start, limit, step))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                with tempfile.TemporaryDirectory() as directory:
+                    emitted = Path(directory) / 'emitted.lua'
+                    emitted.write_text(out, encoding='utf8')
+                    script = Path(directory) / 'for.lua'
+                    script.write_text(template % (
+                        'local fn = assert(loadfile(%r))()\nfn(ENV)' % str(emitted)), encoding='utf8')
+                    mine = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(script)],
+                                          capture_output=True, text=True, timeout=20)
+                    script.write_text(template % (reference % (start, limit, step)), encoding='utf8')
+                    expected = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(script)],
+                                              capture_output=True, text=True, timeout=20)
+                self.assertEqual(mine.returncode, 0, mine.stderr)
+                self.assertEqual(expected.returncode, 0, expected.stderr)
+                self.assertEqual(mine.stdout, expected.stdout)
+
     def test_constant_return_and_constant_key_writes(self):
         self.assertEqual(reconstruct_program(program([I(1, 66, k=1)], (PoolRef(1),), (b'x',)))[0],
                          'return function(environment)\n    return "x"\nend\n')
