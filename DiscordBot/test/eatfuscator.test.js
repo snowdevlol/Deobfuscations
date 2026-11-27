@@ -168,3 +168,24 @@ test('worker uses resource limits and sanitized environment',async()=>temporary(
     return {stdout:JSON.stringify({classification:'unverified-sealed-vm-image',structure:{prototypes:[]}})};
   }}); assert.equal(result.eatMode,'analysis');
 }));
+
+test('bounded automatic search uses only reported match and falls back safely',async()=>temporary(async dir=>{
+  const report={classification:'unverified-sealed-vm-image',small_seed_search:{seed:0},structure:{prototypes:[]}};
+  for (const [profile,scenario] of [['legacy','source'],['legacy','fallback'],['0.51.1','analysis']]) {
+    const out=path.join(dir,profile+scenario);let calls=0;
+    const runProcess=async(cmd,args)=>{
+      calls++;
+      if(args.includes('--search-small-seeds')) return {stdout:JSON.stringify(report)};
+      assert.ok(args.includes('--seed'));assert.equal(args[args.indexOf('--seed')+1],'0');
+      assert.ok(args.includes('--use-inferred-layout'));
+      if(scenario==='fallback') throw Object.assign(new Error('unsupported'),{code:'ENGINE_EXIT'});
+      return {stdout:'print(42)\n'};
+    };
+    const result=await runEatfuscator(escapes,out,{tmpDir:dir,eatProfile:profile,runProcess});
+    assert.equal(result.smallSeedFound,true);
+    assert.equal(result.eatMode,scenario==='source'?'candidate':'analysis');
+    assert.equal(result.inferredLayout,scenario==='source');
+    assert.equal(calls,scenario==='source'?2:scenario==='fallback'?3:1);
+    if(scenario!=='source') assert.equal(JSON.parse(fs.readFileSync(out)).small_seed_search.seed,0);
+  }
+}));

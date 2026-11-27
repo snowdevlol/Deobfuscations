@@ -92,13 +92,13 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'eatfuscator-0511-experimental-1');
- assert.match(JSON.stringify(current),/Eatfuscator 0\.51\.1/i);
- assert.match(current.new.join(' '),/--profile=0\.51\.1/i);
- assert.match(current.fixed.join(' '),/full VM recovery.*not guaranteed/i);
- assert.match(current.removed.join(' '),/no existing tools were removed/i);
+ assert.equal(current.id,'eatfuscator-bounded-seed-search-1');
+ assert.match(JSON.stringify(current),/Eatfuscator Bounded Seed Search/i);
+ assert.match(current.new.join(' '),/65535/i);
+ assert.match(current.fixed.join(' '),/does not verify behavior or full VM recovery/i);
+ assert.match(current.removed.join(' '),/No existing tools or manual seed options were removed/i);
  let sends=0,edits=0;
  const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:exfuscator-env-cleaner-evidence-1]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Eatfuscator 0\.51\.1/);}};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Eatfuscator Bounded Seed Search/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });

@@ -23,7 +23,8 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
   if (path.resolve(inputPath) === path.resolve(outputPath) || fs.existsSync(outputPath)) throw fail('EAT_FAILED');
   const data = await fs.promises.readFile(inputPath);
   if (!data.length || data.length > Math.min(options.maxInputBytes || 4*1024*1024, 4*1024*1024) || data.includes(0)) throw fail('INPUT_LIMIT');
-  let seed = options.eatSeed, layout = options.eatLayout, metadata = false;
+  let seed = options.eatSeed, layout = options.eatLayout, metadata = false, smallSeedFound = false;
+  let usedInferredLayout = false;
   let profile = options.eatProfile || 'legacy';
   const official = OFFICIAL_SAMPLES.get(crypto.createHash('sha256').update(data).digest('hex'));
   if (seed === undefined && layout === undefined && official && (!options.eatProfile || options.eatProfile === (official.profile || 'legacy'))) {
@@ -86,8 +87,31 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
         }
       }
     } else {
-      const result = await exec(['--structure', '--constants']);
+      const result = await exec(['--structure', '--constants', '--search-small-seeds']);
       const report = JSON.parse(result.stdout);
+      smallSeedFound = Number.isInteger(report.small_seed_search?.seed);
+      // The legacy syntax matcher can suggest a layout. 0.51.1 does not yet
+      // have one: report the validated seed but do not guess its layout.
+      if (smallSeedFound && profile === 'legacy') {
+        const prefix = ['--seed', String(report.small_seed_search.seed), '--use-inferred-layout'];
+        try {
+          const candidate = await exec([...prefix, '--source', '--readable']);
+          output = candidate.stdout || 'return\n';
+          mode = 'candidate';
+          usedInferredLayout = true;
+        } catch (error) {
+          if (error.code !== 'ENGINE_EXIT') throw error;
+          try {
+            const pseudo = await exec([...prefix, '--pseudo', '--clean']);
+            output = pseudo.stdout;
+            mode = 'pseudo';
+            usedInferredLayout = true;
+          } catch (fallback) {
+            if (fallback.code !== 'ENGINE_EXIT') throw fallback;
+            // Unsupported layout or recovery: retain the seedless report.
+          }
+        }
+      }
       for (const proto of report.structure?.prototypes || []) {
         for (const constant of proto.constants || []) {
           if (typeof constant.candidate_base64 !== 'string') continue;
@@ -95,8 +119,10 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
           catch { /* Binary candidate remains in base64. */ }
         }
       }
-      output = JSON.stringify(report, null, 2) + '\n';
-      mode = 'analysis';
+      if (!mode) {
+        output = JSON.stringify(report, null, 2) + '\n';
+        mode = 'analysis';
+      }
     }
     if (options.luaDelivery === true && (mode === 'analysis' || mode === 'pseudo')) {
       // Analysis and pseudocode are not programs. Keep every untrusted line
@@ -111,7 +137,7 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
     const file = await fs.promises.open(outputPath, 'wx', 0o600);
     created = true;
     try { await file.writeFile(bytes); } finally { await file.close(); }
-    return {outputPath, size:bytes.length, provider:'local', inspectionOnly:true, reviewWarning:true, eatMode:mode, officialSampleMetadata:metadata, inferredLayout, assumedProfile:profile};
+    return {outputPath, size:bytes.length, provider:'local', inspectionOnly:true, reviewWarning:true, eatMode:mode, officialSampleMetadata:metadata, inferredLayout:inferredLayout || usedInferredLayout, smallSeedFound, assumedProfile:profile};
   } catch (error) {
     if (created) await fs.promises.rm(outputPath, {force:true}).catch(() => {});
     if (['INPUT_LIMIT','OUTPUT_LIMIT','ETIMEDOUT','EAT_UNAVAILABLE','EAT_OPTIONS'].includes(error.code)) throw error;

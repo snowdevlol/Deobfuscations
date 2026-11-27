@@ -191,6 +191,33 @@ shapes included 12 false candidates in each version when compared with generator
 opcode dumps. The evidence can also miss genuine handlers. No protected loader
 is executed to obtain this evidence.
 
+## Bounded automatic seed search
+
+The bot's seedless `.eat` inspection tries seeds **0–65535** against the
+embedded payload key and validates any hit against all six seed-derived keys
+and salts. This is a bounded search, not general seed recovery: uniformly random
+32-bit seeds have only a 1 in 65,536 chance of being in this range. No match
+means only that this range was searched. It never executes the submitted Lua.
+
+For the legacy profile, a matched seed is used with the existing heuristic
+layout matcher to attempt candidate source or pseudocode; if the matcher or
+recovery fails, the bot returns the inspection report instead. For 0.51.1,
+request `--profile=0.51.1`; the matching seed is reported but no layout is
+inferred and no source is claimed. An explicit seed and layout remain supported.
+Key consistency does not authenticate an artifact or verify runtime behavior.
+
+The standalone JSON report can perform the same search:
+
+```sh
+python3 Eatfuscator/inner_image.py suspicious.lua --structure --search-small-seeds
+```
+
+A generated upstream 0.50.0 artifact with seed 12345 produced the expected
+`print("automatic seed", 42)` candidate without hints, and an upstream 0.51.1
+artifact with the same seed reported the matching seed without guessing its
+layout. These two examples do not establish runtime equivalence or general
+success on unknown seeds.
+
 ## Candidate instruction listing with a known seed
 
 If the caller knows the generator seed, `--seed` uses the pinned generator's
@@ -201,8 +228,7 @@ match. The inferred layout is unverified and can be misleading for modified or
 unreachable code; failure to infer it produces no candidate. The matcher also
 recognizes the direct-field dispatch syntax seen in the synthetic 0.29.0 corpus;
 this is not proof of version or behavior. The Discord `.eat` command uses this
-heuristic when a seed is supplied without a layout. Neither
-option recovers an unknown seed.
+heuristic when a seed is supplied without a layout. These layout options do not themselves recover an unknown seed.
 
 ```sh
 python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
@@ -219,9 +245,8 @@ python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
 The tool checks whether the supplied seed reproduces the embedded payload,
 string and context keys, code and string salts, and storage alphabet seed. A
 mismatch is rejected, but a match **does not authenticate the artifact**, prove
-its actual runtime dispatch, or verify the supplied field layout. The seed is
-not recovered automatically and is not brute-forced. Unknown opcode values are
-left unnamed (`null`).
+its actual runtime dispatch, or verify the supplied field layout. The separate bounded search above can find seeds in its limited range; it does
+not recover arbitrary seeds. Unknown opcode values are left unnamed (`null`).
 
 Each prototype's `instruction_candidates` array provides a one-based position,
 raw candidate word, opcode byte, candidate name, A/B/C bytes, and a combined

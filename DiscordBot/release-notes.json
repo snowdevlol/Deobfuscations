@@ -1,16 +1,14 @@
 {
-  "id": "eatfuscator-0511-experimental-1",
-  "title": "Eatfuscator 0.51.1 Experimental Update",
+  "id": "eatfuscator-bounded-seed-search-1",
+  "title": "Eatfuscator Bounded Seed Search Update",
   "new": [
-    "Added an experimental 0.51.1 cipher and VM operand profile for .eat; use --profile=0.51.1 with the original seed and explicit layout for instruction analysis.",
-    "Added an exact-hash lookup for one official 0.51.1 sample and new original, protected and candidate regression samples."
+    ".eat now automatically checks seeds 0 through 65535 against embedded key material when no seed is supplied."
   ],
   "fixed": [
-    "Added support for chained constant decoding and updated operand masks in the tested 0.51.1 profile.",
-    "The bot now returns Lua files for Eatfuscator results; inspection reports and unresolved pseudocode remain inert comments.",
-    "Improved warnings: profiles, layouts and candidate source are unverified; full VM recovery and equivalence are not guaranteed."
+    "For supported legacy loaders, a matching seed and heuristic layout can produce a source candidate or pseudocode; otherwise inspection remains available.",
+    "For the explicit 0.51.1 profile, a matching seed is reported without guessing the unsupported layout. A key match does not verify behavior or full VM recovery."
   ],
   "removed": [
-    "Removed .txt delivery for Eatfuscator results; no existing tools were removed."
+    "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."
   ]
 }

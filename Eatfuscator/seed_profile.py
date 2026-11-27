@@ -85,6 +85,28 @@ def seed_parameters(seed):
             'code_salt': code_salt, 'string_salt': string_salt, 'storage_seed': storage}
 
 
+def find_small_seed(vals, limit=65536):
+    """Search a fixed small range, then validate all embedded seed parameters.
+
+    This is deliberately bounded, not a practical search of random 32-bit seeds.
+    The first key is just a fast filter; no match is accepted without all keys.
+    """
+    if type(limit) is not int or not 0 <= limit <= 65536:
+        raise ValueError('seed search limit out of range')
+    prefix = b'EATF/key/payload'
+    domain = DOMAIN_KEYS.to_bytes(4, 'little')
+    for seed in range(limit):
+        digest = hashlib.sha256(prefix + seed.to_bytes(4, 'little') + domain).digest()
+        if (int.from_bytes(digest[:4], 'big') or 1) != vals[11]:
+            continue
+        try:
+            check_seed(seed, vals)
+        except InvalidImage:
+            continue
+        return seed
+    return None
+
+
 def check_seed(seed, vals):
     expected = seed_parameters(seed)
     actual = {'payload_key': vals[11], 'string_key': vals[12], 'context_key': vals[25],
