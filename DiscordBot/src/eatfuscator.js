@@ -30,7 +30,7 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
   if (seed === undefined && layout === undefined && official && (!options.eatProfile || options.eatProfile === (official.profile || 'legacy'))) {
     seed = official.seed; layout = official.layout; profile = official.profile || 'legacy'; metadata = true;
   }
-  if (!['legacy', '0.51.1'].includes(profile) || (profile === '0.51.1' && seed !== undefined && layout === undefined)) throw fail('EAT_OPTIONS');
+  if (!['legacy', '0.51.1'].includes(profile)) throw fail('EAT_OPTIONS');
   if ((seed === undefined && layout !== undefined) || (seed !== undefined &&
       (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff)) || (layout !== undefined &&
       (typeof layout !== 'string' || !/^[0-3],[0-3],[0-3],[0-3]$/.test(layout) || new Set(layout.split(',')).size !== 4))) throw fail('EAT_OPTIONS');
@@ -90,9 +90,9 @@ async function runEatfuscator(inputPath, outputPath, options = {}) {
       const result = await exec(['--structure', '--constants', '--search-small-seeds']);
       const report = JSON.parse(result.stdout);
       smallSeedFound = Number.isInteger(report.small_seed_search?.seed);
-      // The legacy syntax matcher can suggest a layout. 0.51.1 does not yet
-      // have one: report the validated seed but do not guess its layout.
-      if (smallSeedFound && profile === 'legacy') {
+      // A profile-specific syntax matcher may suggest a layout. Failure to
+      // match or reconstruct leaves the original inspection report intact.
+      if (smallSeedFound) {
         const prefix = ['--seed', String(report.small_seed_search.seed), '--use-inferred-layout'];
         try {
           const candidate = await exec([...prefix, '--source', '--readable']);

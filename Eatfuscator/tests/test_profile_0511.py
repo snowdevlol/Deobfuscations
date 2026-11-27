@@ -25,12 +25,41 @@ class Profile0511Tests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         src = root / 'Samples/v0.51.1/protected.lua'
         cli = root / 'inner_image.py'
-        for options in (['--profile', '0.51.1', '--seed', '123456789', '--use-inferred-layout', '--source'],
-                        ['--profile', '0.51.1', '--seed', '0', '--layout', '1,2,3,0', '--source']):
+        for options in (['--profile', '0.51.1', '--seed', '0', '--layout', '1,2,3,0', '--source'],):
             p = subprocess.run([sys.executable, str(cli), str(src), *options], capture_output=True, timeout=20)
             self.assertNotEqual(p.returncode, 0)
             self.assertEqual(p.stdout, b'')
             self.assertIn(b'Eatfuscator image extraction failed', p.stderr)
+
+    def test_heuristic_layout_and_seed_only_source(self):
+        root = Path(__file__).resolve().parents[1]
+        src = root / 'Samples/v0.51.1/protected.lua'
+        p = subprocess.run([sys.executable, str(root / 'inner_image.py'), str(src),
+                            '--profile', '0.51.1', '--seed', '123456789',
+                            '--use-inferred-layout', '--source', '--readable'],
+                           capture_output=True, timeout=20)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout, (root / 'Samples/v0.51.1/candidate.lua').read_bytes())
+        self.assertIn(b'heuristic', p.stderr)
+
+    def test_layout_matcher_rejects_ambiguity_and_changed_call(self):
+        import re
+        import inspect_eat
+        import loader_profile
+        root = Path(__file__).resolve().parents[1]
+        loader, _ = inspect_eat.extract((root / 'Samples/v0.51.1/protected.lua').read_bytes())
+        self.assertEqual(loader_profile.infer_layout(loader, profile='0.51.1')['layout'], [1, 2, 3, 0])
+        with self.assertRaises(InvalidImage):
+            loader_profile.infer_layout(loader + b'\n' + loader, profile='0.51.1')
+        code = loader_profile.code_only(loader)
+        decoder = next(loader_profile.DECODER.finditer(code))
+        suffix = code[decoder.end():decoder.end() + 4096]
+        call = re.search(rb'=(?:\([^\n]{0,80}?-)([A-Za-z_][A-Za-z0-9_]*)\(', suffix)
+        self.assertIsNotNone(call)
+        start, end = decoder.end() + call.start(1), decoder.end() + call.end(1)
+        changed = loader[:start] + b'_different_helper' + loader[end:]
+        with self.assertRaises(InvalidImage):
+            loader_profile.infer_layout(changed, profile='0.51.1')
 
     def test_operand_oracle_with_high_position_and_prototype(self):
         keys = (123456789, 2940503188, 14999217)

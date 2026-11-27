@@ -199,12 +199,12 @@ and salts. This is a bounded search, not general seed recovery: uniformly random
 32-bit seeds have only a 1 in 65,536 chance of being in this range. No match
 means only that this range was searched. It never executes the submitted Lua.
 
-For the legacy profile, a matched seed is used with the existing heuristic
-layout matcher to attempt candidate source or pseudocode; if the matcher or
-recovery fails, the bot returns the inspection report instead. For 0.51.1,
-request `--profile=0.51.1`; the matching seed is reported but no layout is
-inferred and no source is claimed. An explicit seed and layout remain supported.
-Key consistency does not authenticate an artifact or verify runtime behavior.
+For either supported profile, a matched seed is used with a profile-specific
+heuristic layout matcher to attempt candidate source or pseudocode; if the
+matcher or recovery fails, the bot returns the inspection report instead. For
+0.51.1 request `--profile=0.51.1`; this remains an explicit assumption, not
+version detection. Explicit seed and layout remain supported. Key consistency
+and syntax matching do not authenticate an artifact or verify runtime behavior.
 
 The standalone JSON report can perform the same search:
 
@@ -212,11 +212,13 @@ The standalone JSON report can perform the same search:
 python3 Eatfuscator/inner_image.py suspicious.lua --structure --search-small-seeds
 ```
 
-A generated upstream 0.50.0 artifact with seed 12345 produced the expected
-`print("automatic seed", 42)` candidate without hints, and an upstream 0.51.1
-artifact with the same seed reported the matching seed without guessing its
-layout. These two examples do not establish runtime equivalence or general
-success on unknown seeds.
+Generated upstream 0.50.0 and 0.51.1 artifacts with seed 12345 produced the
+expected `print("automatic seed", 42)` candidate without a seed or layout
+hint (the 0.51.1 profile was explicitly selected). For 20 other synthetic
+0.51.1 builds, inferred layouts matched generator-recorded layouts. The
+0.51.1 matcher recognizes call syntax but does not validate the helper body;
+modified or unreachable code can match. These tests do not establish runtime
+equivalence or general success on unknown seeds.
 
 ## Candidate instruction listing with a known seed
 

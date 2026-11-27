@@ -78,7 +78,6 @@ function parseCommand(content) {
       remainder = remainder.slice(token[0].length).trim();
     }
     if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
-    if (eatProfile === '0.51.1' && eatSeed !== undefined && eatLayout === undefined) return {kind:'invalid', message:'0.51.1 with a seed requires an explicit --layout.'};
   }
   const exfFlags = [];
   let exfEnv = false;

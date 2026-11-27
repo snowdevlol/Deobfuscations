@@ -1,12 +1,13 @@
 {
   "id": "eatfuscator-bounded-seed-search-1",
-  "title": "Eatfuscator Bounded Seed Search Update",
+  "title": "Eatfuscator and ExFuscator Experimental Update",
   "new": [
-    ".eat now automatically checks seeds 0 through 65535 against embedded key material when no seed is supplied."
+    ".eat now automatically checks seeds 0 through 65535 against embedded key material when no seed is supplied.",
+    "Added 0.51.1 heuristic field-layout inference and support for six ExFuscator constant-arithmetic instructions in conditional source reconstruction."
   ],
   "fixed": [
-    "For supported legacy loaders, a matching seed and heuristic layout can produce a source candidate or pseudocode; otherwise inspection remains available.",
-    "For the explicit 0.51.1 profile, a matching seed is reported without guessing the unsupported layout. A key match does not verify behavior or full VM recovery."
+    "Matching seeds can now be combined with a profile-specific heuristic layout for candidate source or pseudocode; unsupported cases fall back to inspection.",
+    "Seed matches and layout patterns do not verify runtime behavior or full VM recovery. ExFuscator remains partial; the user sample still stops at opcode 164."
   ],
   "removed": [
     "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."

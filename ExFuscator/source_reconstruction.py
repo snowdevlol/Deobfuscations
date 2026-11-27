@@ -707,11 +707,13 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     out.append(Local(name, expression))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted concatenation in decoded order at PC %d' % pc)
-                elif op in (18, 19, 20, 22, 23):
-                    # Emit arithmetic in decoded order even when overwritten:
-                    # unknown operands may invoke metamethods or raise errors.
+                elif op in (18, 19, 20, 22, 23, 24, 25, 26, 28, 29):
+                    # K variants read a constant as the right operand. Emit at
+                    # the original PC even if overwritten: metamethods may run.
                     ensure_no_lookup(regs, pc)
-                    left, right = get(regs, b, pc), get(regs, ins.c, pc)
+                    left = get(regs, b, pc)
+                    right = const(ins.k, pc) if op >= 24 else get(regs, ins.c, pc)
+                    op = op - 6 if op >= 24 else op
                     if left.kind in ('lookup', 'packed') or right.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('arithmetic operand is not scalar', pc)
                     if ('arithmetic', pc) in declarations:
@@ -739,9 +741,10 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         known = left.constant % right.constant
                     put(regs, a, Value('constant', name, known) if known is not None else Value('local', name), pc)
                     report['decisions'].append('emitted arithmetic in decoded order at PC %d' % pc)
-                elif op == 21:
+                elif op in (21, 27):
                     ensure_no_lookup(regs, pc)
-                    left, right = get(regs, b, pc), get(regs, ins.c, pc)
+                    left = get(regs, b, pc)
+                    right = const(ins.k, pc) if op == 27 else get(regs, ins.c, pc)
                     # Always emit the operation at its decoded position, including
                     # dead destinations, because it may throw or invoke __div.
                     # Specialize later branches only for exact bounded integers.

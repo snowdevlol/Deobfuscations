@@ -35,5 +35,7 @@ attachment. The profile, seed and layout are assumptions, not version detection
 or authentication. The profile only covers the tested 0.51.1 format; do not
 assume it supports 0.51.0, modified loaders, arbitrary VM variants or all code.
 The full source candidate can be rejected; pseudocode is incomplete and inert
-in the delivered Lua file. `.eat` with no seed can inspect constants under an
-explicit `--profile=0.51.1`, without reconstructing instructions.
+in the delivered Lua file. `.eat --profile=0.51.1 --seed=123456789` can
+infer a heuristic layout for this sample. Without a seed, the bot searches
+only 0–65535 and otherwise returns an inspection report; this sample's seed is
+outside that range. Inference does not verify dispatch or behavior.

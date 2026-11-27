@@ -104,7 +104,7 @@ def _numbers(data):
     return {_value(m) for m in VALUE.finditer(data)}
 
 
-def _analyze(code, match, source=None, include_handler_evidence=False):
+def _analyze(code, match, source=None, include_handler_evidence=False, profile='legacy'):
     g = match.groupdict()
     names = [g['q0'], g['q1'], g['q2'], g['q3']]
     if len(set(names)) != 4 or len({g['one'], g['two'], g['base'], g['st']}) != 4:
@@ -147,7 +147,29 @@ def _analyze(code, match, source=None, include_handler_evidence=False):
     # unmask in the loop. This is only a syntax distinction, not proof of the
     # underlying image version or that any matched code is reachable.
     direct_dispatch = not suffix[:ds.start()].strip()
-    if not direct_dispatch:
+    if profile == '0.51.1':
+        # Heuristic only: the helper's implementation, reachability and actual
+        # dispatch are not verified. Never interpret a match as authentication.
+        lead = suffix[:ds.start()]
+        parts = []
+        for field, name, prior in ((1, a, op), (2, b, a), (3, c, b)):
+            pattern = (rb'\b'+re.escape(name)+rb'=\('+re.escape(name)+rb'-'
+                       rb'(?P<helper>'+ID+rb')\((?P<proto>'+ID+rb'),'
+                       rb'(?P<pc>'+ID+rb'-'+ID+rb'),(?P<field>'+EXPR+rb'),'
+                       +re.escape(prior)+rb'\)\)%'+EXPR)
+            found = list(re.finditer(pattern, lead))
+            if len(found) != 1 or _value(VALUE.fullmatch(found[0]['field'])) != field:
+                raise InvalidImage('unsupported 0.51.1 operand-call pattern')
+            parts.append(found[0])
+        if not (parts[0].end() <= parts[1].start() and parts[1].end() <= parts[2].start()):
+            raise InvalidImage('unsupported 0.51.1 operand-call order')
+        if any(len({part[key] for part in parts}) != 1 for key in ('helper', 'proto', 'pc')):
+            raise InvalidImage('inconsistent 0.51.1 operand-call arguments')
+        tail = lead[parts[2].end():]
+        opcode = re.search(rb'\b'+re.escape(op)+rb'=\('+re.escape(op)+rb'-\(', tail)
+        if not opcode or not {37, 53, 256, 17, 11, 255} <= _numbers(tail[opcode.start():]):
+            raise InvalidImage('unrecognized 0.51.1 opcode-mask profile')
+    elif not direct_dispatch:
         assignments = []
         for name in (a, b, c, op):
             assignment = re.search(rb'\b'+re.escape(name)+rb'=\('+re.escape(name)+rb'-\(', suffix[:ds.start()])
@@ -175,7 +197,7 @@ def _analyze(code, match, source=None, include_handler_evidence=False):
     return result
 
 
-def infer_layout(loader, include_dispatch=False, include_handler_evidence=False):
+def infer_layout(loader, include_dispatch=False, include_handler_evidence=False, profile='legacy'):
     code = code_only(loader)
     matches, candidates = 0, []
     for match in DECODER.finditer(code):
@@ -183,7 +205,7 @@ def infer_layout(loader, include_dispatch=False, include_handler_evidence=False)
         if matches > 8:
             raise InvalidImage('too many decoder pattern candidates')
         try:
-            candidates.append(_analyze(code, match, loader if include_dispatch or include_handler_evidence else None, include_handler_evidence))
+            candidates.append(_analyze(code, match, loader if include_dispatch or include_handler_evidence else None, include_handler_evidence, profile))
         except InvalidImage:
             continue
     if len(candidates) != 1:

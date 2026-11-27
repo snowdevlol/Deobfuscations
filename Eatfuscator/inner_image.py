@@ -328,8 +328,6 @@ def main(argv=None):
             raise InvalidImage('--cfg requires --seed and --layout')
         if args.pseudo and args.seed is None:
             raise InvalidImage('--pseudo requires --seed and --layout')
-        if args.profile == '0.51.1' and (args.use_inferred_layout or args.infer_layout or args.dispatch_evidence or args.handler_evidence):
-            raise InvalidImage('0.51.1 requires an explicit layout; the old loader pattern is not supported')
         if args.use_inferred_layout and (args.seed is None or args.layout is not None):
             raise InvalidImage('--use-inferred-layout requires --seed and cannot be combined with --layout')
         if args.seed is not None:
@@ -356,7 +354,7 @@ def main(argv=None):
         if args.infer_layout or args.dispatch_evidence or args.handler_evidence or args.use_inferred_layout:
             from loader_profile import infer_layout
             info['loader_layout_candidate'] = infer_layout(loader, include_dispatch=args.dispatch_evidence,
-                                                          include_handler_evidence=args.handler_evidence)
+                                                          include_handler_evidence=args.handler_evidence, profile=args.profile)
             if args.use_inferred_layout:
                 args.layout = ','.join(map(str, info['loader_layout_candidate']['layout']))
                 print('Warning: using heuristic loader-syntax layout; it is not verified runtime behavior.', file=sys.stderr)

@@ -65,7 +65,7 @@ const translations = {
     status_phs_note: "Embedded bytes extracted without executing Lua. The wrapper may have side effects or depend on the environment; equivalent behavior is unverified.",
     detect_phs1xoShape: "PHS1XO literal-loader wrapper structure (forgeable)",
     help_cmd_mnv: "`.mnv <attachment|HTTPS URL>` — MoonVeil v1.4.5 deobfuscator (experimental).",
-    help_cmd_eat: "`.eat [--profile=0.51.1] [--seed=N --layout=1,2,3,0] <attachment|HTTPS URL>` — Experimental static analysis; 0.51.1 is an explicit assumption, not version detection. Full recovery is not guaranteed.",
+    help_cmd_eat: "`.eat [--profile=0.51.1] [--seed=N [--layout=1,2,3,0]] <attachment|HTTPS URL>` — Experimental static analysis; 0.51.1 is an explicit assumption, not version detection. Seed search is limited to 0–65535. Full recovery is not guaranteed.",
     help_cmd_lph: "`.lph <attachment|HTTPS URL>` — Experimental Luraph 14.3/14.7 analysis: unverified candidate or partial behavior trace, otherwise formatted/unchanged input. Trace and 14.7 capture run input in a restricted sandbox.",
     help_cmd_xh: "`.xh <attachment|HTTPS URL>` — Experimental XHider candidate; may return unchanged input if reconstruction fails.",
     err_xhider_failed: "XHider could not deliver a result. Check the file and output limits.",

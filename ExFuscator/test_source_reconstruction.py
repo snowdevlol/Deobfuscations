@@ -137,6 +137,37 @@ assert(lookups==1 and table.concat(events, ',')=='get:print,call:first,call:seco
             run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
             self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_constant_arithmetic_is_emitted_and_missing_constants_fail_closed(self):
+        for op, symbol in ((24, '+'), (25, '-'), (26, '*'), (27, '/'), (28, '%'), (29, '^')):
+            with self.subTest(op=op):
+                code = [I(1, 4, a=1, s=8), I(2, op, a=2, b=1, k=1), I(3, 97, a=2)]
+                out, report = reconstruct_program(program(code, constants=(2,)))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn(symbol, out)
+                validate_control_flow(_checked_parse(out), 'lua51')
+                bad, report = reconstruct_program(program(code, constants=()))
+                self.assertIsNone(bad)
+                self.assertIn('constant index', report['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_constant_arithmetic_keeps_metamethod_effect_when_overwritten(self):
+        import subprocess
+        for op, name in ((24, 'add'), (25, 'sub'), (26, 'mul'), (27, 'div'), (28, 'mod'), (29, 'pow')):
+            code = [I(1, 6, a=1, k=1), I(2, 4, a=2, s=0), I(3, 93, a=1, b=2),
+                    I(4, op, a=2, b=1, k=2), I(5, 4, a=2, s=7), I(6, 97, a=2)]
+            out, report = reconstruct_program(program(code, (PoolRef(1), 2), (b'make',)))
+            self.assertEqual(report['status'], 'partial_model_reconstructed', report)
+            script = """local f=(function() %s end)()
+local n=0
+local obj=setmetatable({}, {__%s=function(a,b) n=n+1; assert(b==2); return 9 end})
+assert(f({make=function() return obj end})==7 and n==1)
+""" % (out, name)
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory) / 'synthetic.lua'
+                file.write_text(script, encoding='utf8')
+                result = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_entry_concatenation_is_emitted_once_even_if_overwritten(self):
         for op in (17, 104, 106):
             with self.subTest(op=op):
