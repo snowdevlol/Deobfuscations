@@ -29,3 +29,13 @@ test('accepts only Lua and text file extensions', () => {
   assert.equal(validateFilename('dump.txt'), 'dump.txt');
   for (const name of ['script.exe', 'image.png', 'archive.zip']) assert.throws(() => validateFilename(name), /Supported extensions/);
 });
+
+test('download input DNS resolution has a bounded deadline', async () => {
+  const dns = require('node:dns').promises;
+  const original = dns.lookup;
+  dns.lookup = () => new Promise(() => {});
+  try {
+    const {downloadFromUrl} = require('../src/download');
+    await assert.rejects(downloadFromUrl('https://stalled.example/test.lua',1024,{timeoutMs:40}),/download timed out/i);
+  } finally { dns.lookup=original; }
+});

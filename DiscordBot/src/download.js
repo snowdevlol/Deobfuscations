@@ -118,22 +118,22 @@ function requestOnce(url, records, maxBytes, options = {}) {
       const status = res.statusCode || 0;
       if ([301, 302, 303, 307, 308].includes(status)) {
         const location = res.headers.location;
-        res.resume();
+        res.destroy();
         if (!location) return finish(new Error('The URL returned an invalid redirect.'));
         return finish(null, { redirect: location });
       }
       if (!options.roblox && (status < 200 || status >= 300)) {
-        res.resume();
+        res.destroy();
         return finish(new Error(`Failed to download URL (HTTP ${status}).`));
       }
       const contentType = String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
       if (!options.roblox && contentType && !(contentType.startsWith('text/') && contentType !== 'text/html' || ['application/octet-stream', 'application/x-lua', 'application/lua'].includes(contentType))) {
-        res.resume();
+        res.destroy();
         return finish(new Error('The URL did not return supported text. Send a direct raw URL.'));
       }
       const declared = Number(res.headers['content-length'] || 0);
       if (declared > maxBytes) {
-        res.resume();
+        res.destroy();
         return finish(Object.assign(new Error('The file exceeds the size limit.'), options.roblox ? { code: 'GET_TOO_LARGE' } : {}));
       }
       const chunks = [];
@@ -185,9 +185,23 @@ function validateFilename(name, options = {}) {
 
 async function downloadFromUrl(value, maxBytes, options = {}) {
   let url = parseSafeUrl(value);
+  // One overall deadline, including DNS and redirects, so a hostile endpoint
+  // cannot hold a bot input-resolution slot indefinitely.
+  const timeoutMs = Math.max(1, Math.min(Number(options.timeoutMs) || REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_MS));
+  const deadline = Date.now() + timeoutMs;
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount += 1) {
-    const addresses = await resolvePublicAddresses(url);
-    const result = await requestOnce(url, addresses, maxBytes);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('The download timed out.');
+    let timer;
+    let addresses;
+    try {
+      addresses = await Promise.race([resolvePublicAddresses(url), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The download timed out.')), remaining);
+      })]);
+    } finally { clearTimeout(timer); }
+    const requestBudget = deadline - Date.now();
+    if (requestBudget <= 0) throw new Error('The download timed out.');
+    const result = await requestOnce(url, addresses, maxBytes, {timeoutMs:requestBudget});
     if (result.redirect) {
       if (redirectCount === MAX_REDIRECTS) throw new Error('The URL exceeded the redirect limit.');
       url = parseSafeUrl(new URL(result.redirect, url).href);

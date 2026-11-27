@@ -689,6 +689,10 @@ async function runDump(inputPath, outputPath, options = {}) {
     scheduler: options.scheduler,
     compat: options.compat === true,
   });
+  // Reject rather than redact so an exact configured credential is never
+  // returned in either raw traces or cleaner input. This is a tripwire only;
+  // transformed secrets and host access still require real isolation.
+  require('./sensitive-output').rejectSensitiveOutput(result.source);
   let snowveilCleaner;
   if (options.snowveilClean === true) {
     try {
@@ -700,6 +704,7 @@ async function runDump(inputPath, outputPath, options = {}) {
       snowveilCleaner = 'completed';
     } catch (cause) { throw Object.assign(new Error('Unable to produce a comment-free SnowVeil trace.'), {code:'SNV_CLEAN_FAILED', cause}); }
   }
+  require('./sensitive-output').rejectSensitiveOutput(result.source);
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });
   }

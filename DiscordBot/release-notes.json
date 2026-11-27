@@ -1,21 +1,16 @@
 {
-  "id": "snowveil-cleaner-names-1",
-  "title": "SnowVeil Dumper and Environment Update",
+  "id": "anti-raid-logger-security-1",
+  "title": "Anti-Raid and Logger Safety Update",
   "new": [
-    "Added .snv for simulated Luau behavior traces with optional compatibility and JSON trace modes.",
-    "Added bounded Vector3, rotation-only CFrame and two-point offset-only Path2D simulations.",
-    "Eatfuscator automatically checks seeds 0 through 65535; an offline tool supports larger resumable ranges.",
-    "Added experimental ExFuscator partial arithmetic and GUI analysis.",
-    ".snv automatically removes comments, formats traces, simplifies recognized Path2D graph wrappers, and infers descriptive names."
+    "Added bounded message-burst alerts for staff-log, optional join-burst detection, and an opt-in five-minute timeout for individual spam bursts.",
+    "Added an emergency switch to disable Discord .dump and .snv and an exact configured-secret output tripwire."
   ],
   "fixed": [
-    "Improved .dump PlayerGui identity and handling of one anti-logger sample.",
-    "Two supplied SnowVeil v3.9 samples reached their observed print in the mock environment; this does not prove bypass or source recovery.",
-    "Seed matches and layout patterns do not verify runtime behavior or full VM recovery; unsupported cases remain partial.",
-    "Unused supported method-result bindings are removed without dropping calls; names and trace behavior are not original or verified.",
-    "Reduced blank lines left by removed comments and added descriptive names for used curve results, without claiming original names."
+    "Changed input downloads to use a single deadline across DNS, redirects and transfer.",
+    "Suppressed raw parser details in Discord dumper errors; logger traces containing matched configured secrets are withheld.",
+    "WASM workers are not OS sandboxes and the secret tripwire is not comprehensive; separate credential-free isolation is still required for hostile input."
   ],
   "removed": [
-    "No existing tools or manual seed options were removed."
+    "No existing commands were removed; join monitoring and automatic timeouts are opt-in."
   ]
 }

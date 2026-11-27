@@ -24,6 +24,7 @@ const { startReadinessWatchdog, trackDiscordReadiness } = require('./watchdog');
 const { deploymentInfo } = require('./deployment-info');
 const { createJobQueue } = require('./job-queue');
 const { createDeletedAttachmentMonitor } = require('./deleted-attachment-monitor');
+const { createAntiRaid } = require('./anti-raid');
 const { createGuildSetup } = require('./guild-setup');
 const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
 const { buildResultReport } = require('./result-report');
@@ -204,6 +205,7 @@ function userError(error, lang) {
   if (code === 'EXF_ENV_UNAVAILABLE') return t('err_exfenv_unavailable', resolvedLang);
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
   if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
+  if (code === 'DUMPER_SENSITIVE_OUTPUT') return 'Output withheld by the configured-secret safety check. No file was attached.';
   if (code === 'SNV_CLEAN_FAILED') return t('err_snv_clean_failed', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
   if (code === 'OUTPUT_LIMIT') return t('err_file_too_large', resolvedLang, { max: config.maxOutputBytes });
@@ -757,6 +759,9 @@ async function handleMessage(message) {
 
   // ---- Deobfuscation commands ----
   if (parsed.kind !== 'get' && !isToolCommand(parsed.command)) return;
+  if (config.disableEnvLogger && parsed.tool?.key === 'dump') {
+    await sendError(message, 'Environment logger is disabled by the server operator.', lang); return;
+  }
 
   if (setup.isRunning()) { await sendError(message, t('setup_busy', lang), lang); return; }
   if (activeUsers.has(message.author.id) || resolvingUsers.has(message.author.id)) {
@@ -1379,7 +1384,7 @@ async function handleMessage(message) {
     const text = parsed.kind === 'get'
       ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
         : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang)
-      : userError(error, lang);
+      : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);
     if (status) await sendError(status, text, lang);
     else await sendError(message, text, lang);
   } finally {
@@ -1396,16 +1401,22 @@ async function start() {
   console.log(deploymentInfo());
   if (!config.token) throw new Error('Set DISCORD_TOKEN in DiscordBot/.env or hosting environment variables.');
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent,
+      ...(config.antiRaidJoinMonitor ? [GatewayIntentBits.GuildMembers] : [])],
     partials: [Partials.Channel, Partials.Message],
   });
   client.once('ready', (readyClient) => {
     console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`);
     requestDeploymentAnnouncement(readyClient);
   });
+  const antiRaid = createAntiRaid({guildId:config.guildId, ownerId:config.ownerId, autoTimeout:config.antiRaidAutoTimeout});
   client.on('messageCreate', (message) => {
     attachmentMonitor.create(message);
+    antiRaid.onMessage(message).catch(() => console.error('Anti-raid message check failed.'));
     handleMessage(message).catch((error) => console.error('Message handler failed:', error.message));
+  });
+  if (config.antiRaidJoinMonitor) client.on('guildMemberAdd', member => {
+    antiRaid.onJoin(member).catch(() => console.error('Anti-raid join check failed.'));
   });
   client.on('messageDelete', message => {
     attachmentMonitor.removeMessage(message).catch(() => console.error('Deleted attachment repost failed.'));
