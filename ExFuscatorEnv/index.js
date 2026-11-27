@@ -43,7 +43,7 @@ async function runExfuscatorEnv(input, output, options = {}) {
       await fs.promises.cp(packageRoot, path.join(work, 'node_modules', 'luau-web'), {recursive:true, dereference:true, errorOnExist:true});
       await Promise.all(['runner.mjs', 'runtime.luau'].map(name => fs.promises.copyFile(path.join(__dirname, name), path.join(work, name))));
       await fs.promises.writeFile(path.join(work, 'input.lua'), data, {mode:0o600, flag:'wx'});
-      await fs.promises.writeFile(path.join(work, 'scenario.json'), JSON.stringify(scenario), {mode:0o600, flag:'wx'});
+      await fs.promises.writeFile(path.join(work, 'scenario.json'), JSON.stringify({...scenario, cleanTrace: options.cleanTrace !== false}), {mode:0o600, flag:'wx'});
       let result;
       try {
         result = await (options.runProcess || runProcess)('/usr/bin/python3', [path.join(__dirname, 'sandbox.py'), work, process.execPath], {

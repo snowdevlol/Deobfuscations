@@ -97,8 +97,29 @@ local function scalar(v)
     if kind == "thread" then return "nil --[[ thread value not captured ]]" end
     return "nil --[[ unsupported value not captured ]]"
 end
+-- Conservative trace cleaner: render only flat, metatable-free tables made
+-- entirely of primitive values as literals. Graphs, proxies and functions keep
+-- the existing graph serializer so cycles, aliases and annotations survive.
+local function cleanFlatTable(root)
+    if not __arena_clean_trace or getmetatable(root) ~= nil then return nil end
+    local entries, count = {}, 0
+    for k, v in next, root do
+        count += 1
+        if count > 150 then return nil end
+        local kt, vt = type(k), type(v)
+        if proxyInfo[k] or proxyInfo[v] or (kt ~= "string" and kt ~= "number") or
+            (vt ~= "string" and vt ~= "number" and vt ~= "boolean") then return nil end
+        -- Strings representing synthetic HTTP results can render as calls.
+        -- Never change their evaluation order or number of evaluations.
+        if (kt == "string" and httpResults[k]) or (vt == "string" and httpResults[v]) then return nil end
+        entries[#entries + 1] = "[" .. scalar(k) .. "] = " .. scalar(v)
+    end
+    return "{" .. table.concat(entries, ", ") .. "}"
+end
 serialize = function(root)
     if type(root) ~= "table" or proxyInfo[root] then return scalar(root) end
+    local cleaned = cleanFlatTable(root)
+    if cleaned then return cleaned end
     local ids, nodes = {}, {}
     local function visit(v, depth)
         if type(v) ~= "table" or proxyInfo[v] or ids[v] then return end

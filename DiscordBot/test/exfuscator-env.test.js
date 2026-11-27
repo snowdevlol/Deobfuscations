@@ -44,6 +44,31 @@ return true, 65\n`);
   assert.match(source,/return true, 65/);
 });
 
+test('trace cleaner simplifies only flat primitive tables and keeps graphs intact', {timeout:30000}, async t => {
+  const dir=temp(t), input=path.join(dir,'input.lua'), clean=path.join(dir,'clean.luau'), raw=path.join(dir,'raw.luau');
+  fs.writeFileSync(input, `print({Name='demo', Scale=0.95, Enabled=true})
+local cycle={} cycle.self=cycle print(cycle)
+local shared={} print(shared,shared)
+print(setmetatable({x=1}, {}))
+print({text='\\nend)()\\nprint(99)'})
+return true`);
+  const before=await runExfuscatorEnv(input,raw,{timeoutMs:20000,cleanTrace:false});
+  const after=await runExfuscatorEnv(input,clean,{timeoutMs:20000});
+  assert.equal(before.diagnostic.status,'completed');
+  assert.equal(after.diagnostic.status,'completed');
+  const plain=fs.readFileSync(raw,'utf8'), result=fs.readFileSync(clean,'utf8');
+  assert.match(plain,/__arena_graph\[1\]\["Name"\] = "demo"/);
+  assert.match(result,/\["Name"\] = "demo"/);
+  assert.match(result,/\["Enabled"\] = true/);
+  assert.match(result,/__arena_graph\[1\]\["self"\] = __arena_graph\[1\]/);
+  assert.match(result,/table\.unpack\(/);
+  assert.match(result,/metatable not captured/);
+  assert.ok(result.includes('\\nend)()\\nprint(99)'));
+  assert.doesNotMatch(result,/^print\(99\)/m);
+  assert.match(result,/return true/);
+  assert.ok(result.length < plain.length);
+});
+
 test('synthetic callback exploration uses separate sandboxes and leaves results inert', {timeout:30000}, async t => {
   const dir=temp(t), input=path.join(dir,'input.lua'), output=path.join(dir,'result.luau');
   fs.writeFileSync(input, `local button=Instance.new('TextButton')

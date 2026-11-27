@@ -32,6 +32,18 @@ recover branches not reached by those inputs or nested callbacks not executed.
 The recorder uses the immediate simulated scheduler: `task.defer` and
 `task.delay` may run immediately and their ordering is not a claim about Roblox.
 
+## Trace cleaner
+
+The logger automatically cleans its own generated trace by rendering flat,
+metatable-free tables of primitive keys and values as readable table literals
+instead of graph-building functions. It leaves cyclic, shared, nested,
+metatable-bearing, proxy and other complex values on the original graph path;
+synthetic HTTP result expressions are not rearranged. String escaping and the
+existing limits still apply. The runner compile-checks the cleaned baseline;
+exploration remains inert comments. This is a conservative readability cleanup,
+not a general Lua deobfuscator, tamper bypass, or recovery of callbacks. For
+programmatic comparisons, pass `{cleanTrace: false}` to `runExfuscatorEnv`.
+
 The copied runtime handles the synthetic `LocalPlayer:WaitForChild("PlayerGui")`
 case and supplies a bounded `TweenInfo.new` value proxy. These are targeted
 simulation approximations, not full Roblox API implementations. HTTP responses

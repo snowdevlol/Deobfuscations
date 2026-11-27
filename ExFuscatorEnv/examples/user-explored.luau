@@ -167,12 +167,7 @@ __arena_graph[1]["Position"] = UDim2.new(1, -34, 0, 9)
 return __arena_graph[1]
 end)()) --[[ simulated return ]]
 local v35 = v34:Play() --[[ simulated return ]]
-local v36 = v2:Create(v17, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), (function()
-local __arena_graph = {}
-__arena_graph[1] = {}
-__arena_graph[1]["Scale"] = 1
-return __arena_graph[1]
-end)()) --[[ simulated return ]]
+local v36 = v2:Create(v17, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {["Scale"] = 1}) --[[ simulated return ]]
 local v37 = v36:Play() --[[ simulated return ]]
 -- Arena Env: observed top-level return values
 return true, "exfuscator", 65
@@ -202,12 +197,7 @@ return true, "exfuscator", 65
 -- | -- Arena Env: isolated synthetic callback; unknown event, zero arguments; event did not fire
 -- | v12.Active = false
 -- | v13.Active = false
--- | local v38 = v2:Create(v17, TweenInfo.new(0.17999999999999999, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), (function()
--- | local __arena_graph = {}
--- | __arena_graph[1] = {}
--- | __arena_graph[1]["Scale"] = 0.94999999999999996
--- | return __arena_graph[1]
--- | end)()) --[[ simulated return ]]
+-- | local v38 = v2:Create(v17, TweenInfo.new(0.17999999999999999, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {["Scale"] = 0.94999999999999996}) --[[ simulated return ]]
 -- | local v39 = v38:Play() --[[ simulated return ]]
 -- | local v40 = v38.Completed:Once(function(...) --[[ function body not captured ]] end) --[[ simulated return ]]
 
@@ -216,12 +206,7 @@ return true, "exfuscator", 65
 -- | v12.Active = false
 -- | v13.Active = false
 -- | v14.Active = false
--- | local v38 = v2:Create(v17, TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), (function()
--- | local __arena_graph = {}
--- | __arena_graph[1] = {}
--- | __arena_graph[1]["Scale"] = 0.94999999999999996
--- | return __arena_graph[1]
--- | end)()) --[[ simulated return ]]
+-- | local v38 = v2:Create(v17, TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {["Scale"] = 0.94999999999999996}) --[[ simulated return ]]
 -- | local v39 = v38:Play() --[[ simulated return ]]
 -- | local v40 = v38.Completed:Once(function(...) --[[ function body not captured ]] end) --[[ simulated return ]]
 
