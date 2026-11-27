@@ -209,9 +209,11 @@ def _simple_closure(program, parent, slot, pool):
             name = 'concat_%d' % ins.pc
             statements.append('local ' + name + ' = ' + expression)
             put(ins.a, name, ins)
-        elif ins.canonical in (18, 19, 20, 21):
+        elif ins.canonical in (18, 19, 20, 21, 22, 23):
             left, right = get(ins.b, ins), get(ins.c, ins)
-            op = {18: '+', 19: '-', 20: '*', 21: '/'}[ins.canonical]
+            op = {18: '+', 19: '-', 20: '*', 21: '/', 22: '%', 23: '^'}[ins.canonical]
+            if ins.canonical == 23:
+                left, right = '(' + left + ')', '(' + right + ')'
             name = 'arithmetic_%d' % ins.pc
             # Unknown parameters can invoke metamethods: always evaluate in
             # decoded order even if the destination is overwritten later.
@@ -646,7 +648,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     out.append(Local(name, expression))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted concatenation in decoded order at PC %d' % pc)
-                elif op in (18, 19, 20):
+                elif op in (18, 19, 20, 22, 23):
                     # Emit arithmetic in decoded order even when overwritten:
                     # unknown operands may invoke metamethods or raise errors.
                     ensure_no_lookup(regs, pc)
@@ -656,17 +658,26 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     if ('arithmetic', pc) in declarations:
                         raise CannotReconstruct('repeated arithmetic declaration in cyclic path', pc)
                     declarations = declarations | {('arithmetic', pc)}
-                    operator = {18: '+', 19: '-', 20: '*'}[op]
+                    operator = {18: '+', 19: '-', 20: '*', 22: '%', 23: '^'}[op]
                     name = 'arithmetic_%d' % pc
-                    out.append(Local(name, left.source + ' ' + operator + ' ' + right.source))
+                    # Lua exponentiation binds more tightly than unary minus.
+                    expression = ('(' + left.source + ') ^ (' + right.source + ')' if op == 23
+                                  else left.source + ' ' + operator + ' ' + right.source)
+                    out.append(Local(name, expression))
                     known = None
-                    if (left.kind == right.kind == 'constant' and type(left.constant) is int
-                            and type(right.constant) is int and abs(left.constant) <= 2**53
-                            and abs(right.constant) <= 2**53):
+                    if (op in (18, 19, 20) and left.kind == right.kind == 'constant'
+                            and type(left.constant) is int and type(right.constant) is int
+                            and abs(left.constant) <= 2**53 and abs(right.constant) <= 2**53):
                         candidate = ({18: lambda x,y: x+y, 19: lambda x,y: x-y,
                                       20: lambda x,y: x*y}[op])(left.constant, right.constant)
                         if abs(candidate) <= 2**53:
                             known = candidate
+                    elif (op == 22 and left.kind == right.kind == 'constant'
+                          and type(left.constant) is int and type(right.constant) is int
+                          and abs(left.constant) <= 2**26 and 0 < right.constant <= 2**26):
+                        # Small integral operands avoid float rounding ambiguity;
+                        # Python % agrees with Lua floor modulo for positive divisors.
+                        known = left.constant % right.constant
                     put(regs, a, Value('constant', name, known) if known is not None else Value('local', name), pc)
                     report['decisions'].append('emitted arithmetic in decoded order at PC %d' % pc)
                 elif op == 21:

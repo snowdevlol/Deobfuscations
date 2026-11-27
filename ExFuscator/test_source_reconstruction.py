@@ -246,6 +246,50 @@ assert(table.concat(log, ',') == 'bc,a(bc)')
         call = lua.eval('function(f) local ok = pcall(f, {get=function() return {} end}) return ok end')
         self.assertFalse(call(lua.execute(out)))
 
+    def test_modulo_specializes_bounded_integers_and_power_keeps_precedence(self):
+        code = [I(1, 4, a=1, s=-5), I(2, 4, a=2, s=3), I(3, 22, a=3, b=1, c=2),
+                I(4, 4, a=4, s=1), I(5, 34, a=3, b=4, target=8),
+                I(6, 4, a=5, s=99), I(7, 97, a=5),
+                I(8, 23, a=5, b=1, c=2), I(9, 97, a=5)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('local arithmetic_3 = -5 % 3', out)
+        self.assertIn('(-5) ^ (3)', out)
+        self.assertNotIn('return 99', out)
+        # A zero divisor and non-bounded numbers are emitted, not folded;
+        # attempting to decide the branch then fails closed.
+        for a, b in ((5, 0), (2**26 + 1, 3), (5, -3)):
+            bad = list(code)
+            bad[0] = replace(bad[0], s=a)
+            bad[1] = replace(bad[1], s=b)
+            source, info = reconstruct_program(program(bad))
+            self.assertIsNone(source)
+            self.assertIn('comparison operands', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_modulo_and_power_preserve_metamethod_effects(self):
+        import subprocess
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        child = P([I(1, 22, a=3, b=1, c=2), I(2, 23, a=4, b=1, c=2),
+                   I(3, 97, a=4)], params=2)
+        out, report = reconstruct_program(multi_program((parent, child)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local make = (function() %s end)()
+local events={}
+local obj=setmetatable({}, {
+  __mod=function(a,b) events[#events+1]='mod'..b; return 5 end,
+  __pow=function(a,b) events[#events+1]='pow'..b; return 9 end
+})
+assert(make({})(obj,3)==9)
+assert(table.concat(events, ',')=='mod3,pow3')
+assert(make({})(-5,3)==-125)
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_entry_concatenation_unknown_operand_fails_closed(self):
         out, report = reconstruct_program(program([I(1, 104, a=1, b=2, c=3), I(2, 96)]))
         self.assertIsNone(out)
