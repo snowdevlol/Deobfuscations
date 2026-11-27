@@ -12,6 +12,7 @@ from cleanup import KEYWORDS, MAX_OUTPUT, _checked_parse, validate_control_flow
 from decompile import _literal
 from exfuscator import Unsupported
 from vm_constants import PoolRef
+from vm_instructions import _JUMPS
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,15 @@ class Return:
 
 
 @dataclass(frozen=True)
+class NumericFor:
+    variable: str      # internal variable, assigned after the bound is read
+    start: str
+    limit: str
+    step: str
+    body: tuple
+
+
+@dataclass(frozen=True)
 class Branch:
     condition: str
     yes: tuple
@@ -83,6 +93,13 @@ def _emit(statements, level=0):
                 lines.append(indent + '-- HYPOTHESIS ONLY: r%d assumed initially nil in a fresh VM frame.' % stmt.register)
         elif isinstance(stmt, Return):
             lines.append(indent + ('return' if stmt.expression is None else 'return ' + stmt.expression))
+        elif isinstance(stmt, NumericFor):
+            # The step is evaluated once, before the first comparison, so its
+            # expression is named here rather than repeated in the loop header.
+            lines.append(indent + 'for ' + stmt.variable + ' = ' + stmt.start + ', ' + stmt.limit
+                         + ', ' + stmt.step + ' do')
+            lines.extend(_emit(stmt.body, level + 1))
+            lines.append(indent + 'end')
         elif isinstance(stmt, Branch):
             lines.append(indent + 'if ' + stmt.condition + ' then')
             lines.extend(_emit(stmt.yes, level + 1))
@@ -129,7 +146,7 @@ def _join(condition, yes, no):
     # factoring altogether when either arm declares locals (including nested
     # branches); this is deliberately stricter than a free-variable analysis.
     def declares(items):
-        return any(isinstance(x, Local) or (isinstance(x, Branch) and
+        return any(isinstance(x, (Local, NumericFor)) or (isinstance(x, Branch) and
                    (declares(x.yes) or declares(x.no))) for x in items)
     if declares(yes) or declares(no):
         return [Branch(condition, tuple(yes), tuple(no))]
@@ -410,11 +427,15 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
             if any(v.kind == 'lookup' for v in regs.values()):
                 raise CannotReconstruct('environment lookup cannot be safely moved across an effect or branch', pc)
 
-        def run(pc, regs, active, declarations, depth):
+        def run(pc, regs, active, declarations, depth, stop=None):
             if depth > 32:
                 raise CannotReconstruct('branch nesting limit', pc)
             out = []
             while True:
+                if stop is not None and pc == stop:
+                    # A caller-supplied boundary (an enclosing loop's header)
+                    # ends this walk instead of falling through into it.
+                    return out, regs
                 budget[0] += 1
                 if budget[0] > 4000:
                     raise CannotReconstruct('symbolic control-flow budget exceeded', pc)
@@ -542,6 +563,66 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                         keyval = const(ins.k, pc)
                     out.append(Write('(' + base.source + ')[' + keyval.source + ']', value.source))
                     report['decisions'].append('emitted table write in decoded order at PC %d' % pc)
+                elif op == 60:
+                    # Numeric FOR. The VM stores start, limit and step in
+                    # R(a), R(a+1), R(a+2) and the visible counter in R(a+3).
+                    # FORPREP jumps to the loop's FORLOOP, whose jump exits.
+                    # Only a single-entry region whose exit is the very next
+                    # instruction after the body is reconstructed here.
+                    if type(ins.jump_target) is not int:
+                        raise CannotReconstruct('numeric for has no exit edge', pc)
+                    end_pc = ins.jump_target
+                    if not 1 <= end_pc <= len(code):
+                        raise CannotReconstruct('numeric for exit is outside the prototype', pc)
+                    back = code[end_pc - 1] if end_pc - 1 < len(code) else None
+                    if back is None or back.canonical != 61 or back.a != a:
+                        raise CannotReconstruct('numeric for has no matching FORLOOP', pc)
+                    if type(back.jump_target) is not int:
+                        raise CannotReconstruct('numeric for loop has no exit edge', pc)
+                    resume = back.jump_target
+                    if resume != end_pc + 1:
+                        raise CannotReconstruct('numeric for exit is not the next instruction', pc)
+                    if end_pc <= pc + 1:
+                        raise CannotReconstruct('numeric for body is empty', pc)
+                    # A second entry into the body (or the FORLOOP) would make
+                    # the loop header's values depend on that edge; refuse it.
+                    for other in code:
+                        if other.pc == pc or not isinstance(other.jump_target, int):
+                            continue
+                        if other.canonical in _JUMPS and pc + 1 <= other.jump_target <= end_pc:
+                            raise CannotReconstruct('numeric for body has another entry', pc)
+                        if other.pc == end_pc:
+                            continue
+                    ensure_no_lookup(regs, pc)
+                    start_v, limit_v, step_v = get(regs, a, pc), get(regs, a + 1, pc), get(regs, a + 2, pc)
+                    for label, val in (('start', start_v), ('limit', limit_v), ('step', step_v)):
+                        if val.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('numeric for %s is not a scalar' % label, pc)
+                        if val.kind == 'constant' and val.constant is None:
+                            raise CannotReconstruct('numeric for %s is nil' % label, pc)
+                    if ('numeric_for', pc) in declarations:
+                        raise CannotReconstruct('repeated numeric for in cyclic path', pc)
+                    declarations = declarations | {('numeric_for', pc)}
+                    # The limit is read once, before the loop starts; a step of
+                    # zero raises at the header. Neither can be reordered past
+                    # the body, so both stay as expressions in the header.
+                    variable = 'counter_%d' % pc
+                    inner = dict(regs)
+                    step_name = 'step_%d' % pc
+                    out.append(Local(step_name, step_v.source))
+                    inner[a + 2] = Value('local', step_name)
+                    inner[a + 3] = Value('local', variable)
+                    body, _ = run(pc + 1, inner, active, declarations, depth + 1, stop=end_pc)
+                    if body and isinstance(body[-1], Return):
+                        raise CannotReconstruct('numeric for body returns before the loop exit', pc)
+                    # R(a+3) after the loop holds the last written counter, or
+                    # nothing when the loop never ran; keep it symbolic-free.
+                    put(regs, a + 3, Value('loop_counter', variable), pc)
+                    put(regs, a, Value('loop_counter', variable), pc)
+                    report['decisions'].append('reconstructed single-entry numeric for at PC %d' % pc)
+                    out.append(NumericFor(variable, start_v.source, limit_v.source, step_name, tuple(body)))
+                    pc = resume
+                    continue
                 elif op == 14:
                     # Preserve each allocation and identity, including when the
                     # register is later overwritten or copied. A fresh local

@@ -2,6 +2,7 @@
   "id": "exfuscator-static-coverage-2",
   "title": "ExFuscator Static Coverage and Eatfuscator Refusal Locations",
   "new": [
+    "ExFuscator source reconstruction now rebuilds a single-entry numeric for loop (FORPREP with its matching FORLOOP) as one `for` statement, keeping the limit read and the step evaluation in the order the VM uses them.",
     "ExFuscator source reconstruction now models fused table reads and writes (GETTK, GETTRK, SETTRK), literal table allocation (NEWTAB_LIST), the paired writes LOAD2K and MOVE2, SETLIST, SELF, RETK, TSETK/MVSETK and KRET, each emitted in decoded VM order.",
     "Leaf closures passed to source reconstruction accept nil/true/false and integer-immediate writes, because those writes cannot invoke a metamethod.",
     "Eatfuscator strict `--source` failures now print where the bounded path stopped, for example `Eatfuscator analysis stopped at prototype 1, candidate position 3.`, instead of only a reason.",
