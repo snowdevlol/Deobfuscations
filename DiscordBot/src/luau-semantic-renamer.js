@@ -53,7 +53,7 @@ function fieldChildren(node, name) {
 
 // Infer only from AST structure. A string or comment containing code-like text
 // is not evidence of a call, and nested calls do not describe the outer value.
-function inferName(initializer, includeDecompilerNames = false) {
+function inferName(initializer, includeDecompilerNames = false, traceMethodNames = false) {
   if (!initializer) return null;
   const first = (node, field) => fieldChildren(node, field)[0];
   const callInfo = node => {
@@ -63,7 +63,7 @@ function inferName(initializer, includeDecompilerNames = false) {
     const base = first(callee, 'table');
     const member = first(callee, callee.type === 'method_index_expression' ? 'method' : 'field');
     const args = first(node, 'arguments');
-    return { base, member, args };
+    return { base, member, args, methodCall: callee.type === 'method_index_expression' };
   };
   const literalArgument = args => {
     const values = args ? namedChildren(args).map(c => c.node).filter(n => n.type !== 'comment') : [];
@@ -92,6 +92,11 @@ function inferName(initializer, includeDecompilerNames = false) {
   }
   const info = callInfo(initializer);
   if (info?.member?.type === 'identifier') {
+    if (traceMethodNames && info.methodCall) {
+      const names = {GetPositionOnCurve:'curvePosition', GetTangentOnCurve:'curveTangent', GetLength:'curveLength',
+        GetBoundingRect:'curveBounds', GetControlPoints:'controlPoints', GetMaxControlPoints:'maxControlPoints', IsA:'isOfClass'};
+      if (Object.hasOwn(names, info.member.text)) return names[info.member.text];
+    }
     const value = literalArgument(info.args);
     if (value && ((info.member.text === 'GetService' && info.base?.text === 'game')
       || (info.member.text === 'new' && info.base?.text === 'Instance')
@@ -149,7 +154,7 @@ function renameLuauRegisters(source, options = {}) {
         || (includeDecompilerNames && DECOMPILER_LOCAL_NAME.test(identifier.text)),
       kind,
       references: [identifier],
-      suggestion: kind === 'parameter' ? 'Argument' : inferName(initializer, includeDecompilerNames),
+      suggestion: kind === 'parameter' ? 'Argument' : inferName(initializer, includeDecompilerNames, options.traceMethodNames === true),
     };
     scope.bindings.set(binding.name, binding);
     ordered.push(binding);

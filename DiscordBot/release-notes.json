@@ -1,5 +1,5 @@
 {
-  "id": "snowveil-readable-traces-1",
+  "id": "snowveil-cleaner-names-1",
   "title": "SnowVeil Dumper and Environment Update",
   "new": [
     "Added .snv for simulated Luau behavior traces with optional compatibility and JSON trace modes.",
@@ -12,7 +12,8 @@
     "Improved .dump PlayerGui identity and handling of one anti-logger sample.",
     "Two supplied SnowVeil v3.9 samples reached their observed print in the mock environment; this does not prove bypass or source recovery.",
     "Seed matches and layout patterns do not verify runtime behavior or full VM recovery; unsupported cases remain partial.",
-    "Unused supported method-result bindings are removed without dropping calls; names and trace behavior are not original or verified."
+    "Unused supported method-result bindings are removed without dropping calls; names and trace behavior are not original or verified.",
+    "Reduced blank lines left by removed comments and added descriptive names for used curve results, without claiming original names."
   ],
   "removed": [
     "No existing tools or manual seed options were removed."

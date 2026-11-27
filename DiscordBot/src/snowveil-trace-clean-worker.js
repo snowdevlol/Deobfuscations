@@ -18,7 +18,14 @@ const graph = new RegExp(`^\\(function\\s*\\(\\s*\\)\\s*local\\s+__arena_graph\\
 while(stack.length){
   const n=stack.pop();
   if(n.type==='comment'){
-    edits.push([n.startIndex,n.endIndex,' ']);
+    if (process.argv[2] === '--verify-empty') { edits.push([n.startIndex,n.endIndex,' ']); continue; }
+    // Remove an otherwise empty comment line, not the preceding newline.
+    // Inline comments are replaced with whitespace to preserve token spacing.
+    const lineStart=input.lastIndexOf('\n',n.startIndex-1)+1;
+    const nextNewline=input.indexOf('\n',n.endIndex);
+    const lineEnd=nextNewline<0 ? input.length : nextNewline;
+    const alone=/^[ \t]*$/.test(input.slice(lineStart,n.startIndex)) && /^[ \t\r]*$/.test(input.slice(n.endIndex,lineEnd));
+    edits.push(alone ? [lineStart,nextNewline<0 ? lineEnd : lineEnd+1,''] : [n.startIndex,n.endIndex,' ']);
   } else if (process.argv[2]!=='--verify-empty' && n.type==='function_call' && input.startsWith('(function',n.startIndex)) {
     const match=n.endIndex-n.startIndex<=16384 ? graph.exec(n.text) : null;
     if(match) edits.push([n.startIndex,n.endIndex,`{ (${match[1]}), (${match[2]}) }`]);
@@ -67,5 +74,5 @@ if(Buffer.byteLength(result)<=512*1024) {
 }
 // Scope-aware inference is optional for larger traces to bound cost; names are
 // descriptive guesses, not recovered identifiers. Never rename giant inputs.
-if(Buffer.byteLength(result)<=512*1024) result=require('./luau-semantic-renamer').renameLuauRegisters(result);
+if(Buffer.byteLength(result)<=512*1024) result=require('./luau-semantic-renamer').renameLuauRegisters(result,{traceMethodNames:true});
 process.stdout.write(result);

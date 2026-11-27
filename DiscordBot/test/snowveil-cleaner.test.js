@@ -67,7 +67,7 @@ return table.concat(events,','),v3`;
  assert.match(clean,/local Path2D\w* = Instance\.new/);
  assert.doesNotMatch(clean,/__arena_graph/);
  assert.doesNotMatch(clean,/local Variable\d+ = Path2D\w*:SetControlPoints/);
- assert.match(clean,/local Variable\d+ = Path2D\w*:GetPositionOnCurve/);
+ assert.match(clean,/local curvePosition = Path2D\w*:GetPositionOnCurve/);
  const {LuauState}=await import('luau-web');const vm=await LuauState.createAsync();
  try {
    const comparison=`local function a()\n${source}\nend\nlocal function b()\n${clean}\nend\nlocal x,y=table.pack(a()),table.pack(b())\nassert(x.n==y.n) for i=1,x.n do assert(x[i]==y[i],tostring(x[i])..' ~= '..tostring(y[i])) end`;
@@ -79,6 +79,24 @@ test('unknown or cyclic graph structure is not collapsed and used method results
  const source=HEADER+`\nlocal v1=Instance.new('Path2D')\nlocal v2=v1:GetLength()\nprint(v2)\nlocal data=(function() local __arena_graph={} __arena_graph[1]={} __arena_graph[1][1]=__arena_graph[1] return __arena_graph[1] end)()\nprint(data)`;
  const clean=await cleanSnowveilTrace(source,{timeoutMs:20000});
  assert.match(clean,/__arena_graph/);
- assert.match(clean,/local Variable\d+ = Path2D:GetLength\(\)/);
- assert.match(clean,/print\(Variable\d+\)/);
+ assert.match(clean,/local curveLength = Path2D:GetLength\(\)/);
+ assert.match(clean,/print\(curveLength\)/);
+});
+
+test('comment-only lines do not leave empty gaps, while strings and inline token separation survive',async()=>{
+ const src=HEADER+'\nlocal v1=1 -- inline\n-- first\n--[[ second\n multiline ]]\nlocal v2=[=[line one\n\nline three -- not a comment]=]\nprint(v1,v2)\n';
+ const clean=await cleanSnowveilTrace(src,{timeoutMs:15000});
+ assert.doesNotMatch(clean,/first|second|inline/);
+ assert.match(clean,/line one\n\nline three -- not a comment/);
+ assert.doesNotMatch(clean,/= 1\n\nlocal/);
+ const {LuauState}=await import('luau-web');const vm=await LuauState.createAsync();try{vm.loadstring(clean,'=whitespace',true);}finally{vm.destroy();}
+});
+
+test('inferred method names avoid collisions and keep used results distinct',async()=>{
+ const src=HEADER+`\nlocal curveLength='existing'\nlocal v1=Instance.new('Path2D')\nlocal v2=v1:GetLength()\nlocal v3=v1:GetLength()\nprint(curveLength,v2,v3)`;
+ const out=await cleanSnowveilTrace(src,{timeoutMs:15000});
+ assert.match(out,/local curveLength = "existing"/);
+ assert.match(out,/local curveLength2 = Path2D:GetLength\(\)/);
+ assert.match(out,/local curveLength3 = Path2D:GetLength\(\)/);
+ assert.match(out,/print\(curveLength, curveLength2, curveLength3\)/);
 });
