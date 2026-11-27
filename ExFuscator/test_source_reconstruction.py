@@ -11,7 +11,7 @@ from cleanup import _checked_parse, validate_control_flow
 from decompiler import main, reconstruct
 from source_reconstruction import Branch, Call, Local, _join, reconstruct_program
 from vm_constants import PoolRef
-from vm_instructions import DecodedPrototype, Instruction, decode
+from vm_instructions import OP_NAMES, DecodedPrototype, Instruction, decode
 
 
 def I(pc, op, a=0, b=0, c=0, s=0, k=0, target=None):
@@ -121,6 +121,246 @@ end
         self.assertIsNone(output); self.assertEqual(result['status'], 'unavailable')
         self.assertIn('HYPOTHESIS ONLY', result['partial_prefix']['source'])
         self.assertIn('not recovered', result['failure']['reason'])
+
+    def test_fused_table_access_keeps_both_lookups_in_vm_order(self):
+        # GETTK reads table[constant][register]; GETTRK reads
+        # table[register][constant]. The intermediate read stays visible because
+        # either step may run a metamethod or throw, and the two steps are not
+        # reordered.
+        for op, first, second in ((98, '"inner"', '"key"'), (99, '"key"', '"inner"')):
+            with self.subTest(op=OP_NAMES[op]):
+                code = [I(1, 14, a=1), I(2, 5, a=3, k=3), I(3, op, a=2, b=1, c=3, k=2), I(4, 97, a=2)]
+                out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                          (b'name', b'inner', b'key')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertEqual(out, 'return function(environment)\n'
+                                      '    local table_1 = {}\n'
+                                      '    local field_3_first = (table_1)[%s]\n'
+                                      '    local field_3_second = (field_3_first)[%s]\n'
+                                      '    return field_3_second\nend\n' % (first, second))
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_fused_constant_table_write_keeps_write_in_order(self):
+        code = [I(1, 14, a=1), I(2, 5, a=2, k=1), I(3, 100, b=1, c=2, k=2), I(4, 96)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'x', b'key')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_1 = {}\n'
+                              '    ;(table_1)["x"] = "key"\nend\n')
+        validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_literal_table_allocation_keeps_single_identity(self):
+        # The table exists before its elements are copied, so the returned value
+        # is the allocation local rather than a re-created table literal.
+        code = [I(1, 5, a=2, k=1), I(2, 5, a=3, k=2), I(3, 101, a=1, b=2), I(4, 97, a=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'a', b'b')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_3 = {"a", "b"}\n'
+                              '    return table_3\nend\n')
+        self.assertNotIn('UNRESOLVED', out)
+
+    def test_paired_writes_keep_sequential_order(self):
+        # LOAD2K/ MOVE2 write two registers in a fixed order. With a == b + 1 the
+        # second write would be clobbered by a parallel assignment, so both
+        # instructions must produce two dependent writes.
+        for op in (102, 103):
+            with self.subTest(op=OP_NAMES[op]):
+                code = ([I(1, 102, a=2, b=2, k=1), I(2, 97, a=2)] if op == 102 else
+                        [I(1, 5, a=1, k=1), I(2, 5, a=2, k=2), I(3, 103, a=3, b=1), I(4, 97, a=3)])
+                out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'p', b'q')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertNotIn('UNRESOLVED', out)
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_fixed_arity_call_keeps_lookup_and_argument_order(self):
+        # CALL with fixed argument and result counts needs no dynamic top. The
+        # target lookup must run exactly once, before the call, and arguments
+        # must stay in register order.
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 4, a=3, s=7),
+                I(4, 0, a=4, b=2), I(5, 50, a=1, b=4, c=1), I(6, 50, a=1, b=1, c=1), I(7, 96)]
+        out, report = reconstruct_program(program(code, tuple(PoolRef(i) for i in range(1, 4)),
+                                                  (b'print', b'hi', b'done')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out.count('environment.print'), 1)
+        lines = [line.strip() for line in out.splitlines() if 'environment_value' in line]
+        self.assertTrue(lines[0].startswith('local environment_value_5 = environment.print'), out)
+        self.assertEqual(lines[1], 'environment_value_5("hi", 7, text_value)')
+        self.assertLess(out.index('environment_value_5("hi"'), out.index('environment_value_5()'))
+        validate_control_flow(_checked_parse(out), 'lua51')
+
+    def test_call_with_packed_arguments_or_results_is_refused(self):
+        # b == 0 takes arguments from the dynamic top and c != 1 takes results
+        # from it too, so neither can be written with fixed registers.
+        for b, c in ((0, 1), (2, 0), (2, 2), (2, 3)):
+            with self.subTest(b=b, c=c):
+                code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 50, a=1, b=b, c=c), I(4, 96)]
+                out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)),
+                                                          (b'print', b'hi')))
+                self.assertIsNone(out)
+                self.assertEqual(report['failure']['reason'], 'unsupported reachable operation 50')
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_fixed_arity_call_agrees_with_the_lifter_model_at_runtime(self):
+        # The same synthetic program is rendered by the reference lifter and run
+        # under a fixed script. The call the lifter makes must match the call the
+        # source path renders: same callee, same arguments, same order.
+        import re
+        import subprocess
+        from decompile import lift
+        code = [I(1, 6, a=1, k=1), I(2, 5, a=2, k=2), I(3, 4, a=3, s=7),
+                I(4, 0, a=4, b=2), I(5, 50, a=1, b=4, c=1), I(6, 96)]
+        constants, pool = (PoolRef(1), PoolRef(2)), (b'print', b'hi')
+        out, report = reconstruct_program(program(code, constants, pool))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        emitted = [line.strip() for line in out.splitlines()
+                   if line.strip().startswith('environment_value_5(')][-1]
+        literals = dict(re.findall(r'local (\w+) = ("[^"]*")', out))
+        args = [literals.get(a.strip(), a.strip())
+                for a in emitted[emitted.index('(') + 1:emitted.rindex(')')].split(', ')]
+        lifted, _ = lift(SimpleNamespace(prototypes=program(code, constants, pool).prototypes, pool=pool))
+        self.assertIn('r1(r2, r3, r4)', lifted)
+        driver = """
+local seen = {}
+local EXF_ENV = setmetatable({}, {__index = function(_, key) seen[#seen + 1] = key
+  return function(...) local n = select('#', ...)
+    local args = {} for i = 1, n do args[i] = tostring((select(i, ...))) end
+    seen[#seen + 1] = n .. ':' .. table.concat(args, ',') end end})
+%ENTRY%
+local entry = prototype_0
+entry()
+io.write(table.concat(seen, '|'))
+"""
+        patched = lifted.replace(
+            'error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1)
+        patched = patched.replace('local UNRESOLVED_ENV = nil', 'local UNRESOLVED_ENV = EXF_ENV')
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'call.lua'
+            file.write_text(driver.replace('%ENTRY%', patched), encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)],
+                                 capture_output=True, text=True, timeout=5)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        callee, executed = run.stdout.strip().split('|')
+        count, executed_args = executed.split(':', 1)
+        self.assertEqual(callee, 'print')
+        self.assertEqual(int(count), len(args))
+        self.assertEqual(executed_args.split(','), [a.strip('"') for a in args])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_setlist_agrees_with_the_lifter_model_at_runtime(self):
+        # The count is not taken on faith: the trusted lifter's own SETLIST
+        # lowering is executed under a fixed synthetic script and its writes are
+        # compared with the source-reconstruction output for the same operands.
+        import subprocess
+        from decompile import lift
+        constants = tuple(PoolRef(i) for i in range(1, 4))
+        pool = (b'a', b'b', b'c')
+        for b, c in ((3, 1), (3, 2), (2, 1)):
+            with self.subTest(b=b, c=c):
+                # RET1 returns the table so the script can inspect where the
+                # SETLIST writes actually landed in the trusted model.
+                code = [I(1, 14, a=1), I(2, 5, a=2, k=1), I(3, 5, a=3, k=2),
+                        I(4, 15, a=1, b=b, c=c), I(5, 97, a=1)]
+                out, report = reconstruct_program(program(code, constants, pool))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                keys = [int(line.split(']')[0].rsplit('[', 1)[1]) for line in out.splitlines() if '] =' in line]
+                lifted, _ = lift(SimpleNamespace(prototypes=program(code, constants, pool).prototypes, pool=pool))
+                # The lifter names the root prototype_0 and returns register 1;
+                # with a table in A the script gets the same table back.
+                script = lifted.replace(
+                    'error("UNRESOLVED: runtime guards and environment have not been recovered")', '', 1) + '''
+local t = prototype_0()
+local seen = {}
+for k = 1, 60 do if t[k] ~= nil then seen[#seen + 1] = k end end
+io.write(table.concat(seen, ","))
+'''
+                with tempfile.TemporaryDirectory() as directory:
+                    file = Path(directory) / 'setlist.lua'
+                    file.write_text(script, encoding='utf8')
+                    run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, text=True, timeout=5)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual([int(k) for k in run.stdout.strip().split(',')], keys)
+
+    def test_setlist_writes_b_minus_one_elements_in_order(self):
+        # The count is b-1 registers after A, not b, and each write is separate
+        # so a __newindex metamethod can observe or reject it. A trusted
+        # synthetic run of the lifter model confirms b=3 writes one element.
+        def code_for(b, c):
+            code, pc = [I(1, 14, a=1)], 2
+            for i in range(b - 1):
+                code.append(I(pc, 5, a=2 + i, k=1 + i)); pc += 1
+            return code + [I(pc, 15, a=1, b=b, c=c), I(pc + 1, 96)]
+        constants = tuple(PoolRef(i) for i in range(1, 5))
+        for (b, c), expected in (((2, 1), ['1']), ((3, 1), ['1', '2']),
+                                 ((3, 2), ['25', '26']), ((4, 2), ['25', '26', '27'])):
+            with self.subTest(b=b, c=c):
+                out, report = reconstruct_program(program(code_for(b, c), constants, (b'a', b'b', b'c', b'd')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                writes = [line.strip() for line in out.splitlines() if '] =' in line]
+                self.assertEqual(len(writes), len(expected))
+                for line, key in zip(writes, expected):
+                    self.assertIn('(table_1)[' + key + '] =', line)
+                validate_control_flow(_checked_parse(out), 'luau')
+        # b == 0 would take the count from the dynamic top, and b == 1 writes
+        # nothing; both are refused rather than guessed.
+        for b in (0, 1):
+            with self.subTest(b=b):
+                code = [I(1, 14, a=1), I(2, 5, a=2, k=1), I(3, 15, a=1, b=b, c=1), I(4, 96)]
+                out, report = reconstruct_program(program(code, constants, (b'a', b'b', b'c', b'd')))
+                self.assertIsNone(out)
+                self.assertEqual(report['failure']['instruction'], 3)
+                self.assertIn('SETLIST range', report['failure']['reason'])
+
+    def test_self_keeps_receiver_write_before_method_lookup(self):
+        # SELF stores the receiver in A+1 first, then looks the method up in A.
+        # Reading the base again makes that order hold even when A+1 equals B.
+        code = [I(1, 14, a=2), I(2, 16, a=1, b=2, k=1), I(3, 97, a=2)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'x',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_1 = {}\n'
+                              '    local method_2 = (table_1)["x"]\n'
+                              '    return table_1\nend\n')
+
+    def test_constant_return_and_constant_key_writes(self):
+        self.assertEqual(reconstruct_program(program([I(1, 66, k=1)], (PoolRef(1),), (b'x',)))[0],
+                         'return function(environment)\n    return "x"\nend\n')
+        # KRET returns a field of a table, not a constant: R(b)[K(k)]. The base
+        # read stays its own statement so a metamethod or error keeps its order.
+        code = [I(1, 14, a=1), I(2, 71, b=1, k=1)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'x',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n'
+                              '    local table_1 = {}\n'
+                              '    return (table_1)["x"]\nend\n')
+        out, report = reconstruct_program(program([I(1, 71, b=9, k=1)], (PoolRef(1),), (b'x',)))
+        self.assertIsNone(out)
+        self.assertEqual(report['failure']['reason'], 'read of an unknown register value')
+        for op in (75, 78):
+            with self.subTest(op=OP_NAMES[op]):
+                code = ([I(1, 14, a=1), I(2, op, a=1, b=2, k=1), I(3, 96)] if op == 75 else
+                        [I(1, 14, a=1), I(2, 5, a=2, k=2), I(3, op, a=1, b=2, k=1), I(4, 96)])
+                out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'x', b'y')))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertIn(';(table_1)["x"] = "y"', out)
+                validate_control_flow(_checked_parse(out), 'luau')
+
+    def test_paired_move_reads_the_second_source_after_the_first_write(self):
+        # MOVE2 (103) writes A then reads B+1 and writes A+1. When A == B+1 the
+        # second source is the value just stored, not its previous content.
+        code = [I(1, 5, a=1, k=1), I(2, 5, a=2, k=2), I(3, 103, a=2, b=1), I(4, 97, a=2)]
+        out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2)), (b'p', b'q')))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertEqual(out, 'return function(environment)\n    return "p"\nend\n')
+
+    def test_fused_table_lookup_without_constant_key_is_rejected(self):
+        # A GETTK/GETTRK key must come from the constant pool. A non-constant
+        # key operand is rejected instead of substituted with a register read.
+        code = [I(1, 14, a=1), I(2, 98, a=2, b=1, c=3, k=0), I(3, 97, a=2)]
+        out, report = reconstruct_program(program(code))
+        self.assertIsNone(out)
+        self.assertEqual(report['status'], 'unavailable')
+        self.assertEqual(report['failure']['instruction'], 2)
 
     def test_self_move_does_not_invent_text_local(self):
         code = [I(1, 5, a=1, k=1), I(2, 0, a=1, b=1), I(3, 97, a=1)]

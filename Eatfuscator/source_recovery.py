@@ -116,7 +116,20 @@ def _safe_after_dynamic(trace, start, lowest):
     return True
 
 
-def _linear(instructions, constants):
+def _refusal(reason, position, prototype=None):
+    """Refuse with the bounded position where traversal stopped.
+
+    Attached separately so the reason text stays stable for existing reports.
+    The location is diagnostic: it never turns a refusal into a result.
+    """
+    error = InvalidImage(reason)
+    error.position = position
+    if prototype is not None:
+        error.prototype = prototype
+    return error
+
+
+def _linear(instructions, constants, prototype=None):
     graph = analyze(instructions)
     seen, trace, pc = set(), [], 1
     # Track only side-effect-free primitive constants; absence means unknown.
@@ -125,27 +138,27 @@ def _linear(instructions, constants):
 
     def fixed_assignment(register, value):
         if len(trace) >= MAX_STEPS:
-            raise InvalidImage('source-like mode exceeds instruction limit')
+            raise _refusal('source-like mode exceeds instruction limit', len(trace), prototype)
         known[register] = ('number', value)
         trace.append({'candidate_name': '__FIXED_INT__', 'a': register, 'b': 0,
                       'c': 0, 'combined_signed_d': 0, 'int_value': value})
 
     if not instructions:
-        raise InvalidImage('source-like mode requires a nonempty root prototype')
+        raise _refusal('source-like mode requires a nonempty root prototype', None, prototype)
     while True:
         if not 1 <= pc <= len(instructions):
-            raise InvalidImage('source-like mode refuses out-of-range jumps')
+            raise _refusal('source-like mode refuses out-of-range jumps', pc, prototype)
         state = (pc, tuple(sorted(known.items())))
         if state in seen:
-            raise InvalidImage('source-like mode refuses loops without proven progress')
+            raise _refusal('source-like mode refuses loops without proven progress', pc, prototype)
         seen.add(state)
         ins, node = instructions[pc-1], graph['nodes'][pc-1]
         trace.append(ins)
         if len(trace) > MAX_STEPS:
-            raise InvalidImage('source-like mode exceeds instruction limit')
+            raise _refusal('source-like mode exceeds instruction limit', len(trace), prototype)
         if node['status'] == 'terminal':
             if ins['candidate_name'] != 'RETURN' or not 1 <= ins['b'] <= 257-ins['a']:
-                raise InvalidImage('source-like mode requires a fixed, bounded return')
+                raise _refusal('source-like mode requires a fixed, bounded return', pc, prototype)
             return trace
         name, a, b, c, d = (ins['candidate_name'], ins['a'], ins['b'], ins['c'], ins['combined_signed_d'])
         if name == 'LOADK':
@@ -162,7 +175,7 @@ def _linear(instructions, constants):
             known[a] = ('true' if b else 'false', bool(b))
         elif name == 'LOADNIL':
             if not 0 <= d <= 255-a:
-                raise InvalidImage('source-like mode refuses an invalid LOADNIL range')
+                raise _refusal('source-like mode refuses an invalid LOADNIL range', pc, prototype)
             for reg in range(a, a+d+1):
                 known[reg] = ('nil', None)
         elif name == 'MOVE':
@@ -185,15 +198,15 @@ def _linear(instructions, constants):
             known.clear()
 
         if node['status'] == 'unknown-opcode':
-            raise InvalidImage('source-like mode refuses unknown instructions or branches')
+            raise _refusal('source-like mode refuses unknown instructions or branches', pc, prototype)
         if len(node['successors']) == 1:
             edge = node['successors'][0]
         elif name in ('FORPREP', 'FORLOOP'):
             if a > 252 or any(known.get(r, (None,))[0] != 'number' for r in (a, a+1, a+2)):
-                raise InvalidImage('source-like mode refuses numeric loop with unknown bounds')
+                raise _refusal('source-like mode refuses numeric loop with unknown bounds', pc, prototype)
             initial, limit, step = (known[r][1] for r in (a, a+1, a+2))
             if step == 0:
-                raise InvalidImage('source-like mode refuses zero-step numeric loop')
+                raise _refusal('source-like mode refuses zero-step numeric loop', pc, prototype)
             trace.pop()  # Replace VM control with explicit proven assignments.
             if name == 'FORPREP':
                 skip = initial > limit if step > 0 else initial < limit
@@ -203,7 +216,7 @@ def _linear(instructions, constants):
             else:
                 next_value = initial + step
                 if abs(next_value) > 2**53:
-                    raise InvalidImage('source-like mode refuses inexact numeric loop')
+                    raise _refusal('source-like mode refuses inexact numeric loop', pc, prototype)
                 again = next_value <= limit if step > 0 else next_value >= limit
                 if again:
                     fixed_assignment(a, next_value)
@@ -217,7 +230,7 @@ def _linear(instructions, constants):
             # Restrict ordered comparisons to exact small integers. Equality
             # also permits nil/booleans, without Python's bool/int coercion.
             if name not in ('EQ', 'NE') and (left[0] != 'number' or right[0] != 'number'):
-                raise InvalidImage('source-like mode refuses uncertain comparison')
+                raise _refusal('source-like mode refuses uncertain comparison', pc, prototype)
             eq = left == right
             if name == 'EQ': result = eq
             elif name == 'NE': result = not eq
@@ -227,9 +240,9 @@ def _linear(instructions, constants):
             else: result = left[1] >= right[1]
             edge = node['successors'][1 if int(result) != a else 0]
         else:
-            raise InvalidImage('source-like mode refuses unknown instructions or branches')
+            raise _refusal('source-like mode refuses unknown instructions or branches', pc, prototype)
         if not edge['in_range']:
-            raise InvalidImage('source-like mode refuses out-of-range jumps')
+            raise _refusal('source-like mode refuses out-of-range jumps', pc, prototype)
         pc = edge['target']
 
 
@@ -243,69 +256,72 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
     """
     children = root.get('children', [])
     if not 0 <= child_slot < len(children):
-        raise InvalidImage('source-like mode refuses invalid closure child')
+        raise _refusal('source-like mode refuses invalid closure child', child_slot)
     child_index = children[child_slot]
     if (type(child_index) is not int or not 0 < child_index < len(prototypes)
             or child_index in path or len(path) >= MAX_CLOSURE_DEPTH):
-        raise InvalidImage('source-like mode refuses invalid, recursive or deeply nested closure')
+        raise _refusal('source-like mode refuses invalid, recursive or deeply nested closure', child_slot)
     budget['closures'] += 1
     if budget['closures'] > MAX_CLOSURES:
-        raise InvalidImage('source-like mode exceeds closure expansion limit')
+        raise _refusal('source-like mode exceeds closure expansion limit', None, child_index)
     child = prototypes[child_index]
     count = child.get('parameters')
     descriptors = child.get('upvalues')
     if (type(count) is not int or not 0 <= count <= 16 or child.get('vararg') is not False
             or not isinstance(descriptors, list) or len(descriptors) > 60):
-        raise InvalidImage('source-like mode refuses unsupported or variadic closure')
+        raise _refusal('source-like mode refuses unsupported or variadic closure', None, child_index)
     if any(not isinstance(desc, list) or len(desc) != 2 or desc[0] not in (1, 2, 3, 4)
            or type(desc[0]) is not int or type(desc[1]) is not int
            or not 0 <= desc[1] <= 255 for desc in descriptors):
-        raise InvalidImage('source-like mode refuses invalid captures')
+        raise _refusal('source-like mode refuses invalid captures', None, child_index)
     captures = [(1 if kind in (1, 2) else 3, capture_value(kind, reg)) for kind, reg in descriptors]
     depth = len(path)
     args = [f'arg{i}' if depth == 0 else f'arg{depth}_{i}' for i in range(1, count+1)]
     registers = {i: value for i, value in enumerate(args, 1)}
     cell_registers = set()
     constants = child['constants']
-    trace = _linear(child['instruction_candidates'], constants)
+    trace = _linear(child['instruction_candidates'], constants, child_index)
     budget['steps'] += len(trace)
     if budget['steps'] > MAX_STEPS:
-        raise InvalidImage('source-like mode exceeds closure instruction limit')
+        raise _refusal('source-like mode exceeds closure instruction limit', None, child_index)
     statements, temp_count = [], 0
+    # Position of the instruction being rendered; a refusal raised by a helper
+    # inherits it so the caller can report where the bounded path stopped.
+    progress = [None]
 
     def temporary(expression):
         nonlocal temp_count
         temp_count += 1
         # Keep emitted Lua under Lua 5.1's function-local variable limit.
         if temp_count > 120:
-            raise InvalidImage('source-like closure exceeds local variable limit')
+            raise _refusal('source-like closure exceeds local variable limit', progress[0], child_index)
         name = f'v{temp_count}' if depth == 0 else f'v{depth}_{temp_count}'
         statements.append(f'local {name} = ' + expression.replace('\n', '\n  '))
         return name
 
     def constant(index):
         if not 0 <= index < len(constants) or constants[index].get('kind') not in ('number', 'string', 'nil', 'false', 'true'):
-            raise InvalidImage('source-like mode refuses closure constant')
+            raise _refusal('source-like mode refuses closure constant', progress[0], child_index)
         text = _constant(constants, index)
         if text.startswith('K[') or text.startswith('number_bytes('):
-            raise InvalidImage('source-like mode refuses closure constant')
+            raise _refusal('source-like mode refuses closure constant', progress[0], child_index)
         return text
 
     def raw_value(reg):
         if reg not in registers:
-            raise InvalidImage('source-like mode cannot establish closure register')
+            raise _refusal('source-like mode cannot establish closure register', progress[0], child_index)
         return registers[reg]
 
     def value(reg):
         result = raw_value(reg)
         if reg in cell_registers:
-            raise InvalidImage('source-like mode refuses an escaping child cell')
+            raise _refusal('source-like mode refuses an escaping child cell', progress[0], child_index)
         return result
 
     def cell_value(reg):
         result = raw_value(reg)
         if reg not in cell_registers:
-            raise InvalidImage('source-like mode requires a proven child cell')
+            raise _refusal('source-like mode requires a proven child cell', progress[0], child_index)
         return result
 
     def put(reg, expression, is_cell=False):
@@ -316,6 +332,7 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
             cell_registers.discard(reg)
 
     for ins in trace:
+        progress[0] = ins.get('position')
         name, a, b, c, d = (ins['candidate_name'], ins['a'], ins['b'], ins['c'], ins['combined_signed_d'])
         if name in ('JMP', 'TFORPREP', 'EQ', 'NE', 'LT', 'LE', 'GT', 'GE', 'TEST'):
             continue
@@ -329,7 +346,7 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
             statements.append(cell_value(a) + '[1] = ' + value(b))
         elif name in ('GETUPVALV', 'GETUPVAL'):
             if not 0 <= b < len(captures):
-                raise InvalidImage('source-like mode refuses invalid closure upvalue')
+                raise _refusal('source-like mode refuses invalid closure upvalue', progress[0], child_index)
             kind, captured = captures[b]
             if name == 'GETUPVALV' and kind == 3:
                 put(a, captured)
@@ -338,10 +355,10 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
                 # may change this shared cell before the register is used.
                 put(a, temporary(captured + '[1]'))
             else:
-                raise InvalidImage('source-like mode refuses mismatched closure upvalue')
+                raise _refusal('source-like mode refuses mismatched closure upvalue', progress[0], child_index)
         elif name == 'SETUPVAL':
             if not 0 <= b < len(captures) or captures[b][0] != 1:
-                raise InvalidImage('source-like mode refuses invalid closure cell write')
+                raise _refusal('source-like mode refuses invalid closure cell write', progress[0], child_index)
             statements.append(captures[b][1] + '[1] = ' + value(a))
         elif name == 'CLOSURE':
             def nested_capture(kind, index):
@@ -352,10 +369,10 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
                 elif kind in (2, 4):
                     expected = 1 if kind == 2 else 3
                     if not 0 <= index < len(captures) or captures[index][0] != expected:
-                        raise InvalidImage('source-like mode refuses invalid inherited capture')
+                        raise _refusal('source-like mode refuses invalid inherited capture', progress[0], child_index)
                     captured = captures[index][1]
                 else:
-                    raise InvalidImage('source-like mode refuses invalid nested capture')
+                    raise _refusal('source-like mode refuses invalid nested capture', progress[0], child_index)
                 return temporary(captured)
             nested = _pure_closure(prototypes, child, d, nested_capture, budget, path + (child_index,))
             put(a, temporary(nested))
@@ -381,7 +398,7 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
             put(a, 'true' if b else 'false')
         elif name == 'LOADNIL':
             if not 0 <= d <= 255-a:
-                raise InvalidImage('source-like mode refuses closure nil range')
+                raise _refusal('source-like mode refuses closure nil range', progress[0], child_index)
             for reg in range(a, a+d+1):
                 put(reg, 'nil')
         elif name == 'RETURN' and 1 <= b <= 257-a:
@@ -397,8 +414,8 @@ def _pure_closure(prototypes, root, child_slot, capture_value, budget, path=()):
                 formatted.append(statement)
             return 'function(' + ', '.join(args) + ')\n  ' + '\n  '.join(formatted) + '\nend'
         else:
-            raise InvalidImage('source-like mode refuses nontrivial closure')
-    raise InvalidImage('source-like mode requires a closure return')
+            raise _refusal('source-like mode refuses nontrivial closure', progress[0], child_index)
+    raise _refusal('source-like mode requires a closure return', progress[0], child_index)
 
 
 def render(prototypes):
@@ -406,7 +423,7 @@ def render(prototypes):
         raise InvalidImage('missing root prototype')
     root = prototypes[0]
     constants = root['constants']
-    trace = _linear(root['instruction_candidates'], constants)
+    trace = _linear(root['instruction_candidates'], constants, root.get('index'))
     values, lines, serial, output_size = {}, [], 0, 0
     closure_budget = {'closures': 0, 'steps': 0}
     # Generated locals must never shadow any global referenced later.

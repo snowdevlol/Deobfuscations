@@ -1938,8 +1938,20 @@ def report_text(report):
     return summary + '\n' + '\n'.join(metric_lines)
 
 
+PROTOTYPE_DECLARATION = re.compile(r'(?m)^prototype_[0-9]+\s*=')
+
+
 def validate_partial_lift(source):
-    """Require a top-level prototype_N function definition, not a VM wrapper."""
+    """Require a top-level prototype_N function definition, not a VM wrapper.
+
+    The cheap textual gate runs first: a VM wrapper has no ``prototype_N =``
+    statement at the start of a line, so it is rejected before the ANTLR lexer
+    and parser are started at all. Only a text that could pass is parsed, and
+    the parse result remains authoritative. This gate can only turn a doomed
+    parse into an early rejection; it never accepts text the parse rejects.
+    """
+    if not isinstance(source, str) or not PROTOTYPE_DECLARATION.search(source):
+        raise Unsupported('unsupported format: expected a prototype_N function definition')
     try:
         tree = _checked_parse(source)
     except Unsupported as exc:

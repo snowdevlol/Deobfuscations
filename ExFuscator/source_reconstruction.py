@@ -194,6 +194,14 @@ def _simple_closure(program, parent, slot, pool):
             put(ins.a, literal, ins)
         elif ins.canonical == 0:
             put(ins.a, get(ins.b, ins), ins)
+        elif ins.canonical in (1, 2, 3, 4):
+            # nil/true/false and a small immediate integer. These writes are
+            # pure: unlike arithmetic or indexing they cannot call a
+            # metamethod, so emitting them does not hide an effect.
+            if ins.canonical == 4 and (type(ins.s) is not int or abs(ins.s) > 2**31 - 1):
+                raise CannotReconstruct('closure integer immediate is invalid', ins.pc)
+            put(ins.a, ('nil', 'true', 'false')[ins.canonical - 1] if ins.canonical != 4
+                else str(ins.s), ins)
         elif ins.canonical in (17, 104, 105, 106):
             if ins.canonical == 17:
                 if not 0 <= ins.b <= ins.c <= 255 or ins.c - ins.b > 32:
@@ -322,8 +330,9 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
     Supported subset: an entry frame without parameters/captures plus bounded,
     straight-line leaf closures without captures; literal, copy and concat
     operations, fixed-arity calls, limited known-arity packed calls, ordered
-    addition/subtraction/multiplication/division, jumps, and
-    limited literal branches. Straight-line paths
+    addition/subtraction/multiplication/division, jumps, limited literal
+    branches, fused table reads and writes, literal table allocation and the
+    paired-write instructions, each emitted in decoded VM order. Straight-line paths
     specialize known VM state; symbolic branches retain both arms. Reject loops,
     unknown operations, ambiguous lookup timing and unmodelled effects.
     """
@@ -446,6 +455,8 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                     if op == 5:
                         val = const(ins.k, pc)
                     elif op == 4:
+                        if type(ins.s) is not int:
+                            raise CannotReconstruct('integer immediate is not an integer', pc)
                         val = Value('constant', str(ins.s), ins.s)
                     else:
                         val = (Value('constant', 'nil', None), Value('constant', 'true', True),
@@ -709,6 +720,31 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                         values = ()
                     put(regs, a, Value('packed', '', values), pc)
                     report['decisions'].append('CALL1 packed arity derived from capture-free leaf at PC %d' % pc)
+                elif op == 50 and ins.c == 1 and type(b) is int and 1 <= b <= 33 and a + b <= 512:
+                    # CALL with a fixed argument count and a single discarded
+                    # result. Both counts are fixed here, so the call needs no
+                    # dynamic top. A packed argument list (b == 0) or a result
+                    # list (c > 1) needs the dynamic top and stays refused.
+                    func = get(regs, a, pc)
+                    args = [get(regs, a + i, pc) for i in range(1, b)]
+                    if func.kind not in ('lookup', 'bound_lookup', 'local', 'function'):
+                        raise CannotReconstruct('unsupported call target', pc)
+                    if any(v.kind in ('lookup', 'packed') for v in args):
+                        raise CannotReconstruct('unsupported call argument', pc)
+                    pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                    if pending and (len(pending) != 1 or pending[0][0] != a):
+                        raise CannotReconstruct('ambiguous lookup ordering', pc)
+                    if ('general_call', pc) in declarations:
+                        raise CannotReconstruct('repeated general call in cyclic path', pc)
+                    declarations = declarations | {('general_call', pc)}
+                    if func.kind == 'lookup':
+                        # __index runs once, before the call, not again later.
+                        name = 'environment_value_%d' % pc
+                        out.append(Local(name, func.source))
+                        func = Value('bound_lookup', name)
+                        regs[a] = func
+                    out.append(Call(func.source + '(' + ', '.join(v.source for v in args) + ')'))
+                    report['decisions'].append('emitted fixed-argument CALL with discarded result at PC %d' % pc)
                 elif op == 51 and ins.c == 1:
                     func, packed = get(regs, a, pc), get(regs, a + b + 1, pc)
                     if not 0 <= b <= 32 or packed.kind != 'packed' or func.kind != 'bound_lookup':
@@ -1014,6 +1050,156 @@ def reconstruct_program(program, target='luau', *, cfg=None, hypothesis_pc=None)
                     if value.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('return of an unbound lookup or packed value is not supported', pc)
                     return out + [Return(value.source)]
+                elif op in (98, 99, 100):
+                    # Fused table accesses read the base, then the key, then the
+                    # field. Each step can run a metamethod or throw, so the
+                    # intermediate lookup is kept as its own local instead of
+                    # folding the two accesses into one expression.
+                    ensure_no_lookup(regs, pc)
+                    base = get(regs, b, pc)
+                    if base.kind == 'packed':
+                        raise CannotReconstruct('fused table base is not scalar', pc)
+                    if op == 100:
+                        keyval = get(regs, ins.c, pc)
+                        value = const(ins.k, pc)
+                        if keyval.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('fused table write key is not scalar', pc)
+                        if ('fused_table', pc) in declarations:
+                            raise CannotReconstruct('repeated fused table operation in cyclic path', pc)
+                        declarations = declarations | {('fused_table', pc)}
+                        out.append(Write('(' + base.source + ')[' + keyval.source + ']', value.source))
+                        report['decisions'].append('emitted fused constant table write in decoded order at PC %d' % pc)
+                    else:
+                        first_key = const(ins.k, pc) if op == 98 else get(regs, ins.c, pc)
+                        second_key = get(regs, ins.c, pc) if op == 98 else const(ins.k, pc)
+                        if first_key.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('fused table lookup key is not scalar', pc)
+                        if ('fused_table', pc) in declarations:
+                            raise CannotReconstruct('repeated fused table operation in cyclic path', pc)
+                        declarations = declarations | {('fused_table', pc)}
+                        first, second = 'field_%d_first' % pc, 'field_%d_second' % pc
+                        out.append(Local(first, '(' + base.source + ')[' + first_key.source + ']'))
+                        out.append(Local(second, '(' + first + ')[' + second_key.source + ']'))
+                        put(regs, a, Value('local', second), pc)
+                        report['decisions'].append('emitted fused table lookups in decoded order at PC %d' % pc)
+                elif op == 15:
+                    # SETLIST copies b-1 registers after A into consecutive
+                    # integer keys, one write at a time: __newindex may observe
+                    # or throw on each. A trusted synthetic check of the lifter
+                    # model shows b=3 writing a single element, so b-1 is the
+                    # count rather than Lua 5.1's "b values". b == 0 would take
+                    # the count from the dynamic top, which is not recovered.
+                    ensure_no_lookup(regs, pc)
+                    if type(b) is not int or not 2 <= b <= 256 or a + b > 512:
+                        raise CannotReconstruct('SETLIST range is invalid', pc)
+                    if type(ins.c) is not int or ins.c < 1:
+                        raise CannotReconstruct('SETLIST block index is invalid', pc)
+                    base = get(regs, a, pc)
+                    if base.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('SETLIST table is not scalar', pc)
+                    values = [get(regs, a + i, pc) for i in range(1, b)]
+                    if any(v.kind in ('lookup', 'packed') for v in values):
+                        raise CannotReconstruct('SETLIST element is not scalar', pc)
+                    if ('setlist', pc) in declarations:
+                        raise CannotReconstruct('repeated SETLIST in cyclic path', pc)
+                    declarations = declarations | {('setlist', pc)}
+                    offset = (ins.c - 1) * 24
+                    for i, value in enumerate(values, 1):
+                        out.append(Write('(' + base.source + ')[' + str(offset + i) + ']', value.source))
+                    report['decisions'].append('emitted SETLIST writes in decoded order at PC %d' % pc)
+                elif op == 16:
+                    # SELF stores the receiver before the method lookup. Reading
+                    # the base again afterwards keeps that order observable for a
+                    # lookup metamethod and when the two destinations overlap.
+                    ensure_no_lookup(regs, pc)
+                    if a + 1 > 512:
+                        raise CannotReconstruct('SELF destination is out of range', pc)
+                    receiver = get(regs, b, pc)
+                    if receiver.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('SELF receiver is not scalar', pc)
+                    if ('self', pc) in declarations:
+                        raise CannotReconstruct('repeated SELF in cyclic path', pc)
+                    declarations = declarations | {('self', pc)}
+                    keyval = const(ins.k, pc)
+                    put(regs, a + 1, receiver, pc)
+                    base = get(regs, b, pc)
+                    if base.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('SELF base is not scalar', pc)
+                    name = 'method_%d' % pc
+                    out.append(Local(name, '(' + base.source + ')[' + keyval.source + ']'))
+                    put(regs, a, Value('local', name), pc)
+                    report['decisions'].append('emitted SELF receiver and method lookup in decoded order at PC %d' % pc)
+                elif op == 101:
+                    # A fresh table is created before the listed registers are
+                    # copied into consecutive integer keys; keep the allocation
+                    # so later aliases share one identity.
+                    ensure_no_lookup(regs, pc)
+                    if type(b) is not int or not 1 <= b <= 255 or a + b > 512:
+                        raise CannotReconstruct('NEWTAB_LIST range is invalid', pc)
+                    values = [get(regs, a + i, pc) for i in range(1, b + 1)]
+                    if any(v.kind in ('lookup', 'packed') for v in values):
+                        raise CannotReconstruct('NEWTAB_LIST element is not scalar', pc)
+                    if ('table', pc) in declarations:
+                        raise CannotReconstruct('repeated table allocation in cyclic path', pc)
+                    declarations = declarations | {('table', pc)}
+                    name = 'table_%d' % pc
+                    out.append(Local(name, '{' + ', '.join(v.source for v in values) + '}'))
+                    put(regs, a, Value('local', name), pc)
+                    report['decisions'].append('emitted literal table allocation in decoded order at PC %d' % pc)
+                elif op in (102, 103):
+                    # Both instructions perform two sequential writes. The order
+                    # matters when the destination overlaps a later source.
+                    ensure_no_lookup(regs, pc)
+                    if a + 1 > 512 or (op == 103 and b + 1 > 512):
+                        raise CannotReconstruct('paired move range is invalid', pc)
+                    if op == 102:
+                        first, second = const(ins.k, pc), const(ins.b, pc)
+                    else:
+                        first, second = get(regs, b, pc), get(regs, b + 1, pc)
+                        if first.kind in ('lookup', 'packed') or second.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('paired move source is not scalar', pc)
+                    if ('paired_move', pc) in declarations:
+                        raise CannotReconstruct('repeated paired move in cyclic path', pc)
+                    declarations = declarations | {('paired_move', pc)}
+                    put(regs, a, first, pc)
+                    if op == 103:
+                        # MOVE2 performs the second read after the first write, so
+                        # a == b + 1 makes the second source the value just stored.
+                        second = get(regs, b + 1, pc)
+                        if second.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('paired move source is not scalar', pc)
+                    put(regs, a + 1, second, pc)
+                    report['decisions'].append('modeled two sequential writes at PC %d' % pc)
+                elif op in (66, 71, 75, 78):
+                    # RETK returns one constant. KRET returns one field of a table
+                    # under a constant key, so its base read has to stay explicit
+                    # and in order rather than being folded into the return.
+                    # TSETK/MVSETK store a constant or register under a constant
+                    # key, in that written order.
+                    ensure_no_lookup(regs, pc)
+                    if op == 66:
+                        value = const(ins.k, pc)
+                        if value.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('RETK value is not scalar', pc)
+                        return out + [Return(value.source)]
+                    if op == 71:
+                        base = get(regs, b, pc)
+                        if base.kind in ('lookup', 'packed'):
+                            raise CannotReconstruct('KRET table is not scalar', pc)
+                        keyval = const(ins.k, pc)
+                        return out + [Return('(' + base.source + ')[' + keyval.source + ']')]
+                    base = get(regs, a, pc)
+                    if base.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('constant-key write base is not scalar', pc)
+                    keyval = const(ins.k, pc)
+                    if op == 75:
+                        value = const(ins.b, pc)
+                    else:
+                        value = get(regs, b, pc)
+                    if value.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('constant-key write value is not scalar', pc)
+                    out.append(Write('(' + base.source + ')[' + keyval.source + ']', value.source))
+                    report['decisions'].append('emitted constant-key table write in decoded order at PC %d' % pc)
                 elif op == 96 or (op == 53 and b == 1):
                     ensure_no_lookup(regs, pc)
                     return out + [Return()]
