@@ -174,7 +174,7 @@ local function access(key)
     end
     return "[" .. serialize(key) .. "]"
 end
-local makeProxy
+local makeProxy, makeVector3
 local game, workspace
 -- State for explicitly constructed mock instances only. Generic proxy
 -- lookups remain approximate; this is not a complete Roblox data model.
@@ -280,6 +280,26 @@ makeProxy = function(path, class, parent, key)
                 end
             end
             if info.present[k] then return info.properties[k] end
+            if info.class == "Vector3" and info.valueObject then
+                local x, y, z = info.properties.X, info.properties.Y, info.properties.Z
+                if k == "Magnitude" then return math.sqrt(x*x + y*y + z*z) end
+                if k == "Unit" then
+                    local magnitude = math.sqrt(x*x + y*y + z*z)
+                    return makeVector3(x/magnitude, y/magnitude, z/magnitude)
+                end
+                if k == "Dot" or k == "Cross" then
+                    return function(self, other)
+                        local left, right = proxyInfo[self], proxyInfo[other]
+                        if not left or left.class ~= "Vector3" or not left.valueObject or
+                           not right or right.class ~= "Vector3" or not right.valueObject then
+                            error("Arena Env: Vector3 method expects Vector3 values", 2)
+                        end
+                        local a, b = left.properties, right.properties
+                        if k == "Dot" then return a.X*b.X + a.Y*b.Y + a.Z*b.Z end
+                        return makeVector3(a.Y*b.Z-a.Z*b.Y, a.Z*b.X-a.X*b.Z, a.X*b.Y-a.Y*b.X)
+                    end
+                end
+            end
             if info.class == "Players" and k == "LocalPlayer" and syntheticPlayerCount == 0 then return nil end
             if k == "ClassName" and info.class then return info.class end
             if k == "Name" and info.class then return info.name or info.class end
@@ -399,6 +419,12 @@ makeProxy = function(path, class, parent, key)
                 (info.key == "WaitForChild" or info.key == "FindFirstChild") and args[start] == "PlayerGui" then
                 emit("-- Arena Env: simulated PlayerGui lookup; not a real Roblox child or wait")
                 return owner.PlayerGui
+            end
+            if ownerInfo and (owner == game or owner == workspace) and info.key == "IsA" then
+                local wanted = args[start]
+                if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end
+                if owner == game then return wanted == "DataModel" or wanted == "ServiceProvider" or wanted == "Instance" end
+                return wanted == "Workspace" or wanted == "Model" or wanted == "PVInstance" or wanted == "Instance"
             end
             if ownerInfo and ownerInfo.isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
                 -- Preserve the pre-existing synthetic player character case,
@@ -542,7 +568,7 @@ instance.new = function(class, parent)
     return obj
 end
 local vector = {}
-vector.new = function(x, y, z)
+makeVector3 = function(x, y, z)
     if x == nil then x = 0 end
     if y == nil then y = 0 end
     if z == nil then z = 0 end
@@ -555,6 +581,7 @@ vector.new = function(x, y, z)
     proxyInfo[v].present.X, proxyInfo[v].present.Y, proxyInfo[v].present.Z = true, true, true
     return v
 end
+vector.new = makeVector3
 -- A small set of value constructors used by UI scripts. Values are simulated,
 -- not complete Roblox implementations; unsupported operations still fail.
 local function checkedNumber(value, name)
@@ -900,8 +927,20 @@ if __arena_compat == true then
     nativeNames[env.getfenv] = "getfenv"
     nativeNames[env.getgenv] = "getgenv"
     nativeNames[env.loadstring] = "loadstring"
+    -- The values remain tables, not real userdata. This deliberately changes
+    -- only the type() result for two mock roots and simulated Vector3 values.
+    local function compatibleType(value)
+        local info = proxyInfo[value]
+        if value == game or value == workspace or (info and info.class == "Vector3" and info.valueObject) then
+            return "userdata"
+        end
+        return type(value)
+    end
+    env.type = compatibleType
+    nativeNames[compatibleType] = "type"
     env.debug = debugFacade
     emit("-- Arena Env COMPAT: debug.info reports selected simulated functions as native; altered behavior, not evidence of bypass or equivalent execution.")
+    emit("-- Arena Env COMPAT: type() reports selected simulated objects and Vector3 values as userdata; values remain mocks.")
 end
 setfenv(target, env)
 local results = table.pack(pcall(target))

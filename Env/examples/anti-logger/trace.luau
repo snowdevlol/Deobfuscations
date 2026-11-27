@@ -4,4 +4,5 @@
 -- | -- Runtime: [string "Obfuscated_Script"]:17: attempt to call a table value (for iterator 'for iterator')
 -- Arena Env: Luau VM; Roblox values and proxy returns are simulated. Trace is partial.
 -- Arena Env COMPAT: debug.info reports selected simulated functions as native; altered behavior, not evidence of bypass or equivalent execution.
+-- Arena Env COMPAT: type() reports selected simulated objects and Vector3 values as userdata; values remain mocks.
 print("Clean execution!")

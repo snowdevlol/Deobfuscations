@@ -25,7 +25,7 @@ The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherw
 
 ## Introspection compatibility (Luau)
 
-`.dump --compat` (or `node Env/run.js input.lua --compat`) explicitly selects the Luau backend and changes `debug.info` metadata for the logger's simulated `getfenv`, `getgenv`, `loadstring`, and the `debug.info` facade itself. It does not change the real debug library, provide missing executor APIs, or bypass every closure, proxy, or tamper check. The result and bot message explicitly warn that introspection was altered; behavior may differ from a real execution. Normal explicit `--luau` is unchanged. `--compat` cannot be combined with `--legacy`; it also applies to isolated callback replays and structured trace diagnostics.
+`.dump --compat` (or `node Env/run.js input.lua --compat`) explicitly selects the Luau backend and changes `debug.info` metadata for the logger's simulated `getfenv`, `getgenv`, `loadstring`, and the `debug.info` facade itself. It also reports the mock `game`, `workspace`, and `Vector3` values as `userdata` through the exposed `type` function; they remain tables internally. It does not change the real debug library, provide missing executor APIs, or bypass every closure, proxy, or tamper check. The result and bot message explicitly warn that introspection was altered; behavior may differ from a real execution. Normal explicit `--luau` is unchanged. `--compat` cannot be combined with `--legacy`; it also applies to isolated callback replays and structured trace diagnostics.
 
 The default `.dump` automatically retries the exact legacy table-iteration runtime failure with this Luau compatibility mode as described above. This lets the supplied [anti-logger sample](examples/anti-logger/input.lua) reach `print("Clean execution!")` in our test; [the recorded result](examples/anti-logger/trace.luau) includes both the previous error and the changed-introspection warning. This is a simulated, partial trace, **not** recovered source or a general anti-tamper guarantee. Arbitrary infinite loops still time out, and other guards may still stop execution.
 
@@ -68,7 +68,7 @@ Do not execute a generated trace expecting it to be safe: replaying recorded
 `HttpGet` or `loadstring` calls in a real environment can perform network access
 and run code. Use inert mocks for tests.
 
-The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
+The Luau backend simulates bounded `Vector3` magnitude, unit, dot and cross calculations with Lua numbers; they are not Roblox float32 values. The default `type` still identifies these mocks as tables. The Luau backend also simulates `getgenv`, `cloneref`, `compareinstances`, and
 common UI value constructors `Color3.new/fromRGB`, `Vector2.new`, `UDim.new`,
 `UDim2.new/fromScale/fromOffset`, with basic component fields and `typeof`.
 These mocks do not implement all Roblox value operations or APIs. Luau also
@@ -96,3 +96,13 @@ node --test DiscordBot/test/arena-env-luau.test.js DiscordBot/test/env-precision
 The synthetic corpus cases are in `Env/corpus/` and run with `node --test DiscordBot/test/arena-env-corpus.test.js`.
 
 Set `LUAU_EXECUTABLE` and `LUAU_COMPILE_EXECUTABLE` to include the optional official Luau checks. See [VERIFICATION_AR.md](VERIFICATION_AR.md) for recorded test scope and limitations.
+
+## Supplied anti-tamper fragments (local evaluation)
+
+Three user-provided fragments were tested without committing or silently altering them. The Wyn fragment stops because `noiseModulus` and other surrounding state are absent. The Mercury fragment does not compile: it uses `...` in a non-vararg `entry` function at line 307. The Snowveil fragment returns a table of functions and completes, but returning functions does not exercise its checks. With a separate synthetic caller, the Snowveil `compute_environment_checksum` function completes for one test vector only in `--compat` mode and returns 3904; this is not a test of its complete protected loader or a claim of tamper bypass.
+
+Optional tests, using the original files and verifying their hashes:
+
+```sh
+TAMPER_SAMPLE_DIR=/path/to/uploads node --test DiscordBot/test/arena-env-tamper-samples.test.js
+```
