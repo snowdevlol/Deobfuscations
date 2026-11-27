@@ -23,6 +23,9 @@ module.exports = {
   maxInputBytes: positiveInteger(process.env.MAX_INPUT_BYTES, 4 * 1024 * 1024, 8 * 1024 * 1024),
   maxOutputBytes: positiveInteger(process.env.MAX_OUTPUT_BYTES, 8 * 1024 * 1024, 16 * 1024 * 1024),
   processTimeoutMs: positiveInteger(process.env.PROCESS_TIMEOUT_MS, 150000, 180000),
+  // Runtime execution can hang on tamper loops. Bound .dump's whole job
+  // separately so it cannot occupy the single queue worker for minutes.
+  dumpTimeoutMs: positiveInteger(process.env.DUMP_TIMEOUT_MS, 30000, 120000),
   userCooldownMs: Math.max(120000, positiveInteger(process.env.USER_COOLDOWN_MS, 120000, 300000)),
   maxQueuedJobs: positiveInteger(process.env.MAX_QUEUED_JOBS, 20, 100),
   queueTimeoutMs: positiveInteger(process.env.QUEUE_TIMEOUT_MS, 300000, 900000),

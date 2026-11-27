@@ -17,6 +17,13 @@ const IS_COMPONENTS_V2 = true;
 // ---------- Centralized Components V2 builders ----------
 // All user-facing UI goes through these builders. No traditional embeds, no embed colors.
 
+// An uploaded filename is not a bot message: keep it on one bounded line and
+// remove bidi controls that could disguise or reorder the surrounding status.
+function displayFilename(value) {
+  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 120);
+  return escapeMarkdown(text || 'input');
+}
+
 function buildProcessingContainer(engine, filename, lang, t, queued = false) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
@@ -24,7 +31,7 @@ function buildProcessingContainer(engine, filename, lang, t, queued = false) {
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`${t('status_engine', lang, { engine: escapeMarkdown(String(engine)) })}\n${t('status_filename', lang, { filename: escapeMarkdown(String(filename)) })}`)
+      new TextDisplayBuilder().setContent(`${t('status_engine', lang, { engine: escapeMarkdown(String(engine)) })}\n${t('status_filename', lang, { filename: displayFilename(filename) })}`)
     );
 
   return [container];
@@ -44,7 +51,7 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
     `# ${statusEmoji} ${statusText}`,
     '',
     `**${t('status_engine', lang, { engine: escapeMarkdown(String(result.engine)) })}**`,
-    `${t('status_filename', lang, { filename: escapeMarkdown(String(result.originalFilename)) })}`,
+    `${t('status_filename', lang, { filename: displayFilename(result.originalFilename) })}`,
     `${t('status_duration', lang, { duration: result.durationMs })}`,
   ];
 
@@ -52,7 +59,7 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
     lines.push(`Status: ${result.analysisStatus}`);
   }
   if (result.outputFilename) {
-    lines.push(`${t('status_output', lang, { filename: escapeMarkdown(String(result.outputFilename)) })}`);
+    lines.push(`${t('status_output', lang, { filename: displayFilename(result.outputFilename) })}`);
   }
   const syntaxKey = { lua51: 'status_syntax_lua51', luau: 'status_syntax_luau', lua52: 'status_syntax_lua52' }[result.syntax];
   if (syntaxKey) lines.push(t(syntaxKey, lang));

@@ -260,3 +260,46 @@ test('Luau backend resolves modules in a container-like tools layout', async (t)
   const proc=spawnSync(process.execPath,['-e',`require(${JSON.stringify(path.join(tools,'luau-dumper.js'))}).dumpLuau('local n:number=4;print(n)',{timeoutMs:10000}).then(r=>console.log(r.source),e=>{console.error(e);process.exitCode=1})`],{cwd:path.join(dir,'app'),encoding:'utf8',timeout:15000});
   assert.equal(proc.status,0,proc.stderr);assert.match(proc.stdout,/print\(4\)/);
 });
+
+test('compat protects native-like facades from setfenv while retaining target function environments',async()=>{
+ const r=await dumpEnvironment(`local info=debug.info
+local ok1=pcall(setfenv,info,{})
+local ok2=pcall(setfenv,type,{})
+local ok3=pcall(setfenv,setfenv,{})
+local ok4=pcall(setfenv,getfenv,{})
+local f=function() return sample end
+local e={sample=123} local returned=setfenv(f,e)
+local g=function() local new={answer=77} setfenv(1,new) return answer end
+print('facades',ok1,ok2,ok3,ok4,type(5),debug.info(type,'s'),debug.info(info,'s'))
+print('target env',returned==f,f(),g())`,{runtime:'luau',compat:true,timeoutMs:12000});
+ assert.equal(r.stats.diagnostics.status,'completed');
+ assert.match(r.source,/print\("facades", false, false, false, false, "number", "\[C\]", "\[C\]"\)/);
+ assert.match(r.source,/print\("target env", true, 123, 77\)/);
+});
+
+test('legacy spawn and wait use the bounded simulated scheduler',async()=>{
+ const r=await dumpEnvironment(`spawn(function() print('legacy callback') end)
+local elapsed, now=wait(0.25)
+print('legacy timing',elapsed,now,tick())
+print('invalid spawn',pcall(spawn,1))`,{runtime:'luau',scheduler:'deterministic',timeoutMs:10000});
+ assert.equal(r.stats.diagnostics.status,'completed');
+ assert.match(r.source,/print\("legacy callback"\)/);
+ assert.match(r.source,/print\("legacy timing", 0\.25, 1700000000\.25, 1700000000\.25\)/);
+ assert.match(r.source,/print\("invalid spawn", false/);
+ assert.match(r.source,/legacy wait uses simulated task timing/);
+});
+
+test('tamper loops terminate in both dump runtimes and later jobs remain usable', {timeout:15000}, async()=>{
+ for (const runtime of ['legacy','luau']) {
+   await assert.rejects(dumpEnvironment('print("Larp skid"); while true do end',{runtime,timeoutMs:900}),{code:'ETIMEDOUT'});
+   const result=await dumpEnvironment('print("after timeout")',{runtime,timeoutMs:4000});
+   assert.match(result.source,/after timeout/);
+ }
+});
+
+test('tamper-controlled errors are recorded as untrusted trace data', async()=>{
+ for (const runtime of ['legacy','luau']) {
+   const result=await dumpEnvironment('error("Larp skid\\n@everyone")',{runtime,timeoutMs:5000});
+   assert.match(result.source,/Larp skid/);
+ }
+});
