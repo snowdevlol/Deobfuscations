@@ -246,6 +246,48 @@ assert(table.concat(log, ',') == 'bc,a(bc)')
         call = lua.eval('function(f) local ok = pcall(f, {get=function() return {} end}) return ok end')
         self.assertFalse(call(lua.execute(out)))
 
+    def test_fixed_two_and_three_argument_calls_preserve_target_register(self):
+        for op, arity in ((94, 2), (95, 3)):
+            with self.subTest(arity=arity):
+                code = [I(1, 6, a=1, k=1)] + [I(i + 1, 4, a=i + 1, s=i) for i in range(1, arity + 1)]
+                callpc = len(code) + 1
+                code += [I(callpc, op, a=1, b=1), I(callpc + 1, op, a=1, b=2), I(callpc + 2, 97, a=1)]
+                out, report = reconstruct_program(program(code, (PoolRef(1),), (b'f',)))
+                self.assertEqual(report['status'], 'partial_model_reconstructed')
+                self.assertEqual(out.count('environment.f'), 1)
+                self.assertEqual(out.count('environment_value_%d(' % callpc), 2)
+                self.assertIn('return (environment_value_%d(' % callpc, out)
+                bad = list(code)
+                bad[callpc - 1] = replace(bad[callpc - 1], b=3)
+                result, info = reconstruct_program(program(bad, (PoolRef(1),), (b'f',)))
+                self.assertIsNone(result)
+                self.assertIn('unsupported reachable operation', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_fixed_calls_preserve_lookup_count_arguments_and_result_count(self):
+        import subprocess
+        for op, arity in ((94, 2), (95, 3)):
+            code = [I(1, 6, a=1, k=1)] + [I(i + 1, 4, a=i + 1, s=i) for i in range(1, arity + 1)]
+            pc = len(code) + 1
+            code += [I(pc, op, a=1, b=1), I(pc + 1, op, a=1, b=2), I(pc + 2, 97, a=1)]
+            out, report = reconstruct_program(program(code, (PoolRef(1),), (b'f',)))
+            self.assertEqual(report['status'], 'partial_model_reconstructed')
+            script = '''local f = (function() %s end)()
+local lookups, calls = 0, 0
+local env = setmetatable({}, {__index=function(_, key)
+  assert(key=='f'); lookups=lookups+1
+  return function(...) calls=calls+1; assert(select('#',...)==%d); return 7,8 end
+end})
+local function pack(...) return {n=select('#',...), ...} end
+local result = pack(f(env))
+assert(result.n==1 and result[1]==7 and lookups==1 and calls==2)
+''' % (out, arity)
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory) / 'synthetic.lua'
+                file.write_text(script, encoding='utf8')
+                run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+                self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_modulo_specializes_bounded_integers_and_power_keeps_precedence(self):
         code = [I(1, 4, a=1, s=-5), I(2, 4, a=2, s=3), I(3, 22, a=3, b=1, c=2),
                 I(4, 4, a=4, s=1), I(5, 34, a=3, b=4, target=8),

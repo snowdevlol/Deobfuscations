@@ -605,6 +605,34 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     ensure_no_lookup(regs, pc)
                     out.append(Call(func.source + '(' + ', '.join([v.source for v in fixed] + list(packed.constant)) + ')'))
                     report['decisions'].append('CALLM consumed statically known packed arity at PC %d' % pc)
+                elif op in (94, 95) and b in (1, 2):
+                    # CALL2/CALL3 with zero or one fixed result. The VM leaves
+                    # the function register unchanged for zero results; bind a
+                    # deferred environment lookup before calling so a later read
+                    # observes the same function, not a second __index lookup.
+                    func = get(regs, a, pc)
+                    args = [get(regs, a + i, pc) for i in range(1, op - 91)]
+                    if func.kind not in ('lookup', 'bound_lookup', 'local', 'function') or any(v.kind in ('lookup', 'packed') for v in args):
+                        raise CannotReconstruct('unsupported call target or argument', pc)
+                    pending = [(r, v) for r, v in regs.items() if v.kind == 'lookup']
+                    if pending and (len(pending) != 1 or pending[0][0] != a):
+                        raise CannotReconstruct('ambiguous lookup ordering', pc)
+                    if ('fixed_call', pc) in declarations:
+                        raise CannotReconstruct('repeated fixed call in cyclic path', pc)
+                    declarations = declarations | {('fixed_call', pc)}
+                    if func.kind == 'lookup':
+                        name = 'environment_value_%d' % pc
+                        out.append(Local(name, func.source))
+                        func = Value('bound_lookup', name)
+                        regs[a] = func
+                    expression = func.source + '(' + ', '.join(v.source for v in args) + ')'
+                    if b == 1:
+                        out.append(Call(expression))
+                    else:
+                        name = 'call_result_%d' % pc
+                        out.append(Local(name, expression))
+                        put(regs, a, Value('local', name), pc)
+                    report['decisions'].append('emitted fixed-arity call with %d result(s) at PC %d' % (b - 1, pc))
                 elif op == 93 and b in (1, 2):
                     func = get(regs, a, pc)
                     arg = get(regs, a + 1, pc)
