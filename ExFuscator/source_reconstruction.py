@@ -211,6 +211,29 @@ def _simple_closure(program, parent, slot, pool):
             name = 'concat_%d' % ins.pc
             statements.append('local ' + name + ' = ' + expression)
             put(ins.a, name, ins)
+        elif ins.canonical in (112, 113):
+            # Fused table read plus a second read/arithmetic operation. Emit
+            # both effects separately; either can call a metamethod or throw.
+            if ins.canonical == 113 and (type(ins.s) is not int or not 1 <= ins.s <= 9):
+                raise CannotReconstruct('closure TADDK selector is invalid', ins.pc)
+            literals = []
+            for index in (ins.b, ins.k):
+                if type(index) is not int or not 1 <= index <= len(child.constants):
+                    raise CannotReconstruct('closure constant index is invalid', ins.pc)
+                literal = _literal(child.constants[index - 1], pool)
+                if literal is None:
+                    raise CannotReconstruct('closure constant value is unsupported', ins.pc)
+                literals.append(literal)
+            first, second = 'field_%d_first' % ins.pc, 'field_%d_second' % ins.pc
+            statements.append('local ' + first + ' = (' + get(ins.c, ins) + ')[' + literals[0] + ']')
+            if ins.canonical == 112:
+                expr = '(' + first + ')[' + literals[1] + ']'
+            else:
+                operator = ('+', '-', '*', '/', '%', '^', '-', '/', '^')[ins.s - 1]
+                left, right = (literals[1], first) if ins.s >= 7 else (first, literals[1])
+                expr = '((' + left + ') ' + operator + ' (' + right + '))'
+            statements.append('local ' + second + ' = ' + expr)
+            put(ins.a, second, ins)
         elif ins.canonical == 77:
             if type(ins.s) is not int or not 1 <= ins.s <= 36:
                 raise CannotReconstruct('closure KARITH selector is invalid', ins.pc)
@@ -749,6 +772,29 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     out.append(Local(name, expression))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted concatenation in decoded order at PC %d' % pc)
+                elif op in (112, 113):
+                    # Follow the two component effects in VM order; table
+                    # lookups and arithmetic can invoke metamethods or throw.
+                    ensure_no_lookup(regs, pc)
+                    if op == 113 and (type(ins.s) is not int or not 1 <= ins.s <= 9):
+                        raise CannotReconstruct('TADDK selector is invalid', pc)
+                    base, k1, k2 = get(regs, ins.c, pc), const(b, pc), const(ins.k, pc)
+                    if base.kind in ('lookup', 'packed'):
+                        raise CannotReconstruct('fused table operand is not scalar', pc)
+                    if ('fused_field', pc) in declarations:
+                        raise CannotReconstruct('repeated fused table operation in cyclic path', pc)
+                    declarations = declarations | {('fused_field', pc)}
+                    first, second = 'field_%d_first' % pc, 'field_%d_second' % pc
+                    out.append(Local(first, '(' + base.source + ')[' + k1.source + ']'))
+                    if op == 112:
+                        expression = '(' + first + ')[' + k2.source + ']'
+                    else:
+                        operator = ('+', '-', '*', '/', '%', '^', '-', '/', '^')[ins.s - 1]
+                        left, right = (k2.source, first) if ins.s >= 7 else (first, k2.source)
+                        expression = '(' + left + ') ' + operator + ' (' + right + ')'
+                    out.append(Local(second, expression))
+                    put(regs, a, Value('local', second), pc)
+                    report['decisions'].append('emitted fused table operations in decoded order at PC %d' % pc)
                 elif op == 77:
                     ensure_no_lookup(regs, pc)
                     if type(ins.s) is not int or not 1 <= ins.s <= 36:

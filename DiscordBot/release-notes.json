@@ -6,11 +6,13 @@
     "Added 0.51.1 heuristic field-layout inference and support for six ExFuscator constant-arithmetic instructions in conditional source reconstruction.",
     "Added an offline resumable 32-bit Eatfuscator seed range search; full searches can take hours and are not run by the bot.",
     "ExFuscator can model reversed and immediate arithmetic and restricted tail calls to simple capture-free closures.",
-    "Added Eatfuscator division, modulo and exponent candidate rendering, and ExFuscator fused KARITH VM reconstruction."
+    "Added Eatfuscator division, modulo and exponent candidate rendering, and ExFuscator fused KARITH VM reconstruction.",
+    "ExFuscator conditionally models fused TGETC and TADDK operations, including two-stage effect order."
   ],
   "fixed": [
     "Matching seeds can now be combined with a profile-specific heuristic layout for candidate source or pseudocode; unsupported cases fall back to inspection.",
-    "Seed matches and layout patterns do not verify runtime behavior or full VM recovery. ExFuscator remains partial; the user sample still stops at opcode 164."
+    "Seed matches and layout patterns do not verify runtime behavior or full VM recovery. ExFuscator remains partial; the user sample still stops at opcode 164.",
+    "Two seed-8 protected test wrappers returned no values on Lua 5.1.5 although their source models returned expected values; wrapper equivalence is not established."
   ],
   "removed": [
     "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."

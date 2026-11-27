@@ -168,6 +168,68 @@ assert(f({make=function() return obj end})==7 and n==1)
                 result = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_fused_table_operations_selector_and_missing_constant(self):
+        operators = ('+', '-', '*', '/', '%', '^', '-', '/', '^')
+        for selector, operator in enumerate(operators, 1):
+            code = [I(1, 14, a=1), I(2, 113, a=2, b=1, c=1, k=2, s=selector), I(3, 97, a=2)]
+            out, report = reconstruct_program(program(code, (PoolRef(1), 7), (b'value',)))
+            self.assertEqual(report['status'], 'partial_model_reconstructed', report)
+            self.assertIn('(table_1)["value"]', out)
+            expected = '(7) ' + operator + ' (field_2_first)' if selector >= 7 else '(field_2_first) ' + operator + ' (7)'
+            self.assertIn(expected, out)
+            validate_control_flow(_checked_parse(out), 'lua51')
+        for op, selector in ((113, 0), (113, 10), (112, 0)):
+            code = [I(1, 14, a=1), I(2, op, a=2, b=1, c=1, k=2, s=selector), I(3, 97, a=2)]
+            out, report = reconstruct_program(program(code, (PoolRef(1),), (b'value',)))
+            self.assertIsNone(out)
+            self.assertTrue('selector' in report['failure']['reason'] or 'constant index' in report['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_fused_table_effects_in_order_even_when_overwritten(self):
+        import subprocess
+        parent = P([I(1, 58, a=1, k=1), I(2, 97, a=1)], children=(2,))
+        for op, selector in ((112, 0), (113, 1), (113, 7)):
+            child = P([I(1, op, a=2, b=1, c=1, k=2, s=selector), I(2, 0, a=2, b=1), I(3, 97, a=2)],
+                      constants=(PoolRef(1), 7), params=1)
+            out, report = reconstruct_program(multi_program((parent, child), (b'field',)), 'lua51')
+            self.assertEqual(report['status'], 'partial_model_reconstructed', report)
+            second = "__index=function(_,k) assert(k==7); trace[#trace+1]='second'; return 123 end" if op == 112 else (
+                "__add=function(a,b) assert(a==middle and b==7); trace[#trace+1]='second'; return 123 end" if selector == 1 else
+                "__sub=function(a,b) assert(a==7 and b==middle); trace[#trace+1]='second'; return 123 end")
+            script = """local f=(function() %s end)()({})
+local trace={}
+local middle
+middle=setmetatable({}, {%s})
+local original=setmetatable({}, {__index=function(_,key) assert(key=='field'); trace[#trace+1]='first'; return middle end})
+assert(f(original)==original and table.concat(trace, ',')=='first,second')
+""" % (out, second)
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory) / 'synthetic.lua'; file.write_text(script, encoding='utf8')
+                result = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_entry_fused_table_evaluation_order(self):
+        import subprocess
+        for op, selector in ((112, 0), (113, 8)):
+            code = [I(1, 6, a=1, k=1), I(2, 0, a=1, b=1),
+                    I(3, op, a=1, b=2, c=1, k=3, s=selector), I(4, 96)]
+            out, report = reconstruct_program(program(code, (PoolRef(1), PoolRef(2), 7), (b'obj', b'field')), 'lua51')
+            self.assertEqual(report['status'], 'partial_model_reconstructed', report)
+            second = "__index=function(_,k) assert(k==7); trace[#trace+1]='second'; return 0 end" if op == 112 else "__div=function(a,b) assert(a==7 and b==middle); trace[#trace+1]='second'; return 0 end"
+            script = """local f=(function() %s end)()
+local trace={}
+local middle
+middle=setmetatable({}, {%s})
+local obj=setmetatable({}, {__index=function(_,key) assert(key=='field'); trace[#trace+1]='first'; return middle end})
+f({obj=obj})
+assert(table.concat(trace, ',')=='first,second')
+""" % (out, second)
+            with tempfile.TemporaryDirectory() as directory:
+                file = Path(directory) / 'entry.lua'; file.write_text(script, encoding='utf8')
+                result = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_fused_karith_all_selectors_and_invalid_operands(self):
         operators = ('+', '-', '*', '/', '%', '^')
         for selector in range(1, 37):
@@ -307,6 +369,50 @@ assert(make({})(obj)==obj and n==1)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 observations.append(proc.stdout)
             self.assertEqual(observations, [b'10.625\n'] * 3)
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_GENERATOR') and os.environ.get('EXF_TRUSTED_LUA'),
+                         'set trusted pinned ExFuscator generator and Lua 5.1 for owned fixtures')
+    def test_generated_fused_table_ops(self):
+        import subprocess
+        from vm_instructions import decode
+        cases = ((113, 'local function f(x) return x.value + 1.25 end\nreturn f({value=3})\n', b'4.25\n'),
+                 (112, 'local function f(x) return x.first.second end\nreturn f({first={second=42}})\n', b'42\n'))
+        for opcode, text, expected in cases:
+            with self.subTest(opcode=opcode), tempfile.TemporaryDirectory() as directory:
+                d = Path(directory)
+                source, protected, candidate = d / 'original.lua', d / 'protected.lua', d / 'candidate.lua'
+                source.write_text(text)
+                proc = subprocess.run([os.environ['EXF_TRUSTED_GENERATOR'], str(source), '--preset', 'light',
+                                       '--seed', '8', '-o', str(protected), '-q'], capture_output=True, timeout=30)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                decoded = decode(protected.read_text())
+                self.assertTrue(any(i.canonical == opcode for p in decoded.prototypes for i in p.instructions))
+                out, report = reconstruct_program(decoded, 'lua51')
+                self.assertEqual(report['status'], 'partial_model_reconstructed', report['failure'])
+                candidate.write_text('local run=(function()\n' + out + '\nend)()\nreturn run({})\n')
+                observations = []
+                for file in (source, protected, candidate):
+                    proc = subprocess.run([os.environ['EXF_TRUSTED_LUA'], '-e', 'print(dofile(' + json.dumps(str(file)) + '))'],
+                                          capture_output=True, timeout=10)
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    observations.append(proc.stdout)
+                # The pinned generated wrappers return no values on this Lua
+                # runtime. Keep the discrepancy visible; the model is not a
+                # claim of wrapper equivalence.
+                self.assertEqual(observations, [expected, b'\n', expected])
+        # A control containing no tables or fused instructions also returns no
+        # values with this build seed, so the mismatch cannot be assigned to
+        # either new handler solely from these observations.
+        with tempfile.TemporaryDirectory() as directory:
+            source, protected = Path(directory)/'control.lua', Path(directory)/'protected.lua'
+            source.write_text('return 42\n')
+            proc = subprocess.run([os.environ['EXF_TRUSTED_GENERATOR'], str(source), '--preset', 'light',
+                                   '--seed', '8', '-o', str(protected), '-q'], capture_output=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            proc = subprocess.run([os.environ['EXF_TRUSTED_LUA'], '-e', 'print(dofile(' + json.dumps(str(protected)) + '))'],
+                                  capture_output=True, timeout=10)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(proc.stdout, b'\n')
 
     def test_entry_concatenation_is_emitted_once_even_if_overwritten(self):
         for op in (17, 104, 106):
