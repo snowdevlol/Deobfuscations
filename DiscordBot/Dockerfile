@@ -166,7 +166,15 @@ COPY --chown=node:node 77Fuscator/LICENSE /app/licenses/77Fuscator-LICENSE
 COPY --chown=node:node MoonSec/LICENSE /app/licenses/MoonSec-LICENSE
 COPY --chown=node:node MoonSec/deps/unluac/LICENSE /app/licenses/unluac-LICENSE
 
+# /app is root-owned and data/ is not copied into the image. Create the
+# runtime state directory before dropping privileges; otherwise the node user
+# cannot create it and premium/ban writes fail with EACCES.
+RUN mkdir -p /app/data && chown node:node /app/data && chmod 700 /app/data
+
 USER node
+# Verify the actual default access-state path as the runtime user during build.
+# This does not verify the permissions of a volume mounted at deployment.
+RUN node -e "const fs=require('fs');const p='/app/data/access-control.json';const s=require('/app/src/access-control').createAccessStore();s.apply({action:'premium',target:'everyone',duration:60000});if(!s.status('123456789012345678').premiumUntil)process.exit(1);s.setMonitorEnabled(false);if(s.isMonitorEnabled())process.exit(1);fs.unlinkSync(p)"
 # Fail the image build if the published .NET app cannot start in the actual
 # Node.js runtime image (for example because a native runtime library is missing).
 RUN set -eu; \

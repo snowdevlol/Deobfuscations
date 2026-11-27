@@ -63,9 +63,20 @@ test('monitor controls require admin and persist across store reloads',async()=>
  assert.match(await message(admin,'.monitoring',true),/Monitoring enabled/);
  assert.equal(createAccessStore().isMonitorEnabled(),true);
 });
+test('write permission failures report actionable diagnostics without claiming success',async()=>{
+ const previous=fs.readFileSync(process.env.ACCESS_STATE_PATH,'utf8');
+ const mkdir=fs.mkdirSync;
+ fs.mkdirSync=()=>{throw Object.assign(new Error('/secret/path'),{code:'EACCES'});};
+ try {
+  const result=await message(admin,`.premium <@${user}> day`,true);
+  assert.match(result,/storage is not writable or readable/i);
+  assert.doesNotMatch(result,/Premium granted|\/secret\/path/);
+  assert.equal(fs.readFileSync(process.env.ACCESS_STATE_PATH,'utf8'),previous);
+ } finally { fs.mkdirSync=mkdir; }
+});
 test('corrupt access state fails closed rather than accepting commands or erasing bans',async()=>{
  fs.writeFileSync(process.env.ACCESS_STATE_PATH,'{broken');
- const result=await message(user,'.help'); assert.match(result,/Access control is unavailable/);
- const change=await message(admin,`.unban <@${user}>`,true); assert.match(change,/Access control is unavailable/);
+ const result=await message(user,'.help'); assert.match(result,/Access state is invalid/);
+ const change=await message(admin,`.unban <@${user}>`,true); assert.match(change,/Access state is invalid/);
  assert.equal(fs.readFileSync(process.env.ACCESS_STATE_PATH,'utf8'),'{broken');
 });
