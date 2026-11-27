@@ -199,6 +199,45 @@ def classify_guarded_nop_handler(handler, entry, ins):
             'register': operands[dst]}
 
 
+def conditional_same_register_copy(handler, entry, ins):
+    """Collect a conditional same-register-copy observation, never rewrite it.
+
+    The guard body need not be understood when the *modeled* guard is false.
+    This is not proof: decoded operands, table lookup behavior, handler binding,
+    and dispatch remain unverified, so even a positive observation is unresolved.
+    """
+    if not isinstance(handler, N.AnonymousFunction) or len(handler.args) != 5:
+        return None
+    if any(not isinstance(arg, N.Name) for arg in handler.args):
+        return None
+    names = [arg.id for arg in handler.args]
+    if len(set(names)) != 5 or len(entry.slots) != 5 or len(set(entry.slots)) != 5:
+        return None
+    _, regs, mapping, instruction, pc = names
+    statements = _statements(handler.body)
+    if len(statements) != 3:
+        return None
+    guard, action, finish = statements
+    if (not isinstance(guard, N.If) or guard.orelse is not None
+            or not isinstance(guard.test, N.EqToOp)
+            or not isinstance(action, N.Assign) or len(action.targets) != 1 or len(action.values) != 1
+            or not isinstance(finish, N.Return) or len(finish.values) != 1
+            or not isinstance(finish.values[0], N.Name) or finish.values[0].id != pc):
+        return None
+    operands = dict(zip(entry.slots[:3], (ins.a, ins.b, ins.c)))
+    left = _integer(guard.test.left, instruction, operands)
+    right = _integer(guard.test.right, instruction, operands)
+    dst = _reg_slot(action.targets[0], regs, mapping, instruction)
+    src = _reg_slot(action.values[0], regs, mapping, instruction)
+    if left is None or right is None or left == right or dst not in operands or src not in operands:
+        return None
+    if type(operands[dst]) is not int or operands[dst] != operands[src]:
+        return None
+    return {'classification': 'UNRESOLVED', 'conditional_candidate': 'same-register copy',
+            'guard_left': left, 'guard_right': right, 'register': operands[dst],
+            'caveat': 'conditional syntax only: decoded guard operands, handler/dispatch binding, guard access and register/map effects are unverified; not a NOP or rewrite'}
+
+
 def guarded_copy_observations(tree, opcodes, prototypes):
     """Match ``if integer_guard then return -1 end; r[m[...]]=...; return pc``."""
     inventory = {e.randomized_id: e for e in opcodes.entries if e.canonical >= 114}
@@ -220,6 +259,9 @@ def guarded_copy_observations(tree, opcodes, prototypes):
                         check = {'classification': 'UNRESOLVED', 'failed_condition': 'handler key is absent or ambiguous'}
                     else:
                         check = classify_guarded_nop_handler(matches[0], entry, ins)
+                        candidate = conditional_same_register_copy(matches[0], entry, ins)
+                        if candidate is not None:
+                            check['conditional_copy_observation'] = candidate
                     checks.append({'prototype': proto_index, 'instruction': ins.pc,
                                    'opid': ins.opid, **check})
             if len(matches) != 1 or entry is None or entry.canonical != ins.canonical:

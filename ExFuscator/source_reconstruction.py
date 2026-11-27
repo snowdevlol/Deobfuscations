@@ -365,7 +365,7 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                                                 'reason': 'inferred from copied string constant; original name unknown'})
                         val = Value('local', name)
                     put(regs, a, val, pc)
-                elif op == 11:
+                elif op in (11, 107):
                     # Emit the lookup at its original point: __index can have
                     # side effects or raise even if the result is overwritten.
                     base = get(regs, b, pc)
@@ -379,7 +379,12 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                         out.append(Local(name, base.source))
                         base = Value('local', name)
                         regs[b] = base
-                    keyval = const(ins.k, pc)
+                    if op == 107:
+                        if type(ins.s) is not int or abs(ins.s) > 2**53:
+                            raise CannotReconstruct('integer table key is outside exact range', pc)
+                        keyval = Value('constant', str(ins.s), ins.s)
+                    else:
+                        keyval = const(ins.k, pc)
                     if ('field', pc) in declarations:
                         raise CannotReconstruct('repeated table lookup in cyclic path', pc)
                     declarations = declarations | {('field', pc)}
@@ -387,14 +392,19 @@ def reconstruct_program(program, target='luau', *, cfg=None):
                     out.append(Local(name, base.source + '[' + keyval.source + ']'))
                     put(regs, a, Value('local', name), pc)
                     report['decisions'].append('emitted table lookup in decoded order at PC %d' % pc)
-                elif op == 13:
-                    # SETT_K may call __newindex or throw; retain every write
+                elif op in (13, 108):
+                    # SETT_K/SETT_I may call __newindex or throw; retain every write
                     # in order, even if the value is later overwritten.
                     ensure_no_lookup(regs, pc)
                     base, value = get(regs, b, pc), get(regs, a, pc)
                     if base.kind in ('lookup', 'packed') or value.kind in ('lookup', 'packed'):
                         raise CannotReconstruct('table write operand is not scalar', pc)
-                    keyval = const(ins.k, pc)
+                    if op == 108:
+                        if type(ins.s) is not int or abs(ins.s) > 2**53:
+                            raise CannotReconstruct('integer table key is outside exact range', pc)
+                        keyval = Value('constant', str(ins.s), ins.s)
+                    else:
+                        keyval = const(ins.k, pc)
                     out.append(Write('(' + base.source + ')[' + keyval.source + ']', value.source))
                     report['decisions'].append('emitted table write in decoded order at PC %d' % pc)
                 elif op == 14:

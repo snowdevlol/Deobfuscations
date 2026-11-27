@@ -47,6 +47,22 @@ class GuardedHandlerTests(unittest.TestCase):
         duplicate = 'local a={[162]=function(fr,r,m,i,p) ' + body + ' end} local b={[162]=function() end}'
         self.assertEqual(self.analyze(duplicate)['nop_checks'][0]['failed_condition'], 'handler key is absent or ambiguous')
 
+    def test_false_guard_with_unmodeled_body_is_only_conditional_copy_evidence(self):
+        body = '''local h={[162]=function(fr,r,m,i,p)
+          if (i[6]*7+2)%13 == 0 then alarm() end
+          r[m[i[6]]] = r[m[i[5]]] return p end}'''
+        check = self.analyze(body)['nop_checks'][0]
+        self.assertEqual(check['classification'], 'UNRESOLVED')
+        self.assertEqual(check['failed_condition'], 'guard return')
+        candidate = check['conditional_copy_observation']
+        self.assertEqual(candidate['conditional_candidate'], 'same-register copy')
+        self.assertEqual((candidate['guard_left'], candidate['guard_right'], candidate['register']), (9, 0, 14))
+        self.assertIn('not a NOP or rewrite', candidate['caveat'])
+        self.assertNotIn('conditional_copy_observation', self.analyze(body, a=9)['nop_checks'][0])
+        self.assertNotIn('conditional_copy_observation', self.analyze(body, a=10)['nop_checks'][0])
+        self.assertNotIn('conditional_copy_observation', self.analyze(body.replace('alarm()', 'alarm() else side()'))['nop_checks'][0])
+        self.assertNotIn('conditional_copy_observation', self.analyze(body.replace('(i[6]*7+2)%13', 'effect(i[6])'))['nop_checks'][0])
+
     def test_different_modulus_and_operand_slots_are_not_hard_coded(self):
         inventory = SimpleNamespace(entries=(SimpleNamespace(canonical=153, randomized_id=71,
                                                             slots=(2, 5, 3, 6, 4)),))

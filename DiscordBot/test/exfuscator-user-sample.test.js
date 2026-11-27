@@ -25,4 +25,11 @@ test('user sample progresses through resolver and GCALL but fails closed at opco
     assert.match(text, /local method_4/);
     assert.match(text, /__exf_reconstructed_prefix\(environment, resolve_global\)/);
     assert.match(text, /UNRESOLVED_INSTRUCTION\(164, 450\)/);
+    const report = JSON.parse(fs.readFileSync(`${out}.analysis.json`, 'utf8'));
+    const check = report.decoded_cfg.guarded_nop_checks.find(x => x.prototype === 0 && x.instruction === 450);
+    assert.equal(check.classification, 'UNRESOLVED');
+    assert.equal(check.conditional_copy_observation.conditional_candidate, 'same-register copy');
+    assert.equal(check.conditional_copy_observation.guard_left, 9012204);
+    assert.equal(check.conditional_copy_observation.guard_right, 1820787);
+    assert.match(check.conditional_copy_observation.caveat, /not a NOP or rewrite/);
   });

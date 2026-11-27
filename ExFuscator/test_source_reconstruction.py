@@ -641,6 +641,45 @@ assert(table.concat(events, ",")=="resolve:Instance,field:new,call:ScreenGui")
         self.assertLess(out.index('(table_1)["name"]'), out.index('local field_4'))
         validate_control_flow(_checked_parse(out), 'lua52')
 
+    def test_integer_table_keys_and_invalid_key_fail_closed(self):
+        code = [I(1, 14, a=1), I(2, 4, a=2, s=7), I(3, 108, a=2, b=1, s=-3),
+                I(4, 107, a=3, b=1, s=-3), I(5, 97, a=3)]
+        out, report = reconstruct_program(program(code))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        self.assertIn('(table_1)[-3] = 7', out)
+        self.assertIn('local field_4 = table_1[-3]', out)
+        self.assertLess(out.index('(table_1)[-3] = 7'), out.index('local field_4'))
+        for op_pc in (3, 4):
+            bad = list(code)
+            bad[op_pc - 1] = replace(bad[op_pc - 1], s=2**53 + 1)
+            result, info = reconstruct_program(program(bad))
+            self.assertIsNone(result)
+            self.assertIn('outside exact range', info['failure']['reason'])
+
+    @unittest.skipUnless(os.environ.get('EXF_TRUSTED_LUA'), 'set EXF_TRUSTED_LUA for fixed synthetic Lua execution')
+    def test_synthetic_integer_table_operations_preserve_metamethod_order(self):
+        import subprocess
+        code = [I(1, 6, a=1, k=1), I(2, 107, a=2, b=1, s=-3),
+                I(3, 4, a=3, s=7), I(4, 108, a=3, b=1, s=-3),
+                I(5, 107, a=4, b=1, s=-3), I(6, 97, a=4)]
+        out, report = reconstruct_program(program(code, (PoolRef(1),), (b'obj',)))
+        self.assertEqual(report['status'], 'partial_model_reconstructed')
+        script = '''local f = (function() %s end)()
+local events = {}
+local obj = setmetatable({}, {
+  __index=function(_, k) events[#events+1]='get:'..k; return 42 end,
+  __newindex=function(_, k, v) events[#events+1]='set:'..k..':'..v end
+})
+local env = setmetatable({}, {__index=function(_, k) events[#events+1]='env:'..k; return obj end})
+assert(f(env)==42)
+assert(table.concat(events, ',')=='env:obj,get:-3,set:-3:7,get:-3')
+''' % out
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / 'synthetic.lua'
+            file.write_text(script, encoding='utf8')
+            run = subprocess.run([os.environ['EXF_TRUSTED_LUA'], str(file)], capture_output=True, timeout=5)
+            self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_table_lookup_is_retained_when_overwritten(self):
         code = [I(1, 14, a=1), I(2, 11, a=2, b=1, k=1), I(3, 4, a=2, s=9), I(4, 97, a=2)]
         out, report = reconstruct_program(program(code, (PoolRef(1),), (b'name',)), 'lua52')
