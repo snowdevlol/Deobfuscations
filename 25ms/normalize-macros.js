@@ -17,8 +17,28 @@ function normalize(source) {
   if (!/^\s*--\[\[\s*discord\.gg\/25ms\s*--\]\]/.test(source)) throw new Error('Missing expected 25ms CLI banner');
   const tree = luaparse.parse(source, { ranges: true, luaVersion: '5.1' });
   const calls = [];
+  // The emitter's own CLI writes a helper definition ahead of the program, so a
+  // single `local _25msXX = function(a, b) ... end` is part of the format, not a
+  // shadowing declaration. Anything else that mentions a macro name outside a
+  // direct call stays refused.
+  const helperDefinitions = new Map();
+  function isFormatHelperDeclaration(node) {
+    if (node.type !== 'LocalStatement' || node.variables.length !== 1) return false;
+    const variable = node.variables[0];
+    if (variable.type !== 'Identifier' || !names.has(variable.name)) return false;
+    if (node.init.length !== 1) return false;
+    const init = node.init[0];
+    if (init.type !== 'FunctionDeclaration' || init.identifier) return false;
+    return true;
+  }
   function visit(node, parent, key) {
     if (!node || typeof node !== 'object') return;
+    if (node.type === 'LocalStatement' && isFormatHelperDeclaration(node)) {
+      const name = node.variables[0].name;
+      if (helperDefinitions.has(name)) throw new Error(`Duplicate macro helper definition: ${name}`);
+      helperDefinitions.set(name, node);
+      return;
+    }
     if (node.type === 'Identifier' && names.has(node.name)) {
       if (!parent || parent.type !== 'CallExpression' || key !== 'base') {
         throw new Error(`Unsafe macro reference or binding: ${node.name}`);
