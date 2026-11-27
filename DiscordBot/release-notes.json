@@ -12,7 +12,7 @@
   "fixed": [
     "Matching seeds can now be combined with a profile-specific heuristic layout for candidate source or pseudocode; unsupported cases fall back to inspection.",
     "Seed matches and layout patterns do not verify runtime behavior or full VM recovery. ExFuscator remains partial; the user sample still stops at opcode 164.",
-    "Two seed-8 protected test wrappers returned no values on Lua 5.1.5 although their source models returned expected values; wrapper equivalence is not established."
+    "For recognized ExFuscator call-statement wrappers, source output now warns that outer return values are discarded; the VM-entry candidate is not wrapper-equivalent."
   ],
   "removed": [
     "No existing tools or manual seed options were removed. Random 32-bit seeds outside the bounded range are not recovered by this search."

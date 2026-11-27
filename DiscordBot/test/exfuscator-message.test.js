@@ -105,6 +105,20 @@ test('.exf sends only the reconstructed source on responsible success', async ()
   assert.match(JSON.stringify(sent[0].components), /never execute/i);
 });
 
+test('.exf explains when outer wrapper discards VM entry results', async () => {
+  run = async (_key, _input, out) => {
+    fs.writeFileSync(out, source);
+    const candidate = `${out}.source.lua`, report = `${out}.analysis.json`;
+    fs.writeFileSync(candidate, 'return function(environment) return 42 end\n');
+    fs.writeFileSync(report, '{}');
+    return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
+      exfSourceCandidate:{outputPath:candidate, reportPath:report, status:'partial_model_reconstructed', wrapperDiscardsResults:true}};
+  };
+  const {sent} = await send('.exf', 'exf-msg-wrapper-results');
+  assert.equal(sent.length, 1);
+  assert.match(JSON.stringify(sent[0].components), /wrapper syntax discards call results/i);
+});
+
 test('.exf --env sends one Lua file with a clear sandbox evidence status', async () => {
   run = async (key, _input, out, options) => {
     assert.equal(key, 'exfuscator');

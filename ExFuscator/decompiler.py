@@ -72,6 +72,11 @@ def reconstruct(text, *, mode='source', target='lua52', input_kind='auto'):
             candidate = None
         else:
             candidate, report = reconstruct_program(program, target, cfg=vm_report)
+            wrapper = program.wrapper_result
+            report['wrapper_result'] = wrapper
+            if candidate is not None and wrapper and wrapper.get('classification') == 'discarded-call-results':
+                candidate = ('-- Outer wrapper syntax discards call results; this is a VM-entry model, not wrapper-equivalent.\n'
+                             '-- Syntactic evidence only: VM binding and guards remain unverified.\n' + candidate)
         report['input_kind'] = input_kind
         report['mode'] = 'source'
         report['safety'] = 'Do not execute input, source candidate, or diagnostic; the candidate has no barrier. The optional diagnostic contains a separate barrier.'

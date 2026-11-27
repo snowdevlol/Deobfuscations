@@ -83,6 +83,7 @@ class Program:
     prototypes: tuple[DecodedPrototype, ...]
     decoy_writes: tuple = ()
     guarded_handler_evidence: object = None
+    wrapper_result: object = None
 
 
 def _decoy_write_candidates(tree, opcodes):
@@ -390,8 +391,9 @@ def decode(text):
         for proto in vault.prototypes:
             parsed = _prototype(proto, trans.build, sc, sb, pool)
             protos.append(_decode(proto, parsed, trans, params, sc, sb))
+        from wrapper_profile import inspect_wrapper_result
         return Program(trans, vault, pool, tuple(protos), _decoy_write_candidates(tree, trans.opcodes),
-                       guarded_copy_observations(tree, trans.opcodes, protos))
+                       guarded_copy_observations(tree, trans.opcodes, protos), inspect_wrapper_result(tree))
     except Unsupported:
         raise
     except Exception as exc:

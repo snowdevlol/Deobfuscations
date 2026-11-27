@@ -1083,6 +1083,9 @@ async function handleMessage(message) {
         : [t(exfNote, lang),
           toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      if (exfSource && toolResult.exfSourceCandidate.wrapperDiscardsResults === true) {
+        result.note += '\n\nOuter wrapper syntax discards call results; the candidate models VM entry, not the wrapper result. Binding and behavior remain unverified.';
+      }
       const cleaner = toolResult?.outputCleaner;
       if (cleaner?.status === 'completed' && Number.isSafeInteger(cleaner.changes) && cleaner.changes > 0 && cleaner.changes <= 1000000) {
         result.note += '\n\n' + t('status_exf_field_cleaner', lang, {count:cleaner.changes});
