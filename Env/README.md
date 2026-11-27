@@ -71,6 +71,14 @@ its two-point geometry routine at width 120 and height 80 and observed midpoint
 (60, 60). This checks that routine under the mock, not a complete protected
 script or equivalence to Roblox.
 
+Two additional user-supplied SnowVeil v3.9 files (`output2.snowveil.txt` and
+`output3.snowveil.txt`) each reached `print("v3.9 passed lmao")` in the
+simulated Luau logger, both normally and in compatibility mode. The default
+bot path also produced that observation. The original inputs are not included
+in the repository; optional hash-checked regressions use `TAMPER_SAMPLE_DIR`.
+This observation does not recover the original source or establish equivalence
+to Roblox or a general bypass.
+
 ## Simulated UI and HTTP calls
 
 Both backends record `cloneref` aliases as declared references and maintain
