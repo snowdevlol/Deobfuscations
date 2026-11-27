@@ -36,6 +36,52 @@ function correlate(staticText, events) {
   return matches;
 }
 
+// Match only simple Instance.new calls on an explicitly modeled Instance lookup.
+// Name evidence is included only when the class occurs exactly once on both
+// sides and each side has one Name write for that object. This is still a shape
+// correlation, not a proof that the two object identities or VM paths coincide.
+function correlateInstances(staticText, events) {
+  const globals = new Set(), factories = new Set(), constructors = [], writes = [];
+  const lines = staticText.split('\n');
+  for (const line of lines) {
+    let m = /^\s*local (resolved_global_\d+) = resolve_global\("Instance"\)$/.exec(line)
+      || /^\s*local (environment_value_\d+) = environment\.Instance$/.exec(line);
+    if (m) { globals.add(m[1]); continue; }
+    m = /^\s*local ((?:global_field|field)_\d+) = ((?:resolved_global|environment_value)_\d+)\["new"\]$/.exec(line);
+    if (m && globals.has(m[2])) { factories.add(m[1]); continue; }
+    m = /^\s*local call_result_(\d+) = ((?:global_field|field)_\d+)\("([A-Za-z][A-Za-z0-9_]{0,63})"\)$/.exec(line);
+    if (m && factories.has(m[2]) && Number.isSafeInteger(Number(m[1])) && Number(m[1]) > 0) {
+      constructors.push({instruction:Number(m[1]), className:m[3]});
+      if (constructors.length > 512) return {calls:[], names:[]};
+      continue;
+    }
+    m = /^\s*;\(call_result_(\d+)\)\["Name"\] = "([A-Za-z][A-Za-z0-9_ ]{0,63})"$/.exec(line);
+    if (m) {
+      writes.push({instruction:Number(m[1]), value:m[2]});
+      if (writes.length > 2048) return {calls:[], names:[]};
+    }
+  }
+  const observed = [];
+  for (const [index, e] of events.entries()) {
+    if (e?.type !== 'call' || e.path !== 'Instance.new' || typeof e.args !== 'string' || !/^v\d+$/.test(e.name || '')) continue;
+    const arg = /^"([A-Za-z][A-Za-z0-9_]{0,63})"$/.exec(e.args);
+    if (arg) observed.push({className:arg[1], name:e.name, index});
+  }
+  const calls = [], names = [];
+  for (const c of constructors) {
+    if (calls.length >= 32 || !observed.some(o => o.className === c.className)) continue;
+    calls.push({instruction:c.instruction, method:'Instance.new', argument:c.className});
+    const staticSame = constructors.filter(x => x.className === c.className);
+    const dynamicSame = observed.filter(x => x.className === c.className);
+    const staticNames = writes.filter(w => w.instruction === c.instruction);
+    if (staticSame.length !== 1 || dynamicSame.length !== 1 || staticNames.length !== 1) continue;
+    const dynamicNames = events.slice(dynamicSame[0].index + 1).filter(e => e?.type === 'set' && e.path === dynamicSame[0].name + '.Name');
+    if (dynamicNames.length !== 1 || dynamicNames[0].value !== JSON.stringify(staticNames[0].value)) continue;
+    names.push({instruction:c.instruction, className:c.className, name:staticNames[0].value});
+  }
+  return {calls, names};
+}
+
 async function runWithEnvEvidence(inputPath, outputPath, options = {}) {
   const stat = await fs.promises.lstat(inputPath);
   if (!stat.isFile() || !stat.size || stat.size > 1024 * 1024) throw Object.assign(new Error('Invalid input.'), {code:'EXF_FAILED'});
@@ -55,13 +101,20 @@ async function runWithEnvEvidence(inputPath, outputPath, options = {}) {
       const target = result.exfSourceCandidate?.status === 'partial_model_reconstructed'
         ? result.exfSourceCandidate.outputPath : result.outputPath;
       const staticText = await fs.promises.readFile(target, 'utf8');
-      const matches = correlate(staticText, env.events);
+      const objects = correlateInstances(staticText, env.events);
+      const matches = [...correlate(staticText, env.events), ...objects.calls].slice(0, 32);
+      const d = env.diagnostic;
+      const incomplete = ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit', 'taskYielded'].some(key => d[key] === true)
+        || d.taskErrors > 0 || d.pendingTasks > 0;
+      // Uniqueness cannot be asserted when an observation limit was hit.
+      const names = incomplete ? [] : objects.names.slice(0, 32);
       // The header contains only bounded ASCII we extracted with strict regexes.
       // Do not add the trace itself, turn observations into executable code, or
       // remove the static barrier. A failure leaves the static result unchanged.
       const header = '-- Sandbox cross-check: simulated call shapes only; receiver, handler mapping and equivalence unverified.\n' +
         (matches.length ? matches.map(m => `-- model pc ${m.instruction}: ${m.method}(${JSON.stringify(m.argument)}) observed in simulation\n`).join('')
-          : '-- No supported call shapes matched; no VM behavior inferred.\n');
+          : '-- No supported call shapes matched; no VM behavior inferred.\n') +
+        names.map(n => `-- model object pc ${n.instruction}: ${n.className}.Name = ${JSON.stringify(n.name)} also observed in simulation; identity unverified\n`).join('');
       const annotated = Buffer.from(header + staticText);
       if (annotated.length > Math.min(options.maxOutputBytes || 8 * 1024 * 1024, 8 * 1024 * 1024)) return {...result, envEvidence:{status:'limited'}};
       // Write adjacent for an atomic rename on the output filesystem.
@@ -72,8 +125,8 @@ async function runWithEnvEvidence(inputPath, outputPath, options = {}) {
         await fs.promises.rename(adjacent, target); created = false;
       } finally { if (created) await fs.promises.unlink(adjacent).catch(()=>{}); }
       return {...result, size:target === result.outputPath ? annotated.length : result.size,
-        envEvidence:{status:'completed', matches:matches.length}};
+        envEvidence:{status:'completed', matches:matches.length, names:names.length}};
     } catch { return {...result, envEvidence:{status:'unavailable'}}; }
   } finally { await fs.promises.rm(work, {recursive:true, force:true}).catch(()=>{}); }
 }
-module.exports = {runWithEnvEvidence, correlate};
+module.exports = {runWithEnvEvidence, correlate, correlateInstances};

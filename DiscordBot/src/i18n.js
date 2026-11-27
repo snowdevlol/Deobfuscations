@@ -185,6 +185,7 @@ const translations = {
     status_goofy_cleaner_candidate: "Automatically cleaned extra candidate; heuristic renaming and formatting are unverified. Compare it with the main output.",
     help_cmd_exf: '`.exf [--env] <attachment|URL>` — Experimental partial ExFuscator VM lift; Lua 5.2, for reading. --env explicitly executes the input in an isolated simulation to cross-check selected call shapes.',
     status_exf_env_evidence: 'Sandbox cross-check: {count} static call shapes also observed in a simulated top-level run. This does not verify receivers, VM handlers, guards or equivalence; callbacks were not explored.',
+    status_exf_env_names: '{count} unique object-name patterns also matched; object identity is unverified.',
     status_exf_env_unavailable: 'Sandbox cross-check unavailable or incomplete; the static result is unchanged.',
     status_exf_partial: 'Partial ExFuscator Lua candidate',
     status_exf_partial_note: 'Reading aid only, not the original program. Guards, environment, effects and some instructions are UNRESOLVED. Output intentionally stops before execution; Lua 5.2 goto is not Luau.',

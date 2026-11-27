@@ -3,6 +3,9 @@
 -- model pc 8: GetService("TweenService") observed in simulation
 -- model pc 12: GetService("UserInputService") observed in simulation
 -- model pc 18: WaitForChild("PlayerGui") observed in simulation
+-- model pc 22: Instance.new("ScreenGui") observed in simulation
+-- model pc 356: Instance.new("Frame") observed in simulation
+-- model object pc 22: ScreenGui.Name = "SkyHub" also observed in simulation; identity unverified
 -- EXPERIMENTAL PARTIAL LIFT. NOT ORIGINAL SOURCE OR VERIFIED EQUIVALENT.
 -- EXF LIFTER REVISION: 12
 -- UNRESOLVED: wrapper guards, environment, runtime-dependent behavior and unsupported instructions.

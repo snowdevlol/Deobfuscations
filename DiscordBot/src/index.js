@@ -1086,6 +1086,9 @@ async function handleMessage(message) {
         result.note += '\n\n' + (evidence?.status === 'completed' && Number.isSafeInteger(evidence.matches) && evidence.matches >= 0 && evidence.matches <= 32
           ? t('status_exf_env_evidence', lang, {count:evidence.matches})
           : t('status_exf_env_unavailable', lang));
+        if (evidence?.status === 'completed' && Number.isSafeInteger(evidence.names) && evidence.names >= 0 && evidence.names <= 32) {
+          result.note += '\n' + t('status_exf_env_names', lang, {count:evidence.names});
+        }
       }
       result.reviewWarning = true;
     }
