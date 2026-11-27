@@ -1,14 +1,18 @@
 {
-  "id": "luraph-147-incomplete-stream-7",
-  "title": "Luraph 14.7 Research Update",
+  "id": "exfuscator-env-cleaner-evidence-1",
+  "title": "ExFuscator Sandbox and Cleaner Update",
   "new": [
-    "Expanded static checks against the real v14.7 sample corpus, including incomplete LPH containers."
+    "Added an isolated ExFuscator Env: use .exfenv with a Lua attachment or URL; --explore runs limited synthetic callback scenarios.",
+    "Added .exf --env to cross-check selected static call and object-name patterns against an isolated simulated run.",
+    "Added a conservative output cleaner and self-authored before/protected/after regression samples."
   ],
   "fixed": [
-    "An incomplete second LPH block is no longer mistaken for a complete single-stream container.",
-    "Luraph bot output remains a formatted or unchanged protected wrapper, not recovered application source."
+    "Improved selected ExFuscator VM reconstruction paths, including fixed-arity calls, global lookups, table operations, modulo and power.",
+    "Fixed simulated PlayerGui lookup and added TweenInfo support in the separate ExFuscator Env; the original Env and .dump remain unchanged.",
+    "Improved result messages and preserved unresolved-operation warnings and execution barriers. ExFuscator recovery remains partial; simulated traces are not original source."
   ],
   "removed": [
-    "No tools were removed; the bot continues to deliver Lua or Luau files only."
+    "Removed repetitive generated trace annotations; important simulation warnings and unresolved-operation markers remain.",
+    "No existing tools were removed."
   ]
 }
