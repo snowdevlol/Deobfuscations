@@ -77,7 +77,7 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 // Commands that accept code/attachment input (all deobfuscation tools)
 const TOOL_COMMANDS = new Set([
   '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
-  '.dump', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
+  '.dump', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -185,6 +185,7 @@ function userError(error, lang) {
   }
   if (code === 'EXF_UNAVAILABLE' || code === 'EXF_FAILED') return t(code === 'EXF_UNAVAILABLE' ? 'err_exf_unavailable' : 'err_exf_failed', resolvedLang);
   if (code === 'DUMPER_OPTION_UNSUPPORTED') return t('err_dump_options', resolvedLang);
+  if (code === 'EXF_ENV_UNAVAILABLE') return t('err_exfenv_unavailable', resolvedLang);
   if (code === 'DUMPER_UNAVAILABLE') return t('err_dumper_unavailable', resolvedLang);
   if (code === 'DUMPER_EMPTY') return t('err_dumper_empty', resolvedLang);
   if (code === 'ETIMEDOUT') return t('err_timeout', resolvedLang);
@@ -1099,6 +1100,14 @@ async function handleMessage(message) {
       result.note = [toolResult?.formattingWarning ? t('status_format_warning', lang) : null,
         engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
+    }
+    if (toolKey === 'exfenv') {
+      result.note = t('status_exfenv_note', lang);
+      const diagnostic = toolResult?.diagnostic;
+      if (diagnostic?.status === 'runtime_error') result.note += '\n' + t('status_dump_runtime_error', lang);
+      if (diagnostic && ['outputLimit', 'snapshotLimit', 'callbackLimit', 'schedulerLimit', 'instanceLimit'].some(key => diagnostic[key] === true)) result.note += '\n' + t('status_dump_limits', lang);
+      if (diagnostic && (diagnostic.taskYielded === true || diagnostic.taskErrors > 0 || diagnostic.pendingTasks > 0)) result.note += '\n' + t('status_dump_tasks_incomplete', lang);
+      result.reviewWarning = true;
     }
     if (toolKey === 'dump') {
       result.engine = 'dump';

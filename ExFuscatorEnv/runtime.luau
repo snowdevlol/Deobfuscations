@@ -1,0 +1,983 @@
+-- Arena Env's Luau execution backend. This is a partial behavioral recorder,
+-- not Roblox: proxy results and instance/service values are simulated.
+-- __arena_target is compiled separately by the host; target source is never
+-- interpolated into this recorder or given host callbacks.
+local target = __arena_target
+local compileDynamic = __arena_compile
+local profileName = __arena_profile_name or "default"
+local syntheticPlayerCount = __arena_player_count or 1
+local schedulerMode = __arena_scheduler or "immediate"
+local clockStep = __arena_clock_step or 0.05
+local clockEpoch = __arena_epoch or 1700000000
+local traceMode = __arena_trace == true
+local virtualTime = 0
+local debugInfo = debug.info
+local validUtf8 = utf8.len
+local base = getfenv(0)
+-- Typed observations are accumulated first; rendering is a separate step.
+local events = {}
+local callbacks = {}
+local byteCount = 0
+local truncated = false
+local snapshotLimited = false
+local callbackLimited = false
+local schedulerLimited = false
+local taskErrors = 0
+local taskYielded = false
+local instanceLimited = false
+local trackedCount = 0
+local runStatus = "completed"
+local runError = ""
+local maxBytes = traceMode and 1536 * 1024 or 6 * 1024 * 1024
+local proxyInfo = setmetatable({}, {__mode = "k"})
+local counter = 0
+local serviceCache = {}
+local httpResults = {}
+local httpCounter = 0
+local function render(event)
+    if event.kind == "call" then return "local " .. event.name .. " = " .. event.path .. "(" .. event.args .. ")" .. event.note end
+    if event.kind == "set" then return event.path .. " = " .. event.value end
+    if event.kind == "invoke" then return event.name .. "(" .. event.args .. ")" end
+    if event.kind == "return" then return "return " .. event.values end
+    return event.text
+end
+local function record(event)
+    if truncated then return end
+    local line = render(event)
+    if byteCount + #line + 1 > maxBytes or #events >= 20000 then
+        truncated = true
+        events[#events + 1] = {kind="note", text="-- Arena Env: output or event limit reached; trace incomplete", sequence=#events + 1, time=virtualTime}
+        return
+    end
+    byteCount += #line + 1
+    event.sequence = #events + 1
+    event.time = virtualTime
+    events[#events + 1] = event
+end
+local function emit(line) record({kind="line", text=line}) end
+local function emitCall(name, path, args, note) record({kind="call", name=name, path=path, args=args, note=note}) end
+local function emitSet(path, value) record({kind="set", path=path, value=value}) end
+local function quote(s)
+    local escaped = string.gsub(s, '[%z\1-\31\127\\"]', function(c)
+        if c == '"' then return '\\"' end
+        if c == "\\" then return "\\\\" end
+        if c == "\n" then return "\\n" end
+        if c == "\r" then return "\\r" end
+        if c == "\t" then return "\\t" end
+        return string.format("\\%03d", string.byte(c))
+    end)
+    return '"' .. escaped .. '"'
+end
+local function number(n)
+    if n ~= n then return "0/0" end
+    if n == math.huge then return "math.huge" end
+    if n == -math.huge then return "-math.huge" end
+    if n == 0 and 1/n == -math.huge then return "-0.0" end
+    return string.format("%.17g", n)
+end
+local function staticSourceComment(fn)
+    local ok, sourceName, line = pcall(debugInfo, fn, "sl")
+    if not ok or sourceName ~= "target" then return "" end
+    local text = __arena_callback_map[line]
+    if not text then return "" end
+    local equals = "="
+    while string.find(text, "]" .. equals .. "]", 1, true) do equals ..= "=" end
+    return " --[" .. equals .. "[ Arena Env: exact static callback source; upvalues may be unresolved; not executed\n" .. text .. "\n]" .. equals .. "]"
+end
+local serialize
+local function scalar(v)
+    local info = proxyInfo[v]
+    if info then return info.path end
+    local kind = type(v)
+    if kind == "nil" then return "nil" end
+    if kind == "boolean" then return v and "true" or "false" end
+    if kind == "number" then return number(v) end
+    if kind == "string" then return httpResults[v] or quote(v) end
+    if kind == "function" then return "function(...) --[[ function body not captured ]] end" .. staticSourceComment(v) end
+    if kind == "thread" then return "nil --[[ thread value not captured ]]" end
+    return "nil --[[ unsupported value not captured ]]"
+end
+serialize = function(root)
+    if type(root) ~= "table" or proxyInfo[root] then return scalar(root) end
+    local ids, nodes = {}, {}
+    local function visit(v, depth)
+        if type(v) ~= "table" or proxyInfo[v] or ids[v] then return end
+        if depth > 15 or #nodes >= 1024 then snapshotLimited = true; return end
+        ids[v] = #nodes + 1
+        nodes[#nodes + 1] = v
+        local n = 0
+        for k, x in next, v do
+            n += 1
+            if n > 150 then break end
+            visit(k, depth + 1)
+            visit(x, depth + 1)
+        end
+    end
+    visit(root, 0)
+    local out = {"(function()", "local __arena_graph = {}"}
+    for i = 1, #nodes do out[#out + 1] = "__arena_graph[" .. i .. "] = {}" end
+    local function expr(v)
+        if ids[v] then return "__arena_graph[" .. ids[v] .. "]" end
+        if type(v) == "table" and not proxyInfo[v] then
+            return "{ --[[ table depth or graph limit exceeded ]] }"
+        end
+        return scalar(v)
+    end
+    for i, node in ipairs(nodes) do
+        if getmetatable(node) ~= nil then out[#out + 1] = "--[[ metatable not captured ]]" end
+        local n = 0
+        for k, v in next, node do
+            n += 1
+            if n > 150 then snapshotLimited = true; out[#out + 1] = "--[[ table entries truncated ]]"; break end
+            out[#out + 1] = "__arena_graph[" .. i .. "][" .. expr(k) .. "] = " .. expr(v)
+        end
+    end
+    out[#out + 1] = "return __arena_graph[1]"
+    out[#out + 1] = "end)()"
+    return table.concat(out, "\n")
+end
+local function arguments(...)
+    local values = table.pack(...)
+    -- If two arguments share tables, snapshot the argument list as a single
+    -- graph so that the generated call preserves identity and nil arity.
+    local owners, shared, count = {}, false, 0
+    local function scan(value, owner, depth)
+        if type(value) ~= "table" or proxyInfo[value] then return end
+        if owners[value] then
+            if owners[value] ~= owner then shared = true end
+            return
+        end
+        if depth > 15 or count >= 1024 then return end
+        count += 1; owners[value] = owner
+        local n = 0
+        for k, v in next, value do
+            n += 1
+            if n > 150 then break end
+            scan(k, owner, depth + 1); scan(v, owner, depth + 1)
+        end
+    end
+    if values.n <= 149 then
+        for i = 1, values.n do scan(values[i], i, 0) end
+        if shared then return "table.unpack(" .. serialize(values) .. ", 1, " .. values.n .. ")" end
+    end
+    local out = {}
+    for i = 1, values.n do out[i] = serialize(values[i]) end
+    return table.concat(out, ", ")
+end
+local function fresh()
+    counter += 1
+    return "v" .. counter
+end
+local function access(key)
+    if type(key) == "string" and key:match("^[%a_][%w_]*$") and not ({["end"]=true,["if"]=true,["then"]=true,["function"]=true,["local"]=true,["return"]=true,["do"]=true,["for"]=true,["while"]=true,["repeat"]=true,["until"]=true,["else"]=true,["elseif"]=true,["and"]=true,["or"]=true,["not"]=true,["nil"]=true,["false"]=true,["true"]=true,["in"]=true,["break"]=true,["continue"]=true})[key] then
+        return "." .. key
+    end
+    return "[" .. serialize(key) .. "]"
+end
+local makeProxy
+local game, workspace
+-- State for explicitly constructed mock instances only. Generic proxy
+-- lookups remain approximate; this is not a complete Roblox data model.
+local function canonical(object)
+    local info = proxyInfo[object]
+    return info and (info.reference or object) or object
+end
+local function nameOf(object)
+    local info = proxyInfo[canonical(object)]
+    if not info then return nil end
+    if info.present.Name then return info.properties.Name end
+    return info.name or info.class
+end
+local function setParent(object, value)
+    object = canonical(object)
+    local info = proxyInfo[object]
+    local parent = value == nil and nil or canonical(value)
+    local parentInfo = parent and proxyInfo[parent]
+    if parent ~= nil and (not parentInfo or not parentInfo.class or parentInfo.valueObject) then
+        error("Arena Env: mock Parent must be an instance or nil", 3)
+    end
+    if info.destroyed and parent ~= nil then error("Arena Env: destroyed mock instance cannot be reparented", 3) end
+    if parentInfo and parentInfo.destroyed then error("Arena Env: mock parent is destroyed", 3) end
+    local ancestor = parent
+    local depth = 0
+    while ancestor do
+        if ancestor == object then error("Arena Env: mock instance parent cycle", 3) end
+        depth += 1
+        if depth > 1024 then instanceLimited = true; error("Arena Env: mock hierarchy depth limit", 3) end
+        local current = proxyInfo[ancestor]
+        ancestor = current and current.instanceParent or nil
+    end
+    if info.instanceParent then
+        local old = proxyInfo[info.instanceParent]
+        if old then
+            for i, child in ipairs(old.instanceChildren) do
+                if child == object then table.remove(old.instanceChildren, i); break end
+            end
+        end
+    end
+    info.instanceParent = parent
+    info.properties.Parent, info.present.Parent = parent, true
+    if parentInfo then
+        parentInfo.treeTracked = true
+        table.insert(parentInfo.instanceChildren, object)
+    end
+end
+local function descendants(object)
+    local result, queue, nextIndex = {}, {}, 1
+    local parentInfo = proxyInfo[canonical(object)]
+    if not parentInfo then return result end
+    for _, child in ipairs(parentInfo.instanceChildren) do queue[#queue + 1] = child end
+    while nextIndex <= #queue do
+        local child = queue[nextIndex]
+        nextIndex += 1
+        result[#result + 1] = child
+        local childInfo = proxyInfo[child]
+        if childInfo then
+            for _, nested in ipairs(childInfo.instanceChildren) do queue[#queue + 1] = nested end
+        end
+    end
+    return result
+end
+local function findChild(object, predicate, recursive)
+    local info = proxyInfo[canonical(object)]
+    local list = recursive and descendants(object) or info.instanceChildren
+    for _, child in ipairs(list) do if predicate(proxyInfo[child], child) then return child end end
+    return nil
+end
+local instanceMethods = {GetChildren=true, GetDescendants=true, FindFirstChild=true,
+    FindFirstChildOfClass=true, FindFirstChildWhichIsA=true, WaitForChild=true,
+    IsA=true, IsDescendantOf=true, GetAttribute=true, SetAttribute=true,
+    GetAttributes=true, Destroy=true}
+local classParents = {
+    Instance = {}, Folder = {Instance=true}, Model = {PVInstance=true, Instance=true},
+    Part = {BasePart=true, PVInstance=true, Instance=true},
+    MeshPart = {BasePart=true, PVInstance=true, Instance=true},
+    Frame = {GuiObject=true, GuiBase2d=true, GuiBase=true, Instance=true},
+    TextLabel = {GuiObject=true, GuiBase2d=true, GuiBase=true, Instance=true},
+    TextButton = {GuiButton=true, GuiObject=true, GuiBase2d=true, GuiBase=true, Instance=true},
+    ScreenGui = {LayerCollector=true, GuiBase2d=true, GuiBase=true, Instance=true},
+}
+local function mockIsA(info, wanted)
+    if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 3) end
+    if wanted == info.class or wanted == "Instance" then return true end
+    local parents = classParents[info.class]
+    if not parents then error("Arena Env: unsupported simulated class hierarchy", 3) end
+    return parents[wanted] == true
+end
+makeProxy = function(path, class, parent, key)
+    local object = {}
+    local info = {path=path, class=class, parent=parent, key=key, children={}, properties={}, present={}, instanceChildren={}, attributes={}}
+    proxyInfo[object] = info
+    setmetatable(object, {
+        __index = function(_, k)
+            if __arena_psu_trace == true then
+                if type(k) == "string" and #k <= 512 and validUtf8(k) then
+                    record({kind="property_read", path=path, name=k,
+                        note="simulated proxy; may include mock-internal reads",
+                        text="-- PSU logger: simulated proxy read " .. path .. "[" .. quote(k) .. "]"})
+                else
+                    record({kind="note", text="-- PSU logger: non-string, binary or oversized proxy key omitted"})
+                end
+            end
+            if info.present[k] then return info.properties[k] end
+            if info.class == "Players" and k == "LocalPlayer" and syntheticPlayerCount == 0 then return nil end
+            if k == "ClassName" and info.class then return info.class end
+            if k == "Name" and info.class then return info.name or info.class end
+            if canonical(object) == game and k == "Workspace" then return workspace end
+            if __arena_psu_trace == true and canonical(object) == game and k == "Players" then
+                -- Use the same synthetic service for both game.Players and
+                -- GetService("Players"); never claim this is a live player.
+                if not serviceCache.Players then
+                    serviceCache.Players = makeProxy("game.Players", "Players", game, "Players")
+                    proxyInfo[serviceCache.Players].name = "Players"
+                end
+                return serviceCache.Players
+            end
+            local rootInfo = proxyInfo[canonical(object)]
+            if rootInfo and rootInfo.treeTracked and type(k) == "string" and not instanceMethods[k] then
+                local child = findChild(object, function(_, value) return nameOf(value) == k end, false)
+                if child then return child end
+            end
+            if not info.children[k] then
+                local childClass
+                if info.class == "Players" and k == "LocalPlayer" then childClass = "Player"
+                elseif info.class == "Player" and k == "Character" then childClass = "Model"
+                elseif info.class == "Player" and k == "PlayerGui" then childClass = "PlayerGui" end
+                info.children[k] = makeProxy(path .. access(k), childClass, object, k)
+                if info.class == "Player" and k == "Character" then
+                    proxyInfo[info.children[k]].isCharacter = true
+                end
+                if info.isCharacter and k == "Humanoid" then
+                    proxyInfo[info.children[k]].class = "Humanoid"
+                end
+                if info.class == "Players" and k == "LocalPlayer" and profileName ~= "default" then
+                    local playerInfo = proxyInfo[info.children[k]]
+                    playerInfo.name = "LocalPlayer"
+                    playerInfo.properties.Name, playerInfo.properties.DisplayName = "LocalPlayer", "LocalPlayer"
+                    playerInfo.properties.UserId = 1001
+                    playerInfo.present.Name, playerInfo.present.DisplayName, playerInfo.present.UserId = true, true, true
+                end
+            end
+            return info.children[k]
+        end,
+        __newindex = function(_, k, value)
+            local rootInfo = proxyInfo[canonical(object)]
+            if k == "Parent" and rootInfo and rootInfo.treeTracked then
+                setParent(object, value)
+            else
+                info.properties[k] = value
+                info.present[k] = true
+            end
+            emitSet(path .. access(k), serialize(value))
+        end,
+        __tostring = function() return path end,
+        __call = function(_, ...)
+            local args = table.pack(...)
+            local method = info.parent ~= nil and args.n > 0 and proxyInfo[args[1]] ~= nil
+                and canonical(args[1]) == canonical(info.parent)
+                and type(info.key) == "string" and access(info.key) == "." .. info.key
+            local start = method and 2 or 1
+            local parts = arguments(table.unpack(args, start, args.n))
+            -- Shared method proxies may have been created through another
+            -- cloneref alias. Render the receiver actually passed by Lua.
+            local callpath = method and (proxyInfo[args[1]].path .. ":" .. info.key) or path
+            if method and info.key == "Disconnect" and proxyInfo[info.parent].class == "RBXScriptConnection" then
+                local conn = proxyInfo[info.parent]
+                conn.properties.Connected = false
+                conn.present.Connected = true
+                emit(callpath .. "(" .. parts .. ") --[[ simulated disconnect ]]")
+                return nil
+            end
+            local name = fresh()
+            if method and (proxyInfo[info.parent].reference or info.parent) == game and info.key == "HttpGet" then
+                -- No network: use a per-call synthetic string which can be
+                -- traced through loadstring without confusing unrelated code.
+                httpCounter += 1
+                local token = "\0ArenaEnvHttp:" .. httpCounter
+                httpResults[token] = name
+                emitCall(name, callpath, parts, " --[[ simulated response; not fetched ]]")
+                return token
+            end
+            emitCall(name, callpath, parts, " --[[ simulated return ]]")
+            -- Record registrations, never call them during the baseline run.
+            local seen = {}
+            local function collect(value, position, depth)
+                if type(value) == "function" then
+                    if #callbacks >= 32 then callbackLimited = true; return end
+                    local ok, src, line = pcall(debugInfo, value, "sl")
+                    local fingerprint = callpath .. "|" .. position .. "|" .. (ok and tostring(src) or "?") .. "|" .. (ok and tostring(line) or "?")
+                    if #fingerprint <= 4096 then
+                        local signal = nil
+                        if method and (info.key == "Connect" or info.key == "Once" or info.key == "ConnectParallel") and position == "1" then
+                            signal = proxyInfo[info.parent].key
+                        end
+                        callbacks[#callbacks + 1] = {fn=value, fingerprint=fingerprint, signal=signal}
+                    else callbackLimited = true end
+                elseif type(value) == "table" and not proxyInfo[value] and not seen[value] and depth < 3 then
+                    seen[value] = true
+                    local n = 0
+                    for k, v in next, value do
+                        n += 1; if n > 150 then break end
+                        if type(k) == "string" or type(k) == "number" or type(k) == "boolean" then
+                            collect(v, position .. "/" .. type(k) .. ":" .. tostring(k), depth + 1)
+                        end
+                    end
+                end
+            end
+            for i = start, args.n do collect(args[i], tostring(i-start+1), 0) end
+            local resultClass = nil
+            local owner = method and canonical(info.parent) or nil
+            local ownerInfo = owner and proxyInfo[owner]
+            -- PSU mode models the known synthetic LocalPlayer.PlayerGui as an
+            -- Instance when a wrapper asks for it by name. This does not assert
+            -- that a real player or child exists; no real WaitForChild occurs.
+            if ownerInfo and ownerInfo.class == "Player" and
+                (info.key == "WaitForChild" or info.key == "FindFirstChild") and args[start] == "PlayerGui" then
+                emit("-- ExFuscator Env: simulated PlayerGui lookup; not a real Roblox child")
+                return info.parent.PlayerGui
+            end
+            if ownerInfo and ownerInfo.isCharacter and (info.key == "FindFirstChildOfClass" or info.key == "FindFirstChild" or info.key == "WaitForChild") and args[start] == "Humanoid" then
+                -- Preserve the pre-existing synthetic player character case,
+                -- including after a constructed child is parented to it.
+                return info.parent.Humanoid
+            end
+            if ownerInfo and ownerInfo.treeTracked and instanceMethods[info.key] then
+                local operation = info.key
+                if operation == "GetChildren" then
+                    local result = {}
+                    for i, child in ipairs(ownerInfo.instanceChildren) do result[i] = child end
+                    return result
+                elseif operation == "GetDescendants" then
+                    return descendants(owner)
+                elseif operation == "FindFirstChild" or operation == "WaitForChild" then
+                    local wanted = args[start]
+                    if type(wanted) ~= "string" then error("Arena Env: child name must be a string", 2) end
+                    -- WaitForChild does not wait or fire events in this simulation.
+                    if operation == "WaitForChild" then emit("-- Arena Env: simulated WaitForChild returns immediately") end
+                    return findChild(owner, function(_, child) return nameOf(child) == wanted end,
+                                     operation == "FindFirstChild" and args[start + 1] == true)
+                elseif operation == "FindFirstChildOfClass" or operation == "FindFirstChildWhichIsA" then
+                    local wanted = args[start]
+                    if type(wanted) ~= "string" then error("Arena Env: class name must be a string", 2) end
+                    return findChild(owner, function(childInfo)
+                        if operation == "FindFirstChildOfClass" then return childInfo.class == wanted end
+                        return mockIsA(childInfo, wanted)
+                    end, operation == "FindFirstChildWhichIsA" and args[start + 1] == true)
+                elseif operation == "IsA" then
+                    return mockIsA(ownerInfo, args[start])
+                elseif operation == "IsDescendantOf" then
+                    local wanted = canonical(args[start])
+                    if not proxyInfo[wanted] then error("Arena Env: ancestor must be a mock instance", 2) end
+                    local current = ownerInfo.instanceParent
+                    while current do
+                        if current == wanted then return true end
+                        current = proxyInfo[current].instanceParent
+                    end
+                    return false
+                elseif operation == "SetAttribute" or operation == "GetAttribute" then
+                    local key = args[start]
+                    if type(key) ~= "string" then error("Arena Env: invalid attribute name", 2) end
+                    if #key > 1024 then instanceLimited = true; error("Arena Env: attribute name limit", 2) end
+                    if operation == "GetAttribute" then return ownerInfo.attributes[key] end
+                    local value = args[start + 1]
+                    local valueType = type(value)
+                    if valueType ~= "nil" and valueType ~= "string" and valueType ~= "number" and valueType ~= "boolean" then
+                        error("Arena Env: unsupported simulated attribute value", 2)
+                    end
+                    if valueType == "string" and #value > 4096 then instanceLimited = true; error("Arena Env: attribute size limit", 2) end
+                    if value ~= nil and ownerInfo.attributes[key] == nil then
+                        local count = 0
+                        for _ in next, ownerInfo.attributes do count += 1 end
+                        if count >= 128 then instanceLimited = true; error("Arena Env: attribute count limit", 2) end
+                    end
+                    ownerInfo.attributes[key] = value
+                    return nil
+                elseif operation == "GetAttributes" then
+                    local copy = {}
+                    for k, value in next, ownerInfo.attributes do copy[k] = value end
+                    return copy
+                elseif operation == "Destroy" then
+                    local all = descendants(owner)
+                    for i = #all, 1, -1 do
+                        local child = all[i]
+                        setParent(child, nil)
+                        proxyInfo[child].destroyed = true
+                    end
+                    setParent(owner, nil)
+                    ownerInfo.destroyed = true
+                    return nil
+                end
+            end
+            if method and info.key == "GetService" and canonical(info.parent) == game and type(args[start]) == "string" then
+                local service = args[start]
+                if serviceCache[service] then return serviceCache[service] end
+                if service == "Workspace" then
+                    serviceCache[service] = workspace
+                    return workspace
+                end
+                local result = makeProxy(name, service)
+                proxyInfo[result].name = service
+                serviceCache[service] = result
+                return result
+            end
+            if info.key == "GetPlayers" and method and proxyInfo[info.parent].class == "Players" then
+                -- Profile-controlled synthetic players, never live Roblox values.
+                local players = {}
+                for i = 1, syntheticPlayerCount do
+                    local player
+                    if i == 1 then
+                        player = info.parent.LocalPlayer
+                    else
+                        local parentInfo = proxyInfo[info.parent]
+                        parentInfo.playerCache = parentInfo.playerCache or {}
+                        if not parentInfo.playerCache[i] then
+                            parentInfo.playerCache[i] = makeProxy(parentInfo.path .. ".Player" .. i, "Player", info.parent, "Player" .. i)
+                        end
+                        player = parentInfo.playerCache[i]
+                    end
+                    if player then
+                        local pi = proxyInfo[player]
+                        if profileName ~= "default" then
+                            local playerName = i == 1 and "LocalPlayer" or ("ArenaPlayer" .. i)
+                            pi.name = playerName
+                            pi.properties.Name, pi.properties.DisplayName = playerName, playerName
+                            pi.properties.UserId = i == 1 and 1001 or (1000 + i)
+                            pi.present.Name, pi.present.DisplayName, pi.present.UserId = true, true, true
+                        end
+                        players[#players + 1] = player
+                    end
+                end
+                return players
+            end
+            if info.key == "Connect" or info.key == "Once" or info.key == "ConnectParallel" then resultClass = "RBXScriptConnection" end
+            local result = makeProxy(name, resultClass)
+            if resultClass == "RBXScriptConnection" then
+                proxyInfo[result].properties.Connected = true
+                proxyInfo[result].present.Connected = true
+            end
+            return result
+        end,
+    })
+    return object
+end
+game = makeProxy("game", "DataModel")
+workspace = makeProxy("workspace", "Workspace")
+proxyInfo[workspace].treeTracked = true
+local script = makeProxy("script", "LocalScript")
+local instance = {}
+instance.new = function(class, parent)
+    if type(class) ~= "string" or #class > 256 then error("Arena Env: invalid mock instance class", 2) end
+    if trackedCount >= 1024 then instanceLimited = true; error("Arena Env: mock instance limit reached", 2) end
+    local name = fresh()
+    local args = parent ~= nil and arguments(class, parent) or arguments(class)
+    emitCall(name, "Instance.new", args, " --[[ simulated instance ]]")
+    local obj = makeProxy(name, class)
+    proxyInfo[obj].treeTracked = true
+    trackedCount += 1
+    setParent(obj, parent)
+    return obj
+end
+local vector = {}
+vector.new = function(x, y, z)
+    if x == nil then x = 0 end
+    if y == nil then y = 0 end
+    if z == nil then z = 0 end
+    if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then error("Vector3.new expects numbers", 2) end
+    local path = "Vector3.new(" .. arguments(x, y, z) .. ")"
+    local v = makeProxy(path, "Vector3")
+    local props = proxyInfo[v].properties
+    proxyInfo[v].valueObject = true
+    props.X, props.Y, props.Z = x, y, z
+    proxyInfo[v].present.X, proxyInfo[v].present.Y, proxyInfo[v].present.Z = true, true, true
+    return v
+end
+-- A small set of value constructors used by UI scripts. Values are simulated,
+-- not complete Roblox implementations; unsupported operations still fail.
+local function checkedNumber(value, name)
+    if value == nil then return 0 end
+    if type(value) ~= "number" then error(name .. " expects numbers", 3) end
+    return value
+end
+local function valueProxy(path, class, properties)
+    local value = makeProxy(path, class)
+    local info = proxyInfo[value]
+    info.valueObject = true
+    for key, item in pairs(properties) do info.properties[key] = item; info.present[key] = true end
+    return value
+end
+local vector2 = {}
+vector2.new = function(x, y)
+    x, y = checkedNumber(x, "Vector2.new"), checkedNumber(y, "Vector2.new")
+    return valueProxy("Vector2.new(" .. arguments(x, y) .. ")", "Vector2", {X=x, Y=y})
+end
+local udim = {}
+udim.new = function(scale, offset)
+    scale, offset = checkedNumber(scale, "UDim.new"), checkedNumber(offset, "UDim.new")
+    return valueProxy("UDim.new(" .. arguments(scale, offset) .. ")", "UDim", {Scale=scale, Offset=offset})
+end
+local udim2 = {}
+local function makeUDim2(path, xs, xo, ys, yo)
+    return valueProxy(path, "UDim2", {X=udim.new(xs, xo), Y=udim.new(ys, yo)})
+end
+udim2.new = function(xs, xo, ys, yo)
+    xs, xo, ys, yo = checkedNumber(xs, "UDim2.new"), checkedNumber(xo, "UDim2.new"), checkedNumber(ys, "UDim2.new"), checkedNumber(yo, "UDim2.new")
+    return makeUDim2("UDim2.new(" .. arguments(xs, xo, ys, yo) .. ")", xs, xo, ys, yo)
+end
+udim2.fromScale = function(x, y)
+    x, y = checkedNumber(x, "UDim2.fromScale"), checkedNumber(y, "UDim2.fromScale")
+    return makeUDim2("UDim2.fromScale(" .. arguments(x, y) .. ")", x, 0, y, 0)
+end
+udim2.fromOffset = function(x, y)
+    x, y = checkedNumber(x, "UDim2.fromOffset"), checkedNumber(y, "UDim2.fromOffset")
+    return makeUDim2("UDim2.fromOffset(" .. arguments(x, y) .. ")", 0, x, 0, y)
+end
+local color = {}
+local function makeColor(r, g, b, constructor, ...)
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then error("Color3 expects numbers", 3) end
+    local object = makeProxy("Color3." .. constructor .. "(" .. arguments(...) .. ")", "Color3")
+    local info = proxyInfo[object]
+    info.properties.R, info.properties.G, info.properties.B = r, g, b
+    info.present.R, info.present.G, info.present.B = true, true, true
+    return object
+end
+color.new = function(r, g, b)
+    if r == nil then r = 0 end
+    if g == nil then g = 0 end
+    if b == nil then b = 0 end
+    return makeColor(r, g, b, "new", r, g, b)
+end
+color.fromRGB = function(r, g, b)
+    if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then error("Color3.fromRGB expects numbers", 2) end
+    return makeColor(r / 255, g / 255, b / 255, "fromRGB", r, g, b)
+end
+local tweenInfo = {}
+tweenInfo.new = function(...)
+    local n = select("#", ...)
+    if n > 6 then error("ExFuscator Env: unsupported TweenInfo arguments", 2) end
+    return valueProxy("TweenInfo.new(" .. arguments(...) .. ")", "TweenInfo", {})
+end
+local env = {}
+env.TweenInfo = tweenInfo
+for _, k in ipairs({"assert","error","ipairs","next","pairs","pcall","xpcall","select","tonumber","tostring","type","unpack","rawequal","rawget","rawset","getmetatable","setmetatable","getfenv","setfenv","math","string","table","coroutine","utf8","bit32","buffer","debug","os"}) do
+    env[k] = base[k]
+end
+env._VERSION = "Luau"
+env._G = env
+local rawGetfenv = getfenv
+env.getfenv = function(value)
+    local result
+    if value == 0 then result = env
+    else
+        local targetValue = value
+        if targetValue == nil then targetValue = 2
+        elseif type(targetValue) == "number" then targetValue += 1 end
+        result = rawGetfenv(targetValue)
+        if result == base then result = env end
+    end
+    if __arena_psu_trace == true then
+        -- Do not stringify attacker-controlled objects or infer hidden names.
+        local arg = value == nil and "nil" or (type(value) == "number" and number(value) or "<other>")
+        record({kind="environment_call", name="getfenv", args=arg,
+            note=rawequal(result, env) and "simulated environment" or "other environment",
+            text="-- PSU logger: getfenv(" .. arg .. ") observed"})
+    end
+    return result
+end
+env.game, env.workspace, env.script = game, workspace, script
+env.Game, env.Workspace, env.shared = game, workspace, {}
+env.Instance, env.Vector3, env.Color3 = instance, vector, color
+env.Vector2, env.UDim, env.UDim2 = vector2, udim, udim2
+if __arena_psu_trace == true then
+    -- Narrow UI value mocks for PSU tracing only. They are not Roblox values;
+    -- reject unsupported forms rather than manufacture plausible data.
+    env.ColorSequenceKeypoint = {new=function(time, value)
+        local colorInfo = proxyInfo[value]
+        if type(time) ~= "number" or time ~= time or time < 0 or time > 1 or not colorInfo or colorInfo.class ~= "Color3" then
+            error("Arena Env: unsupported simulated ColorSequenceKeypoint", 2)
+        end
+        local expression = "ColorSequenceKeypoint.new(" .. arguments(time, value) .. ")"
+        record({kind="invoke",name="ColorSequenceKeypoint.new",args=arguments(time,value),note="simulated value"})
+        return valueProxy(expression, "ColorSequenceKeypoint", {Time=time, Value=value})
+    end}
+    env.ColorSequence = {new=function(points)
+        if type(points) ~= "table" or proxyInfo[points] or #points < 2 or #points > 32 then
+            error("Arena Env: unsupported simulated ColorSequence", 2)
+        end
+        local copy, previous = {}, -1
+        for i=1,#points do
+            local item=points[i]
+            local info=proxyInfo[item]
+            if not info or info.class ~= "ColorSequenceKeypoint" or info.properties.Time <= previous then
+                error("Arena Env: unsupported simulated ColorSequence keypoints", 2)
+            end
+            previous=info.properties.Time; copy[i]=item
+        end
+        if proxyInfo[copy[1]].properties.Time ~= 0 or previous ~= 1 then
+            error("Arena Env: unsupported simulated ColorSequence endpoints", 2)
+        end
+        local expression = "ColorSequence.new(" .. arguments(points) .. ")"
+        record({kind="invoke",name="ColorSequence.new",args=arguments(points),note="simulated value"})
+        return valueProxy(expression, "ColorSequence", {Keypoints=copy})
+    end}
+end
+env.Enum = makeProxy("Enum", nil)
+env.tick = function() return clockEpoch + virtualTime end
+env.time = env.tick
+local simulatedOs = {}
+for k, v in pairs(base.os or {}) do simulatedOs[k] = v end
+simulatedOs.clock = function() return virtualTime end
+simulatedOs.time = function(dateTable)
+    if dateTable ~= nil then return base.os.time(dateTable) end
+    return math.floor(clockEpoch + virtualTime)
+end
+simulatedOs.date = function(format, timestamp)
+    return base.os.date(format, timestamp or math.floor(clockEpoch + virtualTime))
+end
+env.os = simulatedOs
+env.getgenv = function()
+    if __arena_psu_trace == true then
+        record({kind="environment_call", name="getgenv", args="", note="simulated environment", text="-- PSU logger: getgenv() observed"})
+    end
+    return env
+end
+env.cloneref = function(value)
+    local info = proxyInfo[value]
+    if not info then return value end
+    local name = fresh()
+    local clone = makeProxy(name, info.class, info.parent, info.key)
+    local copy = proxyInfo[clone]
+    copy.properties, copy.present, copy.children = info.properties, info.present, info.children
+    copy.name, copy.reference = info.name, info.reference or value
+    emit("local " .. name .. " = cloneref(" .. info.path .. ") --[[ simulated reference ]]")
+    return clone
+end
+env.compareinstances = function(a, b)
+    local ia, ib = proxyInfo[a], proxyInfo[b]
+    return (ia and ia.reference or a) == (ib and ib.reference or b)
+end
+env.loadstring = function(source, chunkName)
+    local httpName = type(source) == "string" and httpResults[source] or nil
+    if not httpName then
+        if type(source) ~= "string" then return nil, "loadstring expects a string" end
+        -- The JS bridge accepts Unicode, not arbitrary Lua byte strings. Refuse
+        -- lossy conversion and unsafe control bytes instead of silently
+        -- compiling different source or emitting a corrupt trace.
+        if not validUtf8(source) or string.find(source, "[%z\1-\8\11\12\14-\31\127]") then
+            emit("-- Arena Env: dynamic source contains unsupported binary bytes; not compiled")
+            return nil, "Arena Env: binary dynamic source is unsupported"
+        end
+        local captured = string.sub(source, 1, 32768)
+        while not validUtf8(captured) do captured = string.sub(captured, 1, -2) end
+        local equals = "="
+        while string.find(captured, "]" .. equals .. "]", 1, true) do equals ..= "=" end
+        emit("--[" .. equals .. "[ Arena Env: source passed to loadstring; " .. (#source > #captured and "truncated" or "captured") .. "; dynamic code may execute\n" .. captured .. "\n]" .. equals .. "]")
+        local fn, err = compileDynamic(source)
+        if not fn then
+            emit("-- Arena Env: dynamic source failed to compile")
+            return nil, err
+        end
+        -- Keep dynamic code in the same restricted simulated environment.
+        setfenv(fn, env)
+        return fn
+    end
+    local loadedName = fresh()
+    local extra = chunkName ~= nil and (", " .. serialize(chunkName)) or ""
+    emit("local " .. loadedName .. " = loadstring(" .. httpName .. extra .. ") --[[ remote source not fetched ]]")
+    return function(...)
+        local resultName = fresh()
+        emit("local " .. resultName .. " = " .. loadedName .. "(" .. arguments(...) .. ") --[[ simulated loaded result ]]")
+        return makeProxy(resultName, nil)
+    end
+end
+local scheduledTasks, scheduledSequence = {}, 0
+local runningTasks = false
+local function runDueTasks()
+    if runningTasks then return end
+    runningTasks = true
+    local ran = 0
+    while ran < 64 do
+        local found
+        for i, item in ipairs(scheduledTasks) do
+            if item.due <= virtualTime and (not found or item.due < scheduledTasks[found].due
+                or (item.due == scheduledTasks[found].due and item.seq < scheduledTasks[found].seq)) then found = i end
+        end
+        if not found then break end
+        local item = table.remove(scheduledTasks, found)
+        ran += 1
+        local co = type(item.fn) == "thread" and item.fn or coroutine.create(item.fn)
+        local result = table.pack(coroutine.resume(co, table.unpack(item.args, 1, item.args.n)))
+        if not result[1] then
+            taskErrors += 1
+            emit("-- Arena Env: deterministic task error: " .. tostring(result[2]):gsub("[\r\n]+", " "))
+        elseif coroutine.status(co) ~= "dead" then
+            taskYielded = true
+            emit("-- Arena Env: yielded task was not resumed by the simulated scheduler")
+        end
+    end
+    if #scheduledTasks > 0 and ran >= 64 then schedulerLimited = true; emit("-- Arena Env: deterministic scheduler task limit reached") end
+    runningTasks = false
+end
+local function syntheticTask(label, fn, ...)
+    if schedulerMode == "deterministic" then
+        if type(fn) ~= "function" and type(fn) ~= "thread" then error("task." .. label .. " expects a function or thread", 2) end
+        if #scheduledTasks >= 256 or scheduledSequence >= 4096 then
+            schedulerLimited = true
+            error("Arena Env: deterministic scheduler queue limit reached", 2)
+        end
+        scheduledSequence += 1
+        local delay = label == "delay" and (select(1, ...) or 0) or 0
+        local args = table.pack(...)
+        if label == "delay" then args = table.pack(select(2, ...)) end
+        table.insert(scheduledTasks, {due=virtualTime + math.max(0, tonumber(delay) or 0), seq=scheduledSequence, fn=fn, args=args})
+        emit("-- Arena Env: deterministic task." .. label .. " queued at t=" .. number(virtualTime))
+        if label == "spawn" then runDueTasks() end
+        return fn
+    end
+    emit("-- Arena Env: simulated task." .. label .. " runs immediately; not Roblox scheduling")
+    local co
+    if type(fn) == "thread" then co = fn
+    elseif type(fn) == "function" then co = coroutine.create(fn)
+    else error("task." .. label .. " expects a function or thread", 2) end
+    local resumed
+    if label == "delay" then resumed = table.pack(coroutine.resume(co, select(2, ...)))
+    else resumed = table.pack(coroutine.resume(co, ...)) end
+    if not resumed[1] then
+        taskErrors += 1
+        local message = tostring(resumed[2]):gsub("[\r\n]+", " ")
+        emit("-- Arena Env: simulated task error: " .. message)
+    elseif coroutine.status(co) ~= "dead" then
+        taskYielded = true
+        emit("-- Arena Env: yielded task was not resumed by the simulated scheduler")
+    end
+    return co
+end
+env.task = {
+    spawn = function(fn, ...) return syntheticTask("spawn", fn, ...) end,
+    defer = function(fn, ...) return syntheticTask("defer", fn, ...) end,
+    delay = function(delay, fn, ...) return syntheticTask("delay", fn, delay, ...) end,
+    wait = function(duration)
+        if schedulerMode ~= "deterministic" then emit("-- Arena Env: simulated task.wait returns zero immediately"); return 0 end
+        local delta = tonumber(duration) or clockStep
+        if delta ~= delta or delta == math.huge or delta == -math.huge then delta = clockStep end
+        delta = math.clamp(delta, 0, 3600)
+        if virtualTime + delta > 86400 then delta = math.max(0, 86400 - virtualTime) end
+        virtualTime += delta
+        emit("-- Arena Env: simulated task.wait advanced virtual time by " .. number(delta))
+        if schedulerMode == "deterministic" then runDueTasks() end
+        return delta
+    end,
+}
+env.print = function(...) record({kind="invoke", name="print", args=arguments(...)}) end
+env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)}) end
+env.typeof = function(value)
+    local info = proxyInfo[value]
+    if info then
+        if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or
+           (__arena_psu_trace == true and (info.class == "ColorSequence" or info.class == "ColorSequenceKeypoint")) then return info.class end
+        if info.class == "RBXScriptConnection" then return info.class end
+        if info.class then return "Instance" end
+        return "ArenaEnvProxy"
+    end
+    return typeof(value)
+end
+-- PSU mode records only missing string globals. Ordinary lookups, rawget,
+-- local variables and unexecuted branches are not observed. The metatable can
+-- itself affect environment introspection; it does not fabricate executor APIs.
+if __arena_psu_trace == true then
+    -- Wrap only the exposed rawget, preserving its result/error and never
+    -- inspecting arbitrary tables. This observes keys on this environment even
+    -- when rawget bypasses its __index. It does change rawget function identity.
+    env.rawget = function(...)
+        local tableValue, key = ...
+        local value = rawget(...)
+        if rawequal(tableValue, env) then
+            if type(key) == "string" and #key <= 512 and validUtf8(key) then
+                local state = value == nil and "nil" or "non-nil"
+                record({kind="global_raw_read", name=key, value=state,
+                    note="rawget on simulated environment; value is not captured",
+                    text="-- PSU logger: rawget simulated global " .. quote(key) .. " (" .. state .. ")"})
+            else
+                record({kind="note", text="-- PSU logger: rawget key omitted (non-string, binary or oversized)"})
+            end
+        end
+        return value
+    end
+    setmetatable(env, {__index = function(_, key)
+        if type(key) == "string" and #key <= 512 and validUtf8(key) then
+            record({kind="global_missing", name=key, text="-- PSU logger: missing simulated global " .. quote(key)})
+        else
+            record({kind="note", text="-- PSU logger: missing non-string, binary or oversized global key omitted"})
+        end
+        return nil
+    end})
+end
+setfenv(target, env)
+local results = table.pack(pcall(target))
+if schedulerMode == "deterministic" then
+    runDueTasks()
+    if #scheduledTasks > 0 then emit("-- Arena Env: " .. #scheduledTasks .. " deterministic task(s) remain queued beyond simulated time; not executed") end
+end
+if results[1] then
+    if results.n > 1 then
+        local parts = arguments(table.unpack(results, 2, results.n))
+        emit("-- Arena Env: observed top-level return values")
+        record({kind="return", values=parts})
+    end
+else
+    local message = tostring(results[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
+    runStatus = "runtime_error"
+    runError = string.sub(message, 1, 400)
+    record({kind="error", text="-- Runtime error: " .. message})
+end
+local pendingTasks = #scheduledTasks
+local observedCount = #events
+local scenarioStart = #events
+local exploreIndex = __arena_explore_index
+if type(exploreIndex) == "number" then
+    local callback = callbacks[exploreIndex]
+    if callback and callback.fingerprint == __arena_explore_fingerprint then
+        local signal = callback.signal
+        local args = table.pack()
+        local description = "unknown event, zero arguments"
+        if signal == "PlayerAdded" or signal == "PlayerRemoving" then
+            local player = makeProxy("game:GetService(\"Players\").LocalPlayer", "Player")
+            local pi = proxyInfo[player]
+            pi.name = "ArenaSyntheticPlayer"
+            pi.properties.Name, pi.properties.DisplayName, pi.properties.UserId = pi.name, pi.name, 1001
+            pi.present.Name, pi.present.DisplayName, pi.present.UserId = true, true, true
+            args = table.pack(player)
+            description = "synthetic Player"
+        elseif signal == "CharacterAdded" or signal == "CharacterRemoving" then
+            local character = makeProxy("workspace.ArenaSyntheticCharacter", "Model")
+            proxyInfo[character].isCharacter = true
+            args = table.pack(character)
+            description = "synthetic Character model"
+        elseif signal == "Heartbeat" or signal == "RenderStepped" then
+            args = table.pack(clockStep)
+            description = "synthetic delta time"
+        elseif signal == "Stepped" then
+            args = table.pack(virtualTime, clockStep)
+            description = "synthetic time and delta time"
+        elseif signal == "Touched" or signal == "TouchEnded" then
+            args = table.pack(makeProxy("workspace.ArenaSyntheticPart", "Part"))
+            description = "synthetic Part"
+        elseif signal == "InputBegan" or signal == "InputEnded" or signal == "InputChanged" then
+            local input = makeProxy("ArenaSyntheticInput", "InputObject")
+            local ii = proxyInfo[input]
+            ii.properties.UserInputType, ii.properties.KeyCode = env.Enum.UserInputType.Keyboard, env.Enum.KeyCode.Space
+            ii.present.UserInputType, ii.present.KeyCode = true, true
+            args = table.pack(input, false)
+            description = "synthetic InputObject and gameProcessed=false"
+        end
+        emit("-- Arena Env: isolated synthetic callback; " .. description .. "; event did not fire")
+        local result = table.pack(pcall(callback.fn, table.unpack(args, 1, args.n)))
+        if not result[1] then
+            local message = tostring(result[2]):gsub("[\r\n]+", " "):gsub("[%z\1-\8\11\12\14-\31]", "?")
+            emit("-- Arena Env: synthetic callback error: " .. message)
+        end
+    else
+        emit("-- Arena Env: synthetic callback skipped: replay registration changed")
+    end
+end
+local lines, scenario = {}, {}
+for i, event in ipairs(events) do
+    local line = render(event)
+    if i <= scenarioStart then lines[#lines + 1] = line else scenario[#scenario + 1] = line end
+end
+local encoded = {}
+for _, callback in ipairs(callbacks) do
+    local parts = {}
+    for i = 1, #callback.fingerprint do parts[i] = string.format("%02x", string.byte(callback.fingerprint, i)) end
+    encoded[#encoded + 1] = table.concat(parts)
+end
+local output = #lines == 0 and "" or ("-- Arena Env: Luau VM; Roblox values and proxy returns are simulated. Trace is partial.\n" .. table.concat(lines, "\n"))
+local function jsonQuote(value)
+    return '"' .. tostring(value):gsub('[%z\1-\31\\"]', function(c)
+        local b = string.byte(c)
+        if c == '"' then return '\\"' end
+        if c == "\\" then return '\\\\' end
+        if c == "\n" then return '\\n' end
+        if c == "\r" then return '\\r' end
+        if c == "\t" then return '\\t' end
+        return string.format('\\u%04x', b)
+    end) .. '"'
+end
+local function eventJson(event)
+    local fields = {"\"sequence\":" .. tostring(event.sequence or 0), "\"type\":" .. jsonQuote(event.kind)}
+    for _, key in ipairs({"name", "path", "args", "note", "text", "value", "values"}) do
+        if event[key] ~= nil then fields[#fields + 1] = jsonQuote(key) .. ":" .. jsonQuote(event[key]) end
+    end
+    fields[#fields + 1] = '"time":' .. number(event.time or 0)
+    return "{" .. table.concat(fields, ",") .. "}"
+end
+local jsonEvents = {}
+for _, event in ipairs(events) do jsonEvents[#jsonEvents + 1] = eventJson(event) end
+local traceJson = "{\"schemaVersion\":1,\"runtime\":\"luau-web\",\"profile\":" .. jsonQuote(profileName)
+    .. ",\"scheduler\":" .. jsonQuote(schedulerMode) .. ",\"complete\":" .. ((truncated or snapshotLimited or callbackLimited or schedulerLimited or instanceLimited or taskErrors > 0 or taskYielded or pendingTasks > 0 or runStatus ~= "completed") and "false" or "true")
+    .. ",\"events\":[" .. table.concat(jsonEvents, ",") .. "]}"
+local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. jsonQuote(runError)
+    .. ",\"outputLimit\":" .. tostring(truncated) .. ",\"snapshotLimit\":" .. tostring(snapshotLimited)
+    .. ",\"callbackLimit\":" .. tostring(callbackLimited) .. ",\"schedulerLimit\":" .. tostring(schedulerLimited)
+    .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
+    .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks) .. "}"
+return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

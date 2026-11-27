@@ -186,6 +186,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_ms3', lang),
     t('help_cmd_rbx', lang),
     t('help_cmd_dump', lang),
+    t('help_cmd_exfenv', lang),
     t('help_cmd_format', lang),
     t('help_cmd_rename', lang),
     t('help_cmd_reconstruct', lang),
