@@ -83,5 +83,5 @@ test('.snv --clean on a protected input formats the newly generated trace', {ski
  assert.match(text,/print\("v3\.9 passed lmao"\)/);
  assert.doesNotMatch(text,/simulated Path2D result/);
  assert.doesNotMatch(text,/\[\[ simulated return \]\]/);
- assert.match(JSON.stringify(sent[0].payload),/All comments, including diagnostic/);
+ assert.match(JSON.stringify(sent[0].payload),/All comments were removed/);
 });

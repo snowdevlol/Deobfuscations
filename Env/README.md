@@ -21,9 +21,18 @@ node Env/run.js input.luau --scheduler deterministic --profile scheduled
 runs a verified StyLua formatting pass. This also removes diagnostic,
 observation and callback-source comments: warnings remain in the Discord
 message, but that removed evidence is unavailable in the file. String literals
-are not comments and are retained. A previously emitted Arena Env Luau trace
+are not comments and are retained. Whole comment-only lines are removed without
+leaving empty gaps. A previously emitted Arena Env Luau trace
 is formatted directly without executing it; otherwise the input is run in the
 simulator. If cleaning fails or no code remains, no file is attached.
+For traces up to 512 KiB, the cleaner also uses scope-aware descriptive names
+inferred from calls such as `Instance.new("Frame")` and selected used method
+results (such as `curveLength` or `curvePosition`), and turns certain unused
+method-result locals into calls while retaining the calls themselves. It
+simplifies only the recognized two-point acyclic Path2D graph shape; unknown
+graphs remain unchanged. Descriptive names are guesses, not original variable
+names, and removing a wrapper or renaming may change introspection or stack
+observations. Larger traces skip optional naming and unused-local cleanup.
 `--clean` is an optional backwards-compatible alias; `--trace` returns JSON
 with the original event data and is not comment-free Luau, and `--explore` is
 available via `.dump` instead. Output is syntax-checked presentation of partial
