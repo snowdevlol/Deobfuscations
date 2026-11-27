@@ -247,7 +247,7 @@ const translations = {
     status_dump_tasks_incomplete: "One or more simulated tasks failed, yielded without resuming, or remain queued; the trace is incomplete.",
     err_dump_options: 'Isolated exploration requires Luau; do not combine --explore with --legacy.',
     help_cmd_dump: '`.dump <attachment|URL>` — Arena Env records partial behavior in an isolated simulated Roblox environment, not original source. `--trace` emits structured JSON; `--profile default|empty|multiplayer|scheduled` selects deterministic mock data; `--scheduler deterministic` enables virtual time/task ordering; `--explore` separately replays synthetic callbacks. No live Roblox or network.',
-    help_cmd_exfenv: '`.exfenv <attachment|URL>` — Run the separate ExFuscator Env logger under Linux isolation; returns a partial simulated Luau trace, not original source.',
+    help_cmd_exfenv: '`.exfenv [--explore] <attachment|URL>` — Separate isolated ExFuscator Env; returns a partial simulated Luau trace, not original source. --explore replays callbacks with synthetic inputs in fresh sandboxes; those are not real events.',
     status_exfenv_note: 'Partial simulated ExFuscator behavioral trace; not original source or guaranteed replay-safe. Callbacks are not recovered; Roblox objects and task scheduling are simulated.',
     err_exfenv_unavailable: 'ExFuscator Env isolation or runtime is unavailable; no input was run without the sandbox.',
     status_dump_note_chain_blocked: "Captured layer remains encoded; original source was not recovered.",

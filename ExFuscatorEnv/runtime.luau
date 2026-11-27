@@ -924,10 +924,17 @@ if type(exploreIndex) == "number" then
         elseif signal == "InputBegan" or signal == "InputEnded" or signal == "InputChanged" then
             local input = makeProxy("ArenaSyntheticInput", "InputObject")
             local ii = proxyInfo[input]
-            ii.properties.UserInputType, ii.properties.KeyCode = env.Enum.UserInputType.Keyboard, env.Enum.KeyCode.Space
+            local mouse = __arena_input_variant == "mouse"
+            local kind = mouse and (signal == "InputChanged" and env.Enum.UserInputType.MouseMovement or env.Enum.UserInputType.MouseButton1) or env.Enum.UserInputType.Keyboard
+            ii.properties.UserInputType = kind
+            ii.properties.KeyCode = mouse and env.Enum.KeyCode.Unknown or env.Enum.KeyCode.Space
+            ii.properties.Position = env.Vector3.new(120, 80, 0)
+            ii.properties.Delta = env.Vector3.new(8, 6, 0)
+            ii.properties.UserInputState = signal == "InputBegan" and env.Enum.UserInputState.Begin or (signal == "InputEnded" and env.Enum.UserInputState.End or env.Enum.UserInputState.Change)
             ii.present.UserInputType, ii.present.KeyCode = true, true
+            ii.present.Position, ii.present.Delta, ii.present.UserInputState = true, true, true
             args = table.pack(input, false)
-            description = "synthetic InputObject and gameProcessed=false"
+            description = "synthetic " .. (mouse and "mouse" or "keyboard") .. " InputObject and gameProcessed=false; no prior input events"
         end
         emit("-- Arena Env: isolated synthetic callback; " .. description .. "; event did not fire")
         local result = table.pack(pcall(callback.fn, table.unpack(args, 1, args.n)))

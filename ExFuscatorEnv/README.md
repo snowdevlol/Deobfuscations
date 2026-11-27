@@ -13,15 +13,24 @@ From the repository root, with DiscordBot npm dependencies installed:
 
 ```sh
 node ExFuscatorEnv/run.js input.lua output.luau
+node ExFuscatorEnv/run.js --explore input.lua output-explored.luau
 ```
 
 Output must be a new `.lua` or `.luau` file; the CLI never overwrites an
 existing output or the input. In the bot, `.exfenv` with an attachment or URL
 returns one `.luau` file and a simulation warning. `.exf` remains the separate
-static decompiler, and `.dump` remains the original logger. No automatic event
-exploration is performed. The recorder uses the immediate simulated scheduler:
-`task.defer` and `task.delay` may run immediately and their ordering is not a
-claim about Roblox.
+static decompiler, and `.dump` remains the original logger. By default event
+callbacks are not executed. Use `.exfenv --explore` to opt into synthetic
+callback exploration: up to ten registrations are replayed with simulated
+arguments in fresh sandboxes and private job directories. Input signals also
+receive a separate mouse variant after the keyboard variant, for at most 20
+scenarios. Each replay is independently time-limited and all runs share a
+60-second maximum budget; changed registrations, errors and limits are
+reported. Its observed effects are appended as inert line comments, not code,
+not original callback bodies and not evidence that real events fired. It cannot
+recover branches not reached by those inputs or nested callbacks not executed.
+The recorder uses the immediate simulated scheduler: `task.defer` and
+`task.delay` may run immediately and their ordering is not a claim about Roblox.
 
 The copied runtime handles the synthetic `LocalPlayer:WaitForChild("PlayerGui")`
 case and supplies a bounded `TweenInfo.new` value proxy. These are targeted
@@ -41,9 +50,12 @@ creation, namespace and ptrace calls, while allowing Node threads. CPU, address
 space, V8/WASM memory, input/output and wall-clock limits are enforced. If
 isolation cannot initialize, the logger fails closed; it does not fall back to
 running the input without it. This is defense in depth, **not** a guarantee
-against kernel or runtime vulnerabilities. The Docker image configuration
-includes the new directory, but deployment on an actual host has not been
-verified here.
+against kernel or runtime vulnerabilities. No tamper guards are disabled or
+patched by the logger. A deliberately modified guard in a locally generated
+upstream test wrapper returned `EXF1` rather than its normal output; that single
+test does not establish authenticity or protection for arbitrary inputs. The
+Docker image configuration includes the new directory, but deployment on an
+actual host has not been verified here.
 
 The snapshot `runtime.luau` was copied from `Env/luau-runtime.luau`; `sandbox_base.py`
 was copied from the bot's Goofy sandbox helpers. They are separate files so
@@ -57,9 +69,13 @@ The submitted ExFuscator wrapper (SHA-256
 was executed in the isolation described above. The logger reached top-level
 completion with no recorded task error and produced [the partial trace](examples/user-trace.luau).
 It records the simulated UI, tween calls and return values; event callbacks are
-placeholders and remain unknown. The submitted wrapper itself is not stored here.
-A successful top-level run does **not** mean all behavior, callbacks, branches,
-or source was recovered.
+placeholders and remain unknown. An opt-in run produced [a trace with 16 synthetic
+callback scenarios](examples/user-explored.luau), including seven mouse variants.
+Scenarios 8 and 9 record some
+simulated effects of the minimize and close registrations; nested completion
+callbacks were not invoked or recovered. The submitted wrapper itself is not
+stored here. A successful top-level run does **not** mean all behavior,
+callbacks, branches, or source was recovered.
 
 ```sh
 EXF_USER_SAMPLE=/path/to/exfuscator.txt node --test DiscordBot/test/exfuscator-env.test.js

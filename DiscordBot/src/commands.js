@@ -97,6 +97,10 @@ function parseCommand(content) {
     rawGoofy = true;
     remainder = remainder.replace(/^--raw(?:\s+|$)/i, '').trim();
   }
+  if (command === '.exfenv' && /^--explore(?:\s|$)/i.test(remainder)) {
+    exploreEvents = true;
+    remainder = remainder.replace(/^--explore(?:\s+|$)/i, '').trim();
+  }
   if (command === '.dump') {
     for (;;) {
       const mode = /^--(luau|legacy|explore|trace|profile|scheduler)(?:=([^\s]+)|\s+|$)/i.exec(remainder);

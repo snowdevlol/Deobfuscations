@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const {runExfuscatorEnv} = require('../../ExFuscatorEnv');
+const {runExfuscatorEnv, inertScenario} = require('../../ExFuscatorEnv');
 const {runProcess} = require('../src/process-runner');
 const {parseCommand} = require('../src/commands');
 const {runTool} = require('../src/tools');
@@ -15,6 +15,7 @@ function temp(t) { const dir=fs.mkdtempSync(path.join(os.tmpdir(), 'exf-env-test
 
 test('ExFuscator Env is a separate command from the original Env', () => {
   assert.equal(parseCommand('.exfenv').tool.key, 'exfenv');
+  assert.equal(parseCommand('.exfenv --explore').exploreEvents, true);
   assert.equal(parseCommand('.dump').tool.key, 'dump');
   assert.equal(parseCommand('.exf').tool.key, 'exfuscator');
 });
@@ -41,6 +42,56 @@ return true, 65\n`);
   assert.match(source,/function body not captured/);
   assert.doesNotMatch(source,/hidden callback/);
   assert.match(source,/return true, 65/);
+});
+
+test('synthetic callback exploration uses separate sandboxes and leaves results inert', {timeout:30000}, async t => {
+  const dir=temp(t), input=path.join(dir,'input.lua'), output=path.join(dir,'result.luau');
+  fs.writeFileSync(input, `local button=Instance.new('TextButton')
+button.Activated:Connect(function() button.Text='clicked' end)
+button.Activated:Connect(function() error('synthetic failure') end)
+return true`);
+  const r=await runExfuscatorEnv(input,output,{timeoutMs:20000,exploreEvents:true});
+  assert.equal(r.exploration.candidates,2);
+  assert.equal(r.exploration.attempted,2);
+  assert.equal(r.exploration.completed,1);
+  assert.equal(r.exploration.errors,1);
+  const source=fs.readFileSync(output,'utf8');
+  assert.match(source,/SYNTHETIC callback scenario 1/);
+  assert.match(source,/-- \| v1\.Text = "clicked"/);
+  assert.match(source,/-- \| -- Arena Env: synthetic callback error:/);
+  assert.match(source,/return true[\s\S]*-- ExFuscator Env: SYNTHETIC/);
+  assert.doesNotMatch(source,/^v1\.Text = "clicked"/m);
+  assert.equal(inertScenario('a\r\nprint(1)\n]=]'), '-- | a\n-- | print(1)\n-- | ]=]');
+});
+
+test('synthetic input callbacks receive distinct isolated keyboard and mouse scenarios', {timeout:30000}, async t => {
+  const dir=temp(t), input=path.join(dir,'input.lua'), output=path.join(dir,'result.luau');
+  fs.writeFileSync(input, `local b=Instance.new('TextButton')
+b.InputBegan:Connect(function(input)
+  if input.UserInputType == Enum.UserInputType.MouseButton1 then b.Text='mouse' end
+end)
+return true`);
+  const r=await runExfuscatorEnv(input,output,{timeoutMs:20000,exploreEvents:true});
+  assert.equal(r.exploration.candidates,1);
+  assert.equal(r.exploration.attempted,2);
+  assert.equal(r.exploration.completed,2);
+  const trace=fs.readFileSync(output,'utf8');
+  assert.match(trace,/registration 1, keyboard/);
+  assert.match(trace,/registration 1, mouse/);
+  assert.match(trace,/-- \| v1\.Text = "mouse"/);
+  assert.doesNotMatch(trace,/^v1\.Text = "mouse"/m);
+});
+
+test('synthetic callback timeout is contained and baseline is retained', {timeout:20000}, async t => {
+  const dir=temp(t), input=path.join(dir,'input.lua'), output=path.join(dir,'result.luau');
+  fs.writeFileSync(input, "local b=Instance.new('TextButton') b.Activated:Connect(function() while true do end end) return true");
+  const r=await runExfuscatorEnv(input,output,{timeoutMs:13000,exploreEvents:true});
+  assert.equal(r.diagnostic.status,'completed');
+  assert.equal(r.exploration.timeouts,1);
+  assert.equal(r.exploration.limited,true);
+  const source=fs.readFileSync(output,'utf8');
+  assert.match(source,/return true/);
+  assert.match(source,/Scenario timed out or exceeded output limit/);
 });
 
 test('logger preserves incomplete runtime errors and refuses output overwrite', {timeout:30000}, async t => {
@@ -84,6 +135,24 @@ fs.writeSync(1,JSON.stringify({file,netBlocked,child}));`);
   assert.deepEqual(JSON.parse(result.stdout),{file:true,netBlocked:true,child:true});
 });
 
+test('modified upstream protection guard reports failure rather than bypassing it',
+  {skip:!process.env.EXF_CALL_SAMPLE, timeout:30000}, async t => {
+  const bytes=fs.readFileSync(process.env.EXF_CALL_SAMPLE);
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), 'ab5ff00256d16717fdce4fe777f7fca022430396147a544f954c20a657475f1b');
+  const source=bytes.toString('utf8'), guard='~=65 or ao(';
+  assert.equal(source.split(guard).length,2);
+  const dir=temp(t), input=path.join(dir,'modified.lua'), output=path.join(dir,'trace.luau');
+  const baseline=path.join(dir,'baseline.luau');
+  const unmodified=await runExfuscatorEnv(process.env.EXF_CALL_SAMPLE,baseline,{timeoutMs:20000});
+  assert.equal(unmodified.diagnostic.status,'completed');
+  assert.match(fs.readFileSync(baseline,'utf8'),/ExF call/);
+  fs.writeFileSync(input,source.replace(guard,'~=66 or ao('));
+  const result=await runExfuscatorEnv(input,output,{timeoutMs:20000});
+  assert.equal(result.diagnostic.status,'runtime_error');
+  assert.match(fs.readFileSync(output,'utf8'),/Runtime error: EXF1/);
+  assert.doesNotMatch(fs.readFileSync(output,'utf8'),/ExF call/);
+});
+
 test('submitted sample records simulated top-level UI in isolated ExFuscator Env',
   {skip:!process.env.EXF_USER_SAMPLE, timeout:60000}, async t => {
   const input=process.env.EXF_USER_SAMPLE;
@@ -98,4 +167,19 @@ test('submitted sample records simulated top-level UI in isolated ExFuscator Env
   assert.match(text,/TweenInfo\.new/);
   assert.match(text,/function body not captured/);
   assert.match(text,/return true, "exfuscator", 65/);
+});
+
+test('submitted sample explores button callbacks as inert synthetic scenarios',
+  {skip:!process.env.EXF_USER_SAMPLE || !process.env.EXF_USER_EXPLORE, timeout:60000}, async t => {
+  const input=process.env.EXF_USER_SAMPLE;
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync(input)).digest('hex'),
+    'a15d4f4e090c18906ef0b8e3b6a4b62925867cb385eff4491071bb3c3a0085ea');
+  const output=path.join(temp(t),'explored.luau');
+  const r=await runExfuscatorEnv(input,output,{timeoutMs:50000, exploreEvents:true});
+  assert.equal(r.exploration.candidates,9);
+  assert.equal(r.exploration.completed,16);
+  assert.equal(r.exploration.errors,0);
+  assert.match(fs.readFileSync(output,'utf8'),/SYNTHETIC callback scenario 8/);
+  assert.match(fs.readFileSync(output,'utf8'),/-- \| v12\.Active = false/);
+  assert.match(fs.readFileSync(output,'utf8'),/-- \| v13\.Active = false/);
 });
