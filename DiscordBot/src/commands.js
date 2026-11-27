@@ -63,19 +63,22 @@ function parseCommand(content) {
   if (command === '.get') return { kind: 'get', command, url: remainder && !/\s/.test(remainder) ? remainder : null, tool: { key: 'get', label: 'Roblox HTTP' } };
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
   let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false;
-  let eatSeed, eatLayout;
+  let eatSeed, eatLayout, eatProfile;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
       const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
       if (!token) return {kind:'invalid', message:'Invalid Eatfuscator option.'};
       const seedMatch = /^--seed=(0|[1-9][0-9]{0,9})$/.exec(token[1]);
       const layoutMatch = /^--layout=([0-3],[0-3],[0-3],[0-3])$/.exec(token[1]);
+      const profileMatch = /^--profile=(0\.51\.1|legacy)$/.exec(token[1]);
       if (seedMatch && eatSeed === undefined && Number(seedMatch[1]) <= 0xffffffff) eatSeed = Number(seedMatch[1]);
       else if (layoutMatch && eatLayout === undefined && new Set(layoutMatch[1].split(',')).size === 4) eatLayout = layoutMatch[1];
+      else if (profileMatch && eatProfile === undefined) eatProfile = profileMatch[1];
       else return {kind:'invalid', message:'Invalid Eatfuscator option.'};
       remainder = remainder.slice(token[0].length).trim();
     }
     if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
+    if (eatProfile === '0.51.1' && eatSeed !== undefined && eatLayout === undefined) return {kind:'invalid', message:'0.51.1 with a seed requires an explicit --layout.'};
   }
   const exfFlags = [];
   let exfEnv = false;
@@ -128,7 +131,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, and scheduler options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

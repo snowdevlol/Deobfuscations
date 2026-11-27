@@ -128,7 +128,7 @@ function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
 }
 
 function outputExtensionFor(tool, inputName) {
-  if (tool?.key === 'eat') return '.txt';
+  if (tool?.key === 'eat') return '.lua';
   if (tool?.key === 'luau-bytecode' || tool?.key === 'mnv') return '.luau';
   if (tool?.key === 'luac' || tool?.key === 'psu' || tool?.key === 'ironbrew2' || tool?.key === 'hercules' || tool?.key === 'exfuscator') return '.lua';
   return path.extname(String(inputName || '')).toLowerCase() === '.luau' ? '.luau' : tool.outputExtension;
@@ -905,6 +905,8 @@ async function handleMessage(message) {
       exfEnv: toolKey === 'exfuscator' && parsed.exfEnv === true,
       eatSeed: parsed.eatSeed,
       eatLayout: parsed.eatLayout,
+      eatProfile: parsed.eatProfile,
+      luaDelivery: toolKey === 'eat',
       tmpDir: tempDir,
       timeoutMs: config.processTimeoutMs,
       sourceFilename: input.name,
@@ -982,7 +984,7 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
-    if (toolKey === 'eat') resultName = safeOutputName(input.name, '.txt', `.eat.${toolResult.eatMode}`);
+    if (toolKey === 'eat') resultName = safeOutputName(input.name, '.lua', `.eat.${toolResult.eatMode}`);
     if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
       ['candidate','embedded_candidate'].includes(toolResult.xhiderMode) ? '.lua' : '.txt', `.xhider.${toolResult.xhiderMode}`);
@@ -1230,7 +1232,9 @@ async function handleMessage(message) {
         candidate: 'Automatically cleaned, unverified source-like candidate, not the original source; unlifted prototypes and runtime behavior are not verified.',
         reference: 'Official upstream-published source reference for this exact sample, with comments removed (github.com/tienxida112-blip/Eatfuscator, tag 0.50.0, Test/cases_state_machine.lua). This is a hash-based reference lookup, NOT a deobfuscation result; equivalence to the protected artifact has not been independently verified.'
       };
-      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official 0.50.0 sample matched by SHA-256; its published seed and a candidate layout were used.' : '') + (toolResult.inferredLayout ? ' Field layout was inferred heuristically from loader syntax and is not verified.' : '');
+      result.note = (details[toolResult.eatMode] || details.analysis) + (toolResult.officialSampleMetadata ? ' Exact official sample matched by SHA-256; its published seed and a candidate layout were used.' : '') + (toolResult.inferredLayout ? ' Field layout was inferred heuristically from loader syntax and is not verified.' : '') +
+        (toolResult.assumedProfile === '0.51.1' ? ' Assumed 0.51.1 profile; this is not version detection or verification.' : toolResult.assumedProfile === 'legacy' ? ' Assumed legacy cipher profile; newer inputs may require an explicit profile.' : '') +
+        (['analysis','pseudo'].includes(toolResult.eatMode) ? ' The Lua attachment contains inert inspection comments, not a recovered program.' : '');
     }
     if (toolKey === 'luraph') {
       result.reviewWarning = true;

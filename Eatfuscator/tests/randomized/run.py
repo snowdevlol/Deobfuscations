@@ -15,6 +15,7 @@ parser.add_argument("--upstream", required=True, type=pathlib.Path)
 parser.add_argument("--luac", required=True, type=pathlib.Path)
 parser.add_argument("--workdir", type=pathlib.Path, help="retain generated artifacts")
 parser.add_argument("--upstream-revision", help="explicitly pin a different upstream Git commit for compatibility testing")
+parser.add_argument("--profile", choices=("legacy", "0.51.1"), default="legacy", help="explicit cipher and operand profile")
 parser.add_argument("--random-seed", type=int, default=114922, help="seed for synthetic inputs and build seeds")
 parser.add_argument("--linear-count", type=int, default=100, choices=range(1, 1001), metavar="1..1000")
 parser.add_argument("--outside-count", type=int, default=30, choices=range(0, 1001), metavar="0..1000")
@@ -107,12 +108,14 @@ for i, s in enumerate(samples):
             info["header_permutation_code"],
             info["tag_permutation_code"],
             constant_keys=(vals[12], vals[25], vals[27]),
+            cipher_profile=args.profile,
         )
         programs, tags, sealed = forge.infer_and_recover(image, report["prototypes"])
         legacy = forge.is_fixed_legacy(programs, tags)
         keys = (vals[12], vals[25], vals[24])
         masked = forge.open_masked(programs, sealed, keys, legacy_layout=s["layout"] if legacy else None)
-        raw = (word_fields.unmask_legacy if legacy else word_fields.unmask)(masked, keys, s["layout"])
+        raw = (word_fields.unmask_legacy(masked, keys, s["layout"]) if legacy else
+               word_fields.unmask(masked, keys, s["layout"], profile=args.profile))
         expected = {}
 
         def visit(proto):
@@ -136,6 +139,8 @@ for i, s in enumerate(samples):
         sys.executable,
         str(EAT / "inner_image.py"),
         str(root / f"{i:03}.lua"),
+        "--profile",
+        args.profile,
         "--source",
         "--seed",
         str(s["seed"]),
