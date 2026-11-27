@@ -64,3 +64,27 @@ test('.snv exposes runtime errors instead of calling the trace complete recovery
  assert.match(JSON.stringify(sent[0].payload),/runtime error/i);
  assert.match(JSON.stringify(sent[0].payload),/partial/i);
 });
+
+test('.snv --clean processes existing traces without executing them',async()=>{
+ const {HEADER}=require('../src/snowveil-trace-cleaner');
+ source=Buffer.from(HEADER+'\nerror("never run") --[[ simulated return ]]\n');
+ const sent=await run('.snv --clean https://example.org/input.lua','snv-test-clean');
+ assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);
+ assert.match(sent[0].files[0].bytes.toString(),/error\("never run"\)/);
+ assert.doesNotMatch(sent[0].files[0].bytes.toString(),/\[\[ simulated return \]\]/);
+ assert.match(JSON.stringify(sent[0].payload),/without executing it/);
+ assert.equal(parseCommand('.snv --clean --trace').kind,'invalid');
+ assert.equal(parseCommand('.snv --clean --explore').kind,'invalid');
+ assert.equal(parseCommand('.snv --clean --clean').kind,'invalid');
+});
+
+test('.snv --clean on a protected input formats the newly generated trace', {skip:!sampleDir,timeout:30000},async()=>{
+ source=fs.readFileSync(path.join(sampleDir,'output2.snowveil.txt'));
+ const sent=await run('.snv --clean https://example.org/input.lua','snv-test-clean-protected');
+ assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);
+ const text=sent[0].files[0].bytes.toString();
+ assert.match(text,/print\("v3\.9 passed lmao"\)/);
+ assert.match(text,/simulated Path2D result/);
+ assert.doesNotMatch(text,/\[\[ simulated return \]\]/);
+ assert.match(JSON.stringify(sent[0].payload),/Cleaner removed selected logger boilerplate/);
+});

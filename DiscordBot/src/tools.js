@@ -673,8 +673,13 @@ async function runMoonsec(inputPath, outputPath, options, locations) {
 async function runDump(inputPath, outputPath, options = {}) {
   const source = await fs.promises.readFile(inputPath, 'utf8');
   if (source.includes('\u0000')) throw Object.assign(new Error('binary input'), { code: 'INVALID_SOURCE' });
-  const result = await dumpEnvironment(source, {
-    timeoutMs: options.timeoutMs || 45000,
+  const started = Date.now();
+  const timeoutMs = options.timeoutMs || 45000;
+  const existingTrace = options.snowveilClean === true && source.startsWith(require('./snowveil-trace-cleaner').HEADER);
+  const result = existingTrace
+    ? {source, log: [], stats: {lines: source.split('\n').length, diagnostics: {status:'unknown'}}, recoveredFrom:'luau-logger', layers:null}
+    : await dumpEnvironment(source, {
+    timeoutMs,
     dumperScript: options.dumperScript,
     runtime: options.runtime,
     exploreCallbacks: options.exploreCallbacks === true,
@@ -684,6 +689,17 @@ async function runDump(inputPath, outputPath, options = {}) {
     scheduler: options.scheduler,
     compat: options.compat === true,
   });
+  let snowveilCleaner;
+  if (options.snowveilClean === true) {
+    try {
+      const remaining = timeoutMs - (Date.now() - started);
+      if (remaining <= 0) throw new Error('No time left for cleaning');
+      result.source = await require('./snowveil-trace-cleaner').cleanSnowveilTrace(result.source, {
+        timeoutMs: remaining, maxOutputBytes: options.maxOutputBytes,
+      });
+      snowveilCleaner = 'completed';
+    } catch { snowveilCleaner = 'failed'; }
+  }
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });
   }
@@ -691,7 +707,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     throw Object.assign(new Error('dumper output too large'), { code: 'OUTPUT_LIMIT' });
   }
   await fs.promises.writeFile(outputPath, result.source, { encoding: 'utf8', mode: 0o600 });
-  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local' };
+  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
 }
 
 // Only fixed protocol codes from Clyde's CLI may reach a Discord result. Do not
