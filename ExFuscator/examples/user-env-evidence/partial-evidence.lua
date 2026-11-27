@@ -16,48 +16,48 @@ error("UNRESOLVED: runtime guards and environment have not been recovered")
 local function __exf_reconstructed_prefix(environment, resolve_global)
     error("UNRESOLVED: incomplete source prefix; do not execute")
     local environment_value_4 = environment.game
-    local method_4 = environment_value_4["GetService"]
+    local method_4 = environment_value_4.GetService
     local call_result_4 = method_4(environment_value_4, "Players")
     local environment_value_8 = environment.game
-    local method_8 = environment_value_8["GetService"]
+    local method_8 = environment_value_8.GetService
     local call_result_8 = method_8(environment_value_8, "TweenService")
     local environment_value_12 = environment.game
-    local method_12 = environment_value_12["GetService"]
+    local method_12 = environment_value_12.GetService
     local call_result_12 = method_12(environment_value_12, "UserInputService")
-    local field_15 = call_result_4["LocalPlayer"]
-    local method_18 = field_15["WaitForChild"]
+    local field_15 = call_result_4.LocalPlayer
+    local method_18 = field_15.WaitForChild
     local call_result_18 = method_18(field_15, "PlayerGui")
     local resolved_global_21 = resolve_global("Instance")
-    local global_field_21 = resolved_global_21["new"]
+    local global_field_21 = resolved_global_21.new
     local call_result_22 = global_field_21("ScreenGui")
-    ;(call_result_22)["Name"] = "SkyHub"
-    ;(call_result_22)["ResetOnSpawn"] = false
-    ;(call_result_22)["IgnoreGuiInset"] = true
+    ;(call_result_22).Name = "SkyHub"
+    ;(call_result_22).ResetOnSpawn = false
+    ;(call_result_22).IgnoreGuiInset = true
     local resolved_global_33 = resolve_global("Enum")
-    local global_field_33 = resolved_global_33["ZIndexBehavior"]
-    local field_34 = global_field_33["Sibling"]
+    local global_field_33 = resolved_global_33.ZIndexBehavior
+    local field_34 = global_field_33.Sibling
     local arithmetic_38 = 555 * 555
     local arithmetic_704 = arithmetic_38 - 555
     local arithmetic_706 = 555 * 555
     local arithmetic_707 = arithmetic_706 + 555
-    ;(call_result_22)["ZIndexBehavior"] = field_34
-    ;(call_result_22)["Parent"] = call_result_18
+    ;(call_result_22).ZIndexBehavior = field_34
+    ;(call_result_22).Parent = call_result_18
     local environment_value_138 = environment.Instance
-    local field_138 = environment_value_138["new"]
+    local field_138 = environment_value_138.new
     local call_result_356 = field_138("Frame")
     local resolved_global_360 = resolve_global("UDim2")
-    local global_field_360 = resolved_global_360["fromOffset"]
+    local global_field_360 = resolved_global_360.fromOffset
     local call_result_361 = global_field_360(320, 220)
-    ;(call_result_356)["Size"] = call_result_361
+    ;(call_result_356).Size = call_result_361
     local arithmetic_367 = 290 - 290
     local arithmetic_483 = 290 + 290
     local arithmetic_484 = arithmetic_483 + 290
     local unary_124 = -(160)
     local unary_445 = -(110)
     local resolved_global_446 = resolve_global("UDim2")
-    local global_field_446 = resolved_global_446["new"]
+    local global_field_446 = resolved_global_446.new
     local call_result_446 = global_field_446(0.5, unary_124, 0.5, unary_445)
-    ;(call_result_356)["Position"] = call_result_446
+    ;(call_result_356).Position = call_result_446
     -- UNRESOLVED: stopped before entry instruction 450; remaining behavior omitted.
 end
 

@@ -1081,6 +1081,10 @@ async function handleMessage(message) {
         : [t(exfNote, lang),
           toolResult?.cleanupApplied ? t('status_exf_cleanup_applied', lang) : null,
           toolResult?.cleanupFailed ? t('status_exf_cleanup_failed', lang) : null].filter(Boolean).join('\n\n');
+      const cleaner = toolResult?.outputCleaner;
+      if (cleaner?.status === 'completed' && Number.isSafeInteger(cleaner.changes) && cleaner.changes > 0 && cleaner.changes <= 1000000) {
+        result.note += '\n\n' + t('status_exf_field_cleaner', lang, {count:cleaner.changes});
+      } else if (cleaner?.status === 'skipped') result.note += '\n\n' + t('status_exf_field_cleaner_skipped', lang);
       if (parsed.exfEnv) {
         const evidence = toolResult?.envEvidence;
         result.note += '\n\n' + (evidence?.status === 'completed' && Number.isSafeInteger(evidence.matches) && evidence.matches >= 0 && evidence.matches <= 32

@@ -194,6 +194,8 @@ const translations = {
     status_exf_readable_note: 'The additional readable file is unverified and has a safety barrier. It may still contain goto and unresolved closures; it is Lua, not Luau. Do not execute it.',
     status_exf_cleanup_applied: 'The static cleanup pass was applied before sending this candidate.',
     status_exf_cleanup_failed: 'The static cleanup pass failed; the raw partial candidate was retained and sent as a safe fallback.',
+    status_exf_field_cleaner: 'Output cleaner simplified {count} literal field accesses; unresolved operations and safety notices remain.',
+    status_exf_field_cleaner_skipped: 'Output cleaner was skipped; the previous static result was retained.',
     err_exf_failed: 'ExFuscator could not decode this variant or produce a valid partial Lua candidate. No output attached.',
     err_exf_unsupported: 'unsupported format: expected a supported ExFuscator VM or partial lift',
     err_exf_reconstruction_unavailable: 'ExFuscator source reconstruction is unavailable: {reason}. No diagnostic or report was attached.',

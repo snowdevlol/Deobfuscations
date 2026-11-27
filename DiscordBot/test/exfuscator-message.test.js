@@ -112,7 +112,7 @@ test('.exf --env sends one Lua file with a clear sandbox evidence status', async
     fs.writeFileSync(out, source);
     return {partialAnalysis:true, partialKind:'exfuscator-candidate', outputPath:out, syntax:'lua52',
       exfSourceCandidate:{status:'unavailable',fallback:{stage:'RECONSTRUCTION',prototype:0,instruction:450}},
-      envEvidence:{status:'completed',matches:4,names:1}};
+      envEvidence:{status:'completed',matches:4,names:1}, outputCleaner:{status:'completed',changes:3}};
   };
   const {sent} = await send('.exf --env', 'exf-msg-env');
   assert.equal(sent.length,1);
@@ -120,6 +120,7 @@ test('.exf --env sends one Lua file with a clear sandbox evidence status', async
   assert.match(sent[0].files[0].name,/\.lua$/);
   assert.match(JSON.stringify(sent[0].components),/4 static call shapes/);
   assert.match(JSON.stringify(sent[0].components),/1 unique object-name patterns/);
+  assert.match(JSON.stringify(sent[0].components),/Output cleaner simplified 3/);
   assert.match(JSON.stringify(sent[0].components),/instruction 450/);
 });
 
