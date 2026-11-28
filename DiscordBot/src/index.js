@@ -1232,7 +1232,7 @@ async function handleMessage(message) {
           + (wynReport.payloadDecoded
             ? ` The base85 layer was decoded (${wynReport.payloadDecoded} bytes), but the compression layer beneath it is left encoded, so this is not recovered source.`
             : ' No string layer was found to decode: this variant keeps its payload in the VM, so nothing was recovered.')
-          + ` Recovered ${wynReport.plainStrings || 0} plain strings, ${wynReport.opcodeTables || 0} dispatch table(s) and ${wynReport.apiSurfaces || 0} environment surfaces. The encrypted body is not returned.`;
+          + ` Recovered ${wynReport.plainStrings || 0} plain strings and ${wynReport.apiSurfaces || 0} environment surfaces; ${wynReport.numericTables || 0} numeric table(s) reported as shape only. The encrypted body is not returned.`;
       if (damage) result.note += ` Destructive rename artefacts present (${damage}); they are not recoverable from this file.`;
       result.reviewWarning = Boolean(toolResult?.guardOnly || wynReport.damageFindings);
     }

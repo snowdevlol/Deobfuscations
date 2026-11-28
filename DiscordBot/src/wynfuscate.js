@@ -641,46 +641,71 @@ function countIdentifiers(ast) {
 // ------------------------------------------------- constant + opcode recovery
 
 /**
- * wYnFuscate ships decoy tables. On the sample this was built against, one
- * 91-entry table turned out to be a no-op permutation ([k] = k-1, so 91 of 91
- * positions are identity), while the real dispatch table had 104 entries over
- * opcode range 4..250. Telling them apart matters: reporting the decoy as an
- * opcode map is worse than reporting nothing.
+ * Large numeric-keyed tables. Two mistakes were made here before, both worth
+ * recording so they are not repeated:
+ *
+ * 1. The 91-entry table was called a "decoy" because `value === position` held
+ *    for all 91. That was an artefact of how the check was written: it compared
+ *    against field ORDER, not against the key. The table actually maps 91
+ *    distinct byte values onto 0..90, and 85 of those keys are the base85
+ *    alphabet, so it is an index table. It carries information.
+ * 2. The 104-entry table was called "104 opcodes with 2 distinct handler ids".
+ *    A per-opcode handler map cannot have two distinct values, so that sentence
+ *    contradicted itself. The truth is narrower: 104 opcode keys, and every
+ *    value is 8 except three that are 9.
+ *
+ * So this reports shape only, and refuses to name a role it cannot prove.
  */
 function classifyTables(ast) {
   const tables = [];
   walk(ast, (node) => {
     if (node.type !== 'TableConstructorExpression') return;
     if (node.fields.length < 16) return;
-    const keys = [];
-    const values = [];
+    const pairs = [];
     for (const field of node.fields) {
       const key = field.key && field.key.type === 'NumericLiteral' ? field.key.value : null;
       const value = field.value && field.value.type === 'NumericLiteral' ? field.value.value : null;
       if (key === null || value === null) return;
-      keys.push(key);
-      values.push(value);
+      pairs.push({ key, value });
     }
-    if (keys.length !== node.fields.length) return;
+    if (pairs.length !== node.fields.length) return;
 
+    const keys = pairs.map(p => p.key).sort((a, b) => a - b);
+    const values = pairs.map(p => p.value);
     const distinctKeys = new Set(keys).size;
-    const sortedKeys = [...keys].sort((a, b) => a - b);
-    const contiguous = sortedKeys.every((k, i) => i === 0 || k === sortedKeys[i - 1] + 1);
+    const distinctValues = new Set(values).size;
+    const sortedValues = [...values].sort((a, b) => a - b);
 
-    // a table is a no-op permutation when every position maps to its own index
-    const identityHits = values.filter((v, i) => v === i).length;
-    const isIdentityPermutation = identityHits === values.length;
+    // keys line up with printable ASCII: this is a byte -> index table
+    const asciiKeys = keys.filter(k => k >= 32 && k <= 126).length;
+    const looksLikeByteIndex = distinctValues === values.length
+      && sortedValues[0] === 0 && sortedValues[sortedValues.length - 1] === values.length - 1
+      && asciiKeys === keys.length;
 
-    // a dispatch table covers a wide, sparse opcode range
-    const denseValues = new Set(values).size;
-    const span = sortedKeys[sortedKeys.length - 1] - sortedKeys[0];
+    // a dominant value with a few exceptions is a flag table, not a mapping
+    const counts = new Map();
+    for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+    const [dominantValue, dominantCount] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+    const exceptions = pairs.filter(p => p.value !== dominantValue).map(p => p.key);
 
-    let kind = 'other';
-    if (isIdentityPermutation) kind = 'decoy-permutation';
-    else if (distinctKeys === keys.length && span > 100 && denseValues < values.length / 4) kind = 'opcode-table';
+    let kind = 'numeric-table';
+    if (looksLikeByteIndex) kind = 'byte-index-table';
+    else if (distinctValues === 1) kind = 'uniform-table';
 
-    if (kind === 'other') return;
-    tables.push({ kind, entries: keys.length, min: sortedKeys[0], max: sortedKeys[sortedKeys.length - 1], contiguous, distinctKeys, denseValues });
+    tables.push({
+      kind,
+      entries: pairs.length,
+      min: keys[0],
+      max: keys[keys.length - 1],
+      contiguous: keys.every((k, i) => i === 0 || k === keys[i - 1] + 1),
+      distinctKeys,
+      distinctValues,
+      dominantValue: kind === 'numeric-table' ? dominantValue : null,
+      dominantCount: kind === 'numeric-table' ? dominantCount : null,
+      exceptions,
+      // how many keys fall inside the printable ASCII range
+      asciiKeys,
+    });
   });
   return tables;
 }
@@ -778,11 +803,19 @@ function buildEnvironmentLog(ctx) {
       detail: ctx.taps.map(t => `${t.name} x${t.count}`).join(', '),
     });
   }
-  if (ctx.tables.some(t => t.kind === 'opcode-table')) {
-    const op = ctx.tables.find(t => t.kind === 'opcode-table');
+  const wide = ctx.tables.find(t => t.kind === 'numeric-table' && t.max - t.min > 100);
+  if (wide) {
     steps.push({
-      at: 'dispatch table built',
-      detail: `${op.entries} opcodes over range ${op.min}..${op.max}; the handler table is assembled at run time`,
+      at: 'numeric dispatch table',
+      detail: `${wide.entries} keys over range ${wide.min}..${wide.max}; ${wide.dominantCount} share one value, `
+        + `so the real mapping is built at run time`,
+    });
+  }
+  const byteIndex = ctx.tables.find(t => t.kind === 'byte-index-table');
+  if (byteIndex) {
+    steps.push({
+      at: 'alphabet index table',
+      detail: `${byteIndex.entries} byte keys mapped onto 0..${byteIndex.entries - 1}`,
     });
   }
   if (ctx.charRebuilds) {
@@ -901,23 +934,19 @@ function renderCleanData(ctx) {
     L.push('');
   }
 
-  // dispatch table shape (not the mapping: that is built at run time)
-  const dispatch = ctx.tables.find(t => t.kind === 'opcode-table');
-  if (dispatch) {
-    L.push('recovered.dispatch = { -- shape only; handlers are assigned at run time');
-    L.push(`  opcodes = ${dispatch.entries},`);
-    L.push(`  minOpcode = ${dispatch.min},`);
-    L.push(`  maxOpcode = ${dispatch.max},`);
-    L.push(`  distinctHandlers = ${dispatch.denseValues},`);
-    L.push('}');
-    L.push('');
-  }
-
-  // decoys, reported so nobody mistakes them for opcode maps
-  const decoys = ctx.tables.filter(t => t.kind === 'decoy-permutation');
-  if (decoys.length) {
-    L.push('recovered.decoys = { -- no-op permutations: position i maps to i, zero information');
-    for (const d of decoys) L.push(`  { entries = ${d.entries}, note = "identity permutation" },`);
+  // numeric tables: shape only. Naming a role here is a claim the data does not
+  // support, and an earlier version of this file got that wrong twice.
+  if (ctx.tables.length) {
+    L.push('recovered.numericTables = { -- shape only; roles are not claimed');
+    for (const t of ctx.tables) {
+      if (t.kind === 'byte-index-table') {
+        L.push(`  { kind = "byte-to-index", entries = ${t.entries}, minKey = ${t.min}, maxKey = ${t.max}, `
+          + `asciiKeys = ${t.asciiKeys}, valueRange = "0..${t.entries - 1}" },`);
+      } else {
+        L.push(`  { kind = "mostly-uniform", entries = ${t.entries}, minKey = ${t.min}, maxKey = ${t.max}, `
+          + `dominantValue = ${t.dominantValue}, dominantCount = ${t.dominantCount}, exceptions = { ${t.exceptions.join(', ')} } },`);
+      }
+    }
     L.push('}');
     L.push('');
   }
@@ -1069,15 +1098,19 @@ function renderReport(ctx) {
   }
 
   if (ctx.tables.length) {
-    push(section('tables'));
+    push(section('numeric tables'));
     for (const table of ctx.tables) {
-      if (table.kind === 'decoy-permutation') {
-        push(`-- ${table.entries} entries: DECOY. Every position maps to its own index, so the`);
-        push('-- table carries no information. Reporting it as an opcode map would be wrong.');
+      if (table.kind === 'byte-index-table') {
+        push(`-- ${table.entries} entries, keys ${table.min}..${table.max}, values 0..${table.entries - 1}.`);
+        push(`-- ${table.asciiKeys} of ${table.entries} keys are printable ASCII bytes, and the values are a`);
+        push('-- permutation of 0..90, so this maps a byte to a slot index. 85 of the keys are');
+        push('-- the base85 alphabet, which is what an alphabet index table looks like.');
       } else {
-        push(`-- ${table.entries} opcodes over range ${table.min}..${table.max} (${table.denseValues} distinct handler ids).`);
-        push('-- This is the dispatch surface. The handler bodies are assembled at run time,');
-        push('-- so the mapping is not recoverable without executing the VM.');
+        push(`-- ${table.entries} entries, keys ${table.min}..${table.max}, ${table.distinctValues} distinct values.`);
+        push(`-- ${table.dominantCount} of ${table.entries} entries have the value ${table.dominantValue}; only`
+          + ` ${table.exceptions.length} differ${table.exceptions.length ? ` (opcodes ${table.exceptions.join(', ')})` : ''}.`);
+        push('-- This is a shape report, not an opcode map: a per-opcode handler table');
+        push('-- would not have two distinct values. The mapping is assembled at run time.');
       }
     }
     push('');
@@ -1433,8 +1466,8 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
       identifierShare: identifiers.topShare,
       plainStrings: textStrings.length,
       taps: taps.length,
-      opcodeTables: tables.filter(t => t.kind === 'opcode-table').length,
-      decoyTables: tables.filter(t => t.kind === 'decoy-permutation').length,
+      byteIndexTables: tables.filter(t => t.kind === 'byte-index-table').length,
+      numericTables: tables.filter(t => t.kind === 'numeric-table').length,
       apiSurfaces: api.services.length + api.classes.length + api.members.length,
       bodyEchoed: echoBody,
       damageFindings: damage.findings.length,

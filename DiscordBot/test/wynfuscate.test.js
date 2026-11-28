@@ -541,24 +541,38 @@ test('every tool command parses and is accepted by the router', () => {
 // Constants, environment surface, and the body-echo policy
 // ---------------------------------------------------------------------------
 
-test('a no-op permutation table is reported as a decoy, not as an opcode map', () => {
-  // the real sample has exactly this decoy: 91 entries, position i -> i
-  const entries = Array.from({ length: 91 }, (_, i) => `[${i + 33}]=${i}`).join(',');
-  const ast = parse(`local t = {${entries}}`);
-  const tables = classifyTables(ast);
+test('a byte-keyed table is reported as an index table, not a decoy', () => {
+  // This is the real 91-entry table shape: keys are printable ASCII bytes and
+  // values are a permutation of 0..90. An earlier version of this engine called
+  // it a decoy because it compared values against field order instead of the
+  // key, which is a bug that made a real table look worthless.
+  const pairs = [];
+  const alphabet = 'w2}qca4QuGh=0JimWUy!zfkVt&oD59sL6>pKgIe%H1SYP<R]:nA7Ovx[F$C(.#@/)NBrE3*{ldb-X?Mj8+^TZ|;, _`~';
+  for (let i = 0; i < 91; i++) pairs.push(`[${alphabet.charCodeAt(i)}]=${i}`);
+  const tables = classifyTables(parse(`local t = {${pairs.join(',')}}`));
+
   assert.strictEqual(tables.length, 1);
-  assert.strictEqual(tables[0].kind, 'decoy-permutation');
+  assert.strictEqual(tables[0].kind, 'byte-index-table');
   assert.strictEqual(tables[0].entries, 91);
+  assert.strictEqual(tables[0].asciiKeys, 91);
 });
 
-test('a sparse table over a wide opcode range is reported as the dispatch table', () => {
-  // 104 opcodes across 4..250 with few distinct handler ids, as measured
-  const keys = Array.from({ length: 104 }, (_, i) => 4 + Math.floor((i * 246) / 104));
-  const entries = [...new Set(keys)].map((k, i) => `[${k}]=${i < 3 ? 9 : 8}`).join(',');
-  const ast = parse(`local t = {${entries}}`);
-  const opcode = classifyTables(ast).find(t => t.kind === 'opcode-table');
-  assert.ok(opcode, 'the dispatch table must be recognised');
-  assert.ok(opcode.max - opcode.min > 100);
+test('a table with two distinct values is reported as shape, never as a handler map', () => {
+  // 104 opcode keys, value 8 except three that are 9. Calling this "104 opcodes
+  // with 2 distinct handler ids" contradicted itself: a per-opcode map cannot
+  // have two distinct values. The report must state the shape and stop.
+  // keys chosen to include 94, 95 and 96, matching the measured sample
+  const keys = [94, 95, 96];
+  for (let k = 4; keys.length < 104; k++) if (!keys.includes(k)) keys.push(k);
+  const pairs = keys.map(k => `[${k}]=${[94, 95, 96].includes(k) ? 9 : 8}`);
+  const [table] = classifyTables(parse(`local t = {${pairs.join(',')}}`));
+
+  assert.strictEqual(table.kind, 'numeric-table');
+  assert.strictEqual(table.dominantValue, 8);
+  // 101 of 104 keys carry the value 8; the three that differ are reported by key,
+  // which is the only claim the data supports.
+  assert.strictEqual(table.dominantCount, 101);
+  assert.deepStrictEqual(table.exceptions.sort((a, b) => a - b), [94, 95, 96]);
 });
 
 test('the environment log names the builtins the wrapper re-derives', () => {
@@ -696,7 +710,7 @@ test('by default the result is a Lua table, not a wall of comments', async () =>
   assert.match(text, /return recovered/);
   assert.match(text, /recovered\.variant = "closure-vm"/);
   assert.match(text, /recovered\.strings = \{/);
-  assert.match(text, /recovered\.dispatch = \{/);
+  assert.match(text, /recovered\.numericTables = \{/);
   // comments are a minority of the file, not all of it
   const lines = text.split('\n').filter(l => l.trim());
   const commentLines = lines.filter(l => l.trim().startsWith('--'));
