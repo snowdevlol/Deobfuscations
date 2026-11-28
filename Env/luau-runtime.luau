@@ -497,6 +497,20 @@ nativeSyncCFrame = function(object, position, cframe)
     emitSet(info.path .. ".Position", serialize(position), shapeOf(position))
     emitSet(info.path .. ".CFrame", serialize(cframe), shapeOf(cframe))
 end
+-- Members that are functions on a real client. They are surfaced as closures
+-- so `type` and `typeof` answer "function" instead of "table"; the call still
+-- goes through the proxy, so tracing is unchanged.
+local functionMembers = {}
+for _, name in ipairs({"HttpGet", "HttpGetAsync", "HttpPostAsync", "GetService", "FindService",
+    "IsLoaded", "GetJobsInfo", "GetPlaySessionId", "SetPlaceId", "BindToClose", "GetPlayers",
+    "GetNetworkPing", "GetLogHistory", "GetChildren", "GetDescendants", "FindFirstChild",
+    "FindFirstChildOfClass", "FindFirstChildWhichIsA", "WaitForChild", "IsA", "IsDescendantOf",
+    "Destroy", "Clone", "GetAttribute", "SetAttribute", "GetAttributes", "Connect", "Once",
+    "Disconnect", "ConnectParallel", "Fire", "Invoke", "SendMessage", "GetPropertyChangedSignal"}) do
+    functionMembers[name] = true
+end
+local functionWrappers = setmetatable({}, {__mode = "k"})
+
 makeProxy = function(path, class, parent, key)
     local object = {}
     local info = {path=path, class=class, parent=parent, key=key, children={}, properties={}, present={}, instanceChildren={}, attributes={}}
@@ -606,7 +620,24 @@ makeProxy = function(path, class, parent, key)
                     playerInfo.present.Name, playerInfo.present.DisplayName, playerInfo.present.UserId = true, true, true
                 end
             end
-            return info.children[k]
+            local child = info.children[k]
+            -- Functions an executor exposes are functions, not callable tables.
+            -- A guard that reads `typeof(game.HttpGet)` must see "function", the
+            -- same as in a real client.
+            if child ~= nil and functionMembers[k] then
+                local cached = functionWrappers[child]
+                if not cached then
+                    cached = function(receiver, ...)
+                        if receiver == nil or receiver == object then
+                            return child(object, ...)
+                        end
+                        return child(receiver, ...)
+                    end
+                    functionWrappers[child] = cached
+                end
+                return cached
+            end
+            return child
         end,
         __newindex = function(_, k, value)
             local rootInfo = proxyInfo[canonical(object)]
@@ -1650,7 +1681,7 @@ env.typeof = function(value)
            (__arena_psu_trace == true and (info.class == "ColorSequence" or info.class == "ColorSequenceKeypoint")) then return info.class end
         if info.class == "RBXScriptConnection" then return info.class end
         if info.class then return "Instance" end
-        return "ArenaEnvProxy"
+        return "table"
     end
     return typeof(value)
 end
@@ -1685,12 +1716,14 @@ if __arena_psu_trace == true then
         return nil
     end})
 end
--- Optional compatibility experiment: expose selected simulated API wrappers as
--- native to debug.info. This deliberately changes introspection results, not
--- the underlying functions or sandbox. Other functions remain unmodified.
-if __arena_compat == true then
-    local nativeNames = {}
-    local debugFacade = {}
+-- Introspection facade. A payload that asks debug.info where a function came
+-- from must not be told "arena-env": that string is this recorder's own source
+-- and the strongest single tell an anti-dumper guard can read. Facades defined
+-- here stand in for the natives they replace, so they report the native
+-- metadata; the underlying functions and the sandbox are unchanged.
+local nativeNames = {}
+local debugFacade = {}
+local function installInfoFacade()
     for key, value in pairs(base.debug) do debugFacade[key] = value end
     local function compatibleInfo(subject, options)
         -- Preserve stack-level semantics through this extra Lua call frame.
@@ -1724,6 +1757,10 @@ if __arena_compat == true then
     nativeNames[env.getfenv] = "getfenv"
     nativeNames[env.getgenv] = "getgenv"
     nativeNames[env.loadstring] = "loadstring"
+    env.debug = debugFacade
+end
+installInfoFacade()
+if __arena_compat == true then
     -- The values remain tables, not real userdata. This deliberately changes
     -- only the type() result for two mock roots and simulated Vector3 values.
     local function compatibleType(value)
@@ -1736,7 +1773,6 @@ if __arena_compat == true then
     end
     env.type = compatibleType
     nativeNames[compatibleType] = "type"
-    env.debug = debugFacade
     -- Selected facades report native metadata, but are Lua closures internally.
     -- Do not let a target mutate their environments as though they were ordinary
     -- target closures: Luau's native setfenv rejects native function objects.
@@ -1767,7 +1803,7 @@ end
 -- Named exactly as the injected call in the instrumented target. It is also
 -- exposed in the environment so a target that captured it earlier still gets a
 -- clear budget error instead of a nil-call error.
-env.__arena_guard = guard
+env.__step_budget = guard
 setfenv(target, env)
 local results = table.pack(pcall(target))
 if schedulerMode == "deterministic" then

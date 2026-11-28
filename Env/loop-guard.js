@@ -4,7 +4,7 @@
 // A target that never yields (the common anti-tamper guard is a `while true`
 // that prints, or retries forever) is only stopped by the host's wall clock,
 // and a run killed that way loses every observation it made. Injecting one
-// `__arena_guard()` call at the top of each loop body lets the simulated
+// `__step_budget()` call at the top of each loop body lets the simulated
 // runtime stop the target itself and report a bounded trace instead.
 //
 // This is a text/AST transform of untrusted input, so it is deliberately
@@ -93,12 +93,12 @@ function collectWithTreeSitter(source) {
         // block opener instead so `while true do end` is still bounded.
         if (block) {
           if (positions.length >= MAX_LOOPS) skipped += 1;
-          else positions.push({ at: block.startIndex, text: '__arena_guard() ' });
+          else positions.push({ at: block.startIndex, text: '__step_budget() ' });
         } else {
           const at = bodyKeywordOffset(source, node.startIndex, node.type === 'repeat_statement');
           if (positions.length >= MAX_LOOPS) skipped += 1;
           else if (at < 0) skipped += 1;
-          else positions.push({ at, text: ' __arena_guard() ' });
+          else positions.push({ at, text: ' __step_budget() ' });
         }
       }
       const children = node.namedChildren;
@@ -125,14 +125,14 @@ function collectWithLuaparse(source) {
       const body = node.body;
       if (positions.length >= MAX_LOOPS) skipped += 1;
       else if (Array.isArray(body) && body.length && body[0] && body[0].range) {
-        positions.push({ at: body[0].range[0], text: '__arena_guard() ' });
+        positions.push({ at: body[0].range[0], text: '__step_budget() ' });
       }
       else {
         // Empty body: place the guard directly after the `do`/`repeat` keyword.
         const text = source.slice(node.range[0], node.range[1]);
         const marker = node.type === 'RepeatStatement' ? /^repeat\b/ : /\bdo\b/;
         const match = marker.exec(text);
-        if (match) positions.push({ at: node.range[0] + match.index + match[0].length, text: ' __arena_guard() ' });
+        if (match) positions.push({ at: node.range[0] + match.index + match[0].length, text: ' __step_budget() ' });
         else skipped += 1;
       }
     }

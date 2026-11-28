@@ -5458,7 +5458,7 @@ do
     end
 end
 
--- Bounded loop instrumentation. The host injects `__arena_guard()` at the start
+-- Bounded loop instrumentation. The host injects `__step_budget()` at the start
 -- of each loop body it can reach; that stops runaway guards before the wall
 -- clock does, so the observations collected so far are still reported. Without
 -- injection (unsupported syntax, or the switch turned off) this is unused.
@@ -5471,12 +5471,12 @@ if __arena_loop_instrumented == true then
     if type(__arena_loop_time_budget) == "number" and __arena_loop_time_budget > 0 then
         _loopSeconds = math.min(_loopSeconds, __arena_loop_time_budget)
     end
-    rawset(_G, "__arena_guard", function()
-        __arena_guard_calls = (__arena_guard_calls or 0) + 1
-        if __arena_guard_calls > 2000000 then
+    rawset(_G, "__step_budget", function()
+        __step_budget_calls = (__step_budget_calls or 0) + 1
+        if __step_budget_calls > 2000000 then
             errorFunction("Arena Env: simulated loop budget exhausted; the target was stopped", 0)
         end
-        if __arena_guard_calls % 1000 ~= 0 then return end
+        if __step_budget_calls % 1000 ~= 0 then return end
         if osLibrary.clock() - _loopStarted > _loopSeconds then
             errorFunction("Arena Env: simulated loop time budget exhausted; the target was stopped", 0)
         end

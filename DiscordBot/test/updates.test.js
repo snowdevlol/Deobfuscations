@@ -92,16 +92,16 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'obscura-handshake');
- assert.match(JSON.stringify(current),/Obscura Executor Shape and Nonce Handshake/i);
+ assert.equal(current.id,'dump-env-does-not-advertise');
+ assert.match(JSON.stringify(current),/\.dump Environment No Longer Advertises Itself/i);
  // The notes must describe this release, not an earlier one.
- assert.match(current.new.join(' '),/the one an executor sends/i);
+ assert.match(current.new.join(' '),/neutral name/i);
  assert.match(current.new.join(' '),/nonce handshake/i);
- assert.match(current.fixed.join(' '),/never attached as `response\.txt`/i);
+ assert.match(current.fixed.join(' '),/leaked its own name/i);
  assert.match(current.removed.join(' '),/No commands were removed/i);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;
- const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:obscura-decoy-diagnostics]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Obscura Executor Shape/);}};
+ const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:obscura-handshake]'}],edit:async()=>edits++};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/No Longer Advertises Itself/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });
