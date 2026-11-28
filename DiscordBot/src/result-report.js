@@ -33,6 +33,13 @@ function buildResultReport({ detection, toolLabel, toolKey, result, toolResult, 
     `**Detection:** ${detectionText(detection)}`,
     `**Tool:** ${engine}${autoLuac === 'decompiled' ? ' → unluac' : ''}`,
     `**Result:** ${assessment({toolKey, result, toolResult, autoLuac})}`,
+    // Names the payload builds at run time are decoded from its byte arrays.
+    // They are listed only when the decode succeeded for every lookup, so a
+    // partial guess never reaches the card.
+    ...(toolKey === 'dump' && Number.isSafeInteger(toolResult?.globalLookups?.count) && toolResult.globalLookups.count > 0
+      ? [`**Global names:** ${toolResult.globalLookups.count} recovered from the payload's byte arrays${Array.isArray(toolResult.globalLookups.names) && toolResult.globalLookups.names.length
+        ? ` (${toolResult.globalLookups.names.slice(0, 12).map(safe).join(', ')}${toolResult.globalLookups.count > 12 ? ', …' : ''})` : ''}.`]
+      : []),
     // The anti-tamper layer is part of the dump, so it is reported with it. The
     // wording distinguishes "called and returned" from "found but not completed",
     // because both happen and they mean different things.

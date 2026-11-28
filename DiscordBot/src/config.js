@@ -18,6 +18,12 @@ module.exports = {
   guildId: '1562196937506295928',
   ownerId: '1568317536465068124',
   updatesChannelId: String(process.env.UPDATES_CHANNEL_ID || '').trim(),
+  // Where a hostile upload is reported. Falls back to the channel it arrived in,
+  // so the alert is never silently dropped when this is unset.
+  adminAlertChannelId: String(process.env.ADMIN_ALERT_CHANNEL_ID || '').trim(),
+  // Optional role to ping alongside the owner. An id, never a name.
+  adminRoleId: /^\d{16,20}$/.test(String(process.env.ADMIN_ROLE_ID || '').trim())
+    ? String(process.env.ADMIN_ROLE_ID).trim() : '',
   // Optional additional ID check; the exact username must also be uyk2.
   monitoredUserId: String(process.env.MONITORED_USER_ID || '').trim(),
   antiRaidAutoTimeout: process.env.ANTI_RAID_AUTO_TIMEOUT === '1',

@@ -4853,6 +4853,7 @@ buffer = {
 }
 _G.buffer = buffer
 typeof = function(x)
+    if _at.newproxy and _at.newproxy[x] then return "userdata" end
     if getProxyValue(x) ~= 0 then return "number" end
     if isProxy(x) then
         if _at.typeOverride[x] then return _at.typeOverride[x] end
@@ -4875,6 +4876,10 @@ _G.typeof = typeof
 newproxy = function(withMeta)
     local proxy = {}
     _at.userdata[proxy] = true
+    -- Tracked separately from `userdata` so typeof() can answer "userdata"
+    -- without guessing from a metatable that newproxy(false) must not create.
+    _at.newproxy = _at.newproxy or {}
+    _at.newproxy[proxy] = true
     if withMeta then
         setmetatable(proxy, {})
     end

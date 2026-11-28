@@ -95,8 +95,8 @@ test('current release is a new post rather than editing away the earlier update'
  assert.equal(current.id,'dump-antitamper-and-luau');
  assert.match(JSON.stringify(current),/Anti-Tamper Linked to \.dump/i);
  // The notes must describe this release, not an earlier one.
- assert.match(current.new.join(' '),/calls it inside the sandbox/i);
- assert.match(current.new.join(' '),/restores the numeric constants/i);
+ assert.match(current.new.join(' '),/calls it in the sandbox/i);
+ assert.match(current.new.join(' '),/stored for review/i);
  assert.match(current.fixed.join(' '),/instead of `DUMPER_EMPTY`/i);
  assert.match(current.removed.join(' '),/No commands were removed/i);
  // The previous release must stay readable: a new post, never a rewrite.

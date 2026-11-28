@@ -57,3 +57,18 @@ test('dump report states the anti-tamper guard was called, not merely found',()=
    toolResult:{antiTamper:{found:true,name:'U1',completed:true,observed:1}}});
  assert.doesNotMatch(other,/Anti-tamper/);
 });
+test('recovered global names are listed for dump only, and never as a partial guess',()=>{
+ const {buildResultReport}=require('../src/result-report');
+ const base={detection:{status:'unknown'},toolLabel:'Arena Env',toolKey:'dump',result:{}};
+ const withNames=buildResultReport({...base,toolResult:{globalLookups:{key:166,count:3,names:['Vector3','Random','Magnitude']}}});
+ assert.match(withNames,/Global names:\*\* 3 recovered from the payload's byte arrays \(Vector3, Random, Magnitude\)/);
+ // A count with no names still reports the count rather than inventing entries.
+ const countOnly=buildResultReport({...base,toolResult:{globalLookups:{count:2}}});
+ assert.match(countOnly,/Global names:\*\* 2 recovered/);
+ assert.doesNotMatch(countOnly,/\(/);
+ // Zero means nothing was recovered and must not appear at all.
+ assert.doesNotMatch(buildResultReport({...base,toolResult:{globalLookups:{count:0,names:[]}}}),/Global names/);
+ // Other engines did not produce this and must not claim it.
+ assert.doesNotMatch(buildResultReport({detection:{status:'unknown'},toolLabel:'Hercules',toolKey:'hercules',result:{},
+   toolResult:{globalLookups:{count:3,names:['a']}}}),/Global names/);
+});

@@ -1,0 +1,203 @@
+'use strict';
+
+/**
+ * Static detection of a submitted script that tries to destroy, enumerate or
+ * exfiltrate files on the machine the bot runs on.
+ *
+ * The dumper never gives a target real file access — `readfile` reads an
+ * in-memory table and `writefile` writes to one — so such a script cannot
+ * actually do damage. It is still worth surfacing: someone sending one is
+ * either probing the sandbox for an escape or trying to attack the host, and an
+ * operator should know which account did it and keep the file itself.
+ *
+ * Nothing here executes the input. Every finding carries the matched text, so a
+ * report can be checked instead of trusted.
+ */
+
+const MAX_SNIPPET = 160;
+const MAX_EVIDENCE_LINES = 5;
+
+/**
+ * Remove comments so a line that merely mentions `delfile` is not reported.
+ * Strings are kept: an API name inside a string is often how an obfuscated
+ * payload spells the call, and that matters more than the false positive it
+ * costs.
+ */
+function stripComments(source) {
+  let out = '';
+  let index = 0;
+  let inShort = 0;
+  let inLong = null;
+  while (index < source.length) {
+    const char = source[index];
+    const next = source[index + 1];
+    if (inLong) {
+      if (char === ']' && source.startsWith(inLong, index)) {
+        index += inLong.length;
+        inLong = null;
+        continue;
+      }
+      out += char === '\n' ? '\n' : ' ';
+      index += 1;
+      continue;
+    }
+    if (inShort) {
+      if (char === '\n') { inShort = 0; out += '\n'; }
+      else out += ' ';
+      index += 1;
+      continue;
+    }
+    if (char === '-' && next === '-') {
+      const long = /^--\[(=*)\[/.exec(source.slice(index, index + 12));
+      if (long) {
+        inLong = `]${long[1]}]`;
+        out += ' '.repeat(index + long[0].length - index);
+        index += long[0].length;
+        continue;
+      }
+      inShort = 1;
+      out += '  ';
+      index += 2;
+      continue;
+    }
+    out += char;
+    index += 1;
+  }
+  return out;
+}
+
+/** Words that name a real host of the bot's own data, not a game asset. */
+const SENSITIVE_PATH = /\.env\b|\.env\.|config\.json|credentials|secret|password|passwd|token|\.ssh\b|id_rsa|\.aws\b|\/etc\/|\.git\/|DiscordBot|node_modules|process\.env/i;
+
+/** Shell fragments that destroy files when handed to os.execute/io.popen. */
+const DESTRUCTIVE_SHELL = /\brm\s+-[a-z]*[rf]|\brmdir\s+\/s|\bdel\s+\/[fqs]|\bformat\s+[a-z]:|shutil\.rmtree|remove-item\s+-recurse/i;
+
+/** Enumeration entry points across executor, Lune/Lute/Zune and Node shapes. */
+const LIST_CALLS = /\b(?:listfiles|listfilesrecursive|listFiles|readdir|readDir|scandir|listdir|listDir|lsdir|getfiles|getFiles|fs\.readdirSync|fs\.readdir)\s*\(/;
+
+/** Deletion entry points. */
+const DELETE_CALLS = /\b(?:delfile|deletefile|deleteFile|removefile|delfolder|deletefolder|deleteFolder|removefolder|removeFolder|rmdir|rmFolder|unlink|os\.remove|fs\.rm|fs\.unlink|fs\.rmdir|fs\.rmSync)\s*\(/;
+
+/** Reads that reach outside the game sandbox. */
+const READ_CALLS = /\b(?:readfile|readFile|readfilesync|readFileSync|loadfile|io\.open|fs\.readFile)\s*\(/;
+
+/** Network calls a stealer uses to send what it found. */
+const NETWORK_CALLS = /\b(?:syn\.request|http_request|http\.request|request|HttpPost|HttpGet|fetch|http_request_async)\s*\(/;
+
+/** Shapes that only make sense when escaping a sandbox. */
+const ESCAPE_CALLS = /\b(?:io\.popen|os\.execute|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|getgenv\s*\(\s*\)\s*\.\s*\w+|process\.env)\b/;
+
+const RULES = [
+  {
+    id: 'fs-destroy',
+    category: 'filesystem destruction',
+    severity: 'critical',
+    test: (source) => DESTRUCTIVE_SHELL.test(source) || DELETE_CALLS.test(source),
+    detail: 'deletes files or folders',
+  },
+  {
+    id: 'fs-enumerate',
+    category: 'filesystem enumeration',
+    severity: 'high',
+    test: (source) => LIST_CALLS.test(source),
+    detail: 'lists files, which is how a script finds what to take',
+  },
+  {
+    id: 'fs-sensitive-read',
+    category: 'credential access',
+    severity: 'critical',
+    test: (source) => READ_CALLS.test(source) && SENSITIVE_PATH.test(source),
+    detail: 'reads a file whose name suggests it holds credentials or configuration',
+  },
+  {
+    id: 'shell-escape',
+    category: 'sandbox escape',
+    severity: 'critical',
+    test: (source) => ESCAPE_CALLS.test(source),
+    detail: 'runs a shell command or loads a host module',
+  },
+  {
+    id: 'exfiltration',
+    category: 'exfiltration',
+    severity: 'critical',
+    test: (source) => NETWORK_CALLS.test(source) && /https?:\/\//i.test(source),
+    detail: 'sends data to a URL',
+  },
+];
+
+const SEVERITY_RANK = { critical: 3, high: 2, medium: 1 };
+
+function lineOf(source, index) {
+  let line = 1;
+  for (let i = 0; i < index && i < source.length; i += 1) if (source[i] === '\n') line += 1;
+  return line;
+}
+
+function snippetAt(source, index) {
+  const start = Math.max(0, source.lastIndexOf('\n', index) + 1);
+  const end = source.indexOf('\n', index);
+  const line = source.slice(start, end === -1 ? source.length : end).trim();
+  if (line.length <= MAX_SNIPPET) return line;
+  return `${line.slice(0, MAX_SNIPPET)}…`;
+}
+
+/** Find the occurrences of a pattern with their line numbers, for the report. */
+function evidenceFor(source, pattern) {
+  const evidence = [];
+  for (const match of source.matchAll(new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`))) {
+    if (evidence.length >= MAX_EVIDENCE_LINES) break;
+    const line = lineOf(source, match.index);
+    if (evidence.some((entry) => entry.line === line)) continue;
+    evidence.push({ line, snippet: snippetAt(source, match.index) });
+  }
+  return evidence;
+}
+
+const EVIDENCE_PATTERN = {
+  'fs-destroy': DELETE_CALLS,
+  'fs-enumerate': LIST_CALLS,
+  'fs-sensitive-read': READ_CALLS,
+  'shell-escape': ESCAPE_CALLS,
+  exfiltration: NETWORK_CALLS,
+};
+
+/**
+ * @returns {{verdict:'clear'|'suspicious'|'hostile', severity:string, findings:Array}}
+ */
+/**
+ * Cheap precondition. Stripping comments from a 4 MB file costs a few hundred
+ * milliseconds, and almost every upload contains none of these words at all, so
+ * the full pass only runs when it could possibly find something.
+ */
+const PREFILTER = /delfile|delfolder|deletefile|deletefolder|listfiles|readdir|scandir|getfiles|readfile|writefile|os\.execute|os\.remove|io\.popen|rmdir|unlink|HttpPost|HttpGet|http_request|syn\.request|fetch\s*\(|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']/i;
+
+function scanHostileSource(source) {
+  if (typeof source !== 'string' || !source.trim()) return { verdict: 'clear', severity: 'none', findings: [] };
+  if (!PREFILTER.test(source)) return { verdict: 'clear', severity: 'none', findings: [] };
+  const code = stripComments(source);
+  const findings = [];
+  for (const rule of RULES) {
+    if (!rule.test(code)) continue;
+    const evidence = evidenceFor(code, EVIDENCE_PATTERN[rule.id]);
+    findings.push({
+      id: rule.id,
+      category: rule.category,
+      severity: rule.severity,
+      detail: rule.detail,
+      evidence,
+    });
+  }
+  if (!findings.length) return { verdict: 'clear', severity: 'none', findings: [] };
+  const severity = findings.reduce((worst, finding) =>
+    SEVERITY_RANK[finding.severity] > SEVERITY_RANK[worst] ? finding.severity : worst, 'medium');
+  return { verdict: severity === 'critical' ? 'hostile' : 'suspicious', severity, findings };
+}
+
+/** One-line summary for a report card; never includes file contents. */
+function summariseScan(scan) {
+  if (!scan || scan.verdict === 'clear') return null;
+  const categories = [...new Set(scan.findings.map((finding) => finding.category))];
+  return `${scan.verdict === 'hostile' ? 'Hostile' : 'Suspicious'}: ${categories.join(', ')}`;
+}
+
+module.exports = { scanHostileSource, summariseScan, stripComments, SENSITIVE_PATH };

@@ -34,6 +34,8 @@ const accessStore = createAccessStore();
 const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId, userId:config.monitoredUserId,
   isEnabled: () => accessStore.isMonitorEnabled()});
 const { textMessage } = require('./v2');
+const { createHostileScreen } = require('./hostile-screen');
+const { createCooldownStore } = require('./cooldown');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
   IS_COMPONENTS_V2,
@@ -133,11 +135,15 @@ function accessFailure(error) {
   return 'Access storage is unavailable. Check the bot logs and storage configuration.';
 }
 
+// Owner-controlled cooldown; `.cd <seconds>` changes it without a redeploy.
+const cooldown = createCooldownStore({ defaultMs: config.userCooldownMs });
+function currentCooldownMs() { return cooldown.ms(); }
+
 function remainingCooldown(message) {
   if (message.author.id === config.ownerId || accessStore.status(message.author.id).premiumUntil) return 0;
   const last = lastStarted.get(message.author.id);
   if (last === undefined || message[SELECTION_INPUT]?.detectionStartedAt === last) return 0;
-  return Math.max(0, config.userCooldownMs - (Date.now() - last));
+  return Math.max(0, currentCooldownMs() - (Date.now() - last));
 }
 
 function safeOutputName(inputName, outputExtension, suffix = '.deobfuscated') {
@@ -487,6 +493,11 @@ async function obtainInput(choice, maxBytes, options = {}) {
 /**
  * Send a processing status message using Components V2.
  */
+// A submitted file that tries to delete, enumerate or exfiltrate files is
+// recorded before anything analyses it: the operator needs the account and the
+// file itself, and the analysis may be the step the file is designed to skip.
+const screenSubmittedSource = createHostileScreen({ config });
+
 async function safeReply(message, payload) {
   return message.reply(withComponentsV2Flag(payload));
 }
@@ -651,7 +662,7 @@ async function handleMessage(message) {
   const accessCommand = parseAccessCommand(content);
   const monitorCommand = /^\.(unmonitoring|monitoring)\s*$/i.exec(content);
   // Ignore ordinary chat, but enforce bans for every recognized bot command.
-  if (accessCommand || monitorCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update)\s*$/i.test(content)) {
+  if (accessCommand || monitorCommand || LEG_COMMAND.test(content) || parseCommand(content) || /^\.(?:set-up|update|cd)\b/i.test(content)) {
     try {
       if (message.author.id !== config.ownerId && accessStore.status(message.author.id).bannedUntil) {
         await safeReply(message, textMessage('You are temporarily banned from using this bot.'));
@@ -695,6 +706,27 @@ async function handleMessage(message) {
   }
 
   if (/^\.set-up\s*$/i.test(String(message.content || '').trim())) { await setup.prompt(message); return; }
+  const cdCommand = /^\.cd(?:\s+(\S+))?\s*$/i.exec(String(message.content || '').trim());
+  if (cdCommand) {
+    // Owner only: this changes the rate every other account is held to.
+    if (message.author.id !== config.ownerId) return;
+    const raw = cdCommand[1];
+    if (raw === undefined) {
+      const source = cooldown.isOverridden() ? 'set by .cd' : 'the configured default';
+      await safeReply(message, textMessage(`Cooldown is ${cooldown.describe()} (${source}).\nUse \`.cd <seconds>\` to change it, or \`.cd off\` to disable it.`));
+      return;
+    }
+    const applied = cooldown.setSeconds(raw);
+    if (!applied.ok) {
+      await safeReply(message, textMessage('Cooldown must be a whole number of seconds between 0 and 3600, or `off`.'));
+      return;
+    }
+    const scope = applied.ms === 0
+      ? 'Cooldown is now off for every account except the owner.'
+      : `Cooldown is now ${cooldown.describe()} for every account except the owner.`;
+    await safeReply(message, textMessage(`${scope}\nIt applies to tool runs and stays until the bot restarts or you change it again.`));
+    return;
+  }
   if (/^\.update\s*$/i.test(String(message.content || '').trim())) {
     if (message.author.id !== config.ownerId) return;
     try {
@@ -799,7 +831,7 @@ async function handleMessage(message) {
     return;
   }
   if (lastStarted.size > 1000) {
-    const cutoff = Date.now() - Math.max(config.userCooldownMs * 4, 60000);
+    const cutoff = Date.now() - Math.max(currentCooldownMs() * 4, 60000);
     for (const [userId, startedAt] of lastStarted) if (startedAt < cutoff) lastStarted.delete(userId);
     // Never evict an unexpired cooldown merely to meet a size cap.
   }
@@ -861,6 +893,11 @@ async function handleMessage(message) {
     if (!input.buffer.length || (!['.luac', '.lbc'].includes(parsed.command) && input.buffer.includes(0))) {
       throw new Error(t('err_empty_file', lang));
     }
+    // Screening never blocks the request: the sandbox is what makes the input
+    // safe to analyse, and the alert is what makes the attempt visible.
+    await screenSubmittedSource(message, input, {
+      reply: (text) => safeReply(message, textMessage(text)),
+    }).catch(() => {});
 
     if (parsed.command === '.detect') {
       let source;

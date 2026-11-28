@@ -1296,6 +1296,96 @@ color.fromRGB = function(r, g, b)
     return makeColor(r / 255, g / 255, b / 255, "fromRGB", r, g, b)
 end
 partDefaults.Color = color.fromRGB(163, 162, 165)
+-- `Random` and `BrickColor` are Roblox globals a payload reaches for by name. A
+-- virtualised script that decodes its own lookup names failed with
+-- "attempt to call a nil value" inside its dispatch loop because these two were
+-- absent, so the state table it built was missing entries. Both are simulated
+-- and deterministic: the same seed produces the same sequence on every run.
+local random = {}
+local function makeRandom(seed)
+    local seedValue = tonumber(seed)
+    if seedValue == nil then seedValue = 12345 end
+    local state = math.fmod(math.abs(math.floor(seedValue)), 4294967296)
+    if state == 0 then state = 2463534242 end
+    local object = {ClassName = "Random"}
+    local function nextState()
+        -- xorshift32: exact in double precision, unlike a 64-bit multiply.
+        state = bit32.bxor(state, bit32.lshift(state, 13))
+        state = bit32.bxor(state, bit32.rshift(state, 17))
+        state = bit32.bxor(state, bit32.lshift(state, 5))
+        return state
+    end
+    function object.NextInteger(self, minimum, maximum)
+        if minimum == nil then minimum = 0 end
+        if maximum == nil then maximum = 1 end
+        local span = maximum - minimum + 1
+        if span <= 0 then error("Random:NextInteger called with an empty range", 2) end
+        return minimum + (nextState() % span)
+    end
+    function object.NextNumber(self, minimum, maximum)
+        if minimum == nil then minimum = 0 end
+        if maximum == nil then maximum = 1 end
+        return minimum + (nextState() / 4294967296) * (maximum - minimum)
+    end
+    function object.NextUnitVector(self)
+        return makeVector3(nextState() / 4294967296 * 2 - 1,
+            nextState() / 4294967296 * 2 - 1, nextState() / 4294967296 * 2 - 1)
+    end
+    object.Clone = function() return makeRandom(state) end
+    return object
+end
+random.new = function(seed) return makeRandom(seed) end
+
+local brickColor = {}
+-- A bounded sample of the Roblox palette: enough for a payload that names a
+-- few colours, and each entry carries the fields those call sites read.
+local brickPalette = {
+    {"Really red", 21, 255, 0, 0},
+    {"Bright red", 21, 196, 40, 28},
+    {"Really blue", 23, 0, 32, 96},
+    {"Bright blue", 23, 13, 105, 172},
+    {"Bright green", 37, 75, 151, 75},
+    {"Dark green", 28, 40, 127, 71},
+    {"Really black", 1003, 27, 42, 53},
+    {"White", 1004, 242, 243, 243},
+    {"Medium stone grey", 194, 163, 162, 165},
+    {"Reddish brown", 192, 105, 64, 40},
+}
+local brickByName, brickByNumber = {}, {}
+for index, entry in ipairs(brickPalette) do
+    local record = {name = entry[1], number = entry[2], r = entry[3], g = entry[4], b = entry[5], index = index}
+    brickByName[entry[1]] = record
+    brickByNumber[entry[2]] = record
+end
+local function makeBrickColor(record)
+    return {
+        ClassName = "BrickColor",
+        Name = record.name,
+        Number = record.number,
+        r = record.r, g = record.g, b = record.b,
+        Color = makeColor(record.r / 255, record.g / 255, record.b / 255, "fromRGB", record.r, record.g, record.b),
+    }
+end
+brickColor.new = function(value, g, b)
+    if type(value) == "string" then
+        local record = brickByName[value]
+        -- An unknown name resolves to the neutral grey Roblox itself uses
+        -- rather than raising, because payloads name many colours.
+        return makeBrickColor(record or brickByNumber[194])
+    elseif type(value) == "number" and g == nil then
+        return makeBrickColor(brickByNumber[value] or brickByNumber[194])
+    elseif type(value) == "number" and type(g) == "number" and type(b) == "number" then
+        return makeBrickColor({name = "Custom", number = 0, r = value, g = g, b = b})
+    end
+    return makeBrickColor(brickByNumber[194])
+end
+brickColor.palette = function(index)
+    if type(index) ~= "number" then error("BrickColor.palette expects a number", 2) end
+    local entry = brickPalette[((math.floor(index) - 1) % #brickPalette) + 1]
+    return makeBrickColor({name = entry[1], number = entry[2], r = entry[3], g = entry[4], b = entry[5]})
+end
+brickColor.Random = function() return brickColor.palette(1) end
+
 local env = {}
 for _, k in ipairs({"assert","error","ipairs","next","pairs","pcall","xpcall","select","tonumber","tostring","type","unpack","rawequal","rawget","rawset","getmetatable","setmetatable","getfenv","setfenv","math","string","table","coroutine","utf8","bit32","buffer","debug","os"}) do
     env[k] = base[k]
@@ -1331,6 +1421,7 @@ env.Game, env.Workspace, env.shared = game, workspace, {}
 -- under both names.
 env.Instance, env.Vector3, env.Color3 = instance, vector, color
 env.vector = vector
+env.Random, env.BrickColor = random, brickColor
 env.Vector2, env.UDim, env.UDim2, env.CFrame = vector2, udim, udim2, cframe
 env.Path2DControlPoint = pathControlPoint
 if __arena_psu_trace == true then
@@ -1530,7 +1621,28 @@ env.wait = function(duration)
 end
 env.print = function(...) record({kind="invoke", name="print", args=arguments(...)}) end
 env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)}) end
+-- `newproxy` is a Lua 5.1 builtin that Roblox and executors still expose. Luau
+-- removed it, so a protected script that allocates its state this way stopped
+-- at "attempt to call a nil value" before the VM ever ran. The value is a
+-- simulated userdata: an ordinary table whose type()/typeof() is reported as
+-- userdata, matching the legacy environment.
+local newproxyObjects = setmetatable({}, {__mode = "k"})
+env.newproxy = function(withMeta)
+    local object = {}
+    newproxyObjects[object] = true
+    if withMeta == true then setmetatable(object, {}) end
+    return object
+end
+-- type() must agree with typeof(): a real newproxy value is userdata, and a
+-- target that branches on `type(x) == "userdata"` would otherwise take a
+-- different path here than in the legacy environment.
+local newproxyBaseType = type
+env.type = function(value)
+    if newproxyObjects[value] then return "userdata" end
+    return newproxyBaseType(value)
+end
 env.typeof = function(value)
+    if newproxyObjects[value] then return "userdata" end
     local info = proxyInfo[value]
     if info then
         if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or (info.class == "CFrame" and info.rotation) or
@@ -1615,6 +1727,7 @@ if __arena_compat == true then
     -- The values remain tables, not real userdata. This deliberately changes
     -- only the type() result for two mock roots and simulated Vector3 values.
     local function compatibleType(value)
+        if newproxyObjects[value] then return "userdata" end
         local info = proxyInfo[value]
         if value == game or value == workspace or (info and info.class == "Vector3" and info.valueObject) then
             return "userdata"
