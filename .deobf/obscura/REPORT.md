@@ -197,3 +197,27 @@ Result: result.lua  (63,231 بايت)
 
 لا تشغّل الحمولة على المضيف ولا داخل أي بيئة تملك مفاتيحك. كل ما ورد أعلاه تحليل
 ساكن على البايتات فقط.
+
+## 13. Bot delivery hardening (why `.obs` could say "internal error")
+
+Three separate defects made a failed or successful run look like an internal fault:
+
+1. **The dump was treated as Lua source.** `runToolRaw` fell through to the generic source
+   formatter/validator, so every dump produced `formattingWarning`, `Output requires review`
+   and `Detection: Unknown` even though the file is a bytecode listing, not code.
+2. **Adapter exit codes were unmapped.** `bot_adapter.py` exits `3` for "not an Obscura payload"
+   and `2` for "input too large"; both reached the user as `err_engine_exit`, and any other
+   failure fell through `userError()` to the generic *"An internal error occurred."*
+3. **Nothing distinguished our own output from a wrong file.** The handler accepted whatever
+   the decoder wrote, including a truncated or empty file.
+
+Fixes:
+
+| Layer | Change |
+| --- | --- |
+| `src/tools.js` | `obscura` short-circuits after the size checks: the output must start with `; Obscura VM bytecode`, otherwise `OBSCURA_FAILED` and the file is removed. Returns `formattingWarning: false, syntax: 'text'`. |
+| `src/tools.js` | `obscura` bypasses the source-oriented final scans alongside `luac`/`mnv`/`eat`/`xhider`/`luraph`. |
+| `src/tools.js` | `ENGINE_EXIT` is mapped from the adapter's stderr: `not an Obscura payload` → `OBSCURA_UNSUPPORTED`, `input too large` → `OBSCURA_INPUT_LIMIT`, anything else → `OBSCURA_FAILED`. |
+| `src/index.js` | Those three codes resolve to localized sentences; `result.note` explains that the attachment is a bytecode dump and that nothing was executed. |
+| `src/index.js` | If a failure still resolves to the generic message, a bounded code-only breadcrumb (`Unclassified handler failure: <code>`) is logged — never the message, never content. |
+| `test/obscura-static.test.js` | Two integration tests drive the real `handleMessage` with the real adapter: a valid payload must be delivered with the bytecode note and no syntax warning, and a non-Obscura file must produce the specific "not a payload the static Obscura decoder recognizes" reply — asserting that `internal error` never appears. |

@@ -7,6 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+// index.js destructures downloadFromUrl at load time, so the stub must be in
+// place before anything requires ../src/index.
+let currentPayload = Buffer.alloc(0);
+const downloadModule = require('../src/download');
+downloadModule.downloadFromUrl = async () => ({ buffer: currentPayload, name: 'payload.txt' });
+
 const { TOOLS } = require('../src/commands');
 const { paths, buildInvocation } = require('../src/tools');
 
@@ -134,3 +140,53 @@ test('the .obs command decodes a payload end to end', { skip }, () => {
   assert.match(dump, /clean=\d+\/\d+/);
   assert.match(dump, /op\d+/);
 });
+
+// Integration: the real handler, the real adapter, a mocked download only.
+const root = path.resolve(__dirname, '..', '..');
+
+function messageHarness(payloadBuffer) {
+  currentPayload = payloadBuffer;
+  const sent = [];
+  const replies = [];
+  const channel = { send: async (p) => { sent.push(p); return { id: 'r', attachments: { size: p.files?.length || 0 } }; } };
+  const status = { id: 's', channel, editable: true, edit: async (p) => { replies.push(p); return status; }, delete: async () => {} };
+  const message = {
+    content: '.obs',
+    author: { id: '1568317536465068124', bot: false },
+    guildId: '1562196937506295928',
+    channelId: 'c',
+    attachments: { values: () => [{ url: 'https://cdn.example/payload.txt', name: 'payload.txt', size: payloadBuffer.length }] },
+    channel,
+    reply: async (p) => { replies.push(p); return status; },
+  };
+  return { message, sent, replies };
+}
+
+test('the real handler delivers the dump with an explicit bytecode note', { skip }, async () => {
+  const { handleMessage } = require('../src/index');
+  const buf = fs.readFileSync(path.join(workdirPayload(), 'payload.txt'));
+  const harness = messageHarness(buf);
+  await handleMessage(harness.message);
+  assert.equal(harness.sent.length, 1, JSON.stringify(harness.replies).slice(0, 400));
+  const text = JSON.stringify(harness.sent[0]);
+  assert.match(text, /Engine: obscura/);
+  assert.match(text, /bytecode dump .*not recovered Lua source|bytecode dump/);
+  assert.doesNotMatch(text, /internal error/i);
+  assert.doesNotMatch(text, /syntax validation failed/i);
+  assert.match(harness.sent[0].files[0].name, /\.txt$/);
+});
+
+test('a non-Obscura file is refused with a specific message, not an internal error', { skip }, async () => {
+  const { handleMessage } = require('../src/index');
+  const harness = messageHarness(Buffer.from('-- protected by SP Obfuscator v1.1\nprint(1)\n'));
+  await handleMessage(harness.message);
+  const text = JSON.stringify([...harness.sent, ...harness.replies]);
+  assert.match(text, /not a payload the static Obscura decoder recognizes/);
+  assert.doesNotMatch(text, /internal error/i);
+});
+
+function workdirPayload() {
+  const dir = workdir();
+  fixturePayload(dir);
+  return dir;
+}

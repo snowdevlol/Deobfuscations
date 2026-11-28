@@ -274,6 +274,9 @@ function userError(error, lang) {
     return t(stages.has(error.stage) ? `err_77_${error.stage}` : 'err_77_failed', resolvedLang);
   }
   if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
+  if (code === 'OBSCURA_UNSUPPORTED') return t('err_obscura_unsupported', resolvedLang);
+  if (code === 'OBSCURA_INPUT_LIMIT') return t('err_obscura_input_limit', resolvedLang);
+  if (code === 'OBSCURA_FAILED') return t('err_obscura_failed', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
   if (code === 'INVALID_UTF8') return t('err_invalid_utf8', resolvedLang);
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
@@ -1237,6 +1240,11 @@ async function handleMessage(message) {
       result.formattingWarning = false;
       result.note = t('status_psu_brief', lang);
     }
+    if (toolKey === 'obscura') {
+      // The attachment is a bytecode dump: say so instead of implying source.
+      result.note = t('status_obscura_note', lang);
+      result.reviewWarning = true;
+    }
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);
     if (toolKey === 'hercules') result.note = t(partialAnalysis ? (toolResult?.partialKind === 'candidate' ? 'status_hercules_candidate_note' : 'status_hercules_partial_note') : 'status_hercules_note', lang);
@@ -1489,6 +1497,12 @@ async function handleMessage(message) {
         : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
           { detail: describeGetAttempts(error.attempts) })
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);
+    // Unknown failures still surface as the generic message, so leave a
+    // bounded, code-only breadcrumb: it identifies the cause without logging
+    // any submitted content.
+    if (!diagnostic && text === t('err_internal_error', lang)) {
+      console.warn('Unclassified handler failure:', String(error?.code || error?.name || 'unknown').slice(0, 60));
+    }
     if (status) await sendError(status, text, lang);
     else await sendError(message, text, lang);
   } finally {

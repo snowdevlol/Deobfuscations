@@ -930,6 +930,12 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   try {
     result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
   } catch (error) {
+    if (selectedToolKey === 'obscura' && error.code === 'ENGINE_EXIT') {
+      const detail = String(error.stderr || error.message || '').trim();
+      const code = /not an Obscura payload/i.test(detail) ? 'OBSCURA_UNSUPPORTED'
+        : /input too large/i.test(detail) ? 'OBSCURA_INPUT_LIMIT' : 'OBSCURA_FAILED';
+      throw Object.assign(new Error('The Obscura bytecode decoder could not process this input.'), { code, cause: error });
+    }
     if (selectedToolKey === 'ironveil' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('IronVeil did not recognize this input or could not decode this variant.'), { code: 'IRONVEIL_FAILED', cause: error });
     }
@@ -1023,6 +1029,15 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw Object.assign(new Error('engine produced an empty output file'), { code: selectedToolKey === 'hercules' ? 'HERCULES_FAILED' : 'NO_OUTPUT' });
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
+  if (selectedToolKey === 'obscura') {
+    // Bytecode dump, not Lua source: skip the source validators entirely.
+    const head = await fs.promises.readFile(outputPath, 'utf8').catch(() => '');
+    if (!head.startsWith('; Obscura VM bytecode')) {
+      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+      throw Object.assign(new Error('The Obscura decoder produced unexpected output.'), { code: 'OBSCURA_FAILED' });
+    }
+    return { ...result, size: stat.size, formattingWarning: false, syntax: 'text' };
+  }
   if (selectedToolKey === 'ironveil') {
     const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
     const validation = await validateSource(source, options);
@@ -1150,7 +1165,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
-  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph') return result;
+  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph' || toolKey === 'obscura') return result;
   // Binary engine results must bypass text-only final scans.
   const candidatePath = result.outputPath || outputPath;
   try {
