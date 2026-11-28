@@ -367,3 +367,32 @@ test('newproxy exists in both runtimes and both agree that it is userdata', asyn
     assert.match(result.source, /"IDX", 7/, runtime);
   }
 });
+
+test('Random and BrickColor exist, because a payload reaches them by decoded name', async () => {
+  // The sample decodes the names Vector3, BrickColor, Color3, Random and then
+  // indexes the state it built from them; without these two the state table was
+  // missing entries and the dispatch loop died on a nil call.
+  const program = [
+    'print("T", type(Random), type(Random.new), type(BrickColor), type(BrickColor.new))',
+    'local r = Random.new(42)',
+    'local a, b = r:NextInteger(1, 10), r:NextInteger(1, 10)',
+    'print("RANGE", a >= 1 and a <= 10, b >= 1 and b <= 10)',
+    'print("SEEDED", Random.new(7):NextInteger(1, 100) == Random.new(7):NextInteger(1, 100))',
+    'print("NUMBER", type(r:NextNumber(0, 1)))',
+    'local bc = BrickColor.new("Really red")',
+    'print("BC", bc.Name, bc.Number, type(bc.Color))',
+    'print("PALETTE", type(BrickColor.palette(2).Name))',
+    // An unknown colour must not raise: payloads name colours outside any list.
+    'print("UNKNOWN", type(BrickColor.new("no such colour").Name))',
+  ].join('\n');
+  const result = await dumpEnvironment(program, { runtime: 'luau', timeoutMs: 10000 });
+  assert.match(result.source, /"T", "table", "function", "table", "function"/);
+  assert.match(result.source, /"RANGE", true, true/);
+  // Determinism is what makes a trace comparable across runs.
+  assert.match(result.source, /"SEEDED", true/);
+  assert.match(result.source, /"NUMBER", "number"/);
+  assert.match(result.source, /"BC", "Really red", 21, "table"/);
+  assert.match(result.source, /"PALETTE", "string"/);
+  assert.match(result.source, /"UNKNOWN", "string"/);
+  assert.doesNotMatch(result.source, /attempt to call a nil value/);
+});
