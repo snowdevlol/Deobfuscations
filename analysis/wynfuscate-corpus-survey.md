@@ -201,7 +201,25 @@ So the split is:
 | Report plain strings and Roblox surface | **in the engine** |
 | Environment log (simulated, static) | **in the engine**, labelled as not-a-run |
 | Return the encrypted body as the result | **removed** - it was worse than useless |
-| Decode base85 layer | **in the engine**, 8/160 samples |
+| Decode base91 layer (real samples) | **5/5 decoded**, 43-70 KB each |
+| Fixed Ascii85 alphabet detection | **removed** - appears in no real sample |
+| Return the encrypted body | **removed** |
+
+## Correction: the layer is base91, not base85
+
+Measured on the five unpacked samples:
+
+| claim | reality |
+|---|---|
+| fixed Ascii85 alphabet literal | **absent from all 5** - detection was dead |
+| 5-into-4 byte groups (base85) | overflows a 32-bit word on 223 of 1999 groups |
+| alphabet size | **91 symbols**, a per-sample index table |
+
+Long brackets appear at level 1 or 2 (the alphabet contains a closing bracket),
+a backslash inside a long bracket is literal rather than an escape, and one
+sample ends with a stray NUL byte. All four were bugs in the reader, all four are
+fixed, and all five samples now decode.
+
 | Decode the compression layer | **not in the engine**; hand-found parameters on 4/8 with a system tool |
 | Recover payload to source | **not done**, needs VM emulation |
 

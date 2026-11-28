@@ -48,7 +48,12 @@ function analyze(source) {
   if (/\b(?:generated|protected) using (?:the )?MoonVeil\b/i.test(comments)) add(/\bMoonVeil Obfuscator v1\.4\.5(?![\d.])/i.test(comments) ? 'MoonVeil v1.4.5' : 'MoonVeil', 'banner');
   if (/\bherrtt'?s obfuscator\b/i.test(comments)) add('Boronide', 'banner');
   if (/\bSynapse\s+Xen\s+v[\d.]+/i.test(comments)) add('SynapseXen', 'banner');
-  if (/\bprotected by wYnFuscate\b/i.test(comments)) add('wYnFuscate', 'banner');
+  // wYnFuscate banners are not uniform. Measured shapes that all mean the same
+  // thing: "Protected by wYnFuscate: <url>", "wYnFuscate v4", "wynfuscate v4
+  // anti tamper", a bare "https://wynfuscate.com", and an all-caps "WYNFUSCATE
+  // OBFUSCATOR" header. Only the first was matched before, so four of five
+  // reported `unknown`.
+  if (/\bwynfuscate\b/i.test(comments)) add('wYnFuscate', 'banner');
   // ExFuscator's error routine may contain the ASCII EXF1 marker. Match a
   // string argument inside a local function, not comments or arbitrary text.
   // This is forgeable evidence only; the decoder independently checks its AST.

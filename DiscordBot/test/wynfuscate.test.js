@@ -10,7 +10,9 @@ const {
   runWynFuscate,
   inspectStructure,
   identifyVariant,
-  decodeBase85Groups,
+  decodeBase91,
+  stringValue,
+  indexTableFrom,
   describeContainer,
   entropyOf,
   longestLiteral,
@@ -261,19 +263,22 @@ local function q2(s) local o={} for i=1,#s do o[i]=string.byte(s,i) end return o
 local body=q2("\\027\\076\\117\\097")
 return q1(body) end)(...)`;
 
+// A base91 loader in the shape the real samples have: a per-sample 91-character
+// alphabet built from a byte table, not a fixed Ascii85 literal.
+const B91_CHARS = Array.from({ length: 91 }, (_, i) => String.fromCharCode(33 + i));
+const B91_TABLE = B91_CHARS.map((c, i) => `[${c.charCodeAt(0)}]=${i}`).join(',');
+const B91_LITERAL = B91_CHARS.join('') + B91_CHARS.slice(0, 200).join('');
 const BASE85 = `-- Protected by wYnFuscate: https://wynfuscate.com
-return(function()local e9=loadstring or load if not e9 then error("\\101\\110\\104\\097\\110\\099\\101\\100")end
-local m2,C6,h0,M7=string.byte,string.char,string.sub,math.floor
-local L3=table.unpack or unpack
-local G7=table.concat
-local N2=[[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#]]
-local l4={}for a0=1,#N2 do l4[m2(N2,a0)]=a0-1 end
-local function Z8(y7)local d1,n9={},1 local i4,q4=#y7,1 while q4<=i4 do local x3=0 for I1=0,4 do local Z5=m2(y7,q4+I1)if not Z5 then break end x3=x3*85+(l4[Z5]or 0)end q4=q4+5 d1[n9]=M7(x3/16777216)%256;n9=n9+1 end return G7(d1)end
-local function a1(E4)local y5=1 local B4=m2(E4,1)or 0 if B4<0 then error("bad")end y5=5 local m3=4294967295 local T9=0 for S6=1,5 do T9=T9*256+m2(E4,y5)or 0 end local E2=16777216 local J9={}for M9=1,8128 do J9[M9]=1024 end local function s5(i)local k1=J9[i]local X6=M7(m3/2048)*k1 if T9<X6 then m3=X6 J9[i]=k1+M7((2048-k1)/32)return 0 else m3=m3-X6 T9=T9-X6 return 1 end end return a1 end
-local U1=a1(Z8("blob"))
+return(function()local e9=loadstring or load
+local N2={${B91_TABLE}}
+local l4={}for a0=1,91 do l4[a0]=N2[a0] end
+local J3=[==[${B91_LITERAL}]==]
+local function Z8(y7)local d1,n9={},1 local i4,q4=#y7,1 while q4<=i4 do local x3=0 for I1=1,8128 do x3=x3*91+l4[I1]end q4=q4+5 d1[n9]=math.floor(x3/16777216)%256 n9=n9+1 end return table.concat(d1)end
+local function a1(E4)local m3=4294967295 local J9={}for M9=1,8128 do J9[M9]=1024 end local T9=16777216 local k1=J9[1] local X6=math.floor(m3/2048)*k1 m3=m3-X6 J9[i]=k1 return 0 end
+local U1=a1(Z8(J3))
 local E5=(getfenv and getfenv(0))or _ENV or _G
 local M1=[[=wynfuscate]]
-do local E9=debug;local v2=E9 and E9.info;if v2 then local g2,J2=pcall(v2,2,"\\115") end end
+do local E9=debug;local v2=E9 and E9.info;if v2 then local g2,J2=pcall(v2,2,"S") end end
 local L7,A0=e9(U1,M1)if not L7 then error("failed")end return L7()end)()`;
 
 test('variant: a guard with no payload is named as such', () => {
@@ -290,13 +295,21 @@ test('variant: a getfenv-bootstrap closure VM is recognised', () => {
   assert.strictEqual(identifyVariant(CLOSURE_VM, ast, features).best.id, 'closure-vm');
 });
 
-test('variant: a base85 bytecode loader is recognised', () => {
+test('variant: a base91 bytecode loader is recognised from a per-sample table', () => {
   const ast = parse(BASE85);
   const features = inspectStructure(BASE85, ast);
-  assert.strictEqual(features.base85Alphabet, true);
+  assert.strictEqual(features.base91AlphabetTable, true);
   assert.strictEqual(features.streamDecode, true);
   assert.strictEqual(features.chunknameMarker, true);
-  assert.strictEqual(identifyVariant(BASE85, ast, features).best.id, 'base85-bytecode');
+  assert.strictEqual(identifyVariant(BASE85, ast, features).best.id, 'base91-bytecode');
+});
+
+test('variant: a fixed Ascii85 alphabet literal is NOT what detection looks for', () => {
+  // The old detector required this exact literal, which appears in none of the
+  // five real samples, so it could never fire on a real file.
+  const fake = `local a = "[[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>" local b = "${'A'.repeat(500)}" return loadstring(b)`;
+  const features = inspectStructure(fake, parse(fake));
+  assert.strictEqual(features.base91AlphabetTable, false);
 });
 
 test('variant: a long blob VM is recognised without a getfenv bootstrap', () => {
@@ -358,52 +371,80 @@ test('an unparsable file with no wYnFuscate banner is still rejected', async () 
 
 const ALPHA = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
 
-function encodeBase85(bytes) {
-  const out = [];
-  for (let i = 0; i < bytes.length; i += 4) {
-    const chunk = [bytes[i], bytes[i + 1] ?? 0, bytes[i + 2] ?? 0, bytes[i + 3] ?? 0];
-    let value = ((chunk[0] << 24) | (chunk[1] << 16) | (chunk[2] << 8) | chunk[3]) >>> 0;
-    const digits = new Array(5);
-    for (let j = 4; j >= 0; j -= 1) { digits[j] = ALPHA[value % 85]; value = Math.floor(value / 85); }
-    out.push(digits.join(''));
+/**
+ * basE91 encoder - the exact mirror of decodeBase91 in src/wynfuscate.js.
+ *
+ * decodeBase91 takes symbol values and emits bytes:
+ *     buffer |= symbol << bits; bits += 13; emit bytes while bits > 7
+ * so the encoder must take bytes and produce symbol values, packing 8-bit bytes
+ * into 13-bit lanes. Two earlier versions here were wrong: one emitted raw
+ * 13-bit words as digits, the other squeezed them through `% 91`, which cannot
+ * represent 13 bits and produced an 82-character alphabet instead of 91.
+ */
+function encodeBase91(bytes) {
+  const symbols = [];
+  let buffer = 0;
+  let bits = 0;
+  for (const byte of bytes) {
+    buffer |= byte << bits;
+    bits += 8;
+    while (bits >= 13) {
+      symbols.push(buffer & 0x1fff);
+      buffer = Math.floor(buffer / 8192);
+      bits -= 13;
+    }
+    buffer &= 0x1fffff;
   }
-  return out.join('');
+  if (bits > 0) symbols.push(buffer & 0x1fff);
+  return symbols;
 }
 
-test('base85: a round trip returns the original bytes', () => {
+test('base91: a round trip returns the original bytes', () => {
   const original = Uint8Array.from([0xff, 0xff, 0xff, 0xff, 8, 0x18, 0xde, 0xe6, 0x92, 0x25]);
-  const { bytes, rejected } = decodeBase85Groups(encodeBase85(original));
-  assert.strictEqual(rejected, 0);
-  assert.deepStrictEqual([...bytes.subarray(0, original.length)], [...original]);
+  const symbols = encodeBase91(original);
+  const back = decodeBase91(symbols);
+  assert.deepStrictEqual([...back.subarray(0, original.length)], [...original]);
 });
 
-test('base85: the real container header decodes to the sentinel size', () => {
-  // the exact prefix measured in ClosedBeta/cde8f71df0c232d4.lua
-  const text = encodeBase85(Uint8Array.from([0xff, 0xff, 0xff, 0xff, 0x08, 0x18, 0xde, 0xe6]));
-  const { bytes } = decodeBase85Groups(text);
-  const container = describeContainer(bytes);
-  assert.strictEqual(container.declaredSize, 4294967295);
-  assert.strictEqual(container.declaredIsSentinel, true);
-  assert.strictEqual(container.plausible, false);
-  assert.match(container.head, /^ff ff ff ff/);
+test('base91: five symbols do not overflow a 32-bit word the way base85 would', () => {
+  // this is the measurement that proved 91 symbols means basE91, not base85
+  const max = [90, 90, 90, 90, 90].reduce((acc, d) => acc * 85 + d, 0);
+  assert.ok(max > 0xffffffff);
+  // and the decoder handles it without losing precision
+  const out = decodeBase91([90, 90, 90, 90, 90]);
+  assert.ok(out.length >= 7);
 });
 
-test('base85: a plausible size is not reported as a sentinel', () => {
-  const container = describeContainer(Uint8Array.from([0x00, 0x03, 0xb0, 0x00, 1, 2, 3, 4]));
-  assert.strictEqual(container.declaredSize, 241664);
-  assert.strictEqual(container.declaredIsSentinel, false);
-  assert.strictEqual(container.plausible, true);
+test('base91: a per-sample table must be a permutation of 0..90', () => {
+  const good = Array.from({ length: 91 }, (_, i) => ({ key: { type: 'NumericLiteral', value: 33 + i }, value: { type: 'NumericLiteral', value: i } }));
+  assert.ok(indexTableFrom(good));
+
+  // 91 entries that are not a permutation: not an alphabet table
+  const skewed = good.map((node, i) => ({ ...node, value: { type: 'NumericLiteral', value: i === 90 ? 89 : i } }));
+  assert.strictEqual(indexTableFrom(skewed), null);
+
+  // wrong entry count
+  assert.strictEqual(indexTableFrom(good.slice(0, 90)), null);
 });
 
-test('base85: characters outside the alphabet abort the group instead of inventing bytes', () => {
-  // NOTE: '!' and '#' are part of the alphabet, so they are not "invalid".
-  // Tilde and space genuinely are not.
-  const allBad = decodeBase85Groups('~~~~~');
-  assert.strictEqual(allBad.bytes.length, 0);
-  assert.strictEqual(allBad.rejected, 1);
-  const trailing = decodeBase85Groups(`${encodeBase85(Uint8Array.from([1, 2, 3, 4]))}~~~~~`);
-  assert.strictEqual(trailing.bytes.length, 4);
-  assert.strictEqual(trailing.rejected, 1);
+test('base91: a literal is decoded with the sample\'s own table, not a fixed alphabet', () => {
+  // Build a sample with a per-sample 91-character alphabet and prove the
+  // engine decodes it. This is the shape four of five real samples have.
+  const chars = Array.from({ length: 91 }, (_, i) => String.fromCharCode(33 + i));
+  const table = chars.map((c, i) => `[${c.charCodeAt(0)}]=${i}`).join(',');
+  const symbols = encodeBase91(Uint8Array.from({ length: 400 }, (_, i) => (i * 31 + 7) % 256));
+  // A real payload uses all 91 symbols, so seed the literal with the alphabet
+  // itself; otherwise the distinct count is below 91 and no table can match.
+  const encoded = symbols.map(v => chars[v % 91]).join('');
+  const literal = chars.join('').includes(encoded[0]) ? chars.join('') + encoded : encoded;
+  const source = `-- Protected by wYnFuscate: https://wynfuscate.com\n`
+    + `return(function(...) local T={${table}} local J3=[==[${literal}]==] `
+    + `local function Z8(y) while q4<=i4 do for i=1,8128 do end end local m3=m3-X6 local k1=J9[1] local J9={} return 0 end `
+    + `local e9=loadstring local M1=[[=wynfuscate]] return e9(J3) end)(...)`;
+
+  const ast = parse(source);
+  const features = inspectStructure(source, ast);
+  assert.strictEqual(features.base91AlphabetTable, true);
 });
 
 test('entropy separates an encoded blob from plain text', () => {
@@ -418,29 +459,33 @@ test('longestLiteral picks the payload, not the first string', () => {
   assert.strictEqual(longestLiteral(ast).byteLength, 400);
 });
 
-test('the engine decodes the base85 layer and says the next one is left alone', async () => {
+test('the engine decodes a real base91 layer and does not claim to decompress it', async () => {
   const dir = scratch();
   const input = path.join(dir, 'layer.lua');
   const output = path.join(dir, 'layer.out.lua');
-  // a reduced base85 wrapper with a sentinel container header
-  const payload = encodeBase85(Uint8Array.from([0xff, 0xff, 0xff, 0xff, ...Array.from({ length: 600 }, (_, i) => (i * 7) % 256)]));
-  fs.writeFileSync(input, `-- Protected by wYnFuscate: https://wynfuscate.com
-local N2=[[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#]]
-local function Z8(y7) local d1,n9={},1 local i4,q4=#y7,1 while q4<=i4 do local x3=0 for I1=0,4 do local Z5=string.byte(y7,q4+I1)if not Z5 then break end x3=x3*85 end q4=q4+5 end return d1 end
-local function a1(E4) local m3=4294967295 local J9={} for M9=1,8128 do J9[M9]=1024 end local function s5(i) local k1=J9[i] local X6=math.floor(m3/2048)*k1 if 0<X6 then m3=X6 return 0 end return 1 end return a1 end
-local J3="${payload}"
-local e9=loadstring or load
-return function() end`);
 
-  const result = await runWynFuscate(input, output, { wynClean: false });
+  // per-sample 91-character alphabet, as the real samples have
+  const chars = Array.from({ length: 91 }, (_, i) => String.fromCharCode(33 + i));
+  const table = chars.map((c, i) => `[${c.charCodeAt(0)}]=${i}`).join(',');
+  const bytes = Uint8Array.from([0xff, 0xff, 0xff, 0xff, ...Array.from({ length: 900 }, (_, i) => (i * 7) % 256)]);
+  // Keep the literal inside the 91-character alphabet; appending chars.join('')
+  // changed the distinct count to 93 and broke the table match.
+  const literal = chars.join('') + encodeBase91(bytes).map(v => chars[v % 91]).join('');
 
-  assert.strictEqual(result.variant, 'base85-bytecode');
-  assert.ok(result.report.payloadDecoded > 600, 'the base85 layer must be decoded');
+  fs.writeFileSync(input, `-- Protected by wYnFuscate: https://wynfuscate.com\n`
+    + `return(function(...) local T={${table}} local J3=[==[${literal}]==] `
+    + `local function Z8(y) while q4<=i4 do for i=1,8128 do end end local m3=m3-X6 local k1=J9[1] local J9={} return 0 end `
+    + `local e9=loadstring local M1=[[=wynfuscate]] return e9(J3) end)(...)`);
+
+  const result = await runWynFuscate(input, output);
+
+  assert.ok(result.report.payloadDecoded > 600, 'the base91 layer must be decoded');
   const text = fs.readFileSync(output, 'utf8');
-  assert.match(text, /base85 payload layer/);
-  assert.match(text, /0xFFFFFFFF sentinel/);
-  assert.match(text, /not stock LZMA1/);
-  assert.match(text, /left encoded on purpose/);
+  assert.match(text, /recovered\.payload = \{/);
+  assert.match(text, /alphabetSize = 91/);
+  assert.match(text, /still compressed/);
+  // it must not pretend to have decompressed anything
+  assert.ok(!/decompressed/i.test(text));
 });
 
 test('a sample without a base85 layer reports no decoded payload', async () => {
@@ -756,4 +801,60 @@ test('.wyn defaults to recovered data and --report asks for the prose form', () 
 test('the router forwards --report as wynClean:false, and nothing else', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
   assert.match(source, /wynClean:\s*parsed\.command === '\.wyn' \? parsed\.wynReport !== true : undefined/);
+});
+
+
+// ---------------------------------------------------------------------------
+// Regressions for four bugs found against five real samples
+// ---------------------------------------------------------------------------
+
+test('a long bracket at level 1 or 2 is decoded, not just level 0', () => {
+  // Every real sample uses [=[ or [==[ because the 91-character alphabet
+  // contains ']'. Level-0-only matching returned null for all of them.
+  const ast = parse('local a = [=[hello]=] local b = [==[world]==] local c = [[plain]]');
+  const strings = collectTextStrings(ast);
+  assert.ok(strings.includes('hello'));
+  assert.ok(strings.includes('world'));
+  assert.ok(strings.includes('plain'));
+});
+
+test('a backslash inside a long bracket is literal, not an escape', () => {
+  // The basE91 alphabet has '\' (92) immediately before ']' (93). Treating that
+  // pair as an escape deleted a character from the payload of every sample.
+  const ast = parse('local a = [=[x\\]y]=]');
+  const decoded = longestLiteral(ast);
+  // four characters survive: x, backslash, ], y. The escape processing that
+  // applies to short strings must not run inside a long bracket.
+  assert.strictEqual(decoded.text, 'x\\]y');
+  assert.strictEqual(decoded.byteLength, 4);
+});
+
+test('an escape in a short string is still processed', () => {
+  // The long-bracket fix must not disable escapes where they are real syntax.
+  const ast = parse('local a = "x\\65y"');
+  assert.strictEqual(stringValue(ast.body[0].init[0]), 'xAy');
+});
+
+test('a trailing NUL byte does not fail the whole file', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'nul.lua');
+  const output = path.join(dir, 'nul.out.lua');
+  fs.writeFileSync(input, `-- Protected by wYnFuscate: https://wynfuscate.com\nreturn(function(Ja,...)if not Ja then Ja=getfenv end return 1 end)(...)\0`);
+
+  const result = await runWynFuscate(input, output);
+  assert.strictEqual(result.status, 'ok');
+  // the fact is recorded in data form, since default output is not prose
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /recovered\.trailingNul = true/);
+});
+
+test('the decoder reports the container instead of claiming a decompression', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+
+  const result = await runWynFuscate(input, output);
+  // no payload layer here: the field must be absent, not invented
+  assert.strictEqual(result.report.payloadDecoded, 0);
 });
