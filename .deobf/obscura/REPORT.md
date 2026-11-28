@@ -331,9 +331,10 @@ model that was proven but not yet decoded:
 
 ## 20. Using the provided lifter (optional engine)
 
-The Obscura lifter the operator supplied is **not bundled**: its source is not
-ours to redistribute, and it carries its own runtime configuration. Instead the
-bot calls it when it is installed:
+The Obscura lifter is **bundled with the bot** at
+`DiscordBot/src/obscura/engine/` — the source supplied for this deployment — so
+`.obs` recovers source with no configuration at all. `OBSCURA_ENGINE_DIR` still
+overrides it for hosts that keep their own copy:
 
 ```
 OBSCURA_ENGINE_DIR=/path/to/engine   # folder containing deobfuscate.py
@@ -354,19 +355,23 @@ behaviour falls back to the static dump — a lifter can never make the command
 worse. Verified with the supplied engine: 63,231 bytes of Luau, `sha256`
 `bd25fec…` (identical to `obscura-recovery/recovered-loader.lua`).
 
-### Where to put the engine
+### Where the engine lives
 
-Two accepted locations, checked in this order:
+Checked in this order:
 
-1. `OBSCURA_ENGINE_DIR=/opt/obscura-engine` (any path on the host).
-2. `<repo>/.deobf/obscura-engine/` — picked up automatically, no env var.
+1. `OBSCURA_ENGINE_DIR=/opt/obscura-engine` (operator override);
+2. `DiscordBot/src/obscura/engine/` — **bundled, the default**;
+3. `<repo>/.deobf/obscura-engine/` (local copy, git-ignored).
 
-The folder must contain `deobfuscate.py` (its siblings included). Its own
-dependencies are `lupa==2.8` and `luaparser==4.0.0`:
+`OBSCURA_ENGINE_DISABLE=1` forces the static dump. The engine needs two Python
+modules, `lupa==2.8` and `luaparser==4.0.0`:
 
 ```bash
-python3 -m pip install -r .deobf/obscura-engine/requirements.txt
+npm run setup:obscura    # python3 -m pip install -r src/obscura/engine/requirements.txt
 ```
+
+If they are missing the command still works: it falls back to the dump and the
+note says which engine error stopped the recovery.
 
 Self-check that the bot sees it:
 

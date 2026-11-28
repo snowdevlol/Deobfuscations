@@ -142,9 +142,10 @@ test('the .obs command decodes a payload end to end', { skip }, () => {
 });
 
 // Integration: the real handler, the real adapter, a mocked download only.
-// Keep the dump path deterministic even when the host has a lifter installed.
+// Keep the dump path deterministic: the lifter is bundled, so tests that assert
+// the static dump have to opt out of it explicitly.
 const MISSING_ENGINE = path.join(os.tmpdir(), 'obscura-no-engine');
-process.env.OBSCURA_ENGINE_DIR = MISSING_ENGINE;
+process.env.OBSCURA_ENGINE_DISABLE = '1';
 const root = path.resolve(__dirname, '..', '..');
 
 function messageHarness(payloadBuffer) {
@@ -323,6 +324,7 @@ function fakeEngine(rootDir, body) {
 test('an installed lifter turns .obs into a single recovered Luau file', { skip }, async () => {
   const dir = workdir();
   fixturePayload(dir);
+  delete process.env.OBSCURA_ENGINE_DISABLE;
   process.env.OBSCURA_ENGINE_DIR = fakeEngine(dir, 'local answer = 42\nreturn answer\n');
   try {
     const { runTool } = require('../src/tools');
@@ -335,13 +337,15 @@ test('an installed lifter turns .obs into a single recovered Luau file', { skip 
     assert.equal(result.obscuraDumpPath, undefined, 'dump must not be returned');
     assert.equal(result.obscuraStringsPath, undefined, 'strings must not be returned');
   } finally {
-    process.env.OBSCURA_ENGINE_DIR = MISSING_ENGINE;
+    process.env.OBSCURA_ENGINE_DISABLE = '1';
+    delete process.env.OBSCURA_ENGINE_DIR;
   }
 });
 
 test('a lifter that emits invalid Luau is ignored in favour of the dump', { skip }, async () => {
   const dir = workdir();
   fixturePayload(dir);
+  delete process.env.OBSCURA_ENGINE_DISABLE;
   process.env.OBSCURA_ENGINE_DIR = fakeEngine(dir, 'local = = broken\n');
   try {
     const { runTool } = require('../src/tools');
@@ -350,6 +354,7 @@ test('a lifter that emits invalid Luau is ignored in favour of the dump', { skip
     assert.equal(result.obscuraEngine, undefined);
     assert.match(fs.readFileSync(out, 'utf8'), /^; Obscura VM bytecode/);
   } finally {
-    process.env.OBSCURA_ENGINE_DIR = MISSING_ENGINE;
+    process.env.OBSCURA_ENGINE_DISABLE = '1';
+    delete process.env.OBSCURA_ENGINE_DIR;
   }
 });

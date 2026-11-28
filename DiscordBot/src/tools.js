@@ -1054,6 +1054,11 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
     }
     const engineResult = await runObscuraEngine(inputPath, options);
+    if (engineResult?.failed) {
+      return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
+        obscuraEngineFailed: engineResult.reason,
+        ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
+    }
     if (engineResult) {
       // One attachment: the recovered, cleaned source. The dump and the strings
       // sidecar are internal diagnostics and are not sent when a lifter ran.
@@ -1191,7 +1196,18 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 
 // One bounded final static scan for source output of the eight independent engines.
 function obscuraEngineDir() {
-  return process.env.OBSCURA_ENGINE_DIR || path.join(REPO_ROOT, '.deobf', 'obscura-engine');
+  // Bundled with the bot (the lifter source supplied for this deployment), with
+  // an override for hosts that keep their own copy.
+  if (process.env.OBSCURA_ENGINE_DISABLE === '1') {
+    // Tests and hosts that want the static dump only.
+    return path.join(REPO_ROOT, '.deobf', 'obscura-engine-disabled');
+  }
+  const candidates = [
+    process.env.OBSCURA_ENGINE_DIR,
+    path.join(__dirname, 'obscura', 'engine'),
+    path.join(REPO_ROOT, '.deobf', 'obscura-engine'),
+  ].filter(Boolean);
+  return candidates.find(dir => fs.existsSync(path.join(dir, 'deobfuscate.py'))) || candidates[0];
 }
 
 async function runObscuraEngine(inputPath, options) {
@@ -1203,9 +1219,11 @@ async function runObscuraEngine(inputPath, options) {
     await (options.runProcess || runProcess)(process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3',
       [cli, inputPath, '--output-dir', work, '--keep-terminal-loader'],
       processOptions(work, { command: cli, args: [] }, { ...options, timeoutMs: options.timeoutMs }));
-  } catch {
+  } catch (error) {
     await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
-    return null;
+    // The engine is installed but unusable (missing python module, crash, ...).
+    // Keep the dump, but let the caller say why.
+    return { failed: true, reason: String(error?.stderr || error?.message || 'engine failed').split('\n').filter(Boolean).pop() || 'engine failed' };
   }
   const runs = await fs.promises.readdir(work, { withFileTypes: true }).catch(() => []);
   for (const entry of runs) {

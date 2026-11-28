@@ -1278,7 +1278,10 @@ async function handleMessage(message) {
       // Without a lifter the attachment is a bytecode dump: say so instead of
       // implying source. With a lifter it is real Luau, checked for syntax.
       result.note = toolResult?.obscuraEngine === true
-        ? t('status_obscura_engine', lang) : t('status_obscura_note', lang);
+        ? t('status_obscura_engine', lang)
+        : toolResult?.obscuraEngineFailed
+          ? t('status_obscura_engine_failed', lang, { reason: toolResult.obscuraEngineFailed })
+          : t('status_obscura_note', lang);
       result.reviewWarning = true;
     }
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
