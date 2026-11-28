@@ -31,3 +31,14 @@ What changed versus `bytecode-dump.txt`: the header now states the operation mix
 (`; ops distinct=69 total=20673 top: …`) and the column meanings, and the result
 message reports `Detection: Possible Obscura (medium confidence)` instead of
 `Unknown; insufficient evidence.`
+
+## Is `recovered-loader.lua` runnable?
+
+Yes, as **Luau** (Roblox). Verified with the Luau grammar (tree-sitter-luau):
+`hasError: false`, 72 top-level statements, 1,779 lines. A Lua 5.1 parser rejects
+it on `%=`, which is Luau-only syntax — that rejection is about the dialect, not
+about broken output.
+
+To run it you need a Roblox executor with HTTP access and a valid key for the
+service it targets; it validates the key, reads the HWID, then fetches the
+guarded script. The guarded script itself is not in the file.
