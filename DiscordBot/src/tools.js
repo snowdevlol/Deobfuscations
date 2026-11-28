@@ -47,6 +47,7 @@ function paths() {
     ironveilCli: path.join(TOOLS_ROOT, 'IronVeil', 'deobfuscator', 'index.js'),
     herculesAdapter: process.env.HERCULES_ADAPTER || path.join(TOOLS_ROOT, 'Hercules', 'deobfuscator', 'bot_adapter.py'),
     luastAdapter: process.env.LUAST_ADAPTER || path.join(TOOLS_ROOT, 'Luast', 'deobfuscator', 'bot_adapter.py'),
+    obscuraAdapter: process.env.OBSCURA_ADAPTER || path.join(REPO_ROOT, '.deobf', 'obscura', 'bot_adapter.py'),
   };
 }
 
@@ -153,6 +154,12 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
       }
       return { command: process.env.HERCULES_PYTHON || process.env.PYTHON_BIN || 'python3',
         args: [locations.herculesAdapter, inputPath, outputPath, '--candidate-or-constants', `${outputPath}.partial.txt`], cwd: path.dirname(locations.herculesAdapter) };
+    case 'obscura':
+      if (!locations.obscuraAdapter || !fs.existsSync(locations.obscuraAdapter)) {
+        throw Object.assign(new Error('Obscura static decoder is not installed.'), { code: 'OBSCURA_UNAVAILABLE' });
+      }
+      return { command: process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3',
+        args: [locations.obscuraAdapter, inputPath, outputPath], cwd: path.dirname(locations.obscuraAdapter) };
     case 'luast':
       if (!locations.luastAdapter || !fs.existsSync(locations.luastAdapter)) {
         throw Object.assign(new Error('Luast deobfuscator is not installed.'), { code: 'LUAST_UNAVAILABLE' });

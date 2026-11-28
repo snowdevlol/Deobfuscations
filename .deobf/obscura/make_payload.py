@@ -83,7 +83,8 @@ def escape(data: bytes) -> str:
 def build(blocks: list[dict], laf: list | None = None,
           nst: list[int] | None = None, lck: int = DEFAULT_LCK,
           lcl: int = DEFAULT_LCL, scheme: Scheme | None = None,
-          emit_header: bool = True) -> str:
+          emit_header: bool = True, dispatch: str = "direct",
+          modulus: int = 0) -> str:
     """blocks = [{"pid": 3 | None, "ops": [(op, a, b), ...], "pad": 0, "declare": True}]
 
     `declare=False` encodes with `pid` but omits the `fuo` field, which is how a
@@ -109,12 +110,16 @@ def build(blocks: list[dict], laf: list | None = None,
         chunks.append(head + tail + ",ujl=0,fjvs=false}")
 
     header = scheme_header(scheme) if emit_header else ""
+    if dispatch == "permuted":
+        header += f"local ldu=lah[laf[_dop%{modulus}+1]]\n"
+    elif not emit_header:
+        pass
     return (
         "-- Protected and obfuscated by Obscura | https://obscuravm.com | fixture\n"
         f"local lck={lck} local lcl={lcl}\n"
         + header +
         f"local _NST={{{','.join(str(v) for v in nst)}}}\n"
-        f"local laf={{{','.join(str(v) for v in laf)}}}\n"
+        f"local laf={{{','.join('false' if v is False else str(v) for v in laf)}}}\n"
         f"local lag={{{','.join(chunks)}}}\n"
         "return(function(...)local a=(1)return a end)(...)\n"
     )

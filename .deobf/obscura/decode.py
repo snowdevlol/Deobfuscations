@@ -47,6 +47,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lua_literal import unescape  # noqa: E402
 
 CHUNK_RE = re.compile(r'\{dlb="')
+# `lah[laf[_dop]]` (direct) vs `x[map[_dop%N+1]]` (permuted opcode space)
+PERMUTED_RE = re.compile(r"=\w+\[(\w+)\[_dop\s*%\s*(\d+)\s*\+\s*1\]\]")
 FUO_RE = re.compile(r"fuo\s*=\s*(\d+)")
 OPCODE_SPAN = 108
 
@@ -161,6 +163,11 @@ class Payload:
             raise PayloadError(f"_NST must have 256 entries, found {len(self.nst)}")
         self.scheme, self.mined = mine_scheme(self.flat)
         self.laf = self._laf()
+        self.dispatch, self.modulus = self._dispatch()
+        if self.dispatch == "permuted" and self.modulus > len(self.laf):
+            raise PayloadError(
+                f"permuted dispatch uses modulo {self.modulus} but laf has only "
+                f"{len(self.laf)} slots")
         self.blocks = self._blocks()
         if not self.blocks:
             raise PayloadError('no bytecode blocks found (expected `{dlb="...")` tables)')
@@ -183,9 +190,26 @@ class Payload:
             out.append(False if item == "false" else int(item))
         return out
 
+    def _dispatch(self) -> tuple[str, int]:
+        """`direct` = opcode indexes laf; `permuted` = opcode % N + 1 does."""
+        m = PERMUTED_RE.search(self.flat)
+        if m:
+            return "permuted", int(m.group(2))
+        return "direct", 0
+
     @property
     def opcode_limit(self) -> int:
         return len(self.laf) or OPCODE_SPAN
+
+    def slot_for(self, opcode: int):
+        """Handler slot for a decoded opcode, or False when unused."""
+        if self.dispatch == "permuted":
+            if not self.modulus:
+                return False
+            return self.laf[opcode % self.modulus] if opcode % self.modulus < len(self.laf) else False
+        if 1 <= opcode <= len(self.laf):
+            return self.laf[opcode - 1]
+        return False
 
     def _blocks(self) -> list[Block]:
         starts = [m.start() for m in CHUNK_RE.finditer(self.src)] + [len(self.src)]
@@ -314,13 +338,15 @@ class Decoder(Keystream):
         return out
 
     def sane(self, ins) -> bool:
-        limit = self.p.opcode_limit
-        return bool(ins) and all(1 <= i[0] <= limit for i in ins)
+        if not ins:
+            return False
+        return all(self.p.slot_for(i[0]) is not False for i in ins)
 
     def solve_pid(self, block: Block, max_pid: int = 400):
         """Recover the block id: a wrong id scatters opcodes outside 1..limit."""
+        probe = 6 if self.p.dispatch == "direct" else 12
         survivors = [pid for pid in range(max_pid + 1)
-                     if self.sane(self.decode(block, pid, limit=6))]
+                     if self.sane(self.decode(block, pid, limit=probe))]
         for pid in survivors:
             full = self.decode(block, pid)
             if full and self.sane(full):
@@ -366,12 +392,11 @@ class Decoder(Keystream):
 
 
 def write_asm(report: Report, path: Path, payload: Payload) -> None:
-    slot_of = {i + 1: v for i, v in enumerate(payload.laf) if v is not False}
     with path.open("w", encoding="utf-8") as fh:
         for row in report.blocks:
             fh.write(f"; block {row['index']} pid={row['pid']} n={row['instructions']}\n")
             for ip, (op, a, b) in enumerate(row["_instructions"], 1):
-                slot = slot_of.get(op, "-")
+                slot = payload.slot_for(op)
                 fh.write(f"  {ip:05d}  op{op:<4d} slot{slot!s:<4s} {a:>8d} {b:>8d}\n")
 
 
@@ -398,6 +423,8 @@ def main(argv: list[str] | None = None) -> int:
     if not args.check:
         handlers = len({v for v in payload.laf if v is not False})
         print(f"LCK={payload.lck} NST={len(payload.nst)} laf={len(payload.laf)} handlers={handlers}")
+        print(f"dispatch={payload.dispatch}"
+              + (f" modulus={payload.modulus}" if payload.modulus else ""))
         print(f"scheme fields mined from payload: {len(payload.mined)}"
               f"/{len(Scheme.__dataclass_fields__)}")
         if payload.mined != [f for names, _ in _MINING for f in names if f in

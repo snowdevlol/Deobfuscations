@@ -184,3 +184,35 @@ def test_real_sample_scheme_matches_defaults():
     scheme, mined = mine_scheme(flat)
     assert scheme == Scheme()
     assert len(mined) == len(Scheme.__dataclass_fields__)
+
+
+def test_permuted_dispatch_is_detected_and_round_trips():
+    rng = random.Random(21)
+    ops = [(rng.randrange(16777213), rng.randrange(1000), rng.randrange(1000)) for _ in range(20)]
+    text = build([{"pid": 4, "ops": ops}], dispatch="permuted", modulus=97)
+    payload, decoder, report = decode_text(text)
+    assert payload.dispatch == "permuted"
+    assert payload.modulus == 97
+    assert report.ok == 1
+    assert [tuple(x) for x in decoder.decode(payload.blocks[0], 4)] == [tuple(x) for x in ops]
+
+
+def test_permuted_dispatch_recovers_missing_id_with_sparse_map():
+    rng = random.Random(22)
+    laf = [False if i % 4 == 0 else i for i in range(1, 98)]  # 97 slots, 24 unused
+    valid = [i for i in range(97) if laf[i] is not False]
+    ops = [(valid[rng.randrange(len(valid))], rng.randrange(500), rng.randrange(500))
+           for _ in range(30)]
+    payload, decoder, report = decode_text(
+        build([{"pid": 6, "ops": ops, "declare": False}], laf=laf,
+              dispatch="permuted", modulus=97))
+    assert payload.dispatch == "permuted"
+    assert report.blocks[0]["pid"] == 6
+    assert [tuple(x) for x in decoder.decode(payload.blocks[0], 6)] == [tuple(x) for x in ops]
+
+
+def test_impossible_permuted_modulus_is_rejected():
+    text = build([{"pid": 1, "ops": [(1, 2, 3)]}], dispatch="permuted", modulus=200)
+    with pytest.raises(PayloadError) as exc:
+        Payload(text)
+    assert "modulo 200" in str(exc.value)
