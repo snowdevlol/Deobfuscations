@@ -39,3 +39,15 @@ test('download input DNS resolution has a bounded deadline', async () => {
     await assert.rejects(downloadFromUrl('https://stalled.example/test.lua',1024,{timeoutMs:40}),/download timed out/i);
   } finally { dns.lookup=original; }
 });
+
+test('compressed bodies decode for gzip and deflate and are refused otherwise', () => {
+  const zlib = require('node:zlib');
+  const { decompressBody } = require('../src/download');
+  const text = 'local a = 1\nreturn a\n';
+  assert.equal(decompressBody(zlib.gzipSync(text), 'gzip').toString('utf8'), text);
+  assert.equal(decompressBody(zlib.gzipSync(text), 'x-gzip').toString('utf8'), text);
+  assert.equal(decompressBody(zlib.deflateSync(text), 'Deflate').toString('utf8'), text);
+  // Brotli is never requested and never guessed at.
+  assert.throws(() => decompressBody(zlib.brotliCompressSync(text), 'br'), (error) => error.code === 'GET_ENCODING');
+  assert.throws(() => decompressBody(zlib.gzipSync(text), ''), (error) => error.code === 'GET_ENCODING');
+});

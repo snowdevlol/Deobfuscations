@@ -3,6 +3,7 @@
 const dns = require('node:dns').promises;
 const https = require('node:https');
 const net = require('node:net');
+const zlib = require('node:zlib');
 const path = require('node:path');
 
 const ALLOWED_EXTENSIONS = new Set(['.txt', '.lua', '.luau']);
@@ -111,9 +112,11 @@ function requestOnce(url, records, maxBytes, options = {}) {
       agent: false,
       lookup,
       servername: net.isIP(hostname) ? undefined : hostname,
-      headers: options.roblox
-        ? { 'user-agent': 'Roblox/WinInet', accept: '*/*', 'accept-encoding': 'identity' }
-        : { 'user-agent': 'DeobfuscationsDiscordBot/1.0', accept: 'text/plain, application/octet-stream, */*;q=0.1' },
+      headers: options.headers
+        ? options.headers
+        : options.roblox
+          ? { 'user-agent': 'Roblox/WinInet', accept: '*/*', 'accept-encoding': 'identity' }
+          : { 'user-agent': 'DeobfuscationsDiscordBot/1.0', accept: 'text/plain, application/octet-stream, */*;q=0.1' },
     }, (res) => {
       const status = res.statusCode || 0;
       if ([301, 302, 303, 307, 308].includes(status)) {
@@ -231,10 +234,27 @@ function responseIsHtml(buffer, contentType, encoded) {
   return /^(?:<!doctype\s+html\b|<html(?:\s|>)|<head(?:\s|>)|<body(?:\s|>))/i.test(prefix);
 }
 
-async function fetchRobloxUrl(value, maxBytes) {
+/**
+ * Decode a compressed body. Only gzip and deflate are accepted: brotli is not
+ * requested by any profile here, so a `br` response means the server ignored
+ * the request and the bytes cannot be trusted as text.
+ */
+function decompressBody(buffer, encoding) {
+  const kind = String(encoding || '').trim().toLowerCase();
+  if (kind === 'gzip' || kind === 'x-gzip') return zlib.gunzipSync(buffer);
+  if (kind === 'deflate') return zlib.inflateSync(buffer);
+  throw Object.assign(new Error('unsupported content encoding'), { code: 'GET_ENCODING' });
+}
+
+async function fetchRobloxUrl(value, maxBytes, options = {}) {
   // No credentials, cookies, Lua execution or follow-up requests from the
   // returned content. Resolve and pin public DNS on every redirect.
-  const deadline = Date.now() + REQUEST_TIMEOUT_MS;
+  // Callers that make several requests for one user action (the script-host
+  // ladder) shorten the per-request budget so the total stays bounded.
+  const budgetMs = Number.isFinite(options.timeoutMs)
+    ? Math.max(1000, Math.min(REQUEST_TIMEOUT_MS, Math.trunc(options.timeoutMs)))
+    : REQUEST_TIMEOUT_MS;
+  const deadline = Date.now() + budgetMs;
   let url;
   try { url = parseSafeUrl(value); }
   catch { throw Object.assign(new Error('unsafe URL'), { code: 'GET_UNSAFE_URL' }); }
@@ -255,7 +275,11 @@ async function fetchRobloxUrl(value, maxBytes) {
     const timeoutMs = deadline - Date.now();
     if (timeoutMs <= 0) throw Object.assign(new Error('request timeout'), { code: 'GET_TIMEOUT' });
     let result;
-    try { result = await requestOnce(url, addresses, maxBytes, { roblox: true, timeoutMs }); }
+    try {
+      result = await requestOnce(url, addresses, maxBytes, {
+        roblox: true, timeoutMs, ...(options.headers ? { headers: options.headers } : {}),
+      });
+    }
     catch (error) {
       if (['GET_TOO_LARGE', 'GET_TIMEOUT'].includes(error.code)) throw error;
       throw Object.assign(new Error('request failed'), { code: 'GET_FAILED' });
@@ -267,13 +291,23 @@ async function fetchRobloxUrl(value, maxBytes) {
       continue;
     }
     const contentType = String(result.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-    const encoded = !['', 'identity'].includes(String(result.headers['content-encoding'] || '').trim().toLowerCase());
-    if (responseIsHtml(result.buffer, contentType, encoded)) {
-      throw Object.assign(new Error('HTML response'), { code: 'GET_HTML', httpStatus: result.status });
+    let encoded = !['', 'identity'].includes(String(result.headers['content-encoding'] || '').trim().toLowerCase());
+    let buffer = result.buffer;
+    // A host that compresses despite `identity` would otherwise hand back
+    // unreadable bytes. Only the opt-in path decodes, so the default behaviour
+    // of reporting `encoded` stays exactly as it was.
+    if (encoded && options.decompress === true) {
+      try { buffer = decompressBody(buffer, result.headers['content-encoding']); encoded = false; }
+      catch { throw Object.assign(new Error('Undecodable response body'), { code: 'GET_ENCODING' }); }
     }
-    return { buffer: result.buffer, status: result.status, encoded };
+    if (responseIsHtml(buffer, contentType, encoded)) {
+      // The final URL is carried out so a caller can tell a real page from a
+      // redirect to a blocker without reading the body.
+      throw Object.assign(new Error('HTML response'), { code: 'GET_HTML', httpStatus: result.status, finalUrl: url.href });
+    }
+    return { buffer, status: result.status, encoded, headers: result.headers, finalUrl: url.href };
   }
   throw Object.assign(new Error('too many redirects'), { code: 'GET_REDIRECTS' });
 }
 
-module.exports = { ALLOWED_EXTENSIONS, downloadFromUrl, fetchRobloxUrl, isPublicIp, parseSafeUrl, validateFilename };
+module.exports = { ALLOWED_EXTENSIONS, decompressBody, downloadFromUrl, fetchRobloxUrl, isPublicIp, parseSafeUrl, validateFilename };
