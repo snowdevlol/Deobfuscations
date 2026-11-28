@@ -303,3 +303,21 @@ test('constant blobs cover every CONSTANT use on a valid tag', { skip }, () => {
   assert.equal(missing, 0);
   assert.equal(tag0, 3086);
 });
+
+test('opcodes are tied to their handlers with a matching stack effect', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'table = H.opcode_table(src)',
+    'effects = H.opcode_effects(src)',
+    'print(json.dumps({"table": len(table), "used": sum(1 for v in table.values() if v), "effects": len(effects), "op100": table.get(100), "eff100": effects.get(100)}))',
+  ].join('\n')], { encoding: 'utf8' });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.equal(info.table, 108);
+  assert.equal(info.used, 81);
+  assert.equal(info.effects, 81);
+  assert.equal(info.op100, 8, 'CONSTANT must resolve to handler 8 for this build');
+  assert.deepEqual(info.eff100, { pops: 0, pushes: 1 });
+});

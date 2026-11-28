@@ -1,99 +1,140 @@
-"""Extract the Obscura handler table (`lah`) statically.
+"""Resolve the Obscura VM's opcode -> handler map, statically.
 
-Handlers are registered as `lah[<name>]=function(a,b,c,pc) ... end`, where
-`<name>` is a local holding the numeric slot.  Emits slot -> body plus the
-opcode -> slot map (`laf`), so a known opcode table can be cross-checked.
+The payload dispatches with ``return lah[laf[_dop]], ...``. Two static facts make
+that readable without running anything:
 
-    python3 .deobf/obscura/handlers.py artifacts/obscura-payload.txt
+* ``laf`` is an array literal: index = decoded opcode, value = handler id
+  (``false`` = unused slot);
+* handlers are installed as ``lah[<id>]=function ... end``, where ``<id>`` is
+  either a number or a local whose value is defined earlier
+  (``local lhm=13``).
+
+So a decoded opcode can be tied to the exact Lua body the VM would call.
 """
 
 from __future__ import annotations
 
-import json
 import re
-import sys
 
-OPENERS = {"function", "do", "if", "repeat"}
-CLOSERS = {"end", "until"}
+_LAF = re.compile(r"local laf=\{([^}]*)\}")
+_LOCAL_NUMBER = re.compile(r"local (\w+)=(\d+)\b")
+_HANDLER = re.compile(r"lah\[(\w+)\]=function")
 
 
-def tokenize(src: str):
-    """[(kind, value, start, end)] with comments/strings skipped."""
-    i, n, out = 0, len(src), []
-    while i < n:
-        c = src[i]
-        if c in "\"'":
-            q, j = c, i + 1
-            while j < n and src[j] != q:
-                j += 2 if src[j] == "\\" else 1
-            out.append(("str", "", i, min(j + 1, n)))
-            i = j + 1
+def _skip_string(source, index):
+    quote = source[index]
+    i = index + 1
+    while i < len(source):
+        if source[i] == "\\":
+            i += 2
             continue
-        if src.startswith("--", i):
-            j = src.find("\n", i)
-            i = n if j < 0 else j + 1
-            continue
-        m = re.match(r"[A-Za-z_]\w*", src[i:])
-        if m:
-            out.append(("id", m.group(0), i, i + m.end()))
-            i += m.end()
-            continue
-        m = re.match(r"\d+", src[i:])
-        if m:
-            out.append(("num", m.group(0), i, i + m.end()))
-            i += m.end()
-            continue
-        out.append(("p", c, i, i + 1))
+        if source[i] == quote:
+            return i + 1
         i += 1
-    return out
+    return i
 
 
-def main() -> int:
-    path = sys.argv[1] if len(sys.argv) > 1 else "artifacts/obscura-payload.txt"
-    raw = open(path, encoding="utf-8", errors="replace").read()
-    src = re.sub(r"\\(\d{1,3})", lambda m: chr(int(m.group(1)) & 0xFF), raw)
-    consts = {m.group(1): int(m.group(2)) for m in re.finditer(r"\blocal\s+(\w+)\s*=\s*(\d+)\b", src)}
-    toks = tokenize(src)
+_OPENERS = re.compile(r"(function|if|do|repeat)\b")
+_CLOSERS = re.compile(r"(end|until)\b")
 
-    found = {}
-    for k in range(len(toks) - 5):
-        if toks[k][:2] != ("id", "lah") or toks[k + 1][1] != "[" or toks[k + 3][1] != "]":
+
+def _handler_end(source, index):
+    """Index just past the ``end`` that closes the handler starting at *index*."""
+    depth = 1
+    i = index
+    while i < len(source):
+        character = source[i]
+        if character in "\"'":
+            i = _skip_string(source, i)
             continue
-        if toks[k + 4][1] != "=" or toks[k + 5][:2] != ("id", "function"):
+        if character == "-" and source.startswith("--", i):
+            newline = source.find("\n", i)
+            i = len(source) if newline < 0 else newline
             continue
-        kind, val = toks[k + 2][0], toks[k + 2][1]
-        slot = int(val) if kind == "num" else consts.get(val)
-        if slot is None:
+        opener = _OPENERS.match(source, i)
+        if opener:
+            depth += 1
+            i = opener.end()
             continue
-        depth, j = 1, k + 5
-        while j + 1 < len(toks):
-            j += 1
-            tk, tv = toks[j][0], toks[j][1]
-            if tk == "id" and tv in OPENERS:
-                depth += 1
-            elif tk == "id" and tv in CLOSERS:
-                depth -= 1
-                if depth == 0:
-                    break
-        body = src[toks[k + 5][3]:toks[j][2]]
-        found.setdefault(slot, {"slot": slot, "name": val, "chars": len(body), "body": body})
-
-    laf = [int(v) if v.strip().lstrip("-").isdigit() else False
-           for v in re.search(r"laf\s*=\s*\{([-\d,false ]+)\}", src).group(1).split(",")]
-    used = sorted({v for v in laf if v is not False})
-    missing = [v for v in used if v not in found]
-
-    print(f"handlers extracted: {len(found)}  slots {min(found)}..{max(found)}")
-    print(f"chars total: {sum(h['chars'] for h in found.values())}")
-    print(f"laf entries: {len(laf)}  distinct slots used: {len(used)}  unresolved: {missing}")
-    print("opcodes with no handler (laf=false):", [i + 1 for i, v in enumerate(laf) if v is False])
-    op_to_slot = {i + 1: v for i, v in enumerate(laf) if v is not False}
-    with open(".deobf/obscura/out/handlers.json", "w", encoding="utf-8") as fh:
-        json.dump({"op_to_slot": op_to_slot,
-                   "handlers": [found[k] for k in sorted(found)]}, fh, indent=1)
-    print("wrote .deobf/obscura/out/handlers.json")
-    return 0
+        closer = _CLOSERS.match(source, i)
+        if closer:
+            depth -= 1
+            i = closer.end()
+            if depth == 0:
+                return i
+            continue
+        i += 1
+    return len(source)
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+def opcode_table(source: str) -> dict[int, int | None]:
+    """Decoded opcode -> handler id (``None`` for an unused slot)."""
+    match = _LAF.search(source)
+    if not match:
+        return {}
+    table = {}
+    for index, value in enumerate(match.group(1).split(","), start=1):
+        value = value.strip()
+        table[index] = int(value) if value.isdigit() else None
+    return table
+
+
+def handler_bodies(source: str) -> dict[int, str]:
+    """Handler id -> the exact ``lah[id]=function ... end`` text."""
+    numbers = {name: int(value) for name, value in _LOCAL_NUMBER.findall(source)}
+    bodies: dict[int, str] = {}
+    for match in _HANDLER.finditer(source):
+        key = match.group(1)
+        handler_id = int(key) if key.isdigit() else numbers.get(key)
+        if handler_id is None:
+            continue
+        end = _handler_end(source, match.end())
+        bodies.setdefault(handler_id, source[match.start():end])
+    return bodies
+
+
+def handler_effects(body: str) -> dict[str, int]:
+    """Net stack effect of one handler, counted from its own code."""
+    core = body.split(" if lal.ip>lal.N then return nil end")[0]
+    pops = core.count("ld()") + core.count("lal.sp=lal.sp-1") + len(re.findall(r"lal\.sp=_\w+-1", core))
+    pushes = len(re.findall(r"lal\.sp=lal\.sp\+1", core)) + core.count("lc(")
+    # `lc(x)` pushes and an explicit `lal.sp=lal.sp+1` never appear together in
+    # the same handler, so summing both cannot double count.
+    return {"pops": pops, "pushes": pushes}
+
+
+def opcode_effects(source: str) -> dict[int, dict[str, int]]:
+    """Decoded opcode -> stack effect, through the resolved opcode table."""
+    table = opcode_table(source)
+    bodies = handler_bodies(source)
+    effects = {}
+    for opcode, handler_id in table.items():
+        body = bodies.get(handler_id) if handler_id is not None else None
+        if body:
+            effects[opcode] = handler_effects(body)
+    return effects
+
+
+def describe(opcode: int, source: str) -> str:
+    """Short, evidence-based label for one opcode."""
+    table = opcode_table(source)
+    bodies = handler_bodies(source)
+    body = bodies.get(table.get(opcode) or -1)
+    if not body:
+        return "unused"
+    core = body.split(" if lal.ip>lal.N then return nil end")[0]
+    markers = []
+    if "lo[" in core:
+        markers.append("pool")
+    if "laj[" in core:
+        markers.append("upvalue")
+    if "lau[" in core:
+        markers.append("global")
+    if "lal.ip=" in core.replace("lal.ip=lal.ip", ""):
+        markers.append("branch")
+    if "lf(" in core:
+        markers.append("builtin")
+    if "[lbk]" in core or "[a]" in core:
+        markers.append("index")
+    effect = handler_effects(body)
+    return f"handlers[{table[opcode]}] pops={effect['pops']} pushes={effect['pushes']} {'/'.join(markers) or 'stack'}"

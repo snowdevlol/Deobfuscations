@@ -19,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collections import Counter  # noqa: E402
 
-from decode import Decoder, Payload, PayloadError, Scheme  # noqa: E402
+from decode import Decoder, Payload, PayloadError, Scheme, stack_profile  # noqa: E402
 
 MAX_BYTES = 8 * 1024 * 1024
 
@@ -72,6 +72,17 @@ def dump(payload, decoder, report) -> str:
     if names:
         lines.append(f"; build={payload.build_fingerprint()} named_ops={len(names)}"
                      f" (unnamed opcodes keep their number; numbering is per build)")
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import handlers as vm_handlers
+        effects = vm_handlers.opcode_effects(payload.src)
+        profile = stack_profile(report.blocks, {str(k): v for k, v in effects.items()})
+        lines.append(
+            f"; vm: {len(effects)}/{len(vm_handlers.opcode_table(payload.src))} opcodes tied to handlers,"
+            f" stack modelled in {profile['modelled']}/{profile['blocks']} blocks,"
+            f" peak depth {profile['peak']}, {profile['balanced']} end balanced")
+    except Exception:
+        pass
     constant_op = next((int(raw) for raw, name in names.items() if name == "CONSTANT"), None)
     records = payload.constant_records(report.blocks, constant_op) if constant_op else []
     if records:

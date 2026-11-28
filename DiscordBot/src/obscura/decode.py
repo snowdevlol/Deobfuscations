@@ -506,3 +506,38 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def stack_profile(blocks, effects):
+    """Static stack depth per block using each handler's net effect.
+
+    Effects are counted from the VM's own handler bodies (see
+    `.deobf/obscura/effects.json`), never guessed: a handler that pops `n`
+    values and pushes `m` has effect `m - n`.
+    """
+    modelled = 0
+    unknown = set()
+    peak = 0
+    balanced = 0
+    for row in blocks:
+        depth = 0
+        local_peak = 0
+        ok = True
+        for op, _a, _b in row["_instructions"]:
+            effect = effects.get(str(op))
+            if effect is None:
+                unknown.add(op)
+                ok = False
+                continue
+            depth += effect["pushes"] - effect["pops"]
+            if depth < 0:
+                ok = False
+                depth = 0
+            local_peak = max(local_peak, depth)
+        if ok:
+            modelled += 1
+            peak = max(peak, local_peak)
+            if depth == 0:
+                balanced += 1
+    return {"blocks": len(blocks), "modelled": modelled, "unknown_ops": sorted(unknown),
+            "peak": peak, "balanced": balanced}

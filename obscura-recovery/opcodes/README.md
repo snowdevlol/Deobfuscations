@@ -46,6 +46,28 @@ tried, recorded in `LIFTER.md`) cannot work for that reason.
 * The extraction is reproducible: `DiscordBot/src/obscura/handlers.js` regenerates
   these files, and `test/obscura-handlers.test.js` pins the counts.
 
+## Opcode -> handler mapping (resolved)
+
+`map.json` ties each decoded opcode to the handler it dispatches to:
+
+```
+opcode -> handler id -> handler body -> stack effect
+```
+
+* `laf` is an array literal in the payload: index = opcode, value = handler id,
+  `false` = unused slot. 108 slots, **81 used**.
+* Handlers are installed as `lah[<id>]`, where `<id>` is often a local variable
+  (`lah[lhm]=function`) — the resolver reads `local lhm=13` to get the id.
+* Effects are counted from the handler bodies (`ld()`/`lal.sp-1` pops;
+  `lal.sp+1`/`lc(` pushes).
+
+Example, this build: `opcode 100 -> handler 8`, effect `pops 0, pushes 1`
+(a push), and `opcode 59 -> handler 31`, effect `0/0` (a branch).
+
+Static stack profile over the decoded program: **152 of 207 blocks** modelled
+with the peak depth **416**, 19 of them balanced at the block end. The rest
+depend on control flow, which is what the emulator has to resolve.
+
 ## Next step (the lifter)
 
 A small JS **VM emulator**: implement each handler's stack effect and operation,
