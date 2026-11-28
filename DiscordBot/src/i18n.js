@@ -222,6 +222,7 @@ const translations = {
     err_obscura_failed: "The static Obscura decoder could not finish; no output was attached.",
     status_obscura_strings: "A second attachment lists {count} literal strings recovered from the payload (decimal escapes XOR 241). Strings the loader builds at run time are not included, and none of this was executed.",
     status_obscura_hint: "This input carries the Obscura VM shape; `.obs` (or `.obsc`) targets that format.",
+    status_obscura_unwrapped: "First layer unwrapped statically ({layers} layer(s) in one pass): the string handed to loadstring was computed by our own bounded interpreter, not by running the file. No network request was made and nothing was executed. Later layers that need the Obscura server are not resolved.",
     status_obscura_note: "This attachment is a bytecode dump (block ids, opcodes, operands), not recovered Lua source. Nothing was executed.",
     help_cmd_obsc: '`.obsc <attachment|URL>` — Statically recover Obscura VM instructions (block ids, opcodes, operands) without executing anything. Returns a bytecode dump, not recovered Lua source.',
     help_cmd_obs: '`.obs <attachment|URL>` — Alias of `.obsc`: static Obscura VM instruction recovery as a bytecode dump; nothing is executed and no source is reconstructed.',

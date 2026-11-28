@@ -1186,6 +1186,7 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
+    if (toolResult?.obscuraUnwrapped) resultName = safeOutputName(input.name, '.luau', '.unwrapped');
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.lua', `.eat.${toolResult.eatMode}`);
     if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
@@ -1274,9 +1275,9 @@ async function handleMessage(message) {
       result.note = t('status_psu_brief', lang);
     }
     if (toolKey === 'obscura') {
-      // Without a lifter the attachment is a bytecode dump: say so instead of
-      // implying source. With a lifter it is real Luau, checked for syntax.
-      result.note = t('status_obscura_note', lang);
+      result.note = toolResult?.obscuraUnwrapped
+        ? t('status_obscura_unwrapped', lang, { layers: toolResult.obscuraUnwrapped })
+        : t('status_obscura_note', lang);
       result.reviewWarning = true;
     }
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
@@ -1530,7 +1531,8 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    const toolLabel = outputTool?.label || toolKey;
+    const toolLabel = toolResult?.obscuraUnwrapped
+      ? 'Obscura static unwrap (first layer)' : (outputTool?.label || toolKey);
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;

@@ -855,7 +855,37 @@ async function validateHerculesSource(source, outputPath, options = {}) {
   throw Object.assign(new Error('Hercules output did not pass standard Lua syntax validation.'), { code: 'HERCULES_INVALID_OUTPUT' });
 }
 
+// Static first-layer unwrap: evaluate `loadstring(<expr>)` with our own bounded
+// interpreter. Nothing is executed and no file or URL is touched.
+async function tryObscuraUnwrap(inputPath, outputPath) {
+  let text;
+  try {
+    const buffer = await fs.promises.readFile(inputPath);
+    if (buffer.includes(0)) return null;
+    if (buffer.length > 4 * 1024 * 1024) return null;
+    text = buffer.toString('utf8');
+  } catch { return null; }
+  if (!text.includes('loadstring') && !/\bload\s*\(/.test(text)) return null;
+  try {
+    const { unwrapLayers } = require('./obscura/unwrap');
+    const result = unwrapLayers(text, { maxLayers: 3 });
+    if (!result.layers.length) return null;
+    const layer = result.layers[result.layers.length - 1];
+    await fs.promises.writeFile(outputPath, layer, { mode: 0o600 });
+    return { layers: result.layers.length, size: Buffer.byteLength(layer) };
+  } catch {
+    return null;
+  }
+}
+
 async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
+  if (toolKey === 'obscura') {
+    const unwrapped = await tryObscuraUnwrap(inputPath, outputPath);
+    if (unwrapped) {
+      return { stdout: '', stderr: '', size: unwrapped.size, formattingWarning: false,
+        syntax: 'luau', obscuraUnwrapped: unwrapped.layers };
+    }
+  }
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
   if (selectedToolKey === 'luast') {

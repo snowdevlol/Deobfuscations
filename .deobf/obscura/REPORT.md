@@ -345,3 +345,23 @@ What stays:
 
 `.obs` therefore returns the bytecode dump and the literal list again. Source
 recovery is the in-house emitter tracked in `LIFTER.md`.
+
+## 22. First-layer unwrap without executing anything
+
+`.obs` now looks for `loadstring(<expression>)` (also `x.loadstring`,
+`getfenv().loadstring`, `_G.loadstring`) and computes the argument with a **bounded
+interpreter written in JavaScript** (`DiscordBot/src/obscura/unwrap.js`).
+
+Safety:
+
+| Boundary | Rule |
+| --- | --- |
+| Execution | no Lua VM, nothing is `load`ed or `require`d |
+| Network | no sockets: the global table only holds pure helpers (`string`, `table`, `math`, bit ops, `tonumber`, `tostring`, `select`, `pcall`, `print`) |
+| Unknown access | any other global (`game`, `http_request`, `getfenv`'s real environment, ...) aborts the evaluation instead of guessing |
+| Cost | 4M steps, 4s, 8 MB strings, 200k table entries, 96 levels of nesting |
+
+Result: when a layer is decoded it becomes the **single attachment**
+(`*.unwrapped.luau`); otherwise `.obs` falls back to the bytecode dump. Layers
+that need the Obscura server (nonce + UserId/PlaceId handshake) are deliberately
+**not** resolved — that is the whole point of resolving it statically.
