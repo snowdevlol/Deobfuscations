@@ -98,3 +98,39 @@ test('oversized input is refused before decoding', { skip }, () => {
   assert.equal(res.status, 2);
   assert.match(res.stderr, /input too large/);
 });
+
+test('.obs is a registered alias of the same tool', () => {
+  const short = TOOLS['.obs'];
+  const long = TOOLS['.obsc'];
+  assert.ok(short, 'TOOLS should expose .obs');
+  assert.equal(short.key, 'obscura');
+  assert.equal(short.key, long.key);
+  assert.equal(short.outputExtension, long.outputExtension);
+  assert.equal(short.outputNote, long.outputNote);
+});
+
+test('.obs parses and is routed like .obsc', () => {
+  const { isToolCommand } = require('../src/index');
+  const { parseCommand } = require('../src/commands');
+  for (const command of ['.obs', '.obsc']) {
+    const parsed = parseCommand(`${command} https://example.com/a.lua`);
+    assert.equal(parsed.kind, 'tool');
+    assert.equal(parsed.tool.key, 'obscura');
+    assert.ok(isToolCommand(command), `${command} must be routed`);
+    const invocation = buildInvocation(parsed.tool.key, 'in.txt', 'out.txt');
+    assert.deepEqual(invocation.args, [ADAPTER, 'in.txt', 'out.txt']);
+  }
+});
+
+test('the .obs command decodes a payload end to end', { skip }, () => {
+  const dir = workdir();
+  const input = fixturePayload(dir);
+  const output = path.join(dir, 'obs.txt');
+  const invocation = buildInvocation(TOOLS['.obs'].key, input, output);
+  const res = spawnSync(invocation.command, invocation.args,
+    { encoding: 'utf8', timeout: 120000, cwd: invocation.cwd });
+  assert.equal(res.status, 0, res.stderr);
+  const dump = fs.readFileSync(output, 'utf8');
+  assert.match(dump, /clean=\d+\/\d+/);
+  assert.match(dump, /op\d+/);
+});

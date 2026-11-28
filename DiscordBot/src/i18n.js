@@ -217,6 +217,7 @@ const translations = {
     err_goofy_unavailable: "Goofy or its required sandbox is unavailable.",
     help_cmd_lus: '`.lus <attachment|URL>` — Statically deobfuscate selected Luast v1.0.x and v1.1.3 Level 1 variants; ambiguous strings and unreconstructed control flow are rejected.',
     help_cmd_obsc: '`.obsc <attachment|URL>` — Statically recover Obscura VM instructions (block ids, opcodes, operands) without executing anything. Returns a bytecode dump, not recovered Lua source.',
+    help_cmd_obs: '`.obs <attachment|URL>` — Alias of `.obsc`: static Obscura VM instruction recovery as a bytecode dump; nothing is executed and no source is reconstructed.',
     status_77_note: "77Fuscator source; behavior is unverified.",
     status_77_lua52_note: "Lua 5.2 goto/labels; not compatible with Luau.",
     status_hercules_candidate: 'Unverified code candidate',

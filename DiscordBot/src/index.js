@@ -89,7 +89,7 @@ const TOOL_COMMANDS = new Set([
   '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
   // .25ms and .wyn were both added to commands.js without being registered here,
   // so the router treated them as ordinary chat and never dispatched them.
-  '.25ms', '.wyn', '.obsc',
+  '.25ms', '.wyn', '.obsc', '.obs',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
