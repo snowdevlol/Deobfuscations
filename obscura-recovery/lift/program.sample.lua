@@ -31,6 +31,7 @@ local function block0(...)
     while true do
       arg2[arg1] = k1
       -- loop back to L595
+      ::L32::
       t32 = {}
       t33 = {}
       -- loop back to L1936
@@ -39,6 +40,7 @@ local function block0(...)
       t40 = {}
       -- loop back to L1463
       -- loop back to L1655
+      ::L46::
       if true then goto L871 end
       -- loop back to L1065
       v1 = u6()
@@ -47,6 +49,7 @@ local function block0(...)
       u8 = v1
       v2 = k6(u9)
       -- loop back to L1722
+      ::L62::
       v3 = k7[k8](k9)
       if (v3 == k10) then goto L1655 end
       -- loop back to L1477
@@ -69,14 +72,18 @@ local function block0(...)
       k16[t95] = true
       -- loop back to L1340
       -- loop back to L2669
+      ::L111::
       u11 = {}
       -- loop back to L1029
+      ::L116::
       goto L260
       v6 = u12()
       -- loop back to L2623
+      ::L124::
       -- loop back to L2551
       while true do
         -- loop back to L2108
+        ::L129::
         u13 = {}
         u14 = k17
         t131 = {}
@@ -89,6 +96,7 @@ local function block0(...)
         -- loop back to L1451
         t153 = {}
         t154 = {}
+        ::L156::
         if u17 then goto L1533 end
         -- loop back to L1875
         v8 = k18(k19, u17)
@@ -102,6 +110,7 @@ local function block0(...)
           t170 = {}
           t170[k21] = true
           -- loop back to L722
+          ::L177::
           if k22 then goto L577 end
           -- loop back to L1039
           v10 = k23[k24](k23, k25)
@@ -135,6 +144,7 @@ local function block0(...)
         if not (u27) then goto L1768 end
         -- loop back to L128
       end
+      ::L251::
       u28 = {}
       u29 = true
       u30 = {}
@@ -143,6 +153,7 @@ local function block0(...)
       u31 = {}
       u32 = v13
       -- loop back to L400
+      ::L260::
       t260 = {}
       t261 = {}
       v14 = k34(k39)
@@ -151,6 +162,7 @@ local function block0(...)
       -- loop back to L1156
       t271 = {}
       -- loop back to L611
+      ::L274::
       if not (t271) then goto L2078 end
       -- loop back to L1483
       v15 = k41(k42)
@@ -175,10 +187,12 @@ local function block0(...)
     k44[k45] = true
     -- loop back to L1550
     while true do
+      ::L323::
       if false then goto L129 end
       -- loop back to L557
       t325 = {}
       t326 = {}
+      ::L328::
       t328 = closure(56)
       false[false] = t328
       t332 = closure(57)
@@ -239,6 +253,7 @@ local function block0(...)
       -- loop back to L1170
       t461 = {}
       -- loop back to L955
+      ::L465::
       if not (k65) then goto L2623 end
       -- loop back to L118
       t459[t461] = lad
@@ -247,7 +262,9 @@ local function block0(...)
       u50 = {}
       -- loop back to L1668
       -- loop back to L278
+      ::L492::
       -- loop back to L2059
+      ::L494::
       t494 = closure(24)
       v25 = k74(t494)
       t497 = {}
@@ -271,8 +288,10 @@ local function block0(...)
     -- loop back to L255
     v28 = u51()
     -- loop back to L2346
+    ::L545::
     if not (k85) then goto L1516 end
     -- loop back to L852
+    ::L550::
     v29 = k86(v25, t497, true, u52, k82, t534, k87[k88], k89, k90, k91)
     u53 = {}
     u54 = v29
@@ -288,20 +307,24 @@ local function block0(...)
     -- loop back to L7
   end
   while true do
+    ::L577::
     u58 = {}
     u59 = k94
     if (k95) then
       -- loop back to L1689
+      ::L586::
       t586 = {}
       t587 = {}
       -- loop back to L2648
       -- loop back to L2411
+      ::L593::
       if k96 then goto L2456 end
       -- loop back to L2326
       u60[u60[k97]] = k96
       u60[k98] = true
       -- loop back to L2088
       -- loop back to L565
+      ::L611::
       t611 = closure(13)
       v30 = k99(t611)
       -- loop back to L1947
@@ -348,6 +371,7 @@ local function block0(...)
         t687 = closure(2)
         -- loop back to L93
         while true do
+          ::L689::
           if not (t687) then goto L2536 end
           -- loop back to L2180
           t698 = {}
@@ -376,6 +400,7 @@ local function block0(...)
         end
         v39 = k127(u84)
         -- loop back to L1850
+        ::L757::
         u85 = {}
         u86 = v39 == k128
         -- loop back to L2246
@@ -406,15 +431,19 @@ local function block0(...)
       -- loop back to L2643
       v40 = u97()
       goto L828
+      ::L820::
       if not (u98) then goto L1831 end
       -- loop back to L2300
+      ::L825::
       u99 = {}
       u100 = u101[k136]
       -- loop back to L2094
+      ::L828::
       -- loop back to L492
       -- loop back to L1122
       k137[k138] = true
       -- loop back to L169
+      ::L850::
       -- loop back to L986
       v41 = u102()
       -- loop back to L1516
@@ -426,11 +455,13 @@ local function block0(...)
       -- loop back to L2363
       if (k139 == k140) then goto L1404 end
       -- loop back to L2434
+      ::L871::
       u106 = {}
       u107 = true
       if not (nil) then goto L177 end
       -- loop back to L698
     end
+    ::L878::
     if nil then goto L1178 end
     -- loop back to L2305
     v42 = u108()
@@ -457,6 +488,7 @@ local function block0(...)
     -- loop back to L1397
     v44 = u118()
     -- loop back to L87
+    ::L937::
     if (u119[k144] == u120) then goto L2346 end
     -- loop back to L542
     -- loop back to L1361
@@ -484,6 +516,7 @@ local function block0(...)
     k155[k156] = t987
     k155[k157] = true
     -- loop back to L1886
+    ::L995::
     t995 = {}
     t997 = closure(9)
     v48 = t995(t997)
@@ -491,6 +524,7 @@ local function block0(...)
     k158 * true[k155] = k159
     k158 * true[k160] = true
     goto L1042
+    ::L1013::
     t1013 = {}
     v49 = t1013(u121)
     -- loop back to L1808
@@ -507,6 +541,7 @@ local function block0(...)
     -- loop back to L1076
     -- loop back to L577
   end
+  ::L1042::
   k166[k167] = true
   goto L1932
   while true do
@@ -530,6 +565,7 @@ local function block0(...)
       t1085 = {}
       -- loop back to L105
       while true do
+        ::L1103::
         if (u130 == k173) then goto L2599 end
         -- loop back to L1867
         t1109 = {}
@@ -560,10 +596,12 @@ local function block0(...)
           v56 = k187(k188)
           -- loop back to L406
           -- loop back to L233
+          ::L1178::
           u139 = {}
           u140 = k189
           if k190 then goto L757 end
           -- loop back to L642
+          ::L1183::
           u141 = {}
           u142 = k190
           if not (k191) then goto L46 end
@@ -587,6 +625,7 @@ local function block0(...)
           u146[k198] = v58
           -- loop back to L205
           while true do
+            ::L1241::
             t1241 = closure(18)
             v59 = k199(t1241)
             -- loop back to L140
@@ -594,6 +633,7 @@ local function block0(...)
             t1247 = {}
             t1248 = {}
             -- loop back to L73
+            ::L1250::
             if not (t1248) then goto L1241 end
           end
           -- loop back to L2290
@@ -615,6 +655,7 @@ local function block0(...)
           u146[u151] = nil
           false[k206] = true
           -- loop back to L2398
+          ::L1295::
           if not (k207) then goto L1989 end
           -- loop back to L1429
           false[false] = true
@@ -641,6 +682,7 @@ local function block0(...)
         -- loop back to L2283
         t1346 = {}
         while true do
+          ::L1349::
           t1349 = closure(21)
           v66 = t1349false
           -- loop back to L459
@@ -652,6 +694,7 @@ local function block0(...)
           u156 = {}
           -- loop back to L2678
           -- loop back to L1020
+          ::L1370::
           if not (k222) then goto L1349 end
         end
         -- loop back to L2635
@@ -666,6 +709,7 @@ local function block0(...)
         u161 = {}
         t1399 = closure(51)
         -- loop back to L572
+        ::L1404::
         -- loop back to L1190
         if not (u162) then goto L2070 end
         -- loop back to L1162
@@ -690,6 +734,7 @@ local function block0(...)
       v74 = k229(t1441)
       -- loop back to L2512
       while true do
+        ::L1451::
         u170 = {}
         u171 = u172[k230]
         -- loop back to L2336
@@ -717,6 +762,7 @@ local function block0(...)
             -- loop back to L1417
             if not (u47 == nil) then goto L492 end
             -- loop back to L817
+            ::L1503::
             u179 = {}
             t1504 = {}
             t1506 = closure(46)
@@ -725,6 +771,7 @@ local function block0(...)
             u180 = t1506
             u181 = {}
             -- loop back to L2651
+            ::L1516::
             t1516 = closure(8)
             v79 = k238(t1516)
             -- frame: collect the arguments pushed so far
@@ -732,10 +779,12 @@ local function block0(...)
             u182 = {}
             -- loop back to L1303
             -- loop back to L943
+            ::L1528::
             u183 = {}
             t1529 = closure(7)
             u184 = t1529
             goto L1615
+            ::L1533::
             v80 = k239(u185)
             u186 = {}
             u187 = v80
@@ -748,10 +797,12 @@ local function block0(...)
             k240[k241] = k242
             k240[k243] = true
             -- loop back to L1879
+            ::L1556::
             t1556 = closure(12)
             v81 = k244(t1556)
             -- loop back to L1765
             t1561 = {}
+            ::L1564::
             t1564 = closure(42)
             v82 = k245(t1564)
             -- loop back to L2145
@@ -763,12 +814,14 @@ local function block0(...)
             -- loop back to L2281
             v82[k257] = false
             -- loop back to L1112
+            ::L1598::
             t1561[v82] = k258
             t1561[k259] = true
             -- loop back to L1209
             v84 = t1561false
             if (lad == v84) then goto L124 end
             -- loop back to L49
+            ::L1615::
             v85 = u192false
             if v85 then goto L545 end
             -- loop back to L1801
@@ -784,17 +837,20 @@ local function block0(...)
             -- loop back to L494
             if not (u197) then goto L850 end
             -- loop back to L618
+            ::L1641::
             if t1629 then goto L2411 end
             -- loop back to L592
             u198 = {}
             u199 = nil
             t1650 = closure(37)
             -- loop back to L2113
+            ::L1655::
             -- loop back to L2458
             v87 = k261(t1650, k262 <= u200)
             u201 = {}
             u202 = v87
             -- loop back to L796
+            ::L1662::
             true[k263] = true
             -- loop back to L1323
             u203 = nil
@@ -807,8 +863,10 @@ local function block0(...)
             if not (v88) then goto L878 end
             -- loop back to L1475
           end
+          ::L1695::
           v89 = k269(u206, k270)
           -- loop back to L293
+          ::L1698::
           u207 = {}
           t1699 = closure(31)
           t1700 = {}
@@ -822,6 +880,7 @@ local function block0(...)
         t1718 = {}
         if (t1718 == k275) then goto L2254 end
         -- loop back to L1314
+        ::L1724::
         if not (t1717) then goto L995 end
         -- loop back to L881
         v90[k276] = true
@@ -833,12 +892,14 @@ local function block0(...)
       nil[k277] = true
       -- loop back to L975
       -- loop back to L465
+      ::L1754::
       goto L1919
       true[true] = u209 ~= k278
       -- loop back to L365
       -- loop back to L1698
       -- loop back to L214
       t1766 = {}
+      ::L1768::
       if k279[k280] then goto L1183 end
       t1769 = {}
       t1770 = {}
@@ -871,6 +932,7 @@ local function block0(...)
       -- loop back to L545
       v95 = k283(v94, k284)
       -- loop back to L2230
+      ::L1831::
       t1831 = {}
       u220 = {}
       u221 = t1831
@@ -881,6 +943,7 @@ local function block0(...)
       -- loop back to L2021
       v96 = k287(k288, k289)
       -- loop back to L2120
+      ::L1850::
       if not (k290) then goto L2456 end
       -- loop back to L1135
       -- loop back to L614
@@ -907,9 +970,11 @@ local function block0(...)
       if v97 == nil then goto L32 end
       -- loop back to L1355
     end
+    ::L1919::
     if not (v97) then goto L494 end
     -- loop back to L1634
     while true do
+      ::L1921::
       if not false then
         t1922 = {}
         -- loop back to L2507
@@ -917,6 +982,7 @@ local function block0(...)
         u227 = {}
         u228 = k301
         -- loop back to L1626
+        ::L1932::
         false[k302] = true
         -- loop back to L1755
         -- fornum: u229 = {false, k303, true}
@@ -944,6 +1010,7 @@ local function block0(...)
         v100 = k296(u238)
         -- loop back to L713
         -- loop back to L1917
+        ::L1989::
         -- loop back to L774
       end
       u239 = {}
@@ -966,6 +1033,7 @@ local function block0(...)
   v102 = k310(true[k311], true)
   -- loop back to L1724
   -- loop back to L1926
+  ::L2032::
   v103 = k312(k313, k314)
   u243 = {}
   u244 = v103
@@ -983,8 +1051,10 @@ local function block0(...)
   u247 * k317[k318] = true
   -- loop back to L402
   while true do
+    ::L2070::
     if not (k319) then goto L1370 end
     -- loop back to L1807
+    ::L2078::
     t2078 = closure(15)
     v105 = false(t2078)
     -- loop back to L1229
@@ -994,6 +1064,7 @@ local function block0(...)
     u248 = {}
     u249 = k321
     -- loop back to L1069
+    ::L2100::
     t2100 = closure(28)
     v106 = k322(t2100)
     -- loop back to L1441
@@ -1007,6 +1078,7 @@ local function block0(...)
     -- loop back to L2352
     v109 = call_frame(0, 0)
     -- loop back to L878
+    ::L2124::
     u252 = {}
     u253 = {}
     u254 = false
@@ -1022,9 +1094,11 @@ local function block0(...)
     if u229 and u229[3] > 0 and u229[1] + u229[3] <= u229[2] then goto L1564 end
     -- loop back to L116
     -- loop back to L790
+    ::L2157::
     if not (k326) then goto L1695 end
     -- loop back to L2259
     while true do
+      ::L2164::
       -- loop back to L2460
       v111 = v110(k327, u60, u60, k328, k329, lad, k330, u257[k331], u257, k332, k333)
       u258 = {}
@@ -1039,6 +1113,7 @@ local function block0(...)
       v112[k334] = t2184
       u261 = {}
       -- loop back to L1780
+      ::L2190::
       v113 = u262(u263, k335, u264)
       -- loop back to L1940
       v114 = u265(u265, k336)
@@ -1071,6 +1146,7 @@ local function block0(...)
     t2250 = closure(36)
     -- loop back to L2225
   end
+  ::L2254::
   t2254 = {}
   -- loop back to L783
   v119 = u271()
@@ -1094,6 +1170,7 @@ local function block0(...)
   -- loop back to L417
   v124 = v120(k356, k355)
   goto L2382
+  ::L2312::
   if not (u276) then goto L1556 end
   -- loop back to L2012
   while true do
@@ -1106,6 +1183,7 @@ local function block0(...)
     while true do
       if k358 then goto L2157 end
       goto L2418
+      ::L2346::
       -- loop back to L2178
       if (k359 == k360) then goto L62 end
       -- loop back to L656
@@ -1120,6 +1198,7 @@ local function block0(...)
         t2373 = {}
         -- loop back to L2606
       end
+      ::L2382::
       u279 = {}
       u280 = k362[k363]
       -- loop back to L764
@@ -1137,9 +1216,11 @@ local function block0(...)
       -- loop back to L1327
       k367[k368] = true
       -- loop back to L1862
+      ::L2411::
       u283 = {}
       u284 = true
       -- loop back to L247
+      ::L2418::
       -- loop back to L1828
       -- loop back to L634
       t2423 = {}
@@ -1148,10 +1229,12 @@ local function block0(...)
       -- loop back to L38
       v129 = u285()
       -- loop back to L1404
+      ::L2448::
       -- loop back to L86
       u286 = {}
       u287 = u288[k369]
       goto L2550
+      ::L2456::
       if not (k370) then goto L825 end
       -- loop back to L913
       if not (k371) then goto L1698 end
@@ -1192,12 +1275,14 @@ local function block0(...)
       -- loop back to L313
       t2532 = {}
       t2533 = {}
+      ::L2536::
       u298 = {}
       u299 = false
       t2538 = {}
       t2539 = {}
       -- loop back to L707
       -- loop back to L2566
+      ::L2550::
       -- loop back to L2167
       v133 = k381(k382, k383)
       -- loop back to L2341
@@ -1205,10 +1290,12 @@ local function block0(...)
     u300 = {}
     u301 = v133 ~= nil
     -- loop back to L1639
+    ::L2566::
     t2566 = closure(26)
     v134 = k384(t2566)
     goto L2572
     -- loop back to L1556
+    ::L2572::
     t2572 = closure(27)
     v135 = k385(t2572)
     u302 = {}
@@ -1223,6 +1310,7 @@ local function block0(...)
     -- loop back to L1407
     if not false then goto L323 end
     -- loop back to L358
+    ::L2599::
     if not false then goto L111 end
     -- loop back to L1820
     v137 = u303(u304)
@@ -1235,6 +1323,7 @@ local function block0(...)
     t2612 = {}
     v134[k389] = true
     -- loop back to L1972
+    ::L2623::
     t2623 = {}
     t2624 = {}
     -- loop back to L1785
@@ -1255,12 +1344,14 @@ local function block0(...)
   u312 = t2653
   u313 = {}
   -- loop back to L916
+  ::L2657::
   u314 = {}
   u315 = u316
   u317 = {}
   u318 = k395
   -- loop back to L672
   -- loop back to L1421
+  ::L2673::
   -- loop back to L2349
   u319 = u320[k396]
   -- loop back to L269
@@ -1282,8 +1373,10 @@ local function block1(...)
       -- loop back to L84
       goto L15
     end
+    ::L15::
     if not true then goto L77 end
     -- loop back to L74
+    ::L19::
     v1 = k400(u326)
     u327 = {}
     -- loop back to L6
@@ -1291,9 +1384,11 @@ local function block1(...)
   while true do
     -- loop back to L47
     while true do
+      ::L27::
       u328 = {}
       u329 = nil
       -- loop back to L50
+      ::L31::
       v2 = call_frame(0, 0)
       if not (k401 <= v2) then goto L27 end
     end
@@ -1310,8 +1405,10 @@ local function block1(...)
     if not (v3 == k405) then goto L19 end
     goto L59
     return
+    ::L59::
     return u332
     return
+    ::L62::
     return u333
     -- loop back to L27
     v4 = lad[lad](u334)
@@ -1319,6 +1416,7 @@ local function block1(...)
   end
   -- loop back to L66
   while true do
+    ::L77::
     v5 = k406(u335)
     -- loop back to L44
     -- loop back to L77
@@ -1362,9 +1460,11 @@ local function block5(...)
       v1 = g2()
       -- loop back to L47
       t29 = {}
+      ::L31::
       if not (g3) then goto L55 end
       -- loop back to L25
     end
+    ::L35::
     v2 = lad(not u197, k411, u341)
     -- loop back to L11
     v3 = arg4(arg3, arg2, arg1)
@@ -1377,6 +1477,7 @@ local function block5(...)
   end
   u342 = v3
   goto L55
+  ::L55::
   -- loop back to L37
 end
 
@@ -1390,6 +1491,7 @@ local function block6(...)
     v2 = v1(k413 ^ k414)
     -- loop back to L6
   end
+  ::L14::
   if true then
     -- loop back to L20
   end
@@ -1400,14 +1502,17 @@ end
 -- block 7: 25 instructions
 local function block7(...)
   goto L7
+  ::L7::
   u343 = {}
   u344 = g1[k415][k408]
   if (u330) then
     goto L17
+    ::L17::
     -- loop back to L25
     v1 = u345(u345, k416)
     goto L21
   end
+  ::L21::
   return
   -- loop back to L18
 end
@@ -1420,7 +1525,9 @@ local function block8(...)
   u349 = k418
   goto L67
   while true do
+    ::L21::
     goto L22
+    ::L22::
     v1 = true[nil](u330, u197)
     u350 = {}
     u351 = v1
@@ -1429,22 +1536,28 @@ local function block8(...)
     t28 = {}
     goto L39
     t35 = {}
+    ::L39::
     u352 = t35 % k419
     -- fornum step on u197
     if u197 and u197[3] > 0 and u197[1] + u197[3] <= u197[2] then goto L21 end
     goto L54
+    ::L51::
     goto L75
     while true do
       return u353 * k420 + u354 * k421 + u355 + k422
+      ::L54::
       t54 = {}
       -- loop back to L53
     end
     return
+    ::L67::
     goto L69
+    ::L69::
     -- fornum: u197 = {k408, #u334, k423}
     if not ((k423 > 0 and k408 <= #u334) or (k423 <= 0 and k408 >= #u334)) then goto L54 end
     -- loop back to L21
   end
+  ::L75::
   u356 = k424 * false % u357
   -- loop back to L34
 end
@@ -1455,14 +1568,18 @@ local function block9(...)
   goto L21
   return
   while true do
+    ::L9::
     u359 = {}
     u349 = false
     t12 = closure(0)
     v2 = k408(t12)
     goto L29
+    ::L21::
     if not (nil) then goto L9 end
     goto L33
+    ::L29::
     return u360
+    ::L33::
     return false
     -- loop back to L9
   end
@@ -1472,22 +1589,29 @@ end
 local function block10(...)
   goto L5
   while true do
+    ::L5::
     v1 = k413(g4, nil)
     if v1 == nil then goto L18 end
     goto L14
+    ::L7::
     if not (v1) then goto L22 end
     goto L10
+    ::L10::
     k425 = true
     return
+    ::L14::
     v2 = k408(u361)
     -- loop back to L36
+    ::L18::
     return
+    ::L22::
     -- loop back to L5
   end
   -- loop back to L22
   while true do
     v3 = g5(u362)
     goto L35
+    ::L35::
     -- loop back to L7
     if not (g6[v3]) then goto L7 end
     -- loop back to L32
@@ -1498,8 +1622,10 @@ end
 local function block11(...)
   goto L10
   return
+  ::L10::
   t10 = closure(0)
   goto L14
+  ::L14::
   v1 = k399[true](k408, t10, k426, k427)
   return
 end
@@ -1522,6 +1648,7 @@ local function block13(...)
         while true do
           if not (k429) then goto L21 end
           -- loop back to L39
+          ::L16::
           v2 = false(u363)
           -- loop back to L10
         end
@@ -1529,8 +1656,10 @@ local function block13(...)
       -- loop back to L37
       -- frame: collect the arguments pushed so far
       -- loop back to L4
+      ::L21::
       -- loop back to L4
     end
+    ::L30::
     t30 = {}
     t31 = {}
     t32 = {}
@@ -1561,12 +1690,15 @@ local function block14(...)
       u364 = {}
       u365 = g1[k433][k434]
       -- loop back to L45
+      ::L29::
       v1 = k435(u366)
       goto L36
+      ::L31::
       u367 = {}
       u368 = v1
       -- loop back to L21
     end
+    ::L36::
     t36 = {}
     if (u369 == k436) then goto L53 end
     -- loop back to L8
@@ -1576,8 +1708,10 @@ local function block14(...)
   while true do
     if not (k408[false]) then goto L29 end
     -- loop back to L11
+    ::L53::
     k437 = true
     return
+    ::L55::
     u371 = false
     -- loop back to L47
   end
@@ -1589,10 +1723,12 @@ local function block15(...)
   while true do
     if not (k438[k439]) then goto L242 end
     goto L11
+    ::L11::
     g9 = true
     -- loop back to L242
     v1 = arg2[arg1](arg3)
     -- loop back to L405
+    ::L20::
     u372 = {}
     -- loop back to L173
     u373 = {}
@@ -1625,6 +1761,7 @@ local function block15(...)
         u384 = k445 < op_c(k446, false)
         goto L130
         -- loop back to L339
+        ::L90::
         v4 = u385[k447](u386)
         t91 = {}
         t92 = {}
@@ -1633,23 +1770,27 @@ local function block15(...)
         if v5 == nil then goto L143 end
         -- loop back to L184
         -- loop back to L154
+        ::L106::
         t106 = {}
         u387 = {}
         u388 = t106
         -- loop back to L204
         t113 = {}
         t114 = {}
+        ::L116::
         u389 = {}
         u390 = t114
         u391 = {}
         u392 = k449
         -- loop back to L396
+        ::L130::
         t130 = closure(0)
         v6 = k450(t130)
         -- loop back to L31
       end
       -- loop back to L29
     end
+    ::L143::
     -- loop back to L8
   end
   while true do
@@ -1668,6 +1809,7 @@ local function block15(...)
     -- loop back to L146
   end
   while true do
+    ::L180::
     -- loop back to L96
     if not (u400) then goto L180 end
     goto L285
@@ -1685,14 +1827,17 @@ local function block15(...)
         u403 = {}
         u404 = nil
         -- loop back to L295
+        ::L227::
         u405 = {}
         u406 = k455
         -- loop back to L15
         -- loop back to L258
+        ::L238::
         if not (u60[k456]) then goto L116 end
         -- loop back to L368
         if not (u60[k456]) then goto L407 end
         -- loop back to L101
+        ::L242::
         return
       end
       u407 = {}
@@ -1705,12 +1850,15 @@ local function block15(...)
       u410 = true == k457
       -- loop back to L193
     end
+    ::L267::
     u411 = k458[k459]
     -- loop back to L358
+    ::L274::
     v8 = k460 == k461(k462, k463, k464)
     -- loop back to L116
     v9 = k465[v8 == k466](k467)
     -- loop back to L22
+    ::L285::
     t285 = {}
     u412 = u413 + k468
     goto L329
@@ -1726,11 +1874,14 @@ local function block15(...)
     u417 = {}
     u418 = v12
     goto L334
+    ::L329::
     -- loop back to L180
   end
+  ::L334::
   -- loop back to L240
   u419 = {}
   goto L343
+  ::L343::
   u420 = true[k478] == k479 == k480
   -- loop back to L41
   u421 = {}
@@ -1746,18 +1897,21 @@ local function block15(...)
   -- loop back to L58
   while true do
     -- loop back to L227
+    ::L381::
     u423 = {}
     u424 = u425 == k483
     t383 = {}
     -- loop back to L223
     v14 = t383(k484)
     -- loop back to L243
+    ::L393::
     -- loop back to L380
   end
   t396 = {}
   -- loop back to L197
   u426 = {}
   -- loop back to L259
+  ::L407::
   if not (g11[k485][k486] == k408) then goto L381 end
   -- loop back to L237
   v15 = t396(g11[k485][k486] == k408)
@@ -1773,6 +1927,7 @@ local function block16(...)
   while true do
     v1 = g4[k487](lad, false)
     return
+    ::L14::
     -- loop back to L9
   end
 end
@@ -1795,7 +1950,9 @@ local function block17(...)
     while true do
       if not (v2 == u353) then goto L55 end
       -- loop back to L54
+      ::L34::
       goto L35
+      ::L35::
       v3 = k487[k488]()
       u429 = {}
       u430 = v3
@@ -1805,10 +1962,12 @@ local function block17(...)
       v4 = g13()
       goto L59
       goto L55
+      ::L55::
       if (k408 ~= true) then
         -- loop back to L45
       end
     end
+    ::L59::
     v5 = k448(u332)
     -- loop back to L16
   end
@@ -1825,18 +1984,24 @@ local function block18(...)
       -- loop back to L5
     end
     while true do
+      ::L17::
       goto L36
       while true do
+        ::L24::
         v2 = k310(nil[k489])
         goto L29
         -- loop back to L63
+        ::L29::
         if not false then goto L17 end
         goto L49
         -- loop back to L83
+        ::L36::
         v3 = v2(u431 ~= k490)
         if not (v3) then goto L88 end
         -- loop back to L73
+        ::L45::
         -- loop back to L93
+        ::L49::
         -- loop back to L90
         u432 = u433 + k417
         -- loop back to L24
@@ -1844,23 +2009,28 @@ local function block18(...)
         if not (v4) then goto L24 end
       end
       -- loop back to L53
+      ::L63::
       u434 = {}
       t64 = closure(0)
       u435 = t64
       goto L68
+      ::L68::
       u436 = {}
       u437 = k493
       -- loop back to L60
       while true do
+        ::L72::
         return
         t73 = {}
         t75 = {}
         u438 = u363 + k494
         -- loop back to L88
         t81 = {}
+        ::L83::
         if not (t81) then goto L72 end
       end
       -- loop back to L7
+      ::L88::
       if (u439 == k495) then goto L83 end
       -- loop back to L35
       u440 = u439 ~= k495
@@ -1877,6 +2047,7 @@ local function block19(...)
   u443 = false
   goto L7
   return
+  ::L7::
   t7 = closure(0)
   t8 = closure(1)
   v1 = k408(t7, t8)
@@ -1894,6 +2065,7 @@ end
 local function block21(...)
   v1 = k470[k496]()
   goto L8
+  ::L8::
   u445 = {}
   u428 = v1
   v2 = k399(u446)
@@ -1901,6 +2073,7 @@ local function block21(...)
     -- loop back to L44
   end
   while true do
+    ::L17::
     if (v2 == k413) then
       -- loop back to L46
       while true do
@@ -1937,11 +2110,14 @@ local function block22(...)
     if (arg1[u449] == k475) then goto L88 end
     -- loop back to L85
     while true do
+      ::L28::
       -- loop back to L64
       if not (k408) then goto L28 end
       goto L35
+      ::L32::
       g16 = true
       return
+      ::L35::
       k504 = true
       -- loop back to L28
     end
@@ -1960,6 +2136,7 @@ local function block22(...)
     v2 ~= nil[k509] = t52
     v3 = arg2(k510, v2 ~= nil)
     -- loop back to L94
+    ::L56::
     v4 = arg4(arg3, v3)
     u450 = {}
     u451 = v4
@@ -1975,6 +2152,7 @@ local function block22(...)
   end
   k514 = true
   goto L88
+  ::L88::
   t88 = {}
   t89 = {}
   -- loop back to L52
@@ -2010,8 +2188,10 @@ local function block26(...)
   u456 = t4
   goto L48
   while true do
+    ::L7::
     goto L15
     while true do
+      ::L15::
       v1 = k408(k499)
       t16 = {}
       -- loop back to L68
@@ -2020,6 +2200,7 @@ local function block26(...)
       -- loop back to L46
       v4 = k436(u458)
       -- loop back to L64
+      ::L33::
       u459 = {}
       u460 = true
       t36 = {}
@@ -2029,10 +2210,13 @@ local function block26(...)
     while true do
       v5 = k399()
       -- loop back to L33
+      ::L46::
       return
+      ::L48::
       if not (k516) then goto L33 end
       -- loop back to L44
     end
+    ::L53::
     v6 = k517(u462)
     v7 = u463(v6, true)
     if not (k452) then goto L7 end
@@ -2051,6 +2235,7 @@ local function block27(...)
   v1 = k518(u465)
   goto L38
   while true do
+    ::L6::
     if not (k519) then goto L66 end
     goto L30
     while true do
@@ -2059,6 +2244,7 @@ local function block27(...)
       v3 = g19()
       -- loop back to L51
       while true do
+        ::L21::
         -- loop back to L25
         -- loop back to L60
         if not (k405) then goto L21 end
@@ -2067,15 +2253,19 @@ local function block27(...)
     end
     v4 = v1(k470, u457)
     -- loop back to L75
+    ::L30::
     v5 = g20()
     -- loop back to L81
     v6 = arg2(arg1, v4 ~= nil)
     -- loop back to L23
+    ::L38::
     if (arg3 == v6 == nil) then goto L62 end
     goto L43
+    ::L43::
     v7 = k448(u466, k442)
     if (v7 ~= nil) then
       -- loop back to L72
+      ::L51::
       -- loop back to L62
       -- loop back to L6
       -- loop back to L78
@@ -2083,8 +2273,10 @@ local function block27(...)
     if u467 then goto L6 end
   end
   -- loop back to L57
+  ::L62::
   return
   while true do
+    ::L66::
     -- loop back to L33
     v8 = g21()
     -- loop back to L22
@@ -2102,15 +2294,19 @@ local function block28(...)
   u456 = g1[k497]
   goto L24
   while true do
+    ::L7::
     return
     while true do
       -- loop back to L79
       t13 = {}
       -- loop back to L65
+      ::L19::
       if k522 then goto L7 end
       -- loop back to L11
     end
+    ::L24::
     goto L27
+    ::L27::
     v1 = u330[k521](u330)
     u470 = {}
     u471 = false
@@ -2128,6 +2324,7 @@ local function block28(...)
       if not (u197) then goto L75 end
       -- loop back to L39
     end
+    ::L54::
     u473 = {}
     u474 = {}
     u475 = u197
@@ -2139,6 +2336,7 @@ local function block28(...)
     u478 = u479 + k415
     -- loop back to L51
     while true do
+      ::L75::
       if not (v4) then goto L19 end
       -- loop back to L86
       -- loop back to L75
@@ -2154,12 +2352,14 @@ local function block28(...)
     -- frame: collect the arguments pushed so far
     -- loop back to L87
   end
+  ::L97::
   t97 = {}
   t98 = {}
   v7 = nil(u482)
   -- loop back to L42
   u483 = u484 + k470
   -- loop back to L46
+  ::L112::
   -- loop back to L52
 end
 
@@ -2169,12 +2369,15 @@ local function block29(...)
   while true do
     if (g4[k408][k416]) then
       goto L14
+      ::L14::
       k529 = true
       goto L23
+      ::L16::
       v1 = arg1(k411)
       -- loop back to L11
     end
   end
+  ::L23::
   k530 = true
   return
 end
@@ -2191,16 +2394,19 @@ local function block30(...)
       u485 = t6
       u486 = v1 ~= k533
       -- loop back to L195
+      ::L24::
       -- loop back to L203
       t26 = {}
       -- loop back to L188
       while true do
         goto L37
         goto L98
+        ::L37::
         v2 = k448(u487)
         v3 = call_frame(0, 1)
         -- frame: collect the arguments pushed so far
         goto L72
+        ::L42::
         t42 = {}
         t43 = {}
         v4 = k534(k315)
@@ -2208,24 +2414,30 @@ local function block30(...)
         -- loop back to L125
         v5 = k535(k536)
         goto L67
+        ::L58::
         goto L72
         while true do
+          ::L59::
           -- loop back to L127
           v6 = u488(u489)
           -- loop back to L223
+          ::L67::
           if not false then goto L98 end
           -- loop back to L102
           if (v5 == k537 == v6) then goto L125 end
           -- loop back to L116
+          ::L72::
           v7 = g23(v3, v5 ~= k537 == v6)
           if v7 == nil then goto L59 end
         end
         -- loop back to L105
         v8 = call_frame(0, 0)
         -- loop back to L145
+        ::L79::
         if not (v7 .. v8 .. k538) then goto L127 end
         -- loop back to L33
       end
+      ::L98::
       -- loop back to L199
       v9 = lad(k422, k248[k539])
       if v9 == nil then goto L134 end
@@ -2244,12 +2456,15 @@ local function block30(...)
       u494 = k541
       if not (u495) then goto L79 end
       -- loop back to L144
+      ::L125::
       if not (u495) then goto L58 end
       -- loop back to L110
     end
+    ::L127::
     -- loop back to L201
     -- loop back to L42
     -- loop back to L229
+    ::L134::
     v12 = k542(k543)
     t135 = {}
     if not (v12 == k420) then goto L201 end
@@ -2261,6 +2476,7 @@ local function block30(...)
     v13 = k544(k545)
     -- loop back to L14
   end
+  ::L153::
   if not (v13) then goto L42 end
   goto L202
   while true do
@@ -2285,7 +2501,9 @@ local function block30(...)
     -- loop back to L131
     v17 = k549(k550, k551)
     -- loop back to L74
+    ::L201::
     return
+    ::L202::
     return
     v18 = k212(k552, k553)
     -- frame: collect the arguments pushed so far
@@ -2298,7 +2516,9 @@ local function block30(...)
     -- loop back to L54
     v19 = g24[k554 ~= k555](lad, -k408)
     -- loop back to L50
+    ::L223::
     -- loop back to L101
+    ::L224::
     -- append the frame results to v19
     v20 = lad(v19)
     v21 = call_frame(0, 1)
@@ -2315,6 +2535,7 @@ local function block31(...)
   if not (k556) then
     -- loop back to L28
     -- loop back to L24
+    ::L8::
     return
   end
   while true do
@@ -2331,6 +2552,7 @@ local function block31(...)
       -- loop back to L14
     end
     -- loop back to L16
+    ::L25::
     -- loop back to L8
     -- loop back to L9
   end
@@ -2345,16 +2567,21 @@ local function block32(...)
     v1 = k498(u510)
     goto L15
     while true do
+      ::L10::
       return
       while true do
+        ::L11::
         if not (v1) then goto L10 end
         -- loop back to L29
+        ::L15::
         goto L21
         v2 = lad(k557 == k408, g25, k558, true)
         -- loop back to L11
+        ::L21::
         if not (v2) then goto L11 end
       end
       goto L38
+      ::L24::
       v3 = arg1(v2, u511)
       -- frame: collect the arguments pushed so far
       u512 = {}
@@ -2362,6 +2589,7 @@ local function block32(...)
       v4 = g26()
       -- loop back to L10
     end
+    ::L38::
     -- loop back to L19
     u513 = {}
     u514 = u480
@@ -2375,9 +2603,11 @@ end
 local function block33(...)
   if not (k559) then
     -- loop back to L29
+    ::L5::
     k560 = true
     return
     return
+    ::L11::
     t11 = {}
     -- loop back to L24
   end
@@ -2391,10 +2621,12 @@ local function block33(...)
     goto L30
     -- loop back to L18
   end
+  ::L30::
   u517 = k563
   v2 = k564(u518)
   if (v2 == k565) then goto L5 end
   goto L43
+  ::L43::
   v3 = k422(k566, k423)
   -- loop back to L21
 end
@@ -2409,9 +2641,11 @@ local function block34(...)
     goto L13
     t10 = {}
     t11 = {}
+    ::L13::
     if not (t11) then goto L23 end
     -- loop back to L31
     -- loop back to L36
+    ::L16::
     v1 = not u520(t10)
     -- frame: collect the arguments pushed so far
     u521 = {}
@@ -2419,6 +2653,7 @@ local function block34(...)
     u523 = k493
     -- loop back to L6
   end
+  ::L23::
   t23 = closure(1)
   v2 = k408(t23)
   u524 = {}
@@ -2426,6 +2661,7 @@ local function block34(...)
   if (not u526) then
     goto L33
     return
+    ::L33::
     v3 = g23()
     -- loop back to L15
   end
@@ -2436,7 +2672,9 @@ end
 local function block35(...)
   goto L14
   return
+  ::L14::
   goto L15
+  ::L15::
   v1 = g4[k567][k408](g4[k567], k512)
   return
 end
@@ -2456,27 +2694,35 @@ local function block36(...)
     while true do
       goto L36
       goto L34
+      ::L28::
       v3 = k489(k569, k570)
       goto L54
+      ::L34::
       v4 = k571(g28[k572])
       goto L51
+      ::L36::
       v5 = k408(v3, v4)
       goto L45
       v6 = k487(k399, k494)
       goto L46
       while true do
+        ::L45::
         return
+        ::L46::
         -- loop back to L72
+        ::L51::
         if (k310 == true) then goto L45 end
       end
       -- loop back to L22
     end
+    ::L54::
     t54 = {}
     t55 = {}
     goto L66
     v7 = arg6(v2[k573])
     -- loop back to L67
   end
+  ::L66::
   -- loop back to L59
   if (k574) then
     -- loop back to L42
@@ -2489,29 +2735,34 @@ end
 -- block 37: 64 instructions
 local function block37(...)
   goto L7
+  ::L7::
   u343 = {}
   u344 = g1[k427][k405]
   if (u527) then
     goto L23
     if (u527 == k557) then goto L43 end
     -- loop back to L36
+    ::L23::
     -- loop back to L49
   end
   while true do
     u528 = {}
     u529 = k575
     -- loop back to L51
+    ::L30::
     goto L50
     v1 = k408(u431)
     -- loop back to L18
     v2 = g29()
     goto L43
+    ::L43::
     -- loop back to L58
     v3 = g30()
     -- loop back to L53
     -- loop back to L24
   end
   while true do
+    ::L50::
     return
     if not (u363[k576][v3]) then goto L50 end
   end
@@ -2528,10 +2779,12 @@ end
 local function block38(...)
   goto L93
   while true do
+    ::L16::
     v1 = true(u363)
     if v1 ~= k577 then goto L89 end
     -- loop back to L87
     while true do
+      ::L24::
       -- loop back to L98
       t25 = {}
       u530 = op_c(k578, v1 ~= k577)
@@ -2540,6 +2793,7 @@ local function block38(...)
       -- loop back to L77
       v2 = g29()
       goto L43
+      ::L43::
       -- loop back to L24
     end
     v3 = g30()
@@ -2550,6 +2804,7 @@ local function block38(...)
     t59 = {}
     -- loop back to L79
     -- loop back to L89
+    ::L65::
     if not (v2 == #u332) then goto L16 end
   end
   -- loop back to L45
@@ -2561,9 +2816,12 @@ local function block38(...)
     -- loop back to L65
     -- loop back to L64
     while true do
+      ::L88::
       return
+      ::L89::
       if not (k517) then goto L24 end
       -- loop back to L36
+      ::L93::
       v6 = #u363(g32[k408][k579] == k448, k518)
       u532 = {}
       -- loop back to L27
@@ -2587,10 +2845,12 @@ local function block39(...)
   while true do
     g33 = false
     goto L22
+    ::L16::
     if false then
       -- loop back to L14
     end
   end
+  ::L22::
   t22 = {}
   t23 = {}
   g34 = t23
@@ -2603,10 +2863,12 @@ local function block40(...)
     goto L13
     if (u534[false] ~= u340) then
       -- loop back to L53
+      ::L13::
       v1 = k408()
       u535 = {}
       u536 = v1
       goto L17
+      ::L17::
       t17 = {}
       u537 = {}
       u538 = t17
@@ -2618,12 +2880,14 @@ local function block40(...)
     goto L42
     -- loop back to L29
   end
+  ::L42::
   return
   while true do
     u330[u363] = u539
     -- loop back to L10
     v3 = g35()
     goto L56
+    ::L56::
     -- loop back to L34
     v4 = true(true * k422)
     u540 = {}
@@ -2638,15 +2902,19 @@ local function block41(...)
   goto L17
   while true do
     goto L12
+    ::L12::
     v1 = k470(k490, k413)
     t13 = {}
     goto L40
+    ::L17::
     u542 = k414[k499]
     v2 = k408(u457)
     t24 = {}
     if (nil == k526) then
       goto L37
+      ::L37::
       -- loop back to L47
+      ::L40::
       return
     end
     if not true then goto L40 end
@@ -2661,8 +2929,10 @@ local function block42(...)
     -- loop back to L11
     v1 = g27()
     goto L8
+    ::L8::
     goto L9
   end
+  ::L9::
   return
   v2 = k329()
   v3 = k408()
@@ -2676,12 +2946,14 @@ local function block43(...)
   t4 = {}
   goto L40
   while true do
+    ::L8::
     return
     v1 = k581(k582, k583)
     goto L19
     while true do
       v2 = v1(u345)
       goto L35
+      ::L19::
       -- loop back to L8
       v3 = k584(k525, k506)
       t25 = {}
@@ -2692,13 +2964,16 @@ local function block43(...)
       u544 = v4
       -- loop back to L15
     end
+    ::L35::
     if (k558 == k402) then goto L52 end
     -- loop back to L23
+    ::L40::
     t40 = {}
     -- loop back to L29
     if (k585 == k586) then goto L8 end
   end
   -- loop back to L12
+  ::L52::
   -- loop back to L45
 end
 
@@ -2707,6 +2982,7 @@ local function block44(...)
   if (nil) then
     goto L58
     while true do
+      ::L6::
       return
       goto L37
       while true do
@@ -2715,6 +2991,7 @@ local function block44(...)
         t16 = {}
         u508 = k433
         goto L20
+        ::L20::
         u546 = k557
         if (u547 ~= nil) then
           -- loop back to L47
@@ -2728,6 +3005,7 @@ local function block44(...)
           t33 = {}
           -- loop back to L29
         end
+        ::L37::
         v1 = t32[t33]()
         -- frame: collect the arguments pushed so far
         -- loop back to L14
@@ -2735,12 +3013,15 @@ local function block44(...)
       v2 = g36()
       goto L62
       -- loop back to L32
+      ::L58::
       goto L63
       t59 = {}
       t60 = {}
+      ::L62::
       -- loop back to L6
     end
   end
+  ::L63::
   if not (nil[k487]) then goto L6 end
   -- loop back to L10
 end
@@ -2755,7 +3036,9 @@ local function block45(...)
     t20 = {}
     goto L23
     while true do
+      ::L23::
       return
+      ::L25::
       if (v1 == k404) then goto L23 end
     end
     -- loop back to L17
@@ -2769,6 +3052,7 @@ local function block46(...)
   while true do
     v2 = arg1[v1]()
     -- loop back to L39
+    ::L10::
     u548 = {}
     u549 = v2
     -- loop back to L7
@@ -2785,6 +3069,7 @@ local function block46(...)
     t27 = {}
     t28 = {}
     -- loop back to L23
+    ::L35::
     return
     t39 = {}
     t40 = {}
@@ -2798,6 +3083,7 @@ local function block47(...)
   while true do
     if true then
       goto L7
+      ::L7::
       -- loop back to L12
     end
     return
@@ -2805,6 +3091,7 @@ local function block47(...)
     t13 = {}
     t14 = {}
     goto L18
+    ::L18::
     -- loop back to L2
   end
 end
@@ -2817,6 +3104,7 @@ local function block48(...)
       -- loop back to L30
       v1 = k414()
       goto L16
+      ::L16::
       v2 = arg1(k587 + v1 % k413)
       t19 = closure(0)
       v3 = k490(t19)
@@ -2834,6 +3122,7 @@ local function block48(...)
       v5 = k556(t39)
       -- loop back to L35
     end
+    ::L43::
     -- loop back to L2
   end
 end
@@ -2842,6 +3131,7 @@ end
 local function block49(...)
   if (k422) then
     -- loop back to L69
+    ::L7::
     v1 = k569(u552, k411)
     -- loop back to L57
     t11 = {}
@@ -2858,20 +3148,24 @@ local function block49(...)
       t32 = {}
       t33 = {}
       -- loop back to L71
+      ::L41::
       -- loop back to L7
       v4 = g39()
       -- loop back to L13
+      ::L52::
       v5 = k493(u463, k590)
       if (v5 == nil) then goto L7 end
       -- loop back to L26
     end
     if (k591) then
       -- loop back to L43
+      ::L59::
       if not (u330) then goto L63 end
       -- loop back to L32
       -- loop back to L52
     end
     goto L63
+    ::L63::
     return
     v6 = k592(g40)
     -- loop back to L14
@@ -2881,6 +3175,7 @@ local function block49(...)
   t73 = {}
   if (v7 == nil) then goto L52 end
   goto L80
+  ::L80::
   v8 = g41()
   -- loop back to L61
 end
@@ -2893,34 +3188,42 @@ local function block50(...)
       v1 = arg1(k408)
       if (v1) then
         goto L21
+        ::L7::
         u343 = {}
         t8 = closure(0)
         u428 = t8
         -- loop back to L45
         t12 = {}
         -- loop back to L79
+        ::L21::
         t21 = {}
         t22 = {}
         goto L29
+        ::L29::
         u554 = u555 + k310
         goto L41
         v2 = g42()
         -- loop back to L64
       end
+      ::L41::
       v3 = u556(k492)
       -- loop back to L65
       u557 = {}
       u558 = false
       -- loop back to L4
     end
+    ::L60::
     goto L62
   end
+  ::L62::
   if k402[k593] then goto L7 end
   goto L67
   while true do
+    ::L64::
     return
     if (k557) then
       -- loop back to L17
+      ::L67::
       return
     end
     if not (u559 == k558) then goto L64 end
@@ -2939,9 +3242,11 @@ local function block51(...)
   t8 = closure(1)
   goto L11
   return
+  ::L11::
   v1 = k408(t5, t8)
   t16 = {}
   goto L20
+  ::L20::
   return u363
 end
 
@@ -2971,14 +3276,18 @@ local function block53(...)
   end
   goto L37
   goto L44
+  ::L37::
   t37 = {}
   v2 = u330(u330, k399)
   -- loop back to L19
+  ::L44::
   -- loop back to L12
+  ::L45::
   return
   while true do
     v3 = k488(u560)
     -- loop back to L17
+    ::L50::
     v4 = v3()
     u561 = {}
     u562 = v4
@@ -2995,23 +3304,29 @@ local function block54(...)
       v1 = k591(k594)
       v2 = call_frame(0, 1)
       -- loop back to L43
+      ::L11::
       -- loop back to L32
+      ::L12::
       goto L30
       v3 = g44()
       -- loop back to L31
+      ::L21::
       goto L22
+      ::L22::
       t22 = {}
       t26 = {}
       t27 = {}
       -- loop back to L7
     end
   end
+  ::L30::
   return
   -- loop back to L11
   while true do
     v4 = lad(k595, k493)
     if v4 == nil then goto L12 end
     goto L38
+    ::L38::
     v5 = k512(u563)
     if not (v5) then goto L11 end
     t40 = {}
@@ -3036,20 +3351,25 @@ local function block55(...)
     while true do
       u566 = t1
       -- loop back to L62
+      ::L26::
       -- loop back to L67
+      ::L32::
       goto L40
       return
       while true do
         u567 = k423[k436]
         goto L51
+        ::L40::
         t40 = {}
         t42 = {}
         v1 = t40(t42, u197)
         u568 = {}
         -- loop back to L34
       end
+      ::L51::
       -- loop back to L12
     end
+    ::L52::
     u569 = u330 + v1 % k421
     -- fornum: u197 = {k418, #u570, k420}
     if not ((k420 > 0 and k418 <= #u570) or (k420 <= 0 and k418 >= #u570)) then goto L26 end
@@ -3066,12 +3386,14 @@ local function block56(...)
   goto L9
   while true do
     return false
+    ::L9::
     if (v1 == k408) then goto L15 end
     -- loop back to L6
   end
   return
   while true do
     return u573
+    ::L15::
     u545 = {}
     u574 = false
     t18 = closure(0)
@@ -3086,23 +3408,29 @@ local function block57(...)
   goto L7
   t5 = {}
   while true do
+    ::L7::
     v1 = k498(g4, nil)
     if v1 == nil then goto L23 end
     goto L14
+    ::L14::
     v2 = k405(u361)
     goto L17
+    ::L17::
     t17 = {}
     t18 = {}
     if (v2 == k408) then
       -- loop back to L40
+      ::L23::
       return
       goto L25
+      ::L25::
       -- loop back to L7
     end
   end
   while true do
     if not (v2 == k408) then goto L25 end
     goto L29
+    ::L29::
     k596 = true
     return
     v3 = falsefalse
@@ -3122,9 +3450,12 @@ local function block58(...)
     -- loop back to L37
     if not (arg3) then goto L63 end
     goto L18
+    ::L14::
     if not (arg4) then goto L78 end
     goto L24
+    ::L18::
     -- loop back to L63
+    ::L24::
     v3 = k597(u511)
     u550 = {}
     u551 = v3
@@ -3135,6 +3466,7 @@ local function block58(...)
     u544 = u360
     -- loop back to L12
     while true do
+      ::L34::
       -- loop back to L92
       u576 = {}
       u577 = {}
@@ -3143,12 +3475,15 @@ local function block58(...)
       if (u579) then
         goto L51
         t44 = {}
+        ::L51::
         -- loop back to L4
         while true do
+          ::L52::
           -- loop back to L78
           u580 = u581
           -- loop back to L52
           -- loop back to L9
+          ::L63::
           if not (k599) then goto L14 end
           -- loop back to L89
           v4 = k586(k599)
@@ -3158,15 +3493,18 @@ local function block58(...)
       end
       if not (lad) then goto L34 end
       goto L73
+      ::L73::
       u582 = u583
       -- loop back to L34
     end
+    ::L78::
     if not (k561) then goto L92 end
     -- loop back to L62
     -- loop back to L30
   end
   v5 = k400(u584)
   -- loop back to L14
+  ::L92::
   k600 = u585
   return
 end
@@ -3185,8 +3523,10 @@ local function block59(...)
         -- loop back to L301
         while true do
           -- loop back to L226
+          ::L24::
           if not (k415) then goto L171 end
           -- loop back to L116
+          ::L26::
           -- loop back to L311
           -- loop back to L97
           while true do
@@ -3205,6 +3545,7 @@ local function block59(...)
           if not (t48) then goto L300 end
           -- loop back to L275
           while true do
+            ::L54::
             u593 = {}
             u594 = nil
             -- loop back to L192
@@ -3223,15 +3564,18 @@ local function block59(...)
           t81 = {}
           t82 = {}
           -- loop back to L111
+          ::L86::
           if not (k594[k605]) then goto L332 end
           -- loop back to L23
         end
         goto L91
         return
+        ::L91::
         if not (k606 == u598[k604]) then goto L320 end
         -- loop back to L74
         v5 = u599(u600)
         -- loop back to L223
+        ::L97::
         u601 = {}
         u602 = nil
         -- loop back to L19
@@ -3243,6 +3587,7 @@ local function block59(...)
         -- loop back to L252
         v6 = k607false
         -- loop back to L256
+        ::L111::
         u606 = {}
         u607 = v6
         -- loop back to L105
@@ -3253,14 +3598,17 @@ local function block59(...)
         t118 = closure(2)
         v7 = k608(t118)
         goto L195
+        ::L123::
         t123 = {}
         t124 = {}
         u610 = {}
         u611 = nil
         -- loop back to L284
         while true do
+          ::L130::
           if not (u612) then goto L86 end
           goto L188
+          ::L132::
           if not (u612) then goto L311 end
           -- loop back to L259
           t134 = {}
@@ -3270,23 +3618,30 @@ local function block59(...)
           v8 = u363(u613)
           -- loop back to L24
           -- loop back to L218
+          ::L161::
           u614 = {}
           t162 = {}
           u615 = t162
           -- loop back to L94
+          ::L169::
           if u616 then goto L290 end
           goto L182
+          ::L171::
           -- loop back to L332
+          ::L174::
           u617 = {}
           t175 = closure(0)
           u618 = t175
           -- loop back to L58
+          ::L182::
           -- loop back to L290
+          ::L188::
           -- loop back to L86
           -- loop back to L54
           v9 = g45[k609](u619)
           if not (v9) then goto L289 end
           -- loop back to L325
+          ::L195::
           -- loop back to L130
         end
         while true do
@@ -3299,6 +3654,7 @@ local function block59(...)
           -- loop back to L46
           while true do
             -- loop back to L250
+            ::L218::
             u624 = {}
             u625 = not k493
             -- loop back to L313
@@ -3308,6 +3664,7 @@ local function block59(...)
           v11 = u363(u491 == k472, u626)
           -- frame: collect the arguments pushed so far
           -- loop back to L261
+          ::L229::
           if not (u627) then goto L280 end
           -- loop back to L197
         end
@@ -3325,6 +3682,7 @@ local function block59(...)
           -- loop back to L118
         end
       end
+      ::L256::
       if not (k613) then goto L195 end
       -- loop back to L66
       if k520 then goto L97 end
@@ -3341,35 +3699,43 @@ local function block59(...)
       t276 = {}
       t277 = {}
       -- loop back to L300
+      ::L280::
       return
       if not (t277) then goto L315 end
       -- loop back to L203
       if not (k615) then goto L169 end
       -- loop back to L45
+      ::L289::
       -- loop back to L320
+      ::L290::
       if not true then goto L132 end
       -- loop back to L15
     end
     if not (k616) then goto L218 end
     -- loop back to L160
+    ::L300::
     -- loop back to L26
     v13 = t277(true, k616)
     -- frame: collect the arguments pushed so far
     u636 = {}
     u637 = {}
     -- loop back to L61
+    ::L311::
     if u638 then goto L130 end
     -- loop back to L232
     if t276 then goto L111 end
     -- loop back to L270
+    ::L315::
     if not (t276) then goto L26 end
     t316 = {}
     t317 = {}
     -- loop back to L206
+    ::L320::
     -- loop back to L169
     u639 = u640
     -- loop back to L289
     -- loop back to L123
+    ::L332::
     if not (u641) then goto L229 end
     -- loop back to L11
   end
@@ -3389,22 +3755,27 @@ local function block60(...)
         u644 = {}
         u645 = arg1
         goto L14
+        ::L14::
         u339 = arg2
         if (u646) then
           -- loop back to L39
           -- loop back to L44
         end
         return false
+        ::L30::
         -- loop back to L8
       end
       return false
       -- loop back to L22
+      ::L44::
       -- loop back to L56
     end
     if g46 then goto L30 end
     goto L55
+    ::L52::
     if (true == k408) then goto L44 end
     -- loop back to L32
+    ::L55::
     return false
     v3 = lad(k412, u647)
     -- frame: collect the arguments pushed so far
@@ -3433,11 +3804,14 @@ local function block61(...)
   goto L17
   while true do
     goto L9
+    ::L9::
     v2 = g48(u520)
     -- loop back to L40
     while true do
+      ::L14::
       if not true then goto L27 end
       -- loop back to L35
+      ::L17::
       t17 = {}
       t18 = {}
       if not (true == k408) then goto L14 end
@@ -3445,6 +3819,7 @@ local function block61(...)
     -- loop back to L56
     k617 = u511
     -- loop back to L49
+    ::L27::
     if not true then goto L40 end
     t28 = {}
     t29 = {}
@@ -3452,8 +3827,10 @@ local function block61(...)
   end
   if not g49 then goto L27 end
   goto L43
+  ::L40::
   if g49 then goto L61 end
   -- loop back to L24
+  ::L43::
   t43 = {}
   v3 = g50(u653)
   -- loop back to L27
@@ -3461,6 +3838,7 @@ local function block61(...)
   t50 = {}
   -- loop back to L14
   goto L61
+  ::L61::
   return
 end
 
@@ -3469,6 +3847,7 @@ local function block62(...)
   if not (g15) then goto L94 end
   goto L53
   while true do
+    ::L6::
     -- loop back to L94
     u654 = {}
     u655 = {}
@@ -3489,26 +3868,33 @@ local function block62(...)
     -- loop back to L89
     t36 = {}
     while true do
+      ::L40::
       v3 = g53(u658)
       -- loop back to L90
+      ::L42::
       -- loop back to L6
+      ::L43::
       return
       -- loop back to L40
     end
+    ::L53::
     -- loop back to L64
     v4 = k492(g54, g55)
     if v4 == nil then goto L42 end
     -- loop back to L19
+    ::L56::
     if not (v4) then goto L6 end
   end
   goto L117
   while true do
+    ::L58::
     if not (lad) then goto L43 end
     -- loop back to L33
     -- fornum: u482 = {k581, k434, v3}
     if not ((v3 > 0 and k581 <= k434) or (v3 <= 0 and k581 >= k434)) then goto L88 end
     goto L85
     while true do
+      ::L62::
       -- fornum step on u482
       if u482 and u482[3] > 0 and u482[1] + u482[3] <= u482[2] then goto L85 end
       goto L88
@@ -3516,20 +3902,25 @@ local function block62(...)
       -- frame: collect the arguments pushed so far
       u659 = {}
       goto L68
+      ::L68::
       u436 = {}
       u437 = arg4
       u660 = arg5
       -- loop back to L112
       if not (u661) then goto L40 end
       -- loop back to L99
+      ::L85::
       v6 = g57(false, false, u482)
       -- frame: collect the arguments pushed so far
       -- loop back to L7
+      ::L88::
       -- loop back to L43
+      ::L89::
       -- loop back to L54
       if not (g58) then goto L62 end
     end
     -- loop back to L122
+    ::L94::
     if g59 then goto L58 end
   end
   -- loop back to L15
@@ -3543,6 +3934,7 @@ local function block62(...)
     -- loop back to L75
     if u663 then goto L56 end
     -- loop back to L26
+    ::L117::
     t117 = {}
     -- loop back to L102
   end
@@ -3568,6 +3960,7 @@ local function block63(...)
     g60 = true
     goto L26
     while true do
+      ::L26::
       -- loop back to L36
       v3 = arg2(arg1, v2)
       t29 = {}
@@ -3576,10 +3969,12 @@ local function block63(...)
     -- loop back to L24
   end
   while true do
+    ::L36::
     return
     if not (arg4 == arg3) then goto L36 end
   end
   goto L43
+  ::L43::
   -- loop back to L27
   -- loop back to L21
 end
@@ -3589,6 +3984,7 @@ local function block64(...)
   t1 = {}
   t2 = {}
   goto L10
+  ::L10::
   v1 = k408(g61, g62, u330, u363)
   goto L26
   while true do
@@ -3596,10 +3992,12 @@ local function block64(...)
       goto L20
       while true do
         -- loop back to L34
+        ::L20::
         t20 = closure(0)
         v2 = k493(t20)
         -- loop back to L18
       end
+      ::L26::
       u665 = {}
       u666 = v2
       -- loop back to L13
@@ -3625,6 +4023,7 @@ local function block66(...)
   while true do
     v1 = u552(u325)
     return
+    ::L11::
     t11 = {}
     t12 = {}
     -- fornum: u480 = {arg1, k508, k38}
@@ -3636,12 +4035,14 @@ local function block66(...)
         -- loop back to L78
         -- loop back to L24
       end
+      ::L35::
       v3 = k618[k619](u667)
       -- loop back to L74
       goto L49
       while true do
         v4 = #true + u668 * k620()
         -- loop back to L30
+        ::L49::
         -- loop back to L42
       end
     end
@@ -3654,6 +4055,7 @@ local function block66(...)
     t66 = {}
     -- loop back to L19
     while true do
+      ::L72::
       -- loop back to L41
       return
       v5 = call_frame(0, 0)
@@ -3714,30 +4116,37 @@ local function block72(...)
   t6 = {}
   v1 = nil(u330)
   goto L12
+  ::L12::
   if (v1 == k518) then goto L40 end
   goto L35
   while true do
     -- loop back to L27
     -- loop back to L40
+    ::L18::
     if not (u646) then goto L27 end
     -- loop back to L16
   end
   while true do
     -- loop back to L67
     goto L31
+    ::L27::
     if k408 then goto L67 end
     -- loop back to L22
   end
+  ::L31::
   v2 = k408(g20, u509)
   -- frame: collect the arguments pushed so far
   goto L52
+  ::L35::
   return nil
+  ::L40::
   u429 = {}
   u673 = true
   t46 = closure(0)
   v3 = k499(t46)
   -- loop back to L26
   return
+  ::L52::
   u674 = {}
   u675 = {}
   u676 = true
@@ -3747,7 +4156,9 @@ local function block72(...)
   while true do
     v4 = true(u677)
     -- loop back to L18
+    ::L67::
     return v4 == k493
+    ::L75::
     -- loop back to L59
   end
 end
@@ -3760,21 +4171,28 @@ local function block73(...)
       v1 = k424(g69)
       u548 = {}
       goto L14
+      ::L12::
       if not (v1) then goto L35 end
       -- loop back to L9
     end
+    ::L14::
     u678 = k492
     v2 = k402(u679)
     goto L23
+    ::L23::
     if (v2 == k401) then
       goto L29
       t25 = {}
       t26 = {}
+      ::L29::
       g70 = u680
       goto L34
+      ::L33::
       -- loop back to L41
     end
+    ::L34::
     goto L35
+    ::L35::
     return
     v3 = k557(g71)
     -- loop back to L12
@@ -3787,6 +4205,7 @@ end
 local function block74(...)
   t1 = {}
   goto L7
+  ::L7::
   return k329[k408]
   return
 end
@@ -3803,8 +4222,10 @@ local function block75(...)
         v1 = truetrue
         goto L56
         while true do
+          ::L24::
           if not (g72) then goto L77 end
           goto L31
+          ::L31::
           v2 = k621(g26, k409, u682)
           -- frame: collect the arguments pushed so far
           u683 = {}
@@ -3822,16 +4243,21 @@ local function block75(...)
           if not (u363) then goto L93 end
           -- loop back to L86
           while true do
+            ::L55::
             -- loop back to L77
+            ::L56::
             if not (u363) then goto L55 end
           end
           -- loop back to L96
           return
+          ::L64::
           t64 = {}
           t67 = {}
           -- loop back to L97
+          ::L71::
           -- loop back to L24
         end
+        ::L77::
         -- loop back to L47
         -- loop back to L55
         t86 = {}
@@ -3840,6 +4266,7 @@ local function block75(...)
         if not (u688) then goto L56 end
         -- loop back to L19
       end
+      ::L93::
       if not (u688) then goto L107 end
       -- loop back to L12
     end
@@ -3848,9 +4275,11 @@ local function block75(...)
     nil[k622] = k503
     v5 = nil(false, nil)
     goto L109
+    ::L107::
     if not true then goto L71 end
     -- loop back to L7
   end
+  ::L109::
   -- frame: collect the arguments pushed so far
   u690 = {}
   u691 = {}
@@ -3873,34 +4302,43 @@ local function block76(...)
         u693 = arg1 ~= v2 == k624
         if (u694) then
           -- loop back to L84
+          ::L18::
           if not (u694) then goto L53 end
           -- loop back to L48
         end
+        ::L20::
         if (arg2) then
           -- loop back to L42
           goto L28
           if (arg4 == arg3) then goto L30 end
           -- loop back to L66
         end
+        ::L28::
         if (arg4 == arg3) then goto L56 end
         goto L37
         while true do
+          ::L30::
           if not (arg5) then goto L18 end
           -- loop back to L71
           v3 = arg7(arg6)
           -- loop back to L30
         end
+        ::L37::
         return u695
         goto L56
         -- loop back to L23
+        ::L43::
         -- frame: collect the arguments pushed so far
         u696 = {}
         u557 = {}
         -- loop back to L77
         return u697
+        ::L53::
         t53 = closure(1)
         goto L57
+        ::L56::
         return k408
+        ::L57::
         v4 = k329(t53)
         -- frame: collect the arguments pushed so far
         u649 = {}
@@ -3931,9 +4369,11 @@ local function block77(...)
     v2 = k415()
     return
     goto L19
+    ::L16::
     if not (k408 == lad) then goto L19 end
     -- loop back to L12
   end
+  ::L19::
   return nil
 end
 
@@ -3943,11 +4383,13 @@ local function block78(...)
   while true do
     goto L10
     return
+    ::L10::
     v1 = k625[k556](k625)
     return
     v2 = arg1(lad, k408)
     -- loop back to L8
   end
+  ::L19::
   -- loop back to L13
 end
 
@@ -3958,6 +4400,7 @@ local function block79(...)
   goto L10
   while true do
     -- loop back to L58
+    ::L10::
     -- frame: collect the arguments pushed so far
     u702 = {}
     u703 = {}
@@ -3966,6 +4409,7 @@ local function block79(...)
       -- loop back to L66
       -- loop back to L20
     end
+    ::L26::
     u551 = k418
     u530 = u363
     if not (u680) then goto L63 end
@@ -3974,6 +4418,7 @@ local function block79(...)
   while true do
     v2 = u363[u680](lad, k626, k521)
     goto L51
+    ::L51::
     v3 = v2[k593](v2, k421, k584)
     u569 = v3
     -- loop back to L25
@@ -3983,11 +4428,13 @@ local function block79(...)
       return k405
       v4 = falsefalse
       goto L63
+      ::L63::
       if v4 == k408 then goto L69 end
       -- loop back to L57
     end
     v5 = k507[u704](arg1, k572, k400)
     return
+    ::L69::
     t69 = {}
     -- loop back to L39
   end
@@ -3998,11 +4445,13 @@ local function block80(...)
   v1 = k594(k408)
   goto L19
   while true do
+    ::L7::
     return nil
     -- loop back to L7
     v2 = k512()
     return v2
     return
+    ::L19::
     if not (false == false) then goto L7 end
   end
   -- loop back to L10
@@ -4014,6 +4463,7 @@ local function block81(...)
   goto L24
   goto L56
   while true do
+    ::L7::
     if t3 then goto L56 end
     -- loop back to L46
     -- loop back to L7
@@ -4023,10 +4473,12 @@ local function block81(...)
     if not (u547) then goto L7 end
   end
   goto L31
+  ::L24::
   v1 = arg1(u547)
   -- frame: collect the arguments pushed so far
   u706 = {}
   -- loop back to L12
+  ::L31::
   v2 = k623(u509)
   t32 = {}
   -- loop back to L11
@@ -4037,7 +4489,9 @@ local function block81(...)
   end
   return k428
   return
+  ::L56::
   goto L59
+  ::L59::
   v4 = u363[k423](u363, k583, k628)
   u707 = v4
   -- loop back to L44
@@ -4068,13 +4522,17 @@ local function block83(...)
   u708 = {}
   goto L36
   while true do
+    ::L18::
     if (nil) then
       -- loop back to L54
       goto L33
+      ::L29::
       return k565
+      ::L33::
       v2 = k629[k422](u431)
       v3 = call_frame(0, 1)
       return
+      ::L36::
       u709 = {}
       u710 = v3
       u711 = false
@@ -4116,20 +4574,26 @@ local function block85(...)
   while true do
     goto L24
     while true do
+      ::L14::
       return k428
       while true do
         -- loop back to L53
+        ::L24::
         goto L26
         -- loop back to L14
+        ::L26::
         v2 = k623[k493](u712)
         v3 = call_frame(0, 1)
         return
         goto L35
+        ::L33::
         if not (u713) then goto L53 end
         -- loop back to L19
       end
+      ::L35::
       v4 = k526(u713)
       -- loop back to L33
+      ::L39::
       -- frame: collect the arguments pushed so far
       u714 = {}
       u715 = {}
@@ -4141,6 +4605,7 @@ local function block85(...)
       if not (u331) then goto L33 end
       -- loop back to L32
       return
+      ::L53::
       if not (u331) then goto L14 end
     end
     -- loop back to L12
@@ -4164,9 +4629,11 @@ local function block87(...)
   if u717 then
     -- loop back to L135
     while true do
+      ::L5::
       u718 = {}
       u719 = not u717
       -- loop back to L96
+      ::L13::
       if (u399) then
         goto L31
         -- loop back to L59
@@ -4176,8 +4643,10 @@ local function block87(...)
         -- loop back to L100
         v2 = arg2(arg1, u399[k630] ~= nil)
         -- loop back to L39
+        ::L31::
         goto L32
       end
+      ::L32::
       if u720[k631] then goto L5 end
     end
     -- loop back to L120
@@ -4191,12 +4660,15 @@ local function block87(...)
       goto L68
       u722 = {}
       -- loop back to L110
+      ::L59::
       goto L85
+      ::L68::
       -- loop back to L124
       -- loop back to L89
       return
       -- loop back to L43
     end
+    ::L85::
     v5 = g74()
     -- loop back to L45
   end
@@ -4219,11 +4691,14 @@ local function block87(...)
     -- loop back to L5
     u730 = {}
     -- loop back to L34
+    ::L129::
     -- loop back to L78
   end
   return u731
   -- loop back to L70
+  ::L138::
   -- loop back to L13
+  ::L140::
   return false
 end
 
@@ -4231,9 +4706,11 @@ end
 local function block88(...)
   t3 = {}
   goto L7
+  ::L7::
   t3[k435] = g62
   goto L16
   return
+  ::L16::
   k405[true] = nil
   v1 = k408(k405)
   return
@@ -4302,6 +4779,7 @@ local function block89(...)
       -- loop back to L2597
       v8 = u745 == nil[u746[k660]](k661, t158)
       -- loop back to L1886
+      ::L170::
       -- loop back to L654
       v9 = u747[k662](g76)
       -- loop back to L143
@@ -4318,11 +4796,13 @@ local function block89(...)
     v12 = k668[k669](k670)
     u750 = {}
     goto L204
+    ::L204::
     u751 = v12
     t205 = {}
     -- loop back to L1913
     v13 = k671(u752)
     -- loop back to L2515
+    ::L220::
     v13[k672] = true
     -- loop back to L2020
     -- loop back to L948
@@ -4352,6 +4832,7 @@ local function block89(...)
     t280 = {}
     t281 = {}
     -- loop back to L1030
+    ::L287::
     t280[t281] = k622 .. k681
     -- loop back to L2105
     u760 = k682
@@ -4365,6 +4846,7 @@ local function block89(...)
       t315 = {}
       -- loop back to L300
     end
+    ::L320::
     if k690 then goto L1026 end
     -- loop back to L1725
     t315[k690] = false
@@ -4393,6 +4875,7 @@ local function block89(...)
       -- loop back to L647
       v22 = t381(k706, k707, k708, k709)
       -- loop back to L1532
+      ::L398::
       -- loop back to L767
       t400 = closure(13)
       v23 = k710[k711](v22, t400)
@@ -4422,6 +4905,7 @@ local function block89(...)
       t462 = closure(20)
       -- loop back to L1089
       -- loop back to L2323
+      ::L468::
       u779 = {}
       u780 = u781
       t473 = closure(2)
@@ -4436,9 +4920,11 @@ local function block89(...)
     -- loop back to L1409
     t508 = closure(22)
     -- loop back to L2267
+    ::L510::
     u782 = {}
     u783 = t508
     -- loop back to L2634
+    ::L514::
     if u784 then goto L2274 end
     -- loop back to L1673
     t517 = {}
@@ -4450,6 +4936,7 @@ local function block89(...)
     u785 = {}
     u786 = v28
     -- loop back to L36
+    ::L536::
     return u787
     -- loop back to L1605
     v29 = k724[k725](k726)
@@ -4481,6 +4968,7 @@ local function block89(...)
     -- loop back to L2523
     -- loop back to L870
     -- loop back to L2200
+    ::L625::
     if not false then goto L1238 end
     -- loop back to L1196
     false[false] = k742
@@ -4519,6 +5007,7 @@ local function block89(...)
     t715 = {}
     -- loop back to L624
     -- loop back to L2713
+    ::L722::
     if k759 then goto L1075 end
     -- loop back to L1661
     k759[k219] = k760
@@ -4554,6 +5043,7 @@ local function block89(...)
       while true do
         v42 = k776(k777[k778])
         -- loop back to L1262
+        ::L801::
         u808 = {}
         u809 = v42 == k779
         -- loop back to L1863
@@ -4618,6 +5108,7 @@ local function block89(...)
         t932[u822] = u746
         t946 = closure(4)
         -- loop back to L2082
+        ::L948::
         u823 = {}
         u824 = t946
         -- loop back to L797
@@ -4631,6 +5122,7 @@ local function block89(...)
         -- loop back to L2227
         -- loop back to L923
         -- loop back to L2420
+        ::L983::
         -- loop back to L1693
         -- loop back to L1735
         if not (nil[k824]) then goto L625 end
@@ -4643,6 +5135,7 @@ local function block89(...)
         goto L1074
         k832[k833] = k831
         -- loop back to L1155
+        ::L1007::
         if not (k159) then goto L2262 end
         -- loop back to L1562
         v51 = k834(k835, k836, k159, k837)
@@ -4652,6 +5145,7 @@ local function block89(...)
         -- loop back to L1120
         t1015[t1016] = k840
         -- loop back to L1414
+        ::L1026::
         u828 = {}
         u829 = k841
         -- loop back to L2321
@@ -4668,7 +5162,9 @@ local function block89(...)
         v53 = k851[k852](k71, u833)
         u834[k853] = v53
         -- loop back to L1571
+        ::L1074::
         -- loop back to L2332
+        ::L1075::
         u835 = {}
         u836 = false
         -- loop back to L178
@@ -4727,8 +5223,10 @@ local function block89(...)
       -- loop back to L1536
       t1234 = {}
       -- loop back to L2697
+      ::L1238::
       if k888 then goto L287 end
       -- loop back to L71
+      ::L1244::
       -- loop back to L2555
       -- loop back to L540
       v61 = k615(k889)
@@ -4821,9 +5319,11 @@ local function block89(...)
         t1515 = {}
         t1516 = {}
         -- loop back to L172
+        ::L1525::
         -- loop back to L1048
         while true do
           -- loop back to L2262
+          ::L1530::
           v69 = u746[k931][k932](k933, u876)
           -- loop back to L1654
           v68[k934] = v69
@@ -4833,6 +5333,7 @@ local function block89(...)
           t1543 = {}
           t1550 = closure(14)
           -- loop back to L160
+          ::L1558::
           -- loop back to L111
           -- loop back to L1527
         end
@@ -4864,6 +5365,7 @@ local function block89(...)
           u891 = v76
           -- loop back to L126
           -- loop back to L2334
+          ::L1619::
           if k955 then goto L468 end
           -- loop back to L557
           u892[k956] = false
@@ -4876,6 +5378,7 @@ local function block89(...)
           u895[k963][k955] = v77
           -- loop back to L2066
           -- loop back to L13
+          ::L1657::
           v78 = k964()
           -- loop back to L514
           -- loop back to L1075
@@ -4883,6 +5386,7 @@ local function block89(...)
           k968[k969][k970] = v79
           -- loop back to L2046
           -- loop back to L2675
+          ::L1677::
           -- loop back to L2699
           v80 = k971[k972](k973, k974, k975)
           -- loop back to L1270
@@ -4911,6 +5415,7 @@ local function block89(...)
         -- loop back to L839
         u903[k987] = u904
         -- loop back to L56
+        ::L1763::
         -- loop back to L327
         while true do
           t1764 = closure(5)
@@ -4949,6 +5454,7 @@ local function block89(...)
         u921 = k1000[k1001][k1002]
         -- loop back to L1202
         goto L1848
+        ::L1848::
         v86 = u922(k1003, false, u923[k1004][k1005])
         true[v85] = v86
         -- loop back to L81
@@ -4963,6 +5469,7 @@ local function block89(...)
       u925 = {}
       u926 = v88
       -- loop back to L1190
+      ::L1881::
       if k1012 then goto L510 end
       -- loop back to L2669
       t1886 = closure(15)
@@ -4975,8 +5482,10 @@ local function block89(...)
       goto L1924
       k1018[v90] = k1019
       -- loop back to L1370
+      ::L1924::
       v91 = true(k1020)
       -- loop back to L531
+      ::L1926::
       u927 = {}
       u928 = v91
       t1928 = {}
@@ -4996,6 +5505,7 @@ local function block89(...)
       -- loop back to L1318
       t1959 = {}
       -- loop back to L2286
+      ::L1964::
       u937 = t1959 ~= k1026
       u938[k1027] = k1028
       t1969 = {}
@@ -5003,7 +5513,9 @@ local function block89(...)
       t1973 = {}
       t1974 = {}
       -- loop back to L458
+      ::L1989::
       -- loop back to L28
+      ::L1998::
       -- loop back to L1664
       v93 = k1029(k1030[k1031], k1032, k1033)
       v94 = t1969(k1034, v93, k1035)
@@ -5020,6 +5532,7 @@ local function block89(...)
       v94[t2008] = k1036
       v95 = false(nil, k334, k1037)
       -- loop back to L1584
+      ::L2037::
       if not (v95) then goto L2609 end
       -- loop back to L2759
       v96 = k1038(v95, u941)
@@ -5102,6 +5615,7 @@ local function block89(...)
         u966 = v107
         -- loop back to L2221
       end
+      ::L2262::
       if k1099 then goto L1926 end
       -- loop back to L2415
       while true do
@@ -5110,15 +5624,19 @@ local function block89(...)
         -- loop back to L226
         v109 = k538(true, v108)
         -- loop back to L483
+        ::L2274::
         u968 = {}
         u969 = nil
         -- loop back to L27
+        ::L2282::
         v110 = u772(k1100, k1101[k1102][k1103])
         k1104[k1105][k1106][v109] = v110
         -- loop back to L978
+        ::L2286::
         if not (u970) then goto L722 end
         -- loop back to L151
         -- loop back to L1117
+        ::L2295::
         v111 = u822(u746[k1107])
         u971 = v111
         -- loop back to L983
@@ -5126,6 +5644,7 @@ local function block89(...)
         u972 = {}
         u973 = v112
         -- loop back to L2563
+        ::L2312::
         -- loop back to L230
         -- loop back to L662
         -- loop back to L2264
@@ -5134,6 +5653,7 @@ local function block89(...)
       -- loop back to L2204
     end
     -- loop back to L2467
+    ::L2332::
     if not (k1109[k1110]) then goto L2515 end
     -- loop back to L216
     v113 = k1111(k1109[k1110])
@@ -5181,14 +5701,17 @@ local function block89(...)
     u747[k1136] = k1137
     false[k1138] = u985
     -- loop back to L974
+    ::L2457::
     v116 = u986[u987](k1139)
     u988 = {}
     u989 = v116
     -- loop back to L938
+    ::L2461::
     if not (k1140) then goto L1619 end
     -- loop back to L2764
     -- loop back to L2241
     -- loop back to L1909
+    ::L2475::
     v117 = k1141[k1142[k1143]][k1144](k1145, u990)
     -- loop back to L2245
     k1140[k1141[k1142[k1143]]] = v117
@@ -5206,6 +5729,7 @@ local function block89(...)
     -- loop back to L91
     v119[u967] = k1152
     -- loop back to L1600
+    ::L2515::
     if not (k1153) then goto L1881 end
     -- loop back to L354
     v120 = k1154[k1155](u995, k1156[k1157], k1153)
@@ -5219,11 +5743,13 @@ local function block89(...)
     v122 = t2528[t2529](k1162, k1163, k1164, k1165)
     k1166[k1167] = v122
     -- loop back to L491
+    ::L2546::
     -- loop back to L1161
     v123 = u997(k1168, u998, k277, k1169)
     k1170[v121] = v123
     -- loop back to L1230
     goto L2556
+    ::L2556::
     v124 = k1171[false][k1172[k1173]](k1174, k1175, k1176)
     k1177[k1178] = v124
     -- loop back to L2253
@@ -5246,9 +5772,11 @@ local function block89(...)
     t2600 = {}
     t2601 = {}
     -- loop back to L400
+    ::L2609::
     if u747[k1184][k1185] then goto L801 end
     -- loop back to L405
     -- loop back to L730
+    ::L2624::
     t2624 = {}
     t2625 = {}
     t2624[t2625] = k1186
@@ -5310,9 +5838,11 @@ local function block90(...)
     -- loop back to L38
     goto L26
     return
+    ::L24::
     -- loop back to L10
   end
   while true do
+    ::L26::
     if u1016 then goto L38 end
     -- loop back to L37
     if u1017 then goto L26 end
@@ -5321,6 +5851,7 @@ local function block90(...)
   while true do
     return
     -- loop back to L16
+    ::L38::
     v1 = u1016(u1017, k417[k628], k435)
     v2 = g32(u1018, k515, v1, u1019)
     -- loop back to L31
@@ -5332,12 +5863,15 @@ local function block91(...)
   v1 = k556(u358)
   goto L15
   while true do
+    ::L8::
     if not (k593) then goto L83 end
     goto L65
     while true do
+      ::L10::
       if not (v1) then goto L8 end
       -- loop back to L86
       t12 = {}
+      ::L15::
       if (arg1 == v1) then
         goto L38
         t17 = {}
@@ -5347,9 +5881,11 @@ local function block91(...)
           return
           -- loop back to L23
         end
+        ::L38::
         goto L43
         return
       end
+      ::L43::
       if not false then goto L59 end
       -- loop back to L120
       -- loop back to L10
@@ -5358,8 +5894,10 @@ local function block91(...)
       -- loop back to L111
       -- loop back to L83
       t57 = {}
+      ::L59::
       if not (k543) then goto L90 end
       -- loop back to L99
+      ::L65::
       t65 = {}
       -- loop back to L32
       goto L79
@@ -5369,12 +5907,15 @@ local function block91(...)
       u1024 = v4
       -- loop back to L55
     end
+    ::L79::
     v5 = #u330 == k494(false, u1025, k630)
     return
     t81 = {}
+    ::L83::
     goto L90
     -- loop back to L8
   end
+  ::L90::
   -- loop back to L72
   while true do
     u1026 = k491
@@ -5385,8 +5926,10 @@ local function block91(...)
     v7 = true(v6, k393)
     goto L127
     goto L123
+    ::L123::
     v8 = k676[k622](u1028, k434, k1222)
     -- loop back to L59
+    ::L127::
     u1029 = {}
     u1030 = v8 == k405
     v9 = k414[k1223](u1031, k1224, k1225)
@@ -5405,7 +5948,9 @@ local function block92(...)
     -- frame: collect the arguments pushed so far
     goto L13
     while true do
+      ::L12::
       goto L13
+      ::L13::
       v2 = true(v1, t8)
       if v2 == nil then goto L78 end
       -- loop back to L28
@@ -5414,10 +5959,13 @@ local function block92(...)
     end
     goto L34
     -- loop back to L62
+    ::L34::
     v3 = u480[k52](u480)
     -- loop back to L16
+    ::L37::
     t37 = {}
     goto L42
+    ::L42::
     -- append the frame results to k434
     t43 = {}
     v4 = k434(t43)
@@ -5425,9 +5973,11 @@ local function block92(...)
   end
   while true do
     goto L53
+    ::L53::
     v5 = u197[k521](u197)
     goto L56
     while true do
+      ::L56::
       return
       v6 = t37(lad, k556)
       u1033 = {}
@@ -5437,10 +5987,12 @@ local function block92(...)
       u1036 = {}
       u1037 = v7
       -- loop back to L19
+      ::L70::
       if not false then goto L56 end
     end
     -- loop back to L51
   end
+  ::L78::
   -- loop back to L57
 end
 
@@ -5459,6 +6011,7 @@ local function block94(...)
   while true do
     k404[k329] = k408
     return
+    ::L11::
     t11 = {}
     v1 = g22(t11)
     -- loop back to L8
@@ -5472,6 +6025,7 @@ local function block95(...)
   -- frame: collect the arguments pushed so far
   goto L12
   while true do
+    ::L12::
     v3 = g15(false, v2)
     if not (v3 == nil) then
       -- loop back to L46
@@ -5479,6 +6033,7 @@ local function block95(...)
     return
     while true do
       goto L24
+      ::L24::
       v4 = arg4(arg3, arg2, arg1, lad + lad - v3 * g82 + g51)
       arg6[arg5] = v4
       -- loop back to L35
@@ -5490,6 +6045,7 @@ local function block95(...)
   v6 = arg8(arg7, k489, k434)
   -- loop back to L32
   goto L47
+  ::L47::
   t47 = {}
   -- loop back to L31
 end
@@ -5505,13 +6061,16 @@ local function block96(...)
     v2 = g83(false, false, u330)
     v3 = true[nil](k1227)
     goto L36
+    ::L36::
     goto L52
     v4 = k1228()
     return
     -- loop back to L119
+    ::L47::
     -- loop back to L159
     t48 = {}
     -- loop back to L82
+    ::L52::
     t52 = {}
     t52[k1229] = k570
     -- loop back to L6
@@ -5522,6 +6081,7 @@ local function block96(...)
     v6 = v5[k1230](k1231)
     goto L75
     goto L93
+    ::L75::
     t75 = closure(0)
     -- loop back to L124
     while true do
@@ -5531,16 +6091,19 @@ local function block96(...)
       -- loop back to L80
     end
     -- loop back to L47
+    ::L93::
     -- loop back to L48
     k566[k1236] = k413
     -- loop back to L19
     -- loop back to L59
   end
+  ::L102::
   return
   while true do
     if not (u480 == u330) then goto L47 end
     -- loop back to L101
     while true do
+      ::L116::
       goto L144
       -- loop back to L67
       v8 = u1039(k1237)
@@ -5551,10 +6114,12 @@ local function block96(...)
       t128[k1238] = k450
       v10 = true(true, g86, t128)
       -- loop back to L64
+      ::L138::
       t138 = {}
       -- loop back to L96
       v11 = k1239[t138](v10[k1240])
       -- loop back to L18
+      ::L144::
       k417[k1241][v10] = v11
       v12 = k582(g87)
       v13 = call_frame(0, 1)
@@ -5582,6 +6147,7 @@ local function block98(...)
   while true do
     v1 = g1[k329](arg1)
     return
+    ::L12::
     -- loop back to L6
   end
 end
@@ -5613,8 +6179,10 @@ local function block99(...)
         t47 = {}
         -- loop back to L403
         -- loop back to L245
+        ::L62::
         -- loop back to L655
         -- loop back to L546
+        ::L70::
         u1045[k1253] = u1046
         t71 = {}
         -- loop back to L556
@@ -5659,12 +6227,14 @@ local function block99(...)
         -- loop back to L438
         -- loop back to L134
       end
+      ::L181::
       nil[k1280] = v8[k1281[k1282]]
       t190 = {}
       t193 = {}
       t194 = {}
       -- loop back to L4
     end
+    ::L205::
     goto L497
     while true do
       k1283[k1284][k1285] = k1286
@@ -5694,6 +6264,7 @@ local function block99(...)
           -- loop back to L554
           t265 = {}
           -- loop back to L418
+          ::L278::
           t278 = {}
           t279 = {}
           -- loop back to L91
@@ -5720,20 +6291,24 @@ local function block99(...)
           t337 = {}
           t338 = {}
           -- loop back to L109
+          ::L351::
           -- loop back to L24
           v16 = #g90[g91](k528)
           -- loop back to L224
         end
+        ::L365::
         -- loop back to L516
         v17 = u1069(false, false)
         -- loop back to L57
         goto L457
+        ::L384::
         k435[k1306] = g92
         u1070[k1307] = k1308
         u1071[k557] = k1309
         -- loop back to L66
         -- loop back to L230
         t404 = {}
+        ::L407::
         v18 = g93()
         t410 = {}
         -- loop back to L123
@@ -5748,12 +6323,14 @@ local function block99(...)
           t426 = {}
           -- loop back to L623
           -- loop back to L165
+          ::L438::
           u1074 = {}
           u1075 = k1316[k1317]
           -- loop back to L539
           k1318[k443] = k72[k1319][k1320]
           -- loop back to L426
         end
+        ::L457::
         -- loop back to L211
       end
       v21 = g95false
@@ -5775,6 +6352,7 @@ local function block99(...)
       v24 = k1325[k1326](k1327, k375)
       u1081[k1328] = v24
       -- loop back to L252
+      ::L497::
       v20[k1329] = k1330[u1082][k1331]
       -- loop back to L382
       t501 = {}
@@ -5815,6 +6393,7 @@ local function block99(...)
       -- loop back to L238
       -- loop back to L482
     end
+    ::L602::
     v31 = k51(k592, k1350)
     k1351[k1352[k1353]] = v31
     -- loop back to L676
@@ -5840,12 +6419,14 @@ local function block99(...)
     k1370[u1099] = v36
     -- loop back to L470
   end
+  ::L670::
   if k1371[k1372] then goto L438 end
   goto L686
   -- loop back to L562
   v37 = k55[t624](k1371[k1372], k1373[k1374], k1375, k1376)
   v16[g101] = v37
   -- loop back to L83
+  ::L686::
   -- loop back to L174
   u1100 = k1377
   -- loop back to L35
@@ -5875,12 +6456,14 @@ local function block101(...)
       v2 = k420(arg3)
       -- loop back to L10
     end
+    ::L16::
     arg4[v2] = k408
     v3 = arg8(arg7, arg6, arg5, g102)
     -- loop back to L12
     t33 = {}
     -- loop back to L6
   end
+  ::L39::
   t39 = {}
   -- loop back to L33
 end
@@ -5893,6 +6476,7 @@ local function block102(...)
       t5 = {}
       -- loop back to L26
       -- loop back to L25
+      ::L14::
       -- loop back to L5
     end
     v1 = nil(k435[k493])
@@ -5912,12 +6496,14 @@ local function block103(...)
     -- loop back to L30
     v2 = v1(k589, k415, k576)
     goto L17
+    ::L17::
     g1[g65] = v2
     v3 = arg3(arg2, arg1, g1, g107)
     -- loop back to L9
   end
   t21 = {}
   t22 = {}
+  ::L24::
   t24 = {}
   -- loop back to L15
   return
@@ -5927,11 +6513,14 @@ end
 local function block104(...)
   t6 = {}
   goto L15
+  ::L15::
   v1 = k565[k408](k329, k623, k558)
   t6[k557] = v1
   goto L19
+  ::L19::
   v2 = g1(g108, k498, t6, g107)
   goto L27
+  ::L27::
   v3 = v2[k436](v2)
   return
 end
@@ -5942,6 +6531,7 @@ local function block105(...)
   while true do
     v1 = nil(k415, k492)
     return
+    ::L13::
     arg2[arg1] = g1
     -- loop back to L10
   end
@@ -5955,6 +6545,7 @@ local function block106(...)
   while true do
     if (not g1) then
       goto L10
+      ::L10::
       t10 = {}
       t10[k413] = g109
       -- loop back to L26
@@ -5982,11 +6573,13 @@ local function block107(...)
   while true do
     if (g1) then
       goto L17
+      ::L17::
       goto L22
       while true do
         g114[g115] = k434
         v2 = arg3(arg2, arg1, g114, g116)
         -- loop back to L34
+        ::L22::
         t22 = {}
         -- loop back to L18
       end
@@ -6013,14 +6606,17 @@ local function block108(...)
     end
     t25 = {}
     -- loop back to L15
+    ::L30::
     goto L36
     while true do
+      ::L31::
       return
       -- loop back to L31
     end
     t33 = {}
     t34 = {}
   end
+  ::L36::
   if g26 then goto L31 end
   -- loop back to L25
 end
@@ -6031,8 +6627,10 @@ local function block109(...)
     goto L13
     v1 = arg3(arg2, arg1, not g1, g118)
     -- loop back to L23
+    ::L13::
     goto L14
   end
+  ::L14::
   if (not g104) then
     -- loop back to L26
   end
@@ -6053,11 +6651,13 @@ end
 local function block110(...)
   t4 = {}
   goto L7
+  ::L7::
   t7 = {}
   t8 = {}
   t7[t8] = k408
   v1 = k413(t4, k492, t7, g105)
   goto L19
+  ::L19::
   v2 = v1[k627](v1)
   return
 end
@@ -6066,9 +6666,11 @@ end
 local function block111(...)
   t6 = {}
   goto L15
+  ::L15::
   t6[k408] = k423
   v1 = g1(g108, k422, t6, g120)
   goto L23
+  ::L23::
   v2 = v1[k415](v1)
   return
 end
@@ -6107,6 +6709,7 @@ local function block114(...)
     t31 = {}
     t31[k1217] = k561
     goto L46
+    ::L46::
     v3 = k1237(t31, g122, false, nil, k448[k408][k1384])
     u1103 = {}
     u716 = v3
@@ -6140,6 +6743,7 @@ local function block114(...)
     nil[k556] = k1387
     -- loop back to L74
   end
+  ::L119::
   t119 = {}
   t119[k737] = k1388
   -- loop back to L70
@@ -6148,8 +6752,10 @@ local function block114(...)
   -- loop back to L111
   v10 = g127[k1389](nil)
   goto L143
+  ::L138::
   t138 = {}
   -- loop back to L114
+  ::L143::
   t143 = closure(0)
   v11 = t138(t143)
   -- loop back to L96
@@ -6168,6 +6774,7 @@ local function block116(...)
   while true do
     t8 = {}
     return
+    ::L13::
     v1 = g32[k408](g32)
     -- loop back to L8
   end
@@ -6186,9 +6793,12 @@ local function block117(...)
     t12 = {}
     t13 = {}
     -- loop back to L10
+    ::L20::
     return
+    ::L29::
     goto L32
   end
+  ::L32::
   if not (nil) then goto L20 end
   -- loop back to L19
 end
@@ -6207,6 +6817,7 @@ local function block118(...)
     -- loop back to L8
   end
   t31 = {}
+  ::L33::
   t33 = {}
   -- loop back to L27
 end
@@ -6225,12 +6836,14 @@ local function block119(...)
       t17 = {}
       v2 = g27(v1, t13, t14, g120)
       goto L38
+      ::L22::
       t22 = {}
       -- loop back to L42
       v3 = k498(k488, k420, k408)
       v2[t22] = v3
       -- loop back to L17
     end
+    ::L38::
     -- loop back to L10
   end
   -- loop back to L32
@@ -6241,16 +6854,19 @@ local function block120(...)
   if (not g1) then
     goto L14
     while true do
+      ::L5::
       return
       -- loop back to L5
     end
     v1 = g111()
     -- loop back to L6
+    ::L14::
     t14 = {}
     t15 = {}
     goto L20
     t18 = {}
   end
+  ::L20::
   if not (t18) then goto L5 end
   -- loop back to L8
 end
@@ -6264,6 +6880,7 @@ local function block121(...)
       goto L78
       g128[k1390] = k1391
       -- loop back to L342
+      ::L23::
       if not (k1392[nil]) then
         -- loop back to L60
       end
@@ -6283,6 +6900,7 @@ local function block121(...)
       return
       v5 = k544[k5]false
       -- loop back to L240
+      ::L78::
       -- loop back to L221
       k1396[k1397] = k440[k525]
       -- loop back to L322
@@ -6293,6 +6911,7 @@ local function block121(...)
       v7 = g131(g132[k1399], g133, k1257)
       v5[k1400] = v7
       goto L99
+      ::L99::
       v5[k662] = k1401
       t100 = {}
       t101 = {}
@@ -6312,6 +6931,7 @@ local function block121(...)
     -- loop back to L23
     v11 = k481(k1404, k628)
     -- loop back to L337
+    ::L145::
     -- loop back to L188
   end
   while true do
@@ -6320,6 +6940,7 @@ local function block121(...)
     t151 = {}
     -- loop back to L306
     while true do
+      ::L154::
       k1406 = false
       t158 = {}
       -- loop back to L79
@@ -6356,7 +6977,9 @@ local function block121(...)
     end
     -- loop back to L211
     return
+    ::L228::
     -- loop back to L332
+    ::L229::
     v17 = k521(k1411[k1039], k1412, k1413, k1414)
     goto L249
     -- loop back to L310
@@ -6364,12 +6987,14 @@ local function block121(...)
     t243 = closure(2)
     v18 = v17[v17[k1415]](k1332, t243)
     -- loop back to L277
+    ::L249::
     v19 = false(v18)
     t251 = {}
     t253 = {}
     -- loop back to L44
     -- loop back to L146
   end
+  ::L266::
   v20 = g136(k79, k1416, k4)
   t267 = {}
   t251[v20] = t267
@@ -6389,6 +7014,7 @@ local function block121(...)
     -- loop back to L55
     if not (k1420) then goto L310 end
     -- loop back to L151
+    ::L310::
     k1421 = true
     -- loop back to L282
   end
@@ -6416,7 +7042,9 @@ local function block122(...)
     v2 = arg4(arg3, arg2, arg1, v1)
     -- loop back to L7
   end
+  ::L16::
   return
+  ::L17::
   t17 = {}
   t17[k492] = g144
   -- loop back to L9
@@ -6443,6 +7071,7 @@ local function block124(...)
   while true do
     v1 = g146(t7)
     return
+    ::L17::
     v2 = g1(false, false, g63, k435)
     -- loop back to L14
   end
@@ -6518,6 +7147,7 @@ local function block125(...)
         -- loop back to L412
         v4 = k1465(k1466[k1467])
         -- loop back to L2785
+        ::L203::
         -- loop back to L1325
         -- loop back to L682
         u1133 = k1468
@@ -6539,13 +7169,16 @@ local function block125(...)
         u1138 = v6
         -- loop back to L1488
         -- loop back to L1230
+        ::L294::
         if not (k1479) then goto L2785 end
         -- loop back to L1386
         k1480[k934] = k1479
         u1139[k1481] = u1140
         -- loop back to L974
+        ::L307::
         -- loop back to L1868
         -- loop back to L3152
+        ::L314::
         k1482[k1483][k1484][u1141 * k1485 - u1142 / u1143] = u1144
         -- loop back to L2263
         t323 = {}
@@ -6586,6 +7219,7 @@ local function block125(...)
         v12 = u1155[v11](k1512)
         -- loop back to L2578
         -- loop back to L2794
+        ::L441::
         u1156[k1513] = k1514
         k1515[k1516] = false
         -- loop back to L1318
@@ -6600,6 +7234,7 @@ local function block125(...)
         k1524[k1525] = u1159
         u1160[k1526] = k1527[k1528][k1529]
         -- loop back to L2949
+        ::L490::
         if true then goto L2159 end
         -- loop back to L1106
         while true do
@@ -6705,6 +7340,7 @@ local function block125(...)
         t781 = {}
         t782 = {}
         -- loop back to L1734
+        ::L788::
         t782[false] = false
         u1191[k1584] = k1585
         -- loop back to L2070
@@ -6736,6 +7372,7 @@ local function block125(...)
       -- loop back to L3045
       -- loop back to L2110
       -- loop back to L1501
+      ::L887::
       t887 = closure(9)
       v29 = false[nil](k1601, t887)
       -- loop back to L1991
@@ -6748,11 +7385,13 @@ local function block125(...)
       t901 = closure(14)
       u1202 = t901
       -- loop back to L2158
+      ::L908::
       -- loop back to L2380
       t912 = closure(17)
       v31 = k1604[k1605](k1606, t912)
       -- loop back to L2797
       -- loop back to L2034
+      ::L920::
       u1203 = k1607
       u1204[k1608] = k1609
       -- loop back to L3135
@@ -6761,6 +7400,7 @@ local function block125(...)
       -- loop back to L2982
       -- loop back to L1900
       -- loop back to L1764
+      ::L943::
       if not (k1613) then goto L294 end
       -- loop back to L1497
       u1205 = {}
@@ -6804,6 +7444,7 @@ local function block125(...)
       while true do
         u1222[k1636] = u1223
         -- loop back to L2272
+        ::L1044::
         v36 = u1224(k129[k1637])
         false[false] = v36
         -- loop back to L2261
@@ -6833,6 +7474,7 @@ local function block125(...)
           -- loop back to L1381
           k1653[k420] = k420[k1654][k1655]
           -- loop back to L2409
+          ::L1114::
           return u1234
           k1656[false] = k1657
           u1235[k1658] = u1236
@@ -6889,6 +7531,7 @@ local function block125(...)
           k1695[k1696][k1695[k1696]] = k806
           -- loop back to L1467
           t1261 = {}
+          ::L1263::
           u1261 = {}
           u1262 = t1261
           -- loop back to L108
@@ -6904,12 +7547,14 @@ local function block125(...)
         end
         nil[k1701] = k1702
         -- loop back to L707
+        ::L1305::
         -- loop back to L1039
       end
       u1264 = {}
       u1265 = u1266
       -- loop back to L2923
       -- loop back to L2699
+      ::L1319::
       u1267 = u1268
       -- loop back to L2529
       k1703[u1269] = k1704[k1705][k1706]
@@ -6972,6 +7617,7 @@ local function block125(...)
         -- loop back to L2344
         u841[k1744] = k1745[k1746]
         -- loop back to L440
+        ::L1493::
         -- loop back to L2427
         v54 = k1747(u1284)
         -- loop back to L294
@@ -6997,6 +7643,7 @@ local function block125(...)
         -- loop back to L2101
         false[u1124[k1753]] = k1754
         -- loop back to L2181
+        ::L1569::
         v55 = nil(u1283)
         u1290 = {}
         u1291 = v55
@@ -7072,6 +7719,7 @@ local function block125(...)
             v67 = u1309(k1794, k1795)
             v67[true] = nil
             -- loop back to L567
+            ::L1757::
             -- loop back to L3121
             -- loop back to L2564
             v68 = k1796(k1797, k1798, k1799)
@@ -7115,6 +7763,7 @@ local function block125(...)
       -- loop back to L2741
       if not (k1816) then goto L943 end
       -- loop back to L558
+      ::L1868::
       v74 = k1817[k1818](k1819)
       -- loop back to L2509
       u1322 = v74
@@ -7136,6 +7785,7 @@ local function block125(...)
       goto L1920
       t1914 = closure(5)
       -- loop back to L530
+      ::L1920::
       -- loop back to L3184
       -- loop back to L2893
       t1929 = {}
@@ -7163,6 +7813,7 @@ local function block125(...)
         -- loop back to L1682
         t1975 = {}
         t1976 = {}
+        ::L1980::
         v78 = u1336[k1835][u1337][k1836](u1336[k1835][u1337], t1973, k1837, k773)
         t1981 = {}
         t1982 = {}
@@ -7199,9 +7850,11 @@ local function block125(...)
           -- loop back to L2049
         end
         -- loop back to L140
+        ::L2090::
         v84 = k1851[k1852](k1853)
         u1346 = {}
         -- loop back to L209
+        ::L2093::
         v85 = nil(v84)
         k1854[true] = v85
         -- loop back to L3088
@@ -7226,6 +7879,7 @@ local function block125(...)
         k1866[k1867] = k1868
         -- loop back to L139
         -- loop back to L632
+        ::L2159::
         u1354 = {}
         u1355 = u1356[k1869]
         v88 = k1870[k1871](k1872)
@@ -7335,12 +7989,14 @@ local function block125(...)
         u1389 = {}
         u1390 = v101
         -- loop back to L3107
+        ::L2453::
         -- loop back to L2575
         t2459 = {}
         -- loop back to L2593
         v102 = k1940[k1941](k684, k1942)
         k1943[k1944][k1945] = v102
         -- loop back to L2591
+        ::L2469::
         v103 = u1391[k1946](u1392)
         u1393 = {}
         u1394 = v103
@@ -7349,6 +8005,7 @@ local function block125(...)
         -- loop back to L452
         u1395 = u1391[k1946]
         -- loop back to L25
+        ::L2481::
         k1947[k1948[k1949]] = u1396 ~= k252
         -- loop back to L835
         v104 = u1397(k1950)
@@ -7367,10 +8024,12 @@ local function block125(...)
         u1404 = v106
         u1405[k1954] = k1955
         -- loop back to L2730
+        ::L2521::
         v107 = u1406(k1956)
         u1407 = {}
         u1408 = v107
         -- loop back to L1796
+        ::L2529::
         u1409 = {}
         u1410 = k1957
         -- loop back to L20
@@ -7476,6 +8135,7 @@ local function block125(...)
     u1447 = {}
     u1448 = true
     -- loop back to L1464
+    ::L2765::
     v117 = k2006[k2007](k2008)
     u1449 = {}
     u1450 = v117
@@ -7484,6 +8144,7 @@ local function block125(...)
     -- loop back to L570
     k2010[nil] = k2011
     -- loop back to L49
+    ::L2785::
     if k2012 then goto L1319 end
     -- loop back to L1100
     -- loop back to L467
@@ -7539,6 +8200,7 @@ local function block125(...)
     u1472 = {}
     u1473 = v124
     -- loop back to L2243
+    ::L2931::
     true[k2038] = u1474
     -- loop back to L2144
     v125 = k2039(nil)
@@ -7658,6 +8320,7 @@ local function block126(...)
     return
     v1 = k559(g18)
     goto L17
+    ::L17::
     -- loop back to L8
   end
 end
@@ -7674,11 +8337,13 @@ local function block128(...)
   goto L15
   while true do
     -- loop back to L72
+    ::L15::
     true[nil][k619] = g152
     goto L67
     t27 = {}
     t27[k488] = g153
     goto L35
+    ::L35::
     v1 = g22(g22, g154, g155, t27)
     goto L56
     while true do
@@ -7689,11 +8354,14 @@ local function block128(...)
       v2 = true(true, v1, v1[k2095][k527], t43)
       -- loop back to L42
     end
+    ::L52::
     v3 = v2(v2)
     return
+    ::L56::
     v4 = k570(g1)
     -- loop back to L14
   end
+  ::L67::
   -- loop back to L27
   t68 = {}
   t69 = {}
@@ -7718,12 +8386,15 @@ local function block130(...)
     t11[g12] = k598
     v2 = nil(g32[k502], g157, g158, t11)
     -- loop back to L58
+    ::L29::
     v2[v2] = k408
     v3 = arg3(arg2, arg1, g32, v2)
     -- loop back to L19
   end
+  ::L36::
   goto L41
   t37 = {}
+  ::L41::
   t41 = {}
   -- loop back to L24
   while true do
@@ -7731,6 +8402,7 @@ local function block130(...)
     return
     v5 = g159[v4](v3)
     goto L68
+    ::L68::
     t68 = closure(0)
     -- loop back to L53
   end
@@ -7743,7 +8415,9 @@ local function block131(...)
     g14[k415] = false
     goto L11
     while true do
+      ::L11::
       return
+      ::L15::
       if not (nil <= k625) then goto L11 end
     end
     -- loop back to L9
@@ -7768,6 +8442,7 @@ local function block133(...)
     v2 = arg6(arg5, arg4, true, true)
     -- loop back to L7
   end
+  ::L21::
   t21 = {}
   t23 = {}
   t24 = {}
@@ -7793,6 +8468,7 @@ local function block135(...)
     arg3[k405] = g160
     -- loop back to L10
   end
+  ::L29::
   t29 = {}
   -- loop back to L24
 end
@@ -7819,9 +8495,11 @@ local function block137(...)
   end
   while true do
     return
+    ::L37::
     -- loop back to L63
     v2 = g32[g32](arg1, g162, g163, nil)
     goto L47
+    ::L47::
     v3 = falsefalse
     -- loop back to L30
   end
@@ -7856,9 +8534,11 @@ local function block139(...)
     return
     -- loop back to L6
   end
+  ::L20::
   g32[g51] = g107
   v2 = arg3(arg2, arg1, g32[k2095][v1], g32)
   -- loop back to L12
+  ::L26::
   t26 = {}
   t27 = {}
   goto L43
@@ -7867,6 +8547,7 @@ local function block139(...)
     t38 = {}
     t39 = {}
     goto L59
+    ::L43::
     t43 = {}
     t43[k413] = k423
     t50 = {}
@@ -7874,6 +8555,7 @@ local function block139(...)
     t51[k594] = g165
     -- loop back to L36
   end
+  ::L59::
   v4 = t50[t51](t43)
   -- loop back to L19
 end
@@ -7890,11 +8572,14 @@ local function block140(...)
     goto L21
     t18 = {}
     while true do
+      ::L21::
       return k435
+      ::L22::
       if not (t18) then goto L21 end
     end
     -- loop back to L8
   end
+  ::L25::
   t25 = {}
   t26 = {}
   v3 = v2[k413](arg2)
@@ -7903,9 +8588,12 @@ local function block140(...)
   goto L46
   return
   while true do
+    ::L38::
     -- loop back to L12
     return g166
+    ::L46::
     goto L48
+    ::L48::
     v4 = u1507[k408](u1507, k581)
     t49 = {}
     t50 = {}
@@ -7928,6 +8616,7 @@ local function block142(...)
   while true do
     -- loop back to L112
     goto L21
+    ::L21::
     t21 = {}
     t24 = {}
     -- loop back to L88
@@ -7955,6 +8644,7 @@ local function block142(...)
     v6 = arg2(arg1, g32[k415], g32, g62)
     -- loop back to L44
     -- loop back to L18
+    ::L68::
     return
     -- loop back to L100
     -- loop back to L57
@@ -7962,12 +8652,14 @@ local function block142(...)
   g171[k507][k572[k1403]] = g172
   v7 = g32(g32, k572, false, g171[k507])
   -- loop back to L86
+  ::L92::
   t92 = {}
   t92[k408] = k2098
   goto L106
   t100 = {}
   t100[k412] = g173
   -- loop back to L52
+  ::L106::
   v8 = t92(false, false, g158, t100)
   -- loop back to L32
   t112 = {}
@@ -7995,12 +8687,15 @@ local function block144(...)
       while true do
         if (g175) then
           -- loop back to L86
+          ::L28::
           v2 = g158(t21)
           goto L37
+          ::L33::
           g176[k498] = g153
           v3 = arg2(arg1, v1[k502][v1], g1, g176)
           -- loop back to L85
         end
+        ::L37::
         return
         t38 = {}
         v4 = v3[k593](v3)
@@ -8009,6 +8704,7 @@ local function block144(...)
       while true do
         v5 = arg3(v4)
         goto L54
+        ::L54::
         goto L74
         while true do
           v6 = g177[k405](g178)
@@ -8020,6 +8716,7 @@ local function block144(...)
           v8 = arg13(arg12, arg11, arg10, arg9)
           -- loop back to L58
         end
+        ::L74::
         t74 = {}
         t76 = {}
         -- loop back to L62
@@ -8030,6 +8727,7 @@ local function block144(...)
       -- loop back to L112
       -- loop back to L21
     end
+    ::L102::
     t102 = {}
     -- loop back to L66
     -- loop back to L8
@@ -8043,6 +8741,7 @@ local function block145(...)
   t4 = {}
   t5 = {}
   goto L12
+  ::L12::
   u1508 = {}
   u1509 = g180[k492]
   goto L28
@@ -8050,8 +8749,10 @@ local function block145(...)
     v1[t4] = t5
     goto L30
     return
+    ::L28::
     -- loop back to L15
   end
+  ::L30::
   t30 = closure(1)
   v2 = k557(k493, t30)
   -- loop back to L24
@@ -8062,10 +8763,12 @@ local function block146(...)
   if (k408) then
     goto L10
     -- loop back to L12
+    ::L10::
     -- loop back to L19
   end
   while true do
     return
+    ::L12::
     v1 = k627(k411)
     v2 = call_frame(0, 0)
     -- loop back to L11
@@ -8100,8 +8803,10 @@ local function block150(...)
   t14[k498] = g82
   v1 = g1(g62, nil, g145, t14)
   goto L26
+  ::L26::
   v2 = v1[k405](v1)
   goto L29
+  ::L29::
   return
 end
 
@@ -8124,6 +8829,7 @@ local function block152(...)
     v2 = arg2(arg1, g1, v1, t16)
     -- loop back to L13
   end
+  ::L31::
   -- loop back to L16
   return
 end
@@ -8136,7 +8842,9 @@ local function block153(...)
   while true do
     v2 = arg2(arg1, v1)
     return
+    ::L15::
     goto L20
+    ::L20::
     t20 = closure(1)
     t21 = {}
     t22 = {}
@@ -8150,12 +8858,14 @@ local function block154(...)
   while true do
     t9 = {}
     goto L35
+    ::L17::
     t17 = {}
     -- loop back to L65
     t20 = {}
     t21 = {}
     v1 = t21(t20)
     -- loop back to L80
+    ::L35::
     false[false] = k565
     v2 = v1(g182, g182[k521], false, false)
     -- loop back to L71
@@ -8195,18 +8905,22 @@ local function block157(...)
   g1[k408] = true
   goto L16
   while true do
+    ::L10::
     arg1[g61] = k427
     return
     -- loop back to L10
+    ::L16::
     arg3[g83] = u1510
     goto L26
     while true do
       t20 = {}
       goto L28
+      ::L26::
       if (u353) then
         -- loop back to L20
       end
     end
+    ::L28::
     if u353 then goto L10 end
   end
   -- loop back to L14
@@ -8228,6 +8942,7 @@ local function block158(...)
     while true do
       -- loop back to L104
       -- loop back to L61
+      ::L32::
       v2 = g6(k2101, false)
       -- loop back to L19
       if not (false == k493) then goto L61 end
@@ -8239,9 +8954,11 @@ local function block158(...)
       t42 = {}
       u1512 = v2
       -- loop back to L38
+      ::L56::
       v3 = false(nil, k436, k839)
       -- loop back to L40
     end
+    ::L61::
     goto L93
     goto L81
     u707 = k2100
@@ -8254,13 +8971,16 @@ local function block158(...)
       v4 = v3(g188, k2102)
       k2103 = u330
       -- loop back to L13
+      ::L81::
       return
       t83 = closure(0)
       v5 = k408(t83)
       goto L90
+      ::L90::
       -- loop back to L74
     end
     t91 = {}
+    ::L93::
     g189[k434] = true
     t96 = {}
     t98 = {}
@@ -8291,10 +9011,12 @@ local function block160(...)
   t2 = closure(0)
   v1 = k492(t2)
   goto L12
+  ::L12::
   goto L18
   t13 = {}
   while true do
     return
+    ::L18::
     k557[t13] = false
     t23 = closure(1)
     t24 = {}
@@ -8356,12 +9078,15 @@ local function block165(...)
     -- loop back to L69
     v2 = k2102[nil][k402](v1[k410])
     goto L49
+    ::L49::
     return
+    ::L52::
     t52 = {}
     -- loop back to L33
     v3 = t52(g193)
     -- loop back to L12
   end
+  ::L59::
   v2[g194] = k2099
   v4 = g195(g107, v1, v1[k410], v2)
   goto L82
@@ -8371,6 +9096,7 @@ local function block165(...)
   v4[g196] = g197
   v5 = t12[k401](g32, v4, k2096, v4)
   -- loop back to L46
+  ::L82::
   v6 = v5[v5](g32)
   t83 = {}
   -- loop back to L40
@@ -8382,8 +9108,10 @@ local function block166(...)
   while true do
     goto L10
     -- loop back to L77
+    ::L10::
     if not (k1227) then goto L179 end
     -- loop back to L160
+    ::L15::
     if not (k534 < u1515) then goto L187 end
     -- loop back to L41
     -- loop back to L6
@@ -8413,17 +9141,22 @@ local function block166(...)
       u1523 = u332 + k595 % u1524
       -- loop back to L135
       -- loop back to L169
+      ::L77::
       v3 = nil(#u295)
       u701 = v3
       goto L83
+      ::L83::
       if not (k2107 >= u1525) then goto L99 end
       -- loop back to L129
       u1526[true] = u439 .. k2108
       goto L90
+      ::L90::
       -- loop back to L15
       return
+      ::L99::
       -- loop back to L30
     end
+    ::L102::
     v4 = k424(u1527)
     goto L180
     u1528 = k585 % v4
@@ -8433,6 +9166,7 @@ local function block166(...)
       -- loop back to L187
       k538[false] = k418[k2109] .. k2110
       -- loop back to L179
+      ::L124::
       v5 = k428(u295 / k2111)
       goto L152
       t126 = {}
@@ -8444,20 +9178,25 @@ local function block166(...)
       t149 = {}
       -- loop back to L114
     end
+    ::L152::
     u1532 = {}
     u1533 = t149
     -- loop back to L66
     -- loop back to L63
     u1534 .. k2113[false] = false
     goto L174
+    ::L174::
     if k399 < u1535 then goto L10 end
     -- loop back to L23
+    ::L179::
     -- loop back to L27
   end
+  ::L180::
   if k2114 then goto L77 end
   -- loop back to L9
   if not (k2114) then goto L15 end
   -- loop back to L144
+  ::L187::
   if not (k618 < u1536) then goto L174 end
   -- loop back to L76
 end
@@ -8477,23 +9216,28 @@ local function block167(...)
         v2 = arg1(g1, v1)
         if v2 then goto L256 end
         goto L35
+        ::L19::
         v3 = arg2(v2)
         v4 = call_frame(0, 0)
         -- loop back to L156
         t27 = {}
         t28 = {}
         -- loop back to L372
+        ::L35::
         -- loop back to L256
         while true do
+          ::L36::
           v5 = k2115(k676)
           v6 = call_frame(0, 0)
           -- loop back to L336
+          ::L43::
           v7 = k578(u1537, k2116)
           -- loop back to L431
           -- frame: collect the arguments pushed so far
           u1538 = {}
           u1539 = {}
           -- loop back to L233
+          ::L55::
           -- loop back to L395
           if g199[k571] then goto L36 end
         end
@@ -8502,6 +9246,7 @@ local function block167(...)
         -- loop back to L174
         v8 = v7(g200, g201 == k2117)
         return u482
+        ::L73::
         v9 = v6(v8)
         u1540 = {}
         u1541 = v9
@@ -8514,6 +9259,7 @@ local function block167(...)
       -- loop back to L177
       while true do
         -- loop back to L254
+        ::L111::
         v10 = k553(u1542 == k532)
         u1543 = {}
         u1544 = v10
@@ -8528,10 +9274,12 @@ local function block167(...)
         v12 = g203(g204, g205)
         if v12 then goto L391 end
         goto L141
+        ::L129::
         v13 = k1233(g206, v12)
         -- loop back to L211
         -- loop back to L401
         -- loop back to L310
+        ::L141::
         -- loop back to L391
         -- loop back to L481
         if k2118 then goto L254 end
@@ -8545,10 +9293,12 @@ local function block167(...)
       -- loop back to L11
     end
     while true do
+      ::L174::
       return nil
       if v15 then goto L425 end
       -- loop back to L487
       while true do
+        ::L177::
         v16 = v14(k2119, v15)
         -- loop back to L307
         v17 = g213(g214, g215)
@@ -8558,12 +9308,14 @@ local function block167(...)
       -- loop back to L476
       if u482[k521] then goto L264 end
       -- loop back to L506
+      ::L204::
       if not (u482[k521]) then goto L174 end
     end
     -- loop back to L202
     goto L317
     while true do
       goto L298
+      ::L216::
       v18 = g216(k498)
       v19 = call_frame(0, 0)
       -- loop back to L447
@@ -8583,16 +9335,20 @@ local function block167(...)
       t244 = {}
       v21 = u295(false, nil)
       -- loop back to L98
+      ::L254::
       if v21 then goto L476 end
       -- loop back to L190
+      ::L256::
       v22 = t238(g220, v21)
       -- loop back to L171
       -- loop back to L403
+      ::L264::
       v23 = g221(k1232)
       t265 = {}
       t266 = {}
       v24 = call_frame(0, 0)
       -- loop back to L473
+      ::L277::
       v25 = g222(u1550, k1416)
       -- loop back to L83
       t283 = {}
@@ -8601,18 +9357,23 @@ local function block167(...)
       -- loop back to L334
       v26 = g225[g223[g224]]()
       -- loop back to L440
+      ::L298::
       v27 = k488(false[false])
       -- loop back to L175
+      ::L300::
       if v27 then goto L481 end
       -- loop back to L137
       -- loop back to L325
+      ::L310::
       t310 = closure(0)
       v28 = k1221(t310)
       -- loop back to L49
+      ::L313::
       v29 = g226(lad)
       v30 = call_frame(0, 0)
       -- loop back to L215
     end
+    ::L317::
     v31 = false(g227, v30)
     if v31 then goto L403 end
     -- loop back to L263
@@ -8626,6 +9387,7 @@ local function block167(...)
     -- loop back to L450
     v34 = g230(v33)
     -- loop back to L204
+    ::L343::
     if v34 == k505 then goto L313 end
     -- loop back to L463
     -- loop back to L6
@@ -8633,6 +9395,7 @@ local function block167(...)
   while true do
     -- loop back to L126
     goto L357
+    ::L357::
     v35 = g231(g232, k584)
     -- loop back to L183
     -- loop back to L122
@@ -8642,26 +9405,32 @@ local function block167(...)
     if not (v35 == k573) then goto L300 end
     -- loop back to L498
     while true do
+      ::L374::
       if v35 == k573 then goto L481 end
       -- loop back to L144
       return nil
       -- loop back to L43
       -- loop back to L339
+      ::L391::
       v37 = v35 == k573(g235, u1552)
       -- loop back to L225
+      ::L395::
       v38 = g236(g237, g238)
       -- loop back to L94
       if not (g239 < g240) then goto L374 end
     end
     goto L419
+    ::L403::
     v39 = v34 == k505(g241, g239 < g240)
     t406 = {}
     -- loop back to L353
   end
+  ::L419::
   t419 = {}
   -- loop back to L289
   -- loop back to L36
   while true do
+    ::L425::
     v40 = nil(k572, k462)
     goto L460
     v41 = g242(g243, g244)
@@ -8675,11 +9444,14 @@ local function block167(...)
     -- loop back to L90
     -- loop back to L331
     goto L451
+    ::L451::
     u1553 = {}
     u1554 = k2123
     -- loop back to L252
+    ::L460::
     -- loop back to L69
     -- loop back to L313
+    ::L465::
     v43 = u1555[k526](k475, g245)
     if v43 then goto L357 end
     -- loop back to L356
@@ -8687,14 +9459,17 @@ local function block167(...)
     if g246[k2124] then goto L19 end
     -- loop back to L161
     return
+    ::L476::
     if not (g246[k2124]) then goto L310 end
     t477 = {}
     t478 = {}
     -- loop back to L379
+    ::L481::
     v44 = g247(v43, g248)
     goto L491
     -- loop back to L425
   end
+  ::L491::
   t491 = {}
   -- loop back to L231
   -- loop back to L300
@@ -8709,14 +9484,17 @@ local function block168(...)
   t18 = {}
   goto L28
   return
+  ::L28::
   u1556 = {}
   goto L44
   t30 = {}
   while true do
     u471 = g249 .. k562 .. false .. false .. g114 .. k576 .. g155
     goto L41
+    ::L41::
     v1 = k559[k572](k559, k587)
     -- loop back to L56
+    ::L44::
     u1512 = v1
     v2 = g250(u653)
     u1557 = {}
@@ -8736,23 +9514,28 @@ local function block169(...)
     if not (k588 >= g67) then goto L52 end
     -- loop back to L100
     goto L40
+    ::L14::
     v1 = k594(g105, g251)
     v2 = call_frame(0, 0)
     t20 = {}
     goto L23
+    ::L23::
     if not (k586 == nil) then goto L65 end
     -- loop back to L61
     t25 = {}
     t26 = {}
+    ::L31::
     -- loop back to L67
     t32 = {}
     t33 = {}
     v3 = k585(g252, g253)
     v4 = call_frame(0, 0)
     goto L43
+    ::L40::
     v5 = k631(v4)
     return
     return
+    ::L43::
     if u680 then goto L106 end
     -- loop back to L84
     u557 = {}
@@ -8760,18 +9543,22 @@ local function block169(...)
     -- loop back to L7
   end
   while true do
+    ::L52::
     goto L80
     goto L65
     goto L72
     return k557
+    ::L65::
     -- loop back to L37
     v6 = k408[g254]()
     -- loop back to L45
+    ::L72::
     v7 = lad - v6(g255, g256)
     t73 = {}
     if t73 then goto L40 end
     -- loop back to L11
     -- loop back to L31
+    ::L80::
     v8 = v7(t73)
     return
     -- loop back to L52
@@ -8783,6 +9570,7 @@ local function block169(...)
     -- loop back to L59
     v9 = g257(nil, k427)
     return nil
+    ::L106::
     u1559 = {}
     u1560 = k590
     -- loop back to L90
@@ -8795,6 +9583,7 @@ local function block170(...)
   t5 = {}
   goto L11
   return
+  ::L11::
   return v1 == true
 end
 
@@ -8813,6 +9602,7 @@ local function block171(...)
           -- loop back to L174
           v3 = u465(k522, v2)
           return
+          ::L28::
           v4 = arg1(g1)
           u1561 = v4
           -- loop back to L196
@@ -8823,6 +9613,7 @@ local function block171(...)
           u1563 = v6
           t48 = {}
           -- loop back to L187
+          ::L58::
           v7 = k2129[nil](k2130)
           -- loop back to L103
         end
@@ -8832,7 +9623,9 @@ local function block171(...)
           u1565 = v8
           goto L70
           -- loop back to L58
+          ::L70::
           -- loop back to L247
+          ::L73::
           v9 = g260()
           v10 = g261()
           -- loop back to L222
@@ -8843,17 +9636,21 @@ local function block171(...)
             t97 = {}
             -- loop back to L25
             while true do
+              ::L104::
               if not (k1226) then goto L256 end
               -- loop back to L39
               if k753[false] then goto L161 end
               goto L116
+              ::L116::
               t116 = {}
               t117 = {}
               v12 = g263[k2133](u1566)
               -- loop back to L161
+              ::L124::
               if not v12 then goto L104 end
               t125 = {}
               goto L132
+              ::L132::
               if not (u1567 == k607) then goto L104 end
             end
             goto L153
@@ -8863,11 +9660,13 @@ local function block171(...)
             v14 = k507(k417, k427)
             -- loop back to L79
           end
+          ::L153::
           t153 = {}
           t154 = {}
           -- loop back to L104
           v15 = u1569()
           return
+          ::L161::
           if (lad) then
             -- loop back to L181
           end
@@ -8898,18 +9697,22 @@ local function block171(...)
     if not (k2136 == k408) then goto L58 end
     t241 = {}
     -- loop back to L159
+    ::L246::
     goto L251
     if k2101 then goto L124 end
     -- loop back to L18
   end
+  ::L251::
   v20 = v18(k2101)
   u1573 = v20
   -- loop back to L13
+  ::L256::
   g268 = false
   -- loop back to L111
   t265 = {}
   v21 = g269(k1892[nil])
   goto L279
+  ::L279::
   -- loop back to L209
 end
 
@@ -8919,12 +9722,16 @@ local function block172(...)
     goto L18
     if u1574 then goto L26 end
     goto L21
+    ::L18::
     goto L22
+    ::L21::
     -- loop back to L26
   end
+  ::L22::
   v1 = k562(k493)
   k408[k434] = v1
   -- loop back to L14
+  ::L26::
   v2 = u575(g2)
   k400[k487] = v2
   return
@@ -8934,13 +9741,17 @@ end
 local function block173(...)
   goto L17
   return
+  ::L17::
   goto L22
   while true do
+    ::L18::
     v1 = nil[k558](k405)
     v2 = call_frame(0, 1)
     return
+    ::L22::
     if u547 then goto L18 end
     goto L26
+    ::L26::
     -- loop back to L18
   end
 end
@@ -8956,15 +9767,18 @@ local function block174(...)
     while true do
       return nil
       goto L25
+      ::L25::
       t25 = closure(0)
       v2 = k497(t25)
       -- frame: collect the arguments pushed so far
       u1575 = {}
       u1576 = {}
       goto L37
+      ::L35::
       if not (nil) then goto L70 end
       -- loop back to L21
     end
+    ::L37::
     u1577 = {}
     t38 = {}
     t39 = {}
@@ -8976,15 +9790,21 @@ local function block174(...)
     t46 = {}
     while true do
       goto L51
+      ::L51::
       if k419 == k567 then goto L72 end
       goto L61
+      ::L59::
       -- loop back to L99
+      ::L61::
       t61 = {}
       return u480, t61
+      ::L70::
       goto L79
+      ::L72::
       return nil
       while true do
         -- loop back to L92
+        ::L79::
         if not (u1580 == g270[k594] == k270) then goto L25 end
         -- loop back to L95
         v3 = k629(u1581)
@@ -8994,9 +9814,11 @@ local function block174(...)
       -- loop back to L50
     end
     while true do
+      ::L92::
       if not (v4) then goto L51 end
       -- loop back to L90
       return nil
+      ::L97::
       if not (u455) then goto L92 end
     end
     -- loop back to L84
@@ -9024,12 +9846,14 @@ local function block175(...)
       goto L106
       goto L57
       -- loop back to L167
+      ::L57::
       goto L74
       while true do
         u1586 = k2138
         u1587 = k473
         u1588 = k2139
         goto L97
+        ::L74::
         -- loop back to L192
         while true do
           -- loop back to L173
@@ -9040,16 +9864,19 @@ local function block175(...)
             v2 = k2141(k2142, k55 .. k2143)
             -- loop back to L88
           end
+          ::L97::
           u1589 = u1590
           u1591 = {}
           t99 = closure(0)
           u1592 = t99
           -- loop back to L211
+          ::L106::
           u1559 = {}
           u533 = {}
           goto L113
           -- loop back to L86
         end
+        ::L113::
         u1593 = {}
         u1594 = {}
         u1595 = {}
@@ -9090,6 +9917,7 @@ local function block175(...)
     t180 = {}
     -- loop back to L11
   end
+  ::L186::
   goto L224
   t192 = {}
   t193 = {}
@@ -9101,6 +9929,7 @@ local function block175(...)
   -- loop back to L94
   t211 = {}
   -- loop back to L53
+  ::L224::
   -- loop back to L29
 end
 
@@ -9115,6 +9944,7 @@ local function block176(...)
     v3 = call_frame(0, 0)
     -- loop back to L14
   end
+  ::L21::
   t21 = {}
   -- loop back to L16
 end
@@ -9125,6 +9955,7 @@ local function block177(...)
   while true do
     goto L399
     while true do
+      ::L14::
       goto L142
       while true do
         u1606 = op_c(g164, u1607)
@@ -9135,6 +9966,7 @@ local function block177(...)
         t23 = {}
         goto L245
         while true do
+          ::L29::
           -- loop back to L54
           t31 = {}
           t32 = {}
@@ -9187,6 +10019,7 @@ local function block177(...)
                 v7 = call_frame(0, 0)
                 -- loop back to L81
               end
+              ::L120::
               u1626 = v7
               -- loop back to L304
               v8 = u1627(op_c(v5, u60[u1610 - k2152]), k2153)
@@ -9197,6 +10030,7 @@ local function block177(...)
             u1629 = u1630
             u1631 = u1632
             -- loop back to L665
+            ::L142::
             u1633 = u1634 % k2154
             -- loop back to L673
             -- loop back to L658
@@ -9233,26 +10067,31 @@ local function block177(...)
           goto L233
           u1647 = g281 % g282
           -- loop back to L503
+          ::L233::
           v14 = u1648(u1649, k2161)
           -- loop back to L563
           u1650 = v14
           u1651 = u1652
           -- loop back to L498
+          ::L239::
           u1653 = {}
           t240 = closure(0)
           u1654 = t240
           -- loop back to L617
+          ::L245::
           u1655 = {}
           u1656 = {}
           u1657 = {}
           -- loop back to L524
           -- loop back to L589
+          ::L267::
           -- loop back to L58
         end
         v15 = u1658(u1659)
         v16 = u1637(u295)
         v17 = u1637(u399)
         -- loop back to L512
+        ::L282::
         -- loop back to L384
         -- loop back to L228
         v18 = k2162(u1660, k2163)
@@ -9266,6 +10105,7 @@ local function block177(...)
         t313 = {}
         t315 = {}
         -- loop back to L219
+        ::L320::
         u1662 = {}
         u1663 = {}
         u1664 = {}
@@ -9287,6 +10127,7 @@ local function block177(...)
         while true do
           v21 = u1668(true[k571][g284], k616)
           -- loop back to L482
+          ::L375::
           -- loop back to L559
           u1669 = u330[k408]
           u1670 = u330
@@ -9300,14 +10141,17 @@ local function block177(...)
           v22 = k2073(u1674, k2169)
           -- loop back to L87
           t396 = {}
+          ::L399::
           v23 = nil(t396, k1232)
           -- loop back to L612
           -- loop back to L151
           while true do
+            ::L406::
             t406 = {}
             u1675 = {}
             u1676 = t406
             -- loop back to L181
+            ::L419::
             -- fornum: u1612 = {nil, #u330, k1087}
             if not ((k1087 > 0 and nil <= #u330) or (k1087 <= 0 and nil >= #u330)) then goto L239 end
             -- loop back to L406
@@ -9327,6 +10171,7 @@ local function block177(...)
           -- loop back to L235
           t440 = {}
           t441 = {}
+          ::L444::
           v24 = u1638(k2173)
           u1689 = u1612 .. v24
           -- loop back to L173
@@ -9353,8 +10198,10 @@ local function block177(...)
         u1695 = {}
         u1696 = v28
         -- loop back to L254
+        ::L491::
         -- loop back to L345
       end
+      ::L495::
       -- loop back to L129
       -- fornum: u1207 = {lad + k607 % k627, k2177, k2178}
       if not ((k2178 > 0 and lad + k607 % k627 <= k2177) or (k2178 <= 0 and lad + k607 % k627 >= k2177)) then goto L14 end
@@ -9379,6 +10226,7 @@ local function block177(...)
       -- loop back to L690
       v34 = u1710(false[u1610 - k2180], k462)
       -- loop back to L108
+      ::L543::
       -- loop back to L312
       t544 = {}
       u1711 = {}
@@ -9386,6 +10234,7 @@ local function block177(...)
       goto L606
       v35 = g289(u1712, k2181)
       -- loop back to L390
+      ::L574::
       -- fornum: u1610 = {k2182, k1357, k2183}
       if not ((k2183 > 0 and k2182 <= k1357) or (k2183 <= 0 and k2182 >= k1357)) then goto L267 end
       -- loop back to L29
@@ -9403,6 +10252,7 @@ local function block177(...)
         u1718 = {}
         u1719 = t592
         -- loop back to L376
+        ::L606::
         -- loop back to L405
         v38 = u60 + u1610 - k2184 * k1127(u1720, k563)
         -- loop back to L577
@@ -9416,6 +10266,7 @@ local function block177(...)
     -- loop back to L352
     v40 = false(u1725, k824)
     -- loop back to L468
+    ::L642::
     -- loop back to L293
     t644 = {}
     t647 = {}
@@ -9450,6 +10301,7 @@ local function block178(...)
   v1 = k498[k408](k405, u1733)
   goto L13
   return
+  ::L13::
   return
 end
 
@@ -9460,6 +10312,7 @@ local function block179(...)
   goto L12
   while true do
     return u330[k508]
+    ::L12::
     t12 = closure(0)
     v1 = u330(arg1, k408, t12)
     -- loop back to L9
@@ -9471,8 +10324,10 @@ end
 local function block180(...)
   t1 = {}
   goto L14
+  ::L14::
   v1 = k405(u1734, k404)
   goto L16
+  ::L16::
   v2 = call_frame(0, 1)
   return
   return
@@ -9496,18 +10351,22 @@ local function block181(...)
       t24 = {}
       t25 = {}
       goto L29
+      ::L29::
       u1737 = arg2 .. v4
       -- fornum step on u482
       if u482 and u482[3] > 0 and u482[1] + u482[3] <= u482[2] then goto L137 end
       goto L51
+      ::L32::
       if (arg3) then
         -- loop back to L142
         while true do
           v5 = u197(u363 .. false)
           v6 = call_frame(0, 0)
           goto L45
+          ::L45::
           v7 = g295(g29 .. v6)
           return
+          ::L51::
           -- loop back to L41
         end
         v8 = call_frame(0, 0)
@@ -9520,6 +10379,7 @@ local function block181(...)
         -- loop back to L90
         -- loop back to L123
       end
+      ::L78::
       -- loop back to L74
       v10 = k580(u1743, k414 - k1239)
       u1744 = nil[k420] .. v10
@@ -9538,6 +10398,7 @@ local function block181(...)
     -- loop back to L93
     v11 = k579(k503)
     -- loop back to L80
+    ::L137::
     -- loop back to L58
     v12 = g297(u1749)
     -- loop back to L18
@@ -9554,6 +10415,7 @@ local function block182(...)
     u1752 = {}
     u1753 = k507 .. g67[k506]
     -- loop back to L28
+    ::L19::
     if not (g1) then goto L36 end
     -- loop back to L10
   end
@@ -9564,9 +10426,11 @@ local function block182(...)
     v1 = g298(u464)
     goto L42
     -- loop back to L13
+    ::L36::
     return u461
     v2 = u1755(lad .. k487 .. u1756)
     -- loop back to L16
+    ::L42::
     -- frame: collect the arguments pushed so far
     u1757 = {}
     u1758 = {}
@@ -9576,6 +10440,7 @@ local function block182(...)
   t47 = {}
   t48 = {}
   return
+  ::L54::
   -- loop back to L37
   -- loop back to L19
 end
@@ -9584,6 +10449,7 @@ end
 local function block183(...)
   goto L8
   return
+  ::L8::
   v1 = g62(u520)
   v2 = call_frame(0, 1)
   return
@@ -9597,6 +10463,7 @@ local function block184(...)
     if not (g68) then goto L39 end
     -- loop back to L115
     while true do
+      ::L10::
       u349 = nil
       -- loop back to L8
       return
@@ -9619,9 +10486,11 @@ local function block184(...)
       -- loop back to L111
       goto L56
       while true do
+        ::L39::
         return nil
         u399[k38][k630] = u1507
         -- loop back to L49
+        ::L44::
         -- loop back to L39
       end
       if not (v2 == k448 == u399[k38]) then goto L88 end
@@ -9630,6 +10499,7 @@ local function block184(...)
       -- loop back to L69
       k408[k423] = u1764
       -- loop back to L15
+      ::L56::
       return k408
       v3 = k629(t49)
       -- frame: collect the arguments pushed so far
@@ -9637,12 +10507,14 @@ local function block184(...)
       -- loop back to L24
     end
     -- loop back to L22
+    ::L64::
     u1766 = {}
     u1767 = u482
     goto L94
     arg3[k2187] = k577
     arg6[arg5] = arg4
     goto L72
+    ::L72::
     v4 = arg9(arg8, arg7)
     -- frame: collect the arguments pushed so far
     u1768 = {}
@@ -9651,10 +10523,13 @@ local function block184(...)
     -- loop back to L44
     t84 = closure(0)
     -- loop back to L57
+    ::L88::
     if not (u1770) then
       -- loop back to L129
+      ::L94::
       v5 = u1770(u1771)
       -- loop back to L46
+      ::L97::
       u1772 = k534
       u1773 = v5
       if not (u1774) then goto L111 end
@@ -9666,6 +10541,7 @@ local function block184(...)
     u1775 = v6
     -- loop back to L8
   end
+  ::L111::
   if not (t84) then goto L44 end
   goto L133
   t115 = {}
@@ -9674,6 +10550,7 @@ local function block184(...)
   v7 = k422(u1776)
   -- loop back to L10
   -- loop back to L108
+  ::L133::
   if u1777[k339] then goto L56 end
   -- loop back to L37
 end
@@ -9682,6 +10559,7 @@ end
 local function block185(...)
   goto L10
   return
+  ::L10::
   v1 = k559[k408](k559, k404)
   v2 = v1[k506](v1, g299)
   return
@@ -9698,6 +10576,7 @@ local function block186(...)
   v1 = k2134(t5)
   t11 = {}
   goto L17
+  ::L17::
   t17 = {}
   goto L58
   while true do
@@ -9714,6 +10593,7 @@ local function block186(...)
     -- loop back to L95
     t44 = {}
     t45 = {}
+    ::L48::
     t48 = closure(11)
     k517[k581] = t48
     t51 = closure(12)
@@ -9721,6 +10601,7 @@ local function block186(...)
     v2 = g301(t17, k2188, k517)
     -- loop back to L24
   end
+  ::L58::
   g158[g302] = v2
   g158[k599] = g303[k598]
   goto L74
@@ -9728,6 +10609,7 @@ local function block186(...)
     k416[true] = nil
     t72 = closure(7)
     goto L86
+    ::L74::
     t74 = closure(2)
     k2156[t72] = t74
     t77 = {}
@@ -9736,6 +10618,7 @@ local function block186(...)
     t81 = {}
     t79[t80] = t81
     -- loop back to L38
+    ::L86::
     k412[t79] = k408
     t88 = closure(8)
     k412[k570] = t88
@@ -9767,16 +10650,19 @@ local function block188(...)
     g1[k412] = g304
     g1[k415] = g305
     goto L23
+    ::L23::
     g1[k428] = g107
     g1[k943] = g306
     g1[k586] = g307
     -- loop back to L53
+    ::L35::
     g308[k488] = k270
     t37 = {}
     g308[k578] = t37
     g308[k499] = g309
     -- loop back to L7
   end
+  ::L47::
   g308[k599] = g310
   -- loop back to L13
   g308[k408] = g193
@@ -9798,6 +10684,7 @@ end
 local function block190(...)
   goto L7
   return
+  ::L7::
   v1 = g4[k408]()
   return
 end
@@ -9805,6 +10692,7 @@ end
 -- block 191: 12 instructions
 local function block191(...)
   goto L10
+  ::L10::
   v1 = g14[k408]()
   return
   return
@@ -9815,6 +10703,7 @@ local function block192(...)
   goto L10
   t7 = {}
   t8 = {}
+  ::L10::
   v1 = t7(t8)
   return
   return
@@ -9823,6 +10712,7 @@ end
 -- block 193: 9 instructions
 local function block193(...)
   goto L7
+  ::L7::
   v1 = g4[k408](u1733)
   return
   return
@@ -9844,6 +10734,7 @@ end
 local function block196(...)
   goto L10
   return
+  ::L10::
   v1 = g61[k408]()
   return
 end
@@ -9852,6 +10743,7 @@ end
 local function block197(...)
   v1 = g4[k408](u575)
   goto L11
+  ::L11::
   return
   return
 end
@@ -9873,6 +10765,7 @@ local function block200(...)
   if not (u465) then
     goto L10
     return
+    ::L10::
     goto L30
     v1 = g1(u465, k492)
     -- loop back to L62
@@ -9882,6 +10775,7 @@ local function block200(...)
       -- loop back to L24
     end
   end
+  ::L30::
   v2 = g119[k408](u1778 ~= k586)
   u544 = v2
   -- loop back to L11
@@ -9893,10 +10787,12 @@ local function block200(...)
     -- loop back to L28
     while true do
       goto L59
+      ::L57::
       if not false then
         -- loop back to L56
       end
     end
+    ::L59::
     g312 = false
     return g313
     v5 = u330()
@@ -9915,6 +10811,7 @@ local function block201(...)
     return
     v1 = k463(k490, g18)
     goto L14
+    ::L14::
     -- loop back to L7
   end
 end
@@ -9928,8 +10825,10 @@ local function block202(...)
     u519 = k408
     if (u520) then
       goto L12
+      ::L12::
       goto L23
       while true do
+        ::L13::
         return u363
         t18 = {}
         t19 = {}
@@ -9937,8 +10836,10 @@ local function block202(...)
       end
       return
     end
+    ::L23::
     if k493 then goto L13 end
     -- loop back to L18
+    ::L25::
     v1 = false(k493)
     -- frame: collect the arguments pushed so far
     u328 = {}
@@ -9952,8 +10853,10 @@ local function block203(...)
   if (k586) then
     -- loop back to L25
     while true do
+      ::L4::
       if k586 then goto L22 end
       -- loop back to L12
+      ::L6::
       if not (k586) then goto L4 end
     end
     -- loop back to L20
@@ -9965,9 +10868,11 @@ local function block203(...)
     return
     v1 = k408(k422)
     -- loop back to L4
+    ::L22::
     return v1
     -- loop back to L8
   end
+  ::L31::
   v2 = nil(k527)
   -- loop back to L6
 end
@@ -9979,6 +10884,7 @@ local function block204(...)
     return u642
     -- loop back to L86
     while true do
+      ::L13::
       t13 = closure(0)
       v1 = k515(t13)
       -- frame: collect the arguments pushed so far
@@ -9986,7 +10892,9 @@ local function block204(...)
       u1781 = {}
       goto L23
       t19 = {}
+      ::L22::
       return u1782
+      ::L23::
       u1783 = lad
       u1784 = arg1
       -- loop back to L56
@@ -10000,24 +10908,31 @@ local function block204(...)
     goto L44
     while true do
       return u1786
+      ::L40::
       if not (k408 .. u1787) then goto L22 end
       -- loop back to L39
     end
     return
+    ::L44::
     u1788 = {}
     u1789 = arg2 .. g1[k519][k487]
     -- loop back to L29
     while true do
+      ::L48::
       if not (u653) then goto L40 end
       goto L53
+      ::L53::
       -- loop back to L10
+      ::L54::
       if u197 then goto L69 end
       -- loop back to L68
       if not (u197) then goto L48 end
     end
     goto L61
+    ::L61::
     -- loop back to L74
     goto L69
+    ::L69::
     u1790 = {}
     u660 = k427
     -- loop back to L37
@@ -10036,11 +10951,15 @@ local function block205(...)
   while true do
     v1 = g315()
     goto L13
+    ::L13::
     goto L25
+    ::L17::
     goto L19
+    ::L19::
     v2 = g181()
     -- loop back to L6
   end
+  ::L25::
   v3 = k404(v2 .. k408)
   return
   t27 = {}
@@ -10057,6 +10976,7 @@ local function block206(...)
         -- loop back to L405
         if k2189[k1230] then goto L229 end
         -- loop back to L304
+        ::L14::
         v1 = k2190(k2189[k1230])
         u1791 = {}
         u1608 = v1
@@ -10076,6 +10996,7 @@ local function block206(...)
           v4 = g318(g319, g320)
           -- loop back to L135
           -- loop back to L360
+          ::L69::
           t69 = {}
           v5 = k2191[k2192](k598)
           -- loop back to L391
@@ -10098,6 +11019,7 @@ local function block206(...)
         -- loop back to L478
         v9 = g325()
         -- loop back to L294
+        ::L131::
         v10 = true(nil .. v8 .. k592 .. g326 .. nil .. k1944 .. v9)
         u1801 = {}
         u1802 = v10
@@ -10117,14 +11039,17 @@ local function block206(...)
         -- loop back to L81
         v13 = nil(v12, k613)
         -- loop back to L369
+        ::L163::
         k2196[false] = v13
         -- loop back to L92
         -- loop back to L131
+        ::L175::
         v14 = g328(g329, u1808)
         -- loop back to L319
         t178 = {}
         t179 = {}
         goto L190
+        ::L190::
         -- loop back to L454
         u1809 = u363 .. k1401 .. lad .. k943 .. u1810 .. g330 .. k38 .. k1419 .. v14
         t192 = {}
@@ -10139,12 +11064,15 @@ local function block206(...)
           -- loop back to L267
           -- loop back to L14
           return
+          ::L219::
           v16 = u1811[k2197](k2155)
           u1812 = {}
           u1813 = v16
           -- loop back to L291
+          ::L225::
           if not (u1814) then
             -- loop back to L445
+            ::L229::
             v17 = u1814false
             u1815 = {}
             u1816 = v17
@@ -10152,6 +11080,7 @@ local function block206(...)
           end
           -- loop back to L201
         end
+        ::L249::
         v18 = u1817(g331[k1490])
         if not (v18 == k2099) then goto L282 end
         -- loop back to L403
@@ -10170,6 +11099,7 @@ local function block206(...)
       t275 = {}
       t276 = {}
       -- loop back to L121
+      ::L282::
       -- loop back to L383
       goto L300
       if true[k2151] then goto L131 end
@@ -10177,6 +11107,7 @@ local function block206(...)
       t294 = {}
       t295 = {}
       -- loop back to L28
+      ::L300::
       if t275 .. t276 .. k2122[k1383] .. true[k2151] then goto L163 end
       -- loop back to L435
       -- loop back to L229
@@ -10194,18 +11125,22 @@ local function block206(...)
       u1821 = v24
       if u1822 then goto L175 end
       -- loop back to L64
+      ::L337::
       t337 = {}
       t338 = {}
       v25 = g336()
       v26 = g337()
       -- loop back to L113
       t352 = {}
+      ::L357::
       if not (u1823[k2200]) then goto L369 end
       -- loop back to L56
       v27 = v26(k621)
       -- loop back to L7
     end
+    ::L367::
     goto L438
+    ::L369::
     u1824 = {}
     u1825 = nil
     t373 = {}
@@ -10221,6 +11156,7 @@ local function block206(...)
     -- loop back to L75
     v30 = u1828()
     return
+    ::L405::
     v31 = k562 .. v28 .. k2204(lad)
     u1829 = {}
     u1830 = v31
@@ -10234,9 +11170,11 @@ local function block206(...)
     u1833[k2205] = v32
     return g340
     -- loop back to L225
+    ::L431::
     t431 = {}
     goto L460
     -- loop back to L163
+    ::L438::
     t438 = {}
     v33 = g341()
     -- loop back to L265
@@ -10247,10 +11185,12 @@ local function block206(...)
     -- loop back to L38
     -- loop back to L186
   end
+  ::L460::
   u1835 = u1836 .. k2207 .. g22 .. g343 .. t431 .. false .. u1837
   if u1838[k453] then goto L219 end
   -- loop back to L256
   -- loop back to L422
+  ::L476::
   if not (u1839[k2208]) then goto L225 end
   -- loop back to L429
   v35 = u1839[k2208]()

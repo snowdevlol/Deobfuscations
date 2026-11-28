@@ -95,6 +95,43 @@ def _strip_comment(text):
 
 
 INLINE = re.compile(r"^(t\d+) = (.+)$")
+SIMPLE_STORE = re.compile(r"^([A-Za-z_]\w*) = (.+)$")
+IDENTIFIER = re.compile(r"\b[A-Za-z_]\w*\b")
+CALL = re.compile(r"\b[A-Za-z_]\w*\s*\(")
+
+
+def _is_call(expression):
+    return bool(CALL.search(expression)) and "function_" not in expression
+
+
+def _uses(expression, exclude=None):
+    return {name for name in IDENTIFIER.findall(expression) if name != exclude}
+
+
+def _drop_dead_stores(lines):
+    """Remove `x = ...` lines whose value is never read again (calls survive)."""
+    live = set()
+    result = []
+    for line in reversed(lines):
+        stripped = line.strip()
+        match = SIMPLE_STORE.match(stripped)
+        if match and not stripped.startswith(("goto", "return", "if ", "while ", "local ", "::")):
+            target, expression = match.group(1), match.group(2)
+            if target in live:
+                live.discard(target)
+                live |= _uses(expression, exclude=target)
+                result.append(line)
+            elif _is_call(expression):
+                result.append(expression)
+            continue
+        if stripped.startswith(("goto ", "::", "if ", "while ", "end", "else", "local function")):
+            live |= _uses(stripped)
+            result.append(line)
+            continue
+        live |= _uses(stripped)
+        result.append(line)
+    result.reverse()
+    return result
 
 
 def _inline_single_use(lines):
@@ -120,6 +157,22 @@ def _inline_single_use(lines):
     return result + [f"{name} = {value}" for name, value in assignment.items()]
 
 
+def _drop_fallthrough_gotos(lines):
+    """`goto L` immediately followed by `::L::` is a no-op."""
+    result = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        nxt = lines[index + 1].strip() if index + 1 < len(lines) else ""
+        stripped = line.strip()
+        if stripped.startswith("goto ") and nxt == f"::{stripped[5:]}::":
+            index += 1
+            continue
+        result.append(line)
+        index += 1
+    return result
+
+
 def clean(lines):
     """Return comment-free, re-indented Lua-ish lines."""
     renamer = Renamer()
@@ -140,7 +193,7 @@ def clean(lines):
         if text.startswith("if false then"):
             continue
         out.append(text)
-    return _indent(_inline_single_use(out))
+    return _indent(_drop_fallthrough_gotos(_drop_dead_stores(_inline_single_use(out))))
 
 
 def _indent(lines):

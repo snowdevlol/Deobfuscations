@@ -516,3 +516,27 @@ test('the cleaner strips the working comments and renames the machine ids', { sk
   assert.ok(lines.some(line => line.trim() === 'goto label_1'), 'a constant-true branch collapses to a goto');
   assert.ok(lines.some(line => line.startsWith('  ') && line.trim().startsWith('while true do')));
 });
+
+test('every goto in the clean view has a label to land on', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json, re',
+    'sys.setrecursionlimit(30000)',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H, format_lift, clean',
+    'from decode import Payload, Decoder',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'effects = {str(k): v for k, v in H.opcode_effects(src).items()}',
+    'report = Decoder(Payload(src)).run()',
+    'annotated = format_lift.render(report, H.opcode_table(src), H.handler_bodies(src), effects)',
+    'lines = clean.clean(annotated.splitlines())',
+    'body = chr(10).join(lines)',
+    'gotos = set(re.findall(r"goto (label_[0-9]+)", body))',
+    'labels = set(re.findall(r"::(label_[0-9]+)::", body))',
+    'print(json.dumps(dict(lines=len(lines), gotos=len(re.findall(r"goto label_", body)),',
+    '                      dangling=sorted(gotos - labels))))',
+  ].join('\n')], { encoding: 'utf8', timeout: 240000 });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.deepEqual(info.dangling, [], 'no goto may target a label that does not exist');
+  assert.equal(info.lines, 5463);
+  assert.ok(info.gotos < 900);
+});

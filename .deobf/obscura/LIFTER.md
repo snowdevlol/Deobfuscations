@@ -159,9 +159,11 @@ and 10,707 lines down to 8,298 with **zero statements lost or duplicated**.
 comments, folds booleans, renumbers `U[5914389]` -> `u1` and `closure(53)` ->
 `function_1`, gives every temporary table a name (`t1 = {}`) and re-indents the
 result. The lift also seeds each block with the values it expects on entry, so
-the listing no longer contains a single `?` slot. `obscura-recovery/lift/
-source.lua` is the clean view (6,968 lines) and `program.sample.lua` the annotated
-one (10,262 lines).
+the listing no longer contains a single `?` slot. The cleaner also removes stores whose value is never
+read (keeping any call they carried) and drops `goto` lines that fall straight
+into their own label. `obscura-recovery/lift/source.lua` is the clean view
+(5,463 lines, 891 `goto`s, every one landing on a label that exists) and
+`program.sample.lua` the annotated one (11,202 lines).
 
 Still missing for source output:
 

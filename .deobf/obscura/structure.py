@@ -63,8 +63,22 @@ class Graph:
 
 
 def structure(records_, indent=0):
+    """Nested lines for the CFG.
+
+    Run twice: the first pass records which positions are actually reached by a
+    `goto`, the second prints a label only for those, so folded branches do not
+    leave orphan labels behind.
+    """
     if not records_:
         return []
+    _, needed = _emit(records_, indent, None)
+    lines, _ = _emit(records_, indent, needed)
+    return lines
+
+
+def _emit(records_, indent, needed):
+    if not records_:
+        return [], set()
     graph = Graph(records_)
     lines = []
     emitted = set()
@@ -72,6 +86,13 @@ def structure(records_, indent=0):
 
     def name(position):
         return records_[position]["ip"] if position < len(records_) else position
+
+    targets = set(graph.target.values())
+    used = set()
+
+    def mark(position, pad):
+        if position in targets and (needed is None or position in needed):
+            lines.append(f"{pad}::L{name(position)}::")
 
     def walk(start, stop, depth, header=None):
         pad = "  " * depth
@@ -91,6 +112,7 @@ def structure(records_, indent=0):
                 position = end
                 continue
             emitted.add(position)
+            mark(position, pad)
             if record["kind"] == "branch":
                 target = graph.target[position]
                 if position < target <= stop and graph.post_dominates(position + 1, target):
@@ -100,12 +122,14 @@ def structure(records_, indent=0):
                     position = target
                     continue
                 lines.append(f"{pad}if {record['condition']} then goto L{name(target)} end")
+                used.add(target)
                 position += 1
                 continue
             if record["kind"] == "jump":
                 target = graph.target[position]
                 if position < target <= stop:
                     lines.append(f"{pad}goto L{name(target)}")
+                    used.add(target)
                     position += 1
                     continue
                 lines.append(f"{pad}-- loop back to L{name(target)}")
@@ -120,5 +144,6 @@ def structure(records_, indent=0):
         lines.append(f"{base}-- {len(missed)} statement(s) not reached in this view:")
         for position in missed:
             record = records_[position]
+            mark(position, base)
             lines.append(f"{base}{record.get('text') or record['kind']}")
-    return lines
+    return lines, used
