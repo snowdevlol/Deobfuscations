@@ -46,7 +46,63 @@ This matters because the four shapes need different work. Treating them as one t
 
 ---
 
-## 3. What the 8 base85 samples actually are
+## 3. How many samples were actually decoded
+
+The question deserves an exact answer, split by what "decoded" means.
+
+| layer | samples | bytes | what it is |
+|---|---|---|---|
+| **base85 text layer** | **8 / 160** | **369,048** | fully inverted, arithmetic only, no run time |
+| → of those, a real container | 4 | — | header `ff ff ff ff` + range-coder state |
+| → of those, a stub container | 4 | — | no header; wrapper shape only |
+| **compression layer beneath** | **0 / 8** | 0 | **not done** |
+| **payload to readable source** | **0 / 160** | 0 | **not done** |
+
+So the honest headline is:
+
+> **8 of 160 samples have a layer decoded. 0 of 160 have their payload recovered.**
+
+Every one of the 160 is still protected. The base85 layer is the only one that
+is pure arithmetic on a string literal, and it is the only one this tool
+inverts.
+
+The 106 closure-VM and 46 string-blob-VM samples decode nothing, because there
+is no string layer to invert: their payload is compiled into the VM's own
+tables at run time.
+
+### I did get the compression layer working — with a system tool, not in the engine
+
+For the 4 real containers I found the parameters by search:
+
+```
+skip 24-32 bytes -> LZMA raw, dict 1 MiB, lc=3, lp=0, pb=0   (pb=0, not the usual 2)
+```
+
+| sample | skip | unpacked |
+|---|---|---|
+| `cde8f71df0c232d4` | 24 | 242,296 B |
+| `5306b843443a4e15` | 32 | 227,692 B |
+| `77633675d66f419a` | 24 | 245,649 B |
+| `a73dc0fa00f39920` | 28 | 261,740 B |
+| `b5ea893113add100` | 28 | 252,435 B |
+
+All five decompress to a valid Lua file starting with the wYnFuscate banner.
+
+**But that is 5 of 8, and it does not generalise.** The skip size varies per
+sample (24, 24, 28, 28, 32), so the header length is data-dependent — it is the
+`u6` probe offset the wrapper computes at run time. A production decoder cannot
+guess it; it has to model what the wrapper measured.
+
+Also: **the unpacked files are not source.** They are another wYnFuscate layer
+— closure-shaped, with a 1416-character obfuscated-name run and an inline
+2048-window range coder (`m3/2048`). Unpacking one layer revealed the next one.
+
+This is not shipped in the engine. Node has no built-in LZMA, and a decoder that
+works on 5 of 8 samples by brute-forcing offsets is not a decoder.
+
+---
+
+## 4. What the 8 base85 samples actually are
 
 This is the only variant where a static decode is plausible, so I dug in.
 
@@ -86,7 +142,7 @@ Recording that plainly is worth more than a decoder that half-works.
 
 ---
 
-## 4. What the 106 closure-VM samples are
+## 5. What the 106 closure-VM samples are
 
 The dominant variant bootstraps its own environment functions:
 
@@ -105,7 +161,7 @@ There is no static shortcut here that is also correct.
 
 ---
 
-## 5. The detector, and the one that was wrong
+## 6. The detector, and the one that was wrong
 
 `.wyn` now reports the variant before anything else, because the variant determines whether a report is even meaningful.
 
@@ -122,7 +178,7 @@ Also corrected in the earlier engine:
 
 ---
 
-## 6. Where this leaves the question you asked
+## 7. Where this leaves the question you asked
 
 You asked earlier whether I could build an **Environment Logger**. The corpus answers that better than I could from one file:
 
@@ -137,15 +193,15 @@ So the split is:
 | Fold and map reachable constants | done for guard-shaped samples |
 | Profile the encoded payload (size, entropy, structure) | done |
 | Report rename damage instead of hiding it | done |
-| Decode base85 layer | verified by hand, **not yet in the engine** |
-| Decode the compression layer | **not done** — custom LZMA variant |
+| Decode base85 layer | **in the engine**, 8/160 samples |
+| Decode the compression layer | **not in the engine**; hand-found parameters on 4/8 with a system tool |
 | Recover payload to source | **not done**, needs VM emulation |
 
 The next honest step is the base85 + compression pair for the 8 samples, and only then anything that looks like "deobfuscation" for the other 152.
 
 ---
 
-## 7. Reproduce
+## 8. Reproduce
 
 ```bash
 # corpus (API, raw.githubusercontent is blocked in this sandbox)

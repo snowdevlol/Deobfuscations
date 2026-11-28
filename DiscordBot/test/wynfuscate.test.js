@@ -10,6 +10,10 @@ const {
   runWynFuscate,
   inspectStructure,
   identifyVariant,
+  decodeBase85Groups,
+  describeContainer,
+  entropyOf,
+  longestLiteral,
   findSemanticDamage,
   foldNumber,
   decodeLuaString,
@@ -320,4 +324,110 @@ test('an unparsable file with no wYnFuscate banner is still rejected', async () 
   const input = path.join(dir, 'junk.lua');
   fs.writeFileSync(input, 'local x = ');
   await assert.rejects(() => runWynFuscate(input, path.join(dir, 'o.lua')), /WYN_PARSE_FAILED/);
+});
+
+
+// ---------------------------------------------------------------------------
+// base85 payload layer
+//
+// Verified against the real corpus: 8 samples carry this layer, 4 of them with a
+// real 0xFFFFFFFF container header. The layer is arithmetic only, so it can be
+// asserted exactly.
+// ---------------------------------------------------------------------------
+
+const ALPHA = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
+
+function encodeBase85(bytes) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += 4) {
+    const chunk = [bytes[i], bytes[i + 1] ?? 0, bytes[i + 2] ?? 0, bytes[i + 3] ?? 0];
+    let value = ((chunk[0] << 24) | (chunk[1] << 16) | (chunk[2] << 8) | chunk[3]) >>> 0;
+    const digits = new Array(5);
+    for (let j = 4; j >= 0; j -= 1) { digits[j] = ALPHA[value % 85]; value = Math.floor(value / 85); }
+    out.push(digits.join(''));
+  }
+  return out.join('');
+}
+
+test('base85: a round trip returns the original bytes', () => {
+  const original = Uint8Array.from([0xff, 0xff, 0xff, 0xff, 8, 0x18, 0xde, 0xe6, 0x92, 0x25]);
+  const { bytes, rejected } = decodeBase85Groups(encodeBase85(original));
+  assert.strictEqual(rejected, 0);
+  assert.deepStrictEqual([...bytes.subarray(0, original.length)], [...original]);
+});
+
+test('base85: the real container header decodes to the sentinel size', () => {
+  // the exact prefix measured in ClosedBeta/cde8f71df0c232d4.lua
+  const text = encodeBase85(Uint8Array.from([0xff, 0xff, 0xff, 0xff, 0x08, 0x18, 0xde, 0xe6]));
+  const { bytes } = decodeBase85Groups(text);
+  const container = describeContainer(bytes);
+  assert.strictEqual(container.declaredSize, 4294967295);
+  assert.strictEqual(container.declaredIsSentinel, true);
+  assert.strictEqual(container.plausible, false);
+  assert.match(container.head, /^ff ff ff ff/);
+});
+
+test('base85: a plausible size is not reported as a sentinel', () => {
+  const container = describeContainer(Uint8Array.from([0x00, 0x03, 0xb0, 0x00, 1, 2, 3, 4]));
+  assert.strictEqual(container.declaredSize, 241664);
+  assert.strictEqual(container.declaredIsSentinel, false);
+  assert.strictEqual(container.plausible, true);
+});
+
+test('base85: characters outside the alphabet abort the group instead of inventing bytes', () => {
+  // NOTE: '!' and '#' are part of the alphabet, so they are not "invalid".
+  // Tilde and space genuinely are not.
+  const allBad = decodeBase85Groups('~~~~~');
+  assert.strictEqual(allBad.bytes.length, 0);
+  assert.strictEqual(allBad.rejected, 1);
+  const trailing = decodeBase85Groups(`${encodeBase85(Uint8Array.from([1, 2, 3, 4]))}~~~~~`);
+  assert.strictEqual(trailing.bytes.length, 4);
+  assert.strictEqual(trailing.rejected, 1);
+});
+
+test('entropy separates an encoded blob from plain text', () => {
+  const noise = Uint8Array.from(Array.from({ length: 2048 }, (_, i) => (i * 137 + 41) % 256));
+  assert.ok(entropyOf(noise) > 7.5);
+  const text = Uint8Array.from(Buffer.from('the quick brown fox '.repeat(64), 'latin1'));
+  assert.ok(entropyOf(text) < 5);
+});
+
+test('longestLiteral picks the payload, not the first string', () => {
+  const ast = parse('local a = "small" local b = "' + 'x'.repeat(400) + '" local c = "mid"');
+  assert.strictEqual(longestLiteral(ast).byteLength, 400);
+});
+
+test('the engine decodes the base85 layer and says the next one is left alone', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'layer.lua');
+  const output = path.join(dir, 'layer.out.lua');
+  // a reduced base85 wrapper with a sentinel container header
+  const payload = encodeBase85(Uint8Array.from([0xff, 0xff, 0xff, 0xff, ...Array.from({ length: 600 }, (_, i) => (i * 7) % 256)]));
+  fs.writeFileSync(input, `-- Protected by wYnFuscate: https://wynfuscate.com
+local N2=[[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#]]
+local function Z8(y7) local d1,n9={},1 local i4,q4=#y7,1 while q4<=i4 do local x3=0 for I1=0,4 do local Z5=string.byte(y7,q4+I1)if not Z5 then break end x3=x3*85 end q4=q4+5 end return d1 end
+local function a1(E4) local m3=4294967295 local J9={} for M9=1,8128 do J9[M9]=1024 end local function s5(i) local k1=J9[i] local X6=math.floor(m3/2048)*k1 if 0<X6 then m3=X6 return 0 end return 1 end return a1 end
+local J3="${payload}"
+local e9=loadstring or load
+return function() end`);
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.variant, 'base85-bytecode');
+  assert.ok(result.report.payloadDecoded > 600, 'the base85 layer must be decoded');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /base85 payload layer/);
+  assert.match(text, /0xFFFFFFFF sentinel/);
+  assert.match(text, /not stock LZMA1/);
+  assert.match(text, /left encoded on purpose/);
+});
+
+test('a sample without a base85 layer reports no decoded payload', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+  const result = await runWynFuscate(input, output);
+  assert.strictEqual(result.report.payloadDecoded, 0);
+  assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /base85 payload layer/);
 });

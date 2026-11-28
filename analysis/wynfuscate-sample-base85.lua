@@ -13,6 +13,16 @@
 -- overlapping markers: base85-bytecode, string-blob-vm
 -- Structural markers: environment prelude, range-coded stream decoder, base85 alphabet, debug.info chunk-name probe, wynfuscate chunk-name marker, loadstring
 
+-- base85 payload layer ======================================================
+
+-- 84510 encoded characters -> 67608 bytes, 0 rejected groups.
+-- entropy 7.997 bits/byte, printable 36.8%
+-- container header : ff ff ff ff 08 18 de e6 92 25 76 93
+-- declared size    : 4294967295 (0xFFFFFFFF sentinel, not a real size)
+-- The next layer is a range coder with a fixed 2048 window, not stock LZMA1.
+-- It is left encoded on purpose: inverting it needs the wrapper's own
+-- arithmetic, and this tool does not emulate it.
+
 -- identifier profile ========================================================
 
 -- 129 distinct identifiers across 573 references.
@@ -37,7 +47,11 @@
 -- verdict ===================================================================
 
 -- This is a protected sample: Lua 5.1 bytecode, base85-encoded and compressed,
--- loaded with loadstring. The blob must be decoded by the loader's own algorithm.
+-- loaded with loadstring.
+-- The base85 layer was decoded: 84510 characters -> 67608 bytes.
+-- The layer below is NOT decoded: the wrapper uses a range coder with a fixed
+-- 2048 window, which is not stock LZMA1, and recovering it means emulating
+-- the wrapper. The body below is the original file, still encoded.
 -- The loader calls debug.info and builds a chunk name from it, so a re-wrapped
 -- copy reports the wrapper's line, not the original file.
 

@@ -242,7 +242,7 @@ const translations = {
     err_77_source: "77Fuscator produced source that could not be safely parsed or validated; no result was returned.",
     help_cmd_wrd: '`.wrd <attachment|URL>` — Statically reconstruct WeAreDevs/Prometheus output without executing the script.',
     help_cmd_25ms: '`.25ms <attachment|URL>` — Rebuilds the operator macros a 25ms/Prometheus emitter writes, so the file parses again. The result is still a VM, not recovered source, and is never executed.',
-    help_cmd_wyn: '`.wyn <attachment|URL>` — Static wYnFuscate analysis: names the wrapper variant, folds reachable constants, profiles the encoded payload and reports rename artefacts it refuses to paper over. The payload stays encoded; this does not recover source, and the input is never executed.',
+    help_cmd_wyn: '`.wyn <attachment|URL>` — Static wYnFuscate analysis: names the wrapper variant, decodes the base85 payload layer where present, folds reachable constants and reports rename artefacts. The compression layer beneath is left encoded, so this does not recover source. The input is never executed.',
     help_cmd_clyd: '`.clyd <attachment|URL>` — Clyde deobfuscation.',
     help_cmd_ms2: '`.ms2 <attachment|URL>` — MoonSec V2 deobfuscation.',
     help_cmd_msc: '`.msc <attachment|URL>` — MoonSec V3 deobfuscation (alias for `.ms3`).',

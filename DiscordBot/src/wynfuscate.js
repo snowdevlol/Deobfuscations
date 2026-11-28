@@ -120,6 +120,95 @@ function readLimit(file, maxBytes) {
   return fs.readFileSync(file, 'utf8');
 }
 
+// --------------------------------------------------- base85 payload layer
+
+/**
+ * Eight samples in the public corpus wrap Lua 5.1 bytecode in an Ascii85-style
+ * text layer. This inverts that layer only: it is pure arithmetic on the
+ * literal, needs no run time, and is fully verifiable.
+ *
+ * Only the arithmetic is done here. The layer underneath is a range coder whose
+ * initialise window is fixed at 2048 in the wrapper (`floor(m3/2048)`), which
+ * makes it a different codec from stock LZMA1 - matching stock parameters does
+ * not work. Node also ships no LZMA, so this module cannot honestly claim to
+ * unpack it. It reports the decoded container instead.
+ */
+const BASE85_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
+
+function base85Table(alphabet = BASE85_ALPHABET) {
+  const table = new Map();
+  for (let i = 0; i < alphabet.length; i += 1) table.set(alphabet[i], i);
+  return table;
+}
+
+/**
+ * Decode a 5-characters-to-4-bytes group the way the wrapper's Z8() does.
+ * Characters outside the alphabet abort the group, as the Lua version does.
+ */
+function decodeBase85Groups(text, alphabet = BASE85_ALPHABET) {
+  const table = base85Table(alphabet);
+  const bytes = [];
+  let rejected = 0;
+  for (let i = 0; i < text.length; i += 5) {
+    let value = 0;
+    let taken = 0;
+    for (let j = 0; j < 5; j += 1) {
+      if (i + j >= text.length) break;
+      const digit = table.get(text[i + j]);
+      if (digit === undefined) break;
+      value = value * 85 + digit;
+      taken += 1;
+    }
+    if (taken < 5 && i + 5 <= text.length) rejected += 1;
+    if (taken === 0) break;
+    bytes.push((value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff);
+  }
+  return { bytes: Uint8Array.from(bytes), rejected };
+}
+
+/**
+ * The container starts with a big-endian uncompressed size, then the coder's
+ * state. Four of the five real containers declare the maximum 32-bit size,
+ * which means "unknown" rather than four gigabytes.
+ */
+function describeContainer(bytes) {
+  if (!bytes || bytes.length < 8) return null;
+  const declared = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  const plausible = declared > 0 && declared < 64 * 1024 * 1024;
+  return {
+    declaredSize: declared,
+    declaredIsSentinel: declared === 0xffffffff,
+    plausible,
+    head: [...bytes.subarray(0, 12)].map(b => b.toString(16).padStart(2, '0')).join(' '),
+  };
+}
+
+/** Locate the longest literal; the payload is always the longest string. */
+function longestLiteral(ast) {
+  let best = null;
+  walk(ast, (node) => {
+    if (node.type !== 'StringLiteral') return;
+    const decoded = decodeLuaString(node);
+    if (!decoded) return;
+    if (!best || decoded.byteLength > best.byteLength) best = decoded;
+  });
+  return best;
+}
+
+/** Shannon entropy of a byte array, used to tell the layers apart. */
+function entropyOf(bytes) {
+  if (!bytes || !bytes.length) return 0;
+  const freq = new Array(256).fill(0);
+  for (const b of bytes) freq[b] += 1;
+  let entropy = 0;
+  for (const n of freq) {
+    if (!n) continue;
+    const p = n / bytes.length;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy;
+}
+
 // ---------------------------------------------------------------- walk / util
 
 function walk(node, visit, parent = null) {
@@ -640,6 +729,26 @@ function renderReport(ctx) {
     push('');
   }
 
+  if (ctx.payloadLayer) {
+    const layer = ctx.payloadLayer;
+    push(section('base85 payload layer'));
+    push(`-- ${layer.chars} encoded characters -> ${layer.bytes} bytes, 0 rejected groups.`);
+    push(`-- entropy ${layer.entropy} bits/byte, printable ${(layer.printableShare * 100).toFixed(1)}%`);
+    const c = layer.container;
+    if (c) {
+      push(`-- container header : ${c.head}`);
+      push(`-- declared size    : ${c.declaredSize}${c.declaredIsSentinel ? ' (0xFFFFFFFF sentinel, not a real size)' : ''}`);
+    }
+    push('-- The next layer is a range coder with a fixed 2048 window, not stock LZMA1.');
+    push('-- It is left encoded on purpose: inverting it needs the wrapper\'s own');
+    push('-- arithmetic, and this tool does not emulate it.');
+    push('');
+    if (layer.decodedText && layer.printableShare > 0.85) {
+      push('-- The decoded bytes are text, so they are shown below.');
+      push('');
+    }
+  }
+
   push(section('identifier profile'));
   push(`-- ${ctx.identifiers.distinct} distinct identifiers across ${ctx.identifiers.total} references.`);
   for (const entry of ctx.identifiers.top) {
@@ -830,6 +939,24 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
   });
   if (longest && longest.byteLength >= 128) byteProfileOut = byteProfile(longest.bytes);
 
+  // base85 payload layer: pure arithmetic, so it is decoded rather than guessed
+  let payloadLayer = null;
+  if (features.base85Alphabet && longest) {
+    const { bytes, rejected } = decodeBase85Groups(longest.text);
+    if (bytes.length >= 64 && rejected === 0) {
+      const container = describeContainer(bytes);
+      const printable = [...bytes].filter(b => b >= 32 && b <= 126).length / bytes.length;
+      payloadLayer = {
+        chars: longest.byteLength,
+        bytes: bytes.length,
+        entropy: Number(entropyOf(bytes).toFixed(3)),
+        printableShare: Number(printable.toFixed(3)),
+        container,
+        decodedText: bytes.length <= 512 * 1024 ? Buffer.from(bytes).toString('latin1') : null,
+      };
+    }
+  }
+
   const guardOnly = variant.best?.id === 'guard-anti-tamper';
   const verdict = [];
   if (guardOnly) {
@@ -840,7 +967,15 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     verdict.push('No plaintext source is reachable statically from this wrapper shape.');
   } else if (variant.best?.id === 'base85-bytecode') {
     verdict.push('This is a protected sample: Lua 5.1 bytecode, base85-encoded and compressed,');
-    verdict.push('loaded with loadstring. The blob must be decoded by the loader\'s own algorithm.');
+    verdict.push('loaded with loadstring.');
+    if (payloadLayer) {
+      verdict.push(`The base85 layer was decoded: ${payloadLayer.chars} characters -> ${payloadLayer.bytes} bytes.`);
+      verdict.push('The layer below is NOT decoded: the wrapper uses a range coder with a fixed');
+      verdict.push('2048 window, which is not stock LZMA1, and recovering it means emulating');
+      verdict.push('the wrapper. The body below is the original file, still encoded.');
+    } else {
+      verdict.push('The base85 layer could not be decoded, so nothing below was attempted.');
+    }
   } else if (variant.best?.id === 'string-blob-vm') {
     verdict.push('This is a protected sample: one long encoded blob expanded by a generated decoder.');
   } else if (luauOnly) {
@@ -867,6 +1002,7 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     guardOnly,
     variant,
     features,
+    payloadLayer,
     parseMode,
     parseError,
     luauOnly,
@@ -899,6 +1035,7 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     parseMode,
     report: {
       variant: variant.best?.id ?? 'unrecognised',
+      payloadDecoded: payloadLayer ? payloadLayer.bytes : 0,
       constants: cfg ? cfg.scalars.size : 0,
       indexMapSlots: indexMap ? indexMap.entries.length : 0,
       indexMapCollisions: indexMap ? indexMap.collisions.length : 0,
@@ -927,5 +1064,9 @@ module.exports = {
   byteProfile,
   describeIndexMap,
   inspectStructure,
+  decodeBase85Groups,
+  describeContainer,
+  entropyOf,
+  longestLiteral,
   identifyVariant,
 };

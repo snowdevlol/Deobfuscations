@@ -1224,8 +1224,10 @@ async function handleMessage(message) {
       result.note = toolResult?.guardOnly
         ? 'wYnFuscate Anti-Tamper guard only: the file carries no protected payload, so nothing was decrypted. '
           + 'The report maps the constant table, index table and encoded arrays; the body is appended verbatim.'
-        : `Static wYnFuscate analysis (${wynReport.variant || 'unrecognised variant'}); the input was not executed and no renaming was applied. `
-          + 'The protected payload stays encoded: this report describes the wrapper, it does not lift the payload to source.';
+        : `Static wYnFuscate analysis (${wynReport.variant || 'unrecognised variant'}); the input was not executed.`
+          + (wynReport.payloadDecoded
+            ? ` The base85 layer was decoded (${wynReport.payloadDecoded} bytes), but the compression layer beneath it is left encoded, so this is not recovered source.`
+            : ' No string layer was found to decode: this variant keeps its payload in the VM, so nothing was recovered.');
       if (damage) result.note += ` Destructive rename artefacts present (${damage}); they are not recoverable from this file.`;
       result.reviewWarning = Boolean(toolResult?.guardOnly || wynReport.damageFindings);
     }
