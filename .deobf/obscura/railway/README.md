@@ -27,6 +27,13 @@ grep -rniE "\.exe|subprocess|popen|shutil.which|luau" --include=*.py .
 | `.dockerignore` | يستثني `tools/*.exe` و`__pycache__` و`*.rar` — فلا تدخل الصورة أصلًا. |
 | `tools/install_luau_linux.sh` | نفس التنزيل لمن يبني بـ Nixpacks بدل Docker. |
 
+## سلوك آمن للبناء
+
+- تنزيل Luau **best-effort**: لو لم يوجد أصل مناسب للمعمارية (مثل arm64) يكمل البناء
+  ويكتب تحذيرًا — لأن الأدوات غير مطلوبة أصلًا لمسار الفك.
+- الحاوية تعمل بمستخدم غير جذر (`app`, uid 10001).
+- `HEALTHCHECK` يفحص `lupa`/`luaparser` (اعتماديات التشغيل الحقيقية) لا الأدوات الاختيارية.
+
 ## خطوات Railway
 
 1. فُكّ `deobf.zip` بحيث يكون `deobfuscate.py` في جذر مجلد الخدمة.
