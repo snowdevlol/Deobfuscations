@@ -18,6 +18,7 @@ const translations = {
     get_encoded: "The response has a content encoding; the attached bytes remain encoded.",
     get_profile: "Fetched as a `{profile}` client.",
     get_profile_json: "Fetched as a `{profile}` client; the script was taken out of the JSON wrapper.",
+    get_get_decoy: "The host answered with a decoy comment instead of the script ({detail}). It decided the request came from a dumper, so nothing was attached: the reply would have looked like a script while containing no code.",
     get_get_blocked: "The host redirected every client shape to its blocking page ({detail}). The gate is not checking the request shape alone: the endpoint answers only the running game client that owns the script, so a header set cannot stand in for it.",
     get_get_refused: "Every client shape was refused by this host ({detail}). It answered, but never with a script; the endpoint likely needs a real game session, not just its User-Agent.",
     get_get_no_script: "The host answered with no script in the body, so nothing was attached.",

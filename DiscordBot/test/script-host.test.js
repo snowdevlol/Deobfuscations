@@ -30,9 +30,14 @@ test('only known script hosts take the multi-request path', () => {
 
 test('the first request shape is what a game client sends', () => {
   const profiles = headerProfiles();
-  assert.strictEqual(profiles[0].id, 'roblox-wininert');
+  // The first shape is the complete one a bare HttpGet sends; a game UA
+  // without a PlaceId is itself a dumper signature.
+  assert.strictEqual(profiles[0].id, 'roblox-id');
   assert.strictEqual(profiles[0].headers['user-agent'], 'Roblox/WinInet');
   assert.strictEqual(profiles[0].headers['accept-encoding'], 'identity');
+  assert.match(profiles[0].headers['roblox-id'], /^\d{5,20}$/);
+  assert.strictEqual(profiles[0].headers.connection, 'keep-alive');
+  assert.strictEqual(profiles[1].id, 'roblox-wininert');
   // Later shapes must stay plausible: every one identifies as Roblox or a
   // browser, never as this bot.
   for (const profile of profiles) {
@@ -41,7 +46,7 @@ test('the first request shape is what a game client sends', () => {
   // The ladder must end with shapes that carry a full header set, so a check
   // that looks past the UA is still covered.
   const ids = profiles.map((profile) => profile.id);
-  assert.deepStrictEqual(ids, ['roblox-wininert', 'roblox-studio', 'roblox-id', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
+  assert.deepStrictEqual(ids, ['roblox-id', 'roblox-wininert', 'roblox-studio', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
   assert.ok(profiles.some((profile) => profile.headers['accept-language']));
   assert.ok(profiles.some((profile) => profile.headers['roblox-id']));
 });
@@ -54,7 +59,7 @@ test('a body that is already a script needs exactly one request', async () => {
   assert.strictEqual(calls.length, 1);
   assert.strictEqual(calls[0], 'Roblox/WinInet');
   assert.strictEqual(result.buffer.toString('utf8'), LUA);
-  assert.strictEqual(result.profile, 'roblox-wininert');
+  assert.strictEqual(result.profile, 'roblox-id');
   assert.strictEqual(result.extracted, 'body');
   assert.deepStrictEqual(result.attempts.map((a) => a.ok), [true]);
 });
@@ -68,8 +73,9 @@ test('a refusal moves to the next shape instead of failing outright', async () =
       return reply(LUA);
     },
   });
-  assert.deepStrictEqual(seen, ['Roblox/WinInet', 'RobloxStudio/WinInet', 'Roblox/WinInet']);
-  assert.strictEqual(result.profile, 'roblox-id');
+  // Shapes 1 and 2 share the game UA, so the third call is the Studio shape.
+  assert.deepStrictEqual(seen, ['Roblox/WinInet', 'Roblox/WinInet', 'RobloxStudio/WinInet']);
+  assert.strictEqual(result.profile, 'roblox-studio');
   assert.deepStrictEqual(result.attempts.map((a) => a.ok), [false, false, true]);
   // The attempt log records why each shape failed, not just that it did.
   assert.strictEqual(result.attempts[0].reason, 'GET_HTML');
@@ -223,7 +229,7 @@ test('one blocked shape followed by a script still succeeds', async () => {
       return reply(LUA);
     },
   });
-  assert.equal(result.profile, 'roblox-studio');
+  assert.equal(result.profile, 'roblox-wininert');
   assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['blocked', 'ok']);
 });
 
@@ -249,4 +255,54 @@ test('the PlaceId from configuration reaches the request that carries it', async
   const withId = seen.filter((headers) => headers['roblox-id']);
   assert.ok(withId.length >= 1);
   assert.ok(withId.every((headers) => headers['roblox-id'] === '2753915777'));
+});
+
+const OBSCURA_DECOY = '-- Your dumper got detected and blocked by Obscura v5.3.4 | https://obscuravm.com | discord.gg/CC4Tgft5w7\n';
+
+test('the decoy comment Obscura returned is not reported as the script', async () => {
+  const { decoyReason, stripComments } = require('../src/script-host');
+  assert.equal(decoyReason(OBSCURA_DECOY), 'decoy');
+  assert.equal(decoyReason('--[[ Your dumper got detected and blocked by Obscura ]]'), 'decoy');
+  // A body of nothing but comments cannot run, script or not.
+  assert.equal(decoyReason('-- has no anti-dumper banner, still no code'), 'no-code');
+  assert.equal(decoyReason(''), 'empty');
+  // Real code behind a comment is a script.
+  assert.equal(decoyReason(`${OBSCURA_DECOY}local a = 1\nreturn a`), null);
+  // A decoy that hides behind a string assignment is still code in the file.
+  assert.equal(decoyReason('print("-- Your dumper got detected")'), null);
+  assert.equal(stripComments('local a = 1 -- tail\nreturn a').replace(/\s+/g, ' ').trim(), 'local a = 1 return a');
+});
+
+test('a decoy on one shape moves to the next shape instead of stopping', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  let sent = 0;
+  const result = await fetchScriptHost('https://api.obscuravm.com/scripts/6445818981071594971', 4096, {
+    fetch: async () => {
+      sent += 1;
+      if (sent === 1) return reply(Buffer.from(OBSCURA_DECOY));
+      return reply(LUA);
+    },
+  });
+  assert.equal(sent, 2);
+  assert.equal(result.profile, 'roblox-wininert');
+  assert.equal(result.buffer.toString('utf8'), LUA);
+  assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['decoy', 'ok']);
+});
+
+test('a decoy on every shape is reported as a decoy, with nothing attached', async () => {
+  const { fetchScriptHost, headerProfiles } = require('../src/script-host');
+  const error = await fetchScriptHost('https://api.obscuravm.com/scripts/6445818981071594971', 4096, {
+    fetch: async () => reply(Buffer.from(OBSCURA_DECOY)),
+  }).catch((caught) => caught);
+  assert.equal(error.code, 'GET_DECOY');
+  assert.equal(error.attempts.length, headerProfiles().length);
+  assert.ok(error.attempts.every((attempt) => attempt.reason === 'decoy'));
+});
+
+test('a decoy inside a JSON envelope is caught too', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  const error = await fetchScriptHost('https://api.obscuravm.com/scripts/1', 4096, {
+    fetch: async () => reply(Buffer.from(JSON.stringify({ code: OBSCURA_DECOY }))),
+  }).catch((caught) => caught);
+  assert.equal(error.code, 'GET_DECOY');
 });

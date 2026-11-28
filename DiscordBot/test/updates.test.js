@@ -92,16 +92,16 @@ test('missing channel status is visible and retried; stop after posting',async()
 });
 test('current release is a new post rather than editing away the earlier update',async()=>{
  const current=require('../release-notes.json');assert.equal(current.replaces,undefined);
- assert.equal(current.id,'script-host-client-ladder');
- assert.match(JSON.stringify(current),/Script Host Client Ladder for \.get/i);
+ assert.equal(current.id,'obscura-decoy-and-faithful-shape');
+ assert.match(JSON.stringify(current),/Obscura Decoy Detection/i);
  // The notes must describe this release, not an earlier one.
- assert.match(current.new.join(' '),/ladder of real client shapes/i);
- assert.match(current.new.join(' '),/SCRIPT_HOST_HEADERS/i);
- assert.match(current.fixed.join(' '),/JSON body with no script/i);
+ assert.match(current.new.join(' '),/complete `game:HttpGet` shape first/i);
+ assert.match(current.new.join(' '),/decoy comment/i);
+ assert.match(current.fixed.join(' '),/only of comments/i);
  assert.match(current.removed.join(' '),/No commands were removed/i);
  // The previous release must stay readable: a new post, never a rewrite.
  let sends=0,edits=0;
- const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:dump-antitamper-and-luau]'}],edit:async()=>edits++};
- const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Script Host Client Ladder/);}};
+ const previous={author:{id:'bot'},components:[{content:'[deobf-deployment:script-host-client-ladder]'}],edit:async()=>edits++};
+ const channel={topic:UPDATE_TOPIC,isTextBased:()=>true,messages:{fetch:async()=>new Map([['old',previous]])},send:async payload=>{sends++;assert.match(JSON.stringify(payload.components),/Obscura Decoy Detection/);}};
  assert.equal((await announceDeployment(clientFor(channel),'guild',current)).status,'posted');assert.equal(sends,1);assert.equal(edits,0);
 });
