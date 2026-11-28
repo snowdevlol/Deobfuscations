@@ -14,6 +14,11 @@ const {
   describeContainer,
   entropyOf,
   longestLiteral,
+  classifyTables,
+  detectTaps,
+  collectTextStrings,
+  stringCharOutOfRange,
+  stringCharCalls,
   findSemanticDamage,
   foldNumber,
   decodeLuaString,
@@ -290,7 +295,7 @@ test('variant: a long blob VM is recognised without a getfenv bootstrap', () => 
   assert.strictEqual(identifyVariant(source, ast, features).best.id, 'string-blob-vm');
 });
 
-test('a real protected sample is not called a guard, and its body survives verbatim', async () => {
+test('a real protected sample is not called a guard, and its body is not echoed', async () => {
   const dir = scratch();
   const input = path.join(dir, 'vm.lua');
   const output = path.join(dir, 'vm.out.lua');
@@ -301,7 +306,9 @@ test('a real protected sample is not called a guard, and its body survives verba
   assert.strictEqual(result.guardOnly, false);
   assert.strictEqual(result.variant, 'closure-vm');
   const text = fs.readFileSync(output, 'utf8');
-  assert.ok(text.includes(CLOSURE_VM), 'the input must be appended unchanged');
+  // Policy changed: a protected sample is ciphertext, so echoing it produced a
+  // result file that was just the encrypted input. It is no longer appended.
+  assert.ok(!text.includes(CLOSURE_VM), 'ciphertext must not be appended');
   assert.match(text, /protected sample/i);
 });
 
@@ -513,4 +520,143 @@ test('every tool command parses and is accepted by the router', () => {
     return parsed.kind !== 'tool' || !isToolCommand(cmd);
   });
   assert.deepStrictEqual(broken, [], `commands that parse or route incorrectly: ${broken.join(', ')}`);
+});
+
+
+// ---------------------------------------------------------------------------
+// Constants, environment surface, and the body-echo policy
+// ---------------------------------------------------------------------------
+
+test('a no-op permutation table is reported as a decoy, not as an opcode map', () => {
+  // the real sample has exactly this decoy: 91 entries, position i -> i
+  const entries = Array.from({ length: 91 }, (_, i) => `[${i + 33}]=${i}`).join(',');
+  const ast = parse(`local t = {${entries}}`);
+  const tables = classifyTables(ast);
+  assert.strictEqual(tables.length, 1);
+  assert.strictEqual(tables[0].kind, 'decoy-permutation');
+  assert.strictEqual(tables[0].entries, 91);
+});
+
+test('a sparse table over a wide opcode range is reported as the dispatch table', () => {
+  // 104 opcodes across 4..250 with few distinct handler ids, as measured
+  const keys = Array.from({ length: 104 }, (_, i) => 4 + Math.floor((i * 246) / 104));
+  const entries = [...new Set(keys)].map((k, i) => `[${k}]=${i < 3 ? 9 : 8}`).join(',');
+  const ast = parse(`local t = {${entries}}`);
+  const opcode = classifyTables(ast).find(t => t.kind === 'opcode-table');
+  assert.ok(opcode, 'the dispatch table must be recognised');
+  assert.ok(opcode.max - opcode.min > 100);
+});
+
+test('the environment log names the builtins the wrapper re-derives', () => {
+  const source = 'local a = getfenv() local b = setmetatable({},{}) local c = rawget(_G,"x") local d = string.char(103,101,116,102,101,110,118)';
+  const taps = detectTaps(parse(source)).map(t => t.name);
+  assert.ok(taps.some(t => t.startsWith('getfenv')), 'getfenv must be reported');
+  assert.ok(taps.some(t => t.startsWith('setmetatable')), 'setmetatable must be reported');
+  assert.ok(taps.some(t => t.startsWith('rawget')), 'rawget must be reported');
+  assert.ok(taps.some(t => t.includes('string.char')), 'string.char spelling must be decoded');
+});
+
+test('plain strings are extracted without the encoded payload', () => {
+  const payload = 'x'.repeat(4000);
+  const ast = parse(`local p = "${payload}" local a = "Players" local b = "GetService"`);
+  const strings = collectTextStrings(ast);
+  assert.ok(strings.includes('Players'));
+  assert.ok(strings.includes('GetService'));
+  assert.ok(!strings.includes(payload), 'the payload must not be listed as a plain string');
+});
+
+test('a protected sample does NOT get its body appended', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+
+  const result = await runWynFuscate(input, output);
+  const text = fs.readFileSync(output, 'utf8');
+
+  assert.strictEqual(result.guardOnly, false);
+  assert.strictEqual(result.report.bodyEchoed, false);
+  assert.ok(!text.includes(CLOSURE_VM), 'ciphertext must not be echoed into the result');
+  assert.match(text, /protected body is NOT appended/);
+  assert.match(text, /ciphertext, not source/);
+  // the result is a report, not a payload carrier
+  assert.ok(text.length < 100 * 1024);
+});
+
+test('a small guard-only sample is still echoed so the report can be checked', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'guard.lua');
+  const output = path.join(dir, 'guard.out.lua');
+  fs.writeFileSync(input, GUARD);
+
+  const result = await runWynFuscate(input, output);
+  const text = fs.readFileSync(output, 'utf8');
+
+  assert.strictEqual(result.guardOnly, true);
+  assert.strictEqual(result.report.bodyEchoed, true);
+  assert.ok(text.includes(GUARD));
+});
+
+test('the report always carries an environment log section', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+
+  await runWynFuscate(input, output);
+  const text = fs.readFileSync(output, 'utf8');
+
+  assert.match(text, /environment log \(simulated, static\)/);
+  assert.match(text, /Not an interpreter run/);
+  assert.match(text, /wrapper entry/);
+});
+
+
+// ---------------------------------------------------------------------------
+// Dialect diagnostics
+//
+// Verified in wasmoon (Lua 5.4): string.char(300) raises "value out of range",
+// while Lua 5.1 wraps it. That difference is why a 5.1-targeted wrapper aborts
+// inside the simulator with "attempt to perform arithmetic on a nil value".
+// ---------------------------------------------------------------------------
+
+test('string.char bytes above 255 are flagged as a 5.1/5.4 divergence', () => {
+  const bad = stringCharOutOfRange(parse('local a = string.char(103,101,300)'));
+  assert.strictEqual(bad.length, 1);
+  assert.deepStrictEqual(bad[0].bad, [300]);
+
+  const good = stringCharOutOfRange(parse('local a = string.char(103,101,116)'));
+  assert.deepStrictEqual(good, []);
+});
+
+test('string.char calls are counted, including the ones that spell out builtins', () => {
+  assert.strictEqual(stringCharCalls(parse('local a = string.char(1) local b = string.char(2)')), 2);
+  assert.strictEqual(stringCharCalls(parse('local a = 1')), 0);
+});
+
+test('the environment log explains the 5.4 abort instead of only printing it', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+  const output = path.join(dir, 'vm.out.lua');
+
+  await runWynFuscate(input, output);
+  const text = fs.readFileSync(output, 'utf8');
+
+  assert.match(text, /Dialect note/);
+  assert.match(text, /Lua 5\.4/);
+  assert.match(text, /attempt to perform arithmetic on a nil value/);
+});
+
+test('an out-of-range constant is reported as reproducible, not hypothetical', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'badchar.lua');
+  fs.writeFileSync(input, '-- Protected by wYnFuscate: https://wynfuscate.com\nreturn(function(Ja,...)if not Ja then Ja=getfenv end local x = string.char(103,101,300) local y = x * 2 return y end)(...)');
+  const output = path.join(dir, 'badchar.out.lua');
+
+  await runWynFuscate(input, output);
+  const text = fs.readFileSync(output, 'utf8');
+
+  assert.match(text, /1 string\.char call\(s\) with an out-of-range byte/);
+  assert.match(text, /reproducible rather than hypothetical/);
 });

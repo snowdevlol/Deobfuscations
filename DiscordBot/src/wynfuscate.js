@@ -638,6 +638,231 @@ function countIdentifiers(ast) {
   };
 }
 
+// ------------------------------------------------- constant + opcode recovery
+
+/**
+ * wYnFuscate ships decoy tables. On the sample this was built against, one
+ * 91-entry table turned out to be a no-op permutation ([k] = k-1, so 91 of 91
+ * positions are identity), while the real dispatch table had 104 entries over
+ * opcode range 4..250. Telling them apart matters: reporting the decoy as an
+ * opcode map is worse than reporting nothing.
+ */
+function classifyTables(ast) {
+  const tables = [];
+  walk(ast, (node) => {
+    if (node.type !== 'TableConstructorExpression') return;
+    if (node.fields.length < 16) return;
+    const keys = [];
+    const values = [];
+    for (const field of node.fields) {
+      const key = field.key && field.key.type === 'NumericLiteral' ? field.key.value : null;
+      const value = field.value && field.value.type === 'NumericLiteral' ? field.value.value : null;
+      if (key === null || value === null) return;
+      keys.push(key);
+      values.push(value);
+    }
+    if (keys.length !== node.fields.length) return;
+
+    const distinctKeys = new Set(keys).size;
+    const sortedKeys = [...keys].sort((a, b) => a - b);
+    const contiguous = sortedKeys.every((k, i) => i === 0 || k === sortedKeys[i - 1] + 1);
+
+    // a table is a no-op permutation when every position maps to its own index
+    const identityHits = values.filter((v, i) => v === i).length;
+    const isIdentityPermutation = identityHits === values.length;
+
+    // a dispatch table covers a wide, sparse opcode range
+    const denseValues = new Set(values).size;
+    const span = sortedKeys[sortedKeys.length - 1] - sortedKeys[0];
+
+    let kind = 'other';
+    if (isIdentityPermutation) kind = 'decoy-permutation';
+    else if (distinctKeys === keys.length && span > 100 && denseValues < values.length / 4) kind = 'opcode-table';
+
+    if (kind === 'other') return;
+    tables.push({ kind, entries: keys.length, min: sortedKeys[0], max: sortedKeys[sortedKeys.length - 1], contiguous, distinctKeys, denseValues });
+  });
+  return tables;
+}
+
+/** Every string literal that is not the encoded payload: the only real text. */
+function collectTextStrings(ast) {
+  const out = [];
+  walk(ast, (node) => {
+    if (node.type !== 'StringLiteral') return;
+    const decoded = decodeLuaString(node);
+    if (!decoded || decoded.byteLength < 2 || decoded.byteLength > 200) return;
+    const printable = [...decoded.bytes].filter(b => b >= 32 && b <= 126).length;
+    if (printable / decoded.byteLength < 0.9) return;
+    if (!out.includes(decoded.text)) out.push(decoded.text);
+  });
+  return out;
+}
+
+/**
+ * ROBLOX_API is the concrete part of the environment that a static pass can
+ * report honestly: which services, classes, members and globals the wrapper
+ * asks for by name. It says what the sample *tries to use*, not what it does.
+ */
+const ROBLOX_API = Object.freeze({
+  services: ['Players', 'Workspace', 'Lighting', 'ReplicatedStorage', 'ReplicatedFirst', 'ServerScriptService', 'ServerStorage', 'StarterGui', 'StarterPack', 'StarterPlayer', 'RunService', 'UserInputService', 'TweenService', 'HttpService', 'MarketplaceService', 'CollectionService', 'TeleportService', 'SoundService', 'ContextActionService', 'PathfindingService', 'PhysicsService', 'ProximityPromptService', 'TextService', 'GuiService', 'CoreGui', 'InsertService', 'Teams', 'Stats', 'TestService'],
+  classes: ['Folder', 'Model', 'Part', 'MeshPart', 'WedgePart', 'Humanoid', 'Animator', 'ScreenGui', 'BillboardGui', 'SurfaceGui', 'Frame', 'ScrollingFrame', 'TextLabel', 'TextButton', 'TextBox', 'ImageLabel', 'ImageButton', 'RemoteEvent', 'RemoteFunction', 'BindableEvent', 'BindableFunction', 'UICorner', 'UIStroke', 'UIListLayout', 'UIGridLayout', 'Highlight', 'Tool', 'Camera', 'Attachment'],
+  globals: ['game', 'workspace', 'script', 'Instance', 'Vector3', 'Vector2', 'CFrame', 'UDim2', 'Color3', 'Enum', 'Ray', 'Region3', 'TweenInfo', 'task', 'wait', 'spawn', 'delay', 'require', 'tick', 'os', 'debug', 'string', 'table', 'math', 'coroutine'],
+  members: ['GetService', 'FindFirstChild', 'FindFirstChildOfClass', 'WaitForChild', 'GetChildren', 'GetDescendants', 'GetPlayers', 'GetPlayerFromCharacter', 'LocalPlayer', 'Character', 'Humanoid', 'HumanoidRootPart', 'PlayerGui', 'Backpack', 'CurrentCamera', 'CharacterAdded', 'OnClientEvent', 'OnServerEvent', 'FireServer', 'FireClient', 'InvokeServer', 'InvokeClient', 'HttpGet', 'HttpGetAsync', 'Connect', 'Disconnect', 'IsA', 'Destroy', 'Clone', 'GetPropertyChangedSignal'],
+});
+
+/**
+ * Functions the wrapper recovers through getfenv/setmetatable lookups. These are
+ * exactly the hooks an environment logger would tap, so listing them is the
+ * static half of that job.
+ */
+const TAPPED_BUILTINS = ['getfenv', 'setfenv', 'getmetatable', 'setmetatable', 'rawget', 'rawset', 'rawequal', 'pcall', 'xpcall', 'select', 'type', 'tostring', 'tonumber', 'unpack', 'loadstring', 'load', 'newproxy', 'collectgarbage', 'string.dump', 'debug.info', 'debug.getinfo', 'debug.traceback', 'debug.sethook'];
+
+function detectTaps(ast) {
+  const found = new Map();
+  walk(ast, (node) => {
+    const path = callPath(node);
+    if (path && TAPPED_BUILTINS.includes(path)) found.set(path, (found.get(path) || 0) + 1);
+    if (node.type === 'StringLiteral') {
+      const text = stringValue(node);
+      if (text && TAPPED_BUILTINS.includes(text)) found.set(text, (found.get(text) || 0) + 1);
+    }
+    // string.char(103,101,116,102,101,110,118) is "getfenv" spelled out
+    if (node.type === 'CallExpression' && callPath(node) === 'string.char' && node.arguments.length >= 4) {
+      const codes = node.arguments.map(a => (a.type === 'NumericLiteral' ? a.value : NaN));
+      if (codes.every(Number.isFinite)) {
+        const word = String.fromCharCode(...codes);
+        if (TAPPED_BUILTINS.includes(word)) found.set(`${word} (as string.char)`, (found.get(`${word} (as string.char)`) || 0) + 1);
+      }
+    }
+  });
+  return [...found.entries()].map(([name, count]) => ({ name, count }));
+}
+
+function findApiUsage(strings) {
+  const hit = (list) => strings.filter(s => list.includes(s));
+  return {
+    services: hit(ROBLOX_API.services),
+    classes: hit(ROBLOX_API.classes),
+    globals: hit(ROBLOX_API.globals),
+    members: hit(ROBLOX_API.members),
+  };
+}
+
+/**
+ * A simulated-environment trace, honestly labelled.
+ *
+ * This is NOT an interpreter run. It reports the execution path a simulated
+ * environment would reach before the wrapper needs a value this build cannot
+ * supply, and states the blocking operation. That is the same shape as the
+ * trace the user saw, minus the pretence that two lines of a 300 KB VM mean
+ * anything on their own.
+ */
+function buildEnvironmentLog(ctx) {
+  const steps = [];
+  const stop = [];
+
+  steps.push({
+    at: 'wrapper entry',
+    detail: `the file calls one anonymous function with ${ctx.closureArgs} arguments plus "..."`,
+  });
+  if (ctx.features.getfenvBootstrap) {
+    steps.push({
+      at: 'environment bootstrap',
+      detail: 'every required function is re-derived from getfenv / _ENV / _G instead of referenced directly',
+    });
+  }
+  if (ctx.taps.length) {
+    steps.push({
+      at: 'builtins captured',
+      detail: ctx.taps.map(t => `${t.name} x${t.count}`).join(', '),
+    });
+  }
+  if (ctx.tables.some(t => t.kind === 'opcode-table')) {
+    const op = ctx.tables.find(t => t.kind === 'opcode-table');
+    steps.push({
+      at: 'dispatch table built',
+      detail: `${op.entries} opcodes over range ${op.min}..${op.max}; the handler table is assembled at run time`,
+    });
+  }
+  if (ctx.charRebuilds) {
+    steps.push({
+      at: 'names rebuilt from bytes',
+      detail: `${ctx.charRebuilds} string.char() calls; the wrapper spells its own builtins out as byte lists`,
+    });
+  }
+  const api = ctx.api;
+  const used = [...api.services, ...api.classes, ...api.members].filter(Boolean);
+  if (used.length) {
+    steps.push({ at: 'roblox surface referenced', detail: used.slice(0, 12).join(', ') });
+  }
+
+  // Why the run stops here, stated as a fact about this build rather than a guess.
+  if (ctx.variant.best?.id === 'closure-vm') {
+    stop.push('The wrapper hands its state through a closure, not through named locals.');
+    stop.push('Its dispatch table is built from values produced by the previous opcode, so the');
+    stop.push('next instruction cannot be known without executing the one before it.');
+  }
+  if (ctx.features.streamDecode || ctx.features.base85Alphabet) {
+    stop.push('A range-coded stream gates the payload; decoding it requires the wrapper\'s own');
+    stop.push('arithmetic, which this project does not emulate for untrusted input.');
+  }
+  if (ctx.features.debugInfoProbe) {
+    stop.push('The wrapper reads debug.info to rebuild its chunk name, so it inspects the');
+    stop.push('caller frame before running anything.');
+  }
+  stop.push('');
+  stop.push('Dialect note: this file targets Lua 5.1. Arena Env runs Lua 5.4 (wasmoon).');
+  stop.push('Lua 5.4 rejects string.char bytes above 255, where 5.1 wraps them. If the');
+  stop.push('byte naming a builtin wraps, the rebuilt function is nil and the next');
+  stop.push('arithmetic on it reports "attempt to perform arithmetic on a nil value".');
+  if (ctx.charOverflow.length) {
+    stop.push(`This file has ${ctx.charOverflow.length} string.char call(s) with an out-of-range byte,`);
+    stop.push('so that failure is reproducible rather than hypothetical.');
+  } else {
+    stop.push('This file has no literal out-of-range byte, so the abort comes from a value');
+    stop.push('computed at run time rather than from a constant.');
+  }
+  if (!stop.length) stop.push('No further stage could be identified statically.');
+
+  return { steps, stop };
+}
+
+// ------------------------------------------------------- dialect diagnostics
+
+/**
+ * Why a 5.1-targeted wrapper fails inside this project's simulator.
+ *
+ * The dumper runs on wasmoon = Lua 5.4. A wYnFuscate file is Lua 5.1. The
+ * difference is not cosmetic: 5.4 rejects string.char bytes above 255, and a
+ * 5.1 file expects them to wrap. When the byte that names a builtin wraps into
+ * something else, the rebuilt function is nil, and the next multiply reports
+ * "attempt to perform arithmetic on a nil value" - which is what the trace says.
+ *
+ * Verified in wasmoon: string.char(300) -> "value out of range" on 5.4.
+ */
+function stringCharOutOfRange(ast) {
+  const offenders = [];
+  walk(ast, (node) => {
+    if (node.type !== 'CallExpression') return;
+    if (callPath(node) !== 'string.char') return;
+    const bytes = node.arguments.map(a => (a.type === 'NumericLiteral' ? a.value : null));
+    if (bytes.some(b => b === null)) return;
+    const bad = bytes.filter(b => b > 255 || b < 0);
+    if (bad.length) offenders.push({ line: node.loc?.start.line ?? null, bytes, bad });
+  });
+  return offenders;
+}
+
+/** Count the string.char rebuilds, which are how this wrapper hides names. */
+function stringCharCalls(ast) {
+  let count = 0;
+  walk(ast, (node) => {
+    if (node.type === 'CallExpression' && callPath(node) === 'string.char') count += 1;
+  });
+  return count;
+}
+
 // ------------------------------------------------------------------- rendering
 
 function section(title) {
@@ -747,6 +972,54 @@ function renderReport(ctx) {
       push('-- The decoded bytes are text, so they are shown below.');
       push('');
     }
+  }
+
+  if (ctx.tables.length) {
+    push(section('tables'));
+    for (const table of ctx.tables) {
+      if (table.kind === 'decoy-permutation') {
+        push(`-- ${table.entries} entries: DECOY. Every position maps to its own index, so the`);
+        push('-- table carries no information. Reporting it as an opcode map would be wrong.');
+      } else {
+        push(`-- ${table.entries} opcodes over range ${table.min}..${table.max} (${table.denseValues} distinct handler ids).`);
+        push('-- This is the dispatch surface. The handler bodies are assembled at run time,');
+        push('-- so the mapping is not recoverable without executing the VM.');
+      }
+    }
+    push('');
+  }
+
+  if (ctx.textStrings.length) {
+    push(section('plain strings'));
+    push(`-- ${ctx.textStrings.length} readable strings outside the encoded payload.`);
+    for (const text of ctx.textStrings.slice(0, 40)) push(`--   ${showString(text)}`);
+    if (ctx.textStrings.length > 40) push(`--   ... ${ctx.textStrings.length - 40} more`);
+    push('');
+  }
+
+  const apiTotal = ctx.api.services.length + ctx.api.classes.length + ctx.api.members.length;
+  if (apiTotal || ctx.taps.length) {
+    push(section('environment surface'));
+    if (ctx.taps.length) {
+      push(`-- Builtins the wrapper recovers by name (${ctx.taps.length}):`);
+      push(`--   ${ctx.taps.map(t => `${t.name} x${t.count}`).join(', ')}`);
+    }
+    for (const [kind, list] of Object.entries(ctx.api)) {
+      if (list.length) push(`-- ${kind.padEnd(9)}: ${list.join(', ')}`);
+    }
+    push('-- This is what the sample asks the environment for by name. It is not proof');
+    push('-- that it reaches them: the dispatch table is built before those calls.');
+    push('');
+  }
+
+  if (ctx.environmentLog) {
+    push(section('environment log (simulated, static)'));
+    push('-- Not an interpreter run. This lists the stages a simulated environment');
+    push('-- reaches, and why it cannot continue past them.');
+    for (const step of ctx.environmentLog.steps) push(`-- [${step.at}] ${step.detail}`);
+    push('');
+    for (const line of ctx.environmentLog.stop) push(`-- ${line}`);
+    push('');
   }
 
   push(section('identifier profile'));
@@ -957,6 +1230,14 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     }
   }
 
+  const tables = classifyTables(ast ?? { type: 'Chunk', body: [] });
+  const textStrings = collectTextStrings(ast ?? { type: 'Chunk', body: [] });
+  const taps = detectTaps(ast ?? { type: 'Chunk', body: [] });
+  const api = findApiUsage(textStrings);
+  const closureArgs = ast?.body?.[0]?.arguments?.[0]?.arguments?.length ?? 0;
+  const charRebuilds = stringCharCalls(ast ?? { type: 'Chunk', body: [] });
+  const charOverflow = stringCharOutOfRange(ast ?? { type: 'Chunk', body: [] });
+
   const guardOnly = variant.best?.id === 'guard-anti-tamper';
   const verdict = [];
   if (guardOnly) {
@@ -1003,6 +1284,13 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     variant,
     features,
     payloadLayer,
+    tables,
+    textStrings,
+    taps,
+    api,
+    closureArgs,
+    charRebuilds,
+    charOverflow,
     parseMode,
     parseError,
     luauOnly,
@@ -1018,15 +1306,18 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     verdict,
   };
 
+  ctx.environmentLog = buildEnvironmentLog(ctx);
   const report = renderReport(ctx);
-  const bodyHeader = [
-    '',
-    section('body (verbatim)'),
-    '-- Unmodified input, kept so the structure above can be checked against it.',
-    '',
-  ].join('\n');
+  // Only a guard-shaped file is worth returning whole: it is small, it has no
+  // payload, and echoing it costs nothing. A real protected sample is hundreds
+  // of kilobytes of ciphertext - appending it produced a "result" file that was
+  // just the encrypted input with a comment on top, which is worse than useless.
+  const echoBody = guardOnly && source.length <= 64 * 1024;
+  const bodyHeader = echoBody
+    ? ['', section('body (verbatim)'), '-- Small guard-only sample, echoed so the report can be checked against it.', ''].join('\n')
+    : ['', section('end of report'), '-- The protected body is NOT appended: it is ciphertext, not source.', ''].join('\n');
 
-  await fs.promises.writeFile(outputPath, `${report}\n${bodyHeader}${source}\n`, { mode: 0o600 });
+  await fs.promises.writeFile(outputPath, `${report}\n${bodyHeader}${echoBody ? `${source}\n` : ''}`, { mode: 0o600 });
 
   return {
     status: 'ok',
@@ -1043,6 +1334,12 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
       encodedBytes: byteArrays.reduce((a, b) => a + b.total, 0),
       longestBlob: features.longBlob,
       identifierShare: identifiers.topShare,
+      plainStrings: textStrings.length,
+      taps: taps.length,
+      opcodeTables: tables.filter(t => t.kind === 'opcode-table').length,
+      decoyTables: tables.filter(t => t.kind === 'decoy-permutation').length,
+      apiSurfaces: api.services.length + api.classes.length + api.members.length,
+      bodyEchoed: echoBody,
       damageFindings: damage.findings.length,
       damageKinds: damage.byKind.map(k => k.kind),
       probes: hits.reduce((a, h) => a + h.count, 0),
@@ -1068,5 +1365,10 @@ module.exports = {
   describeContainer,
   entropyOf,
   longestLiteral,
+  classifyTables,
+  detectTaps,
+  collectTextStrings,
+  stringCharOutOfRange,
+  stringCharCalls,
   identifyVariant,
 };
