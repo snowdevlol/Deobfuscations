@@ -2,11 +2,12 @@
   "id": "dump-antitamper-and-luau",
   "title": "Anti-Tamper Linked to .dump and Full Luau Support",
   "new": [
-    "`.dump` now extracts the anti-tamper guard and calls it inside the sandbox, so the report records what the guard did, not what its source implies.",
-    "The probe restores the numeric constants the guard closes over. Its mixing arithmetic reads them from the parent chunk, which is why a bare call aborted with a modulo on nil.",
-    "The delivered `.dump` file now carries the observed outcome (`antitamper.called`, `antitamper.observed`) alongside the recovered whitelist and hidden names.",
-    "Luau is parsed with tree-sitter using real node names, so `continue`, compound assignment, type aliases, if-expressions and string interpolation are recognised as Luau, not as unparsable.",
-    "`vector` is published in the simulated globals. It was defined but never exported, so a Luau script indexing it aborted at `index nil with 'create'` before doing anything.",
+    "`.dump` extracts the anti-tamper guard and calls it inside the sandbox, so the report records what the guard did, not what its source implies.",
+    "`.dump` decodes the global names a virtualised payload builds from byte arrays. The key is solved, not assumed, and nothing is reported unless the decode is unambiguous.",
+    "The probe restores the numeric constants the guard closes over; without them its arithmetic divided by nil and a bare call aborted.",
+    "The delivered file carries the observed outcome (`antitamper.called`, `antitamper.observed`) and the recovered global names.",
+    "Luau is parsed with tree-sitter using real node names, so `continue`, compound assignment, type aliases, if-expressions and interpolation are recognised as Luau.",
+    "`vector` is published in the simulated globals; it was defined but never exported, so Luau scripts indexing it aborted at `index nil with 'create'`.",
     "`.wyn` falls back to the Luau parse mode and reports which mode was used."
   ],
   "fixed": [

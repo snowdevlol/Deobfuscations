@@ -762,6 +762,19 @@ async function runDump(inputPath, outputPath, options = {}) {
       }
     } catch { /* extraction is best effort; the raw trace is still valid */ }
   }
+  // Names the payload looks up are decoded from its byte arrays. They survive
+  // even when the VM aborts early, which is the usual case for a protected
+  // sample, so they are worth reporting next to the trace.
+  if (options.antiTamper !== false) {
+    try {
+      const lookups = require('./decoded-lookups').decodeGlobalLookups(source);
+      if (lookups) {
+        result.globalLookups = lookups;
+        const renderedLookups = require('./decoded-lookups').renderLookups(lookups);
+        result.source = `${result.source.replace(/\s*$/, '')}\n\n${renderedLookups}`;
+      }
+    } catch { /* decoding is best effort; the trace is still valid */ }
+  }
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });
   }
@@ -769,7 +782,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     throw Object.assign(new Error('dumper output too large'), { code: 'OUTPUT_LIMIT' });
   }
   await fs.promises.writeFile(outputPath, result.source, { encoding: 'utf8', mode: 0o600 });
-  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(result.antiTamper ? { antiTamper: { found: true, name: result.antiTamper.name, bytes: result.antiTamper.bytes, hiddenNames: result.antiTamper.hiddenNames, steps: result.antiTamper.steps.length, observed: result.antiTamper.observed?.length || 0, completed: result.antiTamper.completed === true } } : {}), ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
+  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(result.antiTamper ? { antiTamper: { found: true, name: result.antiTamper.name, bytes: result.antiTamper.bytes, hiddenNames: result.antiTamper.hiddenNames, steps: result.antiTamper.steps.length, observed: result.antiTamper.observed?.length || 0, completed: result.antiTamper.completed === true } } : {}), ...(result.globalLookups ? { globalLookups: { key: result.globalLookups.key, count: result.globalLookups.names.length, names: result.globalLookups.names.slice(0, 16) } } : {}), ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
 }
 
 // Only fixed protocol codes from Clyde's CLI may reach a Discord result. Do not
