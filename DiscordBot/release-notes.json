@@ -12,7 +12,8 @@
   "fixed": [
     "`.dump` refused a chunk whose only content was a guard as empty output. The emptiness rule is now applied after extraction, so such a file yields an anti-tamper report instead of `DUMPER_EMPTY`.",
     "The result report distinguishes a guard that was called and returned from one that was extracted but could not complete, instead of presenting both as observed.",
-    "The anti-tamper probe ran on the caller's runtime, where the guard's Luau-only globals are absent and the call aborted; it now runs on the Luau runtime."
+    "The anti-tamper probe ran on the caller's runtime, where the guard's Luau-only globals are absent and the call aborted; it now runs on the Luau runtime.",
+    "`newproxy` was missing from the Luau runtime, so a protected sample that allocates its VM state with the Lua 5.1 builtin stopped at `attempt to call a nil value` before running. Both runtimes now expose it and report it as userdata, with no metatable invented for `newproxy(false)`."
   ],
   "removed": [
     "No commands were removed in this release."

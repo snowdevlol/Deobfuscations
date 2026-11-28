@@ -343,3 +343,27 @@ test('tamper-controlled errors are recorded as untrusted trace data', async()=>{
    assert.match(result.source,/Larp skid/);
  }
 });
+
+test('newproxy exists in both runtimes and both agree that it is userdata', async () => {
+  // A protected sample allocated its VM state with newproxy and stopped with
+  // "attempt to call a nil value" on the Luau runtime, where the builtin was
+  // removed. The value stays a simulated userdata, not a real one, but type()
+  // and typeof() must not disagree between runtimes: a target branching on
+  // `type(x) == "userdata"` would otherwise take different paths.
+  const program = [
+    'local u = newproxy(true)',
+    'local v = newproxy(false)',
+    'print("T", type(u), typeof(u), type(v), typeof(v))',
+    'print("GM", tostring(getmetatable(v)))',
+    'getmetatable(u).__index = function() return 7 end',
+    'print("IDX", u.anything)',
+  ].join('\n');
+  for (const runtime of ['luau', 'legacy']) {
+    const result = await dumpEnvironment(program, { runtime, timeoutMs: 8000 });
+    assert.doesNotMatch(result.source, /attempt to call a nil value/, runtime);
+    assert.match(result.source, /"T", "userdata", "userdata", "userdata", "userdata"/, runtime);
+    // newproxy(false) must not acquire a metatable it never had.
+    assert.match(result.source, /"GM", "nil"/, runtime);
+    assert.match(result.source, /"IDX", 7/, runtime);
+  }
+});

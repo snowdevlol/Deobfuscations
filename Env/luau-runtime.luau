@@ -1530,7 +1530,28 @@ env.wait = function(duration)
 end
 env.print = function(...) record({kind="invoke", name="print", args=arguments(...)}) end
 env.warn = function(...) record({kind="invoke", name="warn", args=arguments(...)}) end
+-- `newproxy` is a Lua 5.1 builtin that Roblox and executors still expose. Luau
+-- removed it, so a protected script that allocates its state this way stopped
+-- at "attempt to call a nil value" before the VM ever ran. The value is a
+-- simulated userdata: an ordinary table whose type()/typeof() is reported as
+-- userdata, matching the legacy environment.
+local newproxyObjects = setmetatable({}, {__mode = "k"})
+env.newproxy = function(withMeta)
+    local object = {}
+    newproxyObjects[object] = true
+    if withMeta == true then setmetatable(object, {}) end
+    return object
+end
+-- type() must agree with typeof(): a real newproxy value is userdata, and a
+-- target that branches on `type(x) == "userdata"` would otherwise take a
+-- different path here than in the legacy environment.
+local newproxyBaseType = type
+env.type = function(value)
+    if newproxyObjects[value] then return "userdata" end
+    return newproxyBaseType(value)
+end
 env.typeof = function(value)
+    if newproxyObjects[value] then return "userdata" end
     local info = proxyInfo[value]
     if info then
         if info.class == "Vector3" or info.class == "Vector2" or info.class == "Color3" or info.class == "UDim" or info.class == "UDim2" or (info.class == "CFrame" and info.rotation) or
@@ -1615,6 +1636,7 @@ if __arena_compat == true then
     -- The values remain tables, not real userdata. This deliberately changes
     -- only the type() result for two mock roots and simulated Vector3 values.
     local function compatibleType(value)
+        if newproxyObjects[value] then return "userdata" end
         local info = proxyInfo[value]
         if value == game or value == workspace or (info and info.class == "Vector3" and info.valueObject) then
             return "userdata"
