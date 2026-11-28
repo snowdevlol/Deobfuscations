@@ -221,3 +221,34 @@ Fixes:
 | `src/index.js` | Those three codes resolve to localized sentences; `result.note` explains that the attachment is a bytecode dump and that nothing was executed. |
 | `src/index.js` | If a failure still resolves to the generic message, a bounded code-only breadcrumb (`Unclassified handler failure: <code>`) is logged — never the message, never content. |
 | `test/obscura-static.test.js` | Two integration tests drive the real `handleMessage` with the real adapter: a valid payload must be delivered with the bytecode note and no syntax warning, and a non-Obscura file must produce the specific "not a payload the static Obscura decoder recognizes" reply — asserting that `internal error` never appears. |
+
+## 14. Packaging the decoder with the bot (`OBSCURA_UNAVAILABLE`)
+
+Users hit `OBSCURA_UNAVAILABLE` in production: the adapter was resolved from
+`REPO_ROOT/.deobf/obscura/bot_adapter.py`, but deployments that build only the
+`DiscordBot/` directory (and the Docker image, which copies just
+`DiscordBot/src`) never contained that path. The command could never work there,
+regardless of the input.
+
+The adapter now ships inside the bot tree:
+
+```
+DiscordBot/src/obscura/{bot_adapter.py,decode.py,handlers.py,lua_literal.py}
+DiscordBot/test/fixtures/obscura/sample.txt     # build-time smoke input
+```
+
+`paths().obscuraAdapter` resolves the first existing candidate:
+
+1. `$OBSCURA_ADAPTER`
+2. `DiscordBot/src/obscura/bot_adapter.py`  (ships with the app)
+3. `$TOOLS_ROOT/obscura/bot_adapter.py`
+4. `<repo>/.deobf/obscura/bot_adapter.py`   (development source)
+
+The Docker image runs the adapter on the bundled sample during build and fails
+if the dump marker is missing, so a silently missing decoder cannot ship again.
+Two tests guard the layout: one asserts the resolved adapter lives under
+`DiscordBot/src/obscura`, the other asserts the shipped copies stay
+byte-identical to `.deobf/obscura` (edit both, or copy them over).
+
+`.deobf/obscura` remains the source of truth for development and tests; the
+`DiscordBot/src/obscura` copy is what production runs.

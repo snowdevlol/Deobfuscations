@@ -216,6 +216,7 @@ const translations = {
     err_goofy_failed: "Goofy could not recover source from this format; only supported v11 inputs are accepted. No output attached.",
     err_goofy_unavailable: "Goofy or its required sandbox is unavailable.",
     help_cmd_lus: '`.lus <attachment|URL>` — Statically deobfuscate selected Luast v1.0.x and v1.1.3 Level 1 variants; ambiguous strings and unreconstructed control flow are rejected.',
+    err_obscura_unavailable: "This bot instance was deployed without the Obscura static decoder, so the command cannot run here. Ask the bot operator to redeploy the current build.",
     err_obscura_unsupported: "This file is not a payload the static Obscura decoder recognizes. SP, Luraph and other families are not handled by this command.",
     err_obscura_input_limit: "The file is too large for the Obscura decoder.",
     err_obscura_failed: "The static Obscura decoder could not finish; no output was attached.",

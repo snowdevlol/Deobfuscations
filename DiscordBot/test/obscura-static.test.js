@@ -208,3 +208,22 @@ test('an unclassified failure gets a correlation ref and logs only its code', { 
   assert.doesNotMatch(notice, /secret detail/);
   assert.doesNotMatch(warnings.join('\n'), /secret detail/);
 });
+
+test('the adapter ships inside DiscordBot, so a deploy of this directory alone works', () => {
+  const { paths } = require('../src/tools');
+  const adapter = paths().obscuraAdapter;
+  assert.equal(path.dirname(adapter), path.join(__dirname, '..', 'src', 'obscura'));
+  for (const file of ['bot_adapter.py', 'decode.py', 'handlers.py', 'lua_literal.py']) {
+    assert.ok(fs.existsSync(path.join(path.dirname(adapter), file)), file);
+  }
+});
+
+test('the shipped copy is byte-identical to the source copy in .deobf', { skip }, () => {
+  const source = path.join(root, '.deobf', 'obscura');
+  const shipped = path.join(__dirname, '..', 'src', 'obscura');
+  if (!fs.existsSync(source)) return;
+  for (const file of ['bot_adapter.py', 'decode.py', 'handlers.py', 'lua_literal.py']) {
+    assert.deepEqual(fs.readFileSync(path.join(shipped, file)), fs.readFileSync(path.join(source, file)),
+      `${file} drifted between .deobf/obscura and DiscordBot/src/obscura`);
+  }
+});

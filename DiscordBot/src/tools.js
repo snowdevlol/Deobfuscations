@@ -47,7 +47,14 @@ function paths() {
     ironveilCli: path.join(TOOLS_ROOT, 'IronVeil', 'deobfuscator', 'index.js'),
     herculesAdapter: process.env.HERCULES_ADAPTER || path.join(TOOLS_ROOT, 'Hercules', 'deobfuscator', 'bot_adapter.py'),
     luastAdapter: process.env.LUAST_ADAPTER || path.join(TOOLS_ROOT, 'Luast', 'deobfuscator', 'bot_adapter.py'),
-    obscuraAdapter: process.env.OBSCURA_ADAPTER || path.join(REPO_ROOT, '.deobf', 'obscura', 'bot_adapter.py'),
+    // The adapter must ship inside DiscordBot/src: deployments that build only
+    // this directory never saw REPO_ROOT/.deobf, which surfaced to users as
+    // OBSCURA_UNAVAILABLE ("engine could not process this file").
+    obscuraAdapter: process.env.OBSCURA_ADAPTER || [
+      path.join(__dirname, 'obscura', 'bot_adapter.py'),
+      path.join(TOOLS_ROOT, 'obscura', 'bot_adapter.py'),
+      path.join(REPO_ROOT, '.deobf', 'obscura', 'bot_adapter.py'),
+    ].find(candidate => fs.existsSync(candidate)) || path.join(__dirname, 'obscura', 'bot_adapter.py'),
   };
 }
 

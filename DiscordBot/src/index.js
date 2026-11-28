@@ -287,6 +287,9 @@ function userError(error, lang) {
     return t(stages.has(error.stage) ? `err_77_${error.stage}` : 'err_77_failed', resolvedLang);
   }
   if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
+  // The decoder file is missing from the running image: that is a deployment
+  // fault the operator must fix, and saying so beats "internal error".
+  if (code === 'OBSCURA_UNAVAILABLE') return t('err_obscura_unavailable', resolvedLang);
   if (code === 'OBSCURA_UNSUPPORTED') return t('err_obscura_unsupported', resolvedLang);
   if (code === 'OBSCURA_INPUT_LIMIT') return t('err_obscura_input_limit', resolvedLang);
   if (code === 'OBSCURA_FAILED') return t('err_obscura_failed', resolvedLang);

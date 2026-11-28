@@ -126,6 +126,7 @@ COPY --chown=node:node DiscordBot/src ./src
 COPY --chown=node:node DiscordBot/config ./config
 COPY --chown=node:node DiscordBot/vendor ./vendor
 COPY --chown=node:node DiscordBot/test/fixtures/luau-bytecode/basic.luauc /tmp/arena-luau-smoke.luauc
+COPY --chown=node:node DiscordBot/test/fixtures/obscura/sample.txt /tmp/arena-obscura-smoke.txt
 # Input is parsed as data by the XHider engine, never executed.
 COPY --chown=node:node XHider/tests/fixtures/fibo.lua /tmp/arena-xhider-smoke.lua
 COPY --chown=node:node XHider/tests/fixtures/direct_basic_1.lua /tmp/arena-xhider-partial-smoke.lua
@@ -209,6 +210,10 @@ RUN set -eu; \
     rm -f /tmp/goofy-cleaner-smoke.lua /tmp/goofy-cleaner-report.json /tmp/goofy-cleaner-calls.txt; \
     test -s /app/tools/AZT/candidate.py; test -s /app/tools/AZT/inspect_azt.py; \
     python3 -B -s -E /app/tools/AZT/candidate.py --help >/dev/null; \
+    test -s /app/src/obscura/bot_adapter.py; \
+    python3 /app/src/obscura/bot_adapter.py /tmp/arena-obscura-smoke.txt /tmp/arena-obscura-out.txt; \
+    grep -qF '; Obscura VM bytecode' /tmp/arena-obscura-out.txt; \
+    rm -f /tmp/arena-obscura-smoke.txt /tmp/arena-obscura-out.txt; \
     test -s /app/tools/Hercules/deobfuscator/bot_adapter.py; \
     python3 -c "import sys; sys.path.insert(0, '/app/tools/Hercules/deobfuscator'); import deobfhercules; assert callable(deobfhercules.deobfuscate)"; \
     python3 -B -s -E /app/tools/IronBrew2/bot_adapter.py /app/tools/IronBrew2/tests/fixtures/descriptor/trusted.obfuscated.lua > /tmp/ib2-smoke.lua; \
