@@ -193,6 +193,14 @@ So the split is:
 | Fold and map reachable constants | done for guard-shaped samples |
 | Profile the encoded payload (size, entropy, structure) | done |
 | Report rename damage instead of hiding it | done |
+| Recover constants + dispatch tables | **in the engine** |
+| Report plain strings and Roblox surface | **in the engine** |
+| Environment log (simulated, static) | **in the engine**, labelled as not-a-run |
+| Return the encrypted body as the result | **removed** — it was worse than useless |
+| Recover constants + dispatch tables | **in the engine** |
+| Report plain strings and Roblox surface | **in the engine** |
+| Environment log (simulated, static) | **in the engine**, labelled as not-a-run |
+| Return the encrypted body as the result | **removed** - it was worse than useless |
 | Decode base85 layer | **in the engine**, 8/160 samples |
 | Decode the compression layer | **not in the engine**; hand-found parameters on 4/8 with a system tool |
 | Recover payload to source | **not done**, needs VM emulation |
