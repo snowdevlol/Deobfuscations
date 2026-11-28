@@ -285,3 +285,21 @@ test('the bot attaches the decoded strings next to the dump', { skip }, async ()
   // here; the decoded content itself is covered by the adapter test above.
   assert.match(JSON.stringify(harness.sent[0]), /literal strings recovered from the payload/);
 });
+
+test('constant blobs cover every CONSTANT use on a valid tag', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'from decode import Payload, Decoder',
+    `p = Payload(open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read())`,
+    'r = Decoder(p).run()',
+    'blobs = p.constant_blocks()',
+    'recs = p.constant_records(r.blocks, 100)',
+    'print(len(blobs), len(recs), sum(1 for x in recs if x["tag"] is None), sum(1 for x in recs if x["tag"] == 0))',
+  ].join('\n')], { encoding: 'utf8' });
+  const [blobs, uses, missing, tag0] = probe.stdout.trim().split(/\s+/).map(Number);
+  assert.equal(blobs, 207);
+  assert.equal(uses, 3086);
+  assert.equal(missing, 0);
+  assert.equal(tag0, 3086);
+});

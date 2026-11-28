@@ -75,6 +75,21 @@ this build — validated with zero out-of-range offsets, so the mapping is prove
 Turning a tag-0 record into its value needs `lcs`/`lcq` and the rolling state
 `lgi`, which is the remaining work.
 
+### What was tried for the numeric values (negative result, recorded)
+
+1. Re-implemented the payload's own keystream: `_ksbase`, `_nc` (uses `_NST`),
+   `_chn` (uses the 17,333,050-entry `_HC` ladder), `lcq` and `lcs`.
+2. Read the tag-0 record layout from `lh`: three big-endian 3-byte fields
+   (`hi`, `mid`, `lo`), value = `lcs(mid, hi + ip*217 + lgi + lgj, 7) - lo`.
+3. Solved for the state term directly: with a known value from an independent
+   decode (`CONSTANT 4984 → 23194219662`) the required `lcq(K,7)` was fixed, and
+   `K` was searched over 1…400,000. **No hit.** So either the sample's blob is not
+   the first blob of the file, or the byte order/state model differs. Recording
+   this stops the next attempt from repeating the same search.
+
+Next concrete step: derive `_dop`/`lgi` from the payload's own `lfg` decoder and
+validate on an instruction whose block and blob are unambiguous, then widen.
+
 ### Original notes
 
 

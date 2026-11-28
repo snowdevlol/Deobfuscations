@@ -312,3 +312,19 @@ them to `*.strings.txt` and attaches it next to the dump.
 * Constant blobs: 207 blobs for 207 blocks, and every one of the 3,086 `CONSTANT`
   operands lands inside its block's blob on a valid tag byte — proof of the
   offset model, with zero exceptions.
+
+## 19. Constant inventory (milestone 2, part 2a)
+
+`Payload.constant_blocks()` / `Payload.constant_records()` expose the constant
+model that was proven but not yet decoded:
+
+```
+; constants=3086 uses in 207 blobs (tag0x3086); operand = byte offset into the block's own blob
+```
+
+* 207 blobs (`nyt="…"`) for 207 blocks, in source order.
+* 3,086 `CONSTANT` uses, all tag `0`, all inside their block's blob (no
+  out-of-range offset).
+* Each tag-0 record carries three big-endian 3-byte fields; decoding them to the
+  final number needs the rolling `lgi` state — see `LIFTER.md` for the negative
+  result of the first attempt, so it is not repeated.

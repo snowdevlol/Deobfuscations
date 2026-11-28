@@ -235,6 +235,32 @@ class Payload:
             out.append(text)
         return out
 
+    def constant_blocks(self):
+        """Byte blobs that hold each block's constants, in source order."""
+        return [unescape(m.group(1)) for m in re.finditer(r'nyt="((?:[^"\\]|\\.)*)"', self.src)]
+
+    def constant_records(self, blocks, constant_op):
+        """One record per CONSTANT instruction: offset, tag and raw triple."""
+        blob_list = self.constant_blocks()
+        rows = []
+        for index, row in enumerate(blocks):
+            blob = blob_list[index] if index < len(blob_list) else b""
+            for ip, (op, a, _b) in enumerate(row["_instructions"], 1):
+                if op != constant_op:
+                    continue
+                if a >= len(blob):
+                    rows.append({"block": index, "ip": ip, "offset": a, "tag": None})
+                    continue
+                tag = blob[a]
+                triple = None
+                if tag == 0 and a + 9 < len(blob):
+                    b = blob[a + 1:a + 10]
+                    triple = (b[0] * 65536 + b[1] * 256 + b[2],
+                              b[3] * 65536 + b[4] * 256 + b[5],
+                              b[6] * 65536 + b[7] * 256 + b[8])
+                rows.append({"block": index, "ip": ip, "offset": a, "tag": tag, "triple": triple})
+        return rows
+
     def build_fingerprint(self) -> str:
         """Stable id for this build: opcode table plus the mined constants."""
         seed = "|".join(str(x) for x in self.laf) + f"|{self.lck}|{self.lcl}"

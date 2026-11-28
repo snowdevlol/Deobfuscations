@@ -52,3 +52,5 @@ literals, decoded by XOR 241 (`lch` in the payload). 24 lines for this build.
 | --- | --- |
 | `bot-output.txt` | `e2c6056fc4572a32cf3be39a5d8fcab47bd61700481d54c988cecb3e9067933c` |
 | `bot-output.strings.txt` | `733073917009b73c39b0435b0b1983ea92168b97acdf8192c218fbcba2df51f2` |
+
+Current dump hash (after milestone 1 + 2): `c53f8e181d23354a5d6ee82f4e979ce2b6fd654d5eebd4cb976547ac83479f4b`

@@ -72,6 +72,15 @@ def dump(payload, decoder, report) -> str:
     if names:
         lines.append(f"; build={payload.build_fingerprint()} named_ops={len(names)}"
                      f" (unnamed opcodes keep their number; numbering is per build)")
+    constant_op = next((int(raw) for raw, name in names.items() if name == "CONSTANT"), None)
+    records = payload.constant_records(report.blocks, constant_op) if constant_op else []
+    if records:
+        tags = {}
+        for record in records:
+            tags[record["tag"]] = tags.get(record["tag"], 0) + 1
+        summary = " ".join(f"tag{tag}x{count}" for tag, count in sorted(tags.items(), key=lambda kv: (kv[0] is None, kv[0])))
+        lines.append(f"; constants={len(records)} uses in {len(payload.constant_blocks())} blobs ({summary});"
+                     f" operand = byte offset into the block's own blob")
     strings = payload.strings()
     if strings:
         lines.append(f"; strings={len(strings)} decoded literals (xor241; values the loader builds at run time are not listed)")
