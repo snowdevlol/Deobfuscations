@@ -349,6 +349,8 @@ const translations = {
     err_hercules_invalid_output: 'Hercules produced source that did not pass Lua 5.1/5.3/5.4 syntax validation. Nothing was attached to avoid sending a broken `.lua` file.',
     err_no_output: "No output was produced.",
     err_timeout: 'Processing timed out. Please try again with a smaller script.',
+    err_engine_could_not_process: "The engine could not process this file (code: {code}). If this is not the format that command targets, try another command; otherwise the input may be a variant the static engine does not handle.",
+    err_delivery_failed: "The result could not be delivered to Discord. Check that the bot can attach files here, then try again.",
     err_internal_error: 'An internal error occurred. Please try again later.',
 
     // --- Misc ---

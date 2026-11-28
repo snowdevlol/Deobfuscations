@@ -167,11 +167,15 @@ function outputExtensionFor(tool, inputName) {
  */
 // Generic failures get a short correlation ref instead of a dead end. Only the
 // error code and the ref are logged: never the message, never user content.
-function internalFailureNotice(error, lang) {
+function internalFailureNotice(error, lang, stage = 'processing') {
   const ref = require('crypto').randomBytes(3).toString('hex');
-  const code = String(error?.code || error?.name || 'unknown').slice(0, 60);
-  console.warn(`Unclassified handler failure: code=${code} ref=${ref}`);
-  return `${t('err_internal_error', lang)}\n\nRef: ${ref}`;
+  const raw = String(error?.code || error?.name || 'unknown');
+  // Only a bounded machine token is echoed: never the message, never content.
+  const code = /^[A-Za-z0-9_.-]{1,40}$/.test(raw) ? raw : 'unknown';
+  const safeStage = /^[a-z]{1,20}$/.test(String(stage)) ? stage : 'processing';
+  console.warn(`Unclassified handler failure: code=${code} stage=${safeStage} ref=${ref}`);
+  const detail = code === 'unknown' ? '' : ` \u00b7 code: ${code}`;
+  return `${t('err_internal_error', lang)}\n\nRef: ${ref}${detail}`;
 }
 
 function userError(error, lang) {
@@ -293,6 +297,17 @@ function userError(error, lang) {
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
   if (code === 'SELECTION_BUSY') return t('detect_select_busy', resolvedLang);
 
+  // Delivery problems are named as delivery problems.
+  if (code === 'ATTACHMENT_UPLOAD_FAILED') {
+    return t('err_delivery_failed', resolvedLang);
+  }
+  // A tool-specific failure code means an engine gave up on this input, not
+  // that the bot broke. These used to fall through to the generic "internal
+  // error", which hid the real outcome from the user.
+  if (typeof code === 'string' && /^[A-Za-z0-9]{2,30}(?:_[A-Za-z0-9]{2,30})*$/.test(code)
+    && /_(?:FAILED|ERROR|INVALID|REJECTED|UNSUPPORTED|UNAVAILABLE|PARTIAL|LIMIT)$/.test(code)) {
+    return t('err_engine_could_not_process', resolvedLang, { code });
+  }
   // Surface only safe, pre-approved messages; everything else is generic.
   const message = String(error.message || '').trim();
   const safePrefixes = ['Attach ', 'The replied-to message', 'Only HTTPS', 'Only the standard HTTPS', 'URLs with credentials', 'Private or local', 'Local or internal', 'The URL ', 'Invalid URL.', 'Failed to download URL', 'The file exceeds', 'The download timed out.', 'Supported extensions:', 'The downloaded file'];
@@ -891,6 +906,8 @@ async function handleMessage(message) {
 
   let status;
   let tempDir;
+  // Coarse pipeline stage, used only to label an unexpected failure.
+  let stage = 'receive';
   let engineStartedAt;
   let inputSize;
   let hasSlot = !ticket.queued;
@@ -935,6 +952,7 @@ async function handleMessage(message) {
 
     // A selection consumes the exact bytes that were detected, not a second
     // fetch of a potentially changed URL or attachment.
+    stage = 'download';
     const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes, { allowBytecode: ['.luac', '.lbc'].includes(parsed.command), allowLuauBytecode: parsed.command === '.lbc' });
     inputSize = input.buffer.length;
     if (!input.buffer.length || (!['.luac', '.lbc'].includes(parsed.command) && input.buffer.includes(0))) {
@@ -1076,6 +1094,7 @@ async function handleMessage(message) {
       throw Object.assign(new Error('ExFuscator cleanup options require the ExFuscator engine.'), {code:'EXF_FAILED'});
     }
     let toolResult;
+    stage = 'engine';
     toolResult = await (toolKey === 'decomplier' ? (key, inPath, outPath, options) => runDecomplier(inPath, outPath, options) : runTool)(toolKey, inputPath, outputPath, {
       exfFlags: parsed.exfFlags,
       exfEnv: toolKey === 'exfuscator' && parsed.exfEnv === true,
@@ -1498,6 +1517,7 @@ async function handleMessage(message) {
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
+    stage = 'deliver';
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
@@ -1512,7 +1532,7 @@ async function handleMessage(message) {
     // correlation ref that is logged next to a code-only breadcrumb, so the
     // cause is traceable without ever logging submitted content.
     const replyText = !diagnostic && text === t('err_internal_error', lang)
-      ? internalFailureNotice(error, lang) : text;
+      ? internalFailureNotice(error, lang, stage) : text;
     if (status) await sendError(status, replyText, lang);
     else await sendError(message, replyText, lang);
   } finally {

@@ -204,7 +204,7 @@ test('an unclassified failure gets a correlation ref and logs only its code', { 
   }
   const ref = /Ref: ([0-9a-f]{6})/.exec(notice);
   assert.ok(ref, notice);
-  assert.match(warnings.join('\n'), new RegExp(`code=WEIRD_CODE ref=${ref[1]}`));
+  assert.match(warnings.join('\n'), new RegExp(`code=WEIRD_CODE stage=\\w+ ref=${ref[1]}`));
   assert.doesNotMatch(notice, /secret detail/);
   assert.doesNotMatch(warnings.join('\n'), /secret detail/);
 });

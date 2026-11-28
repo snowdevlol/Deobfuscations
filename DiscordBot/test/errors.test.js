@@ -61,3 +61,30 @@ test('a missing or non-executable engine is explained instead of becoming an int
     assert.match(message, /unavailable/i, code);
   }
 });
+
+test('an unmapped engine failure code is explained with its code, not as an internal error', () => {
+  const message = userError(Object.assign(new Error('engine detail'), { code: 'SOMEVENDOR_REJECTED' }));
+  assert.doesNotMatch(message, /internal error|خطأ داخلي/i);
+  assert.match(message, /SOMEVENDOR_REJECTED/);
+});
+
+test('delivery failures are named as delivery failures', () => {
+  for (const code of ['ATTACHMENT_UPLOAD_FAILED']) {
+    const message = userError(Object.assign(new Error('x'), { code }));
+    assert.doesNotMatch(message, /internal error/i, code);
+    assert.match(message, /delivered to Discord/i, code);
+  }
+});
+
+test('the internal fallback self-reports a bounded code and stage', () => {
+  const { internalFailureNotice } = require('../src/index');
+  const warnings = [];
+  const original = console.warn;
+  console.warn = (...a) => warnings.push(a.join(' '));
+  let notice;
+  try { notice = internalFailureNotice(Object.assign(new Error('secret /tmp/x'), { code: '50035' }), 'en', 'deliver'); }
+  finally { console.warn = original; }
+  assert.match(notice, /Ref: [0-9a-f]{6} · code: 50035/);
+  assert.match(warnings.join(' '), /code=50035 stage=deliver ref=/);
+  assert.doesNotMatch(notice, /secret|tmp/);
+});
