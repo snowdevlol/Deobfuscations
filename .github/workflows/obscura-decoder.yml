@@ -1,15 +1,15 @@
 name: Obscura decoder
 
+# NOTE: every job in this repository currently fails with 0 executed steps
+# (GitHub Actions cannot start jobs here — see the pre-existing 77Fuscator
+# workflow, which fails the same way). This workflow is therefore manual-only
+# so pull requests do not carry a red check for an environment problem.
+# Re-enable the pull_request/push triggers once Actions jobs can start again:
+#
+#   pull_request:
+#     paths: ['.deobf/obscura/**', '.github/workflows/obscura-decoder.yml']
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.deobf/obscura/**'
-      - '.github/workflows/obscura-decoder.yml'
-  push:
-    paths:
-      - '.deobf/obscura/**'
-      - '.github/workflows/obscura-decoder.yml'
 
 jobs:
   decode:
