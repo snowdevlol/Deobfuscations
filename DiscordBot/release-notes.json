@@ -1,16 +1,16 @@
 {
-  "id": "obscura-decoy-diagnostics",
-  "title": "Obscura Decoy Detection and Per-Shape Diagnostics",
+  "id": "obscura-handshake",
+  "title": "Obscura Executor Shape and Nonce Handshake",
   "new": [
-    "`.get` tries the complete `game:HttpGet` shape first: game UA, `*/*`, identity, `roblox-id`, keep-alive. A game UA without a PlaceId is itself a dumper signature.",
-    "A host that answers with a decoy comment instead of the script is detected: the body has no code, so nothing is attached and the next shape is tried.",
-    "A refusal line now carries the status, the reason, the content type and the size for every shape, so the shapes can be compared instead of guessed at.",
-    "Script hosts keep the rest of the ladder, JSON unwrapping, and decoding of compressed bodies.",
-    "`SCRIPT_HOST_HEADERS` and `SCRIPT_HOST_ROBLOX_ID` work as before."
+    "The first request shape is the one an executor sends: game UA, `*/*`, identity, keep-alive, `Roblox-Game-Id` and `Roblox-Session-Id`.",
+    "When the host answers with a bootstrap instead of a script, `.get` runs its nonce handshake: seed hash, nonce request, then the payload once.",
+    "The handshake only contacts `obscuravm.com` hosts; a bootstrap pointing elsewhere is refused.",
+    "A payload that comes back as a banner, or smaller than a stub, is a refusal, not a script.",
+    "Every refusal line still names each shape with its status, reason, content type and size."
   ],
   "fixed": [
-    "The decoy Obscura returns for an automated request was attached as `response.txt`, looking like the script; it is now a reported refusal.",
-    "A body made only of comments is never treated as a script."
+    "A bootstrap carrying the host constants could be attached as if it were the script; it is now followed or refused.",
+    "The decoy Obscura returns for an automated request is never attached as `response.txt`."
   ],
   "removed": [
     "No commands were removed in this release."

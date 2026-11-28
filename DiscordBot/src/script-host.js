@@ -1,5 +1,8 @@
 'use strict';
 
+const handshake = require('./obscura-handshake');
+const { randomUUID } = require('node:crypto');
+
 /**
  * Fetching a script from a host that does not want to be fetched.
  *
@@ -21,7 +24,7 @@ const SCRIPT_HOSTS = [
   /(^|\.)obscura\.lol$/i,
 ];
 
-const MAX_ATTEMPTS = 8;
+const MAX_ATTEMPTS = 9;
 
 /**
  * Per-attempt deadline. The ladder can make six requests, so a host that hangs
@@ -70,9 +73,23 @@ function normalizeRobloxId(value) {
  * sends its User-Agent but no `roblox-id` is itself a dumper signature, so the
  * partial shapes come after the faithful one.
  */
-function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
+function headerProfiles(robloxId = DEFAULT_ROBLOX_ID, gameId = randomUUID()) {
   const id = normalizeRobloxId(robloxId);
   return [
+    {
+      id: 'roblox-executor',
+      headers: {
+        // What an executor's HttpGet puts on the wire: the game user agent plus
+        // the two headers the client uses to identify the session. Without
+        // them the host answers with its block banner.
+        'user-agent': 'Roblox/WinInet',
+        accept: '*/*',
+        'accept-encoding': 'identity',
+        connection: 'keep-alive',
+        'roblox-game-id': gameId,
+        'roblox-session-id': JSON.stringify({ GameId: gameId, PlaceId: '0' }),
+      },
+    },
     {
       id: 'roblox-id',
       headers: {
@@ -317,6 +334,32 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
       const response = await fetchOnce(url, maxBytes, { headers: profile.headers, decompress: true, timeoutMs: ATTEMPT_TIMEOUT_MS });
       const script = extractScript(response.buffer);
       const decoy = script ? decoyReason(script.text) : null;
+      if (script && !decoy && handshake.parseStub(script.text)) {
+        // A bootstrap: the script is behind the host's nonce handshake, so run
+        // it the way the bootstrap would instead of attaching the stub.
+        try {
+          const payload = await handshake.fetchPayload(fetchOnce, script.text, { maxBytes, headers: profile.headers });
+          attempts.push({ profile: profile.id, status: response.status, ok: true, from: 'handshake', stages: payload.stages });
+          return {
+            buffer: payload.buffer,
+            status: payload.status,
+            profile: profile.id,
+            extracted: 'handshake',
+            stages: payload.stages,
+            attempts,
+          };
+        } catch (error) {
+          attempts.push({
+            profile: profile.id,
+            status: response.status,
+            ok: false,
+            reason: error.code || 'handshake',
+            stages: error.stages || [],
+          });
+          lastError = error;
+          continue;
+        }
+      }
       if (script && !decoy) {
         attempts.push({ profile: profile.id, status: response.status, ok: true, from: script.from });
         return {
