@@ -424,3 +424,26 @@ test('handler effects are measured, and only op44 is genuinely path dependent', 
   assert.deepEqual(info.disagree, [1, 6, 15, 27, 44, 51, 53, 60, 90, 93, 98],
     'the remaining disagreements are the symbolic-arity and trampoline cases');
 });
+
+test('the control-flow shape of the sample is measured', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H, emit, cfg',
+    'from decode import Payload, Decoder',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'effects = {str(k): v for k, v in H.opcode_effects(src).items()}',
+    'report = Decoder(Payload(src)).run()',
+    'totals, worst = cfg.summarise(report, H.opcode_table(src), H.handler_bodies(src), effects)',
+    'first = emit.records(report.blocks[0], H.opcode_table(src), H.handler_bodies(src), effects)',
+    'result = dict(totals=totals, worst_edges=worst[1][chr(98)+chr(97)+chr(99)+chr(107)+chr(95)+chr(101)+chr(100)+chr(103)+chr(101)+chr(115)], first=cfg.analyse(first))',
+    'print(json.dumps(result))',
+  ].join('\n')], { encoding: 'utf8', timeout: 120000 });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.equal(info.totals.statements, 7310);
+  assert.equal(info.totals.branches, 540);
+  assert.equal(info.totals.jumps, 3397);
+  assert.equal(info.totals.back_edges, 1862);
+  assert.equal(info.totals.join_points, 522);
+  assert.equal(info.first.back_edges, 281);
+});

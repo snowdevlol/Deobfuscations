@@ -145,6 +145,14 @@ pops **2** (it reads the table without popping it) and `op107` pushes **3**. The
 `call a args`) and the five bodies whose `sp` is symbolic — and are pinned in the
 test so they cannot drift.
 
+**Control flow is measured too.** `cfg.py` reports the shape of the emitted
+statements: 7,310 statements, 540 conditional branches, 3,397 unconditional
+jumps, 1,862 back edges (loops), 1,706 loop headers and 522 join points; block 0
+alone carries 281 back edges. A first attempt at folding these into `if`/`while`
+duplicated statements (2,455 `goto`s became 10,654), so it was dropped rather
+than shipped; the flat listing stands until a work-list based structurer replaces
+it.
+
 Still missing for source output:
 
 4. **Per-handler semantics** — all **69 used handlers** carry semantics anchored in
