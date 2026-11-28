@@ -69,3 +69,21 @@ the loader's `loadstring` argument was computed by the bounded interpreter
 The second file is what the same command returns for the VM payload the user
 uploaded as `response_6.deobfuscated.txt` (a dump of `response (6).txt`): the
 static dump plus the decoded literal sidecar.
+
+### Readable copy (new file, the raw output is untouched)
+
+`sample-v5.3.4.loader.formatted.lua` — sha256 `49bcfaed2ab722d9287e510472f91fcce2de61de3b4c1da32e3c6b0164442707`
+(118 lines instead of one). Produced with:
+
+```bash
+stylua --syntax Luau --indent-type Spaces --indent-width 2 --line-endings Unix < sample-v5.3.4.loader.lua
+```
+
+Formatting only: with every whitespace character removed, the formatted file and
+the raw file are byte-identical (2,987 characters each), and the result parses
+with no error. Names, strings and layout of the logic were not changed.
+
+Why the raw output was one line: the loader ships the payload as one statement
+chain, so the layer recovered by `.obs` inherits that line. The VM dump
+(`bot-output.txt`) is an instruction listing, not source — that is why it does
+not read like Lua either.
