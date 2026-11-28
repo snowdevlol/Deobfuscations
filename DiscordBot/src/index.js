@@ -900,7 +900,7 @@ async function handleMessage(message) {
       let host;
       try { host = new URL(choice.url).hostname; } catch { host = null; }
       const response = scriptHost.isScriptHost(host)
-        ? await scriptHost.fetchScriptHost(choice.url, maxBytes, { headers: config.scriptHostHeaders })
+        ? await scriptHost.fetchScriptHost(choice.url, maxBytes, { headers: config.scriptHostHeaders, robloxId: config.scriptHostRobloxId })
         : await fetchRobloxUrl(choice.url, maxBytes);
       const notes = [t('get_note', lang, { status: response.status })];
       if (response.encoded) notes.push(t('get_encoded', lang));

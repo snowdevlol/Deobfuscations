@@ -41,7 +41,7 @@ test('the first request shape is what a game client sends', () => {
   // The ladder must end with shapes that carry a full header set, so a check
   // that looks past the UA is still covered.
   const ids = profiles.map((profile) => profile.id);
-  assert.deepStrictEqual(ids, ['roblox-wininert', 'roblox-studio', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
+  assert.deepStrictEqual(ids, ['roblox-wininert', 'roblox-studio', 'roblox-id', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
   assert.ok(profiles.some((profile) => profile.headers['accept-language']));
   assert.ok(profiles.some((profile) => profile.headers['roblox-id']));
 });
@@ -69,7 +69,7 @@ test('a refusal moves to the next shape instead of failing outright', async () =
     },
   });
   assert.deepStrictEqual(seen, ['Roblox/WinInet', 'RobloxStudio/WinInet', 'Roblox/WinInet']);
-  assert.strictEqual(result.profile, 'roblox-session');
+  assert.strictEqual(result.profile, 'roblox-id');
   assert.deepStrictEqual(result.attempts.map((a) => a.ok), [false, false, true]);
   // The attempt log records why each shape failed, not just that it did.
   assert.strictEqual(result.attempts[0].reason, 'GET_HTML');
@@ -225,4 +225,28 @@ test('one blocked shape followed by a script still succeeds', async () => {
   });
   assert.equal(result.profile, 'roblox-studio');
   assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['blocked', 'ok']);
+});
+
+test('the claimed PlaceId is a valid one, or the default', async () => {
+  const { DEFAULT_ROBLOX_ID, headerProfiles, normalizeRobloxId } = require('../src/script-host');
+  assert.match(DEFAULT_ROBLOX_ID, /^\d{5,20}$/);
+  const carried = headerProfiles('1234567890').filter((profile) => profile.headers['roblox-id']);
+  assert.equal(carried.length, 4, 'roblox-id, session, hybrid and browser-roblox carry it');
+  assert.ok(carried.every((profile) => profile.headers['roblox-id'] === '1234567890'));
+  // A non-numeric or empty setting must not send a nonsense PlaceId.
+  for (const bad of ['', 'abc', '12', '1e9', '-5', null, undefined]) {
+    assert.equal(normalizeRobloxId(bad), DEFAULT_ROBLOX_ID, String(bad));
+  }
+});
+
+test('the PlaceId from configuration reaches the request that carries it', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  const seen = [];
+  await fetchScriptHost('https://api.obscuravm.com/scripts/1', 1000, {
+    robloxId: '2753915777',
+    fetch: async (url, max, options) => { seen.push(options.headers); throw refusal(); },
+  }).catch(() => {});
+  const withId = seen.filter((headers) => headers['roblox-id']);
+  assert.ok(withId.length >= 1);
+  assert.ok(withId.every((headers) => headers['roblox-id'] === '2753915777'));
 });

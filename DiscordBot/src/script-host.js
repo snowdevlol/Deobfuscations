@@ -21,7 +21,7 @@ const SCRIPT_HOSTS = [
   /(^|\.)obscura\.lol$/i,
 ];
 
-const MAX_ATTEMPTS = 7;
+const MAX_ATTEMPTS = 8;
 
 /**
  * Per-attempt deadline. The ladder can make six requests, so a host that hangs
@@ -52,11 +52,25 @@ function isBlockerUrl(value) {
 const TERMINAL_CODES = ['GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_UNSAFE_URL', 'GET_REDIRECTS', 'GET_ENCODING'];
 
 /**
+ * The `roblox-id` a client sends is the PlaceId of the running game. A value
+ * that is not a plausible PlaceId would fail any check that reads it, so the
+ * fallback is a long-running public place and `SCRIPT_HOST_ROBLOX_ID` can point
+ * at the game a deployment actually serves.
+ */
+const DEFAULT_ROBLOX_ID = '920587237';
+
+function normalizeRobloxId(value) {
+  const text = String(value ?? '').trim();
+  return /^\d{5,20}$/.test(text) ? text : DEFAULT_ROBLOX_ID;
+}
+
+/**
  * Header sets in the order a real client would emit them. The first is what the
  * game sends; later entries add the identity headers a browser or Studio build
  * would carry, in case the check looks at more than the user agent.
  */
-function headerProfiles() {
+function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
+  const id = normalizeRobloxId(robloxId);
   return [
     {
       id: 'roblox-wininert',
@@ -75,14 +89,25 @@ function headerProfiles() {
       },
     },
     {
-      id: 'roblox-session',
+      id: 'roblox-id',
       headers: {
+        // What `game:HttpGet` actually puts on the wire from inside a game: the
+        // game client UA plus the PlaceId, and nothing a browser would add.
         'user-agent': 'Roblox/WinInet',
         accept: '*/*',
         'accept-encoding': 'identity',
-        // A plausible game id: the endpoint is reached from inside an
-        // experience, and some checks read it rather than the user agent.
-        'roblox-id': '4316453026',
+        'roblox-id': id,
+      },
+    },
+    {
+      id: 'roblox-session',
+      headers: {
+        // The same plus a referer and origin. A real client does not send these
+        // for a bare HttpGet, so they come after the faithful shape.
+        'user-agent': 'Roblox/WinInet',
+        accept: '*/*',
+        'accept-encoding': 'identity',
+        'roblox-id': id,
         referer: 'https://www.roblox.com/',
         origin: 'https://www.roblox.com',
       },
@@ -97,7 +122,7 @@ function headerProfiles() {
         accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain,*/*;q=0.8',
         'accept-language': 'en-US,en;q=0.9',
         'accept-encoding': 'identity',
-        'roblox-id': '4316453026',
+        'roblox-id': id,
         referer: 'https://www.roblox.com/',
         origin: 'https://www.roblox.com',
       },
@@ -118,7 +143,7 @@ function headerProfiles() {
         accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain,*/*;q=0.8',
         'accept-language': 'en-US,en;q=0.9',
         'accept-encoding': 'identity',
-        'roblox-id': '4316453026',
+        'roblox-id': id,
         referer: 'https://www.roblox.com/',
       },
     },
@@ -215,13 +240,13 @@ function extractScript(buffer) {
  *
  * @param {string} url
  * @param {number} maxBytes
- * @param {{fetch:Function}} [deps]
+ * @param {{fetch:Function, headers:object, robloxId:string}} [deps]
  * @returns {Promise<{buffer:Buffer, status:number, profile:string, extracted:string, attempts:Array}>}
  */
 async function fetchScriptHost(url, maxBytes, deps = {}) {
   const fetchOnce = deps.fetch || require('./download').fetchRobloxUrl;
   const captured = customProfile(deps.headers);
-  const ladder = (captured ? [captured] : []).concat(headerProfiles()).slice(0, MAX_ATTEMPTS);
+  const ladder = (captured ? [captured] : []).concat(headerProfiles(deps.robloxId)).slice(0, MAX_ATTEMPTS);
   const attempts = [];
   let lastError = null;
   for (const profile of ladder) {
@@ -259,4 +284,4 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
   throw failure;
 }
 
-module.exports = { MAX_ATTEMPTS, SCRIPT_HOSTS, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, sanitizeHeaders };
+module.exports = { DEFAULT_ROBLOX_ID, MAX_ATTEMPTS, SCRIPT_HOSTS, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders };

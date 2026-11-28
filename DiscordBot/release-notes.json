@@ -5,6 +5,7 @@
     "`.get` tries a ladder of real client shapes for script hosts (`obscuravm.com`, `obscuralua.com`, `obscura.lol`) and stops at the first response that contains a script.",
     "A script inside a JSON wrapper is unwrapped; a 200 with no script, or a JSON body that holds none, is reported instead of attached.",
     "A host that redirects every shape to its blocking page is reported as a blocked gate, not as another HTML page.",
+    "`SCRIPT_HOST_ROBLOX_ID` sets the PlaceId those requests claim; the shape a real `game:HttpGet` puts on the wire now comes before the browser-like ones.",
     "A refusal names each shape and what it got (`roblox-wininert: HTTP 403`), so it can be compared with a real capture.",
     "Compressed responses on that path are decoded, so a gzip body arrives as readable Lua.",
     "`SCRIPT_HOST_HEADERS` takes captured request headers as JSON, tries them first for those hosts only, and drops framing headers.",

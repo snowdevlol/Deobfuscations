@@ -61,6 +61,9 @@ module.exports = {
   maxQueuedJobs: positiveInteger(process.env.MAX_QUEUED_JOBS, 20, 100),
   queueTimeoutMs: positiveInteger(process.env.QUEUE_TIMEOUT_MS, 300000, 900000),
   scriptHostHeaders: headerObject(process.env.SCRIPT_HOST_HEADERS),
+  // The PlaceId a script-host request claims. Empty means "use the default".
+  scriptHostRobloxId: /^\d{5,20}$/.test(String(process.env.SCRIPT_HOST_ROBLOX_ID || '').trim())
+    ? String(process.env.SCRIPT_HOST_ROBLOX_ID).trim() : '',
   geminiApiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
   geminiEndpoint: process.env.GEMINI_ENDPOINT || 'https://generativelanguage.googleapis.com/v1beta/models',
