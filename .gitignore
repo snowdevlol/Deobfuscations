@@ -1,0 +1,15 @@
+# Python bytecode caches (never commit compiled artefacts)
+__pycache__/
+*.py[cod]
+
+# Vendored installs and build output
+node_modules/
+coverage/
+dist/
+build/
+*.log
+
+# Working folders: payloads, dumps and tool output stay local (containment policy)
+artifacts/
+output/
+/deobf-test/
