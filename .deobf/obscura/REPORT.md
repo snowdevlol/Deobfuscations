@@ -297,3 +297,18 @@ deliberately left unnamed; a build not in the table prints no names at all.
 
 Format change: each instruction line gained a name column —
 `  00004  op100    CONSTANT                 slot8         3259        0`.
+
+## 18. Decoded string literals (milestone 2, part 1)
+
+`Payload.strings()` decodes the payload's own literals: each `\ddd` byte is XORed
+with `241`, which is exactly what the payload's `lch` helper does. The bot writes
+them to `*.strings.txt` and attaches it next to the dump.
+
+* 561 string literals are parsed; 24 survive as printable, unique text.
+* Verified against the payload's own banner and API names (`pcall`, `error`,
+  `debug`, `gethook`, `integrity`, `select`, `string`, `byte`, `math`, `floor`,
+  `rep`, `dump`, `checksum`, `tostring`, `type`, `game`, `table`, `rawget`,
+  `request`, `http_request`, `isfunctionhooked`, `loadstring`, `next`).
+* Constant blobs: 207 blobs for 207 blocks, and every one of the 3,086 `CONSTANT`
+  operands lands inside its block's blob on a valid tag byte — proof of the
+  offset model, with zero exceptions.

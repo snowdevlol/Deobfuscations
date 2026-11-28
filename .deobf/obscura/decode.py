@@ -213,6 +213,28 @@ class Payload:
             return self.laf[opcode - 1]
         return False
 
+    def strings(self):
+        """Printable string literals recovered from the payload.
+
+        Obscura stores its own strings as decimal escapes XORed with 241; the
+        transform is stable for this family and is verified against known
+        literals (``pcall``, ``game``, the Obscura banner). Nothing is executed.
+        """
+        out = []
+        seen = set()
+        for literal in re.findall(r'"((?:[^"\\]|\\.)*)"', self.src):
+            raw = unescape(literal)
+            if not raw:
+                continue
+            text = "".join(chr(byte ^ 241) for byte in raw)
+            if len(text) < 3 or not all(32 <= ord(ch) < 127 for ch in text):
+                continue
+            if text in seen:
+                continue
+            seen.add(text)
+            out.append(text)
+        return out
+
     def build_fingerprint(self) -> str:
         """Stable id for this build: opcode table plus the mined constants."""
         seed = "|".join(str(x) for x in self.laf) + f"|{self.lck}|{self.lcl}"

@@ -51,7 +51,7 @@ test('the bot resolves the adapter inside the repository', () => {
   assert.ok(fs.existsSync(ADAPTER), `adapter missing at ${ADAPTER}`);
   const invocation = buildInvocation('obscura', 'in.txt', 'out.txt');
   assert.equal(invocation.command, PYTHON);
-  assert.deepEqual(invocation.args, [ADAPTER, 'in.txt', 'out.txt']);
+  assert.deepEqual(invocation.args, [ADAPTER, 'in.txt', 'out.txt', '--strings', 'out.txt.strings.txt']);
 });
 
 test('a generated payload is decoded into a readable dump', { skip }, () => {
@@ -124,7 +124,7 @@ test('.obs parses and is routed like .obsc', () => {
     assert.equal(parsed.tool.key, 'obscura');
     assert.ok(isToolCommand(command), `${command} must be routed`);
     const invocation = buildInvocation(parsed.tool.key, 'in.txt', 'out.txt');
-    assert.deepEqual(invocation.args, [ADAPTER, 'in.txt', 'out.txt']);
+    assert.deepEqual(invocation.args, [ADAPTER, 'in.txt', 'out.txt', '--strings', 'out.txt.strings.txt']);
   }
 });
 
@@ -258,4 +258,30 @@ test('an unknown build gets no names instead of guesses', { skip }, () => {
   const head = fs.readFileSync(out, 'utf8').split('\n').slice(0, 8).join('\n');
   assert.doesNotMatch(head, /; build=/);
   assert.doesNotMatch(head, /CONSTANT {2,}slot/);
+});
+
+test('payload string literals are decoded (xor 241) and shipped as a sidecar', { skip }, () => {
+  const dir = workdir();
+  const out = path.join(dir, 'dump.txt');
+  const side = path.join(dir, 'strings.txt');
+  spawnSync('python3', [path.join(__dirname, '..', 'src', 'obscura', 'bot_adapter.py'),
+    path.join(root, 'artifacts', 'obscura-payload.txt'), out, '--strings', side]);
+  const strings = fs.readFileSync(side, 'utf8').split('\n').filter(Boolean);
+  assert.equal(strings.length, 24);
+  assert.ok(strings.includes('pcall'));
+  assert.ok(strings.some(s => s.includes('Detected and blocked by Obscura')));
+  assert.match(fs.readFileSync(out, 'utf8'), /; strings=24 decoded literals/);
+});
+
+test('the bot attaches the decoded strings next to the dump', { skip }, async () => {
+  const { handleMessage } = require('../src/index');
+  const harness = messageHarness(fs.readFileSync(path.join(root, 'artifacts', 'obscura-payload.txt')));
+  await handleMessage(harness.message);
+  const files = harness.sent[0]?.files || [];
+  assert.equal(files.length, 2, JSON.stringify(files.map(f => f.name)));
+  assert.match(files[0].name, /\.txt$/);
+  assert.match(files[1].name, /\.strings\.txt$/);
+  // The temp dir is removed once the run ends, so only the naming is asserted
+  // here; the decoded content itself is covered by the adapter test above.
+  assert.match(JSON.stringify(harness.sent[0]), /literal strings recovered from the payload/);
 });

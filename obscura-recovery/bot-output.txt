@@ -2,6 +2,7 @@
 ; blocks=207 instructions=20673 clean=207/207 ambiguous=0 dispatch=direct
 ; lck=16777213 laf=108 handlers=81 scheme_mined=25/25
 ; build=f3899dd789f7 named_ops=61 (unnamed opcodes keep their number; numbering is per build)
+; strings=24 decoded literals (xor241; values the loader builds at run time are not listed)
 ; ops distinct=69 total=20673 top: op59x3397 op100x3086 op53x1118 op74x1030 op57x494 op65x484 op23x470 op15x432
 ; columns: ip  op(raw, per build)  name(semantic, when known)  slot(handler)  operand_a  operand_b
 ; block 0 pid=1 (recovered) n=2693

@@ -25,11 +25,13 @@ MAX_BYTES = 8 * 1024 * 1024
 
 
 def parse(argv):
-    args = {"json": None, "max_bytes": MAX_BYTES, "rest": []}
+    args = {"json": None, "strings": None, "max_bytes": MAX_BYTES, "rest": []}
     it = iter(argv)
     for item in it:
         if item == "--json":
             args["json"] = next(it, None)
+        elif item == "--strings":
+            args["strings"] = next(it, None)
         elif item == "--max-bytes":
             args["max_bytes"] = int(next(it, "0") or 0)
         else:
@@ -70,6 +72,9 @@ def dump(payload, decoder, report) -> str:
     if names:
         lines.append(f"; build={payload.build_fingerprint()} named_ops={len(names)}"
                      f" (unnamed opcodes keep their number; numbering is per build)")
+    strings = payload.strings()
+    if strings:
+        lines.append(f"; strings={len(strings)} decoded literals (xor241; values the loader builds at run time are not listed)")
     counts = Counter(op for row in report.blocks for op, _a, _b in row["_instructions"])
     if counts:
         top = " ".join(f"op{op}x{count}" for op, count in counts.most_common(8))
@@ -111,6 +116,8 @@ def main(argv) -> int:
         return 3
 
     dst.write_text(dump(payload, decoder, report), encoding="utf-8")
+    if args["strings"]:
+        Path(args["strings"]).write_text("\n".join(payload.strings()) + "\n", encoding="utf-8")
     if args["json"]:
         rows = [{k: v for k, v in r.items() if k != "_instructions"} for r in report.blocks]
         Path(args["json"]).write_text(json.dumps(rows, indent=1), encoding="utf-8")

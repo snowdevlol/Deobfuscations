@@ -1422,6 +1422,12 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolResult?.obscuraStringsPath && Number.isInteger(toolResult.obscuraStringsCount)) {
+      extraFiles.push({ path: toolResult.obscuraStringsPath,
+        name: safeOutputName(input.name, '.txt', '.strings') });
+      result.note = [result.note, t('status_obscura_strings', lang, { count: toolResult.obscuraStringsCount })].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });

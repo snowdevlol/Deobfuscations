@@ -58,7 +58,25 @@ read/write, whether they push to `lak`, pop via `ld()`, or loop) is the honest
 route, and it must be validated instruction-by-instruction before any name is
 printed.
 
-## Gate 2 — constants and strings (open)
+## Gate 2 — constants and strings (strings done, numbers open)
+
+**Strings: shipped.** Obscura stores its own literals as decimal escapes XORed
+with `241` (`lch` in the payload is `lz(lj(byte, 241))`). Decoding every literal
+recovers the payload's readable strings — `pcall`, `gethook`, `integrity`,
+`http_request`, and the runtime banner
+`Detected and blocked by Obscura | https://obscuravm.com | discord.gg/ obscuravm`.
+The bot now attaches them as `*.strings.txt` beside the dump (24 literals for this
+payload; strings the loader assembles at run time are not literals and are absent).
+
+**Numbers: open.** Each block has its own constant blob (`nyt="…"`, 207 blobs for
+207 blocks). The operand of a `CONSTANT` instruction is a byte offset into that
+block's blob, and the tag byte is `0` for every one of the 3,086 constant uses in
+this build — validated with zero out-of-range offsets, so the mapping is proven.
+Turning a tag-0 record into its value needs `lcs`/`lcq` and the rolling state
+`lgi`, which is the remaining work.
+
+### Original notes
+
 
 `CONSTANT` operands are numeric indices into a table the payload builds at run
 time (`lae={}` plus a do-block, driven by `lck`/`lcl` and `_NST`). Strings in the

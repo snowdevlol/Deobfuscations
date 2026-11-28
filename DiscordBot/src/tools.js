@@ -166,7 +166,8 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
         throw Object.assign(new Error('Obscura static decoder is not installed.'), { code: 'OBSCURA_UNAVAILABLE' });
       }
       return { command: process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3',
-        args: [locations.obscuraAdapter, inputPath, outputPath], cwd: path.dirname(locations.obscuraAdapter) };
+        args: [locations.obscuraAdapter, inputPath, outputPath, '--strings', `${outputPath}.strings.txt`],
+        cwd: path.dirname(locations.obscuraAdapter) };
     case 'luast':
       if (!locations.luastAdapter || !fs.existsSync(locations.luastAdapter)) {
         throw Object.assign(new Error('Luast deobfuscator is not installed.'), { code: 'LUAST_UNAVAILABLE' });
@@ -1043,7 +1044,17 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       throw Object.assign(new Error('The Obscura decoder produced unexpected output.'), { code: 'OBSCURA_FAILED' });
     }
-    return { ...result, size: stat.size, formattingWarning: false, syntax: 'text' };
+    const stringsPath = `${outputPath}.strings.txt`;
+    let stringsCount = null;
+    try {
+      const text = await fs.promises.readFile(stringsPath, 'utf8');
+      stringsCount = text.split('\n').filter(line => line.trim()).length;
+      if (!stringsCount) { await fs.promises.rm(stringsPath, { force: true }).catch(() => {}); }
+    } catch {
+      await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
+    }
+    return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
+      ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
   }
   if (selectedToolKey === 'ironveil') {
     const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));

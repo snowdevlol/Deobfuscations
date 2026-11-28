@@ -42,3 +42,13 @@ about broken output.
 To run it you need a Roblox executor with HTTP access and a valid key for the
 service it targets; it validates the key, reads the HWID, then fetches the
 guarded script. The guarded script itself is not in the file.
+
+## Strings sidecar
+
+`bot-output.strings.txt` is the companion the bot now attaches: the payload's own
+literals, decoded by XOR 241 (`lch` in the payload). 24 lines for this build.
+
+| File | sha256 |
+| --- | --- |
+| `bot-output.txt` | `e2c6056fc4572a32cf3be39a5d8fcab47bd61700481d54c988cecb3e9067933c` |
+| `bot-output.strings.txt` | `733073917009b73c39b0435b0b1983ea92168b97acdf8192c218fbcba2df51f2` |
