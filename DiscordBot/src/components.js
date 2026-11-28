@@ -177,6 +177,7 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_irv', lang),
     t('help_cmd_lus', lang),
     t('help_cmd_obsc', lang),
+    t('help_cmd_obs', lang),
     t('help_cmd_gof', lang),
     t('help_cmd_psu', lang),
     t('help_cmd_exf', lang),
