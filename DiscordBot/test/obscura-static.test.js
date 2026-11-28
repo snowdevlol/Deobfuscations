@@ -339,3 +339,27 @@ test('the stack trace of block 0 is consistent end to end', { skip }, () => {
   assert.equal(info.depth, 416);
   assert.equal(info.underflow, 0);
 });
+
+test('verified opcode semantics lift 60% of the instruction stream', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H, semantics as S, emit',
+    'from decode import Payload, Decoder',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'table, bodies = H.opcode_table(src), H.handler_bodies(src)',
+    'verified, missed = S.resolve(table, bodies)',
+    'report = Decoder(Payload(src)).run()',
+    'total = sum(len(b["_instructions"]) for b in report.blocks)',
+    'covered = sum(1 for b in report.blocks for op, a, c in b["_instructions"] if op in verified)',
+    'effects = {str(k): v for k, v in H.opcode_effects(src).items()}',
+    'lift = emit.emit_block(report.blocks[0], table, bodies, effects)',
+    'print(json.dumps({"verified": len(verified), "missed": len(missed), "total": total, "covered": covered, "goto": lift.count("goto L"), "unresolved": lift.count("semantics unresolved")}))',
+  ].join('\n')], { encoding: 'utf8' });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.equal(info.verified, 16);
+  assert.equal(info.missed, 0, 'an anchor that no longer matches must be dropped, not assumed');
+  assert.equal(info.total, 20673);
+  assert.ok(info.covered / info.total > 0.6, `${info.covered}/${info.total} lifted`);
+  assert.ok(info.goto > 0 && info.unresolved > 0);
+});
