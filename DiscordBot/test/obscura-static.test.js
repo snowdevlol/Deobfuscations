@@ -447,3 +447,42 @@ test('the control-flow shape of the sample is measured', { skip }, () => {
   assert.equal(info.totals.join_points, 522);
   assert.equal(info.first.back_edges, 281);
 });
+
+test('structuring removes most gotos without losing or duplicating a statement', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json, collections',
+    'sys.setrecursionlimit(30000)',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H, emit, structure',
+    'from decode import Payload, Decoder',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'effects = {str(k): v for k, v in H.opcode_effects(src).items()}',
+    'table, bodies = H.opcode_table(src), H.handler_bodies(src)',
+    'report = Decoder(Payload(src)).run()',
+    'skip = ("::L", "goto", "if ", "end", "while ", "else", "--")',
+    'lines_flat = lines_struct = gotos_flat = gotos_struct = lost = duplicated = 0',
+    'for block in report.blocks:',
+    '    records = emit.records(block, table, bodies, effects)',
+    '    if not records:',
+    '        continue',
+    '    flat = emit.render(records).splitlines()[1:]',
+    '    folded = structure.structure(records)',
+    '    before = collections.Counter(l.strip() for l in flat if not l.strip().startswith(skip))',
+    '    after = collections.Counter(l.strip() for l in folded if not l.strip().startswith(skip))',
+    '    lost += sum(max(0, count - after.get(text, 0)) for text, count in before.items())',
+    '    duplicated += sum(max(0, count - before.get(text, 0)) for text, count in after.items())',
+    '    lines_flat += len(flat)',
+    '    lines_struct += len(folded)',
+    '    gotos_flat += sum(1 for l in flat if "goto L" in l)',
+    '    gotos_struct += sum(1 for l in folded if "goto L" in l)',
+    'print(json.dumps(dict(lines_flat=lines_flat, lines_struct=lines_struct,',
+    '                      gotos_flat=gotos_flat, gotos_struct=gotos_struct,',
+    '                      lost=lost, duplicated=duplicated)))',
+  ].join('\n')], { encoding: 'utf8', timeout: 240000 });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.equal(info.lost, 0, 'no statement may be dropped');
+  assert.equal(info.duplicated, 0, 'no statement may be emitted twice');
+  assert.ok(info.gotos_struct < info.gotos_flat / 2, `${info.gotos_flat} -> ${info.gotos_struct}`);
+  assert.ok(info.lines_struct < info.lines_flat, `${info.lines_flat} -> ${info.lines_struct}`);
+  assert.equal(info.gotos_struct, 1038);
+});

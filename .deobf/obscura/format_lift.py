@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 
 import emit
+import structure
 
 _TOKEN = re.compile(r"\b(U|G|K)\[(\d+)\]")
 
@@ -84,12 +85,9 @@ def _simplify(line):
 
 
 def _tidy(body_lines):
-    out, previous = [], None
+    out = []
     for line in body_lines:
-        if line == previous:
-            continue
         out.append(_simplify(line))
-        previous = line
     # `r<ip>` temporaries become v1..vN in order of appearance
     temporaries = {}
     tidy = []
@@ -109,8 +107,11 @@ def render(report, opcode_table, handler_bodies, effects, limit=None):
     for index, block in enumerate(report.blocks):
         if limit is not None and index >= limit:
             break
-        body = emit.emit_block(block, opcode_table, handler_bodies, effects, label=f"block{index}")
-        lines = body.splitlines()[1:]
+        records_ = emit.records(block, opcode_table, handler_bodies, effects)
+        try:
+            lines = structure.structure(records_) or emit.render(records_).splitlines()[1:]
+        except Exception:
+            lines = emit.render(records_).splitlines()[1:]
         blocks.append((index, len(block["_instructions"]), _tidy(lines)))
     rendered = []
     for index, count, lines in blocks:
@@ -130,14 +131,6 @@ def render(report, opcode_table, handler_bodies, effects, limit=None):
         out.append("")
         out.append(f"-- block {index}: {count} instructions")
         out.append(f"local function block{index}(...)")
-        loops = any(line.startswith("goto L") for line in lines) and any(
-            line.startswith("::L") for line in lines)
-        if loops:
-            out.append("  while true do")
-            out.extend("    " + line for line in lines)
-            out.append("    break")
-            out.append("  end")
-        else:
-            out.extend("  " + line for line in lines)
+        out.extend("  " + line for line in lines)
         out.append("end")
     return "\n".join(out) + "\n"

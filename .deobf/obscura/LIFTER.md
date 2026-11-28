@@ -148,10 +148,12 @@ test so they cannot drift.
 **Control flow is measured too.** `cfg.py` reports the shape of the emitted
 statements: 7,310 statements, 540 conditional branches, 3,397 unconditional
 jumps, 1,862 back edges (loops), 1,706 loop headers and 522 join points; block 0
-alone carries 281 back edges. A first attempt at folding these into `if`/`while`
-duplicated statements (2,455 `goto`s became 10,654), so it was dropped rather
-than shipped; the flat listing stands until a work-list based structurer replaces
-it.
+alone carries 281 back edges. `structure.py` now folds them: branches whose target post-dominates the
+fall-through become `if not (cond) then … end`, headers with a back edge become
+`while true do … end`, and everything else keeps an explicit `goto` plus label.
+Statements are written at most once and stay in instruction order, which is
+asserted by the tests. Across the sample this takes **3,937 gotos down to 1,038**
+and 10,707 lines down to 8,298 with **zero statements lost or duplicated**.
 
 Still missing for source output:
 
