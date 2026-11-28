@@ -65,29 +65,14 @@ function normalizeRobloxId(value) {
 }
 
 /**
- * Header sets in the order a real client would emit them. The first is what the
- * game sends; later entries add the identity headers a browser or Studio build
- * would carry, in case the check looks at more than the user agent.
+ * Header sets in the order a real client would emit them. The first is the
+ * complete shape a bare `game:HttpGet` puts on the wire: a game client that
+ * sends its User-Agent but no `roblox-id` is itself a dumper signature, so the
+ * partial shapes come after the faithful one.
  */
 function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
   const id = normalizeRobloxId(robloxId);
   return [
-    {
-      id: 'roblox-wininert',
-      headers: {
-        'user-agent': 'Roblox/WinInet',
-        accept: '*/*',
-        'accept-encoding': 'identity',
-      },
-    },
-    {
-      id: 'roblox-studio',
-      headers: {
-        'user-agent': 'RobloxStudio/WinInet',
-        accept: '*/*',
-        'accept-encoding': 'identity',
-      },
-    },
     {
       id: 'roblox-id',
       headers: {
@@ -96,7 +81,26 @@ function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
         'user-agent': 'Roblox/WinInet',
         accept: '*/*',
         'accept-encoding': 'identity',
+        connection: 'keep-alive',
         'roblox-id': id,
+      },
+    },
+    {
+      id: 'roblox-wininert',
+      headers: {
+        'user-agent': 'Roblox/WinInet',
+        accept: '*/*',
+        'accept-encoding': 'identity',
+        connection: 'keep-alive',
+      },
+    },
+    {
+      id: 'roblox-studio',
+      headers: {
+        'user-agent': 'RobloxStudio/WinInet',
+        accept: '*/*',
+        'accept-encoding': 'identity',
+        connection: 'keep-alive',
       },
     },
     {
@@ -107,6 +111,7 @@ function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
         'user-agent': 'Roblox/WinInet',
         accept: '*/*',
         'accept-encoding': 'identity',
+        connection: 'keep-alive',
         'roblox-id': id,
         referer: 'https://www.roblox.com/',
         origin: 'https://www.roblox.com',
@@ -122,6 +127,7 @@ function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
         accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain,*/*;q=0.8',
         'accept-language': 'en-US,en;q=0.9',
         'accept-encoding': 'identity',
+        connection: 'keep-alive',
         'roblox-id': id,
         referer: 'https://www.roblox.com/',
         origin: 'https://www.roblox.com',
@@ -134,6 +140,7 @@ function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
         accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain,*/*;q=0.8',
         'accept-language': 'en-US,en;q=0.9',
         'accept-encoding': 'identity',
+        connection: 'keep-alive',
       },
     },
     {
@@ -143,6 +150,7 @@ function headerProfiles(robloxId = DEFAULT_ROBLOX_ID) {
         accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain,*/*;q=0.8',
         'accept-language': 'en-US,en;q=0.9',
         'accept-encoding': 'identity',
+        connection: 'keep-alive',
         'roblox-id': id,
         referer: 'https://www.roblox.com/',
       },
@@ -213,6 +221,61 @@ function textFrom(value, depth = 0) {
  *
  * @returns {{text:string, from:'body'|'json'}|null}
  */
+/**
+ * Strip comments so a body can be judged on what it would actually run.
+ * Handles `--` to end of line and `--[[ ... ]]` blocks, including the `--[==[`
+ * long-bracket forms; a comment marker inside a string is left alone because a
+ * real script that ships code still has code outside its comments.
+ */
+function stripComments(text) {
+  let out = '';
+  let index = 0;
+  let quote = null;
+  while (index < text.length) {
+    const char = text[index];
+    if (quote) {
+      out += char;
+      if (char === '\\') { out += text[index + 1] || ''; index += 2; continue; }
+      if (char === quote) quote = null;
+      index += 1;
+      continue;
+    }
+    if (char === '"' || char === "'") { quote = char; out += char; index += 1; continue; }
+    if (char === '-' && text[index + 1] === '-') {
+      const opener = /^--\[(=*)\[/.exec(text.slice(index));
+      if (opener) {
+        const closer = `]${opener[1]}]`;
+        const end = text.indexOf(closer, index + opener[0].length);
+        index = end === -1 ? text.length : end + closer.length;
+        out += '\n';
+        continue;
+      }
+      const newline = text.indexOf('\n', index);
+      index = newline === -1 ? text.length : newline;
+      continue;
+    }
+    out += char;
+    index += 1;
+  }
+  return out;
+}
+
+/**
+ * A body that only says it detected a dumper. Obscura answers an automated
+ * request with a decoy comment instead of the script, so treating it as the
+ * fetched file would hand the user a fake.
+ */
+const DECOY_BANNER = /(dumper|deobfuscator|debugger|sandbox|spy)\b[^\n]{0,40}\b(detected|blocked)/i;
+const DECOY_HOST = /obscura(vm|lua)?\.(com|lol)|discord\.gg\/CC4Tgft5w7/i;
+
+function decoyReason(text) {
+  const body = String(text || '');
+  if (!body.trim()) return 'empty';
+  if (stripComments(body).trim()) return null;
+  // Nothing but comments: it cannot run, so it is not the script.
+  return DECOY_BANNER.test(body) || DECOY_HOST.test(body) ? 'decoy' : 'no-code';
+}
+
 function extractScript(buffer) {
   if (!buffer || !buffer.length) return null;
   const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
@@ -253,7 +316,8 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
     try {
       const response = await fetchOnce(url, maxBytes, { headers: profile.headers, decompress: true, timeoutMs: ATTEMPT_TIMEOUT_MS });
       const script = extractScript(response.buffer);
-      if (script) {
+      const decoy = script ? decoyReason(script.text) : null;
+      if (script && !decoy) {
         attempts.push({ profile: profile.id, status: response.status, ok: true, from: script.from });
         return {
           buffer: Buffer.from(script.text, 'utf8'),
@@ -263,8 +327,14 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
           attempts,
         };
       }
-      attempts.push({ profile: profile.id, status: response.status, ok: false, reason: script ? 'empty' : 'no-script' });
-      lastError = Object.assign(new Error('The host answered without a script.'), { code: 'GET_NO_SCRIPT' });
+      const reason = decoy || (script ? 'no-code' : 'no-script');
+      attempts.push({ profile: profile.id, status: response.status, ok: false, reason });
+      // A decoy is the host saying it does not believe the client: another
+      // shape may still be believed, so the ladder keeps going.
+      lastError = Object.assign(
+        new Error(decoy ? 'The host answered with a decoy instead of the script.' : 'The host answered without a script.'),
+        { code: decoy === 'decoy' ? 'GET_DECOY' : 'GET_NO_SCRIPT' },
+      );
     } catch (error) {
       const blocked = error.code === 'GET_HTML' && isBlockerUrl(error.finalUrl);
       attempts.push({ profile: profile.id, status: error.httpStatus ?? null, ok: false, reason: blocked ? 'blocked' : (error.code || 'error') });
@@ -275,13 +345,16 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
   // Every shape reached the blocker page: the gate is not about the request
   // shape at all, so say that instead of reporting another HTML page.
   const blockedOnly = attempts.length > 0 && attempts.every((attempt) => attempt.reason === 'blocked');
+  const decoyOnly = attempts.length > 0 && attempts.every((attempt) => attempt.reason === 'decoy');
   const failure = Object.assign(
     new Error(blockedOnly
       ? 'The host redirected every shape to its blocking page.'
-      : 'Every request shape was refused; the host did not return a script.'),
-    { code: blockedOnly ? 'GET_BLOCKED' : (lastError?.code || 'GET_REFUSED'), attempts },
+      : decoyOnly
+        ? 'Every shape was answered with a decoy comment instead of the script.'
+        : 'Every request shape was refused; the host did not return a script.'),
+    { code: blockedOnly ? 'GET_BLOCKED' : decoyOnly ? 'GET_DECOY' : (lastError?.code || 'GET_REFUSED'), attempts },
   );
   throw failure;
 }
 
-module.exports = { DEFAULT_ROBLOX_ID, MAX_ATTEMPTS, SCRIPT_HOSTS, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders };
+module.exports = { DEFAULT_ROBLOX_ID, MAX_ATTEMPTS, SCRIPT_HOSTS, decoyReason, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders, stripComments };

@@ -94,3 +94,30 @@ test('a refused script host reports the failure instead of attaching nothing', a
     scriptHost.fetchScriptHost = original;
   }
 });
+
+test('the Obscura decoy comment is refused instead of attached as the script', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  const decoy = '-- Your dumper got detected and blocked by Obscura v5.3.4 | https://obscuravm.com | discord.gg/CC4Tgft5w7\n';
+  scriptHost.fetchScriptHost = async () => {
+    throw Object.assign(new Error('decoy'), {
+      code: 'GET_DECOY',
+      attempts: [{ profile: 'roblox-id', status: 200, ok: false, reason: 'decoy' }],
+    });
+  };
+  try {
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 0 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/6445818981071594971', attachments: { values: () => [] },
+      author: { id: 'decoy-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const text = JSON.stringify(sent);
+    assert.ok(sent.every(payload => !payload.files), 'a decoy must never be attached');
+    assert.match(text, /decoy/);
+    assert.match(text, /roblox-id: HTTP 200/);
+    assert.doesNotMatch(text, /Your dumper got detected/, 'the decoy text is not passed through as content');
+    assert.doesNotMatch(text, new RegExp(decoy.trim()));
+  } finally {
+    scriptHost.fetchScriptHost = original;
+  }
+});

@@ -84,7 +84,7 @@ test('command names and technical terms are preserved (not translated)', () => {
 test('every get_ error key the router can ask for exists', () => {
   // The catch block builds `get_<code>` dynamically, so a missing key would be
   // shown to the user as a raw __key__ placeholder instead of a message.
-  for (const code of ['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED']) {
+  for (const code of ['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY']) {
     const text = t(`get_${code.toLowerCase()}`, 'en');
     assert.doesNotMatch(text, /^__/, code);
     assert.ok(text.length > 10, code);
