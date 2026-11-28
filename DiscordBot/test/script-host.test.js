@@ -306,3 +306,19 @@ test('a decoy inside a JSON envelope is caught too', async () => {
   }).catch((caught) => caught);
   assert.equal(error.code, 'GET_DECOY');
 });
+
+test('the attempt log records what the answer was, not only its status', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  const error = await fetchScriptHost('https://api.obscuravm.com/scripts/1', 4096, {
+    fetch: async () => ({
+      buffer: Buffer.from(OBSCURA_DECOY),
+      status: 200,
+      encoded: false,
+      headers: { 'content-type': 'text/plain; charset=utf-8' },
+    }),
+  }).catch((caught) => caught);
+  const first = error.attempts[0];
+  assert.equal(first.reason, 'decoy');
+  assert.equal(first.contentType, 'text/plain');
+  assert.equal(first.bytes, Buffer.byteLength(OBSCURA_DECOY));
+});

@@ -1,10 +1,10 @@
 {
-  "id": "obscura-decoy-and-faithful-shape",
-  "title": "Obscura Decoy Detection and the Faithful Client Shape",
+  "id": "obscura-decoy-diagnostics",
+  "title": "Obscura Decoy Detection and Per-Shape Diagnostics",
   "new": [
     "`.get` tries the complete `game:HttpGet` shape first: game UA, `*/*`, identity, `roblox-id`, keep-alive. A game UA without a PlaceId is itself a dumper signature.",
     "A host that answers with a decoy comment instead of the script is detected: the body has no code, so nothing is attached and the next shape is tried.",
-    "If every shape gets a decoy, `GET_DECOY` says so and names each shape, so the reply states that the host called the request a dumper.",
+    "A refusal line now carries the status, the reason, the content type and the size for every shape, so the shapes can be compared instead of guessed at.",
     "Script hosts keep the rest of the ladder, JSON unwrapping, and decoding of compressed bodies.",
     "`SCRIPT_HOST_HEADERS` and `SCRIPT_HOST_ROBLOX_ID` work as before."
   ],

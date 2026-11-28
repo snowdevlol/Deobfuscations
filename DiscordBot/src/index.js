@@ -532,7 +532,12 @@ function describeGetAttempts(attempts) {
   if (!Array.isArray(attempts) || !attempts.length) return 'no attempts recorded';
   const parts = attempts.map((attempt) => {
     const outcome = attempt.status ? `HTTP ${attempt.status}` : String(attempt.reason || 'error');
-    return `${attempt.profile}: ${outcome}`;
+    const detail = [
+      attempt.reason && attempt.status ? attempt.reason : null,
+      attempt.contentType || null,
+      Number.isFinite(attempt.bytes) ? `${attempt.bytes} B` : null,
+    ].filter(Boolean).join(', ');
+    return `${attempt.profile}: ${outcome}${detail ? ` (${detail})` : ''}`;
   });
   return parts.join(', ').slice(0, 300);
 }

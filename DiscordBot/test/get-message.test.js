@@ -102,7 +102,7 @@ test('the Obscura decoy comment is refused instead of attached as the script', a
   scriptHost.fetchScriptHost = async () => {
     throw Object.assign(new Error('decoy'), {
       code: 'GET_DECOY',
-      attempts: [{ profile: 'roblox-id', status: 200, ok: false, reason: 'decoy' }],
+      attempts: [{ profile: 'roblox-id', status: 200, ok: false, reason: 'decoy', contentType: 'text/plain', bytes: 121 }],
     });
   };
   try {
@@ -114,7 +114,7 @@ test('the Obscura decoy comment is refused instead of attached as the script', a
     const text = JSON.stringify(sent);
     assert.ok(sent.every(payload => !payload.files), 'a decoy must never be attached');
     assert.match(text, /decoy/);
-    assert.match(text, /roblox-id: HTTP 200/);
+    assert.match(text, /roblox-id: HTTP 200 \(decoy, text\/plain, 121 B\)/);
     assert.doesNotMatch(text, /Your dumper got detected/, 'the decoy text is not passed through as content');
     assert.doesNotMatch(text, new RegExp(decoy.trim()));
   } finally {
