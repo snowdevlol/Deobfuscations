@@ -9,19 +9,22 @@ Every bytecode block carries `dlb`: N instructions of 9 bytes, i.e. three
 
     hi <- bytes 7..9 , mid <- bytes 4..6 , lo <- bytes 1..3
 
-    lfg: hi -= (14843800 + ip*11250992) % LCK
-         mid -= (previous + 12296506)  % LCK
-         lo  -= (previous + 12296506)  % LCK
+    lfg: hi -= (A + ip*B) % LCK
+         mid -= (previous + C1) % LCK
+         lo  -= (previous + C2) % LCK
          if pid != 0:
-             base = 110291 + pid*2654435761 + ip*40503
-             hi -= base % LCK ; mid -= (base+97) % LCK ; lo -= (base+194) % LCK
+             base = PA + pid*PB + ip*PC
+             hi -= base % LCK ; mid -= (base+O1) % LCK ; lo -= (base+O2) % LCK
 
-    lcs(c, ip, f) = ((c*9963877 % LCK * 4733998) % LCK - lcq(ip, f)) % LCK
-    lcq(ip, f)    = _ksbase + _nc + _chn          (closed form, constants in file)
+    lcs(c, ip, f) = ((c*M1 % LCK * M2) % LCK - lcq(ip, f)) % LCK
+    lcq(ip, f)    = _ksbase + _nc + _chn
 
-Opcode `op` -> handler `lah[laf[op]]`, with `laf` a 1-based 108-entry table
-whose `false` slots are unused. A wrong `pid` pushes opcodes outside 1..108,
-which is what makes the id recoverable without executing anything.
+Every constant above is *mined from the payload*, not assumed: `mine_scheme()`
+reads the decoded helper bodies (`_ksbase`, `_chn`, `_nc`, `lcs`, `lfg`, the
+`_HC` seed loop) and falls back to the defaults of the 2024-2026 builds when a
+payload does not expose them. Opcode `op` -> handler `lah[laf[op]]`, with `laf`
+a 1-based table whose `false` slots are unused; a wrong `pid` pushes opcodes
+outside that range, which is what makes the id recoverable without executing.
 
 CLI
 ---
@@ -37,7 +40,7 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -45,11 +48,81 @@ from lua_literal import unescape  # noqa: E402
 
 CHUNK_RE = re.compile(r'\{dlb="')
 FUO_RE = re.compile(r"fuo\s*=\s*(\d+)")
-OPCODE_SPAN = 108  # len(laf) in every sample seen so far
+OPCODE_SPAN = 108
 
 
 class PayloadError(ValueError):
     """Raised when the input is not a payload this decoder understands."""
+
+
+@dataclass(frozen=True)
+class Scheme:
+    """Keystream constants. Defaults = the builds observed so far."""
+
+    lcs_m1: int = 9963877
+    lcs_m2: int = 4733998
+    lfg_a: int = 14843800
+    lfg_b: int = 11250992
+    lfg_c1: int = 12296506
+    lfg_c2: int = 12296506
+    pid_a: int = 110291
+    pid_b: int = 2654435761
+    pid_c: int = 40503
+    pid_o1: int = 97
+    pid_o2: int = 194
+    ks_a: int = 6923710
+    ks_b: int = 220467
+    ks_c: int = 5463662
+    chn_a: int = 4284373
+    nc_a: int = 39519
+    nc_b: int = 1257172
+    nc_c: int = 2206
+    nc_d: int = 52690
+    nc_e: int = 52690
+    nc_f: int = 2206
+    hc_seed: int = 9658702
+    hc_a: int = 5807065
+    hc_b: int = 163909
+    hc_c: int = 15148213
+
+
+# (field names, regex) - order matters inside each tuple.
+_MINING = (
+    (("lcs_m1", "lcs_m2"),
+     r"local function lcs\(c,ip,f\)local t=\(c\*(\d+)%lck\*(\d+)\)%lck"),
+    (("ks_a", "ks_b", "ks_c"),
+     r"local function _ksbase\(ip,f\)return\(lcl\+ip\*(\d+)\+f\*(\d+)\+ip\*f\*(\d+)\)%lck"),
+    (("chn_a",),
+     r"local function _chn\(ip,f\)return\(_HC\[ip\]\*\(\((\d+)\+f\)%lck\)\)%lck"),
+    (("nc_a", "nc_b", "nc_c", "nc_d", "nc_e", "nc_f"),
+     r"local function _nc\(ip,f\)local _m=\(ip\+f\*(\d+)\+(\d+)\)%lck.*?"
+     r"local _j2=\(ip\*(\d+)\+f\*(\d+)\+_NST.*?"
+     r"local _j3=\(ip\*(\d+)\+f\*(\d+)\+_NST"),
+    (("hc_seed", "hc_limit", "hc_a", "hc_b", "hc_c"),
+     r"local ldg=(\d+) for _i=1,(\d+) do ldg=\(ldg\*\(\((\d+)\+_i\)%lck\)\+_i\*(\d+)\+(\d+)\)%lck"),
+    (("lfg_a", "lfg_b", "lfg_c1", "lfg_c2"),
+     r"local lfy=\((\d+)\+ip\*(\d+)\)%lck.*?local lfz=\(lfy\+(\d+)\)%lck.*?local lga=\(lfz\+(\d+)\)%lck"),
+    (("pid_a", "pid_b", "pid_c", "pid_o1", "pid_o2"),
+     r"lfl=\(lfl-\((\d+)\+lff\*(\d+)\+ip\*(\d+)\)%lck.*?\+(\d+)\)%lck\+lck\)%lck"
+     r".*?\+(\d+)\)%lck\+lck\)%lck"),
+)
+
+
+def mine_scheme(text: str) -> tuple[Scheme, list[str]]:
+    """Read keystream constants out of the payload's own helper functions."""
+    base = asdict(Scheme())
+    found: list[str] = []
+    for names, pattern in _MINING:
+        m = re.search(pattern, text, re.S)
+        if not m:
+            continue
+        for name, value in zip(names, m.groups()):
+            if name not in base:
+                continue  # informational only (hc_limit)
+            base[name] = int(value)
+            found.append(name)
+    known = set(Scheme.__dataclass_fields__)
+    return Scheme(**{k: v for k, v in base.items() if k in known}), found
 
 
 @dataclass
@@ -86,10 +159,11 @@ class Payload:
         self.nst = self._int_array("_NST")
         if len(self.nst) != 256:
             raise PayloadError(f"_NST must have 256 entries, found {len(self.nst)}")
+        self.scheme, self.mined = mine_scheme(self.flat)
         self.laf = self._laf()
         self.blocks = self._blocks()
         if not self.blocks:
-            raise PayloadError("no bytecode blocks found (expected `{dlb=\"...\"` tables)")
+            raise PayloadError('no bytecode blocks found (expected `{dlb="...")` tables)')
 
     def _int_array(self, name: str) -> list[int]:
         m = re.search(name + r"\s*=\s*\{([\d,\s]+)\}", self.flat)
@@ -153,52 +227,56 @@ class Report:
 class Keystream:
     """Closed-form keystream shared by the decoder and by fixture writers."""
 
-    def __init__(self, lck: int, lcl: int, nst: list[int], max_ip: int):
+    def __init__(self, lck: int, lcl: int, nst: list[int], max_ip: int,
+                 scheme: Scheme | None = None):
         self.lck = lck
         self.lcl = lcl
         self.nst = nst
+        self.s = scheme or Scheme()
         self.max_ip = max(max_ip, 1)
         self.hc = [0] * (self.max_ip + 2)
-        acc = 9658702
+        acc = self.s.hc_seed
         for i in range(1, self.max_ip + 2):
-            acc = (acc * ((5807065 + i) % lck) + i * 163909 + 15148213) % lck
+            acc = (acc * ((self.s.hc_a + i) % lck) + i * self.s.hc_b + self.s.hc_c) % lck
             self.hc[i] = acc
 
     def _nc(self, ip: int, f: int) -> int:
-        nst, lck = self.nst, self.lck
-        m = (ip + f * 39519 + 1257172) % lck
+        s, nst, lck = self.s, self.nst, self.lck
+        m = (ip + f * s.nc_a + s.nc_b) % lck
         j1 = (ip + f) % 256
-        j2 = (ip * 2206 + f * 52690 + nst[j1]) % 256
-        j3 = (ip * 52690 + f * 2206 + nst[j2]) % 256
+        j2 = (ip * s.nc_c + f * s.nc_d + nst[j1]) % 256
+        j3 = (ip * s.nc_e + f * s.nc_f + nst[j2]) % 256
         return (nst[(nst[j1] + nst[j2]) % 256] + nst[j3] * m) % lck
 
     def _chn(self, ip: int, f: int) -> int:
-        return (self.hc[ip] * ((4284373 + f) % self.lck)) % self.lck
+        return (self.hc[ip] * ((self.s.chn_a + f) % self.lck)) % self.lck
 
     def _ksbase(self, ip: int, f: int) -> int:
-        return (self.lcl + ip * 6923710 + f * 220467 + ip * f * 5463662) % self.lck
+        s, lck = self.s, self.lck
+        return (self.lcl + ip * s.ks_a + f * s.ks_b + ip * f * s.ks_c) % lck
 
     def lcq(self, ip: int, f: int) -> int:
         return (self._ksbase(ip, f) + self._nc(ip, f) + self._chn(ip, f)) % self.lck
 
     def lcs(self, c: int, ip: int, f: int) -> int:
-        t = (c * 9963877 % self.lck * 4733998) % self.lck
+        t = (c * self.s.lcs_m1 % self.lck * self.s.lcs_m2) % self.lck
         return ((t - self.lcq(ip, f)) % self.lck + self.lck) % self.lck
 
     @property
     def multiplier(self) -> int:
-        return (9963877 * 4733998) % self.lck
+        return (self.s.lcs_m1 * self.s.lcs_m2) % self.lck
 
 
 class Decoder(Keystream):
     def __init__(self, payload: Payload):
         self.p = payload
         super().__init__(payload.lck, payload.lcl, payload.nst,
-                         max((b.n for b in payload.blocks), default=0))
+                         max((b.n for b in payload.blocks), default=0),
+                         scheme=payload.scheme)
 
     # --- instructions -----------------------------------------------------
     def words(self, block: Block, ip: int, pid: int):
-        lck = self.lck
+        s, lck = self.s, self.lck
         o = (ip - 1) * 9
         b = block.data[o:o + 9]
         if len(b) < 9:
@@ -206,17 +284,17 @@ class Decoder(Keystream):
         lo = b[0] * 65536 + b[1] * 256 + b[2]
         mid = b[3] * 65536 + b[4] * 256 + b[5]
         hi = b[6] * 65536 + b[7] * 256 + b[8]
-        k1 = (14843800 + ip * 11250992) % lck
+        k1 = (s.lfg_a + ip * s.lfg_b) % lck
         hi = (hi - k1 + lck) % lck
-        k2 = (k1 + 12296506) % lck
+        k2 = (k1 + s.lfg_c1) % lck
         mid = (mid - k2 + lck) % lck
-        k3 = (k2 + 12296506) % lck
+        k3 = (k2 + s.lfg_c2) % lck
         lo = (lo - k3 + lck) % lck
         if pid:
-            base = 110291 + pid * 2654435761 + ip * 40503
+            base = s.pid_a + pid * s.pid_b + ip * s.pid_c
             hi = (hi - base % lck + lck) % lck
-            mid = (mid - (base + 97) % lck + lck) % lck
-            lo = (lo - (base + 194) % lck + lck) % lck
+            mid = (mid - (base + s.pid_o1) % lck + lck) % lck
+            lo = (lo - (base + s.pid_o2) % lck + lck) % lck
         return hi, mid, lo
 
     def instruction(self, block: Block, ip: int, pid: int):
@@ -257,7 +335,7 @@ class Decoder(Keystream):
             if pid is not None:
                 ins = self.decode(block, pid)
             if not (ins and self.sane(ins)):
-                pid, how = None, "recovered"
+                how = "recovered"
                 pid, candidates = self.solve_pid(block)
                 if candidates > 1:
                     report.ambiguous += 1
@@ -320,6 +398,13 @@ def main(argv: list[str] | None = None) -> int:
     if not args.check:
         handlers = len({v for v in payload.laf if v is not False})
         print(f"LCK={payload.lck} NST={len(payload.nst)} laf={len(payload.laf)} handlers={handlers}")
+        print(f"scheme fields mined from payload: {len(payload.mined)}"
+              f"/{len(Scheme.__dataclass_fields__)}")
+        if payload.mined != [f for names, _ in _MINING for f in names if f in
+                             Scheme.__dataclass_fields__]:
+            missing = [f for names, _ in _MINING for f in names
+                       if f in Scheme.__dataclass_fields__ and f not in payload.mined]
+            print(f"  defaults used for: {', '.join(missing)}")
         print(f"blocks={report.total} instructions={sum(b.n for b in payload.blocks)}")
         print(f"clean={report.ok}/{report.total} ambiguous_ids={report.ambiguous} failed={report.failed}")
         for row in report.blocks[:3]:

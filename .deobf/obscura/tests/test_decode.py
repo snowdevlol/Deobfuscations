@@ -140,3 +140,47 @@ def test_real_sample_decodes_completely():
     used = {int(k) for row in report.blocks for k in row["histogram"]}
     assert len(used) == 69
     assert all(1 <= op <= payload.opcode_limit for op in used)
+
+
+def test_scheme_is_mined_from_the_payload_not_assumed():
+    from decode import Scheme
+    ops = random_ops(10, seed=12)
+    payload, decoder, report = decode_text(build([{"pid": 5, "ops": ops}]))
+    assert payload.scheme == Scheme()
+    assert len(payload.mined) == len(Scheme.__dataclass_fields__)
+    assert report.ok == 1
+
+
+def test_custom_scheme_roundtrip():
+    from decode import Scheme
+    custom = Scheme(lcs_m1=9963879, lcs_m2=4733999, lfg_a=14843803,
+                    lfg_b=11250995, lfg_c1=12296509, lfg_c2=12296511,
+                    pid_a=110293, pid_b=2654435763, pid_c=40507,
+                    pid_o1=101, pid_o2=199, ks_a=6923717, ks_b=220473,
+                    ks_c=5463667, chn_a=4284377, nc_a=39527, nc_b=1257179,
+                    nc_c=2213, nc_d=52697, nc_e=52699, nc_f=2209,
+                    hc_seed=9658707, hc_a=5807071, hc_b=163913, hc_c=15148219)
+    ops = random_ops(14, seed=13)
+    payload, decoder, _ = decode_text(build([{"pid": 8, "ops": ops}], scheme=custom))
+    assert payload.scheme == custom
+    assert len(payload.mined) == len(custom.__dataclass_fields__)
+    assert [tuple(x) for x in decoder.decode(payload.blocks[0], 8)] == [tuple(x) for x in ops]
+
+
+def test_payload_without_helper_bodies_uses_defaults():
+    from decode import Scheme
+    ops = random_ops(6, seed=14)
+    payload, decoder, report = decode_text(build([{"pid": 2, "ops": ops}], emit_header=False))
+    assert payload.mined == []
+    assert payload.scheme == Scheme()
+    assert report.ok == 1
+
+
+@pytest.mark.skipif(not REAL.exists(), reason="sample payload not present (kept untracked)")
+def test_real_sample_scheme_matches_defaults():
+    from decode import Scheme, mine_scheme
+    text = REAL.read_text(encoding="utf-8", errors="replace")
+    flat = __import__("re").sub(r"\\(\d{1,3})", lambda m: chr(int(m.group(1)) & 0xFF), text)
+    scheme, mined = mine_scheme(flat)
+    assert scheme == Scheme()
+    assert len(mined) == len(Scheme.__dataclass_fields__)
