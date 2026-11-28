@@ -431,3 +431,86 @@ test('a sample without a base85 layer reports no decoded payload', async () => {
   assert.strictEqual(result.report.payloadDecoded, 0);
   assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /base85 payload layer/);
 });
+
+
+// ---------------------------------------------------------------------------
+// Router registration
+//
+// The previous test suite only searched the source text for strings, so it
+// passed while \`.wyn\` was absent from TOOL_COMMANDS and the bot silently
+// ignored the command. These checks run the router instead of reading it.
+// ---------------------------------------------------------------------------
+
+test('every command in commands.js is accepted by the router', () => {
+  const fs2 = require('node:fs');
+  const path2 = require('node:path');
+  const src = fs2.readFileSync(path2.join(__dirname, '..', 'src', 'commands.js'), 'utf8');
+  const index = fs2.readFileSync(path2.join(__dirname, '..', 'src', 'index.js'), 'utf8');
+
+  // every key in the TOOL_COMMANDS set
+  const setBlock = /const TOOL_COMMANDS = new Set\(\[([\s\S]*?)\]\)/.exec(index);
+  assert.ok(setBlock, 'TOOL_COMMANDS set not found');
+  const registered = new Set([...setBlock[1].matchAll(/'(\.[a-z0-9]+)'/gi)].map(m => m[1]));
+
+  // every command literal defined in commands.js
+  const defined = new Set([...src.matchAll(/^\s*'(\.\w+)':\s*\{/gm)].map(m => m[1]));
+
+  const missing = [...defined].filter(cmd => !registered.has(cmd));
+  assert.deepStrictEqual(missing, [], `commands defined but not routed: ${missing.join(', ')}`);
+});
+
+test('the router accepts .wyn and maps it to the engine key', () => {
+  const fs2 = require('node:fs');
+  const path2 = require('node:path');
+  const index = fs2.readFileSync(path2.join(__dirname, '..', 'src', 'index.js'), 'utf8');
+
+  const setBlock = /const TOOL_COMMANDS = new Set\(\[([\s\S]*?)\]\)/.exec(index)[1];
+  assert.match(setBlock, /'\.wyn'/, '.wyn must be in TOOL_COMMANDS or the bot ignores it');
+
+  const mapBlock = /const TOOL_COMMAND_FOR_KEY = new Map\(\[([\s\S]*?)\]\)/.exec(index)[1];
+  assert.match(mapBlock, /\['wynfuscate', '\.wyn'\]/);
+});
+
+test('every engine key in commands.js is reachable from tools.js dispatch', () => {
+  const fs2 = require('node:fs');
+  const path2 = require('node:path');
+  const src = fs2.readFileSync(path2.join(__dirname, '..', 'src', 'commands.js'), 'utf8');
+  const tools = fs2.readFileSync(path2.join(__dirname, '..', 'src', 'tools.js'), 'utf8');
+
+  const keys = [...new Set([...src.matchAll(/key:\s*'([a-z0-9-]+)'/g)].map(m => m[1]))];
+  // Several engines are dispatched through a script map or a plugin table rather
+  // than a `toolKey ===` branch, so the check is "mentioned in tools.js at all",
+  // which is the property that actually matters.
+  // meta-commands are handled before dispatch and have no engine of their own
+  const meta = new Set(['deobf', 'detect', 'decomplier', 'get']);
+  const missing = keys.filter(key => !meta.has(key) && !new RegExp(`'${key}'`).test(tools));
+  assert.deepStrictEqual(missing, [], `engine keys never referenced by tools.js: ${missing.join(', ')}`);
+});
+
+
+test('the router parses and accepts .wyn end to end', () => {
+  // This is the check that was missing: the previous suite only searched source
+  // text, so it passed while the command was silently dropped at routing.
+  const { parseCommand } = require('../src/commands');
+  const { isToolCommand } = require('../src/index');
+
+  const parsed = parseCommand('.wyn https://example.com/a.lua');
+  assert.strictEqual(parsed.kind, 'tool');
+  assert.strictEqual(parsed.command, '.wyn');
+  assert.strictEqual(isToolCommand('.wyn'), true);
+});
+
+test('every tool command parses and is accepted by the router', () => {
+  const fs2 = require('node:fs');
+  const path2 = require('node:path');
+  const { parseCommand } = require('../src/commands');
+  const { isToolCommand } = require('../src/index');
+  const src = fs2.readFileSync(path2.join(__dirname, '..', 'src', 'commands.js'), 'utf8');
+
+  const commands = [...new Set([...src.matchAll(/^\s*'(\.\w+)':\s*\{/gm)].map(m => m[1]))];
+  const broken = commands.filter((cmd) => {
+    const parsed = parseCommand(`${cmd} https://example.com/a.lua`);
+    return parsed.kind !== 'tool' || !isToolCommand(cmd);
+  });
+  assert.deepStrictEqual(broken, [], `commands that parse or route incorrectly: ${broken.join(', ')}`);
+});

@@ -84,6 +84,9 @@ const LEG_COMMAND = /^\.leg(?:\s+(\S+))?$/i;
 const TOOL_COMMANDS = new Set([
   '.luac', '.lbc', '.psu', '.ib2', '.hec', '.irv', '.gof', '.exf', '.phs', '.azt', '.mnv', '.eat', '.lus', '.rename', '.format', '.reconstruct', '.msc', '.ms3', '.ms2', '.clyd', '.lob', '.wrd',
   '.dump', '.snv', '.exfenv', '.rbx', '.77', '.77deobf', '.deobf', '.detect', '.decomplier', '.xh', '.lph',
+  // .25ms and .wyn were both added to commands.js without being registered here,
+  // so the router treated them as ordinary chat and never dispatched them.
+  '.25ms', '.wyn',
 ]);
 
 // Auto-detection order for .deobf: try most common / safest engines first.
@@ -105,7 +108,7 @@ const FAMILY_TO_TOOL = new Map([
 const TOOL_COMMAND_FOR_KEY = new Map([
   ['ironbrew2', '.ib2'], ['azt', '.azt'], ['phs1xo', '.phs'], ['mnv', '.mnv'], ['psu', '.psu'], ['rbxlol', '.rbx'], ['hercules', '.hec'], ['luast', '.lus'], ['clyde', '.clyd'],
   ['moonsecv2', '.ms2'], ['moonsec', '.ms3'], ['wearedevs', '.wrd'],
-  ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'], ['eat', '.eat'], ['xhider', '.xh'], ['luraph', '.lph'], ['25ms', '.25ms'], ['snowveil', '.snv'],
+  ['luaobfuscator', '.lob'], ['exfuscator', '.exf'], ['ironveil', '.irv'], ['f77', '.77'], ['goofy', '.gof'], ['eat', '.eat'], ['xhider', '.xh'], ['luraph', '.lph'], ['25ms', '.25ms'], ['snowveil', '.snv'], ['wynfuscate', '.wyn'],
 ]);
 
 function isToolCommand(command) {
