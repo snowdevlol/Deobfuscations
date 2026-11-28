@@ -329,96 +329,19 @@ model that was proven but not yet decoded:
   final number needs the rolling `lgi` state — see `LIFTER.md` for the negative
   result of the first attempt, so it is not repeated.
 
-## 20. Using the provided lifter (optional engine)
+## 20. The third-party lifter was removed
 
-The Obscura lifter is **bundled with the bot** at
-`DiscordBot/src/obscura/engine/` — the source supplied for this deployment — so
-`.obs` recovers source with no configuration at all. `OBSCURA_ENGINE_DIR` still
-overrides it for hosts that keep their own copy:
+An earlier revision bundled an external Obscura lifter. It was removed at the
+operator's request: the engine, its Docker build stage, the dependency
+installation, the engine-first ordering and the link handoff are all gone.
 
-```
-OBSCURA_ENGINE_DIR=/path/to/engine   # folder containing deobfuscate.py
-```
+What stays:
 
-With it present, `.obs` / `.obsc`:
+* `.get` and the HTTP fetching paths — untouched, they are how Obscura content
+  is retrieved in the first place;
+* the static decoder in `DiscordBot/src/obscura/` (`.obs`), which reads blocks,
+  opcodes, operands, the literal table and the constant blobs without running
+  anything.
 
-1. runs the static decoder as before (dump, opcode names, constants, strings);
-2. runs `deobfuscate.py <input> --output-dir <tmp> --keep-terminal-loader`;
-3. takes `<run>/result.lua` only if it parses as Luau, then sends it as the
-   **only attachment** (`*.recovered.luau`) — the dump and the literal list are
-   internal diagnostics and are not attached when a lifter ran;
-4. reports `Tool: Obscura recovered source (operator lifter)` and `Output syntax:
-   Luau`.
-
-If the engine is missing, fails, or emits something that does not parse, the
-behaviour falls back to the static dump — a lifter can never make the command
-worse. Verified with the supplied engine: 63,231 bytes of Luau, `sha256`
-`bd25fec…` (identical to `obscura-recovery/recovered-loader.lua`).
-
-### Where the engine lives
-
-Checked in this order:
-
-1. `OBSCURA_ENGINE_DIR=/opt/obscura-engine` (operator override);
-2. `DiscordBot/src/obscura/engine/` — **bundled, the default**;
-3. `<repo>/.deobf/obscura-engine/` (local copy, git-ignored).
-
-`OBSCURA_ENGINE_DISABLE=1` forces the static dump.
-
-The engine needs two Python modules, `lupa==2.8` and `luaparser==4.0.0`.
-
-**In the container image they are baked in.** The runtime image has no `pip`
-(`python3: No module named pip`), so a build stage installs them and the bot
-finds them without installing anything:
-
-```
-/app/obscura-deps   (lupa==2.8, luaparser==4.0.0, antlr4, multimethod)
-/app/goofy-deps     (already present; used as a second choice)
-```
-
-Probe order: `OBSCURA_DEPS` -> `GOOFY_DEPS` -> `/app/obscura-deps` ->
-`/app/goofy-deps` -> `.deobf/obscura-deps` -> system interpreter -> install.
-
-On a host **with** pip the modules are installed automatically on first use:
-
-```
-python3 -m pip install --target .deobf/obscura-deps -r src/obscura/engine/requirements.txt
-```
-
-`--target` is used because it needs no root, no virtualenv, and it is not blocked
-by distributions that mark the system interpreter as externally managed
-(PEP 668) — plain `pip install --user` fails there with
-`error: externally-managed-environment`. The engine then runs with
-`PYTHONPATH=.deobf/obscura-deps`.
-
-If the install cannot run (no network, no pip) the command still works: it
-returns the dump and the note names the exact engine error.
-
-Self-check that the bot sees it:
-
-```bash
-node -e "const {obscuraEngineDir}=require('./DiscordBot/src/tools');\
-console.log(obscuraEngineDir(), require('fs').existsSync(obscuraEngineDir()+'/deobfuscate.py'))"
-```
-
-Both locations are ignored by git, so an installed engine can never end up in a
-commit.
-
-## 21. Coverage on other builds
-
-Two changes make `.obs` work beyond the one wrapper the static decoder was
-written for:
-
-**The lifter runs first.** `runToolRaw` calls the bundled lifter before the
-static decoder. Builds the decoder cannot recognise (a different Base85
-wrapper, other opcode tables, standalone readers) are handled by the lifter
-instead of failing with "not a payload the static decoder recognizes". The dump
-remains the fallback, and it now carries the lifter's error so the note explains
-what stopped the recovery.
-
-**Obscura links are handed to the lifter.** `https://api.obscuravm.com/...`
-answers only the loader's request shape; a plain download returns the
-"Protected by Obscura" page. When the request came in as a URL and the host is
-`*.obscuravm.com`, the URL itself is passed to the lifter, which fetches it with
-the right headers. Any other host is ignored and the uploaded file is used, so
-this cannot be used to make the bot fetch arbitrary URLs.
+`.obs` therefore returns the bytecode dump and the literal list again. Source
+recovery is the in-house emitter tracked in `LIFTER.md`.

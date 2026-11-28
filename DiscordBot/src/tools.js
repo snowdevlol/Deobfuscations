@@ -856,20 +856,6 @@ async function validateHerculesSource(source, outputPath, options = {}) {
 }
 
 async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
-  // The bundled lifter understands more builds than the static decoder (the
-  // static decoder only maps the one wrapper it was written for). Run it first;
-  // fall back to the dump when it cannot handle the input.
-  let obscuraEngineFailure = null;
-  if (toolKey === 'obscura') {
-    const early = await runObscuraEngine(inputPath, options);
-    if (early && !early.failed) {
-      await fs.promises.copyFile(early.path, outputPath);
-      const stat = await fs.promises.stat(outputPath);
-      return { stdout: '', stderr: '', size: stat.size, formattingWarning: false, syntax: 'luau',
-        obscuraEngine: true, obscuraSingleFile: true };
-    }
-    obscuraEngineFailure = early?.reason || null;
-  }
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
   if (selectedToolKey === 'luast') {
@@ -1069,7 +1055,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
     }
     return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
-      ...(obscuraEngineFailure ? { obscuraEngineFailed: obscuraEngineFailure } : {}),
       ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
   }
   if (selectedToolKey === 'ironveil') {
@@ -1196,156 +1181,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 }
 
 // One bounded final static scan for source output of the eight independent engines.
-// The lifter needs two Python modules. Most hosts do not have them, and asking
-// the operator to install them by hand defeats the point, so they are installed
-// on first use and the outcome is cached.
-let engineDepsOk = false;
-let engineDepsPath = null;
-
-// Isolated install target: no root, no venv, and it works on distributions that
-// mark the system interpreter as externally managed (PEP 668).
-function engineDepsDir() {
-  return path.join(REPO_ROOT, '.deobf', 'obscura-deps');
-}
-
-// Directories that may already contain the two modules. The container image
-// ships them (no pip in the runtime image), so they are checked before any
-// install is attempted.
-function engineDepsCandidates() {
-  return [
-    process.env.OBSCURA_DEPS,
-    process.env.GOOFY_DEPS,
-    '/app/obscura-deps',
-    '/app/goofy-deps',
-    engineDepsDir(),
-  ].filter(Boolean);
-}
-
-function pythonBin() {
-  return process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3';
-}
-
-function probeEngineDeps(extraPath) {
-  return new Promise(resolve => {
-    const env = { ...process.env };
-    if (extraPath) env.PYTHONPATH = [extraPath, env.PYTHONPATH].filter(Boolean).join(path.delimiter);
-    const child = spawn(pythonBin(), ['-c', 'import lupa, luaparser'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
-    let err = '';
-    child.stderr.on('data', chunk => { err += chunk; });
-    child.on('close', code => resolve(code === 0
-      ? { ok: true }
-      : { ok: false, reason: err.trim().split('\n').filter(Boolean).pop() || 'lupa/luaparser missing' }));
-    child.on('error', error => resolve({ ok: false, reason: error.message }));
-  });
-}
-
-function installEngineDeps(dir, target) {
-  return new Promise(resolve => {
-    const child = spawn(pythonBin(), ['-m', 'pip', 'install', '--target', target,
-      '--disable-pip-version-check', '-q', '-r', path.join(dir, 'requirements.txt')],
-    { stdio: ['ignore', 'ignore', 'pipe'] });
-    let err = '';
-    child.stderr.on('data', chunk => {
-      err += chunk;
-      if (err.length > 4000) err = err.slice(-4000);
-    });
-    child.on('close', code => resolve({ ok: code === 0, reason: err.trim().split('\n').filter(Boolean).pop() }));
-    child.on('error', error => resolve({ ok: false, reason: error.message }));
-  });
-}
-
-async function ensureEngineDeps(dir) {
-  if (engineDepsOk) return { ok: true, path: engineDepsPath };
-  const target = engineDepsDir();
-  for (const candidate of engineDepsCandidates()) {
-    if (!fs.existsSync(candidate)) continue;
-    const probed = await probeEngineDeps(candidate);
-    if (probed.ok) { engineDepsOk = true; engineDepsPath = candidate; return { ok: true, path: candidate }; }
-  }
-  const system = await probeEngineDeps();
-  if (system.ok) { engineDepsOk = true; return { ok: true }; }
-  if (process.env.OBSCURA_ENGINE_NO_AUTOINSTALL === '1') return system;
-  const install = await installEngineDeps(dir, target);
-  const retry = await probeEngineDeps(target);
-  if (retry.ok) {
-    engineDepsOk = true;
-    engineDepsPath = target;
-    return { ok: true, installed: true, path: target };
-  }
-  return { ok: false, reason: install.reason || retry.reason || 'lupa/luaparser missing' };
-}
-
-function obscuraEngineDir() {
-  // Bundled with the bot (the lifter source supplied for this deployment), with
-  // an override for hosts that keep their own copy.
-  if (process.env.OBSCURA_ENGINE_DISABLE === '1') {
-    // Tests and hosts that want the static dump only.
-    return path.join(REPO_ROOT, '.deobf', 'obscura-engine-disabled');
-  }
-  const candidates = [
-    process.env.OBSCURA_ENGINE_DIR,
-    path.join(__dirname, 'obscura', 'engine'),
-    path.join(REPO_ROOT, '.deobf', 'obscura-engine'),
-  ].filter(Boolean);
-  return candidates.find(dir => fs.existsSync(path.join(dir, 'deobfuscate.py'))) || candidates[0];
-}
-
-// Only the vendor's own hosts: the lifter fetches with the loader's request
-// shape, and no other host should be contacted from here.
-function obscuraUrlTarget(value) {
-  if (!value) return null;
-  try {
-    const url = new URL(String(value));
-    if (url.protocol !== 'https:') return null;
-    if (!/(^|\.)obscuravm\.com$/i.test(url.hostname)) return null;
-    return url.toString();
-  } catch { return null; }
-}
-
-async function runObscuraEngine(inputPath, options) {
-  const dir = obscuraEngineDir();
-  const cli = path.join(dir, 'deobfuscate.py');
-  if (!fs.existsSync(cli)) return null;
-  const deps = await ensureEngineDeps(dir);
-  if (!deps.ok) return { failed: true, reason: deps.reason || 'lupa/luaparser missing' };
-  const work = await fs.promises.mkdtemp(path.join(options.tmpDir || path.dirname(inputPath), 'obscura-engine-'));
-  try {
-    const invocationOptions = processOptions(work, { command: cli, args: [] }, { ...options, timeoutMs: options.timeoutMs });
-    if (deps.path) {
-      invocationOptions.env = { ...invocationOptions.env,
-        PYTHONPATH: [deps.path, invocationOptions.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
-    }
-    const target = obscuraUrlTarget(options.sourceUrl) || inputPath;
-    await (options.runProcess || runProcess)(pythonBin(),
-      [cli, target, '--output-dir', work, '--keep-terminal-loader'], invocationOptions);
-  } catch (error) {
-    await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
-    // The engine is installed but unusable (missing python module, crash, ...).
-    // Keep the dump, but let the caller say why.
-    return { failed: true, reason: String(error?.stderr || error?.message || 'engine failed').split('\n').filter(Boolean).pop() || 'engine failed' };
-  }
-  const runs = await fs.promises.readdir(work, { withFileTypes: true }).catch(() => []);
-  for (const entry of runs) {
-    if (!entry.isDirectory()) continue;
-    const candidate = path.join(work, entry.name, 'result.lua');
-    try {
-      const source = await fs.promises.readFile(candidate, 'utf8');
-      if (!source.trim()) continue;
-      // Never leave artefacts beside the user's file: stay in the temp dir.
-      const keep = path.join(options.tmpDir || path.dirname(inputPath), `obscura-recovered-${path.basename(work)}.lua`);
-      const Parser = require('tree-sitter');
-      const parser = new Parser();
-      parser.setLanguage(require('tree-sitter-luau'));
-      if (parser.parse(source).rootNode.hasError) continue;
-      await fs.promises.writeFile(keep, source, { mode: 0o600 });
-      const stat = await fs.promises.stat(keep);
-      return { path: keep, size: stat.size };
-    } catch { /* try the next run directory */ }
-  }
-  await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
-  return null;
-}
-
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
@@ -1458,5 +1293,4 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
 }
 
 module.exports = {
-  obscuraEngineDir,
-  engineDepsCandidates, REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };
+  REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };

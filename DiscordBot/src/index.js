@@ -1108,9 +1108,6 @@ async function handleMessage(message) {
       tmpDir: tempDir,
       timeoutMs: parsed.command === '.dump' ? Math.min(config.processTimeoutMs, config.dumpTimeoutMs) : config.processTimeoutMs,
       sourceFilename: input.name,
-      // Obscura links only answer the loader's own request shape, so the URL is
-      // handed to the lifter instead of the downloaded placeholder page.
-      sourceUrl: toolKey === 'obscura' && choice.kind === 'url' ? choice.url : undefined,
       // One Lua file per request: optionally ask for the unmodified reconstruction.
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
@@ -1189,7 +1186,6 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
-    if (toolResult?.obscuraEngine === true) resultName = safeOutputName(input.name, '.luau', '.recovered');
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.lua', `.eat.${toolResult.eatMode}`);
     if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
@@ -1280,11 +1276,7 @@ async function handleMessage(message) {
     if (toolKey === 'obscura') {
       // Without a lifter the attachment is a bytecode dump: say so instead of
       // implying source. With a lifter it is real Luau, checked for syntax.
-      result.note = toolResult?.obscuraEngine === true
-        ? t('status_obscura_engine', lang)
-        : toolResult?.obscuraEngineFailed
-          ? t('status_obscura_engine_failed', lang, { reason: toolResult.obscuraEngineFailed })
-          : t('status_obscura_note', lang);
+      result.note = t('status_obscura_note', lang);
       result.reviewWarning = true;
     }
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
@@ -1431,8 +1423,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    // With a lifter the user gets one file: the recovered source. The dump and
-    // the strings sidecar are diagnostics, not deliverables.
     if (toolResult?.obscuraStringsPath && Number.isInteger(toolResult.obscuraStringsCount)) {
       extraFiles.push({ path: toolResult.obscuraStringsPath,
         name: safeOutputName(input.name, '.txt', '.strings') });
@@ -1540,8 +1530,7 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    const toolLabel = toolResult?.obscuraEngine === true
-      ? 'Obscura recovered source (operator lifter)' : (outputTool?.label || toolKey);
+    const toolLabel = outputTool?.label || toolKey;
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;

@@ -80,11 +80,6 @@ RUN set -eux; \
 FROM python:3.11-slim-bookworm AS goofy-deps
 RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.2.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
 
-# Dependencies of the bundled Obscura lifter. The runtime image has no pip, so
-# they are installed here and shipped; the bot finds them through OBSCURA_DEPS.
-FROM python:3.11-slim-bookworm AS obscura-deps
-RUN pip install --no-cache-dir --target /out lupa==2.8 luaparser==4.0.0 antlr4-python3-runtime==4.13.2 multimethod==2.1
-
 # Build native npm addons outside the runtime image. The Luau grammar's
 # deprecated transitive Lua package invokes node-gyp and needs a compiler.
 FROM node:22-bookworm-slim AS node-deps
@@ -110,7 +105,6 @@ ENV NODE_ENV=production \
     HERCULES_PYTHON=/usr/bin/python3 \
     LUAST_PYTHON=/usr/bin/python3 \
     GOOFY_DEPS=/app/goofy-deps \
-    OBSCURA_DEPS=/app/obscura-deps \
     LUA54C_EXECUTABLE=/usr/bin/luac5.4 \
     RBX_LOL_DIR=/app/tools/rbx.lol
 
@@ -149,7 +143,6 @@ COPY --chown=node:node IronBrew2/ /app/tools/IronBrew2/
 COPY --chown=node:node GoofyScrator/ /app/tools/GoofyScrator/
 COPY --chown=node:node ExFuscator/ /app/tools/ExFuscator/
 COPY --from=goofy-deps --chown=node:node /out/ /app/goofy-deps/
-COPY --from=obscura-deps --chown=node:node /out/ /app/obscura-deps/
 COPY --chown=node:node LuauVMP/ /app/tools/LuauVMP/
 COPY --chown=node:node Eatfuscator/ /app/tools/Eatfuscator/
 COPY --chown=node:node Decompliers/ /app/tools/Decompliers/
@@ -204,7 +197,6 @@ RUN set -eu; \
     node --input-type=module -e "const {forDiscord}=await import('file:///app/tools/lua-readable/src/bot-adapter.js'); const result=await forDiscord('return 1'); if(!result.ok || result.file.name!=='readable.lua') process.exit(1)"; \
     node --input-type=module -e "const {clean}=await import('file:///app/tools/ArenaCleaner/src/cleaner.js'); if(!clean('return 1').ok || !clean('local x: number = 1;return x',{dialect:'luau'}).ok || !clean('local x <const> = 1;return x',{dialect:'lua54'}).ok) process.exit(1)"; \
     PYTHONPATH=/app/goofy-deps python3 -c "import lupa.lua52, lupa.lua54, luaparser"; \
-    PYTHONPATH=/app/obscura-deps python3 -c "import lupa.lua54, luaparser"; \
     PYTHONPATH=/app/tools/LuauVMP python3 -m luauvmp --help >/dev/null; \
     python3 -B -s -E /app/tools/Eatfuscator/inner_image.py --help >/dev/null; \
     test -s /app/tools/ExFuscator/decompile.py; \

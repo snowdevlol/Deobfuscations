@@ -119,13 +119,12 @@ convention (`CALL`, `CALL_GROUP`, `RETURN*`). The output must then be checked by
 Nothing in milestones 1–2 executes the payload; milestone 3 emits text, and
 `luac -p` only parses it.
 
-## Path that works today: the operator-supplied engine
+## The supplied engine is gone
 
-Gate 2 (numbers) and gate 3 (emission) are already solved *inside the supplied
-lifter*. The bot therefore calls it when `OBSCURA_ENGINE_DIR` points at a
-checkout, verifies that `result.lua` parses as Luau, and ships it as the primary
-attachment with the dump beside it. Building our own emitter stays worth doing
-only for builds the supplied engine refuses.
+The external lifter was removed by request, so nothing is borrowed anymore:
+gates 2 (numbers) and 3 (emission) have to be finished in this repository for
+`.obs` to return source instead of the dump. `.get` and the HTTP fetching paths
+are unaffected — they are how Obscura content is obtained.
 
 ## What we will not do
 
