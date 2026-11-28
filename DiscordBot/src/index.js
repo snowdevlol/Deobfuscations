@@ -1007,6 +1007,7 @@ async function handleMessage(message) {
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
       snowveilClean: parsed.command === '.snv' && parsed.trace !== true,
+      wynClean: parsed.command === '.wyn' ? parsed.wynReport !== true : undefined,
       staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
       compat: (toolKey === 'exfenv' && parsed.exfEnvCompat === true) || (toolKey === 'dump' && parsed.dumpCompat === true),
