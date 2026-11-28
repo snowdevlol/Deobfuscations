@@ -1,0 +1,548 @@
+[
+ {
+  "op": 37,
+  "bytes": 687,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 38,
+  "bytes": 685,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 39,
+  "bytes": 665,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 40,
+  "bytes": 637,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "constant-pool"
+  ]
+ },
+ {
+  "op": 41,
+  "bytes": 602,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "constant-pool"
+  ]
+ },
+ {
+  "op": 42,
+  "bytes": 635,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "constant-pool"
+  ]
+ },
+ {
+  "op": 43,
+  "bytes": 651,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "constant-pool"
+  ]
+ },
+ {
+  "op": 44,
+  "bytes": 686,
+  "pushes": 1,
+  "pops": 2,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 45,
+  "bytes": 769,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 46,
+  "bytes": 724,
+  "pushes": 1,
+  "pops": 2,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 47,
+  "bytes": 698,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 48,
+  "bytes": 646,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 49,
+  "bytes": 675,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 50,
+  "bytes": 698,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 51,
+  "bytes": 644,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 52,
+  "bytes": 562,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 53,
+  "bytes": 562,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 54,
+  "bytes": 562,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 55,
+  "bytes": 518,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 56,
+  "bytes": 525,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 57,
+  "bytes": 571,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 58,
+  "bytes": 525,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 59,
+  "bytes": 525,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 60,
+  "bytes": 509,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 61,
+  "bytes": 553,
+  "pushes": 1,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 62,
+  "bytes": 503,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 63,
+  "bytes": 747,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 64,
+  "bytes": 538,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 65,
+  "bytes": 650,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 66,
+  "bytes": 697,
+  "pushes": 2,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 67,
+  "bytes": 664,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 68,
+  "bytes": 698,
+  "pushes": 2,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 69,
+  "bytes": 661,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 70,
+  "bytes": 572,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 71,
+  "bytes": 656,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 72,
+  "bytes": 617,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 73,
+  "bytes": 685,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 74,
+  "bytes": 727,
+  "pushes": 1,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 75,
+  "bytes": 614,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 76,
+  "bytes": 703,
+  "pushes": 2,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 77,
+  "bytes": 1037,
+  "pushes": 2,
+  "pops": 1,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 78,
+  "bytes": 1036,
+  "pushes": 2,
+  "pops": 1,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 79,
+  "bytes": 770,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "push"
+  ]
+ },
+ {
+  "op": 80,
+  "bytes": 742,
+  "pushes": 1,
+  "pops": 1,
+  "markers": [
+   "pop"
+  ]
+ },
+ {
+  "op": 81,
+  "bytes": 823,
+  "pushes": 1,
+  "pops": 0,
+  "markers": [
+   "concat"
+  ]
+ },
+ {
+  "op": 90,
+  "bytes": 74,
+  "pushes": 0,
+  "pops": 2,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 91,
+  "bytes": 74,
+  "pushes": 0,
+  "pops": 2,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 94,
+  "bytes": 104,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 97,
+  "bytes": 98,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 99,
+  "bytes": 66,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 101,
+  "bytes": 67,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 104,
+  "bytes": 78,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 107,
+  "bytes": 74,
+  "pushes": 0,
+  "pops": 2,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 111,
+  "bytes": 99,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 113,
+  "bytes": 99,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 116,
+  "bytes": 77,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 119,
+  "bytes": 54,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 122,
+  "bytes": 66,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 123,
+  "bytes": 67,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 126,
+  "bytes": 75,
+  "pushes": 0,
+  "pops": 1,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 130,
+  "bytes": 74,
+  "pushes": 0,
+  "pops": 2,
+  "markers": [
+   "push",
+   "pop"
+  ]
+ },
+ {
+  "op": 134,
+  "bytes": 77,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 137,
+  "bytes": 107,
+  "pushes": 0,
+  "pops": 0,
+  "markers": []
+ },
+ {
+  "op": 138,
+  "bytes": 75,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "jump"
+  ]
+ },
+ {
+  "op": 141,
+  "bytes": 75,
+  "pushes": 0,
+  "pops": 0,
+  "markers": [
+   "jump"
+  ]
+ }
+]
