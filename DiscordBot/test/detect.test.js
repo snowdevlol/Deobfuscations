@@ -313,3 +313,22 @@ test('an unrelated banner still reports unknown', () => {
   const result = analyze('-- some other tool\nlocal a = 1\nreturn a');
   assert.strictEqual(result.status, 'unknown');
 });
+
+test('Obscura is identified by its banner and by its VM shape', () => {
+  const banner = analyze('-- Protected and obfuscated by Obscura | https://obscuravm.com\nreturn(function(...)end)');
+  assert.strictEqual(banner.status, 'identified');
+  assert.strictEqual(banner.candidates[0].family, 'Obscura');
+  assert.strictEqual(banner.candidates[0].confidence, 'low');
+
+  const handlers = Array.from({length: 9}, (_, i) => `lah[h${i}]=function(a,b,c,ip)end`).join(';');
+  const shape = analyze(`local laf={13,37,79,39,75}\nlocal lck=16777213\nlocal lcl=14890753\n${handlers}\nreturn laf`);
+  const found = shape.candidates.find(c => c.family === 'Obscura');
+  assert.ok(found, JSON.stringify(shape));
+  assert.strictEqual(found.confidence, 'medium');
+  assert.ok(found.evidence.includes('obscuraVmShape'));
+});
+
+test('an incomplete Obscura-like shape is not claimed', () => {
+  const partial = analyze('local laf={13,37,79}\nlocal lck=1\nlocal lcl=2\nlah[a]=function()end\nreturn laf');
+  assert.ok(!partial.candidates.some(c => c.family === 'Obscura'), JSON.stringify(partial.candidates));
+});

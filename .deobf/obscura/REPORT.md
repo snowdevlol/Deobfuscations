@@ -252,3 +252,23 @@ byte-identical to `.deobf/obscura` (edit both, or copy them over).
 
 `.deobf/obscura` remains the source of truth for development and tests; the
 `DiscordBot/src/obscura` copy is what production runs.
+
+## 15. Detection and routing
+
+Obscura inputs used to report `Detection: Unknown; insufficient evidence.` even
+when the whole VM was present, because no detector knew the family.
+
+`detect.js` now has two evidences:
+
+| Evidence | Confidence | Condition |
+| --- | --- | --- |
+| `banner` | low | a leading `Protected and obfuscated by Obscura` comment (forgeable) |
+| `obscuraVmShape` | medium | a numeric `laf={…}` table, at least eight `lah[<local>]=function(...)` handlers, and both mined constants `lck=`/`lcl=` |
+
+The shape is what the decoder itself relies on, so a file that detects as
+Obscura is the same file the static decoder can parse. An incomplete shape
+(table + constants but one handler) is deliberately *not* claimed.
+
+When any other command receives a file that detects as Obscura, the result
+carries a hint pointing at `.obs`/`.obsc` instead of leaving the user to
+re-submit it to an unrelated engine.

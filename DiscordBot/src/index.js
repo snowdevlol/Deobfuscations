@@ -1471,6 +1471,12 @@ async function handleMessage(message) {
         detection = await detectStatic(source, {timeoutMs: Math.min(config.processTimeoutMs, 3000)});
       } catch { detection = {status:'unavailable'}; }
     }
+    // Point users at the command that matches their input instead of letting
+    // them re-submit it to unrelated engines.
+    if (toolKey !== 'obscura' && detection && detection.status !== 'unavailable'
+      && Array.isArray(detection.candidates) && detection.candidates.some(c => c?.family === 'Obscura')) {
+      result.note = [result.note, t('status_obscura_hint', lang)].filter(Boolean).join('\n');
+    }
     if (toolKey === 'eat') {
       result.reviewWarning = true;
       const details = {

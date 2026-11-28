@@ -150,6 +150,16 @@ function analyze(source) {
     }
   } catch { /* invalid syntax or unavailable parser: inconclusive */ }
 
+  // Obscura keeps a numeric opcode table (`laf`), one handler per opcode
+  // (`lah[<local>]=function(...)`), and two mined VM constants (`lck`, `lcl`).
+  // The banner alone is forgeable, so the medium evidence needs the whole
+  // shape: table + several handlers + both constants.
+  if (/\bProtected and obfuscated by Obscura\b/i.test(comments)) add('Obscura', 'banner');
+  const obscuraTable = /\blaf\s*=\s*\{\s*\d/.test(rest) || /\blaf\s*=\s*\{\s*\d/.test(source);
+  const obscuraHandlers = (source.match(/\blah\s*\[\s*[A-Za-z_]\w*\s*\]\s*=\s*function\s*\(/g) || []).length;
+  const obscuraConstants = /\blck\s*=/.test(source) && /\blcl\s*=/.test(source);
+  if (obscuraTable && obscuraHandlers >= 8 && obscuraConstants) add('Obscura', 'obscuraVmShape', 'medium');
+
   // Exact wrapper profile with payload/checksum fields excluded. This is
   // advisory, not authentication or proof that the payload is valid.
   if (require('./azt-profile').matchesAztProfile(source)) add('AZT', 'aztProfile', 'medium');

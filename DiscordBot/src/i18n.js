@@ -220,6 +220,7 @@ const translations = {
     err_obscura_unsupported: "This file is not a payload the static Obscura decoder recognizes. SP, Luraph and other families are not handled by this command.",
     err_obscura_input_limit: "The file is too large for the Obscura decoder.",
     err_obscura_failed: "The static Obscura decoder could not finish; no output was attached.",
+    status_obscura_hint: "This input carries the Obscura VM shape; `.obs` (or `.obsc`) targets that format.",
     status_obscura_note: "This attachment is a bytecode dump (block ids, opcodes, operands), not recovered Lua source. Nothing was executed. Full source recovery needs the external Obscura engine.",
     help_cmd_obsc: '`.obsc <attachment|URL>` — Statically recover Obscura VM instructions (block ids, opcodes, operands) without executing anything. Returns a bytecode dump, not recovered Lua source.',
     help_cmd_obs: '`.obs <attachment|URL>` — Alias of `.obsc`: static Obscura VM instruction recovery as a bytecode dump; nothing is executed and no source is reconstructed.',
