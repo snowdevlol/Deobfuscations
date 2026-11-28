@@ -320,7 +320,7 @@ function fakeEngine(rootDir, body) {
   return dir;
 }
 
-test('an installed lifter turns .obs into recovered Luau with the dump beside it', { skip }, async () => {
+test('an installed lifter turns .obs into a single recovered Luau file', { skip }, async () => {
   const dir = workdir();
   fixturePayload(dir);
   process.env.OBSCURA_ENGINE_DIR = fakeEngine(dir, 'local answer = 42\nreturn answer\n');
@@ -331,8 +331,9 @@ test('an installed lifter turns .obs into recovered Luau with the dump beside it
     assert.equal(result.obscuraEngine, true);
     assert.equal(result.syntax, 'luau');
     assert.match(fs.readFileSync(out, 'utf8'), /return answer/);
-    assert.ok(result.obscuraDumpPath, 'dump sidecar missing');
-    assert.match(fs.readFileSync(result.obscuraDumpPath, 'utf8'), /; Obscura VM bytecode/);
+    assert.equal(result.obscuraSingleFile, true);
+    assert.equal(result.obscuraDumpPath, undefined, 'dump must not be returned');
+    assert.equal(result.obscuraStringsPath, undefined, 'strings must not be returned');
   } finally {
     process.env.OBSCURA_ENGINE_DIR = MISSING_ENGINE;
   }

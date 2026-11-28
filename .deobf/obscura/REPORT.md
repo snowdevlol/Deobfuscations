@@ -344,16 +344,15 @@ With it present, `.obs` / `.obsc`:
 1. runs the static decoder as before (dump, opcode names, constants, strings);
 2. runs `deobfuscate.py <input> --output-dir <tmp> --keep-terminal-loader`;
 3. takes `<run>/result.lua` only if it parses as Luau, then sends it as the
-   **primary attachment** (`*.recovered.luau`) and keeps the dump beside it as
-   `*.bytecode-dump.txt`;
+   **only attachment** (`*.recovered.luau`) — the dump and the literal list are
+   internal diagnostics and are not attached when a lifter ran;
 4. reports `Tool: Obscura recovered source (operator lifter)` and `Output syntax:
    Luau`.
 
 If the engine is missing, fails, or emits something that does not parse, the
 behaviour falls back to the static dump — a lifter can never make the command
 worse. Verified with the supplied engine: 63,231 bytes of Luau, `sha256`
-`bd25fec…` (identical to `obscura-recovery/recovered-loader.lua`), and the dump
-attached beside it.
+`bd25fec…` (identical to `obscura-recovery/recovered-loader.lua`).
 
 ### Where to put the engine
 

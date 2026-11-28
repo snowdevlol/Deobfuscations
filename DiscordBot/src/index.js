@@ -1425,11 +1425,8 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolResult?.obscuraEngine === true && toolResult.obscuraDumpPath) {
-      extraFiles.push({ path: toolResult.obscuraDumpPath,
-        name: safeOutputName(input.name, '.txt', '.bytecode-dump') });
-      result.reviewWarning = true;
-    }
+    // With a lifter the user gets one file: the recovered source. The dump and
+    // the strings sidecar are diagnostics, not deliverables.
     if (toolResult?.obscuraStringsPath && Number.isInteger(toolResult.obscuraStringsCount)) {
       extraFiles.push({ path: toolResult.obscuraStringsPath,
         name: safeOutputName(input.name, '.txt', '.strings') });

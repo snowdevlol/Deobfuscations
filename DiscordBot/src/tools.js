@@ -1055,16 +1055,13 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     }
     const engineResult = await runObscuraEngine(inputPath, options);
     if (engineResult) {
-      // The recovered source becomes the primary attachment; the dump and the
-      // decoded strings stay beside it so the result can still be checked.
-      const dumpPath = `${outputPath}.dump.txt`;
-      await fs.promises.copyFile(outputPath, dumpPath).catch(() => {});
+      // One attachment: the recovered, cleaned source. The dump and the strings
+      // sidecar are internal diagnostics and are not sent when a lifter ran.
       await fs.promises.copyFile(engineResult.path, outputPath);
+      await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
       const recovered = await fs.promises.stat(outputPath);
-      const hasDump = await fs.promises.stat(dumpPath).then(() => true, () => false);
       return { ...result, size: recovered.size, formattingWarning: false, syntax: 'luau',
-        obscuraEngine: true, obscuraDumpPath: hasDump ? dumpPath : null,
-        ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
+        obscuraEngine: true, obscuraSingleFile: true };
     }
     return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
       ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
