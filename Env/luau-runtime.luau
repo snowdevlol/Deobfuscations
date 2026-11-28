@@ -1324,7 +1324,13 @@ env.getfenv = function(value)
 end
 env.game, env.workspace, env.script = game, workspace, script
 env.Game, env.Workspace, env.shared = game, workspace, {}
+-- `vector` is the Luau library name (Luau 0.6xx+). A guarded script reads
+-- `vector`, `buffer`, `bit32` and friends while building its whitelist; when
+-- `vector` is absent the script indexes nil and the guard aborts before it can
+-- be observed. Roblox exposes it as Vector3, so the same table is published
+-- under both names.
 env.Instance, env.Vector3, env.Color3 = instance, vector, color
+env.vector = vector
 env.Vector2, env.UDim, env.UDim2, env.CFrame = vector2, udim, udim2, cframe
 env.Path2DControlPoint = pathControlPoint
 if __arena_psu_trace == true then

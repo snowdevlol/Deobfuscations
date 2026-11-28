@@ -1410,21 +1410,34 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
   // necessarily broken: it may simply be newer syntax than this parser knows.
   const bannerMatch = /^\s*--\s*([^\n]*wYnFuscate[^\n]*)/i.exec(source);
   let ast = null;
+  let luauConstructs = [];
+  let luauSyntaxError = null;
   let parseMode = 'Lua 5.1';
   let parseError = null;
   try {
     ast = luaparse.parse(source, { luaVersion: '5.1', locations: true, comments: false });
-  } catch (error) {
+  } catch (luaError) {
     try {
       ast = luaparse.parse(source, { luaVersion: '5.3', locations: true, comments: false });
       parseMode = 'Lua 5.3';
     } catch {
-      parseError = error.message;
-      parseMode = 'unparsed';
+      parseError = luaError.message;
+      // Luau is a separate grammar, not a 5.1 variant. luaparse rejects every
+      // Luau-only construct (continue, type aliases, +=, interpolation,
+      // if-expressions), so a file that fails 5.1 and 5.3 is checked against
+      // tree-sitter-luau before it is called unparsable.
+      const luau = require('./luau-syntax').parseLuau(source);
+      if (luau.ok) {
+        parseMode = 'Luau';
+        luauConstructs = require('./luau-syntax').detectLuauConstructs(luau.tree);
+      } else {
+        parseMode = 'unparsed';
+        luauSyntaxError = luau.firstError || null;
+      }
     }
   }
   if (!ast && !bannerMatch) throw Object.assign(fail('WYN_PARSE_FAILED'), { detail: parseError });
-  const luauOnly = !ast && /\bcontinue\b|\btype\s+\w+\s*=/.test(source);
+  const luauOnly = parseMode === 'Luau';
   const features = inspectStructure(source, ast);
   const variant = identifyVariant(source, ast, features);
 
@@ -1537,6 +1550,8 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     charRebuilds,
     charOverflow,
     trailingNul,
+    luauConstructs,
+    luauSyntaxError,
     parseMode,
     parseError,
     luauOnly,
@@ -1575,6 +1590,7 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     parseMode,
     report: {
       variant: variant.best?.id ?? 'unrecognised',
+      parsedAs: parseMode,
       payloadDecoded: payloadLayer ? payloadLayer.bytes : 0,
       constants: cfg ? cfg.scalars.size : 0,
       indexMapSlots: indexMap ? indexMap.entries.length : 0,
