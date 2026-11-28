@@ -94,6 +94,32 @@ def _strip_comment(text):
     return text
 
 
+INLINE = re.compile(r"^(t\d+) = (.+)$")
+
+
+def _inline_single_use(lines):
+    """`t1 = {` ... `t1[k] = v` becomes one statement when t1 is used once."""
+    counts = {}
+    for line in lines:
+        if INLINE.match(line.strip()):
+            continue
+        for name in re.findall(r"\bt\d+\b", line):
+            counts[name] = counts.get(name, 0) + 1
+    result = []
+    assignment = {}
+    for line in lines:
+        match = INLINE.match(line.strip())
+        if match and counts.get(match.group(1), 0) == 1:
+            assignment[match.group(1)] = match.group(2)
+            continue
+        for name, value in list(assignment.items()):
+            if re.search(rf"\b{name}\b", line):
+                line = re.sub(rf"\b{name}\b", value, line)
+                del assignment[name]
+        result.append(line)
+    return result + [f"{name} = {value}" for name, value in assignment.items()]
+
+
 def clean(lines):
     """Return comment-free, re-indented Lua-ish lines."""
     renamer = Renamer()
@@ -114,7 +140,7 @@ def clean(lines):
         if text.startswith("if false then"):
             continue
         out.append(text)
-    return _indent(out)
+    return _indent(_inline_single_use(out))
 
 
 def _indent(lines):

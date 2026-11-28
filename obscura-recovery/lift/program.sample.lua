@@ -29,7 +29,7 @@ local function block0(...)
     k1[k2] = true
     -- loop back to L2066
     while true do
-      arg1[arg1] = k1
+      arg2[arg1] = k1
       -- loop back to L595
       t32 = {}
       t33 = {}
@@ -3120,9 +3120,9 @@ local function block58(...)
     v2 = arg2(v1 == k431, u575)
     -- frame: collect the arguments pushed so far
     -- loop back to L37
-    if not (arg1) then goto L63 end
+    if not (arg3) then goto L63 end
     goto L18
-    if not (arg3) then goto L78 end
+    if not (arg4) then goto L78 end
     goto L24
     -- loop back to L63
     v3 = k597(u511)
@@ -3876,18 +3876,18 @@ local function block76(...)
           if not (u694) then goto L53 end
           -- loop back to L48
         end
-        if (arg1) then
+        if (arg2) then
           -- loop back to L42
           goto L28
-          if (arg3 == arg2) then goto L30 end
+          if (arg4 == arg3) then goto L30 end
           -- loop back to L66
         end
-        if (arg3 == arg2) then goto L56 end
+        if (arg4 == arg3) then goto L56 end
         goto L37
         while true do
-          if not (arg1) then goto L18 end
+          if not (arg5) then goto L18 end
           -- loop back to L71
-          v3 = arg5(arg4)
+          v3 = arg7(arg6)
           -- loop back to L30
         end
         return u695
@@ -5480,14 +5480,14 @@ local function block95(...)
     while true do
       goto L24
       v4 = arg4(arg3, arg2, arg1, lad + lad - v3 * g82 + g51)
-      arg1[arg5] = v4
+      arg6[arg5] = v4
       -- loop back to L35
       -- loop back to L21
     end
     v5 = u1038(k494)
     -- loop back to L12
   end
-  v6 = arg7(arg6, k489, k434)
+  v6 = arg8(arg7, k489, k434)
   -- loop back to L32
   goto L47
   t47 = {}
@@ -5868,15 +5868,15 @@ local function block101(...)
   goto L39
   while true do
     v1 = g1(g65, k623, k488)
-    arg1[arg1] = v1
+    arg2[arg1] = v1
     goto L16
     while true do
       return
-      v2 = k420(arg2)
+      v2 = k420(arg3)
       -- loop back to L10
     end
-    arg1[v2] = k408
-    v3 = arg6(arg5, arg4, arg3, g102)
+    arg4[v2] = k408
+    v3 = arg8(arg7, arg6, arg5, g102)
     -- loop back to L12
     t33 = {}
     -- loop back to L6
@@ -6008,7 +6008,7 @@ local function block108(...)
       v1 = arg4(arg3, arg2, arg1, not g1)
       v2 = v1[k413](v1)
       -- loop back to L32
-      arg1[k492] = g117
+      arg5[k492] = g117
       -- loop back to L5
     end
     t25 = {}
@@ -6203,7 +6203,7 @@ local function block118(...)
     v2 = v1[k470](v1)
     return
     v3 = k427(k436, k623, nil)
-    arg1[v2[k570]] = v3
+    arg3[v2[k570]] = v3
     -- loop back to L8
   end
   t31 = {}
@@ -7764,8 +7764,8 @@ local function block133(...)
   while true do
     v1 = g32[k413](g32)
     -- loop back to L29
-    arg1[arg2] = arg1
-    v2 = arg5(arg4, arg3, true, true)
+    arg3[arg2] = arg1
+    v2 = arg6(arg5, arg4, true, true)
     -- loop back to L7
   end
   t21 = {}
@@ -7790,7 +7790,7 @@ local function block135(...)
     v1 = arg2(arg1, g32, g32[k408], nil)
     v2 = v1[k411](v1)
     return
-    arg1[k405] = g160
+    arg3[k405] = g160
     -- loop back to L10
   end
   t29 = {}
@@ -8016,8 +8016,8 @@ local function block144(...)
           g178[k408][v6] = g179
           v7 = arg7(arg6, arg5, arg4, g178[k408])
           -- loop back to L43
-          arg1[v7] = v7
-          v8 = arg12(arg11, arg10, arg9, arg8)
+          arg8[v7] = v7
+          v8 = arg13(arg12, arg11, arg10, arg9)
           -- loop back to L58
         end
         t74 = {}
@@ -9640,10 +9640,10 @@ local function block184(...)
     u1766 = {}
     u1767 = u482
     goto L94
-    arg1[k2187] = k577
-    arg1[arg4] = arg3
+    arg3[k2187] = k577
+    arg6[arg5] = arg4
     goto L72
-    v4 = arg7(arg6, arg5)
+    v4 = arg9(arg8, arg7)
     -- frame: collect the arguments pushed so far
     u1768 = {}
     u1769 = {}

@@ -28,11 +28,12 @@ def records(block, opcode_table, handler_bodies, effects, seed=0):
 
     extra = [0]
 
-    def pop():
-        if stack:
-            return stack.pop()
+    def fresh_arg():
         extra[0] += 1
         return f"arg{seed + extra[0]}"
+
+    def pop():
+        return stack.pop() if stack else fresh_arg()
 
     def push(value):
         stack.append(value)
@@ -69,7 +70,7 @@ def records(block, opcode_table, handler_bodies, effects, seed=0):
             statement(ip, f"{table}[{key}] = {value}")
         elif kind == "settable_keep":
             value, key = pop(), pop()
-            table = stack[-1] if stack else f"arg{seed + 1}"
+            table = stack[-1] if stack else fresh_arg()
             statement(ip, f"{table}[{key}] = {value}")
         elif kind == "getglobal":
             push(f"G[{a}]")
@@ -114,15 +115,15 @@ def records(block, opcode_table, handler_bodies, effects, seed=0):
         elif kind == "test_jump":
             branch(ip, f"not ({pop()})", a + 1)
         elif kind == "test_jump_peek":
-            branch(ip, f"not ({stack[-1] if stack else f'arg{seed + 1}'})", a + 1)
+            branch(ip, f"not ({stack[-1] if stack else fresh_arg()})", a + 1)
         elif kind == "test_jump_peek_true":
-            branch(ip, f"{stack[-1] if stack else f'arg{seed + 1}'}", a + 1)
+            branch(ip, f"{stack[-1] if stack else fresh_arg()}", a + 1)
         elif kind == "setk":
             statement(ip, f"K[{a}] = {pop()}")
         elif kind == "setglobal":
             statement(ip, f"G[{a}] = {pop()}")
         elif kind == "dup":
-            push(stack[-1] if stack else f"arg{seed + 1}")
+            push(stack[-1] if stack else fresh_arg())
         elif kind == "upval_pair":
             push(f"U[{a}]")
             push(f"U[{b}]")
@@ -164,7 +165,7 @@ def records(block, opcode_table, handler_bodies, effects, seed=0):
             right, left = pop(), pop()
             push(f"op_c({left}, {right})")
         elif kind == "append_frame":
-            statement(ip, f"-- append the frame results to {stack[-1] if stack else f'arg{seed + 1}'}")
+            statement(ip, f"-- append the frame results to {stack[-1] if stack else fresh_arg()}")
         elif kind == "push_return":
             for _ in range(a):
                 push("lar[?]")
