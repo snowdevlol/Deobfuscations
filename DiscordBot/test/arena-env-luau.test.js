@@ -44,10 +44,17 @@ test('.dump retries the supplied anti-logger sample using the Luau environment',
 
 test('.dump --compat is bounded, optional and keeps normal debug info for target functions', {timeout:20000}, async () => {
   const sample=fs.readFileSync(path.resolve(__dirname,'../../Env/examples/anti-logger/input.lua'),'utf8');
-  // The anti-logger loops are now bounded by the injected guard, so the run
-  // completes with a partial trace instead of the wall-clock timeout; the
-  // hard timeout itself is covered by the non-yielding worker test below.
-  const bounded=await dumpEnvironment(sample,{runtime:'luau',timeoutMs:1200});
+  // The sample is a detector: when it recognises an instrumented environment it
+  // calls spam(), which spins forever and lands on the injected loop budget.
+  // The environment now reports native metadata for its own facades and keeps
+  // its instrumentation names out of the global table, so the same detector
+  // reports a clean run. Both outcomes matter: the loop bound is asserted
+  // separately, the clean report is the point of this test.
+  const detected=await dumpEnvironment(sample,{runtime:'luau',timeoutMs:1200});
+  assert.equal(detected.stats.diagnostics.status,'completed');
+  assert.match(detected.source,/Clean execution!/);
+  assert.doesNotMatch(detected.source,/larp > skid/);
+  const bounded=await dumpEnvironment('while true do end',{runtime:'luau',timeoutMs:3000});
   assert.equal(bounded.stats.diagnostics.status,'loop_budget');
   assert.match(bounded.source,/loop budget|output limit|limit reached/);
   assert.ok(bounded.source.length<8*1024*1024);
@@ -63,6 +70,20 @@ test('.dump --compat is bounded, optional and keeps normal debug info for target
   // timeout; the only honest observable is the guard record itself.
   await assert.rejects(dumpEnvironment('local n=0; while true do n=n+1 end',{compat:true,timeoutMs:1200,loopGuard:false}),{code:'ETIMEDOUT'});
   await assert.rejects(dumpEnvironment('print(1)',{runtime:'legacy',compat:true,timeoutMs:10000}), {code:'DUMPER_OPTION_UNSUPPORTED'});
+});
+
+test('the environment does not advertise itself to an anti-dumper detector', {timeout:20000}, async () => {
+  // Env/examples/obscura-guard-probe reads what such a guard reads: the keys of
+  // getgenv(), the source debug.info reports for builtins, and the type of
+  // executor functions. None of those may name this environment.
+  const probe=fs.readFileSync(path.resolve(__dirname,'../../Env/examples/obscura-guard-probe/input.luau'),'utf8');
+  const result=await dumpEnvironment(probe,{runtime:'luau',timeoutMs:10000});
+  assert.equal(result.stats.diagnostics.status,'completed');
+  assert.match(result.source,/suspicious keys: none/);
+  for (const name of ['print','getgenv','HttpGet']) {
+    assert.match(result.source,new RegExp(`${name}=\\[C\\]`),`${name} must look native`);
+  }
+  assert.doesNotMatch(result.source,/ArenaEnvProxy|arena-env/);
 });
 
 test('explicit legacy does not retry and a failed Luau retry retains the legacy trace', {timeout:12000}, async () => {

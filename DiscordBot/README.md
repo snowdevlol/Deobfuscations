@@ -206,6 +206,8 @@ This setting does not change `.snv` or standalone CLI timeouts. Discord's own
 upload limit and permissions also apply. Gemini renaming is disabled in bot
 routing; never send sensitive source to an external service.
 
+The simulated environment does not advertise itself: the loop-budget guard is published under a neutral name instead of a tool name, every facade it installs reports native metadata to `debug.info` rather than its own source name, an unknown proxy reports `table` instead of the environment's name, and functions an executor exposes (such as `game.HttpGet`) are functions rather than callable tables. That is measured, not asserted: `Env/examples/obscura-guard-probe` reads exactly what an anti-dumper guard reads, and a regression test requires it to report `suspicious keys: none` and native metadata for every builtin. It changes what the environment reveals about itself, not what the target can do.
+
 A submitted script can deliberately print or throw insulting text. `.dump`
 keeps observed text in the attached trace as untrusted evidence rather than
 pretending it is the bot's own message; the bot does not paste those runtime

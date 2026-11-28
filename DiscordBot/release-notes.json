@@ -1,16 +1,16 @@
 {
-  "id": "obscura-handshake",
-  "title": "Obscura Executor Shape and Nonce Handshake",
+  "id": "dump-env-does-not-advertise",
+  "title": ".dump Environment No Longer Advertises Itself",
   "new": [
-    "The first request shape is the one an executor sends: game UA, `*/*`, identity, keep-alive, `Roblox-Game-Id` and `Roblox-Session-Id`.",
-    "When the host answers with a bootstrap instead of a script, `.get` runs its nonce handshake: seed hash, nonce request, then the payload once.",
-    "The handshake only contacts `obscuravm.com` hosts; a bootstrap pointing elsewhere is refused.",
-    "A payload that comes back as a banner, or smaller than a stub, is a refusal, not a script.",
-    "Every refusal line still names each shape with its status, reason, content type and size."
+    "The loop-budget guard is published under a neutral name, so `pairs(getgenv())` no longer shows a tool name.",
+    "`debug.info` reports native metadata for the environment’s own facades instead of the recorder’s source name, on every run rather than only under compat.",
+    "An unknown simulated proxy reports `table`, not the environment’s name; `game.HttpGet` and similar members are functions, as in a real client.",
+    "`Env/examples/obscura-guard-probe` reads what an anti-dumper guard reads, and a test requires it to report a clean environment.",
+    "The Obscura client shape now carries `Roblox-Game-Id` and `Roblox-Session-Id`, and `.get` follows the host’s nonce handshake when it is offered one."
   ],
   "fixed": [
-    "A bootstrap carrying the host constants could be attached as if it were the script; it is now followed or refused.",
-    "The decoy Obscura returns for an automated request is never attached as `response.txt`."
+    "The bundled anti-logger sample no longer detects the environment: it reports `Clean execution!` instead of looping on a false hit.",
+    "The environment leaked its own name through `typeof` on simulated proxies and through `debug.info` on facades."
   ],
   "removed": [
     "No commands were removed in this release."
