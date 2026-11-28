@@ -1,0 +1,10 @@
+# Windows-only binaries: never ship them into a Linux image.
+tools/*.exe
+tools/linux
+__pycache__/
+*.pyc
+*.rar
+.git/
+capture/
+key_system/
+*.log

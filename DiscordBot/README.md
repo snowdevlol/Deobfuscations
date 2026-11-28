@@ -18,6 +18,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.psu` | PSU reconstruction with optional simulated runtime observations; input executes in WASM, not an OS sandbox |
 | `.gof` | Reconstructs supported Goofy v11 formats |
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
+| `.obsc` | Static Obscura VM instruction recovery: block ids, opcodes and operands as a bytecode dump (not source); nothing is executed |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
 | `.25ms` | Rebuilds the operator macros a 25ms/Prometheus emitter writes; the output is still a VM |
