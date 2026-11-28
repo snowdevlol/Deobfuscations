@@ -364,3 +364,23 @@ test('every decoded instruction is attributed to an anchored semantic', { skip }
   assert.ok(info.goto > 0);
   assert.equal(info.unresolved, 0, 'no opcode in block 0 may be left open');
 });
+
+test('the readable rendering names objects and keeps the caveat', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H, format_lift',
+    'from decode import Payload, Decoder',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'effects = {str(k): v for k, v in H.opcode_effects(src).items()}',
+    'report = Decoder(Payload(src)).run()',
+    'text = format_lift.render(report, H.opcode_table(src), H.handler_bodies(src), effects, limit=6)',
+    'print(json.dumps({"raw_k": text.count("K["), "raw_u": text.count("U["), "named": text.count("k1"), "caveat": "Intermediate listing" in text, "funcs": text.count("local function block")}))',
+  ].join('\n')], { encoding: 'utf8' });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.equal(info.raw_k, 0, 'no raw constant ids may survive');
+  assert.equal(info.raw_u, 0, 'no raw upvalue ids may survive');
+  assert.ok(info.named > 0);
+  assert.equal(info.caveat, true);
+  assert.equal(info.funcs, 6);
+});

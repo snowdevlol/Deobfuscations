@@ -88,9 +88,9 @@ def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
             push(vmops.unary(a, pop()))
         elif kind == "return_n":
             values = [pop() for _ in range(a)][::-1]
-            out.append(f"return {', '.join(values)}")
+            out.append("return " + ", ".join(values) if values else "return")
         elif kind == "drain":
-            out.append("-- dispatch next (handler trampoline)")
+            pass
         elif kind == "getupval_b":
             push(f"U[{b}]")
         elif kind == "push_var":

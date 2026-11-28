@@ -1,1684 +1,1824 @@
--- Lift of block 0 (obscura, static). Every statement comes from an opcode whose
--- semantics are anchored in its handler body; arithmetic uses the VM's own lf/lg
--- tables. Ids for globals, upvalues and pool keys are remapped by the handler
--- formula at run time, so they are shown as the raw operand. Reading aid only.
+-- Intermediate listing, lifted with wYnFuscate Deobfuscator (static).
+-- One function per decoded block. Statement order, and the operation each
+-- statement performs, come from the handler bodies; *which stack slot feeds
+-- which operand* is only exact for single-effect handlers, so treat this as
+-- an IL listing, not as runnable Lua.
+--
+-- named objects: 471 constants (k1...), 374 upvalues (u1...), 6 globals (g1...).
+-- names are assigned in order of first use, so k1 is the first constant the code touches.
+-- constants: k1=3259, k2=4984, k3=1966, k4=412, k5=522, k6=2938, k7=3673, k8=3403, k9=136, k10=7309, k11=355, k12=5613, ... (+459)
+-- upvalues: u1=5914389, u2=10337519, u3=6324216, u4=13348851, u5=16469984, u6=4108002, u7=14638882, u8=14383232, u9=374593, u10=6073340, u11=10255637, u12=8482464, ... (+362)
+-- globals: g1=1725969, g2=3118136, g3=15593993, g4=1786498, g5=11292637, g6=15715051
+--
 
--- B0: 2693 instructions, partial lift
-U[5914389] = {}
-::L3::
-U[10337519] = closure(0)
-goto L2657
-::L6::
-U[6324216] = {}
-U[13348851] = (1 == 1)
-U[16469984] = {}
-goto L1143
-::L15::
-K[3259][closure(53)] = (1 == 1)
-?[K[4984]] = (1 == 1)
-goto L2062
-::L21::
-?[?] = ?
-goto L595
--- dispatch next (handler trampoline)
-goto L1936
-::L38::
-K[1966][K[412]] = K[522]
-goto L1463
-::L45::
-goto L1652
-::L46::
-if ((1 == 1)) then goto L871 end
-goto L1063
-::L48::
-r49 = U[4108002]()
--- dispatch next (handler trampoline)
-goto L121
-::L52::
-U[14638882] = {}
-U[14383232] = r49
-r56 = K[2938](U[374593])
-goto L1720
-::L58::
-r62 = K[3673][K[3403]](K[136])
-if not (r62 ~= K[7309]) then goto L1652 end
-goto L1476
-::L67::
-goto L516
-::L72::
-K[355][K[5613]] = closure(4)
-goto L1656
-::L76::
-if not (not K[6233]) then goto L2565 end
-goto L1260
-::L79::
-r80 = U[6073340]()
--- dispatch next (handler trampoline)
-goto L932
-::L83::
-goto L868
-::L87::
-goto L2159
-::L88::
--- dispatch next (handler trampoline)
-r91 = K[6945](closure(41))
-goto L1984
-::L93::
-r80[K[1646][K[3473]]] = r91
-goto L2385
-::L97::
-K[896][closure(3)] = (1 == 1)
-goto L1339
-::L101::
-goto L2663
-::L106::
--- dispatch next (handler trampoline)
-U[10255637] = {}
-goto L1029
-::L113::
-goto L259
-::L117::
-r118 = U[8482464]()
-goto L2620
-::L121::
-goto L2551
-::L125::
--- dispatch next (handler trampoline)
-goto L2107
-::L129::
-U[14247745] = {}
-U[9374019] = K[611]
--- dispatch next (handler trampoline)
-K[7353][(1 == 1)] = (0 == 1)
-goto L1299
-::L139::
-U[1302976] = {}
-U[4145] = (0 == 1)
-goto L2590
--- swap nil <-> (0 == 1)
-::L147::
--- dispatch next (handler trampoline)
-r150 = nil()
-goto L1446
-::L156::
-if (U[10384404]) then goto L1533 end
-goto L1873
-::L158::
-r158 = {}(K[2860], U[10384404])
-r159 = call_frame(0, 0)
-U[12109644] = {}
-goto L1906
-::L162::
--- dispatch next (handler trampoline)
-goto L625
-::L168::
-{}[K[6985]] = (1 == 1)
--- dispatch next (handler trampoline)
-{}[K[2245]] = (1 == 1)
-goto L721
-::L177::
-if (K[1777]) then goto L577 end
-goto L1037
-::L179::
--- swap K[3462] <-> K[3462][K[3494]]
-r185 = K[3462][K[3494]](K[3462], K[3809])
-U[9833529] = {}
-U[4042674] = r185
--- dispatch next (handler trampoline)
-U[3434812] = {}
-U[8680304] = (0 == 1)[(0 == 1)]
-if not (K[4343]) then goto L1641 end
-goto L2231
-::L199::
-K[4343][K[1976]] = (1 == 1)
-goto L2218
-::L203::
-if not (K[169]) then goto L1100 end
-goto L1494
-::L205::
-K[5132][K[1777]] = U[7531093]
-K[813][K[4149]] = (1 == 1)
-goto L1049
-::L210::
-goto L1266
-::L215::
-r216 = K[661](U[323529])
-if (r216) then goto L820 end
-goto L2235
-::L221::
-goto L162
-::L228::
--- swap K[3053][K[296]] <-> nil
--- dispatch next (handler trampoline)
-r233 = nil(K[3053][K[296]], K[3007])
-goto L1136
-::L235::
-K[909][K[2793]] = K[5461]
--- dispatch next (handler trampoline)
-nil[K[306]] = (1 == 1)
-goto L2576
-::L243::
-U[12025803] = {}
-U[8244065] = K[78]
-goto L1732
-::L247::
-if not (U[14543027]) then goto L1768 end
--- dispatch next (handler trampoline)
-goto L125
-::L251::
-U[9051504] = {}
-U[16170259] = (1 == 1)
-U[2420059] = {}
-goto L439
-::L255::
-r255 = U[12524988](U[14543027])
-U[12483442] = {}
-U[10126354] = r255
-goto L397
-::L259::
-r263 = r216(K[1936])
--- dispatch next (handler trampoline)
-goto L2308
-::L269::
-if not (K[2264]) then goto L2311 end
-goto L1155
--- dispatch next (handler trampoline)
-::L273::
-goto L606
-::L274::
-if not ({}) then goto L2074 end
-goto L1482
-::L278::
-r278 = K[7341](K[1142])
-r282 = call_frame(0, 1)
--- frame: collect the arguments pushed so far
-goto L1917
-::L285::
-U[9509293] = r282
-U[4887827] = r263
-goto L1976
--- dispatch next (handler trampoline)
-::L292::
-if (closure(23) ~= nil) then goto L1724 end
-goto L1901
-::L295::
-r296 = closure(23) ~= nil(closure(20))
--- dispatch next (handler trampoline)
-goto L1348
-::L299::
-K[6676][r296] = (1 == 1)
-goto L21
-::L306::
-U[10976632] = (1 == 1)
-goto L328
--- dispatch next (handler trampoline)
-::L313::
-K[2716][(1 == 1)] = (1 == 1)
-U[917543][K[4376]] = (1 == 1)
-goto L1550
--- dispatch next (handler trampoline)
-::L323::
-if ((0 == 1)) then goto L129 end
-goto L555
-::L328::
-(0 == 1)[(0 == 1)] = closure(56)
-U[2375697][K[3156]] = closure(57)
-goto L1252
-::L337::
-goto L2500
-::L344::
-if not (K[6847]) then goto L582 end
-goto L2273
-::L346::
-K[1122][K[3511]] = closure(67)
--- dispatch next (handler trampoline)
-U[50][K[2146]] = closure(68)
-goto L2469
-::L356::
-r360 = K[508]()
-goto L323
-::L365::
-K[107][(1 == 1)] = r360
--- dispatch next (handler trampoline)
-goto L728
-::L372::
-r375 = K[1005](U[10554440], K[1253])
-goto L1761
-::L378::
-goto L1183
-::L381::
-r382 = U[8442323]()
--- swap nil <-> (0 == 1)
-goto L863
-::L389::
-K[1158][K[7090]] = (1 == 1)
--- dispatch next (handler trampoline)
-goto L97
-::L397::
-goto L467
-::L401::
-K[2232][K[5263]] = (1 == 1)
-goto L1735
-::L405::
-U[4911563] = {}
-U[15018543] = {}
-goto L285
-::L409::
-U[3917143] = (0 == 1)
-if not (not U[1147528]) then goto L2099 end
-goto L381
-::L414::
--- dispatch next (handler trampoline)
-goto L1860
-::L418::
-r418 = U[15](K[930])
--- swap nil <-> (0 == 1)
-r423 = call_frame(0, 1)
-r424 = call_frame(0, 0)
-goto L1372
-::L426::
-r423[r424] = (1 == 1)
-K[266][K[6744]] = (1 == 1)
-U[14977753][K[4672]] = (1 == 1)
-K[3203][K[1072]] = (1 == 1)
-goto L299
-::L439::
-U[4353956] = closure(44)
-goto L1592
-::L444::
-K[2172][K[5245]] = (1 == 1)
-goto L2519
-::L453::
--- dispatch next (handler trampoline)
-goto L2150
-::L457::
--- dispatch next (handler trampoline)
-goto L1170
-::L461::
-goto L954
-::L465::
-if not (K[7221]) then goto L2620 end
-goto L117
-::L467::
-closure(22)[{}] = lad
--- dispatch next (handler trampoline)
--- swap U[16] <-> U[16][K[4925]]
-goto L1279
-::L475::
-r482 = U[1058485](K[1796], (1 == 1), lad, U[25], U[24], K[1110], U[16][K[4925]], U[16], U[3018788], K[803], K[6616], K[1557], K[1132], K[5430])
-U[14691149] = {}
-goto L1668
-::L485::
-goto L278
-::L489::
-goto L2055
-::L493::
-r495 = K[4744](closure(24))
--- dispatch next (handler trampoline)
--- dispatch next (handler trampoline)
-goto L1815
-::L500::
-{}[K[1224]] = (1 == 1)
--- dispatch next (handler trampoline)
-goto L444
-::L506::
-goto L547
-::L515::
-goto L994
-::L516::
-r516 = K[6171](K[6474], K[2949])
-r517 = call_frame(0, 0)
-goto L1768
-::L519::
-K[731][K[4295]] = r517
-K[2440][K[3887]] = (1 == 1)
-goto L2005
-::L524::
-(1 == 1)[U[13816205]] = K[7049]
-r495[K[4808]] = (1 == 1)
-goto L978
-::L533::
-goto L251
-::L536::
-goto L255
-::L541::
-r542 = U[1808790]()
-goto L2343
-::L545::
-if not (K[5471]) then goto L1514 end
-goto L851
-::L547::
-r550 = U[10576060](K[1736], U[3692333], U[12952466], K[2037], K[572], closure(43), K[2048][K[6393]], K[6722], K[1062], K[1243])
-U[13960241] = {}
-U[8654127] = r550
-goto L1568
-::L555::
--- dispatch next (handler trampoline)
-goto L129
-::L561::
-goto L2488
-::L566::
-K[5719][K[2427]] = (1 == 1)
-goto L621
-::L572::
-U[5115271] = K[1883]
-U[1432819] = {}
-U[9743921] = closure(52)
-goto L6
-::L577::
-U[8231745] = {}
-U[11084007] = K[4168]
-if not (K[5933]) then goto L878 end
-goto L1685
-::L582::
--- dispatch next (handler trampoline)
-goto L2647
-::L590::
--- dispatch next (handler trampoline)
-goto L2411
-::L593::
-if (K[1826]) then goto L2456 end
-goto L2319
-::L595::
-U[13][U[13][K[6118]]] = K[1826]
-K[5933][K[1538]] = (1 == 1)
-goto L2086
-::L600::
-goto L561
-::L606::
--- swap nil <-> (0 == 1)
-r612 = K[678](closure(13))
-goto L1944
-::L614::
-r614 = K[463](K[3730], r612)
-if not (r614) then goto L46 end
-goto L2356
-::L617::
-r618 = U[6627038]()
-goto L844
-::L621::
-r614[K[958]] = K[7438]
-goto L1317
-::L625::
-r625 = nil(K[6326], r482, U[18698], K[4248], K[2373], U[2998404], K[4481], K[6161])
-U[3451299] = {}
-U[1258138] = r625
-goto L1147
-::L632::
--- swap {} <-> U[4773548]
-r634 = U[4773548]({}, U[6083512])
-goto L52
-::L636::
--- swap K[5845] <-> {}[r634]
-goto L158
-::L640::
-goto L757
-::L643::
-U[10676504] = K[6763]
-U[10811899] = {}
-U[15305154] = closure(33)
-U[4219242] = {}
-U[3156591] = closure(34)
-goto L215
-::L652::
-r656 = U[8845968]()
-goto L58
-::L659::
-{}[r634][K[5845]] = U[15584101]
-U[4085319] = K[671]
-U[16241066] = K[6003]
-goto L2242
-::L665::
-r670 = K[690](r159, K[6046][K[6957]], K[5311], K[1043], (1 == 1), U[2629289], K[4648], U[3101943], K[7260], K[5101], K[473])
-goto L2449
-::L672::
-U[11814074] = {}
-U[8640596] = closure(1)
-goto L93
-::L689::
-if not (closure(2)) then goto L2535 end
-goto L2179
--- dispatch next (handler trampoline)
-::L693::
--- dispatch next (handler trampoline)
-r702 = {}(K[5983], K[6645])
-if not (r702) then goto L177 end
-goto L1364
-::L707::
-r708 = r702(closure(11))
-U[13295835] = {}
-goto L2674
-::L713::
-if not (r708) then goto L465 end
-goto L1741
-::L715::
--- dispatch next (handler trampoline)
-goto L2401
-::L721::
-U[50][K[1835]] = (1 == 1)
-goto L1286
-::L728::
-{}[K[4618]] = (1 == 1)
-lad[K[4529]] = (1 == 1)
-r708[K[3858]] = (1 == 1)
-K[6794][K[7124]] = (1 == 1)
-K[378][K[4098]] = (1 == 1)
-goto L519
-::L747::
--- dispatch next (handler trampoline)
-goto L689
-::L750::
-r753 = K[4404](U[11787520])
-goto L1850
-::L757::
-U[1795543] = {}
-U[3876598] = r753 == K[3232]
-goto L2246
-::L761::
-goto L1524
-::L765::
-K[5709][K[5411]] = (1 == 1)
--- swap nil <-> (1 == 1)
--- dispatch next (handler trampoline)
-U[5708571] = {}
-goto L643
-::L774::
-U[12439242] = {}
-U[1810158] = nil
-U[5924161] = {}
-U[6442400] = K[3754] .. K[3143]
-goto L536
-::L782::
-if not (K[2730] ~= (1 == 1)) then goto L932 end
-goto L79
-::L785::
-goto L418
--- dispatch next (handler trampoline)
-::L796::
-U[13273936] = {}
-U[5955873] = closure(5)
-goto L2597
-::L804::
-goto L2559
-::L808::
-(0 == 1)[K[789]] = U[11685968][K[7103]]
-goto L2210
-::L812::
-U[13941149] = {}
-U[4118484] = K[6345]
-goto L2642
-::L816::
-r817 = U[2466027]()
-goto L828
-::L820::
-if not (U[16000656]) then goto L1831 end
-goto L2295
-::L822::
-U[990067] = {}
-U[4809181] = U[227114][K[5811]]
-goto L2093
-::L828::
-goto L489
-::L829::
-goto L1117
-::L840::
-K[5729][K[6434]] = (1 == 1)
-goto L168
-::L844::
--- dispatch next (handler trampoline)
-goto L983
-::L851::
-r852 = U[4684957]()
-goto L1514
-::L855::
-U[2200312] = {}
--- dispatch next (handler trampoline)
-U[3009508] = (1 == 1)
-goto L2684
-::L863::
-goto L2099
-::L864::
-K[3111][U[1424202]] = (1 == 1)
-goto L2360
-::L868::
-if not ((1 == 1) ~= K[4881]) then goto L1401 end
-goto L2433
-::L871::
-U[9567225] = {}
-U[6988769] = nil[K[1759]]
--- dispatch next (handler trampoline)
-if not (nil) then goto L177 end
-goto L693
-::L878::
-if (nil) then goto L1178 end
-goto L2303
-::L880::
-r881 = U[6523499]()
-goto L515
-::L884::
-goto L665
--- swap nil <-> (1 == 1)
-::L894::
-K[3540][K[5855]] = (1 == 1)
-goto L500
-::L898::
-U[462420] = {}
-U[10569400] = {}
-U[318823] = K[3368]
-U[12474570] = K[2383]
--- dispatch next (handler trampoline)
-goto L2517
-::L908::
--- dispatch next (handler trampoline)
-goto L1012
-::L912::
-r913 = U[8552235]()
--- dispatch next (handler trampoline)
-goto L822
-::L916::
-U[8642318] = closure(48)
-U[1387316] = {}
-U[13278152] = closure(49)
-U[11727024] = {}
-goto L1397
-::L928::
-r929 = U[9566603]()
--- dispatch next (handler trampoline)
-goto L87
-::L932::
-if not (U[5643000][K[1749]] ~= U[15531451]) then goto L2343 end
-goto L541
-::L939::
-goto L1360
-::L944::
-r946 = K[3828](K[5122], K[4662], K[584], (1 == 1))
-goto L2456
-::L948::
-r950 = K[7039][r946](closure(32))
-goto L2015
-::L954::
-goto L1082
-::L961::
-r961 = K[1177](K[2919])
--- dispatch next (handler trampoline)
-if not (U[25]) then goto L689 end
-goto L747
-::L966::
-r961[U[25]] = (1 == 1)
-K[2751][K[1343]] = (1 == 1)
-goto L1726
-::L974::
-r929[K[6181]] = (1 == 1)
-goto L426
-::L978::
-closure(50)[K[5342]] = (1 == 1)
-goto L1232
-::L983::
-goto L1953
--- dispatch next (handler trampoline)
-::L989::
-K[5800][K[1149]] = {}
-K[3413] * (1 == 1)[K[3550]] = (1 == 1)
-goto L1882
-::L994::
--- dispatch next (handler trampoline)
-r1001 = {}(closure(9))
-goto L1520
-::L1007::
-K[2274][r913] = K[5014]
-U[15][K[7407]] = (1 == 1)
-goto L1040
-::L1012::
--- dispatch next (handler trampoline)
-r1016 = {}(U[9064680])
-goto L1808
-::L1018::
-r1020 = K[2768](K[392], K[2336])
-r1021 = call_frame(0, 0)
-goto L177
-::L1023::
-not U[11][U[16]] = r1021
-U[12819483][K[4756]] = closure(70)
-goto L715
-::L1029::
-U[12561352] = (1 == 1)
--- dispatch next (handler trampoline)
-goto L1076
-::L1037::
-goto L577
-::L1040::
-K[3569][K[5521]] = (1 == 1)
-goto L1931
-::L1045::
--- dispatch next (handler trampoline)
-r1047 = K[3740]()
-goto L1921
-::L1049::
-U[9669258] = {}
-U[15649601] = r1047
-U[3037813] = {}
-U[3504630] = closure(6)
-goto L1528
-::L1057::
-K[4589][K[847]] = (1 == 1)
-goto L1660
--- dispatch next (handler trampoline)
-::L1063::
--- dispatch next (handler trampoline)
-goto L871
-::L1066::
--- swap nil <-> K[4136][K[833]]
-U[14492133] = nil
-U[2339978] = K[4136][K[833]]
-goto L908
-::L1076::
-if not (lad) then goto L1919 end
--- dispatch next (handler trampoline)
-goto L1744
-return 
-::L1082::
--- dispatch next (handler trampoline)
--- swap nil <-> (0 == 1)
-goto L101
-::L1100::
-if not (U[6878067] ~= K[6444]) then goto L2599 end
--- swap nil <-> (1 == 1)
-goto L1866
-::L1111::
-K[4435][U[6878067] ~= K[6444]] = (0 == 1)
-K[3025][K[1953]] = (0 == 1)
-goto L566
-::L1117::
-r1122 = {}(lad, (1 == 1), (1 == 1), K[5554], K[5208], K[2698], {}, K[1577], K[4900], K[4077], K[4226], K[6701], K[5069])
-U[2679448] = {}
-U[16024128] = r1122
-goto L600
-::L1128::
--- dispatch next (handler trampoline)
--- swap U[12] <-> U[12][K[1625]]
-goto L1960
-::L1136::
-r1136 = call_frame(0, 0)
-U[6401544] = {}
-U[5893776] = r1136
-goto L1498
-::L1142::
-goto L2252
-::L1143::
-U[3233360] = K[1017]
-U[3453704] = {}
-goto L2484
-::L1147::
-goto L884
-::L1155::
-U[3018677] = (1 == 1)
-goto L2311
-::L1158::
-r1162 = U[7370930]()
-goto L2217
-::L1165::
-goto L1434
-::L1170::
-r1170 = K[4415](K[2313])
-goto L405
-::L1174::
--- dispatch next (handler trampoline)
-goto L228
-::L1178::
-U[8057099] = {}
-U[9452] = K[1524]
-if (K[6029]) then goto L757 end
-goto L640
-::L1183::
-U[11600889] = {}
-U[2925859] = K[6029]
-if not (K[5677]) then goto L46 end
-goto L1855
-::L1190::
-U[8485271] = {}
-U[8229042] = K[5677]
--- swap nil <-> (1 == 1)
-goto L2047
-::L1198::
-r1201 = K[2496](closure(45))
-goto L1409
-::L1205::
-lad[K[6361]] = (1 == 1)
-K[6150][K[7183]] = (1 == 1)
-U[13][K[4965]] = (1 == 1)
-U[13][K[4779]] = (1 == 1)
-goto L2473
-::L1224::
-U[14341195] = (1 == 1)
-goto L346
-::L1228::
-r1230 = K[6422](closure(16))
-goto L812
-::L1232::
-U[8785268][K[5361]] = r1230
--- swap nil <-> (1 == 1)
-goto L205
-::L1240::
-r1242 = K[2025](closure(18))
--- dispatch next (handler trampoline)
-goto L139
-::L1245::
-U[14283986] = r1242
-goto L72
-::L1250::
-if not ({}) then goto L1240 end
-goto L2289
-::L1252::
-K[4257][{}] = closure(58)
-goto L659
-::L1260::
-r1261 = U[13837526]()
-goto L2543
-::L1266::
-r1266 = K[4851](closure(59))
-r1267 = call_frame(0, 0)
-if not (K[4719] < r1267) then goto L606 end
-goto L2389
-::L1272::
--- operands reached through upvalues 23 / 22
--- dispatch next (handler trampoline)
--- dispatch next (handler trampoline)
-goto L2393
-::L1279::
-r1280 = K[4117]((1 == 1), op_c(U[10750606], K[3990][K[2959]]), U[13484194])
-goto L2419
--- dispatch next (handler trampoline)
-::L1286::
-K[1696][U[6595432]] = nil
--- dispatch next (handler trampoline)
-(0 == 1)[K[3521]] = (1 == 1)
-goto L2397
-::L1295::
-if not (K[4547]) then goto L1986 end
-goto L1428
-::L1299::
-(0 == 1)[(0 == 1)] = (1 == 1)
-goto L389
-::L1303::
-U[16199523] = {}
-U[15438436] = K[2508]
-U[10816970] = K[5374]
--- dispatch next (handler trampoline)
-goto L961
-::L1313::
-r1314 = U[420407]()
--- dispatch next (handler trampoline)
-goto L1142
-::L1317::
-r1317 = closure(10)(r1314)
-return 
-::L1321::
-{}[K[5964]] = (1 == 1)
-goto L989
-::L1327::
-K[7005][K[4207]] = (1 == 1)
-K[5154][K[5739]] = K[551]
--- dispatch next (handler trampoline)
-K[6857][(0 == 1)] = (0 == 1)
-goto L1594
-::L1339::
-K[2740][K[2981]] = (1 == 1)
-K[5451][K[6195]] = (1 == 1)
-goto L2282
--- dispatch next (handler trampoline)
-::L1348::
--- dispatch next (handler trampoline)
-r1352 = closure(21)((0 == 1))
-goto L457
-::L1354::
-r1356 = K[6806](closure(40))
-goto L88
-::L1360::
-r1361 = closure(54)(K[6837], K[721], K[1726], K[4471], K[5502], {}, K[4827], r1352, r1356, K[4366])
-U[8503712] = {}
-goto L2678
-::L1364::
-goto L1018
-::L1370::
-if not (K[1031]) then goto L1348 end
-goto L2629
-::L1372::
--- dispatch next (handler trampoline)
-goto L1174
-::L1378::
-lad[K[4456]] = nil
-U[1771347][K[5002]] = U[3524470]
--- dispatch next (handler trampoline)
-U[50][K[5058]] = K[4051]
-goto L2614
-::L1393::
-r1394 = U[5492247]()
--- dispatch next (handler trampoline)
-goto L2351
-::L1397::
-U[1973709] = r1394
-U[6587514] = {}
-goto L572
-::L1401::
-goto L1190
-::L1405::
--- dispatch next (handler trampoline)
-if not (U[7660288]) then goto L2069 end
-goto L1158
-::L1409::
--- frame: collect the arguments pushed so far
-U[10393499] = {}
-U[3723266] = {}
-U[7815503] = U[2104696][K[4636]]
-U[3194037] = closure(51)
--- dispatch next (handler trampoline)
-goto L1773
-::L1417::
-goto L1100
-::L1418::
-goto L2026
-::L1422::
-r1423 = U[7330789]()
-goto L2122
--- dispatch next (handler trampoline)
-::L1428::
-r1429 = U[7711177]()
--- dispatch next (handler trampoline)
-goto L1986
-::L1434::
-r1434 = K[3953]((1 == 1), r1429)
-r1435 = call_frame(0, 0)
-goto L46
-::L1440::
-r1444 = K[6314](closure(29))
-goto L2510
-::L1446::
-U[1841047] = {}
-U[15036895] = U[6233040][K[7382]]
--- dispatch next (handler trampoline)
-goto L2336
--- dispatch next (handler trampoline)
-::L1461::
-goto L1370
-::L1463::
-(1 == 1)[(1 == 1)] = U[14574294][{}]
-goto L524
-::L1467::
-r1467 = U[2405327](K[3715], (0 == 1), nil, K[760], K[6057], r1435, r1444, K[3926], K[1206], (1 == 1))
-U[5906219] = {}
-U[5677797] = r1467
-goto L506
-::L1471::
--- dispatch next (handler trampoline)
-goto L1845
-::L1476::
-r1477 = U[10754281]()
-goto L45
--- dispatch next (handler trampoline)
-::L1482::
-r1483 = U[11134669]()
-goto L2074
-::L1486::
-K[6525][K[6454]] = {}
-goto L1598
--- dispatch next (handler trampoline)
-::L1494::
-r1495 = U[11895445]()
--- dispatch next (handler trampoline)
-goto L1417
-::L1498::
--- dispatch next (handler trampoline)
-if not (U[24] == nil) then goto L489 end
-goto L816
-::L1503::
-U[582741] = {}
--- dispatch next (handler trampoline)
-U[12614773] = closure(46)
-U[11000025] = {}
-goto L2651
-::L1514::
-r1517 = K[2907](closure(8))
--- frame: collect the arguments pushed so far
-goto L898
-::L1520::
-U[14625903] = {}
-goto L1303
-::L1524::
-goto L939
-::L1528::
-U[14830668] = {}
-U[8980992] = closure(7)
-goto L1612
-::L1533::
-r1533 = K[6935](U[13462224])
-U[11844040] = {}
-U[10943838] = r1533
-U[5251383] = {}
-U[15572488] = nil
-goto L1198
-::L1540::
-goto L1710
-::L1550::
-K[6774][K[2351]] = K[368]
-K[2658][K[5886]] = (1 == 1)
-goto L1877
-::L1555::
-r1557 = K[2361](closure(12))
-goto L1762
--- dispatch next (handler trampoline)
-::L1563::
-r1565 = K[5330](closure(42))
--- dispatch next (handler trampoline)
-goto L2145
-::L1568::
--- swap nil <-> (1 == 1)
--- dispatch next (handler trampoline)
-r1584 = K[3442](K[5279], K[483], K[995], (1 == 1), nil, K[7069], K[221], K[1995], K[6784], K[4394], K[2086], K[779])
-U[13803586] = {}
-U[15134453] = r1584
-goto L221
--- swap nil <-> (0 == 1)
-::L1592::
-if (K[823]) then goto L156 end
-goto L2279
-::L1594::
-r1565[K[823]] = (0 == 1)
-goto L1111
-::L1598::
-lad[{}] = K[5540]
-K[3629][K[6578]] = (1 == 1)
-goto L1205
--- dispatch next (handler trampoline)
-::L1608::
-r1608 = K[6995]((0 == 1))
-if not (K[1483] ~= r1608) then goto L121 end
-goto L48
-::L1612::
--- dispatch next (handler trampoline)
-r1615 = U[14137807]((0 == 1))
-if (r1615) then goto L545 end
--- swap nil <-> (1 == 1)
-goto L1795
-::L1622::
-U[14007517] = r1615
-if (K[7289]) then goto L251 end
-goto L533
-::L1626::
-U[8666231] = {}
-U[7153157] = K[7289]
-U[2034786] = {}
-goto L2036
-::L1631::
--- dispatch next (handler trampoline)
--- dispatch next (handler trampoline)
-r1634 = nil()
-goto L493
-::L1639::
-if not (U[3]) then goto L844 end
-goto L617
-::L1641::
-if (closure(39)) then goto L2411 end
-goto L590
--- swap nil <-> (1 == 1)
--- dispatch next (handler trampoline)
-::L1647::
-U[12830629] = {}
-U[10098300] = nil
-goto L2113
-::L1652::
-goto L2458
-::L1656::
-r1656 = K[5582](closure(37), K[6597] <= U[14833373])
-U[3047786] = {}
-U[2871783] = r1656
-goto L796
-::L1660::
-(1 == 1)[K[5594]] = (1 == 1)
--- swap nil <-> (1 == 1)
--- dispatch next (handler trampoline)
-goto L1321
-::L1668::
-U[9466871] = nil
-goto L2262
-::L1679::
-U[14036065] = {}
-U[9780023] = K[2326][K[97]]
-goto L804
-::L1685::
--- dispatch next (handler trampoline)
-r1689 = K[5089](K[641], K[7238])
-if not (r1689) then goto L878 end
-goto L1471
-::L1692::
-r1695 = K[1846](U[2495832], K[117])
-goto L292
-::L1698::
-U[4712662] = {}
-U[3331944] = closure(31)
-goto L948
--- swap nil <-> (0 == 1)
-::L1710::
-goto L1467
-::L1714::
-r1715 = K[451](K[2897], K[3838], K[5923], (1 == 1))
-goto L593
--- dispatch next (handler trampoline)
-::L1720::
-if not ({} ~= K[5289]) then goto L2252 end
-goto L1313
-::L1724::
-if not ({}) then goto L994 end
-goto L880
-::L1726::
-r1715[K[336]] = (1 == 1)
-goto L894
-::L1732::
-if not (not K[6548]) then goto L1446 end
-goto L147
-::L1735::
-r1695[nil] = (1 == 1)
-goto L974
--- dispatch next (handler trampoline)
-::L1741::
--- dispatch next (handler trampoline)
-goto L465
-::L1744::
--- dispatch next (handler trampoline)
--- dispatch next (handler trampoline)
-goto L1919
-::L1755::
-(1 == 1)[(1 == 1)] = U[40] ~= K[3939]
--- dispatch next (handler trampoline)
-goto L365
-::L1761::
-goto L1698
-::L1762::
-goto L210
-::L1768::
-if (K[1815][K[6515]]) then goto L1183 end
-goto L378
-::L1773::
-if not (U[6078211]) then goto L1503 end
-goto L2601
--- swap nil <-> (0 == 1)
--- dispatch next (handler trampoline)
-::L1780::
-U[1469985] = nil
-U[8034597] = {}
-U[6098635] = closure(62)
-goto L2465
-::L1785::
-U[11427747] = {}
-U[51138] = (0 == 1)
-goto L855
-::L1791::
-U[1601604] = {}
-U[1777749] = U[2720155][K[5187]]
-goto L76
-::L1795::
--- dispatch next (handler trampoline)
-goto L1825
-::L1802::
--- dispatch next (handler trampoline)
-goto L1461
-::L1808::
-r1808 = call_frame(0, 0)
--- dispatch next (handler trampoline)
-goto L2141
-::L1815::
-r1817 = K[4236](closure(25))
-goto L1791
-::L1819::
-r1820 = U[15722582]()
--- dispatch next (handler trampoline)
-goto L106
-::L1825::
-r1825 = r1817(r1820)
-goto L545
-::L1827::
-r1828 = K[4950](r1825, K[493])
-goto L2229
-::L1831::
-U[9919575] = {}
-U[9906317] = {}
-U[13840224][K[919]] = K[7017]
-U[3482070] = {}
-U[14545743] = (0 == 1)
-goto L2017
-::L1845::
-r1848 = K[5665](K[3906], K[325])
-goto L2120
-::L1850::
-if not (K[1332]) then goto L2456 end
--- dispatch next (handler trampoline)
-goto L1128
-::L1855::
--- dispatch next (handler trampoline)
-goto L614
-::L1860::
-goto L1295
-::L1862::
-(1 == 1)[K[4839]] = K[975] ~= K[2414]
-goto L1007
-::L1866::
--- dispatch next (handler trampoline)
--- dispatch next (handler trampoline)
-goto L2599
-::L1873::
--- dispatch next (handler trampoline)
-if not (K[7249]) then goto L1533 end
-goto L2492
-::L1877::
-K[7249][K[3771]] = (1 == 1)
-goto L2426
-::L1882::
-K[3971][K[4058]] = (1 == 1)
-goto L765
-::L1888::
--- dispatch next (handler trampoline)
--- dispatch next (handler trampoline)
--- swap nil <-> (0 == 1)
--- dispatch next (handler trampoline)
-goto L67
-::L1901::
--- dispatch next (handler trampoline)
-goto L2022
-::L1906::
-U[15995385] = K[2191]
--- dispatch next (handler trampoline)
-goto L2306
-::L1911::
-U[15809412][U[15] == nil] = (1 == 1)
-K[1923][K[1493]] = (1 == 1)
-goto L199
-::L1917::
-r1917 = K[4576]((0 == 1), nil)
-if r1917 == nil then goto L31 end
-goto L1354
-::L1919::
-if not (r1917) then goto L493 end
-goto L1631
-::L1921::
-if (lad) then goto L1990 end
-goto L2505
-::L1925::
--- append the frame results to the table on top (K[6264])
-U[10273227] = {}
-U[3070491] = K[6264]
-goto L1626
-::L1931::
-lad[K[1263]] = (1 == 1)
-goto L1755
-::L1936::
--- fornum: U[68] = {(0 == 1), K[6214], (1 == 1)}
-if not (((1 == 1) > 0 and (0 == 1) <= K[6214]) or ((1 == 1) <= 0 and (0 == 1) >= K[6214])) then goto L113 end
-goto L1563
-::L1938::
--- swap {} <-> U[39] ~= K[3877][(0 == 1)]
--- dispatch next (handler trampoline)
-goto L2198
-::L1944::
--- dispatch next (handler trampoline)
-U[4274719] = {}
-U[14381699] = {}
-U[1535478] = (0 == 1)
-U[13691225] = (0 == 1)
-goto L2636
-::L1953::
-U[11284723] = {}
--- dispatch next (handler trampoline)
-U[2743234] = {}
-goto L1272
-::L1960::
-r1962 = (1 == 1)(U[39] ~= K[3877][(0 == 1)], {} / U[17][K[187]], K[4871], (1 == 1))
-if (r1962) then goto L593 end
-goto L2689
-::L1965::
-r1969 = U[8201477]()
--- dispatch next (handler trampoline)
-goto L2439
-::L1972::
-r1962[r1969] = closure(60)
-goto L2183
-::L1976::
-r1976 = K[6818](U[5938731])
--- dispatch next (handler trampoline)
--- swap nil <-> (1 == 1)
--- dispatch next (handler trampoline)
-goto L713
-::L1984::
-goto L1917
-::L1986::
-goto L774
-::L1990::
-U[9329737] = {}
-U[8474250] = U[6913534][K[4319]]
-{}[K[7202]] = (1 == 1)
-goto L864
-::L1998::
--- dispatch next (handler trampoline)
-goto L1250
-::L2001::
-goto L808
-::L2005::
-closure(64)[K[6626]] = (1 == 1)
-goto L2043
-::L2011::
-r2012 = U[11117785]()
-goto L2569
-::L2015::
-if not ((1 == 1)) then goto L1921 end
-goto L1045
-::L2017::
--- swap (1 == 1) <-> (1 == 1)[K[249]]
-goto L2031
-::L2022::
-r2022 = K[59]((1 == 1)[K[249]], (1 == 1))
-goto L1724
-::L2026::
-goto L1925
-::L2031::
-r2032 = K[6132](K[2678], K[2132])
-U[4297921] = {}
-U[2736624] = r2032
-goto L179
-::L2036::
-U[12510983] = K[422]
-goto L485
-::L2043::
-K[6967][lad] = lad
-goto L235
-::L2047::
-r2048 = (1 == 1)(U[16584334])
-goto L203
-::L2055::
-goto L1608
-::L2062::
-U[14253155] * K[1615][K[6010]] = (1 == 1)
-goto L401
-::L2069::
-if not (K[2161]) then goto L1370 end
-goto L1802
-::L2074::
--- dispatch next (handler trampoline)
-r2079 = (0 == 1)(closure(15))
-goto L1228
--- swap nil <-> (1 == 1)
--- dispatch next (handler trampoline)
-::L2086::
-nil[K[3790]] = (1 == 1)
-goto L2406
-::L2093::
-U[9948592] = {}
-U[11711567] = K[3452]
-goto L1066
-::L2099::
-r2101 = K[4938](closure(28))
-goto L1440
-::L2107::
-r2108 = U[3410110](U[3410110], K[5174])
-if not (r2108) then goto L1768 end
-goto L1888
-::L2113::
-r2113 = K[5026](r2108)
--- dispatch next (handler trampoline)
-U[7574755] = {}
-goto L2352
-::L2120::
-r2120 = call_frame(0, 0)
-goto L878
-::L2122::
-U[7790345] = {}
-U[1120112] = {}
-U[15723156] = (0 == 1)
-U[11101690] = (0 == 1)
-r2132 = K[5697](closure(17))
--- dispatch next (handler trampoline)
-if not (U[6101694]) then goto L1250 end
-goto L1998
-::L2137::
-r2132[U[6101694]] = (1 == 1)
-goto L1911
-::L2141::
--- dispatch next (handler trampoline)
-goto L636
-::L2145::
-if (U[68] and (U[68][3] > 0 and U[68][1] + U[68][3] <= U[68][2]) or (U[68] and U[68][3] <= 0 and U[68][1] + U[68][3] >= U[68][2])) then goto L1563 end
-goto L113
-::L2150::
-goto L785
-::L2157::
-if not (K[6253]) then goto L1692 end
-goto L2258
-::L2159::
--- dispatch next (handler trampoline)
--- swap U[18] <-> U[18][K[6921]]
-goto L2460
-::L2165::
-r2167 = r2120(K[940], U[13], U[13], K[5786], K[15], lad, K[3378], U[18][K[6921]], U[18], K[2462], K[3222])
-U[16289927] = {}
-U[13274094] = r2167
-goto L829
--- dispatch next (handler trampoline)
-::L2175::
--- swap U[1869986] <-> {}[{}]
-goto L2189
-::L2179::
-r2180 = U[4991436]()
--- dispatch next (handler trampoline)
-goto L2535
-::L2183::
-r2180[K[3639]] = closure(61)
-U[13714333] = {}
-goto L1780
-::L2189::
-r2190 = U[1869986](U[10385702], K[2603], U[4067522])
-goto L1938
-::L2198::
-r2198 = U[13955973](U[13955973], K[6660])
-U[7321632] = {}
-U[6085293] = r2198
--- dispatch next (handler trampoline)
-if not (#(1 == 1) ~= K[6293]) then goto L2159 end
-goto L928
-::L2210::
--- dispatch next (handler trampoline)
-(1 == 1)[closure(65)] = nil
-U[11411759] = {}
-goto L1224
-::L2217::
-goto L2069
-::L2218::
-closure(66)[K[2841]] = (1 == 1)
-goto L15
-::L2225::
-r2225 = U[9287953](K[150])
-goto L1647
-::L2229::
-goto L2157
-::L2231::
--- dispatch next (handler trampoline)
-r2233 = K[3245]()
-goto L1641
-::L2235::
--- dispatch next (handler trampoline)
-r2240 = U[49](K[6912])
-goto L820
-::L2242::
-goto L1378
-::L2246::
-r2247 = U[826349](closure(35))
--- dispatch next (handler trampoline)
-goto L2225
-::L2252::
-goto L782
-::L2258::
-r2259 = U[9999878]()
-goto L1692
-::L2262::
-r2268 = K[3355](r2247, K[209], closure(36), #U[5442295], K[4915], K[3345], K[631], K[1636], K[6088], K[4861], K[3101])
-U[10148644] = {}
-goto L1622
-::L2273::
-r2274 = U[10950848]()
-goto L582
--- dispatch next (handler trampoline)
-::L2279::
-goto L156
-::L2282::
-r2268[K[4020]] = (1 == 1)
-goto L2137
-::L2289::
-r2292 = U[11965216]()
-goto L1240
-::L2295::
-r2300 = K[6076](K[1362], K[4178])
-goto L1831
-::L2303::
--- dispatch next (handler trampoline)
-goto L1178
-::L2306::
-if (K[2403]) then goto L1295 end
-goto L414
-::L2308::
-r2308 = U[6152182](K[4510], K[2403])
-goto L2379
-::L2311::
-if not (U[15482786]) then goto L1555 end
-goto L2011
--- dispatch next (handler trampoline)
-::L2316::
-goto L274
-::L2319::
--- dispatch next (handler trampoline)
--- swap U[12] <-> U[12][K[3704]]
-goto L944
-::L2327::
--- swap U[12][K[3704]] <-> U[12][K[2482]]
--- swap nil <-> (0 == 1)
--- dispatch next (handler trampoline)
-goto L1714
-::L2336::
-r2336 = (0 == 1)(nil)
-if not (r2336 ~= K[881]) then goto L2670 end
-goto L1393
-::L2341::
-if (K[6538]) then goto L2157 end
-goto L2415
-::L2343::
--- dispatch next (handler trampoline)
-goto L2175
-::L2347::
-if not (K[1467] ~= K[2565]) then goto L58 end
-goto L652
-::L2351::
-goto L2670
-::L2352::
-U[15985946] = U[16]
-if not (U[7171811]) then goto L2379 end
-goto L461
-::L2356::
--- dispatch next (handler trampoline)
-goto L1165
-::L2360::
-lad[K[1870]] = (1 == 1)
--- swap nil <-> (1 == 1)
--- dispatch next (handler trampoline)
-(1 == 1)[nil] = (1 == 1)
-goto L2606
-::L2379::
-U[4444854] = {}
-U[14850030] = K[5386][K[5953]]
-goto L761
-::L2385::
-K[3124][K[532]] = (1 == 1)
-r2386 = K[6688](K[6538], U[16])
-U[4517621] = {}
-goto L1245
-::L2389::
-r2390 = U[1527803]()
-goto L273
-::L2393::
-r2393 = U[12][K[3704]](r2386)
-goto L344
-::L2397::
-U[12][K[2482]][K[2063] < r2393] = (1 == 1)
-goto L966
-::L2401::
-goto L1327
-::L2406::
-K[5874][K[1657]] = (1 == 1)
-goto L1862
-::L2411::
-U[15609935] = {}
-U[508085] = (1 == 1)
-goto L247
-::L2415::
--- dispatch next (handler trampoline)
-goto L1827
-::L2419::
-goto L632
--- dispatch next (handler trampoline)
-::L2426::
-{}[{}] = (1 == 1)
-goto L38
-::L2433::
-r2434 = U[4317315]()
--- dispatch next (handler trampoline)
-goto L1401
--- dispatch next (handler trampoline)
-::L2439::
-goto L83
-::L2449::
-U[343950] = {}
-U[9155508] = U[802968][K[866]]
-goto L2544
-::L2456::
-if not (K[5835]) then goto L822 end
-goto L912
-::L2458::
-if not (K[6108]) then goto L1698 end
-goto L372
-::L2460::
-r2460 = U[2907611](K[2997])
--- dispatch next (handler trampoline)
-goto L1679
-::L2465::
-U[11079355] = {}
-U[11950361] = closure(63)
-goto L2001
-::L2469::
-goto L1023
-::L2473::
-U[3766315][K[594]] = closure(69)
-K[4001][K[7270]] = (1 == 1)
-U[5][K[1448]] = (1 == 1)
--- dispatch next (handler trampoline)
-goto L840
-::L2484::
-U[10265058] = {}
-U[15204965] = {}
-goto L306
-::L2488::
-r2488 = K[4710](K[4710][K[33]], K[1597], (1 == 1), r2434, nil, r2460, K[3610], closure(55))
-U[15322833] = {}
-U[6319921] = r2488
-goto L337
-::L2492::
--- dispatch next (handler trampoline)
-goto L1533
-::L2500::
-goto L475
-::L2505::
--- dispatch next (handler trampoline)
-goto L1990
-::L2510::
-r2513 = K[7426](closure(30))
--- dispatch next (handler trampoline)
-goto L243
-::L2517::
-if not ((1 == 1)) then goto L1850 end
-goto L750
-::L2519::
-K[4798][r2513] = (1 == 1)
-K[6098][K[5905]] = (1 == 1)
-goto L313
--- dispatch next (handler trampoline)
-::L2535::
-U[6984467] = {}
-U[5498953] = (0 == 1)
--- dispatch next (handler trampoline)
-goto L707
-::L2543::
-goto L2565
-::L2544::
-goto L2165
-::L2551::
-r2551 = K[199](K[3043], K[3432])
-goto L2341
-::L2559::
-U[7867270] = {}
-U[15978377] = r2551 ~= nil
-goto L1639
-::L2565::
-r2567 = K[6503](closure(26))
-goto L2570
-::L2569::
-goto L1555
-::L2570::
--- dispatch next (handler trampoline)
-r2573 = K[5142](closure(27))
-U[8486374] = {}
-goto L409
-::L2576::
-r2567[r2573] = (1 == 1)
-K[2668] >= U[12714719][K[6559]] = (1 == 1)
-goto L1486
-::L2590::
-r2592 = K[1194](closure(19))
-goto L1405
--- dispatch next (handler trampoline)
-::L2597::
-if not ((0 == 1)) then goto L323 end
-goto L356
-::L2599::
-if not ((0 == 1)) then goto L106 end
-goto L1819
-::L2601::
--- dispatch next (handler trampoline)
-r2603 = U[82](U[86])
-U[709811] = r2603
-goto L1503
-::L2606::
-(1 == 1)[r2592] = (0 == 1)
-K[3082][K[1091]] = (1 == 1)
-goto L1057
-::L2614::
-K[2783][K[3848]] = K[5164]
-goto L1972
-::L2620::
-goto L1785
-::L2629::
-goto L295
-::L2636::
-r2637 = K[6711][K[1512]](closure(14))
--- dispatch next (handler trampoline)
-if not (U[7182559]) then goto L274 end
-goto L2316
-::L2642::
-if not (not U[7182559]) then goto L2122 end
-goto L1422
-::L2647::
--- swap U[13553440][K[4305]][K[231]] <-> r2637
-U[8605736] = U[13553440][K[4305]][K[231]]
-U[13230794] = r2637
-goto L453
-::L2651::
-U[2510058] = K[4034]
-U[14954898] = {}
-U[7138708] = closure(47)
-U[8362241] = {}
-goto L916
-::L2657::
-U[1563018] = {}
-U[2951948] = U[13022423]
-U[11747574] = {}
-U[7580598] = K[4608]
-goto L672
-::L2663::
--- dispatch next (handler trampoline)
-goto L1418
-::L2670::
-goto L2347
-::L2674::
-U[10368267] = U[7590003][K[3594]]
-goto L269
-::L2678::
-U[3225899] = not U[12084188]
-goto L1540
-::L2684::
-r2684 = U[585142](K[5301])
-if not (r2684 ~= K[2096]) then goto L2439 end
-goto L1965
-::L2689::
-goto L2327
+-- block 0: 2693 instructions
+local function block0(...)
+  while true do
+    u1 = {}
+    ::L3::
+    u2 = closure(0)
+    goto L2657
+    ::L6::
+    u3 = {}
+    u4 = true
+    u5 = {}
+    goto L1143
+    ::L15::
+    k1[closure(53)] = true
+    ?[k2] = true
+    goto L2062
+    ::L21::
+    ?[?] = ?
+    goto L595
+    goto L1936
+    ::L38::
+    k3[k4] = k5
+    goto L1463
+    ::L45::
+    goto L1652
+    ::L46::
+    if true then goto L871 end
+    goto L1063
+    ::L48::
+    v1 = u6()
+    goto L121
+    ::L52::
+    u7 = {}
+    u8 = v1
+    v2 = k6(u9)
+    goto L1720
+    ::L58::
+    v3 = k7[k8](k9)
+    if (v3 == k10) then goto L1652 end
+    goto L1476
+    ::L67::
+    goto L516
+    ::L72::
+    k11[k12] = closure(4)
+    goto L1656
+    ::L76::
+    if k13 then goto L2565 end
+    goto L1260
+    ::L79::
+    v4 = u10()
+    goto L932
+    ::L83::
+    goto L868
+    ::L87::
+    goto L2159
+    ::L88::
+    v5 = k14(closure(41))
+    goto L1984
+    ::L93::
+    v4[k15[k16]] = v5
+    goto L2385
+    ::L97::
+    k17[closure(3)] = true
+    goto L1339
+    ::L101::
+    goto L2663
+    ::L106::
+    u11 = {}
+    goto L1029
+    ::L113::
+    goto L259
+    ::L117::
+    v6 = u12()
+    goto L2620
+    ::L121::
+    goto L2551
+    ::L125::
+    goto L2107
+    ::L129::
+    u13 = {}
+    u14 = k18
+    k19[true] = false
+    goto L1299
+    ::L139::
+    u15 = {}
+    u16 = false
+    goto L2590
+    -- swap nil <-> false
+    ::L147::
+    v7 = nil()
+    goto L1446
+    ::L156::
+    if (u17) then goto L1533 end
+    goto L1873
+    ::L158::
+    v8 = {}(k20, u17)
+    v9 = call_frame(0, 0)
+    u18 = {}
+    goto L1906
+    ::L162::
+    goto L625
+    ::L168::
+    {}[k21] = true
+    {}[k22] = true
+    goto L721
+    ::L177::
+    if (k23) then goto L577 end
+    goto L1037
+    ::L179::
+    -- swap k24 <-> k24[k25]
+    v10 = k24[k25](k24, k26)
+    u19 = {}
+    u20 = v10
+    u21 = {}
+    u22 = false[false]
+    if not (k27) then goto L1641 end
+    goto L2231
+    ::L199::
+    k27[k28] = true
+    goto L2218
+    ::L203::
+    if not (k29) then goto L1100 end
+    goto L1494
+    ::L205::
+    k30[k23] = u23
+    k31[k32] = true
+    goto L1049
+    ::L210::
+    goto L1266
+    ::L215::
+    v11 = k33(u24)
+    if (v11) then goto L820 end
+    goto L2235
+    ::L221::
+    goto L162
+    ::L228::
+    -- swap k34[k35] <-> nil
+    v12 = nil(k34[k35], k36)
+    goto L1136
+    ::L235::
+    k37[k38] = k39
+    nil[k40] = true
+    goto L2576
+    ::L243::
+    u25 = {}
+    u26 = k41
+    goto L1732
+    ::L247::
+    if not (u27) then goto L1768 end
+    goto L125
+    ::L251::
+    u28 = {}
+    u29 = true
+    u30 = {}
+    goto L439
+    ::L255::
+    v13 = u31(u27)
+    u32 = {}
+    u33 = v13
+    goto L397
+    ::L259::
+    v14 = v11(k42)
+    goto L2308
+    ::L269::
+    if not (k43) then goto L2311 end
+    goto L1155
+    ::L273::
+    goto L606
+    ::L274::
+    if not ({}) then goto L2074 end
+    goto L1482
+    ::L278::
+    v15 = k44(k45)
+    v16 = call_frame(0, 1)
+    -- frame: collect the arguments pushed so far
+    goto L1917
+    ::L285::
+    u34 = v16
+    u35 = v14
+    goto L1976
+    ::L292::
+    if (closure(23) ~= nil) then goto L1724 end
+    goto L1901
+    ::L295::
+    v17 = closure(23) ~= nil(closure(20))
+    goto L1348
+    ::L299::
+    k46[v17] = true
+    goto L21
+    ::L306::
+    u36 = true
+    goto L328
+    ::L313::
+    k47[true] = true
+    u37[k48] = true
+    goto L1550
+    ::L323::
+    if false then goto L129 end
+    goto L555
+    ::L328::
+    false[false] = closure(56)
+    u38[k49] = closure(57)
+    goto L1252
+    ::L337::
+    goto L2500
+    ::L344::
+    if not (k50) then goto L582 end
+    goto L2273
+    ::L346::
+    k51[k52] = closure(67)
+    u39[k53] = closure(68)
+    goto L2469
+    ::L356::
+    v18 = k54()
+    goto L323
+    ::L365::
+    k55[true] = v18
+    goto L728
+    ::L372::
+    v19 = k56(u40, k57)
+    goto L1761
+    ::L378::
+    goto L1183
+    ::L381::
+    v20 = u41()
+    -- swap nil <-> false
+    goto L863
+    ::L389::
+    k58[k59] = true
+    goto L97
+    ::L397::
+    goto L467
+    ::L401::
+    k60[k61] = true
+    goto L1735
+    ::L405::
+    u42 = {}
+    u43 = {}
+    goto L285
+    ::L409::
+    u44 = false
+    if u45 then goto L2099 end
+    goto L381
+    ::L414::
+    goto L1860
+    ::L418::
+    v21 = u46(k62)
+    -- swap nil <-> false
+    v22 = call_frame(0, 1)
+    v23 = call_frame(0, 0)
+    goto L1372
+    ::L426::
+    v22[v23] = true
+    k63[k64] = true
+    u47[k65] = true
+    k66[k67] = true
+    goto L299
+    ::L439::
+    u48 = closure(44)
+    goto L1592
+    ::L444::
+    k68[k69] = true
+    goto L2519
+    ::L453::
+    goto L2150
+    ::L457::
+    goto L1170
+    ::L461::
+    goto L954
+    ::L465::
+    if not (k70) then goto L2620 end
+    goto L117
+    ::L467::
+    closure(22)[{}] = lad
+    -- swap u49 <-> u49[k71]
+    goto L1279
+    ::L475::
+    v24 = u50(k72, true, lad, u51, u52, k73, u49[k71], u49, u53, k74, k75, k76, k77, k78)
+    u54 = {}
+    goto L1668
+    ::L485::
+    goto L278
+    ::L489::
+    goto L2055
+    ::L493::
+    v25 = k79(closure(24))
+    goto L1815
+    ::L500::
+    {}[k80] = true
+    goto L444
+    ::L506::
+    goto L547
+    ::L515::
+    goto L994
+    ::L516::
+    v26 = k81(k82, k83)
+    v27 = call_frame(0, 0)
+    goto L1768
+    ::L519::
+    k84[k85] = v27
+    k86[k87] = true
+    goto L2005
+    ::L524::
+    true[u55] = k88
+    v25[k89] = true
+    goto L978
+    ::L533::
+    goto L251
+    ::L536::
+    goto L255
+    ::L541::
+    v28 = u56()
+    goto L2343
+    ::L545::
+    if not (k90) then goto L1514 end
+    goto L851
+    ::L547::
+    v29 = u57(k91, u58, u59, k92, k93, closure(43), k94[k95], k96, k97, k98)
+    u60 = {}
+    u61 = v29
+    goto L1568
+    ::L555::
+    goto L129
+    ::L561::
+    goto L2488
+    ::L566::
+    k99[k100] = true
+    goto L621
+    ::L572::
+    u62 = k101
+    u63 = {}
+    u64 = closure(52)
+    goto L6
+    ::L577::
+    u65 = {}
+    u66 = k102
+    if not (k103) then goto L878 end
+    goto L1685
+    ::L582::
+    goto L2647
+    ::L590::
+    goto L2411
+    ::L593::
+    if (k104) then goto L2456 end
+    goto L2319
+    ::L595::
+    u67[u67[k105]] = k104
+    k103[k106] = true
+    goto L2086
+    ::L600::
+    goto L561
+    ::L606::
+    -- swap nil <-> false
+    v30 = k107(closure(13))
+    goto L1944
+    ::L614::
+    v31 = k108(k109, v30)
+    if not (v31) then goto L46 end
+    goto L2356
+    ::L617::
+    v32 = u68()
+    goto L844
+    ::L621::
+    v31[k110] = k111
+    goto L1317
+    ::L625::
+    v33 = nil(k112, v24, u69, k113, k114, u70, k115, k116)
+    u71 = {}
+    u72 = v33
+    goto L1147
+    ::L632::
+    -- swap {} <-> u73
+    v34 = u73({}, u74)
+    goto L52
+    ::L636::
+    -- swap k117 <-> {}[v34]
+    goto L158
+    ::L640::
+    goto L757
+    ::L643::
+    u75 = k118
+    u76 = {}
+    u77 = closure(33)
+    u78 = {}
+    u79 = closure(34)
+    goto L215
+    ::L652::
+    v35 = u80()
+    goto L58
+    ::L659::
+    {}[v34][k117] = u81
+    u82 = k119
+    u83 = k120
+    goto L2242
+    ::L665::
+    v36 = k121(v9, k122[k123], k124, k125, true, u84, k126, u85, k127, k128, k129)
+    goto L2449
+    ::L672::
+    u86 = {}
+    u87 = closure(1)
+    goto L93
+    ::L689::
+    if not (closure(2)) then goto L2535 end
+    goto L2179
+    ::L693::
+    v37 = {}(k130, k131)
+    if not (v37) then goto L177 end
+    goto L1364
+    ::L707::
+    v38 = v37(closure(11))
+    u88 = {}
+    goto L2674
+    ::L713::
+    if not (v38) then goto L465 end
+    goto L1741
+    ::L715::
+    goto L2401
+    ::L721::
+    u39[k132] = true
+    goto L1286
+    ::L728::
+    {}[k133] = true
+    lad[k134] = true
+    v38[k135] = true
+    k136[k137] = true
+    k138[k139] = true
+    goto L519
+    ::L747::
+    goto L689
+    ::L750::
+    v39 = k140(u89)
+    goto L1850
+    ::L757::
+    u90 = {}
+    u91 = v39 == k141
+    goto L2246
+    ::L761::
+    goto L1524
+    ::L765::
+    k142[k143] = true
+    -- swap nil <-> true
+    u92 = {}
+    goto L643
+    ::L774::
+    u93 = {}
+    u94 = nil
+    u95 = {}
+    u96 = k144 .. k145
+    goto L536
+    ::L782::
+    if (k146 == true) then goto L932 end
+    goto L79
+    ::L785::
+    goto L418
+    ::L796::
+    u97 = {}
+    u98 = closure(5)
+    goto L2597
+    ::L804::
+    goto L2559
+    ::L808::
+    false[k147] = u99[k148]
+    goto L2210
+    ::L812::
+    u100 = {}
+    u101 = k149
+    goto L2642
+    ::L816::
+    v40 = u102()
+    goto L828
+    ::L820::
+    if not (u103) then goto L1831 end
+    goto L2295
+    ::L822::
+    u104 = {}
+    u105 = u106[k150]
+    goto L2093
+    ::L828::
+    goto L489
+    ::L829::
+    goto L1117
+    ::L840::
+    k151[k152] = true
+    goto L168
+    ::L844::
+    goto L983
+    ::L851::
+    v41 = u107()
+    goto L1514
+    ::L855::
+    u108 = {}
+    u109 = true
+    goto L2684
+    ::L863::
+    goto L2099
+    ::L864::
+    k153[u110] = true
+    goto L2360
+    ::L868::
+    if (true == k154) then goto L1401 end
+    goto L2433
+    ::L871::
+    u111 = {}
+    u112 = nil[k155]
+    if not (nil) then goto L177 end
+    goto L693
+    ::L878::
+    if (nil) then goto L1178 end
+    goto L2303
+    ::L880::
+    v42 = u113()
+    goto L515
+    ::L884::
+    goto L665
+    -- swap nil <-> true
+    ::L894::
+    k156[k157] = true
+    goto L500
+    ::L898::
+    u114 = {}
+    u115 = {}
+    u116 = k158
+    u117 = k159
+    goto L2517
+    ::L908::
+    goto L1012
+    ::L912::
+    v43 = u118()
+    goto L822
+    ::L916::
+    u119 = closure(48)
+    u120 = {}
+    u121 = closure(49)
+    u122 = {}
+    goto L1397
+    ::L928::
+    v44 = u123()
+    goto L87
+    ::L932::
+    if (u124[k160] == u125) then goto L2343 end
+    goto L541
+    ::L939::
+    goto L1360
+    ::L944::
+    v45 = k161(k162, k163, k164, true)
+    goto L2456
+    ::L948::
+    v46 = k165[v45](closure(32))
+    goto L2015
+    ::L954::
+    goto L1082
+    ::L961::
+    v47 = k166(k167)
+    if not (u51) then goto L689 end
+    goto L747
+    ::L966::
+    v47[u51] = true
+    k168[k169] = true
+    goto L1726
+    ::L974::
+    v44[k170] = true
+    goto L426
+    ::L978::
+    closure(50)[k171] = true
+    goto L1232
+    ::L983::
+    goto L1953
+    ::L989::
+    k172[k173] = {}
+    k174 * true[k175] = true
+    goto L1882
+    ::L994::
+    v48 = {}(closure(9))
+    goto L1520
+    ::L1007::
+    k176[v43] = k177
+    u46[k178] = true
+    goto L1040
+    ::L1012::
+    v49 = {}(u126)
+    goto L1808
+    ::L1018::
+    v50 = k179(k180, k181)
+    v51 = call_frame(0, 0)
+    goto L177
+    ::L1023::
+    not u127[u49] = v51
+    u128[k182] = closure(70)
+    goto L715
+    ::L1029::
+    u129 = true
+    goto L1076
+    ::L1037::
+    goto L577
+    ::L1040::
+    k183[k184] = true
+    goto L1931
+    ::L1045::
+    v52 = k185()
+    goto L1921
+    ::L1049::
+    u130 = {}
+    u131 = v52
+    u132 = {}
+    u133 = closure(6)
+    goto L1528
+    ::L1057::
+    k186[k187] = true
+    goto L1660
+    ::L1063::
+    goto L871
+    ::L1066::
+    -- swap nil <-> k188[k189]
+    u134 = nil
+    u135 = k188[k189]
+    goto L908
+    ::L1076::
+    if not (lad) then goto L1919 end
+    goto L1744
+    return
+    ::L1082::
+    -- swap nil <-> false
+    goto L101
+    ::L1100::
+    if (u136 == k190) then goto L2599 end
+    -- swap nil <-> true
+    goto L1866
+    ::L1111::
+    k191[u136 ~= k190] = false
+    k192[k193] = false
+    goto L566
+    ::L1117::
+    v53 = {}(lad, true, true, k194, k195, k196, {}, k197, k198, k199, k200, k201, k202)
+    u137 = {}
+    u138 = v53
+    goto L600
+    ::L1128::
+    -- swap u139 <-> u139[k203]
+    goto L1960
+    ::L1136::
+    v54 = call_frame(0, 0)
+    u140 = {}
+    u141 = v54
+    goto L1498
+    ::L1142::
+    goto L2252
+    ::L1143::
+    u142 = k204
+    u143 = {}
+    goto L2484
+    ::L1147::
+    goto L884
+    ::L1155::
+    u144 = true
+    goto L2311
+    ::L1158::
+    v55 = u145()
+    goto L2217
+    ::L1165::
+    goto L1434
+    ::L1170::
+    v56 = k205(k206)
+    goto L405
+    ::L1174::
+    goto L228
+    ::L1178::
+    u146 = {}
+    u147 = k207
+    if (k208) then goto L757 end
+    goto L640
+    ::L1183::
+    u148 = {}
+    u149 = k208
+    if not (k209) then goto L46 end
+    goto L1855
+    ::L1190::
+    u150 = {}
+    u151 = k209
+    -- swap nil <-> true
+    goto L2047
+    ::L1198::
+    v57 = k210(closure(45))
+    goto L1409
+    ::L1205::
+    lad[k211] = true
+    k212[k213] = true
+    u67[k214] = true
+    u67[k215] = true
+    goto L2473
+    ::L1224::
+    u152 = true
+    goto L346
+    ::L1228::
+    v58 = k216(closure(16))
+    goto L812
+    ::L1232::
+    u153[k217] = v58
+    -- swap nil <-> true
+    goto L205
+    ::L1240::
+    v59 = k218(closure(18))
+    goto L139
+    ::L1245::
+    u154 = v59
+    goto L72
+    ::L1250::
+    if not ({}) then goto L1240 end
+    goto L2289
+    ::L1252::
+    k219[{}] = closure(58)
+    goto L659
+    ::L1260::
+    v60 = u155()
+    goto L2543
+    ::L1266::
+    v61 = k220(closure(59))
+    v62 = call_frame(0, 0)
+    if not (k221 < v62) then goto L606 end
+    goto L2389
+    ::L1272::
+    -- operands reached through upvalues 23 / 22
+    goto L2393
+    ::L1279::
+    v63 = k222(true, op_c(u156, k223[k224]), u157)
+    goto L2419
+    ::L1286::
+    k225[u158] = nil
+    false[k226] = true
+    goto L2397
+    ::L1295::
+    if not (k227) then goto L1986 end
+    goto L1428
+    ::L1299::
+    false[false] = true
+    goto L389
+    ::L1303::
+    u159 = {}
+    u160 = k228
+    u161 = k229
+    goto L961
+    ::L1313::
+    v64 = u162()
+    goto L1142
+    ::L1317::
+    v65 = closure(10)(v64)
+    return
+    ::L1321::
+    {}[k230] = true
+    goto L989
+    ::L1327::
+    k231[k232] = true
+    k233[k234] = k235
+    k236[false] = false
+    goto L1594
+    ::L1339::
+    k237[k238] = true
+    k239[k240] = true
+    goto L2282
+    ::L1348::
+    v66 = closure(21)false
+    goto L457
+    ::L1354::
+    v67 = k241(closure(40))
+    goto L88
+    ::L1360::
+    v68 = closure(54)(k242, k243, k244, k245, k246, {}, k247, v66, v67, k248)
+    u163 = {}
+    goto L2678
+    ::L1364::
+    goto L1018
+    ::L1370::
+    if not (k249) then goto L1348 end
+    goto L2629
+    ::L1372::
+    goto L1174
+    ::L1378::
+    lad[k250] = nil
+    u164[k251] = u165
+    u39[k252] = k253
+    goto L2614
+    ::L1393::
+    v69 = u166()
+    goto L2351
+    ::L1397::
+    u167 = v69
+    u168 = {}
+    goto L572
+    ::L1401::
+    goto L1190
+    ::L1405::
+    if not (u169) then goto L2069 end
+    goto L1158
+    ::L1409::
+    -- frame: collect the arguments pushed so far
+    u170 = {}
+    u171 = {}
+    u172 = u173[k254]
+    u174 = closure(51)
+    goto L1773
+    ::L1417::
+    goto L1100
+    ::L1418::
+    goto L2026
+    ::L1422::
+    v70 = u175()
+    goto L2122
+    ::L1428::
+    v71 = u176()
+    goto L1986
+    ::L1434::
+    v72 = k255(true, v71)
+    v73 = call_frame(0, 0)
+    goto L46
+    ::L1440::
+    v74 = k256(closure(29))
+    goto L2510
+    ::L1446::
+    u177 = {}
+    u178 = u179[k257]
+    goto L2336
+    ::L1461::
+    goto L1370
+    ::L1463::
+    true[true] = u180[{}]
+    goto L524
+    ::L1467::
+    v75 = u181(k258, false, nil, k259, k260, v73, v74, k261, k262, true)
+    u182 = {}
+    u183 = v75
+    goto L506
+    ::L1471::
+    goto L1845
+    ::L1476::
+    v76 = u184()
+    goto L45
+    ::L1482::
+    v77 = u185()
+    goto L2074
+    ::L1486::
+    k263[k264] = {}
+    goto L1598
+    ::L1494::
+    v78 = u186()
+    goto L1417
+    ::L1498::
+    if not (u52 == nil) then goto L489 end
+    goto L816
+    ::L1503::
+    u187 = {}
+    u188 = closure(46)
+    u189 = {}
+    goto L2651
+    ::L1514::
+    v79 = k265(closure(8))
+    -- frame: collect the arguments pushed so far
+    goto L898
+    ::L1520::
+    u190 = {}
+    goto L1303
+    ::L1524::
+    goto L939
+    ::L1528::
+    u191 = {}
+    u192 = closure(7)
+    goto L1612
+    ::L1533::
+    v80 = k266(u193)
+    u194 = {}
+    u195 = v80
+    u196 = {}
+    u197 = nil
+    goto L1198
+    ::L1540::
+    goto L1710
+    ::L1550::
+    k267[k268] = k269
+    k270[k271] = true
+    goto L1877
+    ::L1555::
+    v81 = k272(closure(12))
+    goto L1762
+    ::L1563::
+    v82 = k273(closure(42))
+    goto L2145
+    ::L1568::
+    -- swap nil <-> true
+    v83 = k274(k275, k276, k277, true, nil, k278, k279, k280, k281, k282, k283, k284)
+    u198 = {}
+    u199 = v83
+    goto L221
+    -- swap nil <-> false
+    ::L1592::
+    if (k285) then goto L156 end
+    goto L2279
+    ::L1594::
+    v82[k285] = false
+    goto L1111
+    ::L1598::
+    lad[{}] = k286
+    k287[k288] = true
+    goto L1205
+    ::L1608::
+    v84 = k289false
+    if (k290 == v84) then goto L121 end
+    goto L48
+    ::L1612::
+    v85 = u200false
+    if (v85) then goto L545 end
+    -- swap nil <-> true
+    goto L1795
+    ::L1622::
+    u201 = v85
+    if (k291) then goto L251 end
+    goto L533
+    ::L1626::
+    u202 = {}
+    u203 = k291
+    u204 = {}
+    goto L2036
+    ::L1631::
+    v86 = nil()
+    goto L493
+    ::L1639::
+    if not (u205) then goto L844 end
+    goto L617
+    ::L1641::
+    if (closure(39)) then goto L2411 end
+    goto L590
+    -- swap nil <-> true
+    ::L1647::
+    u206 = {}
+    u207 = nil
+    goto L2113
+    ::L1652::
+    goto L2458
+    ::L1656::
+    v87 = k292(closure(37), k293 <= u208)
+    u209 = {}
+    u210 = v87
+    goto L796
+    ::L1660::
+    true[k294] = true
+    -- swap nil <-> true
+    goto L1321
+    ::L1668::
+    u211 = nil
+    goto L2262
+    ::L1679::
+    u212 = {}
+    u213 = k295[k296]
+    goto L804
+    ::L1685::
+    v88 = k297(k298, k299)
+    if not (v88) then goto L878 end
+    goto L1471
+    ::L1692::
+    v89 = k300(u214, k301)
+    goto L292
+    ::L1698::
+    u215 = {}
+    u216 = closure(31)
+    goto L948
+    -- swap nil <-> false
+    ::L1710::
+    goto L1467
+    ::L1714::
+    v90 = k302(k303, k304, k305, true)
+    goto L593
+    ::L1720::
+    if ({} == k306) then goto L2252 end
+    goto L1313
+    ::L1724::
+    if not ({}) then goto L994 end
+    goto L880
+    ::L1726::
+    v90[k307] = true
+    goto L894
+    ::L1732::
+    if k308 then goto L1446 end
+    goto L147
+    ::L1735::
+    v89[nil] = true
+    goto L974
+    ::L1741::
+    goto L465
+    ::L1744::
+    goto L1919
+    ::L1755::
+    true[true] = u217 ~= k309
+    goto L365
+    ::L1761::
+    goto L1698
+    ::L1762::
+    goto L210
+    ::L1768::
+    if (k310[k311]) then goto L1183 end
+    goto L378
+    ::L1773::
+    if not (u218) then goto L1503 end
+    goto L2601
+    -- swap nil <-> false
+    ::L1780::
+    u219 = nil
+    u220 = {}
+    u221 = closure(62)
+    goto L2465
+    ::L1785::
+    u222 = {}
+    u223 = false
+    goto L855
+    ::L1791::
+    u224 = {}
+    u225 = u226[k312]
+    goto L76
+    ::L1795::
+    goto L1825
+    ::L1802::
+    goto L1461
+    ::L1808::
+    v91 = call_frame(0, 0)
+    goto L2141
+    ::L1815::
+    v92 = k313(closure(25))
+    goto L1791
+    ::L1819::
+    v93 = u227()
+    goto L106
+    ::L1825::
+    v94 = v92(v93)
+    goto L545
+    ::L1827::
+    v95 = k314(v94, k315)
+    goto L2229
+    ::L1831::
+    u228 = {}
+    u229 = {}
+    u230[k316] = k317
+    u231 = {}
+    u232 = false
+    goto L2017
+    ::L1845::
+    v96 = k318(k319, k320)
+    goto L2120
+    ::L1850::
+    if not (k321) then goto L2456 end
+    goto L1128
+    ::L1855::
+    goto L614
+    ::L1860::
+    goto L1295
+    ::L1862::
+    true[k322] = k323 ~= k324
+    goto L1007
+    ::L1866::
+    goto L2599
+    ::L1873::
+    if not (k325) then goto L1533 end
+    goto L2492
+    ::L1877::
+    k325[k326] = true
+    goto L2426
+    ::L1882::
+    k327[k328] = true
+    goto L765
+    ::L1888::
+    -- swap nil <-> false
+    goto L67
+    ::L1901::
+    goto L2022
+    ::L1906::
+    u233 = k329
+    goto L2306
+    ::L1911::
+    u234[u46 == nil] = true
+    k330[k331] = true
+    goto L199
+    ::L1917::
+    v97 = k332(false, nil)
+    if v97 == nil then goto L31 end
+    goto L1354
+    ::L1919::
+    if not (v97) then goto L493 end
+    goto L1631
+    ::L1921::
+    if (lad) then goto L1990 end
+    goto L2505
+    ::L1925::
+    -- append the frame results to the table on top (k333)
+    u235 = {}
+    u236 = k333
+    goto L1626
+    ::L1931::
+    lad[k334] = true
+    goto L1755
+    ::L1936::
+    -- fornum: u237 = {false, k335, true}
+    if not ((true > 0 and false <= k335) or (true <= 0 and false >= k335)) then goto L113 end
+    goto L1563
+    ::L1938::
+    -- swap {} <-> u238 ~= k336[false]
+    goto L2198
+    ::L1944::
+    u239 = {}
+    u240 = {}
+    u241 = false
+    u242 = false
+    goto L2636
+    ::L1953::
+    u243 = {}
+    u244 = {}
+    goto L1272
+    ::L1960::
+    v98 = true(u238 ~= k336[false], {} / u245[k337], k338, true)
+    if (v98) then goto L593 end
+    goto L2689
+    ::L1965::
+    v99 = u246()
+    goto L2439
+    ::L1972::
+    v98[v99] = closure(60)
+    goto L2183
+    ::L1976::
+    v100 = k339(u247)
+    -- swap nil <-> true
+    goto L713
+    ::L1984::
+    goto L1917
+    ::L1986::
+    goto L774
+    ::L1990::
+    u248 = {}
+    u249 = u250[k340]
+    {}[k341] = true
+    goto L864
+    ::L1998::
+    goto L1250
+    ::L2001::
+    goto L808
+    ::L2005::
+    closure(64)[k342] = true
+    goto L2043
+    ::L2011::
+    v101 = u251()
+    goto L2569
+    ::L2015::
+    if not true then goto L1921 end
+    goto L1045
+    ::L2017::
+    -- swap true <-> true[k343]
+    goto L2031
+    ::L2022::
+    v102 = k344(true[k343], true)
+    goto L1724
+    ::L2026::
+    goto L1925
+    ::L2031::
+    v103 = k345(k346, k347)
+    u252 = {}
+    u253 = v103
+    goto L179
+    ::L2036::
+    u254 = k348
+    goto L485
+    ::L2043::
+    k349[lad] = lad
+    goto L235
+    ::L2047::
+    v104 = true(u255)
+    goto L203
+    ::L2055::
+    goto L1608
+    ::L2062::
+    u256 * k350[k351] = true
+    goto L401
+    ::L2069::
+    if not (k352) then goto L1370 end
+    goto L1802
+    ::L2074::
+    v105 = false(closure(15))
+    goto L1228
+    -- swap nil <-> true
+    ::L2086::
+    nil[k353] = true
+    goto L2406
+    ::L2093::
+    u257 = {}
+    u258 = k354
+    goto L1066
+    ::L2099::
+    v106 = k355(closure(28))
+    goto L1440
+    ::L2107::
+    v107 = u259(u259, k356)
+    if not (v107) then goto L1768 end
+    goto L1888
+    ::L2113::
+    v108 = k357(v107)
+    u260 = {}
+    goto L2352
+    ::L2120::
+    v109 = call_frame(0, 0)
+    goto L878
+    ::L2122::
+    u261 = {}
+    u262 = {}
+    u263 = false
+    u264 = false
+    v110 = k358(closure(17))
+    if not (u265) then goto L1250 end
+    goto L1998
+    ::L2137::
+    v110[u265] = true
+    goto L1911
+    ::L2141::
+    goto L636
+    ::L2145::
+    if (u237 and (u237[3] > 0 and u237[1] + u237[3] <= u237[2]) or (u237 and u237[3] <= 0 and u237[1] + u237[3] >= u237[2])) then goto L1563 end
+    goto L113
+    ::L2150::
+    goto L785
+    ::L2157::
+    if not (k359) then goto L1692 end
+    goto L2258
+    ::L2159::
+    -- swap u266 <-> u266[k360]
+    goto L2460
+    ::L2165::
+    v111 = v109(k361, u67, u67, k362, k363, lad, k364, u266[k360], u266, k365, k366)
+    u267 = {}
+    u268 = v111
+    goto L829
+    ::L2175::
+    -- swap u269 <-> {}[{}]
+    goto L2189
+    ::L2179::
+    v112 = u270()
+    goto L2535
+    ::L2183::
+    v112[k367] = closure(61)
+    u271 = {}
+    goto L1780
+    ::L2189::
+    v113 = u269(u272, k368, u273)
+    goto L1938
+    ::L2198::
+    v114 = u274(u274, k369)
+    u275 = {}
+    u276 = v114
+    if (#true == k370) then goto L2159 end
+    goto L928
+    ::L2210::
+    true[closure(65)] = nil
+    u277 = {}
+    goto L1224
+    ::L2217::
+    goto L2069
+    ::L2218::
+    closure(66)[k371] = true
+    goto L15
+    ::L2225::
+    v115 = u278(k372)
+    goto L1647
+    ::L2229::
+    goto L2157
+    ::L2231::
+    v116 = k373()
+    goto L1641
+    ::L2235::
+    v117 = u279(k374)
+    goto L820
+    ::L2242::
+    goto L1378
+    ::L2246::
+    v118 = u280(closure(35))
+    goto L2225
+    ::L2252::
+    goto L782
+    ::L2258::
+    v119 = u281()
+    goto L1692
+    ::L2262::
+    v120 = k375(v118, k376, closure(36), #u282, k377, k378, k379, k380, k381, k382, k383)
+    u283 = {}
+    goto L1622
+    ::L2273::
+    v121 = u284()
+    goto L582
+    ::L2279::
+    goto L156
+    ::L2282::
+    v120[k384] = true
+    goto L2137
+    ::L2289::
+    v122 = u285()
+    goto L1240
+    ::L2295::
+    v123 = k385(k386, k387)
+    goto L1831
+    ::L2303::
+    goto L1178
+    ::L2306::
+    if (k388) then goto L1295 end
+    goto L414
+    ::L2308::
+    v124 = u286(k389, k388)
+    goto L2379
+    ::L2311::
+    if not (u287) then goto L1555 end
+    goto L2011
+    ::L2316::
+    goto L274
+    ::L2319::
+    -- swap u139 <-> u139[k390]
+    goto L944
+    ::L2327::
+    -- swap u139[k390] <-> u139[k391]
+    -- swap nil <-> false
+    goto L1714
+    ::L2336::
+    v125 = false(nil)
+    if (v125 == k392) then goto L2670 end
+    goto L1393
+    ::L2341::
+    if (k393) then goto L2157 end
+    goto L2415
+    ::L2343::
+    goto L2175
+    ::L2347::
+    if (k394 == k395) then goto L58 end
+    goto L652
+    ::L2351::
+    goto L2670
+    ::L2352::
+    u288 = u49
+    if not (u289) then goto L2379 end
+    goto L461
+    ::L2356::
+    goto L1165
+    ::L2360::
+    lad[k396] = true
+    -- swap nil <-> true
+    true[nil] = true
+    goto L2606
+    ::L2379::
+    u290 = {}
+    u291 = k397[k398]
+    goto L761
+    ::L2385::
+    k399[k400] = true
+    v126 = k401(k393, u49)
+    u292 = {}
+    goto L1245
+    ::L2389::
+    v127 = u293()
+    goto L273
+    ::L2393::
+    v128 = u139[k390](v126)
+    goto L344
+    ::L2397::
+    u139[k391][k402 < v128] = true
+    goto L966
+    ::L2401::
+    goto L1327
+    ::L2406::
+    k403[k404] = true
+    goto L1862
+    ::L2411::
+    u294 = {}
+    u295 = true
+    goto L247
+    ::L2415::
+    goto L1827
+    ::L2419::
+    goto L632
+    ::L2426::
+    {}[{}] = true
+    goto L38
+    ::L2433::
+    v129 = u296()
+    goto L1401
+    ::L2439::
+    goto L83
+    ::L2449::
+    u297 = {}
+    u298 = u299[k405]
+    goto L2544
+    ::L2456::
+    if not (k406) then goto L822 end
+    goto L912
+    ::L2458::
+    if not (k407) then goto L1698 end
+    goto L372
+    ::L2460::
+    v130 = u300(k408)
+    goto L1679
+    ::L2465::
+    u301 = {}
+    u302 = closure(63)
+    goto L2001
+    ::L2469::
+    goto L1023
+    ::L2473::
+    u303[k409] = closure(69)
+    k410[k411] = true
+    u304[k412] = true
+    goto L840
+    ::L2484::
+    u305 = {}
+    u306 = {}
+    goto L306
+    ::L2488::
+    v131 = k413(k413[k414], k415, true, v129, nil, v130, k416, closure(55))
+    u307 = {}
+    u308 = v131
+    goto L337
+    ::L2492::
+    goto L1533
+    ::L2500::
+    goto L475
+    ::L2505::
+    goto L1990
+    ::L2510::
+    v132 = k417(closure(30))
+    goto L243
+    ::L2517::
+    if not true then goto L1850 end
+    goto L750
+    ::L2519::
+    k418[v132] = true
+    k419[k420] = true
+    goto L313
+    ::L2535::
+    u309 = {}
+    u310 = false
+    goto L707
+    ::L2543::
+    goto L2565
+    ::L2544::
+    goto L2165
+    ::L2551::
+    v133 = k421(k422, k423)
+    goto L2341
+    ::L2559::
+    u311 = {}
+    u312 = v133 ~= nil
+    goto L1639
+    ::L2565::
+    v134 = k424(closure(26))
+    goto L2570
+    ::L2569::
+    goto L1555
+    ::L2570::
+    v135 = k425(closure(27))
+    u313 = {}
+    goto L409
+    ::L2576::
+    v134[v135] = true
+    k426 >= u314[k427] = true
+    goto L1486
+    ::L2590::
+    v136 = k428(closure(19))
+    goto L1405
+    ::L2597::
+    if not false then goto L323 end
+    goto L356
+    ::L2599::
+    if not false then goto L106 end
+    goto L1819
+    ::L2601::
+    v137 = u315(u316)
+    u317 = v137
+    goto L1503
+    ::L2606::
+    true[v136] = false
+    k429[k430] = true
+    goto L1057
+    ::L2614::
+    k431[k432] = k433
+    goto L1972
+    ::L2620::
+    goto L1785
+    ::L2629::
+    goto L295
+    ::L2636::
+    v138 = k434[k435](closure(14))
+    if not (u318) then goto L274 end
+    goto L2316
+    ::L2642::
+    if u318 then goto L2122 end
+    goto L1422
+    ::L2647::
+    -- swap u319[k436][k437] <-> v138
+    u320 = u319[k436][k437]
+    u321 = v138
+    goto L453
+    ::L2651::
+    u322 = k438
+    u323 = {}
+    u324 = closure(47)
+    u325 = {}
+    goto L916
+    ::L2657::
+    u326 = {}
+    u327 = u328
+    u329 = {}
+    u330 = k439
+    goto L672
+    ::L2663::
+    goto L1418
+    ::L2670::
+    goto L2347
+    ::L2674::
+    u331 = u332[k440]
+    goto L269
+    ::L2678::
+    u333 = not u334
+    goto L1540
+    ::L2684::
+    v139 = u335(k441)
+    if (v139 == k442) then goto L2439 end
+    goto L1965
+    ::L2689::
+    goto L2327
+    break
+  end
+end
+
+-- block 1: 84 instructions
+local function block1(...)
+  while true do
+    goto L31
+    ::L6::
+    u336 = k443
+    if not (u337) then goto L15 end
+    goto L81
+    ::L10::
+    goto L15
+    ::L15::
+    if not true then goto L75 end
+    goto L68
+    ::L17::
+    v1 = k444(u338)
+    u339 = {}
+    goto L6
+    ::L22::
+    goto L47
+    ::L26::
+    u340 = {}
+    u341 = nil
+    goto L49
+    ::L31::
+    v2 = call_frame(0, 0)
+    if not (k445 <= v2) then goto L26 end
+    goto L55
+    goto L17
+    ::L39::
+    -- swap nil <-> true
+    if not (u342 == k446) then goto L61 end
+    goto L22
+    ::L46::
+    return
+    ::L47::
+    return true, v1, k447
+    goto L61
+    ::L49::
+    v3 = k448[u337](u343)
+    if not (v3 == k449) then goto L17 end
+    goto L58
+    ::L55::
+    return
+    ::L58::
+    return u344
+    return
+    ::L61::
+    return u345
+    goto L26
+    ::L64::
+    v4 = lad[lad](u346)
+    goto L46
+    ::L68::
+    goto L64
+    ::L75::
+    v5 = k450(u347)
+    goto L39
+    goto L75
+    ::L81::
+    goto L10
+    break
+  end
+end
+
+-- block 2: 5 instructions
+local function block2(...)
+  k451 = g1 + k452
+  return
+end
+
+-- block 3: 3 instructions
+local function block3(...)
+  return k452
+  return
+end
+
+-- block 4: 3 instructions
+local function block4(...)
+  return k452
+  return
+end
+
+-- block 5: 55 instructions
+local function block5(...)
+  while true do
+    goto L33
+    ::L7::
+    u348 = k453[k454]
+    goto L42
+    ::L11::
+    -- frame: collect the arguments pushed so far
+    u349 = {}
+    u350 = {}
+    u351 = not u352
+    goto L7
+    ::L16::
+    -- swap nil <-> true
+    goto L31
+    ::L24::
+    v1 = g2()
+    goto L47
+    ::L31::
+    if not (g3) then goto L49 end
+    goto L24
+    ::L33::
+    v2 = lad(not u205, k455, u353)
+    goto L11
+    ::L37::
+    v3 = ?(?, ?, ?)
+    return u205
+    return
+    ::L42::
+    if (v3) then goto L31 end
+    goto L16
+    ::L47::
+    u354 = v3
+    goto L49
+    ::L49::
+    goto L37
+    break
+  end
+end
+
+-- block 6: 20 instructions
+local function block6(...)
+  while true do
+    v1 = k456(closure(0))
+    goto L13
+    ::L6::
+    goto L13
+    ::L7::
+    v2 = v1(k457 ^ k458)
+    goto L6
+    ::L13::
+    if not true then goto L16 end
+    goto L17
+    ::L16::
+    return
+    ::L17::
+    goto L7
+    break
+  end
+end
+
+-- block 7: 25 instructions
+local function block7(...)
+  while true do
+    goto L6
+    ::L6::
+    u355 = {}
+    u356 = g1[k459][k452]
+    if not (u342) then goto L21 end
+    goto L14
+    ::L14::
+    goto L22
+    ::L18::
+    v1 = u357(u357, k460)
+    goto L21
+    ::L21::
+    return
+    ::L22::
+    -- swap ? <-> false[v1]
+    goto L18
+    break
+  end
+end
+
+-- block 8: 79 instructions
+local function block8(...)
+  while true do
+    -- swap nil <-> true
+    u358 = {}
+    u359 = {}
+    u360 = k461
+    u361 = k462
+    goto L64
+    ::L12::
+    -- swap nil <-> true
+    goto L22
+    ::L22::
+    v1 = true[nil](u342, u205)
+    u362 = {}
+    u363 = v1
+    goto L42
+    ::L30::
+    goto L37
+    ::L37::
+    u364 = {} % k463
+    if (u205 and (u205[3] > 0 and u205[1] + u205[3] <= u205[2]) or (u205 and u205[3] <= 0 and u205[1] + u205[3] >= u205[2])) then goto L12 end
+    goto L54
+    ::L42::
+    -- swap nil <-> true
+    goto L74
+    ::L52::
+    return u365 * k464 + u366 * k465 + u367 + k466
+    ::L54::
+    goto L52
+    return
+    ::L64::
+    goto L68
+    ::L68::
+    -- fornum: u205 = {k452, #u346, k467}
+    if not ((k467 > 0 and k452 <= #u346) or (k467 <= 0 and k452 >= #u346)) then goto L54 end
+    goto L12
+    ::L74::
+    u368 = k468 * false % u369
+    goto L30
+    break
+  end
+end
+
+-- block 9: 34 instructions
+local function block9(...)
+  while true do
+    v1 = true(u370)
+    goto L15
+    return
+    ::L8::
+    u371 = {}
+    u361 = false
+    v2 = k452(closure(0))
+    goto L27
+    ::L15::
+    -- swap nil <-> false
+    if not (nil) then goto L8 end
+    -- swap nil <-> false
+    goto L32
+    ::L27::
+    return u372
+    ::L32::
+    return false
+    goto L8
+    break
+  end
+end
+
+-- block 10: 37 instructions
+local function block10(...)
+  while true do
+    ::L2::
+    goto L5
+    ::L5::
+    v1 = k457(g4, nil)
+    if v1 == nil then goto L18 end
+    goto L12
+    ::L7::
+    if not (v1) then goto L22 end
+    goto L9
+    ::L9::
+    k469 = true
+    return
+    ::L12::
+    v2 = k452(u373)
+    goto L36
+    return
+    ::L22::
+    goto L5
+    goto L22
+    ::L24::
+    -- swap nil <-> true
+    v3 = g5(u374)
+    goto L34
+    ::L34::
+    goto L7
+    ::L36::
+    if not (g6[v3]) then goto L7 end
+    goto L24
+    break
+  end
+end
+
+-- block 11: 15 instructions
+local function block11(...)
+  while true do
+    goto L8
+    return
+    ::L8::
+    goto L13
+    ::L13::
+    v1 = k443[true](k452, closure(0), k470, k471)
+    return
+    break
+  end
+end
