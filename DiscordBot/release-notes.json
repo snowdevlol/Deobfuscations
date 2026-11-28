@@ -3,19 +3,20 @@
   "title": "Anti-Tamper Linked to .dump and Full Luau Support",
   "new": [
     "`.dump` extracts the anti-tamper guard and calls it in the sandbox, so the report records what it did, not what its source implies.",
-    "`.dump` decodes the global names a virtualised payload builds from byte arrays. The key is solved, not assumed, and nothing is reported unless the decode is unambiguous.",
-    "`Random` and `BrickColor` are now simulated globals and deterministic, so a payload naming them no longer builds a state table with holes.",
-    "The probe restores the numeric constants the guard closes over; without them its arithmetic divided by nil.",
-    "The delivered file carries the observed outcome and the recovered global names.",
+    "`.dump` decodes the global names a virtualised payload builds from byte arrays; the key is solved, not assumed.",
+    "A submitted file that deletes, enumerates or exfiltrates files is now flagged, stored for review, and reported to the owner and admins, naming the account that sent it.",
+    "New `.cd <seconds>` for the owner: changes the cooldown every other account is held to without a redeploy. `.cd off` disables it.",
+    "`Random` and `BrickColor` are simulated globals, so a payload naming them no longer builds a state table with holes.",
     "Luau is parsed with tree-sitter by real node name, so `continue`, compound assignment, type aliases, if-expressions and interpolation are recognised.",
-    "`vector` is published in the simulated globals; without it a Luau script indexing it aborted at `index nil with 'create'`.",
     "`.wyn` falls back to the Luau parse mode and reports which mode was used."
   ],
   "fixed": [
-    "`.dump` refused a chunk whose only content was a guard as empty output. The emptiness rule is now applied after extraction, so such a file yields an anti-tamper report instead of `DUMPER_EMPTY`.",
-    "The result report distinguishes a guard that was called and returned from one that was extracted but could not complete, instead of presenting both as observed.",
-    "The anti-tamper probe ran on the caller's runtime, where the guard's Luau-only globals are absent and the call aborted; it now runs on the Luau runtime.",
-    "`newproxy` was missing from the Luau runtime, so a protected sample that allocates its VM state with the Lua 5.1 builtin stopped at `attempt to call a nil value` before running. Both runtimes now expose it and report it as userdata, with no metatable invented for `newproxy(false)`."
+    "`.dump` refused a chunk whose only content was a guard as empty output; the emptiness rule now runs after extraction, so such a file yields a report instead of `DUMPER_EMPTY`.",
+    "The result report distinguishes a guard that was called and returned from one that was extracted but could not complete.",
+    "The anti-tamper probe ran on the caller's runtime, where the guard's Luau-only globals are absent; it now runs on the Luau runtime.",
+    "`newproxy` was missing from the Luau runtime, so a sample that allocates its state with the Lua 5.1 builtin stopped before running. Both runtimes expose it and agree it is userdata.",
+    "`vector` is published in the simulated globals; without it a Luau script indexing it aborted at `index nil with 'create'`.",
+    "Two hostile uploads of identical bytes in the same millisecond are both stored, instead of the second being dropped as a duplicate path."
   ],
   "removed": [
     "No commands were removed in this release."
