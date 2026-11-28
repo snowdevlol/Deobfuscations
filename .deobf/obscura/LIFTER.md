@@ -135,9 +135,15 @@ Built and verified, all static:
 
 Still missing for source output:
 
-4. **Per-handler semantics** — what each of the 81 handlers computes (pool get/
-   set, upvalue get/set, index, `lf(N,...)` builtins, call frames, returns).
-5. **Emitter** — turn the traced stack machine into Lua statements.
+4. **Per-handler semantics** — 55 of the 81 handlers now carry semantics that are
+   anchored in their own body and re-checked before use (`semantics.py`): constant
+   and pool loads, table get/set, upvalue get/set, global get/set, dup/swap/pop,
+   tables, closures, jumps, conditional jumps, calls, returns and the `lf(N,x,y)` /
+   `lg(a,x)` builtins. The 14 still open are compound handlers (several stack
+   effects in one body); they stay numbered. That covers **20,350 / 20,673
+   instructions = 98.4%** of the sample.
+5. **Emitter** — `emit.py` writes Lua for every anchored kind, so block 0 lifts to
+   1,690 statements with 33 open slots (`obscura-recovery/lift/b0.partial.lua`).
 6. **Constant pool values** — the pool is *runtime populated*, so values need the
    same execution order the emulator will provide.
 

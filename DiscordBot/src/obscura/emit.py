@@ -73,6 +73,44 @@ def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
             out.append(f"{tmp} = {callee}({', '.join(args)})")
             if b != 1:
                 push(tmp)
+        elif kind == "getupval":
+            push(f"U[{a}]")
+        elif kind == "swap":
+            top, below = pop(), pop()
+            push(top)
+            push(below)
+            out.append(f"-- swap {below} <-> {top}")
+        elif kind == "binop":
+            y, x = pop(), pop()
+            push(f"builtin[{a}]({x}, {y})")
+        elif kind == "return_n":
+            values = [pop() for _ in range(a)][::-1]
+            out.append(f"return {', '.join(values) if values else ''}")
+        elif kind == "dup":
+            push(stack[-1] if stack else "?")
+        elif kind == "unop":
+            push(f"builtin[{a}]({pop()})")
+        elif kind == "test_jump_peek_true":
+            out.append(f"if {stack[-1] if stack else '?'} then goto L{a + 1} end")
+        elif kind == "setk":
+            out.append(f"K[{a}] = {pop()}")
+        elif kind == "setglobal":
+            out.append(f"G[{a}] = {pop()}")
+        elif kind == "pop_n_nil":
+            for _ in range(a):
+                pop()
+            push("nil")
+        elif kind == "getupval_b":
+            push(f"U[{b}]")
+        elif kind == "push_var":
+            push("lad")
+        elif kind == "test_jump_peek":
+            out.append(f"if not {stack[-1] if stack else '?'} then goto L{a + 1} end")
+        elif kind == "test_jump":
+            value = pop()
+            out.append(f"if not {value} then goto L{a + 1} end")
+        elif kind == "drain":
+            out.append("-- dispatch next (handler trampoline)")
         else:
             effect = effects.get(str(op))
             pops, pushes = (effect["pops"], effect["pushes"]) if effect else (0, 0)

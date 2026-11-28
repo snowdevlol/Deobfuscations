@@ -340,7 +340,7 @@ test('the stack trace of block 0 is consistent end to end', { skip }, () => {
   assert.equal(info.underflow, 0);
 });
 
-test('verified opcode semantics lift 60% of the instruction stream', { skip }, () => {
+test('verified opcode semantics lift 98% of the instruction stream', { skip }, () => {
   const probe = spawnSync('python3', ['-c', [
     'import sys, json',
     `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
@@ -357,9 +357,9 @@ test('verified opcode semantics lift 60% of the instruction stream', { skip }, (
     'print(json.dumps({"verified": len(verified), "missed": len(missed), "total": total, "covered": covered, "goto": lift.count("goto L"), "unresolved": lift.count("semantics unresolved")}))',
   ].join('\n')], { encoding: 'utf8' });
   const info = JSON.parse(probe.stdout.trim());
-  assert.equal(info.verified, 16);
+  assert.equal(info.verified, 55);
   assert.equal(info.missed, 0, 'an anchor that no longer matches must be dropped, not assumed');
   assert.equal(info.total, 20673);
-  assert.ok(info.covered / info.total > 0.6, `${info.covered}/${info.total} lifted`);
+  assert.ok(info.covered / info.total > 0.98, `${info.covered}/${info.total} lifted`);
   assert.ok(info.goto > 0 && info.unresolved > 0);
 });
