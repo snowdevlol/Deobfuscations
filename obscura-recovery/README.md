@@ -16,3 +16,18 @@ The two are different artefacts on purpose:
 
 The guarded script is **not** inside either file: this payload downloads it after
 key validation, so no static artefact can contain it.
+
+## Bot output after the fixes
+
+`bot-output.txt` and `bot-result-message.md` were produced by the current build
+(`.obs` on the same 1,008,822-byte payload), not reused from an older run:
+
+| File | Content | sha256 |
+| --- | --- | --- |
+| `bot-output.txt` | 958,667 bytes: the attachment the bot sends (two header lines added since the earlier dump). `formattingWarning: false`, `syntax: text`. | `214ad9577753676d7f73dda7b39c5b1e11d757e63ec299342fa3c66dc86b8de4` |
+| `bot-result-message.md` | The Discord result message the bot posts for this run, including the detection line and the bytecode-dump note. | `ada903add3040594814ab0fcc588700f2ecdb32f299445e2f9735308d0147d0b` |
+
+What changed versus `bytecode-dump.txt`: the header now states the operation mix
+(`; ops distinct=69 total=20673 top: …`) and the column meanings, and the result
+message reports `Detection: Possible Obscura (medium confidence)` instead of
+`Unknown; insufficient evidence.`
