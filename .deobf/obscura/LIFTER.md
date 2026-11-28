@@ -133,6 +133,18 @@ Built and verified, all static:
    `rN <- rM` for every instruction. Block 0: 2,693 instructions, 0 underflows,
    final depth 416.
 
+**Effects are measured, not counted.** `abstract_lua.py` parses each handler body
+and interprets it against an abstract stack (`ld()` pops, `lc(` pushes, `lak` /
+`lal.sp` are the stack, `laj`/`lau`/`lo` the other tables). Result over the 81
+handlers: **80 have a single stack effect**, and exactly one is genuinely
+path-dependent — `op44` (`(0,0)` or `(3,0)`, the call that jumps when the result
+is nil). Cross-checking the interpreter against `semantics.py` agreed on 58
+handlers and exposed two real mistakes in the table, which are fixed: `op30`
+pops **2** (it reads the table without popping it) and `op107` pushes **3**. The
+11 remaining disagreements are explained — symbolic arities (`pop a`,
+`call a args`) and the five bodies whose `sp` is symbolic — and are pinned in the
+test so they cannot drift.
+
 Still missing for source output:
 
 4. **Per-handler semantics** — all **69 used handlers** carry semantics anchored in

@@ -40,7 +40,7 @@ SEMANTICS = {
     49: ("newtable", 0, 1, "lc({})"),
     68: ("test_jump", 1, 0, "if not v then lal.ip=a+1"),
     67: ("getk", 0, 1, "lo[lh(a,ip)]"),
-    30: ("settable", 3, 0, "lbi[lbk]=lbl"),
+    30: ("settable", 2, 0, "lbi[lbk]=lbl"),
     84: ("getk", 0, 1, "lo[lh(a,ip)]"),
     47: ("gettable", 2, 1, "local lbj=ld()"),
     16: ("gettable", 2, 1, "local v=lbj[lbk];lc(v)"),
@@ -76,7 +76,7 @@ SEMANTICS = {
     44: ("call_checked", 3, 1, "if lbg[1]==nil then ld();ld();ld()"),
     85: ("fornum_init", 3, 0, "laq[b]={lbb,lbc}"),
     61: ("fornum_step", 0, 0, "local lbd=laq[b]"),
-    107: ("upval_pair_binop", 2, 1, "local lq0bc=laj[b]"),
+    107: ("upval_pair_binop", 2, 3, "local lq0bc=laj[b]"),
     83: ("append_frame", 0, 0, "lbi[base+i]=v"),
     7: ("push_return", 0, 1, "lar and lar[1]"),
 }

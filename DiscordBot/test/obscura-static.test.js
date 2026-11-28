@@ -384,3 +384,43 @@ test('the readable rendering names objects and keeps the caveat', { skip }, () =
   assert.equal(info.caveat, true);
   assert.equal(info.funcs, 6);
 });
+
+test('handler effects are measured, and only op44 is genuinely path dependent', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H, abstract_lua as A, semantics as S',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'table, bodies = H.opcode_table(src), H.handler_bodies(src)',
+    'values = {"a": A.Sym("a"), "b": A.Sym("b"), "c": A.Sym("c"), "ip": A.Sym("ip"), "lcn": A.Sym("lcn")}',
+    'multi, agree, disagree, failed = [], 0, [], 0',
+    'verified, _ = S.resolve(table, bodies)',
+    'for opcode, handler in sorted(table.items()):',
+    '    if handler is None:',
+    '        continue',
+    '    try:',
+    '        effects = A.handler_effects(bodies[handler], values)',
+    '    except Exception:',
+    '        failed += 1',
+    '        continue',
+    '    if not effects:',
+    '        failed += 1',
+    '        continue',
+    '    if len(effects) > 1:',
+    '        multi.append(opcode)',
+    '    if opcode in verified:',
+    '        kind, pops, pushes = S.SEMANTICS[opcode][:3]',
+    '        nets = {push - pop for pop, push in effects}',
+    '        if len(nets) == 1 and nets.pop() == pushes - pops:',
+    '            agree += 1',
+    '        else:',
+    '            disagree.append(opcode)',
+    'print(json.dumps({"multi": multi, "agree": agree, "disagree": disagree, "failed": failed}))',
+  ].join('\n')], { encoding: 'utf8', timeout: 240000 });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.deepEqual(info.multi, [44], 'only the call-with-nil-check branches its stack effect');
+  assert.equal(info.failed, 0);
+  assert.equal(info.agree, 58);
+  assert.deepEqual(info.disagree, [1, 6, 15, 27, 44, 51, 53, 60, 90, 93, 98],
+    'the remaining disagreements are the symbolic-arity and trampoline cases');
+});
