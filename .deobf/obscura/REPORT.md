@@ -365,8 +365,21 @@ Checked in this order:
 
 `OBSCURA_ENGINE_DISABLE=1` forces the static dump.
 
-The engine needs two Python modules, `lupa==2.8` and `luaparser==4.0.0`. They
-are installed **automatically on first use**:
+The engine needs two Python modules, `lupa==2.8` and `luaparser==4.0.0`.
+
+**In the container image they are baked in.** The runtime image has no `pip`
+(`python3: No module named pip`), so a build stage installs them and the bot
+finds them without installing anything:
+
+```
+/app/obscura-deps   (lupa==2.8, luaparser==4.0.0, antlr4, multimethod)
+/app/goofy-deps     (already present; used as a second choice)
+```
+
+Probe order: `OBSCURA_DEPS` -> `GOOFY_DEPS` -> `/app/obscura-deps` ->
+`/app/goofy-deps` -> `.deobf/obscura-deps` -> system interpreter -> install.
+
+On a host **with** pip the modules are installed automatically on first use:
 
 ```
 python3 -m pip install --target .deobf/obscura-deps -r src/obscura/engine/requirements.txt

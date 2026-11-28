@@ -386,3 +386,50 @@ test('missing lifter dependencies fall back to the dump and say why', { skip }, 
     else process.env.OBSCURA_ENGINE_NO_AUTOINSTALL = saved.auto;
   }
 });
+
+test('shipped dependency directories are probed before any install', () => {
+  const { engineDepsCandidates } = require('../src/tools');
+  const saved = process.env.OBSCURA_DEPS;
+  process.env.OBSCURA_DEPS = '/app/obscura-deps';
+  try {
+    const list = engineDepsCandidates();
+    assert.equal(list[0], '/app/obscura-deps');
+    assert.ok(list.includes('/app/goofy-deps'));
+  } finally {
+    if (saved === undefined) delete process.env.OBSCURA_DEPS; else process.env.OBSCURA_DEPS = saved;
+  }
+});
+
+test('dependencies shipped in the image are used without pip', { skip }, async () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  const deps = path.join(dir, 'image-deps');
+  fs.mkdirSync(path.join(deps, 'lupa'), { recursive: true });
+  fs.mkdirSync(path.join(deps, 'luaparser'), { recursive: true });
+  fs.writeFileSync(path.join(deps, 'lupa', '__init__.py'), '');
+  fs.writeFileSync(path.join(deps, 'luaparser', '__init__.py'), '');
+  const shadow = path.join(dir, 'shadow');
+  fs.mkdirSync(path.join(shadow, 'lupa'), { recursive: true });
+  fs.writeFileSync(path.join(shadow, 'lupa', '__init__.py'), 'raise ImportError("no lupa")\n');
+  const saved = { path: process.env.PYTHONPATH, disable: process.env.OBSCURA_ENGINE_DISABLE,
+    auto: process.env.OBSCURA_ENGINE_NO_AUTOINSTALL, deps: process.env.OBSCURA_DEPS };
+  delete process.env.OBSCURA_ENGINE_DISABLE;
+  delete process.env.OBSCURA_ENGINE_DIR;
+  process.env.OBSCURA_ENGINE_NO_AUTOINSTALL = '1';
+  process.env.PYTHONPATH = shadow;
+  process.env.OBSCURA_DEPS = deps;
+  try {
+    const { runTool } = require('../src/tools');
+    const out = path.join(dir, 'img.txt');
+    const result = await runTool('obscura', path.join(dir, 'payload.txt'), out, { tmpDir: dir, timeoutMs: 60000 });
+    assert.doesNotMatch(String(result.obscuraEngineFailed || ''), /lupa|luaparser|ModuleNotFound/,
+      'shipped deps were not picked up');
+    assert.match(fs.readFileSync(out, 'utf8'), /^; Obscura VM bytecode|recovered|return/i);
+  } finally {
+    process.env.OBSCURA_ENGINE_DISABLE = saved.disable ?? '1';
+    if (saved.path === undefined) delete process.env.PYTHONPATH; else process.env.PYTHONPATH = saved.path;
+    if (saved.auto === undefined) delete process.env.OBSCURA_ENGINE_NO_AUTOINSTALL;
+    else process.env.OBSCURA_ENGINE_NO_AUTOINSTALL = saved.auto;
+    if (saved.deps === undefined) delete process.env.OBSCURA_DEPS; else process.env.OBSCURA_DEPS = saved.deps;
+  }
+});

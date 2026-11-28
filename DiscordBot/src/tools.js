@@ -1208,6 +1208,19 @@ function engineDepsDir() {
   return path.join(REPO_ROOT, '.deobf', 'obscura-deps');
 }
 
+// Directories that may already contain the two modules. The container image
+// ships them (no pip in the runtime image), so they are checked before any
+// install is attempted.
+function engineDepsCandidates() {
+  return [
+    process.env.OBSCURA_DEPS,
+    process.env.GOOFY_DEPS,
+    '/app/obscura-deps',
+    '/app/goofy-deps',
+    engineDepsDir(),
+  ].filter(Boolean);
+}
+
 function pythonBin() {
   return process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3';
 }
@@ -1244,8 +1257,11 @@ function installEngineDeps(dir, target) {
 async function ensureEngineDeps(dir) {
   if (engineDepsOk) return { ok: true, path: engineDepsPath };
   const target = engineDepsDir();
-  const local = await probeEngineDeps(target);
-  if (local.ok) { engineDepsOk = true; engineDepsPath = target; return { ok: true, path: target }; }
+  for (const candidate of engineDepsCandidates()) {
+    if (!fs.existsSync(candidate)) continue;
+    const probed = await probeEngineDeps(candidate);
+    if (probed.ok) { engineDepsOk = true; engineDepsPath = candidate; return { ok: true, path: candidate }; }
+  }
   const system = await probeEngineDeps();
   if (system.ok) { engineDepsOk = true; return { ok: true }; }
   if (process.env.OBSCURA_ENGINE_NO_AUTOINSTALL === '1') return system;
@@ -1429,4 +1445,5 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
 }
 
 module.exports = {
-  obscuraEngineDir, REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };
+  obscuraEngineDir,
+  engineDepsCandidates, REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };
