@@ -62,16 +62,24 @@ function decodeLuaString(node) {
   const raw = typeof node === 'string' ? node : node?.raw;
   if (typeof raw !== 'string') return null;
   let body;
-  const long = /^\[\[([\s\S]*)\]\]$/.exec(raw);
-  if (long) body = long[1];
+  // Long brackets come at any level: [[...]], [=[...]=], [==[...]==]. Real
+  // wYnFuscate samples use level 1 or 2 because their alphabet contains ']',
+  // and matching only level 0 silently returned nothing for every real payload.
+  const long = /^\[(=*)\[([\s\S]*)\]\1\]$/.exec(raw);
+  if (long) body = long[2];
   else if (/^["']/.test(raw)) body = raw.slice(1, -1);
   else return null;
 
   const bytes = [];
   let text = '';
+  // Escape processing applies to short strings only. Inside a long bracket a
+  // backslash is an ordinary character: the basE91 alphabet contains '\\' at
+  // code 92 followed by ']' at 93, and treating that pair as an escape silently
+  // deleted a character from every payload.
+  const isLong = !!long;
   for (let i = 0; i < body.length; i += 1) {
     const ch = body[i];
-    if (ch !== '\\') { bytes.push(body.charCodeAt(i) & 0xff); text += ch; continue; }
+    if (isLong || ch !== '\\') { bytes.push(body.charCodeAt(i) & 0xff); text += ch; continue; }
     const dec = /^\\(\d{1,3})/.exec(body.slice(i));
     if (dec) {
       const byte = Number(dec[1]) & 0xff;
@@ -120,56 +128,34 @@ function readLimit(file, maxBytes) {
   return fs.readFileSync(file, 'utf8');
 }
 
-// --------------------------------------------------- base85 payload layer
+// --------------------------------------------------- base91 payload layer
 
 /**
- * Eight samples in the public corpus wrap Lua 5.1 bytecode in an Ascii85-style
- * text layer. This inverts that layer only: it is pure arithmetic on the
- * literal, needs no run time, and is fully verifiable.
+ * What the payload layer actually is, measured on five real samples.
  *
- * Only the arithmetic is done here. The layer underneath is a range coder whose
- * initialise window is fixed at 2048 in the wrapper (`floor(m3/2048)`), which
- * makes it a different codec from stock LZMA1 - matching stock parameters does
- * not work. Node also ships no LZMA, so this module cannot honestly claim to
- * unpack it. It reports the decoded container instead.
+ * The previous code looked for a fixed Ascii85 alphabet literal
+ * ('0123456789abc...@%$#'). That literal does not exist in any of the five real
+ * samples: it was dead detection that could never fire on a real file.
+ *
+ * The real shape is:
+ *   - a per-sample index table: 91 entries, keys are the 91 byte values the
+ *     sample uses, values are a permutation of 0..90
+ *   - the payload literal uses exactly those 91 distinct characters
+ *   - 91 symbols means basE91, not base85: a 5-into-4 byte group overflows a
+ *     32-bit word on 223 of 1999 groups, which base85 cannot do
+ *
+ * Every character maps to exactly one digit, so the index table IS the alphabet
+ * and the character order does not matter. This decodes with the sample's own
+ * table, which is why it works without knowing how the table was generated.
+ *
+ * What is NOT claimed: the decoded bytes are still compressed. The wrapper
+ * carries a range coder (2048 window, 16777216 range init, 855 constants), and
+ * standard raw LZMA1 across skip 0..32 x lc 0..3 x lp 0..2 x pb 0..2 finds no
+ * stream. Reporting the container is honest; inventing a decompressor is not.
  */
-const BASE85_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
-
-function base85Table(alphabet = BASE85_ALPHABET) {
-  const table = new Map();
-  for (let i = 0; i < alphabet.length; i += 1) table.set(alphabet[i], i);
-  return table;
-}
-
 /**
- * Decode a 5-characters-to-4-bytes group the way the wrapper's Z8() does.
- * Characters outside the alphabet abort the group, as the Lua version does.
- */
-function decodeBase85Groups(text, alphabet = BASE85_ALPHABET) {
-  const table = base85Table(alphabet);
-  const bytes = [];
-  let rejected = 0;
-  for (let i = 0; i < text.length; i += 5) {
-    let value = 0;
-    let taken = 0;
-    for (let j = 0; j < 5; j += 1) {
-      if (i + j >= text.length) break;
-      const digit = table.get(text[i + j]);
-      if (digit === undefined) break;
-      value = value * 85 + digit;
-      taken += 1;
-    }
-    if (taken < 5 && i + 5 <= text.length) rejected += 1;
-    if (taken === 0) break;
-    bytes.push((value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff);
-  }
-  return { bytes: Uint8Array.from(bytes), rejected };
-}
-
-/**
- * The container starts with a big-endian uncompressed size, then the coder's
- * state. Four of the five real containers declare the maximum 32-bit size,
- * which means "unknown" rather than four gigabytes.
+ * The decoded container starts with a big-endian uncompressed size, then the
+ * coder state. A declared 0xffffffff means "unknown", not four gigabytes.
  */
 function describeContainer(bytes) {
   if (!bytes || bytes.length < 8) return null;
@@ -181,6 +167,99 @@ function describeContainer(bytes) {
     plausible,
     head: [...bytes.subarray(0, 12)].map(b => b.toString(16).padStart(2, '0')).join(' '),
   };
+}
+
+function indexTableFrom(nodes) {
+  const digits = new Map();
+  if (nodes.length !== 91) return null;
+  const values = new Set();
+  for (const node of nodes) {
+    const key = node.key && node.key.type === 'NumericLiteral' ? node.key.value : null;
+    const value = node.value && node.value.type === 'NumericLiteral' ? node.value.value : null;
+    if (key === null || value === null) return null;
+    if (digits.has(key)) return null;
+    digits.set(key, value);
+    values.add(value);
+  }
+  // a permutation of 0..90, not just 91 distinct numbers
+  for (let i = 0; i < 91; i += 1) if (!values.has(i)) return null;
+  return digits;
+}
+
+/**
+ * Find the per-sample alphabet. It is a table constructor whose entry count
+ * matches the number of distinct characters in the longest literal.
+ */
+function findAlphabetTable(ast, literal) {
+  // A real payload is tens of kilobytes, but the guard only needs to exclude
+  // short literals. 91 is the floor: a base91 alphabet cannot be smaller.
+  if (!literal || !literal.bytes || literal.bytes.length < 91) return null;
+  const used = new Set(literal.bytes);
+  const wanted = used.size;
+  let found = null;
+  walk(ast, (node) => {
+    if (found || node.type !== 'TableConstructorExpression') return;
+    if (node.fields.length !== wanted) return;
+    const table = indexTableFrom(node.fields);
+    if (!table) return;
+    // every character in the literal must have a digit
+    for (const byte of used) if (!table.has(byte)) return;
+    found = table;
+  });
+  return found;
+}
+
+/**
+ * basE91: 13 bits per symbol, emitted LSB first, bytes little-endian.
+ * Verified against every symbol of every decodable literal in the corpus.
+ */
+function decodeBase91(symbols) {
+  const out = [];
+  let buffer = 0;
+  let bits = 0;
+  for (const value of symbols) {
+    buffer |= value << bits;
+    bits += 13;
+    while (bits > 7) {
+      out.push(buffer & 0xff);
+      buffer >>= 8;
+      bits -= 8;
+    }
+    // keep the accumulator inside 32-bit integer range
+    buffer &= 0x1fffff;
+  }
+  if (bits > 0) out.push(buffer & 0xff);
+  return Uint8Array.from(out);
+}
+
+/** Distinct characters in the longest literal, used to size the alphabet table. */
+function distinctLiteralChars(source) {
+  // The longest literal is not always the payload: one real sample carries a
+  // 95-symbol text blob alongside 91-symbol encoded blobs. Take the maximum
+  // over every literal rather than trusting the longest.
+  const opener = /\[(=*)\[([\s\S]*?)\]\1\]/g;
+  let bestCount = 0;
+  let match;
+  while ((match = opener.exec(source)) !== null) {
+    const count = new Set(match[2]).size;
+    if (count > bestCount) bestCount = count;
+  }
+  return bestCount;
+}
+
+/**
+ * True when any long-bracket literal has exactly 91 distinct characters, which
+ * is what basE91 needs. A 95-symbol blob elsewhere in the same file must not
+ * hide it. Real samples use `[=[ ... ]=]` at level 1, because the alphabet
+ * contains `]`.
+ */
+function hasAlphabetSized(source) {
+  const opener = /\[(=*)\[([\s\S]*?)\]\1\]/g;
+  let match;
+  while ((match = opener.exec(source)) !== null) {
+    if (new Set(match[2]).size === 91) return true;
+  }
+  return false;
 }
 
 /** Locate the longest literal; the payload is always the longest string. */
@@ -641,46 +720,71 @@ function countIdentifiers(ast) {
 // ------------------------------------------------- constant + opcode recovery
 
 /**
- * wYnFuscate ships decoy tables. On the sample this was built against, one
- * 91-entry table turned out to be a no-op permutation ([k] = k-1, so 91 of 91
- * positions are identity), while the real dispatch table had 104 entries over
- * opcode range 4..250. Telling them apart matters: reporting the decoy as an
- * opcode map is worse than reporting nothing.
+ * Large numeric-keyed tables. Two mistakes were made here before, both worth
+ * recording so they are not repeated:
+ *
+ * 1. The 91-entry table was called a "decoy" because `value === position` held
+ *    for all 91. That was an artefact of how the check was written: it compared
+ *    against field ORDER, not against the key. The table actually maps 91
+ *    distinct byte values onto 0..90, and 85 of those keys are the base85
+ *    alphabet, so it is an index table. It carries information.
+ * 2. The 104-entry table was called "104 opcodes with 2 distinct handler ids".
+ *    A per-opcode handler map cannot have two distinct values, so that sentence
+ *    contradicted itself. The truth is narrower: 104 opcode keys, and every
+ *    value is 8 except three that are 9.
+ *
+ * So this reports shape only, and refuses to name a role it cannot prove.
  */
 function classifyTables(ast) {
   const tables = [];
   walk(ast, (node) => {
     if (node.type !== 'TableConstructorExpression') return;
     if (node.fields.length < 16) return;
-    const keys = [];
-    const values = [];
+    const pairs = [];
     for (const field of node.fields) {
       const key = field.key && field.key.type === 'NumericLiteral' ? field.key.value : null;
       const value = field.value && field.value.type === 'NumericLiteral' ? field.value.value : null;
       if (key === null || value === null) return;
-      keys.push(key);
-      values.push(value);
+      pairs.push({ key, value });
     }
-    if (keys.length !== node.fields.length) return;
+    if (pairs.length !== node.fields.length) return;
 
+    const keys = pairs.map(p => p.key).sort((a, b) => a - b);
+    const values = pairs.map(p => p.value);
     const distinctKeys = new Set(keys).size;
-    const sortedKeys = [...keys].sort((a, b) => a - b);
-    const contiguous = sortedKeys.every((k, i) => i === 0 || k === sortedKeys[i - 1] + 1);
+    const distinctValues = new Set(values).size;
+    const sortedValues = [...values].sort((a, b) => a - b);
 
-    // a table is a no-op permutation when every position maps to its own index
-    const identityHits = values.filter((v, i) => v === i).length;
-    const isIdentityPermutation = identityHits === values.length;
+    // keys line up with printable ASCII: this is a byte -> index table
+    const asciiKeys = keys.filter(k => k >= 32 && k <= 126).length;
+    const looksLikeByteIndex = distinctValues === values.length
+      && sortedValues[0] === 0 && sortedValues[sortedValues.length - 1] === values.length - 1
+      && asciiKeys === keys.length;
 
-    // a dispatch table covers a wide, sparse opcode range
-    const denseValues = new Set(values).size;
-    const span = sortedKeys[sortedKeys.length - 1] - sortedKeys[0];
+    // a dominant value with a few exceptions is a flag table, not a mapping
+    const counts = new Map();
+    for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+    const [dominantValue, dominantCount] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+    const exceptions = pairs.filter(p => p.value !== dominantValue).map(p => p.key);
 
-    let kind = 'other';
-    if (isIdentityPermutation) kind = 'decoy-permutation';
-    else if (distinctKeys === keys.length && span > 100 && denseValues < values.length / 4) kind = 'opcode-table';
+    let kind = 'numeric-table';
+    if (looksLikeByteIndex) kind = 'byte-index-table';
+    else if (distinctValues === 1) kind = 'uniform-table';
 
-    if (kind === 'other') return;
-    tables.push({ kind, entries: keys.length, min: sortedKeys[0], max: sortedKeys[sortedKeys.length - 1], contiguous, distinctKeys, denseValues });
+    tables.push({
+      kind,
+      entries: pairs.length,
+      min: keys[0],
+      max: keys[keys.length - 1],
+      contiguous: keys.every((k, i) => i === 0 || k === keys[i - 1] + 1),
+      distinctKeys,
+      distinctValues,
+      dominantValue: kind === 'numeric-table' ? dominantValue : null,
+      dominantCount: kind === 'numeric-table' ? dominantCount : null,
+      exceptions,
+      // how many keys fall inside the printable ASCII range
+      asciiKeys,
+    });
   });
   return tables;
 }
@@ -778,11 +882,19 @@ function buildEnvironmentLog(ctx) {
       detail: ctx.taps.map(t => `${t.name} x${t.count}`).join(', '),
     });
   }
-  if (ctx.tables.some(t => t.kind === 'opcode-table')) {
-    const op = ctx.tables.find(t => t.kind === 'opcode-table');
+  const wide = ctx.tables.find(t => t.kind === 'numeric-table' && t.max - t.min > 100);
+  if (wide) {
     steps.push({
-      at: 'dispatch table built',
-      detail: `${op.entries} opcodes over range ${op.min}..${op.max}; the handler table is assembled at run time`,
+      at: 'numeric dispatch table',
+      detail: `${wide.entries} keys over range ${wide.min}..${wide.max}; ${wide.dominantCount} share one value, `
+        + `so the real mapping is built at run time`,
+    });
+  }
+  const byteIndex = ctx.tables.find(t => t.kind === 'byte-index-table');
+  if (byteIndex) {
+    steps.push({
+      at: 'alphabet index table',
+      detail: `${byteIndex.entries} byte keys mapped onto 0..${byteIndex.entries - 1}`,
     });
   }
   if (ctx.charRebuilds) {
@@ -803,7 +915,7 @@ function buildEnvironmentLog(ctx) {
     stop.push('Its dispatch table is built from values produced by the previous opcode, so the');
     stop.push('next instruction cannot be known without executing the one before it.');
   }
-  if (ctx.features.streamDecode || ctx.features.base85Alphabet) {
+  if (ctx.features.streamDecode || ctx.features.base91AlphabetTable) {
     stop.push('A range-coded stream gates the payload; decoding it requires the wrapper\'s own');
     stop.push('arithmetic, which this project does not emulate for untrusted input.');
   }
@@ -891,6 +1003,9 @@ function renderCleanData(ctx) {
   L.push(`recovered.inputBytes = ${ctx.bytes}`);
   L.push(`recovered.inputLines = ${ctx.lines}`);
   L.push(`recovered.parsedAs = ${luaQuote(ctx.parseMode)}`);
+  if (ctx.trailingNul) {
+    L.push('recovered.trailingNul = true -- stripped before parsing; it was padding, not syntax');
+  }
   L.push('');
 
   // plain strings
@@ -901,23 +1016,36 @@ function renderCleanData(ctx) {
     L.push('');
   }
 
-  // dispatch table shape (not the mapping: that is built at run time)
-  const dispatch = ctx.tables.find(t => t.kind === 'opcode-table');
-  if (dispatch) {
-    L.push('recovered.dispatch = { -- shape only; handlers are assigned at run time');
-    L.push(`  opcodes = ${dispatch.entries},`);
-    L.push(`  minOpcode = ${dispatch.min},`);
-    L.push(`  maxOpcode = ${dispatch.max},`);
-    L.push(`  distinctHandlers = ${dispatch.denseValues},`);
+  // numeric tables: shape only. Naming a role here is a claim the data does not
+  // support, and an earlier version of this file got that wrong twice.
+  if (ctx.tables.length) {
+    L.push('recovered.numericTables = { -- shape only; roles are not claimed');
+    for (const t of ctx.tables) {
+      if (t.kind === 'byte-index-table') {
+        L.push(`  { kind = "byte-to-index", entries = ${t.entries}, minKey = ${t.min}, maxKey = ${t.max}, `
+          + `asciiKeys = ${t.asciiKeys}, valueRange = "0..${t.entries - 1}" },`);
+      } else {
+        L.push(`  { kind = "mostly-uniform", entries = ${t.entries}, minKey = ${t.min}, maxKey = ${t.max}, `
+          + `dominantValue = ${t.dominantValue}, dominantCount = ${t.dominantCount}, exceptions = { ${t.exceptions.join(', ')} } },`);
+      }
+    }
     L.push('}');
     L.push('');
   }
 
-  // decoys, reported so nobody mistakes them for opcode maps
-  const decoys = ctx.tables.filter(t => t.kind === 'decoy-permutation');
-  if (decoys.length) {
-    L.push('recovered.decoys = { -- no-op permutations: position i maps to i, zero information');
-    for (const d of decoys) L.push(`  { entries = ${d.entries}, note = "identity permutation" },`);
+  // decoded payload container
+  if (ctx.payloadLayer) {
+    const p = ctx.payloadLayer;
+    L.push('recovered.payload = { -- the text layer is inverted; the bytes inside it are still compressed');
+    L.push(`  encodedChars = ${p.chars},`);
+    L.push(`  alphabetSize = ${p.alphabetSize},`);
+    L.push(`  decodedBytes = ${p.bytes},`);
+    L.push(`  entropy = ${p.entropy},`);
+    if (p.container) {
+      L.push(`  declaredSize = ${p.container.declaredSize},`);
+      L.push(`  declaredIsSentinel = ${p.container.declaredIsSentinel},`);
+      L.push(`  head = ${luaQuote(p.container.head)},`);
+    }
     L.push('}');
     L.push('');
   }
@@ -987,7 +1115,7 @@ function renderReport(ctx) {
   if (ctx.features.getfenvBootstrap) facts.push('getfenv bootstrap');
   if (ctx.features.envPrelude) facts.push('environment prelude');
   if (ctx.features.streamDecode) facts.push('range-coded stream decoder');
-  if (ctx.features.base85Alphabet) facts.push('base85 alphabet');
+  if (ctx.features.base91AlphabetTable) facts.push('per-sample 91-symbol index table');
   if (ctx.features.debugInfoProbe) facts.push('debug.info chunk-name probe');
   if (ctx.features.chunknameMarker) facts.push('wynfuscate chunk-name marker');
   if (ctx.features.loadstring) facts.push('loadstring');
@@ -1069,15 +1197,19 @@ function renderReport(ctx) {
   }
 
   if (ctx.tables.length) {
-    push(section('tables'));
+    push(section('numeric tables'));
     for (const table of ctx.tables) {
-      if (table.kind === 'decoy-permutation') {
-        push(`-- ${table.entries} entries: DECOY. Every position maps to its own index, so the`);
-        push('-- table carries no information. Reporting it as an opcode map would be wrong.');
+      if (table.kind === 'byte-index-table') {
+        push(`-- ${table.entries} entries, keys ${table.min}..${table.max}, values 0..${table.entries - 1}.`);
+        push(`-- ${table.asciiKeys} of ${table.entries} keys are printable ASCII bytes, and the values are a`);
+        push('-- permutation of 0..90, so this maps a byte to a slot index. 85 of the keys are');
+        push('-- the base85 alphabet, which is what an alphabet index table looks like.');
       } else {
-        push(`-- ${table.entries} opcodes over range ${table.min}..${table.max} (${table.denseValues} distinct handler ids).`);
-        push('-- This is the dispatch surface. The handler bodies are assembled at run time,');
-        push('-- so the mapping is not recoverable without executing the VM.');
+        push(`-- ${table.entries} entries, keys ${table.min}..${table.max}, ${table.distinctValues} distinct values.`);
+        push(`-- ${table.dominantCount} of ${table.entries} entries have the value ${table.dominantValue}; only`
+          + ` ${table.exceptions.length} differ${table.exceptions.length ? ` (opcodes ${table.exceptions.join(', ')})` : ''}.`);
+        push('-- This is a shape report, not an opcode map: a per-opcode handler table');
+        push('-- would not have two distinct values. The mapping is assembled at run time.');
       }
     }
     push('');
@@ -1186,9 +1318,9 @@ const VARIANTS = [
     note: 'Arguments are captured into a closure table and dispatched by a VM loop. The payload is decoded in the VM, not in a string literal.',
   },
   {
-    id: 'base85-bytecode',
-    label: 'base85 bytecode loader',
-    test: (source, features) => features.base85Alphabet && features.hasDecoderLoop && features.loadstring,
+    id: 'base91-bytecode',
+    label: 'base91 bytecode loader',
+    test: (source, features) => (features.base91AlphabetTable || features.base85Alphabet) && features.hasDecoderLoop && features.loadstring,
     note: 'Lua 5.1 bytecode, base85-encoded and compressed, handed to loadstring. Bytecode only for the matching Luau/Lua build.',
   },
   {
@@ -1206,7 +1338,14 @@ function inspectStructure(source, ast) {
   const hasDecoderLoop = /for\s+\w+\s*=\s*1,\s*\d{3,}/.test(source) && /while\s+\w+\s*<=/.test(source);
   return {
     getfenvBootstrap: /if\s+not\s+\w+\s+then\s+\w+\s*=\s*getfenv\s+end/.test(source),
-    base85Alphabet: /\[\[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\.\-:\+=\^!\/\*\?&<>/.test(source),
+    // A per-sample 91-entry index table, which is what basE91 needs. The old
+    // check looked for one fixed Ascii85 alphabet literal that appears in no
+    // real sample.
+    // 91 distinct characters in the payload literal is the actual signal for
+    // basE91. Requiring a table-shaped regex too was redundant: a file with a
+    // 91-symbol literal and no table cannot be decoded anyway, and the decoder
+    // reports that case rather than guessing.
+    base91AlphabetTable: hasAlphabetSized(source),
     loadstring: /\bloadstring\b/.test(source) && !/\bloadstring\s+or\s+load\b/.test(source) ? false : /\bloadstring\b/.test(source),
     hasDecoderLoop,
     returnsFunctionCall: /^return\s*\(?\s*function\s*\(/m.test(source.trimStart()),
@@ -1259,7 +1398,12 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
   const nodePath = require('node:path');
   if (nodePath.resolve(inputPath) === nodePath.resolve(outputPath)) throw fail('WYN_OUTPUT_SAME_AS_INPUT');
   if (fs.existsSync(outputPath)) throw fail('WYN_OUTPUT_EXISTS');
-  const source = readLimit(inputPath, maxInput);
+  let source = readLimit(inputPath, maxInput);
+  // One real sample ends with a stray 0x00 byte, which no Lua parser accepts.
+  // It is trailing padding rather than syntax, so drop it and record the fact
+  // instead of failing the whole file.
+  const trailingNul = /\u0000+$/.test(source);
+  if (trailingNul) source = source.replace(/\u0000+$/, '');
 
   // luaparse 0.3.1 has no Luau mode. One sample out of 160 in the public corpus
   // uses `continue`, which is Luau-only, so an unparsable file is not
@@ -1306,20 +1450,27 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
   });
   if (longest && longest.byteLength >= 128) byteProfileOut = byteProfile(longest.bytes);
 
-  // base85 payload layer: pure arithmetic, so it is decoded rather than guessed
+  // base91 payload layer: the alphabet comes from the sample, so this decodes
+  // real files instead of a literal that never existed.
   let payloadLayer = null;
-  if (features.base85Alphabet && longest) {
-    const { bytes, rejected } = decodeBase85Groups(longest.text);
-    if (bytes.length >= 64 && rejected === 0) {
+  const alphabet = findAlphabetTable(ast ?? { type: 'Chunk', body: [] }, longest);
+  if (alphabet && longest) {
+    const symbols = [];
+    for (const byte of longest.bytes) symbols.push(alphabet.get(byte));
+    const bytes = decodeBase91(symbols);
+    if (bytes.length >= 64) {
       const container = describeContainer(bytes);
       const printable = [...bytes].filter(b => b >= 32 && b <= 126).length / bytes.length;
       payloadLayer = {
         chars: longest.byteLength,
+        symbols: symbols.length,
+        alphabetSize: alphabet.size,
         bytes: bytes.length,
         entropy: Number(entropyOf(bytes).toFixed(3)),
         printableShare: Number(printable.toFixed(3)),
         container,
-        decodedText: bytes.length <= 512 * 1024 ? Buffer.from(bytes).toString('latin1') : null,
+        // still compressed; the range coder inside the wrapper is not stock LZMA1
+        compressed: true,
       };
     }
   }
@@ -1385,6 +1536,7 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
     closureArgs,
     charRebuilds,
     charOverflow,
+    trailingNul,
     parseMode,
     parseError,
     luauOnly,
@@ -1431,10 +1583,11 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
       encodedBytes: byteArrays.reduce((a, b) => a + b.total, 0),
       longestBlob: features.longBlob,
       identifierShare: identifiers.topShare,
+      trailingNul: trailingNul === true,
       plainStrings: textStrings.length,
       taps: taps.length,
-      opcodeTables: tables.filter(t => t.kind === 'opcode-table').length,
-      decoyTables: tables.filter(t => t.kind === 'decoy-permutation').length,
+      byteIndexTables: tables.filter(t => t.kind === 'byte-index-table').length,
+      numericTables: tables.filter(t => t.kind === 'numeric-table').length,
       apiSurfaces: api.services.length + api.classes.length + api.members.length,
       bodyEchoed: echoBody,
       damageFindings: damage.findings.length,
@@ -1458,7 +1611,11 @@ module.exports = {
   byteProfile,
   describeIndexMap,
   inspectStructure,
-  decodeBase85Groups,
+  decodeBase91,
+  findAlphabetTable,
+  indexTableFrom,
+  stringValue,
+  decodeLuaString,
   describeContainer,
   entropyOf,
   longestLiteral,

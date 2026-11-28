@@ -290,3 +290,26 @@ test('Luraph 14.3 and 14.7 banner detection is tentative and version-specific', 
     assert.equal(analyze(header + '-- LuaObfuscator.com\nreturn 1').status, 'conflict');
   }
 });
+
+
+test('every wYnFuscate banner spelling is recognised', () => {
+  // Four of five real banner shapes used to report `unknown` because only
+  // "protected by wYnFuscate" was matched.
+  const shapes = [
+    '-- Protected by wYnFuscate: https://wynfuscate.com',
+    '-- wYnFuscate v4',
+    '-- wynfuscate v4 anti tamper',
+    '-- https://wynfuscate.com',
+    '-- WYNFUSCATE OBFUSCATOR',
+  ];
+  for (const banner of shapes) {
+    const result = analyze(`${banner}\nlocal a = 1\nreturn a`);
+    assert.strictEqual(result.status, 'identified', `failed for: ${banner}`);
+    assert.ok(result.candidates.some(c => c.family === 'wYnFuscate'), `no wYnFuscate for: ${banner}`);
+  }
+});
+
+test('an unrelated banner still reports unknown', () => {
+  const result = analyze('-- some other tool\nlocal a = 1\nreturn a');
+  assert.strictEqual(result.status, 'unknown');
+});
