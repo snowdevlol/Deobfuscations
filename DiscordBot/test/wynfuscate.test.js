@@ -339,18 +339,35 @@ test('a real protected sample is not called a guard, and its body is not echoed'
   assert.match(text, /protected sample/i);
 });
 
-test('a Luau-only sample reports its banner instead of failing outright', async () => {
+test('a Luau-only sample is parsed as Luau instead of being called unparsable', async () => {
   const dir = scratch();
   const input = path.join(dir, 'luau.lua');
   const output = path.join(dir, 'luau.out.lua');
-  // `continue` is Luau-only and luaparse cannot parse it.
-  fs.writeFileSync(input, '-- Protected by wYnFuscate: https://wynfuscate.com\nfor i = 1, 3 do if i > 1 then continue end end\n');
+  // `continue`, `+=`, a type alias, interpolation and an if-expression are all
+  // Luau-only; luaparse rejects every one of them.
+  fs.writeFileSync(input, [
+    '-- Protected by wYnFuscate: https://wynfuscate.com',
+    'type Config = { speed: number }',
+    'local n = 0',
+    'for i = 1, 3 do if i > 1 then continue end n += 1 end',
+    'local tag = `v={n}`',
+    'local pick = if n > 0 then "yes" else "no"',
+  ].join('\n'));
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.report.parsedAs, 'Luau');
+  assert.match(fs.readFileSync(output, 'utf8'), /parsedAs = "Luau"/);
+});
+
+test('a file that is neither Lua nor Luau still reports unparsed', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'bad.lua');
+  const output = path.join(dir, 'bad.out.lua');
+  fs.writeFileSync(input, '-- Protected by wYnFuscate: https://wynfuscate.com\nlocal = = = return )(');
 
   const result = await runWynFuscate(input, output, { wynClean: false });
-
-  assert.strictEqual(result.parseMode, 'unparsed');
-  const text = fs.readFileSync(output, 'utf8');
-  assert.match(text, /Luau-only syntax/);
+  assert.strictEqual(result.report.parsedAs, 'unparsed');
 });
 
 test('an unparsable file with no wYnFuscate banner is still rejected', async () => {

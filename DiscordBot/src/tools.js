@@ -714,6 +714,54 @@ async function runDump(inputPath, outputPath, options = {}) {
     } catch (cause) { throw Object.assign(new Error('Unable to produce a comment-free SnowVeil trace.'), {code:'SNV_CLEAN_FAILED', cause}); }
   }
   require('./sensitive-output').rejectSensitiveOutput(result.source);
+  // Deferred: a chunk whose only content is an anti-tamper guard produces no
+  // runtime trace, yet the guard itself is observable. The emptiness rule is
+  // applied after extraction so that such a file yields a report instead of an
+  // error.
+  const traceEmpty = !result.source.trim();
+  // Anti-tamper is dead code until something calls it, so the guard is extracted
+  // statically and then invoked in the same simulated environment. Without this
+  // the trace of a protected sample stops before the guard ever fires and the
+  // dump cannot answer "what does this guard check?".
+  let antiTamper = null;
+  if (options.antiTamper !== false) {
+    try {
+      const extract = require('./dumper-antitamper').extractAntiTamper(source);
+      if (extract) {
+        const remaining = timeoutMs - (Date.now() - started);
+        antiTamper = { ...extract };
+        delete antiTamper.probe;
+        if (remaining > 2000) {
+          try {
+            // The guard is Luau-shaped: it builds its whitelist from `buffer`,
+            // `vector` and `bit32`, so it is observed on the Luau runtime even
+            // when the caller asked for a legacy trace. The probe is an
+            // isolated observation, not the target's runtime.
+            const probe = await dumpEnvironment(extract.probe, {
+              timeoutMs: Math.min(remaining, 20000), runtime: 'luau', loopGuard: true,
+            });
+            // Keep only lines the probe itself printed: the guard's behaviour.
+            const observed = String(probe.source || '')
+              .split(/\r?\n/)
+              .filter(line => line.includes('ANTITAMPER_'));
+            antiTamper.observed = observed.slice(0, 8);
+            antiTamper.completed = observed.some(line => line.includes('ANTITAMPER_RESULT'));
+          } catch (cause) {
+            antiTamper.completed = false;
+            antiTamper.observedError = cause.code || 'PROBE_FAILED';
+          }
+        }
+        result.antiTamper = antiTamper;
+        // Append the finding so it survives into the delivered file. When the
+        // trace was empty the report is the deliverable, prefixed with why.
+        const rendered = require('./dumper-antitamper').renderAntiTamper([antiTamper]);
+        const head = traceEmpty
+          ? '-- The guarded chunk produced no runtime trace; the anti-tamper layer\n-- below is what the sandbox observed when the guard was called.\n'
+          : `${result.source.replace(/\s*$/, '')}\n`;
+        result.source = `${head}\n${rendered}`;
+      }
+    } catch { /* extraction is best effort; the raw trace is still valid */ }
+  }
   if (!result.source.trim()) {
     throw Object.assign(new Error('dumper produced no observable output'), { code: 'DUMPER_EMPTY', stats: result.stats });
   }
@@ -721,7 +769,7 @@ async function runDump(inputPath, outputPath, options = {}) {
     throw Object.assign(new Error('dumper output too large'), { code: 'OUTPUT_LIMIT' });
   }
   await fs.promises.writeFile(outputPath, result.source, { encoding: 'utf8', mode: 0o600 });
-  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
+  return { stdout: result.log.join('\n'), stderr: '', size: Buffer.byteLength(result.source), stats: result.stats, recoveredFrom: result.recoveredFrom, layers: result.layers, provider: 'local', ...(result.antiTamper ? { antiTamper: { found: true, name: result.antiTamper.name, bytes: result.antiTamper.bytes, hiddenNames: result.antiTamper.hiddenNames, steps: result.antiTamper.steps.length, observed: result.antiTamper.observed?.length || 0, completed: result.antiTamper.completed === true } } : {}), ...(snowveilCleaner ? {snowveilCleaner, existingTrace} : {}) };
 }
 
 // Only fixed protocol codes from Clyde's CLI may reach a Discord result. Do not

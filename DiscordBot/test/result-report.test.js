@@ -42,3 +42,18 @@ test('size report describes exact bytes and does not present reduction as succes
  assert.match(report,/100 bytes input → 25 bytes primary attachment \(-75\.0% change\)/);assert.match(report,/Size does not indicate recovery success/);
  const increased=buildResultReport({detection:{status:'unknown'},toolKey:'format',result:{},inputBytes:20,outputBytes:30});assert.match(increased,/50\.0% change/);
 });
+test('dump report states the anti-tamper guard was called, not merely found',()=>{
+ const {buildResultReport}=require('../src/result-report');
+ const observed=buildResultReport({detection:{status:'unknown'},toolLabel:'Arena Env',toolKey:'dump',result:{},
+   toolResult:{antiTamper:{found:true,name:'U1',completed:true,observed:3}}});
+ assert.match(observed,/Anti-tamper:\*\* U1 guard was called in the sandbox and returned \(3 observations\)/);
+ const incomplete=buildResultReport({detection:{status:'unknown'},toolLabel:'Arena Env',toolKey:'dump',result:{},
+   toolResult:{antiTamper:{found:true,name:'U1',completed:false,observed:2}}});
+ // Extraction without a completed call must not be presented as an observation.
+ assert.match(incomplete,/could not complete the call/);
+ assert.doesNotMatch(incomplete,/was called in the sandbox and returned/);
+ // Other engines must not gain an anti-tamper line they did not produce.
+ const other=buildResultReport({detection:{status:'unknown'},toolLabel:'Hercules',toolKey:'hercules',result:{},
+   toolResult:{antiTamper:{found:true,name:'U1',completed:true,observed:1}}});
+ assert.doesNotMatch(other,/Anti-tamper/);
+});

@@ -33,6 +33,14 @@ function buildResultReport({ detection, toolLabel, toolKey, result, toolResult, 
     `**Detection:** ${detectionText(detection)}`,
     `**Tool:** ${engine}${autoLuac === 'decompiled' ? ' → unluac' : ''}`,
     `**Result:** ${assessment({toolKey, result, toolResult, autoLuac})}`,
+    // The anti-tamper layer is part of the dump, so it is reported with it. The
+    // wording distinguishes "called and returned" from "found but not completed",
+    // because both happen and they mean different things.
+    ...(toolKey === 'dump' && toolResult?.antiTamper?.found === true
+      ? [`**Anti-tamper:** ${safe(toolResult.antiTamper.name)} guard ${toolResult.antiTamper.completed === true
+        ? `was called in the sandbox and returned (${Number.isSafeInteger(toolResult.antiTamper.observed) ? toolResult.antiTamper.observed : 0} observations)`
+        : 'was extracted, but the sandbox could not complete the call'}.`]
+      : []),
     ...(Number.isSafeInteger(inputBytes) && inputBytes > 0 && Number.isSafeInteger(outputBytes) && outputBytes >= 0
       ? [`**Size:** ${inputBytes} bytes input → ${outputBytes} bytes primary attachment (${((outputBytes - inputBytes) * 100 / inputBytes).toFixed(1)}% change). Size does not indicate recovery success.`] : []),
     '**Warning:** Output and behavior are unverified; syntax checks do not prove equivalence. Do not run untrusted output.',
