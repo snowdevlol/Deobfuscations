@@ -321,3 +321,21 @@ test('opcodes are tied to their handlers with a matching stack effect', { skip }
   assert.equal(info.op100, 8, 'CONSTANT must resolve to handler 8 for this build');
   assert.deepEqual(info.eff100, { pops: 0, pushes: 1 });
 });
+
+test('the stack trace of block 0 is consistent end to end', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import handlers as H',
+    'from decode import Payload, Decoder, trace_block',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'effects = {str(k): v for k, v in H.opcode_effects(src).items()}',
+    'report = Decoder(Payload(src)).run()',
+    'lines, depth = trace_block(report.blocks[0], effects, H.opcode_table(src))',
+    'print(json.dumps({"lines": len(lines), "depth": depth, "underflow": sum(1 for l in lines if "underflow" in l)}))',
+  ].join('\n')], { encoding: 'utf8' });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.equal(info.lines, 2693);
+  assert.equal(info.depth, 416);
+  assert.equal(info.underflow, 0);
+});

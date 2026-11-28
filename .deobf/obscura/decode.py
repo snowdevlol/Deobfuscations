@@ -541,3 +541,36 @@ def stack_profile(blocks, effects):
                 balanced += 1
     return {"blocks": len(blocks), "modelled": modelled, "unknown_ops": sorted(unknown),
             "peak": peak, "balanced": balanced}
+
+
+def trace_block(block, effects, opcode_map=None):
+    """Mechanical data-flow trace of one block.
+
+    Slots are named `rN` in push order. A handler that pops `p` and pushes `u`
+    therefore rewrites the top of the stack deterministically, which is exactly
+    what an emitter needs; no operation is guessed here.
+    """
+    depth = 0
+    marks = []
+    lines = []
+    for ip, (op, a, b) in enumerate(block["_instructions"], start=1):
+        effect = effects.get(str(op))
+        handler = (opcode_map or {}).get(op)
+        if effect is None:
+            lines.append(f"{ip:5d}  op{op:<4d}  unsupported        depth={depth}")
+            continue
+        pops, pushes = effect["pops"], effect["pushes"]
+        if pops > depth:
+            lines.append(f"{ip:5d}  op{op:<4d}  underflow pops={pops} depth={depth}")
+            pops = depth
+        popped = [f"r{depth - i + 1}" for i in range(pops, 0, -1)]
+        depth -= pops
+        produced = []
+        for _ in range(pushes):
+            depth += 1
+            produced.append(f"r{depth}")
+        target = ", ".join(produced) or "_"
+        source = ", ".join(popped) or "-"
+        label = f"handler={handler}" if handler else ""
+        lines.append(f"{ip:5d}  op{op:<4d}  {target} <- {source}  {label}")
+    return lines, depth

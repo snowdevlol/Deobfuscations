@@ -119,6 +119,28 @@ convention (`CALL`, `CALL_GROUP`, `RETURN*`). The output must then be checked by
 Nothing in milestones 1–2 executes the payload; milestone 3 emits text, and
 `luac -p` only parses it.
 
+## Where the lifter stands
+
+Built and verified, all static:
+
+1. **Front end** — blocks, instructions, operands, the literal table, the
+   constant blobs (207 blocks / 20,673 instructions / 3,086 constant uses).
+2. **Opcode resolution** — `laf` (108 slots, 81 used) ties each opcode to a
+   handler id, and `lah[...]` bodies give the exact Lua the VM would call
+   (`handlers.py`: `opcode_table`, `handler_bodies`, `handler_effects`).
+3. **Stack discipline** — pushes/pops counted from the handler bodies, so a
+   mechanical trace can name slots: `trace_block()` walks a block and writes
+   `rN <- rM` for every instruction. Block 0: 2,693 instructions, 0 underflows,
+   final depth 416.
+
+Still missing for source output:
+
+4. **Per-handler semantics** — what each of the 81 handlers computes (pool get/
+   set, upvalue get/set, index, `lf(N,...)` builtins, call frames, returns).
+5. **Emitter** — turn the traced stack machine into Lua statements.
+6. **Constant pool values** — the pool is *runtime populated*, so values need the
+   same execution order the emulator will provide.
+
 ## The supplied engine is gone
 
 The external lifter was removed by request, so nothing is borrowed anymore:
