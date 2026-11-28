@@ -1,16 +1,15 @@
 {
-  "id": "dump-env-does-not-advertise",
-  "title": ".dump Environment No Longer Advertises Itself",
+  "id": "obscura-v5-handshake",
+  "title": "Obscura v5 Handshake and Its Refusal Codes",
   "new": [
-    "The loop-budget guard is published under a neutral name, so `pairs(getgenv())` no longer shows a tool name.",
-    "`debug.info` reports native metadata for the environment’s own facades instead of the recorder’s source name, on every run rather than only under compat.",
-    "An unknown simulated proxy reports `table`, not the environment’s name; `game.HttpGet` and similar members are functions, as in a real client.",
-    "`Env/examples/obscura-guard-probe` reads what an anti-dumper guard reads, and a test requires it to report a clean environment.",
-    "The Obscura client shape now carries `Roblox-Game-Id` and `Roblox-Session-Id`, and `.get` follows the host’s nonce handshake when it is offered one."
+    "`.get` recognises the v5 bootstrap: the payload URL is the script URL and the project token is a standalone literal, not a path segment.",
+    "The handshake sends exactly what the bootstrap builds first (bare `?n=`), then the fuller executor parameters, instead of always adding them.",
+    "A refusal code from the host (`err=ua`) is carried into the error and the per-shape log instead of being reported as \"no nonce\".",
+    "Two known shapes of the handshake are covered by tests, `…/download` and `…/scripts/<id>`."
   ],
   "fixed": [
-    "The bundled anti-logger sample no longer detects the environment: it reports `Clean execution!` instead of looping on a false hit.",
-    "The environment leaked its own name through `typeof` on simulated proxies and through `debug.info` on facades."
+    "The v5 bootstrap was attached as if it were the script, because its payload URL is not `/download`.",
+    "Extra handshake parameters were always sent; the bootstrap sends none, and a strict host may refuse the difference."
   ],
   "removed": [
     "No commands were removed in this release."

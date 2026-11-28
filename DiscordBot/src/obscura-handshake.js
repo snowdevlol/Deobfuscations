@@ -61,25 +61,40 @@ function parseStub(text) {
   const body = String(text ?? '');
   if (!body.trim()) return null;
 
-  const urls = [...body.matchAll(/https?:\/\/[^\s"'()<>\\]+/g)].map((match) => match[0]);
-  const download = urls.find((url) => /\/download(?:[?#]|$)/i.test(url) && hostAllowed(url)) || null;
+  const urls = [...body.matchAll(/https?:\/\/[^\s"'()<>\\]+/g)].map((match) => match[0]).filter(hostAllowed);
+  if (!urls.length) return null;
+
+  // Either shape works: a build that hands out `/…/download`, and one that
+  // serves `/scripts/<id>` directly. Exclude the banner's bare home page and
+  // the nonce endpoint itself.
+  const download = urls.find((url) => /\/download(?:[?#]|$)/i.test(url))
+    || urls.find((url) => {
+      try {
+        const candidate = new URL(url);
+        return candidate.pathname !== '/' && !/^\/k\//.test(candidate.pathname) && !/^\/blocked/.test(candidate.pathname);
+      } catch { return false; }
+    })
+    || null;
   if (!download) return null;
 
   let parsedDownload;
   try { parsedDownload = new URL(download); } catch { return null; }
-  if (!hostAllowed(download)) return null;
 
-  const base = urls.find((url) => {
-    try {
-      const candidate = new URL(url);
-      return candidate.origin === parsedDownload.origin && candidate.pathname === '/' && candidate.search === '';
-    } catch { return false; }
-  }) || parsedDownload.origin;
+  // The base is the origin the download lives on in both known shapes.
+  const base = parsedDownload.origin;
 
-  // The project token is the segment the download path puts before /download.
+  // v4 names the project token in the path; v5 hands it over as a standalone
+  // literal, so fall back to the longest hex string that is not part of a URL.
   const segments = parsedDownload.pathname.split('/').filter(Boolean);
-  const project = segments.length >= 2 ? segments[segments.length - 2] : null;
-  if (!project || !/^[0-9a-f]{8,128}$/i.test(project)) return null;
+  let project = /\/download(?:[?#]|$)/i.test(download) && segments.length >= 2
+    ? segments[segments.length - 2] : null;
+  if (!project || !/^[0-9a-f]{8,128}$/i.test(project)) {
+    const standalone = [...new Set([...body.matchAll(/["']([0-9a-f]{24,128})["']/gi)]
+      .map((match) => match[1])
+      .filter((value) => !urls.some((url) => url.includes(value))))];
+    project = standalone.length ? standalone[0] : null;
+  }
+  if (!project) return null;
 
   // `local KK,SD="…","…"` in the known builds; otherwise the two hex literals
   // that are not part of a URL.
@@ -89,7 +104,7 @@ function parseStub(text) {
   if (!key || !seed) {
     const literals = [...body.matchAll(/["']([0-9a-f]{8,64})["']/gi)]
       .map((match) => match[1])
-      .filter((value) => !urls.some((url) => url.includes(value)));
+      .filter((value) => !urls.some((url) => url.includes(value)) && value !== project);
     if (literals.length >= 2) [key, seed] = literals;
   }
   if (!key || !seed) return null;
@@ -97,24 +112,45 @@ function parseStub(text) {
   return { base, download, project, key, seed };
 }
 
-function nonceUrl(stub) {
+/**
+ * Two request shapes: the minimal one the bootstrap itself builds, and the one a
+ * full executor session adds. The minimal shape is tried first.
+ */
+function nonceUrl(stub, variant = 'plain') {
   const url = new URL(`/k/${stub.project}`, stub.base);
   url.searchParams.set('rx', '1');
   url.searchParams.set('op', 'hsnonce');
   url.searchParams.set('c', stub.seed);
   url.searchParams.set('r', hashNonce(stub.key + stub.seed));
-  url.searchParams.set('uid', '1');
-  url.searchParams.set('pid', '0');
+  if (variant === 'full') {
+    url.searchParams.set('uid', '1');
+    url.searchParams.set('pid', '0');
+  }
   return url.href;
 }
 
-function payloadUrl(stub, nonce) {
+function payloadUrl(stub, nonce, variant = 'plain') {
   const url = new URL(stub.download);
   url.searchParams.set('n', nonce);
-  url.searchParams.set('plr', 'Player');
-  url.searchParams.set('pid', '0');
-  url.searchParams.set('exec', 'Potassium');
+  if (variant === 'full') {
+    url.searchParams.set('plr', 'Player');
+    url.searchParams.set('pid', '0');
+    url.searchParams.set('exec', 'Potassium');
+  }
   return url.href;
+}
+
+/**
+ * The nonce endpoint answers a refusal as JSON with a short code, for example
+ * `{"ok":false,"err":"ua"}`. That code is the most useful thing the host says,
+ * so it is carried out instead of being reduced to "no nonce".
+ */
+function refusalFrom(body) {
+  try {
+    const parsed = JSON.parse(String(body ?? ''));
+    if (parsed && parsed.ok === false && typeof parsed.err === 'string' && /^[a-z0-9_-]{1,24}$/i.test(parsed.err)) return parsed.err.toLowerCase();
+  } catch { /* not JSON */ }
+  return null;
 }
 
 function nonceFrom(body) {
@@ -145,33 +181,54 @@ async function fetchPayload(fetchOnce, stubText, { maxBytes, headers }) {
   if (!stub) throw Object.assign(new Error('The bootstrap carried no usable constants.'), { code: 'OBSCURA_NO_STUB' });
 
   const stages = [];
-  const askNonce = nonceUrl(stub);
-  let nonceResponse;
-  try {
-    nonceResponse = await fetchOnce(askNonce, 64 * 1024, { headers, decompress: true, timeoutMs: 10000 });
-  } catch (error) {
-    stages.push({ stage: 'nonce', ok: false, reason: error.code || 'error' });
-    throw Object.assign(new Error('The nonce request failed.'), { code: error.code || 'OBSCURA_NONCE', stages });
-  }
-  const nonce = nonceFrom(nonceResponse.buffer.toString('utf8'));
-  stages.push({ stage: 'nonce', ok: Boolean(nonce), status: nonceResponse.status });
-  if (!nonce) throw Object.assign(new Error('The host did not return a nonce.'), { code: 'OBSCURA_NO_NONCE', stages });
+  let lastError = null;
+  // The minimal shape the bootstrap builds, then the fuller executor shape.
+  // Both are cheap; a host that rejects one may accept the other.
+  for (const variant of ['plain', 'full']) {
+    let nonceResponse;
+    try {
+      nonceResponse = await fetchOnce(nonceUrl(stub, variant), 64 * 1024,
+        { headers, decompress: true, timeoutMs: 10000 });
+    } catch (error) {
+      stages.push({ stage: 'nonce', variant, ok: false, reason: error.code || 'error' });
+      lastError = Object.assign(new Error('The nonce request failed.'), { code: error.code || 'OBSCURA_NONCE' });
+      continue;
+    }
+    const nonceBody = nonceResponse.buffer.toString('utf8');
+    const nonce = nonceFrom(nonceBody);
+    const refusal = nonce ? null : refusalFrom(nonceBody);
+    stages.push({ stage: 'nonce', variant, ok: Boolean(nonce), status: nonceResponse.status, ...(refusal ? { err: refusal } : {}) });
+    if (!nonce) {
+      lastError = Object.assign(
+        new Error(refusal ? `The host refused the nonce request (err=${refusal}).` : 'The host did not return a nonce.'),
+        { code: refusal ? `OBSCURA_ERR_${refusal.toUpperCase()}` : 'OBSCURA_NO_NONCE' },
+      );
+      continue;
+    }
 
-  const askPayload = payloadUrl(stub, nonce);
-  let payloadResponse;
-  try {
-    payloadResponse = await fetchOnce(askPayload, maxBytes, { headers, decompress: true, timeoutMs: 20000 });
-  } catch (error) {
-    stages.push({ stage: 'payload', ok: false, reason: error.code || 'error' });
-    throw Object.assign(new Error('The payload request failed.'), { code: error.code || 'OBSCURA_PAYLOAD', stages });
+    let payloadResponse;
+    try {
+      payloadResponse = await fetchOnce(payloadUrl(stub, nonce, variant), maxBytes,
+        { headers, decompress: true, timeoutMs: 20000 });
+    } catch (error) {
+      stages.push({ stage: 'payload', variant, ok: false, reason: error.code || 'error' });
+      lastError = Object.assign(new Error('The payload request failed.'), { code: error.code || 'OBSCURA_PAYLOAD' });
+      continue;
+    }
+    const buffer = payloadResponse.buffer;
+    const usable = buffer.length >= MIN_PAYLOAD_BYTES && !isRefusal(buffer);
+    const payloadRefusal = usable ? null : refusalFrom(buffer.toString('utf8'));
+    stages.push({ stage: 'payload', variant, ok: usable, status: payloadResponse.status, bytes: buffer.length, ...(payloadRefusal ? { err: payloadRefusal } : {}) });
+    if (!usable) {
+      lastError = Object.assign(
+        new Error(payloadRefusal ? `The host refused the payload (err=${payloadRefusal}).` : 'The payload request was refused or answered with a stub.'),
+        { code: payloadRefusal ? `OBSCURA_ERR_${payloadRefusal.toUpperCase()}` : 'OBSCURA_PAYLOAD_REFUSED' },
+      );
+      continue;
+    }
+    return { buffer, status: payloadResponse.status, nonceStatus: nonceResponse.status, variant, stages };
   }
-  const buffer = payloadResponse.buffer;
-  const usable = buffer.length >= MIN_PAYLOAD_BYTES && !isRefusal(buffer);
-  stages.push({ stage: 'payload', ok: usable, status: payloadResponse.status, bytes: buffer.length });
-  if (!usable) {
-    throw Object.assign(new Error('The payload request was refused or answered with a stub.'), { code: 'OBSCURA_PAYLOAD_REFUSED', stages });
-  }
-  return { buffer, status: payloadResponse.status, nonceStatus: nonceResponse.status, stages };
+  throw Object.assign(lastError || new Error('The handshake failed.'), { stages });
 }
 
 module.exports = {
@@ -183,4 +240,5 @@ module.exports = {
   nonceUrl,
   parseStub,
   payloadUrl,
+  refusalFrom,
 };
