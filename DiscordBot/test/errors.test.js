@@ -53,3 +53,11 @@ test('an engine that writes no output is explained, not reported as an internal 
     assert.ok(message.length > 5 && message.length < 100, `not concise for ${lang}: ${message}`);
   }
 });
+
+test('a missing or non-executable engine is explained instead of becoming an internal error', () => {
+  for (const code of ['ENOENT', 'EACCES']) {
+    const message = userError(Object.assign(new Error(`spawn failed: ${code}`), { code }));
+    assert.doesNotMatch(message, /internal error|خطأ داخلي/i, code);
+    assert.match(message, /unavailable/i, code);
+  }
+});

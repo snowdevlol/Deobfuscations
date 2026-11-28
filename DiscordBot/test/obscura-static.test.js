@@ -190,3 +190,21 @@ function workdirPayload() {
   fixturePayload(dir);
   return dir;
 }
+
+test('an unclassified failure gets a correlation ref and logs only its code', { skip }, () => {
+  const { internalFailureNotice } = require('../src/index');
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  let notice;
+  try {
+    notice = internalFailureNotice(Object.assign(new Error('secret detail /tmp/x'), { code: 'WEIRD_CODE' }));
+  } finally {
+    console.warn = originalWarn;
+  }
+  const ref = /Ref: ([0-9a-f]{6})/.exec(notice);
+  assert.ok(ref, notice);
+  assert.match(warnings.join('\n'), new RegExp(`code=WEIRD_CODE ref=${ref[1]}`));
+  assert.doesNotMatch(notice, /secret detail/);
+  assert.doesNotMatch(warnings.join('\n'), /secret detail/);
+});

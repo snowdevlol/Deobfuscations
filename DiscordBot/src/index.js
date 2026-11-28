@@ -165,6 +165,15 @@ function outputExtensionFor(tool, inputName) {
  * Localized user-facing error. Never exposes stack traces or secrets.
  * All keys live in src/i18n.js.
  */
+// Generic failures get a short correlation ref instead of a dead end. Only the
+// error code and the ref are logged: never the message, never user content.
+function internalFailureNotice(error, lang) {
+  const ref = require('crypto').randomBytes(3).toString('hex');
+  const code = String(error?.code || error?.name || 'unknown').slice(0, 60);
+  console.warn(`Unclassified handler failure: code=${code} ref=${ref}`);
+  return `${t('err_internal_error', lang)}\n\nRef: ${ref}`;
+}
+
 function userError(error, lang) {
   const resolvedLang = DEFAULT_LANGUAGE;
   const code = error.code;
@@ -277,6 +286,8 @@ function userError(error, lang) {
   if (code === 'OBSCURA_UNSUPPORTED') return t('err_obscura_unsupported', resolvedLang);
   if (code === 'OBSCURA_INPUT_LIMIT') return t('err_obscura_input_limit', resolvedLang);
   if (code === 'OBSCURA_FAILED') return t('err_obscura_failed', resolvedLang);
+  // The engine binary/interpreter is missing or not executable on this host.
+  if (code === 'ENOENT' || code === 'EACCES') return t('err_engine_unavailable', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);
   if (code === 'INVALID_UTF8') return t('err_invalid_utf8', resolvedLang);
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
@@ -1497,14 +1508,13 @@ async function handleMessage(message) {
         : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
           { detail: describeGetAttempts(error.attempts) })
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);
-    // Unknown failures still surface as the generic message, so leave a
-    // bounded, code-only breadcrumb: it identifies the cause without logging
-    // any submitted content.
-    if (!diagnostic && text === t('err_internal_error', lang)) {
-      console.warn('Unclassified handler failure:', String(error?.code || error?.name || 'unknown').slice(0, 60));
-    }
-    if (status) await sendError(status, text, lang);
-    else await sendError(message, text, lang);
+    // Unknown failures still surface as the generic message; the notice adds a
+    // correlation ref that is logged next to a code-only breadcrumb, so the
+    // cause is traceable without ever logging submitted content.
+    const replyText = !diagnostic && text === t('err_internal_error', lang)
+      ? internalFailureNotice(error, lang) : text;
+    if (status) await sendError(status, replyText, lang);
+    else await sendError(message, replyText, lang);
   } finally {
     if (tempDir) await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
     activeUsers.delete(message.author.id);
@@ -1588,6 +1598,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  internalFailureNotice,
   clydeReviewNote,
   engineReviewNote,
   f77FailureLog,
