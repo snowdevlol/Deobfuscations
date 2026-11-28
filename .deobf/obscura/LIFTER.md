@@ -165,6 +165,18 @@ into their own label. `obscura-recovery/lift/source.lua` is the clean view
 (5,463 lines, 891 `goto`s, every one landing on a label that exists) and
 `program.sample.lua` the annotated one (11,202 lines).
 
+**Constants are environment-keyed, and that is measurable.** Every one of the
+3,086 constant loads in this sample is tag `0`, and `lh` decodes that tag as
+
+    value = lcs(key, base + ip*217 + lgi + lgj, 7) - low
+
+so the literal depends on `lgi` (which is reseeded along the execution path),
+`lgj` (a startup value the payload picks by sniffing its environment: `0`, `71`,
+or `lgi%251+3`) and the run itself. The static parts — `key`, `base`, `low` — are
+readable, the value is not, which is exactly why the emulator has to come next
+instead of a cleverer guess. Tags `1/3/5/6/8/9` (`nil`, `1/lgj`, environment
+booleans, numeric strings) never appear in this sample.
+
 Still missing for source output:
 
 4. **Per-handler semantics** — all **69 used handlers** carry semantics anchored in

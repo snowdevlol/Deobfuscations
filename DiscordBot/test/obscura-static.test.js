@@ -538,5 +538,6 @@ test('every goto in the clean view has a label to land on', { skip }, () => {
   const info = JSON.parse(probe.stdout.trim());
   assert.deepEqual(info.dangling, [], 'no goto may target a label that does not exist');
   assert.equal(info.lines, 5463);
-  assert.ok(info.gotos < 900);
+  assert.ok(info.gotos < 800);
+  assert.equal(info.gotos, 795);
 });

@@ -173,6 +173,50 @@ def _drop_fallthrough_gotos(lines):
     return result
 
 
+def _goto_to_break(lines):
+    """`goto L` that leaves the enclosing `while true do` and lands right after
+    its `end` is exactly a `break`, so write it as one."""
+    result = list(lines)
+    for index, line in enumerate(result):
+        stripped = line.strip()
+        if not stripped.startswith("goto "):
+            continue
+        label = stripped[len("goto "):]
+        indent = len(line) - len(line.lstrip())
+        depth = 0
+        loop_end = None
+        for scan in range(index - 1, -1, -1):
+            text = result[scan].strip()
+            if text == "end":
+                depth += 1
+            elif text == "while true do":
+                if depth == 0:
+                    loop_end = scan
+                    break
+                depth -= 1
+        if loop_end is None:
+            continue
+        closing = loop_end
+        depth = 0
+        for scan in range(loop_end, len(result)):
+            text = result[scan].strip()
+            if text == "while true do":
+                depth += 1
+            elif text == "end":
+                depth -= 1
+                if depth == 0:
+                    closing = scan
+                    break
+        target = None
+        for scan in range(closing + 1, len(result)):
+            if result[scan].strip() == f"::{label}::":
+                target = scan
+                break
+        if target is not None and len(result[target]) - len(result[target].lstrip()) < indent:
+            result[index] = " " * indent + "break"
+    return result
+
+
 def clean(lines):
     """Return comment-free, re-indented Lua-ish lines."""
     renamer = Renamer()
@@ -193,7 +237,8 @@ def clean(lines):
         if text.startswith("if false then"):
             continue
         out.append(text)
-    return _indent(_drop_fallthrough_gotos(_drop_dead_stores(_inline_single_use(out))))
+    indented = _indent(_drop_fallthrough_gotos(_drop_dead_stores(_inline_single_use(out))))
+    return _goto_to_break(indented)
 
 
 def _indent(lines):
