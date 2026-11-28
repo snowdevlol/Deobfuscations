@@ -37,3 +37,60 @@ test('missing, multiple, attached and reply inputs are rejected before fetch', a
   }
   assert.equal(calls, 1);
 });
+
+test('a known script host goes through the request ladder, an ordinary host does not', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  const ladder = [];
+  const before = calls;
+  scriptHost.fetchScriptHost = async url => {
+    ladder.push(url);
+    return { buffer: Buffer.from('local x = 1\nreturn x\n'), status: 200, profile: 'roblox-session', extracted: 'json', attempts: [] };
+  };
+  try {
+    const run = async (content, id) => {
+      const sent = [];
+      const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 1 } }; } };
+      const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+      await handleMessage({ content, attachments: { values: () => [] }, author: { id, bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+      return sent;
+    };
+
+    const sent = await run('.get https://api.obscuravm.com/scripts/6445818981071594971', 'script-host-1');
+    assert.deepEqual(ladder, ['https://api.obscuravm.com/scripts/6445818981071594971']);
+    assert.equal(calls, before, 'a script host must not also be fetched directly');
+    const payload = sent[sent.length - 1];
+    assert.deepEqual(payload.files[0].attachment, Buffer.from('local x = 1\nreturn x\n'));
+    // The note names the shape that worked so a later refusal is diagnosable.
+    assert.match(JSON.stringify(payload.components), /roblox-session/);
+    assert.match(JSON.stringify(payload.components), /JSON wrapper/);
+
+    await run('.get https://example.org/?key=secret', 'script-host-2');
+    assert.equal(calls, before + 1, 'an ordinary host is fetched once, with no ladder');
+    assert.equal(ladder.length, 1);
+  } finally {
+    scriptHost.fetchScriptHost = original;
+  }
+});
+
+test('a refused script host reports the failure instead of attaching nothing', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  scriptHost.fetchScriptHost = async () => { throw Object.assign(new Error('Every shape refused'), { code: 'GET_REFUSED', attempts: [{ profile: 'roblox-wininert', status: 403, ok: false }] }); };
+  try {
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 0 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/1', attachments: { values: () => [] }, author: { id: 'script-host-3', bot: false },
+      guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    assert.ok(sent.length >= 1);
+    assert.ok(sent.every(payload => !payload.files), 'nothing is attached when the ladder fails');
+    // Internal request diagnostics stay out of the reply.
+    assert.doesNotMatch(JSON.stringify(sent), /Every shape refused/);
+    // The refusal names the shapes and statuses so the operator can compare
+    // them with a real capture, without exposing the request itself.
+    assert.match(JSON.stringify(sent), /roblox-wininert: HTTP 403/);
+  } finally {
+    scriptHost.fetchScriptHost = original;
+  }
+});

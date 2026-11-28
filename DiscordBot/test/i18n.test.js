@@ -80,3 +80,18 @@ test('command names and technical terms are preserved (not translated)', () => {
     assert.match(clydCmd, /\.clyd/);
   }
 });
+
+test('every get_ error key the router can ask for exists', () => {
+  // The catch block builds `get_<code>` dynamically, so a missing key would be
+  // shown to the user as a raw __key__ placeholder instead of a message.
+  for (const code of ['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT']) {
+    const text = t(`get_${code.toLowerCase()}`, 'en');
+    assert.doesNotMatch(text, /^__/, code);
+    assert.ok(text.length > 10, code);
+  }
+  for (const key of ['get_profile', 'get_profile_json']) {
+    const text = t(key, 'en', { profile: 'roblox-session' });
+    assert.match(text, /roblox-session/, key);
+    assert.doesNotMatch(text, /^__/, key);
+  }
+});

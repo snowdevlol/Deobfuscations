@@ -36,6 +36,7 @@ const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId
 const { textMessage } = require('./v2');
 const { createHostileScreen } = require('./hostile-screen');
 const { createCooldownStore } = require('./cooldown');
+const scriptHost = require('./script-host');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const {
   IS_COMPONENTS_V2,
@@ -523,6 +524,19 @@ async function safeChannelSend(channel, payload) {
   return channel.send(withComponentsV2Flag(payload));
 }
 
+/**
+ * One line describing what each client shape got, for the refusal message.
+ * Profile names and statuses only: no URLs, headers or response bodies.
+ */
+function describeGetAttempts(attempts) {
+  if (!Array.isArray(attempts) || !attempts.length) return 'no attempts recorded';
+  const parts = attempts.map((attempt) => {
+    const outcome = attempt.status ? `HTTP ${attempt.status}` : String(attempt.reason || 'error');
+    return `${attempt.profile}: ${outcome}`;
+  });
+  return parts.join(', ').slice(0, 300);
+}
+
 async function sendProcessing(message, engine, filename, lang, queued = false) {
   const containers = buildProcessingContainer(engine, filename, lang, t, queued);
   return await safeReply(message, {
@@ -880,8 +894,18 @@ async function handleMessage(message) {
     lastStarted.set(message.author.id, Date.now());
 
     if (parsed.kind === 'get') {
-      const response = await fetchRobloxUrl(choice.url, Math.min(config.maxInputBytes, config.maxOutputBytes));
-      const note = [t('get_note', lang, { status: response.status }), response.encoded ? t('get_encoded', lang) : ''].filter(Boolean).join('\n');
+      const maxBytes = Math.min(config.maxInputBytes, config.maxOutputBytes);
+      // A host that only answers a real game client needs more than one request
+      // shape; everything else keeps the single-request path.
+      let host;
+      try { host = new URL(choice.url).hostname; } catch { host = null; }
+      const response = scriptHost.isScriptHost(host)
+        ? await scriptHost.fetchScriptHost(choice.url, maxBytes, { headers: config.scriptHostHeaders })
+        : await fetchRobloxUrl(choice.url, maxBytes);
+      const notes = [t('get_note', lang, { status: response.status })];
+      if (response.encoded) notes.push(t('get_encoded', lang));
+      if (response.profile) notes.push(t(response.extracted === 'json' ? 'get_profile_json' : 'get_profile', lang, { profile: response.profile }));
+      const note = notes.filter(Boolean).join('\n');
       await sendResult(status, { success: response.status >= 200 && response.status < 300, engine: 'Roblox HTTP', originalFilename: 'URL', outputFilename: 'response.txt', durationMs: Date.now() - lastStarted.get(message.author.id), note }, lang, { path: response.buffer, name: 'response.txt' });
       return;
     }
@@ -1453,7 +1477,8 @@ async function handleMessage(message) {
     if (diagnostic) console.warn(diagnostic);
     const text = parsed.kind === 'get'
       ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
-        : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang)
+        : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
+          { detail: describeGetAttempts(error.attempts) })
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);
     if (status) await sendError(status, text, lang);
     else await sendError(message, text, lang);
