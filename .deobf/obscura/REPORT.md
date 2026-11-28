@@ -272,3 +272,11 @@ Obscura is the same file the static decoder can parse. An incomplete shape
 When any other command receives a file that detects as Obscura, the result
 carries a hint pointing at `.obs`/`.obsc` instead of leaving the user to
 re-submit it to an unrelated engine.
+
+## 16. Roadmap to runnable source
+
+`LIFTER.md` (same directory) records the three gates between the current dump and
+executable Lua — opcode semantics, constants/strings, and emission — together with
+the measurements behind them (207 blocks, 69 raw opcodes, 36 operations, 101
+handlers, 8 state-dependent opcodes, 11 fingerprint collisions). The dump is not
+a stepping stone we can skip: it is the input every later milestone consumes.

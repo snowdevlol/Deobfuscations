@@ -227,3 +227,16 @@ test('the shipped copy is byte-identical to the source copy in .deobf', { skip }
       `${file} drifted between .deobf/obscura and DiscordBot/src/obscura`);
   }
 });
+
+test('the dump header states the operation mix and the column meanings', { skip }, () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  const out = path.join(dir, 'header.txt');
+  spawnSync('python3', [path.join(__dirname, '..', 'src', 'obscura', 'bot_adapter.py'), path.join(dir, 'payload.txt'), out]);
+  const head = fs.readFileSync(out, 'utf8').split('\n').slice(0, 8).join('\n');
+  assert.match(head, /; ops distinct=\d+ total=\d+ top: op\d+x\d+/);
+  assert.match(head, /; columns: ip {2}op\(raw, per build\) {2}slot\(handler\)/);
+  const declared = Number(/total=(\d+)/.exec(head)[1]);
+  const listed = fs.readFileSync(out, 'utf8').split('\n').filter(l => /^  \d{5}  op/.test(l)).length;
+  assert.equal(declared, listed);
+});

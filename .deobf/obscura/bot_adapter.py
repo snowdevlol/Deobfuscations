@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from collections import Counter  # noqa: E402
+
 from decode import Decoder, Payload, PayloadError, Scheme  # noqa: E402
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -48,6 +50,11 @@ def dump(payload, decoder, report) -> str:
     ]
     if report.failed:
         lines.append(f"; undecoded blocks: {report.failed[:20]}")
+    counts = Counter(op for row in report.blocks for op, _a, _b in row["_instructions"])
+    if counts:
+        top = " ".join(f"op{op}x{count}" for op, count in counts.most_common(8))
+        lines.append(f"; ops distinct={len(counts)} total={sum(counts.values())} top: {top}")
+        lines.append("; columns: ip  op(raw, per build)  slot(handler)  operand_a  operand_b")
     for row in report.blocks:
         lines.append(f"; block {row['index']} pid={row['pid']} ({row['pid_source']})"
                      f" n={row['instructions']}")
