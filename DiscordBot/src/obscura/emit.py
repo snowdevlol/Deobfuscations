@@ -14,19 +14,37 @@ import semantics
 import vmops
 
 
-def records(block, opcode_table, handler_bodies, effects):
+def records(block, opcode_table, handler_bodies, effects, seed=0):
+    """Emit one record per instruction.
+
+    `seed` is the number of values already on the VM stack when the block starts
+    (its arguments / frame). A first pass with seed=0 measures how deep the block
+    underflows, and the second pass names those slots `arg1..argN`, so the listing
+    never contains an unexplained `?`.
+    """
     verified, _ = semantics.resolve(opcode_table, handler_bodies)
     out = []
-    stack = []
+    stack = [f"arg{i}" for i in range(seed, 0, -1)]
+
+    extra = [0]
 
     def pop():
-        return stack.pop() if stack else "?"
+        if stack:
+            return stack.pop()
+        extra[0] += 1
+        return f"arg{seed + extra[0]}"
 
     def push(value):
         stack.append(value)
 
     def statement(ip, text):
         out.append({"ip": ip, "kind": "stmt", "text": text})
+
+    def materialise(ip, expression):
+        """Give a table or closure a name, the way source would."""
+        name = f"t{ip}"
+        statement(ip, f"{name} = {expression}")
+        return name
 
     def branch(ip, condition, target):
         out.append({"ip": ip, "kind": "branch", "condition": condition, "target": target})
@@ -40,14 +58,18 @@ def records(block, opcode_table, handler_bodies, effects):
         elif kind in ("loadk", "getk"):
             push(f"K[{a}]")
         elif kind == "newtable":
-            push("{}")
+            push(materialise(ip, "{}"))
         elif kind == "closure":
-            push(f"closure({a})")
+            push(materialise(ip, f"closure({a})"))
         elif kind == "gettable":
             key, table = pop(), pop()
             push(f"{table}[{key}]")
         elif kind == "settable":
             value, key, table = pop(), pop(), pop()
+            statement(ip, f"{table}[{key}] = {value}")
+        elif kind == "settable_keep":
+            value, key = pop(), pop()
+            table = stack[-1] if stack else f"arg{seed + 1}"
             statement(ip, f"{table}[{key}] = {value}")
         elif kind == "getglobal":
             push(f"G[{a}]")
@@ -92,21 +114,27 @@ def records(block, opcode_table, handler_bodies, effects):
         elif kind == "test_jump":
             branch(ip, f"not ({pop()})", a + 1)
         elif kind == "test_jump_peek":
-            branch(ip, f"not ({stack[-1] if stack else '?'})", a + 1)
+            branch(ip, f"not ({stack[-1] if stack else f'arg{seed + 1}'})", a + 1)
         elif kind == "test_jump_peek_true":
-            branch(ip, f"{stack[-1] if stack else '?'}", a + 1)
+            branch(ip, f"{stack[-1] if stack else f'arg{seed + 1}'}", a + 1)
         elif kind == "setk":
             statement(ip, f"K[{a}] = {pop()}")
         elif kind == "setglobal":
             statement(ip, f"G[{a}] = {pop()}")
         elif kind == "dup":
-            push(stack[-1] if stack else "?")
+            push(stack[-1] if stack else f"arg{seed + 1}")
         elif kind == "upval_pair":
             push(f"U[{a}]")
             push(f"U[{b}]")
         elif kind in ("global_table", "upval_nil", "upval_table"):
-            push(f"G[{a}]" if kind == "global_table" else f"U[{a}]")
-            push("nil" if kind == "upval_nil" else "{}")
+            if kind == "global_table":
+                push(f"G[{a}]")
+            else:
+                push(f"U[{a}]")
+            if kind == "upval_nil":
+                push("nil")
+            else:
+                push(materialise(ip, "{}"))
         elif kind in ("upval_dup",):
             push(f"U[{a}]")
             push(f"U[{a}]")
@@ -136,7 +164,7 @@ def records(block, opcode_table, handler_bodies, effects):
             right, left = pop(), pop()
             push(f"op_c({left}, {right})")
         elif kind == "append_frame":
-            statement(ip, f"-- append the frame results to {stack[-1] if stack else '?'}")
+            statement(ip, f"-- append the frame results to {stack[-1] if stack else f'arg{seed + 1}'}")
         elif kind == "push_return":
             for _ in range(a):
                 push("lar[?]")
@@ -149,6 +177,24 @@ def records(block, opcode_table, handler_bodies, effects):
                 push("?")
             statement(ip, f"-- ip {ip}: op{op} (semantics unresolved)")
     return out
+
+
+def _seed_for(block, opcode_table, handler_bodies, effects):
+    """How many values the block expects to find on the stack."""
+    verified, _ = semantics.resolve(opcode_table, handler_bodies)
+    depth = 0
+    lowest = 0
+    for op, a, b in block["_instructions"]:
+        kind, pops, pushes = (verified.get(op) or ("", 0, 0))
+        effect = effects.get(str(op))
+        if kind:
+            pass
+        elif effect:
+            pops, pushes = effect["pops"], effect["pushes"]
+        depth -= pops
+        lowest = min(lowest, depth)
+        depth += pushes
+    return -lowest
 
 
 def resolve(records_, target):
@@ -182,5 +228,6 @@ def render(records_, label="B0", total=None):
 
 
 def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
-    return render(records(block, opcode_table, handler_bodies, effects),
+    seed = _seed_for(block, opcode_table, handler_bodies, effects)
+    return render(records(block, opcode_table, handler_bodies, effects, seed=seed),
                   label=label, total=len(block["_instructions"]))

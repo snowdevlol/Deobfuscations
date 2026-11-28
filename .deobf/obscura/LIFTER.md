@@ -155,6 +155,14 @@ Statements are written at most once and stay in instruction order, which is
 asserted by the tests. Across the sample this takes **3,937 gotos down to 1,038**
 and 10,707 lines down to 8,298 with **zero statements lost or duplicated**.
 
+**Clean view.** `clean.py` produces the reading copy: it drops the working
+comments, folds booleans, renumbers `U[5914389]` -> `u1` and `closure(53)` ->
+`function_1`, gives every temporary table a name (`t1 = {}`) and re-indents the
+result. The lift also seeds each block with the values it expects on entry, so
+the listing no longer contains a single `?` slot. `obscura-recovery/lift/
+source.lua` is the clean view (6,968 lines) and `program.sample.lua` the annotated
+one (10,262 lines).
+
 Still missing for source output:
 
 4. **Per-handler semantics** — all **69 used handlers** carry semantics anchored in

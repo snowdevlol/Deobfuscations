@@ -40,7 +40,7 @@ SEMANTICS = {
     49: ("newtable", 0, 1, "lc({})"),
     68: ("test_jump", 1, 0, "if not v then lal.ip=a+1"),
     67: ("getk", 0, 1, "lo[lh(a,ip)]"),
-    30: ("settable", 2, 0, "lbi[lbk]=lbl"),
+    30: ("settable_keep", 2, 0, "lbi[lbk]=lbl"),
     84: ("getk", 0, 1, "lo[lh(a,ip)]"),
     47: ("gettable", 2, 1, "local lbj=ld()"),
     16: ("gettable", 2, 1, "local v=lbj[lbk];lc(v)"),

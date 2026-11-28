@@ -440,11 +440,11 @@ test('the control-flow shape of the sample is measured', { skip }, () => {
     'print(json.dumps(result))',
   ].join('\n')], { encoding: 'utf8', timeout: 120000 });
   const info = JSON.parse(probe.stdout.trim());
-  assert.equal(info.totals.statements, 7310);
+  assert.equal(info.totals.statements, 8434);
   assert.equal(info.totals.branches, 540);
   assert.equal(info.totals.jumps, 3397);
   assert.equal(info.totals.back_edges, 1862);
-  assert.equal(info.totals.join_points, 522);
+  assert.equal(info.totals.join_points, 621);
   assert.equal(info.first.back_edges, 281);
 });
 
@@ -484,5 +484,35 @@ test('structuring removes most gotos without losing or duplicating a statement',
   assert.equal(info.duplicated, 0, 'no statement may be emitted twice');
   assert.ok(info.gotos_struct < info.gotos_flat / 2, `${info.gotos_flat} -> ${info.gotos_struct}`);
   assert.ok(info.lines_struct < info.lines_flat, `${info.lines_flat} -> ${info.lines_struct}`);
-  assert.equal(info.gotos_struct, 1038);
+  assert.equal(info.gotos_struct, 1037);
+});
+
+test('the cleaner strips the working comments and renames the machine ids', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import clean',
+    'sample = [',
+    '    "-- legend line",',
+    '    "local function block0(...)",',
+    '    "U[5914389] = {}  -- trailing",',
+    '    "K[3259][K[4984]] = (1 == 1)",',
+    '    "?[K[7]] = closure(53)",',
+    '    "if true then goto L9 end",',
+    '    "if false then goto L10 end",',
+    '    "while true do",',
+    '    "if not (G[5]) then goto L12 end",',
+    '    "end",',
+    '    "end",',
+    ']',
+    'print(json.dumps(clean.clean(sample)))',
+  ].join('\n')], { encoding: 'utf8' });
+  const lines = JSON.parse(probe.stdout.trim());
+  assert.equal(lines.some(line => line.includes('--')), false, 'no comment may survive');
+  assert.equal(lines.some(line => line.includes('?')), false, 'no unresolved slot marker');
+  assert.equal(lines.some(line => line.includes('U[') || line.includes('K[') || line.includes('G[')), false);
+  assert.equal(lines.some(line => line.includes('(1 == 1)')), false, 'booleans are folded');
+  assert.equal(lines.some(line => line.startsWith('if false')), false, 'dead branches are dropped');
+  assert.ok(lines.some(line => line.trim() === 'goto label_1'), 'a constant-true branch collapses to a goto');
+  assert.ok(lines.some(line => line.startsWith('  ') && line.trim().startsWith('while true do')));
 });
