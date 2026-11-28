@@ -363,15 +363,23 @@ Checked in this order:
 2. `DiscordBot/src/obscura/engine/` — **bundled, the default**;
 3. `<repo>/.deobf/obscura-engine/` (local copy, git-ignored).
 
-`OBSCURA_ENGINE_DISABLE=1` forces the static dump. The engine needs two Python
-modules, `lupa==2.8` and `luaparser==4.0.0`:
+`OBSCURA_ENGINE_DISABLE=1` forces the static dump.
 
-```bash
-npm run setup:obscura    # python3 -m pip install -r src/obscura/engine/requirements.txt
+The engine needs two Python modules, `lupa==2.8` and `luaparser==4.0.0`. They
+are installed **automatically on first use**:
+
+```
+python3 -m pip install --target .deobf/obscura-deps -r src/obscura/engine/requirements.txt
 ```
 
-If they are missing the command still works: it falls back to the dump and the
-note says which engine error stopped the recovery.
+`--target` is used because it needs no root, no virtualenv, and it is not blocked
+by distributions that mark the system interpreter as externally managed
+(PEP 668) — plain `pip install --user` fails there with
+`error: externally-managed-environment`. The engine then runs with
+`PYTHONPATH=.deobf/obscura-deps`.
+
+If the install cannot run (no network, no pip) the command still works: it
+returns the dump and the note names the exact engine error.
 
 Self-check that the bot sees it:
 

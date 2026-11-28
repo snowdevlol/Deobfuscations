@@ -16,3 +16,6 @@ output/
 
 # Operator-installed Obscura lifter (third-party, never committed)
 .deobf/obscura-engine/
+
+# Python packages installed for the bundled Obscura lifter
+.deobf/obscura-deps/

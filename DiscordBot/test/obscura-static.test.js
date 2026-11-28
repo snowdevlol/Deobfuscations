@@ -358,3 +358,31 @@ test('a lifter that emits invalid Luau is ignored in favour of the dump', { skip
     delete process.env.OBSCURA_ENGINE_DIR;
   }
 });
+
+test('missing lifter dependencies fall back to the dump and say why', { skip }, async () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  const shadow = path.join(dir, 'shadow', 'lupa');
+  fs.mkdirSync(shadow, { recursive: true });
+  fs.writeFileSync(path.join(shadow, '__init__.py'), 'raise ImportError("No module named lupa")\n');
+  const saved = { path: process.env.PYTHONPATH, disable: process.env.OBSCURA_ENGINE_DISABLE,
+    auto: process.env.OBSCURA_ENGINE_NO_AUTOINSTALL };
+  delete process.env.OBSCURA_ENGINE_DISABLE;
+  delete process.env.OBSCURA_ENGINE_DIR;
+  process.env.OBSCURA_ENGINE_NO_AUTOINSTALL = '1';
+  process.env.PYTHONPATH = path.join(dir, 'shadow');
+  try {
+    const { runTool } = require('../src/tools');
+    const out = path.join(dir, 'dep.txt');
+    const result = await runTool('obscura', path.join(dir, 'payload.txt'), out, { tmpDir: dir, timeoutMs: 60000 });
+    assert.equal(result.obscuraEngine, undefined);
+    assert.ok(String(result.obscuraEngineFailed).length > 0, 'no reason recorded');
+    assert.match(String(result.obscuraEngineFailed), /lupa|ImportError|Wrapper|error/i);
+    assert.match(fs.readFileSync(out, 'utf8'), /^; Obscura VM bytecode/);
+  } finally {
+    process.env.OBSCURA_ENGINE_DISABLE = saved.disable ?? '1';
+    if (saved.path === undefined) delete process.env.PYTHONPATH; else process.env.PYTHONPATH = saved.path;
+    if (saved.auto === undefined) delete process.env.OBSCURA_ENGINE_NO_AUTOINSTALL;
+    else process.env.OBSCURA_ENGINE_NO_AUTOINSTALL = saved.auto;
+  }
+});

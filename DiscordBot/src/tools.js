@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const luaparse = require('luaparse');
 const { runProcess } = require('./process-runner');
+const { spawn } = require('node:child_process');
 const { simplifyLua } = require('./lua-simplifier');
 const { improveLuaReadability } = require('./lua-readable');
 const { formatSource, validateSource, validateLuau } = require('./lua-formatter');
@@ -1195,6 +1196,69 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 }
 
 // One bounded final static scan for source output of the eight independent engines.
+// The lifter needs two Python modules. Most hosts do not have them, and asking
+// the operator to install them by hand defeats the point, so they are installed
+// on first use and the outcome is cached.
+let engineDepsOk = false;
+let engineDepsPath = null;
+
+// Isolated install target: no root, no venv, and it works on distributions that
+// mark the system interpreter as externally managed (PEP 668).
+function engineDepsDir() {
+  return path.join(REPO_ROOT, '.deobf', 'obscura-deps');
+}
+
+function pythonBin() {
+  return process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3';
+}
+
+function probeEngineDeps(extraPath) {
+  return new Promise(resolve => {
+    const env = { ...process.env };
+    if (extraPath) env.PYTHONPATH = [extraPath, env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+    const child = spawn(pythonBin(), ['-c', 'import lupa, luaparser'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', chunk => { err += chunk; });
+    child.on('close', code => resolve(code === 0
+      ? { ok: true }
+      : { ok: false, reason: err.trim().split('\n').filter(Boolean).pop() || 'lupa/luaparser missing' }));
+    child.on('error', error => resolve({ ok: false, reason: error.message }));
+  });
+}
+
+function installEngineDeps(dir, target) {
+  return new Promise(resolve => {
+    const child = spawn(pythonBin(), ['-m', 'pip', 'install', '--target', target,
+      '--disable-pip-version-check', '-q', '-r', path.join(dir, 'requirements.txt')],
+    { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', chunk => {
+      err += chunk;
+      if (err.length > 4000) err = err.slice(-4000);
+    });
+    child.on('close', code => resolve({ ok: code === 0, reason: err.trim().split('\n').filter(Boolean).pop() }));
+    child.on('error', error => resolve({ ok: false, reason: error.message }));
+  });
+}
+
+async function ensureEngineDeps(dir) {
+  if (engineDepsOk) return { ok: true, path: engineDepsPath };
+  const target = engineDepsDir();
+  const local = await probeEngineDeps(target);
+  if (local.ok) { engineDepsOk = true; engineDepsPath = target; return { ok: true, path: target }; }
+  const system = await probeEngineDeps();
+  if (system.ok) { engineDepsOk = true; return { ok: true }; }
+  if (process.env.OBSCURA_ENGINE_NO_AUTOINSTALL === '1') return system;
+  const install = await installEngineDeps(dir, target);
+  const retry = await probeEngineDeps(target);
+  if (retry.ok) {
+    engineDepsOk = true;
+    engineDepsPath = target;
+    return { ok: true, installed: true, path: target };
+  }
+  return { ok: false, reason: install.reason || retry.reason || 'lupa/luaparser missing' };
+}
+
 function obscuraEngineDir() {
   // Bundled with the bot (the lifter source supplied for this deployment), with
   // an override for hosts that keep their own copy.
@@ -1214,11 +1278,17 @@ async function runObscuraEngine(inputPath, options) {
   const dir = obscuraEngineDir();
   const cli = path.join(dir, 'deobfuscate.py');
   if (!fs.existsSync(cli)) return null;
+  const deps = await ensureEngineDeps(dir);
+  if (!deps.ok) return { failed: true, reason: deps.reason || 'lupa/luaparser missing' };
   const work = await fs.promises.mkdtemp(path.join(options.tmpDir || path.dirname(inputPath), 'obscura-engine-'));
   try {
-    await (options.runProcess || runProcess)(process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3',
-      [cli, inputPath, '--output-dir', work, '--keep-terminal-loader'],
-      processOptions(work, { command: cli, args: [] }, { ...options, timeoutMs: options.timeoutMs }));
+    const invocationOptions = processOptions(work, { command: cli, args: [] }, { ...options, timeoutMs: options.timeoutMs });
+    if (deps.path) {
+      invocationOptions.env = { ...invocationOptions.env,
+        PYTHONPATH: [deps.path, invocationOptions.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
+    }
+    await (options.runProcess || runProcess)(pythonBin(),
+      [cli, inputPath, '--output-dir', work, '--keep-terminal-loader'], invocationOptions);
   } catch (error) {
     await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
     // The engine is installed but unusable (missing python module, crash, ...).

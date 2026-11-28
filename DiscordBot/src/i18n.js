@@ -220,7 +220,7 @@ const translations = {
     err_obscura_unsupported: "This file is not a payload the static Obscura decoder recognizes. SP, Luraph and other families are not handled by this command.",
     err_obscura_input_limit: "The file is too large for the Obscura decoder.",
     err_obscura_failed: "The static Obscura decoder could not finish; no output was attached.",
-    status_obscura_engine_failed: "The bundled Obscura lifter could not run ({{reason}}), so this is the bytecode dump instead. Install its Python dependencies with: python3 -m pip install -r DiscordBot/src/obscura/engine/requirements.txt",
+    status_obscura_engine_failed: "The bundled Obscura lifter could not run ({reason}), so this is the bytecode dump instead. Its Python dependencies were installed automatically and still failed; install them by hand with: python3 -m pip install -r DiscordBot/src/obscura/engine/requirements.txt",
     status_obscura_engine: "Recovered and cleaned Lua source, produced by the operator-installed Obscura lifter and syntax-checked as Luau. This is the only file: the bytecode dump and the literal list stay internal. Nothing was executed.",
     status_obscura_strings: "A second attachment lists {count} literal strings recovered from the payload (decimal escapes XOR 241). Strings the loader builds at run time are not included, and none of this was executed.",
     status_obscura_hint: "This input carries the Obscura VM shape; `.obs` (or `.obsc`) targets that format.",
