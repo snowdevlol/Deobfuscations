@@ -24,7 +24,7 @@ const TOOLS = Object.freeze({
   '.deobf': { key: 'deobf', label: 'Deobfuscator selection', outputExtension: '.lua', outputNote: 'Choose a supported engine or the suggested detection' },
   '.lob': { key: 'luaobfuscator', label: 'LuaObfuscator Deobf', outputExtension: '.lua', outputNote: 'Static LuaObfuscator: selected Chaotic, BASIC GOOD and OBFUSCATE V1 wrappers; results unverified' },
   '.25ms': { key: '25ms', label: '25ms (experimental)', outputExtension: '.lua', outputNote: 'Reconstructs the emitter\'s operator macros only; the output is still a VM, not recovered source' },
-  '.wyn': { key: 'wynfuscate', label: 'wYnFuscate Deobfuscator', outputExtension: '.lua', outputNote: 'Static wYnFuscate analysis; the input is never executed. Identifies the wrapper variant, folds reachable constants and profiles the encoded payload. It does not lift the protected payload to source, and destructive rename artefacts are reported rather than guessed around.' },
+  '.wyn': { key: 'wynfuscate', label: 'wYnFuscate Deobfuscator', outputExtension: '.lua', outputNote: 'Static wYnFuscate analysis; the input is never executed. Returns the recovered data as a valid Lua table (variant, plain strings, dispatch table shape, environment surface, trace stop) rather than a comment report. Pass --report for the annotated form. The encrypted body is never returned.' },
   '.wrd': { key: 'wearedevs', label: 'WeAreDevs Deobfuscator', outputExtension: '.lua', outputNote: 'Static WeAreDevs/Prometheus reconstruction; does not execute the script' },
   '.rename': { key: 'rename', label: 'Lua/Luau Rename + Format', outputExtension: '.lua', outputNote: 'Conservative renaming, formatting and syntax validation' },
   '.format': { key: 'format', label: 'Lua/Luau Formatter', outputExtension: '.lua', outputNote: 'Formatting only; names and logic are retained' },
@@ -65,7 +65,7 @@ function parseCommand(content) {
   let remainder = (match[2] || '').trim();
   if (command === '.get') return { kind: 'get', command, url: remainder && !/\s/.test(remainder) ? remainder : null, tool: { key: 'get', label: 'Roblox HTTP' } };
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false;
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, wynReport = false;
   let eatSeed, eatLayout, eatProfile;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
@@ -118,6 +118,16 @@ function parseCommand(content) {
       remainder = remainder.slice(token[0].length).trim();
     }
   }
+  if (command === '.wyn') {
+    // Default output is recovered data as Lua. --report asks for the annotated
+    // prose form instead.
+    while (remainder.startsWith('--')) {
+      const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
+      if (!token || wynReport || token[1] !== '--report') return { kind: 'invalid', message: 'Invalid or repeated wYnFuscate option. Only --report is accepted.' };
+      wynReport = true;
+      remainder = remainder.slice(token[0].length).trim();
+    }
+  }
   if (command === '.dump' || command === '.snv') {
     if (command === '.snv') runtime = 'luau';
     for (;;) {
@@ -146,7 +156,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

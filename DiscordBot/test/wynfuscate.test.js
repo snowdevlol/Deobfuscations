@@ -152,7 +152,7 @@ test('runWynFuscate emits a report and keeps the body verbatim', async () => {
   const output = path.join(dir, 'out.lua');
   fs.writeFileSync(input, GUARD);
 
-  const result = await runWynFuscate(input, output);
+  const result = await runWynFuscate(input, output, { wynClean: false });
 
   assert.strictEqual(result.status, 'ok');
   assert.strictEqual(result.guardOnly, true);
@@ -239,6 +239,20 @@ test('every dispatchable engine appears in the .deobf menu', () => {
 // sample that classifies correctly in 200 bytes classifies the same at 1 MB.
 // ---------------------------------------------------------------------------
 
+// A closure-VM shaped sample that also carries a dispatch table and readable
+// strings, so the recovered-data path has something to report.
+const RICH = '-- Protected by wYnFuscate: https://wynfuscate.com\n'
+  + 'return(function(Ja,...)if not Ja then Ja=getfenv end '
+  + 'local t = {'
+  + Array.from({ length: 104 }, (_, i) => `[${4 + i * 2}]=${i < 3 ? 9 : 8}`).join(',')
+  + '} '
+  + 'local d = {'
+  + Array.from({ length: 91 }, (_, i) => `[${i + 33}]=${i}`).join(',')
+  + '} '
+  + 'local a = "Players" local b = "GetService" local c = "Instance" '
+  + 'local e = getfenv() local f = rawget(_G,"x") '
+  + 'return a,b,c end)(...)';
+
 const CLOSURE_VM = `-- Protected by wYnFuscate: https://wynfuscate.com
 return(function(Ja,JB,JW,...)if not Ja then Ja=getfenv end if not Ja then Ja=(function()local Js=getfenv;return Js end)()end
 if not JB then JB=setmetatable end
@@ -301,7 +315,7 @@ test('a real protected sample is not called a guard, and its body is not echoed'
   const output = path.join(dir, 'vm.out.lua');
   fs.writeFileSync(input, CLOSURE_VM);
 
-  const result = await runWynFuscate(input, output);
+  const result = await runWynFuscate(input, output, { wynClean: false });
 
   assert.strictEqual(result.guardOnly, false);
   assert.strictEqual(result.variant, 'closure-vm');
@@ -319,7 +333,7 @@ test('a Luau-only sample reports its banner instead of failing outright', async 
   // `continue` is Luau-only and luaparse cannot parse it.
   fs.writeFileSync(input, '-- Protected by wYnFuscate: https://wynfuscate.com\nfor i = 1, 3 do if i > 1 then continue end end\n');
 
-  const result = await runWynFuscate(input, output);
+  const result = await runWynFuscate(input, output, { wynClean: false });
 
   assert.strictEqual(result.parseMode, 'unparsed');
   const text = fs.readFileSync(output, 'utf8');
@@ -418,7 +432,7 @@ local J3="${payload}"
 local e9=loadstring or load
 return function() end`);
 
-  const result = await runWynFuscate(input, output);
+  const result = await runWynFuscate(input, output, { wynClean: false });
 
   assert.strictEqual(result.variant, 'base85-bytecode');
   assert.ok(result.report.payloadDecoded > 600, 'the base85 layer must be decoded');
@@ -571,7 +585,7 @@ test('a protected sample does NOT get its body appended', async () => {
   const output = path.join(dir, 'vm.out.lua');
   fs.writeFileSync(input, CLOSURE_VM);
 
-  const result = await runWynFuscate(input, output);
+  const result = await runWynFuscate(input, output, { wynClean: false });
   const text = fs.readFileSync(output, 'utf8');
 
   assert.strictEqual(result.guardOnly, false);
@@ -589,7 +603,7 @@ test('a small guard-only sample is still echoed so the report can be checked', a
   const output = path.join(dir, 'guard.out.lua');
   fs.writeFileSync(input, GUARD);
 
-  const result = await runWynFuscate(input, output);
+  const result = await runWynFuscate(input, output, { wynClean: false });
   const text = fs.readFileSync(output, 'utf8');
 
   assert.strictEqual(result.guardOnly, true);
@@ -603,7 +617,7 @@ test('the report always carries an environment log section', async () => {
   const output = path.join(dir, 'vm.out.lua');
   fs.writeFileSync(input, CLOSURE_VM);
 
-  await runWynFuscate(input, output);
+  await runWynFuscate(input, output, { wynClean: false });
   const text = fs.readFileSync(output, 'utf8');
 
   assert.match(text, /environment log \(simulated, static\)/);
@@ -654,9 +668,78 @@ test('an out-of-range constant is reported as reproducible, not hypothetical', a
   fs.writeFileSync(input, '-- Protected by wYnFuscate: https://wynfuscate.com\nreturn(function(Ja,...)if not Ja then Ja=getfenv end local x = string.char(103,101,300) local y = x * 2 return y end)(...)');
   const output = path.join(dir, 'badchar.out.lua');
 
-  await runWynFuscate(input, output);
+  await runWynFuscate(input, output, { wynClean: false });
   const text = fs.readFileSync(output, 'utf8');
 
   assert.match(text, /1 string\.char call\(s\) with an out-of-range byte/);
   assert.match(text, /reproducible rather than hypothetical/);
+});
+
+
+// ---------------------------------------------------------------------------
+// Default output is data, not a comment wall
+// ---------------------------------------------------------------------------
+
+test('by default the result is a Lua table, not a wall of comments', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, RICH);
+
+  await runWynFuscate(input, output);
+  const text = fs.readFileSync(output, 'utf8');
+
+  // valid Lua 5.1 the caller can actually consume
+  const ast = luaparse.parse(text, { luaVersion: '5.1' });
+  assert.ok(ast.body.length > 0);
+
+  assert.match(text, /return recovered/);
+  assert.match(text, /recovered\.variant = "closure-vm"/);
+  assert.match(text, /recovered\.strings = \{/);
+  assert.match(text, /recovered\.dispatch = \{/);
+  // comments are a minority of the file, not all of it
+  const lines = text.split('\n').filter(l => l.trim());
+  const commentLines = lines.filter(l => l.trim().startsWith('--'));
+  assert.ok(commentLines.length < lines.length / 2, 'the result must not be mostly comments');
+});
+
+test('the clean result carries the recovered values, not prose about them', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, RICH);
+
+  await runWynFuscate(input, output);
+  const text = fs.readFileSync(output, 'utf8');
+
+  assert.match(text, /"Players"/);
+  assert.match(text, /recovered\.environment = \{/);
+  assert.ok(!text.includes('return(function('), 'no ciphertext');
+  assert.ok(!text.includes('z-7z'), 'no repository name in the output');
+  assert.ok(!/generated by/.test(text), 'no attribution banner');
+});
+
+
+// ---------------------------------------------------------------------------
+// Command surface
+// ---------------------------------------------------------------------------
+
+test('.wyn defaults to recovered data and --report asks for the prose form', () => {
+  const { parseCommand } = require('../src/commands');
+
+  const plain = parseCommand('.wyn');
+  assert.strictEqual(plain.kind, 'tool');
+  assert.ok(!plain.wynReport, 'the default must be the data form');
+
+  const report = parseCommand('.wyn --report');
+  assert.strictEqual(report.kind, 'tool');
+  assert.strictEqual(report.wynReport, true);
+
+  assert.strictEqual(parseCommand('.wyn --bogus').kind, 'invalid');
+  assert.strictEqual(parseCommand('.wyn --report --report').kind, 'invalid');
+});
+
+test('the router forwards --report as wynClean:false, and nothing else', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
+  assert.match(source, /wynClean:\s*parsed\.command === '\.wyn' \? parsed\.wynReport !== true : undefined/);
 });
