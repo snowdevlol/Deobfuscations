@@ -79,3 +79,23 @@ test('looksLikeSource separates code from noise', () => {
   assert.equal(looksLikeSource('local x = 1\nreturn x'), true);
   assert.equal(looksLikeSource('\u0000\u0001\u0002binary'), false);
 });
+
+test('decodes a v5.3.4 loader that reaches string through getfenv()', () => {
+  // The real sample uses `le3627.string.char` / `le3627.table.concat` and a
+  // rolling key, and stores the payload as decimal escapes.
+  const source = `local env=(getfenv and getfenv() or _G)
+local key=24
+local function dec(s)
+  local out={}
+  for i=1,#s do
+    key=(key*233+11)%256
+    out[i]=env.string.char((s:byte(i)-key)%256)
+  end
+  return env.table.concat(out)
+end
+env.loadstring(dec("\\085\\011\\149\\137\\177\\208\\093\\193\\080\\204\\012"))()
+`;
+  const result = unwrapLayers(source);
+  assert.equal(result.layers.length, 1);
+  assert.equal(result.layers[0], 'return 15.3');
+});

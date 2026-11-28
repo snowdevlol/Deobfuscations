@@ -400,41 +400,16 @@ class Interpreter {
   }
 
   evalString(node) {
-    let out = '';
-    for (let i = 0; i < node.namedChildCount; i += 1) {
-      const content = node.namedChild(i);
-      if (content.type === 'string_content') out += content.text;
-      else if (content.type === 'escape_sequence') out += this.unescape(content.text);
-      else throw new Unsupported(`string part ${content.type}`);
+    const text = node.text;
+    const long = /^\[(=*)\[/.exec(text);
+    if (long) {
+      const close = `]${long[1]}]`;
+      let inner = text.slice(long[0].length);
+      if (inner.endsWith(close)) inner = inner.slice(0, -close.length);
+      if (inner.startsWith('\n')) inner = inner.slice(1);
+      return inner;
     }
-    return out;
-  }
-
-  unescape(text) {
-    const body = text.slice(1);
-    switch (body[0]) {
-      case 'n': return '\n';
-      case 't': return '\t';
-      case 'r': return '\r';
-      case 'a': return '\x07';
-      case 'b': return '\b';
-      case 'f': return '\f';
-      case 'v': return '\v';
-      case '\\': return '\\';
-      case '"': return '"';
-      case "'": return "'";
-      case '\n': return '\n';
-      case 'x': return String.fromCharCode(parseInt(body.slice(1, 3), 16));
-      case 'z': return '';
-      case 'u': {
-        const hex = body.slice(2, -1);
-        return String.fromCodePoint(parseInt(hex, 16));
-      }
-      default: {
-        if (/^\d+$/.test(body)) return String.fromCharCode(parseInt(body, 10));
-        return body;
-      }
-    }
+    return unescapeLuaString(text.slice(1, -1));
   }
 
   evalBinary(node, env, depth) {
@@ -883,7 +858,59 @@ function makeGlobals() {
   globals.set('_G', sandbox);
   globals.set('_ENV', sandbox);
   globals.set('__capture', capture);
+  // `(getfenv and getfenv() or _G).string.char` is the usual spelling, so the
+  // sandbox mirrors every pure global.
+  for (const [name, value] of globals) {
+    if (sandbox.get(name) === null) sandbox.set(name, value);
+  }
   return globals;
+}
+
+function unescapeLuaString(value) {
+  if (!value.includes('\\')) return value;
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const character = value[i];
+    if (character !== '\\') {
+      out += character;
+      continue;
+    }
+    const next = value[i + 1];
+    if (next === undefined) break;
+    if (next === 'z') {
+      i += 1;
+      while (i + 1 < value.length && /\s/.test(value[i + 1])) i += 1;
+      continue;
+    }
+    if (next === 'x') {
+      out += String.fromCharCode(parseInt(value.slice(i + 2, i + 4), 16));
+      i += 3;
+      continue;
+    }
+    if (next === 'u') {
+      const match = /^\{(\w+)\}/.exec(value.slice(i + 2));
+      if (match) {
+        out += String.fromCodePoint(parseInt(match[1], 16));
+        i += 1 + match[0].length;
+        continue;
+      }
+    }
+    if (/\d/.test(next)) {
+      let digits = '';
+      let cursor = i + 1;
+      while (cursor < value.length && /\d/.test(value[cursor]) && digits.length < 3) {
+        digits += value[cursor];
+        cursor += 1;
+      }
+      out += String.fromCharCode(parseInt(digits, 10) & 0xff);
+      i = cursor - 1;
+      continue;
+    }
+    const simple = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', f: '\f', v: '\v', '\\': '\\', '"': '"', "'": "'", '\n': '\n' }[next];
+    out += simple !== undefined ? simple : next;
+    i += 1;
+  }
+  return out;
 }
 
 function luaSub(text, i, j) {
@@ -958,7 +985,10 @@ function unwrapLayers(source, options = {}) {
     }
     if (!captured.length) return { layers, reason: layer === 1 ? 'no captured loadstring payload' : 'no further layer' };
     const next = captured[captured.length - 1];
-    if (!looksLikeSource(next)) return { layers, reason: 'decoded value is not Lua source' };
+    if (!looksLikeSource(next)) {
+      return { layers, reason: 'decoded value is not Lua source', rejectedLength: next.length,
+        rejectedHead: next.slice(0, 240) };
+    }
     layers.push(next);
     current = next;
   }

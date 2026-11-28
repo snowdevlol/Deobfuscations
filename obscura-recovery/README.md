@@ -54,3 +54,18 @@ literals, decoded by XOR 241 (`lch` in the payload). 24 lines for this build.
 | `bot-output.strings.txt` | `733073917009b73c39b0435b0b1983ea92168b97acdf8192c218fbcba2df51f2` |
 
 Current dump hash (after milestone 1 + 2): `c53f8e181d23354a5d6ee82f4e979ce2b6fd654d5eebd4cb976547ac83479f4b`
+
+## Two uploaded samples (tool output, byte for byte)
+
+| Sample | Input sha256 | Output file | Output sha256 |
+| --- | --- | --- | --- |
+| Obscura v5.3.4 loader, 10,608 B | `802e7aea6ed6a97d2e487c307f1c285964fb0b0e0a0d0fe880d5b43020d2849c` | `sample-v5.3.4.loader.lua` (2,554 B) | `f420fb8b602b7dc30ef01b874da382c8ab968e76c863b4a6962f1a6304681629` |
+| VM payload, 1,008,822 B | — | `bot-output.txt` (1,475,802 B) | `c53f8e181d23354a5d6ee82f4e979ce2b6fd654d5eebd4cb976547ac83479f4b` |
+
+The first file is the first layer recovered by `.obs` without executing anything:
+the loader's `loadstring` argument was computed by the bounded interpreter
+(`DiscordBot/src/obscura/unwrap.js`). Nothing was sent to any server.
+
+The second file is what the same command returns for the VM payload the user
+uploaded as `response_6.deobfuscated.txt` (a dump of `response (6).txt`): the
+static dump plus the decoded literal sidecar.
