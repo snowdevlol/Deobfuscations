@@ -133,7 +133,7 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
     ['moonsecv2', 'MoonSec V2', ButtonStyle.Primary], ['moonsec', 'MoonSec V3', ButtonStyle.Primary],
     ['wearedevs', 'WeAreDevs', ButtonStyle.Success], ['luaobfuscator', 'LuaObfuscator', ButtonStyle.Danger],
     ['ironveil', 'IronVeil', ButtonStyle.Secondary], ['f77', '77Fuscator', ButtonStyle.Secondary],
-    ['ironbrew2', 'IronBrew 2', ButtonStyle.Secondary], ['azt', 'AZT', ButtonStyle.Secondary], ['phs1xo', 'PHS1XO', ButtonStyle.Secondary], ['psu', 'PSU', ButtonStyle.Secondary], ['goofy', 'Goofy v11', ButtonStyle.Secondary], ['exfuscator', 'ExFuscator', ButtonStyle.Secondary], ['eat', 'Eatfuscator', ButtonStyle.Secondary], ['xhider', 'XHider', ButtonStyle.Secondary], ['luraph', 'Luraph 14.3 / 14.7 (experimental)', ButtonStyle.Secondary],
+    ['ironbrew2', 'IronBrew 2', ButtonStyle.Secondary], ['azt', 'AZT', ButtonStyle.Secondary], ['phs1xo', 'PHS1XO', ButtonStyle.Secondary], ['psu', 'PSU', ButtonStyle.Secondary], ['goofy', 'Goofy v11', ButtonStyle.Secondary], ['exfuscator', 'ExFuscator', ButtonStyle.Secondary], ['eat', 'Eatfuscator', ButtonStyle.Secondary], ['xhider', 'XHider', ButtonStyle.Secondary], ['luraph', 'Luraph 14.3 / 14.7 (experimental)', ButtonStyle.Secondary], ['25ms', '25ms (experimental)', ButtonStyle.Secondary], ['snowveil', 'SnowVeil', ButtonStyle.Secondary], ['mnv', 'MoonVeil v1.4.5', ButtonStyle.Secondary], ['wynfuscate', 'wYnFuscate', ButtonStyle.Secondary],
   ];
   const conflict = report?.status === 'conflict' ? `\n${t('detect_conflict', lang)}` : '';
   const container = new ContainerBuilder()
@@ -186,6 +186,8 @@ function buildHelpContainer(lang, t) {
     t('help_cmd_phs', lang),
     t('help_cmd_azt', lang),
     t('help_cmd_wrd', lang),
+    t('help_cmd_25ms', lang),
+    t('help_cmd_wyn', lang),
     t('help_cmd_77', lang),
     t('help_cmd_clyd', lang),
     t('help_cmd_ms2', lang),

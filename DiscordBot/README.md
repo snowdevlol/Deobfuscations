@@ -20,10 +20,12 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.lus` | Static Luast v1.0.x and selected v1.1.3 Level 1 reconstruction; unsupported control flow is rejected |
 | `.77`, `.77deobf` | Experimental 77Fuscator 0.6.1 reconstruction |
 | `.wrd`, `.lob` | WeAreDevs/Prometheus or LuaObfuscator static deobfuscation |
+| `.25ms` | Rebuilds the operator macros a 25ms/Prometheus emitter writes; the output is still a VM |
 | `.ms3` / `.msc`, `.ms2` | MoonSec V3 or experimental V2 |
 | `.clyd`, `.rbx` | Clyde static deobfuscation or rbx.lol VM reconstruction |
 | `.dump` | Arena Env partial behavioral trace; executes input in a simulated environment |
 | `.snv` | SnowVeil-focused dumper using the same Luau simulation; partial trace, not recovered source |
+| `.wyn` | Static wYnFuscate analysis: wrapper variant, constant folding, payload profile, rename-damage report. The protected payload stays encoded; unaffected samples carry no payload |
 | `.rename`, `.format`, `.reconstruct` | Conservative rename, formatting, or experimental Lua 5.1 reconstruction |
 
 

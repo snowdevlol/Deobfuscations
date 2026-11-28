@@ -4,7 +4,16 @@ The user-provided `25ms-obf (1).zip` has SHA-256 `51f8a8aa34b05cf31843546e00f8e3
 
 ## What this tool does
 
-`normalize-macros.js` statically reconstructs a limited set of operator/condition expressions emitted by this archive's `prometheus/unparser.lua`, including short-circuit `and`/`or` when the emitted right-hand thunk has the expected shape. It checks the CLI banner, rejects references or declarations of supported macro names outside direct calls, rejects unexpected arity/forms, and parses the input and output as Lua 5.1. It does not execute input.
+`normalize-macros.js` statically reconstructs a limited set of operator/condition expressions emitted by this archive's `prometheus/unparser.lua`, including short-circuit `and`/`or` when the emitted right-hand thunk has the expected shape. It checks the CLI banner, rejects references to supported macro names outside direct calls, rejects unexpected arity/forms, and parses the input and output as Lua 5.1. It does not execute input.
+
+One exception is part of the format rather than a loophole: the archive's CLI
+writes a helper preamble (`local _25msEQ=function(a,b) ... end`) ahead of the
+program. A single anonymous helper per macro name is accepted there and left in
+the output untouched. Any other declaration or mention — a second definition, a
+reassignment, a nested shadow, a macro used as a value, or a multi-variable
+declaration — is still refused. Before this, the tool rejected real output with
+`Unsafe macro reference or binding`, because the emitter's own preamble looked
+like a shadowing declaration.
 
 This is **experimental repair of generated syntax**, not devirtualization, source recovery, or a general 25ms decoder. In particular, the tool assumes the missing helpers implement the semantics suggested by their emitter; this cannot be established for arbitrary external helper implementations. It leaves the VM intact. It is not integrated into the bot. Lua 5.1 parsing does not cover arbitrary Luau syntax. Rejected input is not written out.
 

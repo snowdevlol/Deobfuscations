@@ -350,6 +350,15 @@ python3 Eatfuscator/inner_image.py Eatfuscator/samples/sample_escapes.lua \
   --seed 2363405184 --layout 1,2,3,0 --source > candidate.source.txt
 ```
 
+Child closures rendered under the root now support the same table and lookup
+operations as the root path: `NEWTABLE`, `GETTABLE`/`GETTABLEC`,
+`SETTABLE`/`SETTABLEC`, `GETGLOBAL`, `SELF`, and fixed-argument `CALL` with
+closed results. Each still emits in decode order, because a table read can raise
+on a nil base or run `__index`, and `SELF` must look the method up before it
+overwrites the receiver. A `CALL` whose result list is open (`c == 0`) is packed
+into a fresh table with an explicit count so a returned nil is preserved rather
+than dropped or invented; an unknown result arity (`c > 2`) is still refused.
+
 [See the escapes candidate](samples/analysis/sample_escapes.source-candidate.txt)
 and compare it with the upstream original. Variable names are invented, and
 string escapes or constant-folded expressions may differ from the input. This

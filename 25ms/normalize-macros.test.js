@@ -23,11 +23,60 @@ test('keeps strings and comments unchanged', () => {
 
 test('rejects missing banner, shadowed macros and unfamiliar lazy forms', () => {
   assert.throws(() => normalize('return _25msIF(true)'), /banner/);
-  assert.throws(() => normalize(prefix + 'local _25msEQ = function(a,b) return false end; return _25msEQ(1,2)'), /binding/);
+  assert.throws(() => normalize(prefix + 'local _25msEQ = function(a,b) return false end; _25msEQ = function(a,b) return true end; return _25msEQ(1,2)'), /binding/);
   assert.throws(() => normalize(prefix + 'return _25msOR(a, f)'), /Unsupported/);
   assert.throws(() => normalize(prefix + 'return _25msEQ(1)'), /Unsupported/);
 });
 
 test('rejects ordinary input rather than producing a fake recovery', () => {
   assert.throws(() => normalize(prefix + 'print("hello")'), /No supported/);
+});
+
+test('accepts the helper definition the emitter itself writes', () => {
+  // The archive's CLI writes this preamble before the program. Rejecting it made
+  // the tool unusable on real output, so one anonymous helper per macro name is
+  // accepted as part of the format. Nothing else about the call is relaxed.
+  const input = prefix + 'local _25msEQ=function(a,b)\n    print(a,b)\n    return a==b\nend\nreturn _25msEQ(1,2)';
+  const result = normalize(input);
+  assert.equal(result.count, 1);
+  assert.match(result.output, /\(\(1\) == \(2\)\)/);
+  assert.doesNotMatch(result.output, /_25msEQ\(/);
+  // The helper itself is left exactly as written: it is not rewritten into a
+  // comparison, and it is not silently dropped from the output.
+  assert.match(result.output, /local _25msEQ=function\(a,b\)/);
+});
+
+test('helper definitions do not weaken the shadowing guards', () => {
+  const body = 'local _25msEQ=function(a,b) return a==b end\n';
+  const refused = [
+    // the same macro defined twice
+    'local _25msEQ=function(a,b) return 1 end\n',
+    // a definition plus a later reassignment
+    '_25msEQ=function(a,b) return 1 end\n',
+    // a definition plus a nested shadow
+    'do local _25msEQ=function(a,b) return 1 end end\n',
+    // a macro referenced as a value rather than called
+    'local f=_25msEQ\n',
+    // a multi-variable declaration
+    'local _25msEQ,_25msLE=function(a,b) return a==b end,function(a,b) return a<b end\n',
+  ];
+  for (const extra of refused) {
+    assert.throws(() => normalize(prefix + body + extra + 'return _25msEQ(1,2)'), /binding|Duplicate/,
+      'expected refusal for: ' + extra.trim());
+  }
+});
+
+test('reconstructs the emitter\'s own helper-prefixed output', () => {
+  // Shape taken from the archive's generated program: the CLI writes the helper
+  // preamble, then the program compares through it many times. This reproduces
+  // the preamble and bracket of that shape without redistributing the archive.
+  const helper = 'local _25msEQ=function(a,b)\n    print(a,b)\n    return a==b\nend\n';
+  const body = 'local t={1,2}\n'
+    + 'if _25msEQ(t[1],"string")then t[1]=0 end\n'
+    + 'if _25msEQ(t[2],2)then t[2]=1 end\n'
+    + 'return t[1],t[2]\n';
+  const result = normalize(prefix + helper + body);
+  assert.equal(result.count, 2);
+  assert.match(result.output, /local _25msEQ=function\(a,b\)/);
+  assert.doesNotMatch(result.output, /_25msEQ\(/);
 });

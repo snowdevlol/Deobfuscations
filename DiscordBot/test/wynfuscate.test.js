@@ -1,0 +1,433 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const {
+  runWynFuscate,
+  inspectStructure,
+  identifyVariant,
+  decodeBase85Groups,
+  describeContainer,
+  entropyOf,
+  longestLiteral,
+  findSemanticDamage,
+  foldNumber,
+  decodeLuaString,
+  byteProfile,
+  describeIndexMap,
+} = require('../src/wynfuscate');
+const luaparse = require('luaparse');
+
+function scratch() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wyn-test-'));
+  return dir;
+}
+
+function parse(source) {
+  return luaparse.parse(source, { luaVersion: '5.1', locations: true });
+}
+
+// A minimal guard in the shape wYnFuscate v4 emits. Written by hand so the tests
+// do not depend on a sample file being present in the checkout.
+const GUARD = `-- wynfuscate v4 anti tamper
+local CFG = {
+  a = 1664525,
+  b = 1013904223,
+  m = 4294967296,
+  n = 2147483647,
+  k = (317 - 3) * 100 + 16,
+  f = 55716,
+  g = 30663,
+  h = 963964684,
+  i = 994037733 + 50085,
+  j = 43 - 17,
+  n2 = (64 - 7) * 1000 + 151,
+  o2 = 106548678,
+  s = "\\000688855495",
+  ix = { u = 0, v = 1, w = 2 },
+}
+
+local bytes = {
+"\\001\\002\\003\\004\\005\\006\\007\\008\\009\\010\\011\\012\\013\\014\\015\\016",
+"\\017\\018\\019\\020\\021\\022\\023\\024\\025\\026\\027\\028\\029\\030\\031\\032",
+}
+
+local function tick(state)
+  state = state + 1
+  return state
+end
+
+return function() end
+`;
+
+test('decodeLuaString reverses decimal, simple and long-bracket escapes', () => {
+  assert.deepStrictEqual(decodeLuaString({ raw: '"a\\65\\066"' }).bytes, [97, 65, 66]);
+  assert.strictEqual(decodeLuaString({ raw: '"a\\65\\066"' }).text, 'aAB');
+  assert.deepStrictEqual(decodeLuaString({ raw: '"\\000x"' }).bytes, [0, 120]);
+  assert.strictEqual(decodeLuaString({ raw: '"\\n\\t"' }).text, '\n\t');
+  assert.strictEqual(decodeLuaString({ raw: '[[plain]]' }).text, 'plain');
+  assert.strictEqual(decodeLuaString({ raw: 'not a string' }), null);
+});
+
+test('decodeLuaString handles luaparse returning a null value for escape-heavy strings', () => {
+  const ast = parse('local x = "\\001\\002"');
+  const literal = ast.body[0].init[0];
+  // If luaparse ever starts filling `value` itself, the raw path must still win.
+  assert.strictEqual(literal.value, null);
+  assert.deepStrictEqual(decodeLuaString(literal).bytes, [1, 2]);
+});
+
+test('foldNumber folds literals, parentheses and nested arithmetic', () => {
+  const ast = parse('local x = (317 - 3) * 100 + 16');
+  assert.strictEqual(foldNumber(ast.body[0].init[0]), 31416);
+  assert.strictEqual(foldNumber(parse('local x = 43 - 17').body[0].init[0]), 26);
+  assert.strictEqual(
+    foldNumber(parse('local x = ((2086603307 - 2309737967) % 4294967296 + 270544960) % 4294967296 - 270544960').body[0].init[0]),
+    -223134660,
+  );
+});
+
+test('foldNumber refuses to invent a value it cannot prove', () => {
+  assert.strictEqual(foldNumber(parse('local x = y + 1').body[0].init[0]), undefined);
+  assert.strictEqual(foldNumber(parse('local x = 1 / 0').body[0].init[0]), undefined);
+  assert.strictEqual(foldNumber(parse('local x = "abc"').body[0].init[0]), undefined);
+});
+
+test('findSemanticDamage reports duplicate locals, self-shadow, degenerate maths and collapsed calls', () => {
+  const ast = parse([
+    'local a, a = pcall(f)',
+    'local b = b',
+    'local c = (c - c) / 2',
+    'g(h, h)',
+  ].join('\n'));
+  const { byKind } = findSemanticDamage(ast);
+  const kinds = byKind.map(k => k.kind).sort();
+  assert.deepStrictEqual(kinds, ['collapsed-arguments', 'degenerate-arithmetic', 'duplicate-local', 'self-shadow']);
+  const dup = byKind.find(k => k.kind === 'duplicate-local');
+  assert.strictEqual(dup.count, 1);
+  assert.match(dup.samples[0].detail, /1 result\(s\) are discarded/);
+});
+
+test('findSemanticDamage stays quiet on clean code', () => {
+  const { findings } = findSemanticDamage(parse('local a, b = f()\nlocal x = a - b\ng(x, y)'));
+  assert.deepStrictEqual(findings, []);
+});
+
+test('describeIndexMap exposes reused offsets instead of hiding them', () => {
+  const ast = parse('local t = { a = 0, b = 1, c = 0 }');
+  const map = describeIndexMap({ key: 't', node: ast.body[0].init[0] });
+  assert.strictEqual(map.entries.length, 3);
+  assert.deepStrictEqual(map.collisions, [{ value: 0, count: 2 }]);
+  assert.strictEqual(map.ascending, false);
+});
+
+test('byteProfile calls high-entropy noise what it is', () => {
+  const random = [];
+  for (let i = 0; i < 512; i += 1) random.push((i * 137 + 41) % 256);
+  const profile = byteProfile(random);
+  assert.strictEqual(profile.length, 512);
+  assert.ok(profile.entropy > 7);
+  assert.match(profile.verdict, /high-entropy/);
+});
+
+test('byteProfile recognises plain text', () => {
+  const text = Buffer.from('the quick brown fox jumps over the lazy dog '.repeat(8), 'latin1');
+  const profile = byteProfile([...text]);
+  assert.ok(profile.printableShare > 0.95);
+  assert.match(profile.verdict, /plain text/);
+});
+
+test('runWynFuscate emits a report and keeps the body verbatim', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'in.lua');
+  const output = path.join(dir, 'out.lua');
+  fs.writeFileSync(input, GUARD);
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.status, 'ok');
+  assert.strictEqual(result.guardOnly, true);
+  assert.ok(fs.existsSync(output));
+
+  const text = fs.readFileSync(output, 'utf8');
+  // the folded constant table is in the report
+  assert.match(text, /31416/);
+  // the 2^32 modulus is called out by meaning, not just printed
+  assert.match(text, /2\^32 wrap modulus/);
+  // the body is present unchanged
+  assert.ok(text.includes(GUARD));
+  // and the report says plainly that there is no payload
+  assert.match(text, /no protected payload/i);
+});
+
+test('runWynFuscate refuses to overwrite and refuses in-place output', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'in.lua');
+  const output = path.join(dir, 'out.lua');
+  fs.writeFileSync(input, GUARD);
+  fs.writeFileSync(output, 'existing');
+
+  await assert.rejects(() => runWynFuscate(input, output), /WYN_OUTPUT_EXISTS/);
+  await assert.rejects(() => runWynFuscate(input, input), /WYN_OUTPUT_(?:SAME_AS_INPUT|EXISTS)/);
+});
+
+test('runWynFuscate rejects an empty or unparsable input', async () => {
+  const dir = scratch();
+  const empty = path.join(dir, 'empty.lua');
+  const broken = path.join(dir, 'broken.lua');
+  fs.writeFileSync(empty, '');
+  fs.writeFileSync(broken, 'local x = ');
+
+  await assert.rejects(() => runWynFuscate(empty, path.join(dir, 'o1.lua')), /WYN_INPUT_EMPTY/);
+  await assert.rejects(() => runWynFuscate(broken, path.join(dir, 'o2.lua')), /WYN_PARSE_FAILED/);
+});
+
+test('runWynFuscate never executes the sample', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'boom.lua');
+  const marker = path.join(dir, 'executed');
+  fs.writeFileSync(input, `
+    local f = io and io.open and io.open("${marker.replace(/\\/g, '/')}", "w")
+    if f then f:write("x") f:close() end
+    return function() end
+  `);
+  await runWynFuscate(input, path.join(dir, 'out.lua'));
+  assert.strictEqual(fs.existsSync(marker), false, 'the engine must not run the input');
+});
+
+test('the .wyn command is registered, dispatched and reachable from the menu', () => {
+  const root = path.join(__dirname, '..');
+  const commands = fs.readFileSync(path.join(root, 'src/commands.js'), 'utf8');
+  const tools = fs.readFileSync(path.join(root, 'src/tools.js'), 'utf8');
+  const components = fs.readFileSync(path.join(root, 'src/components.js'), 'utf8');
+  const i18n = fs.readFileSync(path.join(root, 'src/i18n.js'), 'utf8');
+
+  assert.match(commands, /'\.wyn':\s*\{\s*key:\s*'wynfuscate'/);
+  assert.match(commands, /\\\.wyn/); // the dispatch regex must accept it
+  assert.match(tools, /toolKey === 'wynfuscate'/);
+  assert.match(components, /\['wynfuscate',\s*'wYnFuscate'/);
+  assert.match(components, /help_cmd_wyn/);
+  assert.match(i18n, /help_cmd_wyn:/);
+});
+
+test('every dispatchable engine appears in the .deobf menu', () => {
+  const root = path.join(__dirname, '..', 'src');
+  const index = fs.readFileSync(path.join(root, 'index.js'), 'utf8');
+  const components = fs.readFileSync(path.join(root, 'components.js'), 'utf8');
+  const mapped = [...index.matchAll(/\['([a-z0-9]+)', '(\.[a-z0-9]+)'\]/g)].map(match => match[1]);
+  const buttons = new Set([...components.matchAll(/\['([a-z0-9]+)', '/g)].map(match => match[1]));
+  const missing = mapped.filter(key => !buttons.has(key));
+  assert.deepStrictEqual(missing, [], `engines missing from .deobf: ${missing.join(', ')}`);
+  assert.ok(buttons.has('wynfuscate'), 'wYnFuscate must be selectable');
+});
+
+
+// ---------------------------------------------------------------------------
+// Variant detection
+//
+// The shapes below are reduced from real files in terrorlua/obfuscator-samples.
+// They are tiny on purpose: the detector keys on structure, not on size, so a
+// sample that classifies correctly in 200 bytes classifies the same at 1 MB.
+// ---------------------------------------------------------------------------
+
+const CLOSURE_VM = `-- Protected by wYnFuscate: https://wynfuscate.com
+return(function(Ja,JB,JW,...)if not Ja then Ja=getfenv end if not Ja then Ja=(function()local Js=getfenv;return Js end)()end
+if not JB then JB=setmetatable end
+local function q1(a,b) local t={} for i=1,#a do t[i]=a[i] end return t end
+local function q2(s) local o={} for i=1,#s do o[i]=string.byte(s,i) end return o end
+local body=q2("\\027\\076\\117\\097")
+return q1(body) end)(...)`;
+
+const BASE85 = `-- Protected by wYnFuscate: https://wynfuscate.com
+return(function()local e9=loadstring or load if not e9 then error("\\101\\110\\104\\097\\110\\099\\101\\100")end
+local m2,C6,h0,M7=string.byte,string.char,string.sub,math.floor
+local L3=table.unpack or unpack
+local G7=table.concat
+local N2=[[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#]]
+local l4={}for a0=1,#N2 do l4[m2(N2,a0)]=a0-1 end
+local function Z8(y7)local d1,n9={},1 local i4,q4=#y7,1 while q4<=i4 do local x3=0 for I1=0,4 do local Z5=m2(y7,q4+I1)if not Z5 then break end x3=x3*85+(l4[Z5]or 0)end q4=q4+5 d1[n9]=M7(x3/16777216)%256;n9=n9+1 end return G7(d1)end
+local function a1(E4)local y5=1 local B4=m2(E4,1)or 0 if B4<0 then error("bad")end y5=5 local m3=4294967295 local T9=0 for S6=1,5 do T9=T9*256+m2(E4,y5)or 0 end local E2=16777216 local J9={}for M9=1,8128 do J9[M9]=1024 end local function s5(i)local k1=J9[i]local X6=M7(m3/2048)*k1 if T9<X6 then m3=X6 J9[i]=k1+M7((2048-k1)/32)return 0 else m3=m3-X6 T9=T9-X6 return 1 end end return a1 end
+local U1=a1(Z8("blob"))
+local E5=(getfenv and getfenv(0))or _ENV or _G
+local M1=[[=wynfuscate]]
+do local E9=debug;local v2=E9 and E9.info;if v2 then local g2,J2=pcall(v2,2,"\\115") end end
+local L7,A0=e9(U1,M1)if not L7 then error("failed")end return L7()end)()`;
+
+test('variant: a guard with no payload is named as such', () => {
+  const ast = parse(GUARD);
+  const features = inspectStructure(GUARD, ast);
+  const { best } = identifyVariant(GUARD, ast, features);
+  assert.strictEqual(best.id, 'guard-anti-tamper');
+});
+
+test('variant: a getfenv-bootstrap closure VM is recognised', () => {
+  const ast = parse(CLOSURE_VM);
+  const features = inspectStructure(CLOSURE_VM, ast);
+  assert.strictEqual(features.getfenvBootstrap, true);
+  assert.strictEqual(identifyVariant(CLOSURE_VM, ast, features).best.id, 'closure-vm');
+});
+
+test('variant: a base85 bytecode loader is recognised', () => {
+  const ast = parse(BASE85);
+  const features = inspectStructure(BASE85, ast);
+  assert.strictEqual(features.base85Alphabet, true);
+  assert.strictEqual(features.streamDecode, true);
+  assert.strictEqual(features.chunknameMarker, true);
+  assert.strictEqual(identifyVariant(BASE85, ast, features).best.id, 'base85-bytecode');
+});
+
+test('variant: a long blob VM is recognised without a getfenv bootstrap', () => {
+  const blob = 'A'.repeat(3000);
+  const source = `return(function(...)local b="${blob}" for i=1,100 do end return b end)(...)`;
+  const ast = parse(source);
+  const features = inspectStructure(source, ast);
+  assert.strictEqual(features.getfenvBootstrap, false);
+  assert.ok(features.longBlob >= 3000);
+  assert.strictEqual(identifyVariant(source, ast, features).best.id, 'string-blob-vm');
+});
+
+test('a real protected sample is not called a guard, and its body survives verbatim', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.guardOnly, false);
+  assert.strictEqual(result.variant, 'closure-vm');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.ok(text.includes(CLOSURE_VM), 'the input must be appended unchanged');
+  assert.match(text, /protected sample/i);
+});
+
+test('a Luau-only sample reports its banner instead of failing outright', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'luau.lua');
+  const output = path.join(dir, 'luau.out.lua');
+  // `continue` is Luau-only and luaparse cannot parse it.
+  fs.writeFileSync(input, '-- Protected by wYnFuscate: https://wynfuscate.com\nfor i = 1, 3 do if i > 1 then continue end end\n');
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.parseMode, 'unparsed');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /Luau-only syntax/);
+});
+
+test('an unparsable file with no wYnFuscate banner is still rejected', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'junk.lua');
+  fs.writeFileSync(input, 'local x = ');
+  await assert.rejects(() => runWynFuscate(input, path.join(dir, 'o.lua')), /WYN_PARSE_FAILED/);
+});
+
+
+// ---------------------------------------------------------------------------
+// base85 payload layer
+//
+// Verified against the real corpus: 8 samples carry this layer, 4 of them with a
+// real 0xFFFFFFFF container header. The layer is arithmetic only, so it can be
+// asserted exactly.
+// ---------------------------------------------------------------------------
+
+const ALPHA = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
+
+function encodeBase85(bytes) {
+  const out = [];
+  for (let i = 0; i < bytes.length; i += 4) {
+    const chunk = [bytes[i], bytes[i + 1] ?? 0, bytes[i + 2] ?? 0, bytes[i + 3] ?? 0];
+    let value = ((chunk[0] << 24) | (chunk[1] << 16) | (chunk[2] << 8) | chunk[3]) >>> 0;
+    const digits = new Array(5);
+    for (let j = 4; j >= 0; j -= 1) { digits[j] = ALPHA[value % 85]; value = Math.floor(value / 85); }
+    out.push(digits.join(''));
+  }
+  return out.join('');
+}
+
+test('base85: a round trip returns the original bytes', () => {
+  const original = Uint8Array.from([0xff, 0xff, 0xff, 0xff, 8, 0x18, 0xde, 0xe6, 0x92, 0x25]);
+  const { bytes, rejected } = decodeBase85Groups(encodeBase85(original));
+  assert.strictEqual(rejected, 0);
+  assert.deepStrictEqual([...bytes.subarray(0, original.length)], [...original]);
+});
+
+test('base85: the real container header decodes to the sentinel size', () => {
+  // the exact prefix measured in ClosedBeta/cde8f71df0c232d4.lua
+  const text = encodeBase85(Uint8Array.from([0xff, 0xff, 0xff, 0xff, 0x08, 0x18, 0xde, 0xe6]));
+  const { bytes } = decodeBase85Groups(text);
+  const container = describeContainer(bytes);
+  assert.strictEqual(container.declaredSize, 4294967295);
+  assert.strictEqual(container.declaredIsSentinel, true);
+  assert.strictEqual(container.plausible, false);
+  assert.match(container.head, /^ff ff ff ff/);
+});
+
+test('base85: a plausible size is not reported as a sentinel', () => {
+  const container = describeContainer(Uint8Array.from([0x00, 0x03, 0xb0, 0x00, 1, 2, 3, 4]));
+  assert.strictEqual(container.declaredSize, 241664);
+  assert.strictEqual(container.declaredIsSentinel, false);
+  assert.strictEqual(container.plausible, true);
+});
+
+test('base85: characters outside the alphabet abort the group instead of inventing bytes', () => {
+  // NOTE: '!' and '#' are part of the alphabet, so they are not "invalid".
+  // Tilde and space genuinely are not.
+  const allBad = decodeBase85Groups('~~~~~');
+  assert.strictEqual(allBad.bytes.length, 0);
+  assert.strictEqual(allBad.rejected, 1);
+  const trailing = decodeBase85Groups(`${encodeBase85(Uint8Array.from([1, 2, 3, 4]))}~~~~~`);
+  assert.strictEqual(trailing.bytes.length, 4);
+  assert.strictEqual(trailing.rejected, 1);
+});
+
+test('entropy separates an encoded blob from plain text', () => {
+  const noise = Uint8Array.from(Array.from({ length: 2048 }, (_, i) => (i * 137 + 41) % 256));
+  assert.ok(entropyOf(noise) > 7.5);
+  const text = Uint8Array.from(Buffer.from('the quick brown fox '.repeat(64), 'latin1'));
+  assert.ok(entropyOf(text) < 5);
+});
+
+test('longestLiteral picks the payload, not the first string', () => {
+  const ast = parse('local a = "small" local b = "' + 'x'.repeat(400) + '" local c = "mid"');
+  assert.strictEqual(longestLiteral(ast).byteLength, 400);
+});
+
+test('the engine decodes the base85 layer and says the next one is left alone', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'layer.lua');
+  const output = path.join(dir, 'layer.out.lua');
+  // a reduced base85 wrapper with a sentinel container header
+  const payload = encodeBase85(Uint8Array.from([0xff, 0xff, 0xff, 0xff, ...Array.from({ length: 600 }, (_, i) => (i * 7) % 256)]));
+  fs.writeFileSync(input, `-- Protected by wYnFuscate: https://wynfuscate.com
+local N2=[[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#]]
+local function Z8(y7) local d1,n9={},1 local i4,q4=#y7,1 while q4<=i4 do local x3=0 for I1=0,4 do local Z5=string.byte(y7,q4+I1)if not Z5 then break end x3=x3*85 end q4=q4+5 end return d1 end
+local function a1(E4) local m3=4294967295 local J9={} for M9=1,8128 do J9[M9]=1024 end local function s5(i) local k1=J9[i] local X6=math.floor(m3/2048)*k1 if 0<X6 then m3=X6 return 0 end return 1 end return a1 end
+local J3="${payload}"
+local e9=loadstring or load
+return function() end`);
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.variant, 'base85-bytecode');
+  assert.ok(result.report.payloadDecoded > 600, 'the base85 layer must be decoded');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /base85 payload layer/);
+  assert.match(text, /0xFFFFFFFF sentinel/);
+  assert.match(text, /not stock LZMA1/);
+  assert.match(text, /left encoded on purpose/);
+});
+
+test('a sample without a base85 layer reports no decoded payload', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+  const result = await runWynFuscate(input, output);
+  assert.strictEqual(result.report.payloadDecoded, 0);
+  assert.doesNotMatch(fs.readFileSync(output, 'utf8'), /base85 payload layer/);
+});

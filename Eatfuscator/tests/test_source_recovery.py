@@ -32,6 +32,144 @@ def root(code, constants):
     return [{'index': 0, 'constants': constants, 'instruction_candidates': code}]
 
 
+class ClosureOperationTests(unittest.TestCase):
+    """Operations a child closure performs that were previously root-only."""
+
+    def _child(self, code, constants=()):
+        top = {'index': 0, 'children': [1], 'constants': (),
+               'instruction_candidates': [ins(1, 'CLOSURE', a=1), ins(2, 'RETURN', a=1, b=2)]}
+        child = {'index': 1, 'parameters': 2, 'vararg': False, 'upvalues': [],
+                 'children': [], 'constants': list(constants), 'instruction_candidates': code}
+        return [top, child]
+
+    def test_child_table_read_is_kept_as_an_ordered_statement(self):
+        out = recover.render(self._child(
+            [ins(1, 'NEWTABLE', a=3), ins(2, 'GETTABLEC', a=4, b=3, c=0),
+             ins(3, 'RETURN', a=4, b=2)], [string(b'k')]))
+        # The read can raise on a nil base or run __index, so it must not be
+        # folded into the return expression.
+        lines = [line.strip() for line in out.splitlines()]
+        reads = [line for line in lines if ')["k"]' in line]
+        self.assertEqual(len(reads), 1, out)
+        # The read is bound to its own local, then returned: not folded.
+        self.assertTrue(reads[0].startswith('local '), out)
+        target = reads[0].split(' = ')[0].replace('local ', '').strip()
+        self.assertIn('return ' + target, out)
+
+    def test_child_table_write_and_global_lookup(self):
+        out = recover.render(self._child(
+            [ins(1, 'NEWTABLE', a=3), ins(2, 'LOADK', a=4, b=0),
+             ins(3, 'SETTABLEC', a=3, b=4, c=1), ins(4, 'GETGLOBAL', a=5, d=2),
+             ins(5, 'RETURN', a=5, b=2)], [string(b'v'), string(b'k'), string(b'print')]))
+        self.assertIn('(v1)["k"] = "v"', out)
+        # The global lookup is rendered as the plain stock-Lua name.
+        self.assertIn('return print', out)
+
+    def test_child_method_lookup_reads_the_receiver_before_overwriting_it(self):
+        out = recover.render(self._child(
+            [ins(1, 'SELF', a=3, b=1, c=2), ins(2, 'RETURN', a=3, b=2)], []))
+        # SELF writes the receiver to a+1 and the method to a; the lookup must
+        # be emitted before either register is rewritten.
+        self.assertIn('local v1 = (arg1)', out)
+        self.assertIn('return v1', out)
+
+    def test_child_open_result_list_is_packed_without_dropping_nil(self):
+        out = recover.render(self._child(
+            [ins(1, 'CALL', a=1, b=2, c=0), ins(2, 'RETURN', b=1)], []))
+        # An open result list cannot become a single variable: the count is
+        # captured explicitly so a returned nil is preserved.
+        self.assertIn('.n = #r', out)
+        self.assertIn('for i = 1, #r do', out)
+
+    def test_child_still_refuses_unknown_result_arity(self):
+        with self.assertRaises(inner_image.InvalidImage):
+            recover.render(self._child(
+                [ins(1, 'CALL', a=1, b=2, c=3), ins(2, 'RETURN', b=1)], []))
+
+
+class CorpusOutputValidityTests(unittest.TestCase):
+    """Whatever the strict path does emit must be syntactically valid Lua.
+
+    A recovered candidate that does not parse is worse than a refusal: it looks
+    like a result. This checks every sample that currently produces output.
+    """
+
+    def test_every_recovered_sample_parses_as_lua(self):
+        try:
+            from lupa import lua52
+        except ImportError:
+            self.skipTest('lupa is not installed')
+        runtime = lua52.LuaRuntime()
+        manifest = json.loads((ROOT / 'samples' / 'manifest.json').read_text(encoding='utf8'))
+        checked = 0
+        for sample in manifest['samples']:
+            path = ROOT / 'samples' / sample['file']
+            if not path.exists():
+                self.skipTest('shipped samples are absent in this checkout')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'inner_image.py'), str(path), '--source',
+                 '--seed', str(sample['seed']),
+                 '--layout', ','.join(map(str, sample['oracle_field_layout']))],
+                capture_output=True, text=True, timeout=600)
+            if result.returncode != 0:
+                continue
+            checked += 1
+            with self.subTest(sample=sample['file']):
+                try:
+                    self.assertIsNotNone(runtime.compile(result.stdout))
+                except Exception as error:  # lupa raises its own LuaError
+                    self.fail('%s produced source that does not parse: %s\n%s'
+                              % (sample['file'], error, result.stdout[:800]))
+        self.assertGreater(checked, 0, 'expected at least one recovered sample')
+
+
+class CorpusRecoveryRateTests(unittest.TestCase):
+    """Pins the measured recovery rate on the shipped ground-truth corpus.
+
+    This is a regression guard, not a claim of coverage. It fails when the
+    number changes so that any change is a deliberate, reviewed one.
+    """
+
+    MEASURED = 1  # recovered samples out of the corpus, on 2026-11
+
+    def test_ground_truth_corpus_recovery_rate_is_pinned(self):
+        manifest = json.loads((ROOT / 'samples' / 'manifest.json').read_text(encoding='utf8'))
+        recovered, refused = [], []
+        for sample in manifest['samples']:
+            path = ROOT / 'samples' / sample['file']
+            if not path.exists():
+                self.skipTest('shipped samples are absent in this checkout')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'inner_image.py'), str(path), '--source',
+                 '--seed', str(sample['seed']),
+                 '--layout', ','.join(map(str, sample['oracle_field_layout']))],
+                capture_output=True, text=True, timeout=600)
+            (recovered if result.returncode == 0 else refused).append(sample['file'])
+        self.assertEqual(len(recovered), self.MEASURED,
+                         'recovery rate changed: recovered=%r refused=%r' % (recovered, refused))
+
+    def test_refusals_are_located_at_a_known_opcode(self):
+        # Every refusal must name a prototype and a candidate position, so a
+        # refusal can be acted on rather than reported as a bare failure.
+        manifest = json.loads((ROOT / 'samples' / 'manifest.json').read_text(encoding='utf8'))
+        checked = 0
+        for sample in manifest['samples']:
+            path = ROOT / 'samples' / sample['file']
+            if not path.exists():
+                self.skipTest('shipped samples are absent in this checkout')
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'inner_image.py'), str(path), '--source',
+                 '--seed', str(sample['seed']),
+                 '--layout', ','.join(map(str, sample['oracle_field_layout']))],
+                capture_output=True, text=True, timeout=600)
+            if result.returncode == 0:
+                continue
+            checked += 1
+            self.assertRegex(result.stderr.strip(), r'prototype \d+|unsupported or variadic',
+                             'refusal without a location: %s' % sample['file'])
+        self.assertGreater(checked, 0, 'expected at least one refusal in the corpus')
+
+
 class RefusalLocationTests(unittest.TestCase):
     """A refusal must stay a refusal while reporting where it stopped."""
 
@@ -265,7 +403,6 @@ report(a(7, false, 42))
         self.assertIn('[1] = arg1', recover.render([top, child]))
         for code in ([ins(1, 'SETUPVAL', a=1, b=1), ins(2, 'RETURN', b=1)],
                      [ins(i+1, 'GETUPVAL', a=2, b=0) for i in range(121)] + [ins(122, 'RETURN', b=1)],
-                     [ins(1, 'GETUPVAL', a=2, b=0), ins(2, 'CALL', a=2, b=1, c=0), ins(3, 'RETURN', b=1)],
                      [ins(1, 'GETUPVAL', a=2, b=0), ins(2, 'CALL', a=2, b=0, c=1), ins(3, 'RETURN', b=1)]):
             with self.subTest(code_length=len(code)), self.assertRaises(inner_image.InvalidImage):
                 recover.render([top, {**child, 'instruction_candidates': code}])
@@ -320,7 +457,6 @@ print(f())
             [ins(1, 'BOX', a=2), ins(2, 'CALL', a=1, b=2, c=1), ins(3, 'RETURN', b=1)],
             [ins(1, 'BOXGET', a=1, b=2), ins(2, 'RETURN', b=1)],
             [ins(1, 'BOX', a=1), ins(2, 'MOVE', a=2, b=1), ins(3, 'BOXSET', a=1, b=2), ins(4, 'RETURN', b=1)],
-            [ins(1, 'CALL', a=1, b=2, c=0), ins(2, 'RETURN', b=1)],
             [ins(1, 'CALL', a=1, b=0, c=1), ins(2, 'RETURN', b=1)],
             [ins(1, 'CALL', a=1, b=2, c=3), ins(2, 'RETURN', b=1)],
         ]

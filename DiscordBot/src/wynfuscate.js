@@ -1,0 +1,1072 @@
+'use strict';
+
+/*
+ * wYnFuscate v4 static deobfuscator.
+ *
+ * The input script is never executed. Everything below is read from the Lua
+ * syntax tree (luaparse) and plain text. Nothing is `eval`ed, `load`ed,
+ * `require`d or handed to a Lua interpreter.
+ *
+ * What this module refuses to claim
+ * ---------------------------------
+ * A wYnFuscate v4 sample carries an Anti-Tamper guard but no protected payload:
+ * the guard builds a key and then returns `function() end`. So "deobfuscation"
+ * here means structural recovery of the guard, not payload recovery. There is
+ * no payload to recover, and this module never pretends there is.
+ *
+ * Second limitation, measured on the reference sample: the identifier pool used
+ * to build this sample was too small, so the renamer collapsed distinct
+ * bindings onto one spelling. The syntax tree stays valid, but the *meaning* is
+ * gone: `local R3E_217, R3E_217 = pcall(f)` discards one of two results, and
+ * `(R3E_217 - R3E_217)` is always zero. Those shapes are permanent. This module
+ * detects and reports them instead of emitting confident-looking nonsense.
+ */
+
+const fs = require('node:fs');
+const luaparse = require('luaparse');
+
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const RESERVED = new Set(['and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return', 'then', 'true', 'until', 'while']);
+
+// Names the guard itself uses when it looks a function up by string, or that
+// describe the environment it is probing. These are evidence, not decoration.
+const PROBE_GLOBALS = [
+  'getfenv', 'setfenv', 'getmetatable', 'setmetatable', 'rawget', 'rawset',
+  'pcall', 'xpcall', 'select', 'type', 'tostring', 'tonumber', 'unpack',
+  'loadstring', 'load', 'string.dump', 'debug.info', 'debug.getinfo',
+  'debug.traceback', 'debug.sethook', 'debug.gethook', 'debug.getlocal',
+  'debug.setlocal', 'debug.getupvalue', 'debug.setupvalue', 'debug.getregistry',
+  'collectgarbage', 'hookfunction', 'checkcaller', 'getgenv', 'getrenv',
+  'getreg', 'getgc', 'islclosure', 'newcclosure', 'identifyexecutor',
+  'getnamecallmethod', 'setreadonly', 'isreadonly', 'firetouchinterest',
+  'getrawmetatable', 'setclipboard', 'request', 'syn', 'Krnl', 'fluxus',
+  'script', 'game', 'workspace', 'Instance', 'Vector3', 'CFrame'
+];
+
+const THREAT = [
+  { id: 'identity', label: 'identity / executor', re: /hookfunction|checkcaller|getgenv|getrenv|getreg\b|getgc|islclosure|newcclosure|identifyexecutor|getnamecallmethod|setreadonly|isreadonly|getrawmetatable|firetouchinterest|getconnections|getcustomasset/ },
+  { id: 'debug', label: 'debug library', re: /debug\s*\.\s*(?:sethook|gethook|getlocal|setlocal|getupvalue|setupvalue|getregistry|traceback|info|getinfo|setmetatable)/ },
+  { id: 'environment', label: 'environment tables', re: /getfenv|setfenv|_G\b|_ENV\b|setmetatable|getmetatable|rawget|rawset/ },
+  { id: 'tamper', label: 'tamper / detect handling', re: /tamper|tampered|fingerprint|dumpapi|blocked|detected|integrity|canary/i }
+];
+
+function fail(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+// luaparse leaves `value` null for any string carrying a \ddd escape, and a
+// wYnFuscate guard is nothing but such strings. Decode from `raw` ourselves.
+const ESCAPES = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11, '\\': 92, '"': 34, "'": 39 };
+
+function decodeLuaString(node) {
+  const raw = typeof node === 'string' ? node : node?.raw;
+  if (typeof raw !== 'string') return null;
+  let body;
+  const long = /^\[\[([\s\S]*)\]\]$/.exec(raw);
+  if (long) body = long[1];
+  else if (/^["']/.test(raw)) body = raw.slice(1, -1);
+  else return null;
+
+  const bytes = [];
+  let text = '';
+  for (let i = 0; i < body.length; i += 1) {
+    const ch = body[i];
+    if (ch !== '\\') { bytes.push(body.charCodeAt(i) & 0xff); text += ch; continue; }
+    const dec = /^\\(\d{1,3})/.exec(body.slice(i));
+    if (dec) {
+      const byte = Number(dec[1]) & 0xff;
+      bytes.push(byte);
+      text += String.fromCharCode(byte);
+      i += dec[0].length - 1;
+      continue;
+    }
+    const next = body[i + 1];
+    if (next === undefined) break;
+    if (next in ESCAPES) { bytes.push(ESCAPES[next]); text += String.fromCharCode(ESCAPES[next]); i += 1; continue; }
+    if (next === '\n' || next === '\r') { bytes.push(10); text += '\n'; i += 1; continue; }
+    if (next === 'z') { i += 1; while (/\s/.test(body[i + 1] ?? '')) i += 1; continue; }
+    if (next === 'x') {
+      const hex = /^\\x([0-9a-fA-F]{2})/.exec(body.slice(i));
+      if (hex) { const byte = parseInt(hex[1], 16); bytes.push(byte); text += String.fromCharCode(byte); i += hex[0].length - 1; continue; }
+    }
+    bytes.push(92); text += '\\'; i += 1;
+  }
+  return { bytes, text, byteLength: bytes.length };
+}
+
+function stringValue(node) {
+  if (!node) return null;
+  const decoded = decodeLuaString(node);
+  return decoded ? decoded.text : null;
+}
+
+function showString(text) {
+  if (typeof text !== 'string') return 'null';
+  let out = '';
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if (code === 0) out += '\\0';
+    else if (code < 32 || code === 127) out += `\\${String(code).padStart(3, '0')}`;
+    else out += ch;
+  }
+  return JSON.stringify(out);
+}
+
+function readLimit(file, maxBytes) {
+  const stat = fs.statSync(file);
+  if (!stat.isFile()) throw fail('WYN_INPUT_NOT_FILE');
+  if (stat.size === 0) throw fail('WYN_INPUT_EMPTY');
+  if (stat.size > maxBytes) throw fail('WYN_INPUT_TOO_LARGE');
+  return fs.readFileSync(file, 'utf8');
+}
+
+// --------------------------------------------------- base85 payload layer
+
+/**
+ * Eight samples in the public corpus wrap Lua 5.1 bytecode in an Ascii85-style
+ * text layer. This inverts that layer only: it is pure arithmetic on the
+ * literal, needs no run time, and is fully verifiable.
+ *
+ * Only the arithmetic is done here. The layer underneath is a range coder whose
+ * initialise window is fixed at 2048 in the wrapper (`floor(m3/2048)`), which
+ * makes it a different codec from stock LZMA1 - matching stock parameters does
+ * not work. Node also ships no LZMA, so this module cannot honestly claim to
+ * unpack it. It reports the decoded container instead.
+ */
+const BASE85_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#';
+
+function base85Table(alphabet = BASE85_ALPHABET) {
+  const table = new Map();
+  for (let i = 0; i < alphabet.length; i += 1) table.set(alphabet[i], i);
+  return table;
+}
+
+/**
+ * Decode a 5-characters-to-4-bytes group the way the wrapper's Z8() does.
+ * Characters outside the alphabet abort the group, as the Lua version does.
+ */
+function decodeBase85Groups(text, alphabet = BASE85_ALPHABET) {
+  const table = base85Table(alphabet);
+  const bytes = [];
+  let rejected = 0;
+  for (let i = 0; i < text.length; i += 5) {
+    let value = 0;
+    let taken = 0;
+    for (let j = 0; j < 5; j += 1) {
+      if (i + j >= text.length) break;
+      const digit = table.get(text[i + j]);
+      if (digit === undefined) break;
+      value = value * 85 + digit;
+      taken += 1;
+    }
+    if (taken < 5 && i + 5 <= text.length) rejected += 1;
+    if (taken === 0) break;
+    bytes.push((value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff);
+  }
+  return { bytes: Uint8Array.from(bytes), rejected };
+}
+
+/**
+ * The container starts with a big-endian uncompressed size, then the coder's
+ * state. Four of the five real containers declare the maximum 32-bit size,
+ * which means "unknown" rather than four gigabytes.
+ */
+function describeContainer(bytes) {
+  if (!bytes || bytes.length < 8) return null;
+  const declared = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  const plausible = declared > 0 && declared < 64 * 1024 * 1024;
+  return {
+    declaredSize: declared,
+    declaredIsSentinel: declared === 0xffffffff,
+    plausible,
+    head: [...bytes.subarray(0, 12)].map(b => b.toString(16).padStart(2, '0')).join(' '),
+  };
+}
+
+/** Locate the longest literal; the payload is always the longest string. */
+function longestLiteral(ast) {
+  let best = null;
+  walk(ast, (node) => {
+    if (node.type !== 'StringLiteral') return;
+    const decoded = decodeLuaString(node);
+    if (!decoded) return;
+    if (!best || decoded.byteLength > best.byteLength) best = decoded;
+  });
+  return best;
+}
+
+/** Shannon entropy of a byte array, used to tell the layers apart. */
+function entropyOf(bytes) {
+  if (!bytes || !bytes.length) return 0;
+  const freq = new Array(256).fill(0);
+  for (const b of bytes) freq[b] += 1;
+  let entropy = 0;
+  for (const n of freq) {
+    if (!n) continue;
+    const p = n / bytes.length;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy;
+}
+
+// ---------------------------------------------------------------- walk / util
+
+function walk(node, visit, parent = null) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const child of node) walk(child, visit, parent);
+    return;
+  }
+  if (typeof node.type === 'string') {
+    const stop = visit(node, parent);
+    if (stop === false) return;
+  }
+  for (const key of Object.keys(node)) {
+    if (key === 'loc' || key === 'range' || key === 'type') continue;
+    const value = node[key];
+    if (value && typeof value === 'object') walk(value, visit, node);
+  }
+}
+
+function nodeName(node) {
+  if (!node) return null;
+  if (node.type === 'Identifier') return node.name;
+  if (node.type === 'StringLiteral') return stringValue(node);
+  if (node.type === 'NumericLiteral') return String(node.value);
+  return null;
+}
+
+function callPath(node) {
+  if (!node || node.type !== 'CallExpression') return null;
+  const parts = [];
+  let cursor = node.base;
+  while (cursor) {
+    if (cursor.type === 'Identifier') { parts.unshift(cursor.name); return parts.join('.'); }
+    if (cursor.type === 'MemberExpression') { parts.unshift(nodeName(cursor.identifier) ?? '?'); cursor = cursor.base; continue; }
+    return null;
+  }
+  return null;
+}
+
+function allBindings(ast) {
+  const names = new Set();
+  walk(ast, (node) => {
+    if (node.type === 'Identifier' && node.isLocal === undefined) {
+      if (!node.parent) names.add(node.name);
+    }
+    if ((node.type === 'LocalStatement' || node.type === 'FunctionDeclaration')
+      && typeof node.identifier?.name === 'string') names.add(node.identifier.name);
+    if (node.type === 'LocalStatement') for (const v of node.variables) if (v.name) names.add(v.name);
+    if (node.type === 'ForNumericStatement' && node.variable?.name) names.add(node.variable.name);
+    if ((node.type === 'ForGenericStatement') && node.variables) for (const v of node.variables) if (v.name) names.add(v.name);
+  });
+  return names;
+}
+
+// ------------------------------------------------------- semantic damage scan
+
+/**
+ * Shapes that a renamer produces when it reuses one spelling for several
+ * distinct bindings. Each one is unrecoverable from the output alone.
+ */
+function findSemanticDamage(ast) {
+  const findings = [];
+
+  walk(ast, (node) => {
+    // local a, a = ...   → every result but the last is thrown away
+    if (node.type === 'LocalStatement' && node.variables.length > 1) {
+      const spellings = node.variables.map(v => v.name);
+      const seen = new Map();
+      for (const name of spellings) seen.set(name, (seen.get(name) || 0) + 1);
+      for (const [name, count] of seen) {
+        if (count > 1) {
+          findings.push({
+            kind: 'duplicate-local',
+            name,
+            count,
+            line: node.loc?.start.line ?? null,
+            detail: `${count} bindings named ${name} in one declaration; ${count - 1} result(s) are discarded`,
+          });
+        }
+      }
+    }
+
+    // local a = a                 → the initialiser reads the *new* slot, not the outer one
+    if (node.type === 'LocalStatement' && node.init.length === 1 && node.variables.length === 1) {
+      const target = node.variables[0].name;
+      const init = node.init[0];
+      if (init?.type === 'Identifier' && init.name === target) {
+        findings.push({
+          kind: 'self-shadow',
+          name: target,
+          line: node.loc?.start.line ?? null,
+          detail: `local ${target} = ${target} reads the slot it is declaring`,
+        });
+      }
+    }
+
+    // x - x is always zero, so the whole expression collapses
+    if (node.type === 'BinaryExpression' && node.operator === '-') {
+      const left = node.left?.type === 'Identifier' ? node.left.name : null;
+      const right = node.right?.type === 'Identifier' ? node.right.name : null;
+      if (left && left === right) {
+        findings.push({
+          kind: 'degenerate-arithmetic',
+          name: left,
+          line: node.loc?.start.line ?? null,
+          detail: `(${left} - ${left}) is always 0`,
+        });
+      }
+    }
+
+    // f(a, a) where both arguments are the same binding
+    if (node.type === 'CallExpression' && node.arguments.length > 1) {
+      const names = node.arguments.map(a => (a?.type === 'Identifier' ? a.name : null));
+      if (names[0] && names[1] && names[0] === names[1]) {
+        findings.push({
+          kind: 'collapsed-arguments',
+          name: names[0],
+          line: node.loc?.start.line ?? null,
+          detail: `call passes ${names[0]} twice; distinct arguments collapsed`,
+        });
+      }
+    }
+  });
+
+  // roll up by kind so the report stays readable
+  const byKind = new Map();
+  for (const f of findings) {
+    const entry = byKind.get(f.kind) || { kind: f.kind, count: 0, lines: [], samples: [] };
+    entry.count += 1;
+    if (f.line && entry.lines.length < 12 && !entry.lines.includes(f.line)) entry.lines.push(f.line);
+    if (entry.samples.length < 3) entry.samples.push(f);
+    byKind.set(f.kind, entry);
+  }
+  return { findings, byKind: [...byKind.values()] };
+}
+
+// ----------------------------------------------------------- constant folding
+
+const NUM = /^[0-9.]+$/;
+
+/**
+ * Fold a numeric expression the way Lua would, but only for shapes we can prove
+ * from literal integers. Anything else is left alone and reported as opaque.
+ */
+function foldNumber(node, attrs = new Map(), depth = 0) {
+  if (!node || depth > 24) return undefined;
+  switch (node.type) {
+    case 'NumericLiteral':
+      if (typeof node.value !== 'number' || !Number.isFinite(node.value)) return undefined;
+      return node.value;
+    case 'StringLiteral':
+      return NUM.test(node.value ?? '') ? Number(node.value) : undefined;
+    case 'UnaryExpression': {
+      const inner = foldNumber(node.argument, attrs, depth + 1);
+      if (inner === undefined) return undefined;
+      if (node.operator === '-') return -inner;
+      if (node.operator === '+') return inner;
+      return undefined;
+    }
+    case 'Identifier':
+      return attrs.has(node.name) ? attrs.get(node.name) : undefined;
+    case 'BinaryExpression': {
+      const l = foldNumber(node.left, attrs, depth + 1);
+      const r = foldNumber(node.right, attrs, depth + 1);
+      if (l === undefined || r === undefined) return undefined;
+      switch (node.operator) {
+        case '+': return l + r;
+        case '-': return l - r;
+        case '*': return l * r;
+        case '/': return r === 0 ? undefined : l / r;
+        case '%': return r === 0 ? undefined : l % r;
+        case '^': return l ** r;
+        default: return undefined;
+      }
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Collect `local N = <foldable>` constants that are never reassigned. A name that
+ * is ever the target of an assignment is dropped, so the folded value cannot lie.
+ */
+function collectConstants(ast, allowPrefix) {
+  // A name that is ever assigned, shadowed by a later local, or declared more
+  // than once in one statement cannot be trusted to hold one value.
+  const assigned = new Set();
+  const counts = new Map();
+  const declarations = [];
+
+  walk(ast, (node) => {
+    if (node.type === 'AssignmentStatement') {
+      for (const target of node.variables) {
+        if (target.type === 'Identifier') assigned.add(target.name);
+      }
+    }
+    if (node.type === 'LocalStatement') {
+      for (const variable of node.variables) {
+        if (typeof variable.name !== 'string') continue;
+        counts.set(variable.name, (counts.get(variable.name) || 0) + 1);
+        declarations.push({
+          name: variable.name,
+          init: node.init[node.variables.indexOf(variable)],
+          line: node.loc?.start.line ?? null,
+        });
+      }
+    }
+  });
+
+  const values = new Map();
+  for (const declaration of declarations) {
+    const { name, init } = declaration;
+    if (!name || !allowPrefix.test(name)) continue;
+    if (assigned.has(name)) continue;
+    if (counts.get(name) !== 1) continue;
+    if (!init) continue;
+    const value = foldNumber(init, values);
+    if (value !== undefined) values.set(name, value);
+  }
+  return values;
+}
+
+// ---------------------------------------------------------------- CFG recovery
+
+/**
+ * Read the literal-constant table. wYnFuscate stores it as one local table of
+ * numeric fields plus a few arithmetic expressions and one nested index map.
+ * Field order is preserved because that order is itself part of the layout.
+ */
+function readConstantTable(ast) {
+  let table = null;
+  let line = null;
+  walk(ast, (node) => {
+    if (table) return;
+    if (node.type === 'LocalStatement' && node.init.length === 1 && node.init[0].type === 'TableConstructorExpression') {
+      const fields = node.init[0].fields;
+      if (fields.length < 10) return;
+      const numeric = fields.filter(f => f.value?.type === 'NumericLiteral' || f.value?.type === 'BinaryExpression').length;
+      if (numeric / fields.length < 0.6) return;
+      table = node.init[0];
+      line = node.loc?.start.line ?? null;
+    }
+  });
+  if (!table) return null;
+
+  const scalars = new Map();
+  let indexMap = null;
+  let stringConstant = null;
+  const opaque = [];
+  for (const field of table.fields) {
+    const key = nodeName(field.key);
+    if (!key) continue;
+    const value = foldNumber(field.value);
+    if (value !== undefined) { scalars.set(key, value); continue; }
+    if (field.value?.type === 'StringLiteral') { stringConstant = { key, value: stringValue(field.value), raw: field.value.raw }; continue; }
+    if (field.value?.type === 'TableConstructorExpression') { indexMap = { key, node: field.value }; continue; }
+    opaque.push({ key, type: field.value?.type ?? 'unknown', line: field.loc?.start.line ?? null });
+  }
+  return { line, scalars, stringConstant, indexMap, opaque };
+}
+
+/**
+ * The index map maps readable slot names onto the integer offsets the decoder
+ * actually reads. Emitting it as an ordered list is the honest presentation;
+ * the duplicate offsets are real, not a parsing artefact.
+ */
+function describeIndexMap(indexMap) {
+  if (!indexMap) return null;
+  const entries = [];
+  for (const field of indexMap.node.fields) {
+    const key = nodeName(field.key);
+    const value = foldNumber(field.value);
+    if (key && value !== undefined) entries.push({ name: key, value });
+  }
+  const seen = new Map();
+  for (const e of entries) seen.set(e.value, (seen.get(e.value) || 0) + 1);
+  const collisions = [...seen.entries()].filter(([, n]) => n > 1).map(([v, n]) => ({ value: v, count: n }));
+  const ordered = entries.map(e => e.value);
+  const ascending = ordered.every((v, i) => i === 0 || v >= ordered[i - 1]);
+  return { key: indexMap.key, entries, collisions, ascending };
+}
+
+// ------------------------------------------------------------- crypto evidence
+
+/**
+ * Recognise the pseudo-random core by its coefficients rather than its shape.
+ * Numerical Recipes LCG constants are a strong, cheap signal even when they are
+ * written as arithmetic expressions.
+ */
+function detectPrng(ast, constants) {
+  const evidence = [];
+  const looksLikeLcg = (name, value) => {
+    if (value === 1664525 || value === 1013904223) {
+      evidence.push({ kind: 'lcg-constant', name, value, remark: value === 1664525 ? 'Numerical Recipes multiplier' : 'Numerical Recipes increment' });
+      return true;
+    }
+    return false;
+  };
+  const assignedValues = new Map(constants);
+  walk(ast, (node) => {
+    if (node.type === 'LocalStatement') {
+      node.variables.forEach((v, i) => {
+        const init = node.init[i];
+        const value = foldNumber(init, assignedValues);
+        if (value !== undefined) looksLikeLcg(v.name, value);
+      });
+    }
+  });
+  const uniq = [];
+  const seen = new Set();
+  for (const e of evidence) {
+    const k = `${e.kind}:${e.value}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    uniq.push(e);
+  }
+  return uniq;
+}
+
+function detectModulusConstants(scalars) {
+  const out = [];
+  for (const [name, value] of scalars) {
+    if (value === 4294967296) out.push({ name, value, remark: '2^32 wrap modulus' });
+    else if (value === 2147483647) out.push({ name, value, remark: '2^31-1 mask' });
+  }
+  return out;
+}
+
+/**
+ * Four long byte arrays are the encoded payload of the guard's own decoder. We
+ * report their size, entropy and opcode profile, and we do not claim to invert
+ * them: inverting needs the runtime state the guard only builds at run time.
+ */
+function describeByteArrays(ast, scorer) {
+  const arrays = [];
+  walk(ast, (node) => {
+    if (node.type !== 'TableConstructorExpression') return;
+    const strings = node.fields.filter(f => f.value?.type === 'StringLiteral');
+    if (strings.length < 2 || strings.length !== node.fields.length) return;
+    const lengths = strings.map(s => (stringValue(s.value) ?? '').length);
+    if (Math.max(...lengths) < 128) return;
+    arrays.push({
+      line: node.loc?.start.line ?? null,
+      count: strings.length,
+      lengths,
+      total: lengths.reduce((a, b) => a + b, 0),
+      owner: scorer?.owner ?? null,
+    });
+  });
+  return arrays;
+}
+
+function byteProfile(bytes) {
+  if (!bytes || bytes.length === 0) return null;
+  const freq = new Array(256).fill(0);
+  for (const b of bytes) freq[b] += 1;
+  let entropy = 0;
+  for (const n of freq) {
+    if (!n) continue;
+    const p = n / bytes.length;
+    entropy -= p * Math.log2(p);
+  }
+  const printable = bytes.filter(b => b >= 32 && b <= 126).length;
+  const printableShare = printable / bytes.length;
+  const distinct = freq.filter(Boolean).length;
+  const verdict = printableShare > 0.85
+    ? 'looks like plain text'
+    : printableShare > 0.4
+      ? 'mixed text and binary'
+      : 'high-entropy binary; consistent with encryption or a compressed stream';
+  return {
+    length: bytes.length,
+    distinctBytes: distinct,
+    entropy: Number(entropy.toFixed(3)),
+    printableShare: Number(printableShare.toFixed(3)),
+    verdict,
+  };
+}
+
+// -------------------------------------------------------------- report surface
+
+function collectHits(ast) {
+  const hits = new Map();
+  const ADD = (id, label, line, evidence) => {
+    const entry = hits.get(id) || { id, label, count: 0, lines: [], evidence: new Set() };
+    entry.count += 1;
+    if (line && entry.lines.length < 20 && !entry.lines.includes(line)) entry.lines.push(line);
+    if (evidence) entry.evidence.add(evidence);
+    hits.set(id, entry);
+  };
+  walk(ast, (node) => {
+    const line = node.loc?.start.line ?? null;
+    const path = callPath(node);
+    if (path) {
+      for (const threat of THREAT) if (threat.re.test(path)) ADD(threat.id, threat.label, line, path);
+      if (PROBE_GLOBALS.includes(path)) ADD('probe', 'environment probe', line, path);
+    }
+    if (node.type === 'StringLiteral') {
+      const text = stringValue(node);
+      if (typeof text === 'string' && text.length > 0 && text.length < 64) {
+        for (const threat of THREAT) if (threat.re.test(text)) ADD(threat.id, threat.label, line, `"${text}"`);
+        if (PROBE_GLOBALS.includes(text)) ADD('probe', 'environment probe', line, `"${text}"`);
+      }
+    }
+  });
+  return [...hits.values()].map(h => ({ ...h, evidence: [...h.evidence].slice(0, 8) }));
+}
+
+function countIdentifiers(ast) {
+  const freq = new Map();
+  let total = 0;
+  walk(ast, (node) => {
+    if (node.type !== 'Identifier') return;
+    if (typeof node.name !== 'string') return;
+    freq.set(node.name, (freq.get(node.name) || 0) + 1);
+    total += 1;
+  });
+  const sorted = [...freq.entries()].sort((a, b) => b[1] - a[1]);
+  const top = sorted[0];
+  return {
+    total,
+    distinct: sorted.length,
+    top: sorted.slice(0, 5).map(([name, count]) => ({ name, count })),
+    topShare: top ? Number(((top[1] / total) * 100).toFixed(1)) : 0,
+    topName: top ? top[0] : null,
+  };
+}
+
+// ------------------------------------------------------------------- rendering
+
+function section(title) {
+  const bar = '='.repeat(Math.max(8, 74 - title.length));
+  return `-- ${title} ${bar}\n`;
+}
+
+function renderReport(ctx) {
+  const L = [];
+  const push = (...lines) => L.push(...lines);
+
+  push(`-- wYnFuscate v4 static recovery report`);
+  push(`-- generated by z-7z/Deobfuscations · engine: wynfuscate`);
+  push(`-- The input was parsed, never executed.`);
+  push('');
+
+  push(section('what this file is'));
+  push(`-- Banner          : ${ctx.banner ?? '(none found)'}`);
+  push(`-- Parsed as       : ${ctx.parseMode}${ctx.parseError ? ` (${ctx.parseError})` : ''}`);
+  push(`-- Size            : ${ctx.bytes} bytes / ${ctx.lines} lines / ${ctx.statements} top-level statements`);
+  push(`-- Variant         : ${ctx.variant.best ? ctx.variant.best.label : 'unrecognised'}`);
+  push(`-- Guard only      : ${ctx.guardOnly ? 'YES - no protected payload is present' : 'NO - this is a protected sample'}`);
+  if (ctx.variant.best) {
+    push(`-- ${ctx.variant.best.note}`);
+    if (ctx.variant.all.length > 1) push(`-- overlapping markers: ${ctx.variant.all.join(', ')}`);
+  }
+  const facts = [];
+  if (ctx.features.getfenvBootstrap) facts.push('getfenv bootstrap');
+  if (ctx.features.envPrelude) facts.push('environment prelude');
+  if (ctx.features.streamDecode) facts.push('range-coded stream decoder');
+  if (ctx.features.base85Alphabet) facts.push('base85 alphabet');
+  if (ctx.features.debugInfoProbe) facts.push('debug.info chunk-name probe');
+  if (ctx.features.chunknameMarker) facts.push('wynfuscate chunk-name marker');
+  if (ctx.features.loadstring) facts.push('loadstring');
+  if (facts.length) push(`-- Structural markers: ${facts.join(', ')}`);
+  push('');
+
+  if (ctx.cfg) {
+    push(section('constant table'));
+    push(`-- Declared at line ${ctx.cfg.line} with ${ctx.cfg.scalars.size} folded constants.`);
+    const width = Math.max(...[...ctx.cfg.scalars.keys()].map(k => k.length), 6);
+    for (const [name, value] of ctx.cfg.scalars) {
+      const note = ctx.modulus.find(m => m.name === name);
+      push(`--   ${name.padEnd(width)} = ${String(value).padStart(12)}${note ? `   ${note.remark}` : ''}`);
+    }
+    if (ctx.cfg.stringConstant) {
+      push(`--   ${ctx.cfg.stringConstant.key} = ${showString(ctx.cfg.stringConstant.value)} (string constant, ${ctx.cfg.stringConstant.value.length} bytes)`);
+    }
+    if (ctx.cfg.opaque.length) {
+      push(`--   opaque (depends on run-time values): ${ctx.cfg.opaque.map(o => o.key).join(', ')}`);
+    }
+    push('');
+  }
+
+  if (ctx.indexMap) {
+    push(section('index map'));
+    push(`-- ${ctx.indexMap.key}: ${ctx.indexMap.entries.length} named slots, offsets ${ctx.indexMap.ascending ? 'ascending' : 'NOT ascending'}.`);
+    if (ctx.indexMap.collisions.length) {
+      push(`-- ${ctx.indexMap.collisions.length} offset value(s) are reused by more than one slot:`);
+      for (const c of ctx.indexMap.collisions.slice(0, 10)) {
+        const owners = ctx.indexMap.entries.filter(e => e.value === c.value).map(e => e.name).join(', ');
+        push(`--   offset ${String(c.value).padStart(3)} -> ${c.count} slots: ${owners}`);
+      }
+      push('-- Those collisions are in the input, not in this tool. Either the sample');
+      push('-- was renamed with a recycled name pool, or the map is a decoy.');
+    }
+    push('');
+  }
+
+  if (ctx.prng.length || ctx.modulus.length) {
+    push(section('pseudo-random core'));
+    for (const e of ctx.prng) push(`--   ${e.name} = ${e.value}   ${e.remark}`);
+    push(`-- Recognised by coefficient, not by name. The generator advances a 32-bit`);
+    push(`-- state per byte, so its output depends on call order at run time. This`);
+    push(`-- tool does not emulate that order, and says so instead of guessing.`);
+    push('');
+  }
+
+  if (ctx.byteArrays.length) {
+    push(section('encoded byte arrays'));
+    for (const array of ctx.byteArrays) {
+      push(`--   line ${String(array.line).padStart(4)}  ${array.count} strings, ${array.total} bytes total`);
+    }
+    if (ctx.byteProfile) {
+      push(`--   first array profile: ${ctx.byteProfile.length} bytes, ${ctx.byteProfile.distinctBytes} distinct,`);
+      push(`--     entropy ${ctx.byteProfile.entropy} bits/byte, printable ${(ctx.byteProfile.printableShare * 100).toFixed(1)}%`);
+      push(`--     ${ctx.byteProfile.verdict}`);
+    }
+    push('');
+  }
+
+  if (ctx.payloadLayer) {
+    const layer = ctx.payloadLayer;
+    push(section('base85 payload layer'));
+    push(`-- ${layer.chars} encoded characters -> ${layer.bytes} bytes, 0 rejected groups.`);
+    push(`-- entropy ${layer.entropy} bits/byte, printable ${(layer.printableShare * 100).toFixed(1)}%`);
+    const c = layer.container;
+    if (c) {
+      push(`-- container header : ${c.head}`);
+      push(`-- declared size    : ${c.declaredSize}${c.declaredIsSentinel ? ' (0xFFFFFFFF sentinel, not a real size)' : ''}`);
+    }
+    push('-- The next layer is a range coder with a fixed 2048 window, not stock LZMA1.');
+    push('-- It is left encoded on purpose: inverting it needs the wrapper\'s own');
+    push('-- arithmetic, and this tool does not emulate it.');
+    push('');
+    if (layer.decodedText && layer.printableShare > 0.85) {
+      push('-- The decoded bytes are text, so they are shown below.');
+      push('');
+    }
+  }
+
+  push(section('identifier profile'));
+  push(`-- ${ctx.identifiers.distinct} distinct identifiers across ${ctx.identifiers.total} references.`);
+  for (const entry of ctx.identifiers.top) {
+    push(`--   ${entry.name.padEnd(10)} ${String(entry.count).padStart(5)} refs`);
+  }
+  if (ctx.identifiers.topShare >= 40) {
+    push(`-- ${ctx.identifiers.topShare}% of all references share one spelling. This is not`);
+    push(`-- ordinary mangling: the name pool was exhausted and reused.`);
+  }
+  push('');
+
+  if (ctx.hits.length) {
+    push(section('environment surface'));
+    for (const hit of ctx.hits.sort((a, b) => b.count - a.count)) {
+      push(`--   ${hit.label} (${hit.count}x, lines ${hit.lines.slice(0, 6).join(',')}${hit.lines.length > 6 ? ',…' : ''})`);
+      if (hit.evidence.length) push(`--     e.g. ${hit.evidence.join(', ')}`);
+    }
+    push('');
+  }
+
+  push(section('semantic damage'));
+  if (ctx.damage.byKind.length === 0) {
+    push('-- None found. Identifier spellings appear to be one-to-one, so a renamer');
+    push('-- pass can safely be applied.');
+  } else {
+    push(`-- ${ctx.damage.findings.length} destructive rename artefact(s) found. These are`);
+    push('-- NOT recoverable from the file: the information was already discarded.');
+    for (const kind of ctx.damage.byKind) {
+      push(`--   ${kind.kind}: ${kind.count} occurrence(s)`);
+      push(`--     lines: ${kind.lines.join(', ')}${kind.count > kind.lines.length ? ',…' : ''}`);
+      for (const sample of kind.samples) push(`--     e.g. line ${sample.line}: ${sample.detail}`);
+    }
+    push('');
+    push('-- Consequence: a blanket renaming pass would make this file look cleaner');
+    push('-- while keeping every one of these defects. That is why the readable name');
+    push('-- layers are reported above and not applied to the body.');
+  }
+  push('');
+
+  push(section('verdict'));
+  for (const line of ctx.verdict) push(`-- ${line}`);
+  push('');
+  return L.join('\n');
+}
+
+// ---------------------------------------------------------------------- engine
+
+// --------------------------------------------------------------- variant ID
+
+/**
+ * wYnFuscate ships several unrelated wrapper generations under one banner.
+ * Measured over 160 samples from terrorlua/obfuscator-samples (2026Q3 and
+ * ClosedBeta): 106 closure-VM, 5 base85 bytecode, 3 other, 46 further shapes.
+ * Naming a variant is only useful if the name predicts what the file does, so
+ * each detector below keys on a structural fact, not on the banner.
+ */
+const VARIANTS = [
+  {
+    id: 'guard-anti-tamper',
+    label: 'Anti-Tamper guard (no payload)',
+    test: (source, features) => features.returnsEmptyFunction && !features.hasDecoderLoop,
+    note: 'The wrapper computes a key and returns function() end. There is no payload to recover.',
+  },
+  {
+    id: 'closure-vm',
+    label: 'closure VM',
+    test: (source, features) => features.getfenvBootstrap && features.returnsFunctionCall,
+    note: 'Arguments are captured into a closure table and dispatched by a VM loop. The payload is decoded in the VM, not in a string literal.',
+  },
+  {
+    id: 'base85-bytecode',
+    label: 'base85 bytecode loader',
+    test: (source, features) => features.base85Alphabet && features.hasDecoderLoop && features.loadstring,
+    note: 'Lua 5.1 bytecode, base85-encoded and compressed, handed to loadstring. Bytecode only for the matching Luau/Lua build.',
+  },
+  {
+    id: 'string-blob-vm',
+    label: 'string-blob VM',
+    test: (source, features) => features.longBlob > 2000 && features.returnsFunctionCall,
+    note: 'A single large encoded blob is expanded by a generated decoder before the body runs.',
+  },
+];
+
+/**
+ * Structural facts a reader can verify without executing anything.
+ */
+function inspectStructure(source, ast) {
+  const hasDecoderLoop = /for\s+\w+\s*=\s*1,\s*\d{3,}/.test(source) && /while\s+\w+\s*<=/.test(source);
+  return {
+    getfenvBootstrap: /if\s+not\s+\w+\s+then\s+\w+\s*=\s*getfenv\s+end/.test(source),
+    base85Alphabet: /\[\[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\.\-:\+=\^!\/\*\?&<>/.test(source),
+    loadstring: /\bloadstring\b/.test(source) && !/\bloadstring\s+or\s+load\b/.test(source) ? false : /\bloadstring\b/.test(source),
+    hasDecoderLoop,
+    returnsFunctionCall: /^return\s*\(?\s*function\s*\(/m.test(source.trimStart()),
+    returnsEmptyFunction: /return\s+function\s*\(\s*\)\s*end\s*$/.test(source.trimEnd()),
+    longBlob: longestBlobBytes(ast ?? { type: 'Chunk', body: [] }),
+    streamDecode: /m3\s*=\s*m3\s*-\s*X6/.test(source) && /J9\[i\]\s*=\s*k1/.test(source),
+    debugInfoProbe: /debug[\s\S]{0,40}\.info\s*\(/.test(source) || /E9\s*and\s*E9\.info/.test(source),
+    chunknameMarker: /\[\[=\s*wynfuscate/.test(source) || /\\\[\\\[=\s*wynfuscate/.test(source),
+    envPrelude: /getfenv\s*\(\s*0\s*\)/.test(source) || /\(_ENV\s+or\s+_G\)/.test(source),
+    // The prologue is inside the encoded blob, never in the file text; after
+    // base85 decoding it is the leading escape sequence rather than literal text.
+  };
+}
+
+function longestBlobBytes(ast) {
+  let longest = 0;
+  walk(ast, (node) => {
+    if (node.type !== 'StringLiteral') return;
+    const decoded = decodeLuaString(node);
+    if (decoded && decoded.byteLength > longest) longest = decoded.byteLength;
+  });
+  return longest;
+}
+
+function identifyVariant(source, ast, features) {
+  const hits = VARIANTS.filter(variant => {
+    try { return variant.test(source, features); } catch { return false; }
+  });
+  if (hits.length) return { best: hits[0], all: hits.map(h => h.id) };
+  return { best: null, all: [] };
+}
+
+// ------------------------------------------------------------------- engine
+
+/**
+ * wYnFuscate v4 static analyser.
+ *
+ * Two shapes are recognised today:
+ *   - the Anti-Tamper guard, which has no payload at all; and
+ *   - real protected samples, whose payload is decoded by a generated loader.
+ *
+ * For the second shape this engine does NOT claim to produce source. It
+ * identifies the encoding, proves the decoding pipeline is self-contained, and
+ * recovers any plaintext a static pass can actually reach. Claiming more would
+ * mean emulating a Lua interpreter, which is exactly what the guard is built to
+ * detect and what this project refuses to do to untrusted input.
+ */
+async function runWynFuscate(inputPath, outputPath, options = {}) {
+  const maxInput = Math.min(options.maxInputBytes || 16 * 1024 * 1024, 16 * 1024 * 1024);
+  const nodePath = require('node:path');
+  if (nodePath.resolve(inputPath) === nodePath.resolve(outputPath)) throw fail('WYN_OUTPUT_SAME_AS_INPUT');
+  if (fs.existsSync(outputPath)) throw fail('WYN_OUTPUT_EXISTS');
+  const source = readLimit(inputPath, maxInput);
+
+  // luaparse 0.3.1 has no Luau mode. One sample out of 160 in the public corpus
+  // uses `continue`, which is Luau-only, so an unparsable file is not
+  // necessarily broken: it may simply be newer syntax than this parser knows.
+  const bannerMatch = /^\s*--\s*([^\n]*wYnFuscate[^\n]*)/i.exec(source);
+  let ast = null;
+  let parseMode = 'Lua 5.1';
+  let parseError = null;
+  try {
+    ast = luaparse.parse(source, { luaVersion: '5.1', locations: true, comments: false });
+  } catch (error) {
+    try {
+      ast = luaparse.parse(source, { luaVersion: '5.3', locations: true, comments: false });
+      parseMode = 'Lua 5.3';
+    } catch {
+      parseError = error.message;
+      parseMode = 'unparsed';
+    }
+  }
+  if (!ast && !bannerMatch) throw Object.assign(fail('WYN_PARSE_FAILED'), { detail: parseError });
+  const luauOnly = !ast && /\bcontinue\b|\btype\s+\w+\s*=/.test(source);
+  const features = inspectStructure(source, ast);
+  const variant = identifyVariant(source, ast, features);
+
+  const emptyAst = ast ?? { type: 'Chunk', body: [] };
+  const constants = collectConstants(emptyAst, /^R3E_\d+$/);
+  const cfg = readConstantTable(emptyAst);
+  const modulus = cfg ? detectModulusConstants(cfg.scalars) : [];
+  const indexMap = cfg ? describeIndexMap(cfg.indexMap) : null;
+  const prng = detectPrng(emptyAst, constants);
+  const byteArrays = describeByteArrays(emptyAst, null);
+  const identifiers = countIdentifiers(emptyAst);
+  const damage = findSemanticDamage(emptyAst);
+  const hits = collectHits(emptyAst);
+
+  // profile the largest blob, which for the loader variants is the payload
+  let byteProfileOut = null;
+  let longest = null;
+  walk(emptyAst, (node) => {
+    if (node.type !== 'StringLiteral') return;
+    const decoded = decodeLuaString(node);
+    if (!decoded) return;
+    if (!longest || decoded.byteLength > longest.byteLength) longest = decoded;
+  });
+  if (longest && longest.byteLength >= 128) byteProfileOut = byteProfile(longest.bytes);
+
+  // base85 payload layer: pure arithmetic, so it is decoded rather than guessed
+  let payloadLayer = null;
+  if (features.base85Alphabet && longest) {
+    const { bytes, rejected } = decodeBase85Groups(longest.text);
+    if (bytes.length >= 64 && rejected === 0) {
+      const container = describeContainer(bytes);
+      const printable = [...bytes].filter(b => b >= 32 && b <= 126).length / bytes.length;
+      payloadLayer = {
+        chars: longest.byteLength,
+        bytes: bytes.length,
+        entropy: Number(entropyOf(bytes).toFixed(3)),
+        printableShare: Number(printable.toFixed(3)),
+        container,
+        decodedText: bytes.length <= 512 * 1024 ? Buffer.from(bytes).toString('latin1') : null,
+      };
+    }
+  }
+
+  const guardOnly = variant.best?.id === 'guard-anti-tamper';
+  const verdict = [];
+  if (guardOnly) {
+    verdict.push('This sample is an Anti-Tamper guard, not a protected script.');
+    verdict.push('The guard ends by returning an empty function, so the file holds no payload.');
+  } else if (variant.best?.id === 'closure-vm') {
+    verdict.push('This is a protected sample, not a guard. The payload is inside a closure VM.');
+    verdict.push('No plaintext source is reachable statically from this wrapper shape.');
+  } else if (variant.best?.id === 'base85-bytecode') {
+    verdict.push('This is a protected sample: Lua 5.1 bytecode, base85-encoded and compressed,');
+    verdict.push('loaded with loadstring.');
+    if (payloadLayer) {
+      verdict.push(`The base85 layer was decoded: ${payloadLayer.chars} characters -> ${payloadLayer.bytes} bytes.`);
+      verdict.push('The layer below is NOT decoded: the wrapper uses a range coder with a fixed');
+      verdict.push('2048 window, which is not stock LZMA1, and recovering it means emulating');
+      verdict.push('the wrapper. The body below is the original file, still encoded.');
+    } else {
+      verdict.push('The base85 layer could not be decoded, so nothing below was attempted.');
+    }
+  } else if (variant.best?.id === 'string-blob-vm') {
+    verdict.push('This is a protected sample: one long encoded blob expanded by a generated decoder.');
+  } else if (luauOnly) {
+    verdict.push('This sample uses Luau-only syntax, so luaparse cannot build a tree for it.');
+    verdict.push('The banner and the size are reported; structural sections are skipped rather');
+    verdict.push('than guessed.');
+  } else {
+    verdict.push('No wYnFuscate structural marker matched; this may be a different tool.');
+  }
+  if (features.debugInfoProbe) {
+    verdict.push('The loader calls debug.info and builds a chunk name from it, so a re-wrapped');
+    verdict.push('copy reports the wrapper\'s line, not the original file.');
+  }
+  if (damage.findings.length) {
+    verdict.push(`${damage.findings.length} rename artefact(s) are destructive and cannot be repaired.`);
+  }
+
+  const ctx = {
+    banner: bannerMatch ? bannerMatch[1].trim() : null,
+    parseMode,
+    bytes: Buffer.byteLength(source),
+    lines: source.split('\n').length,
+    statements: ast ? ast.body.length : null,
+    guardOnly,
+    variant,
+    features,
+    payloadLayer,
+    parseMode,
+    parseError,
+    luauOnly,
+    cfg,
+    modulus,
+    indexMap,
+    prng,
+    byteArrays,
+    byteProfile: byteProfileOut,
+    identifiers,
+    damage,
+    hits,
+    verdict,
+  };
+
+  const report = renderReport(ctx);
+  const bodyHeader = [
+    '',
+    section('body (verbatim)'),
+    '-- Unmodified input, kept so the structure above can be checked against it.',
+    '',
+  ].join('\n');
+
+  await fs.promises.writeFile(outputPath, `${report}\n${bodyHeader}${source}\n`, { mode: 0o600 });
+
+  return {
+    status: 'ok',
+    guardOnly,
+    variant: variant.best?.id ?? 'unrecognised',
+    parseMode,
+    report: {
+      variant: variant.best?.id ?? 'unrecognised',
+      payloadDecoded: payloadLayer ? payloadLayer.bytes : 0,
+      constants: cfg ? cfg.scalars.size : 0,
+      indexMapSlots: indexMap ? indexMap.entries.length : 0,
+      indexMapCollisions: indexMap ? indexMap.collisions.length : 0,
+      byteArrays: byteArrays.length,
+      encodedBytes: byteArrays.reduce((a, b) => a + b.total, 0),
+      longestBlob: features.longBlob,
+      identifierShare: identifiers.topShare,
+      damageFindings: damage.findings.length,
+      damageKinds: damage.byKind.map(k => k.kind),
+      probes: hits.reduce((a, h) => a + h.count, 0),
+    },
+    note: guardOnly
+      ? 'Anti-Tamper guard only: the file contains no protected payload.'
+      : `${variant.best?.label ?? 'Unrecognised'} sample: the payload is decoded by the loader, not lifted to source.`,
+  };
+}
+
+module.exports = {
+  runWynFuscate,
+  // exported for tests
+  findSemanticDamage,
+  foldNumber,
+  decodeLuaString,
+  stringValue,
+  showString,
+  byteProfile,
+  describeIndexMap,
+  inspectStructure,
+  decodeBase85Groups,
+  describeContainer,
+  entropyOf,
+  longestLiteral,
+  identifyVariant,
+};
