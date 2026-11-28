@@ -1194,8 +1194,12 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 }
 
 // One bounded final static scan for source output of the eight independent engines.
+function obscuraEngineDir() {
+  return process.env.OBSCURA_ENGINE_DIR || path.join(REPO_ROOT, '.deobf', 'obscura-engine');
+}
+
 async function runObscuraEngine(inputPath, options) {
-  const dir = process.env.OBSCURA_ENGINE_DIR || path.join(REPO_ROOT, '.deobf', 'obscura-engine');
+  const dir = obscuraEngineDir();
   const cli = path.join(dir, 'deobfuscate.py');
   if (!fs.existsSync(cli)) return null;
   const work = await fs.promises.mkdtemp(path.join(options.tmpDir || path.dirname(inputPath), 'obscura-engine-'));
@@ -1340,4 +1344,5 @@ async function runTool(toolKey, inputPath, outputPath, options = {}) {
   return result;
 }
 
-module.exports = { REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };
+module.exports = {
+  obscuraEngineDir, REPO_ROOT, TOOLS_ROOT, applyFormat, applyGeminiRename, applyReconstruction, buildInvocation, childEnvironment, parseClydeReview, parseEngineReview, paths, runDump, runTool };

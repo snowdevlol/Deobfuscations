@@ -354,3 +354,27 @@ behaviour falls back to the static dump — a lifter can never make the command
 worse. Verified with the supplied engine: 63,231 bytes of Luau, `sha256`
 `bd25fec…` (identical to `obscura-recovery/recovered-loader.lua`), and the dump
 attached beside it.
+
+### Where to put the engine
+
+Two accepted locations, checked in this order:
+
+1. `OBSCURA_ENGINE_DIR=/opt/obscura-engine` (any path on the host).
+2. `<repo>/.deobf/obscura-engine/` — picked up automatically, no env var.
+
+The folder must contain `deobfuscate.py` (its siblings included). Its own
+dependencies are `lupa==2.8` and `luaparser==4.0.0`:
+
+```bash
+python3 -m pip install -r .deobf/obscura-engine/requirements.txt
+```
+
+Self-check that the bot sees it:
+
+```bash
+node -e "const {obscuraEngineDir}=require('./DiscordBot/src/tools');\
+console.log(obscuraEngineDir(), require('fs').existsSync(obscuraEngineDir()+'/deobfuscate.py'))"
+```
+
+Both locations are ignored by git, so an installed engine can never end up in a
+commit.
