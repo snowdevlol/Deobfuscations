@@ -67,7 +67,8 @@ LCK=16777213   _NST=256   laf=108   handlers=81
 
 - `artifacts/obscura-payload.txt` — الحمولة نفسها
 - `out/handlers.json` — أجسام الهاندلرات حرفيًا من الحمولة
-- `out/recovered/` — مخرجات المرجع (`result.lua`, `result.asm.txt`, ...)
+- `out/recovered/result.lua` — **متتبَّع** (الكود المفكوك، 63KB)
+- باقي `out/recovered/` (`result.asm.txt`, `result.mixed.lua`) و`result.ir.json` — محليًا فقط
 
 ## 6. تقدّم المرحلة 1 (الاستعداد للسورس)
 
