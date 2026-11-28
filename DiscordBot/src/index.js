@@ -1108,6 +1108,9 @@ async function handleMessage(message) {
       tmpDir: tempDir,
       timeoutMs: parsed.command === '.dump' ? Math.min(config.processTimeoutMs, config.dumpTimeoutMs) : config.processTimeoutMs,
       sourceFilename: input.name,
+      // Obscura links only answer the loader's own request shape, so the URL is
+      // handed to the lifter instead of the downloaded placeholder page.
+      sourceUrl: toolKey === 'obscura' && choice.kind === 'url' ? choice.url : undefined,
       // One Lua file per request: optionally ask for the unmodified reconstruction.
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,

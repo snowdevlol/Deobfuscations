@@ -403,3 +403,22 @@ console.log(obscuraEngineDir(), require('fs').existsSync(obscuraEngineDir()+'/de
 
 Both locations are ignored by git, so an installed engine can never end up in a
 commit.
+
+## 21. Coverage on other builds
+
+Two changes make `.obs` work beyond the one wrapper the static decoder was
+written for:
+
+**The lifter runs first.** `runToolRaw` calls the bundled lifter before the
+static decoder. Builds the decoder cannot recognise (a different Base85
+wrapper, other opcode tables, standalone readers) are handled by the lifter
+instead of failing with "not a payload the static decoder recognizes". The dump
+remains the fallback, and it now carries the lifter's error so the note explains
+what stopped the recovery.
+
+**Obscura links are handed to the lifter.** `https://api.obscuravm.com/...`
+answers only the loader's request shape; a plain download returns the
+"Protected by Obscura" page. When the request came in as a URL and the host is
+`*.obscuravm.com`, the URL itself is passed to the lifter, which fetches it with
+the right headers. Any other host is ignored and the uploaded file is used, so
+this cannot be used to make the bot fetch arbitrary URLs.

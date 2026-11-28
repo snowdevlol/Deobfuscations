@@ -433,3 +433,73 @@ test('dependencies shipped in the image are used without pip', { skip }, async (
     if (saved.deps === undefined) delete process.env.OBSCURA_DEPS; else process.env.OBSCURA_DEPS = saved.deps;
   }
 });
+
+test('the lifter runs before the static decoder, so unrecognized builds still work', { skip }, async () => {
+  const dir = workdir();
+  // A file the static decoder rejects outright.
+  const odd = path.join(dir, 'odd.txt');
+  fs.writeFileSync(odd, 'local x = 1 return x\n');
+  delete process.env.OBSCURA_ENGINE_DISABLE;
+  delete process.env.OBSCURA_ENGINE_DIR;
+  process.env.OBSCURA_ENGINE_DIR = fakeEngine(dir, 'local recovered = true\nreturn recovered\n');
+  try {
+    const { runTool } = require('../src/tools');
+    const out = path.join(dir, 'odd.out.txt');
+    const result = await runTool('obscura', odd, out, { tmpDir: dir, timeoutMs: 60000 });
+    assert.equal(result.obscuraEngine, true);
+    assert.equal(result.syntax, 'luau');
+    assert.match(fs.readFileSync(out, 'utf8'), /return recovered/);
+  } finally {
+    process.env.OBSCURA_ENGINE_DISABLE = '1';
+    delete process.env.OBSCURA_ENGINE_DIR;
+  }
+});
+
+function argvEchoEngine(rootDir) {
+  const dir = path.join(rootDir, 'engine-argv');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'deobfuscate.py'), [
+    'import sys, pathlib, json',
+    'args = sys.argv[1:]',
+    'out = pathlib.Path(args[args.index("--output-dir") + 1]) / "run1"',
+    'out.mkdir(parents=True, exist_ok=True)',
+    `(out / "result.lua").write_text('return ' + json.dumps(args[0]), encoding="utf-8")`,
+  ].join('\n'));
+  return dir;
+}
+
+test('an Obscura link is handed to the lifter instead of the fetched page', { skip }, async () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  delete process.env.OBSCURA_ENGINE_DISABLE;
+  process.env.OBSCURA_ENGINE_DIR = argvEchoEngine(dir);
+  try {
+    const { runTool } = require('../src/tools');
+    const out = path.join(dir, 'url.out.txt');
+    const result = await runTool('obscura', path.join(dir, 'payload.txt'), out,
+      { tmpDir: dir, timeoutMs: 60000, sourceUrl: 'https://api.obscuravm.com/scripts/3228593166326115977' });
+    assert.equal(result.obscuraEngine, true);
+    assert.match(fs.readFileSync(out, 'utf8'), /api\.obscuravm\.com\/scripts\/3228593166326115977/);
+  } finally {
+    process.env.OBSCURA_ENGINE_DISABLE = '1';
+    delete process.env.OBSCURA_ENGINE_DIR;
+  }
+});
+
+test('foreign hosts never reach the lifter', { skip }, async () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  delete process.env.OBSCURA_ENGINE_DISABLE;
+  process.env.OBSCURA_ENGINE_DIR = argvEchoEngine(dir);
+  try {
+    const { runTool } = require('../src/tools');
+    const out = path.join(dir, 'foreign.out.txt');
+    const result = await runTool('obscura', path.join(dir, 'payload.txt'), out,
+      { tmpDir: dir, timeoutMs: 60000, sourceUrl: 'https://example.com/scripts/1' });
+    assert.equal(result.obscuraEngine, true);
+    assert.doesNotMatch(fs.readFileSync(out, 'utf8'), /example\.com/);
+  } finally {
+    process.env.OBSCURA_ENGINE_DISABLE = '1';
+    delete process.env.OBSCURA_ENGINE_DIR;
+  }
+});

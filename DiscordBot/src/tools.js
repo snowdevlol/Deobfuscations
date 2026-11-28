@@ -856,6 +856,20 @@ async function validateHerculesSource(source, outputPath, options = {}) {
 }
 
 async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
+  // The bundled lifter understands more builds than the static decoder (the
+  // static decoder only maps the one wrapper it was written for). Run it first;
+  // fall back to the dump when it cannot handle the input.
+  let obscuraEngineFailure = null;
+  if (toolKey === 'obscura') {
+    const early = await runObscuraEngine(inputPath, options);
+    if (early && !early.failed) {
+      await fs.promises.copyFile(early.path, outputPath);
+      const stat = await fs.promises.stat(outputPath);
+      return { stdout: '', stderr: '', size: stat.size, formattingWarning: false, syntax: 'luau',
+        obscuraEngine: true, obscuraSingleFile: true };
+    }
+    obscuraEngineFailure = early?.reason || null;
+  }
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
   if (selectedToolKey === 'luast') {
@@ -1054,22 +1068,8 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     } catch {
       await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
     }
-    const engineResult = await runObscuraEngine(inputPath, options);
-    if (engineResult?.failed) {
-      return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
-        obscuraEngineFailed: engineResult.reason,
-        ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
-    }
-    if (engineResult) {
-      // One attachment: the recovered, cleaned source. The dump and the strings
-      // sidecar are internal diagnostics and are not sent when a lifter ran.
-      await fs.promises.copyFile(engineResult.path, outputPath);
-      await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
-      const recovered = await fs.promises.stat(outputPath);
-      return { ...result, size: recovered.size, formattingWarning: false, syntax: 'luau',
-        obscuraEngine: true, obscuraSingleFile: true };
-    }
     return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
+      ...(obscuraEngineFailure ? { obscuraEngineFailed: obscuraEngineFailure } : {}),
       ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
   }
   if (selectedToolKey === 'ironveil') {
@@ -1290,6 +1290,18 @@ function obscuraEngineDir() {
   return candidates.find(dir => fs.existsSync(path.join(dir, 'deobfuscate.py'))) || candidates[0];
 }
 
+// Only the vendor's own hosts: the lifter fetches with the loader's request
+// shape, and no other host should be contacted from here.
+function obscuraUrlTarget(value) {
+  if (!value) return null;
+  try {
+    const url = new URL(String(value));
+    if (url.protocol !== 'https:') return null;
+    if (!/(^|\.)obscuravm\.com$/i.test(url.hostname)) return null;
+    return url.toString();
+  } catch { return null; }
+}
+
 async function runObscuraEngine(inputPath, options) {
   const dir = obscuraEngineDir();
   const cli = path.join(dir, 'deobfuscate.py');
@@ -1303,8 +1315,9 @@ async function runObscuraEngine(inputPath, options) {
       invocationOptions.env = { ...invocationOptions.env,
         PYTHONPATH: [deps.path, invocationOptions.env.PYTHONPATH].filter(Boolean).join(path.delimiter) };
     }
+    const target = obscuraUrlTarget(options.sourceUrl) || inputPath;
     await (options.runProcess || runProcess)(pythonBin(),
-      [cli, inputPath, '--output-dir', work, '--keep-terminal-loader'], invocationOptions);
+      [cli, target, '--output-dir', work, '--keep-terminal-loader'], invocationOptions);
   } catch (error) {
     await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
     // The engine is installed but unusable (missing python module, crash, ...).
