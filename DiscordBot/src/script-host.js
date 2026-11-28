@@ -328,7 +328,16 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
         };
       }
       const reason = decoy || (script ? 'no-code' : 'no-script');
-      attempts.push({ profile: profile.id, status: response.status, ok: false, reason });
+      attempts.push({
+        profile: profile.id,
+        status: response.status,
+        ok: false,
+        reason,
+        // The shape and status alone cannot separate a decoy from a JSON
+        // status page, so record what the answer actually was.
+        contentType: String(response.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase() || null,
+        bytes: response.buffer?.length ?? null,
+      });
       // A decoy is the host saying it does not believe the client: another
       // shape may still be believed, so the ladder keeps going.
       lastError = Object.assign(
