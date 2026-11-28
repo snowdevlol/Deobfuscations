@@ -36,6 +36,8 @@ CLI
 
 from __future__ import annotations
 
+import hashlib
+
 import argparse
 import json
 import re
@@ -210,6 +212,11 @@ class Payload:
         if 1 <= opcode <= len(self.laf):
             return self.laf[opcode - 1]
         return False
+
+    def build_fingerprint(self) -> str:
+        """Stable id for this build: opcode table plus the mined constants."""
+        seed = "|".join(str(x) for x in self.laf) + f"|{self.lck}|{self.lcl}"
+        return hashlib.sha256(seed.encode()).hexdigest()[:12]
 
     def _blocks(self) -> list[Block]:
         starts = [m.start() for m in CHUNK_RE.finditer(self.src)] + [len(self.src)]

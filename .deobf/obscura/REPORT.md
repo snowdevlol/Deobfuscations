@@ -280,3 +280,20 @@ executable Lua — opcode semantics, constants/strings, and emission — togethe
 the measurements behind them (207 blocks, 69 raw opcodes, 36 operations, 101
 handlers, 8 state-dependent opcodes, 11 fingerprint collisions). The dump is not
 a stepping stone we can skip: it is the input every later milestone consumes.
+
+## 17. Semantic opcode names (milestone 1)
+
+The dump now names opcodes when the build is known:
+
+| Build fingerprint | Named opcodes | Source |
+| --- | --- | --- |
+| `f3899dd789f7` | 61 of 69 | `opcode_names.json`, keyed by `sha256(laf | lck | lcl)` |
+
+Verification: names were cross-checked against an independent decode of the same
+build across all 20,673 instructions (`CLEAR_CELL`, `CLOSURE`, `SET_CELL`,
+`CONSTANT`, `JUMP`, `PUSH_BOOLEAN`, … appear at identical positions in both).
+Eight opcodes decode to two different operations depending on VM state and are
+deliberately left unnamed; a build not in the table prints no names at all.
+
+Format change: each instruction line gained a name column —
+`  00004  op100    CONSTANT                 slot8         3259        0`.

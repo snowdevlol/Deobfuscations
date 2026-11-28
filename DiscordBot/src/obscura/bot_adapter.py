@@ -37,6 +37,22 @@ def parse(argv):
     return args
 
 
+def opcode_names(payload) -> dict:
+    """Semantic names for this exact build, when the table knows its fingerprint.
+
+    Names are derived from instruction-level behaviour analysis of that build:
+    an opcode that could not be resolved to a single operation is left unnamed
+    rather than guessed. Other builds simply get no names.
+    """
+    path = Path(__file__).resolve().parent / "opcode_names.json"
+    try:
+        table = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    entry = table.get(payload.build_fingerprint())
+    return entry if isinstance(entry, dict) else {}
+
+
 def dump(payload, decoder, report) -> str:
     handlers = len({v for v in payload.laf if v is not False})
     lines = [
@@ -50,17 +66,22 @@ def dump(payload, decoder, report) -> str:
     ]
     if report.failed:
         lines.append(f"; undecoded blocks: {report.failed[:20]}")
+    names = opcode_names(payload)
+    if names:
+        lines.append(f"; build={payload.build_fingerprint()} named_ops={len(names)}"
+                     f" (unnamed opcodes keep their number; numbering is per build)")
     counts = Counter(op for row in report.blocks for op, _a, _b in row["_instructions"])
     if counts:
         top = " ".join(f"op{op}x{count}" for op, count in counts.most_common(8))
         lines.append(f"; ops distinct={len(counts)} total={sum(counts.values())} top: {top}")
-        lines.append("; columns: ip  op(raw, per build)  slot(handler)  operand_a  operand_b")
+        lines.append("; columns: ip  op(raw, per build)  name(semantic, when known)  slot(handler)  operand_a  operand_b")
     for row in report.blocks:
         lines.append(f"; block {row['index']} pid={row['pid']} ({row['pid_source']})"
                      f" n={row['instructions']}")
         for ip, (op, a, b) in enumerate(row["_instructions"], 1):
             slot = payload.slot_for(op)
-            lines.append(f"  {ip:05d}  op{op:<6d} slot{str(slot):<5s} {a:>8d} {b:>8d}")
+            name = names.get(str(op), "")
+            lines.append(f"  {ip:05d}  op{op:<6d} {name:<24s} slot{str(slot):<5s} {a:>8d} {b:>8d}")
     return "\n".join(lines) + "\n"
 
 

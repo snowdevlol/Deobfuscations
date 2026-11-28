@@ -235,8 +235,27 @@ test('the dump header states the operation mix and the column meanings', { skip 
   spawnSync('python3', [path.join(__dirname, '..', 'src', 'obscura', 'bot_adapter.py'), path.join(dir, 'payload.txt'), out]);
   const head = fs.readFileSync(out, 'utf8').split('\n').slice(0, 8).join('\n');
   assert.match(head, /; ops distinct=\d+ total=\d+ top: op\d+x\d+/);
-  assert.match(head, /; columns: ip {2}op\(raw, per build\) {2}slot\(handler\)/);
+  assert.match(head, /; columns: ip {2}op\(raw, per build\) {2}name\(semantic/);
   const declared = Number(/total=(\d+)/.exec(head)[1]);
   const listed = fs.readFileSync(out, 'utf8').split('\n').filter(l => /^  \d{5}  op/.test(l)).length;
   assert.equal(declared, listed);
+});
+
+test('a known build is decoded with semantic opcode names', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})\nfrom decode import Payload\nfrom bot_adapter import opcode_names\np = Payload(open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read())\nnames = opcode_names(p)\nprint(len(names), names.get('100'), names.get('57'), p.build_fingerprint())`], { encoding: 'utf8' });
+  const [count, constant, clearCell, fingerprint] = probe.stdout.trim().split(/\s+/);
+  assert.equal(Number(count), 61);
+  assert.equal(constant, 'CONSTANT');
+  assert.equal(clearCell, 'CLEAR_CELL');
+  assert.equal(fingerprint, 'f3899dd789f7');
+});
+
+test('an unknown build gets no names instead of guesses', { skip }, () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  const out = path.join(dir, 'unnamed.txt');
+  spawnSync('python3', [path.join(__dirname, '..', 'src', 'obscura', 'bot_adapter.py'), path.join(dir, 'payload.txt'), out]);
+  const head = fs.readFileSync(out, 'utf8').split('\n').slice(0, 8).join('\n');
+  assert.doesNotMatch(head, /; build=/);
+  assert.doesNotMatch(head, /CONSTANT {2,}slot/);
 });

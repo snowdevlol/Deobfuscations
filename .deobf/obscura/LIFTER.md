@@ -19,7 +19,29 @@ not one. This note records what is already proven and what each gate requires.
 So the program really is a small register VM with ~36 operations. That is the
 good news: the ISA is small.
 
-## Gate 1 — opcode semantics (partially solved)
+## Gate 1 — opcode semantics (milestone 1 delivered, per build)
+
+**Status:** shipped. `opcode_names.json` maps a build fingerprint
+(`sha256(laf | lck | lcl)`) to the opcodes of that build that resolve to exactly
+one operation. For build `f3899dd789f7` that is 61 of 69 opcodes; the remaining 8
+decode to two different operations depending on VM state, so they keep their
+number. A build whose fingerprint is not in the table prints no names at all —
+never a guess.
+
+```
+; build=f3899dd789f7 named_ops=61 (unnamed opcodes keep their number; …)
+  00001  op57     CLEAR_CELL               slot21     5914389        0
+  00004  op100    CONSTANT                 slot8         3259        0
+```
+
+The names are cross-checked against an independent decode of the same build,
+instruction by instruction, over all 20,673 instructions. What remains for this
+gate is a *portable* table derived from handler structure, so that a new build
+gets names without a prior decode.
+
+### Why the first pass was not shipped
+
+
 
 Each instruction already carries its **handler slot** (`slot_for(op)`), and a
 handler's body *is* the operation. The obstacle is naming them safely:
