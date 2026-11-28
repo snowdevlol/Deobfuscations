@@ -1222,9 +1222,10 @@ async function handleMessage(message) {
       const wynReport = toolResult?.report || {};
       const damage = (wynReport.damageKinds || []).join(', ');
       result.note = toolResult?.guardOnly
-        ? 'wYnFuscate v4 Anti-Tamper guard only: the file carries no protected payload, so nothing was decrypted. '
+        ? 'wYnFuscate Anti-Tamper guard only: the file carries no protected payload, so nothing was decrypted. '
           + 'The report maps the constant table, index table and encoded arrays; the body is appended verbatim.'
-        : 'Static wYnFuscate v4 structural recovery; the input was not executed and no renaming was applied.';
+        : `Static wYnFuscate analysis (${wynReport.variant || 'unrecognised variant'}); the input was not executed and no renaming was applied. `
+          + 'The protected payload stays encoded: this report describes the wrapper, it does not lift the payload to source.';
       if (damage) result.note += ` Destructive rename artefacts present (${damage}); they are not recoverable from this file.`;
       result.reviewWarning = Boolean(toolResult?.guardOnly || wynReport.damageFindings);
     }

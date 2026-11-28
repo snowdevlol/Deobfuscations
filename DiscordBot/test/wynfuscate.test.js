@@ -8,6 +8,8 @@ const path = require('node:path');
 
 const {
   runWynFuscate,
+  inspectStructure,
+  identifyVariant,
   findSemanticDamage,
   foldNumber,
   decodeLuaString,
@@ -203,7 +205,7 @@ test('the .wyn command is registered, dispatched and reachable from the menu', (
   assert.match(commands, /'\.wyn':\s*\{\s*key:\s*'wynfuscate'/);
   assert.match(commands, /\\\.wyn/); // the dispatch regex must accept it
   assert.match(tools, /toolKey === 'wynfuscate'/);
-  assert.match(components, /\['wynfuscate',\s*'wYnFuscate v4'/);
+  assert.match(components, /\['wynfuscate',\s*'wYnFuscate'/);
   assert.match(components, /help_cmd_wyn/);
   assert.match(i18n, /help_cmd_wyn:/);
 });
@@ -217,4 +219,105 @@ test('every dispatchable engine appears in the .deobf menu', () => {
   const missing = mapped.filter(key => !buttons.has(key));
   assert.deepStrictEqual(missing, [], `engines missing from .deobf: ${missing.join(', ')}`);
   assert.ok(buttons.has('wynfuscate'), 'wYnFuscate must be selectable');
+});
+
+
+// ---------------------------------------------------------------------------
+// Variant detection
+//
+// The shapes below are reduced from real files in terrorlua/obfuscator-samples.
+// They are tiny on purpose: the detector keys on structure, not on size, so a
+// sample that classifies correctly in 200 bytes classifies the same at 1 MB.
+// ---------------------------------------------------------------------------
+
+const CLOSURE_VM = `-- Protected by wYnFuscate: https://wynfuscate.com
+return(function(Ja,JB,JW,...)if not Ja then Ja=getfenv end if not Ja then Ja=(function()local Js=getfenv;return Js end)()end
+if not JB then JB=setmetatable end
+local function q1(a,b) local t={} for i=1,#a do t[i]=a[i] end return t end
+local function q2(s) local o={} for i=1,#s do o[i]=string.byte(s,i) end return o end
+local body=q2("\\027\\076\\117\\097")
+return q1(body) end)(...)`;
+
+const BASE85 = `-- Protected by wYnFuscate: https://wynfuscate.com
+return(function()local e9=loadstring or load if not e9 then error("\\101\\110\\104\\097\\110\\099\\101\\100")end
+local m2,C6,h0,M7=string.byte,string.char,string.sub,math.floor
+local L3=table.unpack or unpack
+local G7=table.concat
+local N2=[[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#]]
+local l4={}for a0=1,#N2 do l4[m2(N2,a0)]=a0-1 end
+local function Z8(y7)local d1,n9={},1 local i4,q4=#y7,1 while q4<=i4 do local x3=0 for I1=0,4 do local Z5=m2(y7,q4+I1)if not Z5 then break end x3=x3*85+(l4[Z5]or 0)end q4=q4+5 d1[n9]=M7(x3/16777216)%256;n9=n9+1 end return G7(d1)end
+local function a1(E4)local y5=1 local B4=m2(E4,1)or 0 if B4<0 then error("bad")end y5=5 local m3=4294967295 local T9=0 for S6=1,5 do T9=T9*256+m2(E4,y5)or 0 end local E2=16777216 local J9={}for M9=1,8128 do J9[M9]=1024 end local function s5(i)local k1=J9[i]local X6=M7(m3/2048)*k1 if T9<X6 then m3=X6 J9[i]=k1+M7((2048-k1)/32)return 0 else m3=m3-X6 T9=T9-X6 return 1 end end return a1 end
+local U1=a1(Z8("blob"))
+local E5=(getfenv and getfenv(0))or _ENV or _G
+local M1=[[=wynfuscate]]
+do local E9=debug;local v2=E9 and E9.info;if v2 then local g2,J2=pcall(v2,2,"\\115") end end
+local L7,A0=e9(U1,M1)if not L7 then error("failed")end return L7()end)()`;
+
+test('variant: a guard with no payload is named as such', () => {
+  const ast = parse(GUARD);
+  const features = inspectStructure(GUARD, ast);
+  const { best } = identifyVariant(GUARD, ast, features);
+  assert.strictEqual(best.id, 'guard-anti-tamper');
+});
+
+test('variant: a getfenv-bootstrap closure VM is recognised', () => {
+  const ast = parse(CLOSURE_VM);
+  const features = inspectStructure(CLOSURE_VM, ast);
+  assert.strictEqual(features.getfenvBootstrap, true);
+  assert.strictEqual(identifyVariant(CLOSURE_VM, ast, features).best.id, 'closure-vm');
+});
+
+test('variant: a base85 bytecode loader is recognised', () => {
+  const ast = parse(BASE85);
+  const features = inspectStructure(BASE85, ast);
+  assert.strictEqual(features.base85Alphabet, true);
+  assert.strictEqual(features.streamDecode, true);
+  assert.strictEqual(features.chunknameMarker, true);
+  assert.strictEqual(identifyVariant(BASE85, ast, features).best.id, 'base85-bytecode');
+});
+
+test('variant: a long blob VM is recognised without a getfenv bootstrap', () => {
+  const blob = 'A'.repeat(3000);
+  const source = `return(function(...)local b="${blob}" for i=1,100 do end return b end)(...)`;
+  const ast = parse(source);
+  const features = inspectStructure(source, ast);
+  assert.strictEqual(features.getfenvBootstrap, false);
+  assert.ok(features.longBlob >= 3000);
+  assert.strictEqual(identifyVariant(source, ast, features).best.id, 'string-blob-vm');
+});
+
+test('a real protected sample is not called a guard, and its body survives verbatim', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'vm.lua');
+  const output = path.join(dir, 'vm.out.lua');
+  fs.writeFileSync(input, CLOSURE_VM);
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.guardOnly, false);
+  assert.strictEqual(result.variant, 'closure-vm');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.ok(text.includes(CLOSURE_VM), 'the input must be appended unchanged');
+  assert.match(text, /protected sample/i);
+});
+
+test('a Luau-only sample reports its banner instead of failing outright', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'luau.lua');
+  const output = path.join(dir, 'luau.out.lua');
+  // `continue` is Luau-only and luaparse cannot parse it.
+  fs.writeFileSync(input, '-- Protected by wYnFuscate: https://wynfuscate.com\nfor i = 1, 3 do if i > 1 then continue end end\n');
+
+  const result = await runWynFuscate(input, output);
+
+  assert.strictEqual(result.parseMode, 'unparsed');
+  const text = fs.readFileSync(output, 'utf8');
+  assert.match(text, /Luau-only syntax/);
+});
+
+test('an unparsable file with no wYnFuscate banner is still rejected', async () => {
+  const dir = scratch();
+  const input = path.join(dir, 'junk.lua');
+  fs.writeFileSync(input, 'local x = ');
+  await assert.rejects(() => runWynFuscate(input, path.join(dir, 'o.lua')), /WYN_PARSE_FAILED/);
 });

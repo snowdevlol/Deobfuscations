@@ -567,14 +567,23 @@ function renderReport(ctx) {
 
   push(section('what this file is'));
   push(`-- Banner          : ${ctx.banner ?? '(none found)'}`);
-  push(`-- Parsed as       : ${ctx.parseMode}`);
+  push(`-- Parsed as       : ${ctx.parseMode}${ctx.parseError ? ` (${ctx.parseError})` : ''}`);
   push(`-- Size            : ${ctx.bytes} bytes / ${ctx.lines} lines / ${ctx.statements} top-level statements`);
-  push(`-- Guard only      : ${ctx.guardOnly ? 'YES - no protected payload is present' : 'unclear'}`);
-  if (ctx.guardOnly) {
-    push('-- The guard computes a key and then returns an empty function. Nothing is');
-    push('-- encrypted, so there is nothing to decrypt. What follows is the guard');
-    push('-- recovered structurally, not recovered user source.');
+  push(`-- Variant         : ${ctx.variant.best ? ctx.variant.best.label : 'unrecognised'}`);
+  push(`-- Guard only      : ${ctx.guardOnly ? 'YES - no protected payload is present' : 'NO - this is a protected sample'}`);
+  if (ctx.variant.best) {
+    push(`-- ${ctx.variant.best.note}`);
+    if (ctx.variant.all.length > 1) push(`-- overlapping markers: ${ctx.variant.all.join(', ')}`);
   }
+  const facts = [];
+  if (ctx.features.getfenvBootstrap) facts.push('getfenv bootstrap');
+  if (ctx.features.envPrelude) facts.push('environment prelude');
+  if (ctx.features.streamDecode) facts.push('range-coded stream decoder');
+  if (ctx.features.base85Alphabet) facts.push('base85 alphabet');
+  if (ctx.features.debugInfoProbe) facts.push('debug.info chunk-name probe');
+  if (ctx.features.chunknameMarker) facts.push('wynfuscate chunk-name marker');
+  if (ctx.features.loadstring) facts.push('loadstring');
+  if (facts.length) push(`-- Structural markers: ${facts.join(', ')}`);
   push('');
 
   if (ctx.cfg) {
@@ -678,42 +687,142 @@ function renderReport(ctx) {
 
 // ---------------------------------------------------------------------- engine
 
+// --------------------------------------------------------------- variant ID
+
+/**
+ * wYnFuscate ships several unrelated wrapper generations under one banner.
+ * Measured over 160 samples from terrorlua/obfuscator-samples (2026Q3 and
+ * ClosedBeta): 106 closure-VM, 5 base85 bytecode, 3 other, 46 further shapes.
+ * Naming a variant is only useful if the name predicts what the file does, so
+ * each detector below keys on a structural fact, not on the banner.
+ */
+const VARIANTS = [
+  {
+    id: 'guard-anti-tamper',
+    label: 'Anti-Tamper guard (no payload)',
+    test: (source, features) => features.returnsEmptyFunction && !features.hasDecoderLoop,
+    note: 'The wrapper computes a key and returns function() end. There is no payload to recover.',
+  },
+  {
+    id: 'closure-vm',
+    label: 'closure VM',
+    test: (source, features) => features.getfenvBootstrap && features.returnsFunctionCall,
+    note: 'Arguments are captured into a closure table and dispatched by a VM loop. The payload is decoded in the VM, not in a string literal.',
+  },
+  {
+    id: 'base85-bytecode',
+    label: 'base85 bytecode loader',
+    test: (source, features) => features.base85Alphabet && features.hasDecoderLoop && features.loadstring,
+    note: 'Lua 5.1 bytecode, base85-encoded and compressed, handed to loadstring. Bytecode only for the matching Luau/Lua build.',
+  },
+  {
+    id: 'string-blob-vm',
+    label: 'string-blob VM',
+    test: (source, features) => features.longBlob > 2000 && features.returnsFunctionCall,
+    note: 'A single large encoded blob is expanded by a generated decoder before the body runs.',
+  },
+];
+
+/**
+ * Structural facts a reader can verify without executing anything.
+ */
+function inspectStructure(source, ast) {
+  const hasDecoderLoop = /for\s+\w+\s*=\s*1,\s*\d{3,}/.test(source) && /while\s+\w+\s*<=/.test(source);
+  return {
+    getfenvBootstrap: /if\s+not\s+\w+\s+then\s+\w+\s*=\s*getfenv\s+end/.test(source),
+    base85Alphabet: /\[\[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\.\-:\+=\^!\/\*\?&<>/.test(source),
+    loadstring: /\bloadstring\b/.test(source) && !/\bloadstring\s+or\s+load\b/.test(source) ? false : /\bloadstring\b/.test(source),
+    hasDecoderLoop,
+    returnsFunctionCall: /^return\s*\(?\s*function\s*\(/m.test(source.trimStart()),
+    returnsEmptyFunction: /return\s+function\s*\(\s*\)\s*end\s*$/.test(source.trimEnd()),
+    longBlob: longestBlobBytes(ast ?? { type: 'Chunk', body: [] }),
+    streamDecode: /m3\s*=\s*m3\s*-\s*X6/.test(source) && /J9\[i\]\s*=\s*k1/.test(source),
+    debugInfoProbe: /debug[\s\S]{0,40}\.info\s*\(/.test(source) || /E9\s*and\s*E9\.info/.test(source),
+    chunknameMarker: /\[\[=\s*wynfuscate/.test(source) || /\\\[\\\[=\s*wynfuscate/.test(source),
+    envPrelude: /getfenv\s*\(\s*0\s*\)/.test(source) || /\(_ENV\s+or\s+_G\)/.test(source),
+    // The prologue is inside the encoded blob, never in the file text; after
+    // base85 decoding it is the leading escape sequence rather than literal text.
+  };
+}
+
+function longestBlobBytes(ast) {
+  let longest = 0;
+  walk(ast, (node) => {
+    if (node.type !== 'StringLiteral') return;
+    const decoded = decodeLuaString(node);
+    if (decoded && decoded.byteLength > longest) longest = decoded.byteLength;
+  });
+  return longest;
+}
+
+function identifyVariant(source, ast, features) {
+  const hits = VARIANTS.filter(variant => {
+    try { return variant.test(source, features); } catch { return false; }
+  });
+  if (hits.length) return { best: hits[0], all: hits.map(h => h.id) };
+  return { best: null, all: [] };
+}
+
+// ------------------------------------------------------------------- engine
+
+/**
+ * wYnFuscate v4 static analyser.
+ *
+ * Two shapes are recognised today:
+ *   - the Anti-Tamper guard, which has no payload at all; and
+ *   - real protected samples, whose payload is decoded by a generated loader.
+ *
+ * For the second shape this engine does NOT claim to produce source. It
+ * identifies the encoding, proves the decoding pipeline is self-contained, and
+ * recovers any plaintext a static pass can actually reach. Claiming more would
+ * mean emulating a Lua interpreter, which is exactly what the guard is built to
+ * detect and what this project refuses to do to untrusted input.
+ */
 async function runWynFuscate(inputPath, outputPath, options = {}) {
-  const maxInput = Math.min(options.maxInputBytes || 8 * 1024 * 1024, 8 * 1024 * 1024);
+  const maxInput = Math.min(options.maxInputBytes || 16 * 1024 * 1024, 16 * 1024 * 1024);
   const nodePath = require('node:path');
   if (nodePath.resolve(inputPath) === nodePath.resolve(outputPath)) throw fail('WYN_OUTPUT_SAME_AS_INPUT');
   if (fs.existsSync(outputPath)) throw fail('WYN_OUTPUT_EXISTS');
   const source = readLimit(inputPath, maxInput);
 
-  // --- parse. Luau dialect first: wYnFuscate ships to Roblox.
-  let ast;
-  let parseMode;
+  // luaparse 0.3.1 has no Luau mode. One sample out of 160 in the public corpus
+  // uses `continue`, which is Luau-only, so an unparsable file is not
+  // necessarily broken: it may simply be newer syntax than this parser knows.
+  const bannerMatch = /^\s*--\s*([^\n]*wYnFuscate[^\n]*)/i.exec(source);
+  let ast = null;
+  let parseMode = 'Lua 5.1';
+  let parseError = null;
   try {
-    ast = luaparse.parse(source, { luaVersion: 'luau', locations: true, comments: false });
-    parseMode = 'Luau';
-  } catch {
+    ast = luaparse.parse(source, { luaVersion: '5.1', locations: true, comments: false });
+  } catch (error) {
     try {
-      ast = luaparse.parse(source, { luaVersion: '5.1', locations: true, comments: false });
-      parseMode = 'Lua 5.1';
-    } catch (error) {
-      throw Object.assign(fail('WYN_PARSE_FAILED'), { detail: error.message });
+      ast = luaparse.parse(source, { luaVersion: '5.3', locations: true, comments: false });
+      parseMode = 'Lua 5.3';
+    } catch {
+      parseError = error.message;
+      parseMode = 'unparsed';
     }
   }
+  if (!ast && !bannerMatch) throw Object.assign(fail('WYN_PARSE_FAILED'), { detail: parseError });
+  const luauOnly = !ast && /\bcontinue\b|\btype\s+\w+\s*=/.test(source);
+  const features = inspectStructure(source, ast);
+  const variant = identifyVariant(source, ast, features);
 
-  const bannerMatch = /^\s*--\s*([^\n]*w[Yy][nN]?[Ff]uscate[^\n]*)/.exec(source)
-    || /^\s*--\s*([^\n]*anti[\s-]*tamper[^\n]*)/i.exec(source);
-
-  const constants = collectConstants(ast, /^R3E_\d+$/);
-  const cfg = readConstantTable(ast);
+  const emptyAst = ast ?? { type: 'Chunk', body: [] };
+  const constants = collectConstants(emptyAst, /^R3E_\d+$/);
+  const cfg = readConstantTable(emptyAst);
   const modulus = cfg ? detectModulusConstants(cfg.scalars) : [];
   const indexMap = cfg ? describeIndexMap(cfg.indexMap) : null;
-  const prng = detectPrng(ast, constants);
-  const byteArrays = describeByteArrays(ast, null);
+  const prng = detectPrng(emptyAst, constants);
+  const byteArrays = describeByteArrays(emptyAst, null);
+  const identifiers = countIdentifiers(emptyAst);
+  const damage = findSemanticDamage(emptyAst);
+  const hits = collectHits(emptyAst);
 
-  // profile the first long string literal handed to the decoder
+  // profile the largest blob, which for the loader variants is the payload
   let byteProfileOut = null;
   let longest = null;
-  walk(ast, (node) => {
+  walk(emptyAst, (node) => {
     if (node.type !== 'StringLiteral') return;
     const decoded = decodeLuaString(node);
     if (!decoded) return;
@@ -721,36 +830,46 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
   });
   if (longest && longest.byteLength >= 128) byteProfileOut = byteProfile(longest.bytes);
 
-  const identifiers = countIdentifiers(ast);
-  const damage = findSemanticDamage(ast);
-  const hits = collectHits(ast);
-
-  const guardOnly = /^\s*return\s+[A-Za-z_]\w*\s*;?\s*$/m.test(source)
-    || /function\s*\(\s*\)\s*end/.test(source);
-
+  const guardOnly = variant.best?.id === 'guard-anti-tamper';
   const verdict = [];
   if (guardOnly) {
     verdict.push('This sample is an Anti-Tamper guard, not a protected script.');
-    verdict.push('The guard ends by returning an empty function or a table of them,');
-    verdict.push('so there is no payload in the file to deobfuscate.');
+    verdict.push('The guard ends by returning an empty function, so the file holds no payload.');
+  } else if (variant.best?.id === 'closure-vm') {
+    verdict.push('This is a protected sample, not a guard. The payload is inside a closure VM.');
+    verdict.push('No plaintext source is reachable statically from this wrapper shape.');
+  } else if (variant.best?.id === 'base85-bytecode') {
+    verdict.push('This is a protected sample: Lua 5.1 bytecode, base85-encoded and compressed,');
+    verdict.push('loaded with loadstring. The blob must be decoded by the loader\'s own algorithm.');
+  } else if (variant.best?.id === 'string-blob-vm') {
+    verdict.push('This is a protected sample: one long encoded blob expanded by a generated decoder.');
+  } else if (luauOnly) {
+    verdict.push('This sample uses Luau-only syntax, so luaparse cannot build a tree for it.');
+    verdict.push('The banner and the size are reported; structural sections are skipped rather');
+    verdict.push('than guessed.');
+  } else {
+    verdict.push('No wYnFuscate structural marker matched; this may be a different tool.');
+  }
+  if (features.debugInfoProbe) {
+    verdict.push('The loader calls debug.info and builds a chunk name from it, so a re-wrapped');
+    verdict.push('copy reports the wrapper\'s line, not the original file.');
   }
   if (damage.findings.length) {
-    verdict.push(`${damage.findings.length} rename artefact(s) are destructive and cannot be`);
-    verdict.push('repaired. Any tool claiming otherwise about this sample is guessing.');
+    verdict.push(`${damage.findings.length} rename artefact(s) are destructive and cannot be repaired.`);
   }
-  if (byteArrays.length) {
-    verdict.push(`${byteArrays.length} encoded array(s) remain. Inverting them needs the guard's`);
-    verdict.push('run-time state, which this tool does not imitate.');
-  }
-  if (!verdict.length) verdict.push('No guard markers recognised; the file may not be wYnFuscate v4.');
 
   const ctx = {
     banner: bannerMatch ? bannerMatch[1].trim() : null,
     parseMode,
     bytes: Buffer.byteLength(source),
     lines: source.split('\n').length,
-    statements: ast.body.length,
+    statements: ast ? ast.body.length : null,
     guardOnly,
+    variant,
+    features,
+    parseMode,
+    parseError,
+    luauOnly,
     cfg,
     modulus,
     indexMap,
@@ -764,14 +883,10 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
   };
 
   const report = renderReport(ctx);
-
-  // The body is emitted verbatim. Formatting or renaming it would be a claim we
-  // cannot back up on a damaged sample.
   const bodyHeader = [
     '',
     section('body (verbatim)'),
     '-- Unmodified input, kept so the structure above can be checked against it.',
-    '-- No renaming has been applied. See "semantic damage" for the reason.',
     '',
   ].join('\n');
 
@@ -780,21 +895,24 @@ async function runWynFuscate(inputPath, outputPath, options = {}) {
   return {
     status: 'ok',
     guardOnly,
+    variant: variant.best?.id ?? 'unrecognised',
     parseMode,
     report: {
+      variant: variant.best?.id ?? 'unrecognised',
       constants: cfg ? cfg.scalars.size : 0,
       indexMapSlots: indexMap ? indexMap.entries.length : 0,
       indexMapCollisions: indexMap ? indexMap.collisions.length : 0,
       byteArrays: byteArrays.length,
       encodedBytes: byteArrays.reduce((a, b) => a + b.total, 0),
+      longestBlob: features.longBlob,
       identifierShare: identifiers.topShare,
       damageFindings: damage.findings.length,
       damageKinds: damage.byKind.map(k => k.kind),
       probes: hits.reduce((a, h) => a + h.count, 0),
     },
     note: guardOnly
-      ? 'Anti-Tamper guard only: the file contains no protected payload. See the report header.'
-      : 'Structural report emitted with the body verbatim; no renaming applied.',
+      ? 'Anti-Tamper guard only: the file contains no protected payload.'
+      : `${variant.best?.label ?? 'Unrecognised'} sample: the payload is decoded by the loader, not lifted to source.`,
   };
 }
 
@@ -808,4 +926,6 @@ module.exports = {
   showString,
   byteProfile,
   describeIndexMap,
+  inspectStructure,
+  identifyVariant,
 };

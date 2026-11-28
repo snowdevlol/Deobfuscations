@@ -1,3 +1,19 @@
+> ## ⚠ تصحيح جوهري (اقرأه قبل الباقي)
+>
+> هذا التحليل بُني على **ملف واحد** اسمه `message (3).txt`، وقد ثبت لاحقًا — بعد
+> فحص **160 عينة حقيقية** من `terrorlua/obfuscator-samples` — أن ذلك الملف **ليس مخرج
+> wYnFuscate**. هو حاجز Anti-Tamper مكتوب يدويًا **بلا payload**، وبانره
+> (`wynfuscate v4 anti tamper 😍`) لا يطابق بانر الأداة الحقيقي
+> (`-- Protected by wYnFuscate: https://wynfuscate.com`).
+>
+> **كل ما ورد في القسم 2 عن wYnFuscate يصف ذلك الملف، لا الأداة.** الاستنتاج
+> «لا يوجد payload» **صحيح للملف، خاطئ للأداة**: كل عينة حقيقية تحتوي payload.
+>
+> التفاصيل والتصنيف الكامل في [`wynfuscate-corpus-survey.md`](wynfuscate-corpus-survey.md).
+> قسم MoonVeil في هذا الملف لم يتغيّر.
+
+---
+
 # تحليل Anti-Tamper: MoonVeil 2.1.1 مقابل wYnFuscate v4
 
 **نوع التحليل:** ساكن بالكامل (static). **لم يُنفَّذ أي سطر** من الملفين.
