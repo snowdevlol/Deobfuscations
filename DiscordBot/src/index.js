@@ -909,7 +909,11 @@ async function handleMessage(message) {
         : await fetchRobloxUrl(choice.url, maxBytes);
       const notes = [t('get_note', lang, { status: response.status })];
       if (response.encoded) notes.push(t('get_encoded', lang));
-      if (response.profile) notes.push(t(response.extracted === 'json' ? 'get_profile_json' : 'get_profile', lang, { profile: response.profile }));
+      if (response.profile) {
+        const profileKey = response.extracted === 'json' ? 'get_profile_json'
+          : response.extracted === 'handshake' ? 'get_profile_handshake' : 'get_profile';
+        notes.push(t(profileKey, lang, { profile: response.profile }));
+      }
       const note = notes.filter(Boolean).join('\n');
       await sendResult(status, { success: response.status >= 200 && response.status < 300, engine: 'Roblox HTTP', originalFilename: 'URL', outputFilename: 'response.txt', durationMs: Date.now() - lastStarted.get(message.author.id), note }, lang, { path: response.buffer, name: 'response.txt' });
       return;

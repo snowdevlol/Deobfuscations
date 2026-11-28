@@ -32,12 +32,17 @@ test('the first request shape is what a game client sends', () => {
   const profiles = headerProfiles();
   // The first shape is the complete one a bare HttpGet sends; a game UA
   // without a PlaceId is itself a dumper signature.
-  assert.strictEqual(profiles[0].id, 'roblox-id');
+  // The first shape carries the session headers a client sends, which is what
+  // the host answers with a bootstrap instead of a banner.
+  assert.strictEqual(profiles[0].id, 'roblox-executor');
   assert.strictEqual(profiles[0].headers['user-agent'], 'Roblox/WinInet');
   assert.strictEqual(profiles[0].headers['accept-encoding'], 'identity');
-  assert.match(profiles[0].headers['roblox-id'], /^\d{5,20}$/);
+  assert.match(profiles[0].headers['roblox-game-id'], /^[0-9a-f-]{36}$/);
+  const session = JSON.parse(profiles[0].headers['roblox-session-id']);
+  assert.equal(session.GameId, profiles[0].headers['roblox-game-id']);
   assert.strictEqual(profiles[0].headers.connection, 'keep-alive');
-  assert.strictEqual(profiles[1].id, 'roblox-wininert');
+  assert.strictEqual(profiles[1].id, 'roblox-id');
+  assert.match(profiles[1].headers['roblox-id'], /^\d{5,20}$/);
   // Later shapes must stay plausible: every one identifies as Roblox or a
   // browser, never as this bot.
   for (const profile of profiles) {
@@ -46,7 +51,7 @@ test('the first request shape is what a game client sends', () => {
   // The ladder must end with shapes that carry a full header set, so a check
   // that looks past the UA is still covered.
   const ids = profiles.map((profile) => profile.id);
-  assert.deepStrictEqual(ids, ['roblox-id', 'roblox-wininert', 'roblox-studio', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
+  assert.deepStrictEqual(ids, ['roblox-executor', 'roblox-id', 'roblox-wininert', 'roblox-studio', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
   assert.ok(profiles.some((profile) => profile.headers['accept-language']));
   assert.ok(profiles.some((profile) => profile.headers['roblox-id']));
 });
@@ -59,7 +64,7 @@ test('a body that is already a script needs exactly one request', async () => {
   assert.strictEqual(calls.length, 1);
   assert.strictEqual(calls[0], 'Roblox/WinInet');
   assert.strictEqual(result.buffer.toString('utf8'), LUA);
-  assert.strictEqual(result.profile, 'roblox-id');
+  assert.strictEqual(result.profile, 'roblox-executor');
   assert.strictEqual(result.extracted, 'body');
   assert.deepStrictEqual(result.attempts.map((a) => a.ok), [true]);
 });
@@ -73,9 +78,9 @@ test('a refusal moves to the next shape instead of failing outright', async () =
       return reply(LUA);
     },
   });
-  // Shapes 1 and 2 share the game UA, so the third call is the Studio shape.
-  assert.deepStrictEqual(seen, ['Roblox/WinInet', 'Roblox/WinInet', 'RobloxStudio/WinInet']);
-  assert.strictEqual(result.profile, 'roblox-studio');
+  // The first three shapes share the game UA, so the third call is still it.
+  assert.deepStrictEqual(seen, ['Roblox/WinInet', 'Roblox/WinInet', 'Roblox/WinInet']);
+  assert.strictEqual(result.profile, 'roblox-wininert');
   assert.deepStrictEqual(result.attempts.map((a) => a.ok), [false, false, true]);
   // The attempt log records why each shape failed, not just that it did.
   assert.strictEqual(result.attempts[0].reason, 'GET_HTML');
@@ -229,7 +234,7 @@ test('one blocked shape followed by a script still succeeds', async () => {
       return reply(LUA);
     },
   });
-  assert.equal(result.profile, 'roblox-wininert');
+  assert.equal(result.profile, 'roblox-id');
   assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['blocked', 'ok']);
 });
 
@@ -284,7 +289,7 @@ test('a decoy on one shape moves to the next shape instead of stopping', async (
     },
   });
   assert.equal(sent, 2);
-  assert.equal(result.profile, 'roblox-wininert');
+  assert.equal(result.profile, 'roblox-id');
   assert.equal(result.buffer.toString('utf8'), LUA);
   assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['decoy', 'ok']);
 });
