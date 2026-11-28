@@ -1044,20 +1044,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       throw Object.assign(new Error('The Obscura decoder produced unexpected output.'), { code: 'OBSCURA_FAILED' });
     }
-    // Optional full lifter. It is never bundled: the operator points
-    // OBSCURA_ENGINE_DIR at a checkout that contains deobfuscate.py, and then
-    // `.obs` returns recovered Lua instead of only the bytecode dump.
-    const engineResult = await runObscuraEngine(inputPath, options);
-    if (engineResult) {
-      // The recovered source becomes the primary attachment; the dump is kept
-      // beside it so the result can still be checked against the bytecode.
-      const dumpPath = `${outputPath}.dump.txt`;
-      await fs.promises.copyFile(outputPath, dumpPath).catch(() => {});
-      await fs.promises.copyFile(engineResult.path, outputPath);
-      const stat = await fs.promises.stat(outputPath);
-      return { ...result, size: stat.size, formattingWarning: false, syntax: 'luau',
-        obscuraEngine: true, obscuraDumpPath: (await fs.promises.stat(dumpPath).catch(() => null)) ? dumpPath : null };
-    }
     const stringsPath = `${outputPath}.strings.txt`;
     let stringsCount = null;
     try {
@@ -1066,6 +1052,19 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       if (!stringsCount) { await fs.promises.rm(stringsPath, { force: true }).catch(() => {}); }
     } catch {
       await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
+    }
+    const engineResult = await runObscuraEngine(inputPath, options);
+    if (engineResult) {
+      // The recovered source becomes the primary attachment; the dump and the
+      // decoded strings stay beside it so the result can still be checked.
+      const dumpPath = `${outputPath}.dump.txt`;
+      await fs.promises.copyFile(outputPath, dumpPath).catch(() => {});
+      await fs.promises.copyFile(engineResult.path, outputPath);
+      const recovered = await fs.promises.stat(outputPath);
+      const hasDump = await fs.promises.stat(dumpPath).then(() => true, () => false);
+      return { ...result, size: recovered.size, formattingWarning: false, syntax: 'luau',
+        obscuraEngine: true, obscuraDumpPath: hasDump ? dumpPath : null,
+        ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
     }
     return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
       ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };

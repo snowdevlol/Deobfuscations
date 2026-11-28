@@ -142,6 +142,9 @@ test('the .obs command decodes a payload end to end', { skip }, () => {
 });
 
 // Integration: the real handler, the real adapter, a mocked download only.
+// Keep the dump path deterministic even when the host has a lifter installed.
+const MISSING_ENGINE = path.join(os.tmpdir(), 'obscura-no-engine');
+process.env.OBSCURA_ENGINE_DIR = MISSING_ENGINE;
 const root = path.resolve(__dirname, '..', '..');
 
 function messageHarness(payloadBuffer) {
@@ -331,7 +334,7 @@ test('an installed lifter turns .obs into recovered Luau with the dump beside it
     assert.ok(result.obscuraDumpPath, 'dump sidecar missing');
     assert.match(fs.readFileSync(result.obscuraDumpPath, 'utf8'), /; Obscura VM bytecode/);
   } finally {
-    delete process.env.OBSCURA_ENGINE_DIR;
+    process.env.OBSCURA_ENGINE_DIR = MISSING_ENGINE;
   }
 });
 
@@ -346,6 +349,6 @@ test('a lifter that emits invalid Luau is ignored in favour of the dump', { skip
     assert.equal(result.obscuraEngine, undefined);
     assert.match(fs.readFileSync(out, 'utf8'), /^; Obscura VM bytecode/);
   } finally {
-    delete process.env.OBSCURA_ENGINE_DIR;
+    process.env.OBSCURA_ENGINE_DIR = MISSING_ENGINE;
   }
 });

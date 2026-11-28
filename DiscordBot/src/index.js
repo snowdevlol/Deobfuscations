@@ -1275,8 +1275,10 @@ async function handleMessage(message) {
       result.note = t('status_psu_brief', lang);
     }
     if (toolKey === 'obscura') {
-      // The attachment is a bytecode dump: say so instead of implying source.
-      result.note = t('status_obscura_note', lang);
+      // Without a lifter the attachment is a bytecode dump: say so instead of
+      // implying source. With a lifter it is real Luau, checked for syntax.
+      result.note = toolResult?.obscuraEngine === true
+        ? t('status_obscura_engine', lang) : t('status_obscura_note', lang);
       result.reviewWarning = true;
     }
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
@@ -1426,7 +1428,6 @@ async function handleMessage(message) {
     if (toolResult?.obscuraEngine === true && toolResult.obscuraDumpPath) {
       extraFiles.push({ path: toolResult.obscuraDumpPath,
         name: safeOutputName(input.name, '.txt', '.bytecode-dump') });
-      result.note = [result.note, t('status_obscura_engine', lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
     if (toolResult?.obscuraStringsPath && Number.isInteger(toolResult.obscuraStringsCount)) {
