@@ -196,3 +196,33 @@ test('with no captured headers the built-in ladder is unchanged', async () => {
   assert.equal(seen[0]['user-agent'], 'Roblox/WinInet');
   assert.ok(seen.every((headers) => headers['accept-encoding'] === 'identity'));
 });
+
+test('a redirect to the blocker page is named, not reported as a plain HTML page', async () => {
+  const { fetchScriptHost, isBlockerUrl } = require('../src/script-host');
+  assert.equal(isBlockerUrl('https://obscuravm.com/blocked'), true);
+  assert.equal(isBlockerUrl('https://obscuravm.com/blocked/'), true);
+  assert.equal(isBlockerUrl('https://api.obscuravm.com/scripts/1'), false);
+  assert.equal(isBlockerUrl('https://obscuravm.com.evil.test/blocked'), false);
+  assert.equal(isBlockerUrl(undefined), false);
+
+  const error = await fetchScriptHost('https://api.obscuravm.com/scripts/1', 1000, {
+    fetch: async () => { throw Object.assign(new Error('HTML response'), { code: 'GET_HTML', httpStatus: 200, finalUrl: 'https://obscuravm.com/blocked' }); },
+  }).catch((caught) => caught);
+  assert.equal(error.code, 'GET_BLOCKED');
+  assert.ok(error.attempts.every((attempt) => attempt.reason === 'blocked'));
+  assert.equal(error.attempts.length, require('../src/script-host').headerProfiles().length);
+});
+
+test('one blocked shape followed by a script still succeeds', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  let sent = 0;
+  const result = await fetchScriptHost('https://api.obscuravm.com/scripts/1', 1000, {
+    fetch: async () => {
+      sent += 1;
+      if (sent === 1) throw Object.assign(new Error('HTML response'), { code: 'GET_HTML', httpStatus: 200, finalUrl: 'https://obscuravm.com/blocked' });
+      return reply(LUA);
+    },
+  });
+  assert.equal(result.profile, 'roblox-studio');
+  assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['blocked', 'ok']);
+});

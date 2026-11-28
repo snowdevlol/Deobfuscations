@@ -4,6 +4,7 @@
   "new": [
     "`.get` tries a ladder of real client shapes for script hosts (`obscuravm.com`, `obscuralua.com`, `obscura.lol`) and stops at the first response that contains a script.",
     "A script inside a JSON wrapper is unwrapped; a 200 with no script, or a JSON body that holds none, is reported instead of attached.",
+    "A host that redirects every shape to its blocking page is reported as a blocked gate, not as another HTML page.",
     "A refusal names each shape and what it got (`roblox-wininert: HTTP 403`), so it can be compared with a real capture.",
     "Compressed responses on that path are decoded, so a gzip body arrives as readable Lua.",
     "`SCRIPT_HOST_HEADERS` takes captured request headers as JSON, tries them first for those hosts only, and drops framing headers.",
@@ -11,7 +12,8 @@
   ],
   "fixed": [
     "A JSON body with no script could be attached as if it were the script; it is now reported as a response with no script.",
-    "The script-host note was a hard-coded line; it is a proper message now, so the copied shape shows in the result card."
+    "The script-host note was a hard-coded line; it is a proper message now, so the copied shape shows in the result card.",
+    "A refusal now carries the number and outcome of each shape tried, so the failure is diagnosable without guessing."
   ],
   "removed": [
     "No commands were removed in this release."

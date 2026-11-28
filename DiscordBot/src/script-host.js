@@ -34,6 +34,21 @@ const ATTEMPT_TIMEOUT_MS = 8000;
  * was too big, or the body could not be decoded. Retrying those would only
  * multiply the timeout by four and hammer a host we cannot read anyway.
  */
+/**
+ * The blocker an anti-HTTP gate redirects to. Seeing this is a stronger signal
+ * than a generic HTML refusal: the host answered, and said why.
+ */
+const BLOCKER_PATH = /(^|\.)obscura(vm|lua)?\.(com|lol)$/i;
+
+function isBlockerUrl(value) {
+  try {
+    const url = new URL(String(value || ''));
+    return BLOCKER_PATH.test(url.hostname) && /\/blocked\/?$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
 const TERMINAL_CODES = ['GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_UNSAFE_URL', 'GET_REDIRECTS', 'GET_ENCODING'];
 
 /**
@@ -226,16 +241,22 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
       attempts.push({ profile: profile.id, status: response.status, ok: false, reason: script ? 'empty' : 'no-script' });
       lastError = Object.assign(new Error('The host answered without a script.'), { code: 'GET_NO_SCRIPT' });
     } catch (error) {
-      attempts.push({ profile: profile.id, status: null, ok: false, reason: error.code || 'error' });
+      const blocked = error.code === 'GET_HTML' && isBlockerUrl(error.finalUrl);
+      attempts.push({ profile: profile.id, status: error.httpStatus ?? null, ok: false, reason: blocked ? 'blocked' : (error.code || 'error') });
       lastError = error;
       if (TERMINAL_CODES.includes(error.code)) break;
     }
   }
+  // Every shape reached the blocker page: the gate is not about the request
+  // shape at all, so say that instead of reporting another HTML page.
+  const blockedOnly = attempts.length > 0 && attempts.every((attempt) => attempt.reason === 'blocked');
   const failure = Object.assign(
-    new Error('Every request shape was refused; the host did not return a script.'),
-    { code: lastError?.code || 'GET_REFUSED', attempts },
+    new Error(blockedOnly
+      ? 'The host redirected every shape to its blocking page.'
+      : 'Every request shape was refused; the host did not return a script.'),
+    { code: blockedOnly ? 'GET_BLOCKED' : (lastError?.code || 'GET_REFUSED'), attempts },
   );
   throw failure;
 }
 
-module.exports = { MAX_ATTEMPTS, SCRIPT_HOSTS, extractScript, fetchScriptHost, headerProfiles, isScriptHost, sanitizeHeaders };
+module.exports = { MAX_ATTEMPTS, SCRIPT_HOSTS, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, sanitizeHeaders };

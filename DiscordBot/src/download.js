@@ -301,9 +301,11 @@ async function fetchRobloxUrl(value, maxBytes, options = {}) {
       catch { throw Object.assign(new Error('Undecodable response body'), { code: 'GET_ENCODING' }); }
     }
     if (responseIsHtml(buffer, contentType, encoded)) {
-      throw Object.assign(new Error('HTML response'), { code: 'GET_HTML', httpStatus: result.status });
+      // The final URL is carried out so a caller can tell a real page from a
+      // redirect to a blocker without reading the body.
+      throw Object.assign(new Error('HTML response'), { code: 'GET_HTML', httpStatus: result.status, finalUrl: url.href });
     }
-    return { buffer, status: result.status, encoded, headers: result.headers };
+    return { buffer, status: result.status, encoded, headers: result.headers, finalUrl: url.href };
   }
   throw Object.assign(new Error('too many redirects'), { code: 'GET_REDIRECTS' });
 }

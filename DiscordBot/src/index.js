@@ -1477,7 +1477,7 @@ async function handleMessage(message) {
     if (diagnostic) console.warn(diagnostic);
     const text = parsed.kind === 'get'
       ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
-        : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
+        : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
           { detail: describeGetAttempts(error.attempts) })
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);
     if (status) await sendError(status, text, lang);
