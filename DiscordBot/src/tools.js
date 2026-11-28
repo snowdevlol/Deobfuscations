@@ -1044,6 +1044,20 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
       await fs.promises.rm(outputPath, { force: true }).catch(() => {});
       throw Object.assign(new Error('The Obscura decoder produced unexpected output.'), { code: 'OBSCURA_FAILED' });
     }
+    // Optional full lifter. It is never bundled: the operator points
+    // OBSCURA_ENGINE_DIR at a checkout that contains deobfuscate.py, and then
+    // `.obs` returns recovered Lua instead of only the bytecode dump.
+    const engineResult = await runObscuraEngine(inputPath, options);
+    if (engineResult) {
+      // The recovered source becomes the primary attachment; the dump is kept
+      // beside it so the result can still be checked against the bytecode.
+      const dumpPath = `${outputPath}.dump.txt`;
+      await fs.promises.copyFile(outputPath, dumpPath).catch(() => {});
+      await fs.promises.copyFile(engineResult.path, outputPath);
+      const stat = await fs.promises.stat(outputPath);
+      return { ...result, size: stat.size, formattingWarning: false, syntax: 'luau',
+        obscuraEngine: true, obscuraDumpPath: (await fs.promises.stat(dumpPath).catch(() => null)) ? dumpPath : null };
+    }
     const stringsPath = `${outputPath}.strings.txt`;
     let stringsCount = null;
     try {
@@ -1180,6 +1194,41 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 }
 
 // One bounded final static scan for source output of the eight independent engines.
+async function runObscuraEngine(inputPath, options) {
+  const dir = process.env.OBSCURA_ENGINE_DIR || path.join(REPO_ROOT, '.deobf', 'obscura-engine');
+  const cli = path.join(dir, 'deobfuscate.py');
+  if (!fs.existsSync(cli)) return null;
+  const work = await fs.promises.mkdtemp(path.join(options.tmpDir || path.dirname(inputPath), 'obscura-engine-'));
+  try {
+    await (options.runProcess || runProcess)(process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3',
+      [cli, inputPath, '--output-dir', work, '--keep-terminal-loader'],
+      processOptions(work, { command: cli, args: [] }, { ...options, timeoutMs: options.timeoutMs }));
+  } catch {
+    await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
+    return null;
+  }
+  const runs = await fs.promises.readdir(work, { withFileTypes: true }).catch(() => []);
+  for (const entry of runs) {
+    if (!entry.isDirectory()) continue;
+    const candidate = path.join(work, entry.name, 'result.lua');
+    try {
+      const source = await fs.promises.readFile(candidate, 'utf8');
+      if (!source.trim()) continue;
+      // Never leave artefacts beside the user's file: stay in the temp dir.
+      const keep = path.join(options.tmpDir || path.dirname(inputPath), `obscura-recovered-${path.basename(work)}.lua`);
+      const Parser = require('tree-sitter');
+      const parser = new Parser();
+      parser.setLanguage(require('tree-sitter-luau'));
+      if (parser.parse(source).rootNode.hasError) continue;
+      await fs.promises.writeFile(keep, source, { mode: 0o600 });
+      const stat = await fs.promises.stat(keep);
+      return { path: keep, size: stat.size };
+    } catch { /* try the next run directory */ }
+  }
+  await fs.promises.rm(work, { recursive: true, force: true }).catch(() => {});
+  return null;
+}
+
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);

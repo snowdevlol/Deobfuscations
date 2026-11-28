@@ -1186,6 +1186,7 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
+    if (toolResult?.obscuraEngine === true) resultName = safeOutputName(input.name, '.luau', '.recovered');
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.lua', `.eat.${toolResult.eatMode}`);
     if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
@@ -1422,6 +1423,12 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
+    if (toolResult?.obscuraEngine === true && toolResult.obscuraDumpPath) {
+      extraFiles.push({ path: toolResult.obscuraDumpPath,
+        name: safeOutputName(input.name, '.txt', '.bytecode-dump') });
+      result.note = [result.note, t('status_obscura_engine', lang)].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolResult?.obscuraStringsPath && Number.isInteger(toolResult.obscuraStringsCount)) {
       extraFiles.push({ path: toolResult.obscuraStringsPath,
         name: safeOutputName(input.name, '.txt', '.strings') });
@@ -1529,7 +1536,9 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel: outputTool?.label || toolKey,
+    const toolLabel = toolResult?.obscuraEngine === true
+      ? 'Obscura recovered source (operator lifter)' : (outputTool?.label || toolKey);
+    if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
     stage = 'deliver';

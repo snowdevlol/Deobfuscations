@@ -119,6 +119,14 @@ convention (`CALL`, `CALL_GROUP`, `RETURN*`). The output must then be checked by
 Nothing in milestones 1–2 executes the payload; milestone 3 emits text, and
 `luac -p` only parses it.
 
+## Path that works today: the operator-supplied engine
+
+Gate 2 (numbers) and gate 3 (emission) are already solved *inside the supplied
+lifter*. The bot therefore calls it when `OBSCURA_ENGINE_DIR` points at a
+checkout, verifies that `result.lua` parses as Luau, and ships it as the primary
+attachment with the dump beside it. Building our own emitter stays worth doing
+only for builds the supplied engine refuses.
+
 ## What we will not do
 
 * Ship names the data does not support (the 8 state-dependent opcodes).

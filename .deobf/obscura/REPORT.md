@@ -328,3 +328,29 @@ model that was proven but not yet decoded:
 * Each tag-0 record carries three big-endian 3-byte fields; decoding them to the
   final number needs the rolling `lgi` state — see `LIFTER.md` for the negative
   result of the first attempt, so it is not repeated.
+
+## 20. Using the provided lifter (optional engine)
+
+The Obscura lifter the operator supplied is **not bundled**: its source is not
+ours to redistribute, and it carries its own runtime configuration. Instead the
+bot calls it when it is installed:
+
+```
+OBSCURA_ENGINE_DIR=/path/to/engine   # folder containing deobfuscate.py
+```
+
+With it present, `.obs` / `.obsc`:
+
+1. runs the static decoder as before (dump, opcode names, constants, strings);
+2. runs `deobfuscate.py <input> --output-dir <tmp> --keep-terminal-loader`;
+3. takes `<run>/result.lua` only if it parses as Luau, then sends it as the
+   **primary attachment** (`*.recovered.luau`) and keeps the dump beside it as
+   `*.bytecode-dump.txt`;
+4. reports `Tool: Obscura recovered source (operator lifter)` and `Output syntax:
+   Luau`.
+
+If the engine is missing, fails, or emits something that does not parse, the
+behaviour falls back to the static dump — a lifter can never make the command
+worse. Verified with the supplied engine: 63,231 bytes of Luau, `sha256`
+`bd25fec…` (identical to `obscura-recovery/recovered-loader.lua`), and the dump
+attached beside it.

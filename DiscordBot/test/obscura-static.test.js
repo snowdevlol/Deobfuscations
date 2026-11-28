@@ -303,3 +303,49 @@ test('constant blobs cover every CONSTANT use on a valid tag', { skip }, () => {
   assert.equal(missing, 0);
   assert.equal(tag0, 3086);
 });
+
+function fakeEngine(rootDir, body) {
+  const dir = path.join(rootDir, 'engine');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'deobfuscate.py'), [
+    'import sys, pathlib',
+    'args = sys.argv[1:]',
+    'out = pathlib.Path(args[args.index("--output-dir") + 1]) / "run1"',
+    'out.mkdir(parents=True, exist_ok=True)',
+    `(out / "result.lua").write_text(${JSON.stringify(body)}, encoding="utf-8")`,
+  ].join('\n'));
+  return dir;
+}
+
+test('an installed lifter turns .obs into recovered Luau with the dump beside it', { skip }, async () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  process.env.OBSCURA_ENGINE_DIR = fakeEngine(dir, 'local answer = 42\nreturn answer\n');
+  try {
+    const { runTool } = require('../src/tools');
+    const out = path.join(dir, 'out.txt');
+    const result = await runTool('obscura', path.join(dir, 'payload.txt'), out, { tmpDir: dir, timeoutMs: 60000 });
+    assert.equal(result.obscuraEngine, true);
+    assert.equal(result.syntax, 'luau');
+    assert.match(fs.readFileSync(out, 'utf8'), /return answer/);
+    assert.ok(result.obscuraDumpPath, 'dump sidecar missing');
+    assert.match(fs.readFileSync(result.obscuraDumpPath, 'utf8'), /; Obscura VM bytecode/);
+  } finally {
+    delete process.env.OBSCURA_ENGINE_DIR;
+  }
+});
+
+test('a lifter that emits invalid Luau is ignored in favour of the dump', { skip }, async () => {
+  const dir = workdir();
+  fixturePayload(dir);
+  process.env.OBSCURA_ENGINE_DIR = fakeEngine(dir, 'local = = broken\n');
+  try {
+    const { runTool } = require('../src/tools');
+    const out = path.join(dir, 'out2.txt');
+    const result = await runTool('obscura', path.join(dir, 'payload.txt'), out, { tmpDir: dir, timeoutMs: 60000 });
+    assert.equal(result.obscuraEngine, undefined);
+    assert.match(fs.readFileSync(out, 'utf8'), /^; Obscura VM bytecode/);
+  } finally {
+    delete process.env.OBSCURA_ENGINE_DIR;
+  }
+});
