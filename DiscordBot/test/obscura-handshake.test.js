@@ -11,6 +11,16 @@ const STUB = '-- Detected and blocked by Obscura v4.5.4 | https://obscuravm.com 
   + '"https://protected.obscuravm.com/f84c420b04735ec18b72f35489ae5d01/38505a3160e05e080e2949187c5ba6c18aba68324cfb2e0e/download","?" '
   + 'local KK,SD="78a2c2a4477b965f","4a0047b68da16696"';
 
+// The v5.3.4 bootstrap actually served for a script: a banner comment, then the
+// same handshake with different constants. The payload URL is the script URL
+// itself and the project token is a standalone literal, not a path segment.
+const STUB_V5 = '-- Your dumper got detected and blocked by Obscura v5.3.4 | https://obscuravm.com | discord.gg/CC4Tgft5w7\n'
+  + 'local _HG=game.HttpGet local function _get(u) if _HG then return _HG(game,u) else return game:HttpGet(u) end end '
+  + 'local B,PT,DL,DLs="https://api.obscuravm.com","7740f176483105e1727a5d72ca024e7ba689f410d4d1aa03",'
+  + '"https://api.obscuravm.com/scripts/6445818981071594971","?" '
+  + 'local KK,SD="4d1fbbe8a43cce30","fa549a1bd25d7cc3" local function hr(x) '
+  + 'local h=0 for i=1,#x do h=(h*31+x:byte(i))%16777213 end return string.format("%06x",h) end local R=hr(KK..SD)';
+
 const PAYLOAD = Buffer.from(`-- protected payload\n${'local chunk = 1\n'.repeat(120)}`, 'utf8');
 
 function jsonReply(value, status = 200) {
@@ -44,7 +54,33 @@ test('the nonce and payload URLs are what the bootstrap would request', () => {
   const payload = new URL(handshake.payloadUrl(stub, 'abc123'));
   assert.equal(payload.pathname, new URL(stub.download).pathname);
   assert.equal(payload.searchParams.get('n'), 'abc123');
-  assert.equal(payload.searchParams.get('exec'), 'Potassium');
+  // The minimal shape is exactly what the bootstrap builds; the executor extras
+  // are the fallback, not the default.
+  assert.equal(payload.searchParams.get('exec'), null);
+  assert.equal(nonce.searchParams.get('uid'), null);
+  const fullPayload = new URL(handshake.payloadUrl(stub, 'abc123', 'full'));
+  assert.equal(fullPayload.searchParams.get('exec'), 'Potassium');
+  const fullNonce = new URL(handshake.nonceUrl(stub, 'full'));
+  assert.equal(fullNonce.searchParams.get('uid'), '1');
+});
+
+test('the v5.3.4 bootstrap parses, including its script URL and literal token', () => {
+  const stub = handshake.parseStub(STUB_V5);
+  assert.ok(stub, 'the v5.3.4 bootstrap must parse');
+  assert.equal(stub.base, 'https://api.obscuravm.com');
+  assert.equal(stub.download, 'https://api.obscuravm.com/scripts/6445818981071594971');
+  assert.equal(stub.project, '7740f176483105e1727a5d72ca024e7ba689f410d4d1aa03');
+  assert.equal(stub.key, '4d1fbbe8a43cce30');
+  assert.equal(stub.seed, 'fa549a1bd25d7cc3');
+  // These must be exactly the requests the bootstrap itself would build.
+  assert.equal(handshake.nonceUrl(stub, 'plain'),
+    'https://api.obscuravm.com/k/7740f176483105e1727a5d72ca024e7ba689f410d4d1aa03'
+    + '?rx=1&op=hsnonce&c=fa549a1bd25d7cc3&r=' + handshake.hashNonce(stub.key + stub.seed));
+  assert.equal(handshake.payloadUrl(stub, 'abc', 'plain'),
+    'https://api.obscuravm.com/scripts/6445818981071594971?n=abc');
+  // The banner in front of the code is not mistaken for a decoy body.
+  const { decoyReason } = require('../src/script-host');
+  assert.equal(decoyReason(STUB_V5), null);
 });
 
 test('a bootstrap that points away from obscuravm is not followed', () => {
@@ -72,13 +108,33 @@ test('the handshake fetches the nonce, then the payload, and returns the payload
   assert.ok(calls.every((call) => Number.isFinite(call.timeoutMs)));
   assert.equal(result.buffer.toString('utf8'), PAYLOAD.toString('utf8'));
   assert.deepEqual(result.stages.map((stage) => stage.ok), [true, true]);
+  assert.equal(result.variant, 'plain');
+});
+
+test('a refused minimal shape is retried once with the executor parameters', async () => {
+  const calls = [];
+  const result = await handshake.fetchPayload(
+    async (url, maxBytes, options) => {
+      calls.push(url);
+      const full = url.includes('uid=1');
+      if (url.includes('hsnonce')) return jsonReply(full ? { nonce: 'beef' } : { error: 'nope' });
+      return { buffer: PAYLOAD, status: 200, encoded: false, headers: {} };
+    },
+    STUB_V5,
+    { maxBytes: 4096, headers: {} },
+  );
+  assert.equal(result.variant, 'full');
+  assert.equal(result.buffer.toString('utf8'), PAYLOAD.toString('utf8'));
+  assert.equal(calls.length, 3, 'minimal nonce, then the full nonce and payload');
 });
 
 test('a nonce that never arrives, or a refused payload, is an error with stages', async () => {
   const noNonce = await handshake.fetchPayload(async () => jsonReply({ error: 'nope' }), STUB,
     { maxBytes: 4096, headers: {} }).catch((error) => error);
   assert.equal(noNonce.code, 'OBSCURA_NO_NONCE');
-  assert.deepEqual(noNonce.stages.map((stage) => stage.stage), ['nonce']);
+  // Both shapes are attempted before the handshake is called off.
+  assert.deepEqual(noNonce.stages.map((stage) => stage.stage), ['nonce', 'nonce']);
+  assert.ok(noNonce.stages.every((stage) => stage.ok === false));
 
   const refused = await handshake.fetchPayload(async (url) => (url.includes('hsnonce')
     ? jsonReply({ nonce: 'abcd' })
@@ -116,4 +172,22 @@ test('a bootstrap in the script-host ladder is followed instead of attached', as
   assert.equal(result.buffer.toString('utf8'), PAYLOAD.toString('utf8'));
   assert.equal(seen.length, 3);
   assert.ok(!result.buffer.toString('utf8').includes('local B,PT,DL'), 'the bootstrap is not the answer');
+});
+
+test('the refusal code the host returns is carried out, not flattened', async () => {
+  const { refusalFrom } = require('../src/obscura-handshake');
+  assert.equal(refusalFrom('{"ok":false,"err":"ua"}'), 'ua');
+  assert.equal(refusalFrom('{"ok":true,"nonce":"ab"}'), null);
+  assert.equal(refusalFrom('{"ok":false,"err":"<script>"}'), null);
+  assert.equal(refusalFrom('not json'), null);
+
+  // This is the real answer the nonce endpoint gives a non-client client.
+  const error = await handshake.fetchPayload(
+    async () => jsonReply({ ok: false, err: 'ua' }),
+    STUB_V5,
+    { maxBytes: 4096, headers: {} },
+  ).catch((caught) => caught);
+  assert.equal(error.code, 'OBSCURA_ERR_UA');
+  assert.equal(error.stages[0].err, 'ua');
+  assert.match(error.message, /err=ua/);
 });
