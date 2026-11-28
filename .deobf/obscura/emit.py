@@ -1,18 +1,15 @@
-"""Partial Lua emitter for decoded Obscura blocks.
+"""Lua emitter for decoded Obscura blocks.
 
-The emitter is deliberately literal: it only writes statements for opcodes whose
-semantics are anchored in the handler body (see semantics.py). Anything else is
-kept as a numbered comment so the listing never claims more than was proven.
+Only opcodes whose semantics are anchored in their handler body (semantics.py)
+are written out as statements. The listing never claims more than was proven:
+anything still open is kept as a numbered comment.
 """
 
 from __future__ import annotations
 
 import handlers
 import semantics
-
-
-def _arg(x):
-    return f"K[{x}]"
+import vmops
 
 
 def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
@@ -20,11 +17,11 @@ def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
     instrs = block["_instructions"]
     targets = set()
     for op, a, b in instrs:
-        if verified.get(op, ("", 0, 0))[0] == "jump":
+        if verified.get(op, ("", 0, 0))[0] in ("jump", "call_checked", "fornum_init",
+                                               "fornum_step", "test_jump",
+                                               "test_jump_peek", "test_jump_peek_true"):
             targets.add(a + 1)
-    stack, out = [], []
-    out.append(f"-- {label}: {len(instrs)} instructions, partial lift")
-    cache = {}
+    stack, out = [], [f"-- {label}: {len(instrs)} instructions, partial lift"]
 
     def pop():
         return stack.pop() if stack else "?"
@@ -41,7 +38,7 @@ def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
         elif kind == "push_bool":
             push(f"({a} == 1)")
         elif kind == "loadk":
-            push(_arg(a))
+            push(f"K[{a}]")
         elif kind == "getk":
             push(f"K[{a}]")
         elif kind == "newtable":
@@ -63,18 +60,22 @@ def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
         elif kind == "pop_n":
             for _ in range(a):
                 pop()
+        elif kind == "pop_n_nil":
+            for _ in range(a):
+                pop()
+            push("nil")
         elif kind == "jump":
             out.append(f"goto L{a + 1}")
         elif kind == "call":
-            argc = a
-            args = [pop() for _ in range(argc)][::-1]
+            args = [pop() for _ in range(a)][::-1]
             callee = pop()
-            tmp = f"r{ip}"
-            out.append(f"{tmp} = {callee}({', '.join(args)})")
+            out.append(f"r{ip} = {callee}({', '.join(args)})")
             if b != 1:
-                push(tmp)
+                push(f"r{ip}")
         elif kind == "getupval":
             push(f"U[{a}]")
+        elif kind == "getupval_b":
+            push(f"U[{b}]")
         elif kind == "swap":
             top, below = pop(), pop()
             push(top)
@@ -82,41 +83,82 @@ def emit_block(block, opcode_table, handler_bodies, effects, label="B0"):
             out.append(f"-- swap {below} <-> {top}")
         elif kind == "binop":
             y, x = pop(), pop()
-            push(f"builtin[{a}]({x}, {y})")
+            push(vmops.binary(a, x, y))
+        elif kind == "unop":
+            push(vmops.unary(a, pop()))
         elif kind == "return_n":
             values = [pop() for _ in range(a)][::-1]
-            out.append(f"return {', '.join(values) if values else ''}")
-        elif kind == "dup":
-            push(stack[-1] if stack else "?")
-        elif kind == "unop":
-            push(f"builtin[{a}]({pop()})")
-        elif kind == "test_jump_peek_true":
-            out.append(f"if {stack[-1] if stack else '?'} then goto L{a + 1} end")
-        elif kind == "setk":
-            out.append(f"K[{a}] = {pop()}")
-        elif kind == "setglobal":
-            out.append(f"G[{a}] = {pop()}")
-        elif kind == "pop_n_nil":
-            for _ in range(a):
-                pop()
-            push("nil")
+            out.append(f"return {', '.join(values)}")
+        elif kind == "drain":
+            out.append("-- dispatch next (handler trampoline)")
         elif kind == "getupval_b":
             push(f"U[{b}]")
         elif kind == "push_var":
             push("lad")
-        elif kind == "test_jump_peek":
-            out.append(f"if not {stack[-1] if stack else '?'} then goto L{a + 1} end")
         elif kind == "test_jump":
-            value = pop()
-            out.append(f"if not {value} then goto L{a + 1} end")
-        elif kind == "drain":
-            out.append("-- dispatch next (handler trampoline)")
+            out.append(f"if not ({pop()}) then goto L{a + 1} end")
+        elif kind == "test_jump_peek":
+            out.append(f"if not ({stack[-1] if stack else '?'}) then goto L{a + 1} end")
+        elif kind == "test_jump_peek_true":
+            out.append(f"if ({stack[-1] if stack else '?'}) then goto L{a + 1} end")
+        elif kind == "setk":
+            out.append(f"K[{a}] = {pop()}")
+        elif kind == "setglobal":
+            out.append(f"G[{a}] = {pop()}")
+        elif kind == "dup":
+            push(stack[-1] if stack else "?")
+        elif kind == "upval_pair":
+            push(f"U[{a}]")
+            push(f"U[{b}]")
+        elif kind == "global_table":
+            push(f"G[{a}]")
+            push("{}")
+        elif kind == "upval_nil":
+            push(f"U[{a}]")
+            push("nil")
+        elif kind == "upval_table":
+            push(f"U[{a}]")
+            push("{}")
+        elif kind == "upval_dup":
+            push(f"U[{a}]")
+            push(f"U[{a}]")
+        elif kind == "global_dup":
+            push(f"G[{a}]")
+            push(f"G[{a}]")
+        elif kind == "frame_collect":
+            out.append("-- frame: collect the arguments pushed so far")
+        elif kind == "call_frame":
+            out.append(f"r{ip} = call_frame({a}, {b})")
+            push(f"r{ip}")
+        elif kind == "call_checked":
+            third, second, first = pop(), pop(), pop()
+            out.append(f"r{ip} = {first}({second}, {third})")
+            out.append(f"if r{ip} == nil then goto L{b + 1} end")
+            push(f"r{ip}")
+        elif kind == "fornum_init":
+            step, limit, index = pop(), pop(), pop()
+            out.append(f"-- fornum: U[{b}] = {{{index}, {limit}, {step}}}")
+            out.append(f"if not (({step} > 0 and {index} <= {limit}) or "
+                       f"({step} <= 0 and {index} >= {limit})) then goto L{a + 1} end")
+        elif kind == "fornum_step":
+            out.append(f"if (U[{b}] and (U[{b}][3] > 0 and U[{b}][1] + U[{b}][3] <= U[{b}][2]) "
+                       f"or (U[{b}] and U[{b}][3] <= 0 and U[{b}][1] + U[{b}][3] >= U[{b}][2])) "
+                       f"then goto L{a + 1} end")
+        elif kind == "upval_pair_binop":
+            right, left = pop(), pop()
+            out.append(f"-- operands reached through upvalues {a} / {b}")
+            push(f"op_c({left}, {right})")
+        elif kind == "append_frame":
+            out.append(f"-- append the frame results to the table on top ({stack[-1] if stack else '?'})")
+        elif kind == "push_return":
+            for _ in range(a):
+                push("lar[?]")
         else:
             effect = effects.get(str(op))
             pops, pushes = (effect["pops"], effect["pushes"]) if effect else (0, 0)
-            for _ in enumerate(range(pops)):
+            for _ in range(pops):
                 pop()
-            for _ in enumerate(range(pushes)):
-                push(f"?r{len(stack) + 1}")
+            for _ in range(pushes):
+                push("?")
             out.append(f"-- ip {ip}: op{op} (semantics unresolved)")
     return "\n".join(out)

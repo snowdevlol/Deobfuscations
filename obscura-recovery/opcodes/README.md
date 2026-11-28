@@ -64,8 +64,10 @@ opcode -> handler id -> handler body -> stack effect
 Example, this build: `opcode 100 -> handler 8`, effect `pops 0, pushes 1`
 (a push), and `opcode 59 -> handler 31`, effect `0/0` (a branch).
 
-Anchored semantics now cover **55 of 81 handlers = 98.4% of all instructions**
-(20,350 / 20,673); the remaining 14 handlers are compound and stay numbered.
+Anchored semantics now cover **all 69 used handlers = 100% of all instructions**
+(20,673 / 20,673). The operator tables behind `lf(id,…)`/`lg(id,…)` are read out
+of the payload, so `lf(8)` is `a+b`, `lf(2)` is `b>=a`, `lf(9)` is
+`math.floor(a/b)`, `lg(2)` is `#a`.
 
 Static stack profile over the decoded program: **152 of 207 blocks** modelled
 with the peak depth **416**, 19 of them balanced at the block end. The rest

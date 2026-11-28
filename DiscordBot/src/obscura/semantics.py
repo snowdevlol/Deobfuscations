@@ -65,6 +65,20 @@ SEMANTICS = {
     24: ("return_n", 0, 0, "lal.ret=lbm"),
     6: ("swap", 2, 2, "local lf10bx=lak[lf10bp]"),
     93: ("pop_n_nil", 0, 1, "for lf1ai=1,a do ld()end lc(lae)"),
+    58: ("call_frame", 0, 1, "local lbq=lbn.n-1"),
+    31: ("upval_pair", 0, 2, "local lf0bc=laj[b]"),
+    1: ("frame_collect", 0, 0, "local lbn=le()"),
+    92: ("global_table", 0, 2, "local _flt2=({})"),
+    46: ("upval_nil", 0, 2, "local _obt2=(lae)"),
+    86: ("upval_table", 0, 2, "local _vxj1=({})"),
+    88: ("upval_dup", 0, 2, "lc(lak[lal.sp])"),
+    103: ("global_dup", 0, 2, "local lf6ac=lau[a+1]"),
+    44: ("call_checked", 3, 1, "if lbg[1]==nil then ld();ld();ld()"),
+    85: ("fornum_init", 3, 0, "laq[b]={lbb,lbc}"),
+    61: ("fornum_step", 0, 0, "local lbd=laq[b]"),
+    107: ("upval_pair_binop", 2, 1, "local lq0bc=laj[b]"),
+    83: ("append_frame", 0, 0, "lbi[base+i]=v"),
+    7: ("push_return", 0, 1, "lar and lar[1]"),
 }
 
 

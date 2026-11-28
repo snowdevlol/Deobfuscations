@@ -1,11 +1,11 @@
--- Partial lift of block 0 (obscura, static). Every statement comes from an opcode
--- whose semantics are anchored in its handler body; `-- ip N: opX` marks the ones
--- that are still open (compound handlers), `?rN` marks a slot they produced.
--- Upvalue, pool and global ids are remapped by the handler formula at run time,
--- so they are shown as the raw operand. Reading aid, not runnable code.
+-- Lift of block 0 (obscura, static). Every statement comes from an opcode whose
+-- semantics are anchored in its handler body; arithmetic uses the VM's own lf/lg
+-- tables. Ids for globals, upvalues and pool keys are remapped by the handler
+-- formula at run time, so they are shown as the raw operand. Reading aid only.
 
 -- B0: 2693 instructions, partial lift
 U[5914389] = {}
+::L3::
 U[10337519] = closure(0)
 goto L2657
 ::L6::
@@ -28,7 +28,7 @@ goto L1463
 ::L45::
 goto L1652
 ::L46::
-if (1 == 1) then goto L871 end
+if ((1 == 1)) then goto L871 end
 goto L1063
 ::L48::
 r49 = U[4108002]()
@@ -41,7 +41,7 @@ r56 = K[2938](U[374593])
 goto L1720
 ::L58::
 r62 = K[3673][K[3403]](K[136])
-if not builtin[11](r62, K[7309]) then goto L1652 end
+if not (r62 ~= K[7309]) then goto L1652 end
 goto L1476
 ::L67::
 goto L516
@@ -49,7 +49,7 @@ goto L516
 K[355][K[5613]] = closure(4)
 goto L1656
 ::L76::
-if not builtin[1](K[6233]) then goto L2565 end
+if not (not K[6233]) then goto L2565 end
 goto L1260
 ::L79::
 r80 = U[6073340]()
@@ -101,11 +101,11 @@ goto L2590
 r150 = nil()
 goto L1446
 ::L156::
-if U[10384404] then goto L1533 end
+if (U[10384404]) then goto L1533 end
 goto L1873
 ::L158::
 r158 = {}(K[2860], U[10384404])
--- ip 159: op58 (semantics unresolved)
+r159 = call_frame(0, 0)
 U[12109644] = {}
 goto L1906
 ::L162::
@@ -117,7 +117,7 @@ goto L625
 {}[K[2245]] = (1 == 1)
 goto L721
 ::L177::
-if K[1777] then goto L577 end
+if (K[1777]) then goto L577 end
 goto L1037
 ::L179::
 -- swap K[3462] <-> K[3462][K[3494]]
@@ -127,13 +127,13 @@ U[4042674] = r185
 -- dispatch next (handler trampoline)
 U[3434812] = {}
 U[8680304] = (0 == 1)[(0 == 1)]
-if not K[4343] then goto L1641 end
+if not (K[4343]) then goto L1641 end
 goto L2231
 ::L199::
 K[4343][K[1976]] = (1 == 1)
 goto L2218
 ::L203::
-if not K[169] then goto L1100 end
+if not (K[169]) then goto L1100 end
 goto L1494
 ::L205::
 K[5132][K[1777]] = U[7531093]
@@ -143,7 +143,7 @@ goto L1049
 goto L1266
 ::L215::
 r216 = K[661](U[323529])
-if r216 then goto L820 end
+if (r216) then goto L820 end
 goto L2235
 ::L221::
 goto L162
@@ -162,7 +162,7 @@ U[12025803] = {}
 U[8244065] = K[78]
 goto L1732
 ::L247::
-if not U[14543027] then goto L1768 end
+if not (U[14543027]) then goto L1768 end
 -- dispatch next (handler trampoline)
 goto L125
 ::L251::
@@ -180,29 +180,29 @@ r263 = r216(K[1936])
 -- dispatch next (handler trampoline)
 goto L2308
 ::L269::
-if not K[2264] then goto L2311 end
+if not (K[2264]) then goto L2311 end
 goto L1155
 -- dispatch next (handler trampoline)
 ::L273::
 goto L606
 ::L274::
-if not {} then goto L2074 end
+if not ({}) then goto L2074 end
 goto L1482
 ::L278::
 r278 = K[7341](K[1142])
--- ip 282: op58 (semantics unresolved)
--- ip 283: op1 (semantics unresolved)
+r282 = call_frame(0, 1)
+-- frame: collect the arguments pushed so far
 goto L1917
 ::L285::
-U[9509293] = ?r28
-U[4887827] = ?r27
+U[9509293] = r282
+U[4887827] = r263
 goto L1976
 -- dispatch next (handler trampoline)
 ::L292::
-if builtin[11](closure(23), nil) then goto L1724 end
+if (closure(23) ~= nil) then goto L1724 end
 goto L1901
 ::L295::
-r296 = builtin[11](closure(23), nil)(closure(20))
+r296 = closure(23) ~= nil(closure(20))
 -- dispatch next (handler trampoline)
 goto L1348
 ::L299::
@@ -218,7 +218,7 @@ U[917543][K[4376]] = (1 == 1)
 goto L1550
 -- dispatch next (handler trampoline)
 ::L323::
-if (0 == 1) then goto L129 end
+if ((0 == 1)) then goto L129 end
 goto L555
 ::L328::
 (0 == 1)[(0 == 1)] = closure(56)
@@ -227,7 +227,7 @@ goto L1252
 ::L337::
 goto L2500
 ::L344::
-if not K[6847] then goto L582 end
+if not (K[6847]) then goto L582 end
 goto L2273
 ::L346::
 K[1122][K[3511]] = closure(67)
@@ -265,7 +265,7 @@ U[15018543] = {}
 goto L285
 ::L409::
 U[3917143] = (0 == 1)
-if not builtin[1](U[1147528]) then goto L2099 end
+if not (not U[1147528]) then goto L2099 end
 goto L381
 ::L414::
 -- dispatch next (handler trampoline)
@@ -273,14 +273,14 @@ goto L1860
 ::L418::
 r418 = U[15](K[930])
 -- swap nil <-> (0 == 1)
--- ip 423: op58 (semantics unresolved)
--- ip 424: op58 (semantics unresolved)
+r423 = call_frame(0, 1)
+r424 = call_frame(0, 0)
 goto L1372
 ::L426::
-?r42[?r43] = (1 == 1)
-?r41[K[6744]] = (1 == 1)
-?r40[K[4672]] = (1 == 1)
-K[266][K[1072]] = (1 == 1)
+r423[r424] = (1 == 1)
+K[266][K[6744]] = (1 == 1)
+U[14977753][K[4672]] = (1 == 1)
+K[3203][K[1072]] = (1 == 1)
 goto L299
 ::L439::
 U[4353956] = closure(44)
@@ -289,7 +289,6 @@ goto L1592
 K[2172][K[5245]] = (1 == 1)
 goto L2519
 ::L453::
--- ip 454: op31 (semantics unresolved)
 -- dispatch next (handler trampoline)
 goto L2150
 ::L457::
@@ -298,16 +297,15 @@ goto L1170
 ::L461::
 goto L954
 ::L465::
-if not K[7221] then goto L2620 end
+if not (K[7221]) then goto L2620 end
 goto L117
 ::L467::
 closure(22)[{}] = lad
--- ip 468: op88 (semantics unresolved)
 -- dispatch next (handler trampoline)
--- swap ?r47 <-> ?r48[K[4925]]
+-- swap U[16] <-> U[16][K[4925]]
 goto L1279
 ::L475::
-r482 = U[1058485](K[1796], (1 == 1), lad, ?r44, ?r45, K[1110], ?r48[K[4925]], ?r47, U[3018788], K[803], K[6616], K[1557], K[1132], K[5430])
+r482 = U[1058485](K[1796], (1 == 1), lad, U[25], U[24], K[1110], U[16][K[4925]], U[16], U[3018788], K[803], K[6616], K[1557], K[1132], K[5430])
 U[14691149] = {}
 goto L1668
 ::L485::
@@ -329,15 +327,15 @@ goto L547
 goto L994
 ::L516::
 r516 = K[6171](K[6474], K[2949])
--- ip 517: op58 (semantics unresolved)
+r517 = call_frame(0, 0)
 goto L1768
 ::L519::
-K[4295][?r54] = ?r55
-K[731][K[3887]] = (1 == 1)
+K[731][K[4295]] = r517
+K[2440][K[3887]] = (1 == 1)
 goto L2005
 ::L524::
-U[13816205][K[7049]] = K[2440]
-(1 == 1)[K[4808]] = (1 == 1)
+(1 == 1)[U[13816205]] = K[7049]
+r495[K[4808]] = (1 == 1)
 goto L978
 ::L533::
 goto L251
@@ -347,10 +345,10 @@ goto L255
 r542 = U[1808790]()
 goto L2343
 ::L545::
-if not K[5471] then goto L1514 end
+if not (K[5471]) then goto L1514 end
 goto L851
 ::L547::
-r550 = K[1736](U[3692333], U[12952466], K[2037], K[572], r495, closure(43), K[2048][K[6393]], K[6722], K[1062], K[1243])
+r550 = U[10576060](K[1736], U[3692333], U[12952466], K[2037], K[572], closure(43), K[2048][K[6393]], K[6722], K[1062], K[1243])
 U[13960241] = {}
 U[8654127] = r550
 goto L1568
@@ -370,20 +368,19 @@ goto L6
 ::L577::
 U[8231745] = {}
 U[11084007] = K[4168]
-if not K[5933] then goto L878 end
+if not (K[5933]) then goto L878 end
 goto L1685
 ::L582::
--- ip 582: op88 (semantics unresolved)
 -- dispatch next (handler trampoline)
 goto L2647
 ::L590::
 -- dispatch next (handler trampoline)
 goto L2411
 ::L593::
-if K[1826] then goto L2456 end
+if (K[1826]) then goto L2456 end
 goto L2319
 ::L595::
-?r46[?r47[K[6118]]] = K[1826]
+U[13][U[13][K[6118]]] = K[1826]
 K[5933][K[1538]] = (1 == 1)
 goto L2086
 ::L600::
@@ -394,7 +391,7 @@ r612 = K[678](closure(13))
 goto L1944
 ::L614::
 r614 = K[463](K[3730], r612)
-if not r614 then goto L46 end
+if not (r614) then goto L46 end
 goto L2356
 ::L617::
 r618 = U[6627038]()
@@ -403,16 +400,16 @@ goto L844
 r614[K[958]] = K[7438]
 goto L1317
 ::L625::
-r625 = K[6326](r482, U[10576060], U[18698], K[4248], K[2373], U[2998404], K[4481], K[6161])
+r625 = nil(K[6326], r482, U[18698], K[4248], K[2373], U[2998404], K[4481], K[6161])
 U[3451299] = {}
 U[1258138] = r625
 goto L1147
 ::L632::
--- swap U[14977753] <-> U[4773548]
-r634 = U[4773548](U[14977753], U[6083512])
+-- swap {} <-> U[4773548]
+r634 = U[4773548]({}, U[6083512])
 goto L52
 ::L636::
--- swap nil <-> K[3203][r634]
+-- swap K[5845] <-> {}[r634]
 goto L158
 ::L640::
 goto L757
@@ -427,32 +424,32 @@ goto L215
 r656 = U[8845968]()
 goto L58
 ::L659::
-K[3203][r634][nil] = U[15584101]
+{}[r634][K[5845]] = U[15584101]
 U[4085319] = K[671]
 U[16241066] = K[6003]
 goto L2242
 ::L665::
-r670 = K[5311](K[1043], (1 == 1), U[2629289], K[4648], U[3101943], K[5845], {}, {}, K[7260], K[5101], K[473])
+r670 = K[690](r159, K[6046][K[6957]], K[5311], K[1043], (1 == 1), U[2629289], K[4648], U[3101943], K[7260], K[5101], K[473])
 goto L2449
 ::L672::
 U[11814074] = {}
 U[8640596] = closure(1)
 goto L93
 ::L689::
-if not closure(2) then goto L2535 end
+if not (closure(2)) then goto L2535 end
 goto L2179
 -- dispatch next (handler trampoline)
 ::L693::
 -- dispatch next (handler trampoline)
 r702 = {}(K[5983], K[6645])
-if not r702 then goto L177 end
+if not (r702) then goto L177 end
 goto L1364
 ::L707::
 r708 = r702(closure(11))
 U[13295835] = {}
 goto L2674
 ::L713::
-if not r708 then goto L465 end
+if not (r708) then goto L465 end
 goto L1741
 ::L715::
 -- dispatch next (handler trampoline)
@@ -475,7 +472,7 @@ r753 = K[4404](U[11787520])
 goto L1850
 ::L757::
 U[1795543] = {}
-U[3876598] = builtin[7](r753, K[3232])
+U[3876598] = r753 == K[3232]
 goto L2246
 ::L761::
 goto L1524
@@ -489,10 +486,10 @@ goto L643
 U[12439242] = {}
 U[1810158] = nil
 U[5924161] = {}
-U[6442400] = builtin[14](K[3754], K[3143])
+U[6442400] = K[3754] .. K[3143]
 goto L536
 ::L782::
-if not builtin[11](K[2730], (1 == 1)) then goto L932 end
+if not (K[2730] ~= (1 == 1)) then goto L932 end
 goto L79
 ::L785::
 goto L418
@@ -514,7 +511,7 @@ goto L2642
 r817 = U[2466027]()
 goto L828
 ::L820::
-if not U[16000656] then goto L1831 end
+if not (U[16000656]) then goto L1831 end
 goto L2295
 ::L822::
 U[990067] = {}
@@ -544,16 +541,16 @@ goto L2099
 K[3111][U[1424202]] = (1 == 1)
 goto L2360
 ::L868::
-if not builtin[11]((1 == 1), K[4881]) then goto L1401 end
+if not ((1 == 1) ~= K[4881]) then goto L1401 end
 goto L2433
 ::L871::
 U[9567225] = {}
 U[6988769] = nil[K[1759]]
 -- dispatch next (handler trampoline)
-if not nil then goto L177 end
+if not (nil) then goto L177 end
 goto L693
 ::L878::
-if nil then goto L1178 end
+if (nil) then goto L1178 end
 goto L2303
 ::L880::
 r881 = U[6523499]()
@@ -572,7 +569,6 @@ U[12474570] = K[2383]
 -- dispatch next (handler trampoline)
 goto L2517
 ::L908::
--- ip 908: op31 (semantics unresolved)
 -- dispatch next (handler trampoline)
 goto L1012
 ::L912::
@@ -590,7 +586,7 @@ r929 = U[9566603]()
 -- dispatch next (handler trampoline)
 goto L87
 ::L932::
-if not builtin[11](U[5643000][K[1749]], U[15531451]) then goto L2343 end
+if not (U[5643000][K[1749]] ~= U[15531451]) then goto L2343 end
 goto L541
 ::L939::
 goto L1360
@@ -605,7 +601,7 @@ goto L1082
 ::L961::
 r961 = K[1177](K[2919])
 -- dispatch next (handler trampoline)
-if not U[25] then goto L689 end
+if not (U[25]) then goto L689 end
 goto L747
 ::L966::
 r961[U[25]] = (1 == 1)
@@ -622,7 +618,7 @@ goto L1953
 -- dispatch next (handler trampoline)
 ::L989::
 K[5800][K[1149]] = {}
-builtin[3](K[3413], (1 == 1))[K[3550]] = (1 == 1)
+K[3413] * (1 == 1)[K[3550]] = (1 == 1)
 goto L1882
 ::L994::
 -- dispatch next (handler trampoline)
@@ -630,7 +626,7 @@ r1001 = {}(closure(9))
 goto L1520
 ::L1007::
 K[2274][r913] = K[5014]
-?r54[K[7407]] = (1 == 1)
+U[15][K[7407]] = (1 == 1)
 goto L1040
 ::L1012::
 -- dispatch next (handler trampoline)
@@ -638,14 +634,14 @@ r1016 = {}(U[9064680])
 goto L1808
 ::L1018::
 r1020 = K[2768](K[392], K[2336])
--- ip 1021: op58 (semantics unresolved)
+r1021 = call_frame(0, 0)
 goto L177
 ::L1023::
-?r53[?r54] = ?r55
+not U[11][U[16]] = r1021
 U[12819483][K[4756]] = closure(70)
 goto L715
 ::L1029::
-U[12561352] = builtin[1](U[11])
+U[12561352] = (1 == 1)
 -- dispatch next (handler trampoline)
 goto L1076
 ::L1037::
@@ -676,7 +672,7 @@ U[14492133] = nil
 U[2339978] = K[4136][K[833]]
 goto L908
 ::L1076::
-if not lad then goto L1919 end
+if not (lad) then goto L1919 end
 -- dispatch next (handler trampoline)
 goto L1744
 return 
@@ -685,11 +681,11 @@ return
 -- swap nil <-> (0 == 1)
 goto L101
 ::L1100::
-if not builtin[11](U[6878067], K[6444]) then goto L2599 end
+if not (U[6878067] ~= K[6444]) then goto L2599 end
 -- swap nil <-> (1 == 1)
 goto L1866
 ::L1111::
-K[4435][builtin[11](U[6878067], K[6444])] = (0 == 1)
+K[4435][U[6878067] ~= K[6444]] = (0 == 1)
 K[3025][K[1953]] = (0 == 1)
 goto L566
 ::L1117::
@@ -702,14 +698,14 @@ goto L600
 -- swap U[12] <-> U[12][K[1625]]
 goto L1960
 ::L1136::
--- ip 1136: op58 (semantics unresolved)
+r1136 = call_frame(0, 0)
 U[6401544] = {}
-U[5893776] = ?r57
+U[5893776] = r1136
 goto L1498
 ::L1142::
 goto L2252
 ::L1143::
-U[3233360] = ?r56
+U[3233360] = K[1017]
 U[3453704] = {}
 goto L2484
 ::L1147::
@@ -726,18 +722,17 @@ goto L1434
 r1170 = K[4415](K[2313])
 goto L405
 ::L1174::
--- ip 1174: op88 (semantics unresolved)
 -- dispatch next (handler trampoline)
 goto L228
 ::L1178::
 U[8057099] = {}
 U[9452] = K[1524]
-if K[6029] then goto L757 end
+if (K[6029]) then goto L757 end
 goto L640
 ::L1183::
 U[11600889] = {}
 U[2925859] = K[6029]
-if not K[5677] then goto L46 end
+if not (K[5677]) then goto L46 end
 goto L1855
 ::L1190::
 U[8485271] = {}
@@ -750,8 +745,8 @@ goto L1409
 ::L1205::
 lad[K[6361]] = (1 == 1)
 K[6150][K[7183]] = (1 == 1)
-?r66[K[4965]] = (1 == 1)
-?r65[K[4779]] = (1 == 1)
+U[13][K[4965]] = (1 == 1)
+U[13][K[4779]] = (1 == 1)
 goto L2473
 ::L1224::
 U[14341195] = (1 == 1)
@@ -771,7 +766,7 @@ goto L139
 U[14283986] = r1242
 goto L72
 ::L1250::
-if not {} then goto L1240 end
+if not ({}) then goto L1240 end
 goto L2289
 ::L1252::
 K[4257][{}] = closure(58)
@@ -781,33 +776,33 @@ r1261 = U[13837526]()
 goto L2543
 ::L1266::
 r1266 = K[4851](closure(59))
--- ip 1267: op58 (semantics unresolved)
-if not builtin[5](?r70, K[4719]) then goto L606 end
+r1267 = call_frame(0, 0)
+if not (K[4719] < r1267) then goto L606 end
 goto L2389
 ::L1272::
--- ip 1275: op107 (semantics unresolved)
+-- operands reached through upvalues 23 / 22
 -- dispatch next (handler trampoline)
 -- dispatch next (handler trampoline)
 goto L2393
 ::L1279::
-r1280 = ?r69(?r70, ?r71, U[13484194])
+r1280 = K[4117]((1 == 1), op_c(U[10750606], K[3990][K[2959]]), U[13484194])
 goto L2419
 -- dispatch next (handler trampoline)
 ::L1286::
-U[10750606][U[6595432]] = nil
+K[1696][U[6595432]] = nil
 -- dispatch next (handler trampoline)
 (0 == 1)[K[3521]] = (1 == 1)
 goto L2397
 ::L1295::
-if not K[4547] then goto L1986 end
+if not (K[4547]) then goto L1986 end
 goto L1428
 ::L1299::
-(1 == 1)[(0 == 1)] = (1 == 1)
+(0 == 1)[(0 == 1)] = (1 == 1)
 goto L389
 ::L1303::
 U[16199523] = {}
 U[15438436] = K[2508]
-U[10816970] = K[4117]
+U[10816970] = K[5374]
 -- dispatch next (handler trampoline)
 goto L961
 ::L1313::
@@ -822,13 +817,13 @@ return
 goto L989
 ::L1327::
 K[7005][K[4207]] = (1 == 1)
-K[1696][K[5739]] = K[551]
+K[5154][K[5739]] = K[551]
 -- dispatch next (handler trampoline)
 K[6857][(0 == 1)] = (0 == 1)
 goto L1594
 ::L1339::
 K[2740][K[2981]] = (1 == 1)
-(0 == 1)[K[6195]] = (1 == 1)
+K[5451][K[6195]] = (1 == 1)
 goto L2282
 -- dispatch next (handler trampoline)
 ::L1348::
@@ -839,13 +834,13 @@ goto L457
 r1356 = K[6806](closure(40))
 goto L88
 ::L1360::
-r1361 = K[1726](K[4471], K[5451], K[5154], K[5374], K[5502], {}, K[4827], r1352, r1356, K[4366])
+r1361 = closure(54)(K[6837], K[721], K[1726], K[4471], K[5502], {}, K[4827], r1352, r1356, K[4366])
 U[8503712] = {}
 goto L2678
 ::L1364::
 goto L1018
 ::L1370::
-if not K[1031] then goto L1348 end
+if not (K[1031]) then goto L1348 end
 goto L2629
 ::L1372::
 -- dispatch next (handler trampoline)
@@ -868,14 +863,14 @@ goto L572
 goto L1190
 ::L1405::
 -- dispatch next (handler trampoline)
-if not U[7660288] then goto L2069 end
+if not (U[7660288]) then goto L2069 end
 goto L1158
 ::L1409::
--- ip 1409: op1 (semantics unresolved)
+-- frame: collect the arguments pushed so far
 U[10393499] = {}
 U[3723266] = {}
-U[7815503] = ?r67
-U[3194037] = U[2104696][K[4636]]
+U[7815503] = U[2104696][K[4636]]
+U[3194037] = closure(51)
 -- dispatch next (handler trampoline)
 goto L1773
 ::L1417::
@@ -892,7 +887,7 @@ r1429 = U[7711177]()
 goto L1986
 ::L1434::
 r1434 = K[3953]((1 == 1), r1429)
--- ip 1435: op58 (semantics unresolved)
+r1435 = call_frame(0, 0)
 goto L46
 ::L1440::
 r1444 = K[6314](closure(29))
@@ -909,7 +904,7 @@ goto L1370
 (1 == 1)[(1 == 1)] = U[14574294][{}]
 goto L524
 ::L1467::
-r1467 = (0 == 1)(closure(51), nil, K[760], K[6057], ?r69, ?r70, r1444, K[3926], K[1206], (1 == 1))
+r1467 = U[2405327](K[3715], (0 == 1), nil, K[760], K[6057], r1435, r1444, K[3926], K[1206], (1 == 1))
 U[5906219] = {}
 U[5677797] = r1467
 goto L506
@@ -932,9 +927,8 @@ r1495 = U[11895445]()
 -- dispatch next (handler trampoline)
 goto L1417
 ::L1498::
--- ip 1498: op46 (semantics unresolved)
 -- dispatch next (handler trampoline)
-if not builtin[7](?r69, ?r70) then goto L489 end
+if not (U[24] == nil) then goto L489 end
 goto L816
 ::L1503::
 U[582741] = {}
@@ -944,7 +938,7 @@ U[11000025] = {}
 goto L2651
 ::L1514::
 r1517 = K[2907](closure(8))
--- ip 1518: op1 (semantics unresolved)
+-- frame: collect the arguments pushed so far
 goto L898
 ::L1520::
 U[14625903] = {}
@@ -985,7 +979,7 @@ U[15134453] = r1584
 goto L221
 -- swap nil <-> (0 == 1)
 ::L1592::
-if K[823] then goto L156 end
+if (K[823]) then goto L156 end
 goto L2279
 ::L1594::
 r1565[K[823]] = (0 == 1)
@@ -997,17 +991,17 @@ goto L1205
 -- dispatch next (handler trampoline)
 ::L1608::
 r1608 = K[6995]((0 == 1))
-if not builtin[11](K[1483], r1608) then goto L121 end
+if not (K[1483] ~= r1608) then goto L121 end
 goto L48
 ::L1612::
 -- dispatch next (handler trampoline)
 r1615 = U[14137807]((0 == 1))
-if r1615 then goto L545 end
+if (r1615) then goto L545 end
 -- swap nil <-> (1 == 1)
 goto L1795
 ::L1622::
 U[14007517] = r1615
-if K[7289] then goto L251 end
+if (K[7289]) then goto L251 end
 goto L533
 ::L1626::
 U[8666231] = {}
@@ -1015,16 +1009,15 @@ U[7153157] = K[7289]
 U[2034786] = {}
 goto L2036
 ::L1631::
--- ip 1631: op46 (semantics unresolved)
 -- dispatch next (handler trampoline)
 -- dispatch next (handler trampoline)
-r1634 = ?r78()
+r1634 = nil()
 goto L493
 ::L1639::
-if not ?r77 then goto L844 end
+if not (U[3]) then goto L844 end
 goto L617
 ::L1641::
-if closure(39) then goto L2411 end
+if (closure(39)) then goto L2411 end
 goto L590
 -- swap nil <-> (1 == 1)
 -- dispatch next (handler trampoline)
@@ -1035,7 +1028,7 @@ goto L2113
 ::L1652::
 goto L2458
 ::L1656::
-r1656 = K[5582](closure(37), builtin[10](U[14833373], K[6597]))
+r1656 = K[5582](closure(37), K[6597] <= U[14833373])
 U[3047786] = {}
 U[2871783] = r1656
 goto L796
@@ -1054,7 +1047,7 @@ goto L804
 ::L1685::
 -- dispatch next (handler trampoline)
 r1689 = K[5089](K[641], K[7238])
-if not r1689 then goto L878 end
+if not (r1689) then goto L878 end
 goto L1471
 ::L1692::
 r1695 = K[1846](U[2495832], K[117])
@@ -1071,16 +1064,16 @@ r1715 = K[451](K[2897], K[3838], K[5923], (1 == 1))
 goto L593
 -- dispatch next (handler trampoline)
 ::L1720::
-if not builtin[11]({}, K[5289]) then goto L2252 end
+if not ({} ~= K[5289]) then goto L2252 end
 goto L1313
 ::L1724::
-if not {} then goto L994 end
+if not ({}) then goto L994 end
 goto L880
 ::L1726::
 r1715[K[336]] = (1 == 1)
 goto L894
 ::L1732::
-if not builtin[1](K[6548]) then goto L1446 end
+if not (not K[6548]) then goto L1446 end
 goto L147
 ::L1735::
 r1695[nil] = (1 == 1)
@@ -1094,7 +1087,7 @@ goto L465
 -- dispatch next (handler trampoline)
 goto L1919
 ::L1755::
-(1 == 1)[(1 == 1)] = builtin[11](U[40], K[3939])
+(1 == 1)[(1 == 1)] = U[40] ~= K[3939]
 -- dispatch next (handler trampoline)
 goto L365
 ::L1761::
@@ -1102,10 +1095,10 @@ goto L1698
 ::L1762::
 goto L210
 ::L1768::
-if K[1815][K[6515]] then goto L1183 end
+if (K[1815][K[6515]]) then goto L1183 end
 goto L378
 ::L1773::
-if not U[6078211] then goto L1503 end
+if not (U[6078211]) then goto L1503 end
 goto L2601
 -- swap nil <-> (0 == 1)
 -- dispatch next (handler trampoline)
@@ -1129,7 +1122,7 @@ goto L1825
 -- dispatch next (handler trampoline)
 goto L1461
 ::L1808::
--- ip 1808: op58 (semantics unresolved)
+r1808 = call_frame(0, 0)
 -- dispatch next (handler trampoline)
 goto L2141
 ::L1815::
@@ -1156,7 +1149,7 @@ goto L2017
 r1848 = K[5665](K[3906], K[325])
 goto L2120
 ::L1850::
-if not K[1332] then goto L2456 end
+if not (K[1332]) then goto L2456 end
 -- dispatch next (handler trampoline)
 goto L1128
 ::L1855::
@@ -1165,7 +1158,7 @@ goto L614
 ::L1860::
 goto L1295
 ::L1862::
-(1 == 1)[K[4839]] = builtin[11](K[975], K[2414])
+(1 == 1)[K[4839]] = K[975] ~= K[2414]
 goto L1007
 ::L1866::
 -- dispatch next (handler trampoline)
@@ -1173,7 +1166,7 @@ goto L1007
 goto L2599
 ::L1873::
 -- dispatch next (handler trampoline)
-if not K[7249] then goto L1533 end
+if not (K[7249]) then goto L1533 end
 goto L2492
 ::L1877::
 K[7249][K[3771]] = (1 == 1)
@@ -1192,36 +1185,36 @@ goto L67
 goto L2022
 ::L1906::
 U[15995385] = K[2191]
--- ip 1907: op46 (semantics unresolved)
 -- dispatch next (handler trampoline)
 goto L2306
 ::L1911::
-U[15809412][builtin[7](?r115, ?r116)] = (1 == 1)
+U[15809412][U[15] == nil] = (1 == 1)
 K[1923][K[1493]] = (1 == 1)
 goto L199
 ::L1917::
--- ip 1917: op44 (semantics unresolved)
+r1917 = K[4576]((0 == 1), nil)
+if r1917 == nil then goto L31 end
 goto L1354
 ::L1919::
-if not lad then goto L493 end
+if not (r1917) then goto L493 end
 goto L1631
 ::L1921::
-if (0 == 1) then goto L1990 end
+if (lad) then goto L1990 end
 goto L2505
 ::L1925::
--- ip 1926: op83 (semantics unresolved)
+-- append the frame results to the table on top (K[6264])
 U[10273227] = {}
 U[3070491] = K[6264]
 goto L1626
 ::L1931::
-(0 == 1)[K[1263]] = (1 == 1)
+lad[K[1263]] = (1 == 1)
 goto L1755
 ::L1936::
--- ip 1936: op85 (semantics unresolved)
+-- fornum: U[68] = {(0 == 1), K[6214], (1 == 1)}
+if not (((1 == 1) > 0 and (0 == 1) <= K[6214]) or ((1 == 1) <= 0 and (0 == 1) >= K[6214])) then goto L113 end
 goto L1563
 ::L1938::
--- swap (1 == 1) <-> {}[builtin[11](U[39], K[3877])]
--- ip 1940: op86 (semantics unresolved)
+-- swap {} <-> U[39] ~= K[3877][(0 == 1)]
 -- dispatch next (handler trampoline)
 goto L2198
 ::L1944::
@@ -1237,8 +1230,8 @@ U[11284723] = {}
 U[2743234] = {}
 goto L1272
 ::L1960::
-r1962 = K[6818]({}[builtin[11](U[39], K[3877])], builtin[1]((1 == 1), ?r106[K[187]]), K[4871], (1 == 1))
-if r1962 then goto L593 end
+r1962 = (1 == 1)(U[39] ~= K[3877][(0 == 1)], {} / U[17][K[187]], K[4871], (1 == 1))
+if (r1962) then goto L593 end
 goto L2689
 ::L1965::
 r1969 = U[8201477]()
@@ -1248,7 +1241,7 @@ goto L2439
 r1962[r1969] = closure(60)
 goto L2183
 ::L1976::
-r1976 = (1 == 1)(U[5938731])
+r1976 = K[6818](U[5938731])
 -- dispatch next (handler trampoline)
 -- swap nil <-> (1 == 1)
 -- dispatch next (handler trampoline)
@@ -1274,7 +1267,7 @@ goto L2043
 r2012 = U[11117785]()
 goto L2569
 ::L2015::
-if not (1 == 1) then goto L1921 end
+if not ((1 == 1)) then goto L1921 end
 goto L1045
 ::L2017::
 -- swap (1 == 1) <-> (1 == 1)[K[249]]
@@ -1301,10 +1294,10 @@ goto L203
 ::L2055::
 goto L1608
 ::L2062::
-builtin[3](U[14253155], K[1615])[K[6010]] = (1 == 1)
+U[14253155] * K[1615][K[6010]] = (1 == 1)
 goto L401
 ::L2069::
-if not K[2161] then goto L1370 end
+if not (K[2161]) then goto L1370 end
 goto L1802
 ::L2074::
 -- dispatch next (handler trampoline)
@@ -1324,7 +1317,7 @@ r2101 = K[4938](closure(28))
 goto L1440
 ::L2107::
 r2108 = U[3410110](U[3410110], K[5174])
-if not r2108 then goto L1768 end
+if not (r2108) then goto L1768 end
 goto L1888
 ::L2113::
 r2113 = K[5026](r2108)
@@ -1332,7 +1325,7 @@ r2113 = K[5026](r2108)
 U[7574755] = {}
 goto L2352
 ::L2120::
--- ip 2120: op58 (semantics unresolved)
+r2120 = call_frame(0, 0)
 goto L878
 ::L2122::
 U[7790345] = {}
@@ -1341,30 +1334,28 @@ U[15723156] = (0 == 1)
 U[11101690] = (0 == 1)
 r2132 = K[5697](closure(17))
 -- dispatch next (handler trampoline)
-if not U[6101694] then goto L1250 end
+if not (U[6101694]) then goto L1250 end
 goto L1998
 ::L2137::
 r2132[U[6101694]] = (1 == 1)
 goto L1911
 ::L2141::
--- ip 2141: op88 (semantics unresolved)
 -- dispatch next (handler trampoline)
 goto L636
 ::L2145::
--- ip 2145: op61 (semantics unresolved)
+if (U[68] and (U[68][3] > 0 and U[68][1] + U[68][3] <= U[68][2]) or (U[68] and U[68][3] <= 0 and U[68][1] + U[68][3] >= U[68][2])) then goto L1563 end
 goto L113
 ::L2150::
 goto L785
 ::L2157::
-if not K[6253] then goto L1692 end
+if not (K[6253]) then goto L1692 end
 goto L2258
 ::L2159::
--- ip 2159: op88 (semantics unresolved)
 -- dispatch next (handler trampoline)
--- swap ?r127 <-> ?r128[K[6921]]
+-- swap U[18] <-> U[18][K[6921]]
 goto L2460
 ::L2165::
-r2167 = ?r119(K[940], ?r121, ?r122, K[5786], K[15], lad, K[3378], ?r128[K[6921]], ?r127, K[2462], K[3222])
+r2167 = r2120(K[940], U[13], U[13], K[5786], K[15], lad, K[3378], U[18][K[6921]], U[18], K[2462], K[3222])
 U[16289927] = {}
 U[13274094] = r2167
 goto L829
@@ -1388,7 +1379,7 @@ r2198 = U[13955973](U[13955973], K[6660])
 U[7321632] = {}
 U[6085293] = r2198
 -- dispatch next (handler trampoline)
-if not builtin[11](builtin[2]((1 == 1)), K[6293]) then goto L2159 end
+if not (#(1 == 1) ~= K[6293]) then goto L2159 end
 goto L928
 ::L2210::
 -- dispatch next (handler trampoline)
@@ -1425,7 +1416,7 @@ goto L782
 r2259 = U[9999878]()
 goto L1692
 ::L2262::
-r2268 = K[3355](r2247, K[209], closure(36), builtin[2](U[5442295]), K[4915], K[3345], K[631], K[1636], K[6088], K[4861], K[3101])
+r2268 = K[3355](r2247, K[209], closure(36), #U[5442295], K[4915], K[3345], K[631], K[1636], K[6088], K[4861], K[3101])
 U[10148644] = {}
 goto L1622
 ::L2273::
@@ -1447,46 +1438,44 @@ goto L1831
 -- dispatch next (handler trampoline)
 goto L1178
 ::L2306::
-if K[2403] then goto L1295 end
+if (K[2403]) then goto L1295 end
 goto L414
 ::L2308::
 r2308 = U[6152182](K[4510], K[2403])
 goto L2379
 ::L2311::
-if not U[15482786] then goto L1555 end
+if not (U[15482786]) then goto L1555 end
 goto L2011
 -- dispatch next (handler trampoline)
 ::L2316::
 goto L274
 ::L2319::
--- ip 2320: op88 (semantics unresolved)
 -- dispatch next (handler trampoline)
--- swap ?r122 <-> ?r123[K[3704]]
+-- swap U[12] <-> U[12][K[3704]]
 goto L944
 ::L2327::
--- swap ?r123[K[3704]] <-> ?r122[K[2482]]
+-- swap U[12][K[3704]] <-> U[12][K[2482]]
 -- swap nil <-> (0 == 1)
 -- dispatch next (handler trampoline)
 goto L1714
 ::L2336::
 r2336 = (0 == 1)(nil)
-if not builtin[11](r2336, K[881]) then goto L2670 end
+if not (r2336 ~= K[881]) then goto L2670 end
 goto L1393
 ::L2341::
-if K[6538] then goto L2157 end
+if (K[6538]) then goto L2157 end
 goto L2415
 ::L2343::
--- ip 2343: op88 (semantics unresolved)
 -- dispatch next (handler trampoline)
 goto L2175
 ::L2347::
-if not builtin[11](K[1467], K[2565]) then goto L58 end
+if not (K[1467] ~= K[2565]) then goto L58 end
 goto L652
 ::L2351::
 goto L2670
 ::L2352::
-U[15985946] = ?r127
-if not U[7171811] then goto L2379 end
+U[15985946] = U[16]
+if not (U[7171811]) then goto L2379 end
 goto L461
 ::L2356::
 -- dispatch next (handler trampoline)
@@ -1503,17 +1492,17 @@ U[14850030] = K[5386][K[5953]]
 goto L761
 ::L2385::
 K[3124][K[532]] = (1 == 1)
-r2386 = K[6688](K[6538], ?r126)
+r2386 = K[6688](K[6538], U[16])
 U[4517621] = {}
 goto L1245
 ::L2389::
 r2390 = U[1527803]()
 goto L273
 ::L2393::
-r2393 = ?r123[K[3704]](r2386)
+r2393 = U[12][K[3704]](r2386)
 goto L344
 ::L2397::
-?r122[K[2482]][builtin[5](r2393, K[2063])] = (1 == 1)
+U[12][K[2482]][K[2063] < r2393] = (1 == 1)
 goto L966
 ::L2401::
 goto L1327
@@ -1545,10 +1534,10 @@ U[343950] = {}
 U[9155508] = U[802968][K[866]]
 goto L2544
 ::L2456::
-if not K[5835] then goto L822 end
+if not (K[5835]) then goto L822 end
 goto L912
 ::L2458::
-if not K[6108] then goto L1698 end
+if not (K[6108]) then goto L1698 end
 goto L372
 ::L2460::
 r2460 = U[2907611](K[2997])
@@ -1588,7 +1577,7 @@ r2513 = K[7426](closure(30))
 -- dispatch next (handler trampoline)
 goto L243
 ::L2517::
-if not (1 == 1) then goto L1850 end
+if not ((1 == 1)) then goto L1850 end
 goto L750
 ::L2519::
 K[4798][r2513] = (1 == 1)
@@ -1609,7 +1598,7 @@ r2551 = K[199](K[3043], K[3432])
 goto L2341
 ::L2559::
 U[7867270] = {}
-U[15978377] = builtin[11](r2551, nil)
+U[15978377] = r2551 ~= nil
 goto L1639
 ::L2565::
 r2567 = K[6503](closure(26))
@@ -1623,22 +1612,21 @@ U[8486374] = {}
 goto L409
 ::L2576::
 r2567[r2573] = (1 == 1)
-builtin[2](U[12714719], K[2668])[K[6559]] = (1 == 1)
+K[2668] >= U[12714719][K[6559]] = (1 == 1)
 goto L1486
 ::L2590::
 r2592 = K[1194](closure(19))
 goto L1405
 -- dispatch next (handler trampoline)
 ::L2597::
-if not (0 == 1) then goto L323 end
+if not ((0 == 1)) then goto L323 end
 goto L356
 ::L2599::
-if not (0 == 1) then goto L106 end
+if not ((0 == 1)) then goto L106 end
 goto L1819
 ::L2601::
--- ip 2601: op31 (semantics unresolved)
 -- dispatch next (handler trampoline)
-r2603 = ?r144(?r145)
+r2603 = U[82](U[86])
 U[709811] = r2603
 goto L1503
 ::L2606::
@@ -1655,10 +1643,10 @@ goto L295
 ::L2636::
 r2637 = K[6711][K[1512]](closure(14))
 -- dispatch next (handler trampoline)
-if not U[7182559] then goto L274 end
+if not (U[7182559]) then goto L274 end
 goto L2316
 ::L2642::
-if not builtin[1](U[7182559]) then goto L2122 end
+if not (not U[7182559]) then goto L2122 end
 goto L1422
 ::L2647::
 -- swap U[13553440][K[4305]][K[231]] <-> r2637
@@ -1686,11 +1674,11 @@ goto L2347
 U[10368267] = U[7590003][K[3594]]
 goto L269
 ::L2678::
-U[3225899] = builtin[1](U[12084188])
+U[3225899] = not U[12084188]
 goto L1540
 ::L2684::
 r2684 = U[585142](K[5301])
-if not builtin[11](r2684, K[2096]) then goto L2439 end
+if not (r2684 ~= K[2096]) then goto L2439 end
 goto L1965
 ::L2689::
 goto L2327
