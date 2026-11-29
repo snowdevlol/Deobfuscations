@@ -4,7 +4,7 @@
 
 | | file | bytes | SHA-256 |
 |---|---|---|---|
-| protected input | [protected.lua](../protected.lua) — [upstream](https://github.com/terrorlua/obfuscator-samples/blob/6fe426e556401fe204e704f3d424f0cdc90232dc/Luraph/v14.7/071ece4a4f154e4a.lua) | 551,289 | `83a4c37622cb7bce7bee4d75d053e6d8f29a703501c4ca8434b45156c44a7734` |
+| protected input | [protected.lua](../protected.lua) — [upstream](https://github.com/terrorlua/obfuscator-samples/blob/6fe426e556401fe204e704f3d424f0cdc90232dc/Luraph/v14.7/071ece4a4f154e4a.lua) | 98,468 | `83a4c37622cb7bce7bee4d75d053e6d8f29a703501c4ca8434b45156c44a7734` (git blob `b6f5a3bf…`, same as upstream) |
 | recovered interpreter | `vm.luau` (regenerated, not committed) | 68,286 | `20f1f13e09ef54cbceb5e49c5f6076be79cd5d27dd0a27aa78a231fa30b4567f` |
 | recovered data | `data.bin` (regenerated, not committed) | 102,795 | `41cc697fed3a411977fa74b5f77940848229398898979be92062b92e37bde7eb` |
 
