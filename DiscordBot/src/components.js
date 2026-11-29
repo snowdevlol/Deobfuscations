@@ -186,20 +186,27 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
  * Discord emoji names (`[a-z0-9_]`), so they are safe as plain text.
  */
 function buildEmojiContainer(report, lang, t) {
-  const lines = [`## ${icon('pick')} ${t('emojis_title', lang)}`];
+  const scope = report.scope === 'server' ? 'server' : 'application';
+  const lines = [`## ${icon('pick')} ${t('emojis_title', lang)}  ·  ${t(scope === 'server' ? 'emojis_scope_server' : 'emojis_scope_app', lang)}`];
   const nameList = (names) => names.join(', ');
-  if (report.action === 'list') {
-    if (!report.emojis.length) lines.push(`-# ${icon('empty')} ${t('emojis_empty', lang)}`);
-    else {
-      lines.push(t('emojis_list', lang, { count: report.emojis.length, names: nameList(report.emojis.map((emoji) => emoji.name)) }));
-    }
+  const emojis = Array.isArray(report.emojis) ? report.emojis : [];
+
+  if (report.error) {
+    // A failed call must not read as "nothing to change": that is how a wrong
+    // scope or a missing permission went unnoticed.
+    lines.push(`${icon('fail')} ${t('emojis_error', lang, { code: String(report.error) })}`);
+  } else if (report.reason) {
+    const key = report.reason === 'no-pack' ? 'emojis_no_pack'
+      : report.reason === 'no-guild' ? 'emojis_no_guild' : 'emojis_invalid';
+    lines.push(`${icon('fail')} ${t(key, lang, { usage: t('emojis_usage', lang) })}`);
+  } else if (report.action === 'list') {
+    if (!emojis.length) lines.push(`-# ${icon('empty')} ${t(scope === 'server' ? 'emojis_empty_server' : 'emojis_empty', lang)}`);
+    else lines.push(t('emojis_list', lang, { count: emojis.length, names: nameList(emojis.map((emoji) => emoji.name)) }));
   } else if (report.action === 'delete' || report.action === 'purge') {
-    if (report.removed.length) lines.push(`${icon('done')} ${t('emojis_removed', lang, { count: report.removed.length, names: nameList(report.removed) })}`);
+    const removed = report.removed || [];
+    if (removed.length) lines.push(`${icon('done')} ${t('emojis_removed', lang, { count: removed.length, names: nameList(removed) })}`);
     else lines.push(`-# ${icon('info')} ${t('emojis_none_changed', lang)}`);
     if (report.missing?.length) lines.push(`-# ${icon('warn')} ${t('emojis_missing', lang, { names: nameList(report.missing) })}`);
-  } else if (report.action === 'invalid') {
-    const key = report.reason === 'no-pack' ? 'emojis_no_pack' : 'emojis_invalid';
-    lines.push(`${icon('fail')} ${t(key, lang, { usage: t('emojis_usage', lang) })}`);
   } else {
     if (report.added?.length) lines.push(`${icon('done')} ${t('emojis_added', lang, { count: report.added.length, names: nameList(report.added) })}`);
     if (report.removed?.length) lines.push(`${icon('out')} ${t('emojis_removed', lang, { count: report.removed.length, names: nameList(report.removed) })}`);

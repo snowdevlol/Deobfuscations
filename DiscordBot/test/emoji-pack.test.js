@@ -209,11 +209,12 @@ const { buildEmojiContainer } = require('../src/components');
 const { t } = require('../src/i18n');
 
 test('`.emojis` parses into the actions the handler runs', () => {
-  assert.deepEqual(parseEmojiArgs(''), { action: 'list', names: [] });
-  assert.deepEqual(parseEmojiArgs('list'), { action: 'list', names: [] });
-  assert.deepEqual(parseEmojiArgs('delete all'), { action: 'delete', names: [], all: true });
-  assert.deepEqual(parseEmojiArgs('delete done, warn'), { action: 'delete', names: ['done', 'warn'], all: false });
-  assert.deepEqual(parseEmojiArgs('delete'), { action: 'invalid', reason: 'no-name' });
+  assert.deepEqual(parseEmojiArgs(''), { action: 'list', names: [], scope: 'application' });
+  assert.deepEqual(parseEmojiArgs('server list'), { action: 'list', names: [], scope: 'server' });
+  assert.deepEqual(parseEmojiArgs('delete all'), { action: 'delete', names: [], all: true, scope: 'application' });
+  assert.deepEqual(parseEmojiArgs('delete done, warn'), { action: 'delete', names: ['done', 'warn'], all: false, scope: 'application' });
+  assert.deepEqual(parseEmojiArgs('delete'), { action: 'invalid', reason: 'no-name', scope: 'application' });
+  assert.deepEqual(parseEmojiArgs('server delete all'), { action: 'delete', names: [], all: true, scope: 'server' });
   assert.equal(parseEmojiArgs('add').action, 'add');
   assert.equal(parseEmojiArgs('nope').action, 'invalid');
 });
@@ -264,7 +265,7 @@ test('`add` with a zip uploads it', async () => {
 test('the container reads back what happened', () => {
   const listJson = buildEmojiContainer({ action: 'list', emojis: [{ name: 'done' }, { name: 'fail' }] }, 'en', t)[0].toJSON();
   const listText = listJson.components.map((component) => component.content || '').join('\n');
-  assert.match(listText, /Application emojis/);
+  assert.match(listText, /Emojis/);
   assert.match(listText, /done, fail/);
 
   const deleteJson = buildEmojiContainer({ action: 'delete', removed: ['old_icon'], missing: ['typo'] }, 'en', t)[0].toJSON();
@@ -274,4 +275,36 @@ test('the container reads back what happened', () => {
 
   const badJson = buildEmojiContainer({ action: 'invalid', reason: 'no-pack' }, 'en', t)[0].toJSON();
   assert.match(badJson.components.map((component) => component.content || '').join('\n'), /Attach the pack zip/);
+});
+
+test('the server scope deletes the guild emojis, not the application ones', async () => {
+  const deleted = [];
+  const guild = {
+    emojis: {
+      cache: new Map([
+        ['1', { id: '1', name: 'server_done', delete: async () => deleted.push('server_done') }],
+        ['2', { id: '2', name: 'server_fail', delete: async () => deleted.push('server_fail') }],
+      ]),
+    },
+  };
+  const listed = await runEmojiCommand({ action: 'list', scope: 'server', guild, token: 'x', applicationId: '123456789012345678' });
+  assert.deepEqual(listed.emojis.map((emoji) => emoji.name), ['server_done', 'server_fail']);
+
+  const fetch = fakeFetch([]);
+  const report = await runEmojiCommand({
+    action: 'delete', scope: 'server', names: ['server_done', 'typo'], guild, token: 'x', applicationId: '123456789012345678', fetch,
+  });
+  assert.deepEqual(report.removed, ['server_done']);
+  assert.deepEqual(report.missing, ['typo']);
+  assert.deepEqual(deleted, ['server_done']);
+  assert.equal(fetch.calls.length, 0, 'the server scope never calls the application API');
+});
+
+test('an empty scope is not reported as a silent no-op', () => {
+  const empty = buildEmojiContainer({ action: 'delete', scope: 'application', removed: [], missing: [] }, 'en', t)[0].toJSON();
+  assert.match(empty.components[0].content, /Nothing to change/);
+  const failed = buildEmojiContainer({ action: 'delete', scope: 'application', error: 'EMOJI_PERMISSION' }, 'en', t)[0].toJSON();
+  assert.match(failed.components[0].content, /failed: `EMOJI_PERMISSION`/);
+  const serverList = buildEmojiContainer({ action: 'list', scope: 'server', emojis: [] }, 'en', t)[0].toJSON();
+  assert.match(serverList.components[0].content, /This server has no custom emojis/);
 });

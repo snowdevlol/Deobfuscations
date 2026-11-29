@@ -853,15 +853,19 @@ async function handleMessage(message) {
       return;
     }
     const request = parseEmojiArgs(parsed.argument);
+    const managesExpressions = message.member?.permissions?.has?.('ManageGuildExpressions')
+      || message.member?.permissions?.has?.('ManageEmojisAndStickers') || false;
     let report;
     try {
       let packBytes = null;
       if (['add', 'prune', 'replace'].includes(request.action)) {
-        const attachment = message.attachments?.first?.() || [...(message.attachments?.values?.() || [])][0];
+        const attachment = message.attachments?.first?.();
         if (attachment) packBytes = Buffer.from(await (await fetch(attachment.url)).arrayBuffer());
       }
       report = await runEmojiCommand({
         ...request,
+        guild: message.guild || null,
+        requiresManage: managesExpressions,
         packBytes,
         token: config.token,
         // The application id is the bot's own user id; `message.client` is the
@@ -869,7 +873,11 @@ async function handleMessage(message) {
         applicationId: message.client?.application?.id || message.client?.user?.id || config.clientId || '',
       });
     } catch (error) {
-      report = { action: request.action, added: [], removed: [], kept: [], skipped: [], error: error.code || 'EMOJI_FAILED' };
+      // Never let a failure read as "nothing to change".
+      report = { ...request, error: error.code || 'EMOJI_FAILED' };
+    }
+    if (request.scope === 'server' && request.action !== 'list' && !managesExpressions && !report.reason) {
+      report = { ...report, error: 'EMOJI_PERMISSION' };
     }
     const containers = buildEmojiContainer(report, lang, t);
     await safeReply(message, {
