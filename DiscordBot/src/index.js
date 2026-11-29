@@ -28,6 +28,7 @@ const { createAntiRaid } = require('./anti-raid');
 const { createGuildSetup } = require('./guild-setup');
 const { startDeploymentAnnouncements, announceDeployment } = require('./updates');
 const { buildResultReport } = require('./result-report');
+const { syncEmojiMap, watchEmojiChanges } = require('./emoji-autosync');
 const { getUserLanguage, setUserLanguage } = require('./database');
 const { createAccessStore, parseAccessCommand } = require('./access-control');
 const accessStore = createAccessStore();
@@ -916,11 +917,14 @@ async function handleMessage(message) {
       report = { ...request, error: error.code || 'EMOJI_FAILED', errorDetail: error.detail || '' };
     }
     // A pack change is only real once the builders can see it: write the map and
-    // drop the cache, so this upload is used by the very next message.
-    // Both scopes write the same map: whichever emojis the bot must render is
-    // whichever set was just synced, and a server pack is the usual one.
+    // drop the cache, so this upload is used by the very next message. A server
+    // result is merged, never substituted: the guild map by itself would drop
+    // the application emojis that still render in DMs and in other guilds.
     if (!report.error && !report.reason && report.map) {
-      try { require('./icons').saveMap(report.map); } catch { /* a read-only image keeps the old map */ }
+      try {
+        if (request.scope === 'server') require('./icons').mergeMap(report.map, { overwrite: true });
+        else require('./icons').saveMap(report.map);
+      } catch { /* a read-only image keeps the old map */ }
     }
     if (request.scope === 'server' && request.action !== 'list' && !report.reason) {
       // Two separate permissions: the person may do it, and the bot must be able
@@ -1651,6 +1655,12 @@ async function start() {
   });
   client.once('ready', (readyClient) => {
     console.log(`Deobfuscations bot ready as ${readyClient.user.tag}`);
+    // The pack is already on the server: adopt it before the first reply, so no
+    // one has to run `.emojis` to see icons.
+    syncEmojiMap(readyClient, { guildId: config.guildId })
+      .then(({ added, found }) => console.log(`Emoji map: ${found} visible, ${added} added.`))
+      .catch(() => console.error('Emoji sync failed.'));
+    watchEmojiChanges(readyClient, { guildId: config.guildId });
     requestDeploymentAnnouncement(readyClient);
   });
   const antiRaid = createAntiRaid({guildId:config.guildId, ownerId:config.ownerId, autoTimeout:config.antiRaidAutoTimeout});

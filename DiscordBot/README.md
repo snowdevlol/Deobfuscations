@@ -628,6 +628,20 @@ The map is written by whichever scope was synced last, so `.emojis server add`
 makes the guild's own emojis the source (they are re-fetched first, so a delete
 elsewhere cannot leave a dead id behind).
 
+**The bot also adopts what is already uploaded.** `src/emoji-autosync.js` runs
+once at start-up — and again on `emojiCreate` / `emojiDelete` / `emojiUpdate`
+and on joining or leaving a guild — reading the application's emojis and the
+emojis of every guild it is in, then filling the map with what it finds.
+Application emojis are read first because they render in every guild and in
+DMs; guild emojis fill the names they do not cover, the configured guild first.
+So `data/emoji-map.json` (gitignored, and gone in a fresh container) is rebuilt
+from the server on every boot: no command is needed, and a pack that is present
+is a pack the bot renders. `.emojis` is how a pack is *uploaded*, not how it is
+*activated*.
+
+Names are matched exactly first, then through `ALIASES`, then through a
+separator-decorated form (`icon_verified`, `no_128`).
+
 Upload a pack straight from a zip (no unzip step, no dependency):
 
 ```bash
