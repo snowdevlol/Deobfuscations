@@ -201,3 +201,77 @@ test('purge clears every emoji and uploads nothing', () => {
   assert.deepEqual(plan.remove.map((emoji) => emoji.name), ['a', 'b']);
   assert.deepEqual(plan.create, []);
 });
+
+// ---- `.emojis` command ----
+
+const { parseEmojiArgs, runEmojiCommand } = require('../src/emoji-command');
+const { buildEmojiContainer } = require('../src/components');
+const { t } = require('../src/i18n');
+
+test('`.emojis` parses into the actions the handler runs', () => {
+  assert.deepEqual(parseEmojiArgs(''), { action: 'list', names: [] });
+  assert.deepEqual(parseEmojiArgs('list'), { action: 'list', names: [] });
+  assert.deepEqual(parseEmojiArgs('delete all'), { action: 'delete', names: [], all: true });
+  assert.deepEqual(parseEmojiArgs('delete done, warn'), { action: 'delete', names: ['done', 'warn'], all: false });
+  assert.deepEqual(parseEmojiArgs('delete'), { action: 'invalid', reason: 'no-name' });
+  assert.equal(parseEmojiArgs('add').action, 'add');
+  assert.equal(parseEmojiArgs('nope').action, 'invalid');
+});
+
+test('`.emojis delete all` removes every emoji and names them', async () => {
+  const fetch = fakeFetch([
+    { body: { items: existing } },
+    { body: { ok: true } },
+    { body: { ok: true } },
+  ]);
+  const report = await runEmojiCommand({
+    action: 'delete', all: true, token: 'x', applicationId: '123456789012345678', fetch,
+  });
+  assert.deepEqual(report.removed, ['done', 'old_icon']);
+  assert.deepEqual(report.missing, []);
+  assert.equal(fetch.calls.filter((call) => call.method === 'DELETE').length, 2);
+});
+
+test('a mistyped name is reported, not silently ignored', async () => {
+  const fetch = fakeFetch([{ body: { items: existing } }, { body: { ok: true } }]);
+  const report = await runEmojiCommand({
+    action: 'delete', names: ['done', 'typo'], token: 'x', applicationId: '123456789012345678', fetch,
+  });
+  assert.deepEqual(report.removed, ['done']);
+  assert.deepEqual(report.missing, ['typo']);
+});
+
+test('`add` without a zip says so instead of calling the API', async () => {
+  const fetch = fakeFetch([]);
+  const report = await runEmojiCommand({
+    action: 'add', packBytes: null, token: 'x', applicationId: '123456789012345678', fetch,
+  });
+  assert.equal(report.action, 'invalid');
+  assert.equal(report.reason, 'no-pack');
+  assert.equal(fetch.calls.length, 0);
+});
+
+test('`add` with a zip uploads it', async () => {
+  const zip = makeZip([{ name: 'done.png', data: PNG }, { name: 'fail.png', data: PNG }]);
+  const fetch = fakeFetch([{ body: { items: [] } }, { body: { id: '11' } }, { body: { id: '12' } }]);
+  const report = await runEmojiCommand({
+    action: 'add', packBytes: zip, token: 'x', applicationId: '123456789012345678', fetch,
+  });
+  assert.deepEqual(report.added, ['done', 'fail']);
+  assert.deepEqual(report.map, { done: '11', fail: '12' });
+});
+
+test('the container reads back what happened', () => {
+  const listJson = buildEmojiContainer({ action: 'list', emojis: [{ name: 'done' }, { name: 'fail' }] }, 'en', t)[0].toJSON();
+  const listText = listJson.components.map((component) => component.content || '').join('\n');
+  assert.match(listText, /Application emojis/);
+  assert.match(listText, /done, fail/);
+
+  const deleteJson = buildEmojiContainer({ action: 'delete', removed: ['old_icon'], missing: ['typo'] }, 'en', t)[0].toJSON();
+  const deleteText = deleteJson.components.map((component) => component.content || '').join('\n');
+  assert.match(deleteText, /Deleted 1: old_icon/);
+  assert.match(deleteText, /Not found: typo/);
+
+  const badJson = buildEmojiContainer({ action: 'invalid', reason: 'no-pack' }, 'en', t)[0].toJSON();
+  assert.match(badJson.components.map((component) => component.content || '').join('\n'), /Attach the pack zip/);
+});

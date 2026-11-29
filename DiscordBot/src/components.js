@@ -181,6 +181,42 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
   return [container];
 }
 
+/**
+ * The result of one `.emojis` action. Nothing here is a code block: names are
+ * Discord emoji names (`[a-z0-9_]`), so they are safe as plain text.
+ */
+function buildEmojiContainer(report, lang, t) {
+  const lines = [`## ${icon('pick')} ${t('emojis_title', lang)}`];
+  const nameList = (names) => names.join(', ');
+  if (report.action === 'list') {
+    if (!report.emojis.length) lines.push(`-# ${icon('empty')} ${t('emojis_empty', lang)}`);
+    else {
+      lines.push(t('emojis_list', lang, { count: report.emojis.length, names: nameList(report.emojis.map((emoji) => emoji.name)) }));
+    }
+  } else if (report.action === 'delete' || report.action === 'purge') {
+    if (report.removed.length) lines.push(`${icon('done')} ${t('emojis_removed', lang, { count: report.removed.length, names: nameList(report.removed) })}`);
+    else lines.push(`-# ${icon('info')} ${t('emojis_none_changed', lang)}`);
+    if (report.missing?.length) lines.push(`-# ${icon('warn')} ${t('emojis_missing', lang, { names: nameList(report.missing) })}`);
+  } else if (report.action === 'invalid') {
+    const key = report.reason === 'no-pack' ? 'emojis_no_pack' : 'emojis_invalid';
+    lines.push(`${icon('fail')} ${t(key, lang, { usage: t('emojis_usage', lang) })}`);
+  } else {
+    if (report.added?.length) lines.push(`${icon('done')} ${t('emojis_added', lang, { count: report.added.length, names: nameList(report.added) })}`);
+    if (report.removed?.length) lines.push(`${icon('out')} ${t('emojis_removed', lang, { count: report.removed.length, names: nameList(report.removed) })}`);
+    if (report.kept?.length) lines.push(`-# ${icon('info')} ${t('emojis_kept', lang, { count: report.kept.length })}`);
+    if (report.skipped?.length) {
+      lines.push(`-# ${icon('warn')} ${t('emojis_skipped', lang, { names: nameList(report.skipped.map((entry) => entry.file)) })}`);
+    }
+    if (!report.added?.length && !report.removed?.length) lines.push(`-# ${icon('info')} ${t('emojis_none_changed', lang)}`);
+  }
+  lines.push('', `-# ${t('emojis_usage', lang)}`);
+  return [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(boundText(lines.join('\n'))))];
+}
+
+function boundText(text) {
+  return text.length > 3900 ? `${text.slice(0, 3899)}…` : text;
+}
+
 function buildHelpContainer(lang, t) {
   const lines = [
     `# ${t('help_title', lang)}`,
@@ -290,6 +326,7 @@ module.exports = {
   IS_COMPONENTS_V2,
   buildProcessingContainer,
   buildResultContainer,
+  buildEmojiContainer,
   buildErrorContainer,
   buildDetectionContainer,
   buildObfuscatorSelectionContainer,

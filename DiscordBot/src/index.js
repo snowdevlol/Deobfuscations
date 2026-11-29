@@ -38,10 +38,12 @@ const { createHostileScreen } = require('./hostile-screen');
 const { createCooldownStore } = require('./cooldown');
 const scriptHost = require('./script-host');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
+const { parseEmojiArgs, runEmojiCommand } = require('./emoji-command');
 const {
   IS_COMPONENTS_V2,
   buildProcessingContainer,
   buildResultContainer,
+  buildEmojiContainer,
   buildErrorContainer,
   buildDetectionContainer,
   buildObfuscatorSelectionContainer,
@@ -840,6 +842,40 @@ async function handleMessage(message) {
       components: containers.map((c) => c.toJSON()),
       allowedMentions: { parse: [] },
     }, containers[0].toJSON().components.map(c => c.content || '').filter(Boolean).join('\n'));
+    return;
+  }
+
+  // Emoji maintenance is an owner action: it changes the application, not a
+  // user's request, and a wrong pack would be visible to every reply.
+  if (parsed.kind === 'emojis') {
+    if (message.author.id !== config.ownerId) {
+      await sendError(message, t('emojis_owner_only', lang), lang);
+      return;
+    }
+    const request = parseEmojiArgs(parsed.argument);
+    let report;
+    try {
+      let packBytes = null;
+      if (['add', 'prune', 'replace'].includes(request.action)) {
+        const attachment = message.attachments?.first?.() || [...(message.attachments?.values?.() || [])][0];
+        if (attachment) packBytes = Buffer.from(await (await fetch(attachment.url)).arrayBuffer());
+      }
+      report = await runEmojiCommand({
+        ...request,
+        packBytes,
+        token: config.token,
+        // The application id is the bot's own user id; `message.client` is the
+        // gateway client, so the handler needs no extra wiring.
+        applicationId: message.client?.application?.id || message.client?.user?.id || config.clientId || '',
+      });
+    } catch (error) {
+      report = { action: request.action, added: [], removed: [], kept: [], skipped: [], error: error.code || 'EMOJI_FAILED' };
+    }
+    const containers = buildEmojiContainer(report, lang, t);
+    await safeReply(message, {
+      components: containers.map((container) => container.toJSON()),
+      allowedMentions: { parse: [] },
+    }, containers[0].toJSON().components.map((component) => component.content || '').filter(Boolean).join('\n'));
     return;
   }
 

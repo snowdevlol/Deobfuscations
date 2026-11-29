@@ -226,10 +226,49 @@ async function syncEmojis(options) {
   return result;
 }
 
+/** Every emoji the application owns, as `{id, name, animated}`. */
+async function listEmojis({ token, applicationId, fetch: fetchImpl }) {
+  if (!token || !/^\d{5,25}$/.test(String(applicationId || ''))) {
+    throw Object.assign(new Error('A bot token and an application id are required.'), { code: 'EMOJI_CONFIG' });
+  }
+  const call = fetchImpl || globalThis.fetch;
+  const listed = await request(call, `${API}/applications/${applicationId}/emojis`, {
+    headers: { authorization: `Bot ${token}` },
+  });
+  const items = Array.isArray(listed?.items) ? listed.items : [];
+  return items.map((emoji) => ({ id: emoji.id, name: emoji.name, animated: Boolean(emoji.animated) }));
+}
+
+/**
+ * Delete emojis by name, or everything when `all` is set.
+ *
+ * An unknown name is reported instead of ignored: a typo must not look like a
+ * successful delete.
+ *
+ * @returns {{removed:string[], missing:string[]}}
+ */
+async function deleteEmojis({ token, applicationId, names = [], all = false, fetch: fetchImpl }) {
+  const live = await listEmojis({ token, applicationId, fetch: fetchImpl });
+  const wanted = new Set(names.map((name) => String(name).toLowerCase()));
+  const targets = all ? live : live.filter((emoji) => wanted.has(emoji.name.toLowerCase()));
+  const missing = all ? [] : [...wanted].filter((name) => !live.some((emoji) => emoji.name.toLowerCase() === name));
+  const call = fetchImpl || globalThis.fetch;
+  const removed = [];
+  for (const emoji of targets) {
+    await request(call, `${API}/applications/${applicationId}/emojis/${emoji.id}`, {
+      method: 'DELETE', headers: { authorization: `Bot ${token}` },
+    });
+    removed.push(emoji.name);
+  }
+  return { removed, missing };
+}
+
 module.exports = {
   API,
   MAX_EMOJI_BYTES,
+  deleteEmojis,
   emojiName,
+  listEmojis,
   planSync,
   pngDataUrl,
   readPack,
