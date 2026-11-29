@@ -1,6 +1,7 @@
 'use strict';
 
 const handshake = require('./obscura-handshake');
+const unwrap = require('./obscura/unwrap');
 const { randomUUID } = require('node:crypto');
 
 /**
@@ -293,6 +294,36 @@ function decoyReason(text) {
   return DECOY_BANNER.test(body) || DECOY_HOST.test(body) ? 'decoy' : 'no-code';
 }
 
+/**
+ * A newer build wraps its bootstrap in a rotating-XOR layer, so the constants
+ * the handshake needs are not in the body at all: `parseStub` reads nothing and
+ * the caller would attach the wrapper as though it were the script. Unwrap the
+ * layer the same way the tool does and look for the constants underneath.
+ *
+ * The unwrapper is a bounded interpreter with no I/O, so this stays static; it
+ * runs only for a body that already failed `parseStub` and still looks like a wrapper.
+ *
+ * @returns {{text:string, stub:object, layers:number}|null}
+ */
+function resolveStub(text) {
+  const direct = handshake.parseStub(text);
+  if (direct) return { text, stub: direct, layers: 0 };
+  // Cheap precondition: a wrapper always names the host or calls loadstring.
+  if (!/obscura|loadstring/i.test(String(text).slice(0, 200000))) return null;
+  let layers = [];
+  try {
+    layers = unwrap.unwrapLayers(text, { maxLayers: 3 }).layers || [];
+  } catch {
+    return null;
+  }
+  // Deepest layer first: the innermost text is the one the host wrapped last.
+  for (let index = layers.length - 1; index >= 0; index -= 1) {
+    const stub = handshake.parseStub(layers[index]);
+    if (stub) return { text: layers[index], stub, layers: layers.length };
+  }
+  return null;
+}
+
 function extractScript(buffer) {
   if (!buffer || !buffer.length) return null;
   const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
@@ -334,11 +365,12 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
       const response = await fetchOnce(url, maxBytes, { headers: profile.headers, decompress: true, timeoutMs: ATTEMPT_TIMEOUT_MS });
       const script = extractScript(response.buffer);
       const decoy = script ? decoyReason(script.text) : null;
-      if (script && !decoy && handshake.parseStub(script.text)) {
+      const stub = script && !decoy ? resolveStub(script.text) : null;
+      if (stub) {
         // A bootstrap: the script is behind the host's nonce handshake, so run
         // it the way the bootstrap would instead of attaching the stub.
         try {
-          const payload = await handshake.fetchPayload(fetchOnce, script.text, { maxBytes, headers: profile.headers });
+          const payload = await handshake.fetchPayload(fetchOnce, stub.text, { maxBytes, headers: profile.headers });
           attempts.push({ profile: profile.id, status: response.status, ok: true, from: 'handshake', stages: payload.stages });
           return {
             buffer: payload.buffer,
@@ -346,6 +378,7 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
             profile: profile.id,
             extracted: 'handshake',
             stages: payload.stages,
+            stubLayers: stub.layers,
             attempts,
           };
         } catch (error) {
@@ -409,4 +442,4 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
   throw failure;
 }
 
-module.exports = { DEFAULT_ROBLOX_ID, MAX_ATTEMPTS, SCRIPT_HOSTS, decoyReason, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders, stripComments };
+module.exports = { DEFAULT_ROBLOX_ID, resolveStub, MAX_ATTEMPTS, SCRIPT_HOSTS, decoyReason, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders, stripComments };
