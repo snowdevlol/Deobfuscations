@@ -10,6 +10,7 @@
  */
 
 const { escapeMarkdown } = require('discord.js');
+const { withIcon } = require('./components');
 const { textMessage } = require('./v2');
 
 const MAX_FINDINGS = 5;
@@ -43,7 +44,7 @@ function buildHostileAlert({ scan, userId, userTag, fileName, bytes, channelId, 
   const mentions = [];
   if (ownerId) mentions.push(`<@${ownerId}>`);
   if (roleId) mentions.push(`<@&${roleId}>`);
-  const header = mentions.length ? `${mentions.join(' ')}\n## ⚠️ Hostile file detected` : '## ⚠️ Hostile file detected';
+  const header = mentions.length ? `${mentions.join(' ')}\n## ${withIcon('warn', 'Hostile file detected')}` : `## ${withIcon('warn', 'Hostile file detected')}`;
 
   const lines = [header, ''];
   lines.push(`**Submitted by:** <@${userId || '0'}>${userTag ? ` (${clip(userTag, 60)})` : ''}${channelId ? ` in <#${channelId}>` : ''}`);

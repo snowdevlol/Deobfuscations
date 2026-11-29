@@ -617,7 +617,7 @@ async function sendResult(channelOrMessage, result, lang, attachment) {
       if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
       return resultMessage;
     } catch (error) {
-      const diagnostic = `⚠️ Could not attach **${attachmentNames}** (\`${discordErrorCode(error)}\`). Check permissions and file size.`;
+      const diagnostic = `Could not attach **${attachmentNames}** (\`${discordErrorCode(error)}\`). Check permissions and file size.`;
       const message = await channel.send(textMessage(diagnostic));
       if (typeof channelOrMessage.delete === 'function') await channelOrMessage.delete().catch(() => {});
       return message;
@@ -917,7 +917,9 @@ async function handleMessage(message) {
     }
     // A pack change is only real once the builders can see it: write the map and
     // drop the cache, so this upload is used by the very next message.
-    if (!report.error && !report.reason && report.scope === 'application' && report.map) {
+    // Both scopes write the same map: whichever emojis the bot must render is
+    // whichever set was just synced, and a server pack is the usual one.
+    if (!report.error && !report.reason && report.map) {
       try { require('./icons').saveMap(report.map); } catch { /* a read-only image keeps the old map */ }
     }
     if (request.scope === 'server' && request.action !== 'list' && !report.reason) {

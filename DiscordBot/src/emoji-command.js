@@ -104,6 +104,11 @@ async function runEmojiCommand(options) {
 
   if (scope === 'server') {
     if (!options.guild) return { action, scope, reason: 'no-guild' };
+    // The map is read from the guild, so it must be current: a delete or an
+    // upload elsewhere would otherwise leave a stale id in the message.
+    if (typeof options.guild.emojis?.fetch === 'function') {
+      await options.guild.emojis.fetch().catch(() => {});
+    }
     const live = guildEmojis(options.guild);
     if (action === 'list') return { action, scope, emojis: live.map(({ name, id }) => ({ name, id })) };
     if (action !== 'delete' && action !== 'purge' && !NEEDS_PACK.has(action)) {
@@ -120,7 +125,14 @@ async function runEmojiCommand(options) {
       await emoji.ref.delete('emoji cleanup');
       removed.push(emoji.name);
     }
-    if (action === 'delete' || action === 'purge') return { action, scope, removed, missing };
+    const mapNow = () => {
+      const map = {};
+      for (const emoji of guildEmojis(options.guild)) map[emoji.name] = emoji.id;
+      return map;
+    };
+    if (action === 'delete' || action === 'purge') {
+      return { action, scope, removed, missing, map: mapNow() };
+    }
 
     // Uploading into a server: the slot count is the guild's, not the
     // application's, and the bot needs Manage Expressions on top of that.
@@ -136,7 +148,7 @@ async function runEmojiCommand(options) {
       const created = await options.guild.emojis.create({ attachment: item.data, name: item.name, reason: 'emoji pack' });
       added.push(created?.name || item.name);
     }
-    return { action, scope, added, removed, capped, limit: capacity, skipped: pack.skipped || [] };
+    return { action, scope, added, removed, capped, limit: capacity, skipped: pack.skipped || [], map: mapNow() };
   }
 
   if (action === 'list') {

@@ -28,9 +28,14 @@ const IS_COMPONENTS_V2 = true;
 //   -#      meta: engine, file, duration, counts
 // Colors are deliberately absent: the layout carries the hierarchy, and a
 // colored bar next to every reply is noise.
-function h2(iconName, text, fallback) {
-  const mark = icon(iconName, fallback);
-  return `## ${mark ? `${mark} ` : ''}${text}`;
+/** `icon text`, or just `text` when the pack does not cover that slot. */
+function withIcon(iconName, text) {
+  const mark = icon(iconName);
+  return mark ? `${mark} ${text}` : String(text);
+}
+
+function h2(iconName, text) {
+  return `## ${withIcon(iconName, text)}`;
 }
 
 function h3(text) {
@@ -70,11 +75,14 @@ function displayFilename(value) {
 function buildProcessingContainer(engine, filename, lang, t, queued = false) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`## ${icon('busy')} ${t('status_received', lang)}\n${quote(queued ? t('job_queued', lang) : t('status_processing', lang, { engine }))}`)
+      new TextDisplayBuilder().setContent(`${h2('busy', t('status_received', lang))}\n${quote(queued ? t('job_queued', lang) : t('status_processing', lang, { engine }))}`)
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`-# ${icon('engine')} ${t('status_engine', lang, { engine: escapeMarkdown(String(engine)) })}  ·  ${icon('file')} ${t('status_filename', lang, { filename: displayFilename(filename) })}`)
+      new TextDisplayBuilder().setContent(metaLine([
+        withIcon('engine', t('status_engine', lang, { engine: escapeMarkdown(String(engine)) })),
+        withIcon('file', t('status_filename', lang, { filename: displayFilename(filename) })),
+      ]))
     );
 
   return [container];
@@ -88,27 +96,27 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
     return [container];
   }
   const statusText = result.partialAnalysis ? t(result.partialKind === 'azt-candidate' ? 'status_azt_partial' : result.partialKind === 'phs1xo-payload' ? 'status_phs_partial' : result.partialKind === 'luaobfuscator-analysis' ? 'status_lob_partial' : result.partialKind === 'exfuscator-candidate' ? 'status_exf_partial' : result.partialKind === 'goofy-final-candidate' ? 'status_goofy_final_partial' : result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
-  const statusIcon = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning
-    ? icon('warn') : result.success ? icon('done') : icon('fail');
+  const statusSlot = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning
+    ? 'warn' : result.success ? 'done' : 'fail';
 
   // One meta line instead of three stacked ones: the hierarchy is the heading,
   // then the facts, then the optional detail, and a divider marks the boundary.
   const meta = [
-    `${icon('engine')} ${t('status_engine', lang, { engine: escapeMarkdown(String(result.engine)) })}`,
-    `${icon('file')} ${t('status_filename', lang, { filename: displayFilename(result.originalFilename) })}`,
-    `${icon('time')} ${t('status_duration', lang, { duration: result.durationMs })}`,
-  ].join('  ·  ');
+    withIcon('engine', t('status_engine', lang, { engine: escapeMarkdown(String(result.engine)) })),
+    withIcon('file', t('status_filename', lang, { filename: displayFilename(result.originalFilename) })),
+    withIcon('time', t('status_duration', lang, { duration: result.durationMs })),
+  ];
 
   const lines = [
-    `## ${statusIcon} ${statusText}`,
-    `-# ${meta}`,
+    h2(statusSlot, statusText),
+    metaLine(meta),
   ];
 
   if (result.partialAnalysis && ['PARTIAL_SUCCESS', 'UNSUPPORTED_OPCODE', 'RECONSTRUCTION_ERROR'].includes(result.analysisStatus)) {
     lines.push(`Status: ${result.analysisStatus}`);
   }
   if (result.outputFilename) {
-    lines.push(`-# ${icon('out')} ${t('status_output', lang, { filename: displayFilename(result.outputFilename) })}`);
+    lines.push(small(withIcon('out', t('status_output', lang, { filename: displayFilename(result.outputFilename) }))));
   }
   const syntaxKey = { lua51: 'status_syntax_lua51', luau: 'status_syntax_luau', lua52: 'status_syntax_lua52' }[result.syntax];
   if (syntaxKey) lines.push(t(syntaxKey, lang));
@@ -146,12 +154,12 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
 // `message` is already the localized, user-safe text chosen by userError().
 // It must not be paired with the generic "internal error" heading: doing so
 // turned every engine failure (e.g. an unsupported Clyde VM variant) into
-// "❌ An internal error occurred", which hides the real stage and reason.
+// "An internal error occurred", which hides the real stage and reason.
 function buildErrorContainer(message, lang, t) {
   const detail = escapeMarkdown(String(message ?? '').trim().slice(0, 1800));
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`## ${icon('fail')} ${t('status_failed', lang)}\n${quote(detail || t('err_internal_error', lang))}`)
+      new TextDisplayBuilder().setContent(`${h2('fail', t('status_failed', lang))}\n${quote(detail || t('err_internal_error', lang))}`)
     );
 
   return [container];
@@ -160,7 +168,7 @@ function buildErrorContainer(message, lang, t) {
 function buildDetectionContainer(report, lang, t, action = null) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   const status = ['identified', 'unknown', 'conflict'].includes(report?.status) ? report.status : 'unknown';
-  const lines = [`## ${icon('scan')} ${t('detect_title', lang)}`];
+  const lines = [h2('scan', t('detect_title', lang))];
   if (status !== 'identified' || !candidates.length) lines.push(`__${t(`detect_${status === 'identified' ? 'unknown' : status}`, lang)}__`);
   for (const candidate of candidates) {
     lines.push(`**${t('detect_candidate', lang, { family: candidate.family, confidence: t(`detect_${candidate.confidence}`, lang) })}**`);
@@ -201,7 +209,7 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
   const conflict = report?.status === 'conflict' ? `\n${t('detect_conflict', lang)}` : '';
   const container = new ContainerBuilder()
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-      `# ✨ ${t('detect_select_title', lang)}\n\n__${t('detect_select_body', lang)}__\n\n**${t('detect_select_evidence', lang, { evidence })}**${conflict}\n-# ${t('detect_disclaimer', lang)}`
+      `${h2('pick', t('detect_select_title', lang))}\n\n__${t('detect_select_body', lang)}__\n\n**${t('detect_select_evidence', lang, { evidence })}**${conflict}\n${small(t('detect_disclaimer', lang))}`
     ))
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
   container.addActionRowComponents(new ActionRowBuilder().addComponents(
@@ -222,42 +230,40 @@ function buildObfuscatorSelectionContainer(report, lang, t, token, recommendedTo
  */
 function buildEmojiContainer(report, lang, t) {
   const scope = report.scope === 'server' ? 'server' : 'application';
-  const lines = [`## ${icon('pick')} ${t('emojis_title', lang)}  ·  ${t(scope === 'server' ? 'emojis_scope_server' : 'emojis_scope_app', lang)}`];
+  const lines = [h2('pick', `${t('emojis_title', lang)}  ·  ${t(scope === 'server' ? 'emojis_scope_server' : 'emojis_scope_app', lang)}`)];
   const nameList = (names) => names.join(', ');
   const emojis = Array.isArray(report.emojis) ? report.emojis : [];
 
   if (report.error === 'EMOJI_PERMISSION' || report.error === 'EMOJI_BOT_PERMISSION') {
-    lines.push(`${icon('fail')} ${t(report.error === 'EMOJI_PERMISSION' ? 'emojis_permission' : 'emojis_bot_permission', lang)}`);
+    lines.push(withIcon('fail', t(report.error === 'EMOJI_PERMISSION' ? 'emojis_permission' : 'emojis_bot_permission', lang)));
   } else if (report.error === 'EMOJI_PACK_TOO_BIG') {
-    lines.push(`${icon('fail')} ${t('emojis_pack_too_big', lang)}`);
+    lines.push(withIcon('fail', t('emojis_pack_too_big', lang)));
   } else if (report.error) {
-    // A failed call must not read as "nothing to change": that is how a wrong
-    // scope or a missing permission went unnoticed.
     const code = report.errorDetail ? `${report.error} ${report.errorDetail}` : String(report.error);
-    lines.push(`${icon('fail')} ${t('emojis_error', lang, { code })}`);
+    lines.push(withIcon('fail', t('emojis_error', lang, { code })));
   } else if (report.reason) {
     const key = report.reason === 'no-pack' ? 'emojis_no_pack'
       : report.reason === 'no-guild' ? 'emojis_no_guild' : 'emojis_invalid';
-    lines.push(`${icon('fail')} ${t(key, lang, { usage: t('emojis_usage', lang) })}`);
+    lines.push(withIcon('fail', t(key, lang, { usage: t('emojis_usage', lang) })));
   } else if (report.action === 'list') {
-    if (!emojis.length) lines.push(`-# ${icon('empty')} ${t(scope === 'server' ? 'emojis_empty_server' : 'emojis_empty', lang)}`);
+    if (!emojis.length) lines.push(small(withIcon('empty', t(scope === 'server' ? 'emojis_empty_server' : 'emojis_empty', lang))));
     else lines.push(t('emojis_list', lang, { count: emojis.length, names: nameList(emojis.map((emoji) => emoji.name)) }));
   } else if (report.action === 'delete' || report.action === 'purge') {
     const removed = report.removed || [];
-    if (removed.length) lines.push(`${icon('done')} ${t('emojis_removed', lang, { count: removed.length, names: nameList(removed) })}`);
-    else lines.push(`-# ${icon('info')} ${t('emojis_none_changed', lang)}`);
-    if (report.missing?.length) lines.push(`-# ${icon('warn')} ${t('emojis_missing', lang, { names: nameList(report.missing) })}`);
+    if (removed.length) lines.push(withIcon('done', t('emojis_removed', lang, { count: removed.length, names: nameList(removed) })));
+    else lines.push(small(withIcon('info', t('emojis_none_changed', lang))));
+    if (report.missing?.length) lines.push(small(withIcon('warn', t('emojis_missing', lang, { names: nameList(report.missing) }))));
   } else {
-    if (report.added?.length) lines.push(`${icon('done')} ${t('emojis_added', lang, { count: report.added.length, names: nameList(report.added) })}`);
-    if (report.removed?.length) lines.push(`${icon('out')} ${t('emojis_removed', lang, { count: report.removed.length, names: nameList(report.removed) })}`);
-    if (report.kept?.length) lines.push(`-# ${icon('info')} ${t('emojis_kept', lang, { count: report.kept.length })}`);
+    if (report.added?.length) lines.push(withIcon('done', t('emojis_added', lang, { count: report.added.length, names: nameList(report.added) })));
+    if (report.removed?.length) lines.push(withIcon('out', t('emojis_removed', lang, { count: report.removed.length, names: nameList(report.removed) })));
+    if (report.kept?.length) lines.push(small(withIcon('info', t('emojis_kept', lang, { count: report.kept.length }))));
     if (report.capped?.length) {
-      lines.push(`${icon('warn')} ${t('emojis_capped', lang, { count: report.capped.length, limit: report.limit, names: nameList(report.capped) })}`);
+      lines.push(withIcon('warn', t('emojis_capped', lang, { count: report.capped.length, limit: report.limit, names: nameList(report.capped) })));
     }
     if (report.skipped?.length) {
-      lines.push(`-# ${icon('warn')} ${t('emojis_skipped', lang, { names: nameList(report.skipped.map((entry) => entry.file)) })}`);
+      lines.push(small(withIcon('warn', t('emojis_skipped', lang, { names: nameList(report.skipped.map((entry) => entry.file)) }))));
     }
-    if (!report.added?.length && !report.removed?.length) lines.push(`-# ${icon('info')} ${t('emojis_none_changed', lang)}`);
+    if (!report.added?.length && !report.removed?.length) lines.push(small(withIcon('info', t('emojis_none_changed', lang))));
   }
   lines.push('', `-# ${t('emojis_usage', lang)}`);
   return [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(boundText(lines.join('\n'))))];
@@ -315,7 +321,7 @@ function buildHelpPages(lang, t, page = 0) {
     current.size += block.length + 1;
   };
   for (const section of sections) {
-    push(`\n${h3(`${icon(section.icon) ? `${icon(section.icon)} ` : ''}${section.title}`)}\n${section.lines.join('\n')}`);
+    push(`\n${h3(withIcon(section.icon, section.title))}\n${section.lines.join('\n')}`);
   }
   if (current.blocks.length) pages.push(current);
   const total = Math.max(1, pages.length);
@@ -331,7 +337,7 @@ function buildHelpPages(lang, t, page = 0) {
 function buildHelpPageContainers(pages, index, total, lang, t) {
   const chosen = pages[index] || pages[0] || { blocks: [] };
   const head = [
-    h2('help', t('help_title', lang), '❓'),
+    h2('help', t('help_title', lang)),
     pageHeader(t('help_description', lang), index, total),
     '',
   ];
@@ -374,12 +380,12 @@ function buildHelpContainer(lang, t, page = 0) {
 
 function buildSupportContainer(lang, t) {
   const lines = [
-    h2('pick', t('support_title', lang), '🧩'),
+    h2('pick', t('support_title', lang)),
     '',
-    h3(`${icon('engine') ? `${icon('engine')} ` : ''}${t('support_deobf_title', lang)}`),
+    h3(withIcon('engine', t('support_deobf_title', lang))),
     small(t('support_deobf_list', lang)),
     '',
-    h3(`${icon('scan') ? `${icon('scan')} ` : ''}${t('support_detect_title', lang)}`),
+    h3(withIcon('scan', t('support_detect_title', lang))),
     small(t('support_detect_list', lang)),
     '',
     quote(t('support_note', lang)),
@@ -394,7 +400,7 @@ function buildLanguageConfirmationContainer(lang, t, newLanguage) {
 
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ✅ ${t(confirmKey, lang)}\n\n__${t('help_supported_languages', lang)}__`)
+      new TextDisplayBuilder().setContent(`${h2('done', t(confirmKey, lang))}\n\n__${t('help_supported_languages', lang)}__`)
     );
 
   return [container];
@@ -403,7 +409,7 @@ function buildLanguageConfirmationContainer(lang, t, newLanguage) {
 function buildLanguageInvalidContainer(lang, t) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ❌ ${t('lang_invalid', lang)}\n\n__${t('help_supported_languages', lang)}__`)
+      new TextDisplayBuilder().setContent(`${h2('fail', t('lang_invalid', lang))}\n\n__${t('help_supported_languages', lang)}__`)
     );
 
   return [container];
@@ -411,6 +417,7 @@ function buildLanguageInvalidContainer(lang, t) {
 
 module.exports = {
   IS_COMPONENTS_V2,
+  withIcon,
   buildProcessingContainer,
   buildResultContainer,
   buildEmojiContainer,

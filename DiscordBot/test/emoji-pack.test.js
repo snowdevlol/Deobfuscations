@@ -168,12 +168,13 @@ test('a refused upload keeps the status the API returned', async () => {
   );
 });
 
-test('the icon fallback is the same character the layout was built around', () => {
+test('an icon with no emoji behind it renders nothing at all', () => {
   icons.resetCache();
-  assert.equal(icons.icon('done'), '✅');
-  assert.equal(icons.icon('busy'), '⏳');
+  // No Unicode fallback: a pack is the only source of an icon.
+  assert.equal(icons.icon('done'), '');
+  assert.equal(icons.icon('busy'), '');
   assert.equal(icons.icon('missing'), '');
-  assert.equal(icons.icon('missing', '•'), '•');
+  assert.equal(icons.hasIcon('done'), false);
   assert.equal(icons.iconUrl('done'), null);
 });
 
@@ -280,14 +281,13 @@ test('the container reads back what happened', () => {
 
 test('the server scope deletes the guild emojis, not the application ones', async () => {
   const deleted = [];
-  const guild = {
-    emojis: {
-      cache: new Map([
-        ['1', { id: '1', name: 'server_done', delete: async () => deleted.push('server_done') }],
-        ['2', { id: '2', name: 'server_fail', delete: async () => deleted.push('server_fail') }],
-      ]),
-    },
-  };
+  // discord.js drops a deleted emoji from the cache; the mock does the same so the
+  // returned map is what the bot would actually see afterwards.
+  const cache = new Map();
+  for (const [id, name] of [['1', 'server_done'], ['2', 'server_fail']]) {
+    cache.set(id, { id, name, delete: async () => { cache.delete(id); deleted.push(name); } });
+  }
+  const guild = { emojis: { cache } };
   const listed = await runEmojiCommand({ action: 'list', scope: 'server', guild, token: 'x', applicationId: '123456789012345678' });
   assert.deepEqual(listed.emojis.map((emoji) => emoji.name), ['server_done', 'server_fail']);
 
@@ -299,6 +299,9 @@ test('the server scope deletes the guild emojis, not the application ones', asyn
   assert.deepEqual(report.missing, ['typo']);
   assert.deepEqual(deleted, ['server_done']);
   assert.equal(fetch.calls.length, 0, 'the server scope never calls the application API');
+  // The guild's own emojis are what the UI then renders from, so the command
+  // hands back their ids and the handler persists them.
+  assert.deepEqual(report.map, { server_fail: '2' });
 });
 
 test('an empty scope is not reported as a silent no-op', () => {
@@ -344,9 +347,9 @@ test('a pack named after the pictures still feeds the builders', () => {
     assert.equal(icons.icon('busy'), '<:pending:900000000000000012>');
     assert.equal(icons.icon('scan'), '<:search:900000000000000013>');
     assert.equal(icons.icon('engine'), '<:tools:900000000000000014>');
-    // A slot with no picture in the pack keeps its Unicode character.
-    assert.equal(icons.icon('lang'), '🌐');
-    assert.equal(icons.resolveName('lang', icons.currentMap()), null);
+    // A slot the pack does not cover renders nothing.
+    assert.equal(icons.icon('empty_slot'), '');
+    assert.equal(icons.resolveName('empty_slot', icons.currentMap()), null);
   } finally {
     if (previous === undefined) delete process.env.EMOJI_MAP;
     else process.env.EMOJI_MAP = previous;

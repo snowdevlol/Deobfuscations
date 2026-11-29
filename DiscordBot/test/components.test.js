@@ -74,7 +74,10 @@ test('detector presentation keeps candidate, confidence and warning compact', ()
   const report = { status: 'identified', candidates: [{family: 'Hercules', confidence: 'medium', evidence: ['banner']}] };
   const json = buildDetectionContainer(report, 'en', t)[0].toJSON();
   const text = json.components.map(c => c.content || '').join('\n');
-  assert.match(text, /^## 🔎/);
+  assert.match(text, /^## /);
+  // Icons come from the server's pack only: without a pack there is no glyph at
+  // all, never a Unicode stand-in.
+  assert.doesNotMatch(text, /\p{Extended_Pictographic}/u);
   assert.match(text, /Hercules/);
   assert.match(text, /confidence: medium/);
   assert.match(text, /does not mean/);
@@ -280,4 +283,22 @@ test('no container carries an accent colour', () => {
   for (const container of containers) {
     assert.equal(container.toJSON().accent_color, undefined);
   }
+});
+
+test('the source carries no Unicode icons: a pack is the only icon source', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = path.join(__dirname, '../src');
+  const pattern = /\p{Extended_Pictographic}/u;
+  const offenders = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith('.js')) continue;
+    const lines = fs.readFileSync(path.join(dir, name), 'utf8').split('\n');
+    lines.forEach((line, index) => {
+      // Arrows and box drawing are typography, not icons, and the ampersand-free
+      // check below only fires on real pictographs.
+      if (pattern.test(line)) offenders.push(`${name}:${index + 1}: ${line.trim().slice(0, 80)}`);
+    });
+  }
+  assert.deepEqual(offenders, []);
 });
