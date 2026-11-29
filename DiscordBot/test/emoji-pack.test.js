@@ -440,3 +440,36 @@ test('the pack on disk is used when nothing is attached and no link is given', a
   assert.equal(report.map.verified, '700000000000000001');
   fs.rmSync(file, { force: true });
 });
+
+test('an upload the API refuses in one shape is retried in the other', async () => {
+  const calls = [];
+  const fetch = async (url, options = {}) => {
+    calls.push(options);
+    if (!options.method) return { ok: true, status: 200, text: async () => JSON.stringify({ items: [] }) };
+    // JSON body refused the way a multipart-only deployment refuses it.
+    if (String(options.headers['content-type']).includes('json')) {
+      return { ok: false, status: 400, text: async () => JSON.stringify({ code: 50035, message: 'Invalid Form Body' }) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: '900000000000000002' }) };
+  };
+  const result = await pack.syncEmojis({
+    token: 'x', applicationId: '123456789012345678', pack: [{ name: 'a', data: PNG, file: 'a.png' }], fetch,
+  });
+  assert.equal(result.shape, 'multipart');
+  assert.equal(result.map.a, '900000000000000002');
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 2);
+});
+
+test('a refusal that is not a body-shape problem is reported once, with its status', async () => {
+  const fetch = fakeFetch([{ body: { items: [] } }, { status: 403, body: { code: 50001, message: 'Missing Access' } }]);
+  await assert.rejects(
+    () => pack.syncEmojis({ token: 'x', applicationId: '123456789012345678', pack: [{ name: 'a', data: PNG, file: 'a.png' }], fetch }),
+    (error) => {
+      assert.equal(error.code, 'EMOJI_HTTP');
+      assert.equal(error.status, 403);
+      assert.match(error.detail, /403 50001 Missing Access/);
+      return true;
+    },
+  );
+  assert.equal(fetch.calls.length, 2, 'a 403 is not retried in another shape');
+});
