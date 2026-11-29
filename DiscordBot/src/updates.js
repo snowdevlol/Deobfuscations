@@ -52,7 +52,7 @@ async function announceDeployment(client, guildId, notes = loadNotes(), { channe
       || m.components?.some(component => hasMarker(component, marker)))) return { status: 'already-posted' };
   const sections = [['new', 'New'], ['fixed', 'Fixed'], ['removed', 'Removed']].map(([key, name]) =>
     `## ${name}\n${notes[key].length ? notes[key].map(item => `• ${item}`).join('\n') : 'None in this release.'}`);
-  const payload = textMessage(`# 📢 ${notes.title}\n\n${sections.join('\n\n')}\n\n-# ${marker}`);
+  const payload = textMessage(`## ${notes.title}\n\n${sections.join('\n\n')}\n\n-# ${marker}`);
   if (notes.replaces) {
     const oldMarker = `[deobf-deployment:${notes.replaces}]`;
     // Only replace a unique, bot-authored V2 announcement in this channel.

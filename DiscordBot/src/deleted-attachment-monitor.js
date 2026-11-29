@@ -70,7 +70,7 @@ function createDeletedAttachmentMonitor({guildId, userId, username='uyk2', fetch
     try { if (!isEnabled()) { remove(message.id); return; } } catch { remove(message.id); return; }
     entry.sent=true;
     // File content is untrusted, never executed; a failed upload is not retried.
-    const container=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('Larp Larp Larp 🖕🏿'));
+    const container=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('## Deleted attachment rescued\n> The author removed this message; the copy saved before deletion is attached.'));
     for (const file of files) container.addFileComponents(new FileBuilder().setURL(`attachment://${file.name}`));
     try { await entry.channel.send({components:[container.toJSON()],flags:MessageFlags.IsComponentsV2,files,allowedMentions:{parse:[]}}); }
     finally { remove(message.id); }

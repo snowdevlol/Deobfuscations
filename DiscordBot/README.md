@@ -617,9 +617,16 @@ The engine's note.
 ### Icons and the emoji pack
 
 Every result, error and detection container is Components V2, and its icon comes
-from `src/icons.js`: a custom application emoji when one exists, the Unicode
-character the layout was designed around otherwise. So the UI is identical before
-a pack is uploaded, and a pack only changes how it looks.
+from `src/icons.js` and nothing else: a custom emoji that the bot can actually use,
+resolved from the map of the last `.emojis add` / `.emojis server add`. There is
+no Unicode fallback anywhere in `src/`, so a slot the pack does not cover is
+dropped from the line instead of being replaced by a character — the sentence
+still reads, the icon simply is not printed. A test fails the build if a
+pictograph reappears in `src/`.
+
+The map is written by whichever scope was synced last, so `.emojis server add`
+makes the guild's own emojis the source (they are re-fetched first, so a delete
+elsewhere cannot leave a dead id behind).
 
 Upload a pack straight from a zip (no unzip step, no dependency):
 
@@ -629,6 +636,7 @@ node scripts/sync-emojis.js emoji-pack.zip --dry-run   # what would change
 node scripts/sync-emojis.js emoji-pack.zip             # add what is missing
 node scripts/sync-emojis.js emoji-pack.zip --prune     # also remove the ones the pack drops
 node scripts/sync-emojis.js emoji-pack.zip --replace   # re-upload every packed emoji (image edited)
+```
 
 A pack can be pulled from GitHub instead of attached:
 

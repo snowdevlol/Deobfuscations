@@ -1,5 +1,12 @@
 'use strict';
 
+const { SUPPORTED_LANGUAGES, t } = require('../../src/i18n');
+
+// A terminal failure is a heading with the failure wording in the user's
+// language, whichever icon the pack provides — so match on the wording, never
+// on a Unicode character that the bot no longer prints.
+const FAILURE_MARKERS = [...SUPPORTED_LANGUAGES].map((lang) => t('status_failed', lang));
+
 // Exercise the real button path in message tests that used to auto-run .deobf.
 async function runWithDeobfChoice(handleMessage, handleSelection, message, engine = 'auto') {
   if (!String(message.content).startsWith('.deobf')) return handleMessage(message);
@@ -12,7 +19,7 @@ async function runWithDeobfChoice(handleMessage, handleSelection, message, engin
       const buttons = (update.components || []).flatMap(c => c.components || [])
         .flatMap(c => c.components || []).filter(c => c.custom_id?.startsWith('deobf-select:'));
       if (buttons.length) selection = buttons;
-      else if (original?.edit && JSON.stringify(update).includes('# ❌')) await original.edit(update);
+      else if (original?.edit && FAILURE_MARKERS.some(marker => JSON.stringify(update).includes(marker))) await original.edit(update);
       return status;
     };
     return status;

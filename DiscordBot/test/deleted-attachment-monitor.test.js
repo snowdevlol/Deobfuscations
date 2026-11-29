@@ -16,7 +16,7 @@ test('reposts target attachments once on deletion, in same channel without menti
  await Promise.all([monitor.removeMessage({id:msg.id,guildId}),monitor.removeMessage({id:msg.id,guildId})]);
  assert.equal(sent.length,1);assert.equal(sent[0].files[0].attachment.toString(),'abc');
  assert.equal(sent[0].files[0].name,'1-a.lua');assert.deepEqual(sent[0].allowedMentions,{parse:[]});
- assert.match(JSON.stringify(sent[0].components),/Larp Larp Larp 🖕🏿/);
+ assert.match(JSON.stringify(sent[0].components),/Deleted attachment rescued/);
 });
 test('only configured guild and username, or explicit stable id, are captured',async()=>{
  const {monitor,message,sent}=setup({userId:'55555'});

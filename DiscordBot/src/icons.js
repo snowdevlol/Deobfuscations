@@ -14,30 +14,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-/** The Unicode each icon name replaces, and the fallback of last resort. */
-const FALLBACK = {
-  done: '✅',
-  warn: '⚠️',
-  fail: '❌',
-  busy: '⏳',
-  scan: '🔎',
-  file: '📄',
-  engine: '⚙️',
-  time: '⏱️',
-  out: '📦',
-  note: '📝',
-  info: 'ℹ️',
-  help: '❓',
-  pick: '🧩',
-  lang: '🌐',
-  empty: '▫️',
-  bytecode: '🧾',
-  vm: '🧠',
-  shield: '🛡️',
-  tools: '🔧',
-  check: '✅',
-};
-
 /**
  * The name a pack actually gives an icon.
  *
@@ -112,13 +88,19 @@ function resetCache() {
  * Unicode character otherwise.
  *
  * @param {string} name
- * @param {string} [fallback] overrides the table above
  */
-function icon(name, fallback) {
-  const unicode = fallback || FALLBACK[name] || '';
+function icon(name) {
   const map = currentMap();
   const resolved = resolveName(name, map);
-  return resolved ? `<:${resolved}:${map[resolved]}>` : unicode;
+  // Only an emoji the guild or the application actually owns is rendered. A
+  // Unicode character here would be the one thing that looks different on every
+  // platform, which is exactly what a designed pack replaces.
+  return resolved ? `<:${resolved}:${map[resolved]}>` : '';
+}
+
+/** True when this name has an emoji behind it, so a caller can drop the slot. */
+function hasIcon(name) {
+  return Boolean(resolveName(name, currentMap()));
 }
 
 /** A CDN image for the same icon, for a section thumbnail; null without a pack. */
@@ -145,4 +127,4 @@ function saveMap(map) {
   return clean;
 }
 
-module.exports = { ALIASES, FALLBACK, currentMap, icon, iconUrl, loadMap, mapPath, resetCache, resolveName, saveMap };
+module.exports = { ALIASES, currentMap, hasIcon, icon, iconUrl, loadMap, mapPath, resetCache, resolveName, saveMap };

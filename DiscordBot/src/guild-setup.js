@@ -56,7 +56,7 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId(`setup:${token}:confirm`).setLabel('Confirm delete and rebuild').setStyle(ButtonStyle.Danger),
         new ButtonBuilder().setCustomId(`setup:${token}:cancel`).setLabel('Cancel').setStyle(ButtonStyle.Secondary));
-      const reply = await message.reply(textMessage(`⚠️ **Destructive and irreversible action**\nThis deletes ${plan.oldChannels.length} channels including this one and ${plan.oldRoles.length} manageable roles, then creates new channels and roles and changes @everyone permissions. Deleted messages and content cannot be restored.\n@everyone, ${plan.managedCount} managed roles and ${plan.blockedCount} roles the bot cannot delete due to hierarchy or permissions will remain. Remaining roles may retain permissions, including Administrator; review them manually. Make an external backup first. Only the owner can confirm within two minutes.`, {rows: [row]}));
+      const reply = await message.reply(textMessage(`**Destructive and irreversible action**\nThis deletes ${plan.oldChannels.length} channels including this one and ${plan.oldRoles.length} manageable roles, then creates new channels and roles and changes @everyone permissions. Deleted messages and content cannot be restored.\n@everyone, ${plan.managedCount} managed roles and ${plan.blockedCount} roles the bot cannot delete due to hierarchy or permissions will remain. Remaining roles may retain permissions, including Administrator; review them manually. Make an external backup first. Only the owner can confirm within two minutes.`, {rows: [row]}));
       const timer = setTimeout(() => pending.delete(token), EXPIRY_MS); timer.unref?.();
       pending.set(token, { digest: plan.digest, messageId: reply.id, channelId: message.channelId, expiresAt: Date.now() + EXPIRY_MS, timer });
     } catch (error) {
@@ -97,20 +97,20 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
         const channel = await guild.channels.create({ name, type, ...(parent ? {parent: parent.id} : {}), permissionOverwrites: overwrites, ...(topic ? {topic} : {}), reason });
         createdChannels.push(channel); return channel;
       };
-      const info = await create('📌 information', ChannelType.GuildCategory, null, common);
+      const info = await create('information', ChannelType.GuildCategory, null, common);
       const rules = await create('rules', ChannelType.GuildText, info, common);
       const updates = await create('updates', ChannelType.GuildText, info, common, UPDATE_TOPIC);
       await create('announcements', ChannelType.GuildText, info, common);
-      const community = await create('💬 community', ChannelType.GuildCategory, null, common);
+      const community = await create('community', ChannelType.GuildCategory, null, common);
       const chat = [...common.filter(x => x.id !== everyone), { id: everyone, allow: publicPermissions }];
       await create('general', ChannelType.GuildText, community, chat);
       await create('support', ChannelType.GuildText, community, chat);
       await create('voice-lounge', ChannelType.GuildVoice, community, chat);
-      const tools = await create('🛠 deobfuscation', ChannelType.GuildCategory, null, common);
+      const tools = await create('deobfuscation', ChannelType.GuildCategory, null, common);
       await create('deobfuscate', ChannelType.GuildText, tools, chat);
       await create('detection', ChannelType.GuildText, tools, chat);
       await create('formatting', ChannelType.GuildText, tools, chat);
-      const staffCategory = await create('🔒 staff', ChannelType.GuildCategory, null, staff);
+      const staffCategory = await create('staff', ChannelType.GuildCategory, null, staff);
       logChannel = await create('staff-log', ChannelType.GuildText, staffCategory, staff);
       await create('staff-chat', ChannelType.GuildText, staffCategory, staff);
       await rules.send(textMessage('Welcome! Use the tool channels for deobfuscation. Do not share secrets or files you have no right to use. Results are not guaranteed.'));
@@ -141,7 +141,7 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
       // Do not widen @everyone's global permissions while old channels still
       // exist: private old channels may have relied on the previous defaults.
       await guild.roles.everyone.edit({ permissions: publicPermissions, reason });
-      await logChannel.send(textMessage(`✅ Setup complete. New roles: ${admin.name}, ${mod.name}, ${member.name}. Assign them manually. @everyone, ${plan.managedCount} managed roles and ${remainingBlocked} other roles were not deleted; review their permissions manually.`));
+      await logChannel.send(textMessage(`Setup complete. New roles: ${admin.name}, ${mod.name}, ${member.name}. Assign them manually. @everyone, ${plan.managedCount} managed roles and ${remainingBlocked} other roles were not deleted; review their permissions manually.`));
       await onCompleted(interaction.client).catch(() => {});
       await interaction.editReply(textMessage('Setup complete. Review staff-log and assign roles manually.')).catch(() => {});
     } catch (error) {
@@ -150,9 +150,9 @@ function createGuildSetup({ guildId, ownerId, onCompleted = async () => {}, canS
         for (const channel of [...createdChannels].reverse()) try { await channel.delete('Rollback of incomplete server setup'); } catch { rollbackFailed = true; }
         for (const role of [...createdRoles].reverse()) try { await role.delete('Rollback of incomplete server setup'); } catch { rollbackFailed = true; }
       }
-      const message = changed ? '⚠️ Setup stopped after partial changes; inspect channels, roles and bot logs before retrying.' : rollbackFailed
-        ? '⚠️ Old channel deletion did not start, but some new resources could not be rolled back; inspect the server.'
-        : '⚠️ Old channel deletion did not start; new resources were rolled back.';
+      const message = changed ? 'Setup stopped after partial changes; inspect channels, roles and bot logs before retrying.' : rollbackFailed
+        ? 'Old channel deletion did not start, but some new resources could not be rolled back; inspect the server.'
+        : 'Old channel deletion did not start; new resources were rolled back.';
       console.error('Server setup failed:', error?.code || 'SETUP_FAILED');
       if (changed && logChannel) await logChannel.send(textMessage(message)).catch(() => {});
       await interaction.editReply(textMessage(`${message}\n${error.message && /Channels or roles changed/.test(error.message) ? error.message : 'Check permissions and role hierarchy.'}`)).catch(() => {});

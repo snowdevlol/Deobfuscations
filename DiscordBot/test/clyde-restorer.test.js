@@ -60,7 +60,8 @@ test('review protocol is bounded and messages are localized, including unknown s
     assert.ok(clydeReviewNote(['vmretained'], lang).includes(t('status_clyde_vmretained', lang)));
     assert.ok(!clydeReviewNote(['@everyone'], lang).includes('@everyone'));
     const component = buildResultContainer({ success: true, reviewWarning: true, note, engine: 'Clyde', originalFilename: 'in.lua', durationMs: 1 }, lang, t)[0].toJSON();
-    assert.match(JSON.stringify(component), /⚠️/);
+    // Warnings are carried by wording, never by a Unicode icon: the pack owns icons.
+    assert.doesNotMatch(JSON.stringify(component), /\p{Extended_Pictographic}/u);
     assert.ok(JSON.stringify(component).includes(t('status_clyde_partial', lang)));
     assert.ok(JSON.stringify(component).includes(note.replace(/\n/g, '\\n')));
   }
