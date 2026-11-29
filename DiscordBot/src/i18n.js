@@ -264,7 +264,7 @@ const translations = {
     emojis_no_pack: "Attach the pack zip, or give a GitHub link: `.emojis add <https://github.com/owner/repo/tree/main/icons>`.",
     err_hostile_input: "Stopped: this file probes the host — it deletes or lists files, runs shell commands, reads credentials or sends data out. No engine was run and no output was produced. The attempt was recorded and the operators were alerted.",
     err_get_host_refused: "The host accepted the request but refused it with `err={code}`; the bytes it needs (User-Agent, session headers, hardware id) were not in the request, so no script was fetched.",
-    help_cmd_obsc: '`.obsc <attachment|URL>` — Static Obscura VM analysis: decodes the payload chunks with the key the file carries and reports the opcode stream, strings and constants; nothing is executed and no source is reconstructed.',
+    help_cmd_obsc: '`.obsc <attachment|URL>` — Static Obscura analysis of both shapes: a VM payload is decoded with the key the file carries (opcode stream, strings, constants), and a bootstrap is reported field by field (endpoint, project, download, challenge, client checks); nothing is executed and no source is reconstructed.',
     help_cmd_obs: '`.obs <attachment|URL>` — Alias of `.obsc`: static Obscura VM shape analysis, the payload is never run.',
     status_77_note: "77Fuscator source; behavior is unverified.",
     status_77_lua52_note: "Lua 5.2 goto/labels; not compatible with Luau.",
@@ -395,6 +395,8 @@ const translations = {
     err_timeout: 'Processing timed out. Please try again with a smaller script.',
     err_engine_could_not_process: "The engine could not process this file (code: {code}). If this is not the format that command targets, try another command; otherwise the input may be a variant the static engine does not handle.",
     err_delivery_failed: "The result could not be delivered to Discord. Check that the bot can attach files here, then try again.",
+    err_obscura_not_detected: "This is neither an Obscura VM payload nor an Obscura bootstrap, so there is nothing for `.obs` to read: it reports those two shapes only. Run `.detect` to see the family, or pick an engine from `.deobf` — a refusal here is not a broken file.",
+    err_obscura_input: "The `.obs` input is empty or larger than {max} bytes. The payload and bootstrap shapes it reads are both far smaller than that.",
     err_internal_error: 'An internal error occurred. Please try again later.',
 
     // --- Misc ---

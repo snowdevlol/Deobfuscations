@@ -306,6 +306,11 @@ function userError(error, lang) {
   // The job is stopped, not degraded: say so, and say why, without repeating the
   // file's own content.
   if (code === 'HOSTILE_INPUT') return t('err_hostile_input', resolvedLang);
+  // `.obs` only speaks for the two Obscura shapes it can actually read. Saying
+  // which ones, and pointing at the engines that may know the input, is the
+  // answer; an "internal error" hid that behind a fault that never happened.
+  if (code === 'OBSCURA_NOT_DETECTED') return t('err_obscura_not_detected', resolvedLang);
+  if (code === 'OBSCURA_INPUT') return t('err_obscura_input', resolvedLang, { max: config.maxInputBytes });
 
   // Delivery problems are named as delivery problems.
   if (code === 'ATTACHMENT_UPLOAD_FAILED') {

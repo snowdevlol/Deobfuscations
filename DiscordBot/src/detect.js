@@ -92,8 +92,13 @@ function analyze(source) {
     || (/local\s+Arena\d+\s*=\s*function/.test(source) && /while\s+true\s+do/.test(source)
       && /local\s+playersService\b/.test(source));
   if (luastShape) add('Luast', 'luastShape', 'medium');
-  const rbxShape = /rbx\.lol|Rbx\.lol/i.test(comments)
-    || (/getgenv\s*\(/i.test(source) && /syn\s*=|identifyexecutor|queue_on_teleport/i.test(source));
+  // An Obscura bootstrap calls `getgenv` and `identifyexecutor` too, because it
+  // fingerprints the executor; without this it reads as a weak rbx.lol shape and
+  // the detection is a conflict instead of the one product that owns this format.
+  const obscuraBootstrap = require('./obscura-vm').bootstrap(source);
+  if (obscuraBootstrap) add('Obscura', 'obscuraBootstrap', 'medium');
+  const rbxShape = !obscuraBootstrap && (/rbx\.lol|Rbx\.lol/i.test(comments)
+    || (/getgenv\s*\(/i.test(source) && /syn\s*=|identifyexecutor|queue_on_teleport/i.test(source)));
   if (rbxShape) add('rbx.lol', 'rbxShape', 'low');
   const ironVeilShape = /ironveil/i.test(comments)
     || (/IronVeil/i.test(source) && /decode|decrypt|constant/i.test(source));
@@ -162,10 +167,12 @@ function analyze(source) {
   // The payload this bot is usually handed is the VM itself, not the `lah`
   // wrapper: a generated dispatcher plus `bc=`/`bk=` chunk tables. Those are
   // structural, and the analyzer refuses anything that does not fit.
-  try {
-    const payload = require('./obscura-vm').analyze(source);
-    if (payload.detected) add('Obscura', 'obscuraVmPayload', payload.confidence === 'low' ? 'low' : 'medium');
-  } catch { /* unreadable input: no guess */ }
+  if (!obscuraBootstrap) {
+    try {
+      const payload = require('./obscura-vm').analyze(source);
+      if (payload.detected) add('Obscura', 'obscuraVmPayload', payload.confidence === 'low' ? 'low' : 'medium');
+    } catch { /* unreadable input: no guess */ }
+  }
 
   // Exact wrapper profile with payload/checksum fields excluded. This is
   // advisory, not authentication or proof that the payload is valid.
