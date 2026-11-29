@@ -9,8 +9,12 @@ const {
   ButtonBuilder,
   ButtonStyle,
   FileBuilder,
+  SectionBuilder,
+  ThumbnailBuilder,
   escapeMarkdown,
 } = require('discord.js');
+
+const { icon, iconUrl } = require('./icons');
 
 const IS_COMPONENTS_V2 = true;
 
@@ -27,11 +31,11 @@ function displayFilename(value) {
 function buildProcessingContainer(engine, filename, lang, t, queued = false) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ⏳ ${t('status_received', lang)}\n\n__${queued ? t('job_queued', lang) : t('status_processing', lang, { engine })}__`)
+      new TextDisplayBuilder().setContent(`## ${icon('busy')} ${t('status_received', lang)}\n${queued ? t('job_queued', lang) : t('status_processing', lang, { engine })}`)
     )
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`${t('status_engine', lang, { engine: escapeMarkdown(String(engine)) })}\n${t('status_filename', lang, { filename: displayFilename(filename) })}`)
+      new TextDisplayBuilder().setContent(`-# ${icon('engine')} ${t('status_engine', lang, { engine: escapeMarkdown(String(engine)) })}  ·  ${icon('file')} ${t('status_filename', lang, { filename: displayFilename(filename) })}`)
     );
 
   return [container];
@@ -45,21 +49,27 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
     return [container];
   }
   const statusText = result.partialAnalysis ? t(result.partialKind === 'azt-candidate' ? 'status_azt_partial' : result.partialKind === 'phs1xo-payload' ? 'status_phs_partial' : result.partialKind === 'luaobfuscator-analysis' ? 'status_lob_partial' : result.partialKind === 'exfuscator-candidate' ? 'status_exf_partial' : result.partialKind === 'goofy-final-candidate' ? 'status_goofy_final_partial' : result.partialKind === 'candidate' ? 'status_hercules_candidate' : 'status_hercules_partial', lang) : result.formattingWarning ? t('status_format_partial', lang) : result.reviewWarning ? t('status_clyde_partial', lang) : result.success ? t('status_complete', lang) : t('status_failed', lang);
-  const statusEmoji = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning ? '⚠️' : result.success ? '✅' : '❌';
+  const statusIcon = result.inspectionOnly || result.partialAnalysis || result.reviewWarning || result.formattingWarning
+    ? icon('warn') : result.success ? icon('done') : icon('fail');
+
+  // One meta line instead of three stacked ones: the hierarchy is the heading,
+  // then the facts, then the optional detail, and a divider marks the boundary.
+  const meta = [
+    `${icon('engine')} ${t('status_engine', lang, { engine: escapeMarkdown(String(result.engine)) })}`,
+    `${icon('file')} ${t('status_filename', lang, { filename: displayFilename(result.originalFilename) })}`,
+    `${icon('time')} ${t('status_duration', lang, { duration: result.durationMs })}`,
+  ].join('  ·  ');
 
   const lines = [
-    `# ${statusEmoji} ${statusText}`,
-    '',
-    `**${t('status_engine', lang, { engine: escapeMarkdown(String(result.engine)) })}**`,
-    `${t('status_filename', lang, { filename: displayFilename(result.originalFilename) })}`,
-    `${t('status_duration', lang, { duration: result.durationMs })}`,
+    `## ${statusIcon} ${statusText}`,
+    `-# ${meta}`,
   ];
 
   if (result.partialAnalysis && ['PARTIAL_SUCCESS', 'UNSUPPORTED_OPCODE', 'RECONSTRUCTION_ERROR'].includes(result.analysisStatus)) {
     lines.push(`Status: ${result.analysisStatus}`);
   }
   if (result.outputFilename) {
-    lines.push(`${t('status_output', lang, { filename: displayFilename(result.outputFilename) })}`);
+    lines.push(`-# ${icon('out')} ${t('status_output', lang, { filename: displayFilename(result.outputFilename) })}`);
   }
   const syntaxKey = { lua51: 'status_syntax_lua51', luau: 'status_syntax_luau', lua52: 'status_syntax_lua52' }[result.syntax];
   if (syntaxKey) lines.push(t(syntaxKey, lang));
@@ -69,12 +79,30 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
   const header = lines.join('\n');
   const resultText = result.note ? `${header}\n\n${result.note}` : header;
   const bound = text => text.length > 3900 ? text.slice(0, 3899) + '…' : text;
+  const thumb = iconUrl(result.success ? 'done' : 'fail');
   // Keep the compact report visible without displacing detailed engine warnings.
   const textParts = result.report && result.note && resultText.length > 3900
     ? [bound(header), bound(String(result.note))] : [bound(resultText)];
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(...textParts.map(text => new TextDisplayBuilder().setContent(text)))
-    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+  const container = new ContainerBuilder();
+  // A pack icon rides on the heading as a section thumbnail; without a pack the
+  // heading is a plain text display and nothing changes.
+  if (thumb && textParts.length) {
+    container.addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(textParts[0]))
+        .setThumbnailAccessory(new ThumbnailBuilder().setURL(thumb))
+    );
+    if (textParts.length > 1) {
+      container.addTextDisplayComponents(...textParts.slice(1).map(text => new TextDisplayBuilder().setContent(text)));
+    }
+  } else {
+    container.addTextDisplayComponents(...textParts.map(text => new TextDisplayBuilder().setContent(text)));
+  }
+  // A single accent line separates done / review / failed without a colour that
+  // contradicts the heading.
+  container.setAccentColor(result.partialAnalysis || result.reviewWarning || result.formattingWarning || result.inspectionOnly
+    ? 0xE0A030 : result.success ? 0x3BA55D : 0xE74C3C);
+  container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
 
   for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
   return [container];
@@ -88,7 +116,7 @@ function buildErrorContainer(message, lang, t) {
   const detail = escapeMarkdown(String(message ?? '').trim().slice(0, 1800));
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`# ❌ ${t('status_failed', lang)}\n\n__${detail || t('err_internal_error', lang)}__`)
+      new TextDisplayBuilder().setContent(`## ${icon('fail')} ${t('status_failed', lang)}\n-# ${icon('info')} ${detail || t('err_internal_error', lang)}`)
     );
 
   return [container];
@@ -97,7 +125,7 @@ function buildErrorContainer(message, lang, t) {
 function buildDetectionContainer(report, lang, t, action = null) {
   const candidates = Array.isArray(report?.candidates) ? report.candidates : [];
   const status = ['identified', 'unknown', 'conflict'].includes(report?.status) ? report.status : 'unknown';
-  const lines = [`# 🔎 ${t('detect_title', lang)}`];
+  const lines = [`## ${icon('scan')} ${t('detect_title', lang)}`];
   if (status !== 'identified' || !candidates.length) lines.push(`__${t(`detect_${status === 'identified' ? 'unknown' : status}`, lang)}__`);
   for (const candidate of candidates) {
     lines.push(`**${t('detect_candidate', lang, { family: candidate.family, confidence: t(`detect_${candidate.confidence}`, lang) })}**`);

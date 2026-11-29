@@ -74,7 +74,7 @@ test('detector presentation keeps candidate, confidence and warning compact', ()
   const report = { status: 'identified', candidates: [{family: 'Hercules', confidence: 'medium', evidence: ['banner']}] };
   const json = buildDetectionContainer(report, 'en', t)[0].toJSON();
   const text = json.components.map(c => c.content || '').join('\n');
-  assert.match(text, /^# 🔎/);
+  assert.match(text, /^## 🔎/);
   assert.match(text, /Hercules/);
   assert.match(text, /confidence: medium/);
   assert.match(text, /does not mean/);

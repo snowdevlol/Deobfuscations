@@ -1,0 +1,203 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const zlib = require('node:zlib');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const pack = require('../src/emoji-pack');
+const icons = require('../src/icons');
+
+/** Build a zip in memory: one stored entry, one deflated entry. */
+function makeZip(entries) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name, 'utf8');
+    const body = entry.deflate ? zlib.deflateRawSync(entry.data) : entry.data;
+    const method = entry.deflate ? 8 : 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(entry.data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    locals.push(local, name, body);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(body.length, 20);
+    central.writeUInt32LE(entry.data.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, name);
+    offset += 30 + name.length + body.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(directory.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, eocd]);
+}
+
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+
+test('a zip is read without a dependency, stored and deflated alike', () => {
+  const zip = makeZip([
+    { name: 'icons/Done-Tick.png', data: PNG },
+    { name: 'icons/Busy Hourglass.png', data: Buffer.concat([PNG, Buffer.alloc(200)]), deflate: true },
+    { name: 'readme.txt', data: Buffer.from('not an emoji') },
+  ]);
+  const entries = pack.readZipEntries(zip);
+  assert.equal(entries.length, 3);
+  assert.equal(entries[0].name, 'icons/Done-Tick.png');
+  assert.deepEqual(entries[0].data, PNG);
+  assert.equal(entries[1].data.length, PNG.length + 200);
+  assert.equal(pack.readZipEntries(Buffer.from('not a zip')), null);
+});
+
+test('file names become emoji names, and bad entries are reported', () => {
+  const source = path.join(os.tmpdir(), `emoji-pack-${process.pid}`);
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(path.join(source, 'Status Check!.png'), PNG);
+  fs.writeFileSync(path.join(source, 'notes.txt'), 'not an image');
+  fs.writeFileSync(path.join(source, 'x.png'), PNG); // one character: too short
+  const read = pack.readPack(source);
+  assert.deepEqual(read.map((item) => item.name), ['status_check']);
+  assert.equal(read.skipped.length, 2);
+  fs.rmSync(source, { recursive: true, force: true });
+});
+
+test('a prefix keeps names inside the 32 character limit', () => {
+  assert.equal(pack.emojiName('a-very-long-icon-name-that-goes-past-the-limit.png', 'pfx_'), 'pfx_a_very_long_icon_name_that_g');
+  assert.equal(pack.emojiName('Icon 01.PNG'), 'icon_01');
+});
+
+const existing = [
+  { id: '1', name: 'done' },
+  { id: '2', name: 'old_icon' },
+];
+const wanted = [
+  { name: 'done', data: PNG, file: 'done.png' },
+  { name: 'fail', data: PNG, file: 'fail.png' },
+];
+
+test('the default plan only adds what is missing', () => {
+  const plan = pack.planSync(existing, wanted);
+  assert.deepEqual(plan.create.map((item) => item.name), ['fail']);
+  assert.deepEqual(plan.keep.map((emoji) => emoji.name), ['done']);
+  assert.deepEqual(plan.remove, []);
+});
+
+test('prune removes only the emojis the pack does not cover', () => {
+  const plan = pack.planSync(existing, wanted, { prune: true });
+  assert.deepEqual(plan.remove.map((emoji) => emoji.name), ['old_icon']);
+  assert.deepEqual(plan.create.map((item) => item.name), ['fail']);
+});
+
+test('replace re-uploads every packed emoji and clears the rest', () => {
+  const plan = pack.planSync(existing, wanted, { replace: true });
+  assert.deepEqual(plan.remove.map((emoji) => emoji.name).sort(), ['done', 'old_icon']);
+  assert.deepEqual(plan.create.map((item) => item.name).sort(), ['done', 'fail']);
+  assert.deepEqual(plan.keep, []);
+});
+
+function fakeFetch(responses) {
+  const calls = [];
+  const fetch = async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', body: options.body });
+    const next = responses.shift();
+    const status = next?.status ?? 200;
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => JSON.stringify(next?.body ?? {}),
+    };
+  };
+  fetch.calls = calls;
+  return fetch;
+}
+
+test('sync uploads, deletes and returns a name → id map', async () => {
+  const fetch = fakeFetch([
+    { body: { items: existing } },
+    { body: { ok: true } },           // DELETE old_icon
+    { body: { id: '900', name: 'fail' } },
+  ]);
+  const result = await pack.syncEmojis({
+    token: 'x', applicationId: '123456789012345678', pack: wanted, prune: true, fetch,
+  });
+  assert.deepEqual(result.create, [{ name: 'fail', id: '900' }]);
+  assert.deepEqual(result.remove, ['old_icon']);
+  assert.deepEqual(result.map, { done: '1', fail: '900' });
+  assert.equal(fetch.calls[1].method, 'DELETE');
+  assert.match(fetch.calls[1].url, /\/emojis\/2$/);
+  assert.equal(fetch.calls[2].method, 'POST');
+});
+
+test('a dry run touches nothing past the listing', async () => {
+  const fetch = fakeFetch([{ body: { items: existing } }]);
+  const result = await pack.syncEmojis({
+    token: 'x', applicationId: '123456789012345678', pack: wanted, replace: true, dryRun: true, fetch,
+  });
+  assert.equal(result.dryRun, true);
+  assert.deepEqual(result.create, ['done', 'fail']);
+  assert.deepEqual(result.remove, ['done', 'old_icon']);
+  assert.equal(fetch.calls.length, 1);
+});
+
+test('a refused upload keeps the status the API returned', async () => {
+  const fetch = fakeFetch([{ body: { items: [] } }, { status: 429, body: { code: 0, message: 'rate limited' } }]);
+  await assert.rejects(
+    () => pack.syncEmojis({ token: 'x', applicationId: '123456789012345678', pack: wanted, fetch }),
+    (error) => {
+      assert.equal(error.code, 'EMOJI_RATE_LIMITED');
+      assert.equal(error.status, 429);
+      return true;
+    },
+  );
+});
+
+test('the icon fallback is the same character the layout was built around', () => {
+  icons.resetCache();
+  assert.equal(icons.icon('done'), '✅');
+  assert.equal(icons.icon('busy'), '⏳');
+  assert.equal(icons.icon('missing'), '');
+  assert.equal(icons.icon('missing', '•'), '•');
+  assert.equal(icons.iconUrl('done'), null);
+});
+
+test('a synced map turns an icon into a custom emoji and a thumbnail', () => {
+  const file = path.join(os.tmpdir(), `emoji-map-${process.pid}.json`);
+  fs.writeFileSync(file, JSON.stringify({ done: '900000000000000001', not_valid: 'nope' }));
+  const previous = process.env.EMOJI_MAP;
+  process.env.EMOJI_MAP = file;
+  icons.resetCache();
+  try {
+    assert.equal(icons.icon('done'), '<:done:900000000000000001>');
+    assert.match(icons.iconUrl('done'), /^https:\/\/cdn\.discordapp\.com\/emojis\/900000000000000001\.png/);
+    // An id that is not an id is ignored rather than rendered as a broken tag.
+    assert.equal(icons.icon('not_valid'), '');
+  } finally {
+    if (previous === undefined) delete process.env.EMOJI_MAP;
+    else process.env.EMOJI_MAP = previous;
+    icons.resetCache();
+    fs.rmSync(file, { force: true });
+  }
+});
+
+test('purge clears every emoji and uploads nothing', () => {
+  const plan = pack.planSync([{ id: '1', name: 'a' }, { id: '2', name: 'b' }], [], { prune: true });
+  assert.deepEqual(plan.remove.map((emoji) => emoji.name), ['a', 'b']);
+  assert.deepEqual(plan.create, []);
+});

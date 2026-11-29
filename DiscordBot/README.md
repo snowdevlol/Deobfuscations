@@ -591,6 +591,35 @@ For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler 
 
 The v11 analyzer executes portions of its input in Lupa and requires Linux Landlock ABI 2+, seccomp, a non-root no-capabilities process, Python 3.11 and the pinned dependencies in `GOOFY_DEPS`; it fails closed if the sandbox is unavailable. The private job has resource limits, no access to bot credentials and blocked sockets. This is defense in depth, not protection against kernel/runtime vulnerabilities. Syntax validation does not prove behavioral equivalence.
 
+### Icons and the emoji pack
+
+Every result, error and detection container is Components V2, and its icon comes
+from `src/icons.js`: a custom application emoji when one exists, the Unicode
+character the layout was designed around otherwise. So the UI is identical before
+a pack is uploaded, and a pack only changes how it looks.
+
+Upload a pack straight from a zip (no unzip step, no dependency):
+
+```bash
+node scripts/sync-emojis.js emoji-pack.zip --dry-run   # what would change
+node scripts/sync-emojis.js emoji-pack.zip             # add what is missing
+node scripts/sync-emojis.js emoji-pack.zip --prune     # also remove the ones the pack drops
+node scripts/sync-emojis.js emoji-pack.zip --replace   # re-upload every packed emoji (image edited)
+node scripts/sync-emojis.js --purge                    # clear all; add the pack by hand
+```
+
+`--replace` is the only way to change an emoji's image: Discord cannot edit one,
+so the old emoji is deleted before the new one is posted. The command needs
+`DISCORD_TOKEN` and `DISCORD_APPLICATION_ID` unless it is a dry run, and writes
+`data/emoji-map.json` (names → ids only, never images).
+
+A file name becomes the emoji name: `Done Tick.png` → `done_tick`, 2–32
+characters of `[a-z0-9_]`, at most 256 KB. The names the builders already ask for
+are `done`, `warn`, `fail`, `busy`, `scan`, `file`, `engine`, `time`, `out`,
+`note`, `info`, `help`, `pick`, `lang`, `empty` — name the PNGs after those and no
+code changes are needed. Anything else in the pack is still uploaded and simply
+unused.
+
 ### Compact Discord results
 
 Discord Lua/Luau **source attachments** from the deobfuscators use `-- This File Deobfuscation By Arena Devs,` as the common leading credit. Only known generated leading boilerplate is removed; user comments, Luau mode directives, third-party credits and contextual comments inside code are retained. Adding a comment changes source line numbers, so scripts using debug/line introspection can observe a difference. Internal engine outputs are not modified by the delivery step. `.dump` behavioral traces/JSON, `.get` raw responses, formatting/renaming commands, and partial/diagnostic `.txt` or constants reports retain their original content and labels. Short Discord notes still distinguish unverified candidates, constants-only results, trace limits, and errors.
