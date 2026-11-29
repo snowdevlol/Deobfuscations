@@ -35,6 +35,8 @@ const TOOLS = Object.freeze({
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
   '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'Luau simulated behavioral trace for SnowVeil inputs; partial and not original source' },
   '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
+  '.obs': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura VM shape analysis: the payload chunks are decoded with the key the file itself carries, and the strings and constants are recovered; the VM is not lifted back into source' },
+  '.obsc': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura VM shape analysis: the payload chunks are decoded with the key the file itself carries, and the strings and constants are recovered; the VM is not lifted back into source' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'Local analysis, semantic naming, formatting and syntax checks; critical data-flow defects are rejected' },
 });
 
@@ -65,7 +67,7 @@ function parseCommand(content) {
   // `.emojis` manages the application's own emoji pack; it never touches an
   // attachment except the zip the user attaches to the message.
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
-  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
+  const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.obs|\.obsc|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();

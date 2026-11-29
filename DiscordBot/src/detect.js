@@ -159,6 +159,13 @@ function analyze(source) {
   const obscuraHandlers = (source.match(/\blah\s*\[\s*[A-Za-z_]\w*\s*\]\s*=\s*function\s*\(/g) || []).length;
   const obscuraConstants = /\blck\s*=/.test(source) && /\blcl\s*=/.test(source);
   if (obscuraTable && obscuraHandlers >= 8 && obscuraConstants) add('Obscura', 'obscuraVmShape', 'medium');
+  // The payload this bot is usually handed is the VM itself, not the `lah`
+  // wrapper: a generated dispatcher plus `bc=`/`bk=` chunk tables. Those are
+  // structural, and the analyzer refuses anything that does not fit.
+  try {
+    const payload = require('./obscura-vm').analyze(source);
+    if (payload.detected) add('Obscura', 'obscuraVmPayload', payload.confidence === 'low' ? 'low' : 'medium');
+  } catch { /* unreadable input: no guess */ }
 
   // Exact wrapper profile with payload/checksum fields excluded. This is
   // advisory, not authentication or proof that the payload is valid.
