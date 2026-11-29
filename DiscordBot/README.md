@@ -4,7 +4,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 
 | Command | Purpose |
 |---|---|
-| `.emojis` | Lists the application's emoji pack; `delete all` clears it, `delete a,b` deletes those, `add`/`prune`/`replace` with a zip attached syncs the pack (owner only) |
+| `.emojis` | Lists the bot's own emojis; `delete all` clears them, `delete a,b` deletes those, `add`/`prune`/`replace` with a zip syncs the icon pack. `.emojis server …` does the same for the current server's emojis (owner only; deleting server emojis also needs Manage Expressions) |
 | `.get <HTTPS URL>` | Retrieve raw response bytes with a Roblox-style User-Agent, without executing or decrypting |
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
