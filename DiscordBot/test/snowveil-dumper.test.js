@@ -115,6 +115,7 @@ test('the dump is valid Luau, states its limits, and reports a bounded sandbox r
     family: 'SnowVeil', version: '3.9', inputBytes: Buffer.byteLength(source), bindings: 2,
     slices: 1, slicesDecoded: 1, decodedBytes: payload.length, seed: 4082494838, radix: 88,
     alphabet: null, alphabetLiteralsDecoded: 0, decodedTextBytes: 0, decodedTextSyntax: null,
+    decodedTextLiterals: 0, decodedTextFormatted: false,
     captureChunks: 1, captureRan: true,
   });
   assert.deepEqual(outcome.warnings, []);
@@ -340,6 +341,7 @@ test('runDump attaches the text the sandbox decoded as a second file', async t =
   assert.equal(result.snowveilDecodedPath, `${output}.decoded.txt`);
   const text = fs.readFileSync(result.snowveilDecodedPath, 'utf8');
   assert.match(text, /not verified original source/);
-  assert.match(text, /local f1 = function\(\) return 1 end/);
+  assert.match(text, /local f1 = function\(\)/);
+  assert.match(text, /Formatted by the bundled Luau formatter/);
   assert.equal(result.snowveilDecodedBytes, result.snowveilDump.decodedTextBytes);
 });

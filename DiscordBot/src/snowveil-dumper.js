@@ -1,6 +1,7 @@
 'use strict';
 
-const { validateLuau } = require('./lua-formatter');
+const { validateLuau, formatLuau } = require('./lua-formatter');
+const { summariseLiterals } = require('./snowveil-text');
 /**
  * SnowVeil dumper.
  *
@@ -614,26 +615,40 @@ async function dumpSnowveil(source, options = {}) {
   }
   const assembled = capture.text?.length ? assembleDecodedStream(capture.text) : { stream: '', folded: 0 };
   const decodedStream = assembled.stream;
-  // The carried text is the decoder's own output. Parsing it tells the reader
-  // whether they are looking at a complete chunk or a fragment, without ever
-  // executing it.
+  // The carried text is the decoder's own output. A third of a decoded chunk can
+  // be encoded literals the wrapper carries around, so they are shortened inline
+  // (and kept verbatim for the appendix) before formatting: that is what turns a
+  // 129 KB single line into something a person can read. Parsing the result tells
+  // the reader whether it is a complete chunk or a fragment, without executing it.
+  const shortened = decodedStream.length ? summariseLiterals(decodedStream) : { text: '', literals: [] };
+  let decodedBody = shortened.text;
+  let decodedFormatted = false;
   let decodedSyntax = null;
   if (decodedStream.length >= 1024) {
     try {
-      await validateLuau(decodedStream, { timeoutMs: 10000 });
+      decodedBody = await formatLuau(decodedBody, { timeoutMs: 15000 });
+      decodedFormatted = true;
+    } catch { /* the shortened text is still shipped, unformatted */ }
+    try {
+      await validateLuau(decodedBody, { timeoutMs: 15000 });
       decodedSyntax = 'valid';
     } catch { decodedSyntax = 'incomplete'; }
   }
   if (decodedStream) {
     sections.push('--');
     sections.push(`-- ── Decoded text observed in the sandbox (${decodedStream.length} bytes carried out)`);
-    const shown = decodedStream.slice(0, 3072).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '·');
+    const shown = decodedBody.slice(0, 3072).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '·');
     for (const line of shown.split(/\r?\n/)) {
       if (!line.trim()) continue;
       sections.push(`--   ${line.replace(/\t/g, '    ').slice(0, 200)}`);
     }
     if (decodedSyntax === 'valid') sections.push('--   syntax: valid Luau — this is the chunk the decoder handed back, not the original source');
     else if (decodedSyntax === 'incomplete') sections.push('--   syntax: does not parse as one chunk; treat it as a fragment');
+    if (decodedFormatted) sections.push('--   formatted by the bundled formatter; the attachment holds the same text');
+    if (shortened.literals.length) {
+      const total = shortened.literals.reduce((sum, literal) => sum + literal.length, 0);
+      sections.push(`--   literals: ${shortened.literals.length} encoded literal(s) (${total} chars) shortened inline to "<literal #N: L chars>"; verbatim in the attachment`);
+    }
     if (decodedStream.length > shown.length) sections.push(`--   … ${decodedStream.length - shown.length} further byte(s); the complete text is attached separately`);
     if (assembled.folded) sections.push(`--   ${assembled.folded} other block(s) repeated this text or did not continue it`);
   }
@@ -657,6 +672,8 @@ async function dumpSnowveil(source, options = {}) {
     `    alphabetLiteralsDecoded = ${alphabetChunks.length},`,
     `    decodedTextBytes = ${decodedStream.length},`,
     `    decodedTextSyntax = ${decodedSyntax ? `"${decodedSyntax}"` : 'nil'},`,
+    `    decodedTextLiterals = ${shortened.literals.length},`,
+    `    decodedTextFormatted = ${decodedFormatted},`,
     `    captureChunks = ${capture.captures.length},`,
     `    partial = ${!recovered || recovered.partial || !capture.ran},`,
     '}',
@@ -676,10 +693,15 @@ async function dumpSnowveil(source, options = {}) {
     alphabetLiteralsDecoded: alphabetChunks.length,
     decodedTextBytes: decodedStream.length,
     decodedTextSyntax: decodedSyntax,
+    decodedTextLiterals: shortened.literals.length,
+    decodedTextFormatted: decodedFormatted,
     captureChunks: capture.captures.length,
     captureRan: capture.ran,
   };
-  return { source: `${sections.join('\n')}\n${table.join('\n')}\n`, stats, warnings, decodedStream, decodedSyntax };
+  return {
+    source: `${sections.join('\n')}\n${table.join('\n')}\n`, stats, warnings,
+    decodedStream, decodedSyntax, decodedBody, decodedLiterals: shortened.literals, decodedFormatted,
+  };
 }
 
 module.exports = {
