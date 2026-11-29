@@ -318,6 +318,9 @@ async function fetchPayload(fetchOnce, stubText, { maxBytes, headers, placeId = 
           new Error(payloadRefusal ? `The host refused the payload (err=${payloadRefusal}).` : 'The payload request was refused or answered with a stub.'),
           { code: payloadRefusal ? `OBSCURA_ERR_${payloadRefusal.toUpperCase()}` : 'OBSCURA_PAYLOAD_REFUSED', banner },
         );
+        // This banner is the gate passing judgement on the client, not on this
+        // request: stop instead of spending every identity and shape on it.
+        if (isDumpBanner(banner)) throw Object.assign(lastError, { stages });
         continue;
       }
       return { buffer, status: payloadResponse.status, nonceStatus: nonceResponse.status, variant, identity: identity.username, stages };
@@ -325,6 +328,18 @@ async function fetchPayload(fetchOnce, stubText, { maxBytes, headers, placeId = 
     if (!reachedNonce) break;
   }
   throw Object.assign(lastError || new Error('The handshake failed.'), { stages });
+}
+
+/**
+ * The anti-dump banner, as opposed to the generic decoy.
+ *
+ * "Unauthorized script dump detected" is the gate refusing the *client*: it was
+ * the same 85 bytes for every shape, every player and every connection, so
+ * another attempt can only produce the same 85 bytes. Retrying it is eight more
+ * requests to a host that already answered.
+ */
+function isDumpBanner(text) {
+  return /unauthori[sz]ed[^\n]{0,40}\b(dump|script)\b|script dump detected/i.test(String(text || ''));
 }
 
 /** The banner's own words, bounded and stripped, so the reply can say which gate. */
@@ -342,6 +357,7 @@ module.exports = {
   fetchPayload,
   hashNonce,
   identityLadder,
+  isDumpBanner,
   isRefusal,
   makeIdentity,
   nonceFrom,
