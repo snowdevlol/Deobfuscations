@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const download = require('../src/download');
 const tools = require('../src/tools');
 const raw = Buffer.from([0, 255, 1, 13, 10]);
@@ -285,4 +286,36 @@ test('`--raw` takes the URL answer as-is and skips the handshake', async () => {
     scriptHost.fetchScriptHost = original;
     download.fetchRobloxUrl = originalDownload;
   }
+});
+
+test('a refused payload attaches the bootstrap, labelled as the bootstrap', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  const bootstrap = 'local B,PT,DL,DLs="https://api.obscuravm.com","pt","https://api.obscuravm.com/scripts/1","?"\nlocal KK,SD="k","s"';
+  scriptHost.fetchScriptHost = async () => {
+    throw Object.assign(new Error('refused'), {
+      code: 'OBSCURA_PAYLOAD_REFUSED',
+      banner: 'Unauthorized script dump detected | https://obscuravm.com',
+      bootstrap,
+      attempts: [{ profile: 'roblox-executor', status: 200, ok: false, reason: 'OBSCURA_PAYLOAD_REFUSED',
+        stages: [{ stage: 'payload', variant: 'plain', ok: false, banner: 'Unauthorized script dump detected' }] }],
+    });
+  };
+  try {
+    const sent = [];
+    const channel = { send: async payload => {
+      if (payload.files) payload.fileContents = fs.readFileSync(payload.files[0].attachment, 'utf8');
+      sent.push(payload);
+      return { attachments: { size: 1 } };
+    } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/8329488671867840265', attachments: { values: () => [] },
+      author: { id: 'bootstrap-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const payload = sent.at(-1);
+    assert.equal(payload.files[0].name, 'bootstrap.lua');
+    assert.equal(payload.fileContents, bootstrap, 'the bootstrap is attached unchanged');
+    const text = JSON.stringify(payload.components);
+    assert.match(text, /bootstrap/);
+    assert.match(text, /not the protected script/);
+  } finally { scriptHost.fetchScriptHost = original; }
 });

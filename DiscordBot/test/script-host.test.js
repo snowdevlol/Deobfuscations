@@ -413,3 +413,19 @@ test('a cookie set for one host is not sent to another', async () => {
   assert.equal(calls[2].options.headers.cookie, 'sid=abc123', 'the original host keeps it');
   session.agent.destroy();
 });
+
+test('a refused payload still carries the bootstrap the host served', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  const BOOT = 'local B,PT,DL,DLs="https://api.obscuravm.com","a928e41a8bf82f3ac293635ac5965ff18ec3c83bd02d8e10",'
+    + '"https://api.obscuravm.com/scripts/1","?"\nlocal KK,SD="0dae2f6ee83d7596","0332a3dc945eef24"';
+  let first = true;
+  const error = await fetchScriptHost('https://api.obscuravm.com/scripts/1', 4096, {
+    fetch: async (url) => {
+      if (first) { first = false; return reply(BOOT); }
+      if (/\/k\//.test(url)) return { buffer: Buffer.from('{"nonce":"abcd1234"}'), status: 200, headers: {} };
+      return { buffer: Buffer.from('Unauthorized script dump detected | https://obscuravm.com'), status: 200, headers: {} };
+    },
+  }).catch((caught) => caught);
+  assert.equal(error.code, 'OBSCURA_PAYLOAD_REFUSED');
+  assert.match(error.bootstrap, /^local B,PT,DL,DLs=/);
+});

@@ -499,6 +499,10 @@ async function runLadder(url, maxBytes, deps, fetchOnce) {
             ...(error.banner ? { banner: error.banner } : {}),
           });
           lastError = error;
+          // The bootstrap is the one part of the answer the host does hand out,
+          // and it is only reachable through this shape: keep it so the caller
+          // can pass on what was actually obtained.
+          if (stub?.text && stub.text.length <= 262144) lastError.bootstrap = stub.text;
           // A stub is proof this shape is accepted: the refusal came from the
           // handshake or the payload gate, so another header set cannot change
           // the answer and would only multiply the requests.
@@ -567,6 +571,7 @@ async function runLadder(url, maxBytes, deps, fetchOnce) {
       attempts,
       hostError: lastError?.hostError || null,
       cause: lastError?.cause || null,
+      bootstrap: lastError?.bootstrap || null,
       banner: lastError?.banner || null,
       stages: lastError?.stages || [],
     },
