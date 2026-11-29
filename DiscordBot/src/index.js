@@ -34,7 +34,7 @@ const accessStore = createAccessStore();
 const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId, userId:config.monitoredUserId,
   isEnabled: () => accessStore.isMonitorEnabled()});
 const { textMessage } = require('./v2');
-const { createHostileScreen } = require('./hostile-screen');
+const { blocksJob, createHostileScreen } = require('./hostile-screen');
 const { createCooldownStore } = require('./cooldown');
 const scriptHost = require('./script-host');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
@@ -301,6 +301,9 @@ function userError(error, lang) {
   if (code === 'INVALID_UTF8') return t('err_invalid_utf8', resolvedLang);
   if (code === 'INVALID_SOURCE') return t('err_unsupported_format', resolvedLang);
   if (code === 'SELECTION_BUSY') return t('detect_select_busy', resolvedLang);
+  // The job is stopped, not degraded: say so, and say why, without repeating the
+  // file's own content.
+  if (code === 'HOSTILE_INPUT') return t('err_hostile_input', resolvedLang);
 
   // Delivery problems are named as delivery problems.
   if (code === 'ATTACHMENT_UPLOAD_FAILED') {
@@ -883,7 +886,7 @@ async function handleMessage(message) {
       });
     } catch (error) {
       // Never let a failure read as "nothing to change".
-      report = { ...request, error: error.code || 'EMOJI_FAILED' };
+      report = { ...request, error: error.code || 'EMOJI_FAILED', errorDetail: error.detail || '' };
     }
     if (request.scope === 'server' && request.action !== 'list' && !managesExpressions && !report.reason) {
       report = { ...report, error: 'EMOJI_PERMISSION' };
@@ -1014,11 +1017,15 @@ async function handleMessage(message) {
     if (!input.buffer.length || (!['.luac', '.lbc'].includes(parsed.command) && input.buffer.includes(0))) {
       throw new Error(t('err_empty_file', lang));
     }
-    // Screening never blocks the request: the sandbox is what makes the input
-    // safe to analyse, and the alert is what makes the attempt visible.
-    await screenSubmittedSource(message, input, {
+    // The sandbox is what makes an ordinary input safe to analyse; a hostile one
+    // is a different thing. It is recorded and alerted on, and then the job is
+    // stopped before an engine can produce the answer it was probing for.
+    const screened = await screenSubmittedSource(message, input, {
       reply: (text) => safeReply(message, textMessage(text)),
-    }).catch(() => {});
+    }).catch(() => null);
+    if (blocksJob(screened?.scan)) {
+      throw Object.assign(new Error('hostile input'), { code: 'HOSTILE_INPUT', scan: screened.scan });
+    }
 
     if (parsed.command === '.detect') {
       let source;

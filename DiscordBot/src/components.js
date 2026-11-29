@@ -196,7 +196,8 @@ function buildEmojiContainer(report, lang, t) {
   } else if (report.error) {
     // A failed call must not read as "nothing to change": that is how a wrong
     // scope or a missing permission went unnoticed.
-    lines.push(`${icon('fail')} ${t('emojis_error', lang, { code: String(report.error) })}`);
+    const code = report.errorDetail ? `${report.error} ${report.errorDetail}` : String(report.error);
+    lines.push(`${icon('fail')} ${t('emojis_error', lang, { code })}`);
   } else if (report.reason) {
     const key = report.reason === 'no-pack' ? 'emojis_no_pack'
       : report.reason === 'no-guild' ? 'emojis_no_guild' : 'emojis_invalid';

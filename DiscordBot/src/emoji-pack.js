@@ -198,13 +198,38 @@ async function request(fetchImpl, url, options) {
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 200) }; }
   if (!response.ok) {
-    const code = body && (body.code || body.message) ? ` (${body.code ?? ''} ${String(body.message).slice(0, 120)})`.replace(/\s+/g, ' ') : '';
-    throw Object.assign(new Error(`Discord refused ${options.method || 'GET'} ${new URL(url).pathname}${code}`), {
+    // The status and Discord's own error code are the only things that explain a
+    // refusal; both are fixed tokens, never user text.
+    const detail = body?.code !== undefined && body?.message
+      ? `${response.status} ${body.code} ${String(body.message).slice(0, 160)}`
+      : `${response.status}`;
+    throw Object.assign(new Error(`Discord refused ${options.method || 'GET'} ${new URL(url).pathname}: ${detail}`), {
       code: response.status === 429 ? 'EMOJI_RATE_LIMITED' : 'EMOJI_HTTP',
       status: response.status,
+      detail,
     });
   }
   return body;
+}
+
+/**
+ * The two shapes an application emoji accepts.
+ *
+ * The documented body is JSON with the image as a data URI. A few deployments
+ * only take the multipart shape a guild emoji uses, so a client-side refusal
+ * (400/415/422, not 401/403/404) is retried once the other way instead of being
+ * reported as a dead end.
+ */
+function emojiBodies(item) {
+  const image = pngDataUrl(item.data, item.file);
+  return [
+    { name: 'json', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: item.name, image }) },
+    {
+      name: 'multipart',
+      headers: {},
+      body: (() => { const form = new FormData(); form.set('name', item.name); form.set('image', image); return form; })(),
+    },
+  ];
 }
 
 /**
@@ -242,10 +267,23 @@ async function syncEmojis(options) {
     result.remove.push(emoji.name);
   }
   for (const item of plan.create) {
-    const form = new FormData();
-    form.set('name', item.name);
-    form.set('image', pngDataUrl(item.data, item.file));
-    const created = await request(fetchImpl, base, { method: 'POST', headers: auth, body: form });
+    const attempts = emojiBodies(item);
+    let created = null;
+    let lastError = null;
+    for (const attempt of attempts) {
+      try {
+        created = await request(fetchImpl, base, {
+          method: 'POST', headers: { ...auth, ...attempt.headers }, body: attempt.body,
+        });
+        result.shape = attempt.name;
+        break;
+      } catch (error) {
+        lastError = error;
+        const retryable = error.status === 400 || error.status === 415 || error.status === 422;
+        if (!retryable) break;
+      }
+    }
+    if (!created) throw lastError;
     result.create.push({ name: item.name, id: created?.id ?? null });
     if (created?.id) result.map[item.name] = created.id;
   }

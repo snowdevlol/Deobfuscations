@@ -237,6 +237,7 @@ const translations = {
     emojis_owner_only: "Only the bot owner can change the emoji pack.",
     emojis_invalid: "That is not an emoji action. {usage}",
     emojis_no_pack: "Attach the pack zip, or give a GitHub link: `.emojis add <https://github.com/owner/repo/tree/main/icons>`.",
+    err_hostile_input: "Stopped: this file probes the host — it deletes or lists files, runs shell commands, reads credentials or sends data out. No engine was run and no output was produced. The attempt was recorded and the operators were alerted.",
     err_get_host_refused: "The host accepted the request but refused it with `err={code}`; the bytes it needs (User-Agent, session headers, hardware id) were not in the request, so no script was fetched.",
     help_cmd_obsc: '`.obsc <attachment|URL>` — Statically recover Obscura VM instructions (block ids, opcodes, operands) without executing anything. Returns a bytecode dump, not recovered Lua source.',
     help_cmd_obs: '`.obs <attachment|URL>` — Alias of `.obsc`: static Obscura VM instruction recovery as a bytecode dump; nothing is executed and no source is reconstructed.',
