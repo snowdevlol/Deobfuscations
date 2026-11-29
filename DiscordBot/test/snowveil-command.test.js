@@ -37,6 +37,28 @@ test('.snv defaults to the SnowVeil dump and names it',async()=>{
  assert.deepEqual(sent[0].payload.allowedMentions,{parse:[]});
 });
 
+test('.snv attaches the text the sandbox decoded as a second file',async()=>{
+ const previous=source;
+ source=Buffer.from([
+  '-- This file was generated using SnowVeil v3.9 [ https://discord.gg/example ]',
+  'local parts = {}',
+  'for index = 1, 120 do parts[index] = "local f" .. index .. " = function() return " .. index .. " end " end',
+  'local payload = table.concat(parts)',
+  'return #payload',
+ ].join('\n'));
+ try {
+  const sent=await run('.snv https://example.org/input.lua','snv-test-decoded');
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].files.length,2);
+  assert.match(sent[0].files[0].name,/\.snowveil\.dump\.luau$/);
+  assert.match(sent[0].files[1].name,/\.snowveil\.decoded\.txt$/);
+  const decoded=sent[0].files[1].bytes.toString();
+  assert.match(decoded,/not recovered source/);
+  assert.match(decoded,/local f1 = function/);
+  assert.match(JSON.stringify(sent[0].payload),/attached separately/);
+ } finally { source=previous; }
+});
+
 test('.snv --behavior keeps the Luau trace route',async()=>{
  const sent=await run('.snv --behavior https://example.org/input.lua','snv-test-behavior');
  assert.equal(sent.length,1);assert.equal(sent[0].files.length,1);

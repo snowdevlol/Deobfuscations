@@ -189,10 +189,12 @@ function printableRuns(buffer, { minLength = 6, limit = 12 } = {}) {
  * layers and only accepted when the result stays mostly printable, otherwise the
  * buffer is reported as it was captured.
  */
-function unwrapHexText(buffer) {
+function unwrapHexText(buffer, maxLayers = 8) {
   let current = buffer;
   let layers = 0;
-  while (layers < 2) {
+  // SnowVeil re-encodes what it just decoded, so the same plain text can arrive
+  // wrapped in several hex layers; each layer must stay printable to count.
+  while (layers < maxLayers) {
     const text = current.toString('latin1');
     if (!text.length || text.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(text)) break;
     const next = Buffer.from(text, 'hex');
@@ -321,15 +323,21 @@ local function __snv_note(text, kind)
   __snv.bytes = __snv.bytes + #text
   if #text > __snv.biggest then __snv.biggest = #text end
   local ascii = __snv_ascii(text)
-  if __snv.reported < 4 then
+  -- The decoder builds its output incrementally, so the interesting moments are
+  -- the ones where the buffer grows: each reports a longer prefix of the same
+  -- stream instead of six copies of the first chunk.
+  local grew = #text > (__snv.growth or 0) + 512
+  if grew then __snv.growth = #text end
+  local worthReporting = __snv.reported == 0 or grew
+  if __snv.reported < 6 and worthReporting then
     __snv.reported = __snv.reported + 1
     print("##SNV-CAP idx=" .. tostring(__snv.reported) .. " kind=" .. kind .. " size=" .. tostring(#text)
       .. " ascii=" .. tostring(ascii) .. " head=" .. __snv_hex(text) .. " strings=" .. __snv_strings(text, 6))
     -- A buffer that is essentially text is the payload's own decoding; carry the
     -- bytes out as hex so the trace never has to carry raw source.
-    if ascii >= 90 and #text >= 256 and __snv.textReported < 3 then
+    if ascii >= 90 and #text >= 256 and __snv.textReported < 6 then
       __snv.textReported = __snv.textReported + 1
-      print("##SNV-TEXT idx=" .. tostring(__snv.textReported) .. " hex=" .. __snv_hex(text, 1024))
+      print("##SNV-TEXT idx=" .. tostring(__snv.textReported) .. " hex=" .. __snv_hex(text, 131072))
     end
   end
 end
@@ -392,6 +400,75 @@ function parseCapture(trace) {
 }
 
 /** Printable excerpt of the hex blocks the prelude carried out of the sandbox. */
+/**
+ * Join the carried text blocks into the stream the decoder was building. Blocks
+ * arrive in capture order and the same chunk is often rebuilt several times, so
+ * exact repeats are dropped; overlapping tails are trimmed only when one block
+ * is a suffix-prefix match of the stream already collected.
+ */
+function readableShare(text) {
+  if (!text) return 0;
+  return [...text].filter(character => /[\x09\x0a\x0d\x20-\x7e]/.test(character)).length / text.length;
+}
+
+// Encoded payloads are printable too, so a fallback window also has to read like
+// prose or code: mostly letters, digits, and spaces rather than symbols.
+function wordShare(text) {
+  if (!text) return 0;
+  return (text.match(/[A-Za-z0-9\s]/g) || []).length / text.length;
+}
+
+function sourceScore(text) {
+  if (!text || readableShare(text) < 0.95) return 0;
+  return (text.match(/\blocal\b|\bfunction\b|\bend\b|\breturn\b|\bif\b|\bthen\b/g) || []).length;
+}
+
+function tailHeadOverlap(existing, next) {
+  const limit = Math.min(existing.length, next.length);
+  for (let size = limit; size > 64; size -= 1) {
+    if (existing.endsWith(next.slice(0, size))) return size;
+  }
+  return 0;
+}
+
+/**
+ * Join the carried text blocks into the stream the decoder was building.
+ *
+ * The decoder rebuilds the same buffer repeatedly, sometimes nesting hex layers,
+ * so blocks are windows onto one stream rather than different documents: the
+ * most source-like block wins as the base, a longer block that starts with it
+ * extends it, and a block that merely repeats a prefix or a tail is folded in.
+ * Buffers that never look like source stay out, so an encoded payload is not
+ * pasted into the excerpt.
+ */
+function assembleDecodedStream(blocks) {
+  const candidates = [];
+  for (const block of blocks) {
+    const text = unwrapHexText(block.bytes).buffer.toString('latin1');
+    if (text) candidates.push(text);
+  }
+  // The longest block that reads as script text is the best single window; a
+  // shorter one is usually the same stream cut mid-way, so it only adds bytes
+  // when its head continues the tail or it extends the whole prefix.
+  // A window only counts as text if it is printable and word-like; the strongest
+  // windows (script keywords) win, else the ones with at least one keyword. A
+  // base85 payload is printable and word-like but never scores, so it stays out.
+  const readable = candidates.filter(text => text.length >= 16
+    && readableShare(text) >= 0.95 && wordShare(text) >= 0.7 && sourceScore(text) >= 1);
+  const strong = readable.filter(text => sourceScore(text) >= 4);
+  const pool = (strong.length ? strong : readable).sort((a, b) => b.length - a.length);
+  let stream = pool[0] || '';
+  let used = stream ? 1 : 0;
+  if (!stream) return { stream: '', folded: 0 };
+  for (const other of candidates) {
+    if (stream.includes(other)) continue;
+    if (other.startsWith(stream)) { stream = other; used += 1; continue; }
+    const overlap = tailHeadOverlap(stream, other);
+    if (overlap) { stream += other.slice(overlap); used += 1; }
+  }
+  return { stream, folded: Math.max(0, candidates.length - used) };
+}
+
 function parseTextBlocks(trace) {
   const blocks = [];
   const pattern = /##SNV-TEXT idx=(\d+) hex=([0-9a-f]*)/g;
@@ -510,27 +587,18 @@ async function dumpSnowveil(source, options = {}) {
       sections.push(`--   ${entry.kind} ${entry.size}B${ascii}${head}${tag}${strings}`);
     }
   }
-  if (capture.text?.length) {
+  const assembled = capture.text?.length ? assembleDecodedStream(capture.text) : { stream: '', folded: 0 };
+  const decodedStream = assembled.stream;
+  if (decodedStream) {
     sections.push('--');
-    sections.push('-- ── Decoded text observed in the sandbox (first bytes of each buffer)');
-    const seen = new Set();
-    let skipped = 0;
-    for (const block of capture.text) {
-      const unwrapped = unwrapHexText(block.bytes);
-      const text = unwrapped.buffer.toString('latin1').replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '·');
-      // Three captures often carry the same decoded prefix at different hex
-      // depths; compare the head so the report is not three identical lines.
-      const key = text.slice(0, 400);
-      if (seen.has(key)) { skipped += 1; continue; }
-      seen.add(key);
-      const layers = unwrapped.layers ? `, hex-decoded ${unwrapped.layers} layer(s)` : '';
-      sections.push(`--   block ${block.index}, ${block.bytes.length}B carried out${layers}`);
-      for (const line of text.split(/\r?\n/)) {
-        if (!line.trim()) continue;
-        sections.push(`--     ${line.replace(/\t/g, '    ').slice(0, 200)}`);
-      }
+    sections.push(`-- ── Decoded text observed in the sandbox (${decodedStream.length} bytes carried out)`);
+    const shown = decodedStream.slice(0, 3072).replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '·');
+    for (const line of shown.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      sections.push(`--   ${line.replace(/\t/g, '    ').slice(0, 200)}`);
     }
-    if (skipped) sections.push(`--   ${skipped} further block(s) repeated the same decoded prefix`);
+    if (decodedStream.length > shown.length) sections.push(`--   … ${decodedStream.length - shown.length} further byte(s); the complete text is attached separately`);
+    if (assembled.folded) sections.push(`--   ${assembled.folded} other block(s) repeated this text or did not continue it`);
   }
   sections.push('--');
   sections.push('-- ── Limits');
@@ -550,6 +618,7 @@ async function dumpSnowveil(source, options = {}) {
     `    radix = ${recovered ? recovered.radix : 'nil'},`,
     `    alphabet = ${alphabet ? alphabet.text.length : 'nil'},`,
     `    alphabetLiteralsDecoded = ${alphabetChunks.length},`,
+    `    decodedTextBytes = ${decodedStream.length},`,
     `    captureChunks = ${capture.captures.length},`,
     `    partial = ${!recovered || recovered.partial || !capture.ran},`,
     '}',
@@ -567,10 +636,11 @@ async function dumpSnowveil(source, options = {}) {
     radix: recovered ? recovered.radix : null,
     alphabet: alphabet ? alphabet.text.length : null,
     alphabetLiteralsDecoded: alphabetChunks.length,
+    decodedTextBytes: decodedStream.length,
     captureChunks: capture.captures.length,
     captureRan: capture.ran,
   };
-  return { source: `${sections.join('\n')}\n${table.join('\n')}\n`, stats, warnings };
+  return { source: `${sections.join('\n')}\n${table.join('\n')}\n`, stats, warnings, decodedStream };
 }
 
 module.exports = {
@@ -584,6 +654,10 @@ module.exports = {
   decodeSpec,
   recoverSeed,
   parseCapture,
+  assembleDecodedStream,
+  sourceScore,
+  readableShare,
+  wordShare,
   parseTextBlocks,
   capturePrelude,
   unwrapHexText,

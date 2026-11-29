@@ -10,7 +10,7 @@ const { parseCommand } = require('../src/commands');
 const {
   HEADER, dumpSnowveil, banner, libraryBindings, blobSpecs, alphabetFor, decodeSpec,
   recoverSeed, parseCapture, parseTextBlocks, capturePrelude, headerMagic,
-  embeddedAlphabet, decodeWithAlphabet, unwrapHexText,
+  embeddedAlphabet, decodeWithAlphabet, unwrapHexText, assembleDecodedStream, sourceScore,
 } = require('../src/snowveil-dumper');
 
 // The dumper recovers a per-file seed by replaying the sample's own xorshift
@@ -113,7 +113,7 @@ test('the dump is valid Luau, states its limits, and reports a bounded sandbox r
   assert.deepEqual(outcome.stats, {
     family: 'SnowVeil', version: '3.9', inputBytes: Buffer.byteLength(source), bindings: 2,
     slices: 1, slicesDecoded: 1, decodedBytes: payload.length, seed: 4082494838, radix: 88,
-    alphabet: null, alphabetLiteralsDecoded: 0, captureChunks: 1, captureRan: true,
+    alphabet: null, alphabetLiteralsDecoded: 0, decodedTextBytes: 0, captureChunks: 1, captureRan: true,
   });
   assert.deepEqual(outcome.warnings, []);
   await validateLuau(outcome.source, { timeoutMs: 20000 });
@@ -214,19 +214,45 @@ test('an embedded v4 alphabet is found and its payload literals decode', () => {
   assert.deepEqual(Buffer.from(chunks[0].bytes.subarray(0, payload.length)), payload);
 });
 
-test('hex text carried out of the sandbox is unwrapped, at most twice', () => {
+test('hex text carried out of the sandbox is unwrapped layer by layer, with a bound', () => {
   const source = Buffer.from('local a = 1\nprint(a)');
-  const once = Buffer.from(source.toString('latin1'), 'latin1').toString('hex');
-  assert.deepEqual(unwrapHexText(Buffer.from(once)), { buffer: source, layers: 1 });
-  const twice = Buffer.from(once).toString('hex');
-  assert.deepEqual(unwrapHexText(Buffer.from(twice)), { buffer: source, layers: 2 });
+  let wrapped = source.toString('latin1');
+  for (let layer = 1; layer <= 5; layer += 1) {
+    wrapped = Buffer.from(wrapped, 'latin1').toString('hex');
+    // SnowVeil re-encodes its own output, so every layer is peeled off again.
+    assert.deepEqual(unwrapHexText(Buffer.from(wrapped)), { buffer: source, layers: layer });
+  }
   assert.deepEqual(unwrapHexText(Buffer.from('not hex at all')), { buffer: Buffer.from('not hex at all'), layers: 0 });
   // Binary output is reported as captured, never re-read as hex.
   const binary = Buffer.from([0x00, 0x01, 0x02, 0x03]);
   assert.deepEqual(unwrapHexText(binary), { buffer: binary, layers: 0 });
+  // A layer that stops looking like text is not peeled, even if it is valid hex.
+  const opaque = Buffer.from('deadbeef'.repeat(8));
+  assert.deepEqual(unwrapHexText(opaque), { buffer: opaque, layers: 0 });
+  assert.equal(unwrapHexText(Buffer.from([0x31, 0x32, 0x33]), 0).layers, 0);
 });
 
-test('text blocks are parsed in order and deduplicated in the report', async () => {
+test('decoded text blocks are joined into one stream instead of stacked', () => {
+  // A repeated prefix, a longer version of the same text, and a buffer that never
+  // reads as source: only the longest source window should survive.
+  const text = Buffer.from('local a = 1 local function b() return a end');
+  const longer = Buffer.concat([text, Buffer.from(' local c = 2 local d = 3')]);
+  const payload = Buffer.from('I2j)!<6@PMT<dc;i?1xS@pByY>-`%EmzwDnnY)(R@`UROlLLQ54)ER%BOX');
+  const blocks = [
+    { index: 1, bytes: text },
+    { index: 2, bytes: longer },
+    { index: 3, bytes: text },
+    { index: 4, bytes: payload },
+  ];
+  const { stream, folded } = assembleDecodedStream(blocks);
+  assert.equal(stream, longer.toString());
+  assert.equal(folded, 3, 'the prefix repeats and the payload buffer are folded in');
+  assert.deepEqual(assembleDecodedStream([]), { stream: '', folded: 0 });
+  assert.equal(sourceScore('I2j)!<6@PMT<dc;i?1xS@pByY'), 0, 'an encoded payload never scores as text');
+  assert.ok(sourceScore('local a = 1') > 0);
+});
+
+test('text blocks are parsed in order and the report shows what the sandbox decoded', async () => {
   const blocks = parseTextBlocks([
     'print("##SNV-TEXT idx=2 hex=6c6f63616c2061")',
     'print("##SNV-TEXT idx=1 hex=6c6f63616c2062")',
@@ -243,5 +269,30 @@ test('text blocks are parsed in order and deduplicated in the report', async () 
   });
   assert.match(outcome.source, /Decoded text observed in the sandbox/);
   assert.match(outcome.source, /local y=getfenv\(\)/);
-  assert.match(outcome.source, /1 further block\(s\) repeated the same decoded prefix/);
+  assert.match(outcome.source, /other block\(s\) repeated this text/);
+  assert.equal(outcome.decodedStream, 'local y=getfenv()');
+  assert.equal(outcome.stats.decodedTextBytes, 17);
+});
+
+test('runDump attaches the text the sandbox decoded as a second file', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snv-text-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, 'sample.lua');
+  const output = path.join(dir, 'sample.snowveil.dump.luau');
+  // A plain script the capture prelude can watch: it builds one large string with
+  // table.concat, which is exactly the shape the dumper carries out as text.
+  fs.writeFileSync(input, [
+    '-- This file was generated using SnowVeil v3.9 [ https://discord.gg/example ]',
+    'local parts = {}',
+    'for index = 1, 120 do parts[index] = "local f" .. index .. " = function() return " .. index .. " end " end',
+    'local payload = table.concat(parts)',
+    'return #payload',
+  ].join('\n'));
+  const result = await runDump(input, output, { snowveilDump: true, snowveilCapture: true, timeoutMs: 30000 });
+  assert.ok(result.snowveilDump.decodedTextBytes >= 2048, 'the sandbox run carries text out');
+  assert.equal(result.snowveilDecodedPath, `${output}.decoded.txt`);
+  const text = fs.readFileSync(result.snowveilDecodedPath, 'utf8');
+  assert.match(text, /not recovered source/);
+  assert.match(text, /local f1 = function\(\) return 1 end/);
+  assert.equal(result.snowveilDecodedBytes, result.snowveilDump.decodedTextBytes);
 });
