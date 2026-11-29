@@ -602,6 +602,7 @@ a pack is uploaded, and a pack only changes how it looks.
 Upload a pack straight from a zip (no unzip step, no dependency):
 
 ```bash
+node scripts/sync-emojis.js emoji-pack.zip --plan --folder 512  # local only: names, sizes, skips
 node scripts/sync-emojis.js emoji-pack.zip --dry-run   # what would change
 node scripts/sync-emojis.js emoji-pack.zip             # add what is missing
 node scripts/sync-emojis.js emoji-pack.zip --prune     # also remove the ones the pack drops

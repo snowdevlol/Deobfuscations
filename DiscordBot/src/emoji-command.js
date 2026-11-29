@@ -35,16 +35,19 @@ function parseEmojiArgs(text) {
   }
   const action = parts.length ? parts[0].toLowerCase() : 'list';
   if (!ACTIONS.has(action)) {
-    return { action: 'invalid', reason: 'unknown', argument: parts[0], scope };
+    return { action: 'invalid', reason: 'unknown', argument: parts[0], scope, folder: '' };
   }
   // `delete done, warn` and `delete done warn` mean the same thing.
   const rest = parts.slice(1).flatMap((part) => part.split(',').map((name) => name.trim()).filter(Boolean));
   if (action === 'delete') {
-    if (!rest.length) return { action: 'invalid', reason: 'no-name', scope };
+    if (!rest.length) return { action: 'invalid', reason: 'no-name', scope, folder: '' };
     const all = rest.length === 1 && /^(all|\*)$/i.test(rest[0]);
-    return { action: 'delete', names: all ? [] : rest, all, scope };
+    return { action: 'delete', names: all ? [] : rest, all, scope, folder: '' };
   }
-  return { action, names: [], scope };
+  // `add 512` / `prune 512` reads only that folder inside the zip: a pack that
+  // ships several sizes must not upload all of them.
+  const folder = NEEDS_PACK.has(action) && rest.length ? rest[0] : '';
+  return { action, names: [], scope, folder };
 }
 
 /** The guild's own emojis, in the same shape the application scope reports. */
@@ -95,7 +98,7 @@ async function runEmojiCommand(options) {
   }
   if (!NEEDS_PACK.has(action)) return { action: 'invalid', scope, reason: 'unknown' };
 
-  const pack = options.packBytes ? readPack(options.packBytes) : [];
+  const pack = options.packBytes ? readPack(options.packBytes, { folder: options.folder }) : [];
   if (!pack.length) return { action: 'invalid', scope, reason: 'no-pack' };
   const synced = await syncEmojis({
     token,

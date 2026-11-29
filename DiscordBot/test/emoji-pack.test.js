@@ -209,13 +209,14 @@ const { buildEmojiContainer } = require('../src/components');
 const { t } = require('../src/i18n');
 
 test('`.emojis` parses into the actions the handler runs', () => {
-  assert.deepEqual(parseEmojiArgs(''), { action: 'list', names: [], scope: 'application' });
-  assert.deepEqual(parseEmojiArgs('server list'), { action: 'list', names: [], scope: 'server' });
-  assert.deepEqual(parseEmojiArgs('delete all'), { action: 'delete', names: [], all: true, scope: 'application' });
-  assert.deepEqual(parseEmojiArgs('delete done, warn'), { action: 'delete', names: ['done', 'warn'], all: false, scope: 'application' });
-  assert.deepEqual(parseEmojiArgs('delete'), { action: 'invalid', reason: 'no-name', scope: 'application' });
-  assert.deepEqual(parseEmojiArgs('server delete all'), { action: 'delete', names: [], all: true, scope: 'server' });
-  assert.equal(parseEmojiArgs('add').action, 'add');
+  assert.deepEqual(parseEmojiArgs(''), { action: 'list', names: [], scope: 'application', folder: '' });
+  assert.deepEqual(parseEmojiArgs('server list'), { action: 'list', names: [], scope: 'server', folder: '' });
+  assert.deepEqual(parseEmojiArgs('delete all'), { action: 'delete', names: [], all: true, scope: 'application', folder: '' });
+  assert.deepEqual(parseEmojiArgs('delete done, warn'), { action: 'delete', names: ['done', 'warn'], all: false, scope: 'application', folder: '' });
+  assert.deepEqual(parseEmojiArgs('delete'), { action: 'invalid', reason: 'no-name', scope: 'application', folder: '' });
+  assert.deepEqual(parseEmojiArgs('server delete all'), { action: 'delete', names: [], all: true, scope: 'server', folder: '' });
+  assert.deepEqual(parseEmojiArgs('add'), { action: 'add', names: [], scope: 'application', folder: '' });
+  assert.deepEqual(parseEmojiArgs('add 512'), { action: 'add', names: [], scope: 'application', folder: '512' });
   assert.equal(parseEmojiArgs('nope').action, 'invalid');
 });
 
@@ -307,4 +308,20 @@ test('an empty scope is not reported as a silent no-op', () => {
   assert.match(failed.components[0].content, /failed: `EMOJI_PERMISSION`/);
   const serverList = buildEmojiContainer({ action: 'list', scope: 'server', emojis: [] }, 'en', t)[0].toJSON();
   assert.match(serverList.components[0].content, /This server has no custom emojis/);
+});
+
+test('a pack that ships several sizes uploads only the requested folder', () => {
+  const zip = makeZip([
+    { name: '512/gold.png', data: PNG },
+    { name: '512/silver.png', data: PNG },
+    { name: '256/gold.png', data: PNG },
+    { name: 'icons/512/bronze.png', data: PNG },
+    { name: 'readme.txt', data: Buffer.from('x') },
+  ]);
+  const read = pack.readPack(zip, { folder: '512' });
+  assert.deepEqual(read.map((item) => item.name), ['gold', 'silver', 'bronze']);
+  assert.deepEqual(pack.readPack(zip).map((item) => item.name), ['gold', 'silver', 'gold', 'bronze']);
+  const none = pack.readPack(zip, { folder: '1024' });
+  assert.equal(none.length, 0);
+  assert.match(none.skipped[0].reason, /no folder with that name/);
 });

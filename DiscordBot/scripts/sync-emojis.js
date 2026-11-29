@@ -20,14 +20,16 @@ const ROOT = path.join(__dirname, '..');
 const MAP_FILE = path.join(ROOT, 'data', 'emoji-map.json');
 
 function parseArgs(argv) {
-  const options = { source: null, prune: false, replace: false, purge: false, dryRun: false, prefix: '' };
+  const options = { source: null, prune: false, replace: false, purge: false, dryRun: false, plan: false, prefix: '', folder: '' };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--prune') options.prune = true;
     else if (arg === '--replace') options.replace = true;
     else if (arg === '--purge') { options.purge = true; options.prune = true; }
     else if (arg === '--dry-run') options.dryRun = true;
+    else if (arg === '--plan') options.plan = true;
     else if (arg === '--prefix') options.prefix = String(argv[++index] || '');
+    else if (arg === '--folder') options.folder = String(argv[++index] || '');
     else if (!arg.startsWith('-') && !options.source) options.source = arg;
   }
   return options;
@@ -36,15 +38,26 @@ function parseArgs(argv) {
 async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (!options.source && !options.purge) {
-    console.error('Usage: node scripts/sync-emojis.js <pack.zip|folder> [--prune] [--replace] [--purge] [--dry-run] [--prefix p_]');
+    console.error('Usage: node scripts/sync-emojis.js <pack.zip|folder> [--prune] [--replace] [--purge] [--dry-run] [--prefix p_] [--folder 512]');
     process.exit(2);
   }
   // `--purge` clears the application's emojis and uploads nothing, for a pack
   // that will be added by hand.
-  const pack = options.source ? readPack(options.source, { prefix: options.prefix }) : [];
+  const pack = options.source ? readPack(options.source, { prefix: options.prefix, folder: options.folder }) : [];
   if (!pack.length && !options.purge) {
     console.error('No usable images in that pack.');
     process.exit(1);
+  }
+  // `--plan` reads the pack locally and prints exactly what would be uploaded:
+  // no token, no request, so a zip can be checked before it touches the bot.
+  if (options.plan) {
+    console.log(JSON.stringify({
+      folder: options.folder || null,
+      count: pack.length,
+      emojis: pack.map((item) => ({ name: item.name, bytes: item.data.length, file: item.file })),
+      skipped: pack.skipped || [],
+    }, null, 2));
+    return;
   }
   const token = process.env.DISCORD_TOKEN || process.env.TOKEN;
   const applicationId = process.env.DISCORD_APPLICATION_ID || process.env.CLIENT_ID;
