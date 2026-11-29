@@ -70,6 +70,8 @@ async function main() {
     added: report.create.length,
     removed: report.remove.length,
     kept: report.keep.length,
+    limit: report.limit,
+    overLimit: report.capped,
     skipped: report.skipped,
     dryRun: Boolean(report.dryRun),
   };

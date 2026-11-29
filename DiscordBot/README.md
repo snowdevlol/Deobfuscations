@@ -616,7 +616,7 @@ so the old emoji is deleted before the new one is posted. The command needs
 `data/emoji-map.json` (names → ids only, never images).
 
 A file name becomes the emoji name: `Done Tick.png` → `done_tick`, 2–32
-characters of `[a-z0-9_]`, at most 256 KB. The names the builders already ask for
+characters of `[a-z0-9_]`, at most 256 KB. An application holds 50 emojis: a pack bigger than that uploads up to the cap and names the rest instead of failing halfway. The names the builders already ask for
 are `done`, `warn`, `fail`, `busy`, `scan`, `file`, `engine`, `time`, `out`,
 `note`, `info`, `help`, `pick`, `lang`, `empty` — name the PNGs after those and no
 code changes are needed. Anything else in the pack is still uploaded and simply

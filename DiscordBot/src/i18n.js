@@ -217,11 +217,13 @@ const translations = {
     err_goofy_unavailable: "Goofy or its required sandbox is unavailable.",
     help_cmd_lus: '`.lus <attachment|URL>` — Statically deobfuscate selected Luast v1.0.x and v1.1.3 Level 1 variants; ambiguous strings and unreconstructed control flow are rejected.',
     emojis_title: "Emojis",
+    emojis_capped: "Not uploaded: {count} over the {limit}-emoji limit — {names}",
     emojis_scope_app: "application",
     emojis_scope_server: "this server",
     emojis_empty_server: "This server has no custom emojis.",
     emojis_no_guild: "That action needs to run inside a server.",
     emojis_error: "The emoji call failed: `{code}`. Nothing was changed.",
+    emojis_pack_too_big: "The zip is bigger than this deployment's input limit.",
 
     emojis_list: "{count} emoji(s): {names}",
     emojis_empty: "This application has no emojis.",

@@ -860,6 +860,11 @@ async function handleMessage(message) {
       let packBytes = null;
       if (['add', 'prune', 'replace'].includes(request.action)) {
         const attachment = message.attachments?.first?.();
+        // The deployment's own input limit decides, not a guess about the
+        // client: an attachment the bot will refuse must not be downloaded.
+        if (attachment && Number(attachment.size) > config.maxInputBytes) {
+          throw Object.assign(new Error('The pack is over the input limit.'), { code: 'EMOJI_PACK_TOO_BIG' });
+        }
         if (attachment) packBytes = Buffer.from(await (await fetch(attachment.url)).arrayBuffer());
       }
       report = await runEmojiCommand({

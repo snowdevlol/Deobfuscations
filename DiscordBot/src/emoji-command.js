@@ -115,6 +115,8 @@ async function runEmojiCommand(options) {
     removed: synced.remove,
     kept: synced.keep,
     skipped: synced.skipped,
+    capped: synced.capped,
+    limit: synced.limit,
     map: synced.map,
   };
 }

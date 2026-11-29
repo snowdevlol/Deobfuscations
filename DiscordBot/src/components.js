@@ -191,7 +191,9 @@ function buildEmojiContainer(report, lang, t) {
   const nameList = (names) => names.join(', ');
   const emojis = Array.isArray(report.emojis) ? report.emojis : [];
 
-  if (report.error) {
+  if (report.error === 'EMOJI_PACK_TOO_BIG') {
+    lines.push(`${icon('fail')} ${t('emojis_pack_too_big', lang)}`);
+  } else if (report.error) {
     // A failed call must not read as "nothing to change": that is how a wrong
     // scope or a missing permission went unnoticed.
     lines.push(`${icon('fail')} ${t('emojis_error', lang, { code: String(report.error) })}`);
@@ -211,6 +213,9 @@ function buildEmojiContainer(report, lang, t) {
     if (report.added?.length) lines.push(`${icon('done')} ${t('emojis_added', lang, { count: report.added.length, names: nameList(report.added) })}`);
     if (report.removed?.length) lines.push(`${icon('out')} ${t('emojis_removed', lang, { count: report.removed.length, names: nameList(report.removed) })}`);
     if (report.kept?.length) lines.push(`-# ${icon('info')} ${t('emojis_kept', lang, { count: report.kept.length })}`);
+    if (report.capped?.length) {
+      lines.push(`${icon('warn')} ${t('emojis_capped', lang, { count: report.capped.length, limit: report.limit, names: nameList(report.capped) })}`);
+    }
     if (report.skipped?.length) {
       lines.push(`-# ${icon('warn')} ${t('emojis_skipped', lang, { names: nameList(report.skipped.map((entry) => entry.file)) })}`);
     }

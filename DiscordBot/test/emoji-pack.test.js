@@ -352,3 +352,17 @@ test('a pack named after the pictures still feeds the builders', () => {
     fs.rmSync(file, { force: true });
   }
 });
+
+test('a pack bigger than the 50-emoji cap uploads up to the cap and says so', () => {
+  const many = Array.from({ length: 53 }, (_, i) => ({ name: `icon_${i}`, data: PNG, file: `icon_${i}.png` }));
+  const plan = pack.planSync([], many);
+  assert.equal(plan.limit, 50);
+  assert.equal(plan.create.length, 50);
+  assert.deepEqual(plan.capped.map((item) => item.name), ['icon_50', 'icon_51', 'icon_52']);
+  // The cap counts what the application will hold, not what is uploaded: kept
+  // emojis already occupy slots.
+  const kept = Array.from({ length: 48 }, (_, i) => ({ id: String(i), name: `icon_${i}` }));
+  const second = pack.planSync(kept, many);
+  assert.equal(second.create.length, 2);
+  assert.equal(second.capped.length, 3);
+});
