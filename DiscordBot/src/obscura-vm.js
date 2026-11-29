@@ -42,6 +42,32 @@ const BOOTSTRAP_SIGNALS = [
   { key: 'projectToken', weight: 10, test: source => /\/k\/"\s*\.\.\s*PT|"\/k\/"\.\.PT/.test(source) },
 ];
 
+// The one-line loader is the third shape users actually paste: it names the
+// script by id and calls it with `loadstring`. There is no payload in it, but the
+// id is the whole handshake target, so it is worth reporting as a loader.
+const ENTRY_PATTERN = /https:\/\/(?:api|protected)\.obscuravm\.com\/(?:scripts\/(\d{6,25})|[0-9a-f]{8,64}\/[0-9a-f]{16,128}\/download)/;
+
+function loader(source) {
+  const text = String(source ?? '');
+  if (!/loadstring\s*\(/.test(text) || !/game\s*:\s*HttpGet/.test(text)) return null;
+  const entry = ENTRY_PATTERN.exec(text);
+  if (!entry) return null;
+  const url = entry[0];
+  return {
+    detected: true,
+    kind: 'loader',
+    score: 100,
+    confidence: 'high',
+    signals: ['loadstringHttpGet', entry[1] ? 'scriptId' : 'downloadEntry'],
+    url,
+    endpoint: new URL(url).origin,
+    scriptId: entry[1] || null,
+    // The loader is what the author hands out; the payload is what the entry
+    // answers to a game client.
+    note: 'the protected script is behind this URL, not in this file',
+  };
+}
+
 /** The bootstrap's own challenge: h = (h * 31 + byte) % 16777213, as %06x. */
 function challenge(keys) {
   if (!Array.isArray(keys) || keys.length !== 2) return null;
@@ -71,9 +97,13 @@ function bootstrap(source) {
   for (const flag of ['rx', 'op', 'c', 'r', 'uid', 'pid', 'plr', 'exec', 'hwid', 'drt', 'n', 'rt', 't', 'x']) {
     if (new RegExp(`[?&]${flag}=`).test(text)) request.push(flag);
   }
+  // A detected client is handed this variant: it leads with a blocking banner
+  // and a base that is not the project's own, so following it only records more.
+  const decoy = /^\s*--[^\n]*(?:Detected and blocked|Unauthorized script dump)/i.test(text);
   return {
     detected: true,
     kind: 'bootstrap',
+    decoy,
     score,
     confidence: score >= 90 ? 'high' : 'medium',
     signals,
@@ -205,8 +235,12 @@ function analyze(source) {
     return { detected: false, score: 0, confidence: 'low', signals: [], strings: [], numbers: [], blobs: [], chunks: 0,
       chunkBytes: 0, opcodes: null, opcodeDistinct: 0, keyed: 0, header: null };
   }
+  // A bootstrap builds its own requests, so it outranks a loader that only calls
+  // one; a one-line loader has no handshake in it at all.
   const bootstrapReport = bootstrap(text);
   if (bootstrapReport) return bootstrapReport;
+  const loaderReport = loader(text);
+  if (loaderReport) return loaderReport;
 
   const signals = [];
   let score = 0;
@@ -263,6 +297,25 @@ function analyze(source) {
   };
 }
 
+/** The loader report: the entry, its id, and where the payload actually lives. */
+function loaderReport(analysis) {
+  const lines = [
+    '-- Obscura loader report — the script is behind this URL, not in this file.',
+    '-- Nothing here is executed or fetched; the URL is reported so it can be',
+    '-- requested deliberately, and the id is what the host keys the script on.',
+    '',
+    'return {',
+    '  format = "obscura-loader-report",',
+    '  kind = "loader",',
+    '  endpoint = ' + luaString(analysis.endpoint) + ',',
+    '  scriptId = ' + (analysis.scriptId ? luaString(analysis.scriptId) : 'nil') + ',',
+    '  url = ' + luaString(analysis.url) + ',',
+    '  payloadRequiresClient = true,',
+    '}',
+  ];
+  return `${lines.join('\n')}\n`;
+}
+
 /** The bootstrap report: what it asks for, and what it needs the client for. */
 function bootstrapReport(analysis) {
   const orNull = value => (value ? luaString(value) : 'nil');
@@ -272,6 +325,8 @@ function bootstrapReport(analysis) {
     '-- This is the loader a game client runs: it asks the host for a nonce and then',
     '-- for the payload, and it labels every request with data only the client has.',
     `-- Evidence: ${analysis.signals.join(', ')} (score ${analysis.score}, ${analysis.confidence} confidence)`,
+    ...(analysis.decoy ? ['-- This is the decoy variant a detected client is handed: the banner is part of',
+      '-- the file, and the endpoint below is not evidence of the real project.'] : []),
     '-- The payload is fetched at run time, so it is not in this file and cannot be',
     '-- recovered from it; what can be read is everything below.',
     '',
@@ -301,6 +356,7 @@ function bootstrapReport(analysis) {
 
 /** The report is Lua that returns a table: readable, and machine-checkable. */
 function report(analysis) {
+  if (analysis?.kind === 'loader') return loaderReport(analysis);
   if (analysis?.kind === 'bootstrap') return bootstrapReport(analysis);
   const lines = [];
   lines.push('-- Obscura VM static analysis — NOT a decompiled program.');
@@ -364,9 +420,11 @@ async function analyzeToFile(inputPath, outputPath, options = {}) {
   return {
     provider: 'local', size: Buffer.byteLength(body), syntax: 'lua',
     obscura: analysis.kind === 'bootstrap'
-      ? { kind: 'bootstrap', endpoint: analysis.base, project: analysis.project, confidence: analysis.confidence }
-      : { kind: 'payload', header: analysis.header, confidence: analysis.confidence, strings: analysis.strings.length, blobs: analysis.blobs.length },
+      ? { kind: 'bootstrap', endpoint: analysis.base, project: analysis.project, decoy: Boolean(analysis.decoy), confidence: analysis.confidence }
+      : analysis.kind === 'loader'
+        ? { kind: 'loader', endpoint: analysis.endpoint, scriptId: analysis.scriptId, confidence: analysis.confidence }
+        : { kind: 'payload', header: analysis.header, confidence: analysis.confidence, strings: analysis.strings.length, blobs: analysis.blobs.length },
   };
 }
 
-module.exports = { analyze, report, bootstrap, bootstrapReport, analyzeToFile, unescape, printableRuns, literals, challenge, SIGNALS, BOOTSTRAP_SIGNALS, MAX_SOURCE_BYTES };
+module.exports = { analyze, report, loader, loaderReport, bootstrap, bootstrapReport, analyzeToFile, unescape, printableRuns, literals, challenge, SIGNALS, BOOTSTRAP_SIGNALS, MAX_SOURCE_BYTES };

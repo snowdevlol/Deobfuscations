@@ -97,7 +97,11 @@ function analyze(source) {
   // the detection is a conflict instead of the one product that owns this format.
   const obscuraBootstrap = require('./obscura-vm').bootstrap(source);
   if (obscuraBootstrap) add('Obscura', 'obscuraBootstrap', 'medium');
-  const rbxShape = !obscuraBootstrap && (/rbx\.lol|Rbx\.lol/i.test(comments)
+  // The one-line loader names the entry the payload lives behind; it is the most
+  // common thing a user pastes, and it used to detect as nothing at all.
+  const obscuraLoader = obscuraBootstrap ? null : require('./obscura-vm').loader(source);
+  if (obscuraLoader) add('Obscura', 'obscuraLoader', 'medium');
+  const rbxShape = !obscuraBootstrap && !obscuraLoader && (/rbx\.lol|Rbx\.lol/i.test(comments)
     || (/getgenv\s*\(/i.test(source) && /syn\s*=|identifyexecutor|queue_on_teleport/i.test(source)));
   if (rbxShape) add('rbx.lol', 'rbxShape', 'low');
   const ironVeilShape = /ironveil/i.test(comments)
@@ -167,7 +171,7 @@ function analyze(source) {
   // The payload this bot is usually handed is the VM itself, not the `lah`
   // wrapper: a generated dispatcher plus `bc=`/`bk=` chunk tables. Those are
   // structural, and the analyzer refuses anything that does not fit.
-  if (!obscuraBootstrap) {
+  if (!obscuraBootstrap && !obscuraLoader) {
     try {
       const payload = require('./obscura-vm').analyze(source);
       if (payload.detected) add('Obscura', 'obscuraVmPayload', payload.confidence === 'low' ? 'low' : 'medium');
