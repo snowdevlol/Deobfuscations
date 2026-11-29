@@ -398,8 +398,66 @@ function hostError(body) {
  * @param {{fetch:Function, headers:object, robloxId:string}} [deps]
  * @returns {Promise<{buffer:Buffer, status:number, profile:string, extracted:string, attempts:Array}>}
  */
+/**
+ * A TLS hello that is not a script's. The gate behind these hosts answers a
+ * stock Node handshake with its dumper banner whatever the headers say, so the
+ * payload path offers the suite list and curve order a browser offers, over the
+ * same HTTP/1.1 the rest of the bot speaks.
+ */
+const BROWSER_TLS = Object.freeze({
+  ciphers: [
+    'ECDHE-ECDSA-AES128-GCM-SHA256', 'ECDHE-RSA-AES128-GCM-SHA256',
+    'ECDHE-ECDSA-AES256-GCM-SHA384', 'ECDHE-RSA-AES256-GCM-SHA384',
+    'ECDHE-ECDSA-CHACHA20-POLY1305', 'ECDHE-RSA-CHACHA20-POLY1305',
+    'ECDHE-RSA-AES128-SHA', 'ECDHE-RSA-AES256-SHA',
+    'AES128-GCM-SHA256', 'AES256-GCM-SHA384', 'AES128-SHA', 'AES256-SHA',
+  ].join(':'),
+  ecdhCurve: 'X25519:P-256:P-384',
+  sigalgs: 'ECDSA+SHA256:RSA-PSS+SHA256:RSA+SHA256:ECDSA+SHA384:RSA-PSS+SHA384:RSA+SHA384',
+  minVersion: 'TLSv1.2',
+});
+
+/**
+ * One session for one fetch.
+ *
+ * `game:HttpGet` in a game keeps the connection and the cookies it was given,
+ * so the nonce and the payload it authorises leave the client the same way:
+ * same socket, same cookie. Sending them from two fresh connections is what a
+ * downloader looks like, and the gate answers exactly that with its banner.
+ */
+function createSession(fetchBase) {
+  const agent = require('./download').createHttpAgent();
+  const cookies = new Map();
+  const fetchOnce = async (target, max, options = {}) => {
+    const host = (() => { try { return new URL(target).hostname.toLowerCase(); } catch { return ''; } })();
+    const headers = { ...(options.headers || {}) };
+    if (cookies.has(host)) headers.cookie = cookies.get(host);
+    const response = await fetchBase(target, max, { ...options, headers, agent, tls: BROWSER_TLS });
+    const setCookie = response?.headers?.['set-cookie'];
+    if (setCookie && host) {
+      const pairs = (Array.isArray(setCookie) ? setCookie : [setCookie])
+        .map((value) => String(value).split(';')[0].trim())
+        .filter((value) => value && value.length <= 300);
+      if (pairs.length) cookies.set(host, pairs.join('; ').slice(0, 1000));
+    }
+    return response;
+  };
+  return { agent, fetchOnce, cookies };
+}
+
 async function fetchScriptHost(url, maxBytes, deps = {}) {
-  const fetchOnce = deps.fetch || require('./download').fetchRobloxUrl;
+  const baseFetch = deps.fetch || require('./download').fetchRobloxUrl;
+  // A test double owns its own transport and must not be wrapped in a session.
+  const session = deps.fetch ? { agent: null, fetchOnce: deps.fetch } : createSession(baseFetch);
+  const fetchOnce = session.fetchOnce;
+  try {
+    return await runLadder(url, maxBytes, deps, fetchOnce);
+  } finally {
+    if (session.agent) session.agent.destroy();
+  }
+}
+
+async function runLadder(url, maxBytes, deps, fetchOnce) {
   const captured = customProfile(deps.headers);
   const ladder = (captured ? [captured] : []).concat(headerProfiles(deps.robloxId)).slice(0, MAX_ATTEMPTS);
   const attempts = [];
@@ -516,4 +574,4 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
   throw failure;
 }
 
-module.exports = { DEFAULT_ROBLOX_ID, hostError, resolveStub, MAX_ATTEMPTS, SCRIPT_HOSTS, decoyReason, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders, stripComments };
+module.exports = { BROWSER_TLS, DEFAULT_ROBLOX_ID, createSession, hostError, resolveStub, MAX_ATTEMPTS, SCRIPT_HOSTS, decoyReason, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders, stripComments };
