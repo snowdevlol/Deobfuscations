@@ -191,7 +191,9 @@ function buildEmojiContainer(report, lang, t) {
   const nameList = (names) => names.join(', ');
   const emojis = Array.isArray(report.emojis) ? report.emojis : [];
 
-  if (report.error === 'EMOJI_PACK_TOO_BIG') {
+  if (report.error === 'EMOJI_PERMISSION' || report.error === 'EMOJI_BOT_PERMISSION') {
+    lines.push(`${icon('fail')} ${t(report.error === 'EMOJI_PERMISSION' ? 'emojis_permission' : 'emojis_bot_permission', lang)}`);
+  } else if (report.error === 'EMOJI_PACK_TOO_BIG') {
     lines.push(`${icon('fail')} ${t('emojis_pack_too_big', lang)}`);
   } else if (report.error) {
     // A failed call must not read as "nothing to change": that is how a wrong

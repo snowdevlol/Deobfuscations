@@ -69,6 +69,27 @@ function guildEmojis(guild) {
   return [...cache.values()].map((emoji) => ({ id: emoji.id, name: emoji.name, ref: emoji }));
 }
 
+/** Guild emoji slots: 50, plus 50 per boost tier, up to 250. */
+function guildEmojiCapacity(guild) {
+  const tier = Number(guild?.premiumTier ?? 0);
+  if (!Number.isInteger(tier) || tier < 0) return 50;
+  // Discord's own table: 50 base, then 100 / 150 / 250 for tiers 1–3.
+  return [50, 100, 150, 250][Math.min(tier, 3)];
+}
+
+/** The three places a pack can come from, in order. */
+async function loadPack(options) {
+  if (options.packBytes) return readPack(options.packBytes, { folder: options.folder });
+  if (options.source) {
+    const downloaded = await fetchPack({
+      url: options.source, folder: options.folder, token: options.githubToken, maxBytes: options.maxBytes || 5 * 1024 * 1024,
+    });
+    return downloaded.pack;
+  }
+  if (options.packPath) return readPack(options.packPath, { folder: options.folder });
+  return [];
+}
+
 /**
  * Run one `.emojis` action.
  *
@@ -85,17 +106,37 @@ async function runEmojiCommand(options) {
     if (!options.guild) return { action, scope, reason: 'no-guild' };
     const live = guildEmojis(options.guild);
     if (action === 'list') return { action, scope, emojis: live.map(({ name, id }) => ({ name, id })) };
-    if (action !== 'delete' && action !== 'purge') return { action: 'invalid', scope, reason: 'unknown' };
+    if (action !== 'delete' && action !== 'purge' && !NEEDS_PACK.has(action)) {
+      return { action: 'invalid', scope, reason: 'unknown' };
+    }
     const all = action === 'purge' || options.all;
     const wanted = new Set(names.map((name) => name.toLowerCase()));
-    const targets = all ? live : live.filter((emoji) => wanted.has(emoji.name.toLowerCase()));
-    const missing = all ? [] : names.filter((name) => !live.some((emoji) => emoji.name.toLowerCase() === name.toLowerCase()));
+    const targets = action === 'delete' || action === 'purge'
+      ? (all ? live : live.filter((emoji) => wanted.has(emoji.name.toLowerCase())))
+      : (action === 'replace' ? live : []);
+    const missing = all || action !== 'delete' ? [] : names.filter((name) => !live.some((emoji) => emoji.name.toLowerCase() === name.toLowerCase()));
     const removed = [];
     for (const emoji of targets) {
       await emoji.ref.delete('emoji cleanup');
       removed.push(emoji.name);
     }
-    return { action, scope, removed, missing };
+    if (action === 'delete' || action === 'purge') return { action, scope, removed, missing };
+
+    // Uploading into a server: the slot count is the guild's, not the
+    // application's, and the bot needs Manage Expressions on top of that.
+    const pack = await loadPack(options);
+    if (!pack.length) return { action: 'invalid', scope, reason: 'no-pack' };
+    const capacity = guildEmojiCapacity(options.guild);
+    const room = Math.max(0, capacity - (live.length - removed.length));
+    const added = [];
+    const capped = [];
+    for (const item of pack) {
+      if (live.some((emoji) => emoji.name === item.name) && action !== 'replace') continue;
+      if (added.length >= room) { capped.push(item.name); continue; }
+      const created = await options.guild.emojis.create({ attachment: item.data, name: item.name, reason: 'emoji pack' });
+      added.push(created?.name || item.name);
+    }
+    return { action, scope, added, removed, capped, limit: capacity, skipped: pack.skipped || [] };
   }
 
   if (action === 'list') {
@@ -117,18 +158,8 @@ async function runEmojiCommand(options) {
 
   // Three sources, in order: the attachment, a link, then the pack this
   // deployment keeps on disk (`EMOJI_PACK_PATH`) — so no upload is required.
-  let pack = options.packBytes ? readPack(options.packBytes, { folder: options.folder }) : [];
-  if (!pack.length && !options.source && options.packPath) {
-    pack = readPack(options.packPath, { folder: options.folder });
-  }
-  let sourceFolder = options.folder || '';
-  if (!pack.length && options.source) {
-    const downloaded = await fetchPack({
-      url: options.source, folder: options.folder, token: options.githubToken, maxBytes: options.maxBytes || 5 * 1024 * 1024,
-    });
-    pack = downloaded.pack;
-    sourceFolder = downloaded.folder || '';
-  }
+  const pack = await loadPack(options);
+  const sourceFolder = options.folder || '';
   if (!pack.length) return { action: 'invalid', scope, reason: 'no-pack' };
   const synced = await syncEmojis({
     token,
@@ -152,4 +183,4 @@ async function runEmojiCommand(options) {
   };
 }
 
-module.exports = { ACTIONS, NEEDS_PACK, SCOPES, guildEmojis, parseEmojiArgs, runEmojiCommand };
+module.exports = { ACTIONS, NEEDS_PACK, SCOPES, guildEmojiCapacity, guildEmojis, loadPack, parseEmojiArgs, runEmojiCommand };

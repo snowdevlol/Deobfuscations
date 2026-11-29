@@ -304,8 +304,10 @@ test('the server scope deletes the guild emojis, not the application ones', asyn
 test('an empty scope is not reported as a silent no-op', () => {
   const empty = buildEmojiContainer({ action: 'delete', scope: 'application', removed: [], missing: [] }, 'en', t)[0].toJSON();
   assert.match(empty.components[0].content, /Nothing to change/);
-  const failed = buildEmojiContainer({ action: 'delete', scope: 'application', error: 'EMOJI_PERMISSION' }, 'en', t)[0].toJSON();
-  assert.match(failed.components[0].content, /failed: `EMOJI_PERMISSION`/);
+  const failed = buildEmojiContainer({ action: 'delete', scope: 'application', error: 'EMOJI_HTTP', errorDetail: '403 50001 Missing Access' }, 'en', t)[0].toJSON();
+  assert.match(failed.components[0].content, /failed: `EMOJI_HTTP 403 50001 Missing Access`/);
+  const denied = buildEmojiContainer({ action: 'add', scope: 'server', error: 'EMOJI_BOT_PERMISSION' }, 'en', t)[0].toJSON();
+  assert.match(denied.components[0].content, /The bot itself needs Manage Expressions/);
   const serverList = buildEmojiContainer({ action: 'list', scope: 'server', emojis: [] }, 'en', t)[0].toJSON();
   assert.match(serverList.components[0].content, /This server has no custom emojis/);
 });
@@ -504,4 +506,41 @@ test('a delete rebuilds the map from what is left', async () => {
   });
   assert.deepEqual(report.removed, ['verified']);
   assert.deepEqual(report.map, { no: '2' });
+});
+
+test('the pack can be uploaded into the server, within its own slot count', async () => {
+  const created = [];
+  const guild = {
+    premiumTier: 0,
+    emojis: {
+      cache: new Map([['1', { id: '1', name: 'old', delete: async () => {} }]]),
+      create: async ({ attachment, name }) => { created.push({ name, bytes: attachment.length }); return { name, id: String(800 + created.length) }; },
+    },
+  };
+  const zip = makeZip([{ name: 'pack/128/verified.png', data: PNG }, { name: 'pack/128/no.png', data: PNG }]);
+  const report = await runEmojiCommand({
+    action: 'add', scope: 'server', folder: '128', packBytes: zip, guild, token: 'x', applicationId: '123456789012345678',
+  });
+  assert.deepEqual(report.added, ['verified', 'no']);
+  assert.equal(report.limit, 50);
+  assert.deepEqual(created, [{ name: 'verified', bytes: PNG.length }, { name: 'no', bytes: PNG.length }]);
+});
+
+test('a full server keeps the pack out and names what did not fit', async () => {
+  const cache = new Map();
+  for (let i = 0; i < 50; i += 1) cache.set(String(i), { id: String(i), name: `filler_${i}`, delete: async () => {} });
+  const guild = { premiumTier: 0, emojis: { cache, create: async () => { throw new Error('should not be called'); } } };
+  const zip = makeZip([{ name: 'pack/verified.png', data: PNG }]);
+  const report = await runEmojiCommand({
+    action: 'add', scope: 'server', packBytes: zip, guild, token: 'x', applicationId: '123456789012345678',
+  });
+  assert.deepEqual(report.added, []);
+  assert.deepEqual(report.capped, ['verified']);
+  assert.equal(report.limit, 50);
+});
+
+test('server slots follow the boost tier', () => {
+  const { guildEmojiCapacity } = require('../src/emoji-command');
+  assert.deepEqual([0, 1, 2, 3, 7].map((tier) => guildEmojiCapacity({ premiumTier: tier })), [50, 100, 150, 250, 250]);
+  assert.equal(guildEmojiCapacity(null), 50);
 });

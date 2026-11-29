@@ -856,8 +856,10 @@ async function handleMessage(message) {
       return;
     }
     const request = parseEmojiArgs(parsed.argument);
-    const managesExpressions = message.member?.permissions?.has?.('ManageGuildExpressions')
-      || message.member?.permissions?.has?.('ManageEmojisAndStickers') || false;
+    const canManage = (member) => member?.permissions?.has?.('ManageGuildExpressions')
+      || member?.permissions?.has?.('ManageEmojisAndStickers') || false;
+    const managesExpressions = canManage(message.member);
+    const botCanManage = canManage(message.guild?.members?.me);
     let report;
     try {
       let packBytes = null;
@@ -893,8 +895,11 @@ async function handleMessage(message) {
     if (!report.error && !report.reason && report.scope === 'application' && report.map) {
       try { require('./icons').saveMap(report.map); } catch { /* a read-only image keeps the old map */ }
     }
-    if (request.scope === 'server' && request.action !== 'list' && !managesExpressions && !report.reason) {
-      report = { ...report, error: 'EMOJI_PERMISSION' };
+    if (request.scope === 'server' && request.action !== 'list' && !report.reason) {
+      // Two separate permissions: the person may do it, and the bot must be able
+      // to do it. Naming the missing one saves a round trip.
+      if (!managesExpressions) report = { ...report, error: 'EMOJI_PERMISSION' };
+      else if (!botCanManage) report = { ...report, error: 'EMOJI_BOT_PERMISSION' };
     }
     const containers = buildEmojiContainer(report, lang, t);
     await safeReply(message, {
