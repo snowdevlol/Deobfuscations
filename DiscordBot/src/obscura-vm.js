@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 
 const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
+const MAX_REGION = 4 * 1024 * 1024;
 const MIN_BLOB_BYTES = 12;
 const MIN_STRING = 5;
 const MAX_STRINGS = 400;
@@ -229,6 +230,30 @@ function luaString(text) {
   return `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n\t]/g, ch => ({ '\r': '\\r', '\n': '\\n', '\t': '\\t' }[ch]))}"`;
 }
 
+/**
+ * A payload is often not the whole file: it sits inside a saved page, a log or a
+ * JSON wrapper. Looking only at byte zero misses it, so when the file itself is
+ * not a payload but carries a payload marker, the region that starts there is
+ * tried as one. Bounded, and never a guess: the region still has to analyse.
+ */
+function embedded(source, analyzeRegion) {
+  const text = String(source ?? '');
+  const markers = ['-- Obscura VM [', 'Obscura VM [', 'VM: bad opcode'];
+  for (const marker of markers) {
+    let at = text.indexOf(marker);
+    while (at >= 0) {
+      // Step back to the start of the statement that carries the marker, but not
+      // past the beginning of the file.
+      const start = Math.max(0, text.lastIndexOf('\n', at) >= 0 ? text.lastIndexOf('\n', at) + 1 : 0);
+      const region = text.slice(start, start + MAX_REGION);
+      const analysis = analyzeRegion(region);
+      if (analysis?.detected) return { ...analysis, embedded: true, offset: start };
+      at = text.indexOf(marker, at + marker.length);
+    }
+  }
+  return null;
+}
+
 function analyze(source) {
   const text = String(source ?? '');
   if (!text || text.length > MAX_SOURCE_BYTES) {
@@ -366,6 +391,7 @@ function report(analysis) {
   lines.push(`-- Evidence: ${analysis.signals.join(', ') || 'none'} (score ${analysis.score}, ${analysis.confidence} confidence)`);
   lines.push(`-- Byte blobs: ${analysis.blobs.length} (${analysis.blobs.reduce((sum, blob) => sum + blob.length, 0)} bytes), ` +
     `strings: ${analysis.strings.length}, numeric literals: ${analysis.numbers.length}`);
+  if (analysis.embedded) lines.push(`-- Recovered from inside a larger file at offset ${analysis.offset}: the rest is not part of the payload.`);
   lines.push(`-- Payload chunks: ${analysis.chunks} (${analysis.chunkBytes} bytes); decoded with their own key: ${analysis.keyed}` +
     (analysis.opcodes ? `, ${analysis.opcodeDistinct} distinct opcodes` : ''));
   lines.push('-- The opcodes are the dispatcher\'s inputs, not source: this does not lift the VM.');
@@ -375,6 +401,7 @@ function report(analysis) {
   lines.push('  decompiled = false,');
   lines.push(`  header = ${analysis.header ? luaString(analysis.header) : 'nil'},`);
   lines.push(`  confidence = ${luaString(analysis.confidence)},`);
+  lines.push(`  embeddedAt = ${Number.isSafeInteger(analysis.offset) ? analysis.offset : 'nil'},`);
   lines.push('  signals = {');
   for (const signal of analysis.signals) lines.push(`    ${luaString(signal)},`);
   lines.push('  },');
@@ -409,7 +436,9 @@ async function analyzeToFile(inputPath, outputPath, options = {}) {
     throw Object.assign(new Error('The input is empty or exceeds the size limit.'), { code: 'OBSCURA_INPUT' });
   }
   const source = await fs.promises.readFile(inputPath, 'utf8');
-  const analysis = analyze(source);
+  let analysis = analyze(source);
+  // A payload inside a saved page or a log is still a payload.
+  if (!analysis.detected) analysis = embedded(source, analyze) || analysis;
   if (!analysis.detected) {
     // Refusing is the honest answer: a partial report of an unrelated script
     // would look like an Obscura result without being one.
@@ -427,4 +456,4 @@ async function analyzeToFile(inputPath, outputPath, options = {}) {
   };
 }
 
-module.exports = { analyze, report, loader, loaderReport, bootstrap, bootstrapReport, analyzeToFile, unescape, printableRuns, literals, challenge, SIGNALS, BOOTSTRAP_SIGNALS, MAX_SOURCE_BYTES };
+module.exports = { analyze, embedded, report, loader, loaderReport, bootstrap, bootstrapReport, analyzeToFile, unescape, printableRuns, literals, challenge, SIGNALS, BOOTSTRAP_SIGNALS, MAX_SOURCE_BYTES };

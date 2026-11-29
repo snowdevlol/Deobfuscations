@@ -395,6 +395,7 @@ const translations = {
     err_timeout: 'Processing timed out. Please try again with a smaller script.',
     err_engine_could_not_process: "The engine could not process this file (code: {code}). If this is not the format that command targets, try another command; otherwise the input may be a variant the static engine does not handle.",
     err_delivery_failed: "The result could not be delivered to Discord. Check that the bot can attach files here, then try again.",
+    status_obscura_bootstrap_source: "The entry did not hand out the payload ({code}), so this report describes the **bootstrap** the host does serve: the endpoint, the project and the checks the client is asked for. The protected script is not in those bytes.",
     err_obscura_not_detected: "This is neither an Obscura VM payload nor an Obscura bootstrap, so there is nothing for `.obs` to read: it reports those two shapes only. Run `.detect` to see the family, or pick an engine from `.deobf` — a refusal here is not a broken file.",
     err_obscura_input: "The `.obs` input is empty or larger than {max} bytes. The payload and bootstrap shapes it reads are both far smaller than that.",
     err_internal_error: 'An internal error occurred. Please try again later.',

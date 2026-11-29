@@ -527,7 +527,27 @@ function withComponentsV2Flag(payload) {
 }
 
 async function obtainInput(choice, maxBytes, options = {}) {
-  if (choice.kind === 'url') return downloadFromUrl(choice.url, maxBytes, options);
+  if (choice.kind === 'url') {
+    // `.obs` asked for an Obscura entry: a bare request only gets the decoy, so
+    // read it the way `.get` does. When the host withholds the payload it still
+    // hands out the bootstrap, and that is what there is to analyse.
+    if (options.obscura && scriptHost.isScriptHost(new URL(choice.url).hostname)) {
+      try {
+        return await scriptHost.fetchScriptHost(choice.url, maxBytes, {
+          headers: options.scriptHostHeaders, robloxId: options.scriptHostRobloxId,
+        });
+      } catch (error) {
+        if (!error?.bootstrap) throw error;
+        return {
+          buffer: Buffer.from(error.bootstrap, 'utf8'),
+          name: 'bootstrap.lua',
+          obtained: 'bootstrap',
+          refusal: { code: error.code, banner: error.banner || null },
+        };
+      }
+    }
+    return downloadFromUrl(choice.url, maxBytes, options);
+  }
   const attachment = choice.attachment;
   const name = validateFilename(attachment.name, options);
   if (Number(attachment.size) > maxBytes) throw new Error('The file exceeds the size limit.');
@@ -1159,7 +1179,12 @@ async function handleMessage(message) {
     // A selection consumes the exact bytes that were detected, not a second
     // fetch of a potentially changed URL or attachment.
     stage = 'download';
-    const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes, { allowBytecode: ['.luac', '.lbc'].includes(parsed.command), allowLuauBytecode: parsed.command === '.lbc' });
+    const input = message[SELECTION_INPUT]?.input || await obtainInput(choice, config.maxInputBytes, {
+      allowBytecode: ['.luac', '.lbc'].includes(parsed.command),
+      allowLuauBytecode: parsed.command === '.lbc',
+      obscura: parsed.command === '.obs' || parsed.command === '.obsc',
+      scriptHostHeaders: config.scriptHostHeaders, scriptHostRobloxId: config.scriptHostRobloxId,
+    });
     inputSize = input.buffer.length;
     if (!input.buffer.length || (!['.luac', '.lbc'].includes(parsed.command) && input.buffer.includes(0))) {
       throw new Error(t('err_empty_file', lang));
@@ -1167,7 +1192,11 @@ async function handleMessage(message) {
     // The sandbox is what makes an ordinary input safe to analyse; a hostile one
     // is a different thing. It is recorded and alerted on, and then the job is
     // stopped before an engine can produce the answer it was probing for.
-    const screened = await screenSubmittedSource(message, input, {
+    // Only what the user submitted is screened as hostile. A document this bot
+    // fetched itself — an Obscura bootstrap answering its own entry — calls
+    // `game:HttpGet` because that is what it is, and alerting on it would be
+    // reporting the bot's own request back to the user as an attack.
+    const screened = input.obtained === 'bootstrap' ? null : await screenSubmittedSource(message, input, {
       reply: (text) => safeReply(message, textMessage(text)),
     }).catch(() => null);
     if (blocksJob(screened?.scan)) {
@@ -1557,6 +1586,12 @@ async function handleMessage(message) {
       result.note = [toolResult?.formattingWarning ? t('status_format_warning', lang) : null,
         engineReviewNote(toolKey, toolResult?.engineReview, lang)].filter(Boolean).join('\n\n');
       result.reviewWarning = !Array.isArray(toolResult?.engineReview) || toolResult.engineReview.length > 0;
+    }
+    // `.obs <entry URL>` read what the host would hand out; say where the bytes
+    // came from, because a bootstrap report is not a payload report.
+    if (toolKey === 'obscura' && input.obtained === 'bootstrap') {
+      result.note = t('status_obscura_bootstrap_source', lang, { code: String(input.refusal?.code || 'refused').toLowerCase() });
+      result.reviewWarning = true;
     }
     if (toolKey === 'exfenv') {
       result.note = t('status_exfenv_note', lang);
