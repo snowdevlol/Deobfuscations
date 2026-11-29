@@ -1714,6 +1714,12 @@ async function handleMessage(message) {
       result.note = [result.note, t('status_strings_candidate', lang, { count: candidate.decoded, refs: candidate.unexaminedFunctionReferences })].filter(Boolean).join('\n\n');
       result.reviewWarning = true;
     }
+    if (toolResult?.snowveilDecodedPath) {
+      extraFiles.push({ path: toolResult.snowveilDecodedPath,
+        name: safeOutputName(input.name, '.txt', '.snowveil.decoded') });
+      result.note = [result.note, t('status_snv_decoded', lang, { bytes: toolResult.snowveilDecodedBytes || 0 })].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolKey === 'goofy' && toolResult?.goofyCleanedCandidate?.outputPath) {
       extraFiles.push({ path: toolResult.goofyCleanedCandidate.outputPath,
         name: safeOutputName(input.name, '.lua', '.goofy-cleaned-candidate') });

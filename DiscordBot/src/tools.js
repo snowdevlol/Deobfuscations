@@ -693,10 +693,25 @@ async function runDump(inputPath, outputPath, options = {}) {
     });
     require('./sensitive-output').rejectSensitiveOutput(outcome.source);
     await fs.promises.writeFile(outputPath, outcome.source, { encoding: 'utf8', mode: 0o600 });
+    // The decoder's own text is attached separately when it is large enough to be
+    // useful: the report only carries a short excerpt.
+    let snowveilDecodedPath;
+    if (outcome.decodedStream && outcome.decodedStream.length >= 1024) {
+      const decodedPath = `${outputPath}.decoded.txt`;
+      const banner = [
+        '-- SnowVeil decoded text observed in the sandbox (Arena Env).',
+        `-- ${outcome.decodedStream.length} byte(s) carried out; this is a prefix of a larger stream, not recovered source.`,
+        '-- Do not execute it.',
+        '',
+      ].join('\n');
+      await fs.promises.writeFile(decodedPath, banner + outcome.decodedStream, { encoding: 'utf8', mode: 0o600 });
+      snowveilDecodedPath = decodedPath;
+    }
     return {
       stdout: outcome.source, stderr: '', size: Buffer.byteLength(outcome.source),
       stats: { lines: outcome.source.split('\n').length, diagnostics: { status: outcome.stats.decodedBytes || outcome.stats.captureChunks ? 'completed' : 'partial' }, snowveil: outcome.stats },
       provider: 'local', snowveilDump: outcome.stats, snowveilWarnings: outcome.warnings,
+      ...(snowveilDecodedPath ? { snowveilDecodedPath, snowveilDecodedBytes: outcome.decodedStream.length } : {}),
     };
   }
   const existingTrace = options.snowveilClean === true && source.startsWith(require('./snowveil-trace-cleaner').HEADER);

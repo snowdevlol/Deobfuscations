@@ -318,6 +318,7 @@ const translations = {
     err_snv_clean_failed: 'The comment-free trace could not be verified or contains no code; no output was attached.',
     status_snv_note: 'SnowVeil Dumper in --behavior mode uses the .dump Luau simulation; observations are partial and do not establish source recovery or bypass.',
     status_snv_dump: 'SnowVeil dump ({version}): {slices} payload slice(s), {decoded} decoded ({bytes} bytes), {captured} bounded sandbox buffer(s). Anatomy and observations only; not recovered source and not a bypass.',
+    status_snv_decoded: 'The decoder text the sandbox observed is attached separately ({bytes} bytes). It is a prefix of a larger stream, not recovered source, and must not be executed.',
     help_cmd_exfenv: '`.exfenv [--compat] [--explore] <attachment|URL>` — Separate isolated ExFuscator Env; returns a partial simulated Luau trace, not original source. --compat alters selected debug.info metadata; --explore replays callbacks with synthetic inputs in fresh sandboxes; those are not real events.',
     status_exfenv_compat: 'Compatibility mode alters debug.info results for selected simulated functions; this may change execution and does not establish bypass or equivalence.',
     status_exfenv_note: 'Cleaned partial ExFuscator Env trace. Roblox behavior and scheduling are simulated; callback bodies and original source are not recovered. Do not assume the output is replay-safe.',
