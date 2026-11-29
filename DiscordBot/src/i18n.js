@@ -31,7 +31,9 @@ const translations = {
     get_get_redirects: "Too many redirects.",
     get_failed: "The request failed ({code}; {detail}). The server may require authentication or additional client information.",
     get_handshake_refused: "The host refused the handshake step with its own code: `{code}`. It served a bootstrap, then refused the request that bootstrap makes ({detail}).",
-    get_payload_refused: "The host answered the payload request with a banner or a stub instead of the script, so nothing was attached ({detail}).",
+    get_payload_refused: "The host accepted the nonce and then refused the payload as an unauthorized dump, so nothing was attached ({detail}). "
+      + "That is the host's own guard talking, not a missing header: the same banner comes back for every client shape, every player and every connection, because the payload endpoint answers only the game client that owns the script. "
+      + "This bot will not pretend to be that client. Send the file itself (`.deobf` with an attachment or `.get` on a URL that serves the bytes) and the static engines analyse it.",
     get_no_nonce: "The host served a bootstrap but returned no nonce, so the payload could not be requested ({detail}).",
     get_no_stub: "The response carried no bootstrap constants, so there is no handshake to run for this URL ({detail}).",
     get_get_encoding: "The response body could not be decoded: the server used a content encoding this fetch does not support.",

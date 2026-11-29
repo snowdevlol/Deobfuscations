@@ -192,7 +192,7 @@ test('a handshake refusal names the step and its code, never a bare sentence', a
     assert.doesNotMatch(refused, /The request failed/, 'the generic sentence is not used when the step is known');
 
     const banner = await run(Object.assign(new Error('banner'), { code: 'OBSCURA_PAYLOAD_REFUSED', attempts, banner: 'Dumper Detect | blocked by Obscura v5.3.4' }));
-    assert.match(banner, /banner or a stub/);
+    assert.match(banner, /refused the payload as an unauthorized dump/);
     assert.match(banner, /Dumper Detect/);
 
     const noNonce = await run(Object.assign(new Error('nonce'), { code: 'OBSCURA_NO_NONCE', attempts }));
