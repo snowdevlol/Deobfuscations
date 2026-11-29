@@ -58,10 +58,19 @@ test('the nonce and payload URLs are what the bootstrap would request', () => {
   // are the fallback, not the default.
   assert.equal(payload.searchParams.get('exec'), null);
   assert.equal(nonce.searchParams.get('uid'), null);
-  const fullPayload = new URL(handshake.payloadUrl(stub, 'abc123', 'full'));
-  assert.equal(fullPayload.searchParams.get('exec'), 'Potassium');
-  const fullNonce = new URL(handshake.nonceUrl(stub, 'full'));
-  assert.equal(fullNonce.searchParams.get('uid'), '1');
+  // The full shape is the one that says who is asking: a player, the place, the
+  // user id and a hardware id. The player is generated, never "Player" forever.
+  const identity = handshake.makeIdentity({ placeId: '1234567890', random: () => 0.42 });
+  const fullPayload = new URL(handshake.payloadUrl(stub, 'abc123', 'full', identity));
+  assert.equal(fullPayload.searchParams.get('exec'), identity.executor);
+  assert.equal(fullPayload.searchParams.get('plr'), identity.username);
+  assert.equal(fullPayload.searchParams.get('pid'), '1234567890');
+  assert.equal(fullPayload.searchParams.get('uid'), identity.userId);
+  assert.match(fullPayload.searchParams.get('hwid'), /^[0-9a-f]{32}$/);
+  const fullNonce = new URL(handshake.nonceUrl(stub, 'full', identity));
+  assert.equal(fullNonce.searchParams.get('uid'), identity.userId);
+  assert.equal(fullNonce.searchParams.get('plr'), identity.username);
+  assert.equal(fullNonce.searchParams.get('pid'), '1234567890');
 });
 
 test('the v5.3.4 bootstrap parses, including its script URL and literal token', () => {
@@ -116,7 +125,7 @@ test('a refused minimal shape is retried once with the executor parameters', asy
   const result = await handshake.fetchPayload(
     async (url, maxBytes, options) => {
       calls.push(url);
-      const full = url.includes('uid=1');
+      const full = url.includes('plr=');
       if (url.includes('hsnonce')) return jsonReply(full ? { nonce: 'beef' } : { error: 'nope' });
       return { buffer: PAYLOAD, status: 200, encoded: false, headers: {} };
     },
@@ -190,4 +199,59 @@ test('the refusal code the host returns is carried out, not flattened', async ()
   assert.equal(error.code, 'OBSCURA_ERR_UA');
   assert.equal(error.stages[0].err, 'ua');
   assert.match(error.message, /err=ua/);
+});
+
+test('a dumper banner is retried with a different player, not the same one', async () => {
+  assert.ok(handshake.parseStub(STUB));
+  const seen = [];
+  const players = new Set();
+  let blockedPlayer = null;
+  let nonces = 0;
+  const fetchOnce = async (url) => {
+    seen.push(url);
+    if (/\/k\//.test(url)) return jsonReply({ nonce: `a1b2c3d4${++nonces}` });
+    const player = new URL(url).searchParams.get('plr');
+    // A gate that banners a request with no player, blacklists the first player
+    // that gets detected, and keeps refusing that same player afterwards.
+    if (!player || blockedPlayer === null || player === blockedPlayer) {
+      if (player && blockedPlayer === null) blockedPlayer = player;
+      return { buffer: Buffer.from('-- Dumper Detect | blocked by Obscura v5.3.4\n'), status: 200, headers: {} };
+    }
+    players.add(player);
+    return { buffer: PAYLOAD, status: 200, headers: {} };
+  };
+  const result = await handshake.fetchPayload(fetchOnce, STUB, { maxBytes: 1e6, headers: {} });
+  assert.equal(result.variant, 'full');
+  assert.equal(result.buffer.toString('utf8'), PAYLOAD.toString('utf8'));
+  // The second identity is a different player, so the gate let it through.
+  const sent = seen.filter((url) => /plr=/.test(url) && !/\/k\//.test(url)).map((url) => new URL(url).searchParams.get('plr'));
+  assert.equal(sent.length, 2);
+  assert.notEqual(sent[0], sent[1]);
+  assert.ok(result.stages.some((stage) => stage.stage === 'payload' && stage.banner));
+});
+
+test('a nonce refusal stops instead of retrying every identity against the client gate', async () => {
+  let requests = 0;
+  const fetchOnce = async () => { requests += 1; return jsonReply({ ok: false, err: 'ua' }, 403); };
+  await assert.rejects(() => handshake.fetchPayload(fetchOnce, STUB, { maxBytes: 1e6, headers: {} }),
+    (error) => {
+      assert.equal(error.code, 'OBSCURA_ERR_UA');
+      // Two shapes for one identity: plain and full, then a stop.
+      assert.equal(requests, 2);
+      return true;
+    });
+});
+
+test('every identity is disposable and plausible, and the ladder ends on an anonymous one', () => {
+  const ladder = handshake.identityLadder({ placeId: '1234567890' });
+  assert.equal(ladder.length, 3);
+  for (const identity of ladder) {
+    assert.match(identity.username, /^[A-Za-z0-9_]{3,20}$/);
+    assert.match(identity.userId, /^\d{1,15}$/);
+    assert.equal(identity.placeId, '1234567890');
+    assert.match(identity.hwid, /^[0-9a-f]{32}$/);
+    assert.match(identity.gameId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    assert.ok(handshake.EXECUTOR_NAMES.includes(identity.executor));
+  }
+  assert.equal(ladder[1].username, 'Guest');
 });

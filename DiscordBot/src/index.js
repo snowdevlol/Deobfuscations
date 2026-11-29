@@ -566,8 +566,23 @@ async function safeChannelSend(channel, payload) {
  * One line describing what each client shape got, for the refusal message.
  * Profile names and statuses only: no URLs, headers or response bodies.
  */
-function describeGetAttempts(attempts) {
+/** True for a body that is a base64 text layer rather than Lua source. */
+function looksBase64(buffer) {
+  const text = String(buffer?.toString('utf8', 0, Math.min(buffer.length || 0, 8192)) || '').trim();
+  if (text.length < 256) return false;
+  // Lua source has words; a base64 layer has none.
+  if (/\b(local|function|return|end|then|loadstring)\b/.test(text)) return false;
+  return /^[A-Za-z0-9+/=\r\n]+$/.test(text);
+}
+
+function describeGetAttempts(attempts, error = {}) {
   if (!Array.isArray(attempts) || !attempts.length) return 'no attempts recorded';
+  const describeStage = (stage) => {
+    const where = [stage.stage, stage.variant].filter(Boolean).join(' ');
+    const what = [stage.ok ? 'ok' : null, stage.reason || null, stage.err ? `err ${stage.err}` : null,
+      stage.banner || null, Number.isFinite(stage.bytes) ? `${stage.bytes} B` : null].filter(Boolean).join(', ');
+    return `${where}: ${what || 'failed'}`;
+  };
   const parts = attempts.map((attempt) => {
     const outcome = attempt.status ? `HTTP ${attempt.status}` : String(attempt.reason || 'error');
     const detail = [
@@ -577,9 +592,14 @@ function describeGetAttempts(attempts) {
       attempt.contentType || null,
       Number.isFinite(attempt.bytes) ? `${attempt.bytes} B` : null,
     ].filter(Boolean).join(', ');
-    return `${attempt.profile}: ${outcome}${detail ? ` (${detail})` : ''}`;
+    const handshake = Array.isArray(attempt.stages) && attempt.stages.length
+      ? ` [${attempt.stages.map(describeStage).join('; ')}]` : '';
+    return `${attempt.profile}: ${outcome}${detail ? ` (${detail})` : ''}${handshake}`;
   });
-  return parts.join(', ').slice(0, 300);
+  // The banner is the host's own sentence: without it, a refusal and a dumper
+  // detection look the same in the reply.
+  if (error && error.banner) parts.push(`banner: ${error.banner}`);
+  return parts.join(', ').slice(0, 600);
 }
 
 async function sendProcessing(message, engine, filename, lang, queued = false) {
@@ -1041,6 +1061,9 @@ async function handleMessage(message) {
         ? await scriptHost.fetchScriptHost(choice.url, maxBytes, { headers: config.scriptHostHeaders, robloxId: config.scriptHostRobloxId })
         : await fetchRobloxUrl(choice.url, maxBytes);
       const notes = [t('get_note', lang, { status: response.status })];
+      // A protected payload is often a base64 text layer before the VM: saying so
+      // saves the reader from wondering whether the fetch worked at all.
+      if (looksBase64(response.buffer)) notes.push(t('get_base64', lang));
       if (response.encoded) notes.push(t('get_encoded', lang));
       if (response.profile) {
         const profileKey = response.extracted === 'json' ? 'get_profile_json'
@@ -1630,9 +1653,9 @@ async function handleMessage(message) {
         // The host naming its own reason outranks a generic refusal: `ua` means
         // every client shape was rejected, not that the body was empty.
         : error.hostError && ['GET_NO_SCRIPT', 'GET_REFUSED'].includes(error.code)
-          ? t('get_host_refused', lang, { code: error.hostError, detail: describeGetAttempts(error.attempts) })
+          ? t('get_host_refused', lang, { code: error.hostError, detail: describeGetAttempts(error.attempts, error) })
         : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
-          { detail: describeGetAttempts(error.attempts) })
+          { detail: describeGetAttempts(error.attempts, error) })
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);
     // Unknown failures still surface as the generic message; the notice adds a
     // correlation ref that is logged next to a code-only breadcrumb, so the

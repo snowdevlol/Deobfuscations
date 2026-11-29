@@ -16,6 +16,7 @@ const translations = {
     get_usage: "Use `.get <one HTTPS URL>` without attachments or a reply.",
     get_note: "HTTP {status}. Raw response bytes; not executed or decrypted. A Roblox User-Agent is not a real Roblox session.",
     get_encoded: "The response has a content encoding; the attached bytes remain encoded.",
+    get_base64: "The body is a base64 text layer, not Lua: it is attached exactly as served, and the first decode is left to you (`.deobf` on the file).",
     get_profile: "Fetched as a `{profile}` client.",
     get_profile_handshake: "Fetched as a `{profile}` client; the script came through the host's nonce handshake, not from the first response.",
     get_profile_json: "Fetched as a `{profile}` client; the script was taken out of the JSON wrapper.",

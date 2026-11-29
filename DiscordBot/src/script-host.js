@@ -414,7 +414,13 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
         // A bootstrap: the script is behind the host's nonce handshake, so run
         // it the way the bootstrap would instead of attaching the stub.
         try {
-          const payload = await handshake.fetchPayload(fetchOnce, stub.text, { maxBytes, headers: profile.headers });
+          const payload = await handshake.fetchPayload(fetchOnce, stub.text, {
+            maxBytes,
+            headers: profile.headers,
+            placeId: normalizeRobloxId(deps.robloxId),
+            ...(deps.random ? { random: deps.random } : {}),
+            ...(deps.identities ? { identities: deps.identities } : {}),
+          });
           attempts.push({ profile: profile.id, status: response.status, ok: true, from: 'handshake', stages: payload.stages });
           return {
             buffer: payload.buffer,
@@ -432,8 +438,13 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
             ok: false,
             reason: error.code || 'handshake',
             stages: error.stages || [],
+            ...(error.banner ? { banner: error.banner } : {}),
           });
           lastError = error;
+          // A stub is proof this shape is accepted: the refusal came from the
+          // handshake or the payload gate, so another header set cannot change
+          // the answer and would only multiply the requests.
+          if (error.code !== 'OBSCURA_NO_STUB') break;
           continue;
         }
       }
@@ -487,7 +498,13 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
         : lastError?.hostError
           ? `Every request shape was refused; the host's own code is ${lastError.hostError}.`
           : 'Every request shape was refused; the host did not return a script.'),
-    { code: blockedOnly ? 'GET_BLOCKED' : decoyOnly ? 'GET_DECOY' : (lastError?.code || 'GET_REFUSED'), attempts, hostError: lastError?.hostError || null },
+    {
+      code: blockedOnly ? 'GET_BLOCKED' : decoyOnly ? 'GET_DECOY' : (lastError?.code || 'GET_REFUSED'),
+      attempts,
+      hostError: lastError?.hostError || null,
+      banner: lastError?.banner || null,
+      stages: lastError?.stages || [],
+    },
   );
   throw failure;
 }
