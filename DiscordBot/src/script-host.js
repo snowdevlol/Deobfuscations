@@ -88,7 +88,23 @@ function headerProfiles(robloxId = DEFAULT_ROBLOX_ID, gameId = randomUUID()) {
         'accept-encoding': 'identity',
         connection: 'keep-alive',
         'roblox-game-id': gameId,
-        'roblox-session-id': JSON.stringify({ GameId: gameId, PlaceId: '0' }),
+        // A session whose PlaceId is 0 is a session no client ever had; a gate
+        // that reads the pair rejects it as an unknown client.
+        'roblox-session-id': JSON.stringify({ GameId: gameId, PlaceId: id }),
+      },
+    },
+    {
+      id: 'roblox-full-session',
+      headers: {
+        // The complete set an executor's HttpGet carries when the place is known:
+        // both ids plus the session, which is what a "who is asking" check reads.
+        'user-agent': 'Roblox/WinInet',
+        accept: '*/*',
+        'accept-encoding': 'identity',
+        connection: 'keep-alive',
+        'roblox-id': id,
+        'roblox-game-id': gameId,
+        'roblox-session-id': JSON.stringify({ GameId: gameId, PlaceId: id, UserId: '0' }),
       },
     },
     {
@@ -346,6 +362,34 @@ function extractScript(buffer) {
   return { text, from: 'body' };
 }
 
+/** The keys an error document is known to put its reason under. */
+const ERROR_KEYS = ['err', 'error', 'reason', 'message', 'code'];
+
+/**
+ * The host's own word for why it refused.
+ *
+ * A refusal like `{"ok":false,"err":"ua"}` is the most useful thing in the
+ * response: it says the gate rejected the client shape, which no amount of
+ * retrying changes. It is reported as a short fixed token (never as free text,
+ * never as HTML), so it can be shown to the user and logged.
+ *
+ * @param {Buffer|string} body
+ * @returns {string|null}
+ */
+function hostError(body) {
+  const text = Buffer.isBuffer(body) ? body.subarray(0, 2048).toString('utf8') : String(body ?? '');
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('{')) return null;
+  let parsed = null;
+  try { parsed = JSON.parse(trimmed); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object') return null;
+  for (const key of ERROR_KEYS) {
+    const value = parsed[key];
+    if (typeof value === 'string' && /^[A-Za-z0-9_.: -]{1,40}$/.test(value.trim())) return value.trim();
+  }
+  return null;
+}
+
 /**
  * Try each profile until one returns something that is actually a script.
  *
@@ -403,12 +447,14 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
           attempts,
         };
       }
+      const refusal = script ? null : hostError(response.buffer);
       const reason = decoy || (script ? 'no-code' : 'no-script');
       attempts.push({
         profile: profile.id,
         status: response.status,
         ok: false,
         reason,
+        hostError: refusal,
         // The shape and status alone cannot separate a decoy from a JSON
         // status page, so record what the answer actually was.
         contentType: String(response.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase() || null,
@@ -417,8 +463,10 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
       // A decoy is the host saying it does not believe the client: another
       // shape may still be believed, so the ladder keeps going.
       lastError = Object.assign(
-        new Error(decoy ? 'The host answered with a decoy instead of the script.' : 'The host answered without a script.'),
-        { code: decoy === 'decoy' ? 'GET_DECOY' : 'GET_NO_SCRIPT' },
+        new Error(decoy
+          ? 'The host answered with a decoy instead of the script.'
+          : refusal ? `The host refused with its own code: ${refusal}.` : 'The host answered without a script.'),
+        { code: decoy === 'decoy' ? 'GET_DECOY' : 'GET_NO_SCRIPT', hostError: refusal },
       );
     } catch (error) {
       const blocked = error.code === 'GET_HTML' && isBlockerUrl(error.finalUrl);
@@ -436,10 +484,12 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
       ? 'The host redirected every shape to its blocking page.'
       : decoyOnly
         ? 'Every shape was answered with a decoy comment instead of the script.'
-        : 'Every request shape was refused; the host did not return a script.'),
-    { code: blockedOnly ? 'GET_BLOCKED' : decoyOnly ? 'GET_DECOY' : (lastError?.code || 'GET_REFUSED'), attempts },
+        : lastError?.hostError
+          ? `Every request shape was refused; the host's own code is ${lastError.hostError}.`
+          : 'Every request shape was refused; the host did not return a script.'),
+    { code: blockedOnly ? 'GET_BLOCKED' : decoyOnly ? 'GET_DECOY' : (lastError?.code || 'GET_REFUSED'), attempts, hostError: lastError?.hostError || null },
   );
   throw failure;
 }
 
-module.exports = { DEFAULT_ROBLOX_ID, resolveStub, MAX_ATTEMPTS, SCRIPT_HOSTS, decoyReason, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders, stripComments };
+module.exports = { DEFAULT_ROBLOX_ID, hostError, resolveStub, MAX_ATTEMPTS, SCRIPT_HOSTS, decoyReason, extractScript, fetchScriptHost, headerProfiles, isBlockerUrl, isScriptHost, normalizeRobloxId, sanitizeHeaders, stripComments };
