@@ -30,6 +30,20 @@ const { callbackTable } = require('./callback-sources');
     state.env.set('__arena_epoch', profile.epoch, true);
     state.env.set('__arena_trace', workerData.trace === true, true);
     state.env.set('__arena_psu_trace', workerData.psuTrace === true, true);
+    state.env.set('__arena_probe_globals', workerData.probeGlobals === true, true);
+    // Payload injection: the host recovered these streams from the same file.
+    // Only hex travels through the boundary, because a JS string is UTF-8 and
+    // would corrupt bytes above 0x7f.
+    const payload = Array.isArray(workerData.payload) ? workerData.payload.slice(0, 2) : [];
+    state.env.set('__arena_payload_count', payload.length, true);
+    payload.forEach((entry, index) => {
+      const slot = index + 1;
+      if (!entry || typeof entry.plainHex !== 'string') return;
+      state.env.set(`__arena_payload_plain_${slot}`, entry.plainHex, true);
+      state.env.set(`__arena_payload_head_${slot}`, String(entry.headHex || ''), true);
+      state.env.set(`__arena_payload_tail_${slot}`, String(entry.tailHex || ''), true);
+      state.env.set(`__arena_payload_len_${slot}`, Number(entry.length) || 0, true);
+    });
     state.env.set('__arena_compat', workerData.compat === true, true);
     if (workerData.instrumentation && workerData.instrumentation.instrumented) {
       state.env.set('__arena_loop_budget', 2000000, true);

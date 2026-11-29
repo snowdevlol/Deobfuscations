@@ -84,6 +84,63 @@ local function record(event)
     events[#events + 1] = event
 end
 local function emit(line) record({kind="line", text=line}) end
+
+-- Payload injection. This sandbox has no synchronous host call, so a wrapper
+-- that decompresses its own payload through EncodingService cannot get real
+-- bytes at run time. The host therefore decompresses the stream(s) out of the
+-- same file before the run and publishes them here as hex, and the simulated
+-- EncodingService hands the matching one back. Matching is by length and by the
+-- first and last bytes, so a stream the host did not recover is never silently
+-- replaced by a different one.
+local injectedPayloads = nil
+local function hexBytes(hex)
+    if type(hex) ~= "string" or (#hex % 2) ~= 0 then return nil end
+    local ok, out = pcall(function()
+        return (hex:gsub("%x%x", function(pair) return string.char(tonumber(pair, 16)) end))
+    end)
+    if not ok or type(out) ~= "string" then return nil end
+    return out
+end
+
+local function injectedDecompress(value)
+    if injectedPayloads == nil then
+        local count = tonumber(__arena_payload_count or 0) or 0
+        if count <= 0 then injectedPayloads = false else
+            injectedPayloads = {}
+            for index = 1, count do
+                local plain = hexBytes(_G["__arena_payload_plain_" .. index])
+                local head = hexBytes(_G["__arena_payload_head_" .. index])
+                local tail = hexBytes(_G["__arena_payload_tail_" .. index])
+                local length = tonumber(_G["__arena_payload_len_" .. index] or 0) or 0
+                if plain and head and tail and length > 0 then
+                    injectedPayloads[#injectedPayloads + 1] =
+                        {plain = plain, head = head, tail = tail, length = length}
+                end
+            end
+        end
+    end
+    if not injectedPayloads or #injectedPayloads == 0 then return nil end
+    -- Accept the real buffer the wrapper passes, and a plain string, but do not
+    -- coerce anything else: guessing here would substitute the wrong stream.
+    local text
+    if type(value) == "buffer" then
+        local ok, out = pcall(buffer.tostring, value)
+        if ok and type(out) == "string" then text = out end
+    elseif type(value) == "string" then
+        text = value
+    end
+    if not text then return nil end
+    for _, entry in ipairs(injectedPayloads) do
+        if #text == entry.length
+            and string.sub(text, 1, #entry.head) == entry.head
+            and string.sub(text, -#entry.tail) == entry.tail then
+            local ok, restored = pcall(buffer.fromstring, entry.plain)
+            if ok and type(restored) == "buffer" then return restored end
+        end
+    end
+    return nil
+end
+
 -- Structured events also carry a small typed shape so a consumer can tell a
 -- number from a string without re-parsing the rendered expression. It is a
 -- summary of the rendered arguments, not a lossless snapshot.
@@ -723,6 +780,18 @@ makeProxy = function(path, class, parent, key)
             -- later `ownerInfo` binding): CFrame methods must be answered from
             -- the frame they were called on.
             local receiverInfo = method and proxyInfo[canonical(args[1])] or nil
+            -- A wrapper asks the simulated service for the bytes it shipped; the
+            -- host already recovered those bytes from the same file.
+            if method and info.key == "DecompressBuffer" then
+                local restored = injectedDecompress(args[start])
+                if restored ~= nil then
+                    emit(callpath .. "(" .. parts .. ") --[[ payload recovered from this file ]]")
+                    return restored
+                end
+                if injectedPayloads and injectedPayloads ~= false then
+                    emit(callpath .. "(" .. parts .. ") --[[ recovered payload did not match this input ]]")
+                end
+            end
             -- `receiverInfo` is the info for the receiver of a method call; a
             -- property read has no receiver, so this block is only entered when
             -- a CFrame method was actually invoked on a simulated CFrame.
@@ -1804,8 +1873,40 @@ end
 -- exposed in the environment so a target that captured it earlier still gets a
 -- clear budget error instead of a nil-call error.
 env.__step_budget = guard
+-- A target that finds a global missing fails later with `attempt to call a nil
+-- value` and no name, because the call goes through a table index it filled from
+-- this environment. Recording the keys the target looked up and did not find
+-- turns that dead end into a named list, and the value returned is unchanged, so
+-- the target behaves exactly as before.
+local missingGlobals = {}
+local missingGlobalCount = 0
+-- Opt-in only. A metatable on the globals table is visible to a detector
+-- (`getmetatable(getfenv())`), so enabling this deliberately changes what the
+-- target can observe; it is for a deliberate investigation of a named sample,
+-- never the default environment.
+if __arena_probe_globals == true then
+    pcall(setmetatable, env, {
+        __index = function(_, key)
+            if type(key) == "string" and missingGlobals[key] == nil and missingGlobalCount < 64 then
+                missingGlobals[key] = true
+                missingGlobalCount += 1
+            end
+            return nil
+        end,
+    })
+end
 setfenv(target, env)
-local results = table.pack(pcall(target))
+-- The target's own message rarely says enough: `attempt to call a nil value`
+-- with no name is the common shape, and without a traceback the observation is
+-- unusable. Keep the message as the error and the traceback as a separate,
+-- bounded diagnostic.
+local errorTraceback = ""
+local function onTargetError(message)
+    local ok, trace = pcall(debug.traceback, tostring(message), 2)
+    if ok and type(trace) == "string" and #trace <= 8192 then errorTraceback = trace end
+    return message
+end
+local results = table.pack(xpcall(target, onTargetError))
 if schedulerMode == "deterministic" then
     runDueTasks()
     if #scheduledTasks > 0 then emit("-- Arena Env: " .. #scheduledTasks .. " deterministic task(s) remain queued beyond simulated time; not executed") end
@@ -1924,5 +2025,14 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"instanceLimit\":" .. tostring(instanceLimited) .. ",\"taskErrors\":" .. tostring(taskErrors)
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
-    .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason) .. "}"
+    .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason)
+    .. ",\"traceback\":" .. jsonQuote(errorTraceback)
+    .. ",\"missingGlobals\":[" .. (function()
+        local names = {}
+        for key in next, missingGlobals do names[#names + 1] = key end
+        table.sort(names)
+        local encoded = {}
+        for _, key in ipairs(names) do encoded[#encoded + 1] = jsonQuote(key) end
+        return table.concat(encoded, ",")
+    end)() .. "]}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics

@@ -93,7 +93,9 @@ function collectWithTreeSitter(source) {
         // block opener instead so `while true do end` is still bounded.
         if (block) {
           if (positions.length >= MAX_LOOPS) skipped += 1;
-          else positions.push({ at: block.startIndex, text: '__step_budget() ' });
+          // The guard needs a separator on both sides: a minified target can
+          // write `...t[G]do (S)[O]=nil`, so `do` may be followed by no space.
+          else positions.push({ at: block.startIndex, text: ' __step_budget() ' });
         } else {
           const at = bodyKeywordOffset(source, node.startIndex, node.type === 'repeat_statement');
           if (positions.length >= MAX_LOOPS) skipped += 1;
@@ -125,7 +127,9 @@ function collectWithLuaparse(source) {
       const body = node.body;
       if (positions.length >= MAX_LOOPS) skipped += 1;
       else if (Array.isArray(body) && body.length && body[0] && body[0].range) {
-        positions.push({ at: body[0].range[0], text: '__step_budget() ' });
+        // Leading space for the same reason as the tree-sitter path: the token
+        // before a statement is not guaranteed to be followed by whitespace.
+        positions.push({ at: body[0].range[0], text: ' __step_budget() ' });
       }
       else {
         // Empty body: place the guard directly after the `do`/`repeat` keyword.
