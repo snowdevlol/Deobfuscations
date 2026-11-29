@@ -9,7 +9,8 @@ const { runDump } = require('../src/tools');
 const { parseCommand } = require('../src/commands');
 const {
   HEADER, dumpSnowveil, banner, libraryBindings, blobSpecs, alphabetFor, decodeSpec,
-  recoverSeed, parseCapture, capturePrelude, headerMagic,
+  recoverSeed, parseCapture, parseTextBlocks, capturePrelude, headerMagic,
+  embeddedAlphabet, decodeWithAlphabet, unwrapHexText,
 } = require('../src/snowveil-dumper');
 
 // The dumper recovers a per-file seed by replaying the sample's own xorshift
@@ -86,13 +87,13 @@ test('a spec that does not satisfy the decoder invariants is not decoded', () =>
 
 test('captured buffers are parsed from the sandbox markers', () => {
   const trace = [
-    'print("##SNV-CAP kind=concat size=98120 ascii=100 head=49326a29213c3640 strings=I2j)!<6@PMT< | dc;i?1xS@pByY")',
-    'print("##SNV-CAP kind=rep size=2048 ascii=17 head=ff535642471c0a01 strings=normal | LZiIwA")',
+    'print("##SNV-CAP idx=1 kind=concat size=98120 ascii=100 head=49326a29213c3640 strings=I2j)!<6@PMT< | dc;i?1xS@pByY")',
+    'print("##SNV-CAP idx=2 kind=rep size=2048 ascii=17 head=ff535642471c0a01 strings=normal | LZiIwA")',
   ].join('\n');
   const captures = parseCapture(trace);
   assert.equal(captures.length, 2);
   assert.deepEqual(captures[0], {
-    kind: 'concat', size: 98120, ascii: 100, head: '49326a29213c3640',
+    index: 1, kind: 'concat', size: 98120, ascii: 100, head: '49326a29213c3640',
     strings: ['I2j)!<6@PMT<', 'dc;i?1xS@pByY'],
   });
   assert.equal(captures[1].kind, 'rep');
@@ -102,7 +103,7 @@ test('the dump is valid Luau, states its limits, and reports a bounded sandbox r
   const payload = Buffer.from('payload under test');
   const source = sampleSource(payload, 4082494838);
   const outcome = await dumpSnowveil(source, {
-    runSandbox: async () => 'print("##SNV-CAP kind=concat size=4096 ascii=88 head=534e56 strings=abc | def")',
+    runSandbox: async () => 'print("##SNV-CAP idx=1 kind=concat size=4096 ascii=88 head=534e56 strings=abc | def")',
   });
   assert.ok(outcome.source.startsWith(HEADER));
   assert.match(outcome.source, /SnowVeil v3\.9/);
@@ -112,7 +113,7 @@ test('the dump is valid Luau, states its limits, and reports a bounded sandbox r
   assert.deepEqual(outcome.stats, {
     family: 'SnowVeil', version: '3.9', inputBytes: Buffer.byteLength(source), bindings: 2,
     slices: 1, slicesDecoded: 1, decodedBytes: payload.length, seed: 4082494838, radix: 88,
-    captureChunks: 1, captureRan: true,
+    alphabet: null, alphabetLiteralsDecoded: 0, captureChunks: 1, captureRan: true,
   });
   assert.deepEqual(outcome.warnings, []);
   await validateLuau(outcome.source, { timeoutMs: 20000 });
@@ -180,4 +181,67 @@ test('a wider radix variant is recovered from the same invariants', () => {
   assert.equal(recovered.radix, 92);
   const decoded = decodeSpec(specs[0], recovered.digits, recovered.radix);
   assert.deepEqual(Buffer.from(decoded.bytes), payload);
+});
+
+// v4.x vendors its alphabet as a literal and decodes 5 characters per 32-bit
+// word with buffer.writeu32, so the alphabet is recoverable without a seed.
+function encodeWithAlphabet(bytes, alphabet) {
+  const padded = Buffer.alloc(Math.ceil(bytes.length / 4) * 4);
+  bytes.copy(padded);
+  let text = '';
+  for (let offset = 0; offset < padded.length; offset += 4) {
+    let value = padded.readUInt32BE(offset);
+    const group = new Array(5);
+    for (let index = 4; index >= 0; index -= 1) {
+      group[index] = alphabet[value % alphabet.length];
+      value = Math.floor(value / alphabet.length);
+    }
+    text += group.join('');
+  }
+  return text;
+}
+
+test('an embedded v4 alphabet is found and its payload literals decode', () => {
+  const alphabet = "zlQXe8x>}s0JHr6@L-5Y+U|fqA)i[G^43m?oD(=agbvPK;B,!Mcw*CWj~SkZ<Nn`1%:E]{p_#T/.d$&9I'72u";
+  assert.equal(alphabet.length, 85);
+  const payload = Buffer.from(Array.from({ length: 1400 }, (unused, index) => String.fromCharCode(65 + (index % 26))).join(''));
+  const source = `-- This file was generated using SnowVeil v4.0\nlocal A="${alphabet}"\nlocal blob="${encodeWithAlphabet(payload, alphabet)}"\nreturn A, blob`;
+  const found = embeddedAlphabet(source);
+  assert.ok(found, 'alphabet literal was not found');
+  assert.equal(found.text, alphabet);
+  const chunks = decodeWithAlphabet(source, found);
+  assert.equal(chunks.length, 1);
+  assert.deepEqual(Buffer.from(chunks[0].bytes.subarray(0, payload.length)), payload);
+});
+
+test('hex text carried out of the sandbox is unwrapped, at most twice', () => {
+  const source = Buffer.from('local a = 1\nprint(a)');
+  const once = Buffer.from(source.toString('latin1'), 'latin1').toString('hex');
+  assert.deepEqual(unwrapHexText(Buffer.from(once)), { buffer: source, layers: 1 });
+  const twice = Buffer.from(once).toString('hex');
+  assert.deepEqual(unwrapHexText(Buffer.from(twice)), { buffer: source, layers: 2 });
+  assert.deepEqual(unwrapHexText(Buffer.from('not hex at all')), { buffer: Buffer.from('not hex at all'), layers: 0 });
+  // Binary output is reported as captured, never re-read as hex.
+  const binary = Buffer.from([0x00, 0x01, 0x02, 0x03]);
+  assert.deepEqual(unwrapHexText(binary), { buffer: binary, layers: 0 });
+});
+
+test('text blocks are parsed in order and deduplicated in the report', async () => {
+  const blocks = parseTextBlocks([
+    'print("##SNV-TEXT idx=2 hex=6c6f63616c2061")',
+    'print("##SNV-TEXT idx=1 hex=6c6f63616c2062")',
+  ].join('\n'));
+  assert.deepEqual(blocks.map(block => block.index), [1, 2]);
+  assert.equal(blocks[0].bytes.toString(), 'local b');
+  const outcome = await dumpSnowveil(sampleSource(Buffer.from('payload'), 4082494838), {
+    runSandbox: async () => [
+      'print("##SNV-CAP idx=1 kind=concat size=2048 ascii=100 head=6c6f63616c strings=local")',
+      'print("##SNV-TEXT idx=1 hex=6c6f63616c20793d67657466656e762829")',
+      'print("##SNV-CAP idx=2 kind=concat size=2048 ascii=100 head=6c6f63616c strings=local")',
+      'print("##SNV-TEXT idx=2 hex=6c6f63616c20793d67657466656e762829")',
+    ].join('\n'),
+  });
+  assert.match(outcome.source, /Decoded text observed in the sandbox/);
+  assert.match(outcome.source, /local y=getfenv\(\)/);
+  assert.match(outcome.source, /1 further block\(s\) repeated the same decoded prefix/);
 });

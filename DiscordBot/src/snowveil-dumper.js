@@ -183,6 +183,28 @@ function printableRuns(buffer, { minLength = 6, limit = 12 } = {}) {
   return runs.slice(0, limit).map(text => (text.length > 96 ? `${text.slice(0, 96)}…` : text));
 }
 
+/**
+ * Some builds carry the payload as hex text before decoding it to source, so a
+ * captured buffer can be ASCII that is itself hex. Unwrapping is bounded to two
+ * layers and only accepted when the result stays mostly printable, otherwise the
+ * buffer is reported as it was captured.
+ */
+function unwrapHexText(buffer) {
+  let current = buffer;
+  let layers = 0;
+  while (layers < 2) {
+    const text = current.toString('latin1');
+    if (!text.length || text.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(text)) break;
+    const next = Buffer.from(text, 'hex');
+    if (!next.length) break;
+    const printable = [...next].filter(byte => byte >= 0x20 && byte <= 0x7e).length / next.length;
+    if (printable < 0.8) break;
+    current = next;
+    layers += 1;
+  }
+  return { buffer: current, layers };
+}
+
 /** A payload header often carries a short ASCII tag after a prefix byte. */
 function headerMagic(head) {
   if (!head || head.length < 6) return null;
@@ -190,6 +212,54 @@ function headerMagic(head) {
   const text = bytes.toString('latin1');
   const match = /[\x20-\x7e]{3,}/.exec(text);
   return match ? match[0] : null;
+}
+
+/**
+ * v4.x vendors its alphabet as a literal instead of deriving it from a seed, and
+ * decodes with `buffer.writeu32`, i.e. 5 characters per 32-bit word. The literal
+ * is recognisable on its own: printable, no duplicates, and long enough to carry
+ * a digit per character.
+ */
+function embeddedAlphabet(source) {
+  const pattern = /"((?:[^"\\\n]){60,128})"/g;
+  let match;
+  let best = null;
+  while ((match = pattern.exec(source))) {
+    const text = match[1];
+    if (new Set(text).size !== text.length) continue;
+    for (const character of text) {
+      const code = character.charCodeAt(0);
+      if (code < 33 || code > 126) { best = best; break; }
+    }
+    if (!/^[\x21-\x7e]+$/.test(text) || new Set(text).size !== text.length) continue;
+    if (!best || text.length > best.text.length) best = { text, digits: new Map([...text].map((ch, i) => [ch, i])) };
+  }
+  return best;
+}
+
+/** Payload literals encoded against an embedded alphabet, decoded 5 chars -> 4 bytes. */
+function decodeWithAlphabet(source, alphabet) {
+  const results = [];
+  const pattern = /"((?:[^"\\\n]){1000,})"/g;
+  let match;
+  while ((match = pattern.exec(source)) && results.length < 64) {
+    const text = match[1];
+    if (text.length % 5 !== 0) continue;
+    const bytes = Buffer.allocUnsafe((text.length / 5) * 4);
+    let valid = true;
+    for (let group = 0; group < text.length / 5 && valid; group += 1) {
+      let value = 0;
+      for (let index = 0; index < 5; index += 1) {
+        const digit = alphabet.digits.get(text[group * 5 + index]);
+        if (digit === undefined) { valid = false; break; }
+        value = value * alphabet.text.length + digit;
+      }
+      if (!valid || value > 0xffffffff) { valid = false; break; }
+      bytes.writeUInt32BE(value, group * 4);
+    }
+    if (valid) results.push({ encoded: text.length, bytes });
+  }
+  return results;
 }
 
 function entropy(buffer) {
@@ -218,7 +288,7 @@ function capturePrelude() {
   // The sandbox hands scripts read-only library tables, exactly as Luau does, so
   // the hooks install themselves by shadowing the *globals* with copies that keep
   // every original member and override the few builders the decoder uses.
-  return `local __snv = { chars = 0, concat = 0, chunks = 0, bytes = 0, biggest = 0, loads = 0, reported = 0 }
+  return `local __snv = { chars = 0, concat = 0, chunks = 0, bytes = 0, biggest = 0, loads = 0, reported = 0, textReported = 0 }
 local function __snv_strings(text, limit)
   local out, count = {}, 0
   for word in string.gmatch(text, "[%g ]+") do
@@ -230,8 +300,8 @@ local function __snv_strings(text, limit)
   end
   return table.concat(out, " | ")
 end
-local function __snv_hex(text)
-  local head = math.min(16, #text)
+local function __snv_hex(text, count)
+  local head = math.min(count or 16, #text)
   local out = {}
   for index = 1, head do out[index] = string.format("%02x", string.byte(text, index)) end
   return table.concat(out)
@@ -250,10 +320,17 @@ local function __snv_note(text, kind)
   __snv.chunks = __snv.chunks + 1
   __snv.bytes = __snv.bytes + #text
   if #text > __snv.biggest then __snv.biggest = #text end
+  local ascii = __snv_ascii(text)
   if __snv.reported < 4 then
     __snv.reported = __snv.reported + 1
-    print("##SNV-CAP kind=" .. kind .. " size=" .. tostring(#text) .. " ascii=" .. tostring(__snv_ascii(text))
-      .. " head=" .. __snv_hex(text) .. " strings=" .. __snv_strings(text, 6))
+    print("##SNV-CAP idx=" .. tostring(__snv.reported) .. " kind=" .. kind .. " size=" .. tostring(#text)
+      .. " ascii=" .. tostring(ascii) .. " head=" .. __snv_hex(text) .. " strings=" .. __snv_strings(text, 6))
+    -- A buffer that is essentially text is the payload's own decoding; carry the
+    -- bytes out as hex so the trace never has to carry raw source.
+    if ascii >= 90 and #text >= 256 and __snv.textReported < 3 then
+      __snv.textReported = __snv.textReported + 1
+      print("##SNV-TEXT idx=" .. tostring(__snv.textReported) .. " hex=" .. __snv_hex(text, 1024))
+    end
   end
 end
 local __snv_string_orig, __snv_table_orig = string, table
@@ -299,18 +376,31 @@ end
 }
 function parseCapture(trace) {
   const captures = [];
-  const pattern = /##SNV-CAP kind=([a-z]+) size=(\d+) ascii=(\d+) head=([0-9a-f]*) strings=([^\n"]*)/g;
+  const pattern = /##SNV-CAP idx=(\d+) kind=([a-z]+) size=(\d+) ascii=(\d+) head=([0-9a-f]*) strings=([^\n"]*)/g;
   let match;
   while ((match = pattern.exec(trace))) {
     captures.push({
-      kind: match[1],
-      size: Number(match[2]),
-      ascii: Number(match[3]),
-      head: match[4],
-      strings: match[5].split(' | ').map(text => text.trim()).filter(Boolean).slice(0, 6),
+      index: Number(match[1]),
+      kind: match[2],
+      size: Number(match[3]),
+      ascii: Number(match[4]),
+      head: match[5],
+      strings: match[6].split(' | ').map(text => text.trim()).filter(Boolean).slice(0, 6),
     });
   }
   return captures;
+}
+
+/** Printable excerpt of the hex blocks the prelude carried out of the sandbox. */
+function parseTextBlocks(trace) {
+  const blocks = [];
+  const pattern = /##SNV-TEXT idx=(\d+) hex=([0-9a-f]*)/g;
+  let match;
+  while ((match = pattern.exec(trace))) {
+    blocks.push({ index: Number(match[1]), bytes: Buffer.from(match[2], 'hex') });
+  }
+  blocks.sort((a, b) => a.index - b.index);
+  return blocks;
 }
 
 function escapeLuaString(text) {
@@ -337,6 +427,8 @@ async function dumpSnowveil(source, options = {}) {
   const specs = blobSpecs(source);
   const literals = encodedLiterals(source);
 
+  const alphabet = specs.length ? null : embeddedAlphabet(source);
+  const alphabetChunks = alphabet ? decodeWithAlphabet(source, alphabet) : [];
   const recovered = recoverSeed(source, specs);
   const chunks = [];
   if (recovered) {
@@ -350,14 +442,14 @@ async function dumpSnowveil(source, options = {}) {
 
   // Runtime observation. The caller passes a runner so this module stays free of
   // the worker details; without one the document still reports the static layer.
-  let capture = { ran: false, captures: [], error: null };
+  let capture = { ran: false, captures: [], text: [], error: null };
   if (typeof options.runSandbox === 'function' && options.capture !== false) {
     try {
       const prelude = capturePrelude();
       const trace = await options.runSandbox(prelude + source, options);
-      capture = { ran: true, captures: parseCapture(trace || ''), error: null };
+      capture = { ran: true, captures: parseCapture(trace || ''), text: parseTextBlocks(trace || ''), error: null };
     } catch (error) {
-      capture = { ran: false, captures: [], error: error?.code || error?.message || 'sandbox failure' };
+      capture = { ran: false, captures: [], text: [], error: error?.code || error?.message || 'sandbox failure' };
       warnings.push(`Sandbox observation did not complete (${capture.error}); the dump contains the static layer only.`);
     }
   }
@@ -389,6 +481,19 @@ async function dumpSnowveil(source, options = {}) {
   } else {
     sections.push('--   seed not recovered; the slices stay encoded in this dump');
   }
+  if (alphabet) {
+    const total = alphabetChunks.reduce((sum, chunk) => sum + chunk.bytes.length, 0);
+    sections.push(`--   embedded alphabet: ${alphabet.text.length} characters (v4.x style), literals decoded: ${alphabetChunks.length}`);
+    for (const chunk of alphabetChunks.slice(0, 3)) {
+      const ratio = entropy(chunk.bytes);
+      const state = ratio > 7.5 ? 'high entropy, still encrypted at rest' : 'low entropy';
+      sections.push(`--   literal ${chunk.encoded} chars -> ${chunk.bytes.length}B entropy=${ratio.toFixed(2)} (${state}) head=${chunk.bytes.subarray(0, 12).toString('hex')}`);
+    }
+    if (total) {
+      const runs = printableRuns(alphabetChunks[0].bytes, { limit: 4 });
+      if (runs.length) sections.push(`--     strings: ${runs.join(' | ')}`);
+    }
+  }
   sections.push('--');
   sections.push('-- ── Bounded sandbox observation (the decoder runs in the Arena Env worker)');
   if (!capture.ran) {
@@ -404,6 +509,28 @@ async function dumpSnowveil(source, options = {}) {
       const strings = entry.strings.length ? `: ${entry.strings.join(' | ')}` : '';
       sections.push(`--   ${entry.kind} ${entry.size}B${ascii}${head}${tag}${strings}`);
     }
+  }
+  if (capture.text?.length) {
+    sections.push('--');
+    sections.push('-- ── Decoded text observed in the sandbox (first bytes of each buffer)');
+    const seen = new Set();
+    let skipped = 0;
+    for (const block of capture.text) {
+      const unwrapped = unwrapHexText(block.bytes);
+      const text = unwrapped.buffer.toString('latin1').replace(/[^\x09\x0a\x0d\x20-\x7e]/g, '·');
+      // Three captures often carry the same decoded prefix at different hex
+      // depths; compare the head so the report is not three identical lines.
+      const key = text.slice(0, 400);
+      if (seen.has(key)) { skipped += 1; continue; }
+      seen.add(key);
+      const layers = unwrapped.layers ? `, hex-decoded ${unwrapped.layers} layer(s)` : '';
+      sections.push(`--   block ${block.index}, ${block.bytes.length}B carried out${layers}`);
+      for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        sections.push(`--     ${line.replace(/\t/g, '    ').slice(0, 200)}`);
+      }
+    }
+    if (skipped) sections.push(`--   ${skipped} further block(s) repeated the same decoded prefix`);
   }
   sections.push('--');
   sections.push('-- ── Limits');
@@ -421,6 +548,8 @@ async function dumpSnowveil(source, options = {}) {
     `    decodedBytes = ${decodedBytes.length},`,
     `    seed = ${recovered ? recovered.seed : 'nil'},`,
     `    radix = ${recovered ? recovered.radix : 'nil'},`,
+    `    alphabet = ${alphabet ? alphabet.text.length : 'nil'},`,
+    `    alphabetLiteralsDecoded = ${alphabetChunks.length},`,
     `    captureChunks = ${capture.captures.length},`,
     `    partial = ${!recovered || recovered.partial || !capture.ran},`,
     '}',
@@ -436,6 +565,8 @@ async function dumpSnowveil(source, options = {}) {
     decodedBytes: decodedBytes.length,
     seed: recovered ? recovered.seed : null,
     radix: recovered ? recovered.radix : null,
+    alphabet: alphabet ? alphabet.text.length : null,
+    alphabetLiteralsDecoded: alphabetChunks.length,
     captureChunks: capture.captures.length,
     captureRan: capture.ran,
   };
@@ -453,6 +584,10 @@ module.exports = {
   decodeSpec,
   recoverSeed,
   parseCapture,
+  parseTextBlocks,
   capturePrelude,
+  unwrapHexText,
+  embeddedAlphabet,
+  decodeWithAlphabet,
   headerMagic,
 };
