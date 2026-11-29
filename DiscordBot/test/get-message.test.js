@@ -168,3 +168,42 @@ test('a base64 text layer is noted instead of being passed off as Lua', async ()
     scriptHost.fetchScriptHost = original;
   }
 });
+
+test('a handshake refusal names the step and its code, never a bare sentence', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  const run = async (error) => {
+    scriptHost.fetchScriptHost = async () => { throw error; };
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 0 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/8329488671867840265', attachments: { values: () => [] },
+      author: { id: `handshake-${Math.random()}`, bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    return JSON.stringify(sent);
+  };
+  try {
+    const attempts = [{ profile: 'roblox-executor', status: 200, ok: false, reason: 'OBSCURA_ERR_UA',
+      stages: [{ stage: 'nonce', variant: 'plain', ok: false, err: 'ua', status: 403 }] }];
+
+    const refused = await run(Object.assign(new Error('handshake'), { code: 'OBSCURA_ERR_UA', attempts, stages: attempts[0].stages }));
+    assert.match(refused, /refused the handshake step/);
+    assert.match(refused, /ua/);
+    assert.match(refused, /nonce plain: err ua/);
+    assert.doesNotMatch(refused, /The request failed/, 'the generic sentence is not used when the step is known');
+
+    const banner = await run(Object.assign(new Error('banner'), { code: 'OBSCURA_PAYLOAD_REFUSED', attempts, banner: 'Dumper Detect | blocked by Obscura v5.3.4' }));
+    assert.match(banner, /banner or a stub/);
+    assert.match(banner, /Dumper Detect/);
+
+    const noNonce = await run(Object.assign(new Error('nonce'), { code: 'OBSCURA_NO_NONCE', attempts }));
+    assert.match(noNonce, /returned no nonce/);
+
+    // An unknown code still carries the evidence instead of a bare sentence.
+    const unknown = (await run(Object.assign(new Error('odd'), { code: 'GET_SOMETHING_NEW', attempts }))).replace(/\\+/g, '');
+    assert.match(unknown, /The request failed/);
+    assert.match(unknown, /roblox-executor: HTTP 200/);
+    assert.match(unknown, /get_something_new/);
+  } finally {
+    scriptHost.fetchScriptHost = original;
+  }
+});
