@@ -175,3 +175,55 @@ test('the engine runs both shapes and refuses a third', async () => {
     assert.equal(error.code, 'OBSCURA_NOT_DETECTED');
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
+
+test('a payload recovered from inside a larger file says where it was', async () => {
+  const payload = fs.readFileSync(path.join(__dirname, 'fixtures', 'obscura-vm-payload.lua'), 'utf8');
+  const container = `<html><body><script>var loader = 1;</script>\n${payload}\n</body></html>`;
+  const analysis = obscura.embedded(container, obscura.analyze);
+  assert.equal(analysis.embedded, true);
+  assert.ok(analysis.offset > 0);
+  const body = obscura.report(analysis);
+  assert.match(body, /Recovered from inside a larger file at offset/);
+  assert.match(body, /embeddedAt = \d+/);
+
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'obs-embedded-'));
+  try {
+    const input = path.join(dir, 'page.html');
+    await fs.promises.writeFile(input, container);
+    const output = path.join(dir, 'out.lua');
+    const result = await require('../src/tools').runTool('obscura', input, output, {});
+    assert.equal(result.obscura.kind, 'payload');
+    assert.match(fs.readFileSync(output, 'utf8'), /embeded|embeddedAt/);
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
+
+test('.obs on an entry URL reads what the host hands out, not the decoy', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  const bootstrap = fs.readFileSync(path.join(__dirname, 'fixtures', 'obscura-bootstrap-v5.lua'), 'utf8');
+  scriptHost.fetchScriptHost = async () => {
+    throw Object.assign(new Error('refused'), {
+      code: 'OBSCURA_PAYLOAD_REFUSED', bootstrap,
+      attempts: [{ profile: 'roblox-executor', status: 200, ok: false, reason: 'OBSCURA_PAYLOAD_REFUSED' }],
+    });
+  };
+  const sent = [];
+  try {
+    const { handleMessage } = require('../src/index');
+    const channel = { send: async payload => {
+      if (payload.files) sent.push({ name: payload.files[0].name, body: fs.readFileSync(payload.files[0].attachment, 'utf8') });
+      else sent.push(payload);
+      return { attachments: { size: payload.files ? payload.files.length : 0 } };
+    } };
+    const status = { id: 'obs-entry', channel, editable: true, delete: async () => {}, edit: async payload => { sent.push(payload); return status; } };
+    await handleMessage({ content: '.obs https://api.obscuravm.com/scripts/8329488671867840265', attachments: { values: () => [] },
+      author: { id: 'obs-entry', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const file = sent.find(item => item && item.name);
+    assert.match(file.name, /obscura\.report\.lua$/);
+    assert.match(file.body, /obscura-bootstrap-report/);
+    assert.match(file.body, /challenge = "277927"/);
+    const text = JSON.stringify(sent);
+    assert.doesNotMatch(text, /Hostile file detected/, 'the bot does not call its own fetch an attack');
+    assert.match(text, /bootstrap/);
+  } finally { scriptHost.fetchScriptHost = original; }
+});
