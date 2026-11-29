@@ -78,7 +78,7 @@ function xorshift32(value) {
  * shuffle driven by the file's own seed; only the first 88 positions carry digit
  * values.
  */
-function alphabetFor(seed) {
+function alphabetFor(seed, digitCount = 88) {
   const alphabet = [];
   for (let code = 33; code <= 126; code += 1) if (code !== 34 && code !== 92) alphabet.push(code);
   let state = seed >>> 0;
@@ -90,15 +90,25 @@ function alphabetFor(seed) {
     alphabet[swap - 1] = a;
   }
   const digits = new Map();
-  for (let position = 1; position <= 88; position += 1) digits.set(alphabet[position - 1], position - 1);
+  for (let position = 1; position <= Math.min(digitCount, alphabet.length); position += 1) {
+    digits.set(alphabet[position - 1], position - 1);
+  }
   return digits;
 }
+
+/**
+ * Variants differ in two numbers that the wrapper states outright: how many
+ * characters carry a digit (`for i = 1, 88` or `1, 92`) and the radix the
+ * accumulator uses (`value * 88` or `value * 92`). Both are tried, and the
+ * decoder's own invariants decide which one is right for the file.
+ */
+const RADIX_CANDIDATES = [92, 88, 85, 64];
 
 /**
  * Decode one spec and report which invariant it satisfied. Any failure means the
  * alphabet is wrong for this file, not that the sample is malformed.
  */
-function decodeSpec(spec, digits) {
+function decodeSpec(spec, digits, radix = 88) {
   const groups = Math.ceil(spec.size / 4);
   if (!spec.size || spec.text.length !== groups * 5) return null;
   const bytes = Buffer.allocUnsafe(groups * 4);
@@ -108,7 +118,7 @@ function decodeSpec(spec, digits) {
     for (let index = 0; index < 5; index += 1) {
       const digit = digits.get(spec.text.charCodeAt(group * 5 + index));
       if (digit === undefined) return null;
-      value = value * 88 + digit;
+      value = value * radix + digit;
     }
     if (value > 0xffffffff) return null;
     values.push(value);
@@ -135,15 +145,20 @@ function recoverSeed(source, specs) {
   }
   let best = null;
   for (const seed of candidates) {
-    const digits = alphabetFor(seed);
-    let decoded = 0, bytes = 0;
-    for (const spec of specs) {
-      const result = decodeSpec(spec, digits);
-      if (result) { decoded += 1; bytes += result.bytes.length; }
-    }
-    if (!decoded) continue;
-    if (!best || decoded > best.decoded || (decoded === best.decoded && bytes > best.bytes)) {
-      best = { seed, decoded, bytes, digits };
+    for (const radix of RADIX_CANDIDATES) {
+      const digits = alphabetFor(seed, radix);
+      let decoded = 0, bytes = 0;
+      for (const spec of specs) {
+        const result = decodeSpec(spec, digits, radix);
+        if (result) { decoded += 1; bytes += result.bytes.length; }
+      }
+      if (!decoded) continue;
+      const better = !best || decoded > best.decoded
+        || (decoded === best.decoded && bytes > best.bytes)
+        // Prefer the wider radix only when the counts tie exactly: a narrower
+        // alphabet can decode a wider spec by accident far less often.
+        || (decoded === best.decoded && bytes === best.bytes && radix > best.radix);
+      if (better) best = { seed, radix, digits, decoded, bytes };
     }
   }
   if (!best) return null;
@@ -326,7 +341,7 @@ async function dumpSnowveil(source, options = {}) {
   const chunks = [];
   if (recovered) {
     for (const spec of specs) {
-      const result = decodeSpec(spec, recovered.digits);
+      const result = decodeSpec(spec, recovered.digits, recovered.radix);
       if (result) chunks.push({ spec, ...result });
     }
   }
@@ -361,7 +376,7 @@ async function dumpSnowveil(source, options = {}) {
   sections.push(`--   specs: ${specs.length}, mixed-printable literals: ${literals.length}`);
   if (literals.length) sections.push(`--   longest literal: ${literals[0]} chars`);
   if (recovered) {
-    sections.push(`--   alphabet seed: ${recovered.seed}; slices decoded: ${chunks.length}/${specs.length}`);
+    sections.push(`--   alphabet seed: ${recovered.seed}, radix: ${recovered.radix}; slices decoded: ${chunks.length}/${specs.length}`);
     for (const chunk of chunks) {
       sections.push(`--   slice v${chunk.spec.version} ${chunk.bytes.length}B entropy=${entropy(chunk.bytes).toFixed(2)} head=${chunk.bytes.subarray(0, 12).toString('hex')}`);
       const runs = printableRuns(chunk.bytes, { limit: 4 });
@@ -405,6 +420,7 @@ async function dumpSnowveil(source, options = {}) {
     `    slicesDecoded = ${chunks.length},`,
     `    decodedBytes = ${decodedBytes.length},`,
     `    seed = ${recovered ? recovered.seed : 'nil'},`,
+    `    radix = ${recovered ? recovered.radix : 'nil'},`,
     `    captureChunks = ${capture.captures.length},`,
     `    partial = ${!recovered || recovered.partial || !capture.ran},`,
     '}',
@@ -419,6 +435,7 @@ async function dumpSnowveil(source, options = {}) {
     slicesDecoded: chunks.length,
     decodedBytes: decodedBytes.length,
     seed: recovered ? recovered.seed : null,
+    radix: recovered ? recovered.radix : null,
     captureChunks: capture.captures.length,
     captureRan: capture.ran,
   };
