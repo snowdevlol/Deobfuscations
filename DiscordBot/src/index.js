@@ -888,6 +888,11 @@ async function handleMessage(message) {
       // Never let a failure read as "nothing to change".
       report = { ...request, error: error.code || 'EMOJI_FAILED', errorDetail: error.detail || '' };
     }
+    // A pack change is only real once the builders can see it: write the map and
+    // drop the cache, so this upload is used by the very next message.
+    if (!report.error && !report.reason && report.scope === 'application' && report.map) {
+      try { require('./icons').saveMap(report.map); } catch { /* a read-only image keeps the old map */ }
+    }
     if (request.scope === 'server' && request.action !== 'list' && !managesExpressions && !report.reason) {
       report = { ...report, error: 'EMOJI_PERMISSION' };
     }

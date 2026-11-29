@@ -123,4 +123,21 @@ function iconUrl(name) {
   return resolved ? `https://cdn.discordapp.com/emojis/${map[resolved]}.png?size=96` : null;
 }
 
-module.exports = { ALIASES, FALLBACK, currentMap, icon, iconUrl, loadMap, mapPath, resetCache, resolveName };
+/**
+ * Write the name → id map and drop the cache, so an upload takes effect on the
+ * next message instead of after a restart.
+ */
+function saveMap(map) {
+  const clean = {};
+  for (const [name, id] of Object.entries(map || {})) {
+    if (/^[a-z0-9_]{2,32}$/.test(name) && /^\d{5,25}$/.test(String(id))) clean[name] = String(id);
+  }
+  fs.mkdirSync(path.dirname(mapPath()), { recursive: true });
+  const temporary = `${mapPath()}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, `${JSON.stringify(clean, null, 2)}\n`);
+  fs.renameSync(temporary, mapPath());
+  resetCache();
+  return clean;
+}
+
+module.exports = { ALIASES, FALLBACK, currentMap, icon, iconUrl, loadMap, mapPath, resetCache, resolveName, saveMap };

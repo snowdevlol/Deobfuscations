@@ -106,7 +106,12 @@ async function runEmojiCommand(options) {
     const result = await deleteEmojis({
       token, applicationId, names, all: action === 'purge' || options.all, fetch,
     });
-    return { action, scope, removed: result.removed, missing: result.missing };
+    // The ids that survived are the map, so a delete cannot leave the builders
+    // pointing at an emoji that no longer exists.
+    const emojis = await listEmojis({ token, applicationId, fetch });
+    const map = {};
+    for (const emoji of emojis) map[emoji.name] = emoji.id;
+    return { action, scope, removed: result.removed, missing: result.missing, map };
   }
   if (!NEEDS_PACK.has(action)) return { action: 'invalid', scope, reason: 'unknown' };
 

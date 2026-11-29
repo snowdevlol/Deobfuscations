@@ -473,3 +473,35 @@ test('a refusal that is not a body-shape problem is reported once, with its stat
   );
   assert.equal(fetch.calls.length, 2, 'a 403 is not retried in another shape');
 });
+
+test('an upload becomes the map the builders read, immediately', async () => {
+  const icons = require('../src/icons');
+  const file = path.join(os.tmpdir(), `emoji-save-${process.pid}.json`);
+  const previous = process.env.EMOJI_MAP;
+  process.env.EMOJI_MAP = file;
+  icons.resetCache();
+  try {
+    icons.saveMap({ verified: '900000000000000020', bogus: 'nope' });
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).verified, '900000000000000020');
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).bogus, undefined);
+    assert.equal(icons.icon('done'), '<:verified:900000000000000020>');
+  } finally {
+    if (previous === undefined) delete process.env.EMOJI_MAP;
+    else process.env.EMOJI_MAP = previous;
+    icons.resetCache();
+    fs.rmSync(file, { force: true });
+  }
+});
+
+test('a delete rebuilds the map from what is left', async () => {
+  const fetch = fakeFetch([
+    { body: { items: [{ id: '1', name: 'verified' }, { id: '2', name: 'no' }] } },
+    { body: { ok: true } },
+    { body: { items: [{ id: '2', name: 'no' }] } },
+  ]);
+  const report = await runEmojiCommand({
+    action: 'delete', names: ['verified'], token: 'x', applicationId: '123456789012345678', fetch,
+  });
+  assert.deepEqual(report.removed, ['verified']);
+  assert.deepEqual(report.map, { no: '2' });
+});
