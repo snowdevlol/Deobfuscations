@@ -541,3 +541,24 @@ test('every goto in the clean view has a label to land on', { skip }, () => {
   assert.ok(info.gotos < 800);
   assert.equal(info.gotos, 795);
 });
+
+test('the constant arithmetic is invertible and this sample is all tag 0', { skip }, () => {
+  const probe = spawnSync('python3', ['-c', [
+    'import sys, json',
+    `sys.path.insert(0, ${JSON.stringify(path.join(__dirname, '..', 'src', 'obscura'))})`,
+    'import constants',
+    'from decode import Payload, Decoder',
+    `src = open(${JSON.stringify(path.join(root, 'artifacts', 'obscura-payload.txt'))}, encoding='utf-8', errors='replace').read()`,
+    'keystream = constants.Keystream(constants.nst_of(src), limit=200000)',
+    'round_trip = all(keystream.inverse(keystream.lcs(c, 98765, 7), 98765, 7) == c % constants.LCK',
+    '                 for c in (0, 1, 42, 999999, constants.LCK - 1))',
+    'payload = Payload(src)',
+    'report = Decoder(payload).run()',
+    'census = {str(k): v for k, v in constants.census(payload, report.blocks).items()}',
+    'print(json.dumps(dict(round_trip=round_trip, census=census, lck=constants.LCK)))',
+  ].join('\n')], { encoding: 'utf8', timeout: 120000 });
+  const info = JSON.parse(probe.stdout.trim());
+  assert.equal(info.round_trip, true, 'lcs must be invertible for the formula to be pinned');
+  assert.deepEqual(info.census, { "0": 3086 }, 'every constant load in this build is a number');
+  assert.equal(info.lck, 16777213);
+});

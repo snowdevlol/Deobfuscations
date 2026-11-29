@@ -177,6 +177,19 @@ readable, the value is not, which is exactly why the emulator has to come next
 instead of a cleverer guess. Tags `1/3/5/6/8/9` (`nil`, `1/lgj`, environment
 booleans, numeric strings) never appear in this sample.
 
+`constants.py` implements that decoder (`lcq`, `lcs`, the `_HC` prefix table,
+every tag `lh` handles) and the tests pin its arithmetic by inverting `lcs` and
+round-tripping values. What it still needs is `lgi` and `lgj` at the instruction
+that loads the constant.
+
+A per-block replay of `lgi` was tried and **rejected by measurement**: assuming
+`lgi` evolves only through each block's own opcodes, four configurations
+(`_LDR` reseed off/on × `lgj` = 0/71) were decoded and none produced plausible
+constants — 300/2,633 values were even small, and **no value repeated at all**,
+while real code repeats `0`, `1`, `true`. That is expected: `lgi` is a single
+closure-level value shared by every block, so its value inside a block depends on
+the caller. Resolving constants therefore needs the emulator, not a smarter guess.
+
 Still missing for source output:
 
 4. **Per-handler semantics** — all **69 used handlers** carry semantics anchored in
