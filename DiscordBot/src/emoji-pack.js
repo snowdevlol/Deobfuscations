@@ -17,6 +17,8 @@ const zlib = require('node:zlib');
 /** Discord: a name is 2–32 word characters, and a PNG is at most 256 KB. */
 const NAME = /^[a-z0-9_]{2,32}$/;
 const MAX_EMOJI_BYTES = 256 * 1024;
+/** An application holds 50 emojis; a bigger pack is uploaded up to the cap. */
+const MAX_EMOJIS = 50;
 const API = 'https://discord.com/api/v10';
 
 const EOCD = 0x06054b50;
@@ -157,12 +159,13 @@ function readPack(source, options = {}) {
  * changed, so the old one is deleted first) and removes the ones it no longer
  * covers. `prune` only removes the emojis the pack does not cover.
  */
-function planSync(existing, pack, { prune = false, replace = false } = {}) {
+function planSync(existing, pack, { prune = false, replace = false, limit = MAX_EMOJIS } = {}) {
   const live = new Map((existing || []).map((emoji) => [emoji.name, emoji]));
   const wanted = new Set(pack.map((item) => item.name));
   const create = [];
   const remove = [];
   const keep = [];
+  const capped = [];
   for (const item of pack) {
     const hit = live.get(item.name);
     if (!hit) create.push(item);
@@ -174,7 +177,12 @@ function planSync(existing, pack, { prune = false, replace = false } = {}) {
       if (!wanted.has(emoji.name) && !remove.includes(emoji)) remove.push(emoji);
     }
   }
-  return { create, remove, keep, skipped: pack.skipped || [] };
+  // Deletions happen before uploads, so the slot count after the plan is what
+  // the application will actually hold.
+  const room = Math.max(0, limit - keep.length);
+  while (create.length > room) capped.push(create.pop());
+  capped.reverse();
+  return { create, remove, keep, capped, limit, skipped: pack.skipped || [] };
 }
 
 function pngDataUrl(data, file = '') {
@@ -215,8 +223,13 @@ async function syncEmojis(options) {
 
   const listed = await request(fetchImpl, base, { headers: auth });
   const existing = Array.isArray(listed?.items) ? listed.items : [];
-  const plan = planSync(existing, options.pack || [], { prune: options.prune, replace: options.replace });
-  const result = { create: [], remove: [], keep: plan.keep.map((emoji) => emoji.name), skipped: plan.skipped, map: {} };
+  const plan = planSync(existing, options.pack || [], {
+    prune: options.prune, replace: options.replace, limit: options.limit ?? MAX_EMOJIS,
+  });
+  const result = {
+    create: [], remove: [], keep: plan.keep.map((emoji) => emoji.name),
+    skipped: plan.skipped, capped: plan.capped.map((item) => item.name), limit: plan.limit, map: {},
+  };
   for (const emoji of plan.keep) result.map[emoji.name] = emoji.id;
   if (options.dryRun) {
     result.create = plan.create.map((item) => item.name);
@@ -279,6 +292,7 @@ async function deleteEmojis({ token, applicationId, names = [], all = false, fet
 module.exports = {
   API,
   MAX_EMOJI_BYTES,
+  MAX_EMOJIS,
   deleteEmojis,
   emojiName,
   listEmojis,
