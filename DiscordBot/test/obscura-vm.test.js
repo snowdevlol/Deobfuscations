@@ -129,3 +129,49 @@ test('a file that is neither shape is explained, never an internal error', () =>
   assert.doesNotMatch(limit, /internal error/i);
   assert.match(limit, /empty or larger than/);
 });
+
+test('the one-line loader is named, with the entry it points at', () => {
+  const loader = fs.readFileSync(path.join(__dirname, 'fixtures', 'obscura-loader.lua'), 'utf8');
+  const analysis = obscura.analyze(loader);
+  assert.equal(analysis.kind, 'loader');
+  assert.equal(analysis.endpoint, 'https://api.obscuravm.com');
+  assert.equal(analysis.scriptId, '8574986361760759157');
+  assert.equal(analysis.url, 'https://api.obscuravm.com/scripts/8574986361760759157');
+  const body = obscura.report(analysis);
+  assert.match(body, /format = "obscura-loader-report"/);
+  assert.match(body, /script is behind this URL, not in this file/);
+  const Parser = require('tree-sitter');
+  const parser = new Parser();
+  parser.setLanguage(require('tree-sitter-luau'));
+  assert.equal(parser.parse(body).rootNode.hasError, false);
+});
+
+test('the decoy bootstrap says it is a decoy', () => {
+  const decoy = fs.readFileSync(path.join(__dirname, 'fixtures', 'obscura-decoy-bootstrap.lua'), 'utf8');
+  const analysis = obscura.analyze(decoy);
+  assert.equal(analysis.kind, 'bootstrap');
+  assert.equal(analysis.decoy, true);
+  assert.match(obscura.report(analysis), /decoy variant a detected client is handed/);
+});
+
+test('the engine runs both shapes and refuses a third', async () => {
+  const tools = require('../src/tools');
+  const { parseCommand } = require('../src/commands');
+  assert.equal(parseCommand('.obs https://example.org/x').tool.key, 'obscura');
+  assert.equal(parseCommand('.obsc').tool.key, 'obscura');
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'obs-engine-'));
+  try {
+    for (const [fixture, format] of [['obscura-loader.lua', 'obscura-loader-report'], ['obscura-vm-payload.lua', 'obscura-vm-report']]) {
+      const input = path.join(dir, fixture);
+      await fs.promises.writeFile(input, fs.readFileSync(path.join(__dirname, 'fixtures', fixture)));
+      const output = path.join(dir, `${fixture}.out.lua`);
+      const result = await tools.runTool('obscura', input, output, {});
+      assert.equal(result.provider, 'local');
+      assert.match(fs.readFileSync(output, 'utf8'), new RegExp(format));
+    }
+    const plain = path.join(dir, 'plain.lua');
+    await fs.promises.writeFile(plain, 'local x = 1\n');
+    const error = await tools.runTool('obscura', plain, path.join(dir, 'plain.out.lua'), {}).catch(caught => caught);
+    assert.equal(error.code, 'OBSCURA_NOT_DETECTED');
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
