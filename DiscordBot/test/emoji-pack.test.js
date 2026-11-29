@@ -325,3 +325,30 @@ test('a pack that ships several sizes uploads only the requested folder', () => 
   assert.equal(none.length, 0);
   assert.match(none.skipped[0].reason, /no folder with that name/);
 });
+
+test('a pack named after the pictures still feeds the builders', () => {
+  const file = path.join(os.tmpdir(), `emoji-alias-${process.pid}.json`);
+  // The badge pack names its icons after the picture, not after the slot.
+  fs.writeFileSync(file, JSON.stringify({
+    verified: '900000000000000010', no: '900000000000000011', pending: '900000000000000012',
+    search: '900000000000000013', tools: '900000000000000014',
+  }));
+  const previous = process.env.EMOJI_MAP;
+  process.env.EMOJI_MAP = file;
+  icons.resetCache();
+  try {
+    assert.equal(icons.icon('done'), '<:verified:900000000000000010>');
+    assert.equal(icons.icon('fail'), '<:no:900000000000000011>');
+    assert.equal(icons.icon('busy'), '<:pending:900000000000000012>');
+    assert.equal(icons.icon('scan'), '<:search:900000000000000013>');
+    assert.equal(icons.icon('engine'), '<:tools:900000000000000014>');
+    // A slot with no picture in the pack keeps its Unicode character.
+    assert.equal(icons.icon('lang'), '🌐');
+    assert.equal(icons.resolveName('lang', icons.currentMap()), null);
+  } finally {
+    if (previous === undefined) delete process.env.EMOJI_MAP;
+    else process.env.EMOJI_MAP = previous;
+    icons.resetCache();
+    fs.rmSync(file, { force: true });
+  }
+});

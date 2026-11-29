@@ -33,6 +33,40 @@ const FALLBACK = {
   empty: '▫️',
 };
 
+/**
+ * The name a pack actually gives an icon.
+ *
+ * A pack is designed as a picture set, not against these internals, so the
+ * common wording ("verified", "no", "pending") is mapped once here instead of
+ * renaming files. An exact entry in the map always wins.
+ */
+const ALIASES = {
+  done: ['verified', 'check', 'success', 'tick'],
+  warn: ['warning', 'alert'],
+  fail: ['no', 'fail', 'error', 'cross'],
+  busy: ['pending', 'loading', 'wait'],
+  scan: ['search', 'inspect', 'find'],
+  file: ['script', 'file', 'document'],
+  engine: ['tools', 'gear', 'engine', 'settings'],
+  time: ['fast', 'time', 'clock', 'speed'],
+  out: ['download', 'output', 'save'],
+  note: ['info', 'note', 'details'],
+  info: ['info', 'details'],
+  help: ['question', 'help'],
+  pick: ['table', 'list', 'pick', 'grid'],
+  lang: ['link', 'language', 'globe'],
+  empty: ['empty', 'none'],
+};
+
+/** The entry in the map that stands for `name`, exact first, then aliases. */
+function resolveName(name, map) {
+  if (map[name]) return name;
+  for (const alias of ALIASES[name] || []) {
+    if (map[alias]) return alias;
+  }
+  return null;
+}
+
 function mapPath() {
   if (process.env.EMOJI_MAP) return path.resolve(process.env.EMOJI_MAP);
   return path.join(__dirname, '..', 'data', 'emoji-map.json');
@@ -77,14 +111,16 @@ function resetCache() {
  */
 function icon(name, fallback) {
   const unicode = fallback || FALLBACK[name] || '';
-  const id = currentMap()[name];
-  return id ? `<:${name}:${id}>` : unicode;
+  const map = currentMap();
+  const resolved = resolveName(name, map);
+  return resolved ? `<:${resolved}:${map[resolved]}>` : unicode;
 }
 
 /** A CDN image for the same icon, for a section thumbnail; null without a pack. */
 function iconUrl(name) {
-  const id = currentMap()[name];
-  return id ? `https://cdn.discordapp.com/emojis/${id}.png?size=96` : null;
+  const map = currentMap();
+  const resolved = resolveName(name, map);
+  return resolved ? `https://cdn.discordapp.com/emojis/${map[resolved]}.png?size=96` : null;
 }
 
-module.exports = { FALLBACK, currentMap, icon, iconUrl, loadMap, mapPath, resetCache };
+module.exports = { ALIASES, FALLBACK, currentMap, icon, iconUrl, loadMap, mapPath, resetCache, resolveName };
