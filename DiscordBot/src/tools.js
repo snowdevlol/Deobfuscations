@@ -858,6 +858,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
     if (!result) throw Object.assign(new Error('25ms macro reconstruction unavailable.'), { code: 'ENGINE_FAILED' });
     return result;
   }
+  if (toolKey === 'obscura') return require('./obscura-vm').analyzeToFile(inputPath, outputPath, options);
   if (toolKey === 'psu') return require('./psu').runPsu(inputPath, outputPath, options, locations);
   if (toolKey === 'format') return applyFormat(inputPath, outputPath, options);
   if (toolKey === 'reconstruct') return applyReconstruction(inputPath, outputPath, options);
@@ -1146,7 +1147,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
-  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph') return result;
+  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph' || toolKey === 'obscura') return result;
   // Binary engine results must bypass text-only final scans.
   const candidatePath = result.outputPath || outputPath;
   try {
