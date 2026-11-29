@@ -1324,7 +1324,7 @@ async function handleMessage(message) {
       ? Object.values(TOOLS).find(tool => tool.key === toolKey) || TOOLS[parsed.command]
       : TOOLS[parsed.command];
     const outputExtension = parsed.trace ? '.json' : outputExtensionFor(outputTool || { outputExtension: '.lua' }, input.name);
-    const familySuffix = parsed.command === '.snv' ? '.snowveil.trace' : toolKey === 'obscura' ? '.obscura.report' : toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
+    const familySuffix = parsed.command === '.snv' ? ((parsed.snvBehavior === true || parsed.trace === true) ? '.snowveil.trace' : '.snowveil.dump') : toolKey === 'obscura' ? '.obscura.report' : toolKey === 'psu' ? '.psu.readable-candidate' : ['luast', 'hercules', 'goofy'].includes(toolKey) ? `.${toolKey}.deobfuscated` : '.deobfuscated';
     const outputName = safeOutputName(input.name, outputExtension, familySuffix);
     const outputPath = path.join(tempDir, outputName);
     await fs.promises.writeFile(inputPath, input.buffer, { mode: 0o600 });
@@ -1350,7 +1350,8 @@ async function handleMessage(message) {
       skipGoofyDecompiler: toolKey === 'goofy' && parsed.rawGoofy === true,
       skipGoofyCleaner: toolKey === 'goofy' && parsed.rawGoofy === true,
       runtime: toolKey === 'dump' ? parsed.runtime : undefined,
-      snowveilClean: parsed.command === '.snv' && parsed.trace !== true,
+      snowveilDump: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior !== true,
+      snowveilClean: parsed.command === '.snv' && parsed.trace !== true && parsed.snvBehavior === true,
       wynClean: parsed.command === '.wyn' ? parsed.wynReport !== true : undefined,
       staticTamperFallback: parsed.command === '.dump' && parsed.trace !== true,
       exploreEvents: ['dump', 'exfenv'].includes(toolKey) && parsed.exploreEvents === true,
@@ -1643,7 +1644,18 @@ async function handleMessage(message) {
       } else {
         result.note = t('status_dump_note', lang, { lines: toolResult?.stats?.lines ?? 0 });
       }
-      if (parsed.command === '.snv') result.note += '\n' + t('status_snv_note', lang);
+      if (parsed.command === '.snv' && toolResult?.snowveilDump) {
+        const snowveil = toolResult.snowveilDump;
+        result.note = t('status_snv_dump', lang, {
+          version: snowveil.version ? `v${snowveil.version}` : 'unlabelled',
+          slices: snowveil.slices,
+          decoded: snowveil.slicesDecoded,
+          bytes: snowveil.decodedBytes,
+          captured: snowveil.captureChunks,
+        });
+        for (const warning of toolResult.snowveilWarnings || []) result.note += '\n' + String(warning).slice(0, 300);
+        result.reviewWarning = true;
+      } else if (parsed.command === '.snv') result.note += '\n' + t('status_snv_note', lang);
       if (toolResult?.snowveilCleaner === 'completed') result.note += '\n' + t('status_snv_clean', lang);
       if (toolResult?.existingTrace === true) result.note += '\n' + t('status_snv_clean_existing', lang);
       if (parsed.exploreEvents) result.note += '\n' + t('status_dump_explore', lang);

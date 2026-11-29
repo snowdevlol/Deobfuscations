@@ -81,6 +81,7 @@ function analyze(source) {
   // A visible generator marker in its initial wrapper is not proof of origin.
   if (/^(?:do\s+)?local\s+\w+\s*=\s*\[\[77fuscator\s+[\d.]+[^\]]*\]\]\s*;\s*(?:return\s*\(function\b|local\s+\w+(?:\s*,\s*\w+)*\s*=)/i.test(rest)) add('77fuscator', 'wrapperMarker');
   if (/^local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*select\s*;\s*local\s+SynapseXen_[A-Za-z0-9_]+\s*=\s*string\.byte\b/.test(rest)) add('SynapseXen', 'wrapperMarker');
+  if (/\bgenerated using SnowVeil\b/i.test(comments)) add('SnowVeil', 'banner');
   if (/clydeprotectionde\.cloud/i.test(comments)) add('Clyde', 'banner');
   if (/wearedevs\.net\/obfuscator/i.test(comments)) add('Prometheus / WeAreDevs', 'banner');
   if (/\bPrometheus\b/i.test(comments) && !findings.has('Prometheus / WeAreDevs')) add('Prometheus', 'banner');
