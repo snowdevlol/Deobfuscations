@@ -35,8 +35,8 @@ const TOOLS = Object.freeze({
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
   '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'Luau simulated behavioral trace for SnowVeil inputs; partial and not original source' },
   '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
-  '.obs': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura VM shape analysis: the payload chunks are decoded with the key the file itself carries, and the strings and constants are recovered; the VM is not lifted back into source' },
-  '.obsc': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura VM shape analysis: the payload chunks are decoded with the key the file itself carries, and the strings and constants are recovered; the VM is not lifted back into source' },
+  '.obs': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
+  '.obsc': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
   '.rbx': { key: 'rbxlol', label: 'rbx.lol', outputExtension: '.lua', outputNote: 'Local analysis, semantic naming, formatting and syntax checks; critical data-flow defects are rejected' },
 });
 

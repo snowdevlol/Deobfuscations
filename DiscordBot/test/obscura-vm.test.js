@@ -16,14 +16,16 @@ test('the payload shape is recognised from structure, with its format marker', (
   assert.notEqual(analysis.confidence, 'low');
 });
 
-test('the payload chunks are decoded with the key the file carries', () => {
+test('the payload is described by its strings and constants, not by a fake decode', () => {
   const analysis = obscura.analyze(sample);
-  assert.equal(analysis.chunks, 2);
-  assert.equal(analysis.keyed, 2, 'both chunks carry their own key table');
-  assert.ok(analysis.chunkBytes >= 60);
-  // xor of the first chunk bytes with its 8-byte key, as the dispatcher does it
-  assert.deepEqual(analysis.opcodes.slice(0, 8), [160, 183, 83, 8, 26, 159, 11, 23]);
-  assert.ok(analysis.opcodeDistinct > 10);
+  assert.equal(analysis.detected, true);
+  assert.equal(analysis.kind, 'payload');
+  assert.equal(Object.hasOwn(analysis, 'opcodes'), false, 'no decoded opcode stream is produced');
+  assert.equal(Object.hasOwn(analysis, 'chunks'), false);
+  assert.ok(analysis.strings.length >= 5);
+  const body = obscura.report(analysis);
+  assert.doesNotMatch(body, /opcodes|chunks|decoded with their own key/);
+  assert.match(body, /only the strings and/);
 });
 
 test('the strings and constants the payload uses are recovered', () => {
@@ -39,7 +41,7 @@ test('the report is a Lua program that returns a table', async () => {
   const body = obscura.report(analysis);
   assert.match(body, /^-- Obscura VM static analysis/);
   assert.match(body, /NOT a decompiled program/);
-  assert.match(body, /does not lift the VM/);
+  assert.match(body, /What the protected body does is not recovered here/);
   assert.match(body, /format = "obscura-vm-report"/);
   assert.match(body, /decompiled = false/);
   const Parser = require('tree-sitter');

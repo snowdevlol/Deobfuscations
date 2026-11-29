@@ -153,38 +153,6 @@ function unescape(text) {
   return Buffer.from(out);
 }
 
-/** Numeric array literal contents as numbers, or null when it is not one. */
-function numbers(list) {
-  const parts = String(list).split(',').map(part => part.trim()).filter(Boolean);
-  if (!parts.length || parts.some(part => !/^\d{1,3}$/.test(part))) return null;
-  return parts.map(Number);
-}
-
-// A payload chunk is `bc={...}` with its own byte key table beside it, and the
-// dispatcher reads `opcode = bxor(bc[i], key[(i - 1) % #key + 1])`. That is the
-// whole decoding step, and it needs no execution: the key is in the file.
-function chunks(source) {
-  const found = [];
-  const pattern = /bc=\{([\d,\s]*)\}/g;
-  let match;
-  while ((match = pattern.exec(source)) !== null) {
-    const bytes = numbers(match[1]);
-    if (!bytes || bytes.length < 4) continue;
-    const tail = source.slice(match.index + match[0].length, match.index + match[0].length + 600);
-    const block = /bk=\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/.exec(tail);
-    let key = null;
-    if (block) {
-      const inner = /\{([\d,\s]*)\}/.exec(block[1]);
-      key = numbers(inner ? inner[1] : block[1]);
-    }
-    const opcodes = key && key.length
-      ? bytes.map((byte, index) => (byte ^ key[index % key.length]) & 0xff)
-      : null;
-    found.push({ bytes: bytes.length, key: key ? key.length : 0, opcodes });
-  }
-  return found;
-}
-
 /** Every quoted literal in the source, with its decoded bytes. */
 function literals(source) {
   const found = [];
@@ -257,8 +225,7 @@ function embedded(source, analyzeRegion) {
 function analyze(source) {
   const text = String(source ?? '');
   if (!text || text.length > MAX_SOURCE_BYTES) {
-    return { detected: false, score: 0, confidence: 'low', signals: [], strings: [], numbers: [], blobs: [], chunks: 0,
-      chunkBytes: 0, opcodes: null, opcodeDistinct: 0, keyed: 0, header: null };
+    return { detected: false, score: 0, confidence: 'low', signals: [], strings: [], numbers: [], blobs: [], header: null };
   }
   // A bootstrap builds its own requests, so it outranks a loader that only calls
   // one; a one-line loader has no handshake in it at all.
@@ -278,8 +245,7 @@ function analyze(source) {
   const headerMatch = /^--\s*Obscura VM\s*(\[[0-9a-f]{8,}\])/im.exec(text);
 
   if (!detected) {
-    return { detected: false, score, confidence: 'low', signals, strings: [], numbers: [], blobs: [], chunks: 0,
-      chunkBytes: 0, opcodes: null, opcodeDistinct: 0, keyed: 0, header: headerMatch ? headerMatch[1] : null };
+    return { detected: false, score, confidence: 'low', signals, strings: [], numbers: [], blobs: [], header: headerMatch ? headerMatch[1] : null };
   }
 
   const entries = literals(text);
@@ -301,8 +267,6 @@ function analyze(source) {
   }
 
   const constants = unique((text.match(/\b\d{4,}\b/g) || []).filter(value => value.length <= 18), MAX_NUMBERS);
-  const payload = chunks(text);
-  const decoded = payload.filter(chunk => chunk.opcodes);
 
   return {
     detected: true,
@@ -314,11 +278,6 @@ function analyze(source) {
     blobs: blobs.map(blob => ({ length: blob.length, strings: blob.text })),
     strings: unique(strings, MAX_STRINGS),
     numbers: constants,
-    chunks: payload.length,
-    chunkBytes: payload.reduce((sum, chunk) => sum + chunk.bytes, 0),
-    opcodes: decoded.length ? decoded[0].opcodes : null,
-    opcodeDistinct: decoded.length ? new Set(decoded[0].opcodes).size : 0,
-    keyed: decoded.length,
   };
 }
 
@@ -398,9 +357,8 @@ function report(analysis) {
   lines.push(`-- Byte blobs: ${analysis.blobs.length} (${analysis.blobs.reduce((sum, blob) => sum + blob.length, 0)} bytes), ` +
     `strings: ${analysis.strings.length}, numeric literals: ${analysis.numbers.length}`);
   if (analysis.embedded) lines.push(`-- Recovered from inside a larger file at offset ${analysis.offset}: the rest is not part of the payload.`);
-  lines.push(`-- Payload chunks: ${analysis.chunks} (${analysis.chunkBytes} bytes); decoded with their own key: ${analysis.keyed}` +
-    (analysis.opcodes ? `, ${analysis.opcodeDistinct} distinct opcodes` : ''));
-  lines.push('-- The opcodes are the dispatcher\'s inputs, not source: this does not lift the VM.');
+  lines.push('-- What the protected body does is not recovered here: only the strings and');
+  lines.push('-- constants it carries, and the shape that identifies it.');
   lines.push('');
   lines.push('return {');
   lines.push('  format = "obscura-vm-report",');
@@ -417,17 +375,6 @@ function report(analysis) {
   lines.push('  strings = {');
   for (const string of analysis.strings) lines.push(`    ${luaString(string)},`);
   lines.push('  },');
-  lines.push('  chunks = {');
-  lines.push(`    count = ${analysis.chunks},`);
-  lines.push(`    bytes = ${analysis.chunkBytes},`);
-  lines.push(`    decoded = ${analysis.keyed},`);
-  lines.push(`    distinctOpcodes = ${analysis.opcodeDistinct},`);
-  lines.push('  },');
-  if (analysis.opcodes) {
-    lines.push('  opcodes = {');
-    lines.push(`    ${analysis.opcodes.slice(0, 512).join(', ')},`);
-    lines.push('  },');
-  }
   lines.push('  numbers = {');
   for (const number of analysis.numbers) lines.push(`    ${number},`);
   lines.push('  },');
