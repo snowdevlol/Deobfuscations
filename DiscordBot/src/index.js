@@ -1131,7 +1131,12 @@ async function handleMessage(message) {
           : await fetchRobloxUrl(choice.url, maxBytes);
       }
       const notes = [captureNote || t('get_note', lang, { status: response.status })];
-      if (parsed.raw && scriptHost.isScriptHost(host)) notes.push(t('get_raw_note', lang));
+      if (parsed.raw && scriptHost.isScriptHost(host)) {
+        // A raw answer can be the host's dumper comment: say so rather than
+        // letting a one-line decoy pass as the bootstrap.
+        const rawText = response.buffer.toString('utf8', 0, Math.min(response.buffer.length, 4000));
+        notes.push(scriptHost.decoyReason(rawText) === 'decoy' ? t('get_raw_decoy', lang) : t('get_raw_note', lang));
+      }
       // A protected payload is often a base64 text layer before the VM: saying so
       // saves the reader from wondering whether the fetch worked at all.
       if (looksBase64(response.buffer)) notes.push(t('get_base64', lang));
@@ -1716,6 +1721,29 @@ async function handleMessage(message) {
     stage = 'deliver';
     await sendResult(status, result, lang, {...outgoing[0], additional: outgoing.slice(1)});
   } catch (error) {
+    // The host withheld the payload but did hand out the bootstrap that asks for
+    // it. Attaching it is the difference between "nothing" and "everything the
+    // gate allows", and it is labelled for what it is.
+    if (parsed.kind === 'get' && error?.bootstrap && error.code === 'OBSCURA_PAYLOAD_REFUSED') {
+      const bootstrapDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'get-bootstrap-')).catch(() => null);
+      if (bootstrapDir) {
+        const bootstrapPath = path.join(bootstrapDir, 'bootstrap.lua');
+        try {
+          await fs.promises.writeFile(bootstrapPath, error.bootstrap);
+          await sendResult(status, {
+            success: false,
+            engine: 'Roblox HTTP',
+            originalFilename: 'URL',
+            outputFilename: 'bootstrap.lua',
+            durationMs: Date.now() - (lastStarted.get(message.author.id) || Date.now()),
+            note: t('get_bootstrap_note', lang, { detail: describeGetAttempts(error.attempts, error) }),
+          }, lang, { path: bootstrapPath, name: 'bootstrap.lua' });
+        } finally {
+          await fs.promises.rm(bootstrapDir, { recursive: true, force: true }).catch(() => {});
+        }
+        return;
+      }
+    }
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
       || exfuscatorFailureLog(error, engineStartedAt === undefined ? null : Date.now() - engineStartedAt, inputSize);
     if (diagnostic) console.warn(diagnostic);

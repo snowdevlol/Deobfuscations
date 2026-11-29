@@ -14,6 +14,8 @@ const translations = {
     get_html_error: "HTML detected (HTTP {status}); the page was not attached as a script. The site may require browser verification or different client credentials.",
     help_cmd_get: "`.get <HTTPS URL> [capture.har] [--raw]` — Fetch response bytes, read them out of your own HAR capture, or with `--raw` take exactly what the URL answers (no handshake); never runs or decrypts them.",
     get_usage: "Use `.get <one HTTPS URL>`, optionally with a single `.har` capture attached. No other attachments, no reply.",
+    get_bootstrap_note: "The host refused the payload as an unauthorized dump, so what is attached is the **bootstrap** it serves for this link — the constants, the project token and the endpoints, not the protected script. It is what the handshake is built from; the payload itself is withheld behind the host's own client check ({detail}).",
+    get_raw_decoy: "Raw mode: the host answered with its dumper comment, not the bootstrap — a bare request is detected on its own. Attaching it unchanged; `.get` without `--raw` is the path that gets a bootstrap.",
     get_raw_note: "Raw mode: this is the response the URL itself returns, with no handshake, so for a gated host it is the bootstrap and not the payload — the bootstrap only carries the endpoints and the constants it needs.",
     get_har_note: "Taken from the capture `{name}` (entry {entry}, HTTP {status}), not from this bot's network: the bytes are the ones your own client received.",
     get_har_no_match: "The capture holds no response for that URL. What it does hold: {detail}",
