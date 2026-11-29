@@ -46,8 +46,9 @@ class Renamer:
         return table[raw]
 
     def prototype(self, raw):
-        if raw not in self.prototypes:
-            self.prototypes[raw] = f"function_{len(self.prototypes) + 1}"
+        """`closure(N)` -> `fN`: a stable name, because N indexes the prototype
+        array `lap` itself, not the order the functions happen to be printed."""
+        self.prototypes[raw] = f"f{raw}"
         return self.prototypes[raw]
 
     def unknown(self):
