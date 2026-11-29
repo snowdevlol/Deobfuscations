@@ -255,3 +255,21 @@ test('every identity is disposable and plausible, and the ladder ends on an anon
   }
   assert.equal(ladder[1].username, 'Guest');
 });
+
+test('the anti-dump banner stops the handshake instead of repeating it', async () => {
+  const DUMP = 'Unauthorized script dump detected | https://obscuravm.com | discord.gg/CC4Tgft5w7';
+  const calls = [];
+  const fetchOnce = async (url) => {
+    calls.push(url);
+    if (/\/k\//.test(url)) return jsonReply({ nonce: 'abcd1234' });
+    return { buffer: Buffer.from(DUMP), status: 200, headers: {} };
+  };
+  const error = await handshake.fetchPayload(fetchOnce, STUB, { maxBytes: 1e6, headers: {} }).catch((caught) => caught);
+  assert.equal(error.code, 'OBSCURA_PAYLOAD_REFUSED');
+  assert.equal(error.banner, DUMP);
+  // One nonce, one payload: the banner is the gate's verdict on the client, so
+  // the remaining identities and shapes are not spent on it.
+  assert.equal(calls.length, 2);
+  assert.deepEqual(error.stages.map((stage) => stage.stage), ['nonce', 'payload']);
+  assert.equal(calls.filter((url) => !/\/k\//.test(url)).length, 1);
+});
