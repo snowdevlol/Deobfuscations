@@ -69,7 +69,17 @@ function parseCommand(content) {
   if (!match) return null;
   const command = match[1].toLowerCase();
   let remainder = (match[2] || '').trim();
-  if (command === '.get') return { kind: 'get', command, url: remainder && !/\s/.test(remainder) ? remainder : null, tool: { key: 'get', label: 'Roblox HTTP' } };
+  if (command === '.get') {
+    // `--raw` asks for exactly what the URL answers, with no handshake: the way
+    // to see the bootstrap a gate hands out instead of the payload it withholds.
+    const raw = /(?:^|\s)--raw\s*$/i.test(remainder);
+    const target = raw ? remainder.replace(/(?:^|\s)--raw\s*$/i, '').trim() : remainder;
+    return {
+      kind: 'get', command, raw,
+      url: target && !/\s/.test(target) ? target : null,
+      tool: { key: 'get', label: 'Roblox HTTP' },
+    };
+  }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
   let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, wynReport = false;
   let eatSeed, eatLayout, eatProfile;

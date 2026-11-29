@@ -261,3 +261,28 @@ test('a capture without that URL says which URLs it has', async () => {
     assert.ok(sent.every(item => !item.files));
   } finally { download.fetchRobloxUrl = originalFetch; }
 });
+
+test('`--raw` takes the URL answer as-is and skips the handshake', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  scriptHost.fetchScriptHost = async () => { throw new Error('the ladder must not run in raw mode'); };
+  const originalDownload = download.fetchRobloxUrl;
+  const bootstrap = 'local B,PT,DL,DLs="https://api.obscuravm.com","aa","bb","?"';
+  let asked = null;
+  download.fetchRobloxUrl = async url => { asked = url; return { buffer: Buffer.from(bootstrap, 'utf8'), status: 200, headers: {} }; };
+  try {
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 1 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/8329488671867840265 --raw', attachments: { values: () => [] },
+      author: { id: 'raw-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    assert.equal(asked, 'https://api.obscuravm.com/scripts/8329488671867840265');
+    const payload = sent.at(-1);
+    assert.deepEqual(payload.files[0].attachment, Buffer.from(bootstrap, 'utf8'));
+    assert.match(JSON.stringify(payload.components), /Raw mode/);
+    assert.match(JSON.stringify(payload.components), /bootstrap and not the payload/);
+  } finally {
+    scriptHost.fetchScriptHost = original;
+    download.fetchRobloxUrl = originalDownload;
+  }
+});

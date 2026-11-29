@@ -1121,12 +1121,17 @@ async function handleMessage(message) {
           entry: `${(() => { try { const u = new URL(found.entryUrl); return `${u.hostname}${u.pathname}`; } catch { return 'entry'; } })()}`.slice(0, 90),
         });
         response = { buffer: found.buffer, status: found.status, captured: true };
+      } else if (parsed.raw) {
+        // Exactly the bytes the URL answers with: no ladder, no handshake, no
+        // interpretation. For a gated host this is the bootstrap it hands out.
+        response = await require('./download').fetchRobloxUrl(choice.url, maxBytes);
       } else {
         response = scriptHost.isScriptHost(host)
           ? await scriptHost.fetchScriptHost(choice.url, maxBytes, { headers: config.scriptHostHeaders, robloxId: config.scriptHostRobloxId })
           : await fetchRobloxUrl(choice.url, maxBytes);
       }
       const notes = [captureNote || t('get_note', lang, { status: response.status })];
+      if (parsed.raw && scriptHost.isScriptHost(host)) notes.push(t('get_raw_note', lang));
       // A protected payload is often a base64 text layer before the VM: saying so
       // saves the reader from wondering whether the fetch worked at all.
       if (looksBase64(response.buffer)) notes.push(t('get_base64', lang));
