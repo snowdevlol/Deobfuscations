@@ -2,21 +2,22 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
-
 const scriptHost = require('../src/script-host');
 
-const BOOTSTRAP = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'obscura-recovery', 'samples', 'bootstrap-8325884935516334300.lua'),
-  'utf8',
-);
+// The shape a build hands out: two URL literals, the project token in the
+// download path, and the key/seed pair the nonce hash is built from.
+const BOOTSTRAP = [
+  'local B, PT, DL = "https://api.obscuravm.com",',
+  '  "a928e41a8bf82f3ac293635ac5965ff18ec3c83bd02d8e10",',
+  '  "https://api.obscuravm.com/b6cd239369cc2127adf0d6a2/a928e41a8bf82f3ac293635ac5965ff18ec3c83bd02d8e10/download"',
+  'local KK, SD = "0dae2f6ee83d7596", "0332a3dc945eef24"',
+  'return loadstring(DL .. "?n=" .. n)()',
+].join('\n');
 
 /**
  * A newer build does not hand out its bootstrap as text: it hands out this
  * rotating-XOR wrapper, which decodes to the bootstrap and calls loadstring.
- * Built here from the published bootstrap so the fixture is derivable, not a
- * second copy of the host's body.
+ * Built here from a bootstrap of that shape, so the fixture is derivable.
  */
 function wrap(text) {
   let key = 233;

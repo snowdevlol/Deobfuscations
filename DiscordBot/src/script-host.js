@@ -1,7 +1,7 @@
 'use strict';
 
 const handshake = require('./obscura-handshake');
-const unwrap = require('./obscura/unwrap');
+const unwrap = require('./lua-unwrap');
 const { randomUUID } = require('node:crypto');
 
 /**

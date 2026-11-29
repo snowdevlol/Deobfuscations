@@ -48,14 +48,6 @@ function paths() {
     ironveilCli: path.join(TOOLS_ROOT, 'IronVeil', 'deobfuscator', 'index.js'),
     herculesAdapter: process.env.HERCULES_ADAPTER || path.join(TOOLS_ROOT, 'Hercules', 'deobfuscator', 'bot_adapter.py'),
     luastAdapter: process.env.LUAST_ADAPTER || path.join(TOOLS_ROOT, 'Luast', 'deobfuscator', 'bot_adapter.py'),
-    // The adapter must ship inside DiscordBot/src: deployments that build only
-    // this directory never saw REPO_ROOT/.deobf, which surfaced to users as
-    // OBSCURA_UNAVAILABLE ("engine could not process this file").
-    obscuraAdapter: process.env.OBSCURA_ADAPTER || [
-      path.join(__dirname, 'obscura', 'bot_adapter.py'),
-      path.join(TOOLS_ROOT, 'obscura', 'bot_adapter.py'),
-      path.join(REPO_ROOT, '.deobf', 'obscura', 'bot_adapter.py'),
-    ].find(candidate => fs.existsSync(candidate)) || path.join(__dirname, 'obscura', 'bot_adapter.py'),
   };
 }
 
@@ -162,13 +154,6 @@ function buildInvocation(toolKey, inputPath, outputPath, locations = paths()) {
       }
       return { command: process.env.HERCULES_PYTHON || process.env.PYTHON_BIN || 'python3',
         args: [locations.herculesAdapter, inputPath, outputPath, '--candidate-or-constants', `${outputPath}.partial.txt`], cwd: path.dirname(locations.herculesAdapter) };
-    case 'obscura':
-      if (!locations.obscuraAdapter || !fs.existsSync(locations.obscuraAdapter)) {
-        throw Object.assign(new Error('Obscura static decoder is not installed.'), { code: 'OBSCURA_UNAVAILABLE' });
-      }
-      return { command: process.env.OBSCURA_PYTHON || process.env.PYTHON_BIN || 'python3',
-        args: [locations.obscuraAdapter, inputPath, outputPath, '--strings', `${outputPath}.strings.txt`],
-        cwd: path.dirname(locations.obscuraAdapter) };
     case 'luast':
       if (!locations.luastAdapter || !fs.existsSync(locations.luastAdapter)) {
         throw Object.assign(new Error('Luast deobfuscator is not installed.'), { code: 'LUAST_UNAVAILABLE' });
@@ -857,35 +842,7 @@ async function validateHerculesSource(source, outputPath, options = {}) {
 
 // Static first-layer unwrap: evaluate `loadstring(<expr>)` with our own bounded
 // interpreter. Nothing is executed and no file or URL is touched.
-async function tryObscuraUnwrap(inputPath, outputPath) {
-  let text;
-  try {
-    const buffer = await fs.promises.readFile(inputPath);
-    if (buffer.includes(0)) return null;
-    if (buffer.length > 4 * 1024 * 1024) return null;
-    text = buffer.toString('utf8');
-  } catch { return null; }
-  if (!text.includes('loadstring') && !/\bload\s*\(/.test(text)) return null;
-  try {
-    const { unwrapLayers } = require('./obscura/unwrap');
-    const result = unwrapLayers(text, { maxLayers: 3 });
-    if (!result.layers.length) return null;
-    const layer = result.layers[result.layers.length - 1];
-    await fs.promises.writeFile(outputPath, layer, { mode: 0o600 });
-    return { layers: result.layers.length, size: Buffer.byteLength(layer) };
-  } catch {
-    return null;
-  }
-}
-
 async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
-  if (toolKey === 'obscura') {
-    const unwrapped = await tryObscuraUnwrap(inputPath, outputPath);
-    if (unwrapped) {
-      return { stdout: '', stderr: '', size: unwrapped.size, formattingWarning: false,
-        syntax: 'luau', obscuraUnwrapped: unwrapped.layers };
-    }
-  }
   const locations = options.paths || paths();
   let selectedToolKey = toolKey;
   if (selectedToolKey === 'luast') {
@@ -969,12 +926,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   try {
     result = await (options.runProcess || runProcess)(invocation.command, invocation.args, processOptions(options.tmpDir || path.dirname(inputPath), invocation, processRunOptions));
   } catch (error) {
-    if (selectedToolKey === 'obscura' && error.code === 'ENGINE_EXIT') {
-      const detail = String(error.stderr || error.message || '').trim();
-      const code = /not an Obscura payload/i.test(detail) ? 'OBSCURA_UNSUPPORTED'
-        : /input too large/i.test(detail) ? 'OBSCURA_INPUT_LIMIT' : 'OBSCURA_FAILED';
-      throw Object.assign(new Error('The Obscura bytecode decoder could not process this input.'), { code, cause: error });
-    }
     if (selectedToolKey === 'ironveil' && error.code === 'ENGINE_EXIT') {
       throw Object.assign(new Error('IronVeil did not recognize this input or could not decode this variant.'), { code: 'IRONVEIL_FAILED', cause: error });
     }
@@ -1068,25 +1019,6 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   }
   if (!stat.isFile() || stat.size === 0) throw Object.assign(new Error('engine produced an empty output file'), { code: selectedToolKey === 'hercules' ? 'HERCULES_FAILED' : 'NO_OUTPUT' });
   if (stat.size > (options.maxOutputBytes || 8 * 1024 * 1024)) throw Object.assign(new Error('The output exceeds the size limit.'), { code: 'OUTPUT_LIMIT' });
-  if (selectedToolKey === 'obscura') {
-    // Bytecode dump, not Lua source: skip the source validators entirely.
-    const head = await fs.promises.readFile(outputPath, 'utf8').catch(() => '');
-    if (!head.startsWith('; Obscura VM bytecode')) {
-      await fs.promises.rm(outputPath, { force: true }).catch(() => {});
-      throw Object.assign(new Error('The Obscura decoder produced unexpected output.'), { code: 'OBSCURA_FAILED' });
-    }
-    const stringsPath = `${outputPath}.strings.txt`;
-    let stringsCount = null;
-    try {
-      const text = await fs.promises.readFile(stringsPath, 'utf8');
-      stringsCount = text.split('\n').filter(line => line.trim()).length;
-      if (!stringsCount) { await fs.promises.rm(stringsPath, { force: true }).catch(() => {}); }
-    } catch {
-      await fs.promises.rm(stringsPath, { force: true }).catch(() => {});
-    }
-    return { ...result, size: stat.size, formattingWarning: false, syntax: 'text',
-      ...(stringsCount ? { obscuraStringsPath: stringsPath, obscuraStringsCount: stringsCount } : {}) };
-  }
   if (selectedToolKey === 'ironveil') {
     const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await fs.promises.readFile(outputPath));
     const validation = await validateSource(source, options);
@@ -1214,7 +1146,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
 async function runTool(toolKey, inputPath, outputPath, options = {}) {
   const startedAt = Date.now();
   let result = await runToolRaw(toolKey, inputPath, outputPath, options);
-  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph' || toolKey === 'obscura') return result;
+  if (toolKey === 'luac' || toolKey === 'luau-bytecode' || toolKey === 'mnv' || toolKey === 'eat' || toolKey === 'xhider' || toolKey === 'luraph') return result;
   // Binary engine results must bypass text-only final scans.
   const candidatePath = result.outputPath || outputPath;
   try {
