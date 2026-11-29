@@ -1593,6 +1593,16 @@ async function handleMessage(message) {
       result.note = t('status_obscura_bootstrap_source', lang, { code: String(input.refusal?.code || 'refused').toLowerCase() });
       result.reviewWarning = true;
     }
+    // A bootstrap report is the end of what the host will say, so the reply says
+    // what to do with it instead of leaving the user to infer it from the file.
+    if (toolKey === 'obscura' && toolResult?.obscura?.kind === 'bootstrap') {
+      const entry = String(toolResult.obscura.download || '').slice(0, 300);
+      result.note = [result.note, t('status_obscura_bootstrap_next', lang, {
+        entry: entry ? `\`${entry}\`` : t('status_obscura_bootstrap_no_entry', lang),
+        project: String(toolResult.obscura.project || '').slice(0, 96),
+      })].filter(Boolean).join('\n\n');
+      result.reviewWarning = true;
+    }
     if (toolKey === 'exfenv') {
       result.note = t('status_exfenv_note', lang);
       if (toolResult?.compat === true) result.note += '\n' + t('status_exfenv_compat', lang);
