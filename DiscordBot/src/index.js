@@ -289,10 +289,6 @@ function userError(error, lang) {
   if (code === 'LUAOBF_FAILED' || code === 'LUAOBF_QUALITY_REJECTED') return t('err_luaobfuscator_failed', resolvedLang);
   // The decoder file is missing from the running image: that is a deployment
   // fault the operator must fix, and saying so beats "internal error".
-  if (code === 'OBSCURA_UNAVAILABLE') return t('err_obscura_unavailable', resolvedLang);
-  if (code === 'OBSCURA_UNSUPPORTED') return t('err_obscura_unsupported', resolvedLang);
-  if (code === 'OBSCURA_INPUT_LIMIT') return t('err_obscura_input_limit', resolvedLang);
-  if (code === 'OBSCURA_FAILED') return t('err_obscura_failed', resolvedLang);
   // The handshake got an answer and the host named its reason, so the reason is
   // what the user needs: a fixed code from the host, never its message text.
   const refusal = /^OBSCURA_ERR_([A-Z0-9_]{1,24})$/.exec(String(code || ''));
@@ -1190,7 +1186,6 @@ async function handleMessage(message) {
         ? safeOutputName(input.name, '.txt', toolResult?.partialKind === 'candidate' ? '.candidate' : '.constants')
         : outputName;
 
-    if (toolResult?.obscuraUnwrapped) resultName = safeOutputName(input.name, '.luau', '.unwrapped');
     if (toolKey === 'eat') resultName = safeOutputName(input.name, '.lua', `.eat.${toolResult.eatMode}`);
     if (toolKey === 'luraph') resultName = safeOutputName(input.name, toolResult.luraphMode !== 'unchanged' || /\.luau$/i.test(input.name) ? '.luau' : '.lua', `.luraph.${toolResult.luraphMode}`);
     if (toolKey === 'xhider') resultName = safeOutputName(input.name,
@@ -1277,12 +1272,6 @@ async function handleMessage(message) {
       // A valid file is still only an unverified candidate.
       result.formattingWarning = false;
       result.note = t('status_psu_brief', lang);
-    }
-    if (toolKey === 'obscura') {
-      result.note = toolResult?.obscuraUnwrapped
-        ? t('status_obscura_unwrapped', lang, { layers: toolResult.obscuraUnwrapped })
-        : t('status_obscura_note', lang);
-      result.reviewWarning = true;
     }
     if (toolKey === 'azt') result.note = t('status_azt_note', lang);
     if (toolKey === 'phs1xo') result.note = t('status_phs_note', lang);
@@ -1428,12 +1417,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
     }
     const extraFiles = [];
-    if (toolResult?.obscuraStringsPath && Number.isInteger(toolResult.obscuraStringsCount)) {
-      extraFiles.push({ path: toolResult.obscuraStringsPath,
-        name: safeOutputName(input.name, '.txt', '.strings') });
-      result.note = [result.note, t('status_obscura_strings', lang, { count: toolResult.obscuraStringsCount })].filter(Boolean).join('\n\n');
-      result.reviewWarning = true;
-    }
     if (toolKey !== 'goofy' && toolResult?.herculesIsolatedCandidates) {
       extraFiles.push({ path: toolResult.herculesIsolatedCandidates.outputPath,
         name: safeOutputName(input.name, '.txt', '.isolated-candidates') });
@@ -1483,12 +1466,6 @@ async function handleMessage(message) {
         detection = await detectStatic(source, {timeoutMs: Math.min(config.processTimeoutMs, 3000)});
       } catch { detection = {status:'unavailable'}; }
     }
-    // Point users at the command that matches their input instead of letting
-    // them re-submit it to unrelated engines.
-    if (toolKey !== 'obscura' && detection && detection.status !== 'unavailable'
-      && Array.isArray(detection.candidates) && detection.candidates.some(c => c?.family === 'Obscura')) {
-      result.note = [result.note, t('status_obscura_hint', lang)].filter(Boolean).join('\n');
-    }
     if (toolKey === 'eat') {
       result.reviewWarning = true;
       const details = {
@@ -1535,8 +1512,7 @@ async function handleMessage(message) {
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>
       i === 0 && (autoLuac || partialAnalysis || toolResult?.inspectionOnly === true || toolKey === 'decomplier' || toolKey === 'ironbrew2' || toolKey === 'mnv') ? item : prepareSourceAttachment(item, toolKey, tempDir, i, config.maxOutputBytes)));
     const outputBytes = (await fs.promises.stat(outgoing[0].path)).size;
-    const toolLabel = toolResult?.obscuraUnwrapped
-      ? 'Obscura static unwrap (first layer)' : (outputTool?.label || toolKey);
+    const toolLabel = outputTool?.label || toolKey;
     if (toolKey !== 'ironbrew2' && toolKey !== 'mnv' && toolKey !== 'eat' && toolKey !== 'xhider' && toolKey !== 'luraph') result.report = buildResultReport({detection, toolLabel,
       toolKey, result, toolResult, autoLuac, inputBytes: input.buffer.length, outputBytes});
     result.durationMs = Date.now() - startedAt;
