@@ -9,7 +9,7 @@ const TOOLS = Object.freeze({
   '.irv': { key: 'ironveil', label: 'IronVeil V1', outputExtension: '.lua', outputNote: 'Static IronVeil V1 deobfuscation; the input script is not executed' },
   '.azt': { key: 'azt', label: 'AZT (experimental)', outputExtension: '.txt', outputNote: 'Unverified static AST candidate; not original source' },
   '.phs': { key: 'phs1xo', label: 'PHS1XO (static)', outputExtension: '.lua', outputNote: 'Extracted literal payload; wrapper behavior and original source are unverified' },
-  '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'Static MoonVeil analysis; output can be incomplete.' },
+  '.mnv': { key: 'mnv', label: 'MoonVeil v1.4.4 / 1.4.5 (experimental)', outputExtension: '.luau', outputNote: 'MoonVeil analysis; output can be incomplete. The static engine never runs the input; the fallback CLI (opt-in) does.' },
   '.eat': { key: 'eat', label: 'Eatfuscator (experimental)', outputExtension: '.txt', outputNote: 'Static unverified analysis or candidate; not complete source recovery.' },
   '.lph': { key: 'luraph', label: 'Luraph 14.3 / 14.7 (experimental)', outputExtension: '.luau', outputNote: 'Experimental candidate or partial behavior trace, or formatted/unchanged protected wrapper; results unverified.' },
   '.xh': { key: 'xhider', label: 'XHider (experimental)', outputExtension: '.txt', outputNote: 'Unverified candidate or unchanged input; behavior not guaranteed.' },
