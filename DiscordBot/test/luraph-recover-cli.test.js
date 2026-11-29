@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
+const crypto = require('node:crypto');
 const { main } = require('../../Luraph/recover_envelope');
 
 function encodeBase85(bytes) {
@@ -69,4 +70,25 @@ test('a file that is not an envelope is refused with a reason', () => {
   assert.equal(code, 3);
   assert.match(printed, /LURAPH_MODE=unsupported/);
   assert.match(printed, /no LPH block/);
+});
+
+test('the committed recovery still matches its recorded digests', () => {
+  // The pair is stored exactly as the decoder wrote it. If anyone reformats the
+  // files, this fails instead of quietly changing what "unmodified" means.
+  const folder = path.resolve(__dirname, '../../Luraph/attachments/verification');
+  const pinned = [
+    ['071ece4a4f154e4a.vm.luau', 68286, '20f1f13e09ef54cbceb5e49c5f6076be79cd5d27dd0a27aa78a231fa30b4567f'],
+    ['071ece4a4f154e4a.data.bin', 102795, '41cc697fed3a411977fa74b5f77940848229398898979be92062b92e37bde7eb'],
+  ];
+  for (const [name, size, digest] of pinned) {
+    const file = path.join(folder, name);
+    if (!fs.existsSync(file)) continue;
+    const bytes = fs.readFileSync(file);
+    assert.equal(bytes.length, size, `${name} size`);
+    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), digest, `${name} digest`);
+  }
+  // The report must agree with the files it describes.
+  const report = fs.readFileSync(path.join(folder, '071ece4a4f154e4a.report.txt'), 'utf8');
+  assert.match(report, /vm\.luau: 68286 byte\(s\), sha256 20f1f13e/);
+  assert.match(report, /data\.bin: 102795 byte\(s\), sha256 41cc697f/);
 });
