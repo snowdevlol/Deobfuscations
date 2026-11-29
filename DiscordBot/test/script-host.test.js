@@ -372,3 +372,44 @@ test('a transport failure keeps its own reason instead of being flattened', asyn
   assert.equal(error.cause, 'ECONNRESET', 'the transport reason is carried out');
   assert.ok(error.attempts.every((attempt) => attempt.cause === 'ECONNRESET'));
 });
+
+test('the handshake keeps one socket and one cookie between nonce and payload', async () => {
+  const { createSession } = require('../src/script-host');
+  const calls = [];
+  const session = createSession(async (url, max, options) => {
+    calls.push({ url, options });
+    return {
+      buffer: Buffer.from('ok'),
+      status: 200,
+      headers: calls.length === 1 ? { 'set-cookie': ['sid=abc123; Path=/; HttpOnly'] } : {},
+    };
+  });
+  await session.fetchOnce('https://api.obscuravm.com/k/pt?op=hsnonce', 1024, { headers: { 'user-agent': 'Roblox/WinInet' } });
+  await session.fetchOnce('https://api.obscuravm.com/scripts/1?n=abc', 1024, { headers: { 'user-agent': 'Roblox/WinInet' } });
+
+  // Same agent, so the second request reuses the connection the nonce came from.
+  assert.equal(calls[0].options.agent, calls[1].options.agent);
+  assert.equal(calls[0].options.agent.maxSockets, 1);
+  // The cookie the nonce was issued with travels with the payload request.
+  assert.equal(calls[0].options.headers.cookie, undefined);
+  assert.equal(calls[1].options.headers.cookie, 'sid=abc123');
+  // Both offer the same non-Node TLS shape.
+  assert.ok(calls.every((call) => call.options.tls && call.options.tls.ecdhCurve === 'X25519:P-256:P-384'));
+  assert.ok(calls.every((call) => call.options.headers['user-agent'] === 'Roblox/WinInet'));
+  session.agent.destroy();
+});
+
+test('a cookie set for one host is not sent to another', async () => {
+  const { createSession } = require('../src/script-host');
+  const calls = [];
+  const session = createSession(async (url, max, options) => {
+    calls.push({ url, options });
+    return { buffer: Buffer.from('ok'), status: 200, headers: { 'set-cookie': ['sid=abc123'] } };
+  });
+  await session.fetchOnce('https://api.obscuravm.com/a', 1024, {});
+  await session.fetchOnce('https://protected.obscuravm.com/b', 1024, {});
+  await session.fetchOnce('https://api.obscuravm.com/c', 1024, {});
+  assert.equal(calls[1].options.headers.cookie, undefined, 'a different host gets no cookie');
+  assert.equal(calls[2].options.headers.cookie, 'sid=abc123', 'the original host keeps it');
+  session.agent.destroy();
+});

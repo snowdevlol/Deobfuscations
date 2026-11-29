@@ -109,7 +109,12 @@ function requestOnce(url, records, maxBytes, options = {}) {
     };
     req = https.request(url, {
       method: 'GET',
-      agent: false,
+      // A caller that makes several requests for one action (the Obscura
+      // handshake) passes one agent so they share a connection: a gate that
+      // binds a nonce to the client it was issued to reads a second socket as a
+      // different client. Everything else keeps a fresh connection per request.
+      agent: options.agent || false,
+      ...(options.tls || {}),
       lookup,
       servername: net.isIP(hostname) ? undefined : hostname,
       headers: options.headers
@@ -315,4 +320,14 @@ async function fetchRobloxUrl(value, maxBytes, options = {}) {
   throw Object.assign(new Error('too many redirects'), { code: 'GET_REDIRECTS' });
 }
 
-module.exports = { ALLOWED_EXTENSIONS, decompressBody, downloadFromUrl, fetchRobloxUrl, isPublicIp, parseSafeUrl, validateFilename };
+/**
+ * A connection pool sized for one caller: the requests of a single handshake
+ * reuse one socket, in order, and the pool is destroyed when the fetch ends.
+ */
+function createHttpAgent(options = {}) {
+  return new https.Agent({ keepAlive: true, maxSockets: 1, ...options });
+}
+
+module.exports = {
+  ALLOWED_EXTENSIONS, createHttpAgent, decompressBody, downloadFromUrl, fetchRobloxUrl, isPublicIp, parseSafeUrl, validateFilename,
+};
