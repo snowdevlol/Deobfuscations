@@ -236,7 +236,7 @@ const translations = {
     emojis_usage: "`.emojis` lists the bot's own emojis and `.emojis server` this server's. `delete all` clears that scope, `delete a,b` clears those names. `add`, `prune` or `replace` with a zip attached syncs the pack; name a folder (`.emojis add 512`) to upload only that folder.",
     emojis_owner_only: "Only the bot owner can change the emoji pack.",
     emojis_invalid: "That is not an emoji action. {usage}",
-    emojis_no_pack: "Attach the pack zip to this message.",
+    emojis_no_pack: "Attach the pack zip, or give a GitHub link: `.emojis add <https://github.com/owner/repo/tree/main/icons>`.",
     err_get_host_refused: "The host accepted the request but refused it with `err={code}`; the bytes it needs (User-Agent, session headers, hardware id) were not in the request, so no script was fetched.",
     help_cmd_obsc: '`.obsc <attachment|URL>` — Statically recover Obscura VM instructions (block ids, opcodes, operands) without executing anything. Returns a bytecode dump, not recovered Lua source.',
     help_cmd_obs: '`.obs <attachment|URL>` — Alias of `.obsc`: static Obscura VM instruction recovery as a bytecode dump; nothing is executed and no source is reconstructed.',

@@ -36,6 +36,11 @@ function csvSet(value) {
 module.exports = {
   token: process.env.DISCORD_TOKEN || '',
   clientId: process.env.DISCORD_APPLICATION_ID || process.env.CLIENT_ID || '',
+  // Only used to read a pack from a private repository; public ones need none.
+  githubToken: process.env.GITHUB_TOKEN || '',
+  // A pack zip that already sits on the host; `.emojis add 128` then needs no
+  // attachment and no link.
+  emojiPackPath: process.env.EMOJI_PACK_PATH || '',
   guildId: '1562196937506295928',
   ownerId: '1568317536465068124',
   updatesChannelId: String(process.env.UPDATES_CHANNEL_ID || '').trim(),

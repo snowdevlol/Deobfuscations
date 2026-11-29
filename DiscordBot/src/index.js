@@ -858,7 +858,7 @@ async function handleMessage(message) {
     let report;
     try {
       let packBytes = null;
-      if (['add', 'prune', 'replace'].includes(request.action)) {
+      if (['add', 'prune', 'replace'].includes(request.action) && !request.source) {
         const attachment = message.attachments?.first?.();
         // The deployment's own input limit decides, not a guess about the
         // client: an attachment the bot will refuse must not be downloaded.
@@ -874,6 +874,9 @@ async function handleMessage(message) {
         requiresManage: managesExpressions,
         packBytes,
         token: config.token,
+        githubToken: config.githubToken,
+        packPath: config.emojiPackPath,
+        maxBytes: config.maxInputBytes,
         // The application id is the bot's own user id; `message.client` is the
         // gateway client, so the handler needs no extra wiring.
         applicationId: message.client?.application?.id || message.client?.user?.id || config.clientId || '',
