@@ -3,12 +3,13 @@
 /**
  * Icons for the bot's own containers.
  *
- * A custom emoji is only worth using when it exists on the application, so the
- * map `scripts/sync-emojis.js` writes is the single source of truth: a name in
- * it becomes `<:name:id>`, anything else falls back to the Unicode character the
- * layout was designed around. Every builder therefore renders the same way
- * before and after a pack is uploaded — the pack changes how it looks, not
- * whether the UI is readable.
+ * A custom emoji is only worth using when the bot can actually reach it, so the
+ * name → id map is the single source of truth: a name in it becomes
+ * `<:name:id>`, and a name that is not in it renders as nothing at all. The map
+ * is written by `.emojis`, by `scripts/sync-emojis.js`, and by the bot itself
+ * when it starts (`emoji-autosync.js`), which simply adopts the emojis already
+ * uploaded to the server — so a pack that is present is a pack that is used,
+ * without anyone having to run a command.
  */
 
 const fs = require('node:fs');
@@ -39,11 +40,29 @@ const ALIASES = {
   empty: ['empty', 'none'],
 };
 
+/**
+ * The entry in the map that stands for one candidate name.
+ *
+ * Exact first, then a decorated form: packs are exported as picture sets and
+ * some of them arrive as `verified_128`, `icon_verified` or `verified-icon`, and
+ * a name that only differs by a separator is the same picture.
+ */
+function findEntry(map, wanted) {
+  if (map[wanted]) return wanted;
+  const keys = Object.keys(map).sort();
+  for (const key of keys) {
+    if (key.endsWith(`_${wanted}`) || key.startsWith(`${wanted}_`)) return key;
+  }
+  return null;
+}
+
 /** The entry in the map that stands for `name`, exact first, then aliases. */
 function resolveName(name, map) {
-  if (map[name]) return name;
+  const exact = findEntry(map, name);
+  if (exact) return exact;
   for (const alias of ALIASES[name] || []) {
-    if (map[alias]) return alias;
+    const hit = findEntry(map, alias);
+    if (hit) return hit;
   }
   return null;
 }
@@ -127,4 +146,29 @@ function saveMap(map) {
   return clean;
 }
 
-module.exports = { ALIASES, currentMap, hasIcon, icon, iconUrl, loadMap, mapPath, resetCache, resolveName, saveMap };
+/**
+ * Fill the map with entries it does not have yet and persist only when that
+ * changed something, so a start-up sync cannot rewrite the file every minute.
+ *
+ * @param {Record<string, string>} extra
+ * @param {{overwrite?: boolean}} [options] `overwrite` re-points names the caller
+ *   owns (a re-uploaded emoji gets a new id); the default only fills gaps and
+ *   leaves earlier, deliberate entries alone.
+ */
+function mergeMap(extra, { overwrite = false } = {}) {
+  const merged = { ...loadMap() };
+  let changed = false;
+  for (const [name, id] of Object.entries(extra || {})) {
+    if (!/^[a-z0-9_]{2,32}$/.test(name) || !/^\d{5,25}$/.test(String(id))) continue;
+    if (merged[name] === String(id)) continue;
+    if (merged[name] && !overwrite) continue;
+    merged[name] = String(id);
+    changed = true;
+  }
+  if (!changed) return merged;
+  return saveMap(merged);
+}
+
+module.exports = {
+  ALIASES, currentMap, hasIcon, icon, iconUrl, loadMap, mapPath, mergeMap, resetCache, resolveName, saveMap,
+};

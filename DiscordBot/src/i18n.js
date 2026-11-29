@@ -110,6 +110,7 @@ const translations = {
     detect_candidate: "Possible family: {family} (confidence: {confidence})",
     detect_low: "low",
     detect_medium: "medium",
+    detect_high: "high",
     detect_banner: "Leading family banner (can be forged)",
     detect_moonsecV2: "MoonSec V2 wrapper signature",
     detect_moonsecV3: "MoonSec V3 wrapper signature",

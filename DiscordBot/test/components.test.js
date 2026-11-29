@@ -302,3 +302,10 @@ test('the source carries no Unicode icons: a pack is the only icon source', () =
   }
   assert.deepEqual(offenders, []);
 });
+
+test('a confidence of "high" is worded, not printed as an i18n key', () => {
+  const report = { status: 'identified', candidates: [{ family: 'Luraph', confidence: 'high', evidence: ['banner'] }] };
+  const text = buildDetectionContainer(report, 'en', t)[0].toJSON().components.map((c) => c.content || '').join('\n');
+  assert.match(text, /confidence: high/);
+  assert.doesNotMatch(text, /detect_high/);
+});
