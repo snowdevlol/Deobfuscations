@@ -34,6 +34,8 @@ function createJobQueue({ maxWaiting, timeoutMs }) {
     } };
   }
   function release() { if (!running) throw new Error('Queue slot not held'); running = false; next(); }
-  return { reserve, release };
+  /** Read-only view for `.ping`; never reserves or releases anything. */
+  function stats() { return { running, waiting: waiting.length, maxWaiting }; }
+  return { reserve, release, stats };
 }
 module.exports = { createJobQueue };

@@ -38,6 +38,8 @@ const attachmentMonitor = createDeletedAttachmentMonitor({guildId:config.guildId
 const { textMessage } = require('./v2');
 const { blocksJob, createHostileScreen } = require('./hostile-screen');
 const { createCooldownStore } = require('./cooldown');
+const { createAbuseGuard, createAbuseDetector } = require('./abuse-guard');
+const { buildStatusReport, formatStatusReport, measurePing, formatPing, formatDuration } = require('./self-status');
 const scriptHost = require('./script-host');
 const { t, DEFAULT_LANGUAGE, isSupportedLanguage } = require('./i18n');
 const { parseEmojiArgs, runEmojiCommand } = require('./emoji-command');
@@ -143,6 +145,108 @@ function accessFailure(error) {
 // Owner-controlled cooldown; `.cd <seconds>` changes it without a redeploy.
 const cooldown = createCooldownStore({ defaultMs: config.userCooldownMs });
 function currentCooldownMs() { return cooldown.ms(); }
+
+// Self-protection. The detector decides when repeated behaviour is a violation
+// and the guard owns the ladder (5 minutes, 30 minutes, permanent). State is on
+// disk so a restart cannot launder a block.
+const abuseGuard = createAbuseGuard();
+const abuseDetector = createAbuseDetector();
+const GUARD_REASON_KEYS = Object.freeze({
+  flood: 'guard_reason_flood',
+  'invalid-command': 'guard_reason_invalid_command',
+  'unsafe-input': 'guard_reason_unsafe_input',
+  oversized: 'guard_reason_oversized',
+  'hostile-upload': 'guard_reason_hostile_upload',
+});
+
+function guardReasonText(reason, lang) {
+  const key = GUARD_REASON_KEYS[reason];
+  return key ? t(key, lang) : t('guard_reason_unknown', lang);
+}
+
+/** The reply an account gets while its block is active. */
+function guardBlockedText(state, lang) {
+  if (state.permanent) return t('guard_blocked_permanent', lang, { reason: guardReasonText(state.reason, lang) });
+  return t('guard_blocked', lang, {
+    duration: formatDuration(state.remainingMs),
+    strike: state.strike || 1,
+    reason: guardReasonText(state.reason, lang),
+  });
+}
+
+/** Staff channel: the configured alert channel, else the unique staff-log. */
+async function guardAlertChannel(message) {
+  const wanted = config.adminAlertChannelId;
+  const client = message?.client;
+  if (wanted && client?.channels?.fetch) {
+    try { const channel = await client.channels.fetch(wanted); if (channel?.send) return channel; }
+    catch { /* fall back to the channel name below */ }
+  }
+  const channels = [...(message?.guild?.channels?.cache?.values?.() || [])]
+    .filter(channel => channel?.name === 'staff-log' && typeof channel.send === 'function' && channel.isTextBased?.());
+  return channels.length === 1 ? channels[0] : null;
+}
+
+/**
+ * Record one kind of abuse for this account and answer it.
+ *
+ * Returns true when a violation was recorded, so the caller stops the request:
+ * the warning or block notice is the reply, and running the command on top of it
+ * would reward the behaviour with an answer.
+ */
+async function recordAbuse(message, kind, lang) {
+  const userId = message?.author?.id;
+  if (!userId || userId === config.ownerId) return false;
+  let reason;
+  try { reason = abuseDetector.observe(userId, kind); }
+  catch { return false; }
+  if (!reason) return false;
+  let outcome;
+  try { outcome = abuseGuard.record(userId, { reason }); }
+  catch (error) {
+    console.warn(`Abuse guard storage failure: ${/^[A-Za-z0-9_]{1,40}$/.test(String(error?.code || '')) ? error.code : 'unknown'}`);
+    return false;
+  }
+  const text = outcome.action === 'permanent'
+    ? t('guard_warning_permanent', lang, { reason: guardReasonText(reason, lang) })
+    : t('guard_warning', lang, {
+      reason: guardReasonText(reason, lang),
+      duration: formatDuration(outcome.remainingMs),
+      strike: outcome.strike,
+    });
+  await safeReply(message, textMessage(text)).catch(() => {});
+  // Staff see the account and what it did; the user id is never a live mention.
+  try {
+    const channel = await guardAlertChannel(message);
+    if (channel) {
+      await channel.send(textMessage(t('guard_staff_alert', lang, {
+        user: `\`${userId}\``,
+        strike: outcome.strike,
+        reason: guardReasonText(reason, lang),
+        action: outcome.action === 'permanent'
+          ? t('guard_staff_permanent', lang)
+          : t('guard_staff_temporary', lang, { duration: formatDuration(outcome.remainingMs) }),
+      })));
+    }
+  } catch { /* an alert that cannot be delivered must not break the request */ }
+  return true;
+}
+
+// Which failure codes count as trying to make the bot misbehave, rather than a
+// request that simply could not be served.
+const ABUSE_ERROR_KINDS = Object.freeze({
+  GET_UNSAFE_URL: 'unsafe-input',
+  GET_TOO_LARGE: 'oversized',
+  HOSTILE_INPUT: 'hostile-upload',
+});
+
+async function recordFailureAbuse(message, error, lang) {
+  const code = String(error?.code || '');
+  const kind = ABUSE_ERROR_KINDS[code]
+    || (/exceeds the size limit/i.test(String(error?.message || '')) ? 'oversized' : null);
+  if (!kind) return false;
+  return recordAbuse(message, kind, lang);
+}
 
 function remainingCooldown(message) {
   if (message.author.id === config.ownerId || accessStore.status(message.author.id).premiumUntil) return 0;
@@ -822,6 +926,8 @@ async function handleObfuscatorSelection(interaction) {
 
 async function handleMessage(message) {
   if (message.author.bot || !allowed(message)) return;
+  // `.ping` measures how long the whole reply took, so the clock starts here.
+  const receivedAt = Date.now();
 
   const content = String(message.content || '').trim();
   const accessCommand = parseAccessCommand(content);
@@ -836,6 +942,19 @@ async function handleMessage(message) {
     } catch (error) {
       await safeReply(message, textMessage(accessFailure(error)));
       return;
+    }
+    // A block from the abuse guard stops every command, including the
+    // informational ones: the account is being refused, not rate-limited. A
+    // broken guard file must not take the whole bot down, so it is reported
+    // and skipped instead of refusing everyone.
+    if (message.author.id !== config.ownerId) {
+      let guardState = null;
+      try { guardState = abuseGuard.blocked(message.author.id); }
+      catch { console.warn('Abuse guard state could not be read; commands continue until it is restored.'); }
+      if (guardState?.blocked) {
+        await safeReply(message, textMessage(guardBlockedText(guardState, getUserLanguage(message.author.id))));
+        return;
+      }
     }
   }
   if (monitorCommand) {
@@ -944,6 +1063,68 @@ async function handleMessage(message) {
 
   if (parsed.kind === 'invalid') {
     await sendError(message, parsed.message, lang);
+    // Repeated malformed commands are the parser being probed, not a typo; the
+    // warning is the answer once the threshold is crossed.
+    await recordAbuse(message, 'invalid-command', lang);
+    return;
+  }
+
+  // Every recognised command counts toward a flood. A violation ends here: the
+  // guard's notice is the reply, so the burst never reaches an engine.
+  if (await recordAbuse(message, 'flood', lang)) return;
+
+  if (parsed.kind === 'ping') {
+    await safeReply(message, textMessage(formatPing(measurePing({
+      client: message.client,
+      receivedAt,
+      queue: jobQueue,
+      cooldownMs: currentCooldownMs(),
+    }))));
+    return;
+  }
+
+  if (parsed.kind === 'status') {
+    await safeReply(message, textMessage(formatStatusReport(buildStatusReport())));
+    return;
+  }
+
+  if (parsed.kind === 'guard') {
+    const admin = message.author.id === config.ownerId || message.member?.permissions?.has('Administrator') === true;
+    if (!admin) { await sendError(message, t('guard_admin_only', lang), lang); return; }
+    if (parsed.error) { await sendError(message, t('guard_usage', lang), lang); return; }
+    try {
+      if (parsed.action === 'reset') {
+        const result = abuseGuard.reset(parsed.target);
+        await safeReply(message, textMessage(t('guard_lifted', lang, {
+          subject: `\`${parsed.target}\``,
+          existed: result.existed ? 'yes' : 'no',
+        })));
+        return;
+      }
+      if (parsed.target) {
+        const state = abuseGuard.status(parsed.target);
+        const blocked = abuseGuard.blocked(parsed.target);
+        const stateText = blocked.permanent
+          ? t('guard_state_permanent', lang)
+          : blocked.blocked ? t('guard_state_muted', lang, { duration: formatDuration(blocked.remainingMs) })
+            : t('guard_state_clear', lang);
+        await safeReply(message, textMessage(state.strikes || blocked.blocked
+          ? t('guard_status_entry', lang, {
+            subject: `\`${parsed.target}\``,
+            strike: Math.max(1, state.strikes || blocked.strike || 1),
+            state: stateText,
+            reason: guardReasonText(state.reason, lang),
+          })
+          : t('guard_status_clear', lang, { subject: `\`${parsed.target}\`` })));
+        return;
+      }
+      const summary = abuseGuard.summary();
+      await safeReply(message, textMessage(t('guard_status_summary', lang, {
+        tracked: summary.tracked,
+        muted: summary.muted,
+        permanent: summary.permanent,
+      })));
+    } catch { await sendError(message, t('guard_storage_error', lang), lang); }
     return;
   }
 
@@ -1824,6 +2005,9 @@ async function handleMessage(message) {
     const diagnostic = f77FailureLog(error) || ironveilFailureLog(error) || herculesFailureLog(error)
       || exfuscatorFailureLog(error, engineStartedAt === undefined ? null : Date.now() - engineStartedAt, inputSize);
     if (diagnostic) console.warn(diagnostic);
+    // Some failures are attempts, not accidents: a hostile upload, a fetch to an
+    // internal address, or repeated oversized files. Those feed the guard.
+    await recordFailureAbuse(message, error, lang);
     const text = parsed.kind === 'get'
       ? getFailureText(error, lang)
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);

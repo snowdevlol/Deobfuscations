@@ -64,6 +64,24 @@ function parseCommand(content) {
     return { kind: 'help', page: page ? Math.max(0, Number(page[1]) - 1) : 0 };
   }
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
+  // Informational commands: they never download, execute or decode anything.
+  if (/^\.ping\s*$/i.test(text)) return { kind: 'ping' };
+  if (/^\.status\s*$/i.test(text)) return { kind: 'status' };
+  // `.guard status|reset [@member]` is the administrator's view of the abuse
+  // guard: it can lift a permanent block, so it is checked by the handler.
+  const guard = /^\.guard(?:\s+([\s\S]*))?$/i.exec(text);
+  if (guard) {
+    const tokens = String(guard[1] || '').trim().split(/\s+/).filter(Boolean);
+    const action = (tokens.shift() || '').toLowerCase();
+    if (!action) return { kind: 'guard', action: 'status', target: null, error: false };
+    if (!['status', 'reset'].includes(action)) return { kind: 'guard', action, target: null, error: true };
+    const token = tokens.shift() || '';
+    const mention = /^<@!?(\d{5,20})>$/.exec(token);
+    const target = mention ? mention[1] : /^\d{5,20}$/.test(token) ? token : null;
+    if (action === 'reset' && (!target || tokens.length)) return { kind: 'guard', action, target: null, error: true };
+    if (action === 'status' && (token && !target || tokens.length)) return { kind: 'guard', action, target: null, error: true };
+    return { kind: 'guard', action, target, error: false };
+  }
   // `.emojis` manages the application's own emoji pack; it never touches an
   // attachment except the zip the user attaches to the message.
   if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
