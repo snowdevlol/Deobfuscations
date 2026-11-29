@@ -125,7 +125,7 @@ async function dumpLuau(source, options = {}) {
   const baseline = await runWithLoopGuardFallback(source, {
     original: originalSource,
     instrumentation,
-    run: (text) => callWorker(text, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation, payload}),
+    run: (text) => callWorker(text, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation, payload, probeGlobals: options.probeGlobals === true}),
   });
   let output = baseline.output;
   let diagnostics;

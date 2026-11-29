@@ -1,5 +1,10 @@
 # Luraph 14.3 / 14.7 research and bot behavior
 
+## Reproducing one before/after pair
+
+`node Luraph/recover_envelope.js <wrapper.lua> <output-dir>` writes exactly what the envelope decoder produced — `vm.luau`, `data.bin`, `report.txt` — with no reformatting, no patching, no execution, and it refuses to overwrite an earlier run. On the pinned sample `071ece4a4f154e4a` it recovers a 68,286-byte interpreter (`sha256 20f1f13e…`) and 102,795 bytes of VM data (`sha256 41cc697f…`), and the Python reference prints the same data digest. See [attachments/verification](attachments/verification/README.md) for the report and the commands. This is the decoded container, not the protected application: the application stays inside the VM data.
+
+
 The bot's `.lph` command and `.deobf` Luraph button deliver **only `.lua` or `.luau`**, never ZIP or a VM-data report. They first attempt the corresponding user-provided 14.3 or 14.7 engine as described below. Both are experimental and neither guarantees recovery. On failure or an unusable result, for a recognized 14.3 or 14.7 banner the bot attempts static Luau formatting with StyLua's `--verify` for inputs up to 512 KiB and checks that visible URL spellings and LPH long-string payloads are preserved. If StyLua is skipped or fails, a second static pass inserts newlines only after semicolons outside strings and comments, then checks syntax with tree-sitter. This second pass supports inputs up to 4 MiB, refuses interpolated strings and malformed literals, and sends the unchanged input on failure. Both outcomes are clearly identified in the bot message: **formatted or unchanged protected wrapper, not deobfuscated source**. Input and output behavior are not verified; never execute untrusted code.
 
 The `.detect` / `.deobf` router recognizes the two banner versions separately and routes either to `.lph`; banner claims are forgeable. The v14.3 archive's bundled sample was tested through its backend and produced a formatted wrapper, not decoded application code.

@@ -1873,6 +1873,28 @@ end
 -- exposed in the environment so a target that captured it earlier still gets a
 -- clear budget error instead of a nil-call error.
 env.__step_budget = guard
+-- A target that finds a global missing fails later with `attempt to call a nil
+-- value` and no name, because the call goes through a table index it filled from
+-- this environment. Recording the keys the target looked up and did not find
+-- turns that dead end into a named list, and the value returned is unchanged, so
+-- the target behaves exactly as before.
+local missingGlobals = {}
+local missingGlobalCount = 0
+-- Opt-in only. A metatable on the globals table is visible to a detector
+-- (`getmetatable(getfenv())`), so enabling this deliberately changes what the
+-- target can observe; it is for a deliberate investigation of a named sample,
+-- never the default environment.
+if __arena_probe_globals == true then
+    pcall(setmetatable, env, {
+        __index = function(_, key)
+            if type(key) == "string" and missingGlobals[key] == nil and missingGlobalCount < 64 then
+                missingGlobals[key] = true
+                missingGlobalCount += 1
+            end
+            return nil
+        end,
+    })
+end
 setfenv(target, env)
 -- The target's own message rarely says enough: `attempt to call a nil value`
 -- with no name is the common shape, and without a traceback the observation is
@@ -2004,5 +2026,13 @@ local diagnostics = "{\"status\":" .. jsonQuote(runStatus) .. ",\"error\":" .. j
     .. ",\"taskYielded\":" .. tostring(taskYielded) .. ",\"pendingTasks\":" .. tostring(pendingTasks)
     .. ",\"loopCut\":" .. tostring(loopCut) .. ",\"loopBudget\":" .. tostring(loopBudget)
     .. ",\"loopUsed\":" .. tostring(loopUsed) .. ",\"cutoffReason\":" .. jsonQuote(cutoffReason)
-    .. ",\"traceback\":" .. jsonQuote(errorTraceback) .. "}"
+    .. ",\"traceback\":" .. jsonQuote(errorTraceback)
+    .. ",\"missingGlobals\":[" .. (function()
+        local names = {}
+        for key in next, missingGlobals do names[#names + 1] = key end
+        table.sort(names)
+        local encoded = {}
+        for _, key in ipairs(names) do encoded[#encoded + 1] = jsonQuote(key) end
+        return table.concat(encoded, ",")
+    end)() .. "]}"
 return output, observedCount, table.concat(encoded, ","), table.concat(scenario, "\n"), traceJson, diagnostics
