@@ -222,6 +222,132 @@ function unpackEnvelope(source, options = {}) {
   return { version, mode, streams, vm, data, notes };
 }
 
+// ---------------------------------------------------------------------------
+// Guard inventory
+//
+// This is a reading of what a wrapper does to protect itself, not a way past it.
+// Every entry below is a static observation with a location; none of them is
+// defeated, disabled or worked around here. The point is that a person deciding
+// whether a sample is worth running can see which protections they would be
+// up against.
+// ---------------------------------------------------------------------------
+
+// Strings built from escapes hide the API name from a plain text search:
+// "\x73\x74\x72\x69\x6e\x67" is `string`.
+function escapeShare(literal) {
+  const body = literal.slice(1, -1);
+  if (!body.length) return 0;
+  const escapes = (body.match(/\\(?:[0-9]{1,3}|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|z|.)/g) || []).join('').length;
+  return escapes / body.length;
+}
+
+function decodeLiteral(literal) {
+  const body = literal.slice(1, -1);
+  let out = '';
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '\\') { out += body[i]; continue; }
+    const next = body[i + 1];
+    if (next === 'z') { i++; while (i + 1 < body.length && /\s/.test(body[i + 1])) i++; continue; }
+    if (/[0-9]/.test(next)) {
+      let digits = '';
+      let j = i + 1;
+      while (j < body.length && digits.length < 3 && /[0-9]/.test(body[j])) { digits += body[j]; j++; }
+      out += String.fromCharCode(parseInt(digits, 10) & 0xff);
+      i = j - 1;
+      continue;
+    }
+    if (next === 'x' && /^[0-9a-fA-F]{2}$/.test(body.slice(i + 2, i + 4))) {
+      out += String.fromCharCode(parseInt(body.slice(i + 2, i + 4), 16));
+      i += 3;
+      continue;
+    }
+    if (next === 'u' && body[i + 2] === '{') {
+      const close = body.indexOf('}', i + 3);
+      if (close > 0) { out += String.fromCharCode(parseInt(body.slice(i + 3, close), 16)); i = close; continue; }
+    }
+    const simple = { a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+    out += simple[next] !== undefined ? simple[next] : next;
+    i++;
+  }
+  return out;
+}
+
+const GUARD_PATTERNS = [
+  { id: 'builtin-laundering', label: 'reads builtins through getfenv() lookups', re: /getfenv\s*\(\s*\)\s*\[/g },
+  { id: 'setfenv-write', label: 'writes the environment with setfenv', re: /\bsetfenv\s*\(/g },
+  { id: 'environment-assertion', label: 'asserts a Roblox global exists before continuing', re: /if\s+not\s+[A-Za-z_][\w.:]*\s+then/g },
+  { id: 'forced-error', label: 'raises an error from inside the wrapper', re: /\berror\s*\(/g },
+  { id: 'decompress-dependency', label: 'decompresses its own payload through a Roblox service', re: /DecompressBuffer|EncodingService/g },
+  { id: 'opaque-arithmetic', label: 'computes values from constant arithmetic (opaque predicates)', re: /\(\s*0[xXbB][0-9a-fA-F_]+\s*[+*%\-/]/g },
+  { id: 'debug-library', label: 'touches the debug library', re: /\bdebug\s*\.\s*[A-Za-z_]/g },
+  { id: 'function-dump', label: 'can dump a function body with string.dump', re: /string\s*\.\s*dump/g },
+  { id: 'coroutine-switch', label: 'yields or wraps coroutines', re: /coroutine\s*\.\s*(?:yield|wrap|resume|create)/g },
+  { id: 'dynamic-load', label: 'loads code with load/loadstring', re: /\b(?:loadstring|load)\s*\(/g },
+];
+
+/**
+ * Summarise the protections a Luraph wrapper carries.
+ *
+ * @param {string} source the wrapper, LPH blocks included
+ * @returns {{signals: object[], escapedLiterals: number, escapedExamples: string[],
+ *   opcodeMapLoops: number, blockBytes: number, codeBytes: number}}
+ */
+function scanAntiTamper(source) {
+  const text = String(source ?? '');
+  if (Buffer.byteLength(text, 'utf8') > MAX_INPUT_BYTES) throw new UnsupportedEnvelope('input exceeds limit');
+  const signals = [];
+  for (const pattern of GUARD_PATTERNS) {
+    const count = (text.match(pattern.re) || []).length;
+    if (count) signals.push({ id: pattern.id, label: pattern.label, count });
+  }
+
+  const literals = text.match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g) || [];
+  const escaped = literals.filter((literal) => literal.length > 3 && escapeShare(literal) >= 0.5);
+  const escapedExamples = [];
+  for (const literal of escaped) {
+    const value = decodeLiteral(literal);
+    if (value && !escapedExamples.includes(value)) escapedExamples.push(value);
+    if (escapedExamples.length === 8) break;
+  }
+
+  // `for K = 0, 255 do map[K] = f(K) end` is how the handler table gets built:
+  // the opcode assignment is produced at run time, not written in the file.
+  const opcodeMapLoops = (text.match(/for\s+[A-Za-z_]\w*\s*=\s*[\w.]+\s*,\s*(?:255|0[xX][fF][fF])\b/g) || []).length;
+
+  // A truncated block is a finding about the file, not a reason to refuse to
+  // describe the guards: measure what is there and say that it is incomplete.
+  let blockBytes = null;
+  try { blockBytes = readLphBlocks(text).reduce((sum, block) => sum + block.length, 0); }
+  catch { blockBytes = null; }
+
+  return {
+    signals,
+    escapedLiterals: escaped.length,
+    escapedExamples,
+    opcodeMapLoops,
+    blockBytes,
+    codeBytes: blockBytes === null ? text.length : Math.max(0, text.length - blockBytes),
+  };
+}
+
+function formatAntiTamperReport(inventory) {
+  if (!inventory) return '-- Luraph guards: nothing to report.';
+  const lines = [`guards observed: ${inventory.signals.length} signal(s)`];
+  for (const signal of inventory.signals) lines.push(`  ${signal.id} x${signal.count} — ${signal.label}`);
+  if (inventory.escapedLiterals) {
+    lines.push(`  escape-encoded strings x${inventory.escapedLiterals} — API names split into escapes`);
+    if (inventory.escapedExamples.length) lines.push(`    decoded: ${inventory.escapedExamples.join(', ')}`);
+  }
+  if (inventory.opcodeMapLoops) {
+    lines.push(`  runtime opcode map x${inventory.opcodeMapLoops} — 256-entry handler table built at run time`);
+  }
+  lines.push(inventory.blockBytes === null
+    ? `-- ${inventory.codeBytes} byte(s) read; the encoded payload is truncated or unreadable.`
+    : `-- ${inventory.codeBytes} byte(s) of wrapper code, ${inventory.blockBytes} chars of encoded payload.`);
+  lines.push('-- Static observation only: no signal is bypassed, and none proves a guard works.');
+  return lines.join('\n');
+}
+
 function formatEnvelopeReport(result, meta = {}) {
   if (!result || !result.streams) return '-- Luraph: nothing to report.';
   const lines = [];
@@ -240,7 +366,9 @@ function formatEnvelopeReport(result, meta = {}) {
     lines.push(parts.join(' · '));
   }
   for (const note of result.notes || []) lines.push('-- ' + note);
-  if (meta.elapsedMs) lines.push(`-- static only: nothing was executed (${meta.elapsedMs} ms).`);
+  lines.push(Number.isFinite(meta.elapsedMs)
+    ? `-- static only: nothing was executed (${meta.elapsedMs} ms).`
+    : '-- static only: nothing was executed.');
   return lines.join('\n');
 }
 
@@ -263,6 +391,10 @@ function dumpLuraph(source, options = {}) {
 
 module.exports = {
   UnsupportedEnvelope,
+  scanAntiTamper,
+  formatAntiTamperReport,
+  decodeLiteral,
+  escapeShare,
   MAX_INPUT_BYTES,
   detectVersion,
   readLphBlocks,

@@ -14,7 +14,8 @@ const zlib = require('node:zlib');
 const {
   UnsupportedEnvelope, detectVersion, readLphBlocks, decodeBase85,
   decompressStream, looksLikeVmSource, printableShare, unpackEnvelope,
-  formatEnvelopeReport, dumpLuraph,
+  formatEnvelopeReport, dumpLuraph, scanAntiTamper, formatAntiTamperReport,
+  decodeLiteral, escapeShare,
 } = require('../src/luraph-dumper');
 
 const BANNER = '-- This file was protected using Luraph Obfuscator v14.7\n';
@@ -165,4 +166,54 @@ test('a pinned real sample keeps its recovered digest', { skip: !fs.existsSync('
   assert.equal(stats.mode, 'partial_encoded_blob');
   assert.equal(stats.payloadBytes, 190464);
   assert.equal(stats.payloadSha256, 'b832d8d672992140e6926be4f623ad7798eac48cab77874993ef0e5fa8fdb5ac');
+});
+
+test('escape-encoded strings decode to the API name they hide', () => {
+  assert.equal(decodeLiteral('"\\x73\\x74\\x72\\x69\\x6e\\x67"'), 'string');
+  assert.equal(decodeLiteral('"\\114\\101a\\100"'), 'read');
+  assert.equal(decodeLiteral('"\\u{72}ead"'), 'read');
+  // \z swallows the whitespace after it, so a name can be split across padding.
+  assert.equal(decodeLiteral('"re\\z   a"'), 'rea');
+  assert.ok(escapeShare('"\\x73\\x74"') >= 0.5);
+  assert.ok(escapeShare('"readu8"') < 0.5);
+});
+
+test('the guard inventory names what a wrapper does to protect itself', () => {
+  const wrapper = `${BANNER}local a=getfenv()["\\x73\\x74\\x72\\x69\\x6e\\x67"]["\\x62\\x75\\x66\\x66\\x65\\x72"];`
+    + 'local b=(-3+((0x8*8)%(4*4)));'
+    + 'if not game.Players then error("no") end;'
+    + 'for K=0.0,255.0,1 do m[K]=f(K) end;'
+    + `local p=${block(zstd(Buffer.from('x')))}`;
+  const inventory = scanAntiTamper(wrapper);
+  const ids = inventory.signals.map((signal) => signal.id);
+  // The `error("no")` inside the assertion is itself a signal: forcing an
+  // error is how a failed check is made fatal.
+  assert.deepEqual(ids.sort(), ['builtin-laundering', 'environment-assertion', 'forced-error', 'opaque-arithmetic']);
+  assert.equal(inventory.escapedLiterals, 2);
+  assert.deepEqual(inventory.escapedExamples.sort(), ['buffer', 'string']);
+  assert.equal(inventory.opcodeMapLoops, 1);
+  assert.ok(inventory.blockBytes > 0);
+
+  const report = formatAntiTamperReport(inventory);
+  assert.match(report, /builtin-laundering x1/);
+  assert.match(report, /decoded: buffer, string/);
+  assert.match(report, /256-entry handler table built at run time/);
+  assert.match(report, /no signal is bypassed/);
+});
+
+test('a truncated payload is reported, not treated as a scan failure', () => {
+  const inventory = scanAntiTamper(`${BANNER}if not game then error(1) end [=[LPHabc`);
+  assert.equal(inventory.blockBytes, null);
+  assert.match(formatAntiTamperReport(inventory), /truncated or unreadable/);
+  assert.equal(formatAntiTamperReport(null), '-- Luraph guards: nothing to report.');
+});
+
+test('the pinned heavy sample keeps its measured guard counts', { skip: !fs.existsSync('/tmp/lph-corpus/04edb2ab693a9f85.lua') }, () => {
+  const source = fs.readFileSync('/tmp/lph-corpus/04edb2ab693a9f85.lua', 'utf8');
+  const inventory = scanAntiTamper(source);
+  const byId = Object.fromEntries(inventory.signals.map((signal) => [signal.id, signal.count]));
+  assert.equal(byId['builtin-laundering'], 1728);
+  assert.equal(byId['environment-assertion'], 1);
+  assert.equal(inventory.escapedLiterals, 2978);
+  assert.deepEqual(inventory.escapedExamples.slice(0, 3), ['string', 'buffer', 'sub']);
 });
