@@ -676,6 +676,29 @@ async function runDump(inputPath, outputPath, options = {}) {
   if (source.includes('\u0000')) throw Object.assign(new Error('binary input'), { code: 'INVALID_SOURCE' });
   const started = Date.now();
   const timeoutMs = options.timeoutMs || 45000;
+  // `.snv` default: the SnowVeil dumper. It reports wrapper anatomy, decodes the
+  // payload slices the wrapper's own alphabet allows, and observes one bounded
+  // sandbox run for buffers the static layer cannot reach. The behavioural trace
+  // stays available as `.snv --behavior`.
+  if (options.snowveilDump === true) {
+    const outcome = await require('./snowveil-dumper').dumpSnowveil(source, {
+      maxInputBytes: options.maxInputBytes,
+      capture: options.snowveilCapture !== false,
+      runSandbox: (code) => {
+        const remaining = timeoutMs - (Date.now() - started) - 2000;
+        if (remaining < 1000) throw Object.assign(new Error('No time left for the sandbox run.'), { code: 'ETIMEDOUT' });
+        return require('./dumper').dumpEnvironment(code, { runtime: 'luau', timeoutMs: remaining, loopGuard: true })
+          .then(result => result.source);
+      },
+    });
+    require('./sensitive-output').rejectSensitiveOutput(outcome.source);
+    await fs.promises.writeFile(outputPath, outcome.source, { encoding: 'utf8', mode: 0o600 });
+    return {
+      stdout: outcome.source, stderr: '', size: Buffer.byteLength(outcome.source),
+      stats: { lines: outcome.source.split('\n').length, diagnostics: { status: outcome.stats.decodedBytes || outcome.stats.captureChunks ? 'completed' : 'partial' }, snowveil: outcome.stats },
+      provider: 'local', snowveilDump: outcome.stats, snowveilWarnings: outcome.warnings,
+    };
+  }
   const existingTrace = options.snowveilClean === true && source.startsWith(require('./snowveil-trace-cleaner').HEADER);
   let result;
   try {

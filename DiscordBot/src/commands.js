@@ -33,7 +33,7 @@ const TOOLS = Object.freeze({
   '.ms3': { key: 'moonsec', label: 'MoonSec V3', outputExtension: '.lua', outputNote: 'Locally deobfuscated and formatted Lua/Luau without AI' },
   '.ms2': { key: 'moonsecv2', label: 'MoonSec V2', outputExtension: '.lua', outputNote: 'Experimental output; some MoonSec V2 variants are unsupported' },
   '.clyd': { key: 'clyde', label: 'Clyde V2', outputExtension: '.lua', outputNote: 'Static Clyde V2 output; input is not executed' },
-  '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'Luau simulated behavioral trace for SnowVeil inputs; partial and not original source' },
+  '.snv': { key: 'dump', label: 'SnowVeil Dumper', outputExtension: '.luau', outputNote: 'SnowVeil dump: wrapper anatomy, decoded payload slices and one bounded sandbox observation; not recovered source' },
   '.dump': { key: 'dump', label: 'Arena Env', outputExtension: '.luau', outputNote: 'Executes input in a simulated Roblox environment; output is a partial behavioral trace, not original source' },
   '.obs': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
   '.obsc': { key: 'obscura', label: 'Obscura VM (static)', outputExtension: '.lua', outputNote: 'Static Obscura shape analysis: the family, the recovered strings and constants, and the bootstrap or loader fields. Nothing is decrypted, executed or lifted back into source' },
@@ -83,7 +83,7 @@ function parseCommand(content) {
     };
   }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
-  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, wynReport = false;
+  let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false;
   let eatSeed, eatLayout, eatProfile;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
@@ -149,12 +149,13 @@ function parseCommand(content) {
   if (command === '.dump' || command === '.snv') {
     if (command === '.snv') runtime = 'luau';
     for (;;) {
-      const mode = /^--(luau|legacy|explore|trace|profile|scheduler|compat|clean)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
+      const mode = /^--(luau|legacy|explore|trace|profile|scheduler|compat|clean|behavior)(?:=([^\s]+)|\s+|$)/i.exec(remainder);
       if (!mode) break;
       const flag = mode[1].toLowerCase();
       const inlineValue = mode[2];
       remainder = remainder.slice(mode[0].length).trim();
       if (flag === 'clean') { if (command !== '.snv' || inlineValue || snvClean) return {kind:'invalid', message:'Invalid or repeated --clean option'}; snvClean = true; }
+      else if (flag === 'behavior') { if (command !== '.snv' || inlineValue || snvBehavior) return {kind:'invalid', message:'Invalid or repeated --behavior option'}; snvBehavior = true; }
       else if (flag === 'compat') { if (inlineValue || dumpCompat) return {kind:'invalid', message:'Invalid or repeated --compat option'}; dumpCompat = true; }
       else if (flag === 'explore') { if (inlineValue) return {kind:'invalid', message:'--explore does not take a value'}; exploreEvents = true; }
       else if (flag === 'trace') { if (inlineValue) return {kind:'invalid', message:'--trace does not take a value'}; trace = true; }
@@ -170,11 +171,16 @@ function parseCommand(content) {
     if (command === '.snv' && exploreEvents) return {kind:'invalid', message:'Use .dump --explore for synthetic callback comments; .snv removes comments'};
     if (snvClean && trace) return {kind:'invalid', message:'--clean cannot be combined with --trace'};
     if (command === '.snv' && explicitLegacy) return {kind:'invalid', message:'.snv requires Luau; --legacy is not supported'};
+    if (snvBehavior && trace) return {kind:'invalid', message:'--behavior cannot be combined with --trace'};
+    if (command === '.snv' && dumpCompat && !snvBehavior && !trace) return {kind:'invalid', message:'--compat applies to --behavior runs; add --behavior, or use --trace for JSON'};
+    if (command === '.snv' && snvClean && !snvBehavior) return {kind:'invalid', message:'--clean applies to --behavior runs; the default dump keeps its comments'};
+    if (command === '.snv' && !snvBehavior && profile) return {kind:'invalid', message:'--profile applies to --behavior runs; add --behavior'};
+    if (command === '.snv' && !snvBehavior && scheduler) return {kind:'invalid', message:'--scheduler applies to --behavior runs; add --behavior'};
     if (command === '.snv' && remainder.startsWith('--')) return {kind:'invalid', message:'Invalid SnowVeil Dumper option'};
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

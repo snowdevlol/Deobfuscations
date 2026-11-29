@@ -382,3 +382,11 @@ test('a single guard marker is not enough to name a product', () => {
   assert.deepStrictEqual(family('local a = game:GetService("TextService")\nreturn a'), []);
   assert.deepStrictEqual(family('local s = "runtime error-1301"\nreturn s'), []);
 });
+
+test('the SnowVeil generator banner names the family', () => {
+  const result = analyze('-- This file was generated using SnowVeil v3.9 [ https://discord.gg/x ]\nreturn 1');
+  assert.strictEqual(result.status, 'identified');
+  assert.strictEqual(result.candidates[0].family, 'SnowVeil');
+  assert.strictEqual(result.candidates[0].confidence, 'low');
+  assert.deepStrictEqual(family('local s = "generated using SnowVeil"\nreturn s'), []);
+});
