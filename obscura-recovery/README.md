@@ -60,6 +60,7 @@ Current dump hash (after milestone 1 + 2): `c53f8e181d23354a5d6ee82f4e979ce2b6fd
 | Sample | Input sha256 | Output file | Output sha256 |
 | --- | --- | --- | --- |
 | Obscura v5.3.4 loader, 10,608 B | `802e7aea6ed6a97d2e487c307f1c285964fb0b0e0a0d0fe880d5b43020d2849c` | `sample-v5.3.4.loader.lua` (2,554 B) | `f420fb8b602b7dc30ef01b874da382c8ab968e76c863b4a6962f1a6304681629` |
+| Obscura v5.3.4 bootstrap, 10,610 B (script `8325884935516334300`) | tool output, 2,554 B | `samples/bootstrap-8325884935516334300.lua` (`c726d497c8d0f3ff734136addbf7792905e379af73e2a2aa27bafe3708670215`) | `samples/bootstrap-8325884935516334300.formatted.lua` (`45a926d164bdb51d9b7b7b60ae3a2b3f94b42c67a045c2cfcb479c1089584da3`) |
 | VM payload, 1,008,822 B | — | `bot-output.txt` (1,475,802 B) | `c53f8e181d23354a5d6ee82f4e979ce2b6fd654d5eebd4cb976547ac83479f4b` |
 
 The first file is the first layer recovered by `.obs` without executing anything:
