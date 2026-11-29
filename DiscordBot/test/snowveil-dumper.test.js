@@ -15,8 +15,8 @@ const {
 // The dumper recovers a per-file seed by replaying the sample's own xorshift
 // shuffle, so the test builds a sample the same way: encode known bytes into a
 // `{3, "…", n}` spec and embed the seed as an integer literal.
-function encodeSlice(bytes, seed) {
-  const digits = alphabetFor(seed);
+function encodeSlice(bytes, seed, radix = 88) {
+  const digits = alphabetFor(seed, radix);
   const chars = [];
   for (const [charCode, digit] of digits) chars[digit] = String.fromCharCode(charCode);
   const padded = Buffer.alloc(Math.ceil(bytes.length / 4) * 4);
@@ -26,19 +26,19 @@ function encodeSlice(bytes, seed) {
     let value = padded.readUInt32BE(offset);
     const group = new Array(5);
     for (let index = 4; index >= 0; index -= 1) {
-      group[index] = chars[value % 88];
-      value = Math.floor(value / 88);
+      group[index] = chars[value % radix];
+      value = Math.floor(value / radix);
     }
     text += group.join('');
   }
   return `{3, "${text}", ${bytes.length}}`;
 }
 
-function sampleSource(bytes, seed) {
+function sampleSource(bytes, seed, radix = 88) {
   return [
     '-- This file was generated using SnowVeil v3.9 [ https://discord.gg/example ]',
     'local payload = {',
-    `    ${encodeSlice(bytes, seed)},`,
+    `    ${encodeSlice(bytes, seed, radix)},`,
     '}',
     `local seed = ${seed}`,
     'local function bind(library, member) return getfenv()[library][member] end',
@@ -111,7 +111,7 @@ test('the dump is valid Luau, states its limits, and reports a bounded sandbox r
   assert.match(outcome.source, /not recovered source, not a VM lift, and not a bypass claim/);
   assert.deepEqual(outcome.stats, {
     family: 'SnowVeil', version: '3.9', inputBytes: Buffer.byteLength(source), bindings: 2,
-    slices: 1, slicesDecoded: 1, decodedBytes: payload.length, seed: 4082494838,
+    slices: 1, slicesDecoded: 1, decodedBytes: payload.length, seed: 4082494838, radix: 88,
     captureChunks: 1, captureRan: true,
   });
   assert.deepEqual(outcome.warnings, []);
@@ -166,4 +166,18 @@ test('a captured header tag is reported, but only when it is ASCII', () => {
   assert.equal(headerMagic('49326a29213c3640'), 'I2j)!<6@');
   assert.equal(headerMagic('00ff0102030405'), null);
   assert.equal(headerMagic(''), null);
+});
+
+test('a wider radix variant is recovered from the same invariants', () => {
+  // Some SnowVeil builds map 92 characters and accumulate in base 92 instead of
+  // 88; the wrapper states both numbers, and the decoder invariants pick it.
+  const payload = Buffer.from('payload encoded with the wider radix');
+  const source = sampleSource(payload, 2151648426, 92);
+  const specs = blobSpecs(source);
+  const recovered = recoverSeed(source, specs);
+  assert.ok(recovered, 'seed/radix pair was not recovered');
+  assert.equal(recovered.seed, 2151648426);
+  assert.equal(recovered.radix, 92);
+  const decoded = decodeSpec(specs[0], recovered.digits, recovered.radix);
+  assert.deepEqual(Buffer.from(decoded.bytes), payload);
 });
