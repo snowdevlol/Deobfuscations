@@ -153,6 +153,12 @@ const translations = {
     // --- Help ---
     help_title: 'Deobfuscation Bot Help',
     help_description: 'English-language Lua/Luau deobfuscation bot using Discord Components V2.',
+    help_category_start: "Start",
+    help_category_bytecode: "Bytecode",
+    help_category_vm: "VM families",
+    help_category_modern: "Modern wrappers",
+    help_category_tools: "Tools",
+    help_cmd_emojis: "`.emojis [server] [add|prune|replace|delete] [folder|link]` — owner only: manage the emoji pack the bot uses as icons, and the server's own emojis.",
     help_category_language: 'Language',
     help_category_deobfuscation: 'Deobfuscation',
     help_cmd_leg: '`.leg en` — Confirm English as the bot language.',

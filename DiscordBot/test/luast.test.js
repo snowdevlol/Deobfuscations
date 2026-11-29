@@ -35,8 +35,14 @@ test('`.lus` and `.deobf` route the supported Luast v1 banner to the Luau output
   assert.equal(outputExtensionFor(parsed.tool, 'protected.lua'), '.luau');
   assert.equal(detectEngine(fs.readFileSync(sample)), 'luast');
   assert.match(t('help_cmd_lus', 'en'), /Luast v1\.0\.x/);
-  const help = buildHelpContainer('en', t).map(item => JSON.stringify(item.toJSON())).join('\n');
-  assert.match(help, /\.lus/);
+  // The help is paginated: `.lus` is guaranteed to appear on one of the pages.
+  const pages = [];
+  for (let index = 0; index < 12; index += 1) {
+    const text = buildHelpContainer('en', t, index).map(item => JSON.stringify(item.toJSON())).join('\n');
+    if (pages.includes(text)) break;
+    pages.push(text);
+  }
+  assert.match(pages.join('\n'), /\.lus/);
 });
 
 test('Luast v1.0.1 sample is statically reconstructed into readable Lua without execution', t => {

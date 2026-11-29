@@ -57,7 +57,10 @@ const LABELS = {
 
 function parseCommand(content) {
   const text = String(content || '').trim();
-  if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
+  if (/^\.help(?:\s|$)/i.test(text)) {
+    const page = /^\.help\s+(\d{1,2})\s*$/i.exec(text);
+    return { kind: 'help', page: page ? Math.max(0, Number(page[1]) - 1) : 0 };
+  }
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
   // `.emojis` manages the application's own emoji pack; it never touches an
   // attachment except the zip the user attaches to the message.

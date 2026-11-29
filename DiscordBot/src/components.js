@@ -18,6 +18,45 @@ const { icon, iconUrl } = require('./icons');
 
 const IS_COMPONENTS_V2 = true;
 
+// ---------- Formatting vocabulary ----------
+// One place decides how a heading, a label, a quote and small print look, so
+// every container reads the same way:
+//   ##      the one heading of a message
+//   ###     a section inside it
+//   > ...   an emphasised statement (a warning, a note, a summary line)
+//   **__x__**  a label that must not be missed
+//   -#      meta: engine, file, duration, counts
+// Colors are deliberately absent: the layout carries the hierarchy, and a
+// colored bar next to every reply is noise.
+function h2(iconName, text, fallback) {
+  const mark = icon(iconName, fallback);
+  return `## ${mark ? `${mark} ` : ''}${text}`;
+}
+
+function h3(text) {
+  return `### ${text}`;
+}
+
+function label(text) {
+  return `**__${text}__**`;
+}
+
+function small(text) {
+  return `-# ${text}`;
+}
+
+/** A blockquote: every line gets the marker, or only the first one is quoted. */
+function quote(text) {
+  return String(text || '')
+    .split('\n')
+    .map((line) => (line ? `> ${line}` : '>'))
+    .join('\n');
+}
+
+function metaLine(parts) {
+  return small(parts.filter(Boolean).join('  ·  '));
+}
+
 // ---------- Centralized Components V2 builders ----------
 // All user-facing UI goes through these builders. No traditional embeds, no embed colors.
 
@@ -31,7 +70,7 @@ function displayFilename(value) {
 function buildProcessingContainer(engine, filename, lang, t, queued = false) {
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`## ${icon('busy')} ${t('status_received', lang)}\n${queued ? t('job_queued', lang) : t('status_processing', lang, { engine })}`)
+      new TextDisplayBuilder().setContent(`## ${icon('busy')} ${t('status_received', lang)}\n${quote(queued ? t('job_queued', lang) : t('status_processing', lang, { engine }))}`)
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true))
     .addTextDisplayComponents(
@@ -98,10 +137,6 @@ function buildResultContainer(result, lang, t, attachmentNames = []) {
   } else {
     container.addTextDisplayComponents(...textParts.map(text => new TextDisplayBuilder().setContent(text)));
   }
-  // A single accent line separates done / review / failed without a colour that
-  // contradicts the heading.
-  container.setAccentColor(result.partialAnalysis || result.reviewWarning || result.formattingWarning || result.inspectionOnly
-    ? 0xE0A030 : result.success ? 0x3BA55D : 0xE74C3C);
   container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
 
   for (const name of attachmentNames) container.addFileComponents(new FileBuilder().setURL(`attachment://${name}`));
@@ -116,7 +151,7 @@ function buildErrorContainer(message, lang, t) {
   const detail = escapeMarkdown(String(message ?? '').trim().slice(0, 1800));
   const container = new ContainerBuilder()
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`## ${icon('fail')} ${t('status_failed', lang)}\n-# ${icon('info')} ${detail || t('err_internal_error', lang)}`)
+      new TextDisplayBuilder().setContent(`## ${icon('fail')} ${t('status_failed', lang)}\n${quote(detail || t('err_internal_error', lang))}`)
     );
 
   return [container];
@@ -232,87 +267,124 @@ function boundText(text) {
   return text.length > 3900 ? `${text.slice(0, 3899)}…` : text;
 }
 
-function buildHelpContainer(lang, t) {
-  const lines = [
-    `# ${t('help_title', lang)}`,
-    '',
-    `__${t('help_description', lang)}__`,
-    t('help_cmd_help', lang),
-    t('help_cmd_get', lang),
-    '',
-    `## ${t('help_category_language', lang)}`,
-    t('help_cmd_leg', lang),
-    '',
-    `## ${t('help_category_deobfuscation', lang)}`,
-    t('help_cmd_deobf', lang),
-    t('help_cmd_detect', lang),
-    t('help_cmd_decomplier', lang),
-    t('help_cmd_support', lang),
-    t('help_cmd_luac', lang),
-    t('help_cmd_lbc', lang),
-    t('help_cmd_lob', lang),
-    t('help_cmd_hec', lang),
-    t('help_cmd_ib2', lang),
-    t('help_cmd_irv', lang),
-    t('help_cmd_lus', lang),
-    t('help_cmd_obsc', lang),
-    t('help_cmd_obs', lang),
-    t('help_cmd_gof', lang),
-    t('help_cmd_psu', lang),
-    t('help_cmd_exf', lang),
-    t('help_cmd_mnv', lang),
-    t('help_cmd_eat', lang),
-    t('help_cmd_xh', lang),
-    t('help_cmd_lph', lang),
-    t('help_cmd_phs', lang),
-    t('help_cmd_azt', lang),
-    t('help_cmd_wrd', lang),
-    t('help_cmd_25ms', lang),
-    t('help_cmd_wyn', lang),
-    t('help_cmd_77', lang),
-    t('help_cmd_clyd', lang),
-    t('help_cmd_ms2', lang),
-    t('help_cmd_msc', lang),
-    t('help_cmd_ms3', lang),
-    t('help_cmd_rbx', lang),
-    t('help_cmd_dump', lang),
-    t('help_cmd_snv', lang),
-    t('help_cmd_exfenv', lang),
-    t('help_cmd_format', lang),
-    t('help_cmd_rename', lang),
-    t('help_cmd_reconstruct', lang),
-    '',
-    t('help_file_input', lang),
-    t('help_limits', lang),
-    t('help_setup', lang),
-    '',
-    t('help_supported_languages', lang),
-    t('help_default_language', lang),
+/** The help text, grouped. A group is never split unless it alone is too big. */
+function helpSections(lang, t) {
+  const line = (key) => small(t(key, lang));
+  return [
+    { title: t('help_category_start', lang) || 'Start', icon: 'info', lines: [line('help_cmd_help'), line('help_cmd_get')] },
+    { title: t('help_category_language', lang), icon: 'lang', lines: [line('help_cmd_leg')] },
+    { title: t('help_category_deobfuscation', lang), icon: 'engine', lines: [
+      line('help_cmd_deobf'), line('help_cmd_detect'), line('help_cmd_decomplier'), line('help_cmd_support'),
+    ] },
+    { title: t('help_category_bytecode', lang) || 'Bytecode', icon: 'bytecode', lines: [line('help_cmd_luac'), line('help_cmd_lbc')] },
+    { title: t('help_category_vm', lang) || 'VM families', icon: 'vm', lines: [
+      line('help_cmd_lob'), line('help_cmd_hec'), line('help_cmd_ib2'), line('help_cmd_irv'), line('help_cmd_lus'),
+      line('help_cmd_gof'), line('help_cmd_psu'), line('help_cmd_exf'), line('help_cmd_exfenv'), line('help_cmd_mnv'),
+      line('help_cmd_eat'), line('help_cmd_xh'), line('help_cmd_lph'), line('help_cmd_phs'), line('help_cmd_azt'),
+    ] },
+    { title: t('help_category_modern', lang) || 'Modern', icon: 'shield', lines: [
+      line('help_cmd_wrd'), line('help_cmd_25ms'), line('help_cmd_wyn'), line('help_cmd_77'), line('help_cmd_clyd'),
+      line('help_cmd_ms2'), line('help_cmd_ms3'), line('help_cmd_msc'), line('help_cmd_rbx'), line('help_cmd_dump'), line('help_cmd_snv'),
+    ] },
+    { title: t('help_category_tools', lang) || 'Tools', icon: 'tools', lines: [
+      line('help_cmd_format'), line('help_cmd_rename'), line('help_cmd_reconstruct'), line('help_cmd_emojis'),
+      line('help_cmd_access'), line('help_cmd_monitoring'), line('help_setup'),
+    ] },
   ];
+}
 
-  // Discord limits each text display to 4000 characters.
-  const chunks = [''];
-  for (const line of lines) {
-    const i = chunks.length - 1;
-    const next = chunks[i] ? chunks[i] + '\n' + line : line;
-    if (next.length > 4000) chunks.push(line);
-    else chunks[i] = next;
+const HELP_BUDGET = 3300;
+
+/**
+ * Pages of help, one container each.
+ *
+ * The full list is ~6,000 characters, which is more than one message may carry,
+ * so it is paginated instead of truncated: every page is a heading, its
+ * sections, and a navigation row.
+ */
+function buildHelpPages(lang, t, page = 0) {
+  const sections = helpSections(lang, t);
+  const pages = [];
+  let current = { blocks: [], size: 0 };
+  const push = (block) => {
+    if (current.size + block.length + 1 > HELP_BUDGET && current.blocks.length) {
+      pages.push(current);
+      current = { blocks: [], size: 0 };
+    }
+    current.blocks.push(block);
+    current.size += block.length + 1;
+  };
+  for (const section of sections) {
+    push(`\n${h3(`${icon(section.icon) ? `${icon(section.icon)} ` : ''}${section.title}`)}\n${section.lines.join('\n')}`);
   }
-  const container = new ContainerBuilder()
-    .addTextDisplayComponents(...chunks.filter(Boolean).map(chunk => new TextDisplayBuilder().setContent(chunk)));
+  if (current.blocks.length) pages.push(current);
+  const total = Math.max(1, pages.length);
+  const index = Math.min(Math.max(Number(page) || 0, 0), total - 1);
 
+  return {
+    page: index,
+    total,
+    containers: buildHelpPageContainers(pages, index, total, lang, t),
+  };
+}
+
+function buildHelpPageContainers(pages, index, total, lang, t) {
+  const chosen = pages[index] || pages[0] || { blocks: [] };
+  const head = [
+    h2('help', t('help_title', lang), '❓'),
+    pageHeader(t('help_description', lang), index, total),
+    '',
+  ];
+  const tail = [
+    '',
+    quote(t('help_limits', lang)),
+    small(t('help_file_input', lang)),
+    small([t('help_supported_languages', lang), t('help_default_language', lang)].join('  ·  ')),
+  ];
+  const body = [...head, ...chosen.blocks, ...tail].join('\n').replace(/\n{3,}/g, '\n\n');
+  const chunks = [];
+  let buffer = '';
+  for (const line of body.split('\n')) {
+    if (buffer.length + line.length + 1 > 3900) { chunks.push(buffer); buffer = line; }
+    else buffer = buffer ? `${buffer}\n${line}` : line;
+  }
+  if (buffer) chunks.push(buffer);
+
+  const container = new ContainerBuilder().addTextDisplayComponents(...chunks.map((chunk) => new TextDisplayBuilder().setContent(chunk)));
+  if (total > 1) {
+    container.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`help-page:${Math.max(0, index - 1)}`).setLabel('‹ Prev')
+        .setStyle(ButtonStyle.Secondary).setDisabled(index === 0),
+      new ButtonBuilder().setCustomId('help-page:noop').setLabel(`${index + 1}/${total}`)
+        .setStyle(ButtonStyle.Secondary).setDisabled(true),
+      new ButtonBuilder().setCustomId(`help-page:${Math.min(total - 1, index + 1)}`).setLabel('Next ›')
+        .setStyle(ButtonStyle.Secondary).setDisabled(index === total - 1),
+    ));
+  }
   return [container];
+}
+
+function pageHeader(description, index, total) {
+  return `${quote(description)}${total > 1 ? `\n${small(`page ${index + 1}/${total}`)}` : ''}`;
+}
+
+function buildHelpContainer(lang, t, page = 0) {
+  return buildHelpPages(lang, t, page).containers;
 }
 
 function buildSupportContainer(lang, t) {
   const lines = [
-    `# ${t('support_title', lang)}`,
-    `## ${t('support_deobf_title', lang)}`,
-    t('support_deobf_list', lang),
+    h2('pick', t('support_title', lang), '🧩'),
     '',
-    `## ${t('support_detect_title', lang)}`,
-    t('support_detect_list', lang),
-    '', `__${t('support_note', lang)}__`, '', t('support_dump', lang),
+    h3(`${icon('engine') ? `${icon('engine')} ` : ''}${t('support_deobf_title', lang)}`),
+    small(t('support_deobf_list', lang)),
+    '',
+    h3(`${icon('scan') ? `${icon('scan')} ` : ''}${t('support_detect_title', lang)}`),
+    small(t('support_detect_list', lang)),
+    '',
+    quote(t('support_note', lang)),
+    '',
+    small(t('support_dump', lang)),
   ];
   return [new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join('\n')))];
 }
@@ -346,6 +418,7 @@ module.exports = {
   buildDetectionContainer,
   buildObfuscatorSelectionContainer,
   buildHelpContainer,
+  buildHelpPages,
   buildSupportContainer,
   buildLanguageConfirmationContainer,
   buildLanguageInvalidContainer,
