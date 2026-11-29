@@ -209,14 +209,14 @@ const { buildEmojiContainer } = require('../src/components');
 const { t } = require('../src/i18n');
 
 test('`.emojis` parses into the actions the handler runs', () => {
-  assert.deepEqual(parseEmojiArgs(''), { action: 'list', names: [], scope: 'application', folder: '' });
-  assert.deepEqual(parseEmojiArgs('server list'), { action: 'list', names: [], scope: 'server', folder: '' });
-  assert.deepEqual(parseEmojiArgs('delete all'), { action: 'delete', names: [], all: true, scope: 'application', folder: '' });
-  assert.deepEqual(parseEmojiArgs('delete done, warn'), { action: 'delete', names: ['done', 'warn'], all: false, scope: 'application', folder: '' });
-  assert.deepEqual(parseEmojiArgs('delete'), { action: 'invalid', reason: 'no-name', scope: 'application', folder: '' });
-  assert.deepEqual(parseEmojiArgs('server delete all'), { action: 'delete', names: [], all: true, scope: 'server', folder: '' });
-  assert.deepEqual(parseEmojiArgs('add'), { action: 'add', names: [], scope: 'application', folder: '' });
-  assert.deepEqual(parseEmojiArgs('add 512'), { action: 'add', names: [], scope: 'application', folder: '512' });
+  assert.deepEqual(parseEmojiArgs(''), { action: 'list', names: [], scope: 'application', folder: '', source: '' });
+  assert.deepEqual(parseEmojiArgs('server list'), { action: 'list', names: [], scope: 'server', folder: '', source: '' });
+  assert.deepEqual(parseEmojiArgs('delete all'), { action: 'delete', names: [], all: true, scope: 'application', folder: '', source: '' });
+  assert.deepEqual(parseEmojiArgs('delete done, warn'), { action: 'delete', names: ['done', 'warn'], all: false, scope: 'application', folder: '', source: '' });
+  assert.deepEqual(parseEmojiArgs('delete'), { action: 'invalid', reason: 'no-name', scope: 'application', folder: '', source: '' });
+  assert.deepEqual(parseEmojiArgs('server delete all'), { action: 'delete', names: [], all: true, scope: 'server', folder: '', source: '' });
+  assert.deepEqual(parseEmojiArgs('add'), { action: 'add', names: [], scope: 'application', folder: '', source: '' });
+  assert.deepEqual(parseEmojiArgs('add 512'), { action: 'add', names: [], scope: 'application', folder: '512', source: '' });
   assert.equal(parseEmojiArgs('nope').action, 'invalid');
 });
 
@@ -365,4 +365,78 @@ test('a pack bigger than the 50-emoji cap uploads up to the cap and says so', ()
   const second = pack.planSync(kept, many);
   assert.equal(second.create.length, 2);
   assert.equal(second.capped.length, 3);
+});
+
+// ---- packs that come from a link ----
+
+const source = require('../src/emoji-source');
+
+test('a github folder link becomes a pack, with no attachment involved', async () => {
+  const listing = [
+    { type: 'file', name: 'verified.png', path: 'icons/verified.png', size: PNG.length },
+    { type: 'file', name: 'no.png', path: 'icons/no.png', size: PNG.length },
+    { type: 'file', name: 'readme.md', path: 'icons/readme.md', size: 10 },
+  ];
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(url);
+    if (url.includes('/contents/')) {
+      if (/contents\/icons\?/.test(url)) return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(JSON.stringify(listing)) };
+      return { ok: true, status: 200, arrayBuffer: async () => PNG };
+    }
+    return { ok: false, status: 404, arrayBuffer: async () => Buffer.alloc(0) };
+  };
+  const result = await source.fetchPack({
+    url: 'https://github.com/o/r/tree/main/icons', maxBytes: 5 * 1024 * 1024, fetch,
+  });
+  assert.deepEqual(result.pack.map((item) => item.name), ['verified', 'no']);
+  assert.equal(result.folder, 'icons');
+  assert.ok(calls.every((url) => url.startsWith('https://api.github.com/repos/o/r/contents/')));
+});
+
+test('an archive with several sizes collapses to the folder that fits', () => {
+  const big = Buffer.concat([PNG, Buffer.alloc(300 * 1024)]);
+  const entries = [
+    { name: 'pack/512/bot.png', data: big },
+    { name: 'pack/512/bug.png', data: big },
+    { name: 'pack/128/bot.png', data: PNG },
+    { name: 'pack/128/bug.png', data: PNG },
+    { name: 'pack/128/code.png', data: PNG },
+  ];
+  const chosen = source.chooseFolder(entries);
+  assert.equal(chosen.folder, '128');
+  assert.deepEqual(chosen.entries.map((entry) => entry.name), ['pack/128/bot.png', 'pack/128/bug.png', 'pack/128/code.png']);
+});
+
+test('a link from anywhere else is refused before any request', async () => {
+  let called = false;
+  const fetch = async () => { called = true; return { ok: true, status: 200, arrayBuffer: async () => PNG }; };
+  await assert.rejects(
+    () => source.fetchPack({ url: 'https://example.com/pack.zip', maxBytes: 1024, fetch }),
+    (error) => error.code === 'EMOJI_SOURCE_URL',
+  );
+  assert.equal(called, false);
+});
+
+test('`.emojis add <link>` keeps the link out of the folder slot', () => {
+  assert.deepEqual(parseEmojiArgs('add https://github.com/o/r/archive/refs/heads/main.zip'), {
+    action: 'add', names: [], scope: 'application', folder: '',
+    source: 'https://github.com/o/r/archive/refs/heads/main.zip',
+  });
+  assert.equal(parseEmojiArgs('add http://github.com/o/r').reason, 'insecure');
+});
+
+test('the pack on disk is used when nothing is attached and no link is given', async () => {
+  const file = path.join(os.tmpdir(), `pack-${process.pid}.zip`);
+  fs.writeFileSync(file, makeZip([
+    { name: 'pack/128/verified.png', data: PNG },
+    { name: 'pack/512/verified.png', data: Buffer.concat([PNG, Buffer.alloc(300 * 1024)]) },
+  ]));
+  const fetch = fakeFetch([{ body: { items: [] } }, { body: { id: '700000000000000001' } }]);
+  const report = await runEmojiCommand({
+    action: 'add', folder: '128', packPath: file, token: 'x', applicationId: '123456789012345678', fetch,
+  });
+  assert.deepEqual(report.added, ['verified']);
+  assert.equal(report.map.verified, '700000000000000001');
+  fs.rmSync(file, { force: true });
 });

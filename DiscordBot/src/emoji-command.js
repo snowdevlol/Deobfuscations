@@ -15,6 +15,7 @@
  */
 
 const { deleteEmojis, listEmojis, readPack, syncEmojis } = require('./emoji-pack');
+const { fetchPack } = require('./emoji-source');
 
 /** Actions the command accepts, and the ones that need a pack. */
 const ACTIONS = new Set(['list', 'delete', 'add', 'prune', 'replace', 'purge']);
@@ -35,19 +36,30 @@ function parseEmojiArgs(text) {
   }
   const action = parts.length ? parts[0].toLowerCase() : 'list';
   if (!ACTIONS.has(action)) {
-    return { action: 'invalid', reason: 'unknown', argument: parts[0], scope, folder: '' };
+    return { action: 'invalid', reason: 'unknown', argument: parts[0], scope, folder: '', source: '' };
   }
   // `delete done, warn` and `delete done warn` mean the same thing.
   const rest = parts.slice(1).flatMap((part) => part.split(',').map((name) => name.trim()).filter(Boolean));
   if (action === 'delete') {
-    if (!rest.length) return { action: 'invalid', reason: 'no-name', scope, folder: '' };
+    if (!rest.length) return { action: 'invalid', reason: 'no-name', scope, folder: '', source: '' };
     const all = rest.length === 1 && /^(all|\*)$/i.test(rest[0]);
-    return { action: 'delete', names: all ? [] : rest, all, scope, folder: '' };
+    return { action: 'delete', names: all ? [] : rest, all, scope, folder: '', source: '' };
   }
-  // `add 512` / `prune 512` reads only that folder inside the zip: a pack that
-  // ships several sizes must not upload all of them.
-  const folder = NEEDS_PACK.has(action) && rest.length ? rest[0] : '';
-  return { action, names: [], scope, folder };
+  // `add 512` reads only that folder; `add <https url>` downloads the pack, so a
+  // deployment where a zip cannot be attached still works.
+  // `add <url> <folder>` accepts both: the link says where the pack lives, the
+  // word after it says which folder inside it to use.
+  let source = '';
+  let folder = '';
+  if (NEEDS_PACK.has(action)) {
+    for (const token of rest) {
+      if (/^https?:\/\//i.test(token)) {
+        if (!/^https:\/\//i.test(token)) return { action: 'invalid', reason: 'insecure', scope, folder: '', source: '' };
+        if (!source) source = token;
+      } else if (!folder) folder = token;
+    }
+  }
+  return { action, names: [], scope, folder, source };
 }
 
 /** The guild's own emojis, in the same shape the application scope reports. */
@@ -98,7 +110,20 @@ async function runEmojiCommand(options) {
   }
   if (!NEEDS_PACK.has(action)) return { action: 'invalid', scope, reason: 'unknown' };
 
-  const pack = options.packBytes ? readPack(options.packBytes, { folder: options.folder }) : [];
+  // Three sources, in order: the attachment, a link, then the pack this
+  // deployment keeps on disk (`EMOJI_PACK_PATH`) — so no upload is required.
+  let pack = options.packBytes ? readPack(options.packBytes, { folder: options.folder }) : [];
+  if (!pack.length && !options.source && options.packPath) {
+    pack = readPack(options.packPath, { folder: options.folder });
+  }
+  let sourceFolder = options.folder || '';
+  if (!pack.length && options.source) {
+    const downloaded = await fetchPack({
+      url: options.source, folder: options.folder, token: options.githubToken, maxBytes: options.maxBytes || 5 * 1024 * 1024,
+    });
+    pack = downloaded.pack;
+    sourceFolder = downloaded.folder || '';
+  }
   if (!pack.length) return { action: 'invalid', scope, reason: 'no-pack' };
   const synced = await syncEmojis({
     token,
@@ -111,6 +136,7 @@ async function runEmojiCommand(options) {
   return {
     action,
     scope,
+    folder: sourceFolder || undefined,
     added: synced.create.length ? synced.create.map((entry) => entry.name) : [],
     removed: synced.remove,
     kept: synced.keep,

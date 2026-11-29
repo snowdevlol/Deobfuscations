@@ -15,6 +15,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { readPack, syncEmojis } = require('../src/emoji-pack');
+const { fetchPack } = require('../src/emoji-source');
 
 const ROOT = path.join(__dirname, '..');
 const MAP_FILE = path.join(ROOT, 'data', 'emoji-map.json');
@@ -43,7 +44,11 @@ async function main() {
   }
   // `--purge` clears the application's emojis and uploads nothing, for a pack
   // that will be added by hand.
-  const pack = options.source ? readPack(options.source, { prefix: options.prefix, folder: options.folder }) : [];
+  const isUrl = /^https:\/\//i.test(options.source || '');
+  const pack = isUrl ? (await fetchPack({
+    url: options.source, folder: options.folder, token: process.env.GITHUB_TOKEN, maxBytes: 5 * 1024 * 1024,
+  })).pack
+    : options.source ? readPack(options.source, { prefix: options.prefix, folder: options.folder }) : [];
   if (!pack.length && !options.purge) {
     console.error('No usable images in that pack.');
     process.exit(1);

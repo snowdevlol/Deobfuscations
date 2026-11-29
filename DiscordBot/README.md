@@ -607,6 +607,19 @@ node scripts/sync-emojis.js emoji-pack.zip --dry-run   # what would change
 node scripts/sync-emojis.js emoji-pack.zip             # add what is missing
 node scripts/sync-emojis.js emoji-pack.zip --prune     # also remove the ones the pack drops
 node scripts/sync-emojis.js emoji-pack.zip --replace   # re-upload every packed emoji (image edited)
+
+A pack can be pulled from GitHub instead of attached:
+
+```bash
+node scripts/sync-emojis.js https://github.com/owner/repo/archive/refs/heads/main.zip --plan
+node scripts/sync-emojis.js https://github.com/owner/repo/tree/main/icons --replace
+```
+
+Only `github.com`, `api.github.com`, `raw.githubusercontent.com`, `codeload.github.com` and
+`objects.githubusercontent.com` are contacted, over https, inside the deployment's size cap. A
+folder link lists its files through the contents API and reads each image through it too, so a
+private repository works with `GITHUB_TOKEN`. An archive that ships several foldered sizes is
+reduced to the one that fits (preferring `128/`) instead of uploading both under the same names.
 node scripts/sync-emojis.js --purge                    # clear all; add the pack by hand
 ```
 
