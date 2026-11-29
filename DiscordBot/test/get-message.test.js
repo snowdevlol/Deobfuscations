@@ -148,3 +148,23 @@ test('a host refusal is shown with the host code, not as a bare error', async ()
     scriptHost.fetchScriptHost = original;
   }
 });
+
+test('a base64 text layer is noted instead of being passed off as Lua', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  const body = Buffer.from('QUJDREVGR0g'.repeat(60));
+  scriptHost.fetchScriptHost = async () => ({ buffer: body, status: 200, profile: 'roblox-full-session', extracted: 'handshake', attempts: [] });
+  try {
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 1 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/8329488671867840265', attachments: { values: () => [] },
+      author: { id: 'base64-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const text = JSON.stringify(sent);
+    assert.match(text, /base64/);
+    // It is still attached byte-for-byte.
+    assert.deepEqual(sent.at(-1).files[0].attachment, body);
+  } finally {
+    scriptHost.fetchScriptHost = original;
+  }
+});
