@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Upload an emoji pack to the bot's application emojis.
+ *
+ *   node scripts/sync-emojis.js <pack.zip|folder> [--prune] [--replace] [--dry-run] [--prefix p_]
+ *
+ * The default only adds what is missing. `--prune` removes the emojis the pack
+ * no longer covers; `--replace` re-uploads every emoji in the pack as well (an
+ * emoji's image cannot be edited, so the old one is deleted first). The map the
+ * bot reads is written to data/emoji-map.json.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { readPack, syncEmojis } = require('../src/emoji-pack');
+
+const ROOT = path.join(__dirname, '..');
+const MAP_FILE = path.join(ROOT, 'data', 'emoji-map.json');
+
+function parseArgs(argv) {
+  const options = { source: null, prune: false, replace: false, purge: false, dryRun: false, prefix: '' };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--prune') options.prune = true;
+    else if (arg === '--replace') options.replace = true;
+    else if (arg === '--purge') { options.purge = true; options.prune = true; }
+    else if (arg === '--dry-run') options.dryRun = true;
+    else if (arg === '--prefix') options.prefix = String(argv[++index] || '');
+    else if (!arg.startsWith('-') && !options.source) options.source = arg;
+  }
+  return options;
+}
+
+async function main() {
+  const options = parseArgs(process.argv.slice(2));
+  if (!options.source && !options.purge) {
+    console.error('Usage: node scripts/sync-emojis.js <pack.zip|folder> [--prune] [--replace] [--purge] [--dry-run] [--prefix p_]');
+    process.exit(2);
+  }
+  // `--purge` clears the application's emojis and uploads nothing, for a pack
+  // that will be added by hand.
+  const pack = options.source ? readPack(options.source, { prefix: options.prefix }) : [];
+  if (!pack.length && !options.purge) {
+    console.error('No usable images in that pack.');
+    process.exit(1);
+  }
+  const token = process.env.DISCORD_TOKEN || process.env.TOKEN;
+  const applicationId = process.env.DISCORD_APPLICATION_ID || process.env.CLIENT_ID;
+  if (!options.dryRun && (!token || !applicationId)) {
+    console.error('Set DISCORD_TOKEN and DISCORD_APPLICATION_ID to upload; --dry-run needs neither.');
+    process.exit(2);
+  }
+  const report = await syncEmojis({ token, applicationId, pack, prune: options.prune, replace: options.replace, dryRun: options.dryRun });
+  const summary = {
+    added: report.create.length,
+    removed: report.remove.length,
+    kept: report.keep.length,
+    skipped: report.skipped,
+    dryRun: Boolean(report.dryRun),
+  };
+  if (report.dryRun) {
+    console.log(JSON.stringify({ ...summary, wouldAdd: report.create, wouldRemove: report.remove }, null, 2));
+    return;
+  }
+  // The builders read this map; it only holds names and ids, never the images.
+  fs.mkdirSync(path.dirname(MAP_FILE), { recursive: true });
+  fs.writeFileSync(MAP_FILE, `${JSON.stringify(report.map, null, 2)}\n`);
+  console.log(JSON.stringify(summary, null, 2));
+}
+
+main().catch((error) => {
+  console.error(`${error.code || 'EMOJI_SYNC'}: ${error.message}`);
+  process.exit(1);
+});
