@@ -79,6 +79,8 @@ test('a host refusal keeps the code the host gave', async () => {
     () => handshake.fetchPayload(fetchOnce, BOOTSTRAP, { maxBytes: 1024 * 1024, headers: {} }),
     (error) => {
       assert.equal(error.code, 'OBSCURA_ERR_UA');
+      // Two shapes for one identity, then a stop: the refusal is about the
+      // client, so another identity cannot change it.
       assert.deepEqual(error.stages.map((stage) => stage.err), ['ua', 'ua']);
       return true;
     },
