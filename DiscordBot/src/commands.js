@@ -59,6 +59,9 @@ function parseCommand(content) {
   const text = String(content || '').trim();
   if (/^\.help(?:\s|$)/i.test(text)) return { kind: 'help' };
   if (/^\.support\s*$/i.test(text)) return { kind: 'support' };
+  // `.emojis` manages the application's own emoji pack; it never touches an
+  // attachment except the zip the user attaches to the message.
+  if (/^\.emojis(?:\s|$)/i.test(text)) return { kind: 'emojis', argument: text.replace(/^\.emojis\s*/i, '') };
   const match = /^(\.decomplier|\.luac|\.lbc|\.psu|\.ib2|\.77deobf|\.hec|\.irv|\.gof|\.azt|\.phs|\.mnv|\.eat|\.lph|\.xh|\.exfenv|\.exf|\.lus|\.77|\.25ms|\.detect|\.deobf|\.wrd|\.lob|\.rename|\.format|\.reconstruct|\.msc|\.ms3|\.ms2|\.clyd|\.dump|\.snv|\.rbx|\.wyn|\.get)(?:\s+([\s\S]*))?$/i.exec(text);
   if (!match) return null;
   const command = match[1].toLowerCase();

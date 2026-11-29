@@ -35,6 +35,7 @@ function csvSet(value) {
 
 module.exports = {
   token: process.env.DISCORD_TOKEN || '',
+  clientId: process.env.DISCORD_APPLICATION_ID || process.env.CLIENT_ID || '',
   guildId: '1562196937506295928',
   ownerId: '1568317536465068124',
   updatesChannelId: String(process.env.UPDATES_CHANNEL_ID || '').trim(),
