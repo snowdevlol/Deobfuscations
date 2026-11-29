@@ -1,0 +1,72 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const scriptHost = require('../src/script-host');
+
+const BOOTSTRAP = fs.readFileSync(
+  path.join(__dirname, '..', '..', 'obscura-recovery', 'samples', 'bootstrap-8325884935516334300.lua'),
+  'utf8',
+);
+
+/**
+ * A newer build does not hand out its bootstrap as text: it hands out this
+ * rotating-XOR wrapper, which decodes to the bootstrap and calls loadstring.
+ * Built here from the published bootstrap so the fixture is derivable, not a
+ * second copy of the host's body.
+ */
+function wrap(text) {
+  let key = 233;
+  const encoded = [...Buffer.from(text, 'utf8')].map((byte) => {
+    key = (key * 157 + 251) % 256;
+    return (byte + key) % 256;
+  });
+  return `local d = {${encoded.join(',')}}\nlocal k = 233\nlocal t = {}\nfor i = 1, #d do\n  k = (k * 157 + 251) % 256\n  t[i] = string.char((d[i] - k) % 256)\nend\nloadstring(table.concat(t))()\n`;
+}
+
+test('a plain bootstrap is read without unwrapping', () => {
+  const resolved = scriptHost.resolveStub(BOOTSTRAP);
+  assert.equal(resolved.layers, 0);
+  assert.equal(resolved.stub.project, 'a928e41a8bf82f3ac293635ac5965ff18ec3c83bd02d8e10');
+  assert.equal(resolved.stub.seed, '0332a3dc945eef24');
+});
+
+test('a wrapped bootstrap is unwrapped before its constants are read', () => {
+  const resolved = scriptHost.resolveStub(wrap(BOOTSTRAP));
+  assert.equal(resolved.layers, 1);
+  assert.equal(resolved.stub.project, 'a928e41a8bf82f3ac293635ac5965ff18ec3c83bd02d8e10');
+  assert.equal(resolved.stub.key, '0dae2f6ee83d7596');
+  assert.match(resolved.stub.download, /\/b6cd239369cc2127adf0d6a2\/a928e41a/);
+});
+
+test('a script with no handshake stays untouched', () => {
+  assert.equal(scriptHost.resolveStub('local x = 1\nprint(x)\n'), null);
+});
+
+test('the fetch runs the handshake and returns the payload, not the wrapper', async () => {
+  const payload = Buffer.from(`-- payload\n${'x'.repeat(4096)}`, 'utf8');
+  const seen = [];
+  const wrapped = wrap(BOOTSTRAP);
+  const fetchOnce = async (url) => {
+    if (/\/scripts\//.test(url)) {
+      return { buffer: Buffer.from(wrapped, 'utf8'), status: 200, headers: { 'content-type': 'text/plain' } };
+    }
+    seen.push(url);
+    if (/op=hsnonce/.test(url)) return { buffer: Buffer.from('{"ok":true,"nonce":"a1b2c3d4"}'), status: 200, headers: {} };
+    if (/\/download\?n=/.test(url)) return { buffer: payload, status: 200, headers: {} };
+    throw new Error(`unexpected request: ${url}`);
+  };
+  const result = await scriptHost.fetchScriptHost('https://api.obscuravm.com/scripts/8325884935516334300', 5 * 1024 * 1024, {
+    fetch: fetchOnce,
+    headers: { 'user-agent': 'Roblox/WinInet' },
+  });
+  assert.equal(result.extracted, 'handshake');
+  assert.equal(result.stubLayers, 1);
+  assert.equal(result.buffer.length, payload.length);
+  assert.equal(result.buffer.toString('utf8'), payload.toString('utf8'));
+  assert.ok(seen.some((url) => /\/k\/a928e41a/.test(url)), 'the nonce request uses the unwrapped project token');
+  assert.ok(seen.some((url) => /\/download\?n=a1b2c3d4/.test(url)), 'the payload request carries the nonce');
+});

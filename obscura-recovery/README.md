@@ -88,3 +88,7 @@ Why the raw output was one line: the loader ships the payload as one statement
 chain, so the layer recovered by `.obs` inherits that line. The VM dump
 (`bot-output.txt`) is an instruction listing, not source — that is why it does
 not read like Lua either.
+
+### The bootstrap does not come as text any more
+
+`/scripts/<id>` on the current build answers with a rotating-XOR wrapper around the bootstrap, not the bootstrap itself. `parseStub` read nothing, so the fetch returned the wrapper and every id looked like "the same file". `script-host.resolveStub` now unwraps the layer with the same bounded interpreter the tool uses, reads `PT`/`KK`/`SD` from the layer underneath, and only then runs the nonce handshake — `.get` on the wrapper returns the payload, with `stubLayers` telling how many layers were peeled.
