@@ -19,6 +19,49 @@ function findLuau() {
   }
 }
 
+/**
+ * Run the target, retrying without loop instrumentation when the instrumentation
+ * is what broke it.
+ *
+ * The rewrite is a text transform of untrusted input. On Luraph wrappers it can
+ * insert a call where Luau does not accept a statement, and the run then fails
+ * with SYNTAX_INVALID even though the original file compiles. Answering that with
+ * a syntax error blames the user's file for our edit, so the original text is
+ * retried once and the instrumentation is reported as the reason.
+ *
+ * @param {string} instrumentedSource text after the rewrite
+ * @param {{original:string, instrumentation:object, run:Function}} options
+ */
+async function runWithLoopGuardFallback(instrumentedSource, { original, instrumentation, run }) {
+  try {
+    return await run(instrumentedSource);
+  } catch (error) {
+    if (error?.code !== 'SYNTAX_INVALID' || instrumentation?.instrumented !== true) throw error;
+    const note = {
+      instrumented: false,
+      loops: 0,
+      skipped: instrumentation.skipped || 0,
+      reason: 'instrumentation-changed-syntax',
+    };
+    const previous = {
+      instrumented: instrumentation.instrumented,
+      loops: instrumentation.loops,
+      skipped: instrumentation.skipped,
+      reason: instrumentation.reason ?? null,
+    };
+    // Record the fallback before the retry: the run's own report must describe
+    // the text that is actually executing.
+    Object.assign(instrumentation, note);
+    try {
+      return await run(original);
+    } catch {
+      // The file itself is invalid: report the original failure, not the retry.
+      Object.assign(instrumentation, previous);
+      throw error;
+    }
+  }
+}
+
 function runWorker(source, runtimePath, timeout, scenario) {
   return new Promise((resolve, reject) => {
     // V8's WASM page cap bounds luau-web's linear memory; a disposable process
@@ -58,6 +101,7 @@ async function dumpLuau(source, options = {}) {
   // Best-effort loop budgets: a non-yielding guard is otherwise only stopped by
   // the wall clock, which discards the whole trace. Instrumentation can be
   // switched off, and its scope is reported so a partial rewrite is not hidden.
+  const rawSource = source;
   const instrumented = options.loopGuard === false
     ? {source, instrumented: false, loops: 0, skipped: 0, reason: 'disabled'}
     : loadLoopGuard().instrumentLoops(source);
@@ -70,7 +114,13 @@ async function dumpLuau(source, options = {}) {
   if (!['immediate', 'deterministic'].includes(scheduler)) throw Object.assign(new Error('Unknown Arena Env scheduler.'), {code: 'DUMPER_OPTION_INVALID'});
   const profile = {...selected, scheduler};
   const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
-  const baseline = await runWorker(source, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation});
+  const originalSource = rawSource;
+  const callWorker = options.runWorker || runWorker;
+  const baseline = await runWithLoopGuardFallback(source, {
+    original: originalSource,
+    instrumentation,
+    run: (text) => callWorker(text, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation}),
+  });
   let output = baseline.output;
   let diagnostics;
   try { diagnostics = JSON.parse(baseline.diagnostics); }
@@ -137,4 +187,5 @@ async function dumpLuau(source, options = {}) {
   }
   return { source: resultSource, stats, log: [], recoveredFrom: 'luau-logger', layers: null, runtime: 'luau-web', profile, trace: baseline.trace };
 }
-module.exports = {dumpLuau};
+module.exports = { runWithLoopGuardFallback, dumpLuau };
+
