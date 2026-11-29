@@ -7,6 +7,9 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.emojis` | Lists the bot's own emojis; `delete all` clears them, `delete a,b` deletes those, `add`/`prune`/`replace` with a zip syncs the icon pack. `.emojis server …` does the same for the current server's emojis, including uploading the pack into it (owner only; both the caller and the bot need Manage Expressions) |
 | `.get <HTTPS URL>` | Retrieve raw response bytes with a Roblox-style User-Agent, without executing or decrypting |
 | `.help`, `.support` | Show commands and distinguish decoder support from detection-only families |
+| `.ping` | Gateway heartbeat, this reply's round trip, uptime, worker queue and the current cooldown. Runs no engine and reads no file |
+| `.status` | Per-engine state for this deployment: working, partial, or in development — with the missing path named when a vendored engine is absent |
+| `.guard status [@member]`, `.guard reset @member` | Administrators: inspect or lift the abuse guard (see below) |
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
 | `.phs` | Static literal-payload extraction for the tested PHS1XO wrapper |
 | `.azt` | Experimental static AZT AST candidate for one pinned wrapper profile |
@@ -137,6 +140,27 @@ continues the same detection without an extra cooldown unless a newer request
 has since started. Cooldowns and queued jobs are in memory and reset on restart.
 Use exactly one bot instance: multiple replicas would each have independent
 cooldowns/queues and may post duplicate update messages.
+
+### Abuse guard
+
+The bot refuses rather than punishes with Discord permissions: the "ban" is this
+bot declining the account's commands, in the same trusted-guild scope as
+everything else. Three kinds of behaviour count as abuse, because each one costs
+the shared worker or probes the host: repeated malformed commands (the parser
+being fuzzed), a command flood, and failures that are attempts rather than
+accidents — a fetch to an internal address (`GET_UNSAFE_URL`), repeated
+oversized uploads, or a file the hostile screen stops. Each burst counts once,
+not once per message.
+
+The ladder is fixed: **5-minute block → 30-minute block → permanent**. The
+account is told which strike it is on and why, and staff see the account ID and
+the reason in `staff-log` (or `ADMIN_ALERT_CHANNEL_ID`); the alert never carries a
+live mention. Blocks stop every command, including `.ping`, `.help` and `.status`.
+The owner is never counted or blocked, and a week without a new violation
+forgets the earlier strikes; a permanent block only clears with
+`.guard reset @member`. State lives in `data/abuse-guard.json` (override with
+`ABUSE_STATE_PATH`), so a restart cannot launder a block. A corrupt state file
+is refused and logged instead of being silently reset.
 
 ### Premium and bot bans
 

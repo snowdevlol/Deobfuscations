@@ -277,7 +277,7 @@ function boundText(text) {
 function helpSections(lang, t) {
   const line = (key) => small(t(key, lang));
   return [
-    { title: t('help_category_start', lang) || 'Start', icon: 'info', lines: [line('help_cmd_help'), line('help_cmd_get')] },
+    { title: t('help_category_start', lang) || 'Start', icon: 'info', lines: [line('help_cmd_help'), line('help_cmd_ping'), line('help_cmd_status'), line('help_cmd_get')] },
     { title: t('help_category_language', lang), icon: 'lang', lines: [line('help_cmd_leg')] },
     { title: t('help_category_deobfuscation', lang), icon: 'engine', lines: [
       line('help_cmd_deobf'), line('help_cmd_detect'), line('help_cmd_decomplier'), line('help_cmd_support'),
@@ -295,7 +295,7 @@ function helpSections(lang, t) {
     ] },
     { title: t('help_category_tools', lang) || 'Tools', icon: 'tools', lines: [
       line('help_cmd_format'), line('help_cmd_rename'), line('help_cmd_reconstruct'), line('help_cmd_emojis'),
-      line('help_cmd_access'), line('help_cmd_monitoring'), line('help_setup'),
+      line('help_cmd_access'), line('help_cmd_guard'), line('help_cmd_monitoring'), line('help_setup'),
     ] },
   ];
 }
