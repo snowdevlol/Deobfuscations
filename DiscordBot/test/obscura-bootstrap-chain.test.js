@@ -70,3 +70,19 @@ test('the fetch runs the handshake and returns the payload, not the wrapper', as
   assert.ok(seen.some((url) => /\/k\/a928e41a/.test(url)), 'the nonce request uses the unwrapped project token');
   assert.ok(seen.some((url) => /\/download\?n=a1b2c3d4/.test(url)), 'the payload request carries the nonce');
 });
+
+test('a host refusal keeps the code the host gave', async () => {
+  const handshake = require('../src/obscura-handshake');
+  const fetchOnce = async () => ({ buffer: Buffer.from('{"ok":false,"err":"ua"}'), status: 403, headers: {} });
+  await assert.rejects(
+    () => handshake.fetchPayload(fetchOnce, BOOTSTRAP, { maxBytes: 1024 * 1024, headers: {} }),
+    (error) => {
+      assert.equal(error.code, 'OBSCURA_ERR_UA');
+      assert.deepEqual(error.stages.map((stage) => stage.err), ['ua', 'ua']);
+      return true;
+    },
+  );
+  // The code is what the user is shown; it is a fixed token, not host text.
+  const { t } = require('../src/i18n');
+  assert.match(t('err_get_host_refused', 'en', { code: 'ua' }), /err=ua/);
+});
