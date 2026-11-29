@@ -700,7 +700,10 @@ async function runDump(inputPath, outputPath, options = {}) {
       const decodedPath = `${outputPath}.decoded.txt`;
       const banner = [
         '-- SnowVeil decoded text observed in the sandbox (Arena Env).',
-        `-- ${outcome.decodedStream.length} byte(s) carried out; this is a prefix of a larger stream, not recovered source.`,
+        `-- ${outcome.decodedStream.length} byte(s): the chunk the wrapper's own decoder produced.`,
+        outcome.decodedSyntax === 'valid'
+          ? '-- Syntax check: valid Luau. It is the decoder output, not verified original source.'
+          : '-- Syntax check: does not parse as one chunk; treat it as a fragment.',
         '-- Do not execute it.',
         '',
       ].join('\n');

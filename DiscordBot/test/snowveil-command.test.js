@@ -53,7 +53,7 @@ test('.snv attaches the text the sandbox decoded as a second file',async()=>{
   assert.match(sent[0].files[0].name,/\.snowveil\.dump\.luau$/);
   assert.match(sent[0].files[1].name,/\.snowveil\.decoded\.txt$/);
   const decoded=sent[0].files[1].bytes.toString();
-  assert.match(decoded,/not recovered source/);
+  assert.match(decoded,/not verified original source/);
   assert.match(decoded,/local f1 = function/);
   assert.match(JSON.stringify(sent[0].payload),/attached separately/);
  } finally { source=previous; }

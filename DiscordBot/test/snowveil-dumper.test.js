@@ -11,6 +11,7 @@ const {
   HEADER, dumpSnowveil, banner, libraryBindings, blobSpecs, alphabetFor, decodeSpec,
   recoverSeed, parseCapture, parseTextBlocks, capturePrelude, headerMagic,
   embeddedAlphabet, decodeWithAlphabet, unwrapHexText, assembleDecodedStream, sourceScore,
+  isSourceText,
 } = require('../src/snowveil-dumper');
 
 // The dumper recovers a per-file seed by replaying the sample's own xorshift
@@ -113,7 +114,8 @@ test('the dump is valid Luau, states its limits, and reports a bounded sandbox r
   assert.deepEqual(outcome.stats, {
     family: 'SnowVeil', version: '3.9', inputBytes: Buffer.byteLength(source), bindings: 2,
     slices: 1, slicesDecoded: 1, decodedBytes: payload.length, seed: 4082494838, radix: 88,
-    alphabet: null, alphabetLiteralsDecoded: 0, decodedTextBytes: 0, captureChunks: 1, captureRan: true,
+    alphabet: null, alphabetLiteralsDecoded: 0, decodedTextBytes: 0, decodedTextSyntax: null,
+    captureChunks: 1, captureRan: true,
   });
   assert.deepEqual(outcome.warnings, []);
   await validateLuau(outcome.source, { timeoutMs: 20000 });
@@ -133,6 +135,32 @@ test('capturePrelude only shadows globals, because library tables are read-only'
   assert.match(prelude, /string, table = __snv_string, __snv_table/);
   assert.doesNotMatch(prelude, /^string\.char = function/m);
   assert.match(prelude, /##SNV-CAP/);
+});
+
+test('the reporter cannot capture its own output', () => {
+  const prelude = capturePrelude();
+  // Building the hex with the shadowed concat called back into the reporter, so
+  // every reported buffer was captured again at twice the size: the budget was
+  // spent on the report instead of the decoder's real output.
+  assert.match(prelude, /if __snv\.busy then return end/, 're-entrancy guard is installed');
+  assert.match(prelude, /__snv\.busy = true/, 'the guard is raised before reporting');
+  assert.match(prelude, /__snv\.busy = false/, 'and lowered afterwards');
+  assert.ok(prelude.match(/__snv_table_orig\.concat/g).length >= 2, 'helpers use the original concat');
+  assert.doesNotMatch(prelude, /return table\.concat\(out/, 'no helper calls the shadowed concat');
+});
+
+test('a captured buffer that is encoded payload is not reported as text', () => {
+  // Printable, word-like, and almost keyword-free: this is what a base85 payload
+  // looks like, and it must never be pasted into the excerpt.
+  const payload = Buffer.from('I2j)!<6@PMT<dc;i?1xS@pByY>-`%EmzwDnnY)(R@`UROlLLQ54)ER%BOX6#Bc}pnInFB|z&bYG'.repeat(40));
+  assert.equal(isSourceText(payload.toString('latin1')), false);
+  // Real minified Lua carries keywords constantly.
+  const source = 'local a=1 local function b() if a then return end end '.repeat(20);
+  assert.equal(isSourceText(source), true);
+  // Too short to judge is not text.
+  assert.equal(isSourceText('local a=1'), false);
+  // Binary is never text.
+  assert.equal(isSourceText('\u0000\u0001local function end end'), false);
 });
 
 test('.snv selects the dumper by default and --behavior keeps the trace path', () => {
@@ -232,6 +260,19 @@ test('hex text carried out of the sandbox is unwrapped layer by layer, with a bo
   assert.equal(unwrapHexText(Buffer.from([0x31, 0x32, 0x33]), 0).layers, 0);
 });
 
+test('the capture reports the decoder buffer once, not its own hex twice', async () => {
+  const { dumpEnvironment } = require('../src/dumper');
+  // The reporter builds hex with table.concat; if that is the shadowed concat it
+  // captures itself and every reported size doubles, spending the report budget
+  // on the report. One 2048-byte builder must stay one 2048-byte capture.
+  const script = 'local parts = {} for i = 1, 8 do parts[i] = string.rep("ab", 128) end local out = table.concat(parts) return #out';
+  const { source } = await dumpEnvironment(capturePrelude() + script, { runtime: 'luau', timeoutMs: 30000 });
+  const sizes = parseCapture(source).map(capture => capture.size);
+  assert.ok(sizes.includes(2048), `the real buffer was captured: ${sizes.join(',')}`);
+  assert.ok(!sizes.some(size => size > 2048), `no doubled capture: ${sizes.join(',')}`);
+  assert.equal(sizes.filter(size => size === 2048).length, 1, 'reported once');
+});
+
 test('decoded text blocks are joined into one stream instead of stacked', () => {
   // A repeated prefix, a longer version of the same text, and a buffer that never
   // reads as source: only the longest source window should survive.
@@ -259,19 +300,25 @@ test('text blocks are parsed in order and the report shows what the sandbox deco
   ].join('\n'));
   assert.deepEqual(blocks.map(block => block.index), [1, 2]);
   assert.equal(blocks[0].bytes.toString(), 'local b');
+  // A decoded chunk is keyword-dense; a short marker would not be reported at all.
+  const snippet = 'local function f(a) if a then return a end return nil end '.repeat(24);
+  const hex = Buffer.from(snippet, 'latin1').toString('hex');
   const outcome = await dumpSnowveil(sampleSource(Buffer.from('payload'), 4082494838), {
     runSandbox: async () => [
       'print("##SNV-CAP idx=1 kind=concat size=2048 ascii=100 head=6c6f63616c strings=local")',
-      'print("##SNV-TEXT idx=1 hex=6c6f63616c20793d67657466656e762829")',
+      `print("##SNV-TEXT idx=1 hex=${hex}")`,
       'print("##SNV-CAP idx=2 kind=concat size=2048 ascii=100 head=6c6f63616c strings=local")',
-      'print("##SNV-TEXT idx=2 hex=6c6f63616c20793d67657466656e762829")',
+      `print("##SNV-TEXT idx=2 hex=${hex}")`,
     ].join('\n'),
   });
   assert.match(outcome.source, /Decoded text observed in the sandbox/);
-  assert.match(outcome.source, /local y=getfenv\(\)/);
+  assert.match(outcome.source, /local function f\(a\)/);
   assert.match(outcome.source, /other block\(s\) repeated this text/);
-  assert.equal(outcome.decodedStream, 'local y=getfenv()');
-  assert.equal(outcome.stats.decodedTextBytes, 17);
+  assert.equal(outcome.decodedStream, snippet);
+  assert.equal(outcome.stats.decodedTextBytes, snippet.length);
+  // The carried text parses as Lua, so the dump says so.
+  assert.equal(outcome.stats.decodedTextSyntax, 'valid');
+  assert.match(outcome.source, /syntax: valid Luau/);
 });
 
 test('runDump attaches the text the sandbox decoded as a second file', async t => {
@@ -292,7 +339,7 @@ test('runDump attaches the text the sandbox decoded as a second file', async t =
   assert.ok(result.snowveilDump.decodedTextBytes >= 2048, 'the sandbox run carries text out');
   assert.equal(result.snowveilDecodedPath, `${output}.decoded.txt`);
   const text = fs.readFileSync(result.snowveilDecodedPath, 'utf8');
-  assert.match(text, /not recovered source/);
+  assert.match(text, /not verified original source/);
   assert.match(text, /local f1 = function\(\) return 1 end/);
   assert.equal(result.snowveilDecodedBytes, result.snowveilDump.decodedTextBytes);
 });
