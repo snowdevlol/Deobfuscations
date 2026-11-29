@@ -362,3 +362,13 @@ test('the attempt log records what the answer was, not only its status', async (
   assert.equal(first.contentType, 'text/plain');
   assert.equal(first.bytes, Buffer.byteLength(OBSCURA_DECOY));
 });
+
+test('a transport failure keeps its own reason instead of being flattened', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  const error = await fetchScriptHost('https://api.obscuravm.com/scripts/1', 4096, {
+    fetch: async () => { throw Object.assign(new Error('request failed'), { code: 'GET_FAILED', cause: 'ECONNRESET' }); },
+  }).catch((caught) => caught);
+  assert.equal(error.code, 'GET_FAILED');
+  assert.equal(error.cause, 'ECONNRESET', 'the transport reason is carried out');
+  assert.ok(error.attempts.every((attempt) => attempt.cause === 'ECONNRESET'));
+});

@@ -566,6 +566,40 @@ async function safeChannelSend(channel, payload) {
  * One line describing what each client shape got, for the refusal message.
  * Profile names and statuses only: no URLs, headers or response bodies.
  */
+/**
+ * Why `.get` failed, in the words that fit the step that failed.
+ *
+ * A fetch has several gates — URL, shape ladder, bootstrap, nonce, payload — and
+ * a single "the request failed" hides which one answered. Every branch keeps the
+ * evidence line, and a code with no wording of its own still shows the evidence
+ * instead of dropping it.
+ */
+function getFailureText(error, lang) {
+  const code = String(error?.code || '');
+  const detail = describeGetAttempts(error?.attempts, error || {});
+  if (code === 'GET_HTML') {
+    return t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 });
+  }
+  // The host naming its own reason outranks a generic refusal: `ua` means every
+  // client shape was rejected, not that the body was empty.
+  if (error?.hostError && ['GET_NO_SCRIPT', 'GET_REFUSED'].includes(code)) {
+    return t('get_host_refused', lang, { code: error.hostError, detail });
+  }
+  if (code.startsWith('OBSCURA_ERR_')) {
+    return t('get_handshake_refused', lang, { code: code.slice('OBSCURA_ERR_'.length).toLowerCase(), detail });
+  }
+  const handshake = {
+    OBSCURA_NO_NONCE: 'get_no_nonce',
+    OBSCURA_PAYLOAD_REFUSED: 'get_payload_refused',
+    OBSCURA_NO_STUB: 'get_no_stub',
+    OBSCURA_NONCE: 'get_handshake_request_failed',
+    OBSCURA_PAYLOAD: 'get_handshake_request_failed',
+  };
+  if (Object.hasOwn(handshake, code)) return t(handshake[code], lang, { detail, code: code.toLowerCase() });
+  const known = ['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY', 'GET_ENCODING'];
+  return t(known.includes(code) ? `get_${code.toLowerCase()}` : 'get_failed', lang, { detail, code: code.toLowerCase() || 'no-code' });
+}
+
 /** True for a body that is a base64 text layer rather than Lua source. */
 function looksBase64(buffer) {
   const text = String(buffer?.toString('utf8', 0, Math.min(buffer.length || 0, 8192)) || '').trim();
@@ -589,6 +623,7 @@ function describeGetAttempts(attempts, error = {}) {
       attempt.reason && attempt.status ? attempt.reason : null,
       // The host's own refusal code is the only part that explains anything.
       attempt.hostError ? `host says ${attempt.hostError}` : null,
+      attempt.cause ? `cause ${attempt.cause}` : null,
       attempt.contentType || null,
       Number.isFinite(attempt.bytes) ? `${attempt.bytes} B` : null,
     ].filter(Boolean).join(', ');
@@ -1649,13 +1684,7 @@ async function handleMessage(message) {
       || exfuscatorFailureLog(error, engineStartedAt === undefined ? null : Date.now() - engineStartedAt, inputSize);
     if (diagnostic) console.warn(diagnostic);
     const text = parsed.kind === 'get'
-      ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
-        // The host naming its own reason outranks a generic refusal: `ua` means
-        // every client shape was rejected, not that the body was empty.
-        : error.hostError && ['GET_NO_SCRIPT', 'GET_REFUSED'].includes(error.code)
-          ? t('get_host_refused', lang, { code: error.hostError, detail: describeGetAttempts(error.attempts, error) })
-        : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
-          { detail: describeGetAttempts(error.attempts, error) })
+      ? getFailureText(error, lang)
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);
     // Unknown failures still surface as the generic message; the notice adds a
     // correlation ref that is logged next to a code-only breadcrumb, so the

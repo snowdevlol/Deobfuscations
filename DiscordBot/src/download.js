@@ -282,7 +282,12 @@ async function fetchRobloxUrl(value, maxBytes, options = {}) {
     }
     catch (error) {
       if (['GET_TOO_LARGE', 'GET_TIMEOUT'].includes(error.code)) throw error;
-      throw Object.assign(new Error('request failed'), { code: 'GET_FAILED' });
+      // The transport's own reason (ECONNRESET, ENOTFOUND, a TLS refusal) is the
+      // only thing that separates a blocked client from a broken one.
+      throw Object.assign(new Error('request failed'), {
+        code: 'GET_FAILED',
+        cause: String(error?.code || error?.message || 'unknown').slice(0, 60),
+      });
     }
     if (result.redirect) {
       if (count === MAX_REDIRECTS) throw Object.assign(new Error('too many redirects'), { code: 'GET_REDIRECTS' });

@@ -481,7 +481,13 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
       );
     } catch (error) {
       const blocked = error.code === 'GET_HTML' && isBlockerUrl(error.finalUrl);
-      attempts.push({ profile: profile.id, status: error.httpStatus ?? null, ok: false, reason: blocked ? 'blocked' : (error.code || 'error') });
+      attempts.push({
+        profile: profile.id,
+        status: error.httpStatus ?? null,
+        ok: false,
+        reason: blocked ? 'blocked' : (error.code || 'error'),
+        ...(error.cause ? { cause: error.cause } : {}),
+      });
       lastError = error;
       if (TERMINAL_CODES.includes(error.code)) break;
     }
@@ -502,6 +508,7 @@ async function fetchScriptHost(url, maxBytes, deps = {}) {
       code: blockedOnly ? 'GET_BLOCKED' : decoyOnly ? 'GET_DECOY' : (lastError?.code || 'GET_REFUSED'),
       attempts,
       hostError: lastError?.hostError || null,
+      cause: lastError?.cause || null,
       banner: lastError?.banner || null,
       stages: lastError?.stages || [],
     },
