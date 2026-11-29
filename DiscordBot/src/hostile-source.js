@@ -75,6 +75,9 @@ const DESTRUCTIVE_SHELL = /\brm\s+-[a-z]*[rf]|\brmdir\s+\/s|\bdel\s+\/[fqs]|\bfo
 /** Enumeration entry points across executor, Lune/Lute/Zune and Node shapes. */
 const LIST_CALLS = /\b(?:listfiles|listfilesrecursive|listFiles|readdir|readDir|scandir|listdir|listDir|lsdir|getfiles|getFiles|fs\.readdirSync|fs\.readdir)\s*\(/;
 
+/** Write entry points: what a payload drop looks like. */
+const WRITE_CALLS = /\b(?:writefile|writeFile|writefilesync|writeFileSync|appendfile|appendFile|io\.open\s*\([^)]*["'][wa])/;
+
 /** Deletion entry points. */
 const DELETE_CALLS = /\b(?:delfile|deletefile|deleteFile|removefile|delfolder|deletefolder|deleteFolder|removefolder|removeFolder|rmdir|rmFolder|unlink|os\.remove|fs\.rm|fs\.unlink|fs\.rmdir|fs\.rmSync)\s*\(/;
 
@@ -83,6 +86,9 @@ const READ_CALLS = /\b(?:readfile|readFile|readfilesync|readFileSync|loadfile|io
 
 /** Network calls a stealer uses to send what it found. */
 const NETWORK_CALLS = /\b(?:syn\.request|http_request|http\.request|request|HttpPost|HttpGet|fetch|http_request_async)\s*\(/;
+
+/** Reading the host's environment is a reconnaissance step of its own. */
+const ENV_PROBE = /\b(?:os\.getenv|process\.env\s*\[|getenv\s*\(|env\s*\[\s*["'])/;
 
 /** Shapes that only make sense when escaping a sandbox. */
 const ESCAPE_CALLS = /\b(?:io\.popen|os\.execute|require\s*\(\s*["'](?:fs|child_process|@lune\/fs|@lute\/fs|@zune\/fs)["']|getgenv\s*\(\s*\)\s*\.\s*\w+|process\.env)\b/;
@@ -94,6 +100,13 @@ const RULES = [
     severity: 'critical',
     test: (source) => DESTRUCTIVE_SHELL.test(source) || DELETE_CALLS.test(source),
     detail: 'deletes files or folders',
+  },
+  {
+    id: 'fs-write',
+    category: 'filesystem write',
+    severity: 'critical',
+    test: (source) => WRITE_CALLS.test(source),
+    detail: 'writes a file on the host, which is how a payload is dropped',
   },
   {
     id: 'fs-enumerate',
@@ -115,6 +128,13 @@ const RULES = [
     severity: 'critical',
     test: (source) => ESCAPE_CALLS.test(source),
     detail: 'runs a shell command or loads a host module',
+  },
+  {
+    id: 'env-probe',
+    category: 'environment probing',
+    severity: 'high',
+    test: (source) => ENV_PROBE.test(source),
+    detail: 'reads environment variables, which is how a script learns where it is running',
   },
   {
     id: 'exfiltration',
@@ -155,9 +175,11 @@ function evidenceFor(source, pattern) {
 
 const EVIDENCE_PATTERN = {
   'fs-destroy': DELETE_CALLS,
+  'fs-write': WRITE_CALLS,
   'fs-enumerate': LIST_CALLS,
   'fs-sensitive-read': READ_CALLS,
   'shell-escape': ESCAPE_CALLS,
+  'env-probe': ENV_PROBE,
   exfiltration: NETWORK_CALLS,
 };
 

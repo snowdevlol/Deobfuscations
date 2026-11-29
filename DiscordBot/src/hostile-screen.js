@@ -86,4 +86,17 @@ function createHostileScreen({ config, deduper = createAlertDeduper(), quarantin
   };
 }
 
-module.exports = { createHostileScreen, defaultChannelResolver };
+/**
+ * A hostile file stops the job; a suspicious one does not.
+ *
+ * The dumper cannot be hurt by either — the sandbox has no real file system —
+ * but a script that deletes, enumerates or shells out is an attack on the host,
+ * and running it to completion hands the attacker the output they wanted
+ * (paths, environment, execution surface). The alert alone records the attempt;
+ * stopping is what makes it fail.
+ */
+function blocksJob(scan) {
+  return scan?.verdict === 'hostile';
+}
+
+module.exports = { blocksJob, createHostileScreen, defaultChannelResolver };

@@ -109,3 +109,34 @@ test('comment stripping preserves code and line count', () => {
   assert.doesNotMatch(stripped, /trailing/);
   assert.doesNotMatch(stripped, /spanning/);
 });
+
+test('a path-probe file is hostile, and a hostile file stops the job', () => {
+  const { blocksJob } = require('../src/hostile-screen');
+  // The shape that came in: a marker file to prove write access, a delete, an
+  // environment sweep, a directory walk and a stack inspection.
+  const probe = [
+    'writefile("_allpaths_probe.txt", "probe")',
+    'delfile("_allpaths_probe.txt")',
+    'for _, key in ipairs({"PWD", "TEMP", "HOME", "APPDATA"}) do print(os.getenv(key)) end',
+    'for _, file in ipairs(listfiles("/")) do print(file) end',
+    'print(debug.info(1, "s"))',
+  ].join('\n');
+  const scan = scanHostileSource(probe);
+  assert.strictEqual(scan.verdict, 'hostile');
+  const ids = scan.findings.map((finding) => finding.id);
+  assert.ok(ids.includes('fs-write'), 'writing a file on the host is reported');
+  assert.ok(ids.includes('fs-destroy'));
+  assert.ok(ids.includes('fs-enumerate'));
+  assert.ok(ids.includes('env-probe'));
+  assert.strictEqual(blocksJob(scan), true);
+});
+
+test('only a critical finding stops the job', () => {
+  const { blocksJob } = require('../src/hostile-screen');
+  // Listing files is worth an alert, but it is not a reason to refuse the work.
+  const scan = scanHostileSource('for _, file in ipairs(listfiles("/tmp")) do print(file) end');
+  assert.strictEqual(scan.verdict, 'suspicious');
+  assert.strictEqual(blocksJob(scan), false);
+  assert.strictEqual(blocksJob(null), false);
+  assert.strictEqual(blocksJob({ verdict: 'clear' }), false);
+});
