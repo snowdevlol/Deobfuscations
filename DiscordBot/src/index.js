@@ -293,6 +293,10 @@ function userError(error, lang) {
   if (code === 'OBSCURA_UNSUPPORTED') return t('err_obscura_unsupported', resolvedLang);
   if (code === 'OBSCURA_INPUT_LIMIT') return t('err_obscura_input_limit', resolvedLang);
   if (code === 'OBSCURA_FAILED') return t('err_obscura_failed', resolvedLang);
+  // The handshake got an answer and the host named its reason, so the reason is
+  // what the user needs: a fixed code from the host, never its message text.
+  const refusal = /^OBSCURA_ERR_([A-Z0-9_]{1,24})$/.exec(String(code || ''));
+  if (refusal) return t('err_get_host_refused', resolvedLang, { code: refusal[1].toLowerCase() });
   // The engine binary/interpreter is missing or not executable on this host.
   if (code === 'ENOENT' || code === 'EACCES') return t('err_engine_unavailable', resolvedLang);
   if (code === 'ENGINE_EXIT') return t('err_engine_exit', resolvedLang);

@@ -220,6 +220,7 @@ const translations = {
     err_obscura_unsupported: "This file is not a payload the static Obscura decoder recognizes. SP, Luraph and other families are not handled by this command.",
     err_obscura_input_limit: "The file is too large for the Obscura decoder.",
     err_obscura_failed: "The static Obscura decoder could not finish; no output was attached.",
+    err_get_host_refused: "The host accepted the request but refused it with `err={code}`; the bytes it needs (User-Agent, session headers, hardware id) were not in the request, so no script was fetched.",
     status_obscura_strings: "A second attachment lists {count} literal strings recovered from the payload (decimal escapes XOR 241). Strings the loader builds at run time are not included, and none of this was executed.",
     status_obscura_hint: "This input carries the Obscura VM shape; `.obs` (or `.obsc`) targets that format.",
     status_obscura_unwrapped: "First layer unwrapped statically ({layers} layer(s) in one pass): the string handed to loadstring was computed by our own bounded interpreter, not by running the file. No network request was made and nothing was executed. Later layers that need the Obscura server are not resolved.",
