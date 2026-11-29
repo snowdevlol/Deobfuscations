@@ -88,3 +88,44 @@ test('.obs attaches the report under a name that says what it is', async () => {
     assert.match(file.body, /obscura-vm-report/);
   } finally { download.downloadFromUrl = original; }
 });
+
+test('a real bootstrap is read field by field, not called unknown', () => {
+  const bootstrap = fs.readFileSync(path.join(__dirname, 'fixtures', 'obscura-bootstrap-v5.lua'), 'utf8');
+  const analysis = obscura.analyze(bootstrap);
+  assert.equal(analysis.kind, 'bootstrap');
+  assert.equal(analysis.base, 'https://api.obscuravm.com');
+  assert.equal(analysis.project, '58cf548d5b1a9b5e99b00a690e8ed363cd2f50f71795975a');
+  assert.match(analysis.download, /\/download$/);
+  // The bootstrap computes its own challenge: h = (h * 31 + byte) % 16777213.
+  assert.equal(analysis.challenge, '277927');
+  assert.deepEqual(analysis.keys, ['bb0a59876a2f8f1f', '8044685fc23a839a']);
+  assert.deepEqual(analysis.clientChecks, ['uid', 'pid', 'plr', 'exec', 'hwid']);
+  assert.ok(analysis.protections.includes('antiHookProbe'));
+  assert.ok(analysis.protections.includes('roundTripToken'));
+  assert.equal(analysis.score >= 90, true);
+});
+
+test('the bootstrap report is Lua, and says the payload is not in the file', () => {
+  const bootstrap = fs.readFileSync(path.join(__dirname, 'fixtures', 'obscura-bootstrap-v5.lua'), 'utf8');
+  const body = obscura.report(obscura.analyze(bootstrap));
+  assert.match(body, /format = "obscura-bootstrap-report"/);
+  assert.match(body, /payloadRequiresClient = true/);
+  assert.match(body, /NOT the protected script/);
+  assert.doesNotMatch(body, /decompiled = true/);
+  const Parser = require('tree-sitter');
+  const parser = new Parser();
+  parser.setLanguage(require('tree-sitter-luau'));
+  assert.equal(parser.parse(body).rootNode.hasError, false);
+});
+
+test('a file that is neither shape is explained, never an internal error', () => {
+  const { userError } = require('../src/index');
+  const text = userError(Object.assign(new Error('neither shape'), { code: 'OBSCURA_NOT_DETECTED' }), 'en');
+  assert.doesNotMatch(text, /internal error/i);
+  assert.match(text, /neither an Obscura VM payload nor an Obscura bootstrap/);
+  assert.match(text, /\.detect/);
+  // Oversized or empty input is its own answer, not a generic failure.
+  const limit = userError(Object.assign(new Error('too big'), { code: 'OBSCURA_INPUT' }), 'en');
+  assert.doesNotMatch(limit, /internal error/i);
+  assert.match(limit, /empty or larger than/);
+});
