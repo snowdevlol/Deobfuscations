@@ -1,11 +1,13 @@
 -- wYnFuscate Deobfuscator — lifted from the sample (static, nothing executed).
 -- Comment-free view of obscura-recovery/lift/program.sample.lua.
--- Names are assigned by first use; `function_N` is a prototype id.
+-- `fN` is a prototype from the payload's prototype array; `kN`/`uN`/`gN` are
+-- constant / upvalue / global slots named in order of first use.
 
 local function block0(...)
+  f0()
   goto label_1
   while true do
-    t4 = function_2()
+    t4 = f53()
     k1[t4] = true
     k1[k2] = true
     while true do
@@ -20,13 +22,13 @@ local function block0(...)
       ::label_6::
       v3 = k7[k8](k9)
       if (v3 == k10) then goto label_7 end
-      t9 = function_3()
+      t9 = f4()
       k11[k12] = t9
       if k11 then goto label_8 end
       v4 = u10()
-      v5 = k13(function_4())
+      v5 = k13(f41())
       v4[k14[k15]] = v5
-      t11 = function_5()
+      t11 = f3()
       k16[t11] = true
       ::label_9::
       ::label_10::
@@ -68,9 +70,9 @@ local function block0(...)
       if not ({}) then goto label_24 end
       k41(k42)
       call_frame(0, 1)
-      t20 = function_6()
+      t20 = f23()
       if t20 ~= nil then goto label_25 end
-      t21 = function_7()
+      t21 = f20()
       v17 = t20 ~= nil(t21)
       k43[v17] = true
     end
@@ -80,11 +82,11 @@ local function block0(...)
     while true do
       ::label_27::
       ::label_26::
-      false[false] = function_8()
-      u36[k46] = function_9()
+      false[false] = f56()
+      u36[k46] = f57()
       if not (k47) then goto label_28 end
-      k48[k49] = function_10()
-      u37[k50] = function_11()
+      k48[k49] = f67()
+      u37[k50] = f68()
       v18 = k51()
     end
     k52[true] = v18
@@ -102,14 +104,16 @@ local function block0(...)
     v22[k60] = true
     v22[k61] = true
     v22[k62] = true
+    f44()
     while true do
       k63[k64] = true
       ::label_30::
       if not (k65) then goto label_31 end
-      function_13()[{}] = ...
+      f22()[{}] = ...
       k63(k66, true, ..., u46, u47, k67, u48[k68], u48, u49, k69, k70, k71, k72, k73)
       ::label_32::
       ::label_33::
+      k74(f24())
       t35 = {}
       t35[k75] = true
     end
@@ -124,7 +128,9 @@ local function block0(...)
     ::label_35::
     if not (k85) then goto label_36 end
     ::label_34::
+    k86(v25, t35, true, u52, k82, f43(), k87[k88], k89, k90, k91)
     k92[k93] = true
+    f52()
   end
   while true do
     ::label_16::
@@ -135,7 +141,7 @@ local function block0(...)
       u60[u60[k97]] = k96
       u60[k98] = true
       ::label_39::
-      v30 = k99(function_17())
+      v30 = k99(f13())
       v31 = k100(k101, v30)
       if not (v31) then goto label_3 end
       u61()
@@ -145,16 +151,19 @@ local function block0(...)
       v34 = u65(u66, u67)
       goto label_41
       while true do
+        f33()
+        f34()
         u73()
         k110[v34][u74] = u75
         k57(k113, v22, k114, u78, v24, u79, k115, u80, k116, k117, k118)
-        t49 = function_21()
+        f1()
+        t49 = f2()
         while true do
           ::label_42::
           if not (t49) then goto label_43 end
           v37 = {}(k119, k120)
           if not (v37) then goto label_15 end
-          v38 = v37(function_22())
+          v38 = v37(f11())
           if not (v38) then goto label_30 end
           u37[k121] = true
           u37[k122] = true
@@ -168,6 +177,7 @@ local function block0(...)
         k129[k130] = true
       end
       if (k129 == true) then goto label_44 end
+      f5()
       false[k133] = u94[k134]
       u97()
       goto label_45
@@ -189,10 +199,14 @@ local function block0(...)
     k141[k142] = true
     goto label_51
     u113()
+    f48()
+    f49()
+    f50()
     u118()
     ::label_44::
     if (u119[k144] == u120) then goto label_52 end
     k145(k146, k147, k148, true)
+    k149[v45](f32())
     v47 = k150(k151)
     if not (u46) then goto label_42 end
     v47[u46] = true
@@ -202,6 +216,7 @@ local function block0(...)
     k155[k156] = {}
     k155[k157] = true
     ::label_53::
+    {}(f9())
     k158 * true[k155] = k159
     k158 * true[k160] = true
     goto label_54
@@ -209,7 +224,7 @@ local function block0(...)
     k161(k162, k163)
     v51 = call_frame(0, 0)
     k153[k158 * true] = v51
-    u122[k164] = function_29()
+    u122[k164] = f70()
   end
   ::label_54::
   k166[k167] = true
@@ -217,6 +232,7 @@ local function block0(...)
   while true do
     k168()
     goto label_56
+    f6()
     goto label_57
     k169[k170] = true
     goto label_58
@@ -231,25 +247,29 @@ local function block0(...)
         true(true, k176, k177, k178, {}, k179, k180, k181, k182, k174, k183, k184, k185)
         call_frame(0, 0)
         while true do
+          f54()
           u138()
           k187(k188)
           ::label_50::
           if k190 then goto label_41 end
           ::label_61::
           if not (k191) then goto label_3 end
+          k192(f45())
           ...[k193] = true
           ...[k194] = true
           ...[k195] = true
           ...[k196] = true
-          v58 = k197(function_33())
+          v58 = k197(f16())
           u146[k198] = v58
           while true do
             ::label_62::
+            k199(f18())
             ::label_63::
             if not ({}) then goto label_62 end
           end
-          k200[{}] = function_35()
+          k200[{}] = f58()
           u148()
+          k201(f59())
           v62 = call_frame(0, 0)
           if not (k202 < v62) then goto label_39 end
           k203(true, op_c(u149, k204[k205]), u150)
@@ -261,6 +281,7 @@ local function block0(...)
           t86 = {}
           u155()
         end
+        f10()(v64)
         return
         t86[k209] = true
         t86[k210] = true
@@ -270,6 +291,8 @@ local function block0(...)
         k213[k215] = true
         while true do
           ::label_66::
+          f21()
+          k216(f40())
           u146(k217, t86, k218, k213, k219, {}, k220, v66, v67, k221)
           ::label_67::
           if not (k222) then goto label_66 end
@@ -280,11 +303,13 @@ local function block0(...)
         u159()
         ::label_48::
         if not (u162) then goto label_68 end
+        f51()
       end
       u168()
       u169()
       k228(true, v71)
       call_frame(0, 0)
+      k229(f29())
       while true do
         ::label_69::
         true[true] = u173[{}]
@@ -298,17 +323,21 @@ local function block0(...)
             u178()
             if not (u47 == nil) then goto label_32 end
             ::label_71::
+            f46()
             ::label_36::
+            k238(f8())
             ::label_57::
+            f7()
             goto label_72
             ::label_14::
             k239(u185)
             k240[k241] = k242
             k240[k243] = true
             ::label_73::
+            k244(f12())
             t108 = {}
             ::label_74::
-            v82 = k245(function_46())
+            v82 = k245(f42())
             k246(k247, k248, k249, true, nil, k250, k251, k252, k253, k254, k255, k256)
             if k257 then goto label_13 end
             v82[k257] = false
@@ -324,8 +353,9 @@ local function block0(...)
             nil()
             if not (u197) then goto label_40 end
             ::label_17::
-            if function_47() then goto label_75 end
+            if f39() then goto label_75 end
             ::label_7::
+            k261(f37(), k262 <= u200)
             ::label_58::
             true[k263] = true
             v88 = k266(k267, k268)
@@ -334,6 +364,7 @@ local function block0(...)
           ::label_76::
           k269(u206, k270)
           ::label_77::
+          f31()
         end
         v90 = k271(k272, k273, k274, true)
         if ({} == k275) then goto label_78 end
@@ -349,8 +380,10 @@ local function block0(...)
       ::label_20::
       if k279[k280] then goto label_61 end
       if not (u210) then goto label_71 end
+      f62()
       while true do
         call_frame(0, 0)
+        k282(f25())
       end
       u219()
       v92(v93)
@@ -380,12 +413,12 @@ local function block0(...)
         v98 = false(...[k304], false / u236[k305], k306, true)
         if v98 then goto label_37 end
         v99 = u237()
-        v98[v99] = function_52()
+        v98[v99] = f60()
         k296(u238)
         ::label_65::
       end
       {}[k308] = true
-      function_53()[k309] = true
+      f64()[k309] = true
       u242()
       if not true then goto label_56 end
     end
@@ -401,14 +434,17 @@ local function block0(...)
     ::label_68::
     if not (k319) then goto label_67 end
     ::label_24::
+    false(f15())
     nil[k320] = true
     ::label_29::
+    k322(f28())
     v107 = u250(u250, k323)
     if not (v107) then goto label_20 end
     k324(v107)
+    f38()
     call_frame(0, 0)
     ::label_82::
-    v110 = k325(function_57())
+    v110 = k325(f17())
     if not (u256) then goto label_63 end
     v110[u256] = true
     if u229 and u229[3] > 0 and u229[1] + u229[3] <= u229[2] then goto label_74 end
@@ -419,25 +455,25 @@ local function block0(...)
       v110(k327, u60, u60, k328, k329, ..., k330, u257[k331], u257, k332, k333)
       goto label_85
       v112 = u260()
-      v112[k334] = function_58()
+      v112[k334] = f61()
       ::label_85::
       u262(u263, k335, u264)
       u265(u265, k336)
       if (#true == k337) then goto label_84 end
     end
-    true[function_59()] = nil
-    t146 = function_60()
+    true[f65()] = nil
+    t146 = f66()
   end
   t146[k338] = true
   while true do
     t146(k339)
     k340()
     u269(k341)
-    v118 = u270(function_61())
+    v118 = u270(f35())
   end
   ::label_78::
   u271()
-  v120 = k342(v118, k343, function_62(), #u272, k344, k345, k346, k347, k348, k349, k350)
+  v120 = k342(v118, k343, f36(), #u272, k344, k345, k346, k347, k348, k349, k350)
   u274()
   v120[k351] = true
   u275()
@@ -476,10 +512,12 @@ local function block0(...)
       if not (k370) then goto label_47 end
       if not (k371) then goto label_77 end
       u289(k372)
-      u292[k373] = function_64()
+      f63()
+      u292[k373] = f69()
       u292[k374] = true
       u292[k375] = true
-      v132 = k378(function_66())
+      true(v129, nil, v130, u295, k376, u292, k377, f55())
+      v132 = k378(f30())
       if not true then goto label_80 end
       k379[v132] = true
       k379[k380] = true
@@ -488,12 +526,12 @@ local function block0(...)
       k381(k382, k383)
     end
     ::label_8::
-    v134 = k384(function_67())
+    v134 = k384(f26())
     ::label_91::
-    v135 = k385(function_68())
+    v135 = k385(f27())
     v134[v135] = true
     v134[k386] = true
-    v136 = k387(function_69())
+    v136 = k387(f19())
     if not false then goto label_27 end
     ::label_60::
     if not false then goto label_9 end
@@ -502,9 +540,11 @@ local function block0(...)
     true[k388] = true
     v134[k389] = true
     ::label_31::
+    k390[k391](f14())
     if not (u306) then goto label_23 end
   end
   if u306 then goto label_82 end
+  f47()
   ::label_1::
   ::label_87::
   v139 = u323(k397)
@@ -580,6 +620,7 @@ local function block5(...)
   ::label_99::
 end
 local function block6(...)
+  f0()
   k412(t1)
   goto label_100
   while true do
@@ -629,6 +670,7 @@ local function block9(...)
   return
   while true do
     ::label_111::
+    f0()
     k408(t188)
     goto label_112
     ::label_103::
@@ -667,6 +709,7 @@ local function block11(...)
   goto label_116
   return
   ::label_116::
+  f0()
   ::label_100::
   return
 end
@@ -742,6 +785,7 @@ local function block15(...)
         ::label_126::
         ::label_10::
         ::label_127::
+        k450(f0())
       end
     end
     ::label_128::
@@ -849,6 +893,7 @@ local function block18(...)
         if not (v4) then goto label_141 end
       end
       ::label_144::
+      f0()
       ::label_145::
       while true do
         ::label_146::
@@ -867,6 +912,8 @@ local function block19(...)
   goto label_101
   return
   ::label_101::
+  f0()
+  f1()
   k408(t212, t213)
   return u444
 end
@@ -893,11 +940,11 @@ local function block21(...)
 end
 local function block22(...)
   t191 = {}
-  t212 = function_1()
+  t212 = f0()
   t191[k501] = t212
   goto label_149
   while true do
-    t3 = function_21()
+    t3 = f2()
     t191[k502] = t3
     k503(t216, t191)
     if (arg1[u449] == k475) then goto label_143 end
@@ -915,7 +962,7 @@ local function block22(...)
   end
   while true do
     v2 = k508(t183, {})
-    t218 = function_20()
+    t218 = f1()
     v2 ~= nil[k509] = t218
     arg2(k510, v2 ~= nil)
     ::label_149::
@@ -940,6 +987,7 @@ local function block25(...)
   return
 end
 local function block26(...)
+  f0()
   goto label_151
   while true do
     ::label_101::
@@ -1118,6 +1166,8 @@ local function block30(...)
     u499(k546, k547)
     v11(u491)
   end
+  k548(f0())
+  f1()
   goto label_170
   if (k549) then
     k549(k550, k551)
@@ -1194,6 +1244,7 @@ local function block33(...)
   k422(k566, k423)
 end
 local function block34(...)
+  f0()
   goto label_118
   goto label_158
   while true do
@@ -1205,6 +1256,7 @@ local function block34(...)
     not u520(t2)
   end
   ::label_158::
+  f1()
   k408(t235)
   if (not u526) then
     goto label_113
@@ -1466,12 +1518,15 @@ local function block48(...)
       k414()
       ::label_118::
       arg1(k587 + v1 % k413)
+      f0()
       k490(t244)
     end
     return
     while true do
+      f2()
       k589(t186)
       break
+      k556(f1())
     end
     ::label_155::
   end
@@ -1516,6 +1571,7 @@ local function block50(...)
       if (v1) then
         break
         ::label_101::
+        f0()
         ::label_103::
         ::label_112::
         break
@@ -1541,6 +1597,8 @@ local function block50(...)
   end
 end
 local function block51(...)
+  f0()
+  f1()
   goto label_123
   return
   ::label_123::
@@ -1635,6 +1693,7 @@ local function block56(...)
   while true do
     return u573
     ::label_93::
+    f0()
     k493(t250)
   end
 end
@@ -1734,6 +1793,7 @@ local function block59(...)
       end
       goto label_193
       while true do
+        k608(f2())
         goto label_201
         ::label_195::
         while true do
@@ -1750,6 +1810,7 @@ local function block59(...)
           goto label_207
           ::label_193::
           ::label_190::
+          f0()
           ::label_207::
           ::label_202::
           v9 = g45[k609](u619)
@@ -1769,6 +1830,7 @@ local function block59(...)
         if k611 then goto label_204 end
         true(u482)
         if not (k612) then
+          f1()
         end
       end
       ::label_209::
@@ -1938,6 +2000,7 @@ local function block64(...)
       goto label_121
       while true do
         ::label_121::
+        f0()
         k493(t215)
       end
       ::label_186::
@@ -1986,7 +2049,7 @@ end
 local function block68(...)
   t216 = {}
   v1 = g64(k408)
-  t275 = function_1()
+  t275 = f0()
   t216[v1] = t275
   true[g22] = t216
   return
@@ -2025,6 +2088,7 @@ local function block72(...)
   ::label_98::
   return nil
   ::label_179::
+  f0()
   k499(t276)
   return
   ::label_180::
@@ -2110,6 +2174,7 @@ local function block75(...)
   return
 end
 local function block76(...)
+  f0()
   k623(t234)
   goto label_155
   while true do
@@ -2144,6 +2209,7 @@ local function block76(...)
         ::label_149::
         return k408
         ::label_219::
+        k329(f1())
       end
       return
     end
@@ -2175,6 +2241,7 @@ local function block78(...)
   ::label_95::
 end
 local function block79(...)
+  f0()
   k622(t234)
   goto label_116
   while true do
@@ -2213,7 +2280,7 @@ local function block80(...)
   end
 end
 local function block81(...)
-  t234 = function_1()
+  t234 = f0()
   goto label_141
   goto label_149
   while true do
@@ -2246,6 +2313,7 @@ local function block82(...)
   end
 end
 local function block83(...)
+  f0()
   k562(t275)
   goto label_119
   while true do
@@ -2275,6 +2343,7 @@ local function block84(...)
   end
 end
 local function block85(...)
+  f0()
   k408(t234)
   goto label_107
   while true do
@@ -2316,6 +2385,7 @@ local function block87(...)
       ::label_173::
       if (u399) then
         break
+        f0()
         u399(t221)
         arg2(arg1, u399[k630] ~= nil)
         ::label_92::
@@ -2380,13 +2450,14 @@ local function block89(...)
     k649[t211] = true
     u739[k650] = u740
     t281 = {}
-    v6 = false[k651](t281, function_51())
+    v6 = false[k651](t281, f25())
     k652[{}] = v6
     v7 = u741(k653[k654], k655, k656[k657], k658)
     u742[u743][k628][u744] = v7
     while true do
       if not (u745 == nil) then goto label_224 end
       false[k659] = false
+      f12()
       ::label_222::
       v9 = u747[k662](g76)
     end
@@ -2424,15 +2495,20 @@ local function block89(...)
       nil[k698] = v19
       v20 = u767(k699, k700, k701)
       k702[true] = v20
-      v21 = k703(function_5())
+      v21 = k703(f3())
       goto label_228
       k704[u768[k705]] = v21
+      f21()(k706, k707, k708, k709)
       ::label_228::
+      k710[k711](v22, f13())
       u772[k714][u776] = true
       if u777 then goto label_229 end
+      f20()
       ::label_230::
+      f2()
     end
     ::label_231::
+    f22()
     ::label_232::
     if u784 then goto label_233 end
     ::label_229::
@@ -2452,6 +2528,7 @@ local function block89(...)
     ::label_234::
     if not false then goto label_235 end
     false[false] = k742
+    v35(u772, f17())
     k749[k750] = {}[k751][k752]
     t49 = {}
     k753[{}] = t49
@@ -2484,6 +2561,7 @@ local function block89(...)
         k776(k777[k778])
         ::label_240::
         while true do
+          k151(u746, f19())
           k780(u810, {}, {}, v43)
         end
         t323 = {}
@@ -2497,7 +2575,7 @@ local function block89(...)
         u816[k796] = k797
         v47 = k801(u818)
         v47[k802] = k803
-        k804[function_6()[k805]] = k806
+        k804[f23()[k805]] = k806
         k807[k808][k809] = false
         v48 = k302[k810](k811, k812, k813, k814)
         u819[k815] = v48
@@ -2505,6 +2583,7 @@ local function block89(...)
         u820[k816] = k817
         t331[u822] = u746
         ::label_241::
+        f4()
       end
       while true do
         k818(k819, u825)
@@ -2529,6 +2608,7 @@ local function block89(...)
         ::label_244::
         ::label_237::
       end
+      f10()
       if not (nil) then goto label_247 end
       v54 = k854[k855](u838, g78, k856, k857)
       v54[k858] = k859
@@ -2581,6 +2661,7 @@ local function block89(...)
         goto label_254
         v68 = k930(k929, g80)
         if v68 then goto label_255 end
+        f0()
         ::label_253::
         while true do
           ::label_251::
@@ -2594,7 +2675,7 @@ local function block89(...)
         while true do
           u883[k939] = k940
           v71 = u884[k941](u884[k941], k942, k943)
-          k944[t361][function_70()] = v71
+          k944[t361][f14()] = v71
           v72(k949, k950)
           u885(v73, u886)
           k951(u747, k944[t361][k952], k953)
@@ -2620,9 +2701,10 @@ local function block89(...)
         u903[k987] = u904
         ::label_238::
         while true do
+          f5()
           v84 = k988(k989, k990, k991, k320)
           k992[k993][k994] = v84
-          v85 = true(true, function_22())
+          v85 = true(true, f11())
         end
         u918[k999] = u919
         ::label_257::
@@ -2633,7 +2715,8 @@ local function block89(...)
       k1008(k1009[k1010], k1009[k1010], v87, k1011)
       ::label_258::
       if k1012 then goto label_231 end
-      v90 = k1015(k1016[k1017], function_33())
+      k1012[k1013](k1014, f15())
+      v90 = k1015(k1016[k1017], f16())
       goto label_259
       k1018[v90] = k1019
       ::label_259::
@@ -2643,7 +2726,7 @@ local function block89(...)
       k1021[k1022] = u930
       k1023(k1024, u931)
       goto label_261
-      t377[function_20()] = u934
+      t377[f1()] = u934
       u935[k1025] = u936
       ::label_239::
       u938[k1027] = k1028
@@ -2652,7 +2735,8 @@ local function block89(...)
       ::label_261::
       v93 = k1029(k1030[k1031], k1032, k1033)
       v94 = {}(k1034, v93, k1035)
-      t384 = function_44()
+      f6()
+      t384 = f7()
       if not (t384) then goto label_200 end
       v94[t384] = k1036
       v95 = false(nil, k334, k1037)
@@ -2670,7 +2754,7 @@ local function block89(...)
     v99 = k1050(u943[k1051], k1052, k1053, true)
     v98[k1054] = v99
     k1055[k1056][k1057] = u944
-    v100 = k1058[u945][k1059](k1058[u945], function_28())
+    v100 = k1058[u945][k1059](k1058[u945], f9())
     v101 = k1060[k1061](u946, v100, u209, k1062)
     u947[k1063] = v101
     u948[k1064] = k1065
@@ -2689,6 +2773,7 @@ local function block89(...)
       while true do
         k1092[v105[v105[k1089]]] = k1093
         u962[k1094] = k116
+        v102(k1095[k1096], f24())
         u963[k1097] = k1098
         k597(u964)
       end
@@ -2726,7 +2811,7 @@ local function block89(...)
   goto label_266
   k1124[k1125] * k1126[u983] = k1127
   goto label_267
-  v115 = k1128[k1129[k1130]](k1131, function_43())
+  v115 = k1128[k1129[k1130]](k1131, f8())
   v115[u841[{}]] = k1132[k1133]
   goto label_268
   u984[k1134] = k1135
@@ -2743,7 +2828,7 @@ local function block89(...)
   end
   while true do
     u993[u994] = nil
-    v119 = nil(k1151, function_34())
+    v119 = nil(k1151, f18())
     v119[u967] = k1152
     ::label_264::
     if not (k1153) then goto label_258 end
@@ -2940,7 +3025,7 @@ local function block96(...)
     goto label_109
     goto label_175
     ::label_109::
-    t210 = function_1()
+    t210 = f0()
     while true do
       v7 = v2(g5, u362[k490], v4[k1232], k494[k1233], k1234[t210][k1235])
       nil[v2] = v7
@@ -2974,6 +3059,7 @@ local function block96(...)
   end
 end
 local function block97(...)
+  f0()
   k408(t1)
   return
 end
@@ -3090,7 +3176,7 @@ local function block99(...)
       u1089(k1343, u1090)
       k1345[k1346] = k1347
       v29 = k1348[k852](k1349)
-      v30 = u1095(v29, function_1())
+      v30 = u1095(v29, f0())
     end
     ::label_283::
     v31 = k51(k592, k1350)
@@ -3260,6 +3346,7 @@ local function block111(...)
   return
 end
 local function block112(...)
+  f0()
   k423(t1)
   g63(k408, true)
   return
@@ -3293,6 +3380,7 @@ local function block114(...)
     while true do
       v6 = g125[v5](v4)
       v6[k662] = k1240
+      g126(f1())
       return
     end
     break
@@ -3305,6 +3393,7 @@ local function block114(...)
   goto label_128
   ::label_221::
   ::label_128::
+  t419(f0())
 end
 local function block115(...)
   return
@@ -3391,6 +3480,7 @@ local function block121(...)
       v5 = k544[k5]false
       ::label_187::
       k1396[k1397] = k440[k525]
+      f0()
       k1398(t279, {})
       v7 = g131(g132[k1399], g133, k1257)
       v5[k1400] = v7
@@ -3429,6 +3519,8 @@ local function block121(...)
     ::label_290::
     ::label_191::
     k521(k1411[k1039], k1412, k1413, k1414)
+    goto label_292
+    v17[v17[k1415]](k1332, f2())
     ::label_292::
     false(v18)
   end
@@ -3437,6 +3529,7 @@ local function block121(...)
   {}[v20] = {}
   while true do
     k588[nil] = k1230
+    k1417(f1())
     g137[k1418] = k1419
     if not (k1420) then goto label_293 end
     ::label_293::
@@ -3503,7 +3596,7 @@ local function block125(...)
         k1453[u1125] = k1454
         k1455[k1456][k1457] = k1458
         u1126[k1459] = k1460
-        v3 = k230(u1127, function_37())
+        v3 = k230(u1127, f10())
         v3[k1461] = u1128
         u1129[k1462] = u1130
         u1131[k1463] = k1464
@@ -3562,12 +3655,14 @@ local function block125(...)
           u1171[k1549[k1550]] = v17
           u1172[k1551] = u1173
           while true do
-            v20 = k1556(function_1())
+            k78[k1555](u1176, f16())
+            v20 = k1556(f0())
             v20[k1557] = u1179
             while true do
               v21 = k1558(u1180, k1559)
               {}[k1560] = v21
             end
+            k1561[k1562](u1181[k1563], f15())
           end
           k1564[k1565[k1566]] = nil[k1567]
           u1182[k1568] = k1569
@@ -3598,11 +3693,14 @@ local function block125(...)
       true[u1197] = k1597
       u1198(k1598, k1599, k1600)
       ::label_304::
+      false[nil](k1601, f9())
+      k1602[k1298][k1603](v29, f12())
+      f14()
       ::label_296::
-      v31 = k1604[k1605](k1606, function_57())
+      v31 = k1604[k1605](k1606, f17())
       ::label_310::
       u1204[k1608] = k1609
-      t331 = function_21()
+      t331 = f2()
       v32 = k1610[k1611](k1612, t331)
       ::label_311::
       if not (k1613) then goto label_301 end
@@ -3655,7 +3753,7 @@ local function block125(...)
           v43 = k1684(v42, k1685, k1686, k1687)
           true[k1688][u1253] = v43
           u1254(u1255, k1689, u1256)
-          v45 = function_17()(false, k1690)
+          v45 = f13()(false, k1690)
           k1691[k1692[k1693]] = v45
           u1259[k1694] = u1260
           k1695[k1696][k1695[k1696]] = k806
@@ -3720,6 +3818,8 @@ local function block125(...)
           v62 = {}[{}](k1185, k1776)
           k1777[k1778] = v62
           true(nil, k1779)
+          f7()
+          v63(k1780, f3())
           k1781[true] = u491
           v65 = k1783[k1784](k1785, k1786)
           u1305[k1787] = v65
@@ -3739,6 +3839,7 @@ local function block125(...)
         end
         k1811(k1812, k1813, k1814)
       end
+      u1321[k645][k1815](u1321[k645], f8())
       if not (k1816) then goto label_311 end
       ::label_320::
       t538 = {}
@@ -3758,7 +3859,8 @@ local function block125(...)
       v76 = k1832[k874](u1332, k1833)
       v76[true] = nil
       while true do
-        t381 = function_30()
+        f5()[u1333](k1834)
+        t381 = f6()
         ::label_295::
         v78 = u1336[k1835][u1337][k1836](u1336[k1835][u1337], t381, k1837, k773)
         v78[{}] = {}
@@ -3810,7 +3912,7 @@ local function block125(...)
       k1894[k1895[k1896]] = k1897[k389]
       v94 = k1898[k1899](k1900, k1901)
       u1374[k1902] = v94
-      v95 = k1903[k1904](u1375, function_20())
+      v95 = k1903[k1904](u1375, f1())
       v96 = u1376(u1377, k1905[k590], v95, false)
       v92[k772] = v96
       k1906[k1907] = k1908
@@ -3846,9 +3948,11 @@ local function block125(...)
         ::label_325::
         u1406(k1956)
         ::label_314::
+        k973[k724][k443](k1958, f4())
       end
       k940(k1959)
     end
+    true(true, f11())
     k1961[u746] = nil
     k215[k1965] = k1966
     k1967[k298][k1968[k1969]] = k1970
@@ -3880,6 +3984,7 @@ local function block125(...)
     k2010[nil] = k2011
     ::label_302::
     if k2012 then goto label_316 end
+    f18()
     u1132[k2013] = k2014
     v118 = k2015(false, k2016)
     v119 = {}({}, k2017)
@@ -3947,6 +4052,7 @@ local function block126(...)
   end
 end
 local function block127(...)
+  f0()
   k408(t216)
   return
 end
@@ -3977,6 +4083,7 @@ local function block128(...)
   ::label_104::
 end
 local function block129(...)
+  f0()
   k408(t1)
   return
 end
@@ -3997,6 +4104,7 @@ local function block130(...)
     g158({}, k528)
     return
     ::label_145::
+    f0()
   end
 end
 local function block131(...)
@@ -4013,6 +4121,7 @@ local function block131(...)
   end
 end
 local function block132(...)
+  f0()
   t1(t234)
   return
 end
@@ -4026,6 +4135,7 @@ local function block133(...)
   return
 end
 local function block134(...)
+  f0()
   k408(t224)
   return
 end
@@ -4039,6 +4149,7 @@ local function block135(...)
   ::label_112::
 end
 local function block136(...)
+  f0()
   k408(t1)
   return
 end
@@ -4061,6 +4172,7 @@ local function block137(...)
   end
 end
 local function block138(...)
+  f0()
   k408(t1)
   return
 end
@@ -4115,6 +4227,7 @@ local function block140(...)
   end
 end
 local function block141(...)
+  f0()
   k408(t216)
   return
 end
@@ -4150,6 +4263,7 @@ local function block142(...)
   t196(false, false, g158, t239)
 end
 local function block143(...)
+  f0()
   k408(t1)
   return
 end
@@ -4192,7 +4306,7 @@ local function block144(...)
   end
 end
 local function block145(...)
-  t1 = function_1()
+  t1 = f0()
   v1 = k408(t1)
   t216 = {}
   t191 = {}
@@ -4205,6 +4319,7 @@ local function block145(...)
     ::label_150::
   end
   ::label_117::
+  k557(k493, f1())
 end
 local function block146(...)
   if (k408) then
@@ -4219,6 +4334,7 @@ local function block146(...)
   if g25[k629] then goto label_178 end
 end
 local function block147(...)
+  f0()
   k408(t216)
   return
 end
@@ -4227,6 +4343,7 @@ local function block148(...)
   return
 end
 local function block149(...)
+  f0()
   k408(t224)
   return
 end
@@ -4239,6 +4356,7 @@ local function block150(...)
   return
 end
 local function block151(...)
+  f0()
   k408(t1)
   return
 end
@@ -4253,6 +4371,7 @@ local function block152(...)
   return
 end
 local function block153(...)
+  f0()
   k493(t1)
   goto label_93
   while true do
@@ -4260,6 +4379,7 @@ local function block153(...)
     return
     ::label_93::
     ::label_121::
+    f1()
   end
 end
 local function block154(...)
@@ -4285,6 +4405,7 @@ local function block154(...)
   end
 end
 local function block155(...)
+  f0()
   k408(t216)
   return
 end
@@ -4335,6 +4456,7 @@ local function block158(...)
       v3(g188, k2102)
       ::label_328::
       return
+      k408(f0())
       ::label_124::
     end
     ::label_175::
@@ -4353,6 +4475,7 @@ local function block159(...)
   end
 end
 local function block160(...)
+  f0()
   k492(t1)
   ::label_178::
   goto label_115
@@ -4361,6 +4484,7 @@ local function block160(...)
     return
     ::label_115::
     k557[t4] = false
+    f1()
   end
 end
 local function block161(...)
@@ -4372,6 +4496,7 @@ local function block161(...)
   k487(g18)
 end
 local function block162(...)
+  f0()
   t234(t191)
   return
 end
@@ -4544,6 +4669,7 @@ local function block167(...)
       ::label_194::
       if v27 then goto label_344 end
       ::label_293::
+      k1221(f0())
       ::label_345::
       g226(...)
       v30 = call_frame(0, 0)
@@ -4775,6 +4901,7 @@ local function block174(...)
     while true do
       return nil
       ::label_172::
+      k497(f0())
       break
       ::label_98::
       if not (nil) then goto label_270 end
@@ -4815,6 +4942,8 @@ local function block175(...)
   while true do
     k2137(g271)
     while true do
+      f2()
+      f3()
       goto label_126
       ::label_219::
       break
@@ -4828,11 +4957,13 @@ local function block175(...)
             k2141(k2142, k55 .. k2143)
           end
           ::label_157::
+          f0()
           ::label_126::
           break
         end
         ::label_357::
       end
+      f1()
     end
     while true do
       call_frame(0, 0)
@@ -4903,6 +5034,7 @@ local function block177(...)
           ::label_365::
           u1648(u1649, k2161)
           ::label_362::
+          f0()
           ::label_360::
           ::label_133::
         end
@@ -4986,6 +5118,7 @@ local function block179(...)
   while true do
     return u330[k508]
     ::label_178::
+    f0()
     u330(arg1, k408, t188)
   end
   return
@@ -5105,7 +5238,7 @@ local function block184(...)
     k598(u1774)
   end
   ::label_9::
-  if not (function_1()) then goto label_185 end
+  if not (f0()) then goto label_185 end
   goto label_374
   k422(u1776)
   ::label_374::
@@ -5118,22 +5251,24 @@ local function block185(...)
   return
 end
 local function block186(...)
+  f0()
+  f1()
   k2134(t191)
   ::label_102::
   t241 = {}
   goto label_163
   while true do
     return
-    t5 = function_28()
+    t5 = f9()
     g300[k527][k404] = t5
-    t186 = function_37()
+    t186 = f10()
     g300[k527][k532] = t186
     goto label_151
-    k2188[g300[k527]] = function_3()
+    k2188[g300[k527]] = f4()
     ::label_151::
-    t252 = function_22()
+    t252 = f11()
     k517[k581] = t252
-    t450 = function_45()
+    t450 = f12()
     k517[k533] = t450
     v2 = g301(t241, k2188, k517)
   end
@@ -5143,18 +5278,19 @@ local function block186(...)
   goto label_327
   while true do
     k416[true] = nil
-    t246 = function_44()
+    t246 = f7()
     goto label_197
     ::label_327::
-    k2156[t246] = function_21()
-    t238 = function_5()
+    k2156[t246] = f2()
+    t238 = f3()
     t211 = {}
     t238[{}] = t211
     ::label_197::
     k412[t238] = k408
-    k412[k570] = function_43()
-    t11 = function_23()
+    k412[k570] = f8()
+    t11 = f5()
     k2156[k412] = t11
+    f6()
   end
 end
 local function block187(...)
@@ -5253,6 +5389,7 @@ local function block200(...)
   true(nil)
   goto label_219
   while true do
+    f0()
     v3(t276)
     while true do
       break
@@ -5275,6 +5412,7 @@ local function block201(...)
   end
 end
 local function block202(...)
+  f0()
   goto label_172
   while true do
     if (u520) then
@@ -5319,6 +5457,7 @@ local function block204(...)
     return u642
     while true do
       ::label_173::
+      f0()
       k515(t4)
       goto label_158
       ::label_105::

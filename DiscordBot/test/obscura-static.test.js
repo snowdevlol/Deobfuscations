@@ -537,9 +537,9 @@ test('every goto in the clean view has a label to land on', { skip }, () => {
   ].join('\n')], { encoding: 'utf8', timeout: 240000 });
   const info = JSON.parse(probe.stdout.trim());
   assert.deepEqual(info.dangling, [], 'no goto may target a label that does not exist');
-  assert.equal(info.lines, 5463);
+  assert.equal(info.lines, 5601);
   assert.ok(info.gotos < 800);
-  assert.equal(info.gotos, 795);
+  assert.equal(info.gotos, 796);
 });
 
 test('the constant arithmetic is invertible and this sample is all tag 0', { skip }, () => {
