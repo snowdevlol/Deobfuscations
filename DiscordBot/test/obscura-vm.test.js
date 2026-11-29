@@ -227,3 +227,21 @@ test('.obs on an entry URL reads what the host hands out, not the decoy', async 
     assert.match(text, /bootstrap/);
   } finally { scriptHost.fetchScriptHost = original; }
 });
+
+test('a bootstrap report ends with the entry and what it answers, in the reply too', async () => {
+  const tools = require('../src/tools');
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'obs-next-'));
+  try {
+    const input = path.join(dir, 'bootstrap.lua');
+    await fs.promises.writeFile(input, fs.readFileSync(path.join(__dirname, 'fixtures', 'obscura-bootstrap-v5.lua')));
+    const output = path.join(dir, 'out.lua');
+    const result = await tools.runTool('obscura', input, output, {});
+    assert.equal(result.obscura.kind, 'bootstrap');
+    assert.match(result.obscura.download, /\/download$/);
+    assert.equal(result.obscura.challenge, '277927');
+    const body = fs.readFileSync(output, 'utf8');
+    assert.match(body, /nextStep = \{/);
+    assert.match(body, /answers the game client that plays the script/);
+    assert.match(body, /howToProceed/);
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});

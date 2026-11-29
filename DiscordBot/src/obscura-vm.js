@@ -374,6 +374,12 @@ function bootstrapReport(analysis) {
     '  handshake = ' + luaString(`${analysis.base || ''}/k/<project>?rx=1&op=hsnonce&c=<second key>&r=<challenge>&uid=<user>&pid=<place>`) + ',',
     '  downloadRequest = ' + luaString(`${analysis.download || ''}?n=<nonce>&uid=<user>&pid=<place>&plr=<name>&exec=<executor>&hwid=<hardware>#drt=<token>`) + ',',
     '  payloadRequiresClient = true,',
+    '  nextStep = {',
+    '    download = ' + (analysis.download ? luaString(analysis.download) : 'nil') + ',',
+    '    -- What the entry answers, and to whom: a game client, or a capture of one.',
+    '    reason = "the payload endpoint answers the game client that plays the script",',
+    '    howToProceed = "read the bytes your own client received (.get <url> with a .har capture), or analyse a file you already have (.obs / .deobf)",',
+    '  },',
     '}',
   ];
   return `${lines.join('\n')}\n`;
@@ -449,7 +455,8 @@ async function analyzeToFile(inputPath, outputPath, options = {}) {
   return {
     provider: 'local', size: Buffer.byteLength(body), syntax: 'lua',
     obscura: analysis.kind === 'bootstrap'
-      ? { kind: 'bootstrap', endpoint: analysis.base, project: analysis.project, decoy: Boolean(analysis.decoy), confidence: analysis.confidence }
+      ? { kind: 'bootstrap', endpoint: analysis.base, project: analysis.project, download: analysis.download || null,
+        challenge: analysis.challenge || null, decoy: Boolean(analysis.decoy), confidence: analysis.confidence }
       : analysis.kind === 'loader'
         ? { kind: 'loader', endpoint: analysis.endpoint, scriptId: analysis.scriptId, confidence: analysis.confidence }
         : { kind: 'payload', header: analysis.header, confidence: analysis.confidence, strings: analysis.strings.length, blobs: analysis.blobs.length },
