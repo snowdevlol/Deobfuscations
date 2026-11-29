@@ -101,16 +101,28 @@ function emojiName(file, prefix = '') {
  */
 function readPack(source, options = {}) {
   const prefix = String(options.prefix || '');
+  // A pack often ships several sizes side by side (`512/`, `256/`, `128/`).
+  // `folder` picks one by name, at any depth, and nothing else is uploaded.
+  const folder = String(options.folder || '').trim().toLowerCase();
+  const inFolder = (entry) => {
+    if (!folder) return true;
+    const segments = String(entry).split('/').slice(0, -1).map((segment) => segment.trim().toLowerCase());
+    return segments.includes(folder);
+  };
   const files = [];
   if (Buffer.isBuffer(source)) {
-    for (const entry of readZipEntries(source) || []) files.push({ name: entry.name, data: entry.data });
+    for (const entry of readZipEntries(source) || []) {
+      if (inFolder(entry.name)) files.push({ name: entry.name, data: entry.data });
+    }
   } else if (typeof source === 'string' && fs.existsSync(source) && fs.statSync(source).isDirectory()) {
     for (const name of fs.readdirSync(source)) {
       const file = path.join(source, name);
       if (fs.statSync(file).isFile()) files.push({ name, data: fs.readFileSync(file) });
     }
   } else if (typeof source === 'string') {
-    for (const entry of readZipEntries(fs.readFileSync(source)) || []) files.push({ name: entry.name, data: entry.data });
+    for (const entry of readZipEntries(fs.readFileSync(source)) || []) {
+      if (inFolder(entry.name)) files.push({ name: entry.name, data: entry.data });
+    }
   }
 
   const pack = [];
@@ -133,6 +145,7 @@ function readPack(source, options = {}) {
     }
     pack.push({ name, data: file.data, file: file.name });
   }
+  if (folder && !files.length) skipped.push({ file: folder, reason: 'no folder with that name in the pack' });
   Object.defineProperty(pack, 'skipped', { value: skipped, enumerable: false });
   return pack;
 }

@@ -864,6 +864,7 @@ async function handleMessage(message) {
       }
       report = await runEmojiCommand({
         ...request,
+        folder: request.folder || '',
         guild: message.guild || null,
         requiresManage: managesExpressions,
         packBytes,
