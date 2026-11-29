@@ -14,6 +14,7 @@ const {
 const config = require('./config');
 const { HELP, TOOLS, parseCommand, resolveInputChoice } = require('./commands');
 const { fetchReplySource } = require('./reply-source');
+const { extractFromHar, listUrls } = require('./har-capture');
 const { downloadFromUrl, fetchRobloxUrl, validateFilename } = require('./download');
 const { runTool, paths } = require('./tools');
 const { dumpEnvironment } = require('./dumper');
@@ -588,6 +589,8 @@ function getFailureText(error, lang) {
   if (code.startsWith('OBSCURA_ERR_')) {
     return t('get_handshake_refused', lang, { code: code.slice('OBSCURA_ERR_'.length).toLowerCase(), detail });
   }
+  if (code === 'HAR_NO_MATCH') return t('get_har_no_match', lang, { detail: String(error?.detail || 'nothing') });
+  if (code === 'HAR_INVALID') return t('get_har_invalid', lang);
   const handshake = {
     OBSCURA_NO_NONCE: 'get_no_nonce',
     OBSCURA_PAYLOAD_REFUSED: 'get_payload_refused',
@@ -1015,8 +1018,13 @@ async function handleMessage(message) {
   let repliedMessage = null;
   try {
     if (parsed.kind === 'get') {
-      if (!parsed.url || Array.from(message.attachments?.values?.() || []).length || message.reference) throw new Error(t('get_usage', lang));
-      choice = { kind: 'url', url: parsed.url };
+      const attachments = Array.from(message.attachments?.values?.() || []);
+      // A capture is allowed here and nowhere else: it is how a response gets in
+      // when the host refuses this bot but not the user's own browser.
+      const capture = attachments.length === 1 && /\.(har|json)$/i.test(String(attachments[0].name || ''))
+        ? attachments[0] : null;
+      if (!parsed.url || (attachments.length && !capture) || message.reference) throw new Error(t('get_usage', lang));
+      choice = { kind: 'url', url: parsed.url, capture };
     } else {
       repliedMessage = await fetchReplySource(message);
       choice = resolveInputChoice(message, parsed, repliedMessage);
@@ -1092,10 +1100,33 @@ async function handleMessage(message) {
       // shape; everything else keeps the single-request path.
       let host;
       try { host = new URL(choice.url).hostname; } catch { host = null; }
-      const response = scriptHost.isScriptHost(host)
-        ? await scriptHost.fetchScriptHost(choice.url, maxBytes, { headers: config.scriptHostHeaders, robloxId: config.scriptHostRobloxId })
-        : await fetchRobloxUrl(choice.url, maxBytes);
-      const notes = [t('get_note', lang, { status: response.status })];
+      let response;
+      let captureNote = null;
+      if (choice.capture) {
+        // Nothing is fetched from the asked-for host: the body comes out of the
+        // capture the user made, so the host sees exactly one request — theirs.
+        // Read through the module object, so the downloader can be swapped in a test.
+        const upload = await require('./download').fetchRobloxUrl(choice.capture.url, config.maxInputBytes);
+        const harText = upload.buffer.toString('utf8');
+        const found = extractFromHar(harText, choice.url);
+        if (!found) {
+          throw Object.assign(new Error('no entry for that URL in the capture'), {
+            code: 'HAR_NO_MATCH',
+            detail: listUrls(harText).join(', ') || 'the file holds no HTTP entries',
+          });
+        }
+        captureNote = t('get_har_note', lang, {
+          name: String(choice.capture.name || 'capture.har').slice(0, 80),
+          status: found.status,
+          entry: `${(() => { try { const u = new URL(found.entryUrl); return `${u.hostname}${u.pathname}`; } catch { return 'entry'; } })()}`.slice(0, 90),
+        });
+        response = { buffer: found.buffer, status: found.status, captured: true };
+      } else {
+        response = scriptHost.isScriptHost(host)
+          ? await scriptHost.fetchScriptHost(choice.url, maxBytes, { headers: config.scriptHostHeaders, robloxId: config.scriptHostRobloxId })
+          : await fetchRobloxUrl(choice.url, maxBytes);
+      }
+      const notes = [captureNote || t('get_note', lang, { status: response.status })];
       // A protected payload is often a base64 text layer before the VM: saying so
       // saves the reader from wondering whether the fetch worked at all.
       if (looksBase64(response.buffer)) notes.push(t('get_base64', lang));

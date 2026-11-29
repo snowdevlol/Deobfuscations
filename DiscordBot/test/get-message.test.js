@@ -207,3 +207,57 @@ test('a handshake refusal names the step and its code, never a bare sentence', a
     scriptHost.fetchScriptHost = original;
   }
 });
+
+test('a HAR capture supplies the body instead of a refused host', async () => {
+  const scriptHost = require('../src/script-host');
+  const originalHostFetch = scriptHost.fetchScriptHost;
+  const originalFetch = download.fetchRobloxUrl;
+  const body = '-- protected payload\n' + 'local chunk = 1\n'.repeat(80);
+  const capture = JSON.stringify({ log: { entries: [{
+    request: { url: 'https://api.obscuravm.com/scripts/8329488671867840265' },
+    response: { status: 200, content: { mimeType: 'text/plain', text: body } },
+  }] } });
+  let hostCalls = 0;
+  scriptHost.fetchScriptHost = async () => { hostCalls += 1; throw new Error('must not be called'); };
+  // The only download is the capture itself.
+  download.fetchRobloxUrl = async (url) => {
+    assert.match(url, /capture\.har$/);
+    return { buffer: Buffer.from(capture, 'utf8'), status: 200, headers: {} };
+  };
+  try {
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 1 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/8329488671867840265',
+      attachments: { values: () => [{ name: 'capture.har', size: capture.length, url: 'https://cdn.discordapp.com/x/capture.har' }] },
+      author: { id: 'har-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    assert.equal(hostCalls, 0, 'the host is not contacted at all when a capture is given');
+    const payload = sent.at(-1);
+    assert.deepEqual(payload.files[0].attachment, Buffer.from(body, 'utf8'));
+    assert.match(JSON.stringify(payload.components), /Taken from the capture/);
+  } finally {
+    scriptHost.fetchScriptHost = originalHostFetch;
+    download.fetchRobloxUrl = originalFetch;
+  }
+});
+
+test('a capture without that URL says which URLs it has', async () => {
+  const originalFetch = download.fetchRobloxUrl;
+  const capture = JSON.stringify({ log: { entries: [{
+    request: { url: 'https://example.org/other' },
+    response: { status: 200, content: { mimeType: 'text/plain', text: 'x' } },
+  }] } });
+  download.fetchRobloxUrl = async () => ({ buffer: Buffer.from(capture, 'utf8'), status: 200, headers: {} });
+  try {
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 0 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/1',
+      attachments: { values: () => [{ name: 'c.har', size: capture.length, url: 'https://cdn.discordapp.com/x/c.har' }] },
+      author: { id: 'har-miss', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const text = JSON.stringify(sent);
+    assert.match(text, /holds no response for that URL/);
+    assert.match(text, /example\.org\/other/);
+    assert.ok(sent.every(item => !item.files));
+  } finally { download.fetchRobloxUrl = originalFetch; }
+});
