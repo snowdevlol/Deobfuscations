@@ -332,3 +332,53 @@ test('an incomplete Obscura-like shape is not claimed', () => {
   const partial = analyze('local laf={13,37,79}\nlocal lck=1\nlocal lcl=2\nlah[a]=function()end\nreturn laf');
   assert.ok(!partial.candidates.some(c => c.family === 'Obscura'), JSON.stringify(partial.candidates));
 });
+
+// The four anti-tamper suites captured for the environment work fingerprint the
+// engine, so their identifiers are load-bearing rather than cosmetic. They are
+// asserted here as synthetic sources: the suites themselves are third-party code
+// and stay out of the repository (see test/fixtures/anti-tamper/README.md).
+test('anti-tamper guard suites are named by their guard markers, not a banner', () => {
+  const goofy = analyze([
+    'local function fail() error("runtime error-1501", 0) end',
+    'local handle = InstanceHandle.new(game)',
+    'local m = game:GetService("MaterialService"):GetBaseMaterialOverride(Enum.Material.SmoothPlastic)',
+    'local token = 13907906',
+    'return handle, m, token',
+  ].join('\n'));
+  assert.strictEqual(goofy.status, 'identified');
+  assert.strictEqual(goofy.candidates[0].family, 'Goofy');
+  assert.strictEqual(goofy.candidates[0].confidence, 'medium');
+
+  const volt = analyze([
+    'local function verify_roblox_environment() end',
+    'local function verify_native_behavior() end',
+    'local marker = "__voltfuscator_pHjdKmFTwArhAp"',
+    'local note = "File protected by Voltfuscator v8.1"',
+    'return {verify_roblox_environment = verify_roblox_environment, verify_native_behavior = verify_native_behavior}, marker, note',
+  ].join('\n'));
+  assert.strictEqual(volt.status, 'identified');
+  assert.deepStrictEqual(volt.candidates.map(c => c.family), ['Voltfuscator']);
+
+  const centurion = analyze([
+    'local function collect_environment(vm_register_integrity, vm_constant_pool_integrity)',
+    '  local hash = 112365269 + 4196069975',
+    '  return hash, vm_register_integrity, vm_constant_pool_integrity',
+    'end',
+    'return collect_environment',
+  ].join('\n'));
+  assert.strictEqual(centurion.candidates[0].family, 'Centurion');
+
+  const snowveil = analyze([
+    'local function native_api_fingerprint() return 1758982442 end',
+    'local function mix_marker(digest, marker) return digest end',
+    'return native_api_fingerprint, mix_marker, 3914134211',
+  ].join('\n'));
+  assert.strictEqual(snowveil.candidates[0].family, 'SnowVeil');
+  assert.strictEqual(snowveil.candidates[0].confidence, 'medium');
+});
+
+test('a single guard marker is not enough to name a product', () => {
+  assert.deepStrictEqual(family('local a = InstanceHandle.new(game)\nreturn a'), []);
+  assert.deepStrictEqual(family('local a = game:GetService("TextService")\nreturn a'), []);
+  assert.deepStrictEqual(family('local s = "runtime error-1301"\nreturn s'), []);
+});
