@@ -41,8 +41,12 @@ test('the first request shape is what a game client sends', () => {
   const session = JSON.parse(profiles[0].headers['roblox-session-id']);
   assert.equal(session.GameId, profiles[0].headers['roblox-game-id']);
   assert.strictEqual(profiles[0].headers.connection, 'keep-alive');
-  assert.strictEqual(profiles[1].id, 'roblox-id');
+  // The next shape adds the PlaceId a real HttpGet sends.
+  assert.strictEqual(profiles[1].id, 'roblox-full-session');
   assert.match(profiles[1].headers['roblox-id'], /^\d{5,20}$/);
+  // A session with PlaceId 0 is a session no client ever had.
+  assert.deepStrictEqual(JSON.parse(profiles[0].headers['roblox-session-id']).PlaceId, profiles[1].headers['roblox-id']);
+  assert.strictEqual(profiles[2].id, 'roblox-id');
   // Later shapes must stay plausible: every one identifies as Roblox or a
   // browser, never as this bot.
   for (const profile of profiles) {
@@ -51,7 +55,7 @@ test('the first request shape is what a game client sends', () => {
   // The ladder must end with shapes that carry a full header set, so a check
   // that looks past the UA is still covered.
   const ids = profiles.map((profile) => profile.id);
-  assert.deepStrictEqual(ids, ['roblox-executor', 'roblox-id', 'roblox-wininert', 'roblox-studio', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
+  assert.deepStrictEqual(ids, ['roblox-executor', 'roblox-full-session', 'roblox-id', 'roblox-wininert', 'roblox-studio', 'roblox-session', 'roblox-hybrid', 'browser', 'browser-roblox']);
   assert.ok(profiles.some((profile) => profile.headers['accept-language']));
   assert.ok(profiles.some((profile) => profile.headers['roblox-id']));
 });
@@ -78,9 +82,9 @@ test('a refusal moves to the next shape instead of failing outright', async () =
       return reply(LUA);
     },
   });
-  // The first three shapes share the game UA, so the third call is still it.
+  // The first four shapes share the game UA, so the fourth call is still it.
   assert.deepStrictEqual(seen, ['Roblox/WinInet', 'Roblox/WinInet', 'Roblox/WinInet']);
-  assert.strictEqual(result.profile, 'roblox-wininert');
+  assert.strictEqual(result.profile, 'roblox-id');
   assert.deepStrictEqual(result.attempts.map((a) => a.ok), [false, false, true]);
   // The attempt log records why each shape failed, not just that it did.
   assert.strictEqual(result.attempts[0].reason, 'GET_HTML');
@@ -234,15 +238,46 @@ test('one blocked shape followed by a script still succeeds', async () => {
       return reply(LUA);
     },
   });
-  assert.equal(result.profile, 'roblox-id');
+  assert.equal(result.profile, 'roblox-full-session');
   assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['blocked', 'ok']);
+});
+
+test("the host's own refusal code is read, bounded and never HTML", () => {
+  const { hostError } = require('../src/script-host');
+  assert.equal(hostError(Buffer.from('{"ok":false,"err":"ua"}')), 'ua');
+  assert.equal(hostError('{"error":"not found"}'), 'not found');
+  assert.equal(hostError('{"message":"Please use the game client."}'), 'Please use the game client.');
+  // Free text, markup and overlong values are not host codes.
+  assert.equal(hostError('<html>blocked</html>'), null);
+  assert.equal(hostError('{"err":"<script>alert(1)</script>"}'), null);
+  assert.equal(hostError(`{"err":"${'a'.repeat(60)}"}`), null);
+  assert.equal(hostError(''), null);
+});
+
+test('a JSON refusal is reported with the code the host used', async () => {
+  const { fetchScriptHost } = require('../src/script-host');
+  const error = await fetchScriptHost('https://api.obscuravm.com/scripts/8329488671867840265', 4096, {
+    fetch: async () => ({
+      buffer: Buffer.from('{"ok":false,"err":"ua"}'),
+      status: 403,
+      headers: { 'content-type': 'application/json' },
+      encoded: false,
+    }),
+  }).catch((caught) => caught);
+  assert.equal(error.code, 'GET_NO_SCRIPT');
+  assert.equal(error.hostError, 'ua', 'the code survives on the thrown error');
+  // Every shape was tried and each one recorded why.
+  assert.ok(error.attempts.length >= 2);
+  assert.ok(error.attempts.every((attempt) => attempt.hostError === 'ua'));
+  assert.ok(error.attempts.every((attempt) => attempt.status === 403));
+  assert.match(error.message, /ua/);
 });
 
 test('the claimed PlaceId is a valid one, or the default', async () => {
   const { DEFAULT_ROBLOX_ID, headerProfiles, normalizeRobloxId } = require('../src/script-host');
   assert.match(DEFAULT_ROBLOX_ID, /^\d{5,20}$/);
   const carried = headerProfiles('1234567890').filter((profile) => profile.headers['roblox-id']);
-  assert.equal(carried.length, 4, 'roblox-id, session, hybrid and browser-roblox carry it');
+  assert.equal(carried.length, 5, 'full-session, roblox-id, session, hybrid and browser-roblox carry it');
   assert.ok(carried.every((profile) => profile.headers['roblox-id'] === '1234567890'));
   // A non-numeric or empty setting must not send a nonsense PlaceId.
   for (const bad of ['', 'abc', '12', '1e9', '-5', null, undefined]) {
@@ -289,7 +324,7 @@ test('a decoy on one shape moves to the next shape instead of stopping', async (
     },
   });
   assert.equal(sent, 2);
-  assert.equal(result.profile, 'roblox-id');
+  assert.equal(result.profile, 'roblox-full-session');
   assert.equal(result.buffer.toString('utf8'), LUA);
   assert.deepStrictEqual(result.attempts.map((attempt) => attempt.reason || 'ok'), ['decoy', 'ok']);
 });

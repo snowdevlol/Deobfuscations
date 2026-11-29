@@ -572,6 +572,8 @@ function describeGetAttempts(attempts) {
     const outcome = attempt.status ? `HTTP ${attempt.status}` : String(attempt.reason || 'error');
     const detail = [
       attempt.reason && attempt.status ? attempt.reason : null,
+      // The host's own refusal code is the only part that explains anything.
+      attempt.hostError ? `host says ${attempt.hostError}` : null,
       attempt.contentType || null,
       Number.isFinite(attempt.bytes) ? `${attempt.bytes} B` : null,
     ].filter(Boolean).join(', ');
@@ -1625,6 +1627,10 @@ async function handleMessage(message) {
     if (diagnostic) console.warn(diagnostic);
     const text = parsed.kind === 'get'
       ? error.code === 'GET_HTML' ? t('get_html_error', lang, { status: Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599 ? error.httpStatus : 0 })
+        // The host naming its own reason outranks a generic refusal: `ua` means
+        // every client shape was rejected, not that the body was empty.
+        : error.hostError && ['GET_NO_SCRIPT', 'GET_REFUSED'].includes(error.code)
+          ? t('get_host_refused', lang, { code: error.hostError, detail: describeGetAttempts(error.attempts) })
         : t(['GET_UNSAFE_URL', 'GET_TOO_LARGE', 'GET_TIMEOUT', 'GET_REDIRECTS', 'GET_REFUSED', 'GET_NO_SCRIPT', 'GET_BLOCKED', 'GET_DECOY'].includes(error.code) ? `get_${error.code.toLowerCase()}` : 'get_failed', lang,
           { detail: describeGetAttempts(error.attempts) })
       : toolKey === 'dump' && error.code === 'SYNTAX_INVALID' ? 'The submitted script could not be parsed.' : userError(error, lang);

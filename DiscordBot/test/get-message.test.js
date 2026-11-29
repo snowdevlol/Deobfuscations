@@ -121,3 +121,30 @@ test('the Obscura decoy comment is refused instead of attached as the script', a
     scriptHost.fetchScriptHost = original;
   }
 });
+
+test('a host refusal is shown with the host code, not as a bare error', async () => {
+  const scriptHost = require('../src/script-host');
+  const original = scriptHost.fetchScriptHost;
+  scriptHost.fetchScriptHost = async () => {
+    throw Object.assign(new Error("Every request shape was refused; the host's own code is ua."), {
+      code: 'GET_NO_SCRIPT',
+      hostError: 'ua',
+      attempts: [{ profile: 'roblox-executor', status: 403, ok: false, reason: 'no-script', hostError: 'ua', contentType: 'application/json', bytes: 23 }],
+    });
+  };
+  try {
+    const sent = [];
+    const channel = { send: async payload => { sent.push(payload); return { attachments: { size: 0 } }; } };
+    const status = { channel, edit: async payload => { sent.push(payload); return status; }, delete: async () => {} };
+    await handleMessage({ content: '.get https://api.obscuravm.com/scripts/8329488671867840265', attachments: { values: () => [] },
+      author: { id: 'host-code-user', bot: false }, guildId: '1562196937506295928', channelId: 'c', channel, reply: async () => status });
+    const text = JSON.stringify(sent);
+    assert.ok(sent.every(payload => !payload.files), 'a refusal attaches nothing');
+    assert.match(text, /named its own reason/);
+    assert.match(text, /ua/);
+    assert.match(text, /roblox-executor: HTTP 403 \(no-script, host says ua, application\/json, 23 B\)/);
+    assert.doesNotMatch(text, /Every request shape was refused/, 'internal wording stays out of the reply');
+  } finally {
+    scriptHost.fetchScriptHost = original;
+  }
+});
