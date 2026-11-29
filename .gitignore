@@ -13,3 +13,8 @@ build/
 artifacts/
 output/
 /deobf-test/
+
+# Vendored MoonVeil CLI build output
+MoonVeil/bin/
+MoonVeil/**/bin/
+MoonVeil/**/obj/

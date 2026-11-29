@@ -7,7 +7,18 @@ async function runVmp(mode,inputPath,outputPath,options={}) {
   const root=path.resolve(process.env.TOOLS_ROOT||path.join(__dirname,'../..'));
   const engine=path.join(root,'LuauVMP');
   if(mode!=='mnv')throw fail('VMP_FAILED');
-  if(process.platform!=='linux'||!fs.existsSync('/usr/bin/prlimit')||!fs.existsSync('/usr/bin/python3.11')||!fs.existsSync(path.join(engine,'luauvmp','cli.py')))throw fail('VMP_UNAVAILABLE');
+  // The static engine is preferred: it never runs the input. When it is not
+  // installed, the vendored MoonVeil runtime engine can take over — but only if
+  // the operator enabled it, because that one executes the submission.
+  const staticReady=process.platform==='linux'&&fs.existsSync('/usr/bin/prlimit')&&fs.existsSync('/usr/bin/python3.11')&&fs.existsSync(path.join(engine,'luauvmp','cli.py'));
+  if(!staticReady){
+    const runtime=require('./moonveil-engine');
+    if(runtime.availability().available){
+      const result=await runtime.runMoonVeilRuntime(inputPath,outputPath,options);
+      return {...result,fallbackFrom:'static'};
+    }
+    throw fail('VMP_UNAVAILABLE');
+  }
   if(path.resolve(inputPath)===path.resolve(outputPath)||fs.existsSync(outputPath))throw fail('VMP_FAILED');
   const data=await fs.promises.readFile(inputPath);
   if(!data.length||data.length>Math.min(options.maxInputBytes||4*1024*1024,4*1024*1024)||data.includes(0))throw fail('INPUT_LIMIT');

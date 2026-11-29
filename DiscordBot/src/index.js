@@ -309,6 +309,8 @@ function userError(error, lang) {
   // `.obs` only speaks for the two Obscura shapes it can actually read. Saying
   // which ones, and pointing at the engines that may know the input, is the
   // answer; an "internal error" hid that behind a fault that never happened.
+  if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
+  if (code === 'MNV_RUNTIME_UNAVAILABLE') return t('err_mnv_runtime_unavailable', resolvedLang);
   if (code === 'OBSCURA_NOT_DETECTED') return t('err_obscura_not_detected', resolvedLang);
   if (code === 'OBSCURA_INPUT') return t('err_obscura_input', resolvedLang, { max: config.maxInputBytes });
 
@@ -1752,7 +1754,14 @@ async function handleMessage(message) {
             ? `Partial static VM image analysis only, not recovered source; ${toolResult.xhiderMissing ?? 'unknown number of'} instructions have unresolved meanings. Image and constants are unverified. Do not execute the output.`
             : `XHider reconstruction did not produce a usable result (${toolResult.xhiderReason || 'unknown'}). The attached file is the unchanged input, not deobfuscated source. Do not execute it.`;
     }
-    if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
+    if ((toolKey === 'mnv') && toolResult?.runtimeEngine) {
+      // The vendored MoonVeil CLI dumps the VM by running the submission under
+      // luau. That is a different claim from a static reconstruction, and the
+      // reply has to say so rather than reuse the static wording.
+      result.reviewWarning = true;
+      result.engine = 'MoonVeil';
+      result.note = t('status_mnv_runtime', lang);
+    } else if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
       result.reviewWarning = true;
       const count = toolResult.unmappedInstructions;
       const comments = toolResult.unhandledComments;
