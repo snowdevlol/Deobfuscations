@@ -223,6 +223,8 @@ const translations = {
     emojis_empty_server: "This server has no custom emojis.",
     emojis_no_guild: "That action needs to run inside a server.",
     emojis_error: "The emoji call failed: `{code}`. Nothing was changed.",
+    emojis_permission: "You need Manage Expressions in this server to change its emojis.",
+    emojis_bot_permission: "The bot itself needs Manage Expressions in this server. Give it the permission and run the command again.",
     emojis_pack_too_big: "The zip is bigger than this deployment's input limit.",
 
     emojis_list: "{count} emoji(s): {names}",
@@ -233,7 +235,7 @@ const translations = {
     emojis_kept: "Unchanged: {count}",
     emojis_skipped: "Skipped: {names}",
     emojis_none_changed: "Nothing to change.",
-    emojis_usage: "`.emojis` lists the bot's own emojis and `.emojis server` this server's. `delete all` clears that scope, `delete a,b` clears those names. `add`, `prune` or `replace` take the pack from an attached zip, a GitHub link or `EMOJI_PACK_PATH`; a folder name (`.emojis add 128`) uploads only that folder.",
+    emojis_usage: "`.emojis` lists the bot's own emojis and `.emojis server` this server's. `delete all` clears that scope, `delete a,b` clears those names, and `add`/`replace` upload the pack into that scope. `add`, `prune` or `replace` take the pack from an attached zip, a GitHub link or `EMOJI_PACK_PATH`; a folder name (`.emojis add 128`) uploads only that folder.",
     emojis_owner_only: "Only the bot owner can change the emoji pack.",
     emojis_invalid: "That is not an emoji action. {usage}",
     emojis_no_pack: "Attach the pack zip, or give a GitHub link: `.emojis add <https://github.com/owner/repo/tree/main/icons>`.",
