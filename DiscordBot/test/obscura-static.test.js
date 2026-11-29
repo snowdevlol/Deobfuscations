@@ -562,3 +562,14 @@ test('the constant arithmetic is invertible and this sample is all tag 0', { ski
   assert.deepEqual(info.census, { "0": 3086 }, 'every constant load in this build is a number');
   assert.equal(info.lck, 16777213);
 });
+
+test('the published bootstrap output is the tool output, byte for byte', async () => {
+  const { createHash } = require('crypto');
+  const fs = require('fs');
+  const path = require('path');
+  const file = path.join(root, 'obscura-recovery', 'samples', 'bootstrap-8325884935516334300.lua');
+  const bytes = fs.readFileSync(file);
+  assert.equal(bytes.length, 2554);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+    'c726d497c8d0f3ff734136addbf7792905e379af73e2a2aa27bafe3708670215');
+});
