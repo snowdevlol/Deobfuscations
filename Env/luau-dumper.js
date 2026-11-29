@@ -54,10 +54,15 @@ async function runWithLoopGuardFallback(instrumentedSource, { original, instrume
     Object.assign(instrumentation, note);
     try {
       return await run(original);
-    } catch {
-      // The file itself is invalid: report the original failure, not the retry.
+    } catch (retryError) {
       Object.assign(instrumentation, previous);
-      throw error;
+      // If the original text is also rejected as invalid, the file is the
+      // problem and its own syntax error is the honest answer. Any other
+      // outcome (a timeout, a runtime failure) is about the run, and reporting
+      // it as a syntax error would hide what actually happened.
+      if (retryError?.code === 'SYNTAX_INVALID') throw error;
+      retryError.instrumentationRetried = true;
+      throw retryError;
     }
   }
 }
@@ -116,10 +121,11 @@ async function dumpLuau(source, options = {}) {
   const instrumentation = {instrumented: instrumented.instrumented, loops: instrumented.loops, skipped: instrumented.skipped, reason: instrumented.reason || null};
   const originalSource = rawSource;
   const callWorker = options.runWorker || runWorker;
+  const payload = Array.isArray(options.payload) ? options.payload.slice(0, 2) : [];
   const baseline = await runWithLoopGuardFallback(source, {
     original: originalSource,
     instrumentation,
-    run: (text) => callWorker(text, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation}),
+    run: (text) => callWorker(text, runtimePath, timeout, {profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation, payload}),
   });
   let output = baseline.output;
   let diagnostics;
@@ -127,6 +133,11 @@ async function dumpLuau(source, options = {}) {
   catch { throw Object.assign(new Error('Arena Env could not encode diagnostics.'), {code: 'DUMPER_LUAU_FAILED'}); }
   if (options.compat === true) diagnostics.compat = true;
   diagnostics.loopGuard = instrumentation;
+  // Reported from the host side: what was offered to the simulated service,
+  // not what the target chose to use.
+  diagnostics.payloadInjected = payload.length
+    ? {streams: payload.length, bytes: payload.reduce((sum, entry) => sum + (Number(entry && entry.length) || 0), 0)}
+    : null;
   let explored = 0;
   const scenarios = [];
   if (options.exploreEvents && output) {
@@ -137,7 +148,7 @@ async function dumpLuau(source, options = {}) {
       let trace, status = 'completed';
       try {
         const scenario = await runWorker(source, runtimePath, Math.min(remaining, 8000), {
-          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation,
+          exploreIndex: i + 1, exploreFingerprint: candidates[i], profile, trace: options.trace === true, psuTrace: options.psuTrace === true, compat: options.compat === true, guardExports: true, instrumentation, payload,
         });
         trace = scenario.scenario || '-- Arena Env: no synthetic trace available';
         if (trace.includes('-- Arena Env: synthetic callback skipped: replay registration changed')) status = 'skipped';

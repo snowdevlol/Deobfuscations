@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { runWithLoopGuardFallback } = require('../../Env/luau-dumper');
+const { instrumentLoops } = require('../../Env/loop-guard');
 
 const ORIGINAL = 'while true do end';
 const INSTRUMENTED = 'while true do __step_budget() end';
@@ -90,4 +91,19 @@ test('other failures are not retried, and an uninstrumented run never retries', 
     { code: 'SYNTAX_INVALID' },
   );
   assert.equal(calls, 1);
+});
+
+test('a minified loop body keeps a separator after the do keyword', () => {
+  // This is the shape that broke every Luraph wrapper: `t[G]do (S)[O]=nil` has
+  // no space between `do` and the body, so an inserted call ran into the keyword
+  // and Luau read `do__step_budget`.
+  const source = 'for O=p[G],t[G]do (S)[O]=nil;end';
+  const result = instrumentLoops(source);
+  assert.equal(result.instrumented, true);
+  assert.doesNotMatch(result.source, /do__step_budget/);
+  assert.match(result.source, /do +__step_budget\(\) +/);
+  // The inserted text itself must carry the separator, not the target's spacing.
+  const rebuilt = instrumentLoops('while x do y() end');
+  // One space comes from the target, one from the inserted call itself.
+  assert.match(rebuilt.source, /do +__step_budget\(\) +/);
 });
