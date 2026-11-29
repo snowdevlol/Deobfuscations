@@ -31,6 +31,11 @@ const FALLBACK = {
   pick: '🧩',
   lang: '🌐',
   empty: '▫️',
+  bytecode: '🧾',
+  vm: '🧠',
+  shield: '🛡️',
+  tools: '🔧',
+  check: '✅',
 };
 
 /**

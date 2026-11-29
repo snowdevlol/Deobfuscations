@@ -592,6 +592,28 @@ For Luast, `.lus` and Luast-routed `.deobf` attempt the source-level decompiler 
 
 The v11 analyzer executes portions of its input in Lupa and requires Linux Landlock ABI 2+, seccomp, a non-root no-capabilities process, Python 3.11 and the pinned dependencies in `GOOFY_DEPS`; it fails closed if the sandbox is unavailable. The private job has resource limits, no access to bot credentials and blocked sockets. This is defense in depth, not protection against kernel/runtime vulnerabilities. Syntax validation does not prove behavioral equivalence.
 
+### How a reply is laid out
+
+Components V2 only, no embeds and no accent colours: the hierarchy carries the
+message.
+
+```
+## ✅ Deobfuscation complete.
+-# ⚙️ Engine: wYnFuscate  ·  📄 File: a.lua  ·  ⏱️ 1234ms
+-# 📦 Output file: a.cleaned.lua
+
+The report paragraph.
+
+The engine's note.
+```
+
+- `##` is the single heading, `###` a section inside it, `> ` an emphasised
+  statement (a refusal, a note, the help limits).
+- `-#` is meta: engine, file, duration, counts, disclaimers.
+- `.help` is paginated (three pages, `‹ Prev` / `Next ›`); the command list is
+  ~6,000 characters, which one message may not carry, so it is split rather than
+  cut. `.help 2` jumps straight to a page.
+
 ### Icons and the emoji pack
 
 Every result, error and detection container is Components V2, and its icon comes

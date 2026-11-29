@@ -657,6 +657,27 @@ function selectionMessage(sourceMessage, choice, command, interactionMessage, in
   return selected;
 }
 
+/**
+ * Page navigation for `.help`. Anyone may page through it: the content is the
+ * same for every user, and the only thing that changes is which page is shown.
+ */
+async function handleHelpPage(interaction) {
+  const customId = String(interaction?.customId || '');
+  if (!interaction?.isButton?.() || !customId.startsWith('help-page:')) return false;
+  const page = Number(customId.split(':')[1]);
+  if (!Number.isInteger(page) || page < 0) {
+    await interaction.deferUpdate().catch(() => {});
+    return true;
+  }
+  const lang = getUserLanguage(interaction.user?.id);
+  const containers = buildHelpContainer(lang, t, page);
+  await interaction.update(withComponentsV2Flag({
+    components: containers.map((container) => container.toJSON()),
+    allowedMentions: { parse: [] },
+  })).catch(async () => { await interaction.deferUpdate().catch(() => {}); });
+  return true;
+}
+
 async function handleObfuscatorSelection(interaction) {
   if (!interaction?.isButton?.() || !/^(?:deobf-select|detect-deobf):/.test(String(interaction.customId))) return false;
   if (interaction.guildId !== config.guildId) {
@@ -840,7 +861,11 @@ async function handleMessage(message) {
 
   // Informational commands never download or execute source.
   if (parsed.kind === 'help' || parsed.kind === 'support') {
-    const containers = parsed.kind === 'help' ? buildHelpContainer(lang, t) : buildSupportContainer(lang, t);
+    // The command list is longer than one message may carry, so it is paged
+    // rather than truncated; `.help 2` jumps straight to a page.
+    const containers = parsed.kind === 'help'
+      ? buildHelpContainer(lang, t, parsed.page || 0)
+      : buildSupportContainer(lang, t);
     await safeReply(message, {
       components: containers.map((c) => c.toJSON()),
       allowedMentions: { parse: [] },
@@ -1644,7 +1669,11 @@ async function start() {
   client.on('error', (error) => console.error('Discord client error:', error.message));
   const isReady = trackDiscordReadiness(client);
   client.on('interactionCreate', (interaction) => {
-    (async () => { if (!await setup.interaction(interaction)) await handleObfuscatorSelection(interaction); })()
+    (async () => {
+      if (!await setup.interaction(interaction)) {
+        if (!await handleHelpPage(interaction)) await handleObfuscatorSelection(interaction);
+      }
+    })()
       .catch(error => console.error('Interaction handler failed:', error?.code || 'UNAVAILABLE'));
   });
   const stopWatchdog = startReadinessWatchdog({

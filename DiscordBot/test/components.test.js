@@ -242,3 +242,42 @@ test('untrusted filenames cannot add lines or bidi controls to bot status', () =
     assert.ok(text.length < 1500);
   }
 });
+
+test('help is paginated instead of truncated, and every page fits', () => {
+  const pages = [];
+  for (let index = 0; index < 12; index += 1) {
+    const json = buildHelpContainer('en', t, index).at(0).toJSON();
+    const text = json.components.filter((component) => component.type === 10)
+      .map((component) => component.content || '').join('\n');
+    if (pages.some((seen) => seen.text === text)) break;
+    pages.push({ text, json });
+  }
+  assert.ok(pages.length > 1, 'the command list does not fit one message');
+  for (const page of pages) {
+    assert.ok(page.text.length <= 4000, `page is ${page.text.length} characters`);
+    assert.doesNotMatch(page.text, /help_category_|help_cmd_/, 'no raw translation key is shown');
+  }
+  // Navigation is present and bounded on both ends.
+  const first = pages[0].json.components.find((component) => component.type === 1).components;
+  assert.equal(first.find((button) => button.label === '‹ Prev').disabled, true);
+  assert.equal(first.find((button) => button.label === 'Next ›').disabled, false);
+  const last = pages.at(-1).json.components.find((component) => component.type === 1).components;
+  assert.equal(last.find((button) => button.label === 'Next ›').disabled, true);
+  // Every command still appears somewhere.
+  const { TOOLS } = require('../src/commands');
+  const joined = pages.map((page) => page.text).join('\n');
+  for (const command of Object.keys(TOOLS)) assert.ok(joined.includes(command), command);
+});
+
+test('no container carries an accent colour', () => {
+  const containers = [
+    ...buildResultContainer({ success: true, engine: 'clyde', originalFilename: 'a.lua', durationMs: 5 }, 'en', t),
+    ...buildProcessingContainer('Clyde V2', 'a.lua', 'en', t),
+    ...buildErrorContainer('boom', 'en', t),
+    ...buildDetectionContainer({ status: 'unknown', candidates: [] }, 'en', t),
+    ...buildHelpContainer('en', t, 0),
+  ];
+  for (const container of containers) {
+    assert.equal(container.toJSON().accent_color, undefined);
+  }
+});
