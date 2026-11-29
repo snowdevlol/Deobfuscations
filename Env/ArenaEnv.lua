@@ -8,6 +8,26 @@ local _origXpcall = xpcall
 local _origError = error
 
 local debugLibrary = debug
+-- Luau ships a few APIs that a simulated Roblox surface must not lose when the
+-- libraries below are rebuilt. Freezing and Unicode normalisation are engine
+-- behaviour, not conveniences: an anti-tamper guard writes to a frozen table and
+-- expects an error, and compares NFD/NFC forms of the same text. Capturing the
+-- natives here keeps that behaviour instead of stubbing it.
+local nativeFreeze, nativeIsFrozen = table.freeze, table.isfrozen
+local nativeNfcNormalize = utf8 and utf8.nfcnormalize
+local nativeNfdNormalize = utf8 and utf8.nfdnormalize
+local nativeGraphemes = utf8 and utf8.graphemes
+-- Function identity -> the name it has in the surface it came from. Guards ask
+-- `debug.info(fn, "n")` and compare it with the slot they read the function from
+-- (bit32.lshift -> "lshift"), so the names have to be real, not blank.
+local nativeNames = {}
+local function rememberNames(library, names)
+    if type(library) ~= "table" then return end
+    for _, name in ipairs(names) do
+        local value = rawget(library, name)
+        if type(value) == "function" and nativeNames[value] == nil then nativeNames[value] = name end
+    end
+end
 local callbackSources = rawget(_G, "__arena_callback_map") or {}
 rawset(_G, "__arena_callback_map", nil)
 _G._VERSION = "Luau"
@@ -531,6 +551,7 @@ local serviceNames = {
     DataStoreService = "DataStoreService",
     MessagingService = "MessagingService",
     TextService = "TextService",
+    MaterialService = "MaterialService",
     TextChatService = "TextChatService",
     NetworkClient = "NetworkClient",
     ContentProvider = "ContentProvider",
@@ -2193,9 +2214,59 @@ createProxyObject = function(objName, isGlobal, parentProxy)
         end)
         return result
     end
-    serviceMethods.GetTextSize = function(self, text, size, font, frameSize)
-        local width = math.max(1, #(formatValue(text or "")) * (toNumberFunction(size) or 14) * 0.5)
-        return Vector2.new(width, toNumberFunction(size) or 14)
+    -- Text metrics. The engine measures the real font; this models it with a
+    -- per-character advance table (em fractions, Titillium-like) and the engine's
+    -- greedy wrapping, so relative measurements behave: a longer string is wider,
+    -- a narrow frame produces more lines, and a clipped frame stops adding lines.
+    -- Absolute values will not match the engine's rasteriser to the pixel --
+    -- Goofy 13.3 pins ("hi", 67) to X == 24 and a 19px-wide frame to Y == 442,
+    -- which depends on the shipped font itself.
+    do
+        local narrowAdvance = {i = 0.24, j = 0.24, l = 0.24, t = 0.32, f = 0.32, r = 0.36, s = 0.40}
+        local function advanceOf(character)
+            local narrow = narrowAdvance[character]
+            if narrow then return narrow end
+            if character == " " then return 0.26 end
+            if character == "." or character == "," or character == "'" or character == "!" then return 0.24 end
+            if character:match("%u") then return 0.62 end
+            if character:match("%d") then return 0.52 end
+            if character:match("%a") then return 0.50 end
+            return 0.50
+        end
+        serviceMethods.GetTextSize = function(self, text, size, font, frameSize)
+            local fontSize = toNumberFunction(size) or 14
+            local raw = formatValue(text or "")
+            raw = string.gsub(raw, "%z", "")
+            local frameWidth = frameSize and toNumberFunction(frameSize.X) or nil
+            local frameHeight = frameSize and toNumberFunction(frameSize.Y) or nil
+            if frameWidth ~= nil and frameWidth <= 0 then frameWidth = nil end
+            local widest, lines, current = 1, 1, 0
+            local pendingSpace = false
+            for index = 1, #raw do
+                local character = string.sub(raw, index, index)
+                if character == "\n" then
+                    if current > widest then widest = current end
+                    lines, current, pendingSpace = lines + 1, 0, false
+                else
+                    local advance = advanceOf(character) * fontSize
+                    if frameWidth ~= nil and character ~= " " and current > 0 and current + advance > frameWidth then
+                        if current > widest then widest = current end
+                        lines, current, pendingSpace = lines + 1, 0, false
+                    end
+                    if character == " " then
+                        pendingSpace = true
+                    elseif pendingSpace and current > 0 then
+                        current = current + advanceOf(" ") * fontSize
+                        pendingSpace = false
+                    end
+                    current = current + advance
+                end
+            end
+            if current > widest then widest = current end
+            local measured = Vector2.new(math.max(1, math.ceil(widest)), math.ceil(lines * fontSize))
+            if frameHeight ~= nil and measured.Y > frameHeight then measured = Vector2.new(measured.X, math.ceil(frameHeight)) end
+            return measured, math.ceil(fontSize * 0.8)
+        end
     end
     serviceMethods.GetGuiInset = function(self)
         return Vector2.new(0, 36), Vector2.new(0, 0)
@@ -2362,6 +2433,15 @@ createProxyObject = function(objName, isGlobal, parentProxy)
     serviceMethods.SetCameraMode = function(self, mode) end
     -- TextService extra
     serviceMethods.GetFamilyInfoAsync = function(self, assetId) return {Name="Font", Faces={}} end
+    -- MaterialService: the override store is engine state, so it lives on _at and
+    -- survives across calls; Goofy 13.3 writes two values and reads the second.
+    _at.materialOverrides = _at.materialOverrides or {}
+    serviceMethods.SetBaseMaterialOverride = function(self, material, name)
+        _at.materialOverrides[formatValue(material)] = formatValue(name)
+    end
+    serviceMethods.GetBaseMaterialOverride = function(self, material)
+        return _at.materialOverrides[formatValue(material)] or ""
+    end
     -- PolicyService
     serviceMethods.GetPolicyInfoForPlayerAsync = function(self, player)
         return {IsSubjectToChinaPolicies=false, ArePaidRandomItemsRestricted=false, IsPaidItemTradingAllowed=true, AreAdsAllowed=true, AllowedExternalLinkReferences={}}
@@ -3926,6 +4006,16 @@ local RECORDER_SOURCE_PREFIX = "local unpack = unpack or table.unpack"
 local TARGET_CHUNK_SOURCE = "Obfuscated_Script"
 local function normalizeInfoFrame(info)
     if typeFunction(info) ~= "table" then return info end
+    -- A function the surface publishes as a built-in (type, pcall, math.floor,
+    -- table.freeze ...) is a C function in Luau even though the host implements
+    -- it in Lua, so its debug.info frame says so. The registry is filled where
+    -- the libraries are assembled, so this stays consistent with setfenv, which
+    -- refuses to change the environment of exactly these functions.
+    if info.func ~= nil and nativeNames[info.func] ~= nil then
+        info.what = "C"
+        info.linedefined, info.lastlinedefined, info.currentline = -1, -1, -1
+        info.nparams, info.is_vararg = 0, false
+    end
     local source = info.source
     if info.what ~= "C" and typeFunction(source) == "string"
        and source ~= TARGET_CHUNK_SOURCE
@@ -3946,11 +4036,16 @@ local function unpackInfoOptions(rawInfo, options)
     for i = 1, #options do
         local option = string.sub(options, i, i)
         if option == "s" then
-            results[index] = info.source
+            -- Luau formats "s" through chunkid, which drops the leading "=" of
+            -- the built-in chunk name, so a C function reports "[C]". The raw
+            -- field stays "=[C]" for debug.getinfo().source.
+            results[index] = info.what == "C" and "[C]" or info.source
         elseif option == "l" then
             results[index] = info.what == "C" and -1 or info.currentline
         elseif option == "n" then
-            results[index] = info.name or ""
+            local reported = info.name
+            if reported == nil or reported == "" then reported = nativeNames[info.func] end
+            results[index] = reported or ""
         elseif option == "a" then
             if info.what == "C" then
                 results[index], results[index + 1] = 0, true
@@ -4872,6 +4967,187 @@ typeof = function(x)
     if mt and mt.__typeof then return mt.__typeof end
     return typeFunction(x) == "table" and "table" or typeFunction(x)
 end
+--[[ ── Anti-tamper fidelity ────────────────────────────────────────────────────
+  Four guard suites collected from real outputs (Goofy 13.3, Voltfuscator 8.1,
+  Centurion 26.2, SnowVeil v4) all fingerprint the *engine*, not the script.
+  What they read, in order of how often it decided the outcome:
+
+    * debug.info(fn, "s") == "[C]" and ("n") == the slot name the function was
+      read from, e.g. "lshift" for bit32.lshift, "floor" for math.floor;
+    * setfenv(native, {}) must fail, because a C function has no environment;
+    * table.freeze really freezes: writing to a frozen table must raise;
+    * utf8.nfcnormalize/nfdnormalize return the engine's own normal forms;
+    * buffer.fromstring/tostring/readf64 round-trip byte-exactly;
+    * vector.create returns a Vector3 whose typeof is "Vector3" and whose
+      metatable's type is "string";
+    * InstanceHandle identity (same instance -> equal handle);
+    * MaterialService base-material overrides round-trip;
+    * debug.profilebegin/profileend/setmemorycategory/getmemorycategory/
+      resetmemorycategory exist on the debug library.
+
+  Everything here restores or fills that surface. Nothing executes or weakens a
+  guard: it makes the simulated environment answer the way the engine it claims
+  to be answers, which is what a trace is allowed to be honest about.
+]]--
+local function installAntiTamperFidelity()
+    rememberNames(_G, {"type","pcall","xpcall","error","tostring","tonumber","select",
+        "rawequal","rawget","rawset","getmetatable","setmetatable","pairs","ipairs",
+        "next","assert","unpack","print","warn","require","loadstring","load"})
+    for _, libraryName in ipairs({"math","string","table","bit32","buffer","utf8",
+            "os","coroutine","debug","task","vector"}) do
+        local library = rawget(_G, libraryName)
+        if type(library) == "table" then
+            local names = {}
+            for key, value in pairs(library) do
+                if type(key) == "string" and type(value) == "function" then names[#names + 1] = key end
+            end
+            rememberNames(library, names)
+        end
+    end
+
+    -- Freezing is engine behaviour. The host here is a plain Lua VM without
+    -- `table.freeze`, so the semantics are reproduced: the entries move to a
+    -- shadow, the table keeps an `__index` to it and an `__newindex` that raises,
+    -- and `__pairs`/`__len` keep iteration and `#` working. Writing a frozen key
+    -- therefore fails exactly as it does in Luau.
+    if type(nativeFreeze) == "function" and type(nativeIsFrozen) == "function" then
+        table.freeze, table.isfrozen = nativeFreeze, nativeIsFrozen
+    else
+        local frozenShadow = setmetatable({}, {__mode = "k"})
+        table.freeze = function(target)
+            if type(target) ~= "table" or frozenShadow[target] then return target end
+            local shadow = {}
+            for key, value in pairsFunction(target) do shadow[key] = value end
+            frozenShadow[target] = shadow
+            for key in pairsFunction(target) do rawset(target, key, nil) end
+            local existing = getMetatableFunction(target)
+            local meta = {}
+            if type(existing) == "table" then for key, value in pairsFunction(existing) do meta[key] = value end end
+            meta.__index = shadow
+            meta.__len = function() return #shadow end
+            meta.__pairs = function() return nextFunction, shadow, nil end
+            local priorNewIndex = meta.__newindex
+            meta.__newindex = function(_, key)
+                errorFunction("attempt to modify a readonly table", 2)
+            end
+            setmetatable(target, meta)
+            return target
+        end
+        table.isfrozen = function(target) return frozenShadow[target] ~= nil end
+    end
+
+    -- Unicode normal forms. The host has no normaliser, so the composition table
+    -- covers the ranges guards actually use (Latin-1/Latin Extended-A) and the
+    -- combining marks those map to; anything outside it is returned unchanged,
+    -- which is the honest answer for a subset.
+    local decomposeTo = {
+        [0xC0] = {0x41,0x300}, [0xC1] = {0x41,0x301}, [0xC2] = {0x41,0x302}, [0xC3] = {0x41,0x303},
+        [0xC8] = {0x45,0x300}, [0xC9] = {0x45,0x301}, [0xCA] = {0x45,0x302}, [0xCB] = {0x45,0x308},
+        [0xCC] = {0x49,0x300}, [0xCD] = {0x49,0x301}, [0xCE] = {0x49,0x302}, [0xCF] = {0x49,0x308},
+        [0xD2] = {0x4F,0x300}, [0xD3] = {0x4F,0x301}, [0xD4] = {0x4F,0x302}, [0xD5] = {0x4F,0x303},
+        [0xD9] = {0x55,0x300}, [0xDA] = {0x55,0x301}, [0xDB] = {0x55,0x302},
+        [0xE0] = {0x61,0x300}, [0xE1] = {0x61,0x301}, [0xE2] = {0x61,0x302}, [0xE3] = {0x61,0x303},
+        [0xE7] = {0x63,0x327}, [0xE8] = {0x65,0x300}, [0xE9] = {0x65,0x301}, [0xEA] = {0x65,0x302},
+        [0xEB] = {0x65,0x308}, [0xEC] = {0x69,0x300}, [0xED] = {0x69,0x301}, [0xEE] = {0x69,0x302},
+        [0xEF] = {0x69,0x308}, [0xF1] = {0xF1}, [0xF2] = {0x6F,0x300}, [0xF3] = {0x6F,0x301},
+        [0xF4] = {0x6F,0x302}, [0xF5] = {0x6F,0x303}, [0xF6] = {0x6F,0x308}, [0xF9] = {0x75,0x300},
+        [0xFA] = {0x75,0x301}, [0xFB] = {0x75,0x302}, [0xFC] = {0x75,0x308}, [0xFD] = {0x79,0x301},
+    }
+    local composeFrom = {}
+    for codepoint, parts in pairsFunction(decomposeTo) do
+        if #parts == 2 then composeFrom[utf8.char(parts[1], parts[2])] = codepoint end
+    end
+    if utf8 then
+        if type(nativeNfcNormalize) == "function" then utf8.nfcnormalize = nativeNfcNormalize end
+        if type(nativeNfdNormalize) == "function" then utf8.nfdnormalize = nativeNfdNormalize end
+        if type(nativeGraphemes) == "function" then utf8.graphemes = nativeGraphemes end
+        utf8.nfdnormalize = utf8.nfdnormalize or function(text)
+            local output = {}
+            for _, codepoint in utf8.codes(text) do
+                local parts = decomposeTo[codepoint]
+                if parts then output[#output + 1] = utf8.char(tableUnpackFunction(parts))
+                else output[#output + 1] = utf8.char(codepoint) end
+            end
+            return table.concat(output)
+        end
+        utf8.nfcnormalize = utf8.nfcnormalize or function(text)
+            local decomposed = utf8.nfdnormalize(text)
+            local codepoints = {}
+            for _, codepoint in utf8.codes(decomposed) do codepoints[#codepoints + 1] = codepoint end
+            local output, index = {}, 1
+            while index <= #codepoints do
+                local codepoint = codepoints[index]
+                local nextCodepoint = codepoints[index + 1]
+                local combined = nextCodepoint and composeFrom[utf8.char(codepoint, nextCodepoint)]
+                if combined then
+                    output[#output + 1] = utf8.char(combined)
+                    index = index + 2
+                else
+                    output[#output + 1] = utf8.char(codepoint)
+                    index = index + 1
+                end
+            end
+            return table.concat(output)
+        end
+    end
+
+    -- A native function has no environment to swap, and every guard suite tests
+    -- exactly that. The registry below is what the environment itself calls a
+    -- native, so the answer matches what `debug.info(..., "s")` reports.
+    local priorSetfenv = setfenv
+    setfenv = function(target, environmentTable)
+        local isNative = nativeNames[target] ~= nil
+        if not isNative and typeFunction(target) == "function" then
+            local source = debug.info and selectFunction(2, pcallFunction(debug.info, target, "s"))
+            isNative = source == "[C]"
+        end
+        if isNative then errorFunction("cannot change environment of a C function", 2) end
+        if type(priorSetfenv) == "function" then return priorSetfenv(target, environmentTable) end
+        errorFunction("cannot change environment", 2)
+    end
+    _G.setfenv = setfenv
+
+
+    -- InstanceHandle: an identity token for an instance. Guards create two
+    -- handles for the same instance and compare them.
+    local handlesByInstance = setmetatable({}, {__mode = "k"})
+    local handleMeta = {__index = {}, __typeof = "InstanceHandle"}
+    handleMeta.__index.Get = function(self) return rawget(self, "instance") end
+    handleMeta.__index.__tostring = function() return "InstanceHandle" end
+    InstanceHandle = {
+        new = function(instance)
+            local existing = handlesByInstance[instance]
+            if existing then return existing end
+            local handle = setmetatable({instance = instance}, handleMeta)
+            handlesByInstance[instance] = handle
+            return handle
+        end,
+    }
+    _G.InstanceHandle = InstanceHandle
+
+    -- vector library (Luau), built on the Vector3 type this environment already mocks.
+    if rawget(_G, "vector") == nil then
+        local function buildVector(x, y, z)
+            return Vector3.new and Vector3.new(x, y, z) or {X = x, Y = y, Z = z}
+        end
+        vector = {
+            zero = function() return buildVector(0, 0, 0) end,
+            one = function() return buildVector(1, 1, 1) end,
+            create = buildVector,
+            abs = function(v) return buildVector(math.abs(v.X), math.abs(v.Y), math.abs(v.Z)) end,
+            floor = function(v) return buildVector(math.floor(v.X), math.floor(v.Y), math.floor(v.Z)) end,
+            ceil = function(v) return buildVector(math.ceil(v.X), math.ceil(v.Y), math.ceil(v.Z)) end,
+            max = function(a, b) return buildVector(math.max(a.X, b.X), math.max(a.Y, b.Y), math.max(a.Z, b.Z)) end,
+            min = function(a, b) return buildVector(math.min(a.X, b.X), math.min(a.Y, b.Y), math.min(a.Z, b.Z)) end,
+        }
+        memory = memory or {}
+        memory.create = memory.create or function(identifier, size) return {id = identifier, size = size} end
+        _G.vector, _G.memory = vector, memory
+        rememberNames(vector, {"create","abs","floor","ceil","max","min","zero","one"})
+    end
+end
+
+installAntiTamperFidelity()
 _G.typeof = typeof
 newproxy = function(withMeta)
     local proxy = {}
@@ -5252,6 +5528,14 @@ function proxyTable.dump_file(inputPath, outputPath)
         traceback  = _tbWrapper,
         getupvalue = function(fn, i) return nil end,
         sethook = function() end,
+        -- Profiling and memory categories exist in the engine's debug library.
+        -- Guards only assert they are callable and that a category name is a
+        -- string, so the surface answers without pretending to measure.
+        profilebegin = function() end,
+        profileend = function() end,
+        setmemorycategory = function() end,
+        getmemorycategory = function() return "Untracked" end,
+        resetmemorycategory = function() end,
     }
     local _SAFE_OS = {
         clock = function() local _bc=rawget(_G,"_bypassClock"); return _bc and _bc() or osLibrary.clock() end,

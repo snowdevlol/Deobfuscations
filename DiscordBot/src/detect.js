@@ -101,7 +101,34 @@ function analyze(source) {
   // common thing a user pastes, and it used to detect as nothing at all.
   const obscuraLoader = obscuraBootstrap ? null : require('./obscura-vm').loader(source);
   if (obscuraLoader) add('Obscura', 'obscuraLoader', 'medium');
-  const rbxShape = !obscuraBootstrap && !obscuraLoader && (/rbx\.lol|Rbx\.lol/i.test(comments)
+  // Anti-tamper guard suites fingerprint the engine, so their own identifiers are
+  // load-bearing: a guard that drops the string below cannot verify anything, and
+  // a banner is the part an attacker changes. Each suite is claimed only when one
+  // distinctive marker is accompanied by two independent supporting ones -- a
+  // single identifier in ordinary code stays unknown on purpose. Captured from
+  // Goofy 13.3, Voltfuscator 8.1, Centurion 26.2 and SnowVeil v4.
+  const guardSuites = [
+    ['Goofy', /runtime error-(?:1501|1301|1010)/,
+      [/InstanceHandle/, /BaseMaterialOverride/, /\b13907906\b/, /SetAttribute\s*\(\s*"x"/]],
+    ['Voltfuscator', /__voltfuscator_[A-Za-z0-9_]{6,}|File protected by Voltfuscator/,
+      [/verify_roblox_environment/, /verify_line_metadata/, /verify_native_behavior/, /\bC0(?:63|64|65|76|90|92|94)\b/]],
+    ['Centurion', /\bCTN:|\bcollect_environment\s*\(/,
+      [/vm_register_integrity/, /vm_constant_pool_integrity/, /\b112365269\b/, /\b4196069975\b/]],
+    ['SnowVeil', /native_api_fingerprint|\b3914134211\b/,
+      [/\b1758982442\b/, /mix_marker/, /is_native_function/, /restorefunction|isfunctionhooked/]],
+  ];
+  let antiTamperSuite = null;
+  for (const [suite, distinctive, supporting] of guardSuites) {
+    if (!distinctive.test(source)) continue;
+    const hits = supporting.filter(pattern => pattern.test(source)).length;
+    if (hits >= 2) antiTamperSuite = suite;
+    if (hits >= 2) add(suite, `antiTamperGuard:${hits + 1}Markers`, 'medium');
+    else if (hits === 1) add(suite, 'antiTamperGuard:2Markers', 'low');
+  }
+
+  // A specific anti-tamper suite owns its file: the weak executor fingerprint
+  // below would otherwise turn every guard sample into a conflict.
+  const rbxShape = !obscuraBootstrap && !obscuraLoader && !antiTamperSuite && (/rbx\.lol|Rbx\.lol/i.test(comments)
     || (/getgenv\s*\(/i.test(source) && /syn\s*=|identifyexecutor|queue_on_teleport/i.test(source)));
   if (rbxShape) add('rbx.lol', 'rbxShape', 'low');
   const ironVeilShape = /ironveil/i.test(comments)
@@ -110,6 +137,7 @@ function analyze(source) {
   const herculesShape = /Protected\s*By\s*Hercules/i.test(source)
     || (/BytecodeEncoder|HerculesVM|Hercules/i.test(source) && /loadstring|setfenv|bit32/i.test(source));
   if (herculesShape) add('Hercules', 'herculesShape', 'low');
+
 
   // A few generators embed a distinctive string marker in an assignment.
   // Confirm the marker is a string expression, not a comment or arbitrary text;

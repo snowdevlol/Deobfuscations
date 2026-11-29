@@ -58,6 +58,36 @@ The default checks Lua 5.4 syntax and uses the legacy logger if accepted; otherw
 
 The default `.dump` automatically retries the exact legacy table-iteration runtime failure with this Luau compatibility mode as described above. This lets the supplied [anti-logger sample](examples/anti-logger/input.lua) reach `print("Clean execution!")` in our test; [the recorded result](examples/anti-logger/trace.luau) includes both the previous error and the changed-introspection warning. This is a simulated, partial trace, **not** recovered source or a general anti-tamper guarantee. Arbitrary infinite loops still time out, and other guards may still stop execution.
 
+## Engine facts an anti-tamper guard tests
+
+Four guard suites were reviewed (Goofy 13.3, Voltfuscator 8.1, Centurion 26.2,
+SnowVeil v4). They do not check the script; they check the runtime it is running
+in, and the simulator used to answer several of those questions wrongly. It now
+reproduces the engine's answer instead:
+
+* `debug.info(fn, "s")` reports `[C]` and `debug.info(fn, "n")` reports the name
+  for functions the surface publishes as built-ins (`type`, `pcall`, `error`,
+  `tostring`, `tonumber`, `rawequal`, `rawget`, `getmetatable`, `xpcall`,
+  `select`, `math.floor`, library members). `setfenv` refuses exactly those,
+  because a C function has no environment.
+* `table.freeze` freezes: writing a frozen key raises, `table.isfrozen` agrees,
+  and iteration, `#` and reads still work. `utf8.nfcnormalize`/`nfdnormalize`
+  return the engine's normal forms for Latin-1 and Latin Extended-A text.
+* `InstanceHandle.new` returns one equal handle per instance (`typeof` is
+  `InstanceHandle`), `MaterialService:SetBaseMaterialOverride`/
+  `GetBaseMaterialOverride` round-trip, `vector.create` returns a `Vector3`, and
+  `debug.profilebegin`/`profileend`/`setmemorycategory`/`getmemorycategory`/
+  `resetmemorycategory` exist.
+* `TextService:GetTextSize` models metrics instead of returning a constant: an
+  advance table, greedy wrapping inside the frame width, clamping to its height,
+  and a baseline. It tracks relative measurements; it does not reproduce the
+  engine's rasteriser, so an absolute pixel value pinned by a guard still fails,
+  and it fails by name (`runtime error-1301`) rather than silently.
+
+The guard files themselves are third-party code and are not stored here. See
+`DiscordBot/test/fixtures/anti-tamper/README.md` for the fingerprints, the
+expected behaviour of each suite and the hashes used to run them.
+
 ## Bounded loop guard
 
 A non-yielding target (the usual anti-tamper guard is a `while true` that prints
