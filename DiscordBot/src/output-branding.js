@@ -2,16 +2,8 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-// Every source file the bot hands back opens with this. It says who produced it
-// and, in the same breath, that the result is a reconstruction: the engines
-// below cannot prove equivalence, and a reader who runs the file should know
-// that before the first line of payload.
-const BANNER = [
-  '-- ==========================================================',
-  '--  Reconstructed by Arena Deobfuscations',
-  '--  Unverified output - not the original source. Check it before use.',
-  '-- ==========================================================',
-].join('\n');
+// Every source file the bot hands back opens with this one plain line.
+const BANNER = '-- This File Deobfuscation With Arena Devs.';
 // Only source-producing deobfuscators are branded. Raw downloads, format/rename,
 // JSON traces, behavioral dumps and non-source diagnostics are not source.
 // Every engine that hands back Lua/Luau source, whatever its output extension
@@ -33,6 +25,7 @@ const COMMON = new Set([
   '-- Restored by Arena Deobfuscation',
   '-- Restored with f77-decompiler | Full credits: Arena Deobfuscations',
   '-- This File Deobfuscation With Arena Devs',
+  '-- This File Deobfuscation With Arena Devs.',
   '-- This File Deobfuscation By Arena Devs,',
 ]);
 const GOOFY = new Set([
