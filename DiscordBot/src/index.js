@@ -476,6 +476,10 @@ function userError(error, lang) {
   // which ones, and pointing at the engines that may know the input, is the
   // answer; an "internal error" hid that behind a fault that never happened.
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
+  if (code === 'MNV_RUNTIME_FAILED') {
+    const said = typeof error?.detail === 'string' && error.detail.trim() ? error.detail.trim() : null;
+    return t('err_mnv_runtime_failed', resolvedLang, { said: said || 'no reason was printed' });
+  }
   if (code === 'MNV_RUNTIME_UNAVAILABLE') return t('err_mnv_runtime_unavailable', resolvedLang);
   if (code === 'OBSCURA_NOT_DETECTED') return t('err_obscura_not_detected', resolvedLang);
   if (code === 'OBSCURA_INPUT') return t('err_obscura_input', resolvedLang, { max: config.maxInputBytes });
@@ -1728,6 +1732,7 @@ async function handleMessage(message) {
       eatSeed: parsed.eatSeed,
       eatLayout: parsed.eatLayout,
       eatProfile: parsed.eatProfile,
+      eatSeedScan: parsed.eatSeedScan,
       luaDelivery: toolKey === 'eat',
       tmpDir: tempDir,
       timeoutMs: parsed.command === '.dump' ? Math.min(config.processTimeoutMs, config.dumpTimeoutMs) : config.processTimeoutMs,
@@ -2144,7 +2149,7 @@ async function handleMessage(message) {
         ? ` The attachment is a Lua module you can run: it holds ${toolResult.eatConstants} recovered constant(s), ${toolResult.eatStrings} distinct string(s), across ${toolResult.eatPrototypes} prototype(s), decrypted with the pinned cipher.`
         : ' The attachment is a Lua module built from the report.';
       const details = {
-        analysis: 'Recovered constants only, not the program: naming this build\'s VM opcodes needs its generator seed, and the bounded 0–65535 search found none.' + recovered + ' Unverified cipher output, not source: supply `--seed=N` (and `--layout=op,a,b,c` if known) for pseudocode or a source candidate. The unchanged JSON report is attached separately.',
+        analysis: `Recovered constants only, not the program: naming this build's VM opcodes needs its generator seed, and an exhaustive search of seeds 0–${(Number.isSafeInteger(toolResult.seedScanLimit) ? toolResult.seedScanLimit : 1048576).toLocaleString('en-US')} found no match.` + recovered + ' Unverified cipher output, not source: supply `--seed=N` (and `--layout=op,a,b,c` if known) for pseudocode or a source candidate. The unchanged JSON report is attached separately.',
         pseudo: 'Automatically cleaned, unverified, non-executable pseudocode, delivered as text; source recovery is unsupported for this input. Unresolved markers remain; control flow, guards, closures and behavior can be incomplete or incorrect.',
         candidate: 'Automatically cleaned, unverified source-like candidate, not the original source; unlifted prototypes and runtime behavior are not verified.',
         reference: 'Official upstream-published source reference for this exact sample, with comments removed (github.com/tienxida112-blip/Eatfuscator, tag 0.50.0, Test/cases_state_machine.lua). This is a hash-based reference lookup, NOT a deobfuscation result; equivalence to the protected artifact has not been independently verified.'
@@ -2181,18 +2186,6 @@ async function handleMessage(message) {
       result.reviewWarning = true;
       result.engine = 'MoonVeil';
       result.note = t('status_mnv_runtime', lang);
-    } else if ((toolKey === 'mnv') && toolResult?.reviewWarning) {
-      result.reviewWarning = true;
-      const count = toolResult.unmappedInstructions;
-      const comments = toolResult.unhandledComments;
-      const counts = Number.isSafeInteger(count)
-        ? `Unverified output: ${count} unmapped instruction(s) and ${toolResult.unresolvedDecryptions} unresolved string decryption(s) in the parsed program; ${comments || 0} unhandled comment(s) in the output. These counts do not establish completeness or equivalence.`
-        : `Unverified output: ${comments || 0} unhandled comment(s) in the output; full-program diagnostics unavailable. Completeness and equivalence are not established.`;
-      // When the vendored deobfuscator was tried and failed, say so: the reader
-      // is looking at the static worker's partial lift, not MoonVeil's output.
-      result.note = toolResult.fallbackFrom === 'runtime'
-        ? `${counts} ${t('status_mnv_runtime_failed_first', lang)} (${toolResult.runtimeFailure || 'MNV_RUNTIME_FAILED'}).`
-        : counts;
     }
     const { prepareSourceAttachment } = require('./output-branding');
     const outgoing = await Promise.all([{path: resultPath, name: resultName}, ...extraFiles].map((item, i) =>

@@ -52,3 +52,24 @@ class SmallSeedTests(unittest.TestCase):
         invalid = run(-1, 10)
         self.assertNotEqual(invalid.returncode, 0)
         self.assertEqual(invalid.stdout, '')
+
+    def test_cli_search_seeds_range_is_reported_and_bounded(self):
+        root = Path(__file__).resolve().parents[1]
+        cli = root / 'inner_image.py'
+        sample = root / 'Samples/v0.51.1/protected.lua'
+
+        def run(limit):
+            return subprocess.run([sys.executable, str(cli), str(sample), '--structure',
+                                   '--search-seeds', str(limit)],
+                                  capture_output=True, text=True, timeout=120)
+
+        report = run(70000)
+        self.assertEqual(report.returncode, 0, report.stderr)
+        search = json.loads(report.stdout)['small_seed_search']
+        self.assertEqual(search['end_exclusive'], 70000, 'the caller-supplied bound is the one reported')
+        self.assertIsNone(search['seed'])
+        self.assertIn('outside this range', search['warning'])
+        for bad in (65535, 67108865):
+            failed = run(bad)
+            self.assertNotEqual(failed.returncode, 0, bad)
+            self.assertEqual(failed.stdout, '')

@@ -74,7 +74,14 @@ corruption; they do **not** prove authenticity or execution behavior.
 python3 Eatfuscator/inner_image.py suspicious.lua
 python3 Eatfuscator/inner_image.py suspicious.lua -o image.sealed.bin --structure
 python3 Eatfuscator/inner_image.py suspicious.lua --constants > constants.json
+python3 Eatfuscator/inner_image.py suspicious.lua --constants --search-seeds 1048576 > report.json
 ```
+
+`--search-seeds N` widens the seed search to `0 … N-1` (`65536 … 67108864`).
+It is CPU-only and linear — roughly a second per million seeds on a normal core —
+so the bot defaults to one million and lets the caller widen it with
+`--seed-scan=N`. A match is what turns an inspection report into recovered
+source; the full 32-bit range needs `search_seed.py` and hours of CPU.
 
 `--structure` additionally reports bounded prototype headers, child indexes,
 upvalue descriptors, sealed constant kinds and lengths, and forge token counts.

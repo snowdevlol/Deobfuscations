@@ -35,13 +35,25 @@ The bot finds `MoonVeil/bin/<Configuration>/net*/MoonVeil.dll` (or
 `MoonVeil/MoonVeil/bin/...`), or an explicit `MOONVEIL_EXECUTABLE` /
 `MOONVEIL_DLL`, and needs `luau` on PATH or `LUAU_BIN` set.
 
+## It is the only `.mnv` engine
+
+`DiscordBot/src/luauvmp.js` used to hold a static LuauVMP worker that tried to
+lift the VM without running it. Its output named no opcodes it had not proved
+and left whole ranges as `unhandled OP228`, which is why `.mnv` files looked
+like failures. `.mnv` now delegates straight to this project: if the CLI or
+`luau` is missing the command says which one, and if the CLI rejects an input it
+repeats the CLI's own `FAILED: …` line. Nothing else answers to `.mnv`.
+
 ## How the image ships it
 
 `DiscordBot/Dockerfile` builds this project in a `mcr.microsoft.com/dotnet/sdk:10.0`
 stage (`dotnet publish -c Release -r linux-x64 --self-contained true`,
-single file), copies the published tree to `/app/tools/moonveil/`, and ships the
-`luau` interpreter from the `luau-lang/luau` release archive as
-`/usr/local/bin/luau`. The runtime stage then sets:
+single file), copies the published tree to `/app/tools/moonveil/`, and ships
+`luau` as `/usr/local/bin/luau`. The interpreter is built from the pinned tag
+(`codeload.github.com/luau-lang/luau/tar.gz/refs/tags/0.747`, target
+`Luau.Repl.CLI`) rather than taken from the release archive: the archive's
+contents are not contractual, and a missing `luau` used to break the whole
+deobfuscator silently. The runtime stage then sets:
 
 ```sh
 MOONVEIL_EXECUTABLE=/app/tools/moonveil/MoonVeil

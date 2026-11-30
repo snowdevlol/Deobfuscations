@@ -17,6 +17,14 @@ test('eat command parses optional validated seed and layout',()=>{
   assert.equal(parseCommand('.eat --profile=0.51.1 --seed=1 --layout=1,2,3,0').eatProfile,'0.51.1');
   assert.equal(parseCommand('.eat --profile=0.51.1').eatProfile,'0.51.1');
   assert.equal(parseCommand('.eat --profile=0.51.1 --seed=1').eatSeed,1);
+  // The seed scan is the one lever that can turn constants into source, so it is
+  // explicit, bounded, and refuses to be combined with a known seed.
+  assert.equal(parseCommand('.eat --seed-scan=4194304').eatSeedScan,4194304);
+  assert.equal(parseCommand('.eat --seed-scan=65536').eatSeedScan,65536);
+  assert.equal(parseCommand('.eat --seed-scan=67108864').eatSeedScan,67108864);
+  for (const bad of ['.eat --seed-scan=65535','.eat --seed-scan=67108865','.eat --seed=5 --seed-scan=65536']) {
+    assert.equal(parseCommand(bad).kind,'invalid',bad);
+  }
   for(const s of ['.eat --profile=0.50.0','.eat --layout=1,2,3,0','.eat --seed=1 --layout=1,1,2,3','.eat --seed=4294967296 --layout=1,2,3,0','.eat --foo']) assert.equal(parseCommand(s).kind,'invalid');
 });
 test('0.51.1 protected sample uses explicit assumed profile, seed and layout',async()=>temporary(async dir=>{
@@ -193,7 +201,7 @@ test('bounded automatic search uses only reported match and falls back safely',a
     const out=path.join(dir,profile+scenario);let calls=0;
     const runProcess=async(cmd,args)=>{
       calls++;
-      if(args.includes('--search-small-seeds')) return {stdout:JSON.stringify(report)};
+      if(args.includes('--search-seeds')) return {stdout:JSON.stringify(report)};
       assert.ok(args.includes('--seed'));assert.equal(args[args.indexOf('--seed')+1],'0');
       assert.ok(args.includes('--use-inferred-layout'));
       if(scenario==='fallback') throw Object.assign(new Error('unsupported'),{code:'ENGINE_EXIT'});
@@ -243,4 +251,21 @@ test('luaQuote keeps UTF-8 as-is and escapes only what Lua cannot carry raw',()=
   assert.equal(luaQuote('\u0000\u001f\u007f'), '"\\000\\031\\127"');
   assert.equal(luaQuote('مرحبا'), '"مرحبا"');
   assert.equal(luaQuote('say "hi"\\'), '"say \\"hi\\"\\\\"');
+});
+
+test('the automatic seed scan is one million wide and the caller can widen it', async () => {
+  const report = {classification:'unverified-sealed-vm-image',small_seed_search:{seed:null},structure:{prototypes:[]}};
+  for (const [scan, expected] of [[undefined, '1048576'], [4194304, '4194304'], [1, '65536'], [1 << 30, '67108864']]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eat-scan-'));
+    try {
+      let args;
+      const result = await runEatfuscator(escapes, path.join(dir, 'out.txt'),
+        {tmpDir: dir, ...(scan === undefined ? {} : {eatSeedScan: scan}), runProcess: async (cmd, argv) => {
+          args = argv; return {stdout: JSON.stringify(report)};
+        }});
+      assert.equal(args[args.indexOf('--search-seeds') + 1], expected, String(scan));
+      assert.equal(result.seedScanLimit, Number(expected));
+      assert.equal(result.eatMode, 'analysis');
+    } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+  }
 });

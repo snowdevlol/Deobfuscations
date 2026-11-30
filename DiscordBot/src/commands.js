@@ -102,7 +102,7 @@ function parseCommand(content) {
   }
   if (LABELS[command]) remainder = remainder.replace(LABELS[command], '').trim();
   let runtime, exploreEvents = false, trace = false, profile, scheduler, explicitLegacy = false, rawGoofy = false, dumpCompat = false, snvClean = false, snvBehavior = false, wynReport = false;
-  let eatSeed, eatLayout, eatProfile;
+  let eatSeed, eatLayout, eatProfile, eatSeedScan;
   if (command === '.eat') {
     while (remainder.startsWith('--')) {
       const token = /^(--[^\s]+)(?:\s+|$)/.exec(remainder);
@@ -110,13 +110,16 @@ function parseCommand(content) {
       const seedMatch = /^--seed=(0|[1-9][0-9]{0,9})$/.exec(token[1]);
       const layoutMatch = /^--layout=([0-3],[0-3],[0-3],[0-3])$/.exec(token[1]);
       const profileMatch = /^--profile=(0\.51\.1|legacy)$/.exec(token[1]);
+      const scanMatch = /^--seed-scan=(0|[1-9][0-9]{0,8})$/.exec(token[1]);
       if (seedMatch && eatSeed === undefined && Number(seedMatch[1]) <= 0xffffffff) eatSeed = Number(seedMatch[1]);
       else if (layoutMatch && eatLayout === undefined && new Set(layoutMatch[1].split(',')).size === 4) eatLayout = layoutMatch[1];
       else if (profileMatch && eatProfile === undefined) eatProfile = profileMatch[1];
+      else if (scanMatch && eatSeedScan === undefined && Number(scanMatch[1]) >= 65536 && Number(scanMatch[1]) <= 67108864) eatSeedScan = Number(scanMatch[1]);
       else return {kind:'invalid', message:'Invalid Eatfuscator option.'};
       remainder = remainder.slice(token[0].length).trim();
     }
     if (eatSeed === undefined && eatLayout !== undefined) return {kind:'invalid', message:'--layout requires --seed=N.'};
+    if (eatSeed !== undefined && eatSeedScan !== undefined) return {kind:'invalid', message:'--seed-scan is for seedless files; drop --seed=N.'};
   }
   const exfFlags = [];
   let exfEnv = false, exfEnvCompat = false;
@@ -198,7 +201,7 @@ function parseCommand(content) {
     if ((trace || profile || scheduler || dumpCompat) && explicitLegacy) return {kind: 'invalid', message: 'trace, profile, scheduler, and compat options require the Luau runtime; remove --legacy'};
     if (trace || profile || scheduler || dumpCompat) runtime = 'luau';
   }
-  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
+  return { kind: 'tool', command, tool: TOOLS[command], remainder, ...(eatSeed !== undefined ? {eatSeed, eatLayout} : {}), ...(eatProfile ? {eatProfile} : {}), ...(eatSeedScan ? {eatSeedScan} : {}), ...(exfFlags.length ? {exfFlags} : {}), ...(exfEnv ? {exfEnv:true} : {}), ...(exfEnvCompat ? {exfEnvCompat:true} : {}), ...(dumpCompat ? {dumpCompat:true} : {}), ...(snvClean ? {snvClean:true} : {}), ...(snvBehavior ? {snvBehavior:true} : {}), ...(wynReport ? {wynReport:true} : {}), ...(rawGoofy ? {rawGoofy: true} : {}), ...(runtime ? { runtime } : {}), ...(exploreEvents ? { exploreEvents: true } : {}), ...(trace ? {trace: true} : {}), ...(profile ? {profile} : {}), ...(scheduler ? {scheduler} : {}) };
 }
 
 function extractHttpsUrls(text) {

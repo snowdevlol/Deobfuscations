@@ -97,3 +97,16 @@ test('durations read the way a person reads them', () => {
   assert.equal(formatDuration(50 * 3600 * 1000), '2d 2h');
   assert.equal(formatDuration(-10), '0s');
 });
+
+test('a runtime probe says why a command cannot run here without changing its maturity', () => {
+  const entry = { command: '.mnv', label: 'MoonVeil', state: 'partial' };
+  const off = resolveEntry({ ...entry, probe: () => ({ available: false, note: 'needs luau' }) }, { exists: () => true });
+  assert.equal(off.state, 'partial', 'the engine is still the same engine');
+  assert.equal(off.missing, null);
+  assert.equal(off.note, 'needs luau');
+  const on = resolveEntry({ ...entry, probe: () => ({ available: true, note: null }) }, { exists: () => true });
+  assert.equal(on.note, null);
+  // The real probe answers from this deployment instead of throwing.
+  const real = buildStatusReport().sections.flatMap(section => section.entries).find(item => item.command === '.mnv');
+  assert.match(String(real.note || 'enabled'), /MOONVEIL_CS_ENABLED|built MoonVeil CLI|luau|enabled/);
+});

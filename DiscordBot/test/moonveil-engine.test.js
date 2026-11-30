@@ -119,7 +119,7 @@ test('.mnv runs the vendored deobfuscator first when the operator enabled it', a
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
 
-test('a failed deobfuscator falls back to the static worker and says which ran', async () => {
+test("a failed run carries the deobfuscator's own reason, not a generic code", async () => {
   const luauvmp = require('../src/luauvmp');
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
   try {
@@ -128,35 +128,42 @@ test('a failed deobfuscator falls back to the static worker and says which ran',
     await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     const input = path.join(dir, 'in.lua');
     await fs.promises.writeFile(input, 'local x = 1\n');
-    const result = await luauvmp.runVmp('mnv', input, path.join(dir, 'out.lua'), {
+    const error = await luauvmp.runVmp('mnv', input, path.join(dir, 'out.lua'), {
       tmpDir: dir,
       env: { MOONVEIL_CS_ENABLED: '1', MOONVEIL_EXECUTABLE: cli, LUAU_BIN: luau },
-      runProcess: async () => ({ code: 1 }),
+      runProcess: async () => {
+        throw Object.assign(new Error('process exited with code 1'), {
+          code: 'ENGINE_EXIT', exitCode: 1,
+          stderr: 'FAILED: unsupported MoonVeil variant (v1.4.7)\n',
+        });
+      },
     }).catch(caught => caught);
-    if (result.code) {
-      // The static worker is missing or failed too; the reason the deobfuscator
-      // was skipped must still survive to the caller.
-      assert.ok(['MNV_RUNTIME_FAILED', 'VMP_FAILED', 'VMP_UNAVAILABLE'].includes(result.code), result.code);
-      assert.equal(result.runtimeFailure, 'MNV_RUNTIME_FAILED');
-    } else {
-      assert.equal(result.fallbackFrom, 'runtime');
-      assert.equal(result.runtimeFailure, 'MNV_RUNTIME_FAILED');
-      assert.notEqual(result.engine, 'moonveil-runtime');
-    }
+    assert.equal(error.code, 'MNV_RUNTIME_FAILED');
+    assert.equal(error.detail, 'FAILED: unsupported MoonVeil variant (v1.4.7)');
+    assert.equal(fs.existsSync(path.join(dir, 'out.lua')), false);
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });
 
-test('.mnv keeps the static worker when the deobfuscator is not enabled', async () => {
+test('without the deobfuscator .mnv refuses instead of lifting a partial program', async () => {
   const luauvmp = require('../src/luauvmp');
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
   try {
     const input = path.join(dir, 'in.lua');
     await fs.promises.writeFile(input, 'local x = 1\n');
-    // The static engine is installed in this image, so the runtime engine must
-    // not be reached even when it is enabled.
-    const result = await luauvmp.runVmp('mnv', input, path.join(dir, 'out.lua'), { runProcess: async () => ({ code: 1 }) })
+    // The static LuauVMP worker may be installed on this host; it must not be
+    // reachable from `.mnv` any more.
+    const error = await luauvmp.runVmp('mnv', input, path.join(dir, 'out.lua'), { env: {} })
       .catch(caught => caught);
-    assert.ok(['VMP_UNAVAILABLE', 'VMP_FAILED'].includes(result.code) || result.outputPath);
-    assert.notEqual(result.engine, 'moonveil-runtime');
+    assert.equal(error.code, 'MNV_RUNTIME_DISABLED');
+    assert.equal(error.detail, 'disabled');
+    assert.equal(fs.existsSync(path.join(dir, 'out.lua')), false);
   } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
+
+test('the CLI failure line is bounded and loses run paths', () => {
+  assert.equal(
+    engine.cliFailure({ stderr: 'noise\nFAILED: cannot read /tmp/moonveil-runtime-abc/work/x.luau\n' }),
+    'FAILED: cannot read <path>');
+  assert.equal(engine.cliFailure({ stderr: 'warning only\n' }), null);
+  assert.equal(engine.cliFailure({ stderr: 'FAILED: ' + 'x'.repeat(400) }).length, 240);
 });
