@@ -505,3 +505,22 @@ same thirteen lines as the obfuscated file, checked with `diff`.
 This is a reconstruction from observed behaviour, and it is labelled as one in
 the file itself: exact for what the program does, not a claim about the shape of
 the original source.
+
+### It works on more than one file
+
+The payload is found by what it decodes *to*, not by the call site it sits in: the
+tool takes every long string literal in the chunk, decodes each, and keeps the one
+whose first byte is `1`. That matters because the call site changes between builds.
+
+Tested so far, with the same shape table for all of them — the instruction set is
+a property of MoonVeil 2.x, not of a single sample:
+
+| sample | program | instructions | consumed |
+| --- | --- | --- | --- |
+| 2.0.5-beta | 1658 bytes | 476 | all |
+| 2.0.12-beta | 1817 bytes | 470 | all |
+| 2.0.15-beta | — | — | payload is not a base64 literal |
+| 2.0.26 | — | — | no long literal at all |
+
+The last two carry the program some other way; extracting it from those is the
+next gap, and it fails loudly rather than guessing.

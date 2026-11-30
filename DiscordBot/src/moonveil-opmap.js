@@ -44,8 +44,8 @@ function luaSub(bytes, first, last) {
  * overlapping match yields only the bytes that already exist rather than
  * repeating. Getting that wrong changes the program from byte 29 on.
  */
-function decodePayload(base64) {
-  const raw = Buffer.from(base64.replace(/[^A-Za-z0-9+/=]/g, ''), 'base64');
+function decodePayload(payload) {
+  const raw = Buffer.isBuffer(payload) ? payload : literalBytes(payload);
   const pieces = [];
   let window = Buffer.alloc(0);
   let index = 0;
@@ -72,11 +72,59 @@ function decodePayload(base64) {
   return Buffer.concat(pieces);
 }
 
-/** The literal the chunk hands to `a.n` — the XOR'd, base64'd program. */
+/**
+ * The payload literal. Builds differ in how they carry it: 2.0.5-beta and
+ * 2.0.12-beta put a base64 string in the chunk, 2.0.15-beta writes the same
+ * bytes as Lua escapes (`"\0\128…"`). Both are found by taking the longest
+ * string literal in the file and asking what it is.
+ */
+function payloadCandidates(source) {
+  // Every long string literal in the chunk, longest first. The payload is the
+  // one that decodes to a program — that is a real test, unlike guessing which
+  // call site feeds it.
+  const found = [];
+  for (const variant of [/"([A-Za-z0-9+/=]{200,})"/g, /"((?:\\\d{1,3}){100,})"/g]) {
+    for (const match of source.matchAll(variant)) found.push(match[1]);
+  }
+  return [...new Set(found)].sort((a, b) => b.length - a.length);
+}
+
+/** The literal that decodes to a program: version byte 1, then the header. */
 function payloadLiteral(source) {
-  const match = /a\.n\("([A-Za-z0-9+/=]{64,})"\)/.exec(source);
-  if (!match) throw new Error('no payload literal found');
-  return match[1];
+  const candidates = payloadCandidates(source);
+  for (const candidate of candidates) {
+    let bytes;
+    try { bytes = decodePayload(candidate); } catch { continue; }
+    if (bytes.length > 8 && bytes[0] === 1) return candidate;
+  }
+  throw new Error(candidates.length ? 'no literal decodes to a program' : 'no payload literal found');
+}
+
+/** A chunk literal as bytes: base64 text decodes, escapes decode, else as-is. */
+function literalBytes(text) {
+  if (/^[A-Za-z0-9+/=]+$/.test(text)) return Buffer.from(text, 'base64');
+  const out = [];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch !== '\\') { out.push(ch.charCodeAt(0)); continue; }
+    const next = text[i + 1];
+    if (next === undefined) break;
+    if (/\d/.test(next)) {
+      const digits = /^\d{1,3}/.exec(text.slice(i + 1))[0];
+      out.push(Number(digits) & 0xff);
+      i += digits.length;
+      continue;
+    }
+    const simple = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11, '\\': 92, '"': 34, "'": 39 };
+    if (next in simple) { out.push(simple[next]); i += 1; continue; }
+    if (next === 'x') {
+      const hex = /^x([0-9a-fA-F]{1,2})/.exec(text.slice(i + 1));
+      if (hex) { out.push(parseInt(hex[1], 16)); i += 1 + hex[1].length; continue; }
+    }
+    out.push(next.charCodeAt(0));
+    i += 1;
+  }
+  return Buffer.from(out);
 }
 
 /** Read one 7-bit little-endian varint. Returns [value, nextIndex]. */
