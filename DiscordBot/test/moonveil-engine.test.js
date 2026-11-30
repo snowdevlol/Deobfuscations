@@ -419,7 +419,9 @@ test('`.mnv2` refuses instead of delivering the machine when the lift fails', as
       env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: '/bin/true' },
       runProcess: async () => ({ code: 0, stdout: '0\tN\t7\n', stderr: '' }),
     }).catch(caught => caught);
-    assert.equal(error.code, 'MNV_V2_NOT_LIFTED');
+    // This chunk has no machine to read at all, so the answer is the reader's,
+    // not a missing opcode rule — and either way it is a refusal.
+    assert.equal(error.code, 'MNV_V2_NOT_READ');
     assert.equal(error.detail, '2.x');
     // Nothing was written under the name that promises source.
     assert.equal(fs.existsSync(output), false);

@@ -42,11 +42,12 @@ async function familySample(inputPath) {
 
 async function runVmp(mode, inputPath, outputPath, options = {}) {
   if (mode !== 'mnv' && mode !== 'mnv2') throw fail('VMP_FAILED');
-  // A 2.x chunk handed to `.mnv` is answered with that, even on a host where
-  // the 1.x CLI was never built: the file itself already says the command is
-  // wrong, and a missing binary would send the user looking for the wrong fix.
-  if (mode === 'mnv' && versionOf(await familySample(inputPath))) throw fail('MNV_V1_WRONG_FAMILY');
-  const state = availability(options.env || process.env, { mode: mode === 'mnv2' ? 'v2' : 'v1' });
+  // Which pieces this run needs is decided by the file, not by the command: a
+  // 2.x chunk sent to `.mnv` is read by the 2.x reader, which needs the
+  // interpreter and not the 1.x CLI, and a 1.x build sent to `.mnv2` needs the
+  // CLI. Asking for the wrong half would send the reader to the wrong fix.
+  const v2 = Boolean(versionOf(await familySample(inputPath)));
+  const state = availability(options.env || process.env, { mode: v2 ? 'v2' : 'v1' });
   if (!state.available) {
     const error = fail(state.reason === 'disabled' ? 'MNV_RUNTIME_DISABLED' : 'MNV_RUNTIME_UNAVAILABLE');
     error.detail = state.reason;

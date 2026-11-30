@@ -199,12 +199,18 @@ async function sameBehaviour(options, original, candidate, luau) {
  * proved by the caller, by running it.
  */
 function tryLift(source, options = {}) {
+  // Two different failures live in here and the reply has to tell them apart:
+  // not being able to *read* the machine at all (`program.dump`) is a gap in the
+  // reader for that build, while a program that was read and cannot be written
+  // back is a missing opcode rule. The stage travels with the refusal.
+  let stage = 'dump';
   try {
     const program = options.program ?? require('./moonveil-v2/program').dump(source, {
       LUAU_BIN: options.luau,
       timeoutMs: options.timeoutMs,
       tmpDir: options.tmpDir,
     });
+    stage = 'emit';
     return require('./moonveil-v2/emit').liftWithReport(program);
   } catch (error) {
     // A refusal is information: which opcode stopped it is the difference
@@ -218,6 +224,7 @@ function tryLift(source, options = {}) {
         code: error?.code || 'LIFT_FAILED',
         opcode: error?.opcode ?? null,
         message: sanitizeCli(error?.message || ''),
+        stage,
       },
     };
   }
@@ -245,7 +252,7 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     if (error?.code === 'MNV_RUNTIME_UNAVAILABLE') throw error;
     // Anything this pass cannot account for is the engine gap it always was,
     // said with the same code the reply already knows how to phrase.
-    throw Object.assign(fail('MNV_V2_UNSUPPORTED', error?.message || `MoonVeil ${version}`), {
+    throw Object.assign(fail('MNV_V2_NOT_READ', error?.message || `MoonVeil ${version}`), {
       detail: version,
       pass: typeof error?.detail === 'string' ? error.detail : null,
     });
@@ -349,10 +356,25 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       break;
     }
     const proved = Boolean(lifted?.source);
-    if (!proved && options.mode === 'v2') {
-      // `.mnv2` promises source. Handing back the machine because the lift
-      // refused would be the same delivery under a different name, which is the
-      // thing this command exists to stop doing.
+    // The promise is made by the command, not by the file: `.mnv2` delivers
+    // source or says why not, and so does `.mnv` when the file turned out to be
+    // 2.x. A caller that runs the pass without asking for source (the tests, and
+    // the internal reader) still gets what it read.
+    const promisesSource = options.requested === 'v2' || options.routed === 'v2';
+    if (!proved && promisesSource) {
+      // Nothing could be read out of the machine at all: that is the reader
+      // failing on this build, and it is said as such rather than as a missing
+      // opcode rule.
+      if (refused?.stage === 'dump' || refused?.code === 'LIFT_FAILED') {
+        throw Object.assign(fail('MNV_V2_NOT_READ', 'This build\'s machine could not be read.'), {
+          detail: version,
+          pass: refused?.message || null,
+          reason: refused?.code ?? 'LIFT_FAILED',
+        });
+      }
+      // The machine was read and the program could not be written back: that is
+      // a missing opcode rule, and `.mnv2` refuses rather than hand back the
+      // machine under a different name.
       throw Object.assign(fail('MNV_V2_NOT_LIFTED', 'The program could not be lifted to Lua source.'), {
         detail: version,
         opcode: refused?.opcode ?? null,
@@ -404,6 +426,8 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
           // program shipped with the names the machine gave it, because the
           // tidier could not prove a rewrite on it.
           cleaned,
+          // True when the command was `.mnv` and the file turned out to be 2.x.
+          routed: options.routed === 'v2',
         },
       };
     }
@@ -436,7 +460,7 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   if (!improved) {
     // Nothing was decoded, so laying the chunk out was the whole offer, and it
     // could not be proved that the laid-out chunk is still the same program.
-    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'None of what this pass could offer held up when it was run.'), {
+    throw Object.assign(fail('MNV_V2_NOT_READ', 'None of what this pass could offer held up when it was run.'), {
       detail: version,
       pass: 'no rewrite could be proved',
     });
@@ -481,6 +505,9 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       // Which cleanup steps the delivered file carries. Empty means the cleaner
       // could not prove a single one of them and the file is as it was.
       cleaned,
+      // True when the file arrived on `.mnv`: the 2.x reader ran because the
+      // file says it is 2.x, not because the command was the right one.
+      routed: options.routed === 'v2',
     },
   };
 }
@@ -510,15 +537,14 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   // not 2.x because a comment went missing.
   const version = moonveil2.versionOf(data.toString('latin1'));
   const v2 = version ? [null, version] : null;
-  // Two machines, two commands: `.mnv` is the 1.x dumper and `.mnv2` the 2.x
-  // reader, and each one says so when it is handed the other family instead of
-  // failing somewhere inside it.
-  if (options.mode === 'v2' && !v2) {
-    throw fail('MNV_V2_UNSUPPORTED', 'This file is not a MoonVeil 2.x chunk.');
-  }
-  if (options.mode === 'v1' && v2) {
-    throw fail('MNV_V1_WRONG_FAMILY', 'This is a MoonVeil 2.x chunk, not a 1.x one.');
-  }
+  // The command a file arrives on is a hint, not a promise. A 2.x chunk sent to
+  // `.mnv` is read by the 2.x reader and a 1.x build sent to `.mnv2` by the
+  // dumper, because the file already says which machine it is and refusing it
+  // only sends the reader back to try the other command. The two routes stay
+  // separate files; what is shared is the decision of which one runs.
+  const family = v2 ? 'v2' : 'v1';
+  const requested = options.mode === 'v2' || options.mode === 'v1' ? options.mode : null;
+  options = { ...options, mode: family, requested, routed: requested && requested !== family ? family : null };
   if (v2) {
     return runConstantsPass(data, outputPath, v2[1], { ...options, luau, maxOutput, prefix });
   }
@@ -593,6 +619,9 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
       // The input was executed to get here; the result must not be presented as
       // a static reconstruction.
       runtimeEngine: true, reviewWarning: true,
+      // True when the file arrived on `.mnv2` and the dumper ran because the file
+      // is a 1.x build.
+      routed: options.routed === 'v1',
     };
   } catch (error) {
     if (created) await fs.promises.rm(outputPath, { force: true }).catch(() => {});

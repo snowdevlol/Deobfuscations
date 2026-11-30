@@ -140,9 +140,10 @@ layer because the hook never lands.
 Two commands, two folders: `.mnv` runs `DiscordBot/src/moonveil-v1/luauvmp.js`
 (1.4.x only) and `.mnv2` runs `DiscordBot/src/moonveil-v2/` (2.x only), with
 `DiscordBot/src/moonveil-engine.js` as the shared front that refuses the wrong
-family by name — `MNV_V1_WRONG_FAMILY` for a 2.x chunk sent to `.mnv`,
-`MNV_V2_UNSUPPORTED` for the reverse — instead of failing somewhere inside the
-file. The split is what keeps a 2.x change from reaching the 1.4.5 route at all.
+which decides from the file which route runs. The command is a hint: a 2.x
+chunk sent to `.mnv` is read by the 2.x reader, a 1.x build sent to `.mnv2` is
+dumped by the 1.4.5 engine, and the reply says which reader actually ran. The
+split is what keeps a 2.x change from reaching the 1.4.5 route at all.
 
 The 1.4.x decompiler still cannot read it, and a wider 1.x pattern does not
 help. What 2.x does expose is its operands: in the older builds every one is
@@ -423,7 +424,23 @@ candidate — operands, box fold, parentheses, dispatch, then the layouts — ha
 end exactly like it: same output, same diagnostics, same exit status, after the
 file name and line numbers are stripped. A candidate that fails is dropped.
 Only a build where nothing at all was proved is refused, with
-`MNV_V2_UNSUPPORTED` and its version.
+`MNV_V2_NOT_READ` and its version + the reason the reader stopped.
+
+That refusal is not rare, and pretending otherwise would be the same mistake in
+another place. Measured on the ten 2.x samples published in
+`terrorlua/obfuscator-samples`:
+
+| build | files | lifted |
+| --- | --- | --- |
+| `2.0.5-beta` | 1 | yes — 37 of 41 instructions, the program written back out as Lua |
+| `2.0.12-beta` | 1 | no — the decoder destructures the instruction (`g, i = …, g[0b10]`) instead of reading a descriptor table |
+| `2.0.15-beta` | 2 | no — same shape, plus the line-count sensitivity above |
+| `2.0.26` | 6 | no — the machine is a state machine over hex literals with no descriptor table at all |
+
+Each of those needs its own reader; the one here follows `2.0.5-beta`'s
+descriptor tables. Until then those files are refused by name (`this engine
+cannot follow this build's machine yet: <reason>`), which is the honest
+alternative to delivering a machine under a `.lua` name.
 
 What `.mnv2` delivers is the program the machine holds, written back out as Lua
 by `DiscordBot/src/moonveil-v2/emit.js`, and proved the same way: the lifted

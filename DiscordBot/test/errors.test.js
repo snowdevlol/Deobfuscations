@@ -89,14 +89,23 @@ test('the internal fallback self-reports a bounded code and stage', () => {
   assert.doesNotMatch(notice, /secret|tmp/);
 });
 
-test('a MoonVeil 2.x file is explained as another engine, not a broken file', () => {
-  const v2 = userError(Object.assign(new Error('x'), { code: 'MNV_V2_UNSUPPORTED', detail: '2.0.5-beta' }));
-  assert.match(v2, /MoonVeil 2\.0\.5-beta/);
-  assert.match(v2, /different machine/);
-  assert.match(v2, /not a damaged file/);
-  assert.doesNotMatch(v2, /no entry/);
-  const unknownVersion = userError(Object.assign(new Error('x'), { code: 'MNV_V2_UNSUPPORTED' }));
-  assert.match(unknownVersion, /MoonVeil 2\.x/);
+test('a build the 2.x reader cannot follow says so, and does not blame the file', () => {
+  const notRead = userError(Object.assign(new Error('x'),
+    { code: 'MNV_V2_NOT_READ', detail: '2.0.26', pass: 'no dispatch state (one that reads an instruction and its opcode)' }));
+  assert.match(notRead, /MoonVeil 2\.0\.26/);
+  assert.match(notRead, /read as one/);
+  assert.match(notRead, /no dispatch state/);
+  assert.match(notRead, /gap in the reader/);
+  // The old wording said this was the wrong engine and that re-uploading would
+  // never help. Both were wrong for a 2.x file sent to the 2.x command.
+  assert.doesNotMatch(notRead, /different machine from the 1\.4\.x builds/);
+  assert.doesNotMatch(notRead, /not a damaged file/);
+});
+
+test('a file that is not 2.x is told which command reads it', () => {
+  const v2 = userError(Object.assign(new Error('x'), { code: 'MNV_V2_UNSUPPORTED' }));
+  assert.match(v2, /not a MoonVeil 2\.x chunk/);
+  assert.match(v2, /1\.4\.x build is read by `\.mnv`/);
 });
 
 test('a 2.x chunk that could not be lifted is told which opcode stopped it', () => {

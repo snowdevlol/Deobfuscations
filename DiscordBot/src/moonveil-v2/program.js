@@ -45,7 +45,16 @@ const { spawnSync } = require('node:child_process');
 // both are read here. The equality form keeps its number as the key; the range
 // form gets `#n`, because a range is not a state number until the machine says
 // which value it was entered with.
-const HEAD_RE = /^(\s*)(if|elseif)\s+([\w.]+)\s*(==|~=|<=|>=|<|>)\s*(\d+)\s+then\s*$/;
+const NUMBER = String.raw`(?:0[xX][0-9a-fA-F]+|0[bB][01]+|\d+)`;
+const HEAD_RE = new RegExp(`^(\\s*)(if|elseif)\\s+([\\w.]+)\\s*(==|~=|<=|>=|<|>)\\s*(${NUMBER})\\s+then\\s*$`);
+
+/** A literal the machine wrote: hex, binary or decimal, as a number. */
+function numberOf(text) {
+  const value = String(text);
+  if (/^0[xX]/.test(value)) return Number.parseInt(value.slice(2), 16);
+  if (/^0[bB]/.test(value)) return Number.parseInt(value.slice(2), 2);
+  return Number(value);
+}
 
 /** States of the dispatch chain: number (or `#n`) → trimmed statements. */
 function statesOf(source) {
@@ -64,7 +73,7 @@ function statesOf(source) {
       current.bodyStart = offset + line.length + 1;
       current.variable = head[3];
       current.operator = head[4];
-      current.value = Number(head[5]);
+      current.value = numberOf(head[5]);
       current.raw = [];
       states.set(head[4] === '==' ? head[5] : `#${++unnamed}`, current);
     } else if (current && /^\s*end\s*,\s*\w+\s*=\s*function/.test(line)) {
@@ -96,11 +105,11 @@ function dispatchOf(states) {
     const read = /(\w+) = (\w+)\[(\w+)\]/.exec(text);
     if (/\w+ = \w+\[\w+\]/.test(text) && read) {
       const fetch = /^(\w+) = (\w+)\[(\w+)\]$/.exec(body[0] || '');
-      const opcode = /^(\w+) = (\w+)\[(\d+)\]$/.exec(body[1] || '');
+      const opcode = new RegExp(`^(\\w+) = (\\w+)\\[(${NUMBER})\\]$`).exec(body[1] || '');
       if (fetch && opcode) {
         return {
           state: /^\d+$/.test(number) ? Number(number) : number,
-          key: opcode[3],
+          key: String(numberOf(opcode[3])),
           descriptor: fetch[1],
           instructions: fetch[2],
           index: fetch[3],
@@ -126,9 +135,9 @@ function decoderOf(states, dispatch) {
     if (!write) continue;
     const slots = [];
     for (const line of body.slice(init + 2)) {
-      const zeroed = new RegExp(`^${target}\\[(\\d+)\\] = \\w+$`).exec(line);
+      const zeroed = new RegExp(`^${target}\\[(${NUMBER})\\] = \\w+$`).exec(line);
       if (!zeroed) continue;
-      slots.push(zeroed[1]);
+      slots.push(String(numberOf(zeroed[1])));
     }
     if (slots.length < 2) continue;
     return {
@@ -288,14 +297,14 @@ function probe(source, options = {}) {
     if (String(number) === String(decoder.state) || body === decoder.body) continue;
     if (typeof body.bodyStart !== 'number') continue;
     const stores = body.filter(line => {
-      const store = /^\w+\[(\d+)\] = \w+$/.exec(line);
-      return store && slotSet.has(store[1]);
+      const store = new RegExp(`^\\w+\\[(${NUMBER})\\] = \\w+$`).exec(line);
+      return store && slotSet.has(String(numberOf(store[1])));
     });
     if (!stores.length) continue;
     const indent = indentOf(body);
     const probes = stores.map(line => {
-      const store = /^\w+\[(\d+)\] = (\w+)$/.exec(line);
-      return `${indent}print("O\t${store[1]}\t" .. ${typeOf(store[2])})\n`;
+      const store = new RegExp(`^\\w+\\[(${NUMBER})\\] = (\\w+)$`).exec(line);
+      return `${indent}print("O\t${numberOf(store[1])}\t" .. ${typeOf(store[2])})\n`;
     }).join('');
     edits.push({ at: body.bodyStart, text: probes });
   }
