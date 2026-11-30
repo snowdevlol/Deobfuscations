@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const crypto = require('node:crypto');
-const { decodePayload, payloadLiteral, varint, dispatchTree, disassemble, shapeOf } = require('../src/moonveil-opmap');
+const { decodePayload, payloadLiteral, varint, dispatchTree, disassemble, shapeOf } = require('../src/moonveil-v2/opmap');
 
 const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
 const has = fs.existsSync(sample);

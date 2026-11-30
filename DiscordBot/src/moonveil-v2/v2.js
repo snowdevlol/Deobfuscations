@@ -21,7 +21,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const luaparse = require('luaparse');
-const { runProcess } = require('./process-runner');
+const { runProcess } = require('../process-runner');
 
 const VERSION_RE = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i;
 const MAX_SITES = 8000;
@@ -30,10 +30,30 @@ const MAX_PROBE_OUTPUT = 8 * 1024 * 1024;
 
 const fail = (code, message) => Object.assign(new Error(message || code), { code });
 
+// A chunk that has been through a cleaner loses the banner comment, so the
+// family cannot be read from a comment that is no longer there. The machine's
+// shape still is: every 2.x build hands over one table literal it immediately
+// calls (`return({ … }):H(…)`), while 1.4.x is a prologue followed by a VM
+// table. Head and tail are checked together so a fragment of one build cannot
+// be taken for the other.
+const SHAPE_HEAD = /^\s*(?:--[^\n]*\n\s*)*return\s*\(?\s*\{/;
+const SHAPE_TAIL = /\}\s*\)?\s*:\s*[A-Za-z_]\w*\s*\(/;
+
+/** Whether the source is shaped like a 2.x chunk, banner or no banner. */
+function looksLike2x(source) {
+  const text = String(source ?? '');
+  if (!SHAPE_HEAD.test(text)) return false;
+  return SHAPE_TAIL.test(text.slice(-4096));
+}
+
 /** The 2.x banner version, or null when the chunk does not claim to be 2.x. */
 function versionOf(source) {
-  const hit = VERSION_RE.exec(String(source ?? '').slice(0, 4096));
-  return hit ? hit[1] : null;
+  const text = String(source ?? '');
+  const hit = VERSION_RE.exec(text.slice(0, 4096));
+  if (hit) return hit[1];
+  // Unbannered: the shape is the evidence, and `2.x` is all it can honestly say
+  // without inventing a build number the chunk never carried.
+  return looksLike2x(text) ? '2.x' : null;
 }
 
 // A Luau number, which is more than a Lua 5.1 one: `0x1f`, `0b1011`, `1_000`,
@@ -1061,6 +1081,7 @@ function assertParses(source) {
 
 module.exports = {
   versionOf,
+  looksLike2x,
   sanitize,
   machineTableText,
   collectDecodeSites,

@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {runVmp}=require('../src/luauvmp');
+const {runVmp}=require('../src/moonveil-v1/luauvmp');
 const {parseCommand}=require('../src/commands');
 const {analyze}=require('../src/detect');
 test('MoonVeil command and detection remain available',()=>{

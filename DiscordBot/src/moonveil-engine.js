@@ -16,8 +16,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { runProcess } = require('./process-runner');
-const moonveil2 = require('./moonveil-v2');
-const cleaner = require('./moonveil-clean');
+const moonveil2 = require('./moonveil-v2/v2');
+const cleaner = require('./moonveil-v2/clean');
 
 const TOOLS_ROOT = path.resolve(process.env.TOOLS_ROOT || path.join(__dirname, '../..'));
 const ENGINE_DIR = path.join(TOOLS_ROOT, 'MoonVeil');
@@ -100,9 +100,12 @@ function luauBinary(env = process.env) {
 }
 
 /** Whether this host could run the engine at all, without running it. */
-function availability(env = process.env) {
+function availability(env = process.env, options = {}) {
   if (!enabled(env)) return { available: false, reason: 'disabled' };
-  if (!commandPrefix(env)) return { available: false, reason: 'not-built' };
+  // 2.x is read by the interpreter alone: the 1.x CLI is not in that path, so a
+  // host that never built it can still read a 2.x chunk, and `not-built` there
+  // would name a piece the run does not use.
+  if (options.mode !== 'v2' && !commandPrefix(env)) return { available: false, reason: 'not-built' };
   if (!luauBinary(env)) return { available: false, reason: 'no-luau' };
   return { available: true, reason: null };
 }
@@ -187,6 +190,29 @@ async function sameBehaviour(options, original, candidate, luau) {
  * cannot be read the run refuses — a half-rewritten dispatch is a broken file,
  * not a deobfuscation.
  */
+/**
+ * The program written back out as Lua, or null.
+ *
+ * Lifting is the only delivery here that is not a machine: instructions in,
+ * source out. It refuses rather than approximates — an opcode with no emitter
+ * rule comes back as null, and the caller keeps what it had. What it produces is
+ * proved by the caller, by running it.
+ */
+function tryLift(source, options = {}) {
+  try {
+    const program = options.program ?? require('./moonveil-v2/program').dump(source, {
+      LUAU_BIN: options.luau,
+      timeoutMs: options.timeoutMs,
+      tmpDir: options.tmpDir,
+    });
+    return require('./moonveil-v2/emit').liftWithReport(program);
+  } catch (error) {
+    // A refusal is information: which opcode stopped it is the difference
+    // between "this engine cannot read your file" and "not yet".
+    return { source: null, coverage: null, refused: { code: error?.code || 'LIFT_FAILED', opcode: error?.opcode ?? null } };
+  }
+}
+
 async function runConstantsPass(data, outputPath, version, options = {}) {
   let source;
   try {
@@ -289,6 +315,55 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     }
     if (formatted) break;
   }
+  // Laid out, the chunk's dispatch is one statement per line, which is what the
+  // lifter reads. If the program can be written back out as Lua at all, that is
+  // a different kind of answer from a tidier machine, and it carries the same
+  // proof as every other rewrite: the lifted chunk runs exactly like the upload.
+  {
+    const lifted = tryLift(code, options);
+    const proved = Boolean(lifted?.source) && sameRun(baseline, await runChunk(options, lifted.source, options.luau));
+    if (!proved && options.mode === 'v2') {
+      // `.mnv2` promises source. Handing back the machine because the lift
+      // refused would be the same delivery under a different name, which is the
+      // thing this command exists to stop doing.
+      throw Object.assign(fail('MNV_V2_NOT_LIFTED', 'The program could not be lifted to Lua source.'), {
+        detail: version,
+        opcode: lifted?.refused?.opcode ?? null,
+        reason: lifted?.refused?.code ?? 'LIFT_FAILED',
+      });
+    }
+    if (proved) {
+      const sourceBytes = Buffer.from(`${lifted.source.trimEnd()}\n`, 'utf8');
+      if (sourceBytes.length > maxOutput) throw fail('OUTPUT_LIMIT');
+      const handle = await fs.promises.open(outputPath, 'wx', 0o600);
+      try {
+        await handle.writeFile(sourceBytes);
+      } catch (error) {
+        await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+        throw error;
+      } finally {
+        await handle.close();
+      }
+      return {
+        outputPath,
+        size: sourceBytes.length,
+        provider: 'local',
+        engine: 'moonveil-2x',
+        runtimeEngine: true,
+        reviewWarning: true,
+        moonveilV2: {
+          version: result.version, sites: result.sites, inlined: result.inlined, decoders: result.decoders,
+          layoutOnly: false, boxes: false, linear: false, dropped: false, formatted: true, cleaned: [],
+          // The delivery is source, not a machine: no dispatch, no register
+          // file, no handler states. What it covers travels with it: a branch
+          // the run never reached cannot be lifted, and saying so is the
+          // difference between source and a transcription of one path.
+          lifted: true,
+          lift: lifted.coverage,
+        },
+      };
+    }
+  }
   // Names and control flow last: the library detours become the functions they
   // name, and each state test names the block it serves. The boxed variant goes
   // first because it is the one that reads best; it is kept only if it runs.
@@ -386,8 +461,20 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
   // whose operands are decoded lazily, so the 1.4.x CLI has no VM table to hook
   // and no loader entry to land on. It is read by its own pass instead, which
   // needs the interpreter but not the CLI.
-  const banner = data.subarray(0, 4096).toString('latin1');
-  const v2 = /MoonVeil\s+(2\.[0-9][0-9a-z.\-]*)/i.exec(banner);
+  // The banner is the preferred evidence, but a chunk that has been cleaned
+  // arrives without it; there the shape decides, so a 2.x file is not told it is
+  // not 2.x because a comment went missing.
+  const version = moonveil2.versionOf(data.toString('latin1'));
+  const v2 = version ? [null, version] : null;
+  // Two machines, two commands: `.mnv` is the 1.x dumper and `.mnv2` the 2.x
+  // reader, and each one says so when it is handed the other family instead of
+  // failing somewhere inside it.
+  if (options.mode === 'v2' && !v2) {
+    throw fail('MNV_V2_UNSUPPORTED', 'This file is not a MoonVeil 2.x chunk.');
+  }
+  if (options.mode === 'v1' && v2) {
+    throw fail('MNV_V1_WRONG_FAMILY', 'This is a MoonVeil 2.x chunk, not a 1.x one.');
+  }
   if (v2) {
     return runConstantsPass(data, outputPath, v2[1], { ...options, luau, maxOutput, prefix });
   }
@@ -484,6 +571,15 @@ async function runMoonVeilRuntimeLocked(inputPath, outputPath, options = {}) {
  * layout that did not happen.
  */
 function v2Note(info) {
+  // A lifted delivery is not a tidier machine: it has no dispatch, no register
+  // file and no handler states, so it is described as source and nothing else.
+  if (info.lifted) {
+    const unseen = info.lift?.unseen ?? 0;
+    return {
+      key: unseen > 0 ? 'status_mnv_v2_source_partial' : 'status_mnv_v2_source',
+      params: { version: info.version, unseen, complete: info.lift?.complete ?? 0 },
+    };
+  }
   // The cleaner is the last thing to touch the file and the only thing that
   // gives its names back, so the reply has to say whether it ran at all.
   const steps = Array.isArray(info.cleaned) ? info.cleaned : [];
@@ -510,4 +606,4 @@ function v2Note(info) {
   };
 }
 
-module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, v2Note, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };
+module.exports = { runMoonVeilRuntime, runConstantsPass, sameBehaviour, runChunk, v2Note, tryLift, availability, commandPrefix, luauBinary, enabled, cliFailure, exitSummary, ENGINE_DIR };

@@ -25,7 +25,7 @@
 //   node moonveil-opmap.js <deobfuscated.lua> [--disasm] [--json]
 
 const fs = require('fs');
-const { parse, walk } = require('./moonveil-clean');
+const { parse, walk } = require('./clean');
 
 /** Lua's `string.sub`, which clamps instead of wrapping past the ends. */
 function luaSub(bytes, first, last) {

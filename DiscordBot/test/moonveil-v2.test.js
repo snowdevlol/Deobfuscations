@@ -12,7 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { runProcess } = require('../src/process-runner');
 
-const moonveil2 = require('../src/moonveil-v2');
+const moonveil2 = require('../src/moonveil-v2/v2');
 const engine = require('../src/moonveil-engine');
 
 const BANNER = '-- This script was generated using MoonVeil 2.0.test [https://moonveil.cc]\n';

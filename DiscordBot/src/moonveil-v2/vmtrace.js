@@ -30,7 +30,7 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const clean = require('./moonveil-clean');
+const clean = require('./clean');
 
 const { parse, walk } = clean;
 

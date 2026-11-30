@@ -14,7 +14,7 @@
 // `{[3] = x}` holds `x` at 3 and nothing else, and `pc = 774` means "continue at
 // the block that serves 774".
 
-const { luauParser, structureLayout } = require('./moonveil-v2');
+const { luauParser, structureLayout } = require('./v2');
 
 const LIBRARIES = new Set(['bit32', 'string', 'table', 'math', 'os', 'coroutine', 'utf8', 'debug', 'buffer']);
 const LIBRARY_PATH = /^(bit32|string|table|math|os|coroutine|utf8|buffer)\.([A-Za-z_]\w*)$/;
@@ -815,7 +815,7 @@ function clean2(source, options = {}) {
   // Last thing the control flow gets: the state tests turn back into the loops
   // and branches they spell, where the graph can be read (see moonveil-deflat).
   // Required lazily because that module reads this one for its parser.
-  if (options.deflat) step('deflat', text => require('./moonveil-deflat').deflatten(text).code);
+  if (options.deflat) step('deflat', text => require('./deflat').deflatten(text).code);
   step('dead', dropUnusedLocals);
   step('tidy', text => structureLayout(text) || text);
   return { code, steps };

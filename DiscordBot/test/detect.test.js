@@ -391,13 +391,15 @@ test('the SnowVeil generator banner names the family', () => {
   assert.deepStrictEqual(family('local s = "generated using SnowVeil"\nreturn s'), []);
 });
 
-test('every MoonVeil the detector can name leads to the one Mnv engine', () => {
+test('every MoonVeil the detector can name leads to its own engine', () => {
   // The detector proves a version only for the 1.4.5 banner; older builds come
   // back as the plain family. Both must reach `.mnv`, because the vendored CLI
   // is the only engine for the format and it reads 1.3.1 through 1.4.5.
   const index = require('../src/index');
   assert.equal(index.engineForFamily('MoonVeil'), 'mnv');
   assert.equal(index.engineForFamily('MoonVeil v1.4.5'), 'mnv');
-  assert.equal(index.engineForFamily('MoonVeil 2.x'), 'mnv', '`.mnv` reads 2.x through its own pass');
+  // 2.x is its own command now: it reads the instruction stream and writes Lua
+  // back out, which is not what the 1.x dumper does.
+  assert.equal(index.engineForFamily('MoonVeil 2.x'), 'mnv2');
   assert.equal(index.engineForFamily(undefined), null);
 });
