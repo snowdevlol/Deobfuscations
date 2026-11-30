@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Credit To MooNard
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -605,7 +604,7 @@ function removeClyde(chunk, notes) {
   return replaced;
 }
 
-const WATERMARK = '-- Decompiler By MooNard';
+const WATERMARK = '-- Arena Deobfuscation';
 const encodeBytes = (codes, q = '"') => q + codes.map((c) => {
   if (c === 92) return '\\\\';
   if (c === q.charCodeAt(0)) return '\\' + q;

@@ -20,9 +20,10 @@ function sourceOperators(source) {
   const unchanged = reason => ({ output: source, changed: false, reason });
   if (typeof source !== 'string') return unchanged('no generated preamble');
   // Older generated lifts remain supported without rewriting their comments.
-  const watermarks = ['-- Arena Deobfuscation\n', '-- Decompiler By MooNard\n'];
-  const watermark = watermarks.find(value => source.startsWith(value));
-  const prefixLength = watermark ? watermark.length : 0;
+  // A lift carries a one-line header; an older generator's header is kept
+  // as-is, so recognise the shape rather than one name.
+  const header = /^-- (?:Arena Deobfuscation|Decompiler By [A-Za-z0-9_.]+)\n/.exec(source);
+  const prefixLength = header ? header[0].length : 0;
   const bodySource = source.slice(prefixLength);
   if (!bodySource.startsWith('local __clyde_vm_') && !bodySource.startsWith('local function __clyde_vm_getmm')) return unchanged('no generated preamble');
   if (Buffer.byteLength(source, 'utf8') > MAX_BYTES) return unchanged('source exceeds reconstruction limit');

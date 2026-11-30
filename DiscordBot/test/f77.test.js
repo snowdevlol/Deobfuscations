@@ -133,7 +133,7 @@ test('77 passes strict mode, independently decompiles bytecode, formats and clea
   }};
   const result = await runTool('f77', input, output, options);
   assert.equal(calls.length, 2); assert.equal(result.engineKey, 'f77');
-  assert.match(fs.readFileSync(output, 'utf8'), /By Arena Deobfuscations[\s\S]*Credit To MooNard[\s\S]*return 42/);
+  assert.match(fs.readFileSync(output, 'utf8'), /By Arena Deobfuscations[\s\S]*return 42/);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['engine', 'in.lua', 'out.lua', 'unluac.jar']);
 });
 

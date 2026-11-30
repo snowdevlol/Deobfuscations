@@ -33,7 +33,7 @@ test('Clyde wrapper brands both engines while preserving user content', () => {
   const hardened = decompile('local x = false\nreturn x or nil');
   assert.equal(hardened.engine, 'hardened');
   assert.ok(hardened.code.startsWith(WATERMARK + '\n'));
-  const user = '-- keep this user comment\nreturn "-- Decompiler By MooNard"';
+  const user = '-- keep this user comment\nreturn "-- Decompiler By Legacy"';
   const {restoreClydeOutput} = require('../../Clyde/clyde/postprocess');
   const preserved = restoreClydeOutput(user);
   assert.equal(preserved.applied, false);

@@ -1,9 +1,6 @@
 # 77fuscator 0.6.1 Early Build Deobfuscator
 
-By Arena Deobfuscations
-Credit To MooNard
-
-Original project copyright and MIT license: Bytecode1337 (see LICENSE).
+By Arena Deobfuscations. MIT license: see [LICENSE](LICENSE).
 
 A static deobfuscator for scripts obfuscated with **77fuscator** (a Lua 5.1 VM
 obfuscator). It takes an obfuscated `.lua` script and reconstructs a **standard
