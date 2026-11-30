@@ -180,6 +180,28 @@ another ring (`a[1][3]`), so unboxing the ring that the second one feeds would
 change what the first one reads. The run catches that and the delivered file
 keeps its boxes; everything else in it is still named.
 
+### Folding the dispatch back into code
+
+A 2.x chunk keeps no source: there is no `loadstring` in it and no bytecode
+chunk, so what a reader can be given is the program as the machine spells it.
+`DiscordBot/src/moonveil-deflat.js` is the last step and the closest thing to
+source the file allows. It reads the state variable as a graph: each `b = N` is
+an edge, `if cond then b = A else b = B end` is a branch, and a jump back to a
+state still being emitted is a loop. Two graph facts decide the shape rather
+than a guess — *dominators* (which states a loop body cannot leave) say where a
+loop starts and ends, and *post-dominators* (with one virtual exit, so two sides
+that both `return` are seen to end together) say where the two sides of a branch
+come back together.
+
+It is strict: a state it has to emit twice is shared code and is written again
+where it is arrived at; a state reached more often than that, a terminator it
+does not recognise, or a graph whose states it cannot all reach, and that loop
+is left exactly as it was — still readable as a chain of state tests. On
+`2.0.5-beta` it folds 41 of the 430 states: the payload decoder and the small
+handlers come back as `while` and `if` with real conditions, and the 413-state
+main handler, whose body is one cycle the compiler's optimiser folded together,
+still arrives as a chain.
+
 Ten of ten come back as the same program: each delivered file was run next to
 its upload and behaved identically. One of the six `2.0.26` samples keeps an
 operand as written — its machine table has no `Q`, so the decoder the chunk

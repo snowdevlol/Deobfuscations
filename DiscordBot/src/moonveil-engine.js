@@ -296,7 +296,15 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   const cleaningOn = !/^(0|false|no|off)$/i.test(String(cleaningEnv.MOONVEIL_CLEAN ?? '1'));
   let cleaned = [];
   if (cleaningOn) {
-    for (const settings of [{ unbox: true }, { unbox: false }]) {
+    // Most readable first: boxes unfolded and the dispatch structured, then
+    // each of those on its own, then names only. The first one that runs like
+    // the upload is the one that ships.
+    for (const settings of [
+      { unbox: true, deflat: true },
+      { unbox: true },
+      { unbox: false, deflat: true },
+      { unbox: false },
+    ]) {
       const candidate = cleaner.clean2(code, settings);
       if (candidate.code === code || !candidate.steps.length) continue;
       if (!sameRun(baseline, await runChunk(options, candidate.code, options.luau))) continue;
@@ -488,6 +496,7 @@ function v2Note(info) {
         steps.includes('states') ? ' Each state test is labelled by the block it serves instead of by an interval.' : '',
         steps.includes('names') ? ' Locals are named after the value they were proved to hold.' : '',
         steps.includes('boxes') ? ' The boxes the chunk wraps its ring in are gone, so the values are the values.' : '',
+        steps.includes('deflat') ? ' The handler states whose graph could be read are folded back into the loops and branches they spell, and the ones that could not stay as state tests.' : '',
       ].filter(Boolean).join('');
   if (info.layoutOnly && !info.formatted) {
     return { key: 'status_mnv_v2_folded', params: { version: info.version, naming } };

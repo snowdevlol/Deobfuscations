@@ -795,6 +795,10 @@ function clean2(source, options = {}) {
   }
   step('names', text => nameLocals(text, { skipBoxed: !unbox }));
   step('states', statesToCases);
+  // Last thing the control flow gets: the state tests turn back into the loops
+  // and branches they spell, where the graph can be read (see moonveil-deflat).
+  // Required lazily because that module reads this one for its parser.
+  if (options.deflat) step('deflat', text => require('./moonveil-deflat').deflatten(text).code);
   step('dead', dropUnusedLocals);
   step('tidy', text => structureLayout(text) || text);
   return { code, steps };
