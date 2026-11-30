@@ -728,6 +728,21 @@ function dropUnusedLocals(source) {
         for (const target of targets(node)) writes.add(target.startIndex);
       }
     });
+    // A local that is only ever written is still a local: dropping its
+    // declaration would not remove a dead variable, it would turn every write
+    // into a write to a global of the same name.
+    const assigned = new Map();
+    walk(current.rootNode, node => {
+      if (node.type !== 'assignment_statement') return;
+      for (const target of targets(node)) {
+        const scope = scopeOf(target, target.text, scopeMap);
+        if (!scope) continue;
+        if (!assigned.has(scope)) assigned.set(scope, new Map());
+        const perScope = assigned.get(scope);
+        perScope.set(target.text, (perScope.get(target.text) || 0) + 1);
+      }
+    });
+    current.assigned = assigned;
     const reads = new Map();
     walk(current.rootNode, node => {
       if (node.type !== 'identifier' || writes.has(node.startIndex)) return;
@@ -746,7 +761,9 @@ function dropUnusedLocals(source) {
     const declared = targets(node);
     const scope = declared[0] ? scopeOf(node, declared[0].text, scopes) : null;
     const perScope = reads.get(scope) || new Map();
-    const keep = declared.filter(target => (perScope.get(target.text) || 0) > 0);
+    const written = tree.assigned?.get(scope) || new Map();
+    const keep = declared.filter(target => (perScope.get(target.text) || 0) > 0
+      || (written.get(target.text) || 0) > 0);
     if (keep.length === declared.length) return;
     if (!keep.length) {
       edits.push({ from: node.startIndex, to: node.endIndex, with: '' });
