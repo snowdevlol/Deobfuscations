@@ -333,3 +333,49 @@ test('the 2.x reply says which delivery happened, with no empty placeholder', ()
     assert.ok(text.includes(info.version) || note.key === 'status_mnv_v2_constants');
   }
 });
+
+test('operands that cannot be proved are dropped, and the rest still ships', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-drop-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    const luau = path.join(dir, 'luau');
+    await fs.promises.writeFile(luau, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    await fs.promises.writeFile(input, [
+      '-- This script was generated using MoonVeil 2.0.5-beta [https://moonveil.cc]',
+      'return({',
+      '  i = {},',
+      '  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,',
+      '  H = function(a)',
+      '    local d, b d = {[1] = 3, [3] = d} d[2] = d',
+      '    repeat',
+      '      if b < 2 then b = a.i[3] or a:j(10, 3, 3)',
+      '      elseif b < 5 then b = 8',
+      '      elseif b < 9 then b = 11',
+      '      else return d[2][d[1]] end',
+      '    until false',
+      '  end,',
+      '}):H()',
+      '',
+    ].join('\n'));
+    let calls = 0;
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: luau },
+      runProcess: async () => {
+        calls += 1;
+        // 1: the decoder probe, 2: the upload, 3: the operand rewrite, then the
+        // folds. The rewrite runs one way and the upload another, so the pass
+        // must drop it and keep what the later steps prove.
+        if (calls === 1) return { code: 0, stdout: '0\tN\t7\n', stderr: '' };
+        return { code: 0, stdout: calls === 3 ? 'different\n' : 'same\n', stderr: '' };
+      },
+    });
+    assert.equal(result.moonveilV2.dropped, true);
+    assert.equal(result.moonveilV2.inlined, 0);
+    assert.equal(result.moonveilV2.boxes, true);
+    const written = await fs.promises.readFile(output, 'utf8');
+    assert.match(written, /a\.i\[3\] or a:j\(10, 3, 3\)/);
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+});

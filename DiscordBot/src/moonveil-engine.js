@@ -230,11 +230,15 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   let formatted = false;
   let collapsed = false;
   let linear = false;
+  let dropped = false;
   if (code !== source && !sameRun(baseline, await runChunk(options, code, options.luau))) {
-    throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x build did not survive its own operand rewrite.'), {
-      detail: version,
-      pass: 'decoded operands changed the program',
-    });
+    // The decoded operands did not reproduce the upload. That can be a bug here
+    // or a script that does not behave the same twice; either way the rewrite is
+    // not shipped unproved. The chunk goes back to its own text and the steps
+    // that follow are proved on their own.
+    code = source;
+    result.inlined = 0;
+    dropped = true;
   }
   const boxed = moonveil2.collapseBoxes(code);
   if (boxed !== code && sameRun(baseline, await runChunk(options, boxed, options.luau))) {
@@ -264,6 +268,12 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   if (flattened !== code && sameRun(baseline, await runChunk(options, flattened, options.luau))) {
     code = flattened;
     linear = true;
+  }
+  // `x = cond and 417 or 918` is a branch, and it reads as one only if the
+  // reader knows the middle value is a number. Spelled out it is an `if`.
+  const branched = moonveil2.expandBranches(code);
+  if (branched !== code && sameRun(baseline, await runChunk(options, branched, options.luau))) {
+    code = branched;
   }
   // Most readable first, and the un-collapsed body is still worth laying out if
   // the collapsed one cannot be.
@@ -320,6 +330,9 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       // proved; this says whether the delivered file has them or not.
       boxes: collapsed,
       linear,
+      // True when the decoded operands could not be proved and were dropped;
+      // the reply counts them as not decoded.
+      dropped,
       formatted,
     },
   };

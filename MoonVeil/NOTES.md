@@ -148,7 +148,7 @@ Measured over every 2.x sample published in
 
 | build | files | operands read | what comes back |
 |---|---|---|---|
-| `2.0.5-beta` | 1 | 924 / 924 | decoded, folded, flat dispatch chain, laid out |
+| `2.0.5-beta` | 1 | 924 / 924 | decoded, folded, flat dispatch chain, branches written out, 4054 lines |
 | `2.0.12-beta` | 1 | 0 (literals already) | folded, flattened, original line structure |
 | `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded, original line structure |
 | `2.0.26` | 6 | 0 / 1, rest literals | folded, flattened and laid out, all six |
@@ -171,6 +171,14 @@ pass is what makes them literals), every leaf carries code, and the intervals
 join without a gap, because reordering comparisons is only free when they are
 pure. A chain costs more comparisons per step than a search; it is delivered
 for reading, and it is the same program, not a faster one.
+
+### The branch is written out
+
+Every handler picks its next state with `b = cond and 417 or 918`, which means
+`if cond then b = 417 else b = 918 end` only because a number is always truthy.
+Both outcomes are numbers, so the branch is spelled out and a reader stops
+having to know the idiom. Only the literal form is touched: one target, one
+expression, both arms numeric.
 
 ### The box fold is read out of the chunk
 

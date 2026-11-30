@@ -811,6 +811,75 @@ function flattenIfTree(text, root) {
 
 
 /**
+ * Write the branch the machine encodes as `cond and A or B`.
+ *
+ * `x = cond and 417 or 918` is how every 2.x handler chooses its next state,
+ * and a reader has to know that `A` is a number — always truthy — for the idiom
+ * to mean what it looks like. Spelled out it is `if cond then x = 417 else x =
+ * 918 end`, which says the same thing to anyone. Only the literal shape is
+ * touched: one target, one expression, both outcomes numeric literals.
+ */
+function expandBranches(source) {
+  const text = String(source ?? '');
+  let tree;
+  try {
+    tree = luauParser().parse(text);
+  } catch {
+    return text;
+  }
+  if (!tree || tree.rootNode.hasError) return text;
+
+  const patches = [];
+  const visit = node => {
+    if (node.type === 'assignment_statement') {
+      const rewritten = branchRewrites(text, node);
+      if (rewritten) patches.push(rewritten);
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(tree.rootNode);
+  if (!patches.length) return text;
+  let out = text;
+  for (const patch of patches.sort((a, b) => b.from - a.from)) {
+    out = out.slice(0, patch.from) + patch.with + out.slice(patch.to);
+  }
+  return out;
+}
+
+/** A numeric literal, with the parentheses the rewrite may have added around it. */
+function numericText(text) {
+  let body = String(text ?? '').trim();
+  while (body.startsWith('(') && body.endsWith(')')) body = body.slice(1, -1).trim();
+  return boxKey(body) === null ? null : body;
+}
+
+/** One `target = cond and A or B` as an `if`, or null when it is not that. */
+function branchRewrites(text, node) {
+  const [variables, equals, expressions] = node.children;
+  if (!variables || !equals || equals.type !== '=' || !expressions) return null;
+  if (variables.namedChildren.length !== 1) return null;
+  if (expressions.namedChildren.length !== 1) return null;
+  const target = variables.namedChildren[0];
+  if (target.type !== 'identifier') return null;
+  const outer = expressions.namedChildren[0];
+  if (outer.type !== 'binary_expression') return null;
+  const [left, operator, right] = outer.children;
+  if (!left || operator?.type !== 'or' || !right) return null;
+  if (!numericText(right.text)) return null;
+  if (left.type !== 'binary_expression') return null;
+  const [condition, andOperator, then] = left.children;
+  if (!condition || andOperator?.type !== 'and' || !then) return null;
+  if (!numericText(then.text)) return null;
+  const name = target.text;
+  return {
+    from: node.startIndex,
+    to: node.endIndex,
+    with: `if ${condition.text} then ${name} = ${then.text} else ${name} = ${right.text} end`,
+  };
+}
+
+
+/**
  * One statement per line, using a real Luau parse tree.
  *
  * `layout` above may only break at block boundaries, which leaves the body of
@@ -1010,6 +1079,7 @@ module.exports = {
   collapseBoxes,
   simplifyBoxes,
   flattenDispatch,
+  expandBranches,
   stripGroupedNumbers,
   layoutKeepsProgram,
   VERSION_RE,

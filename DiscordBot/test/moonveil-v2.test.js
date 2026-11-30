@@ -322,3 +322,18 @@ test('a table after an equals sign keeps its space', () => {
   const laid = moonveil2.layout('local x = {1, 2}');
   assert.match(laid, /local x = \{1, 2\}/);
 });
+
+test('the branch the machine writes as `and A or B` becomes an if', () => {
+  const source = 'local b, s = 0, true\ns = q > t\nb = s and 14092 or 16497\n';
+  const expanded = moonveil2.expandBranches(source);
+  assert.match(expanded, /if s then b = 14092 else b = 16497 end/);
+  // The parenthesis the operand rewrite adds does not stop it.
+  assert.match(moonveil2.expandBranches('b = s and(14092)or (16497)\n'), /b = \(?14092\)? else b = \(?16497\)?/);
+});
+
+test('a branch that is not two literals is left as the chunk wrote it', () => {
+  const call = 'b = s and f() or 16497\n';
+  assert.equal(moonveil2.expandBranches(call), call);
+  const multi = 'a, b = s and 1 or 2\n';
+  assert.equal(moonveil2.expandBranches(multi), multi);
+});
