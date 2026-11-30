@@ -208,8 +208,18 @@ function tryLift(source, options = {}) {
     return require('./moonveil-v2/emit').liftWithReport(program);
   } catch (error) {
     // A refusal is information: which opcode stopped it is the difference
-    // between "this engine cannot read your file" and "not yet".
-    return { source: null, coverage: null, refused: { code: error?.code || 'LIFT_FAILED', opcode: error?.opcode ?? null } };
+    // between "this engine cannot read your file" and "not yet" — and when the
+    // stop was not an opcode, the reason has to travel too, or the reply says
+    // "opcode an unmapped one" and names nothing at all.
+    return {
+      source: null,
+      coverage: null,
+      refused: {
+        code: error?.code || 'LIFT_FAILED',
+        opcode: error?.opcode ?? null,
+        message: sanitizeCli(error?.message || ''),
+      },
+    };
   }
 }
 
@@ -320,16 +330,34 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   // a different kind of answer from a tidier machine, and it carries the same
   // proof as every other rewrite: the lifted chunk runs exactly like the upload.
   {
-    const lifted = tryLift(code, options);
-    const proved = Boolean(lifted?.source) && sameRun(baseline, await runChunk(options, lifted.source, options.luau));
+    // The lift is offered the same program in each spelling this pass produced,
+    // because the layout is a convenience and not a requirement: a chunk that
+    // reflows into something the dump prelude cannot parse (or that luau reads
+    // as a different chunk) would otherwise be refused even though its own text
+    // lifts. Refusal is kept from the first candidate that refused, so the
+    // reply still names what stopped it.
+    let lifted = null;
+    let refused = null;
+    for (const candidate of new Set([code, result.code, source])) {
+      const attempt = tryLift(candidate, options);
+      if (!attempt?.source) { refused = refused ?? attempt.refused; continue; }
+      if (!sameRun(baseline, await runChunk(options, attempt.source, options.luau))) {
+        refused = refused ?? { code: 'LIFT_UNPROVED', opcode: null, message: 'the lifted chunk did not run like the upload' };
+        continue;
+      }
+      lifted = attempt;
+      break;
+    }
+    const proved = Boolean(lifted?.source);
     if (!proved && options.mode === 'v2') {
       // `.mnv2` promises source. Handing back the machine because the lift
       // refused would be the same delivery under a different name, which is the
       // thing this command exists to stop doing.
       throw Object.assign(fail('MNV_V2_NOT_LIFTED', 'The program could not be lifted to Lua source.'), {
         detail: version,
-        opcode: lifted?.refused?.opcode ?? null,
-        reason: lifted?.refused?.code ?? 'LIFT_FAILED',
+        opcode: refused?.opcode ?? null,
+        reason: refused?.code ?? 'LIFT_FAILED',
+        pass: refused?.message ?? null,
       });
     }
     if (proved) {

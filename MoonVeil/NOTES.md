@@ -282,6 +282,29 @@ join without a gap, because reordering comparisons is only free when they are
 pure. A chain costs more comparisons per step than a search; it is delivered
 for reading, and it is the same program, not a faster one.
 
+### A state is not always named by equality
+
+The chain above is convenient, but it is not the only shape the same machine
+arrives in. A chunk whose search tree could not be flattened — its comparisons
+are not all against literals, or a leaf is empty — keeps `elseif b < 52131 then`,
+and there the state number is not written anywhere in the text: a range names a
+set of values, not a state. Refusing those files would have been wrong. The
+blocks are the same blocks in both shapes: the descriptor decoder starts with
+`p = {}` and `p[734] = m`, the dispatcher reads `m = g[j]` then `n = m[734]`,
+and every operand store writes one of the slots the decoder zeroes. So
+`DiscordBot/src/moonveil-v2/program.js` finds them by what they contain, and
+splices its probes by character offset rather than by a `      elseif b == N
+then` marker that only one shape has.
+
+The one thing a range does not give is the decoder's state number, which is
+needed to find the variable that carries the instruction's shape. That number is
+in the machine, so it is asked for: one run with a single `print` at the
+decoder's door reports the state variable the first time the decoder is entered
+(`52131` on `2.0.5-beta`), and the shape variable is the number stored just
+before the jump into it (`n = 251; b = 52131`). Everything else — the operand
+order, the instruction descriptors, the register snapshots — is read in the same
+run as on an equality build.
+
 ### Some builds count their lines
 
 `2.0.15-beta` takes its layout with it. Inserting a **single** newline anywhere
@@ -356,12 +379,18 @@ file name and line numbers are stripped. A candidate that fails is dropped.
 Only a build where nothing at all was proved is refused, with
 `MNV_V2_UNSUPPORTED` and its version.
 
-What that is: decoded operands, folded box reads, a dispatch a reader can
-follow, one statement per line where that can be proved, and a file that still
-runs. What it is not: recovered source — the handlers are still generated code. What it is not: a decompilation. The generated
-handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
-string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
-and offers `.mnv` for it, since that command is what reads it.
+What `.mnv2` delivers is the program the machine holds, written back out as Lua
+by `DiscordBot/src/moonveil-v2/emit.js`, and proved the same way: the lifted
+chunk is run and has to end exactly like the upload. On `2.0.5-beta` that is one
+instruction per opcode rule — `for i = 1, 10 do print(i) end`, `for i, c in
+pairs({ "h", "e", "l", "l", "o" }) do print(i, c) end`, `print("hello world!")` —
+with 37 of the body's 41 instructions emitted, 4 on a branch the run never
+reached, and the loop headers counted as structure rather than as loss. What it
+is not: a decompilation of the handlers themselves. Opcodes with no rule yet are
+not guessed, and when the lift cannot be proved at all the command refuses with
+`MNV_V2_NOT_LIFTED` and the opcode (or the reason), instead of handing back the
+machine under a `.lua` name. `.detect` reports `MoonVeil 2.x` as its own family
+and offers `.mnv2` for it.
 
 ## Reading the interpreter (2.0.5-beta)
 

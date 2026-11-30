@@ -499,8 +499,15 @@ function userError(error, lang) {
   // answer; an "internal error" hid that behind a fault that never happened.
   if (code === 'MNV_V1_WRONG_FAMILY') return t('err_mnv_wrong_family', resolvedLang, { right: '.mnv2' });
   if (code === 'MNV_V2_NOT_LIFTED') {
-    const opcode = Number.isInteger(error?.opcode) ? String(error.opcode) : null;
-    return t('err_mnv_v2_not_lifted', resolvedLang, { version: error?.detail || '2.x', opcode: opcode ?? 'an unmapped one' });
+    // Three different stops, three different sentences: an opcode with no rule,
+    // a lift that ran and was refused, and a lift whose candidate did not behave
+    // like the upload. Saying "an unmapped opcode" for all three named nothing.
+    const why = Number.isInteger(error?.opcode)
+      ? `opcode ${error.opcode} has no rule yet`
+      : error?.pass
+        ? `the lift stopped at ${error.reason || 'LIFT_FAILED'}: ${String(error.pass).replace(/[{}]/g, '').slice(0, 160)}`
+        : `the lift refused (${error?.reason || 'no reason was given'})`;
+    return t('err_mnv_v2_not_lifted', resolvedLang, { version: error?.detail || '2.x', why });
   }
   if (code === 'MNV_RUNTIME_DISABLED') return t('err_mnv_runtime_disabled', resolvedLang);
   if (code === 'MNV_V2_UNSUPPORTED') {
