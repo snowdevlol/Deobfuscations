@@ -7,8 +7,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { deflatten, dispatchOf } = require('../src/moonveil-deflat');
-const { luauParser } = require('../src/moonveil-v2');
+const { deflatten, dispatchOf } = require('../src/moonveil-v2/deflat');
+const { luauParser } = require('../src/moonveil-v2/v2');
 
 const parses = source => {
   const tree = luauParser().parse(source);

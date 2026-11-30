@@ -257,7 +257,7 @@ if (require.main === module) {
     console.error('usage: node moonveil-emit.js <deobfuscated.lua> [--out=file.lua]');
     process.exit(2);
   }
-  const source = lift(require('./moonveil-program').dump(file));
+  const source = lift(require('./program').dump(file));
   if (out) require('node:fs').writeFileSync(out, `${source}\n`);
   else console.log(source);
 }

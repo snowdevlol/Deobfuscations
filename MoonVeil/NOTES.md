@@ -79,7 +79,10 @@ and finally `moonveil-engine.availability()` inside the finished stage.
 To run MoonVeil outside this image, build it yourself and point
 `MOONVEIL_EXECUTABLE`/`MOONVEIL_DLL` and `LUAU_BIN` at the results. Without those
 `.mnv` says which piece is missing; there is no second engine behind the command,
-so an unbuilt host has nothing to fall back to.
+so an unbuilt host has nothing to fall back to. `.mnv2` is the one exception and
+it is not a fallback: the 2.x pass reads the chunk with the interpreter alone, so
+a host that never built the CLI can still read a 2.x file, and `availability()`
+asks for the CLI only in the 1.x mode.
 
 ## What the dump stage can and cannot do
 
@@ -134,11 +137,18 @@ layer because the hook never lands.
 
 ### What the bot does with 2.x instead
 
+Two commands, two folders: `.mnv` runs `DiscordBot/src/moonveil-v1/luauvmp.js`
+(1.4.x only) and `.mnv2` runs `DiscordBot/src/moonveil-v2/` (2.x only), with
+`DiscordBot/src/moonveil-engine.js` as the shared front that refuses the wrong
+family by name — `MNV_V1_WRONG_FAMILY` for a 2.x chunk sent to `.mnv`,
+`MNV_V2_UNSUPPORTED` for the reverse — instead of failing somewhere inside the
+file. The split is what keeps a 2.x change from reaching the 1.4.5 route at all.
+
 The 1.4.x decompiler still cannot read it, and a wider 1.x pattern does not
 help. What 2.x does expose is its operands: in the older builds every one is
 fetched through `a.i[k] or a:j(x, y, k)`, and `j`, `k`, `l`, `E`, `F`, `G` are
 pure functions of their literal arguments — `a.i[d] = bxor(b, K1) - bxor(c, K2)`
-and the like. `DiscordBot/src/moonveil-v2.js` parses the chunk, collects every
+and the like. `DiscordBot/src/moonveil-v2/v2.js` parses the chunk, collects every
 such site, generates a `luau` probe that asks the chunk's **own** decoders for
 each value, writes each value back as a literal, and cuts the `:H(...)` call off
 before the probe runs: the decoder closures are called, the program body is not.
@@ -156,7 +166,7 @@ Measured over every 2.x sample published in
 ### The cleanup pass
 
 What the 2.x pass does to the program's shape is one thing; what the chunk is
-called is another, and that is `DiscordBot/src/moonveil-clean.js`. It runs last,
+called is another, and that is `DiscordBot/src/moonveil-v2/clean.js`. It runs last,
 on the chunk the other steps produced, and each of its steps is offered and then
 kept only if the file still runs like the upload:
 
@@ -184,7 +194,7 @@ keeps its boxes; everything else in it is still named.
 
 A 2.x chunk carries no Lua text. What it carries is bytecode that it assembles
 at runtime — `string.char` + `string.pack` + `table.concat` — and then runs on
-the machine it ships with. `DiscordBot/src/moonveil-payload.js` gets that blob
+the machine it ships with. `DiscordBot/src/moonveil-v2/payload.js` gets that blob
 out: it swaps the `getfenv()` the chunk starts from for one whose `string` and
 `table` are instrumented, runs the chunk under `luau`, and prints every string
 of 200 bytes or more that gets assembled. On the `2.0.5-beta` sample that is one
@@ -202,7 +212,7 @@ devirtualisation job: the opcode table has to be read out of the machine's
 handlers — the same table this repository already folds — and each opcode
 written back as the Lua it means.
 
-`DiscordBot/src/moonveil-devirt.js` is the first pass of it, and it only claims
+`DiscordBot/src/moonveil-v2/devirt.js` is the first pass of it, and it only claims
 what the bytes prove. Of the 1658 bytes, 24 are strings — the program's own
 names, in load order — and the rest is code:
 
@@ -235,7 +245,7 @@ would be worse than none.
 
 A 2.x chunk keeps no source: there is no `loadstring` in it and no bytecode
 chunk, so what a reader can be given is the program as the machine spells it.
-`DiscordBot/src/moonveil-deflat.js` is the last step and the closest thing to
+`DiscordBot/src/moonveil-v2/deflat.js` is the last step and the closest thing to
 source the file allows. It reads the state variable as a graph: each `b = N` is
 an edge, `if cond then b = A else b = B end` is a branch, and a jump back to a
 state still being emitted is a loop. Two graph facts decide the shape rather
@@ -356,7 +366,7 @@ and offers `.mnv` for it, since that command is what reads it.
 ## Reading the interpreter (2.0.5-beta)
 
 The virtual machine is not a black box: it is Lua, and it can be made to say
-which block it runs. `DiscordBot/src/moonveil-vmtrace.js` injects one
+which block it runs. `DiscordBot/src/moonveil-v2/vmtrace.js` injects one
 `print` at the top of the dispatch loop and dumps the blocks in the order the
 machine executes them. For the sample here that is **413 states, 10,769 steps**
 to print its sixteen lines and `hello world!`.
@@ -404,7 +414,7 @@ undo.
 
 ### The instruction stream
 
-`DiscordBot/src/moonveil-opmap.js` reads the stream without running it:
+`DiscordBot/src/moonveil-v2/opmap.js` reads the stream without running it:
 
 | offset | what |
 | --- | --- |
@@ -490,7 +500,7 @@ That is also why the disassembly is exact while the meaning is not: the format i
 
 The chunk contains no literal `print`: the machine builds its own environment and
 the program reaches names through `getfenv()`. Replacing `getfenv` with a proxy
-(`DiscordBot/src/moonveil-vmspy.js`) records what the program asks for and calls:
+(`DiscordBot/src/moonveil-v2/vmspy.js`) records what the program asks for and calls:
 
 ```
 read  1357  game        call 135  print(1) … print(10)
@@ -542,7 +552,7 @@ the operation:
 | 249 | 56037 | `R(A) = <upvalue>[..]` — getglobal |
 
 26 action states cover all 256 opcodes. Anything not read yet reports `null`
-instead of a guess. `node DiscordBot/src/moonveil-semantics.js <file.lua>` prints
+instead of a guess. `node DiscordBot/src/moonveil-v2/semantics.js <file.lua>` prints
 the whole table; it reads beautified source, the same shape `.deob.lua` has.
 
 ## Operands are slots, not bytes
@@ -567,7 +577,7 @@ All eleven shapes gave one order across 320 decodes, and the slots are shared
 between shapes — 251's third operand is 141's fourth — which is why a
 three-operand instruction here is not `A, B, C`.
 
-`node DiscordBot/src/moonveil-program.js <file.lua>` prints the program with the
+`node DiscordBot/src/moonveil-v2/program.js <file.lua>` prints the program with the
 operands resolved to values, constants included (`game`, `Enum`, `debug`, the
 string table). It reads the keys out of the chunk's own decoder, so nothing in
 it is specific to 2.0.5.

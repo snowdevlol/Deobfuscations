@@ -117,7 +117,7 @@ if (require.main === module) {
     console.error('usage: node moonveil-lift.js <deobfuscated.lua> [--report]');
     process.exit(2);
   }
-  const program = require('./moonveil-program').dump(file);
+  const program = require('./program').dump(file);
   const report = verify(program);
   console.log(`${program.instructions.length} instructions; ${report.checked} checked, ${report.agreed} agree`);
   const counts = new Map();

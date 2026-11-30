@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { semantics, statesOf, comparison, dispatchEntry, evaluate } = require('../src/moonveil-semantics');
+const { semantics, statesOf, comparison, dispatchEntry, evaluate } = require('../src/moonveil-v2/semantics');
 
 const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
 const has = fs.existsSync(sample);

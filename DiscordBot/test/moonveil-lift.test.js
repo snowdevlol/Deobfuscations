@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { verify, delta, TEMPLATES } = require('../src/moonveil-lift');
+const { verify, delta, TEMPLATES } = require('../src/moonveil-v2/lift');
 
 const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
 const hasSample = fs.existsSync(sample);
@@ -40,7 +40,7 @@ test('templates are checked against a live run, and unmapped opcodes are reporte
   const binary = process.env.LUAU_BIN || 'luau';
   if (spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 10000 }).error) return t.skip('luau is not installed');
 
-  const program = require('../src/moonveil-program').dump(sample, { LUAU_BIN: binary });
+  const program = require('../src/moonveil-v2/program').dump(sample, { LUAU_BIN: binary });
   const report = verify(program);
   assert.ok(report.checked > 20, `only ${report.checked} instructions were checkable`);
   // The claim is that most of what can be checked agrees; a silent regression

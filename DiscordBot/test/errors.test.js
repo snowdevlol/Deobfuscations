@@ -99,6 +99,17 @@ test('a MoonVeil 2.x file is explained as another engine, not a broken file', ()
   assert.match(unknownVersion, /MoonVeil 2\.x/);
 });
 
+test('a 2.x chunk that could not be lifted is told which opcode stopped it', () => {
+  const refused = userError(Object.assign(new Error('x'),
+    { code: 'MNV_V2_NOT_LIFTED', detail: '2.0.5-beta', opcode: 213 }));
+  assert.match(refused, /2\.0\.5-beta/);
+  assert.match(refused, /opcode 213/);
+  // The point of the refusal: it says the machine is not the answer.
+  assert.match(refused, /does not send the machine back/);
+  const unmapped = userError(Object.assign(new Error('x'), { code: 'MNV_V2_NOT_LIFTED' }));
+  assert.match(unmapped, /MoonVeil 2\.x/);
+});
+
 test('a MoonVeil failure repeats the deobfuscator reason and points somewhere', () => {
   const noEntry = userError(Object.assign(new Error('x'),
     { code: 'MNV_RUNTIME_FAILED', detail: 'exit code 1: FAILED: no entry' }));

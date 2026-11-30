@@ -12,8 +12,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { dump, statesOf, dispatchOf, decoderOf } = require('../src/moonveil-program');
-const { OPERANDS } = require('../src/moonveil-opmap');
+const { dump, statesOf, dispatchOf, decoderOf } = require('../src/moonveil-v2/program');
+const { OPERANDS } = require('../src/moonveil-v2/opmap');
 
 const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
 const hasSample = fs.existsSync(sample);

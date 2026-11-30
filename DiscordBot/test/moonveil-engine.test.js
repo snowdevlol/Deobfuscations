@@ -91,7 +91,7 @@ test('an unchanged or empty answer is a failure, not a result', async () => {
 });
 
 test('.mnv runs the vendored deobfuscator first when the operator enabled it', async () => {
-  const luauvmp = require('../src/luauvmp');
+  const luauvmp = require('../src/moonveil-v1/luauvmp');
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
   try {
     const cli = await stubCli(dir, 'exit 0');
@@ -120,7 +120,7 @@ test('.mnv runs the vendored deobfuscator first when the operator enabled it', a
 });
 
 test("a failed run carries the deobfuscator's own reason, not a generic code", async () => {
-  const luauvmp = require('../src/luauvmp');
+  const luauvmp = require('../src/moonveil-v1/luauvmp');
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
   try {
     const cli = await stubCli(dir, 'exit 1');
@@ -147,7 +147,7 @@ test("a failed run carries the deobfuscator's own reason, not a generic code", a
 });
 
 test('without the deobfuscator .mnv refuses instead of lifting a partial program', async () => {
-  const luauvmp = require('../src/luauvmp');
+  const luauvmp = require('../src/moonveil-v1/luauvmp');
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
   try {
     const input = path.join(dir, 'in.lua');
@@ -380,4 +380,47 @@ test('operands that cannot be proved are dropped, and the rest still ships', asy
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true });
   }
+});
+
+test('a 2.x chunk whose banner was stripped is still read as 2.x', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv-cs-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    // Same machine, no `-- This script was generated using …` line: a cleaner,
+    // or the uploader, dropped it. The shape has to be the evidence.
+    await fs.promises.writeFile(input,
+      'return({\n  i = {},\n  j = function(a, b, c, d) a.i[d] = b - c return a.i[d] end,\n'
+      + '  H = function(a) local b = a.i[3] or a:j(10, 3, 3) return b end,\n}):H()\n');
+    const result = await engine.runMoonVeilRuntime(input, output, {
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: '/bin/true' },
+      runProcess: async () => ({ code: 0, stdout: '0\tN\t7\n', stderr: '' }),
+    });
+    assert.equal(result.engine, 'moonveil-2x');
+    // All it can say without a build number is the family.
+    assert.equal(result.moonveilV2.version, '2.x');
+    assert.equal(result.moonveilV2.inlined, 1);
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
+});
+
+test('`.mnv2` refuses instead of delivering the machine when the lift fails', async () => {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mnv2-refuse-'));
+  try {
+    const input = path.join(dir, 'in.lua');
+    const output = path.join(dir, 'out.lua');
+    // A 2.x-shaped chunk with no program to read: the pass can lay it out but
+    // nothing can be written back as Lua, which is exactly the case that used
+    // to come back as a tidier VM.
+    await fs.promises.writeFile(input,
+      'return({\n  i = {},\n  H = function(a) local b = a.i[3] return b end,\n}):H()\n');
+    const error = await engine.runMoonVeilRuntime(input, output, {
+      mode: 'v2',
+      env: { MOONVEIL_CS_ENABLED: '1', LUAU_BIN: '/bin/true' },
+      runProcess: async () => ({ code: 0, stdout: '0\tN\t7\n', stderr: '' }),
+    }).catch(caught => caught);
+    assert.equal(error.code, 'MNV_V2_NOT_LIFTED');
+    assert.equal(error.detail, '2.x');
+    // Nothing was written under the name that promises source.
+    assert.equal(fs.existsSync(output), false);
+  } finally { await fs.promises.rm(dir, { recursive: true, force: true }); }
 });

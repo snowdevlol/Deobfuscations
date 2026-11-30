@@ -19,8 +19,8 @@
 // the chain of state tests it already is. The engine runs the result either
 // way, and a file that stopped behaving like the upload is never delivered.
 
-const { structureLayout } = require('./moonveil-v2');
-const clean = require('./moonveil-clean');
+const { structureLayout } = require('./v2');
+const clean = require('./clean');
 
 const { parse, walk, targets, values } = clean;
 

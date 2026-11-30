@@ -52,3 +52,18 @@ test('each engine refuses the other family by name', (t) => {
     throw error;
   }
 });
+
+// `.mnv2` promises source. When the lift refuses, it must refuse — not attach
+// the machine under a new name, which is what "still sends me a VM" was.
+test('the 2.x command refuses rather than delivering the machine', async () => {
+  const { tryLift } = engine;
+  // A body with an opcode that has no emitter rule: the lift refuses and says
+  // which opcode stopped it.
+  const program = { bodies: new Map(), instructions: [
+    { body: 'g1', index: 1, opcode: 250, shape: 196, operands: {}, args: [1, 2], registers: new Map() },
+  ] };
+  const refused = tryLift('', { program });
+  assert.equal(refused.source, null);
+  assert.equal(refused.refused.code, 'LIFT_UNMAPPED');
+  assert.equal(refused.refused.opcode, 250);
+});

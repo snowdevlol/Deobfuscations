@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const { lift, emitRun, emitInstruction, loopsOf, OPS } = require('../src/moonveil-emit');
+const { lift, emitRun, emitInstruction, loopsOf, OPS } = require('../src/moonveil-v2/emit');
 
 const sample = path.join(__dirname, '..', '..', 'MoonVeil', 'samples', '2.0.5-beta-d08ee75a.deob.lua');
 const luau = process.env.LUAU_BIN || 'luau';
@@ -51,8 +51,8 @@ test('a loop is found by its own pair, not by layout', () => {
 test('the lift says what it covers instead of implying it covered everything', (t) => {
   if (!hasSample) return;
   if (!hasLuau) return t.skip('luau is not installed');
-  const program = require('../src/moonveil-program').dump(sample, { LUAU_BIN: luau });
-  const { coverage } = require('../src/moonveil-emit').liftWithReport(program);
+  const program = require('../src/moonveil-v2/program').dump(sample, { LUAU_BIN: luau });
+  const { coverage } = require('../src/moonveil-v2/emit').liftWithReport(program);
   // Every instruction of the executed path is either emitted or accounted for
   // by the structure; nothing is dropped silently.
   const accounted = coverage.emitted.reduce((sum, entry) => sum + entry.count, 0)
@@ -67,7 +67,7 @@ test('the lift says what it covers instead of implying it covered everything', (
 test('the lifted program is Lua, and it prints what the upload printed', (t) => {
   if (!hasSample) return;
   if (!hasLuau) return t.skip('luau is not installed');
-  const program = require('../src/moonveil-program').dump(sample, { LUAU_BIN: luau });
+  const program = require('../src/moonveil-v2/program').dump(sample, { LUAU_BIN: luau });
   const source = lift(program);
 
   // Shape: source, not a machine — no dispatch, no register file left over.

@@ -937,7 +937,7 @@ async function runToolRaw(toolKey, inputPath, outputPath, options = {}) {
   if (toolKey === 'phs1xo') return require('./phs1xo').runPhs1xo(inputPath, outputPath, options);
   if (toolKey === 'azt') return require('./azt').runAzt(inputPath, outputPath, options);
   if (toolKey === 'ironbrew2') return require('./ironbrew2').runIronBrew2(inputPath, outputPath, options);
-  if (toolKey === 'mnv' || toolKey === 'mnv2') return require('./luauvmp').runVmp(toolKey, inputPath, outputPath, options);
+  if (toolKey === 'mnv' || toolKey === 'mnv2') return require('./moonveil-v1/luauvmp').runVmp(toolKey, inputPath, outputPath, options);
   if (toolKey === 'eat') return require('./eatfuscator').runEatfuscator(inputPath, outputPath, options);
   if (toolKey === 'luraph') return require('./luraph').runLuraph(inputPath, outputPath, options);
   if (toolKey === 'xhider') return require('./xhider').runXHider(inputPath, outputPath, options);
