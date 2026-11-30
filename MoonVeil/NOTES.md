@@ -150,7 +150,7 @@ Measured over every 2.x sample published in
 |---|---|---|---|
 | `2.0.5-beta` | 1 | 924 / 924 | decoded, folded, flat dispatch chain, branches written out, 4054 lines |
 | `2.0.12-beta` | 1 | 0 (literals already) | folded, flattened, original line structure |
-| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded, original line structure |
+| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded; keeps its own lines, whose placement this build depends on |
 | `2.0.26` | 6 | 0 / 1, rest literals | folded, flattened and laid out, all six |
 
 Ten of ten come back as the same program: each delivered file was run next to
@@ -171,6 +171,22 @@ pass is what makes them literals), every leaf carries code, and the intervals
 join without a gap, because reordering comparisons is only free when they are
 pure. A chain costs more comparisons per step than a search; it is delivered
 for reading, and it is the same program, not a faster one.
+
+### Some builds count their lines
+
+`2.0.15-beta` takes its layout with it. Inserting a **single** newline anywhere
+in the first third of `9af820f37859182f` — one character of whitespace, nothing
+else, and the two files compile to the same disassembly — changes which error
+the chunk raises (`attempt to index nil with 'GetService'` becomes
+`... with number`). Put the newline past 35% and the chunk behaves as uploaded
+again. Nothing in it mentions `debug`, `getinfo` or `error`, so this is not
+something a pass can read and respect: the only line structure that provably
+works is the one the file already has.
+
+Which is why that build ships with its own line breaks. Its operands are read,
+its boxes are folded, and every change is proved by running it; the layout is
+offered, refused by that proof, and reported as refused. `2.0.26` and
+`2.0.12-beta` have no such attachment and get the full layout.
 
 ### The branch is written out
 
