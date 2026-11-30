@@ -268,11 +268,16 @@ function dump(file, options = {}) {
       if (!name) continue;
       operands[name] = entry.operands.has(key) ? entry.operands.get(key) : null;
     }
+    const ordered = shapeRoles.map(role => operands[role] ?? null);
     return {
       index: entry.index,
       opcode: entry.opcode,
       shape,
       operands: Object.fromEntries(shapeRoles.map(role => [role, operands[role] ?? null])),
+      // The operands in the order the decoder read them. A template wants a
+      // position, not a letter: the letters are this build's, the order is the
+      // machine's.
+      args: ordered,
     };
   });
 
