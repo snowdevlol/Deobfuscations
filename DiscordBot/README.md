@@ -10,6 +10,7 @@ The bot routes Lua/Luau files to independent local engines. Submit one `.lua`, `
 | `.ping` | Gateway heartbeat, this reply's round trip, uptime, worker queue and the current cooldown. Runs no engine and reads no file |
 | `.status` | Per-engine state for this deployment: working, partial, or in development — with the missing path named when a vendored engine is absent |
 | `.guard status [@member]`, `.guard reset @member` | Administrators: inspect or lift the abuse guard (see below) |
+| `.dev on`, `.dev off`, `.dev status` | Owner only: park the bot. While it is on, every command from anyone else is answered with a maintenance notice and no engine runs; `.dev off` serves everyone again |
 | `.deobf` | Choose an engine with buttons or use the detected suggestion |
 | `.phs` | Static literal-payload extraction for the tested PHS1XO wrapper |
 | `.azt` | Experimental static AZT AST candidate for one pinned wrapper profile |
@@ -174,6 +175,8 @@ the reason in `staff-log` (or `ADMIN_ALERT_CHANNEL_ID`); the alert never carries
 live mention. Blocks stop every command, including `.ping`, `.help` and `.status`.
 The owner is never counted or blocked, and a week without a new violation
 forgets the earlier strikes; a permanent block only clears with
+`.dev on` parks the bot for everyone but its owner: a recognised command from any other account is answered with one bilingual maintenance notice — in both English and Arabic, because it is the one reply that must not be a puzzle — and stops there, before any download, engine or queue slot. Buttons answer the same way. The owner is exempt, because the same switch is the way back, and the state is a file (`data/dev-mode.json`, override with `DEV_STATE_PATH`), so a restart during maintenance does not silently start serving again and `.dev status` can say who switched it on and when. A state file that cannot be read does not park the bot: serving while the file is broken is the failure that keeps working, and the log says so. Nothing is counted against the member who tries during maintenance, since the abuse guard is not reached.
+
 `.guard reset @member`. State lives in `data/abuse-guard.json` (override with
 `ABUSE_STATE_PATH`), so a restart cannot launder a block. A corrupt state file
 is refused and logged instead of being silently reset.

@@ -411,7 +411,7 @@ function helpSections(lang, t) {
     ] },
     { title: t('help_category_tools', lang) || 'Tools', icon: 'tools', lines: [
       line('help_cmd_format'), line('help_cmd_rename'), line('help_cmd_reconstruct'), line('help_cmd_emojis'),
-      line('help_cmd_access'), line('help_cmd_guard'), line('help_cmd_monitoring'), line('help_setup'),
+      line('help_cmd_access'), line('help_cmd_guard'), line('help_cmd_dev'), line('help_cmd_monitoring'), line('help_setup'),
     ] },
   ];
 }
