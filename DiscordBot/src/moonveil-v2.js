@@ -598,6 +598,160 @@ function stripGroupedNumbers(source) {
 }
 
 /**
+ * Turn the dispatch tree into a chain a reader can follow.
+ *
+ * Every 2.x handler body is one `while true do` around a binary search over the
+ * state variable: `if b <= 30448 then if b <= ... else ... end` nested fifteen
+ * levels deep, each leaf assigning the next state. The search is over integers
+ * and its leaves partition the state space, so the same program can be written
+ * as `if b <= 15268 then ... elseif b <= 15597 then ...`, one leaf per line. The
+ * conditions are pure comparisons against literals (after the operand pass they
+ * are literals), so reordering them cannot change what the program does; the
+ * caller still runs both before believing it.
+ *
+ * Anything that is not exactly that shape is left alone: a condition that is
+ * not `var <op> number`, a leaf set that is not a partition, two variables.
+ */
+function flattenDispatch(source) {
+  const text = String(source ?? '');
+  let tree;
+  try {
+    tree = luauParser().parse(text);
+  } catch {
+    return text;
+  }
+  if (!tree || tree.rootNode.hasError) return text;
+
+  const patches = [];
+  const visit = node => {
+    if (node.type === 'while_statement' || node.type === 'repeat_statement') {
+      const isTrueWhile = node.type === 'while_statement' && node.children.some(c => c.type === 'true');
+      const until = node.children.find(c => c.type === 'until');
+      const isFalseRepeat = node.type === 'repeat_statement' && until
+        && node.children[node.children.indexOf(until) + 1]?.type === 'false';
+      if (isTrueWhile || isFalseRepeat) {
+        const block = node.children.find(c => c.type === 'block');
+        const statements = block?.namedChildren ?? [];
+        if (statements.length === 1 && statements[0].type === 'if_statement') {
+          const flat = flattenIfTree(text, statements[0]);
+          if (flat) patches.push({ from: statements[0].startIndex, to: statements[0].endIndex, with: flat });
+        }
+      }
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(tree.rootNode);
+  if (!patches.length) return text;
+  let out = text;
+  for (const patch of patches.sort((a, b) => b.from - a.from)) {
+    out = out.slice(0, patch.from) + patch.with + out.slice(patch.to);
+  }
+  return out;
+}
+
+/** The condition of a dispatch branch, or null when it is not `var op number`. */
+function dispatchCondition(node) {
+  const binary = node.children?.find(c => c.type === 'binary_expression');
+  if (!binary || binary.children.length !== 3) return null;
+  const left = binary.children[0];
+  const operator = binary.children[1];
+  const right = binary.children[2];
+  if (left.type !== 'identifier') return null;
+  const value = boxKey(right.text);
+  if (value === null) return null;
+  if (!['<', '<=', '>', '>='].includes(operator.type)) return null;
+  return { name: left.text, op: operator.type, value };
+}
+
+/** The intervals under `node`, each with the block that runs for it. */
+function collectDispatchLeaves(node, range, leaves, state) {
+  const children = node.children;
+  const branches = [];
+  const first = dispatchCondition(node);
+  const thenBlock = children.slice(children.findIndex(c => c.type === 'then') + 1).find(c => c.type === 'block');
+  branches.push({ condition: first, block: thenBlock });
+  for (const child of children) {
+    if (child.type === 'elseif_statement') {
+      branches.push({
+        condition: dispatchCondition(child),
+        block: child.children.find(c => c.type === 'block'),
+      });
+    } else if (child.type === 'else_statement') {
+      branches.push({ condition: null, block: child.children.find(c => c.type === 'block') });
+    }
+  }
+  let rest = range;
+  for (const branch of branches) {
+    if (!branch.condition) {
+      collectDispatchLeaf(branch.block, rest, leaves, state);
+      continue;
+    }
+    const { name, op, value } = branch.condition;
+    if (state.name === null) state.name = name;
+    else if (state.name !== name) state.ok = false;
+    const taken = intersect(rest, op, value, true);
+    collectDispatchLeaf(branch.block, taken, leaves, state);
+    rest = intersect(rest, op, value, false);
+    if (op === '==' || op === '~=') state.ok = false;
+  }
+}
+
+function collectDispatchLeaf(block, range, leaves, state) {
+  const statements = block?.namedChildren ?? [];
+  if (statements.length === 1 && statements[0].type === 'if_statement') {
+    collectDispatchLeaves(statements[0], range, leaves, state);
+    return;
+  }
+  leaves.push({ range, text: block ? block.text : '' });
+}
+
+function intersect([low, high], op, value, positive) {
+  switch (op) {
+    case '<': return positive ? [low, Math.min(high, value - 1)] : [Math.max(low, value), high];
+    case '<=': return positive ? [low, Math.min(high, value)] : [Math.max(low, value + 1), high];
+    case '>': return positive ? [Math.max(low, value + 1), high] : [low, Math.min(high, value)];
+    case '>=': return positive ? [Math.max(low, value), high] : [low, Math.min(high, value - 1)];
+    default: return [low, high];
+  }
+}
+
+/** The flat chain for one dispatch tree, or null when the tree is not one. */
+function flattenIfTree(text, root) {
+  const leaves = [];
+  const state = { name: null, ok: true };
+  collectDispatchLeaves(root, [-Infinity, Infinity], leaves, state);
+  if (!state.ok || state.name === null || leaves.length < 4) return null;
+  // A trace of a state would jump out of the chain and run whatever came after
+  // the tree, which is what the tree's own nesting already did; only a
+  // partition can be written as a chain of `<=` tests.
+  const ordered = [...leaves].sort((a, b) => a.range[0] - b.range[0]);
+  if (ordered[0].range[0] !== -Infinity) return null;
+  if (ordered[ordered.length - 1].range[1] !== Infinity) return null;
+  for (let i = 1; i < ordered.length; i += 1) {
+    if (ordered[i].range[0] !== ordered[i - 1].range[1] + 1) return null;
+  }
+  // An empty branch has nothing to say and would end the chain early.
+  if (ordered.some(leaf => !leaf.text.trim())) return null;
+
+  const name = state.name;
+  const lines = [];
+  ordered.forEach((leaf, index) => {
+    const [low, high] = leaf.range;
+    const body = leaf.text.trim();
+    // The intervals are contiguous and are tested in order, so the upper bound
+    // alone decides each one: everything below it has already been taken.
+    const test = index === 0
+      ? (high === Infinity ? 'true' : `${name} < ${high + 1}`)
+      : index === ordered.length - 1
+        ? `${name} >= ${low}`
+        : `${name} < ${high + 1}`;
+    lines.push(`${index === 0 ? 'if' : 'elseif'} ${test} then ${body}`);
+  });
+  return lines.join(' ') + ' end';
+}
+
+
+/**
  * One statement per line, using a real Luau parse tree.
  *
  * `layout` above may only break at block boundaries, which leaves the body of
@@ -795,6 +949,7 @@ module.exports = {
   layout,
   structureLayout,
   collapseBoxes,
+  flattenDispatch,
   stripGroupedNumbers,
   layoutKeepsProgram,
   VERSION_RE,

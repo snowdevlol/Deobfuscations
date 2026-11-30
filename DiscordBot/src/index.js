@@ -2211,12 +2211,17 @@ async function handleMessage(message) {
       // here would claim a reconstruction that did not happen.
       result.reviewWarning = true;
       result.engine = `MoonVeil ${toolResult.moonveilV2.version}`;
-      result.note = toolResult.moonveilV2.layoutOnly
-        ? t('status_mnv_v2_layout', lang, { version: toolResult.moonveilV2.version })
-        : t('status_mnv_v2_constants', lang, {
-          inlined: toolResult.moonveilV2.inlined,
-          sites: toolResult.moonveilV2.sites,
-        });
+      const v2 = toolResult.moonveilV2;
+      // Which of the three deliveries this is has to come from what actually
+      // happened, not from the build: a chunk with no operands can still come
+      // back folded but un-laid-out when a reflow would change the program.
+      if (v2.layoutOnly && !v2.formatted) {
+        result.note = t('status_mnv_v2_folded', lang, { version: v2.version });
+      } else if (v2.layoutOnly) {
+        result.note = t('status_mnv_v2_layout', lang, { version: v2.version });
+      } else {
+        result.note = t('status_mnv_v2_constants', lang, { inlined: v2.inlined, sites: v2.sites });
+      }
     } else if ((toolKey === 'mnv') && toolResult?.runtimeEngine) {
       // The MoonVeil CLI dumps the VM by running the submission under
       // luau. That is a different claim from a static reconstruction, and the

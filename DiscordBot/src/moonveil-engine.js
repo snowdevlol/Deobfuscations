@@ -231,6 +231,7 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   let code = result.code;
   let formatted = false;
   let collapsed = false;
+  let linear = false;
   if (code !== source && !sameRun(baseline, await runChunk(options, code, options.luau))) {
     throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x build did not survive its own operand rewrite.'), {
       detail: version,
@@ -249,6 +250,15 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
   if (ungrouped !== code && sameRun(baseline, await runChunk(options, ungrouped, options.luau))) {
     code = ungrouped;
   }
+  // The dispatch is a binary search over the state variable, fifteen levels
+  // deep. Its leaves partition the state space, so the same program reads as a
+  // flat chain — but only when every condition is a comparison against a
+  // literal, which is what the pass above just made true.
+  const flattened = moonveil2.flattenDispatch(code);
+  if (flattened !== code && sameRun(baseline, await runChunk(options, flattened, options.luau))) {
+    code = flattened;
+    linear = true;
+  }
   // Most readable first, and the un-collapsed body is still worth laying out if
   // the collapsed one cannot be.
   for (const base of collapsed ? [code, result.code] : [code]) {
@@ -262,7 +272,7 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
     }
     if (formatted) break;
   }
-  if (result.layoutOnly && !formatted) {
+  if (result.layoutOnly && !formatted && !collapsed && !linear) {
     // Nothing was decoded, so laying the chunk out was the whole offer, and it
     // could not be proved that the laid-out chunk is still the same program.
     throw Object.assign(fail('MNV_V2_UNSUPPORTED', 'This 2.x build could not be laid out faithfully.'), {
@@ -302,6 +312,7 @@ async function runConstantsPass(data, outputPath, version, options = {}) {
       // The boxed reads (`c[2][c[1]]` is `c[3]`) are folded when the fold is
       // proved; this says whether the delivered file has them or not.
       boxes: collapsed,
+      linear,
       formatted,
     },
   };

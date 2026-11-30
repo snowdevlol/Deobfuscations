@@ -270,3 +270,32 @@ test('the parenthesis the rewrite needed is dropped once the chunk is re-spaced'
   assert.equal(moonveil2.stripGroupedNumbers('return f(5)'), 'return f(5)');
   assert.equal(moonveil2.stripGroupedNumbers('return x - (-5)'), 'return x - (-5)');
 });
+
+test('the dispatch search becomes a chain a reader can follow', () => {
+  const source = 'local b = 0 while true do\n'
+    + '  if b < 5 then\n'
+    + '    if b < 3 then f() b = 7 else g() b = 8 end\n'
+    + '  else\n'
+    + '    if b < 8 then h() b = 9 else i() return end\n'
+    + '  end\n'
+    + 'end\n';
+  const flat = moonveil2.flattenDispatch(source);
+  assert.match(flat, /if b < 3 then f\(\) b = 7/);
+  assert.match(flat, /elseif b < 5 then g\(\) b = 8/);
+  assert.match(flat, /elseif b < 8 then h\(\) b = 9/);
+  // The last interval is written out rather than left as `else`: it is the
+  // same program, and `b >= 8` says which states land there.
+  assert.match(flat, /elseif b >= 8 then i\(\) return end/);
+  // The loop shell stays; only the search inside it is rewritten.
+  assert.match(flat, /while true do/);
+});
+
+test('a dispatch that is not pure comparisons against literals is left alone', () => {
+  const notLiteral = 'local b = 0 while true do if b < x then f() else g() end end';
+  assert.equal(moonveil2.flattenDispatch(notLiteral), notLiteral);
+  const twoVariables = 'local a, b = 0, 0 while true do if a < 3 then f() else '
+    + 'if b < 4 then g() else h() end end end';
+  assert.equal(moonveil2.flattenDispatch(twoVariables), twoVariables);
+  const emptyBranch = 'local b = 0 while true do if b < 3 then f() else end end';
+  assert.equal(moonveil2.flattenDispatch(emptyBranch), emptyBranch);
+});

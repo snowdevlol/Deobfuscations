@@ -147,27 +147,32 @@ Measured over the four published 2.x builds:
 
 | build | files | operands read | what comes back |
 |---|---|---|---|
-| `2.0.5-beta` | 1 | 924 / 924 | operands decoded, boxes folded, one statement per line |
-| `2.0.12-beta` | 1 | 0 (literals already) | refused: no layout could be proved |
-| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | operands decoded, boxes folded, original line structure |
-| `2.0.26` | 3 | 0 (literals already) | boxes folded, laid out, all three |
+| `2.0.5-beta` | 1 | 924 / 924 | decoded, folded, one flat dispatch chain, 2898 lines |
+| `2.0.12-beta` | 1 | 0 (literals already) | folded and flattened, original line structure |
+| `2.0.15-beta` | 2 | 319 / 319, 331 / 331 | decoded and folded, original line structure |
+| `2.0.26` | 3 | 0 (literals already) | folded, flattened and laid out, all three |
 
-The later builds stopped hiding operands — `{[0b11]=0b10}` is already a
-literal — so for them the pass has nothing to decode and the layout and the box
-fold are what is on offer.
+### The dispatch is a search, and it does not have to be read as one
+
+Every handler body is `while true do` around a binary search over the state
+variable — `if b <= 30448 then if b <= ... else ... end` — nested fifteen
+levels deep, each leaf assigning the next state. The search is over integers
+and its leaves partition the state space, so the same program is a chain of
+`elseif` tests, one per leaf: `if b < 3 then ... elseif b < 5 then ...`. The
+flattening only runs when every condition is `var <op> literal` (the operand
+pass is what makes them literals), every leaf carries code, and the intervals
+join without a gap, because reordering comparisons is only free when they are
+pure. A chain costs more comparisons per step than a search; it is delivered
+for reading, and it is the same program, not a faster one.
 
 ### The box fold is read out of the chunk
 
-Both generations hide a value behind an index table, and neither spelling says
-anything to a reader. `2.0.5-beta` writes `d = {[1] = 3, [3] = d} d[2] = d`
-and reads `c[2][c[1]]`; `2.0.26` writes `d = {[3] = 2, [2] = d} d[1] = d` and
-reads `c[1][c[3]]`. Both mean `c[3]` and `c[2]` respectively: the box points at
-itself under one key, carries the index it wants under another, and the read
-goes through both. The shape is parsed from the declarations in the chunk
-itself — all of them have to agree — and then every matching read and write is
-rewritten, so the delivered file says `a[1][3](i, j + 1, k)` instead of
-`a[1][2][a[1][1]](i, j + 1, k)`. A chunk with two different shapes is left
-alone rather than guessed at.
+Both generations hide a value behind an index table: `2.0.5-beta` writes
+`d = {[1] = 3, [3] = d} d[2] = d` and reads `c[2][c[1]]`, `2.0.26` writes
+`d = {[3] = 2, [2] = d} d[1] = d` and reads `c[1][c[3]]`. Both mean one plain
+index. The shape is parsed from the chunk's own declarations — all of them have
+to agree — and every matching read and write is folded, so
+`a[1][2][a[1][1]](i, j + 1, k)` comes back as `a[1][3](i, j + 1, k)`.
 
 ### The parentheses the rewrite had to add are dropped
 
@@ -181,9 +186,9 @@ stays, `x = (5)` becomes `x = 5`, and `x - (-5)` keeps its group because
 ### The layout is a real parse
 
 `tree-sitter-luau` gives the statement boundaries a token scan cannot see, so
-every statement of every `block` gets its own line and `end`,
-`else`, `elseif` and `until` come back out to the level of the construct that
-owns them. Nothing inside an expression is ever broken.
+every statement of every `block` gets its own line and `end`, `else`,
+`elseif` and `until` come back out to the level of the construct that owns
+them. Nothing inside an expression is ever broken.
 
 ### Nothing is trusted on inspection
 
@@ -192,17 +197,15 @@ the file is one line or four thousand, and the two still decode their payload
 differently: some of these builds number their lines as part of the program, so
 a reflow is a semantic edit that no token comparison can see. Every rewrite is
 therefore proved by behaviour. The upload is run once under `luau`, and each
-candidate — the operand rewrite, then the box fold, then the layouts, parse tree
-first and block breaks second — has to end exactly like it: same output, same
-diagnostics, same exit status, after the file name and line numbers are
-stripped. A candidate that fails is dropped. A layout-only build with no proved
-layout is refused with `MNV_V2_UNSUPPORTED` and its version, because a file that
-looks deobfuscated and is not is worse than no file. `2.0.15-beta` arrives with
-its operands decoded and its original line structure; `2.0.12-beta`, whose
-payload decoders do not survive a reflow at all, is refused.
+candidate — operands, box fold, parentheses, dispatch, then the layouts — has to
+end exactly like it: same output, same diagnostics, same exit status, after the
+file name and line numbers are stripped. A candidate that fails is dropped.
+Only a build where nothing at all was proved is refused, with
+`MNV_V2_UNSUPPORTED` and its version.
 
-What that is: readable operands, folded box reads, one statement per line where
-that can be proved, and a file that still runs. What it is not: a decompilation. The generated
+What that is: decoded operands, folded box reads, a dispatch a reader can
+follow, one statement per line where that can be proved, and a file that still
+runs. What it is not: recovered source — the handlers are still generated code. What it is not: a decompilation. The generated
 handlers, the boxed values (`{[1]=3,[3]=v}`), the flattened dispatch and the
 string pool stay as they are. `.detect` reports `MoonVeil 2.x` as its own family
 and offers `.mnv` for it, since that command is what reads it.
